@@ -206,6 +206,19 @@ export function useUpdateItem(): UpdateEntry | null {
 
   if (!updater || !state) return null;
 
+  // A Microsoft Store build is updated by the Store (policy 10.2.5), so its own updater stays idle and a check could
+  // only fail: the row says who manages it and stays grey, rather than offering an action that does nothing.
+  if (state.store === true) {
+    const managed = t("sidebar.update.storeManaged");
+    return {
+      phase: "idle",
+      pending: false,
+      label: managed,
+      source: "desktop",
+      item: { key: "update", label: managed, icon: <Check size={18} />, disabled: true, keepOpen: true, onSelect: () => {} },
+    };
+  }
+
   const phase = updatePhase(state, upToDate);
   const label = updateLabel(phase, state);
   return {

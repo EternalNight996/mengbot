@@ -27,6 +27,15 @@ export function UpdatesRow({ title = t("settings.updates.title") }: { title?: st
   const s = useUpdaterState();
   const updater = window.ogb?.updater;
   if (!s || !updater) return null;
+  // A Microsoft Store build is updated by the Store (policy 10.2.5): the row says who does it, and the check it would
+  // have offered stays grey because the app's own updater is idle there and can find nothing.
+  if (s.store === true) {
+    return (
+      <SettingRow title={title} subtitle={t("settings.updates.storeManaged")}>
+        <button disabled className="ui-button">{t("settings.updates.check")}</button>
+      </SettingRow>
+    );
+  }
   const label =
     s.status === "checking"
       ? t("settings.updates.checking")

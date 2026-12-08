@@ -4,6 +4,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { isStoreBuild } from "./store-data-dir.mjs";
+
 export const HIDDEN_ARG = "--mb-hidden";
 const MARK = "X-MengBot-Lending=true";
 /** Windows keeps one Run entry per name, so the person's own entry has a name apart from lending's (the app's). */
@@ -24,7 +26,9 @@ export function autostartEntry(exec, { lending = true } = {}) {
  * `chosen()` and `choose(on)`: the person's own login item, which opens the window and which lending never removes; on
  * Windows, whether Windows starts the app at sign-in at all, as its Startup apps list shows.
  */
-export function createOpenAtLogin({ app, file, platform = process.platform, env = process.env, home, argv = process.argv, execPath = process.execPath }) {
+export function createOpenAtLogin({ app, file, platform = process.platform, env = process.env, home, argv = process.argv, execPath = process.execPath,
+  // A Microsoft Store (MSIX) build: Windows keeps its login item somewhere this app cannot write (see below).
+  storeBuild = isStoreBuild() }) {
   const autostart = path.join(env.XDG_CONFIG_HOME || path.join(home, ".config"), "autostart", "mengbot.desktop");
   const saved = () => { try { return JSON.parse(fs.readFileSync(file, "utf8")) ?? {}; } catch { return {}; } };
   const store = (fields) => { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ ...saved(), ...fields })); } catch {} };
@@ -38,6 +42,9 @@ export function createOpenAtLogin({ app, file, platform = process.platform, env 
   return {
     follow(on) {
       if (!app.isPackaged) return;
+      // An MSIX build's HKCU\Software\Microsoft\Windows\CurrentVersion\Run writes land in the package's virtualized
+      // store and start nothing, so lending adds no entry it could not keep (see choose() for what Store builds need).
+      if (storeBuild) return;
       try {
         if (platform === "linux") {
           if (on && !fs.existsSync(autostart)) {
@@ -58,16 +65,24 @@ export function createOpenAtLogin({ app, file, platform = process.platform, env 
         else if (!set && added()) remember(false);
       } catch {}
     },
-    available: () => app.isPackaged,
+    /** A Store build offers no switch: the login item it could write starts nothing, so the row stays hidden. */
+    available: () => app.isPackaged && !storeBuild,
     chosen() {
+      if (storeBuild) return false;
       try {
         if (platform === "linux") return fs.existsSync(autostart) && !ours();
         if (platform === "win32") return windowsStartsApp().length > 0;
         return app.getLoginItemSettings().openAtLogin === true && !added();
       } catch { return false; }
     },
+    /** Undefined where it worked, or `{ ok: false, reason: "store" }` where Windows has to be asked instead. */
     choose(on) {
       if (!app.isPackaged) return;
+      // MSIX has no Run entry to write: setLoginItemSettings would report nothing and change nothing, so a Store build
+      // must not call it. TODO VERIFY: the Store-correct switch is WinRT's
+      // Windows.ApplicationModel.StartupTask.getAsync(id).requestEnableAsync()/disable(), which has no Electron API; it
+      // needs a native or WinRT bridge. Until that exists this reports that nothing was enabled rather than success.
+      if (storeBuild) return { ok: false, reason: "store" };
       if (platform === "linux") {
         if (on) {
           fs.mkdirSync(path.dirname(autostart), { recursive: true });

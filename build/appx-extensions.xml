@@ -1,0 +1,53 @@
+<!--
+  片段文件，故意不带 <?xml ...?> 声明：本文件会被 electron-builder 原样插进 AppxManifest，
+  而 XML 声明只能出现在文档最前面，插进去会让整份清单解析失败。
+
+  AppxManifest 扩展片段（electron-builder 26.15.3 的 appx.customExtensionsPath 指向本文件，
+  见 electron-builder.yml 的 appx: 段最后一行）。
+
+  本片段声明两件事，用来替代 MSIX 下失效的 HKCU 注册：
+    1. 协议 mengbot  —— 对应主进程 electron/main.mjs:3080 的 app.setAsDefaultProtocolClient("mengbot")；
+       MSIX 容器里 HKCU\Software\Classes 被虚拟化/丢弃，appx 也不按老办法注册协议，
+       唯一的登记途径是清单里的 windows.protocol 扩展。
+    2. 开机自启      —— 对应 electron/open-at-login.mjs:49 的 win32 分支里的
+       app.setLoginItemSettings({ openAtLogin })；同样落在 HKCU\...\Run，在 MSIX 下不生效，
+       必须换成清单里的 windows.startupTask 扩展（Windows.FullTrustApplication 入口）。
+    两者共同的效果是：应用在 MSIX 下不再依赖任何注册表写入。
+
+  VERIFY（静态无法确认，第一次出包必须验证）：
+    A. 解包产物读清单，确认这两段真的落在 <Applications><Application><Extensions> 下：
+         copy MengBot-<version>-x64.appx %TEMP%\mb.zip && tar -xf %TEMP%\mb.zip -C %TEMP%\mb AppxManifest.xml
+       （appx 就是 zip，也可用 Expand-Archive；文件在 AppxManifest.xml）
+       期望：<Application> 内出现一个含 uap:Extension Category="windows.protocol" 与
+       desktop:Extension Category="windows.startupTask" 的 <Extensions> 元素。
+    B. 电子根节点形态：electron-builder 26 的 customExtensionsPath 是"把本文件内容原样插进
+       <Application>/<Extensions>"，还是"自己再包一层 <Extensions>"，本机没有 node_modules/app-builder-lib
+       可读，未能静态确认。若 eb 已自带外层 <Extensions>，本文件的根 <Extensions> 会形成
+       <Extensions><Extensions>… 嵌套（schema 非法，makeappx 会拒），此时删掉本文件的根 <Extensions>
+       与结尾标签，只留两个 Extension 元素（即平铺）。
+       判定命令（装依赖后）：
+         rg -n "customExtensionsPath" node_modules/app-builder-lib/out/targets/AppxTarget.js
+       并看它注入位置附近是否有现成的 <Extensions> 字符串。
+    C. uap: / desktop: 前缀在清单根元素 Package 上已有 xmlns 声明；本文件在 <Extensions> 上重复声明一次
+       是合法 XML（重复声明允许），若 eb 注入点已在同一作用域内也可保留。
+    D. desktop:StartupTask 的 Enabled 目前是 false（默认不开机自启，由应用内开关通过
+       StartupTask API 触发；清单只负责让这个任务存在）。
+-->
+<Extensions xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+            xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10">
+  <!-- 协议 mengbot:// —— 替代 app.setAsDefaultProtocolClient（main.mjs:3080） -->
+  <uap:Extension Category="windows.protocol">
+    <uap:Protocol Name="mengbot">
+      <uap:DisplayName>MengBot</uap:DisplayName>
+    </uap:Protocol>
+  </uap:Extension>
+
+  <!-- 开机自启 —— 替代 app.setLoginItemSettings（open-at-login.mjs:49 的 win32 分支） -->
+  <desktop:Extension Category="windows.startupTask"
+                     Executable="MengBot.exe"
+                     EntryPoint="Windows.FullTrustApplication">
+    <desktop:StartupTask TaskId="MengBotStartup"
+                         Enabled="false"
+                         DisplayName="MengBot" />
+  </desktop:Extension>
+</Extensions>

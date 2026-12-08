@@ -480,6 +480,9 @@ export interface UpdaterState {
    * can be shown, use this.
    */
   installMode?: "restart" | "handoff";
+  /** A Microsoft Store build: the Store updates it, so this app's own updater stays idle (Store policy 10.2.5). The UI
+   * says "managed by Microsoft Store" instead of "latest", because idle there is not the same as up to date. */
+  store?: boolean;
   /** hand-off only: the install command, already on the clipboard */
   command?: string;
   /** hand-off only: whether a terminal was opened to paste it into */

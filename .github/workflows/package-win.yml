@@ -91,10 +91,28 @@ jobs:
           if [ -f "$res/app-update.yml" ]; then
             grep -Eq '^repo: mengbot$' "$res/app-update.yml" || {
               echo "::error::app-update.yml does not point at EternalNight996/mengbot"; fail=1; }
-            # while the build is unsigned, a publisherName makes
-            # electron-updater reject every update as untrusted
+            # publisherName is the only thing electron-updater trusts when it
+            # installs an update, so the two states are gated in opposite
+            # directions (docs/signing-windows.md):
+            #   publisherName present -> every release/*.exe must really be signed
+            #   publisherName absent  -> the build must really NOT be signed
             if grep -q "publisherName" "$res/app-update.yml"; then
-              echo "::error::app-update.yml carries publisherName on an unsigned build"; fail=1
+              if ! node scripts/verify-win-signature.mjs; then
+                echo "::error::app-update.yml declares publisherName but release/*.exe is not validly signed — installed users would get ERR_UPDATER_INVALID_SIGNATURE on every update. Sign the build (CSC_LINK/WIN_CSC_LINK) or drop publisherName."
+                fail=1
+              fi
+            else
+              if node scripts/verify-win-signature.mjs --expect=unsigned; then
+                : # unsigned build without publisherName — the state shipped today
+              else
+                rc=$?
+                if [ "$rc" -eq 2 ]; then
+                  echo "::error::could not determine the signature state of release/*.exe (verify-win-signature exited 2) — refusing to pass the gate blind"
+                else
+                  echo "::error::a release/*.exe is code-signed but app-update.yml carries no publisherName — a signed build must declare the certificate subject in publisherName, or electron-updater rejects every update"
+                fi
+                fail=1
+              fi
             fi
           fi
           echo "--- app-update.yml ---"; cat "$res/app-update.yml" 2>/dev/null || true

@@ -1,0 +1,30 @@
+# Microsoft Store（AppX/MSIX）专用 overlay 片段 —— 只能叠加，不能替换主配置：
+#   electron-builder --win appx -c build/electron-builder.store.yml --publish never
+# （即 package.json 的 package:win:appx 脚本）
+#
+# 为什么单独存在，而不是写进 electron-builder.yml 的默认 win.target：
+#   1. AppX 只能在 Windows 上构建 —— makeappx / signtool 来自 Windows 10 SDK，mac 与 Linux 上出不了包。
+#      默认 win.target 会被 mac 构建机上的 release 流水线使用，appx 一旦写死在那里，整条发布链就挂。
+#   2. Store 包不需要 nsis / zip：商店只收 appx，多出的两件产物只是白白拉长构建时间。
+#      这里把 win.target 收窄成 appx x64 一件。
+#   3. Store 包不能带 app-update.yml：它会让应用在商店外自行更新，违反 Microsoft Store 政策 10.2.5
+#      （应用不得通过商店以外的渠道自行分发更新）。所以本 overlay 把 publish 置为 null，
+#      让 electron-builder 不写 app-update.yml，更新完全交给商店。
+#
+# VERIFY: publish: null 是否真的让 electron-builder 26.15.3 不生成 app-update.yml。
+#   验证方法：pnpm package:win:appx 打完包后检查
+#     release/win-unpacked/resources/app-update.yml
+#   必须不存在。若仍被生成，说明 26.15.3 的配置合并里 null 被忽略（或被主配置的 publish 段覆盖回来），
+#   此时改用显式的空 publisher 形态（例如顶层 publish: [] 或 -c.publish=null 命令行覆盖）再验一次。
+#
+# 不变的部分：appx 段的 identityName / publisher / publisherDisplayName / customExtensionsPath
+# 等键留在 electron-builder.yml 的 appx: 段里（叠加时与主配置合并），本文件只管 target 与 publish。
+win:
+  target:
+    - target: appx
+      arch: x64
+
+# 让 Store 包不产 app-update.yml（见上）。
+# YAML 写法说明：裸 null 在 YAML 核心 schema 下解析为 null 值（不是字符串 "null"）；
+# 写成 publish: "null" 或 publish: 'null' 反而会变成字符串，被 electron-builder 当成 provider 名而报错。
+publish: null

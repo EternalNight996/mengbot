@@ -105,7 +105,8 @@ import { CHECKOUT_SOURCES, cloudMenuSublabel, cloudTarget, createCloudAccountCli
 import { installCloudPlanIpc } from "./cloud-plan-ipc.mjs";
 import { cloudLinkOpensSheet, colorDotIcons, createCloudLook, createCloudReadyNotice, installCloudBuy, lookFile } from "./cloud-buy.mjs";
 import { createTrialNotices } from "./cloud-trial-notice.mjs";
-import { createDesktopPrefs, DESKTOP_PORTS, jsonFile, registerDesktopPrefs } from "./desktop-prefs.mjs";
+import { createDesktopPrefs, jsonFile, registerDesktopPrefs } from "./desktop-prefs.mjs";
+import { DESKTOP_PORTS, serverPortCandidates } from "./desktop-ports.mjs";
 import { createAnalytics } from "./analytics.mjs";
 import { createDesktopIncludedX } from "./included-x.mjs"; import { createDesktopIncludedPages } from "./included-pages.mjs";
 import { cloudPageSenderAllowed, cloudPlanDisk, cloudUnreachableText, createCloudPowerGate, isCloudHomeEntry, myCloudOrigin, rememberedCloudHome, savedCloudHomeOrigin, signInCloudSession, withCloudHome } from "./cloud-home.mjs";
@@ -123,6 +124,7 @@ import { createOrgLibrary } from "./org-library.mjs";
 import { createCompanyBackups } from "./company-backups.mjs";
 import { createCompanyBackupSchedule } from "./company-backup-schedule.mjs";
 import { installServerSessions, reportOwnListeners } from "./server-session.mjs";
+import { INSTALLER_SERVER_PORT, STORE_SERVER_PORT, isStoreBuild, migrateLegacyUserData, resolveUserDataDir } from "./store-data-dir.mjs";
 
 const { desktopCapabilities, nativeDesktopActions } = capabilitiesModule;
 const nativeActions = nativeDesktopActions(process.platform);
@@ -139,10 +141,34 @@ const { MIN_BOUNDS, normalizeUnreadCount, resolveWindowState } = require("./wind
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // The product is MengBot; keep the pre-rename userData folder so existing bots, settings and local keys survive.
-app.setPath("userData", path.join(app.getPath("appData"), "MengBot"));
+const installerUserDataDir = path.join(app.getPath("appData"), "MengBot");
+// A Store build runs under its own package identity, where %APPDATA% is virtualized into the package's LocalCache: its own
+// profile files go to ~/.mengbot/app instead, taking the installer's files across once. Bots, sessions and workspaces live
+// in ~/.mengbot and are untouched by that virtualization, so they are not moved here.
+const { dir: userDataDir, migrate: userDataMigration } = resolveUserDataDir({
+  homeDir: os.homedir(),
+  legacyDir: installerUserDataDir,
+  store: isStoreBuild(),
+});
+app.setPath("userData", userDataDir);
+if (userDataMigration) {
+  try {
+    const carried = migrateLegacyUserData(userDataMigration);
+    // slog opens its log stream further down this module, so the line is written on the first turn after startup begins.
+    const line = `store userData: ${carried.migrated.length} migrated, ${carried.skipped.length} skipped from ${userDataMigration.fromDir}`;
+    setImmediate(() => slog(line));
+  } catch (error) {
+    // A profile file that will not copy is never worth failing a launch over.
+    const line = `store userData: migration failed (${error?.message ?? error})`;
+    setImmediate(() => slog(line));
+  }
+}
 // vite binds IPv4; a bare "localhost" can resolve to ::1.
 const DEV_URL = process.env.ELECTRON_START_URL ?? "http://127.0.0.1:5199";
-let SERVER_PORT = 8799;
+// A Store build and the website build are different package identities, so the single-instance lock does not exclude each
+// other and both can run at once: whichever starts second would fail to bind a shared fixed port. Fixed, not probed, because
+// the pairing link names this port.
+let SERVER_PORT = isStoreBuild() ? STORE_SERVER_PORT : INSTALLER_SERVER_PORT;
 const APP_ICON = path.join(__dirname, "resources/app-icon.png");
 let desktopViewerWindow = null;
 let desktopViewerOwner = null;
@@ -1264,8 +1290,12 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
 
 async function startServerPackaged() {
   let everyPortForeignOwned = true;
+  // This build's own port comes first, then the shared fallbacks. The fixed port is a preference, not a reservation: a Store
+  // package and the website installer are different package identities, so their single-instance locks never exclude each
+  // other and both may be running at once. Whichever finds its port taken therefore steps down the list instead of failing.
+  const preferred = serverPortCandidates(SERVER_PORT, DESKTOP_PORTS);
   for (let attempt = 0; attempt < 2; attempt++) {
-    for (const port of DESKTOP_PORTS) {
+    for (const port of preferred) {
       if (desktopShutdownStarted) return false;
       const started = await startServerOn(port);
       if (started.proc) {

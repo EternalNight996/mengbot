@@ -1,0 +1,174 @@
+# Microsoft Store（AppX/MSIX）包，在真实 Windows runner 上构建，只产出 workflow artifact。
+#
+# 与 package-win.yml（官网 NSIS 版）的分工：
+#   - 本 job 出的是 Store 包。Store 包由 Microsoft 在提交后**重签**，所以本 job 不需要证书，
+#     也不引用任何签名 secret（不读 CSC_LINK / WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD）。
+#   - 本 job **不创建 GitHub release**：产物只能进 Partner Center 提交，不能直接分发给用户
+#     （未重签的 appx 侧载需要开发者模式 + 信任证书，也不走商店审核链）。
+#   - 官网 NSIS 版仍由 package-win.yml 出，两条通道并存，版本号必须同步（见
+#     docs/store-distribution.md 第 2 节，不同步会让 latest 指回旧版造成静默降级）。
+#
+# 上架流程、版本号映射、Partner Center 三项对照、提交清单与排错：docs/store-distribution.md
+name: Package Windows Store (AppX)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit/tag/branch to build (defaults to the branch this is run from)"
+        required: false
+        type: string
+
+jobs:
+  package:
+    name: Store appx
+    runs-on: windows-latest
+    timeout-minutes: 30
+    # 这三项在仓库 variable 未设置时是空字符串，校验步骤会跳过比对、只打印清单里的实际值。
+    # 注意：electron-builder.yml 的 appx: 段当前写的是**字面量默认值**（${env.X} 那几行被注释掉，
+    # 原因见该文件 248-251 行的 VERIFY），所以本 env 段今天不改变包内容，只用于提前暴露
+    # "仓库配置与 Partner Center 不一致" 这类上传必拒的错误。
+    env:
+      MB_STORE_IDENTITY: ${{ vars.MB_STORE_IDENTITY }}
+      MB_STORE_PUBLISHER: ${{ vars.MB_STORE_PUBLISHER }}
+      MB_STORE_PUBLISHER_DISPLAY: ${{ vars.MB_STORE_PUBLISHER_DISPLAY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Ensure Electron binary
+        run: node node_modules/electron/install.js
+      # 打进 app 的是编译后的 JS，残留的 dist/ dist-server/ 会被原样塞进包（0.1.15 那次事故）。
+      # 全新 checkout 本来就是干净的，这里显式写出来。
+      - name: clean build outputs
+        shell: bash
+        run: rm -rf dist dist-server release
+      # pnpm package:win:appx = package:prepare + build:cua:win
+      #   + electron-builder --win appx -c build/electron-builder.store.yml --publish never
+      # appx 段（identityName / publisher / publisherDisplayName / customExtensionsPath）留在主配置里，
+      # overlay 只收窄 win.target 并把 publish 置 null。makeappx 来自 windows-latest 预装的 Windows SDK。
+      - run: pnpm package:win:appx
+      # appx 就是 zip。解出来读 AppxManifest.xml，是本 job 唯一的证据来源；
+      # 用 pwsh + Expand-Archive，避免依赖 runner 上有没有 unzip / 是哪个 tar。
+      - name: extract AppxManifest.xml
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appx = @(Get-ChildItem -Path release -Filter *.appx -File)
+          if ($appx.Count -ne 1) { throw "expected exactly one release/*.appx, found $($appx.Count)" }
+          $zip = Join-Path $env:RUNNER_TEMP 'mb-appx.zip'
+          Copy-Item -LiteralPath $appx[0].FullName -Destination $zip -Force
+          $out = Join-Path $env:RUNNER_TEMP 'mb-appx'
+          if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+          Expand-Archive -LiteralPath $zip -DestinationPath $out -Force
+          if (-not (Test-Path (Join-Path $out 'AppxManifest.xml'))) {
+            throw "AppxManifest.xml missing after extracting $($appx[0].Name)"
+          }
+          "extracted $($appx[0].Name) ($([math]::Round($appx[0].Length / 1MB, 1)) MiB)"
+      # 一个能上传、能装、但在商店里行为不对的包，比构建失败更贵（审核按天计）。
+      # 所以下面几条都在构建机上硬断言，失败即红。
+      - name: verify the Store package
+        shell: bash
+        run: |
+          fail=0
+
+          # --- 1. 产物存在 ---
+          appx=$(ls release/*.appx 2>/dev/null | head -n1 || true)
+          if [ -z "$appx" ]; then
+            echo "::error::no release/*.appx was produced — check the appx target in build/electron-builder.store.yml"
+            exit 1
+          fi
+          manifest="$RUNNER_TEMP/mb-appx/AppxManifest.xml"
+          if [ ! -f "$manifest" ]; then
+            echo "::error::AppxManifest.xml not found at $manifest (the extract step should have failed earlier)"
+            exit 1
+          fi
+
+          # 清单可能被格式化多行，先压平再按元素取属性
+          flat=$(tr -d '\r\n' < "$manifest")
+          identity=$(printf '%s' "$flat" | grep -o '<Identity [^>]*>' | head -n1 || true)
+          attr() {
+            printf '%s' "$1" | grep -o " $2=\"[^\"]*\"" | head -n1 \
+              | sed -e "s/^ $2=\"//" -e 's/"$//' || true
+          }
+          name=$(attr "$identity" Name)
+          publisher=$(attr "$identity" Publisher)
+          version=$(attr "$identity" Version)
+          display=$(printf '%s' "$flat" | grep -o '<PublisherDisplayName>[^<]*</PublisherDisplayName>' \
+            | head -n1 | sed -e 's/<[^>]*>//g' || true)
+
+          # --- 2. Identity 三件 + 扩展 ---
+          [ -n "$name" ] || { echo "::error::AppxManifest Identity@Name is empty"; fail=1; }
+          [ -n "$publisher" ] || { echo "::error::AppxManifest Identity@Publisher is empty"; fail=1; }
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::AppxManifest Identity@Version is '$version' — MSIX 要求四段数字（0.1.27 -> 0.1.27.0），四段以外 makeappx / 提交都会拒"
+            fail=1
+          fi
+          if ! printf '%s' "$flat" | grep -Eq 'Category="windows\.protocol"'; then
+            echo "::error::no windows.protocol extension — build/appx-extensions.xml 没被并入清单，MSIX 下 mengbot:// 链接不会唤起应用"
+            fail=1
+          elif ! printf '%s' "$flat" | grep -Eq '<[^>]*Protocol[[:space:]][^>]*Name="mengbot"'; then
+            echo "::error::windows.protocol exists but no Protocol with Name=\"mengbot\" — 协议名与主进程注册的不一致"
+            fail=1
+          fi
+          if ! printf '%s' "$flat" | grep -Eq 'Category="windows\.startupTask"'; then
+            echo "::error::no windows.startupTask extension — MSIX 下 setLoginItemSettings 失效，开机自启开关会变成空操作"
+            fail=1
+          fi
+
+          # 仓库 variable 设了才比对：差异会直接导致上传被拒，早失败比提交后等几天强
+          expect() {
+            if [ -n "${2:-}" ] && [ "$1" != "$2" ]; then
+              echo "::error::$3 mismatch: manifest='$1' expected='$2' — Partner Center 与仓库配置必须逐字符一致"
+              fail=1
+            fi
+          }
+          expect "$name" "${MB_STORE_IDENTITY:-}" identityName
+          expect "$publisher" "${MB_STORE_PUBLISHER:-}" publisher
+          expect "$display" "${MB_STORE_PUBLISHER_DISPLAY:-}" publisherDisplayName
+          if [ "$publisher" = "CN=Dream God" ]; then
+            echo "::warning::publisher 仍是占位值 'CN=Dream God' — Partner Center 一定拒；提交前覆盖成真实的 CN=… 字符串"
+          fi
+
+          # --- 3. Store 包不得自带更新源（政策 10.2.5：不得绕过商店自行更新）---
+          update_bad=0
+          if [ -f release/win-unpacked/resources/app-update.yml ]; then
+            echo "::error::release/win-unpacked/resources/app-update.yml exists — Store 包会绕过商店自行更新（政策 10.2.5），审核必拒"
+            update_bad=1
+          fi
+          inside=$(find "$RUNNER_TEMP/mb-appx" -name app-update.yml -print -quit 2>/dev/null || true)
+          if [ -n "$inside" ]; then
+            echo "::error::app-update.yml is packed inside the appx ($inside) — Store 包不能带更新源"
+            update_bad=1
+          fi
+          if [ "$update_bad" -ne 0 ]; then
+            fail=1
+            echo "::error::排查方向：build/electron-builder.store.yml 的顶层 publish: null 大概率被主配置的 publish 段合并覆盖了（26.15.3 的合并顺序见 docs/store-distribution.md 第 7 节）。改法：在该 overlay 里改用 publish: []，或用命令行覆盖 pnpm package:win:appx -- -c.publish=null 后重新出包。"
+          fi
+
+          # --- 4. 人工核对用 ---
+          echo "--- AppxManifest ---"
+          echo "Identity@Name:          $name"
+          echo "Identity@Publisher:     $publisher"
+          echo "Identity@Version:       $version"
+          echo "Properties@DisplayName: $display"
+          echo "package.json version:   $(node -p "require('./package.json').version")"
+          echo "commit:                 $(git rev-parse HEAD)"
+          echo "--- artifacts ---"
+          ls -lh release/*.appx release/*.blockmap 2>/dev/null || true
+          exit $fail
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: windows-store-appx
+          path: |
+            release/*.appx
+            release/*.blockmap
+          if-no-files-found: error
+          retention-days: 14

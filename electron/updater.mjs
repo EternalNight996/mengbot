@@ -12,6 +12,7 @@ import {
 } from "./package-install-command.mjs";
 import { canInstallElevated, installPackageElevated } from "./elevated-install.mjs";
 import { releaseSingleInstanceLock } from "./single-instance.mjs";
+import { isStoreBuild } from "./store-data-dir.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
 import { createUpdaterCoordinator } from "./updater-coordinator.mjs";
 import { createQuietInstall, installFailed, launchAfter, LOOK_EVERY_MS, updateSeen } from "./update-when-quiet.mjs";
@@ -146,6 +147,14 @@ export function attachUpdaterWindow(mainWindow) {
 
 /** `signals` (quietSignals): what tells a quiet moment; without them a downloaded update installs only on Restart or quit. */
 export function startUpdater(signals = null) {
+  // A Microsoft Store (MSIX) build is updated by the Store alone: an update installed from inside the app would be
+  // published outside the Store, which Store policy 10.2.5 forbids. Staying idle is not the same as being up to date,
+  // so the state says so: `store: true` lets the UI tell "latest" apart from "managed by Microsoft Store".
+  if (isStoreBuild()) {
+    updaterCoordinator = null;
+    setState({ status: "idle", store: true });
+    return;
+  }
   if (!app.isPackaged) {
     updaterCoordinator = null;
     setState({ status: "idle" });

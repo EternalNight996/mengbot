@@ -121,6 +121,19 @@ test("Linux: the person's autostart entry has no hidden flag and no lending mark
   assert.equal(existsSync(entry), false);
 });
 
+test("a Store build writes no login item, offers no switch, and says Windows has to be asked instead", async t => {
+  const dir = await temp(t);
+  const app = windowsApp([{ name: "electron.app.MengBot", args: [] }]);
+  const login = createOpenAtLogin({ app, file: path.join(dir, "store.json"), platform: "win32", home: dir, argv: ["MengBot.exe"], storeBuild: true });
+  const handlers = new Map();
+  installOpenAtLogin({ ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) }, guard: (_channel, handler) => handler, loginItem: login, changed: () => {} });
+  assert.deepEqual(await handlers.get("open-at-login:state")({}), { available: false, on: false }, "nothing reports on when nothing can be written");
+  assert.deepEqual(login.choose(true), { ok: false, reason: "store" }, "it never claims the login item was written");
+  login.follow(true);
+  assert.deepEqual([...app.items.keys()], ["electron.app.MengBot"], "MSIX virtualizes the Run key: no entry written or removed");
+  assert.equal(existsSync(path.join(dir, "store.json")), false, "and no preference recorded for a change that did not happen");
+});
+
 test("a build that cannot add a login item offers no switch and changes nothing", async t => {
   const dir = await temp(t);
   const app = fakeApp({ isPackaged: false });

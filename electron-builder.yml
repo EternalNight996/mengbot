@@ -201,6 +201,9 @@ win:
       arch: x64
     - target: zip
       arch: x64
+    # appx 不在默认 target 里：它只由 build/electron-builder.store.yml 叠加启用（pnpm package:win:appx）。
+    # 原因：appx 依赖 Windows SDK 的 makeappx，而 release 流水线在 mac 构建机上出 Windows 包，
+    # 把 appx 放进默认 target 会让整条发布链在 mac 上失败。
   icon: build/icon.ico
   extraResources:
     - from: dist-native/cloudflared/win32-x64/cloudflared.exe
@@ -225,6 +228,53 @@ win:
   # publisherName without actually signing, or every update is rejected as
   # untrusted; and once signed, keep the cert subject stable (or list both old
   # and new in publisherName) or you strand already-installed users.
+  # Opt-in signing lives in build/electron-builder.signing.yml (叠加用 -c, 不替换本文件)
+  # plus the CSC_LINK/CSC_KEY_PASSWORD env path; see docs/signing-windows.md.
+
+# appx（MSIX 容器）段：只影响 appx 构建，nsis/zip 不受影响；appx 只能在 Windows 上构建
+# （makeappx / signtool 来自 Windows 10 SDK，mac 与 Linux 上出不了包）。
+# 上架流程、双通道差异、版本号映射与提交清单见 docs/store-distribution.md；
+# Store 专用 overlay 见 build/electron-builder.store.yml。本段不参与 Electron 运行时行为。
+#
+# identityName / publisher / publisherDisplayName 三项必须与 Partner Center 里该应用的三项
+# 字符串**逐字符**一致，否则上传直接失败（不是警告，是拒绝）。
+# 换真实值不必改本文件，用 CLI 覆盖（pnpm 会把 `--` 之后的参数透传给脚本）：
+#   pnpm package:win:appx -- -c.appx.publisher="$env:MB_STORE_PUBLISHER"
+# 环境变量映射（今天的默认值 = 字面量，见下）：
+#   MB_STORE_APP_ID            → appx.applicationId           默认 MengBot
+#   MB_STORE_IDENTITY          → appx.identityName            默认 MengBot
+#   MB_STORE_PUBLISHER         → appx.publisher               默认 CN=Dream God（占位）
+#   MB_STORE_PUBLISHER_DISPLAY → appx.publisherDisplayName     默认 惠州市梦游科技有限公司
+# VERIFY: eb 26.15.3 的 ${env.X} 宏没有内联兜底语法（变量未设置时展开成空字符串，只在日志里
+# warn，不报错），而空的 identityName / publisher 会让 makeappx 直接失败；所以每个字段的**生效值
+# 是字面量默认值**，上一行注释里给了 ${env.X} 写法，需要环境变量驱动时把那行取消注释、删掉字面量
+# 那行，并保证构建前环境里真的有值（CI 见 .github/workflows/package-store.yml 的 env 段）。
+# 不改文件的等价覆盖方式：
+#   pnpm package:win:appx -- -c.appx.publisher="$env:MB_STORE_PUBLISHER"
+appx:
+  # AppxManifest 里 Application@Id（包内唯一，不是商店 ID）
+  applicationId: MengBot
+  #   applicationId: ${env.MB_STORE_APP_ID}
+  # Partner Center → Identity Name
+  #   identityName: ${env.MB_STORE_IDENTITY}
+  identityName: MengBot
+  # 必须与 Partner Center 的 Publisher 字符串完全一致（形如 CN=Your Company），否则上传直接失败；
+  # CN=Dream God 只是占位，发布前必须替换成真实主体。
+  #   publisher: ${env.MB_STORE_PUBLISHER}
+  publisher: CN=Dream God
+  # Partner Center → Publisher Display Name（商店页 / 安装界面显示的公司名）
+  #   publisherDisplayName: ${env.MB_STORE_PUBLISHER_DISPLAY}
+  publisherDisplayName: 惠州市梦游科技有限公司
+  displayName: MengBot
+  # 沿用 package.json 的 description 语义：中文优先的 AI 机器人团队聊天应用
+  description: MengBot：中文优先的 AI 机器人团队聊天应用。
+  # 与 Store 提交时勾选的语言一致；第一项是 manifest 的默认语言
+  languages:
+    - zh-CN
+    - en-US
+  backgroundColor: '#464646'
+  # 协议注册 + 开机自启：替代主进程里的 HKCU 注册（MSIX 下注册表被虚拟化，两者都失效）
+  customExtensionsPath: build/appx-extensions.xml
 
 nsis:
   oneClick: true

@@ -1,6 +1,13 @@
 export declare const HIDDEN_ARG: string;
 export declare function autostartEntry(exec: string, options?: { lending?: boolean }): string;
-type LoginItem = { follow(on: boolean): void; startedHidden(): boolean; available(): boolean; chosen(): boolean; choose(on: boolean): void };
+type LoginItem = {
+  follow(on: boolean): void;
+  startedHidden(): boolean;
+  available(): boolean;
+  chosen(): boolean;
+  /** A Store build enabled nothing and says so; elsewhere the settings were written and nothing is returned. */
+  choose(on: boolean): { ok: false; reason: "store" } | void;
+};
 export declare function createOpenAtLogin(options: {
   app: {
     isPackaged: boolean;
@@ -13,6 +20,8 @@ export declare function createOpenAtLogin(options: {
   home: string;
   argv?: string[];
   execPath?: string;
+  /** Whether this is a Microsoft Store (MSIX) build, where no login item can be written; defaults to isStoreBuild(). */
+  storeBuild?: boolean;
 }): LoginItem;
 export declare function installOpenAtLogin(options: {
   ipcMain: { handle(channel: string, handler: (...args: any[]) => unknown): void };

@@ -1,0 +1,73 @@
+# 可选的 Windows 代码签名 override 片段（opt-in，默认不生效）。
+#
+# 用法：只能叠加，不能替换主配置：
+#   electron-builder --win -c build/electron-builder.signing.yml --publish never
+# （即 package.json 的 package:win:signed:token 脚本）
+#
+# 默认行为：本文件里的签名键全部处于注释态，叠加后的构建与 `pnpm package:win` 完全一致
+# —— 未签名、app-update.yml 不带 publisherName、打包产物字节不变。
+#
+# 首选通道不是本文件，而是环境变量 CSC_LINK / WIN_CSC_LINK + CSC_KEY_PASSWORD /
+# WIN_CSC_KEY_PASSWORD：设了这两个变量，electron-builder 自动给安装包和 win-unpacked 里的 exe
+# 签名，并从证书 subject 提取 publisherName 写入 app-update.yml。只有下面两种场景才需要本文件：
+#   1. USB token / 证书已导入 Windows 证书存储（用 certificateSubjectName，必要时加 certificateSha1）
+#   2. Azure Trusted Signing（azureSignOptions）
+# 详见 docs/signing-windows.md。
+#
+# VERIFY: electron-builder 26.x 的 Windows 签名键至少存在两种形态 —— 26.15.3 里是
+# win.signtoolOptions / win.azureSignOptions（本文件按 26.15.3 的 out/options/winOptions.d.ts 写），
+# 更新版本可能改成统一的 win.sign。首次打包前必须先确认所用版本的实际 schema 再取消注释：
+#   cat node_modules/app-builder-lib/out/options/winOptions.d.ts | grep -n 'WindowsSigntoolConfiguration' -A 40
+# 注意 26.15.3 里时间戳键名是 timeStampServer（大写 S），不是 timestampServer；
+# 写错键名 electron-builder 会当作未知键忽略或报错，时间戳就悄悄不打了。
+#
+# 三组通道互斥：同时启用两组以上会导致签名行为不确定（26.15.3 的文档写明
+# signtoolOptions 与 azureSignOptions 不能同时使用，后者优先）。只启用其中一组。
+
+win:
+  # 这一行只是让 -c 叠加后的 win 段非空（整段无有效键时解析成 null，
+  # electron-builder 合并 null 的行为依赖版本）。它的值等于默认值，不影响签名结果，
+  # 启用下方任一通道时可以保留，也可以删掉。
+  verifyUpdateCodeSignature: true
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # 通道 B1：PFX 文件（.pfx / .p12 落在磁盘上）
+  # 适用：手里有 pfx 文件；CI 里把 secrets 里的 base64 证书落地成临时文件后用本通道。
+  # certificateFile 与 certificateSubjectName / certificateSha1 三选一，不能同时出现。
+  # 只是本地或 CI 签 Windows 包的话，优先用 CSC_LINK/CSC_KEY_PASSWORD 环境变量，无需本块。
+  # ─────────────────────────────────────────────────────────────────────────
+  # signtoolOptions:
+  #   certificateFile: ${env.WIN_CERT_FILE}          # VERIFY: ${env.X} 是否在 signtoolOptions 里被展开未在本机静态确认；报 cannot find certificate file 就改绝对路径或 CSC_LINK
+  #   certificatePassword: ${env.WIN_CERT_PASSWORD}  # pfx 口令
+  #   signingHashAlgorithms: [sha256]
+  #   timeStampServer: http://timestamp.digicert.com
+  #   # 多证书过渡期才手填；平时不写，electron-builder 从证书 subject 自动取 CN
+  #   publisherName: ${env.WIN_PUBLISHER_NAME}
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # 通道 B2：USB token / 已导入 Windows 证书存储（无 pfx 文件）
+  # 适用：EV / OV 证书装在硬件 token 或系统证书存储里，只能在 Windows 上签。
+  # 与 B1 的 certificateFile 互斥；certificateSha1 用来在多张候选证书里精确定位，
+  # 可以和 certificateSubjectName 一起用，不能用它单独替代 subjectName 以外的场景。
+  # ─────────────────────────────────────────────────────────────────────────
+  # signtoolOptions:
+  #   certificateSubjectName: ${env.WIN_CERT_SUBJECT}  # 证书的 issued to，例如 CN=惠州市梦游科技有限公司
+  #   certificateSha1: ${env.WIN_CERT_SHA1}            # 可选：多张证书命中同一 subject 时指定指纹
+  #   signingHashAlgorithms: [sha256]
+  #   timeStampServer: http://timestamp.digicert.com
+  #   publisherName: ${env.WIN_PUBLISHER_NAME}          # 同上：过渡期才手填
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # 通道 B3：Azure Trusted Signing（云端签名，CI 可无人值守）
+  # 适用：不想管硬件 token，直接把证书托管在 Azure；认证走 AZURE_TENANT_ID /
+  # AZURE_CLIENT_ID / AZURE_CLIENT_SECRET（EnvironmentCredential）。
+  # 与 signtoolOptions 互斥（26.15.3 里 azureSignOptions 优先）。
+  # 注意 azureSignOptions.publisherName 是必填项，不会自动从证书推导。
+  # ─────────────────────────────────────────────────────────────────────────
+  # azureSignOptions:
+  #   publisherName: ${env.WIN_PUBLISHER_NAME}                # 必填，必须与证书主体一致
+  #   endpoint: ${env.WIN_AZURE_SIGNING_ENDPOINT}             # 例如 https://eus.codesigning.azure.net
+  #   certificateProfileName: ${env.WIN_AZURE_CERT_PROFILE}
+  #   codeSigningAccountName: ${env.WIN_AZURE_SIGNING_ACCOUNT}
+  #   fileDigest: SHA256
+  #   timestampRfc3161: http://timestamp.acs.microsoft.com
