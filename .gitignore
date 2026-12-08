@@ -42,3 +42,4 @@ deploy/podman/.env.*
 /.env
 
 experiments/**/target
+dist-cloud/

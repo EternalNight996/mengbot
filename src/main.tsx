@@ -17,6 +17,20 @@ import { endedBeforeReload, forgetEndedSession, SESSION_ENDED_REASON } from "./l
 import "./styles.css";
 import { startHardcodedZh } from "./lib/zh-hardcoded";
 
+// 浏览器直连部署（cloud.mengbot.com.cn 这类 Web 入口）没有桌面桥：
+// 未登录时应该去账号中心登录，而不是弹出「输入配对码」。
+const browserHosted = (() => {
+  if (typeof window === "undefined") return false;
+  const bridge = (window as unknown as { ogb?: { home?: unknown } }).ogb;
+  return !bridge || bridge.home === undefined;
+})();
+const ACCOUNT_CENTER = "https://accounts.mengbot.com.cn/account";
+
+function gotoAccountCenter(): void {
+  const next = encodeURIComponent(location.href);
+  location.replace(`${ACCOUNT_CENTER}?redirect=${next}`);
+}
+
 // Before first paint; settleAdvancedModeDefault must run before applySkin writes mb-skin.
 settleAdvancedModeDefault();
 applySkinChoice(readSkinChoice());
@@ -42,6 +56,11 @@ async function chooseRoot(): Promise<React.ReactNode> {
   }
   const session = await readSessionState();
   if (session.kind === "unauthenticated") {
+    // Web 入口（cloud.mengbot.com.cn）：未登录直接去账号中心，不弹配对页。
+    if (browserHosted) {
+      gotoAccountCenter();
+      return null;
+    }
     const pair = <PairPage initialCode={null} reason={endedBeforeReload() ? SESSION_ENDED_REASON : session.error} />;
     return home ? <SignedOutAtHome bridge={home} fallback={pair} /> : pair;
   }
