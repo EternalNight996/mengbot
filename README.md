@@ -30,12 +30,12 @@ MengBot 不是一个大聊天框，而是一支能接活的团队：按角色拆
 
 | 平台 | 安装方式 |
 |---|---|
-| Windows | [安装版](https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-setup.exe) · [便携版](https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-x64.exe) · [zip](https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-x64.zip) |
-| macOS | [Apple Silicon](https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-mac-arm64.zip) · [Intel](https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-mac-x64.zip) |
-| Linux | [AppImage](https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-x86_64.AppImage) · [deb](https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-amd64.deb) |
-| iOS | [Web Clip 描述文件](https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-ios.mobileconfig) · 或 Safari 打开 [下载页](https://app.mengbot.com.cn/download.html#ios) |
-| Android | [下载 APK](https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.290-android.apk) |
-| Web | https://app.mengbot.com.cn |
+| Windows | [安装版 / 便携版 / zip](https://github.com/EternalNight996/mengbot/releases/latest) |
+| macOS | [Apple Silicon / Intel](https://github.com/EternalNight996/mengbot/releases/latest) |
+| Linux | [AppImage / deb](https://github.com/EternalNight996/mengbot/releases/latest) |
+| iOS | [Web Clip 描述文件](https://github.com/EternalNight996/mengbot/releases/latest) · 或 [下载页](https://www.mengbot.com.cn/download.html) |
+| Android | [下载 APK](https://github.com/EternalNight996/mengbot/releases/latest) |
+| Web | 随桌面端提供 —— 浏览器打开本机 `127.0.0.1:8799` |
 
 ## 🪟 Windows 安装包签名状态
 
@@ -50,7 +50,7 @@ MengBot 不是一个大聊天框，而是一支能接活的团队：按角色拆
 
 ## 🚀 快速开始
 
-1. 打开 [www.mengbot.com.cn](https://www.mengbot.com.cn/) 或 [Releases](https://github.com/EternalNight996/mengbot/releases/tag/v0.1.0) 下载桌面端；
+1. 打开 [下载页](https://www.mengbot.com.cn/download.html) 或 [Releases](https://github.com/EternalNight996/mengbot/releases/latest) 下载桌面端；
 2. 登录同一 MengBot 账号（或使用配对码把手机接到这台电脑）；
 3. 建一个机器人，给它角色与工具，开始派活。
 
