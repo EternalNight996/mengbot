@@ -25,7 +25,7 @@ The desktop application ships two separate components:
   includes the exact changes and modification notices, plus package-version
   metadata; dependency versions remain locked. The original Apache and axe
   notices remain unchanged. `scripts/build-windows-browser-vendor.mjs` pins
-  the source archive, patch, Rust 1.97.1, pnpm 11.1.3 and Windows GNU target,
+  the source archive, patch, Rust 1.100.0, pnpm 11.1.3 and Windows GNU target,
   builds the real upstream dashboard, and emits executable and build-input
   digests in `provenance.json`. Native Windows cold-start and close/reopen
   checks are required before those executable bytes are published and pinned.

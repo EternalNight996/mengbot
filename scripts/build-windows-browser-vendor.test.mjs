@@ -12,7 +12,7 @@ describe("reviewed Windows browser dependency build", () => {
     expect(WINDOWS_VENDOR_SOURCE.url).toContain(WINDOWS_VENDOR_SOURCE.commit);
     expect(WINDOWS_VENDOR_TARGET).toBe("x86_64-pc-windows-gnu");
     expect(WINDOWS_VENDOR_VERSION).toBe("0.36.0-mb.2");
-    expect(WINDOWS_VENDOR_RUST).toBe("1.97.1");
+    expect(WINDOWS_VENDOR_RUST).toBe("1.100.0");
     expect(WINDOWS_VENDOR_PNPM).toBe("11.1.3");
     expect(WINDOWS_VENDOR_PATCH_SHA256).toMatch(/^[0-9a-f]{64}$/);
     const patch = readFileSync(new URL("../third_party/browser/agent-browser-windows-stdio.patch", import.meta.url));
