@@ -433,12 +433,18 @@ export function createCloudAccountClient({ store, openBrowser, openCheckoutPage 
       const result = await oidcForm("/device/auth", { client_id: "desktop", scope: "openid profile email", prompt: "consent" });
       if (!current(stamp)) return state();
       const interval = Number.isSafeInteger(result.interval) ? result.interval : 5;
-      const baseUri = text(result.verification_uri, 2048) ? result.verification_uri : "https://accounts.mengbot.com.cn/device";
+      const baseUri = text(result.verification_uri, 2048) ? result.verification_uri : oidcIssuer.replace(/\/+$/, "") + "/device";
       const complete = text(result.verification_uri_complete, 2048) ? result.verification_uri_complete : baseUri;
       const verificationUri = complete.includes("user_code=")
         ? complete
         : complete + (complete.includes("?") ? "&" : "?") + "user_code=" + encodeURIComponent(result.user_code);
-      if (!text(result.device_code, 512) || !text(result.user_code, 64) || !text(verificationUri, 2048) ||
+      // Only the issuer's own page is ever handed to the OS: a link another host
+      // named is refused, exactly as an untrusted Admin link was before the OIDC
+      // move. Loopback over http stays a fixture-only exception.
+      const issuerOrigin = (() => { try { return new URL(oidcIssuer).origin; } catch { return ""; } })();
+      const trustedPage = (uri) => { try { const url = new URL(uri);
+        return url.origin === issuerOrigin && (url.protocol === "https:" || (fixture && url.protocol === "http:")); } catch { return false; } };
+      if (!text(result.device_code, 512) || !text(result.user_code, 64) || !text(verificationUri, 2048) || !trustedPage(verificationUri) ||
         !Number.isSafeInteger(result.expires_in) || result.expires_in < 1 || result.expires_in > MAX_ENROLL_SECONDS ||
         interval < 5 || interval > 60) throw new Error("Invalid Cloud authorization.");
       pending = { oidc: true, deviceCode: result.device_code, verificationUri, expiresAt: now() + result.expires_in * 1000, interval: interval * 1000 };
