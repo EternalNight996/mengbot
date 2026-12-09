@@ -1,7 +1,7 @@
 import { lanAddresses, tailnetName, tailscaleAddress } from "./listener.ts";
 import { defaultHostName } from "./mdns.ts";
 
-export const COMPANION_ENDPOINT_KINDS = ["hosted", "tailnet", "lan", "bonjour"] as const;
+export const COMPANION_ENDPOINT_KINDS = ["tailnet", "lan", "bonjour"] as const;
 
 export type CompanionEndpointKind = (typeof COMPANION_ENDPOINT_KINDS)[number];
 
@@ -14,52 +14,22 @@ export interface CompanionEndpoint {
 
 export const MAX_COMPANION_ENDPOINTS = 8;
 
-/** A hosted endpoint is public internet infrastructure, so a typo refuses to
- * start rather than pass as a local route. It must be a bare HTTPS origin. */
-export function hostedCompanionUrl(value: string | undefined): string | null {
-  const configured = value?.trim();
-  if (!configured) return null;
-
-  let parsed: URL;
-  try {
-    parsed = new URL(configured);
-  } catch {
-    throw new Error("MB_COMPANION_HOSTED_URL must be an absolute HTTPS origin");
-  }
-
-  if (
-    parsed.protocol !== "https:" ||
-    parsed.username ||
-    parsed.password ||
-    (parsed.pathname !== "" && parsed.pathname !== "/") ||
-    parsed.search ||
-    parsed.hash
-  ) {
-    throw new Error("MB_COMPANION_HOSTED_URL must be an HTTPS origin without a path, credentials, query, or fragment");
-  }
-
-  return parsed.origin;
-}
-
 const httpOrigin = (host: string, port: number): string => {
   const authority = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
   return `http://${authority}:${port}`;
 };
 
-/** Best first: the hosted HTTPS route when configured, then the direct routes
- * in the host list's order, Bonjour last. The cap bounds QR size and the
- * connection walk. */
+/** Best first: the direct routes in the host list's order, Bonjour last. The
+ * cap bounds QR size and the connection walk. */
 export function companionEndpointCandidates(
   port: number,
   addresses: string[] = lanAddresses(),
   magicDnsName: string | null = tailnetName(),
-  hostedUrl: string | null = null,
   bonjourHost: string = defaultHostName(),
 ): CompanionEndpoint[] {
   const tailscale = tailscaleAddress(addresses);
   const candidates: CompanionEndpoint[] = [];
 
-  if (hostedUrl) candidates.push({ url: hostedUrl, kind: "hosted", priority: 0 });
   if (tailscale && magicDnsName) {
     candidates.push({ url: httpOrigin(magicDnsName, port), kind: "tailnet", priority: 100 });
   }

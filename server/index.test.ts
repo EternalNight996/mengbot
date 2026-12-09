@@ -9223,7 +9223,6 @@ describe("harness HTTP API", () => {
       const root = /<mengbot-skill id="data-dashboards" version="[^"]+" root="([^"]+)">/.exec(system)?.[1];
       expect(root).toBeTruthy();
       expect(existsSync(join(root!, "dashboard.html"))).toBe(true);
-      expect(system).toContain("publish_page");
       expect(system).not.toContain('<mengbot-skill id="create-verification-skill"');
     } finally {
       await api("POST", `/api/bots/${bot.id}/interrupt`);

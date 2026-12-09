@@ -274,16 +274,6 @@ const __APP_VERSION__: string;
         wakeState(): Promise<DesktopRoutineWake>;
         keepAwake(enabled: boolean): Promise<DesktopRoutineWake>;
       };
-      companionAccount?: {
-        state(): Promise<CompanionAccountState>;
-        requestCode(email: string): Promise<CompanionAccountState>;
-        verifyCode(email: string, code: string): Promise<CompanionAccountState>;
-        retry(): Promise<CompanionAccountState>;
-        /** Create or repair this computer's HTTPS address because a person
-         * is pairing now. Absent in older desktop builds. */
-        prepare?(): Promise<CompanionAccountState>;
-        signOut(): Promise<CompanionAccountState>;
-      };
       /** Local-shell-only bridge for trusted approval-mode transitions. It is
        * absent on remote server pages and in older desktop builds. */
       approvals?: {

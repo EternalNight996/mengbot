@@ -5,11 +5,12 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
 
+import { CLOUD_ORIGIN, stagingCloudOrigin } from "../electron/cloud-account.mjs";
 import { DEVS_REPORT_LIMITS, withoutContact, type DevsReportPayload } from "./devs-report.ts";
 
 export const BUG_REPORT_PATH = "/api/bug-reports";
-export const PRODUCTION_CLOUD_ORIGIN = "https://cloud.mengbot.com.cn";
-export const STAGING_CLOUD_ORIGIN = "https://mb-cloud-staging.fly.dev";
+/** The same production Cloud the desktop app signs in to: one address, not a second copy of it. */
+export const PRODUCTION_CLOUD_ORIGIN = CLOUD_ORIGIN;
 const SEND_TIMEOUT_MS = 20_000;
 const ANSWER_MAX_BYTES = 16 * 1024;
 
@@ -21,7 +22,7 @@ export type SendOutcome =
   | { ok: false; retry: false; why: "refused"; detail: string };
 
 /** MB_BUG_REPORT_URL (an https address, or http on this machine's loopback, for fixtures), else a Cloud home's own
- * Admin origin, else the staging or production Cloud. */
+ * Admin origin, else the staging Cloud when MB_CLOUD_STAGING=1 names one, else the production Cloud. */
 export function bugReportEndpoint(env: NodeJS.ProcessEnv, cloudOrigin?: string | null): string {
   const explicit = env.MB_BUG_REPORT_URL?.trim();
   if (explicit) {
@@ -31,7 +32,8 @@ export function bugReportEndpoint(env: NodeJS.ProcessEnv, cloudOrigin?: string |
       if ((url.protocol === "https:" || loopback) && !url.username && !url.password) return url.href;
     } catch { /* not an address: the default below */ }
   }
-  const origin = cloudOrigin ?? (env.MB_CLOUD_STAGING === "1" ? STAGING_CLOUD_ORIGIN : PRODUCTION_CLOUD_ORIGIN);
+  const staging = env.MB_CLOUD_STAGING === "1" ? stagingCloudOrigin(env) : "";
+  const origin = cloudOrigin || staging || PRODUCTION_CLOUD_ORIGIN;
   return `${origin.replace(/\/+$/, "")}${BUG_REPORT_PATH}`;
 }
 

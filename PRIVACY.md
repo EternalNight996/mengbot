@@ -12,7 +12,7 @@
 
 首次启动会询问是否允许匿名统计，**默认偏好为开启，但未确认前不发送任何事件**。
 
-- 服务：境内自建 Umami（analytics.mengbot.com.cn），数据在自己的 PostgreSQL。
+- 服务：默认**不发送**。原境内自建 Umami 采集端（analytics.mengbot.com.cn）已于 2026-12 停用且不再解析；只有显式配置 `MB_ANALYTICS_URL`（自建采集端地址）时才会发送。
 - 首次启动：必须选择“允许匿名统计”后才开始发送；选择“暂不启用”或关闭开关后不发送。
 - 事件：app_opened、app_first_open、app_active，以及功能计数事件（如创建机器人、连接器结果）。
 - 属性只允许计数、布尔值和固定枚举；URL、referrer、路径、查询参数、会话内容在发送前被删除。

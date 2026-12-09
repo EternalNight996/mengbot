@@ -11,7 +11,7 @@
 
 ## 功能与配置
 
-- 默认站点与社区入口指向 `mengbot.com.cn` / `teams.mengbot.com.cn`。
+- 默认站点与社区入口指向 `mengbot.com.cn` / `market.mengbot.com.cn`（原 `teams.mengbot.com.cn` 已于 2026-12 下线）。
 - 团队库（社区模板）使用统一的 `mengbot.*` 目录与清单格式。
 - 左下角推广卡改为项目官网入口（打开官方网站 / 邮件联系）。
 - 更新检查指向本项目的发布仓库。

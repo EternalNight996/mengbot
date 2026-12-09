@@ -6,8 +6,8 @@ export interface ManagedComposioCredentials {
 
 export interface ManagedComposioAccess { url: string; token: string }
 
-export declare const DEFAULT_MANAGED_COMPOSIO_BROKER_URL: string;
-export declare function managedComposioBrokerUrl(configured: string | undefined, shipped: boolean): string;
+/** An explicit configuration's normalised origin and path, or "" — there is no default broker address. */
+export declare function managedComposioBrokerUrl(configured: string | undefined): string;
 export declare function normalizeManagedComposioBrokerUrl(value: unknown): string;
 export declare function managedComposioAccess(
   brokerUrl: string,

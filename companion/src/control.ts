@@ -6,7 +6,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type Server, type ServerResponse } from "node:http";
 
 import type { DeviceRegistry } from "./devices.ts";
-import { companionEndpointCandidates, hostedCompanionUrl } from "./endpoints.ts";
+import { companionEndpointCandidates } from "./endpoints.ts";
 import { lanAddresses, lanInterfaces, tailnetName, tailscaleAddress } from "./listener.ts";
 import { defaultHostName } from "./mdns.ts";
 import { publicNetworks } from "./windows-network.ts";
@@ -21,10 +21,6 @@ export interface ControlOptions {
   /** HPKE recipient public key shown in pairing QRs; the private key never
    * leaves Electron's encrypted store. */
   secretPublicKey?: () => string | null;
-  hostedUrl?: () => string | null;
-  /** Electron publishes a route after its connector health check succeeds
-   * and withdraws it on connector loss. */
-  setHostedUrl?: (url: string | null) => void;
   discovery: () => { advertising: boolean; name: string };
   connectedDeviceIds?: () => string[];
   /** Terminate every event stream and viewer relay session a device owns. */
@@ -83,50 +79,6 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
   res.end(text);
 };
 
-interface HostedEndpointPayload {
-  url: string | null;
-}
-
-/** Dependency-free (the packaged sidecar has no node_modules) and exact: one
- * own enumerable `url` property, no extras. */
-const isHostedEndpointPayload = (value: unknown): value is HostedEndpointPayload => {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const keys = Object.keys(value);
-  if (keys.length !== 1 || keys[0] !== "url") return false;
-  const url = (value as { url?: unknown }).url;
-  return url === null || typeof url === "string";
-};
-
-const readHostedEndpoint = (
-  req: import("node:http").IncomingMessage,
-): Promise<HostedEndpointPayload> =>
-  new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks: Buffer[] = [];
-    req.on("data", (chunk: Buffer) => {
-      size += chunk.length;
-      if (size > 4096) {
-        reject(new Error("body too large"));
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    req.on("error", reject);
-    req.on("end", () => {
-      try {
-        const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-        if (!isHostedEndpointPayload(parsed)) throw new Error("invalid shape");
-        resolve(parsed);
-      } catch {
-        reject(new Error("invalid JSON body"));
-      }
-    });
-  });
-
-const currentHostedUrl = (options: Pick<ControlOptions, "hostedUrl">): string | null =>
-  options.hostedUrl?.() ?? null;
-
 /** Best first: the MagicDNS name, the LAN addresses, then the sidecar's mDNS
  * name, which resolves only while it runs. The bare tailnet address is absent:
  * iOS refuses plain HTTP to 100.64/10. */
@@ -168,12 +120,7 @@ export function companionState(options: Omit<ControlOptions, "controlToken">) {
     // Windows has this network as Public, so its firewall likely drops a phone.
     ...(publicNetwork ? { publicNetwork } : {}),
     hosts: hostCandidates(addresses, name),
-    endpoints: companionEndpointCandidates(
-      options.companionPort,
-      addresses,
-      name,
-      currentHostedUrl(options),
-    ),
+    endpoints: companionEndpointCandidates(options.companionPort, addresses, name),
     ...(secretPublicKey ? { secretPublicKey } : {}),
     pairing: pairing ? { code: pairing.code, token: pairing.token, expiresAt: pairing.expiresAt } : null,
     devices: options.devices.list(),
@@ -239,22 +186,6 @@ export function createControlServer(options: ControlOptions): Server {
       const expectedToken = requestUrl.searchParams.get("expectedToken") ?? undefined;
       options.devices.closePairing(expectedToken);
       return json(res, 200, companionState(options));
-    }
-    const updateHostedUrl = options.setHostedUrl;
-    if (method === "PUT" && path === "/hosted-endpoint" && updateHostedUrl) {
-      readHostedEndpoint(req).then(
-        (body) => {
-          try {
-            const requested = body.url == null || body.url === "" ? null : hostedCompanionUrl(body.url);
-            updateHostedUrl(requested);
-            return json(res, 200, companionState(options));
-          } catch {
-            return json(res, 400, { error: "invalid hosted endpoint" });
-          }
-        },
-        (error: Error) => json(res, 400, { error: error.message }),
-      );
-      return;
     }
     const cloudDesktop = path.match(/^\/devices\/([\w-]+)\/cloud-desktop$/);
     if (cloudDesktop && (method === "POST" || method === "DELETE")) {

@@ -1,7 +1,6 @@
 // Gzips large JSON replies on a phone tunnel listener, and nowhere else. That hop runs over the user's home upload to
 // Cloudflare, uncompressed; Cloud and VPS routes already pass Caddy's `encode`, and loopback would only spend CPU.
-// This file is both server/harness/tunnel-gzip.ts and companion/src/tunnel-gzip.ts, since the companion builds alone;
-// a test keeps the two equal.
+// Only `mengbot serve --tunnel` reaches it: the desktop companion no longer publishes a tunnel listener.
 import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from "node:http";
 import { gzip } from "node:zlib";
 

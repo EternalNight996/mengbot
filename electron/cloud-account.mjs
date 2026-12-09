@@ -5,13 +5,24 @@ import { planTeam, teamPlan } from "./cloud-team-plan.mjs";
 import { cleanCode, cleanEmail, parseSignInStart, SIGN_IN_START, SIGN_IN_TRIES, SIGN_IN_VERIFY, signInIdentity, startFailure, verifyFailure } from "./cloud-signin.mjs";
 
 export const CLOUD_ORIGIN = "https://cloud.mengbot.com.cn";
-/** The staging Admin (Dodo test mode, real test Clouds): a fixed address, on only with MB_CLOUD_STAGING=1. */
-export const STAGING_CLOUD_ORIGIN = "https://mb-cloud-staging.fly.dev";
+/** The staging Admin (Dodo test mode, real test Clouds): no fixed address of its own. MB_CLOUD_STAGING_ORIGIN names it
+ * (https, no credentials, no path), and it is on only with MB_CLOUD_STAGING=1. Empty means staging is unavailable. */
+export function stagingCloudOrigin(env = process.env) {
+  const raw = String(env?.MB_CLOUD_STAGING_ORIGIN ?? "").trim();
+  if (!raw) return "";
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return "";
+    if (url.pathname !== "" && url.pathname !== "/") return "";
+    return url.origin;
+  } catch { return ""; }
+}
 /** Which Admin this app signs in to, and the files that depend on it (the sign-in, saved servers with the Cloud's
  * entry, Files' state, the Cloud's chosen name): staging never reads or writes production's. */
 export function cloudTarget(env = process.env) {
-  return env?.MB_CLOUD_STAGING === "1"
-    ? { origin: STAGING_CLOUD_ORIGIN, staging: true, file: "cloud-account-staging.bin", saved: "cloud-accounts-staging.bin", places: "account-places-staging.json", environments: "environments-staging.json", sync: "cloud-sync-staging", look: "cloud-home-look-staging.json" }
+  const staging = env?.MB_CLOUD_STAGING === "1" ? stagingCloudOrigin(env) : "";
+  return staging
+    ? { origin: staging, staging: true, file: "cloud-account-staging.bin", saved: "cloud-accounts-staging.bin", places: "account-places-staging.json", environments: "environments-staging.json", sync: "cloud-sync-staging", look: "cloud-home-look-staging.json" }
     : { origin: CLOUD_ORIGIN, staging: false, file: "cloud-account.bin", saved: "cloud-accounts.bin", places: "account-places.json", environments: "environments.json", sync: "cloud-sync", look: "cloud-home-look.json" };
 }
 const TOKEN = /^omc_[A-Za-z0-9_-]{43}$/;
@@ -67,7 +78,7 @@ export function checkoutDestination(value, { fixture = false, staging = false } 
 // Never accept an address from the renderer.
 export function cloudOrigin(value = CLOUD_ORIGIN, fixture = false) {
   const url = new URL(value);
-  if (value !== url.origin || (![CLOUD_ORIGIN, STAGING_CLOUD_ORIGIN].includes(value) && !(fixture && url.protocol === "http:" && ["127.0.0.1", "[::1]"].includes(url.hostname)))) {
+  if (value !== url.origin || (![CLOUD_ORIGIN, stagingCloudOrigin()].filter(Boolean).includes(value) && !(fixture && url.protocol === "http:" && ["127.0.0.1", "[::1]"].includes(url.hostname)))) {
     throw new Error("Invalid Cloud address.");
   }
   return value;
@@ -96,7 +107,7 @@ export function createCloudAccountClient({ store, openBrowser, openCheckoutPage 
   fixture = false, fetch: fetcher = globalThis.fetch, now = Date.now, onState = () => {},
   setTimer = setTimeout, clearTimer = clearTimeout, warn = message => console.warn(message), awaitingWake = () => false }) {
   origin = cloudOrigin(origin, fixture);
-  const staging = origin === STAGING_CLOUD_ORIGIN;
+  const stagingOrigin = stagingCloudOrigin(), staging = stagingOrigin !== "" && origin === stagingOrigin;
   let grant = null, issued = null, cleanup = null, pending = null, cleanupNeeded = false;
   let value = { status: "signed-out", message: "restoring" }, generation = 0, timer = null, closed = false, clearing = null, refreshing = null;
   let verifiedUntil = 0, restoring = false, controller = new AbortController(), failures = 0;

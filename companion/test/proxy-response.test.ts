@@ -82,7 +82,7 @@ describe("preparing a harness response for a device", () => {
   });
 
   it("drops an endpoint whose runtime URL is not a string", async () => {
-    const malformed: CompanionEndpoint = { kind: "hosted", priority: 0, url: "https://ok.example" };
+    const malformed: CompanionEndpoint = { kind: "lan", priority: 0, url: "http://ok.example" };
     Object.defineProperty(malformed, "url", { value: 42 });
     endpointCandidates = [malformed];
     try {

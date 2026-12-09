@@ -16,7 +16,6 @@ import {
   isCloudDesktopAccess,
   isMessageFileDownload,
 } from "./routes.ts";
-import { sendTunnelJson } from "./tunnel-gzip.ts";
 import { CompanionViewerRelay, requestTarget } from "./viewer-relay.ts";
 import { createSseScrubber, isJson, scrub } from "./wire.ts";
 
@@ -53,8 +52,7 @@ export interface CompanionEndpointSnapshot {
 /** Headers only: an SSE stream deliberately never ends, so the body has no
  * deadline. */
 const HEADERS_TIMEOUT_MS = 30_000;
-// Must outlast the server's 90-second private-save deadline and stay inside
-// the hosted proxy's.
+// Must outlast the server's 90-second private-save deadline.
 const PHONE_SECRET_HEADERS_TIMEOUT_MS = 105_000;
 const PHONE_SECRET_PROVIDE_PATH = /^\/api\/bots\/[\w-]+\/secret-cards\/[\w-]+\/provide(?:\?|$)/;
 
@@ -118,7 +116,6 @@ const sendJson = (res: ServerResponse, status: number, body: unknown): void => {
   }
   const text = JSON.stringify(body);
   const headers = { "content-type": "application/json", ...PRIVATE_RESPONSE_HEADERS };
-  if (sendTunnelJson(res, status, headers, text)) return;
   res.writeHead(status, { ...headers, "content-length": Buffer.byteLength(text) });
   res.end(text);
 };
@@ -592,7 +589,6 @@ export function createProxyHandler(options: ProxyOptions) {
           delete headers["content-encoding"];
           delete headers["transfer-encoding"];
           const reply = privateHeaders(headers);
-          if (sendTunnelJson(res, status, reply, text)) return;
           res.writeHead(status, { ...reply, "content-length": Buffer.byteLength(text) });
           res.end(text);
         }

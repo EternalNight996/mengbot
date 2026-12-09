@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  Blocks, Brain, CalendarClock, Database, FileText, Globe, Image, LayoutDashboard, ListChecks, Monitor, Newspaper, Plug,
+  Blocks, Brain, CalendarClock, Database, FileText, Globe, Image, LayoutDashboard, ListChecks, Monitor, Plug,
   Search, Smartphone, Sparkles, SquareTerminal, Users, Wrench, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -12,7 +12,7 @@ import { ServiceIcon, type ToolkitCard } from "../ServiceIcon";
 
 const ICONS: Record<Exclude<TraceToolIcon, "app">, LucideIcon> = {
   search: Search, web: Globe, browser: Globe, computer: Monitor, phone: Smartphone, files: FileText, terminal: SquareTerminal,
-  memory: Brain, routine: CalendarClock, page: Newspaper, widget: LayoutDashboard, bots: Users, plan: ListChecks, image: Image,
+  memory: Brain, routine: CalendarClock, widget: LayoutDashboard, bots: Users, plan: ListChecks, image: Image,
   data: Database, mcp: Plug, tool: Wrench,
 };
 

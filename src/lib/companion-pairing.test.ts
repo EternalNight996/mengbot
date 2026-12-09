@@ -17,162 +17,50 @@ describe("companionPairingRoute", () => {
     return JSON.parse(Buffer.from(padded, "base64").toString("utf8"));
   };
 
-  it("makes the automatic QR hosted-only even when Tailscale and LAN are advertised", () => {
-    const endpoints = [
-      { url: "https://device.mengbot.com.cn", kind: "hosted" as const, priority: 0 },
-      { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet" as const, priority: 100 },
-      { url: "http://192.168.1.42:8810", kind: "lan" as const, priority: 200 },
-    ];
+  it("hands the phone this Wi-Fi's address and port for a local pairing", () => {
     const route = companionPairingRoute({
       port: 8810,
       tailnetName: "mac.tail1234.ts.net",
       lan: "192.168.1.42",
       hosts: ["mac.tail1234.ts.net", "192.168.1.42"],
-      endpoints,
-    }, "automatic");
-
-    expect(route).toEqual({
-      address: "device.mengbot.com.cn",
-      port: 443,
-      hosts: ["device.mengbot.com.cn"],
-      endpoints: [endpoints[0]],
-    });
-    const link = phonePairingLink({ ...route!, code: "004209", token });
-    const url = new URL(link!);
-    expect(url.searchParams.get("address")).toBe("device.mengbot.com.cn:443");
-    expect(url.searchParams.get("hosts")).toBe("device.mengbot.com.cn");
-    expect(url.searchParams.get("hosts")).not.toContain("192.168.1.42");
-    expect(url.searchParams.get("hosts")).not.toContain("tail1234.ts.net");
-    expect(decodedEndpoints(link!)).toEqual([endpoints[0]]);
-    expect(companionPairingRoutePin({
-      port: 8810,
-      tailnetName: "mac.tail1234.ts.net",
-      lan: "192.168.1.42",
-      hosts: ["mac.tail1234.ts.net", "192.168.1.42"],
-      endpoints,
-    }, "automatic")?.protectedEndpoint?.kind).toBe("hosted");
-  });
-
-  it("refuses automatic pairing when hosted HTTPS is not ready", () => {
-    const source = {
-      port: 8810,
-      tailnetName: "mac.tail1234.ts.net",
-      lan: "192.168.1.42",
-      hosts: ["mac.tail1234.ts.net", "192.168.1.42", "mengbot-aa.local"],
       endpoints: [
-        { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet" as const, priority: 0 },
-        { url: "http://192.168.1.42:8810", kind: "lan" as const, priority: 100 },
-      ],
-    };
-
-    expect(companionPairingRoute(source, "automatic")).toBeNull();
-    expect(companionPairingRoutePin(source, "automatic")).toBeNull();
-  });
-
-  it("pins the protected automatic transport instead of downgrading the live QR to LAN", () => {
-    const opened = {
-      port: 8810,
-      lan: "192.168.1.42",
-      hosts: ["192.168.1.42"],
-      endpoints: [
-        { url: "https://device.mengbot.com.cn", kind: "hosted" as const, priority: 0 },
-        { url: "http://192.168.1.42:8810", kind: "lan" as const, priority: 200 },
-      ],
-    };
-    const pin = companionPairingRoutePin(opened, "automatic");
-    expect(pin?.protectedEndpoint).toEqual({
-      url: "https://device.mengbot.com.cn",
-      kind: "hosted",
-      priority: 0,
-    });
-    expect(pin?.route).toMatchObject({
-      address: "device.mengbot.com.cn",
-      port: 443,
-      hosts: ["device.mengbot.com.cn"],
-    });
-
-    const withdrawn = {
-      ...opened,
-      endpoints: [{ url: "http://192.168.1.42:8810", kind: "lan" as const, priority: 200 }],
-    };
-    expect(companionPairingRoute(withdrawn, "automatic")).toBeNull();
-    expect(companionPairingRoutePinAvailable(withdrawn, pin!)).toBe(false);
-    expect(pin?.route.endpoints?.map((endpoint) => endpoint.kind)).toEqual(["hosted"]);
-  });
-
-  it("does not substitute a different protected transport for the pinned one", () => {
-    const opened = {
-      port: 8810,
-      tailnetName: "mac.tail1234.ts.net",
-      endpoints: [
-        { url: "https://device.mengbot.com.cn", kind: "hosted" as const, priority: 0 },
-        { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet" as const, priority: 100 },
-      ],
-    };
-    const pin = companionPairingRoutePin(opened, "automatic");
-    expect(pin?.protectedEndpoint?.kind).toBe("hosted");
-    expect(companionPairingRoutePinAvailable({
-      endpoints: [opened.endpoints[1]],
-    }, pin!)).toBe(false);
-  });
-
-  it("selects hosted HTTPS regardless of an unprotected endpoint's priority", () => {
-    expect(companionPairingRoutePin({
-      port: 8810,
-      lan: "192.168.1.42",
-      endpoints: [
-        { url: "http://192.168.1.42:8810", kind: "lan", priority: 0 },
-        { url: "https://device.mengbot.com.cn", kind: "hosted", priority: 100 },
-      ],
-    }, "automatic")?.route).toEqual({
-      address: "device.mengbot.com.cn",
-      port: 443,
-      hosts: ["device.mengbot.com.cn"],
-      endpoints: [
-        { url: "https://device.mengbot.com.cn", kind: "hosted", priority: 100 },
-      ],
-    });
-  });
-
-  it("makes the explicitly selected LAN route first without losing protected upgrades", () => {
-    const route = companionPairingRoute({
-      port: 8810,
-      tailnetName: "mac.tail1234.ts.net",
-      lan: "192.168.1.42",
-      hosts: ["mac.tail1234.ts.net", "192.168.1.42", "mengbot-aa.local"],
-      endpoints: [
-        { url: "https://device.mengbot.com.cn", kind: "hosted", priority: 0 },
         { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet", priority: 100 },
         { url: "http://192.168.1.42:8810", kind: "lan", priority: 200 },
-        { url: "http://mengbot-aa.local:8810", kind: "bonjour", priority: 300 },
       ],
     }, "local");
 
-    expect(route?.address).toBe("192.168.1.42");
-    expect(route?.port).toBe(8810);
-    expect(route?.hosts).toEqual([
-      "192.168.1.42",
-      "mengbot-aa.local",
-    ]);
+    expect(route).toEqual({
+      address: "192.168.1.42",
+      port: 8810,
+      hosts: ["192.168.1.42"],
+      endpoints: [
+        { url: "http://192.168.1.42:8810", kind: "lan", priority: 0 },
+      ],
+    });
     const link = phonePairingLink({ ...route!, code: "004209", token });
-    expect(new URL(link!).searchParams.get("address")).toBe("192.168.1.42:8810");
+    const url = new URL(link!);
+    expect(url.searchParams.get("address")).toBe("192.168.1.42:8810");
+    expect(url.searchParams.get("hosts")).toBe("192.168.1.42");
+    expect(url.searchParams.get("hosts")).not.toContain("tail1234.ts.net");
     expect(decodedEndpoints(link!)).toEqual([
       { url: "http://192.168.1.42:8810", kind: "lan", priority: 0 },
-      { url: "https://device.mengbot.com.cn", kind: "hosted", priority: 100 },
-      { url: "http://mengbot-aa.local:8810", kind: "bonjour", priority: 200 },
     ]);
+    expect(companionPairingRoutePin({
+      port: 8810,
+      lan: "192.168.1.42",
+      endpoints: [{ url: "http://192.168.1.42:8810", kind: "lan", priority: 200 }],
+    }, "local")?.protectedEndpoint).toBeNull();
   });
 
-  it("keeps an explicitly selected Tailscale route off cleartext LAN fallbacks", () => {
+  it("hands the phone the MagicDNS name and port for a Tailscale pairing", () => {
     const route = companionPairingRoute({
       port: 8810,
       tailnetName: "mac.tail1234.ts.net",
       lan: "192.168.1.42",
       hosts: ["mac.tail1234.ts.net", "192.168.1.42", "mengbot-aa.local"],
       endpoints: [
-        { url: "https://device.mengbot.com.cn", kind: "hosted", priority: 0 },
-        { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet", priority: 100 },
-        { url: "http://192.168.1.42:8810", kind: "lan", priority: 200 },
+        { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet", priority: 0 },
+        { url: "http://192.168.1.42:8810", kind: "lan", priority: 100 },
         { url: "http://mengbot-aa.local:8810", kind: "bonjour", priority: 300 },
       ],
     }, "tailscale");
@@ -183,11 +71,55 @@ describe("companionPairingRoute", () => {
       hosts: ["mac.tail1234.ts.net"],
     });
     const link = phonePairingLink({ ...route!, code: "004209", token });
+    expect(new URL(link!).searchParams.get("address")).toBe("mac.tail1234.ts.net:8810");
     expect(decodedEndpoints(link!)).toEqual([
       { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet", priority: 0 },
-      { url: "https://device.mengbot.com.cn", kind: "hosted", priority: 100 },
     ]);
-    expect(new URL(link!).searchParams.get("hosts")).toBe("mac.tail1234.ts.net");
+  });
+
+  it("falls back to the tailnet name when no tailnet endpoint is advertised yet", () => {
+    const route = companionPairingRoute({
+      port: 8810,
+      tailnetName: "mac.tail1234.ts.net",
+      lan: "192.168.1.42",
+    }, "tailscale");
+
+    expect(route).toMatchObject({
+      address: "mac.tail1234.ts.net",
+      port: 8810,
+      endpoints: [{ url: "http://mac.tail1234.ts.net:8810", kind: "tailnet", priority: 0 }],
+    });
+  });
+
+  it("pins the tailnet transport instead of downgrading the live QR to this Wi-Fi", () => {
+    const opened = {
+      port: 8810,
+      lan: "192.168.1.42",
+      hosts: ["192.168.1.42"],
+      endpoints: [
+        { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet" as const, priority: 0 },
+        { url: "http://192.168.1.42:8810", kind: "lan" as const, priority: 200 },
+      ],
+    };
+    const pin = companionPairingRoutePin(opened, "tailscale");
+    expect(pin?.protectedEndpoint).toEqual({
+      url: "http://mac.tail1234.ts.net:8810",
+      kind: "tailnet",
+      priority: 0,
+    });
+    expect(pin?.route).toMatchObject({
+      address: "mac.tail1234.ts.net",
+      port: 8810,
+      hosts: ["mac.tail1234.ts.net"],
+    });
+
+    const withdrawn = {
+      ...opened,
+      endpoints: [{ url: "http://192.168.1.42:8810", kind: "lan" as const, priority: 200 }],
+    };
+    expect(companionPairingRoute(withdrawn, "tailscale")).toBeNull();
+    expect(companionPairingRoutePinAvailable(withdrawn, pin!)).toBe(false);
+    expect(pin?.route.endpoints?.map((endpoint) => endpoint.kind)).toEqual(["tailnet"]);
   });
 
   it("refuses a Tailscale label that is not a MagicDNS ts.net name", () => {
@@ -200,16 +132,34 @@ describe("companionPairingRoute", () => {
     }, "tailscale")).toBeNull();
   });
 
-  it("refuses explicit local pairing when no LAN or Bonjour route exists", () => {
+  it("refuses local pairing when no LAN or Bonjour route exists", () => {
     expect(companionPairingRoute({
       port: 8810,
       tailnetName: "mac.tail1234.ts.net",
       hosts: ["mac.tail1234.ts.net"],
       endpoints: [
-        { url: "https://device.mengbot.com.cn", kind: "hosted", priority: 0 },
         { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet", priority: 100 },
       ],
     }, "local")).toBeNull();
+  });
+
+  it("keeps every local route behind the chosen one, tailnet excluded", () => {
+    const route = companionPairingRoute({
+      port: 8810,
+      tailnetName: "mac.tail1234.ts.net",
+      lan: "192.168.1.42",
+      hosts: ["mac.tail1234.ts.net", "192.168.1.42", "mengbot-aa.local"],
+      endpoints: [
+        { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet", priority: 0 },
+        { url: "http://192.168.1.42:8810", kind: "lan", priority: 100 },
+        { url: "http://mengbot-aa.local:8810", kind: "bonjour", priority: 300 },
+      ],
+    }, "local");
+
+    expect(decodedEndpoints(phonePairingLink({ ...route!, code: "004209", token })!)).toEqual([
+      { url: "http://192.168.1.42:8810", kind: "lan", priority: 0 },
+      { url: "http://mengbot-aa.local:8810", kind: "bonjour", priority: 100 },
+    ]);
   });
 
   it("uses an advertised Bonjour route when no LAN address is available", () => {
@@ -218,14 +168,13 @@ describe("companionPairingRoute", () => {
       hosts: ["mac.tail1234.ts.net", "mengbot-aa.local"],
       discovery: { advertising: true, name: "mengbot-aa.local" },
       endpoints: [
-        { url: "https://device.mengbot.com.cn", kind: "hosted", priority: 0 },
         { url: "http://mengbot-aa.local:8810", kind: "bonjour", priority: 300 },
       ],
     }, "local");
 
     expect(route?.address).toBe("mengbot-aa.local");
     expect(route?.hosts?.[0]).toBe("mengbot-aa.local");
-    expect(route?.endpoints?.map((endpoint) => endpoint.kind)).toEqual(["bonjour", "hosted"]);
+    expect(route?.endpoints?.map((endpoint) => endpoint.kind)).toEqual(["bonjour"]);
   });
 
   it("does not treat an inactive synthetic Bonjour name as a reachable local route", () => {
@@ -234,7 +183,6 @@ describe("companionPairingRoute", () => {
       hosts: ["mac.tail1234.ts.net", "mengbot-aa.local"],
       discovery: { advertising: false, name: "mengbot-aa.local" },
       endpoints: [
-        { url: "https://device.mengbot.com.cn", kind: "hosted", priority: 0 },
         { url: "http://mengbot-aa.local:8810", kind: "bonjour", priority: 300 },
       ],
     }, "local")).toBeNull();
@@ -242,29 +190,20 @@ describe("companionPairingRoute", () => {
 });
 
 describe("companionPairingAddressText", () => {
-  it("writes a hosted route with its scheme, so a phone does not send the code as HTTP to port 443", () => {
-    const hosted = { url: "https://device.mengbot.com.cn", kind: "hosted" as const, priority: 0 };
-    const route = companionPairingRoute({ port: 8810, endpoints: [hosted] }, "automatic");
+  it("writes every route as the host and port a phone types", () => {
+    const lan = companionPairingRoute({
+      port: 8810,
+      lan: "192.168.1.42",
+      endpoints: [{ url: "http://192.168.1.42:8810", kind: "lan", priority: 200 }],
+    }, "local");
+    expect(companionPairingAddressText(lan!)).toBe("192.168.1.42:8810");
 
-    expect(companionPairingAddressText(route!)).toBe("https://device.mengbot.com.cn");
-  });
-
-  it("keeps a hosted route's non-default port", () => {
-    expect(companionPairingAddressText({
-      address: "box.example.com",
-      port: 8443,
-      endpoints: [{ url: "https://box.example.com:8443", kind: "hosted", priority: 0 }],
-    })).toBe("https://box.example.com:8443");
-  });
-
-  it("leaves direct routes as host:port", () => {
-    const route = companionPairingRoute({
+    const tailnet = companionPairingRoute({
       port: 8810,
       tailnetName: "mac.tail1234.ts.net",
       endpoints: [{ url: "http://mac.tail1234.ts.net:8810", kind: "tailnet", priority: 100 }],
     }, "tailscale");
-
-    expect(companionPairingAddressText(route!)).toBe("mac.tail1234.ts.net:8810");
+    expect(companionPairingAddressText(tailnet!)).toBe("mac.tail1234.ts.net:8810");
     expect(companionPairingAddressText({ address: "192.168.1.42", port: 8810 })).toBe("192.168.1.42:8810");
   });
 });

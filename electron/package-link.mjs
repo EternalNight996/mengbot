@@ -4,10 +4,10 @@ const ALLOWED_PACKAGE_HOSTS = new Set([
   "github.com",
   "www.github.com",
   "raw.githubusercontent.com",
-  // The market site now serves the team library's files root; keep the old
-  // Teams host so links copied before the move still install.
+  // The market site serves the team library's files root. The old Teams host is
+  // gone (NXDOMAIN as of 2026-12), so it must not stay trusted: whoever registers
+  // that name again would otherwise be able to push installable packages.
   "market.mengbot.com.cn",
-  "teams.mengbot.com.cn",
 ]);
 
 export function packageUrlFromDeepLink(rawValue) {

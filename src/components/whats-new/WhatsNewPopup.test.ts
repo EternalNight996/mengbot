@@ -138,10 +138,12 @@ describe("the What's new popup", () => {
     expect(steps.at(-1)).toEqual(["start_team", "team"]);
   });
 
-  it("an app on the staging Admin opens the staging Cloud website", async () => {
-    await show({ ...BOTH, staging: true }); await click("Next");
-    await click("Start a Team"); await flush();
-    expect(window.ogb!.openExternal).toHaveBeenCalledWith("https://mb-cloud-staging.fly.dev/pro/buy?plan=team&src=app_whats_new_team");
+  it("an app on the staging Admin offers no website link, rather than the production one", async () => {
+    await show({ ...BOTH, staging: true });
+    expect(button("See the new Cloud"), "no Cloud website link without its address").toBeUndefined();
+    await click("Next"); await flush();
+    expect(button("Start a Team"), "and no Team checkout link either").toBeUndefined();
+    expect(window.ogb!.openExternal).not.toHaveBeenCalled();
   });
 
   it("a browser that won't open keeps it up and says so", async () => {

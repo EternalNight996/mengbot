@@ -5,7 +5,7 @@ import cloudHomeLight from "@/assets/whats-new/cloud-home-light.webp";
 import { cn } from "@/lib/cn";
 import { useColorScheme } from "@/lib/color-scheme";
 import { t } from "@/lib/i18n";
-import { newCloudUrl, startTeamUrl, type WhatsNewAction, type WhatsNewSlide, type WhatsNewView } from "@/lib/whats-new";
+import { newCloudUrl, startTeamUrl, whatsNewCloudSite, type WhatsNewAction, type WhatsNewSlide, type WhatsNewView } from "@/lib/whats-new";
 import type { LocaleKey } from "@/locales";
 import { CLOSE, PRIMARY, QUIET, SHEET } from "../cloud-buy/parts";
 import { LinkButton, NotNowButton } from "../NoticeCard";
@@ -90,14 +90,16 @@ export function WhatsNewPopup({ view, report, onBuy, onDone }: {
   });
 
   const buy = (of: WhatsNewSlide) => { report(of === "pro" ? "get_pro" : "start_team", of); onBuy(of); onDone(); };
+  /** Null on a staging Admin, whose website's address this app is not told: no link beats a wrong one. */
+  const site = whatsNewCloudSite(view.staging);
   const actions = (of: WhatsNewSlide): ReactNode => of === "pro"
     ? <>
       <button type="button" className={cn(PRIMARY, "ui-button-lg")} onClick={() => buy("pro")}>{t("cloudBuy.card.get", { plan: view.plans.pro?.name ?? "Pro" })}</button>
-      <LinkButton url={newCloudUrl(view.staging)} label={t("whatsNew.cloud.see")} className={cn(QUIET, "ui-button-lg gap-1.5")} onOpened={() => end("see_cloud")} />
+      {site && <LinkButton url={newCloudUrl(site)} label={t("whatsNew.cloud.see")} className={cn(QUIET, "ui-button-lg gap-1.5")} onOpened={() => end("see_cloud")} />}
     </>
     : view.audience === "own"
       ? <button type="button" className={cn(PRIMARY, "ui-button-lg")} onClick={() => buy("team")}>{t("whatsNew.team.start")}</button>
-      : <LinkButton url={startTeamUrl(view.staging)} label={t("whatsNew.team.start")} className={cn(PRIMARY, "ui-button-lg gap-1.5")} onOpened={() => end("start_team")} />;
+      : site ? <LinkButton url={startTeamUrl(site)} label={t("whatsNew.team.start")} className={cn(PRIMARY, "ui-button-lg gap-1.5")} onOpened={() => end("start_team")} /> : null;
 
   return <div className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) end("close"); }}>
     <div role="dialog" aria-modal="true" aria-labelledby={titleId(slide)} data-whats-new={slide} tabIndex={-1}

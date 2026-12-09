@@ -83,7 +83,7 @@ describe("phonePairingLink", () => {
       hosts: ["192.168.1.42", "mengbot-abcd1234.local"],
       endpoints: [
         { url: "http://192.168.1.42:8810", kind: "lan", priority: 200 },
-        { url: "https://Device-123.Companion.Example/", kind: "hosted", priority: 0 },
+        { url: "http://MACBOOK.Tail1234.ts.net:8810/", kind: "tailnet", priority: 0 },
         { url: "http://mengbot-abcd1234.local:8810", kind: "bonjour", priority: 300 },
       ],
     });
@@ -93,7 +93,7 @@ describe("phonePairingLink", () => {
     expect(url.searchParams.get("hosts")).toBe("192.168.1.42,mengbot-abcd1234.local");
     expect(url.searchParams.get("endpoints")).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(decodedEndpoints(link!)).toEqual([
-      { url: "https://device-123.companion.example", kind: "hosted", priority: 0 },
+      { url: "http://macbook.tail1234.ts.net:8810", kind: "tailnet", priority: 0 },
       { url: "http://192.168.1.42:8810", kind: "lan", priority: 200 },
       { url: "http://mengbot-abcd1234.local:8810", kind: "bonjour", priority: 300 },
     ]);
@@ -106,7 +106,7 @@ describe("phonePairingLink", () => {
       code: "004209",
       token,
       endpoints: [
-        { url: "http://hosted.example", kind: "hosted", priority: 0 },
+        { url: "https://tail1234.ts.net:8810", kind: "tailnet", priority: 0 },
         { url: "https://192.168.1.42:8810", kind: "lan", priority: 200 },
         { url: "http://mac.local:8810/path", kind: "bonjour", priority: 300 },
         { url: "http://mac.local:0", kind: "bonjour", priority: 300 },

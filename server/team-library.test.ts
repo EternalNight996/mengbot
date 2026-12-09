@@ -100,11 +100,8 @@ describe("team library", () => {
     ]);
     const marketPackage = `https://${new URL(TEAM_LIBRARY_REPOSITORY).hostname}/files/packages/engineering.md`;
     expect(githubManifestUrls(marketPackage)).toEqual([marketPackage]);
-    // Links copied before the library moved to the market host still install.
-    expect(githubManifestUrls("https://teams.mengbot.com.cn/files/packages/engineering.md")).toEqual([
-      "https://teams.mengbot.com.cn/files/packages/engineering.md",
-    ]);
-    expect(() => githubManifestUrls("https://teams.mengbot.com.cn/files/packages/engineering.sh")).toThrow("team library link");
+    // The legacy Teams host no longer resolves, so links pointing at it are rejected outright.
+    expect(() => githubManifestUrls("https://teams.mengbot.com.cn/files/packages/engineering.md")).toThrow("Paste a GitHub repository");
     expect(() => githubManifestUrls("http://example.com/team.json")).toThrow("public HTTPS GitHub");
     expect(() => githubManifestUrls("https://github.com/acme/team/blob/main/run.sh")).toThrow("Markdown playbook");
   });

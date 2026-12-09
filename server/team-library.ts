@@ -15,7 +15,9 @@ export const TEAM_LIBRARY_CATALOG_URL = `${TEAM_LIBRARY_API_BASE}/api/v1/market/
 /** The API's one manifest of where every asset kind lives; the app reads this before the catalog itself. */
 export const TEAM_LIBRARY_RESOURCES_URL = `${TEAM_LIBRARY_API_BASE}/api/v1/market/resources`;
 
-const TEAM_LIBRARY_HOSTS = new Set([new URL(TEAM_LIBRARY_REPOSITORY).hostname, "teams.mengbot.com.cn"]);
+// Only the market host is trusted: the old Teams host stopped resolving (2026-12), so keeping it
+// in this set would let a re-registered name pass the "team library link" check.
+const TEAM_LIBRARY_HOSTS = new Set([new URL(TEAM_LIBRARY_REPOSITORY).hostname]);
 
 const MAX_CATALOG_BYTES = 256_000;
 const MAX_MANIFEST_BYTES = 1_000_000;

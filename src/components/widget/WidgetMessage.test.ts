@@ -530,16 +530,16 @@ describe("pressing", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("opens a published page's open_url in the bot's browser panel in the desktop app, and posts nothing", async () => {
-    const PAGE = "https://abcdefghijklmnopqrstuvwxyz.mengbot.page/";
+  it("opens a widget's open_url outside the chat, and posts nothing", async () => {
+    const LINK = "https://abcdefghijklmnopqrstuvwxyz.example/";
     const dispatch = vi.fn();
-    const withBrowser = { ...store, dispatch, state: { selectedId: "scout", bots: [{ id: "scout" }], groups: [], config: { features: { browser: true }, browserEngine: { kind: "engine" } } } } as unknown as ReturnType<typeof useStore>;
-    const parsed = parseWidgetInput({ type: "Card", children: [{ type: "Button", label: "Open page", onClickAction: { type: "open_url", payload: { url: PAGE } } }] });
+    const withStore = { ...store, dispatch, state: { selectedId: "scout", bots: [{ id: "scout" }], groups: [] } } as unknown as ReturnType<typeof useStore>;
+    const parsed = parseWidgetInput({ type: "Card", children: [{ type: "Button", label: "Open page", onClickAction: { type: "open_url", payload: { url: LINK } } }] });
     if (!parsed.ok) throw new Error(parsed.error);
-    act(() => root.render(createElement(BotEditorStore, { value: withBrowser, children: createElement(WidgetMessage, { botId: "scout", threadId: "t1", message: row(parsed.value) }) })));
+    act(() => root.render(createElement(BotEditorStore, { value: withStore, children: createElement(WidgetMessage, { botId: "scout", threadId: "t1", message: row(parsed.value) }) })));
     await press(button("Open page")!);
-    expect(dispatch.mock.calls).toEqual([[{ type: "toggleComputer", open: true }]]);
-    expect(openExternal).not.toHaveBeenCalled();
+    expect(openExternal).toHaveBeenCalledWith(LINK);
+    expect(dispatch).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

@@ -235,7 +235,6 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
   if (parentEnv.MB_TEST_DESKTOP_OWNER_TOKEN) {
     childEnv.MB_TEST_DESKTOP_OWNER_TOKEN = parentEnv.MB_TEST_DESKTOP_OWNER_TOKEN;
     childEnv.MB_DESKTOP_PARENT = "1";
-    if (parentEnv.MB_TEST_DESKTOP_PAGES_ACCESS) childEnv.MB_TEST_DESKTOP_PAGES_ACCESS = parentEnv.MB_TEST_DESKTOP_PAGES_ACCESS;
   }
   // The driver record the app hands its own server: without it, no server may use this computer.
   if (parentEnv.MB_TEST_DESKTOP_CUA_CONNECTION) childEnv.MB_TEST_DESKTOP_CUA_CONNECTION = parentEnv.MB_TEST_DESKTOP_CUA_CONNECTION;

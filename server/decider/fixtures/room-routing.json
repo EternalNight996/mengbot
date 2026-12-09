@@ -405,7 +405,7 @@
       "id": "r31",
       "set": "clean",
       "room": "infra",
-      "message": "DNS for docs.mengbot.com isn't resolving.",
+      "message": "DNS for docs.mengbot.com.cn isn't resolving.",
       "gold": [
         "ops"
       ]
@@ -603,7 +603,7 @@
       "id": "rh16",
       "set": "hard",
       "room": "infra",
-      "message": "Cloudflare keeps emailing me about an expiring certificate for api.mengbot.com.",
+      "message": "Cloudflare keeps emailing me about an expiring certificate for api.mengbot.com.cn.",
       "gold": [
         "ops"
       ]

@@ -7,7 +7,7 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 import { track } from "@/lib/analytics";
 import { setLocale } from "@/lib/i18n";
 import { WHATS_NEW_NOTICE } from "@/lib/notices";
-import { newCloudUrl, reportWhatsNew, startTeamUrl, WHATS_NEW_SOURCES, whatsNewAudience, whatsNewSlides, whatsNewView, type WhatsNewView } from "./whats-new";
+import { newCloudUrl, reportWhatsNew, startTeamUrl, WHATS_NEW_SOURCES, whatsNewAudience, whatsNewCloudSite, whatsNewSlides, whatsNewView, type WhatsNewView } from "./whats-new";
 
 const DAY = 86_400_000, NOW = Date.UTC(2026, 10, 12);
 const OFFER: CloudOffer = { recommended: "pro", refundDays: 14, plans: [
@@ -98,12 +98,13 @@ describe("the slides' plans, from the Admin's offer", () => {
 });
 
 describe("the funnel", () => {
-  it("each slide's links carry its own source tag, to the Cloud website or the staging Admin's", () => {
+  it("each slide's links carry its own source tag, to the Cloud website; a staging Admin gets none", () => {
     expect(WHATS_NEW_SOURCES).toEqual({ pro: "app_whats_new_pro", team: "app_whats_new_team" });
-    expect(newCloudUrl()).toBe("https://cloud.mengbot.com.cn/cloud?src=app_whats_new_pro");
-    expect(startTeamUrl()).toBe("https://cloud.mengbot.com.cn/pro/buy?plan=team&src=app_whats_new_team");
-    expect(newCloudUrl(true)).toBe("https://mb-cloud-staging.fly.dev/cloud?src=app_whats_new_pro");
-    expect(startTeamUrl(true)).toBe("https://mb-cloud-staging.fly.dev/pro/buy?plan=team&src=app_whats_new_team");
+    const site = whatsNewCloudSite(false);
+    expect(site).toBe("https://cloud.mengbot.com.cn");
+    expect(newCloudUrl(site!)).toBe("https://cloud.mengbot.com.cn/cloud?src=app_whats_new_pro");
+    expect(startTeamUrl(site!)).toBe("https://cloud.mengbot.com.cn/pro/buy?plan=team&src=app_whats_new_team");
+    expect(whatsNewCloudSite(true), "a staging Admin's website address is not this app's to guess").toBeNull();
     for (const tag of Object.values(WHATS_NEW_SOURCES)) expect(tag, "the Admin's tag form").toMatch(/^[a-z0-9_]{1,32}$/);
   });
 

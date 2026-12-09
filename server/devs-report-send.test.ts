@@ -58,13 +58,25 @@ describe("sending a @devs report", () => {
 });
 
 describe("where reports go", () => {
+  /** A staging Admin of this test's own: staging has no fixed address, so the environment has to name one. */
+  const STAGING = "https://staging.example.test";
+  const staging = { MB_CLOUD_STAGING: "1", MB_CLOUD_STAGING_ORIGIN: STAGING };
+
   it("is a fixture's loopback or https address, else a Cloud home's own origin, else the staging or production Cloud", () => {
     expect(bugReportEndpoint({ MB_BUG_REPORT_URL: "http://127.0.0.1:4400/api/bug-reports" })).toBe("http://127.0.0.1:4400/api/bug-reports");
     expect(bugReportEndpoint({ MB_BUG_REPORT_URL: "http://192.0.2.1/api/bug-reports" })).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
     expect(bugReportEndpoint({ MB_BUG_REPORT_URL: "https://user:pw@evil.example/x" })).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
     expect(bugReportEndpoint({}, "https://cloud.mengbot.com.cn")).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
-    expect(bugReportEndpoint({ MB_CLOUD_STAGING: "1" })).toBe("https://mb-cloud-staging.fly.dev/api/bug-reports");
+    expect(bugReportEndpoint(staging, "https://cloud.example")).toBe("https://cloud.example/api/bug-reports");
+    expect(bugReportEndpoint(staging)).toBe(`${STAGING}/api/bug-reports`);
     expect(bugReportEndpoint({})).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
+  });
+
+  it("goes to production when MB_CLOUD_STAGING=1 has no address of its own, or one that isn't an https origin", () => {
+    expect(bugReportEndpoint({ MB_CLOUD_STAGING: "1" })).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
+    expect(bugReportEndpoint({ MB_CLOUD_STAGING: "1", MB_CLOUD_STAGING_ORIGIN: "" })).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
+    expect(bugReportEndpoint({ MB_CLOUD_STAGING: "1", MB_CLOUD_STAGING_ORIGIN: "http://staging.example.test" })).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
+    expect(bugReportEndpoint({ MB_CLOUD_STAGING: "1", MB_CLOUD_STAGING_ORIGIN: `${STAGING}/cloud` })).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
   });
 });
 

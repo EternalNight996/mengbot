@@ -16,6 +16,8 @@ electron/resources/MengBot Speech.app
 electron/resources/MengBot Recorder.app
 release
 .mb-scratch
+# scratch reports and one-off probes: kept out of git and out of lint
+.tmp/
 .wrangler/
 .dev.vars
 .dev.vars.*

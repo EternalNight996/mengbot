@@ -13,12 +13,15 @@ export type WhatsNewAudience = "none" | "own" | "team" | "other";
 
 /** Each slide's tag on the Cloud's funnel: `src` on its links, and `source` on the checkout the app opens from it. */
 export const WHATS_NEW_SOURCES = { pro: "app_whats_new_pro", team: "app_whats_new_team" } as const satisfies Record<WhatsNewSlide, string>;
-const CLOUD_SITE = "https://cloud.mengbot.com.cn", STAGING_SITE = "https://mb-cloud-staging.fly.dev";
+const CLOUD_SITE = "https://cloud.mengbot.com.cn";
 
+/** Where these slides link: the Cloud website, or nothing on a staging Admin — its address belongs to whoever runs it
+ * (MB_CLOUD_STAGING_ORIGIN), and a staging account must never be sent to the production paywall instead. */
+export const whatsNewCloudSite = (staging: boolean): string | null => (staging ? null : CLOUD_SITE);
 /** The Cloud website's Home, which shows the plans to someone without one; `src` on /cloud opens that page. */
-export const newCloudUrl = (staging = false) => `${staging ? STAGING_SITE : CLOUD_SITE}/cloud?src=${WHATS_NEW_SOURCES.pro}`;
+export const newCloudUrl = (site: string) => `${site}/cloud?src=${WHATS_NEW_SOURCES.pro}`;
 /** The Team plan's checkout, as the website's Get Team opens it: its free trial while the Admin offers one. */
-export const startTeamUrl = (staging = false) => `${staging ? STAGING_SITE : CLOUD_SITE}/pro/buy?plan=team&src=${WHATS_NEW_SOURCES.team}`;
+export const startTeamUrl = (site: string) => `${site}/pro/buy?plan=team&src=${WHATS_NEW_SOURCES.team}`;
 
 const listedCloud = (account: CloudAccountState, team: boolean) =>
   (account.clouds ?? []).some(cloud => cloud.managed !== false && cloud.status !== "ended" && (cloud.teamId !== null) === team);

@@ -10,10 +10,9 @@ describe("BotMRR package deep links", () => {
     assert.equal(packageUrlFromCommandLine(["MengBot", "--flag", `mengbot://install?url=${encodeURIComponent(target)}`]), target);
   });
 
-  it("accepts the market site's files root and the legacy Teams root", () => {
+  it("accepts the market site's files root", () => {
     for (const target of [
       "https://market.mengbot.com.cn/files/packages/engineering.md",
-      "https://teams.mengbot.com.cn/files/packages/engineering.md",
     ]) {
       const live = "mengbot://install/?url=" + encodeURIComponent(target);
       assert.equal(packageUrlFromDeepLink(live), target);
@@ -31,5 +30,7 @@ describe("BotMRR package deep links", () => {
     assert.equal(packageUrlFromDeepLink("mengbot://install?url=http://teams.mengbot.com.cn/files/packages/a.md"), null);
     assert.equal(packageUrlFromDeepLink("mengbot://install?url=https://teams.mengbot.com.cn/files/packages/a.sh"), null);
     assert.equal(packageUrlFromDeepLink("mengbot://install?url=https://teams.mengbot.com.cn.evil.example/files/a.md"), null);
+    // The legacy Teams host stopped resolving in 2026-12; a host we no longer own must not install.
+    assert.equal(packageUrlFromDeepLink("mengbot://install?url=https://teams.mengbot.com.cn/files/packages/a.md"), null);
   });
 });

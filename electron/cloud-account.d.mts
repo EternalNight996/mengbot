@@ -247,7 +247,9 @@ export interface CloudPlanBridge {
 }
 
 export declare const CLOUD_ORIGIN: string;
-export declare const STAGING_CLOUD_ORIGIN: string;
+/** The staging Admin's address, from MB_CLOUD_STAGING_ORIGIN alone (https, no credentials, no path); "" means staging is
+ * unavailable, and a fixed address is never assumed. */
+export declare function stagingCloudOrigin(env?: NodeJS.ProcessEnv): string;
 export declare function cloudTarget(env?: Record<string, string | undefined>): {
   origin: string; staging: boolean;
   /** Under userData: the sign-in, saved servers, Files' folder, the Cloud's chosen name. */

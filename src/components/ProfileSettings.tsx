@@ -76,7 +76,7 @@ export function ProfileFields() {
       <input aria-label={t("settings.profile.name")} value={name} onChange={(e) => setName(e.target.value)} onBlur={save} placeholder={t("settings.profile.name")} className={inputClass} />
       <input
         type="email"
-        aria-label={t("phone.signIn.email")}
+        aria-label={t("email.address")}
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         onBlur={team ? undefined : save}

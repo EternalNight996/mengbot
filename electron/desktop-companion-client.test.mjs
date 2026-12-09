@@ -11,6 +11,7 @@ import {
   desktopCompanionProxyTarget,
   normalizeTailscaleCompanionEndpoint,
   normalizeDesktopCompanionEndpoint,
+  retiredDesktopCompanionEndpoint,
   pairDesktopCompanion,
   proxyDesktopCompanionApi,
   proxyDesktopCompanionUpgrade,
@@ -51,37 +52,33 @@ describe("desktop companion endpoint", () => {
     ]);
   });
 
-  it("accepts managed HTTPS and cleartext only for Tailscale MagicDNS", () => {
+  it("accepts only a Tailscale MagicDNS name, and only over plain HTTP", () => {
     expect(normalizeTailscaleCompanionEndpoint("host.example-tailnet.ts.net")).toBe(
       "http://host.example-tailnet.ts.net:8810",
     );
     expect(normalizeTailscaleCompanionEndpoint("http://HOST.example-tailnet.ts.net:9910/")).toBe(
       "http://host.example-tailnet.ts.net:9910",
     );
-    expect(normalizeDesktopCompanionEndpoint(`https://${LABEL}.www.mengbot.com.cn`)).toBe(
-      `https://${LABEL}.www.mengbot.com.cn`,
-    );
-    expect(normalizeDesktopCompanionEndpoint(`${LABEL}.www.mengbot.com.cn`)).toBe(
-      `https://${LABEL}.www.mengbot.com.cn`,
-    );
-    // The control plane's second Cloudflare account gives addresses here.
-    expect(normalizeDesktopCompanionEndpoint(`https://${LABEL}.mengbot.si`)).toBe(
-      `https://${LABEL}.mengbot.si`,
-    );
-    expect(normalizeDesktopCompanionEndpoint(` ${LABEL.toUpperCase()}.Mengbot.SI/ `)).toBe(
-      `https://${LABEL}.mengbot.si`,
-    );
     for (const endpoint of [
+      // The retired managed HTTPS route: any address it used to hand out is refused outright.
+      `https://${LABEL}.mengbot.com`,
+      `${LABEL}.mengbot.com`,
+      ` ${LABEL.toUpperCase()}.Mengbot.COM/ `,
       "https://unrelated.example.com",
       `http://${LABEL}.www.mengbot.com.cn`,
       "http://10.0.0.4:8810",
       "http://host.local:8810",
       "https://10.0.0.4",
       "http://host.example-tailnet.ts.net/path",
-      `https://${LABEL}.www.mengbot.com.cn/path`,
       "http://user@host.example-tailnet.ts.net",
       "http://host.example-tailnet.ts.net.evil.test",
       `https://${LABEL}.mengbot.com.evil.test`,
+      // The zone the control plane used to hand out, dropped with its registry (2026-12).
+      `https://${LABEL}.mengbot.si`,
+      // The older generation of managed hosts, before the opaque label moved into the zone's apex.
+      `https://${LABEL}.www.mengbot.com.cn`,
+      `${LABEL}.www.mengbot.com.cn`,
+      `https://${LABEL}.www.mengbot.com.cn/path`,
       `http://${LABEL}.mengbot.si`,
       `https://${LABEL}.mengbot.si/path`,
       `https://${LABEL}.mengbot.si.evil.test`,
@@ -105,17 +102,12 @@ describe("desktop companion endpoint", () => {
   });
 
   it("validates, adds, and removes the encrypted credential document field", () => {
-    const hostedAccess = { ...access, endpoint: `https://${LABEL}.www.mengbot.com.cn` };
-    expect(desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: hostedAccess })).toEqual(
-      hostedAccess,
+    const retiredHosted = { ...access, endpoint: `https://${LABEL}.mengbot.com` };
+    expect(desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: retiredHosted })).toBeNull();
+    expect(retiredDesktopCompanionEndpoint({ [DESKTOP_COMPANION_FIELD]: retiredHosted })).toBe(
+      `https://${LABEL}.mengbot.com`,
     );
-    const secondDomain = { ...access, endpoint: `https://${LABEL}.mengbot.si` };
-    expect(desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: secondDomain })).toEqual(
-      secondDomain,
-    );
-    expect(
-      desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: { ...access, endpoint: "https://app.mengbot.si" } }),
-    ).toBeNull();
+    expect(retiredDesktopCompanionEndpoint({ [DESKTOP_COMPANION_FIELD]: access })).toBeNull();
 
     expect(desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: access })).toEqual(access);
     expect(desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: { ...access, token: "bad" } })).toBeNull();
@@ -157,49 +149,25 @@ describe("desktop companion pairing", () => {
     });
   });
 
-  it("pairs through a managed HTTPS companion address", async () => {
+  it("never sends a pairing code to a retired managed HTTPS address", async () => {
     const fetchImpl = vi.fn(async () =>
       new Response(JSON.stringify({ token, device: { id: deviceId }, serverName: "Office computer" }), {
         status: 201,
         headers: { "content-type": "application/json" },
       }),
     );
-    const paired = await pairDesktopCompanion({
-      endpoint: `https://${LABEL}.www.mengbot.com.cn`,
-      code: "654321",
-      deviceName: "Desktop client",
-      requestId: "request-https-01",
-      fetchImpl,
-    });
-    expect(paired).toEqual({ ...access, endpoint: `https://${LABEL}.www.mengbot.com.cn` });
-    expect(fetchImpl).toHaveBeenCalledWith(
-      `https://${LABEL}.www.mengbot.com.cn/api/pair`,
-      expect.objectContaining({ method: "POST" }),
-    );
-
-    const secondDomain = await pairDesktopCompanion({
-      endpoint: `${LABEL}.mengbot.si`,
-      code: "654321",
-      deviceName: "Desktop client",
-      requestId: "request-https-02",
-      fetchImpl,
-    });
-    expect(secondDomain).toEqual({ ...access, endpoint: `https://${LABEL}.mengbot.si` });
-    expect(fetchImpl).toHaveBeenLastCalledWith(
-      `https://${LABEL}.mengbot.si/api/pair`,
-      expect.objectContaining({ method: "POST" }),
-    );
-
-    await expect(
-      pairDesktopCompanion({
-        endpoint: "https://app.mengbot.si",
-        code: "654321",
-        deviceName: "Desktop client",
-        requestId: "request-https-03",
-        fetchImpl,
-      }),
-    ).rejects.toThrow("MengBot HTTPS companion address");
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    for (const endpoint of [`${LABEL}.mengbot.com`, `https://${LABEL}.mengbot.com`, `${LABEL}.mengbot.si`]) {
+      await expect(
+        pairDesktopCompanion({
+          endpoint,
+          code: "654321",
+          deviceName: "Desktop client",
+          requestId: "request-https-01",
+          fetchImpl,
+        }),
+      ).rejects.toThrow("full Tailscale name ending in .ts.net");
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("rejects bad codes and surfaces a sidecar error without returning secrets", async () => {

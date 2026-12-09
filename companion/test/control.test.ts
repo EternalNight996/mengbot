@@ -34,16 +34,11 @@ const ask = async (
 
 beforeAll(async () => {
   devices = new DeviceRegistry();
-  let hostedUrl: string | null = null;
   control = createControlServer({
     devices,
     controlToken: () => controlToken,
     companionPort: 8810,
     secretPublicKey: () => "BIPBQ12_dWnF1DZLsTZO3Vg0NGjds5-jp9h3jhjr2To7bJelczS0LM82rfXV68PmSJhz2ePosj3fL974XckCpDU",
-    hostedUrl: () => hostedUrl,
-    setHostedUrl: (next) => {
-      hostedUrl = next;
-    },
     discovery: () => ({ advertising: false, name: "Test computer" }),
     connectedDeviceIds: () => connectedDeviceIds,
     disconnectDevice: (deviceId) => {
@@ -331,68 +326,11 @@ describe("hostCandidates", () => {
   });
 });
 
-describe("hosted endpoint advertisement", () => {
-  it("publishes and withdraws only a complete HTTPS origin", async () => {
-    const headers = { "content-type": "application/json" };
-    const published = await ask(
-      "PUT",
-      "/hosted-endpoint",
-      headers,
-      JSON.stringify({ url: "https://C-Opaque.MengBot.Test/" }),
-    );
-    expect(published.status).toBe(200);
-    expect(published.body.endpoints[0]).toEqual({
-      kind: "hosted",
-      priority: 0,
-      url: "https://c-opaque.mengbot.test",
-    });
-
-    expect(
-      (await ask("PUT", "/hosted-endpoint", headers, JSON.stringify({ url: "http://unsafe.test" }))).status,
-    ).toBe(400);
-    expect((await ask("GET", "/state")).body.endpoints[0]).toMatchObject({ kind: "hosted" });
-
-    const withdrawn = await ask(
-      "PUT",
-      "/hosted-endpoint",
-      headers,
-      JSON.stringify({ url: null }),
-    );
-    expect(withdrawn.status).toBe(200);
-    expect(withdrawn.body.endpoints.some((endpoint: { kind: string }) => endpoint.kind === "hosted")).toBe(false);
-  });
-
-  it("accepts exactly one string-or-null url field", async () => {
-    const headers = { "content-type": "application/json" };
-    for (const body of [
-      {},
-      { url: null, extra: true },
-      { url: 42 },
-      { url: false },
-      [],
-      null,
-      "https://c-opaque.mengbot.test",
-    ]) {
-      const result = await ask("PUT", "/hosted-endpoint", headers, JSON.stringify(body));
-      expect(result).toEqual({ status: 400, body: { error: "invalid JSON body" } });
-    }
-
-    expect((await ask("PUT", "/hosted-endpoint", headers, JSON.stringify({ url: null }))).status).toBe(200);
-  });
-
-  it("refuses a hosted-endpoint body larger than 4096 bytes", async () => {
-    const request = ask(
-      "PUT",
-      "/hosted-endpoint",
-      { "content-type": "application/json" },
-      JSON.stringify({ url: `https://${"a".repeat(4096)}.example` }),
-    );
-    // The server tears an oversized upload down as soon as the limit is
-    // crossed, so fetch reports a transport failure.
-    await expect(request).rejects.toThrow();
-    expect((await ask("GET", "/state")).body.endpoints.some(
-      (endpoint: { kind: string }) => endpoint.kind === "hosted",
-    )).toBe(false);
+describe("endpoints in state", () => {
+  it("publishes only direct routes, never a hosted one", async () => {
+    const state = (await ask("GET", "/state")).body as { endpoints: Array<{ kind: string }> };
+    expect(state.endpoints).not.toHaveLength(0);
+    expect(state.endpoints.every((endpoint) => ["tailnet", "lan", "bonjour"].includes(endpoint.kind))).toBe(true);
   });
 });
 

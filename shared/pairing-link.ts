@@ -2,7 +2,7 @@
 // scanners (`PairingInvite.parse`). Every value is written with
 // encodeURIComponent, so a space is `%20`.
 
-export type CompanionEndpointKind = "hosted" | "tailnet" | "lan" | "bonjour";
+export type CompanionEndpointKind = "tailnet" | "lan" | "bonjour";
 
 export interface CompanionEndpoint {
   url: string;
@@ -34,7 +34,7 @@ export interface PhonePairingLinkOptions {
  * the cap only keeps a pathological interface table from bloating the QR. */
 export const MAX_PAIRING_HOSTS = 8;
 
-const ENDPOINT_KINDS = new Set<CompanionEndpointKind>(["hosted", "tailnet", "lan", "bonjour"]);
+const ENDPOINT_KINDS = new Set<CompanionEndpointKind>(["tailnet", "lan", "bonjour"]);
 
 /** Strict even for our own sidecar's input: a public URL with credentials or a
  * path is not a companion base URL. Sorted by priority, deduplicated by origin,
@@ -56,11 +56,11 @@ export function qrEndpoints(endpoints: CompanionEndpoint[] | undefined): Compani
 
     try {
       const parsed = new URL(endpoint.url);
-      const expectedProtocol = endpoint.kind === "hosted" ? "https:" : "http:";
       const explicitPort = parsed.port ? Number(parsed.port) : null;
       const hostname = parsed.hostname.toLowerCase().replace(/\.$/, "");
       if (
-        parsed.protocol !== expectedProtocol ||
+        // Every route left is plain HTTP: the tailnet's WireGuard, or the local network itself.
+        parsed.protocol !== "http:" ||
         // No empty DNS label (".ts.net", "mac..local"): the phones refuse
         // one, and one endpoint they refuse makes them refuse the whole QR.
         hostname.split(".").includes("") ||

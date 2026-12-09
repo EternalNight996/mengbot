@@ -672,7 +672,7 @@ describe("the sidecar in front of an unmodified harness", () => {
 });
 
 describe("live companion endpoint refresh", () => {
-  it("requires a valid paired bearer and reflects hosted add/remove without restart", async () => {
+  it("requires a valid paired bearer and reflects route add/remove without restart", async () => {
     let endpoints: Array<CompanionEndpoint & { internal?: string }> = [
       {
         kind: "lan",
@@ -711,7 +711,7 @@ describe("live companion endpoint refresh", () => {
       expect(direct.headers.get("cache-control")).toBe("private, no-store");
 
       endpoints = [
-        { kind: "hosted", priority: 0, url: "https://c-opaque.mengbot.test" },
+        { kind: "tailnet", priority: 100, url: "http://macbook.tail1234.ts.net:8810" },
         { kind: "lan", priority: 200, url: "http://192.168.1.42:8810" },
       ];
       expect(await (await load(TOKEN)).json()).toEqual({
@@ -763,7 +763,7 @@ describe("pairing, end to end", () => {
         serverName: () => "Ada's computer",
         hosts: () => ["macbook.tail1234.ts.net", "192.168.1.42", "mengbot-abcd1234.local"],
         endpoints: () => [
-          { url: "https://device-123.companion.example", kind: "hosted", priority: 0 },
+          { url: "http://macbook.tail1234.ts.net:8810", kind: "tailnet", priority: 100 },
           { url: "http://192.168.1.42:8810", kind: "lan", priority: 200 },
         ],
         connected: connections.open,
@@ -823,7 +823,7 @@ describe("pairing, end to end", () => {
       expect(body.token).toMatch(/^mb_/);
       expect(body.hosts).toEqual(["macbook.tail1234.ts.net", "192.168.1.42", "mengbot-abcd1234.local"]);
       expect(body.endpoints).toEqual([
-        { url: "https://device-123.companion.example", kind: "hosted", priority: 0 },
+        { url: "http://macbook.tail1234.ts.net:8810", kind: "tailnet", priority: 100 },
         { url: "http://192.168.1.42:8810", kind: "lan", priority: 200 },
       ]);
 

@@ -23,7 +23,9 @@ export function createAnalytics({
   prefs,
   appVersion,
   platform,
-  url = process.env.MB_ANALYTICS_URL || "https://analytics.mengbot.com.cn",
+  // No default endpoint: the hosted collector was retired in 2026-12. Without MB_ANALYTICS_URL
+  // nothing is ever sent, even with consent granted.
+  url = process.env.MB_ANALYTICS_URL || "",
   websiteId = process.env.MB_ANALYTICS_WEBSITE_ID || "6d341dc3-3f21-4296-84d3-00aa0a26999c",
   fetchImpl = fetch,
 }) {
@@ -32,7 +34,7 @@ export function createAnalytics({
   let timer = null;
   let sending = false;
 
-  const allowed = () => Boolean(websiteId) && prefs.analyticsConsent() === "granted" && prefs.analytics() !== false;
+  const allowed = () => Boolean(url) && Boolean(websiteId) && prefs.analyticsConsent() === "granted" && prefs.analytics() !== false;
 
   function schedule() {
     if (timer) return;

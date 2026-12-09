@@ -1,12 +1,10 @@
 const TOKEN = /^[0-9a-f]{64}$/;
 
-/** MengBot's connected-apps service (cloudflare/composio-broker): the packaged desktop app and a Cloud home use it. */
-export const DEFAULT_MANAGED_COMPOSIO_BROKER_URL = "https://composio.mengbot.com.cn";
-
-/** An explicit URL wins; otherwise the default, only for a shipped build, so development and tests never register. */
-export function managedComposioBrokerUrl(configured, shipped) {
-  const explicit = typeof configured === "string" ? configured.trim() : "";
-  return normalizeManagedComposioBrokerUrl(explicit || (shipped ? DEFAULT_MANAGED_COMPOSIO_BROKER_URL : ""));
+/** MengBot's connected-apps service (cloudflare/composio-broker): the packaging names it, and so does a Cloud home.
+ * There is no default address: MB_COMPOSIO_BROKER_URL (or what a Cloud sends down) must name it explicitly, so an app
+ * with no such configuration registers nothing instead of calling a host that may no longer exist. */
+export function managedComposioBrokerUrl(configured) {
+  return normalizeManagedComposioBrokerUrl(typeof configured === "string" ? configured.trim() : configured);
 }
 
 export function normalizeManagedComposioBrokerUrl(value) {
