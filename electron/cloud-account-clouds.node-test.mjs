@@ -23,9 +23,16 @@ async function admin(t) {
     hide: () => [404, { error: "Not found." }], movedTo: () => [404, { error: "not_found" }] };
   const server = createServer(async (req, res) => {
     let body = ""; for await (const chunk of req) body += chunk;
-    const parsed = body ? JSON.parse(body) : undefined;
+    // The issuer sends form bodies; the Admin sends JSON.
+    let parsed; try { parsed = body ? JSON.parse(body) : undefined; } catch { parsed = body; }
     f.requests.push({ route: req.url, method: req.method, body: parsed });
     const send = ([status, data]) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
+    if (req.url === "/device/auth" && req.method === "POST") return send([200, { device_code: "D".repeat(43), user_code: "ABCDE-FGHJK",
+      verification_uri: `${f.origin}/device`, verification_uri_complete: `${f.origin}/device?user_code=ABCDE-FGHJK`, expires_in: 600, interval: 5 }]);
+    if (req.url === "/device-ready" && req.method === "POST") return send([200, { ok: true }]);
+    if (req.url === "/token" && req.method === "POST") return send([200, { access_token: accessToken, token_type: "Bearer" }]);
+    if (req.url === "/api/cloud/desktop/oidc/exchange" && req.method === "POST") return send([200, { cloudContractVersion: 1, expiresAt: NOW + 86400_000,
+      device: { id: "device-1" }, account: { id: "acct-1", email: "person@example.test" }, accessToken }]);
     if (req.headers.authorization !== `Bearer ${accessToken}`) return send([401, { error: "invalid_token" }]);
     if (req.url === "/api/cloud/desktop/session") return send([200, { cloudContractVersion: 1, expiresAt: NOW + 86400_000, device: { id: "device-1" },
       account: { id: "acct-1", email: "person@example.test" }, entitlement: paid, ...f.session }]);
@@ -41,7 +48,7 @@ async function admin(t) {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   f.origin = `http://127.0.0.1:${server.address().port}`;
   const saved = { origin: f.origin, token: accessToken, expiresAt: NOW + 86400_000, device: { id: "device-1" }, account: { id: "acct-1", email: "person@example.test" } };
-  f.client = createCloudAccountClient({ origin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.fixture", now: () => NOW,
+  f.client = createCloudAccountClient({ origin: f.origin, oidcIssuer: f.origin, payOrigin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.fixture", now: () => NOW,
     store: { read: async () => saved, write: async () => {} }, openBrowser: async url => { f.browsers.push(url); },
     setTimer: (callback, delay) => { f.timer = callback; f.delay = delay; return 1; }, clearTimer: () => { f.timer = null; f.delay = null; } });
   t.after(async () => { f.client.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
@@ -318,5 +325,5 @@ test("starting a sign-in over a good one is refused, and goes once that one has 
   await assert.rejects(f.client.begin(), /Sign out before/);
   await f.client.signOut();
   await f.client.begin();
-  assert.equal(f.requests.some(row => row.route === "/api/cloud/desktop/authorize"), true);
+  assert.equal(f.requests.some(row => row.route === "/device/auth"), true, "the sign-in goes through the issuer");
 });

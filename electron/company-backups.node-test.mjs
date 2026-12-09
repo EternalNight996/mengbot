@@ -259,13 +259,14 @@ for (const corruption of ["short", "long", "hash", "magic"]) {
   });
 }
 
-for (const bytes of [59, MAX_BYTES + 1, -1, 2.5]) {
+// 59 is the smallest archive this header allows; 58 is one byte under it.
+for (const bytes of [58, MAX_BYTES + 1, -1, 2.5]) {
   test(`invalid export size ${bytes} is rejected before fetching bytes or creating cloud state`, async t => {
     const f = await fixture(t, {
       local: route => route.endsWith("/export") ? Response.json({ id: EXPORT_ID, bytes, summary: SUMMARY }) : undefined,
     });
     await assert.rejects(f.backup());
-    assert.equal(f.localCalls.length, 1);
+    assert.deepEqual(f.localCalls.map(call => call.route), ["/api/workspace-backup/export"], "only the export is asked, never a byte");
     assert.deepEqual(f.portalCalls, []);
     assert.deepEqual(f.storageCalls, []);
     await f.clean();

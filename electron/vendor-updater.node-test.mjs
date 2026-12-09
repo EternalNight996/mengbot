@@ -88,7 +88,10 @@ test("the patch fails closed when upstream's shape moves", () => {
   }
 });
 
-test("the shipped installer replaces the AppImage and queues its original path for relaunch", (t) => {
+
+// The AppImage install path shells out to `mv`, which only exists on Linux.
+const appImage = process.platform === "linux" ? {} : { skip: "AppImage install is Linux-only" };
+test("the shipped installer replaces the AppImage and queues its original path for relaunch", appImage, (t) => {
   let relaunched = null;
   let relaunchEnvironment = null;
   const electron = { app: { relaunch(options) {
@@ -144,7 +147,7 @@ test("the shipped installer replaces the AppImage and queues its original path f
   assert.deepEqual(renames, [], "no filename change means no appimage-filename-updated event");
 });
 
-test("a rejected AppImage relaunch is reported without quitting the desktop", (t) => {
+test("a rejected AppImage relaunch is reported without quitting the desktop", appImage, (t) => {
   const electron = { app: { relaunch: () => false }, autoUpdater: new EventEmitter() };
   const load = Module._load;
   Module._load = (request, ...rest) => request === "electron" ? electron : load(request, ...rest);

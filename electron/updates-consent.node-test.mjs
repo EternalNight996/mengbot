@@ -17,8 +17,16 @@ async function world(t) {
   const identity = () => ({ cloudContractVersion: 1, expiresAt: f.now + 86400_000, device: { id: "device-1" }, account: { id: f.accountId, email: "person@example.test" } });
   const server = createServer(async (req, res) => {
     let raw = ""; for await (const chunk of req) raw += chunk;
-    const body = raw ? JSON.parse(raw) : undefined, bearer = req.headers.authorization === `Bearer ${f.accessToken}`;
+    // The issuer posts form-encoded bodies; the Admin posts JSON. Keep both.
+    let body; try { body = raw ? JSON.parse(raw) : undefined; } catch { body = raw; }
+    const bearer = req.headers.authorization === `Bearer ${f.accessToken}`;
     const send = (status, data) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
+    // Sign-in goes through the issuer (device code + poll) and the pay exchange.
+    if (req.url === "/device/auth" && req.method === "POST") return send(200, { device_code: "D".repeat(43), user_code: "ABCDE-FGHJK",
+      verification_uri: `${f.origin}/device`, verification_uri_complete: `${f.origin}/device?user_code=ABCDE-FGHJK`, expires_in: 600, interval: 5 });
+    if (req.url === "/device-ready" && req.method === "POST") return send(200, { ok: true });
+    if (req.url === "/token" && req.method === "POST") return f.approved ? send(200, { access_token: f.accessToken, token_type: "Bearer" }) : send(400, { error: "authorization_pending" });
+    if (req.url === "/api/cloud/desktop/oidc/exchange" && req.method === "POST" && bearer) return send(200, { ...identity(), accessToken: f.accessToken });
     if (req.url === "/api/cloud/desktop/authorize") return send(201, { cloudContractVersion: 1, deviceCode: "A".repeat(43), userCode: "ABCDE-FGHJK",
       verificationUriComplete: `${f.origin}/cloud/desktop?code=ABCDE-FGHJK`, expiresIn: 600, interval: 5 });
     if (req.url === "/api/cloud/desktop/token") return f.approved ? send(200, { ...identity(), accessToken: f.accessToken }) : send(400, { error: "authorization_pending" });
@@ -41,7 +49,7 @@ async function world(t) {
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   f.origin = `http://127.0.0.1:${server.address().port}`;
-  f.client = createCloudAccountClient({ origin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.125", now: () => f.now,
+  f.client = createCloudAccountClient({ origin: f.origin, oidcIssuer: f.origin, payOrigin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.125", now: () => f.now,
     store: { read: async () => f.signIn ?? null, write: async value => { f.signIn = structuredClone(value); } }, openBrowser: async () => {},
     setTimer: callback => { f.timer = callback; return 1; }, clearTimer: () => { f.timer = null; } });
   /** A launch of the app: its prefs read from the saved file, and the consent over them. */

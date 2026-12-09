@@ -32,13 +32,17 @@ async function fixture(t, options = {}) {
       if (req.method === "DELETE") return send(200, { ok: true });
       return send(200, { ...identity(), entitlement: f.entitlement, cloud: null });
     }
-    if (req.url === "/api/cloud/desktop/authorize") return send(201, { cloudContractVersion: 1, deviceCode: "A".repeat(43), userCode: "ABCDE-FGHJK",
-      verificationUriComplete: `${f.origin}/cloud/desktop?code=ABCDE-FGHJK`, expiresIn: 600, interval: 5 });
+    // The browser approval fallback runs through the issuer, on this origin.
+    if (req.url === "/device/auth" && req.method === "POST") return send(200, { device_code: "D".repeat(43), user_code: "ABCDE-FGHJK",
+      verification_uri: `${f.origin}/device`, verification_uri_complete: `${f.origin}/device?user_code=ABCDE-FGHJK`, expires_in: 600, interval: 5 });
+    if (req.url === "/device-ready" && req.method === "POST") return send(200, { ok: true });
+    if (req.url === "/token" && req.method === "POST") return send(200, { access_token: accessToken, token_type: "Bearer" });
+    if (req.url === "/api/cloud/desktop/oidc/exchange" && req.method === "POST") return send(200, { ...identity(), accessToken });
     send(404, { error: "not_found" });
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   f.origin = `http://127.0.0.1:${server.address().port}`;
-  f.client = createCloudAccountClient({ origin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.113", now: () => f.now,
+  f.client = createCloudAccountClient({ origin: f.origin, oidcIssuer: f.origin, payOrigin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.113", now: () => f.now,
     store: { read: async () => f.saved, write: async value => { if (f.failWrite) throw new Error("fixture storage failure"); f.saved = structuredClone(value); } },
     openBrowser: async url => { f.browsers.push(url); }, onState: state => f.states.push(state), setTimer: () => 1, clearTimer: () => {}, ...options });
   await f.client.start();
@@ -117,7 +121,8 @@ test("single sign-on is told at the start (no code is sent) and falls back to th
   assert.deepEqual(await f.client.emailStart("person@company.test"), { outcome: "sso" });
   assert.deepEqual(await f.client.emailVerify(CODE), { outcome: "expired" }, "no attempt was kept");
   const browser = await f.client.begin();
-  assert.equal(browser.status, "connecting"); assert.deepEqual(f.browsers, [`${f.origin}/cloud/desktop?code=ABCDE-FGHJK`]);
+  assert.equal(browser.status, "connecting");
+  assert.match(f.browsers[0], /^http:\/\/127\.0\.0\.1:\d+\/device\/prepare\?state=/, "the issuer's own page carries the sign-in");
   const g = await fixture(t);
   await g.client.emailStart("person@company.test");
   g.verify = { status: 403, body: { error: "sso", errorDescription: "Your organization signs in with single sign-on." } };

@@ -110,8 +110,12 @@ async function admin(t) {
     for await (const _chunk of req) {}
     f.requests.push(`${req.method} ${req.url} ${req.headers.authorization === `Bearer ${accessToken}` ? "token" : "anonymous"}`);
     const send = (status, data) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
-    if (req.url === "/api/cloud/desktop/authorize") return send(201, { cloudContractVersion: 1, deviceCode: "A".repeat(43), userCode: "ABCDE-FGHJK",
-      verificationUriComplete: `${f.origin}/cloud/desktop?code=ABCDE-FGHJK`, expiresIn: 600, interval: 5 });
+    // Sign-in runs through the issuer and the pay exchange, on this origin.
+    if (req.url === "/device/auth" && req.method === "POST") return send(200, { device_code: "D".repeat(43), user_code: "ABCDE-FGHJK",
+      verification_uri: `${f.origin}/device`, verification_uri_complete: `${f.origin}/device?user_code=ABCDE-FGHJK`, expires_in: 600, interval: 5 });
+    if (req.url === "/device-ready" && req.method === "POST") return send(200, { ok: true });
+    if (req.url === "/token" && req.method === "POST") return send(200, { access_token: accessToken, token_type: "Bearer" });
+    if (req.url === "/api/cloud/desktop/oidc/exchange" && req.method === "POST" && req.headers.authorization === `Bearer ${accessToken}`) return send(200, { ...identity(), accessToken });
     if (req.url === "/api/cloud/desktop/token") return send(200, { ...identity(), accessToken });
     if (req.headers.authorization !== `Bearer ${accessToken}`) return send(401, { error: "invalid_token" });
     if (req.url === "/api/cloud/desktop/session") return send(200, { ...identity(), entitlement: f.entitlement, cloud: f.cloud ?? null });
@@ -122,7 +126,7 @@ async function admin(t) {
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   f.origin = `http://127.0.0.1:${server.address().port}`;
-  f.client = createCloudAccountClient({ origin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.fixture", now: () => f.now,
+  f.client = createCloudAccountClient({ origin: f.origin, oidcIssuer: f.origin, payOrigin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.fixture", now: () => f.now,
     store: { read: async () => f.saved, write: async value => { f.saved = structuredClone(value); } },
     openBrowser: async () => {}, onState: state => f.states.push(state),
     setTimer: callback => { f.timer = callback; return 1; }, clearTimer: () => { f.timer = null; } });
