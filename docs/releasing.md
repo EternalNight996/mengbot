@@ -68,11 +68,13 @@ bump commit 可以继承父提交的绿）。判定逻辑在 `scripts/release-ci
 
 | 缺口 | 影响 |
 |---|---|
-| `.github/workflows/ci.yml` 不存在 | `ci` 门永远拿不到结论，发版卡死在 assemble 之前 |
-| `npm-package.yml` / `docker.yml` / `connector-release.yml` 不存在 | 发布转正后 dispatch 会 404（canonical 已经是正式版，但下游包不发） |
-| `docs/ci.md` 不存在 | `release-ci.mjs` 与 workflow 注释都指向它 |
-| electron 测试套件红 55 例（OIDC 登录流程迁移后未更新） | 一旦补上 ci.yml，CI 必红，发版门随之关死 |
+| `docs/ci.md` 不存在 | `ci.yml`、`release-ci.mjs` 与 workflow 注释都指向它 |
+| `devs-report-send` 的 HMAC 向量与实现不符 | CI 会红在这一例，发版门关着，直到拿 Cloud 仓 `server/bug-reports.ts` 对齐 |
 | 7 个 tag 全指向导入提交 `b3018fc` 且是轻量标签 | updater 版本溯源无意义；新版本应打 annotated tag 指向真实 commit |
+
+> 历史：`ci.yml`、`scripts/ci-scope.mjs` 与三个下游 workflow（npm-package / docker /
+> connector-release）在仓库被压平成一个导入提交时丢失，已于 2026-12-09 从
+> `_archive/mengbot-internal.tar.gz` 的同一份快照恢复。
 
 ## 7. 现在的推荐动作顺序
 
