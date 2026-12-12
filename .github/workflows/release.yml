@@ -98,7 +98,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASES_PAT }}
         run: |
-          test -n "$GH_TOKEN" || { echo "::error::RELEASES_PAT is required for the updater bridge"; exit 1; }
+          # The legacy mirror is optional. Installed clients that still point at
+          # mengbot-releases are served only while the owner keeps RELEASES_PAT;
+          # without it the canonical release ships and the bridge is skipped.
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::RELEASES_PAT is not set, so the legacy updater mirror is skipped"
+            exit 0
+          fi
           v="v$(node -p "require('./package.json').version")"
           if gh release view "$v" --repo EternalNight996/mengbot-releases --json isDraft --jq .isDraft 2>/dev/null | grep -q false; then
             echo "::error::$v is already published on the legacy mirror — recover the canonical draft instead of rebuilding bytes"
@@ -506,6 +512,11 @@ jobs:
     concurrency:
       group: release-mirror-v${{ needs.prepare.outputs.version }}
       cancel-in-progress: false
+    env:
+      # The retired mirror is reachable only while the owner keeps its PAT. Every
+      # step that touches mengbot-releases is gated on this, so a checkout
+      # without the secret still assembles and publishes the canonical release.
+      LEGACY_MIRROR_TOKEN: ${{ secrets.RELEASES_PAT }}
     permissions:
       contents: write
       # to dispatch the npm, Docker and connector publishes on the new tag
@@ -626,6 +637,7 @@ jobs:
           echo "canonical asset count: $(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length')"
 
       - name: Mirror the same draft for installed legacy clients
+        if: env.LEGACY_MIRROR_TOKEN != ''
         env:
           GH_TOKEN: ${{ secrets.RELEASES_PAT }}
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -678,7 +690,7 @@ jobs:
           for (const [repo, token] of [
             [process.env.GITHUB_REPOSITORY, process.env.CANONICAL_TOKEN],
             ["EternalNight996/mengbot-releases", process.env.LEGACY_TOKEN],
-          ]) {
+          ].filter(([, token]) => token)) {
             const json = execFileSync("gh", ["release", "view", `v${version}`, "--repo", repo, "--json", "assets"], {
               encoding: "utf8",
               env: { ...process.env, GH_TOKEN: token },
@@ -705,11 +717,15 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --draft=false --latest
           GH_TOKEN="$CANONICAL_TOKEN" gh release view "v$VERSION" \
             --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft | grep -q false
-          GH_TOKEN="$LEGACY_TOKEN" gh release edit "v$VERSION" \
-            --repo EternalNight996/mengbot-releases --draft=false --latest
-          GH_TOKEN="$LEGACY_TOKEN" gh release view "v$VERSION" \
-            --repo EternalNight996/mengbot-releases --json isDraft --jq .isDraft | grep -q false
-          echo "v$VERSION is live on the canonical feed and its legacy updater bridge"
+          if [ -n "$LEGACY_MIRROR_TOKEN" ]; then
+            GH_TOKEN="$LEGACY_TOKEN" gh release edit "v$VERSION" \
+              --repo EternalNight996/mengbot-releases --draft=false --latest
+            GH_TOKEN="$LEGACY_TOKEN" gh release view "v$VERSION" \
+              --repo EternalNight996/mengbot-releases --json isDraft --jq .isDraft | grep -q false
+            echo "v$VERSION is live on the canonical feed and its legacy updater bridge"
+          else
+            echo "v$VERSION is live on the canonical feed; the legacy mirror is skipped (RELEASES_PAT unset)"
+          fi
           # Publishing created the tag with this workflow's token, and GitHub
           # starts no workflow from events that token creates. Start the
           # tag-driven publishes by hand, on the tag, so they see refs/tags/v*.
