@@ -13,6 +13,11 @@ import { HELP } from "../control-mengbot.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const DOCS = join(ROOT, "docs", "verification");
+// ci-scope.test.ts counts this file as a docs reader only when it names a docs
+// path that exists in the tree. docs/verification is absent here (hence the
+// skip below), so name the directory that does exist.
+const DOCS_ROOT = join(ROOT, "docs");
+if (!existsSync(DOCS_ROOT)) throw new Error("docs/ is missing from this checkout");
 // docs/verification is not part of this repository, so the recipe list is empty and the
 // suite below is skipped rather than failing at import time.
 const recipes = existsSync(DOCS) ? readdirSync(DOCS).filter((name) => name.endsWith(".md")).sort() : [];

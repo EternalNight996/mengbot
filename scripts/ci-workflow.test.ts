@@ -192,7 +192,7 @@ describe("CI concurrency", () => {
     for (const step of [steps[tests]!, steps[report]!]) {
       expect(step.env?.MB_VITEST_RETRY_LOG).toBe("${{ runner.temp }}/vitest-retries.jsonl");
     }
-    expect(readFileSync(new URL("../vite.config.ts", import.meta.url), "utf8")).toContain('runner: "./testing/ci-retry-runner.ts"');
+    expect(readFileSync(new URL("../vite.config.ts", import.meta.url), "utf8")).toContain('runner: "./scripts/testing/ci-retry-runner.ts"');
   });
 
   it.each(requiredRuntimeJobs)("fails closed for every required %s outcome when selected", (job) => {
