@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TEAM_SESSION_MAX_MS, isTeamRole, memberLoginRefusal, parseMemberClaim, personalConnectionRefusal, personalMoveRefusal, teamRoleScopes, teamSessionExpiresAt } from "./cloud-team.ts";
+import { TEAM_SESSION_MAX_MS, isTeamRole, memberLoginRefusal, parseMemberClaim, personalConnectionRefusal, personalMoveRefusal, teamRoleScopes, teamSessionExpiresAt } from "./cloud/cloud-team.ts";
 
 const ACME = { id: "team-1", name: "Acme" };
 

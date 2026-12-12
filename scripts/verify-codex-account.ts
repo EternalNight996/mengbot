@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { launchVerificationServer, runControlMb } from "./control-mb.ts";
+import { launchVerificationServer, runControlMb } from "./control-mengbot.ts";
 import { fixtureApi, mountPreview, parkUntilSignal, type MountedPreview } from "./testing/preview-fixture.ts";
 
 const fixture = await launchVerificationServer();
@@ -14,12 +14,12 @@ try {
   const codexDir = join(fixtureHome, ".codex");
   const wrapper = join(fixtureHome, "offline-codex-account.mjs");
   const commandLog = join(fixtureHome, "offline-codex-commands.jsonl");
-  const failLogoutMarker = join(fixtureHome, ".mb-fake-codex-logout-fail");
+  const failLogoutMarker = join(fixtureHome, ".mengbot-fake-codex-logout-fail");
   writeFileSync(failLogoutMarker, "Disposable forced-error fixture. Remove to test retry.\n", { mode: 0o600 });
   mkdirSync(codexDir, { recursive: true });
   // Account identity comes from the fake app-server's account/read response;
   // the disposable CODEX_HOME stays empty and holds no credential-shaped file.
-  writeFileSync(join(fixtureHome, ".mb-fake-codex-authenticated"), "Offline fixture; not a credential.\n", { mode: 0o600 });
+  writeFileSync(join(fixtureHome, ".mengbot-fake-codex-authenticated"), "Offline fixture; not a credential.\n", { mode: 0o600 });
   writeFileSync(wrapper, [
     "#!/usr/bin/env node",
     'import { appendFileSync, existsSync, unlinkSync } from "node:fs";',
@@ -27,7 +27,7 @@ try {
     `appendFileSync(${JSON.stringify(commandLog)}, JSON.stringify(process.argv.slice(2)) + "\\n", { mode: 0o600 });`,
     'if (process.argv.slice(2).join(" ") === "logout") {',
     `  if (existsSync(${JSON.stringify(failLogoutMarker)})) { process.stderr.write("Offline fixture forced logout failure\\n"); process.exit(1); }`,
-    `  for (const file of ${JSON.stringify([join(fixtureHome, ".mb-fake-codex-authenticated"), join(fixtureHome, ".mb-fake-codex-login-approved")])}) { if (existsSync(file)) unlinkSync(file); }`,
+    `  for (const file of ${JSON.stringify([join(fixtureHome, ".mengbot-fake-codex-authenticated"), join(fixtureHome, ".mengbot-fake-codex-login-approved")])}) { if (existsSync(file)) unlinkSync(file); }`,
     '  process.stdout.write("Successfully logged out\\n");',
     "} else {",
     `  await import(${JSON.stringify(pathToFileURL(fileURLToPath(new URL("../server/testing/fake-codex-login-cli.ts", import.meta.url))).href)});`,

@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { personKey } from "./person-key.ts";
+import { personKey } from "./person/person-key.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { PASS, type RouteContext } from "./routes/table.ts";
 import type { SessionRecord } from "./sessions.ts";
-import { createTeamMoveIn, moveInBot, moveInRefusal, type TeamMoveInDeps } from "./team-move-in.ts";
+import { createTeamMoveIn, moveInBot, moveInRefusal, type TeamMoveInDeps } from "./team/team-move-in.ts";
 
 const ACME = { id: "team-acme", name: "Acme" };
 const SCOUT = "scout-0001", OTHER = "inbox-0002";
@@ -16,7 +16,7 @@ const adaKey = personKey({ id: "", email: ada.email });
 const url = (path: string) => new URL(`http://x${path}`);
 
 let dir = "";
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "mb-move-in-")); });
+beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "mengbot-move-in-")); });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 function setup(over: Partial<TeamMoveInDeps> = {}) {

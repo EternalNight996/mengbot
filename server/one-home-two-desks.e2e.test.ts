@@ -11,14 +11,14 @@ import { launchCloudSendFixture, type CloudSendDesk, type CloudSendFixture } fro
 import { hostTimeout } from "./testing/host-timeout.ts";
 
 const TOKEN = `ops_fake-two-desks-${randomBytes(8).toString("hex")}`;
-const GATES = mkdtempSync(join(tmpdir(), "mb-two-desks-"));
+const GATES = mkdtempSync(join(tmpdir(), "mengbot-two-desks-"));
 const HOLD = join(GATES, "hold"), RELEASE = join(GATES, "release");
 /** Either computer's turns that start while HOLD exists run until RELEASE does. */
 const HOLD_TURNS = `if ((await import("node:fs")).existsSync(${JSON.stringify(HOLD)})) { process.env.FAKE_CLAUDE_MODE = "hang"; process.env.FAKE_CLAUDE_RELEASE = ${JSON.stringify(RELEASE)}; }`;
 let fx: CloudSendFixture, studio: CloudSendDesk;
 
 beforeAll(async () => {
-  fx = await launchCloudSendFixture({ onePasswordToken: TOKEN, env: { MB_ENVIRONMENT_LABEL: "MacBook Air" }, desktopEngine: HOLD_TURNS });
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: TOKEN, env: { MB_ENVIRONMENT_LABEL: "MacBook Air" }, desktopEngine: HOLD_TURNS });
   studio = await fx.addDesk({ label: "Studio iMac" });
 }, hostTimeout(120_000));
 afterAll(async () => { writeFileSync(RELEASE, ""); await fx?.close(); rmSync(GATES, { recursive: true, force: true }); });

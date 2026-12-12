@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,8 +6,8 @@ import { z } from "zod";
 
 import { loginPlace } from "../shared/logins.ts";
 import { addHeldSecretScrubber, redactSecretsInText } from "../shared/redact.ts";
-import { decryptBrowserState, encryptBrowserState } from "./browser-sites.ts";
-import { HeldSecrets, LOGINS_FILE, LOGINS_KEY_FILE, LoginStore, secretForms } from "./login-store.ts";
+import { decryptBrowserState, encryptBrowserState } from "./browser/browser-sites.ts";
+import { HeldSecrets, LOGINS_FILE, LOGINS_KEY_FILE, LoginStore, secretForms } from "./login/login-store.ts";
 import { parseTotpKey } from "./totp.ts";
 
 // Obvious fakes only: nothing here is anyone's real login.
@@ -16,7 +16,7 @@ const TOTP = parseTotpKey("JBSWY3DPEHPK3PXP")!;
 const KEY = "ab".repeat(32);
 
 let dir: string;
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "mb-logins-")); });
+beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "mengbot-logins-")); });
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
 const at = (host: string, hosts: string[] = [], exactHost = false) => loginPlace(host, hosts, exactHost);
@@ -31,6 +31,17 @@ const previousRelease = z.object({
 });
 
 describe("the saved logins store", () => {
+  it("can keep its key outside the data directory", () => {
+    const dataDir = join(dir, "data");
+    const keyPath = join(dir, "keys", "logins-key");
+    const store = new LoginStore({ dataDir, keyFile: keyPath });
+    const saved = store.create({ ...at("example.com"), username: "a", password: PASSWORD, source: "card", bots: ["b1"] });
+    expect(existsSync(keyPath)).toBe(true);
+    expect(existsSync(join(dataDir, LOGINS_KEY_FILE))).toBe(false);
+    const reopened = new LoginStore({ dataDir, keyFile: keyPath });
+    expect(reopened.usableFor("example.com", "b1")[0]).toMatchObject({ id: saved.id, password: PASSWORD });
+  });
+
   it("round-trips a login and keeps nothing readable on disk", () => {
     const store = new LoginStore({ dataDir: dir, now: () => 1_000 });
     const saved = store.create({ ...at("accounts.example.com"), username: "alice@example.com", password: PASSWORD, totp: TOTP, source: "settings", bots: "all" });
@@ -77,7 +88,7 @@ describe("the saved logins store", () => {
       { id: "old-1", host: "example.com", username: "alice", password: PASSWORD, source: "card", bots: ["pepper"], createdAt: 5, updatedAt: 5 },
       { id: "old-2", host: "alice.github.io", username: "alice", password: "fake-pages-pass", source: "settings", bots: "all", createdAt: 6, updatedAt: 6 },
       { id: "old-3", host: "login.example.org", username: "ops", password: "fake-org-pass", source: "settings", bots: "all", createdAt: 7, updatedAt: 7 },
-    ], onePassword: { token: "ops_fake-token", connectedAt: 7 } }), KEY), { mode: 0o600 });
+    ], onePassword: { token: "ops_fake-legacy-token", connectedAt: 7 } }), KEY), { mode: 0o600 });
     const store = new LoginStore({ dataDir: dir, now: () => 9 });
     expect(store.list().map(({ id, site, hosts, exactHost }) => ({ id, site, hosts, exactHost }))).toEqual([
       { id: "old-2", site: "alice.github.io", hosts: ["alice.github.io"], exactHost: false },
@@ -93,7 +104,8 @@ describe("the saved logins store", () => {
     const written = JSON.parse(decryptBrowserState(readFileSync(join(dir, LOGINS_FILE)), KEY));
     expect(written.logins[0]).toMatchObject({ id: "old-1", host: "example.com", site: "example.com", hosts: ["example.com"], exactHost: false, lastUsedAt: 9 });
     expect(previousRelease.parse(written).logins.map((login) => login.host)).toEqual(["example.com", "alice.github.io", "login.example.org"]);
-    expect(new LoginStore({ dataDir: dir }).onePasswordToken()).toBe("ops_fake-token");
+    // The file a release with 1Password wrote still opens, and its saved logins are all here: that token is simply dropped.
+    expect(new LoginStore({ dataDir: dir }).bitwardenCredentials()).toBeNull();
   });
 
   it("fills a login on its site and its sign-in hosts, for the bots allowed", () => {
@@ -143,19 +155,21 @@ describe("the saved logins store", () => {
     expect(store.update("missing", { password: "x-x-x-x" })).toBeNull();
   });
 
-  it("keeps the 1Password token in the same sealed file, and which bots each vault is for across reconnects", () => {
+  it("keeps the Bitwarden account in the same sealed file, and which bots each vault is for across reconnects", () => {
     const store = new LoginStore({ dataDir: dir });
-    store.setOnePasswordToken("ops_fake-service-account-token");
-    expect(new LoginStore({ dataDir: dir }).onePasswordToken()).toBe("ops_fake-service-account-token");
-    expect(readFileSync(join(dir, LOGINS_FILE)).includes(Buffer.from("ops_fake"))).toBe(false);
-    expect(store.onePasswordGrants()).toEqual({});
-    store.setOnePasswordGrant("v1", ["pepper"]);
-    store.setOnePasswordGrant("v2", []);
-    store.setOnePasswordToken(null);
-    expect(new LoginStore({ dataDir: dir }).onePasswordToken()).toBeNull();
-    expect(new LoginStore({ dataDir: dir }).onePasswordGrants()).toEqual({ v1: ["pepper"], v2: [] });
-    store.setOnePasswordGrant("v1", "all");
-    expect(new LoginStore({ dataDir: dir }).onePasswordGrants()).toEqual({ v2: [] });
+    const credentials = { serverUrl: "https://vault.example.test", email: "person@example.test", masterPassword: "fake-master-password" };
+    store.setBitwardenCredentials(credentials);
+    expect(new LoginStore({ dataDir: dir }).bitwardenCredentials()).toEqual(credentials);
+    expect(new LoginStore({ dataDir: dir }).bitwardenConnectedAt()).toBeGreaterThan(0);
+    expect(readFileSync(join(dir, LOGINS_FILE)).includes(Buffer.from("fake-master-password"))).toBe(false);
+    expect(store.bitwardenGrants()).toEqual({});
+    store.setBitwardenGrant("v1", ["pepper"]);
+    store.setBitwardenGrant("v2", []);
+    store.setBitwardenCredentials(null);
+    expect(new LoginStore({ dataDir: dir }).bitwardenCredentials()).toBeNull();
+    expect(new LoginStore({ dataDir: dir }).bitwardenGrants()).toEqual({ v1: ["pepper"], v2: [] });
+    store.setBitwardenGrant("v1", "all");
+    expect(new LoginStore({ dataDir: dir }).bitwardenGrants()).toEqual({ v2: [] });
   });
 });
 

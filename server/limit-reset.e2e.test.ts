@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-import { launchVerificationServer, runControlMb, verificationServerEnvironment } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb, verificationServerEnvironment } from "../scripts/control-mengbot.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 
 const codex = { instanceId: "codex", model: "gpt-fake-default" };

@@ -1,4 +1,5 @@
-import { ONBOARDING_CLOUD_HINT, WELCOME_VERSION } from "../../electron/onboarding-record.mjs";
+import { ONBOARDING_CLOUD_HINT, WELCOME_VERSION } from "../../shared/runtime/onboarding-record.mjs";
+import { siteUrl } from "./site-domain";
 import { freeFallback, rankAis, type AiTestState, type RankableAi } from "../../shared/ai-ranking";
 
 export interface OnboardingStatus {
@@ -118,7 +119,7 @@ export function welcomeOnScreen(): boolean {
   return welcomeShown > 0;
 }
 
-const WELCOME_FINISHED_KEY = "mb.onboarding.welcomeFinished";
+const WELCOME_FINISHED_KEY = "mengbot.onboarding.welcomeFinished";
 /** The first-run welcome ended in this app session (never a replay): the full-screen Cloud Pro popup waits for a later
  * launch rather than following it. Kept for the window's session, so a reload counts as the same launch. */
 // Where browser storage is blocked, this page's memory stands in for it.
@@ -138,7 +139,7 @@ export function welcomeFinishedThisLaunch(): boolean {
   }
 }
 
-export const DEFAULT_ADMIN_ORIGIN = "https://admin.mengbot.com.cn";
+export const DEFAULT_ADMIN_ORIGIN = siteUrl("admin");
 
 export function organisationSignIn<Bridge>(
   ogb: { organization?: Bridge; remoteClient?: { active?: boolean } } | undefined,

@@ -1,0 +1,3303 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/icon.png">
+<title>MengBot 总管理</title>
+<style>
+:root{--ink:#111;--hot:#ff2e88;--sun:#ffe600;--sky:#28d7ff;--mint:#2ee6a8;--paper:#fff6df}
+*{box-sizing:border-box}
+body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:var(--ink);
+background-color:var(--paper);
+background-image:radial-gradient(rgba(255,46,136,.16) 1.6px,transparent 1.7px),radial-gradient(rgba(40,215,255,.16) 1.6px,transparent 1.7px);
+background-size:20px 20px;background-position:0 0,10px 10px;min-height:100vh}
+.hidden{display:none!important}
+.spinner{display:inline-block;width:13px;height:13px;margin-right:8px;border:3px solid #ddd;border-top-color:var(--hot);border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:#fff;border:3px solid var(--ink);border-radius:12px;padding:10px 18px;font-size:13px;font-weight:700;box-shadow:5px 5px 0 var(--hot);z-index:80;transition:.2s;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.bad{box-shadow:5px 5px 0 #ff3b30}
+.modal{position:fixed;inset:0;background:rgba(17,17,17,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.modal-card{background:#fff;border:3px solid var(--ink);border-radius:18px;box-shadow:9px 9px 0 var(--ink);padding:22px;width:min(420px,100%)}
+.modal-card h2{margin:0;font-size:16px}
+.card{background:#fff;border:3px solid var(--ink);border-radius:18px;padding:22px;box-shadow:7px 7px 0 var(--ink)}
+.login{max-width:420px;margin:9vh auto;padding:26px}
+h1{font-size:20px;margin:0}
+p.sub{color:#4b4438;font-size:13px;margin:6px 0 16px;line-height:1.6}
+input,select{width:100%;box-sizing:border-box;padding:10px 12px;border:2px solid var(--ink);border-radius:10px;margin:6px 0 12px;font-size:14px;font-family:inherit;background:#fff}
+label.field{display:block;font-size:12.5px;font-weight:800;margin-top:4px}
+button{font-family:inherit;font-weight:800;cursor:pointer;border:3px solid var(--ink);border-radius:10px;padding:8px 14px;font-size:13px;background:var(--hot);color:#fff;box-shadow:3px 3px 0 var(--ink);transition:transform .1s,box-shadow .1s}
+button:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--ink)}
+button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+button.ghost{background:#fff;color:var(--ink)}
+button.sun{background:var(--sun);color:var(--ink)}
+.shell{display:flex;min-height:100vh}
+.side{width:210px;flex:none;padding:18px 14px;border-right:3px solid var(--ink);background:#fff;display:flex;flex-direction:column;gap:8px;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.brand img{width:42px;height:42px;border:3px solid var(--ink);border-radius:12px;background:#fff;box-shadow:3px 3px 0 var(--ink)}
+.brand b{display:block;font-size:15px}.brand span{font-size:11.5px;color:#6b6459}
+nav{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+nav button{text-align:left;background:#fff;color:var(--ink);box-shadow:3px 3px 0 var(--ink)}
+nav button.on{background:var(--sun)}
+.logout{margin-top:auto;background:#fff;color:var(--ink)}
+.main{flex:1;min-width:0;padding:24px 26px 40px}
+.topbar{display:flex;align-items:baseline;gap:12px;margin-bottom:16px}
+.topbar .sub{font-size:12.5px;color:#4b4438}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:#fff;border:3px solid var(--ink);border-radius:14px;padding:14px;box-shadow:4px 4px 0 var(--ink)}
+.stat b{display:block;font-size:20px;margin-top:4px}
+.stat span{font-size:12px;color:#4b4438}
+.pager{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{background:#fff;color:var(--ink)}.tabs button.on{background:var(--sun)}
+table{width:100%;border-collapse:collapse;font-size:13px;background:#fff;border:3px solid var(--ink);border-radius:14px;overflow:hidden;box-shadow:5px 5px 0 var(--ink)}
+th,td{padding:6px 8px;border-bottom:2px solid #f0e9d8;text-align:left;vertical-align:middle}
+th{background:#fdf6e3;font-size:12px}
+code{font-size:10.5px;word-break:break-all;display:block;background:#fff8dc;border:2px dashed #d8c9a3;padding:3px 6px;border-radius:6px;margin:0;cursor:pointer;line-height:1.45}
+.codeline{display:flex;gap:6px;align-items:center;max-width:260px}
+.codeline button{flex:none;padding:2px 7px;font-size:10.5px;box-shadow:2px 2px 0 var(--ink)}
+.pill{display:inline-block;white-space:nowrap;border:2px solid var(--ink);border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800;background:var(--sky)}
+.status{display:inline-block;white-space:nowrap;border:2px solid var(--ink);border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800}
+.s-paid{background:#2ee6a8;color:#063a24}
+.s-review{background:#ffb020;color:#3a2200}
+.s-refunded{background:var(--sun);color:#3a3000}
+.s-expired{background:#ded9cd;color:#5b554a}
+.s-new{background:var(--sky);color:#053a45}
+.pill.sub{background:var(--mint)}
+.formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 18px}
+.section{background:#fff;border:3px solid var(--ink);border-radius:18px;padding:20px;box-shadow:6px 6px 0 var(--ink);margin-bottom:18px}
+.section h2{font-size:15px;margin:0 0 10px}
+.check{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin:6px 0 12px}
+.check input{width:auto;margin:0}
+.note{font-size:12px;color:#4b4438;line-height:1.7;margin:4px 0 14px}
+.qrprev{display:flex;gap:14px;flex-wrap:wrap}
+.qrprev figure{margin:0;border:3px solid var(--ink);border-radius:12px;padding:8px;background:#fff;box-shadow:3px 3px 0 var(--ink);cursor:pointer;transition:background .12s}
+.qrprev figure.drag{background:var(--sun)}
+.qrprev figure:hover{background:#fffdf0}
+.qrprev img{width:150px;height:150px;object-fit:contain;display:block}
+.qrprev figcaption{font-size:11.5px;text-align:center;margin-top:6px;font-weight:700}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px}
+#msg{font-size:12.5px;font-weight:700;margin-left:8px}
+#msg.ok{color:#0b7a4b}#msg.bad{color:#b23b3b}
+@media (max-width:760px){
+  .shell{flex-direction:column}
+  .side{width:auto;height:auto;position:static;border-right:0;border-bottom:3px solid var(--ink);padding:12px 12px 14px;gap:10px}
+  .side .brand{margin:0}
+  nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  nav button{width:100%;text-align:center;padding:9px 4px}
+  .logout{margin:0}
+  .main{padding:14px 10px 30px}
+  .stats{grid-template-columns:repeat(2,1fr);gap:8px}
+  .stat{padding:10px}
+  .stat b{font-size:17px}
+  .topbar{flex-direction:column;gap:2px;margin-bottom:10px}
+  .tabs{flex-wrap:wrap}
+  .tabs button{padding:7px 10px;font-size:12px}
+  .tabs button[onclick="clearTestOrders()"]{margin-left:0 !important}
+  .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:6px}
+  table{min-width:720px}
+  th,td{white-space:nowrap}
+  .codeline{max-width:none}
+}
+.topnav{display:flex;align-items:center;gap:14px;padding:10px 18px;border-bottom:3px solid var(--ink);background:#fff;position:sticky;top:0;z-index:30}
+.topnav .brand{display:flex;align-items:center;gap:8px;margin:0}
+.topnav .brand img{width:34px;height:34px;border:2px solid var(--ink);border-radius:9px;background:#fff}
+.topnav-links{display:flex;gap:8px;margin:0 auto}
+.topnav-links button{background:#fff;color:var(--ink);box-shadow:3px 3px 0 var(--ink)}
+.topnav-links button.on{background:var(--sun)}
+@media (max-width:760px){.topnav{gap:8px;padding:8px 10px}.topnav-links button{padding:6px 10px;font-size:12px}}
+.shell.only-dashboard .side{display:none}
+.shell.only-dashboard .main{padding-left:26px}
+/* 官网页：线索表的动作做成文字链接，与「外部接入」页同一套观感 */
+#page-site .ops{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}
+#page-site .ops .op{font-size:12px;line-height:1.7;cursor:pointer;white-space:nowrap;color:#5b5448;text-decoration:none;border-bottom:1px solid #d8d2c4}
+#page-site .ops .op:hover{color:#0b0d10;border-bottom-color:#0b0d10}
+#page-site .ops .op.danger{color:#b42318;border-bottom-color:#f3c1bb}
+#page-site .ops .op.danger:hover{color:#8f1c12}
+#page-site .mono{font-variant-numeric:tabular-nums;font-size:12px}
+#page-site table td input,#page-site table td select{width:auto;margin:0}
+/* 外部接入页：控制台式排版（细分隔线、密排、弱色差），与站点其余页共用同一套底色 */
+@media (min-width:761px){#topnav{display:none!important}}
+#page-partners{max-width:1200px}
+#page-partners .pp-page-head{margin:0 0 20px}
+#page-partners .pp-page-head h1{font-size:20px;margin:0 0 6px;letter-spacing:-.02em;font-weight:800}
+#page-partners .pp-lead{margin:0;font-size:13px;line-height:1.7;color:#5b5448;max-width:860px}
+#page-partners .pp-panel{background:#fff;border:1px solid #e3ddd0;border-radius:14px;padding:18px 20px 16px;margin:0 0 18px;box-shadow:0 1px 2px rgba(17,17,17,.04)}
+#page-partners .pp-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:14px}
+#page-partners .pp-head h2{font-size:15px;margin:0 0 5px;font-weight:800;letter-spacing:.01em}
+#page-partners .pp-sub{margin:0;font-size:12.5px;line-height:1.7;color:#6b6459;max-width:780px}
+#page-partners .pp-text-action{border:0;background:none;padding:2px 0;margin:0;color:#5b5448;font-size:12.5px;font-weight:700;box-shadow:none;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+#page-partners .pp-text-action:hover{transform:none;box-shadow:none;color:#111}
+#page-partners .pp-form{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,2.2fr) 190px auto;gap:12px;align-items:end;padding:14px;background:#faf8f2;border:1px solid #ece5d6;border-radius:12px;margin-bottom:28px}
+#page-partners .pp-form.wh{grid-template-columns:minmax(150px,1fr) minmax(280px,2.6fr) auto}
+#page-partners .pp-field{position:relative;display:flex;flex-direction:column;gap:6px;font-size:11.5px;font-weight:700;color:#5b5448;letter-spacing:.02em}
+#page-partners .pp-field > span{display:inline-flex;align-items:center;gap:3px}
+#page-partners .pp-field.req > span::after{content:"*";color:#d92d20;font-size:13px;line-height:1;font-weight:700}
+#page-partners .pp-field .pp-err{position:absolute;left:0;right:0;top:calc(100% + 4px);color:#b42318;font-size:11.5px;font-weight:600;line-height:1.5}
+#page-partners .pp-field .pp-err:empty{display:none}
+#page-partners .pp-field.invalid input,#page-partners .pp-field.invalid select{border-color:#d92d20;background:#fff8f7;box-shadow:0 0 0 3px rgba(217,45,32,.1)}
+#page-partners .pp-field.invalid > span{color:#b42318}
+#page-partners .pp-msg.bad{color:#b42318}
+#page-partners .pp-msg.ok{color:#067647}
+#page-partners .pp-field input,#page-partners .pp-field select{height:38px;margin:0;padding:0 10px;font-size:13px;font-weight:400;color:#16181d;border:1px solid #d8d0bf;border-radius:8px;background:#fff;box-shadow:none}
+#page-partners .pp-field select{padding-right:6px}
+#page-partners .pp-field input:focus,#page-partners .pp-field select:focus{outline:none;border-color:#16181d;box-shadow:0 0 0 3px rgba(17,17,17,.07)}
+#page-partners .pp-primary{height:38px;padding:0 20px;font-size:13px;font-weight:700;border:1px solid #16181d;border-radius:8px;background:#16181d;color:#fff;box-shadow:none}
+#page-partners .pp-primary:hover{transform:none;box-shadow:none;background:#000}
+#page-partners .pp-primary:active{transform:none;box-shadow:none}
+#page-partners .pp-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px;min-height:18px}
+#page-partners .pp-msg{font-size:12px;color:#5b5448;word-break:break-all}
+#page-partners .pp-msg code{display:inline-block;margin:0 2px;padding:2px 6px;font-size:11.5px;border:1px solid #e3ddd0;border-radius:6px;background:#faf8f2;color:#16181d}
+#page-partners .pp-msg b{font-weight:700;color:#16181d;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+#page-partners .table-wrap{border:1px solid #e8e2d3;border-radius:12px;overflow:hidden;box-shadow:none}
+#page-partners table{width:100%;table-layout:fixed;border:0;border-radius:0;box-shadow:none;font-size:12.5px;background:#fff}
+#page-partners table th,#page-partners table td{padding:10px 12px;vertical-align:middle;text-align:left;border-bottom:1px solid #f0ebdf}
+#page-partners table th{background:#f7f4ec;color:#6b6459;font-size:11.5px;font-weight:700;letter-spacing:.04em;border-bottom:1px solid #e8e2d3;white-space:nowrap}
+#page-partners table tbody tr:last-child td{border-bottom:0}
+#page-partners table tbody tr:hover{background:#fcfaf5}
+#page-partners table tbody tr{transition:background .12s ease}
+#page-partners .col-vendor{width:15%}
+#page-partners .col-id{width:15%}
+#page-partners .col-uri{width:21%}
+#page-partners .col-scope{width:14%}
+#page-partners .col-time{width:10%}
+#page-partners .col-state{width:7%}
+#page-partners .col-ops{width:18%;padding-left:10px;padding-right:10px}
+#page-partners td.mono,#page-partners th{overflow-wrap:anywhere}
+#page-partners .col-vendor b{font-weight:700;font-size:12.5px;color:#16181d}
+#page-partners .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.6;color:#544e44}
+#page-partners .uri-line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+#page-partners .time-rel{white-space:nowrap;color:#5b5448}
+#page-partners .pp-state{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#3f3a31;white-space:nowrap}
+#page-partners .pp-dot{width:6px;height:6px;border-radius:50%;background:#2f9e6b;flex:none}
+#page-partners .pp-dot.off{background:#c9c1b1}
+#page-partners .ops{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}
+#page-partners .ops .op{font-size:12px;line-height:1.7;cursor:pointer;white-space:nowrap;color:#5b5448;text-decoration:none;border-bottom:1px solid transparent}
+#page-partners .ops .op:hover{color:#16181d;border-bottom-color:#16181d}
+#page-partners .ops .op.danger:hover{color:#b42318;border-bottom-color:#b42318}
+#page-partners .pp-empty{margin:0;padding:22px;text-align:center;font-size:12.5px;color:#8a8377;border:1px dashed #e3ddd0;border-radius:10px;background:#fdfcf9}
+/* 编辑客户端：一次显示全部字段的模态 */
+.pm-mask{position:fixed;inset:0;background:rgba(20,18,14,.42);display:flex;align-items:center;justify-content:center;z-index:200;padding:20px}
+.pm-mask.hidden{display:none}
+.pm-card{background:#fff;border:1px solid #e3ddd0;border-radius:16px;box-shadow:0 20px 60px rgba(17,17,17,.18);padding:24px;width:min(660px,100%);max-height:88vh;overflow:auto}
+.pm-card h3{margin:0 0 4px;font-size:16px;font-weight:800}
+.pm-card .pm-sub{font-size:12.5px;line-height:1.7;color:#6b6459;margin:0 0 18px}
+.pm-card label.pm-field{display:block;margin-bottom:14px;font-size:12px;font-weight:700;color:#5b5448;letter-spacing:.02em}
+.pm-card label.pm-field.req > .pm-label::after{content:"*";color:#d92d20;font-size:13px;margin-left:3px}
+.pm-card label.pm-field .pp-err{display:block;color:#b42318;font-size:11.5px;font-weight:600;margin-top:5px}
+.pm-card label.pm-field .pp-err:empty{display:none}
+.pm-card label.pm-field.invalid input[type=text],.pm-card label.pm-field.invalid textarea{border-color:#d92d20;background:#fff8f7;box-shadow:0 0 0 3px rgba(217,45,32,.1)}
+.pm-card label.pm-field.invalid > .pm-label{color:#b42318}
+.pm-card .pm-msg.bad{color:#b42318}
+.pm-card input[type=text],.pm-card input[type=password],.pm-card textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:10px;font:inherit;font-size:13px;font-weight:400;color:#16181d;border:1px solid #d8d0bf;border-radius:8px;background:#fff}
+.pm-card input[type=text]:focus,.pm-card input[type=password]:focus,.pm-card textarea:focus{outline:none;border-color:#16181d;box-shadow:0 0 0 3px rgba(17,17,17,.07)}
+.pm-card .pm-secret{margin:0;padding:12px 14px;border:1px solid #e3ddd0;border-radius:10px;background:#faf8f2;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.65;color:#16181d;word-break:break-all;user-select:all;-webkit-user-select:all}
+.pm-card .pm-hint{font-size:11.5px;line-height:1.6;color:#8a8377;margin:8px 0 0}
+.pm-card .pm-link{font-size:13px;color:#5b5448;cursor:pointer;border-bottom:1px solid transparent}
+.pm-card .pm-link:hover{color:#16181d;border-bottom-color:#16181d}
+.pm-card .pm-msg{display:block;margin-top:10px;font-size:12.5px;color:#5b5448}
+.pm-card textarea{resize:vertical;min-height:96px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.55}
+.pm-card fieldset{border:1px solid #e3ddd0;border-radius:10px;padding:10px 12px;margin:0 0 14px}
+.pm-card fieldset legend{font-size:11.5px;font-weight:700;color:#5b5448;padding:0 6px}
+.pm-card fieldset label{display:inline-flex;align-items:center;gap:6px;margin:0 16px 8px 0;font-size:13px;font-weight:400;white-space:nowrap}
+.pm-card .pm-actions{display:flex;gap:14px;align-items:center;margin-top:4px;flex-wrap:wrap}
+.pm-card .pm-actions button{height:38px;padding:0 18px;border:1px solid #16181d;border-radius:8px;background:#16181d;color:#fff;font-size:13px;font-weight:700;box-shadow:none}
+.pm-card .pm-actions button:hover{transform:none;box-shadow:none;background:#000}
+.pm-card .pm-cancel{font-size:13px;cursor:pointer;color:#5b5448;border-bottom:1px solid transparent}
+.pm-card .pm-cancel:hover{color:#16181d;border-bottom-color:#16181d}
+@media (max-width:980px){
+  #page-partners .pp-form,#page-partners .pp-form.wh{grid-template-columns:1fr 1fr}
+}
+@media (max-width:760px){
+  #page-partners .pp-form,#page-partners .pp-form.wh{grid-template-columns:1fr;gap:16px}
+  #page-partners .pp-field .pp-err{position:static;top:auto}
+  #page-partners .pp-panel{padding:16px 14px;max-width:100%;overflow:hidden}
+  #page-partners .table-wrap{overflow-x:auto;max-width:100%}
+  #page-partners table{min-width:740px}
+  #page-partners .ops{gap:2px 10px}
+}
+
+/* 收件箱：顶栏一枚按钮，点开是最近的消息，点某条跳到对应页面 */
+.inbox{position:relative;margin-left:12px;display:none}
+.inbox.on{display:block}
+.inbox-badge{position:absolute;top:-4px;right:-6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#d9534f;color:#fff;font-size:11px;line-height:16px;text-align:center}
+.inbox-badge.hidden{display:none}
+.inbox-panel{position:absolute;right:0;top:calc(100% + 8px);width:min(380px,92vw);max-height:min(60vh,460px);display:flex;flex-direction:column;background:#fffdf6;color:#241f18;border:1px solid #d8c9a3;border-radius:12px;box-shadow:0 18px 44px rgba(0,0,0,.28);z-index:60;overflow:hidden}
+.inbox-panel.hidden{display:none}
+.inbox-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid #efe6cf}
+.inbox-list{overflow:auto}
+.inbox-item{display:block;width:100%;text-align:left;padding:10px 12px;border:0;border-bottom:1px solid #f3ecd9;background:transparent;cursor:pointer;font:inherit}
+.inbox-item:hover{background:#fff7e2}
+.inbox-item.unread{background:#fffbe9}
+.inbox-item .t{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.inbox-item .dot{width:6px;height:6px;border-radius:50%;background:#d9534f;flex:none}
+.inbox-item .b{display:block;margin-top:2px;font-size:12px;color:#6b6152;line-height:1.5}
+.inbox-item .w{display:block;margin-top:2px;font-size:11px;color:#9a917f}
+.inbox-empty{padding:18px 12px;font-size:12.5px;color:#6b6152;text-align:center}
+.sub-detail{margin-top:6px}.sub-detail summary{cursor:pointer;font-size:11px;color:#555;font-weight:600}.sub-detail pre{margin:6px 0 0;max-height:220px;overflow:auto;padding:8px 10px;border:1px solid #ddd;border-radius:6px;background:#fafafa;font-size:11px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+
+.tpl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.tpl-card{display:flex;flex-direction:column;gap:10px;padding:14px 16px;background:#fff;border:1px solid #e2d8c4;border-radius:12px}
+.tpl-card h3{margin:0;font-size:14px}
+.tpl-card .tpl-key{font:11px/1.5 ui-monospace,monospace;color:#8a7b64}
+.tpl-card .tpl-meta{font-size:12px;color:#6b6152}
+.tpl-editor{background:#fff;border:1px solid #e2d8c4;border-radius:14px;padding:20px;width:min(760px,96vw);max-height:90vh;overflow:auto}
+.tpl-editor h3{margin:0 0 4px;font-size:18px}
+.tpl-editor .tpl-sub{font-size:12px;color:#6b6152;margin:0 0 16px}
+.tpl-editor .tpl-section{border-top:1px solid #eee6d6;margin-top:16px;padding-top:14px}
+.tpl-editor .tpl-section h4{margin:0 0 10px;font-size:13px}
+.tpl-editor .tpl-row{border:1px solid #e2d8c4;border-radius:10px;padding:12px;margin-bottom:10px;background:#fffdf8}
+.tpl-editor .tpl-row-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.tpl-editor .tpl-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.tpl-editor .tpl-fields label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#6b6152;font-weight:600}
+.tpl-editor .tpl-fields input,.tpl-editor .tpl-fields select{height:34px;padding:0 9px;border:1px solid #d8c9a3;border-radius:7px;background:#fff;font:13px inherit;color:#241f18}
+.tpl-editor .tpl-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;position:sticky;bottom:0;background:#fff;padding-top:12px}
+@media (max-width:640px){.tpl-editor .tpl-fields{grid-template-columns:1fr}}
+.login-email summary{cursor:pointer;font-size:12.5px;color:#7aa2ff;font-weight:700;margin-top:2px}.login-email .row{align-items:center}
+
+/* ---------- management login (reference: cloud account split) ---------- */
+.admin-auth{min-height:100vh;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,4fr);background:
+  radial-gradient(720px 440px at 8% 8%,rgba(23,107,82,.10),transparent 60%),
+  radial-gradient(640px 420px at 92% 90%,rgba(201,79,46,.08),transparent 60%),#f6f3ea}
+.admin-auth-side{display:flex;flex-direction:column;justify-content:space-between;padding:34px 40px;border-right:1px solid #e5dfd1}
+.admin-auth-side .brand img{width:38px;height:38px;border-radius:11px}
+.admin-auth-side .brand b{font-size:15px}
+.admin-auth-side .brand span{display:block;font-size:10px;letter-spacing:.2em;color:#8a918b;font-weight:600}
+.admin-auth-story{max-width:520px;margin:auto 0;padding:40px 0}
+.admin-kicker{font:700 10px/1.4 ui-monospace,monospace;letter-spacing:.18em;color:#176b52}
+.admin-auth-story h1{margin:14px 0 12px;font-size:clamp(30px,3.2vw,44px);line-height:1.08;letter-spacing:-1.2px;color:#171b19}
+.admin-auth-story p{margin:0;max-width:470px;color:#5d655f;font-size:14px;line-height:1.75}
+.admin-points{list-style:none;padding:0;margin:24px 0 0;display:grid;gap:10px}
+.admin-points li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;background:rgba(255,253,248,.65);border:1px solid #e5dfd1;border-radius:10px;font-size:12px;color:#5d655f}
+.admin-points b{color:#171b19;font-size:12.5px}
+.admin-foot{font:600 10px/1.4 ui-monospace,monospace;letter-spacing:.12em;color:#8a918b}
+.admin-auth-main{display:flex;align-items:center;justify-content:center;padding:28px;background:linear-gradient(180deg,#fbf9f2,#f6f3ea)}
+.admin-auth .login{max-width:440px;width:100%;margin:0;padding:28px;border-radius:18px;box-shadow:0 24px 70px rgba(35,40,36,.12)}
+.admin-auth .login h1{font-size:24px;margin:16px 0 6px;letter-spacing:-.4px}
+.admin-auth .login>.brand{margin-bottom:4px}
+.admin-auth .login>.brand img{width:36px;height:36px;border-radius:10px}
+.login-switch{margin-top:16px;padding-top:13px;border-top:1px solid #e5dfd1;text-align:center}
+.login-switch button{border:0;background:none;color:#176b52;font-size:12.5px;font-weight:650;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+#emailPanel .row{display:flex;align-items:center;gap:8px}
+#emailPanel .row .ghost{flex:none}
+@media(max-width:900px){.admin-auth{grid-template-columns:1fr}.admin-auth-side{display:none}.admin-auth-main{padding:18px;align-items:flex-start;padding-top:32px}.admin-auth .login{box-shadow:none;border:1px solid #e5dfd1;background:#fffdf8}}
+</style></head><body>
+<div id="toast" class="toast"></div>
+
+<div class="modal hidden" id="tplModal"><div class="modal-card" id="tplModalCard"></div></div>
+
+<div class="modal hidden" id="addModal">
+  <div class="modal-card">
+    <h2>新增条目</h2>
+    <div class="formgrid">
+      <label class="field">类型<select id="addType"><option value="skills">技能</option><option value="apps">应用</option><option value="mcp">MCP</option><option value="teams">团队模板</option><option value="workflows">工作流模板</option><option value="staff">员工模板</option></select></label>
+      <label class="field">ID<input id="addId" placeholder="例如 my-skill-01" autocomplete="off"></label>
+    </div>
+    <label class="field">标题<input id="addTitle"></label>
+    <div class="formgrid">
+      <label class="field">分类<input id="addCategory" placeholder="技能 / 应用 / 团队 …"></label>
+      <label class="field">标签（逗号分隔）<input id="addTags"></label>
+    </div>
+    <label class="field">摘要<textarea id="addSummary" rows="3" style="width:100%;padding:10px;border:2px solid var(--ink);border-radius:10px;font-family:inherit"></textarea></label>
+    <div class="row" style="justify-content:flex-end">
+      <button class="ghost" onclick="closeAddItem()">取消</button>
+      <button onclick="saveNewItem()">创建</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal hidden" id="itemModal">
+  <div class="modal-card">
+    <h2>编辑条目</h2>
+    <p class="sub" style="margin:4px 0 10px" id="itemIdLabel"></p>
+    <label class="field">标题<input id="itemTitle"></label>
+    <label class="field">摘要<textarea id="itemSummary" rows="3" style="width:100%;padding:10px;border:2px solid var(--ink);border-radius:10px;font-family:inherit"></textarea></label>
+    <label class="field">标签（逗号分隔）<input id="itemTags"></label>
+    <label class="field">版本（客户端显示 v…，留空则用数据自带或上架日期）<input id="itemVersion" placeholder="例如 2026.11.13"></label>
+    <div class="row" style="justify-content:flex-end">
+      <button class="ghost" onclick="closeItemModal()">取消</button>
+      <button onclick="saveItem()">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal hidden" id="pwModal">
+  <div class="modal-card">
+    <h2>查看签名密钥</h2>
+    <p class="sub" style="margin:4px 0 10px">再次输入管理密码以显示明文</p>
+    <input id="pwInput" type="password" placeholder="管理密码" autocomplete="current-password">
+    <div class="row" style="justify-content:flex-end">
+      <button class="ghost" onclick="pwCancel()">取消</button>
+      <button onclick="pwOk()">确认显示</button>
+    </div>
+    <p id="pwMsg" class="sub" style="color:#b23b3b;min-height:16px;margin:8px 0 0"></p>
+  </div>
+</div>
+
+<div class="modal hidden" id="pwChangeModal">
+  <div class="modal-card">
+    <h2>首次登录必须改密</h2>
+    <p class="sub" style="margin:4px 0 10px">当前账号仍在使用引导口令。改密前，控制台的其他接口都会被拒绝。不需要当前密码，新密码输两次确认。</p>
+    <input id="pcNext" type="password" placeholder="新密码（至少 8 位）" autocomplete="new-password">
+    <input id="pcNext2" type="password" placeholder="再输入一次新密码" autocomplete="new-password">
+    <div class="row" style="justify-content:flex-end">
+      <button class="ghost" onclick="logout()">退出登录</button>
+      <button onclick="pcSubmit()">改密并进入</button>
+    </div>
+    <p id="pcMsg" class="sub" style="color:#b23b3b;min-height:16px;margin:8px 0 0"></p>
+  </div>
+</div>
+
+<div class="modal hidden" id="notifyPopupModal">
+  <div class="modal-card" style="width:min(680px,100%);max-height:88vh;overflow:auto">
+    <h2>通知用户弹窗</h2>
+    <p class="sub" style="margin:4px 0 10px">给选中的账号推送一条站内弹窗；单次最多 500 人，可跨页多选。</p>
+    <div class="row" style="gap:8px;align-items:center">
+      <input id="npSearch" placeholder="搜邮箱 / 昵称" style="flex:1;min-width:200px;margin:0" autocomplete="off">
+      <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:13px">
+        <input type="checkbox" id="npAll" style="width:auto;margin:0"> 全选已加载
+      </label>
+      <span class="sub" id="npCount" style="margin:0">已选 0 人</span>
+    </div>
+    <div id="npList" style="max-height:44vh;overflow:auto;margin:10px 0;border:1px solid var(--line,#e6e0d4);border-radius:12px"></div>
+    <div id="npSentinel" style="height:1px"></div>
+    <div class="sub" id="npEmpty" style="margin:0"></div>
+    <div class="formgrid" style="margin-top:10px">
+      <div><span class="sub">标题</span><input id="npTitle" maxlength="80" placeholder="例如「订阅将于 3 天后到期」" autocomplete="off"></div>
+      <div><span class="sub">正文</span><textarea id="npBody" maxlength="2000" rows="4" placeholder="一句话说明，可换行" style="width:100%"></textarea></div>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:10px">
+      <span class="sub" id="npResult" style="margin:0;flex:1"></span>
+      <button class="ghost" onclick="closeNotifyPopup()">取消</button>
+      <button class="sun" id="npSend" onclick="sendNotifyPopup()">发送</button>
+    </div>
+  </div>
+</div>
+
+<div class="admin-auth" id="login">
+  <aside class="admin-auth-side">
+    <div class="brand"><img src="/icon.png" alt="MengBot"><div><b>MengBot</b><span>总管理台</span></div></div>
+    <div class="admin-auth-story">
+      <span class="admin-kicker">MENGBOT ADMIN</span>
+      <h1>把商城、订阅和用户，<br/>放在一个管理台里。</h1>
+      <p>管理端使用你自己的 MengBot 账号登录。订单、商城、订阅、用户与角色，都在同一个工作区。</p>
+      <ul class="admin-points">
+        <li><b>账号登录</b><span>邮箱 + 密码，或邮箱验证码</span></li>
+        <li><b>角色授权</b><span>用户页直接分配角色，不再单独维护管理员</span></li>
+        <li><b>安全会话</b><span>登录状态独立签发，退出即失效</span></li>
+      </ul>
+    </div>
+    <p class="admin-foot">MENGBOT · ADMIN CONSOLE</p>
+  </aside>
+  <main class="admin-auth-main">
+    <div class="card login" id="loginCard">
+      <div class="brand"><img src="/icon.png" alt="MengBot"><div><b>MengBot</b><span>总管理</span></div></div>
+      <div id="passwordPanel">
+        <h1>登录管理台</h1>
+        <p class="sub">输入 MengBot 账号邮箱和密码。管理端不会自动使用 Cloud 授权登录。</p>
+        <form id="loginForm" autocomplete="on" onsubmit="event.preventDefault();loginWithPassword();">
+          <label class="field">账号 / 邮箱
+            <input id="loginEmail" type="email" autocomplete="username" placeholder="you@example.com" required>
+          </label>
+          <label class="field">密码
+            <input id="loginPassword" type="password" autocomplete="current-password" placeholder="账号密码" required>
+          </label>
+          <button id="loginSubmit" class="sun" type="submit" style="width:100%;margin-top:6px">登录</button>
+        </form>
+        <div class="login-switch"><button type="button" onclick="showEmailLogin()">用邮箱验证码登录 →</button></div>
+      </div>
+      <div id="emailPanel" hidden>
+        <h1>邮箱验证码登录</h1>
+        <p class="sub">验证码会发送到你的 MengBot 账号邮箱，10 分钟内有效。</p>
+        <label class="field">账号 / 邮箱
+          <input id="emailLoginEmail" type="email" autocomplete="username" placeholder="you@example.com" required>
+        </label>
+        <div class="row" style="margin-top:10px">
+          <button class="ghost" type="button" id="sendEmailCodeBtn" onclick="sendAdminEmailCode()">发送验证码</button>
+          <span class="sub" id="emailLoginMsg" style="margin:0"></span>
+        </div>
+        <label class="field">验证码
+          <input id="emailLoginCode" inputmode="numeric" autocomplete="one-time-code" placeholder="8 位验证码" maxlength="8">
+        </label>
+        <button class="sun" type="button" onclick="loginWithEmailCode()" style="width:100%;margin-top:10px">验证并登录</button>
+        <div class="login-switch"><button type="button" onclick="showPasswordLogin()">← 返回账号密码登录</button></div>
+      </div>
+      <p class="sub" id="loginError" style="color:#b23b3b;min-height:18px"></p>
+      <p class="sub" style="margin-top:10px">没有账号？<a href="https://cloud.mengbot.com.cn/account" target="_blank" rel="noopener" style="color:#7aa2ff">先去注册 / 登录</a>，再由超级管理员在「用户与角色」页分配角色。</p>
+    </div>
+  </main>
+</div>
+
+<header class="topnav hidden" id="topnav"><div class="brand"><img src="/icon.png" alt="MengBot"><b>MengBot</b></div><nav class="topnav-links"><button data-section="dashboard" onclick="switchSection('dashboard')">看板</button><button data-section="manage" onclick="switchSection('manage')">管理</button></nav><div class="inbox" id="inboxBox"><button id="inboxBtn" class="ghost" title="收件箱" aria-label="收件箱" aria-expanded="false" style="position:relative">收件箱<span id="inboxBadge" class="inbox-badge hidden">0</span></button><div id="inboxPanel" class="inbox-panel hidden" role="dialog" aria-label="收件箱"><div class="inbox-head"><b>收件箱</b><button class="ghost" id="inboxReadAll" style="padding:2px 8px;font-size:12px">全部已读</button></div><div id="inboxList" class="inbox-list">加载中…</div></div></div><button class="ghost" onclick="logout()">退出登录</button></header><div class="shell hidden" id="shell">
+  <aside class="side">
+    <div class="brand"><img src="/icon.png" alt="MengBot"><div><b>MengBot</b><span>总管理 · <span id="roleBadge">—</span></span></div></div>
+    <nav id="nav">
+      <button data-page="orders" data-perm="orders" class="on" onclick="go('orders')">订单</button>
+      <button data-page="payment" data-perm="settings" onclick="go('payment')">支付</button>
+      <button data-page="notify" data-perm="settings" onclick="go('notify')">通知</button>
+      <button data-page="market" data-perm="market" onclick="go('market')">商城</button>
+      <button data-page="site" data-perm="site" onclick="go('site')">官网</button>
+      <button data-page="analytics" data-perm="analytics" onclick="go('analytics')">行为分析</button>
+      <button data-page="users" data-perm="users" onclick="go('users')">用户与角色</button>
+<button data-page="api" data-perm="tokens" onclick="go('api')">API</button>
+<button data-page="partners" data-perm="admins" onclick="go('partners')">外部接入</button>
+      <button data-page="subscriptions" data-perm="subscriptions" onclick="go('subscriptions')">订阅</button>
+ 
+    </nav>
+    <button class="ghost logout" onclick="logout()">退出登录</button>
+  </aside>
+  <main class="main">
+    <div class="topbar"><h1 id="pageTitle">订单</h1><span class="sub" id="pageSub">收款确认、订单与收入</span></div>
+
+    <section id="page-dashboard" class="hidden">
+      <div class="stats" id="dashStats"></div>
+      <div class="section"><h2>待确认订单</h2><div id="dashPending"></div></div>
+      <div class="section"><h2>商城概况</h2><div id="dashMarket"></div></div>
+    </section>
+    <section id="page-orders">
+      <div class="stats" id="stats"></div>
+      <div id="auditBox" class="note" style="display:none;margin:0 0 10px"></div>
+      <div class="tabs" id="tabs">
+        <button data-status="all" class="on" onclick="switchTab('all')">全部</button>
+        <button data-status="review" onclick="switchTab('review')">待确认</button>
+        <button data-status="paid" onclick="switchTab('paid')">已支付</button>
+        <button data-status="refunded" onclick="switchTab('refunded')">已退款</button>
+        <select id="orderMerchant" onchange="page=1; refresh()" style="width:auto;margin:0 0 0 auto">
+          <option value="all">全部商户</option>
+          <option value="mengbot">MengBot 自营</option>
+        </select>
+        <select id="orderSource" onchange="page=1; refresh()" style="width:auto">
+          <option value="all">全部来源</option>
+          <option value="client">MengBot 客户端</option>
+          <option value="mall">开箱商城</option>
+          <option value="market">模板商城</option>
+          <option value="web">网页直购</option>
+          <option value="api">API 接入</option>
+          <option value="merchant">商户代付</option>
+          <option value="memory-eternal">memory-eternal</option>
+          <option value="unverified">未登记来源</option>
+          <option value="other">其他来源</option>
+          <option value="none">无来源</option>
+        </select>
+        <label class="check" style="margin:0 0 0 12px;font-size:12px"><input id="autoRefresh" type="checkbox" onchange="toggleAutoRefresh()"> 自动刷新（5 分钟）</label>
+        <button class="ghost" onclick="refresh()">刷新</button>
+        <button class="ghost" onclick="clearTestOrders()">清理测试订单</button>
+        <button class="ghost" onclick="runEntitlementAudit()">权益核对</button>
+        <button class="sun" id="notifyPopupBtn" style="display:none" onclick="openNotifyPopup()">通知用户弹窗</button>
+        <button class="sun" id="notifyPopupBtn" style="display:none" onclick="openNotifyPopup()">通知用户弹窗</button>
+        <span id="lastRefresh" class="sub" style="margin:0;font-size:11.5px"></span>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>#</th><th>订单</th><th>类型</th><th>商户</th><th>档位</th><th>金额</th><th>联系方式</th><th>来源</th><th>状态</th><th>秘钥</th><th>时间</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="pager">
+        <button class="ghost" id="prevPage" onclick="goPage(-1)">上一页</button>
+        <span id="pageInfo" class="sub" style="margin:0">第 1 页</span>
+        <button class="ghost" id="nextPage" onclick="goPage(1)">下一页</button>
+        <select id="pageSize" onchange="changePageSize()" style="width:auto;margin:0 0 0 auto">
+          <option value="10">每页 10</option>
+          <option value="20" selected>每页 20</option>
+          <option value="50">每页 50</option>
+        </select>
+      </div>
+    </section>
+
+    <section id="page-partners" class="hidden">
+<header class="pp-page-head">
+  <p class="pp-lead">为第三方厂商发放 OIDC 客户端与 Webhook 接收方。每家独立登记、独立密钥；登记的改动要重载后才会对新请求生效。</p>
+</header>
+
+<section class="pp-panel">
+  <div class="pp-head">
+    <div>
+      <h2>OIDC 客户端</h2>
+      <p class="pp-sub">redirect_uri 精确匹配，回调用 https，本地调试可填 127.0.0.1。secret 只在新建或轮换时展示一次，请当场交给对方保存。</p>
+    </div>
+    <button class="pp-text-action" onclick="reloadOidcClients()">重载生效</button>
+  </div>
+  <div class="pp-form">
+    <label class="pp-field req"><span>厂商名</span><input id="ocName" placeholder="memory-eternal-cloud" required aria-required="true"><em class="pp-err"></em></label>
+    <label class="pp-field req"><span>redirect_uri</span><input id="ocUris" placeholder="多个地址用空格分隔" required aria-required="true"><em class="pp-err"></em></label>
+    <label class="pp-field"><span>scope</span><select id="ocScopes"><option value="openid profile email">openid profile email</option><option value="openid profile email offline_access">+ offline_access</option></select></label>
+    <button class="pp-primary" onclick="createOidcClientRow()">新建客户端</button>
+  </div>
+  <div class="pp-toolbar"><span id="ocMsg" class="pp-msg"></span></div>
+  <div id="ocList">加载中…</div>
+</section>
+
+<section class="pp-panel">
+  <div class="pp-head">
+    <div>
+      <h2>Webhook 接收方</h2>
+      <p class="pp-sub">事件推给谁：一家厂商一个地址、一份 secret。地址必须为 https，本地调试可填 127.0.0.1。站内没有登记时回落到环境变量里的单一目标。</p>
+    </div>
+  </div>
+  <div class="pp-form wh">
+    <label class="pp-field req"><span>厂商名</span><input id="whName" placeholder="memory-eternal-cloud" required aria-required="true"><em class="pp-err"></em></label>
+    <label class="pp-field req"><span>接收地址</span><input id="whUrl" placeholder="https://example.com/webhook" required aria-required="true"><em class="pp-err"></em></label>
+    <button class="pp-primary" onclick="createWebhookEndpointRow()">新增接收方</button>
+  </div>
+  <div class="pp-toolbar"><span id="whMsg" class="pp-msg"></span></div>
+  <div id="whList">加载中…</div>
+</section>
+
+<div class="pm-mask hidden" id="partnerModal">
+  <div class="pm-card">
+    <h3 id="pmTitle">编辑客户端</h3>
+    <p class="pm-sub">改完保存后点「重载生效」，provider 才会用新配置。</p>
+    <label class="pm-field req"><span class="pm-label">厂商名</span>
+      <input type="text" id="pmName" placeholder="memory-eternal-cloud" required aria-required="true">
+      <em class="pp-err"></em>
+    </label>
+    <label class="pm-field req"><span class="pm-label">redirect_uri（每行一个，https；本地调试可用 127.0.0.1）</span>
+      <textarea id="pmUris" rows="4" placeholder="https://mem.mengbot.com.cn/memory-eternal/api/cloud/auth/callback&#10;http://127.0.0.1:7999/memory-eternal/api/cloud/auth/callback" required aria-required="true"></textarea>
+      <em class="pp-err"></em>
+    </label>
+    <fieldset id="pmScopes">
+      <legend>scope</legend>
+      <label><input type="checkbox" value="openid" checked disabled> openid（必需）</label>
+      <label><input type="checkbox" value="profile"> profile</label>
+      <label><input type="checkbox" value="email"> email</label>
+      <label><input type="checkbox" value="offline_access"> offline_access（刷新令牌）</label>
+    </fieldset>
+    <label class="pm-field" style="display:flex;align-items:center;gap:8px;font-weight:400">
+      <input type="checkbox" id="pmEnabled" style="width:auto;margin:0"> 启用（停用后该厂商立即无法登录）
+    </label>
+    <div class="pm-actions">
+      <button onclick="saveOidcModal()">保存</button>
+      <span class="pm-cancel" onclick="closeOidcModal()">取消</span>
+      <span class="pm-msg" id="pmMsg"></span>
+    </div>
+  </div>
+</div>
+
+<div class="pm-mask hidden" id="secretModal">
+  <div class="pm-card" style="width:min(520px,100%)">
+    <h3 id="smTitle">查看密钥</h3>
+    <div id="smPasswordStep">
+      <p class="pm-sub">查看长期 client_secret 需要再次输入当前管理员的密码；每次查看都会写审计。</p>
+      <label class="pm-field req"><span class="pm-label">管理员密码</span>
+        <input type="password" id="smPassword" autocomplete="current-password" placeholder="当前登录管理员的密码" required aria-required="true" onkeydown="if(event.key==='Enter'){event.preventDefault();submitReveal();}">
+        <em class="pp-err"></em>
+      </label>
+      <div class="pm-actions">
+        <button id="smSubmit" onclick="submitReveal()">确认显示</button>
+        <span class="pm-cancel" onclick="closeSecretModal()">取消</span>
+      </div>
+    </div>
+    <div id="smSecretStep" class="hidden">
+      <p class="pm-sub">这是给厂商的长期凭据，只在本次弹窗内出现，关闭后不留在页面上。</p>
+      <p class="pm-hint"><b>用途区分</b>：<code>mbo_</code> 是 <b>OIDC 客户端密钥</b>，只用于服务端与 MengBot 之间换令牌；
+      <b>不要填进第三方插件的「访问密钥」</b>。要给第三方调 API，请到「API」页创建 <code>mbt_</code> 令牌。
+      用户在插件里看到「无法识别的令牌（mbo_…）」就是填错了这一项。</p>
+      <div class="pm-secret" id="smSecret"></div>
+      <p class="pm-hint">请勿截图外发；交给对方后建议轮换一次。</p>
+      <div class="pm-actions">
+        <span class="pm-link" onclick="copyRevealedSecret()">复制</span>
+        <span class="pm-cancel" onclick="closeSecretModal()">关闭</span>
+      </div>
+    </div>
+    <span class="pm-msg" id="smMsg"></span>
+  </div>
+</div>
+</section>
+
+<section id="page-payment" class="hidden">
+      <div class="section">
+        <h2>支付渠道</h2>
+        <p class="note" id="payStatus">当前生效：读取中…</p>
+        <label class="field">当前渠道
+          <select id="channel">
+            <option value="manual">个人收款码（手动确认）</option>
+            <option value="xorpay">XorPay 自动收款</option>
+            <option value="cmb">招商银行聚合支付（备案后启用）</option>
+          </select>
+        </label>
+        <div id="cmbBox" class="hidden">
+          <p class="note">招行聚合支付需要备案、对公账户与商户进件完成后才能启用；当前只保存配置，接口骨架已预留。</p>
+          <label class="field">商户号<input id="cmbMerchantNo" autocomplete="off"></label>
+          <label class="field">AppID<input id="cmbAppId" autocomplete="off"></label>
+          <label class="field">接口地址<input id="cmbApiBase" placeholder="以银行文档为准" autocomplete="off"></label>
+          <label class="field">平台公钥<input id="cmbPlatformKey" placeholder="用于回调解密验签" autocomplete="off"></label>
+          <label class="field">商户私钥<input id="cmbPrivateKey" type="password" placeholder="留空表示不修改" autocomplete="new-password"></label>
+        </div>
+        <div id="manualBox">
+          <p class="note">个人收款码（微信 / 支付宝）在这里直接替换；保存后支付页立即生效。</p>
+          <div class="qrprev">
+            <figure data-channel="wechat"><img id="qrW" alt="微信收款码"><figcaption>微信</figcaption><input type="file" accept="image/png,image/jpeg" onchange="uploadQrInline('wechat', this)"></figure>
+            <figure data-channel="alipay"><img id="qrA" alt="支付宝收款码"><figcaption>支付宝</figcaption><input type="file" accept="image/png,image/jpeg" onchange="uploadQrInline('alipay', this)"></figure>
+          </div>
+        </div>
+        <div id="xorpayBox" class="hidden">
+          <label class="field">XorPay AppID<input id="xpayAid" placeholder="aid" autocomplete="off"></label>
+          <label class="field">XorPay Secret<input id="xpaySecret" type="password" placeholder="留空表示不修改" autocomplete="new-password"></label>
+          <p class="note">填好后渠道选 XorPay 即切换为自动回调发码。</p>
+        </div>
+        <label class="check"><input id="requirePhone" type="checkbox"> 下单页显示备注输入框（选填，不强制手机号）</label>
+        <div class="row"><button onclick="savePayment()">保存支付设置</button><span id="msgPay"></span><span id="dirtyTag" class="pill hidden" style="background:var(--sun)">有未保存修改</span></div>
+      </div>
+    </section>
+
+    <section id="page-market" class="hidden">
+      <div class="tabs" id="marketTabs">
+          <button class="on" onclick="marketTab('dashboard')">数据</button>
+          <button onclick="marketTab('items')">商城</button>
+          <button onclick="marketTab('downloads')">客户端下载</button>
+          <button onclick="marketTab('promptmall')">开箱商城</button>
+          </div>
+      <div id="market-dashboard">
+        <div class="stats" id="marketStats"></div>
+        <div class="row" style="margin:12px 0;align-items:center">
+          <span class="status" id="marketSiteState">站点同步状态</span>
+          <button onclick="publishMarketSiteNow()">立即发布到站点</button>
+          <span class="sub" id="marketSiteNote" style="margin:0"></span>
+        </div>
+        <div id="marketHot" style="margin:12px 0"></div>
+      </div>
+      <div class="section">
+        
+        <div id="market-items" class="hidden">
+        <p class="note">商城条目的投稿、上传与审核都要求登录：作者投稿需登录商城账号，管理端操作需管理员登录。</p>
+        <div class="section">
+          <h2>广告配置 · 右下角弹窗</h2>
+          <p class="note">商城前台右下角弹出的广告卡片。开启后按设定秒数出现，访客可关闭。</p>
+          <div id="adsEditorMarket"></div>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <select id="marketType" onchange="loadMarket(1)" style="width:auto;margin:0">
+            <option value="skills">技能</option>
+            <option value="apps">应用</option>
+            <option value="mcp">MCP</option>
+            <option value="teams">团队模板</option>
+            <option value="workflows">工作流模板</option>
+            <option value="staff">员工模板</option>
+          </select>
+          <select id="marketStatus" onchange="loadMarket(1)" style="width:auto;margin:0">
+            <option value="all">全部</option>
+            <option value="live">已上架</option>
+            <option value="hidden">已下架</option>
+            <option value="featured">推荐</option>
+          </select>
+          <input id="marketQuery" placeholder="搜索标题 / ID / 标签" style="width:240px;margin:0" onkeydown="if(event.key==='Enter') loadMarket(1)">
+          <button onclick="loadMarket(1)">查询</button>
+          <button class="ghost" onclick="marketBatch('hidden', true)">批量下架</button>
+          <button class="ghost" onclick="marketBatch('hidden', false)">批量上架</button>
+          <button class="ghost" onclick="marketBatch('featured', true)">批量推荐</button>
+          <button class="sun" onclick="openAddItem()">+ 新增条目</button>
+          <button class="ghost" onclick="marketBatch('featured', false)">取消推荐</button>
+        </div>
+        <div class="table-wrap">
+          <table><thead><tr><th><input type="checkbox" id="marketAll" onchange="toggleAllMarket(this.checked)"></th><th>#</th><th>标题</th><th>分类</th><th>标签</th><th>状态</th><th>操作</th></tr></thead><tbody id="marketRows"></tbody></table>
+        </div>
+        <div class="pager">
+          <button class="ghost" onclick="marketGo(-1)">上一页</button>
+          <span id="marketPageInfo" class="sub" style="margin:0">第 1 页</span>
+          <button class="ghost" onclick="marketGo(1)">下一页</button>
+        </div>
+        <p class="note" id="marketRebuildInfo"></p>
+        <div id="market-submissions">
+          <h2 style="margin:24px 0 6px">投稿审核</h2>
+          <p class="note">按提交时间倒序，最新投稿优先；同标题条目会标红。通过只表示可以上架，上架仍走条目操作。</p>
+          <div class="tabs" id="subTabs">
+            <button class="on" onclick="subTab('pending')">待审核</button>
+            <button onclick="subTab('approved')">已通过</button>
+            <button onclick="subTab('rejected')">已拒绝</button>
+            <button onclick="subTab('all')">全部</button>
+            <button class="ghost" onclick="loadSubmissions()">刷新</button>
+            <span id="subCount" class="sub" style="margin:0;font-size:11.5px"></span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>时间</th><th>类型</th><th>标题 / 明细</th><th>摘要</th><th>作者</th><th>状态</th><th>操作</th></tr></thead>
+              <tbody id="subRows"></tbody>
+            </table>
+          </div>
+          <p class="sub" id="subNote" style="margin:10px 0 0"></p>
+        </div>
+        </div>
+        <div id="market-promptmall" class="hidden">
+          <div class="stats" id="pmStats"></div>
+          <div class="row" style="margin:12px 0;align-items:center">
+            <span class="status" id="pmSyncState">商城状态</span>
+            <span class="sub" id="pmSyncNote" style="margin:0">读取中…</span>
+          </div>
+          <div class="section">
+            <h2>广告配置 · 右下角弹窗</h2>
+            <p class="note">开箱商城（prompt.mengbot.com.cn）前台右下角弹出的广告卡片。开启后按设定秒数出现，访客可关闭。</p>
+            <div id="adsEditorMall"></div>
+          </div>
+          <h2 style="margin:18px 0 6px">投稿审核</h2>
+          <p class="note">开箱商城的投稿在这里审核、上架、下架；待审核状态只显示尚未处理的投稿。</p>
+          <div class="row" style="margin-bottom:10px">
+            <select id="pmStatus" onchange="loadPromptMall(1)" style="width:auto;margin:0">
+              <option value="all">全部</option>
+              <option value="pending">待审核</option>
+              <option value="published">已上架</option>
+              <option value="offline">已下架</option>
+              <option value="rejected">已驳回</option>
+            </select>
+            <input id="pmQuery" placeholder="搜索标题 / ID / 标签" style="width:240px;margin:0" onkeydown="if(event.key==='Enter') loadPromptMall(1)">
+            <button onclick="loadPromptMall(1)">查询</button>
+            <button class="ghost" onclick="loadPromptMall(pmState.page)">刷新</button>
+            <a class="sub" style="margin:0" href="https://prompt.mengbot.com.cn/" target="_blank" rel="noopener">打开商城前台</a>
+          </div>
+          <div class="table-wrap">
+            <table><thead><tr><th>标题</th><th>模型</th><th>作者</th><th>版本</th><th>状态</th><th>更新时间</th><th>操作</th></tr></thead><tbody id="pmRows"></tbody></table>
+          </div>
+          <div class="pager">
+            <button class="ghost" onclick="pmGo(-1)">上一页</button>
+            <span id="pmPageInfo" class="sub" style="margin:0">第 1 / 1 页 · 共 0 条</span>
+            <button class="ghost" onclick="pmGo(1)">下一页</button>
+          </div>
+          <p class="note" id="pmNote"></p>
+          <h2 style="margin:18px 0 8px">最近审核记录</h2>
+          <div class="table-wrap">
+            <table><thead><tr><th>时间</th><th>动作</th><th>作品</th><th>状态</th><th>操作人</th><th>备注</th></tr></thead><tbody id="pmAuditRows"></tbody></table>
+          </div>
+          <p class="sub" id="pmAuditNote" style="margin:8px 0 0"></p>
+        </div>
+        <div id="market-downloads" class="hidden">
+          <h2>MengBot 客户端下载</h2>
+          <p class="note">这里是 MengBot 桌面客户端的安装包地址（downloads.json），不是商城条目。保存后需重新构建发布。</p>
+          <div class="formgrid">
+            <label class="field">发布页<input id="dlReleasePage"></label>
+            <label class="field">官网下载页<input id="dlOfficial"></label>
+            <label class="field">镜像根地址<input id="dlMirrorBase"></label>
+          </div>
+          <div id="dlEditor"></div>
+          <div class="row"><button onclick="saveDownloads()">保存客户端下载</button><span id="msgDl"></span></div>
+        </div>
+          <pre id="rebuildOutput" class="note" style="white-space:pre-wrap;background:#fff8dc;border:2px dashed #d8c9a3;border-radius:10px;padding:10px;max-height:240px;overflow:auto"></pre>
+          <div id="rebuildHistory" class="note" style="margin-top:10px"></div>
+          <div id="releaseList" class="note" style="margin-top:10px"></div>
+      </div>
+    </section>
+
+
+
+    <section id="page-analytics" class="hidden">
+      <div class="section">
+        <div class="row" style="justify-content:flex-end;margin-bottom:10px">
+          <select id="analyticsRange" onchange="loadAnalytics()">
+            <option value="7d">近 7 天</option>
+            <option value="30d" selected>近 30 天</option>
+            <option value="90d">近 90 天</option>
+          </select>
+        </div>
+        <div class="stats" id="analyticsStats"></div>
+      </div>
+      <div class="section"><h2>热门事件</h2><div id="analyticsEvents"></div></div>
+      <div class="section"><h2>热门页面</h2><div id="analyticsPages"></div></div>
+    </section>
+<section id="page-users" class="hidden">
+<h2>用户与角色</h2>
+<div class="tabs" id="userTabs">
+  <button class="on" onclick="userTab('users')">用户</button>
+  <button onclick="userTab('roles')">角色</button>
+  <button onclick="userTab('audit')">最近记录</button>
+</div>
+<div class="card" id="userPanelUsers">
+  <p class="hint">这里只有「用户」和「角色」。用户是 Cloud 账号；角色决定他能看什么、改什么，保存后立即生效。</p>
+  <div class="row">
+    <input id="userSearch" placeholder="搜索邮箱或昵称" autocomplete="off">
+    <button onclick="loadUsers(document.getElementById('userSearch').value)">搜索</button>
+    <button class="ghost" onclick="location.href='/api/admin/users/export.csv'">导出 CSV</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <input id="importEmail" type="email" placeholder="Cloud 账号邮箱" autocomplete="off">
+    <select id="importRole" aria-label="导入后的角色">
+      <option value="">普通用户</option>
+      <option value="support">客服</option><option value="ops">运营</option><option value="super_admin">超级管理员</option>
+    </select>
+    <button onclick="importUser()">导入账号</button>
+    <span id="importMsg" class="sub"></span>
+  </div>
+  <div id="userList" class="table-wrap" style="margin-top:12px">加载中…</div>
+  <p class="hint" style="margin:10px 0 0">角色下拉直接授权；选「普通用户」会停用该账号的管理台角色，不会删除 Cloud 账号。</p>
+</div>
+<div class="section hidden" id="userPanelRoles">
+  <h2>角色</h2>
+  <p class="hint">角色模板 = 一组可查看 / 可操作的板块。角色权限矩阵由代码定义，只读。</p>
+  <div class="row" style="margin-bottom:8px"><button onclick="openRoleTemplate()">新建角色模板</button><button class="ghost" onclick="loadRoleMatrix()">查看权限矩阵</button></div>
+  <div id="roleTemplates" class="note">加载中…</div>
+  <div id="roleMatrix" class="table-wrap" style="margin-top:12px">点击「查看权限矩阵」加载</div>
+</div>
+<div class="card hidden" id="userPanelAudit" style="margin-top:14px">
+  <h3 style="margin:0 0 8px">最近操作</h3>
+  <div id="auditList" class="table-wrap">加载中…</div>
+</div>
+</section>
+<section id="page-subscriptions" class="hidden">
+<h2>订阅与商户</h2>
+<div class="card">
+  <p class="hint">按商户查看订阅。商户账号只能看到自己的订阅；管理员可以切换商户，也可以手动开通或赠期。</p>
+  <div class="row">
+    <label class="field" style="margin:0;min-width:220px">商户范围
+      <select id="subMerchant" onchange="loadSubscriptions()"></select>
+    </label>
+    <button class="ghost" onclick="loadSubscriptions()">刷新数据</button>
+    <button class="ghost" onclick="exportSubscriptions()">导出 CSV</button>
+    <span id="subMsg" class="sub"></span>
+  </div>
+  <div class="stats" id="subSummary" style="margin-top:12px"></div>
+  <div id="subList" class="table-wrap" style="margin-top:12px">加载中…</div>
+</div>
+
+<div class="section" id="merchantReviewSection">
+  <h2>待审核商户</h2>
+  <p class="hint">自助注册先进入待审核；通过后商户登录商户页领取一次 mbz_ 凭据。审核结果会走站内通知。</p>
+  <div id="merchantReview" class="table-wrap">加载中…</div>
+</div>
+
+<div class="section">
+  <h2>全部商户</h2>
+  <p class="hint">可以修改商户名称、负责人、默认套餐和状态；不会改商户 ID、凭据或历史订单。</p>
+  <div id="merchantList" class="table-wrap">加载中…</div>
+</div>
+
+<div class="section">
+  <h2>订阅模板</h2>
+  <p class="hint">每个板块单独编辑：标题、说明、档位文案都可以改；保存后前台立即生效。</p>
+  <div class="row" style="margin:0 0 12px">
+    <button class="ghost" onclick="resetTemplate('all','所有板块')">全部恢复出厂</button>
+    <span class="sub">只删除后台改过的覆盖记录，订阅与订单数据不受影响。</span>
+  </div>
+  <div id="tplList" class="tpl-grid"></div>
+</div>
+
+<div class="section">
+  <h2>手动开通 / 赠期</h2>
+  <p class="hint">给已有账号直接开通套餐；商户账号请先在上面选定商户。</p>
+  <div class="formgrid">
+    <label class="field">账号邮箱<input id="subEmail" type="email" placeholder="user@example.com" autocomplete="off"></label>
+    <label class="field">套餐<select id="subSku"></select></label>
+    <label class="field">备注<input id="subNote" placeholder="可选，例如：活动赠期" autocomplete="off"></label>
+  </div>
+  <div class="row"><button onclick="grantSubscription()">开通 / 赠期</button><span class="sub">开通后会生成订单并写入订阅记录。</span></div>
+</div>
+</section>
+<section id="page-api" class="hidden">
+<h2>API 令牌</h2>
+<div class="card">
+<p class="hint">用于外部系统调用 /api/v1。令牌只在创建时显示一次，请立即保存。</p>
+<div class="row">
+<input id="apiTokenName" placeholder="名称，如：桌面客户端">
+<select id="apiTokenScope"><option value="client">客户端</option><option value="admin">管理员</option></select>
+<input id="apiTokenRate" type="number" min="0" placeholder="每分钟上限（留空默认）" style="width:160px">
+<button onclick="createApiToken()">生成令牌</button>
+<span id="apiTokenMsg"></span>
+</div>
+<div id="apiTokenList">加载中…</div>
+<h3 style="margin-top:18px">最近调用</h3>
+<div id="apiLogList">加载中…</div>
+</div>
+</section>
+
+    <section id="page-notify" class="hidden">
+      <div class="section">
+        <h2>通知平台</h2>
+        <label class="field">选择平台
+          <select id="notifyPlatform" onchange="showNotifyPanel()">
+            <option value="feishu">飞书机器人</option>
+            <option value="qq">QQ 机器人</option>
+            <option value="wecom">企业微信机器人</option>
+            <option value="dingtalk">钉钉机器人</option>
+            <option value="pushplus">PushPlus（微信推送）</option>
+            <option value="telegram">Telegram</option>
+            <option value="email">邮件（SMTP）</option>
+          </select>
+        </label>
+        <p class="note" id="notifyStatus"></p>
+
+        <div class="panel hidden" id="panel-email">
+          <label class="check"><input id="mailEnabled" type="checkbox"> 开启邮件通知</label>
+          <div class="formgrid">
+            <label class="field">SMTP 服务器<input id="mailHost" placeholder="smtp.example.com"></label>
+            <label class="field">端口<input id="mailPort" type="number" value="465"></label>
+          <label class="field">配置教程文档地址 <a id="emailDocLink" href="#" target="_blank" rel="noreferrer" style="float:right;font-weight:700">打开教程 ↑</a><input id="emailDocDoc" placeholder="https://..." autocomplete="off"></label>
+            <label class="field">发件人<input id="mailFrom" placeholder="notify@example.com"></label>
+            <label class="field">收件人<input id="mailTo" placeholder="you@example.com"></label>
+            <label class="field">账号<input id="mailUser" placeholder="notify@example.com"></label>
+            <label class="field">密码/授权码<input id="mailPass" type="password" placeholder="留空表示不修改"></label>
+          </div>
+          <label class="check"><input id="mailSecure" type="checkbox"> 使用 SSL（465 端口一般开启）</label>
+        </div>
+
+        <div class="panel" id="panel-feishu">
+          <label class="check"><input id="feishuEnabled" type="checkbox"> 开启飞书机器人</label>
+          <label class="field">飞书 Webhook<input id="feishuUrl" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."></label>
+          <label class="field">配置教程文档地址 <a id="feishuDocLink" href="#" target="_blank" rel="noreferrer" style="float:right;font-weight:700">打开教程 ↑</a><input id="feishuDocDoc" placeholder="https://..." autocomplete="off"></label>
+          <label class="field">签名密钥（可选）
+            <span style="display:flex;gap:8px;align-items:center">
+              <input id="feishuSecret" type="password" placeholder="飞书开启签名校验时填写" autocomplete="new-password" style="margin:0">
+              <button type="button" class="ghost" style="flex:none;padding:6px 10px" onclick="toggleSecret('feishuSecret', this)">显示</button>
+              <button type="button" class="ghost" style="flex:none;padding:6px 10px" onclick="clearFeishuSecret()">清除</button>
+            </span>
+          </label>
+          <p class="note">飞书机器人如果开了「签名校验」，把密钥填这里；没开则留空。</p>
+        </div>
+
+        <div class="panel hidden" id="panel-qq">
+          <label class="check"><input id="qqEnabled" type="checkbox"> 开启 QQ 通知</label>
+          <label class="field">接入方式
+            <select id="qqMode" onchange="showQqFields()">
+              <option value="qmsg">Qmsg 酱（个人 QQ 推送，简单）</option>
+              <option value="official">QQ 官方机器人（开放平台 AppID）</option>
+            </select>
+          </label>
+          <div id="qqQmsg">
+            <label class="field">Qmsg 酱 Key<input id="qqKey" placeholder="在 qmsg.zendee.cn 获取的 key" autocomplete="off"></label>
+            <label class="field">接收 QQ 号<input id="qqNumber" placeholder="例如 2472674814" autocomplete="off"></label>
+          </div>
+          <div id="qqOfficial" class="hidden">
+            <label class="field">AppID<input id="qqAppId" placeholder="QQ 开放平台机器人 AppID" autocomplete="off"></label>
+            <label class="field">AppSecret<input id="qqSecret" type="password" placeholder="留空表示不修改" autocomplete="new-password"></label>
+            <label class="field">群 OpenID<input id="qqGroup" placeholder="group_openid" autocomplete="off"></label>
+          <label class="field">配置教程文档地址 <a id="qqDocLink" href="#" target="_blank" rel="noreferrer" style="float:right;font-weight:700">打开教程 ↑</a><input id="qqDocDoc" placeholder="https://..." autocomplete="off"></label>
+          </div>
+          <p class="note">QQ 没有通用 Webhook：Qmsg 酱最省事；官方机器人需要在 QQ 开放平台创建应用并让机器人入群。</p>
+        </div>
+
+        <div class="panel hidden" id="panel-wecom">
+          <label class="check"><input id="wecomEnabled" type="checkbox"> 开启企业微信机器人</label>
+          <label class="field">企业微信 Webhook<input id="wecomUrl" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..."></label>
+          <label class="field">配置教程文档地址 <a id="wecomDocLink" href="#" target="_blank" rel="noreferrer" style="float:right;font-weight:700">打开教程 ↑</a><input id="wecomDocDoc" placeholder="https://..." autocomplete="off"></label>
+        </div>
+
+        <div class="panel hidden" id="panel-dingtalk">
+          <label class="check"><input id="dingtalkEnabled" type="checkbox"> 开启钉钉机器人</label>
+          <label class="field">钉钉 Webhook<input id="dingtalkUrl" placeholder="https://oapi.dingtalk.com/robot/send?access_token=..."></label>
+          <label class="field">配置教程文档地址 <a id="dingtalkDocLink" href="#" target="_blank" rel="noreferrer" style="float:right;font-weight:700">打开教程 ↑</a><input id="dingtalkDocDoc" placeholder="https://..." autocomplete="off"></label>
+        </div>
+
+        <div class="panel hidden" id="panel-pushplus">
+          <label class="check"><input id="pushplusEnabled" type="checkbox"> 开启 PushPlus</label>
+          <label class="field">PushPlus Token<input id="pushplusToken" placeholder="pushplus 的 token"></label>
+          <label class="field">配置教程文档地址 <a id="pushplusDocLink" href="#" target="_blank" rel="noreferrer" style="float:right;font-weight:700">打开教程 ↑</a><input id="pushplusDocDoc" placeholder="https://..." autocomplete="off"></label>
+        </div>
+
+        <div class="panel hidden" id="panel-telegram">
+          <label class="check"><input id="telegramEnabled" type="checkbox"> 开启 Telegram</label>
+          <div class="formgrid">
+            <label class="field">Bot Token<input id="telegramToken" type="password" placeholder="留空表示不修改"></label>
+            <label class="field">Chat ID<input id="telegramChat" placeholder="例如 123456789"></label>
+          <label class="field">配置教程文档地址 <a id="telegramDocLink" href="#" target="_blank" rel="noreferrer" style="float:right;font-weight:700">打开教程 ↑</a><input id="telegramDocDoc" placeholder="https://..." autocomplete="off"></label>
+          </div>
+        </div>
+
+        <div class="row">
+          <button onclick="saveNotify()">保存当前平台</button>
+          <button class="sun" onclick="testNotify()">发送测试到当前平台</button>
+          <span id="msgNotify"></span>
+        </div>
+      </div>
+    </section>
+<section id="page-site" class="hidden">
+  <div class="section">
+    <h2>官网联系信息</h2>
+    <p class="note">官网（www.mengbot.com.cn）的页脚与「联系我们」页读的就是这里：保存即生效，不用发版。留空的项官网上不显示。</p>
+    <div class="formgrid">
+      <div><span class="sub">客服邮箱</span><input id="siteEmail" type="email" placeholder="mengbot996@163.com" autocomplete="off"></div>
+      <div><span class="sub">电话</span><input id="sitePhone" placeholder="例如 400-000-0000" autocomplete="off"></div>
+      <div><span class="sub">微信</span><input id="siteWechat" placeholder="微信号，或「扫码添加」的说明" autocomplete="off"></div>
+      <div><span class="sub">QQ</span><input id="siteQq" placeholder="客服 QQ 号" autocomplete="off"></div>
+      <div><span class="sub">工作时间</span><input id="siteHours" placeholder="工作日 10:00–19:00（北京时间）" autocomplete="off"></div>
+      <div><span class="sub">地址</span><input id="siteAddress" placeholder="可选；企业客户会看这一项" autocomplete="off"></div>
+    </div>
+    <div class="row"><input id="siteNotice" placeholder="官网顶部公告：留空则不显示，例如「Pro 年付限时 8 折」" style="flex:1;min-width:260px" autocomplete="off"></div>
+    <div class="row"><button class="sun" id="siteSave" onclick="saveSiteSettings()">保存官网设置</button><span id="siteMsg" class="sub"></span></div>
+  </div>
+
+  <div class="section">
+    <h2>广告配置 · 右下角弹窗</h2>
+    <p class="note">官网右下角弹出的广告卡片。开启后访客按设定秒数看到它，可关闭；留空的项不显示。保存即生效，不用发版。</p>
+    <div id="adsEditorSite"></div>
+  </div>
+
+  <div class="section">
+    <h2>咨询线索</h2>
+    <p class="note">官网「联系我们」与「商务合作」的提交都落在这里。账号列显示邮箱的，是已登录的 MengBot 账号——客服可以顺着账号查订单与订阅；显示「未登录」的是访客，只能靠留的联系方式联系。</p>
+    <div class="stats" id="leadStats"></div>
+    <div class="row" style="margin:0 0 10px">
+      <div class="tabs" id="leadTabs" style="margin:0">
+        <button data-status="all" class="on" onclick="leadFilterStatus('all')">全部</button>
+        <button data-status="new" onclick="leadFilterStatus('new')">新线索</button>
+        <button data-status="contacted" onclick="leadFilterStatus('contacted')">已联系</button>
+        <button data-status="qualified" onclick="leadFilterStatus('qualified')">有意向</button>
+        <button data-status="won" onclick="leadFilterStatus('won')">已成交</button>
+        <button data-status="closed" onclick="leadFilterStatus('closed')">已关闭</button>
+      </div>
+      <select id="leadInterest" onchange="leadFilterInterest(this.value)" style="width:auto">
+        <option value="all">全部意向</option>
+        <option value="personal">个人使用</option>
+        <option value="team">团队协作</option>
+        <option value="enterprise">企业版 / 私有化</option>
+        <option value="api">API 与插件</option>
+        <option value="partner">渠道合作</option>
+        <option value="other">其他</option>
+      </select>
+      <input id="leadSearch" placeholder="搜姓名 / 联系方式 / 公司 / 留言" style="width:220px" onkeydown="if(event.key==='Enter')leadSearch()">
+      <button class="ghost" onclick="leadSearch()">搜索</button>
+      <button class="ghost" onclick="loadLeads()">刷新</button>
+      <button class="ghost" onclick="leadExport()">导出 CSV</button>
+    </div>
+    <div id="leadList"><p class="note">加载中…</p></div>
+    <div class="pager" id="leadPager"></div>
+  </div>
+</section>
+
+  </main>
+</div>
+
+<script>
+var current="all", settingsView=null, orderCodes={}, page=1, pageSize=20, totalOrders=0;
+var marketPage=1, marketPageSize=20, marketTotal=0;
+
+var adminRole='', adminLabels={}, adminPermissions={}, adminScopes=null, adminResourceLabels={};
+// 两层：角色权限（Casbin 策略）+ 板块分权（admin_users.scopes）。super_admin 与未配置 scopes 的账号不受第二层限制。
+function inScope(perm){
+  if(adminRole==='super_admin') return true;
+  if(!adminScopes || !adminScopes.length) return true;
+  return adminScopes.indexOf(perm) >= 0;
+}
+function can(perm){
+  var entry = adminPermissions[perm];
+  return Boolean(entry && (entry.read || entry.write)) && inScope(perm);
+}
+function canWrite(perm){
+  var entry = adminPermissions[perm];
+  return Boolean(entry && entry.write) && inScope(perm);
+}
+async function session(){
+  var r = await fetch('/api/admin/session');
+  var j = await r.json();
+  adminLabels = j.labels || {};
+  if (j.configured === false) document.getElementById('loginError').textContent = '服务端还没有管理员：请先创建超级管理员账号。';
+  if (j.ok) { showShell(j); return; }
+}
+function showEmailLogin(){
+  document.getElementById('passwordPanel').hidden = true;
+  document.getElementById('emailPanel').hidden = false;
+  history.replaceState(null, '', location.pathname + '?method=email');
+  document.getElementById('emailLoginEmail').focus();
+}
+function showPasswordLogin(){
+  document.getElementById('emailPanel').hidden = true;
+  document.getElementById('passwordPanel').hidden = false;
+  history.replaceState(null, '', location.pathname);
+  document.getElementById('loginEmail').focus();
+}
+async function sendAdminEmailCode(){
+  var email = document.getElementById('emailLoginEmail').value.trim();
+  var msg = document.getElementById('emailLoginMsg');
+  var button = document.getElementById('sendEmailCodeBtn');
+  if (!email) { msg.textContent = '先填写账号邮箱'; msg.style.color = '#b23b3b'; return; }
+  button.disabled = true;
+  msg.textContent = '发送中…'; msg.style.color = '';
+  try {
+    var r = await fetch('/api/auth/email/start', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: email }) });
+    var data = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error(data.error || '发送失败');
+    msg.textContent = '验证码已发送，10 分钟内有效'; msg.style.color = '#2e7d32';
+  } catch (e) {
+    msg.textContent = e.message || '发送失败'; msg.style.color = '#b23b3b';
+  } finally { button.disabled = false; }
+}
+async function loginWithEmailCode(){
+  var email = document.getElementById('emailLoginEmail').value.trim();
+  var code = document.getElementById('emailLoginCode').value.trim();
+  var msg = document.getElementById('emailLoginMsg');
+  if (!email || !code) { msg.textContent = '填写邮箱和验证码'; msg.style.color = '#b23b3b'; return; }
+  msg.textContent = '验证中…'; msg.style.color = '';
+  try {
+    var r = await fetch('/api/auth/email/verify', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: email, code: code }) });
+    var data = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error(data.error || '验证码不正确');
+    r = await fetch('/api/admin/login-session', { method: 'POST', credentials: 'same-origin' });
+    data = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error(data.error || '该账号没有管理台权限');
+    location.reload();
+  } catch (e) {
+    msg.textContent = e.message || '登录失败'; msg.style.color = '#b23b3b';
+  }
+}
+async function loginWithPassword(){
+  var email = document.getElementById('loginEmail').value.trim();
+  var password = document.getElementById('loginPassword').value;
+  var error = document.getElementById('loginError');
+  var button = document.getElementById('loginSubmit');
+  if (!email || !password) { error.textContent = '请填写账号邮箱和密码'; return; }
+  button.disabled = true;
+  error.textContent = '';
+  try {
+    var r = await fetch('/api/admin/login-account', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: email, password: password }),
+    });
+    var data = await r.json().catch(function () { return {}; });
+    // Older admin rows may only have the admin_users password; try that after an account-password refusal.
+    if (!r.ok && r.status === 401) {
+      r = await fetch('/api/admin/login', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: email, password: password }),
+      });
+      data = await r.json().catch(function () { return {}; });
+    }
+    if (!r.ok) throw new Error(data.error || '账号或密码不正确');
+    location.reload();
+  } catch (e) {
+    error.textContent = e.message || '登录失败，请稍后再试';
+  } finally {
+    button.disabled = false;
+  }
+}
+function showShell(shell){
+  setTimeout(loadMerchantOptions, 400);
+  adminRole = shell.role || 'super_admin';
+  adminPermissions = shell.permissions || {};
+  adminScopes = shell.scopes || null;
+  adminResourceLabels = shell.resourceLabels || {};
+  document.getElementById('login').classList.add('hidden');
+  document.getElementById('shell').classList.remove('hidden');
+  document.getElementById('topnav').classList.remove('hidden');
+  // 强制改密期间只开改密弹窗；不拉其它面板（服务端门禁也会拒绝），改完 reload 再进。
+  if (!shell.merchantSelfService) { var review = document.getElementById('merchantReviewSection'); if (review) review.hidden = true; }
+  if (shell.mustChangePassword) { showPasswordChange(); return; }
+  document.getElementById('roleBadge').textContent = adminLabels[adminRole] || adminRole;
+  // 导入账号时只列当前账号真能授予的角色（服务端还会再判一次；商户必须走「管理员」页绑定商户）。
+  var importRole = document.getElementById('importRole');
+  if (importRole) {
+    var grantable = (shell.roleOptions || []).filter(function (r) { return r !== 'merchant'; });
+    importRole.innerHTML = '<option value="">仅导入账号</option>' + grantable.map(function (r) {
+      return '<option value="' + escapeAttr(r) + '">' + escapeHtml(adminLabels[r] || r) + '</option>';
+    }).join('');
+  }
+  // 登录后顶栏出现收件箱按钮，并先拉一次未读数。
+  var inboxBox = document.getElementById('inboxBox');
+  if (inboxBox) inboxBox.classList.add('on');
+  if (typeof loadInbox === 'function') loadInbox();
+  // The menu is drawn from the server's permission catalog, not a second hard-coded role table.
+  document.querySelectorAll('#nav button[data-perm]').forEach(function(btn){
+    btn.style.display = can(btn.getAttribute('data-perm')) ? '' : 'none';
+  });
+  // 批量站内弹窗：只有能在账号上写（users.write）的管理员才看得到入口。
+  var npBtn = document.getElementById('notifyPopupBtn');
+  if (npBtn) {
+    var userPerms = (adminPermissions && adminPermissions.users) || {};
+    npBtn.style.display = userPerms.write || can('users') ? '' : 'none';
+  }
+  // 批量站内弹窗：只有能在账号上写（users.write）的管理员才看得到入口。
+  var npBtn = document.getElementById('notifyPopupBtn');
+  if (npBtn) {
+    var userPerms = (adminPermissions && adminPermissions.users) || {};
+    npBtn.style.display = (userPerms.write || userPerms['*'] || can('users')) ? '' : 'none';
+  }
+  if(can('settings')) loadSettings();
+  refresh();
+}
+function login(){ document.getElementById('loginEmail')?.focus(); }
+async function logout(){ await fetch('/api/admin/logout',{method:'POST'}); location.reload(); }
+
+function showPasswordChange(){
+  var modal=document.getElementById('pwChangeModal');
+  if(!modal) return;
+  modal.classList.remove('hidden');
+  var first=document.getElementById('pcNext');
+  if(first) first.focus();
+}
+async function pcSubmit(){
+  var msg=document.getElementById('pcMsg');
+  var next=document.getElementById('pcNext').value;
+  var again=document.getElementById('pcNext2').value;
+  // 首次登录：不需要当前密码（会话本身就是凭据），但新密码要输两次确认。
+  if(next.length<8){ msg.textContent='新密码至少 8 位'; return; }
+  if(next!==again){ msg.textContent='两次输入不一致'; return; }
+  msg.textContent='正在保存…';
+  try{
+    var r=await fetch('/api/admin/password',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({next:next})});
+    var j=await r.json().catch(function(){return {};});
+    if(!r.ok){ msg.textContent=j.error||'改密失败'; return; }
+    location.reload();
+  }catch(e){ msg.textContent='改密失败，请重试'; }
+}
+
+function userTab(name){
+  var panels = ['users','roles','audit'];
+  panels.forEach(function (key) {
+    var el = document.getElementById('userPanel' + key.charAt(0).toUpperCase() + key.slice(1));
+    if (el) el.classList.toggle('hidden', key !== name);
+  });
+  document.querySelectorAll('#userTabs button').forEach(function (button, index) { button.classList.toggle('on', panels[index] === name); });
+  if (name === 'audit' && typeof loadAudit === 'function') loadAudit();
+}
+function go(page){
+  if(page==='api'){if(typeof loadApiTokens==='function')loadApiTokens();if(typeof loadApiLogs==='function')loadApiLogs();}
+  if(page==='users'){if(typeof loadUsers==='function')loadUsers(document.getElementById('userSearch').value);if(typeof loadAudit==='function')loadAudit();if(typeof loadRoleTemplates==='function')loadRoleTemplates();}
+  switchSection("manage");
+  document.querySelectorAll('#nav button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-page')===page); });
+  ['orders','payment','notify','market','site','analytics','users','api','partners','subscriptions'].forEach(function(name){ document.getElementById('page-'+name).classList.toggle('hidden', name!==page); });
+  var titles={orders:['订单','收款确认、订单与收入'],subscriptions:['订阅','按商户隔离的订阅视图、手动开通与赠期'],payment:['支付','渠道与密钥配置'],notify:['通知','订单信息推送到邮箱 / 飞书 / 企业微信'],market:['商城','数据看板、上下架与推荐'],site:['官网','客服联系信息与官网咨询线索'],analytics:['行为分析','匿名使用统计与功能采用'],promptmall:['开箱商城','作品审核、上下架与投稿用户'],api:['API','外部系统调用的令牌'],users:['用户与角色','账号、角色与权限'],partners:['外部接入','OIDC 客户端与 Webhook 接收方']};
+  document.getElementById('pageTitle').textContent=titles[page][0];
+  document.getElementById('pageSub').textContent=titles[page][1];
+  if(page==='orders') refresh();
+  if(page==='payment'||page==='notify') loadSettings();
+  if(page==='market') marketTab('dashboard');
+  if(page==='site' && typeof loadSite === 'function') loadSite();
+  if(page==='site' && typeof loadAdsAdmin === 'function') loadAdsAdmin();
+  if(page==='subscriptions') { loadSubscriptions(); loadTemplates(); }
+  if(page==='partners'){ if(typeof loadOidcClients === 'function') loadOidcClients(); if(typeof loadWebhookEndpoints === 'function') loadWebhookEndpoints(); }
+  if(page==='analytics') loadAnalytics();
+}
+
+
+
+async function loadWebhookEndpoints(){
+  var box=document.getElementById('whList');
+  if(!box) return;
+  try{
+    var r=await fetch('/api/admin/webhook-endpoints',{credentials:'same-origin'});
+    var j=await r.json();
+    if(!r.ok){ box.innerHTML='<p class="pp-empty">'+escapeHtml(j.error||'加载失败')+'</p>'; return; }
+    window.__whCache = j.endpoints || [];
+    if(!j.endpoints||!j.endpoints.length){ box.innerHTML='<p class="pp-empty">还没有登记接收方，当前回落到环境变量里的单一目标。</p>'; return; }
+    box.innerHTML='<div class="table-wrap"><table><thead><tr><th class="col-vendor">厂商</th><th class="col-uri">接收地址</th><th class="col-scope">事件</th><th class="col-time">最近投递</th><th class="col-state">状态</th><th class="col-ops">操作</th></tr></thead><tbody>'
+      + j.endpoints.map(function(e){
+          return '<tr><td class="col-vendor"><b>'+escapeHtml(e.name)+'</b></td><td class="mono col-uri"><span class="uri-line" title="'+escapeHtml(e.url)+'">'+escapeHtml(e.url)+'</span></td>'
+            + '<td class="mono col-scope">'+e.events.map(escapeHtml).join('<br>')+'</td>'
+            + '<td class="mono col-time" title="'+escapeHtml(absTime(e.lastDeliveredAt))+'"><span class="time-rel">'+escapeHtml(relTime(e.lastDeliveredAt))+'</span></td>'
+            + '<td class="col-state"><span class="pp-state"><i class="pp-dot'+(e.enabled?'':' off')+'"></i>'+(e.enabled?'启用':'停用')+'</span></td>'
+            + '<td class="col-ops"><div class="ops">'
+    + '<span class="op" onclick="editWebhookRow(\''+e.id+'\')">编辑</span>'
+            + '<span class="op" onclick="testWebhookRow(\''+e.id+'\')">测试</span>'
+            + '<span class="op" onclick="toggleWebhookRow(\''+e.id+'\','+(!e.enabled)+')">'+(e.enabled?'停用':'启用')+'</span>'
+            + '<span class="op" onclick="rotateWebhookRow(\''+e.id+'\')">轮换密钥</span>'
+            + '<span class="op danger" onclick="deleteWebhookRow(\''+e.id+'\')">删除</span>'
+            + '</div></td></tr>';
+        }).join('')+'</tbody></table></div>';
+  }catch(err){ box.innerHTML='<p class="pp-empty">加载失败</p>'; }
+}
+
+// 必填与格式提示：红色星标标必填，填错时该字段红边 + 标签下红字，服务端规则在这里同源复刻。
+function ppFieldOf(node){ return node && node.closest ? node.closest('.pp-field, .pm-field') : null; }
+function ppSetError(input, message){
+  var field = ppFieldOf(input);
+  if(!field) return;
+  field.classList.toggle('invalid', Boolean(message));
+  var slot = field.querySelector('.pp-err');
+  if(slot) slot.textContent = message || '';
+  input.setAttribute('aria-invalid', message ? 'true' : 'false');
+}
+function ppClearErrors(scope){
+  (scope || document).querySelectorAll('.pp-field.invalid, .pm-field.invalid').forEach(function(field){
+    field.classList.remove('invalid');
+    var slot = field.querySelector('.pp-err');
+    if(slot) slot.textContent = '';
+    var input = field.querySelector('input,select,textarea');
+    if(input) input.setAttribute('aria-invalid','false');
+  });
+}
+function ppFirstInvalid(scope){
+  var field = (scope || document).querySelector('.pp-field.invalid, .pm-field.invalid');
+  var input = field && field.querySelector('input,select,textarea');
+  if(input){ input.focus(); if(input.select && input.tagName === 'INPUT') input.select(); }
+  return Boolean(field);
+}
+function ppRedirectUriProblem(value){
+  var uri = String(value || '').trim();
+  if(!uri) return '不能为空';
+  if(uri.indexOf('#') >= 0) return '不能带 fragment';
+  if(uri.length > 500) return '过长';
+  if(/^https:\/\/[^\s]+$/.test(uri)) return '';
+  if(/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(uri)) return '';
+  return '必须是 https（回环地址可用 http）';
+}
+function ppWebhookUrlProblem(value){
+  var url = String(value || '').trim();
+  if(!url) return '不能为空';
+  if(url.length > 500) return '过长';
+  if(/^https:\/\/[^\s]+$/.test(url)) return '';
+  if(/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url)) return '';
+  return '必须是 https（回环地址可用 http 调试）';
+}
+function ppMsg(el, text, bad){
+  if(!el) return;
+  el.textContent = text || '';
+  el.classList.toggle('bad', Boolean(bad));
+  el.classList.toggle('ok', Boolean(text) && !bad);
+}
+// 一改就把红字收回去，别让人以为还没改对
+document.addEventListener('input', function(event){
+  var field = event.target && event.target.closest ? event.target.closest('.pp-field.invalid') : null;
+  if(field) ppSetError(event.target, '');
+});
+
+async function createWebhookEndpointRow(){
+  var nameInput=document.getElementById('whName'), urlInput=document.getElementById('whUrl'), msg=document.getElementById('whMsg');
+  ppClearErrors(document.getElementById('page-partners'));
+  ppMsg(msg, '');
+  var name=(nameInput.value||'').trim();
+  var url=(urlInput.value||'').trim();
+  var urlProblem = ppWebhookUrlProblem(url);
+  if(!name) ppSetError(nameInput, '请填写厂商名');
+  if(urlProblem) ppSetError(urlInput, urlProblem);
+  if(!name || urlProblem){ ppFirstInvalid(document.getElementById('page-partners')); return; }
+  var r=await fetch('/api/admin/webhook-endpoints',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({name:name,url:url})});
+  var j=await r.json();
+  if(!r.ok){ ppMsg(msg, j.error||'新增失败', true); return; }
+  ppMsg(msg, '已新增接收方 '+name+'，密钥在弹窗中显示。');
+  showSecretInModal('新密钥 · '+name, j.secret);
+  document.getElementById('whName').value=''; document.getElementById('whUrl').value='';
+  loadWebhookEndpoints();
+}
+
+// 编辑接收方：URL 和事件都能改。事件用逗号分隔，留空表示全部事件。
+async function editWebhookRow(id){
+  var row = (window.__whCache||[]).find(function(x){ return x.id === id; });
+  if (!row) return;
+  var url = prompt('接收地址（https://）', row.url || '');
+  if (url === null) return;
+  url = String(url).trim();
+  if (!url) { alert('接收地址不能为空'); return; }
+  var problem = ppWebhookUrlProblem(url);
+  if (problem) { alert(problem); return; }
+  var events = prompt('订阅事件（逗号分隔，留空=全部）', (row.events||[]).join(','));
+  if (events === null) return;
+  var list = String(events).split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+  try {
+    var r = await fetch('/api/admin/webhook-endpoints/' + encodeURIComponent(id), {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, credentials: 'same-origin',
+      body: JSON.stringify({ url: url, events: list })
+    });
+    var j = await r.json();
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    loadWebhookEndpoints();
+  } catch (e) { alert('保存失败：' + e.message); }
+}
+
+async function toggleWebhookRow(id,enabled){
+  await fetch('/api/admin/webhook-endpoints/'+encodeURIComponent(id),{method:'PATCH',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({enabled:enabled})});
+  loadWebhookEndpoints();
+}
+
+async function testWebhookRow(id){
+  var msg=document.getElementById('whMsg');
+  msg.textContent='发送中…';
+  var r=await fetch('/api/admin/webhook-endpoints/'+encodeURIComponent(id)+'/test',{method:'POST',credentials:'same-origin'});
+  var j=await r.json();
+  msg.textContent = r.ok ? '测试事件已送达（对方应返回 2xx）' : ('发送失败：'+(j.error||j.status||'未知'));
+  loadWebhookEndpoints();
+}
+
+async function rotateWebhookRow(id){
+  if(!confirm('轮换后旧 secret 立刻失效，确定？')) return;
+  var r=await fetch('/api/admin/webhook-endpoints/'+encodeURIComponent(id)+'/rotate',{method:'POST',credentials:'same-origin'});
+  var j=await r.json();
+  var msg=document.getElementById('whMsg');
+  if(!r.ok){ ppMsg(msg, j.error||'轮换失败', true); return; }
+  ppMsg(msg, '已轮换，新密钥在弹窗中显示。');
+  showSecretInModal('新密钥 · '+id, j.secret);
+}
+
+async function deleteWebhookRow(id){
+  if(!confirm('删除后该厂商不再收到通知，确定？')) return;
+  await fetch('/api/admin/webhook-endpoints/'+encodeURIComponent(id),{method:'DELETE',credentials:'same-origin'});
+  loadWebhookEndpoints();
+}
+
+var oidcRows = [];
+
+async function loadOidcClients(){
+  var box=document.getElementById('ocList');
+  if(!box) return;
+  try{
+    var r=await fetch('/api/admin/oidc-clients',{credentials:'same-origin'});
+    var j=await r.json();
+    if(!r.ok){ box.innerHTML='<p class="hint">'+escapeHtml(j.error||'加载失败')+'</p>'; return; }
+    oidcRows = j.clients || [];
+    if(!j.clients||!j.clients.length){ box.innerHTML='<p class="pp-empty">还没有外部客户端。填好上面的厂商名与 redirect_uri 后点「新建客户端」。</p>'; return; }
+    box.innerHTML='<div class="table-wrap"><table><thead><tr><th class="col-vendor">厂商</th><th class="col-id">客户端</th><th class="col-account">账号</th><th class="col-uri">redirect_uri</th><th class="col-scope">scope</th><th class="col-time">最近使用</th><th class="col-state">状态</th><th class="col-ops">操作</th></tr></thead><tbody>'
+      + j.clients.map(function(c){
+          return '<tr><td class="col-vendor"><b>'+escapeHtml(c.name)+'</b></td><td class="mono col-id">'+escapeHtml(c.clientId)+'</td>'
+              + '<td class="mono col-account">'+escapeHtml(c.ownerEmail || '—')+'</td>'
+            + '<td class="mono col-uri">'+c.redirectUris.map(function(u){ return '<span class="uri-line" title="'+escapeHtml(u)+'">'+escapeHtml(u)+'</span>'; }).join('')+'</td>'
+            + '<td class="mono col-scope">'+escapeHtml(c.scopes.join(' '))+'</td>'
+            + '<td class="mono col-time" title="'+escapeHtml(absTime(c.lastUsedAt))+'"><span class="time-rel">'+escapeHtml(relTime(c.lastUsedAt))+'</span></td>'
+            + '<td class="col-state"><span class="pp-state"><i class="pp-dot'+(c.enabled?'':' off')+'"></i>'+(c.enabled?'启用':'停用')+'</span></td>'
+            + '<td class="col-ops"><div class="ops">'
+            + '<span class="op" onclick="editOidcClientRow(\''+c.clientId+'\')">编辑</span>'
+            + '<span class="op" onclick="revealOidcClientRow(\''+c.clientId+'\')">密钥</span>'
+            + '<span class="op" onclick="toggleOidcClientRow(\''+c.clientId+'\','+(!c.enabled)+')">'+(c.enabled?'停用':'启用')+'</span>'
+            + '<span class="op" onclick="rotateOidcClientRow(\''+c.clientId+'\')">轮换</span>'
+            + '<span class="op danger" onclick="deleteOidcClientRow(\''+c.clientId+'\')">删除</span>'
+            + '</div></td></tr>';
+        }).join('')+'</tbody></table></div>';
+  }catch(e){ box.innerHTML='<p class="hint">加载失败</p>'; }
+}
+
+async function createOidcClientRow(){
+  var nameInput=document.getElementById('ocName'), uriInput=document.getElementById('ocUris');
+  var msg=document.getElementById('ocMsg');
+  var scopeBox=document.getElementById('page-partners');
+  ppClearErrors(scopeBox);
+  ppMsg(msg, '');
+  var name=(nameInput.value||'').trim();
+  var uris=(uriInput.value||'').split(/\s+/).filter(Boolean);
+  var scopes=(document.getElementById('ocScopes').value||'openid profile email').split(/\s+/);
+  var uriProblem = '';
+  if(!uris.length) uriProblem = '至少填一个 redirect_uri';
+  for(var i=0; !uriProblem && i<uris.length; i++){
+    var problem = ppRedirectUriProblem(uris[i]);
+    if(problem) uriProblem = uris[i] + '：' + problem;
+  }
+  if(!name) ppSetError(nameInput, '请填写厂商名');
+  if(uriProblem) ppSetError(uriInput, uriProblem);
+  if(!name || uriProblem){ ppFirstInvalid(scopeBox); return; }
+  var r=await fetch('/api/admin/oidc-clients',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({name:name,redirectUris:uris,scopes:scopes})});
+  var j=await r.json();
+  if(!r.ok){ ppMsg(msg, j.error||'创建失败', true); return; }
+  ppMsg(msg, '已创建客户端 '+j.client.clientId+'，secret 在弹窗中显示；点「重载生效」后才会对新请求生效。');
+  showSecretInModal('新密钥 · '+j.client.clientId, j.client.clientSecret);
+  document.getElementById('ocName').value=''; document.getElementById('ocUris').value='';
+  loadOidcClients();
+}
+
+var editingOidcId = null;
+
+function editOidcClientRow(id){
+  var current = (oidcRows || []).filter(function(x){ return x.clientId === id; })[0];
+  if(!current) return;
+  editingOidcId = id;
+  document.getElementById('pmTitle').textContent = '编辑客户端 · ' + id;
+  document.getElementById('pmName').value = current.name;
+  document.getElementById('pmUris').value = current.redirectUris.join('\n');
+  document.getElementById('pmEnabled').checked = current.enabled;
+  document.querySelectorAll('#pmScopes input[type=checkbox]').forEach(function(cb){
+    if(cb.disabled) return;
+    cb.checked = current.scopes.indexOf(cb.value) >= 0;
+  });
+  document.getElementById('pmMsg').textContent = '';
+  ppClearErrors(document.getElementById('partnerModal'));
+  document.getElementById('partnerModal').classList.remove('hidden');
+}
+
+function closeOidcModal(){
+  document.getElementById('partnerModal').classList.add('hidden');
+  editingOidcId = null;
+}
+
+async function saveOidcModal(){
+  if(!editingOidcId) return;
+  var msg = document.getElementById('pmMsg');
+  var nameInput = document.getElementById('pmName');
+  var urisInput = document.getElementById('pmUris');
+  var modal = document.getElementById('partnerModal');
+  ppClearErrors(modal);
+  ppMsg(msg, '');
+  var name = (nameInput.value || '').trim();
+  var uris = (urisInput.value || '').split(/\n+/).map(function(s){ return s.trim(); }).filter(Boolean);
+  var scopes = ['openid'];
+  document.querySelectorAll('#pmScopes input[type=checkbox]').forEach(function(cb){
+    if(!cb.disabled && cb.checked && scopes.indexOf(cb.value) < 0) scopes.push(cb.value);
+  });
+  var uriProblem = '';
+  if(!uris.length) uriProblem = '至少填一个 redirect_uri';
+  for(var i=0; !uriProblem && i<uris.length; i++){
+    var problem = ppRedirectUriProblem(uris[i]);
+    if(problem) uriProblem = uris[i] + '：' + problem;
+  }
+  if(!name) ppSetError(nameInput, '厂商名不能为空');
+  if(uriProblem) ppSetError(urisInput, uriProblem);
+  if(!name || uriProblem){ ppFirstInvalid(modal); return; }
+  var r = await fetch('/api/admin/oidc-clients/'+encodeURIComponent(editingOidcId), {
+    method:'PATCH', headers:{'content-type':'application/json'}, credentials:'same-origin',
+    body: JSON.stringify({ name: name, redirectUris: uris, scopes: scopes, enabled: document.getElementById('pmEnabled').checked })
+  });
+  var j = await r.json();
+  if(!r.ok){ ppMsg(msg, j.error || '保存失败', true); return; }
+  closeOidcModal();
+  var ocMsg = document.getElementById('ocMsg');
+  if(ocMsg) ppMsg(ocMsg, '已保存。点「重载生效」后 provider 才会用新配置。');
+  loadOidcClients();
+}
+
+// 密钥只在弹窗里出现：页面主体不留 secret，密码对了当场在弹窗内切换成密钥，关掉即消失。
+var revealId = null;
+
+function revealOidcClientRow(id){
+  revealId = id;
+  var modal = document.getElementById('secretModal');
+  document.getElementById('smTitle').textContent = '查看密钥 · ' + id;
+  document.getElementById('smPassword').value = '';
+  document.getElementById('smSecret').textContent = '';
+  document.getElementById('smPasswordStep').classList.remove('hidden');
+  document.getElementById('smSecretStep').classList.add('hidden');
+  ppClearErrors(modal);
+  ppMsg(document.getElementById('smMsg'), '');
+  modal.classList.remove('hidden');
+  setTimeout(function(){ document.getElementById('smPassword').focus(); }, 40);
+}
+
+function closeSecretModal(){
+  var modal = document.getElementById('secretModal');
+  modal.classList.add('hidden');
+  document.getElementById('smPassword').value = '';
+  document.getElementById('smSecret').textContent = '';
+  document.getElementById('smPasswordStep').classList.remove('hidden');
+  document.getElementById('smSecretStep').classList.add('hidden');
+  revealId = null;
+}
+
+// 新建/轮换拿到的 secret 也走同一个弹窗：页面上永远不出现密钥本身。
+function showSecretInModal(title, secret){
+  revealId = null;
+  document.getElementById('smTitle').textContent = title;
+  document.getElementById('smPassword').value = '';
+  document.getElementById('smSecret').textContent = secret || '';
+  document.getElementById('smPasswordStep').classList.add('hidden');
+  document.getElementById('smSecretStep').classList.remove('hidden');
+  ppMsg(document.getElementById('smMsg'), '');
+  document.getElementById('secretModal').classList.remove('hidden');
+}
+
+async function submitReveal(){
+  if(!revealId) return;
+  var modal = document.getElementById('secretModal');
+  var pwInput = document.getElementById('smPassword');
+  var msg = document.getElementById('smMsg');
+  ppClearErrors(modal);
+  ppMsg(msg, '');
+  var password = (pwInput.value || '');
+  if(!password){ ppSetError(pwInput, '请输入当前管理员密码'); ppFirstInvalid(modal); return; }
+  var button = document.getElementById('smSubmit');
+  button.disabled = true; button.textContent = '验证中…';
+  try {
+    var r = await fetch('/api/admin/oidc-clients/'+encodeURIComponent(revealId)+'/reveal', {
+      method:'POST', headers:{'content-type':'application/json'}, credentials:'same-origin',
+      body: JSON.stringify({ password: password })
+    });
+    var j = await r.json().catch(function(){ return {}; });
+    if(!r.ok){
+      ppMsg(msg, j.error || '验证失败', true);
+      if(r.status === 401) ppSetError(pwInput, '管理员密码不正确');
+      return;
+    }
+    document.getElementById('smSecret').textContent = j.clientSecret || '';
+    document.getElementById('smPasswordStep').classList.add('hidden');
+    document.getElementById('smSecretStep').classList.remove('hidden');
+  } catch(e) {
+    ppMsg(msg, '网络异常，请重试', true);
+  } finally {
+    button.disabled = false; button.textContent = '确认显示';
+  }
+}
+
+function copyRevealedSecret(){
+  var text = document.getElementById('smSecret').textContent || '';
+  if(!text) return;
+  var done = function(){ ppMsg(document.getElementById('smMsg'), '已复制到剪贴板', false); };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(function(){});
+    return;
+  }
+  var area = document.createElement('textarea');
+  area.value = text;
+  document.body.append(area);
+  area.select();
+  try { document.execCommand('copy'); done(); } catch(e) {}
+  area.remove();
+}
+
+async function reloadOidcClients(){
+  var msg=document.getElementById('ocMsg');
+  var r=await fetch('/api/admin/oidc-clients/reload',{method:'POST',credentials:'same-origin'});
+  var j=await r.json();
+  msg.textContent = r.ok ? '已重载，新的客户端配置已生效' : (j.error||'重载失败');
+  loadOidcClients();
+}
+
+async function toggleOidcClientRow(id,enabled){
+  await fetch('/api/admin/oidc-clients/'+encodeURIComponent(id),{method:'PATCH',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({enabled:enabled})});
+  loadOidcClients();
+}
+
+async function rotateOidcClientRow(id){
+  if(!confirm('轮换后旧 secret 立刻失效，确定？')) return;
+  var r=await fetch('/api/admin/oidc-clients/'+encodeURIComponent(id)+'/rotate',{method:'POST',credentials:'same-origin'});
+  var j=await r.json();
+  var msg=document.getElementById('ocMsg');
+  if(!r.ok){ ppMsg(msg, j.error||'轮换失败', true); return; }
+  ppMsg(msg, '已轮换，新密钥在弹窗中显示。');
+  showSecretInModal('新密钥 · '+id, j.clientSecret);
+}
+
+async function deleteOidcClientRow(id){
+  if(!confirm('删除后该厂商立即无法登录，确定？')) return;
+  await fetch('/api/admin/oidc-clients/'+encodeURIComponent(id),{method:'DELETE',credentials:'same-origin'});
+  loadOidcClients();
+}
+
+function relTime(value){
+  if(!value) return '—';
+  var t = new Date(value).getTime();
+  if(!isFinite(t)) return '—';
+  var diff = Math.floor((Date.now() - t) / 1000);
+  if(diff < 0) return '刚刚';
+  if(diff < 60) return '刚刚';
+  if(diff < 3600) return Math.floor(diff / 60) + ' 分钟前';
+  if(diff < 86400) return Math.floor(diff / 3600) + ' 小时前';
+  if(diff < 30 * 86400) return Math.floor(diff / 86400) + ' 天前';
+  return new Date(t).toLocaleDateString('zh-CN');
+}
+function absTime(value){
+  return value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—';
+}
+
+function escapeAttr(value){ return String(value == null ? '' : value).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function showModal(html){
+  var modal = document.getElementById('tplModal');
+  var card = document.getElementById('tplModalCard');
+  if (!modal || !card) return;
+  card.innerHTML = html;
+  modal.classList.remove('hidden');
+}
+
+function closeModal(){
+  var modal = document.getElementById('tplModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function escapeHtml(value){
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; });
+}
+async function loadAnalytics(){
+  var range = (document.getElementById('analyticsRange') || {}).value || '30d';
+  var stats = document.getElementById('analyticsStats');
+  var events = document.getElementById('analyticsEvents');
+  var pages = document.getElementById('analyticsPages');
+  if(stats) stats.innerHTML = '<div class="note">加载中…</div>';
+  try {
+    var r = await fetch('/api/admin/analytics/overview?range=' + encodeURIComponent(range));
+    var j = await r.json().catch(function(){ return {}; });
+    if(!r.ok) throw new Error(j.error || '统计服务不可用');
+    var s = j.stats || {};
+    var cards = [['访客', s.visitors], ['浏览量', s.pageviews], ['会话', s.visits], ['跳出率', s.bounces != null ? (Number(s.bounces) * 100).toFixed(1) + '%' : '—']];
+    if(stats) stats.innerHTML = cards.map(function(c){ return '<div class="stat"><b>' + escapeHtml(c[1] == null ? '—' : c[1]) + '</b><span>' + escapeHtml(c[0]) + '</span></div>'; }).join('');
+    var rows = function(list){
+      if(!Array.isArray(list) || !list.length) return '<div class="note">暂无数据</div>';
+      return '<table><thead><tr><th>项目</th><th>次数</th></tr></thead><tbody>' + list.slice(0, 20).map(function(row){
+        return '<tr><td>' + escapeHtml(row.x || row.name || row.event || '') + '</td><td>' + escapeHtml(row.y != null ? row.y : row.count) + '</td></tr>';
+      }).join('') + '</tbody></table>';
+    };
+    if(events) events.innerHTML = rows(j.topEvents);
+    if(pages) pages.innerHTML = rows(j.topPages);
+  } catch (error) {
+    if(stats) stats.innerHTML = '<div class="note">' + escapeHtml(error.message) + '</div>';
+    if(events) events.innerHTML = '';
+    if(pages) pages.innerHTML = '';
+  }
+}
+
+function money(fen){ return "¥" + (fen/100).toFixed(2); }
+function shortCode(code){ return code.length > 28 ? code.slice(0, 18) + '…' + code.slice(-6) : code; }
+function statusText(status){
+  return ({ review: '待确认', paid: '已支付', new: '待提交', expired: '已过期', refunded: '已退款' })[status] || status;
+}
+async function clearTestOrders(){
+  if (!confirm('删除所有测试订单？不影响真实订单。')) return;
+  var r = await fetch('/api/admin/clear-test', { method: 'POST' });
+  if (r.ok) { var j = await r.json(); showMsg('msgNotify', '已清理 ' + j.removed + ' 笔测试订单', true); refresh(); }
+  else { alert('清理失败'); }
+}
+function toggleOrderCode(id){
+  var el = document.getElementById('code-' + id);
+  var code = orderCodes[id] || '';
+  el.textContent = el.textContent === shortCode(code) ? code : shortCode(code);
+}
+function toast(message, ok){
+  var el = document.getElementById('toast');
+  el.textContent = message;
+  el.className = 'toast show' + (ok ? '' : ' bad');
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(function(){ el.className = 'toast'; }, 2200);
+}
+async function copyOrderCode(id){
+  var code = orderCodes[id] || '';
+  var ok = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(code); ok = true; }
+  } catch (e) { ok = false; }
+  if (!ok) {
+    var area = document.createElement('textarea');
+    area.value = code;
+    area.style.position = 'fixed'; area.style.left = '-9999px'; area.style.top = '0';
+    document.body.appendChild(area);
+    area.focus(); area.select();
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    area.remove();
+  }
+  toast(ok ? '秘钥已复制' : '复制失败，请点击秘钥展开后手动复制', ok);
+}
+function switchTab(status){ current=status; page=1; document.querySelectorAll('#tabs button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-status')===status); }); refresh(); }
+function changePageSize(){ pageSize = Number(document.getElementById('pageSize').value) || 20; page = 1; refresh(); }
+function goPage(delta){ var next = page + delta; if (next < 1) return; var max = Math.max(1, Math.ceil(totalOrders / pageSize)); if (next > max) return; page = next; refresh(); }
+
+async function refresh(){
+  document.getElementById('rows').innerHTML = '<tr><td colspan="12"><span class="spinner"></span>加载中…</td></tr>';
+  var stats = await (await fetch('/api/admin/stats')).json();
+  document.getElementById('stats').innerHTML =
+    '<div class="stat"><span>待确认</span><b>'+stats.pending+'</b></div>' +
+    '<div class="stat"><span>今日收入</span><b>'+money(stats.todayFen)+'</b></div>' +
+    '<div class="stat"><span>今日订单</span><b>'+stats.todayCount+'</b></div>' +
+    '<div class="stat"><span>累计收入</span><b>'+money(stats.totalFen)+'</b></div>';
+  var src = (document.getElementById('orderSource') || {}).value || 'all';
+  var merchant = (document.getElementById('orderMerchant') || {}).value || 'all';
+  var r = await fetch('/api/admin/orders?status='+current+'&page='+page+'&pageSize='+pageSize+'&source='+encodeURIComponent(src)+'&merchant='+encodeURIComponent(merchant));
+  if(r.status===403){ location.reload(); return; }
+  var answer = await r.json();
+  var list = answer.orders || [];
+  totalOrders = answer.total || 0;
+  var maxPage = Math.max(1, Math.ceil(totalOrders / pageSize));
+  if (page > maxPage) { page = maxPage; }
+  document.getElementById('pageInfo').textContent = '第 ' + page + ' / ' + maxPage + ' 页 · 共 ' + totalOrders + ' 笔';
+  document.getElementById('lastRefresh').textContent = '更新于 ' + new Date().toLocaleTimeString();
+  document.getElementById('prevPage').disabled = page <= 1;
+  document.getElementById('nextPage').disabled = page >= maxPage;
+  var rows = document.getElementById('rows');
+  if(!list.length){ rows.innerHTML='<tr><td colspan="12">没有订单</td></tr>'; return; }
+  rows.innerHTML = list.map(function(o, index){
+    var actions='';
+    if(o.status==='review') actions+='<button onclick="confirmOrder(\''+o.id+'\')">确认收款并开通</button>';
+    if(o.status==='paid') actions+='<button class="ghost" onclick="refund(\''+o.id+'\','+o.priceFen+')">退款</button>';
+    // 云桌面进度：确认收款后能直接看到开没开出来
+    if(o.desktop){
+      var ds=o.desktop, st=ds.status||'';
+      var label={provisioning:'开通中…',ready:'已就绪',suspended:'已暂停',released:'已释放',failed:'开通失败',pending_manual:'待人工开通'}[st]||st;
+      var color=st==='ready'?'#1e8f5b':(st==='failed'?'#c0392b':'#8a6d3b');
+      actions+='<span class="sub" style="color:'+color+';margin-left:8px">云桌面：'+escapeHtml(label)+(ds.external_id?(' · '+escapeHtml(ds.external_id)):'')+'</span>';
+      if(st==='failed') actions+='<button class="ghost" onclick="retryDesktop(\''+escapeAttr(ds.id)+'\')">重试开通</button>';
+    }
+    orderCodes[o.id] = o.code || '';
+    var code = o.code ? '<div class="codeline"><code class="trunc" id="code-'+o.id+'" onclick="toggleOrderCode(\''+o.id+'\')" title="点击展开/收起">'+shortCode(o.code)+'</code><button class="ghost" onclick="copyOrderCode(\''+o.id+'\')">复制</button></div>' : '';
+    var refunded = o.refundedFen ? '<div style="color:#b23b3b;font-size:11.5px">已退 '+money(o.refundedFen)+'</div>' : '';
+    var kind = o.kind==='subscription' ? '<span class="pill sub">订阅</span>' : '<span class="pill">解锁</span>';
+    if (o.test) kind += ' <span class="pill" style="background:#ffd6e7">测试</span>';
+    var codeCell = code || '—';
+    var rowNo = (page - 1) * pageSize + index + 1;
+    // 来源归因：下单时 note 里带 source:xxx（例如 memory-eternal）
+    var srcMatch = String(o.note || '').match(/(?:^|\s)source:([A-Za-z0-9._-]+)/);
+    var sourceLabel = { client: '客户端', mall: '开箱商城', market: '模板商城', web: '网页', api: 'API', subscribe: '订阅页', unlock: '买断页', account: '账户页', unverified: '未登记' };
+    var srcRaw = srcMatch ? srcMatch[1] : '';
+    var sourceEntryLabel = { unlock: '买断页', subscribe: '订阅页', account: '账户页', app_card: '卡片', app_settings: '设置', app_menu: '菜单', app_pages: '页面', app_howto: '引导', app_routines: '例程', 'app_whats_new_pro': '新功能' };
+    var srcParts = srcRaw.split('.');
+    var srcText = srcRaw ? ((sourceLabel[srcParts[0]] || srcParts[0]) + (srcParts[1] ? ' · ' + (sourceEntryLabel[srcParts[1]] || srcParts[1]) : '')) : '';
+    var sourceCell = srcMatch ? '<span class="pill">'+escapeHtml(srcText)+'</span>' : '—';
+    // 备注列只显示买家自己写的话，source: 片段已经在「来源」列里了。
+    var remark = String(o.note || '').replace(/(?:^|\s)source:[A-Za-z0-9._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    var merchantCell = o.merchant ? '<span class="pill">'+escapeHtml(o.merchant)+'</span>' : '<span style="opacity:.55">自营</span>';
+    return '<tr><td>'+rowNo+'</td><td>'+escapeHtml(o.id)+'</td><td>'+kind+'</td><td>'+merchantCell+'</td><td>'+escapeHtml(o.sku)+'</td><td>'+money(o.priceFen)+'</td><td>'+(remark ? '备注：'+escapeHtml(remark) : escapeHtml(o.phone || o.email || '—'))+'</td><td>'+sourceCell+'</td><td><span class="status s-'+escapeAttr(o.status)+'">'+escapeHtml(statusText(o.status))+'</span>'+refunded+'</td><td>'+codeCell+'</td><td>'+escapeHtml(new Date(o.createdAt).toLocaleString())+'</td><td>'+actions+'</td></tr>';
+  }).join('');
+}
+async function loadMerchantOptions(){
+  var select = document.getElementById('orderMerchant');
+  if (!select) return;
+  try {
+    var r = await fetch('/api/admin/merchants');
+    if (!r.ok) return;
+    var data = await r.json();
+    var current = select.value;
+    select.innerHTML = '<option value="all">全部商户</option><option value="mengbot">MengBot 自营</option>' +
+      (data.merchants || []).map(function (m) {
+        return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name || m.id) + '</option>';
+      }).join('');
+    select.value = current || 'all';
+  } catch (e) {}
+}
+
+var subCache = [];
+async function loadSubscriptions(){
+  var box = document.getElementById('subList');
+  var select = document.getElementById('subMerchant');
+  if (!box) return;
+  box.textContent = '加载中…';
+  void loadMerchantReview();
+  void loadMerchants();
+  var merchant = (select && select.value) || '';
+  var r = await fetch('/api/admin/subscriptions' + (merchant && merchant !== 'all' ? '?merchant=' + encodeURIComponent(merchant) : ''));
+  if (!r.ok) { box.textContent = '读取失败：' + r.status; return; }
+  var data = await r.json();
+  // 商户下拉：商户账号只有一个选项且不可切换
+  if (select) {
+    if (data.scoped) {
+      select.innerHTML = '<option value="' + escapeHtml(data.merchantId || '') + '">' + escapeHtml(data.merchantId || '') + '（仅本商户）</option>';
+      select.disabled = true;
+    } else {
+      var cur = select.value || 'all';
+      select.disabled = false;
+      select.innerHTML = '<option value="all">全部商户</option>' + (data.merchants || []).map(function (m) {
+        return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name || m.id) + '</option>';
+      }).join('');
+      select.value = cur;
+    }
+  }
+  var skuSelect = document.getElementById('subSku');
+  if (skuSelect && data.plans) {
+    skuSelect.innerHTML = data.plans.map(function (p) {
+      return '<option value="' + escapeHtml(p.sku) + '">' + escapeHtml(p.name) + ' · ¥' + Math.round(p.priceFen / 100) + '</option>';
+    }).join('');
+  }
+  var items = data.items || [];
+  subCache = items;
+  var summary = document.getElementById('subSummary');
+  if (summary) {
+    var activeCount = items.filter(function (it) { return it.active; }).length;
+    var expiring = items.filter(function (it) { return it.active && it.plan && it.plan.daysLeft <= 7; }).length;
+    var expired = items.length - activeCount;
+    summary.innerHTML =
+      '<div class="stat"><b>' + items.length + '</b><span>订阅记录</span></div>' +
+      '<div class="stat"><b>' + activeCount + '</b><span>生效中</span></div>' +
+      '<div class="stat"><b>' + expiring + '</b><span>7 天内到期</span></div>' +
+      '<div class="stat"><b>' + expired + '</b><span>已过期 / 未生效</span></div>';
+  }
+  if (!items.length) { box.textContent = '还没有订阅记录'; return; }
+  box.innerHTML = '<table><thead><tr><th>商户</th><th>账号</th><th>当前套餐</th><th>剩余</th><th>到期</th><th>状态</th><th>操作</th></tr></thead><tbody>' +
+    items.map(function (it) {
+      var plan = it.plan ? it.plan.name : (it.sku || '—');
+      var left = it.plan ? it.plan.daysLeft + ' 天' : '—';
+      var until = it.plan ? new Date(it.plan.activeUntil).toLocaleDateString() : '—';
+      var actions = '<button class="ghost" onclick="renewSubscription(\'' + escapeAttr(it.email) + '\',\'' + escapeAttr(it.sku || '') + '\')">续期</button> ' +
+        '<button class="ghost" onclick="copySubscriptionEmail(\'' + escapeAttr(it.email) + '\')">复制邮箱</button>';
+      return '<tr><td>' + escapeHtml(it.merchantName || it.merchant || '自营') + '</td><td>' + escapeHtml(it.email) + '</td><td>' + escapeHtml(plan) + '</td><td>' + left + '</td><td>' + until + '</td><td>' + (it.active ? '<span class="status s-paid">生效中</span>' : '<span class="status s-expired">已过期</span>') + '</td><td>' + actions + '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
+function renewSubscription(email, sku) {
+  var emailInput = document.getElementById('subEmail');
+  var skuInput = document.getElementById('subSku');
+  if (!emailInput || !skuInput) return;
+  emailInput.value = email;
+  if (sku) {
+    var match = Array.prototype.slice.call(skuInput.options).some(function (option) { return option.value === sku; });
+    if (match) skuInput.value = sku;
+  }
+  emailInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  emailInput.focus();
+}
+function copySubscriptionEmail(email) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(email).then(function () { showMsg('subMsg', '邮箱已复制', true); }).catch(function () { showMsg('subMsg', '复制失败', false); });
+  }
+}
+function exportSubscriptions() {
+  if (!subCache.length) { showMsg('subMsg', '没有可导出的订阅', false); return; }
+  var lines = [['商户','账号','套餐','剩余天数','到期','状态'].join(',')];
+  subCache.forEach(function (it) {
+    var row = [it.merchantName || it.merchant || '自营', it.email, it.plan ? it.plan.name : (it.sku || ''), it.plan ? it.plan.daysLeft : '', it.plan ? new Date(it.plan.activeUntil).toISOString().slice(0, 10) : '', it.active ? '生效中' : '已过期'];
+    lines.push(row.map(function (value) { return '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"'; }).join(','));
+  });
+  var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'subscriptions-' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+}
+
+async function loadMerchantReview(){
+  var box = document.getElementById('merchantReview');
+  if (!box || box.closest('[hidden]')) return;
+  box.textContent = '加载中…';
+  var r = await fetch('/api/admin/merchants?status=pending', { credentials: 'same-origin' });
+  if (r.status === 403) { box.textContent = '当前角色不能审核商户'; return; }
+  if (!r.ok) { box.textContent = '读取失败：' + r.status; return; }
+  var data = await r.json();
+  var items = data.merchants || [];
+  if (!items.length) { box.textContent = '没有待审核的商户'; return; }
+  box.innerHTML = '<table><thead><tr><th>商户</th><th>负责人</th><th>套餐</th><th>申请时间</th><th>操作</th></tr></thead><tbody>' +
+    items.map(function (m) {
+      var when = m.created_at ? new Date(m.created_at).toLocaleString() : '—';
+      return '<tr><td>' + escapeHtml(m.name || m.id) + '</td><td>' + escapeHtml(m.owner_email || '') + '</td><td>' +
+        escapeHtml(m.plan_sku || '') + '</td><td>' + escapeHtml(when) + '</td><td>' +
+        '<button onclick="reviewMerchant(\'' + escapeHtml(m.id) + '\',\'approved\')">通过</button> ' +
+        '<button class="ghost" onclick="reviewMerchant(\'' + escapeHtml(m.id) + '\',\'rejected\')">拒绝</button></td></tr>';
+    }).join('') + '</tbody></table>';
+}
+var merchantCache = {};
+async function loadMerchants(){
+  var box = document.getElementById('merchantList');
+  if (!box) return;
+  box.textContent = '加载中…';
+  var r = await fetch('/api/admin/merchants', { credentials: 'same-origin' });
+  if (r.status === 403) { box.textContent = '当前角色不能管理商户'; return; }
+  if (!r.ok) { box.textContent = '读取失败：' + r.status; return; }
+  var data = await r.json();
+  merchantCache = {};
+  (data.merchants || []).forEach(function (m) { merchantCache[m.id] = m; });
+  if (!data.merchants || !data.merchants.length) { box.textContent = '还没有商户'; return; }
+  var statusText = { active: '正常', pending: '待审核', disabled: '已停用' };
+  box.innerHTML = '<table><thead><tr><th>商户</th><th>负责人</th><th>默认套餐</th><th>状态</th><th>创建时间</th><th></th></tr></thead><tbody>' +
+    data.merchants.map(function (m) {
+      var state = '<span class="status ' + (m.status === 'active' ? 's-paid' : m.status === 'pending' ? 's-review' : 's-expired') + '">' + (statusText[m.status] || m.status) + '</span>';
+      var when = m.created_at ? new Date(m.created_at).toLocaleDateString() : '—';
+      return '<tr><td><b>' + escapeHtml(m.name || m.id) + '</b><div class="sub">' + escapeHtml(m.id) + '</div></td><td>' + escapeHtml(m.owner_email || '') + '</td><td>' + escapeHtml(m.plan_sku || '—') + '</td><td>' + state + '</td><td>' + escapeHtml(when) + '</td><td><button class="ghost" onclick="openMerchantEdit(\'' + escapeAttr(m.id) + '\')">编辑</button></td></tr>';
+    }).join('') + '</tbody></table>';
+}
+function openMerchantEdit(id){
+  var m = merchantCache[id];
+  if (!m) return;
+  showModal('<div class="tpl-editor">' +
+    '<h3>编辑商户</h3><p class="tpl-sub">' + escapeHtml(id) + ' · 修改后立即生效</p>' +
+    '<div class="tpl-fields">' +
+      '<label>商户名称<input id="merchantEditName" value="' + escapeAttr(m.name || '') + '" maxlength="60"></label>' +
+      '<label>负责人邮箱<input id="merchantEditOwner" type="email" value="' + escapeAttr(m.owner_email || '') + '"></label>' +
+      '<label>默认套餐<input id="merchantEditSku" value="' + escapeAttr(m.plan_sku || '') + '" placeholder="例如 personal_month"></label>' +
+      '<label>状态<select id="merchantEditStatus">' +
+        ['active','pending','disabled'].map(function (s) { return '<option value="' + s + '"' + (m.status === s ? ' selected' : '') + '>' + ({active:'正常',pending:'待审核',disabled:'已停用'})[s] + '</option>'; }).join('') +
+      '</select></label>' +
+    '</div>' +
+    '<div class="tpl-actions"><button class="ghost" onclick="closeModal()">取消</button><button onclick="saveMerchant(\'' + escapeAttr(id) + '\')">保存商户</button><span id="merchantEditMsg" class="sub"></span></div>' +
+  '</div>');
+}
+async function saveMerchant(id){
+  var msg = document.getElementById('merchantEditMsg');
+  var body = {
+    name: document.getElementById('merchantEditName').value.trim(),
+    ownerEmail: document.getElementById('merchantEditOwner').value.trim(),
+    planSku: document.getElementById('merchantEditSku').value.trim(),
+    status: document.getElementById('merchantEditStatus').value,
+  };
+  var r = await fetch('/api/admin/merchants/' + encodeURIComponent(id), { method: 'PUT', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) });
+  var data = await r.json().catch(function () { return {}; });
+  if (!r.ok) { if (msg) msg.textContent = data.error || '保存失败'; return; }
+  closeModal();
+  await loadMerchants();
+  await loadSubscriptions();
+}
+
+async function reviewMerchant(id, decision){
+  if (!confirm('确认' + (decision === 'approved' ? '通过' : '拒绝') + '这个商户的申请？')) return;
+  var r = await fetch('/api/admin/merchants/' + encodeURIComponent(id) + '/review', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin',
+    body: JSON.stringify({ decision: decision }),
+  });
+  var data = await r.json().catch(function () { return {}; });
+  if (!r.ok) { alert(data.error || ('操作失败：' + r.status)); return; }
+  await loadMerchantReview();
+  await loadSubscriptions();
+}
+
+var tplCache = null;
+
+async function loadTemplates(){
+  var box = document.getElementById('tplList');
+  if (!box) return;
+  box.innerHTML = '<div class="note">加载中…</div>';
+  var r = await fetch('/api/admin/subscription-templates');
+  if (!r.ok) { box.innerHTML = '<div class="note">读取失败：' + r.status + '</div>'; return; }
+  var data = await r.json();
+  tplCache = data;
+  if (!data.views || !data.views.length) { box.innerHTML = '<div class="note">还没有板块</div>'; return; }
+  box.innerHTML = data.views.map(function (v) {
+    return '<div class="card" style="padding:14px">' +
+      '<div style="font-weight:600;margin-bottom:4px">' + escapeHtml(v.icon || '') + (v.icon ? ' ' : '') + escapeHtml(v.title || v.key) + '</div>' +
+      '<div class="note" style="margin:0 0 8px">' + escapeHtml(v.key) + ' · ' + v.plans.length + ' 个档位</div>' +
+      (data.editable
+        ? '<div class="row" style="gap:6px"><button class="ghost" onclick="openTemplate(\'' + v.key + '\')">编辑板块</button>' +
+          '<button class="ghost" onclick="resetTemplate(\'' + v.key + '\', \'' + escapeAttr(v.title || v.key) + '\')">恢复出厂</button></div>'
+        : (v.customized ? '<div class="sub">已改过</div>' : '')) +
+      (data.editable && v.customized ? '<div class="sub" style="margin-top:6px">已自定义</div>' : '') +
+      '</div>';
+  }).join('');
+}
+
+function openTemplate(key){
+  if (!tplCache) return;
+  var view = (tplCache.views || []).filter(function (v) { return v.key === key; })[0];
+  if (!view) return;
+  var html = '<div class="tpl-editor">' +
+    '<h3>编辑订阅板块</h3>' +
+    '<p class="tpl-sub">' + escapeHtml(view.key) + ' · ' + (view.detail || []).length + ' 个档位 · 保存后前台立即生效</p>' +
+    '<div class="tpl-fields">' +
+      '<label>图标<input id="tplIcon" value="' + escapeAttr(view.icon || '') + '" placeholder="emoji 或图片地址"></label>' +
+      '<label>标题<input id="tplTitle" value="' + escapeAttr(view.title || '') + '"></label>' +
+      '<label>副标题<input id="tplSub" value="' + escapeAttr(view.subtitle || '') + '"></label>' +
+      '<label>说明<input id="tplHint" value="' + escapeAttr(view.hint || '') + '"></label>' +
+    '</div>' +
+    '<div class="tpl-section"><h4>档位</h4><div id="tplPlans">' +
+      (view.detail || []).map(function (d) { return planRow(d); }).join('') +
+    '</div><button class="ghost" type="button" onclick="addPlanRow()">+ 添加档位</button></div>' +
+    '<div class="tpl-actions"><button class="ghost" onclick="closeModal()">取消</button><button onclick="saveTemplate(\'' + key + '\')">保存修改</button><span id="tplMsg" class="sub"></span></div>' +
+  '</div>';
+  showModal(html);
+}
+
+function planRow(d){
+  d = d || {};
+  var card = d.card || {};
+  var plan = d.plan || {};
+  var skuOptions = (tplCache.skus || []).map(function (s) {
+    return '<option value="' + escapeAttr(s) + '"' + (s === d.sku ? ' selected' : '') + '>' + escapeAttr(s) + '</option>';
+  }).join('');
+  return '<div class="tpl-row" data-plan-row>' +
+    '<div class="tpl-row-head"><b>' + escapeHtml(plan.name || d.sku || '档位') + '</b>' +
+      (plan.priceFen ? '<span class="sub">¥' + Math.round(plan.priceFen / 100) + ' / ' + (plan.days || 0) + ' 天</span>' : '') +
+      '<button class="ghost" type="button" onclick="this.closest(\'.tpl-row\').remove()">删除</button></div>' +
+    '<div class="tpl-fields">' +
+      '<label>SKU<select class="p-sku">' + skuOptions + '</select></label>' +
+      '<label>图标<input class="p-icon" value="' + escapeAttr(card.icon || '') + '" placeholder="emoji"></label>' +
+      '<label>名称<input class="p-name" value="' + escapeAttr(card.name || plan.name || '') + '"></label>' +
+      '<label>按钮文字<input class="p-cta" value="' + escapeAttr(card.cta || '订阅') + '"></label>' +
+      '<label>描述<input class="p-desc" value="' + escapeAttr(card.desc || '') + '"></label>' +
+      '<label>原价<input class="p-orig" type="number" min="0" value="' + (card.originalPrice || '') + '"></label>' +
+      '<label style="grid-column:1/-1">权益（用 | 分隔）<input class="p-feat" value="' + escapeAttr((card.features || []).join(' | ')) + '"></label>' +
+    '</div></div>';
+}
+
+function addPlanRow(){
+  var box = document.getElementById('tplPlans');
+  if (!box) return;
+  var used = Array.from(box.querySelectorAll('.p-sku')).map(function (s) { return s.value; });
+  var sku = (tplCache.skus || []).filter(function (s) { return used.indexOf(s) < 0; })[0] || (tplCache.skus || [])[0];
+  box.insertAdjacentHTML('beforeend', planRow({ sku: sku, card: {}, plan: {} }));
+}
+
+async function saveTemplate(key){
+  var rows = Array.from(document.querySelectorAll('#tplPlans .tpl-row'));
+  var msg = document.getElementById('tplMsg');
+  if (!rows.length) { if (msg) msg.textContent = '至少保留一个档位'; return; }
+  var seen = {};
+  var plans = []; var cards = {};
+  var oldView = (tplCache.views || []).filter(function (v) { return v.key === key; })[0] || {};
+  var oldDetail = {};
+  (oldView.detail || []).forEach(function (d) { oldDetail[d.sku] = d.card || {}; });
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    var sku = row.querySelector('.p-sku').value;
+    if (seen[sku]) { if (msg) msg.textContent = '同一个 SKU 只能出现一次'; return; }
+    seen[sku] = true;
+    var name = row.querySelector('.p-name').value.trim();
+    if (!name) { if (msg) msg.textContent = '每个档位都要有名称'; return; }
+    plans.push(sku);
+    var orig = parseInt(row.querySelector('.p-orig').value, 10);
+    cards[sku] = Object.assign({}, oldDetail[sku] || {}, {
+      name: name,
+      icon: row.querySelector('.p-icon').value,
+      desc: row.querySelector('.p-desc').value,
+      cta: row.querySelector('.p-cta').value || '订阅',
+      features: row.querySelector('.p-feat').value.split('|').map(function (s) { return s.trim(); }).filter(Boolean),
+    });
+    if (Number.isFinite(orig)) cards[sku].originalPrice = orig; else delete cards[sku].originalPrice;
+  }
+  var title = document.getElementById('tplTitle').value.trim();
+  if (!title) { if (msg) msg.textContent = '板块标题不能为空'; return; }
+  var view = Object.assign({}, oldView, {
+    icon: document.getElementById('tplIcon').value,
+    title: title,
+    subtitle: document.getElementById('tplSub').value.trim(),
+    hint: document.getElementById('tplHint').value.trim(),
+    plans: plans,
+    theme: key,
+  });
+  var r = await fetch('/api/admin/subscription-templates', {
+    method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ key: key, view: view, cards: cards, cardSet: oldView.cardSet || '' }),
+  });
+  var data = await r.json().catch(function () { return {}; });
+  if (!r.ok) { if (msg) msg.textContent = data.error || '保存失败'; return; }
+  if (msg) msg.textContent = '已保存';
+  closeModal();
+  loadTemplates();
+}
+async function resetTemplate(key, label){
+  if (!window.confirm('恢复「' + label + '」到出厂模板？后台改过的文案与档位会丢失。')) return;
+  var r = await fetch('/api/admin/subscription-templates?key=' + encodeURIComponent(key), { method: 'DELETE' });
+  var data = await r.json().catch(function () { return {}; });
+  var msg = document.getElementById('subMsg');
+  if (!r.ok) { if (msg) msg.textContent = data.error || '恢复失败'; return; }
+  if (msg) msg.textContent = '已恢复：' + (data.removed || []).join(', ');
+  loadTemplates();
+}
+
+async function grantSubscription(){
+  var email = (document.getElementById('subEmail').value || '').trim();
+  var sku = (document.getElementById('subSku').value || '').trim();
+  var note = (document.getElementById('subNote').value || '').trim();
+  var merchantSelect = document.getElementById('subMerchant');
+  var merchant = merchantSelect && merchantSelect.value !== 'all' ? merchantSelect.value : '';
+  var msg = document.getElementById('subMsg');
+  if (!email) { msg.textContent = '填账号邮箱'; return; }
+  var r = await fetch('/api/admin/subscriptions/grant', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ merchant: merchant, email: email, sku: sku, note: note }),
+  });
+  var data = await r.json().catch(function () { return {}; });
+  if (!r.ok) { msg.textContent = data.error || '开通失败'; return; }
+  msg.textContent = '已开通：' + data.orderId;
+  document.getElementById('subEmail').value = '';
+  loadSubscriptions();
+}
+
+async function runEntitlementAudit(){
+  var box = document.getElementById('auditBox');
+  box.style.display = 'block';
+  box.textContent = '核对中…';
+  var r = await fetch('/api/admin/entitlement-audit', { method: 'POST' });
+  if (!r.ok) { box.textContent = '核对失败：' + r.status; return; }
+  var data = await r.json();
+  var head = '核对完成：扫描 ' + data.scanned + ' 个订阅账号，'
+    + data.counts.error + ' 个错误 / ' + data.counts.warn + ' 个提醒'
+    + '（' + new Date(data.generatedAt).toLocaleString() + '）';
+  if (!data.findings.length) { box.innerHTML = '<b>' + head + '</b><div>没有发现问题。</div>'; return; }
+  var rows = data.findings.map(function(f){
+    var color = f.level === 'error' ? '#b23b3b' : '#8a6d1f';
+    return '<div style="color:' + color + '">[' + f.level + '] ' + f.code
+      + (f.email ? ' · ' + escapeHtml(f.email) : '')
+      + (f.orderId ? ' · ' + f.orderId : '')
+      + ' — ' + escapeHtml(f.message) + '</div>';
+  }).join('');
+  box.innerHTML = '<b>' + head + '</b>' + rows;
+}
+
+async function retryDesktop(id){
+  var r = await fetch('/api/admin/cloud-desktops/'+encodeURIComponent(id)+'/retry',{method:'POST'});
+  if(!r.ok){ alert((await r.json().catch(function(){return{};})).error||'重试失败'); } else { refresh(); }
+}
+async function confirmOrder(id){
+  var r = await fetch('/api/admin/confirm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:id})});
+  var data = await r.json().catch(function(){ return {}; });
+  if(!r.ok){ alert(data.error||'失败'); return; }
+  alert('已确认收款，正在自动开通云桌面（约 1 分钟）。');
+  refresh();
+}
+async function refund(id,fen){
+  if(!confirm('确认已在收款渠道退款？系统只记录退款金额。')) return;
+  var r = await fetch('/api/admin/refund',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:id,priceFen:fen})});
+  if(!r.ok){ alert((await r.json()).error||'失败'); } else { refresh(); }
+}
+
+function showMsg(id, text, ok){ var el=document.getElementById(id); el.textContent=text; el.className=ok?'ok':'bad'; setTimeout(function(){ el.textContent=''; }, 4000); }
+
+async function loadSettings(){
+  var r = await fetch('/api/admin/settings');
+  if(!r.ok) return;
+  settingsView = (await r.json()).settings;
+  var s = settingsView;
+  document.getElementById('channel').value = s.payment.channel;
+  document.getElementById('xpayAid').value = s.payment.xorpayAid || '';
+  document.getElementById('xpaySecret').value = '';
+  document.getElementById('xpaySecret').placeholder = s.payment.xorpaySecretSet ? '已设置，留空不修改' : '未设置';
+  document.getElementById('requirePhone').checked = s.order.requirePhone;
+  document.getElementById('cmbMerchantNo').value = s.payment.cmb.merchantNo || '';
+  document.getElementById('cmbAppId').value = s.payment.cmb.appId || '';
+  document.getElementById('cmbApiBase').value = s.payment.cmb.apiBase || '';
+  document.getElementById('cmbPlatformKey').value = s.payment.cmb.platformPublicKey || '';
+  document.getElementById('cmbPrivateKey').value = '';
+  document.getElementById('cmbPrivateKey').placeholder = s.payment.cmb.privateKeySet ? '已设置，留空不修改' : '未设置';
+  document.getElementById('cmbBox').classList.toggle('hidden', s.payment.channel !== 'cmb');
+  document.getElementById('xorpayBox').classList.toggle('hidden', s.payment.channel!=='xorpay');
+  document.getElementById('manualBox').classList.toggle('hidden', s.payment.channel==='xorpay');
+  payBaseline = paymentState();
+  document.getElementById('dirtyTag').classList.add('hidden');
+  loadPayStatus();
+  var cfg = await (await fetch('/api/config')).json();
+  if(cfg.qrWechat) document.getElementById('qrW').src = cfg.qrWechat;
+  if(cfg.qrAlipay) document.getElementById('qrA').src = cfg.qrAlipay;
+  document.getElementById('mailEnabled').checked = s.notify.email.enabled;
+  document.getElementById('mailHost').value = s.notify.email.host || '';
+  document.getElementById('mailPort').value = s.notify.email.port || 465;
+  document.getElementById('mailSecure').checked = !!s.notify.email.secure;
+  document.getElementById('mailUser').value = s.notify.email.user || '';
+  document.getElementById('mailPass').value = '';
+  document.getElementById('mailPass').placeholder = s.notify.email.passSet ? '已设置，留空不修改' : '未设置';
+  document.getElementById('mailFrom').value = s.notify.email.from || '';
+  document.getElementById('mailTo').value = s.notify.email.to || '';
+  document.getElementById('feishuEnabled').checked = s.notify.feishu.enabled;
+  document.getElementById('feishuUrl').value = s.notify.feishu.url || '';
+  document.getElementById('feishuSecret').value = '';
+  document.getElementById('feishuSecret').type = 'password';
+  document.getElementById('feishuSecret').placeholder = s.notify.feishu.secretSet ? '已设置，点击「显示」需输入密码' : '未设置（未开启签名校验）';
+  var showBtn = document.querySelector("button[onclick=\"toggleSecret('feishuSecret', this)\"]");
+  if (showBtn) showBtn.textContent = '显示';
+  document.getElementById('wecomEnabled').checked = s.notify.wecom.enabled;
+  document.getElementById('wecomUrl').value = s.notify.wecom.url || '';
+  document.getElementById('dingtalkEnabled').checked = s.notify.dingtalk.enabled;
+  document.getElementById('dingtalkUrl').value = s.notify.dingtalk.url || '';
+  document.getElementById('pushplusEnabled').checked = s.notify.pushplus.enabled;
+  document.getElementById('pushplusToken').value = s.notify.pushplus.url || '';
+  document.getElementById('telegramEnabled').checked = s.notify.telegram.enabled;
+  document.getElementById('telegramToken').value = '';
+  document.getElementById('telegramToken').placeholder = s.notify.telegram.botTokenSet ? '已设置，留空不修改' : '未设置';
+  document.getElementById('telegramChat').value = s.notify.telegram.chatId || '';
+  document.getElementById('qqEnabled').checked = s.notify.qq.enabled;
+  document.getElementById('qqMode').value = s.notify.qq.mode || 'qmsg';
+  document.getElementById('qqKey').value = s.notify.qq.key || '';
+  document.getElementById('qqNumber').value = s.notify.qq.qq || '';
+  document.getElementById('qqAppId').value = s.notify.qq.appId || '';
+  document.getElementById('qqSecret').value = '';
+  document.getElementById('qqSecret').placeholder = s.notify.qq.secretSet ? '已设置，留空不修改' : '未设置';
+  document.getElementById('qqGroup').value = s.notify.qq.groupOpenId || '';
+  setDoc('email', s.notify.email.docUrl);
+  setDoc('feishu', s.notify.feishu.docUrl);
+  setDoc('qq', s.notify.qq.docUrl);
+  setDoc('wecom', s.notify.wecom.docUrl);
+  setDoc('dingtalk', s.notify.dingtalk.docUrl);
+  setDoc('pushplus', s.notify.pushplus.docUrl);
+  setDoc('telegram', s.notify.telegram.docUrl);
+  showQqFields();
+  showNotifyPanel();
+}
+document.getElementById('channel').addEventListener('change', function(){
+  var x = document.getElementById('channel').value==='xorpay';
+  var c = document.getElementById('channel').value==='cmb';
+  document.getElementById('cmbBox').classList.toggle('hidden', !c);
+  document.getElementById('xorpayBox').classList.toggle('hidden', !x);
+  document.getElementById('manualBox').classList.toggle('hidden', x);
+});
+var qrChannel = 'wechat';
+var payBaseline = "";
+function paymentState(){
+  return JSON.stringify({
+    channel: document.getElementById('channel').value,
+    aid: document.getElementById('xpayAid').value.trim(),
+    secret: document.getElementById('xpaySecret').value,
+    phone: document.getElementById('requirePhone').checked
+  });
+}
+function markDirty(){
+  var dirty = payBaseline !== "" && paymentState() !== payBaseline;
+  document.getElementById('dirtyTag').classList.toggle('hidden', !dirty);
+}
+['channel','xpayAid','xpaySecret','requirePhone'].forEach(function(id){
+  document.getElementById(id).addEventListener('change', markDirty);
+  document.getElementById(id).addEventListener('input', markDirty);
+});
+window.addEventListener('beforeunload', function(e){
+  if (payBaseline !== "" && paymentState() !== payBaseline) { e.preventDefault(); e.returnValue = ''; }
+});
+async function loadPayStatus(){
+  try {
+    var h = await (await fetch('/health')).json();
+    var label = h.mode === 'xorpay' ? 'XorPay 自动收款' : (h.mode === 'manual' ? '微信/支付宝个人收款码（手动确认）' : (h.mode === 'cmb' ? '招商银行聚合支付（骨架待接入）' : '未配置'));
+    document.getElementById('payStatus').textContent = '当前生效：' + label;
+  } catch (e) {
+    document.getElementById('payStatus').textContent = '当前生效：读取失败';
+  }
+}
+// 收款码上传就在支付页（uploadQrInline），这里是只读展示。
+function uploadQrInline(kind, input){
+  var file = input.files && input.files[0];
+  if (!file) return;
+  qrChannel = kind;
+  uploadQr(file);
+  input.value = '';
+}
+
+function uploadQr(file){
+  if (!/^image\/(png|jpeg)$/.test(file.type)) { showMsg('msgQr','只支持 PNG / JPEG',false); return; }
+  if (file.size > 4 * 1024 * 1024) { showMsg('msgQr','图片超过 4MB',false); return; }
+  var reader = new FileReader();
+  reader.onload = async function(){
+    var r = await fetch('/api/admin/qr', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ channel: qrChannel, dataUrl: reader.result }) });
+    if (r.ok) {
+      var j = await r.json();
+      document.getElementById(qrChannel === 'wechat' ? 'qrW' : 'qrA').src = j.qr;
+      showMsg('msgQr','已替换' + (qrChannel === 'wechat' ? '微信' : '支付宝') + '收款码', true);
+    } else { showMsg('msgQr','上传失败：' + ((await r.json()).error || ''), false); }
+  };
+  reader.readAsDataURL(file);
+}
+
+async function savePayment(){
+  var patch = { payment: { channel: document.getElementById('channel').value, xorpayAid: document.getElementById('xpayAid').value.trim(), xorpaySecret: document.getElementById('xpaySecret').value, cmb: { merchantNo: document.getElementById('cmbMerchantNo').value.trim(), appId: document.getElementById('cmbAppId').value.trim(), apiBase: document.getElementById('cmbApiBase').value.trim(), platformPublicKey: document.getElementById('cmbPlatformKey').value.trim(), privateKey: document.getElementById('cmbPrivateKey').value } }, order: { requirePhone: document.getElementById('requirePhone').checked } };
+  var r = await fetch('/api/admin/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(patch)});
+  if(r.ok){ showMsg('msgPay','已保存并生效',true); loadSettings(); } else { showMsg('msgPay',(await r.json()).error||'保存失败',false); }
+}
+async function clearFeishuSecret(){
+  if (!confirm('清除已保存的飞书签名密钥？如果机器人开了签名校验，通知会失败。')) return;
+  var r = await fetch('/api/admin/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({notify:{feishu:{clearSecret:true}}})});
+  if (r.ok) { showMsg('msgNotify','签名密钥已清除',true); loadSettings(); } else { showMsg('msgNotify','清除失败',false); }
+}
+var pwResolve = null;
+function askPassword(){
+  return new Promise(function(resolve){
+    pwResolve = resolve;
+    document.getElementById('pwMsg').textContent = '';
+    document.getElementById('pwInput').value = '';
+    document.getElementById('pwModal').classList.remove('hidden');
+    setTimeout(function(){ document.getElementById('pwInput').focus(); }, 30);
+  });
+}
+function pwOk(){
+  var value = document.getElementById('pwInput').value;
+  document.getElementById('pwModal').classList.add('hidden');
+  if (pwResolve) { pwResolve(value); pwResolve = null; }
+}
+function pwCancel(){
+  document.getElementById('pwModal').classList.add('hidden');
+  if (pwResolve) { pwResolve(null); pwResolve = null; }
+}
+document.getElementById('pwInput').addEventListener('keydown', function(e){ if (e.key === 'Enter') pwOk(); if (e.key === 'Escape') pwCancel(); });
+async function toggleSecret(id, btn){
+  var input = document.getElementById(id);
+  if (input.type === 'text') {
+    input.type = 'password';
+    btn.textContent = '显示';
+    return;
+  }
+  if (input.value) {
+    input.type = 'text';
+    btn.textContent = '隐藏';
+    return;
+  }
+  var password = await askPassword();
+  if (!password) return;
+  var r = await fetch('/api/admin/reveal', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ password: password, target: 'feishu' }) });
+  var j = await r.json().catch(function(){ return {}; });
+  if (!r.ok) { alert(j.error || '密码不对'); return; }
+  input.value = j.secret || '';
+  input.type = 'text';
+  btn.textContent = '隐藏';
+}
+function setDoc(name, url){
+  var input = document.getElementById(name + 'Doc');
+  var link = document.getElementById(name + 'DocLink');
+  if (input) input.value = url || '';
+  if (link) { link.href = url || '#'; link.classList.toggle('hidden', !url); }
+}
+// ---- 开箱商城（管理面在 pay，调用商城内部 API） ----
+var pmState = { items: [], page: 1, pageSize: 20, total: 0, pages: 1 };
+// 状态与事件的中文/配色只在这一处维护，行内状态和下面的审核记录共用。
+var pmStatusText = { pending: '待审核', published: '已上架', offline: '已下架', rejected: '已驳回' };
+var pmStatusClass = { pending: 's-review', published: 's-paid', offline: 's-expired', rejected: 's-refunded' };
+var pmEventText = { 'project.pending': '重新投稿', 'project.published': '通过 / 上架', 'project.rejected': '驳回', 'project.offline': '下架', 'project.featured': '推荐位', 'project.version': '版本号', 'project.updated': '修改' };
+
+function pmEsc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  });
+}
+
+function pmTime(value) {
+  return String(value == null ? '' : value).slice(0, 16).replace('T', ' ');
+}
+
+// 商城连不上和“没有数据”是两件事：这一行专门说通道，别让运营以为是没人投稿。
+function pmSync(ok, detail) {
+  var state = document.getElementById('pmSyncState');
+  var note = document.getElementById('pmSyncNote');
+  if (!state || !note) return;
+  state.className = 'status ' + (ok ? 's-paid' : 's-expired');
+  state.textContent = ok ? '商城已连接' : '商城不可达';
+  note.textContent = ok ? ('刚刚同步 ' + new Date().toLocaleTimeString()) : String(detail || '检查 PROMPT_MALL_API 与 8791 内网通道');
+}
+
+async function loadPromptMallStats() {
+  var box = document.getElementById('pmStats');
+  if (!box) return;
+  try {
+    var r = await fetch('/api/admin/promptmall/overview');
+    var s = await r.json();
+    if (!r.ok) { box.innerHTML = '<div class="sub">' + pmEsc(s.error || '统计读取失败') + '</div>'; return; }
+    var defs = [['pending','待审核'],['published','已上架'],['offline','已下架'],['rejected','已驳回'],['featured','推荐位'],['users','投稿用户'],['today','今日新增']];
+    box.innerHTML = defs.map(function (d) {
+      return '<div class="stat"><b>' + pmEsc(s[d[0]] == null ? '—' : s[d[0]]) + '</b><span>' + d[1] + '</span></div>';
+    }).join('');
+  } catch (e) { box.innerHTML = '<div class="sub">商城不可达</div>'; }
+}
+
+async function loadPromptMall(page) {
+  var statusBox = document.getElementById('pmStatus');
+  var queryBox = document.getElementById('pmQuery');
+  var rows = document.getElementById('pmRows');
+  if (!rows) return;
+  pmState.page = Math.max(1, Number(page) || 1);
+  var status = statusBox ? statusBox.value : 'all';
+  var q = queryBox ? queryBox.value.trim() : '';
+  rows.innerHTML = '<tr><td colspan="7"><span class="spinner"></span>加载中…</td></tr>';
+  try {
+    var r = await fetch('/api/admin/promptmall/items?status=' + encodeURIComponent(status) + '&q=' + encodeURIComponent(q) + '&page=' + pmState.page + '&pageSize=' + pmState.pageSize);
+    var data = await r.json();
+    if (!r.ok) {
+      rows.innerHTML = '<tr><td colspan="7" class="sub">' + pmEsc(data.error || '读取失败') + '</td></tr>';
+      pmSync(false, data.error || '读取失败');
+      return;
+    }
+    pmSync(true);
+    var items = data.items || [];
+    pmState.items = items;
+    pmState.total = Number(data.total) || 0;
+    pmState.pageSize = Number(data.pageSize) || pmState.pageSize;
+    pmState.pages = Math.max(1, Math.ceil(pmState.total / pmState.pageSize));
+    // 商城会把页码收敛到最后一页（删到没那么多页时），跟着它，别让“下一页”点了没反应。
+    if (Number(data.page) > 0) pmState.page = Number(data.page);
+    document.getElementById('pmPageInfo').textContent = '第 ' + pmState.page + ' / ' + pmState.pages + ' 页 · 共 ' + pmState.total + ' 条';
+    if (!items.length) { rows.innerHTML = '<tr><td colspan="7" class="sub">没有符合条件的作品</td></tr>'; }
+    else {
+      rows.innerHTML = items.map(function (it) {
+        var st = it.status || '';
+        var id = pmEsc(it.id);
+        var actions = '';
+        if (st === 'pending' || st === 'rejected') {
+          actions += '<button class="sun" onclick="pmReview(\'' + id + '\',\'approve\')">通过</button> ';
+          actions += '<button class="ghost" onclick="pmReview(\'' + id + '\',\'reject\')">驳回</button>';
+        }
+        if (st === 'published') actions += ' <button class="ghost" onclick="pmStatus(\'' + id + '\',\'offline\')">下架</button>';
+        if (st === 'offline') actions += ' <button class="sun" onclick="pmStatus(\'' + id + '\',\'published\')">上架</button>';
+        if (st === 'published' || st === 'offline') {
+          actions += it.featured
+            ? ' <button class="ghost" onclick="pmFeatured(\'' + id + '\',false)">取消推荐</button>'
+            : ' <button class="sun" onclick="pmFeatured(\'' + id + '\',true)">推荐</button>';
+        }
+        if (it.previewUrl) actions += ' <button class="ghost" onclick="pmPreview(\'' + id + '\')">预览</button>';
+        var statusHtml = '<span class="status ' + (pmStatusClass[st] || '') + '">' + pmEsc(pmStatusText[st] || st) + '</span>';
+        if (it.featured) statusHtml += ' <span class="status s-refunded">推荐</span>';
+        var reason = it.reviewNote ? '<div class="sub" style="margin:2px 0 0;font-size:11px">驳回原因：' + pmEsc(it.reviewNote) + '</div>' : '';
+        return '<tr><td><b>' + pmEsc(it.title) + '</b><div class="sub" style="margin:2px 0 0">' + id + '</div>' + reason + '</td>' +
+          '<td>' + pmEsc((it.model && (it.model.short || it.model.name)) || '—') + '</td>' +
+          '<td>' + pmEsc((it.author && it.author.name) || '—') + '</td>' +
+          '<td><span class="pill">' + (it.version ? 'v' + pmEsc(it.version) : '—') + '</span> <button class="ghost" style="padding:2px 6px" onclick="pmEditVersion(\'' + id + '\',\'' + pmEsc(it.version || '') + '\')">改</button></td>' +
+          '<td>' + statusHtml + '</td>' +
+          '<td>' + pmEsc(pmTime(it.updatedAt || it.createdAt)) + '</td>' +
+          '<td>' + (actions.trim() || '<span class="sub">—</span>') + '</td></tr>';
+      }).join('');
+    }
+    var note = document.getElementById('pmNote');
+    if (note) note.textContent = '数据与文件由开箱商城托管：审核、上下架、推荐与版本号在这里改完即生效，驳回原因会显示给作者。';
+  } catch (e) {
+    rows.innerHTML = '<tr><td colspan="7" class="sub">网络错误：' + pmEsc(e.message) + '</td></tr>';
+    pmSync(false, e.message);
+  }
+  loadPromptMallStats();
+  loadPromptMallAudit();
+}
+
+// 四个写接口形状一致（作品 id + 动作 + body），请求与报错只写一次。
+async function pmPost(id, action, body) {
+  var r = await fetch('/api/admin/promptmall/projects/' + encodeURIComponent(id) + '/' + action, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
+  });
+  if (!r.ok) {
+    var j = await r.json().catch(function () { return {}; });
+    alert(j.error || '操作失败');
+    return false;
+  }
+  loadPromptMall(pmState.page);
+  return true;
+}
+
+async function pmReview(id, decision) {
+  var note = '';
+  if (decision === 'reject') {
+    var input = prompt('驳回原因（会显示给作者，必填）', '');
+    if (input === null) return;
+    note = String(input).trim();
+    if (!note) { alert('驳回必须填写原因'); return; }
+  }
+  await pmPost(id, 'review', { decision: decision, note: note });
+}
+
+async function pmStatus(id, status) {
+  await pmPost(id, 'status', { status: status });
+}
+
+async function pmFeatured(id, featured) {
+  await pmPost(id, 'featured', { featured: featured === true });
+}
+
+async function pmEditVersion(id, current) {
+  var next = prompt('版本号（留空表示清空）', current || '');
+  if (next === null) return;
+  await pmPost(id, 'version', { version: String(next).trim() });
+}
+
+// 预览只按 id 取 url：previewUrl 由 pay 代理补成绝对地址，这里不再拼域名。
+function pmPreview(id) {
+  var item = pmState.items.filter(function (it) { return it.id === id; })[0];
+  if (!item || !item.previewUrl) { alert('这个作品还没有可预览的 demo / 页面'); return; }
+  window.open(item.previewUrl, '_blank', 'noopener');
+}
+
+function pmGo(delta) {
+  var next = Math.min(pmState.pages, Math.max(1, pmState.page + delta));
+  if (next === pmState.page) return;
+  loadPromptMall(next);
+}
+
+// 最近审核记录读的是商城自己的 audit.log（谁、什么时候、对哪个作品、什么原因），只读。
+async function loadPromptMallAudit() {
+  var rows = document.getElementById('pmAuditRows');
+  if (!rows) return;
+  try {
+    // 这张表只列作品动作；登录记录在商城自己的审计里，不混进审核流水（商城不支持 type 时会返回全部，不影响使用）。
+    var r = await fetch('/api/admin/promptmall/audit?limit=30&type=project');
+    var data = await r.json();
+    if (!r.ok) { rows.innerHTML = '<tr><td colspan="6" class="sub">' + pmEsc(data.error || '读取失败') + '</td></tr>'; return; }
+    var items = data.items || [];
+    if (!items.length) { rows.innerHTML = '<tr><td colspan="6" class="sub">还没有审核记录</td></tr>'; return; }
+    rows.innerHTML = items.map(function (it) {
+      return '<tr><td>' + pmEsc(pmTime(it.at)) + '</td>' +
+        '<td>' + pmEsc(pmEventText[it.type] || it.type || '—') + '</td>' +
+        '<td><b>' + pmEsc(it.title || '—') + '</b><div class="sub" style="margin:2px 0 0">' + pmEsc(it.projectId || '') + '</div></td>' +
+        '<td>' + pmEsc(pmStatusText[it.status] || it.status || '—') + '</td>' +
+        '<td>' + pmEsc(it.by || '—') + '</td>' +
+        '<td>' + pmEsc(it.note || '—') + '</td></tr>';
+    }).join('');
+    var note = document.getElementById('pmAuditNote');
+    if (note) note.textContent = '最近 ' + items.length + ' 条 · 时间按商城服务器时区；这里只读，本机管理动作的留痕见「账号」页的操作记录。';
+  } catch (e) {
+    rows.innerHTML = '<tr><td colspan="6" class="sub">网络错误：' + pmEsc(e.message) + '</td></tr>';
+  }
+}
+
+async function loadMarketOverview(){
+  var r = await fetch('/api/admin/market/overview');
+  if (!r.ok) return;
+  var j = await r.json();
+  var labels = { skills: '技能', apps: '应用', mcp: 'MCP', teams: '团队', workflows: '工作流', staff: '员工' };
+  document.getElementById('marketStats').innerHTML = j.overview.map(function(row){
+    return '<div class="stat"><span>' + labels[row.type] + '</span><b>' + row.live + '</b><div class="sub" style="margin:4px 0 0;font-size:11px">上架 ' + row.live + ' · 推荐 ' + row.featured + ' · 下架 ' + row.hidden + '</div></div>';
+  }).join('');
+  showMarketSiteState(j);
+  var info = document.getElementById('marketRebuildInfo');
+  if (j.rebuild) {
+    info.textContent = '上次重建：' + new Date(j.rebuild.at).toLocaleString() + (j.rebuild.ok ? ' · 成功' : ' · 失败') + '\n' + j.rebuild.output;
+  } else {
+    info.textContent = j.rebuildConfigured ? '尚未执行过重建' : '未配置 MARKET_REBUILD_CMD：状态会立即对 API / 客户端生效，站点页面需要发布一次';
+  }
+  loadMarket(marketPage);
+  loadMarketHot();
+}
+// 下架 / 推荐保存之后，站点与客户端是否真的变了，由这一行说明；不清楚的运营会以为按钮没生效。
+function showMarketSiteState(j){
+  var state = document.getElementById('marketSiteState');
+  var note = document.getElementById('marketSiteNote');
+  if (!state || !note) return;
+  var site = j.site;
+  if (j.pending) {
+    state.className = 'status s-review';
+    state.textContent = '站点待发布';
+  } else if (site && site.ok) {
+    state.className = 'status s-paid';
+    state.textContent = '站点已同步';
+  } else {
+    state.className = 'status s-expired';
+    state.textContent = '站点未同步';
+  }
+  if (site) {
+    note.textContent = new Date(site.at).toLocaleString() + ' · ' + (site.published ? '已发布' : '仅保存状态') + (j.pending ? ' · 有改动待发布' : '');
+  } else {
+    note.textContent = j.rebuildConfigured ? '还没有发布过' : '未配置 MARKET_REBUILD_CMD，由部署脚本发布';
+  }
+}
+async function publishMarketSiteNow(){
+  var btn = event && event.target ? event.target : null;
+  if (btn) { btn.disabled = true; btn.textContent = '发布中…'; }
+  try {
+    var r = await fetch('/api/admin/market/rebuild', { method: 'POST' });
+    var j = await r.json();
+    if (!r.ok && j && String(j.output || '').includes('MARKET_REBUILD_CMD')) {
+      // 站点在另一台机器上构建：保存即触发同步，这里不需要（也无法）手动发布。
+      alert('保存后站点会自动同步（约 30 秒内），无需手动发布。稍后刷新本页可看到「站点已同步」。');
+    } else if (!r.ok && j && j.output) {
+      alert('发布失败：' + j.output);
+    }
+  } catch (error) {
+    alert('发布失败：' + error);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '立即发布到站点'; }
+    loadMarketOverview();
+  }
+}
+async function loadMarket(targetPage){
+  marketPage = targetPage || 1;
+  var type = document.getElementById('marketType').value;
+  var status = document.getElementById('marketStatus').value;
+  var q = encodeURIComponent(document.getElementById('marketQuery').value.trim());
+  var rows = document.getElementById('marketRows');
+  rows.innerHTML = '<tr><td colspan="7"><span class="spinner"></span>加载中…</td></tr>';
+  var r = await fetch('/api/admin/market/items?type=' + type + '&status=' + status + '&q=' + q + '&page=' + marketPage + '&pageSize=' + marketPageSize);
+  if (!r.ok) { rows.innerHTML = '<tr><td colspan="7">读取失败</td></tr>'; return; }
+  var j = await r.json();
+  marketTotal = j.total;
+  var max = Math.max(1, Math.ceil(marketTotal / marketPageSize));
+  document.getElementById('marketPageInfo').textContent = '第 ' + marketPage + ' / ' + max + ' 页 · 共 ' + marketTotal + ' 条';
+  if (!j.items.length) { rows.innerHTML = '<tr><td colspan="7">没有条目</td></tr>'; return; }
+  rows.innerHTML = j.items.map(function(item, index){
+    var no = (marketPage - 1) * marketPageSize + index + 1;
+    var statusHtml = (item.version ? '<span class="status s-new">v' + item.version + '</span> ' : '') + (item.hidden ? '<span class="status s-expired">已下架</span>' : '<span class="status s-paid">已上架</span>');
+    if (item.featured) statusHtml += ' <span class="status s-refunded">推荐</span>';
+    marketCache[item.id] = item;
+    var action = item.hidden ? '<button class="ghost" onclick="toggleMarket(\''+item.id+'\',\'hidden\',false)">上架</button>' : '<button class="ghost" onclick="toggleMarket(\''+item.id+'\',\'hidden\',true)">下架</button>';
+    action += item.featured ? ' <button class="ghost" onclick="toggleMarket(\''+item.id+'\',\'featured\',false)">取消推荐</button>' : ' <button class="sun" onclick="toggleMarket(\''+item.id+'\',\'featured\',true)">推荐</button>';
+    action += ' <button class="ghost" onclick="openItemModal(\''+item.id+'\')">编辑</button>';
+    if (item.added) action += ' <button class="ghost" onclick="deleteMarketItem(\''+item.id+'\')">删除</button>';
+    return '<tr><td><input type="checkbox" class="marketPick" value="'+item.id+'"></td><td>'+no+'</td><td><b>'+item.title+'</b><div class="sub" style="margin:2px 0 0;font-size:11px">'+item.id+'</div></td><td>'+item.category+'</td><td>'+(item.tags||[]).join(' · ')+'</td><td>'+statusHtml+'</td><td>'+action+'</td></tr>';
+  }).join('');
+}
+var marketCache = {};
+function marketTab(name){
+  if (name === 'submissions') name = 'items';
+  var panels = ['dashboard','items','downloads','promptmall'];
+  for (var i = 0; i < panels.length; i++) {
+    var el = document.getElementById('market-' + panels[i]);
+    if (el) el.classList.toggle('hidden', panels[i] !== name);
+  }
+  var labels = { dashboard:'数据', items:'商城', downloads:'客户端下载', promptmall:'开箱商城' };
+  document.querySelectorAll('#marketTabs button').forEach(function(btn){ btn.classList.toggle('on', btn.textContent === labels[name]); });
+  if (name === 'dashboard') loadMarketOverview();
+  if (name === 'items') { loadMarket(1); loadSubmissions(); if (typeof loadAdsAdmin === 'function') loadAdsAdmin(); }
+  if (name === 'downloads') loadDownloads();
+  if (name === 'promptmall') { loadPromptMall(1); if (typeof loadAdsAdmin === 'function') loadAdsAdmin(); }
+
+}
+
+// 投稿行里的一切都来自用户输入，渲染前一律转义。
+function esc(value){
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function(c){
+    return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
+  });
+}
+
+// ── 商城投稿审核 ─────────────────────────────────────────────
+// 通过只表示"可以上架"，上架仍走原有的 item-add；这样审核和条目细节分开，
+// 管理员不会在点"通过"时被顺手塞进一份没读过的内容。
+var subStatus = 'pending';
+var SUB_LABEL = { skills:'技能', apps:'应用', mcp:'MCP', teams:'团队模板', workflows:'工作流模板', staff:'员工模板' };
+function subTab(s){
+  subStatus = s;
+  document.querySelectorAll('#subTabs button').forEach(function(b){
+    var t = b.textContent.trim();
+    var want = { '待审核':'pending', '已通过':'approved', '已拒绝':'rejected', '全部':'all' }[t];
+    if (want) b.classList.toggle('on', want === s);
+  });
+  loadSubmissions();
+}
+function subTime(iso){
+  if (!iso) return '';
+  var d = new Date(iso);
+  var p = function(n){ return (n < 10 ? '0' : '') + n; };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+async function loadSubmissions(){
+  var body = document.getElementById('subRows');
+  if (!body) return;
+  body.innerHTML = '<tr><td colspan="7" class="sub">加载中…</td></tr>';
+  try {
+    var res = await fetch('/api/admin/market/submissions?status=' + encodeURIComponent(subStatus));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    var j = await res.json();
+    var rows = j.submissions || [];
+    var count = document.getElementById('subCount');
+    if (count) count.textContent = rows.length + ' 条 · 最新优先';
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="7" class="sub">没有记录</td></tr>'; return; }
+    body.innerHTML = rows.map(function(r){
+      var ops = r.status === 'pending'
+        ? '<button onclick="applySub(\'' + r.id + '\')">通过并上架</button> ' +
+          '<button class="ghost" onclick="reviewSub(\'' + r.id + '\',\'approved\')">仅通过</button> ' +
+          '<button class="ghost" onclick="reviewSub(\'' + r.id + '\',\'rejected\')">拒绝</button>'
+        : '<span class="sub">' + (r.status === 'approved' ? '已通过' : '已拒绝') + '</span>';
+      var status = '<span class="status ' + (r.status === 'approved' ? 's-paid' : r.status === 'rejected' ? 's-refunded' : 's-review') + '">' +
+        (r.status === 'approved' ? '已通过' : r.status === 'rejected' ? '已拒绝' : '待审核') + '</span>';
+      var p = r.payload && typeof r.payload === 'object' && !Array.isArray(r.payload) ? r.payload : {};
+      var meta = [];
+      if (p.id) meta.push('ID: ' + p.id);
+      if (p.category) meta.push('分类: ' + p.category);
+      if (p.path) meta.push('入口: ' + p.path);
+      if (p.homepage) meta.push('主页: ' + p.homepage);
+      if (p.endpoint) meta.push('服务: ' + p.endpoint);
+      if (Array.isArray(p.members)) meta.push('成员: ' + p.members.length);
+      if (Array.isArray(p.steps)) meta.push('步骤: ' + p.steps.length);
+      if (p.role) meta.push('岗位: ' + String(p.role).slice(0, 40));
+      if (Array.isArray(p.tags) && p.tags.length) meta.push('标签: ' + p.tags.join(' / '));
+      if (Array.isArray(p.files) && p.files.length) meta.push('文件: ' + p.files.length + ' 个');
+      if (r.region) meta.push('区域: ' + r.region);
+      var dup = Number(r.duplicate_count) > 1 ? '<span class="status s-expired">同标题 ' + r.duplicate_count + ' 条</span>' : '';
+      var detail = '<details class="sub-detail"><summary>查看完整明细</summary>' +
+        '<div class="sub" style="margin:6px 0">' + esc(meta.join(' · ') || '未填写额外字段') + '</div>' +
+        '<pre>' + esc(JSON.stringify(p, null, 2)) + '</pre>' +
+        (Array.isArray(p.files) ? '<div class="sub" style="margin-top:6px">附件：' + p.files.map(function (f) { return '<a href="' + esc('https://market.mengbot.com.cn' + String(f.url || '')) + '" target="_blank" rel="noopener">' + esc(f.name || '文件') + '</a>'; }).join(' · ') + '</div>' : '') +
+        (r.review_note ? '<div class="sub">审核备注：' + esc(r.review_note) + '</div>' : '') +
+        '</details>';
+      return '<tr><td>' + subTime(r.created_at) + '</td>' +
+        '<td>' + (SUB_LABEL[r.type] || r.type) + '</td>' +
+        '<td><b>' + esc(r.title || '') + '</b> ' + dup + detail + '</td>' +
+        '<td class="sub">' + esc((r.summary || '').slice(0, 100)) + '</td>' +
+        '<td class="sub">' + esc(r.author_email || r.author_id || '匿名') + '</td>' +
+        '<td>' + status + '</td>' +
+        '<td>' + ops + '</td></tr>';
+    }).join('');
+    var note = document.getElementById('subNote');
+    if (note) note.textContent = '列表按提交时间倒序，最新投稿在最上面。同标题条目会标出，建议先处理重复项再上架。';
+  } catch (e) {
+    body.innerHTML = '<tr><td colspan="7" class="sub">加载失败：' + esc(e.message) + '</td></tr>';
+  }
+}
+/** 通过并上架：一步完成。上架失败时给出具体原因（多半是 id 冲突或没填 id）。 */
+async function applySub(id){
+  if (!confirm('通过并立即上架？上架后条目会出现在商城里。')) return;
+  try {
+    var res = await fetch('/api/admin/market/submissions/apply', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: id }),
+    });
+    var j = await res.json();
+    if (!res.ok) throw new Error(j.error || ('HTTP ' + res.status));
+    alert('已上架：' + (j.type || '') + ' / ' + (j.id || '') + (Array.isArray(j.files) && j.files.length ? '\n附件已发布：' + j.files.join('、') : ''));
+    loadSubmissions();
+  } catch (e) { alert('上架失败：' + e.message); }
+}
+
+async function reviewSub(id, decision){
+  var note = decision === 'rejected' ? (prompt('拒绝原因（会显示给作者）') || '') : '';
+  if (decision === 'rejected' && !note) return;
+  try {
+    var res = await fetch('/api/admin/market/submissions/review', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: id, decision: decision, note: note }),
+    });
+    var j = await res.json();
+    if (!res.ok) throw new Error(j.error || ('HTTP ' + res.status));
+    loadSubmissions();
+  } catch (e) { alert('操作失败：' + e.message); }
+}
+// ── 通知用户弹窗：无限滚动多选 + 全选 + 批量推送 ────────────────────────────────
+var npState = { cursor: null, hasMore: true, loading: false, query: '', seen: {}, selected: new Map(), observer: null, sending: false };
+
+function npList(){ return document.getElementById('npList'); }
+function npUpdateCount(){
+  var label = document.getElementById('npCount');
+  if (!label) return;
+  var n = npState.selected.size;
+  label.textContent = '已选 ' + n + ' 人' + (n > 500 ? '（本次只发前 500）' : '');
+  var all = document.getElementById('npAll');
+  if (all) {
+    var loaded = Object.keys(npState.seen).length;
+    all.checked = loaded > 0 && n >= loaded;
+    all.indeterminate = n > 0 && n < loaded;
+  }
+}
+function npRow(user){
+  var row = document.createElement('label');
+  row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid #f0ece2;font-size:13px;cursor:pointer';
+  var box = document.createElement('input');
+  box.type = 'checkbox'; box.style.cssText = 'width:auto;margin:0';
+  box.checked = npState.selected.has(user.id);
+  box.addEventListener('change', function(){
+    if (box.checked) npState.selected.set(user.id, user.email);
+    else npState.selected.delete(user.id);
+    npUpdateCount();
+  });
+  var text = document.createElement('span');
+  text.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+  text.textContent = (user.name ? user.name + ' · ' : '') + (user.email || user.id);
+  row.appendChild(box); row.appendChild(text);
+  if (user.disabled) {
+    var bad = document.createElement('span');
+    bad.className = 'sub'; bad.style.cssText = 'margin:0;color:#b23b3b';
+    bad.textContent = '已禁用';
+    row.appendChild(bad);
+  }
+  return row;
+}
+async function npLoadMore(){
+  if (npState.loading || !npState.hasMore) return;
+  npState.loading = true;
+  var url = '/api/admin/users/recipients?pageSize=20&q=' + encodeURIComponent(npState.query) + (npState.cursor ? '&cursor=' + encodeURIComponent(npState.cursor) : '');
+  try {
+    var r = await fetch(url, { credentials: 'same-origin' });
+    var data = await r.json().catch(function(){ return {}; });
+    if (!r.ok) { document.getElementById('npEmpty').textContent = data.error || ('读取失败（' + r.status + '）'); return; }
+    var box = npList();
+    (data.items || []).forEach(function(user){ npState.seen[user.id] = true; box.appendChild(npRow(user)); });
+    npState.cursor = data.nextCursor || null;
+    npState.hasMore = Boolean(data.hasMore) && Boolean(data.nextCursor);
+    document.getElementById('npEmpty').textContent = Object.keys(npState.seen).length ? '' : '没有匹配的账号';
+    npUpdateCount();
+    if (!npState.hasMore && npState.observer) { npState.observer.disconnect(); npState.observer = null; }
+  } catch (e) {
+    document.getElementById('npEmpty').textContent = '网络错误，稍后重试';
+  } finally {
+    npState.loading = false;
+  }
+}
+function npReset(){
+  npState.cursor = null; npState.hasMore = true; npState.loading = false; npState.seen = {};
+  var box = npList();
+  if (box) box.innerHTML = '';
+  document.getElementById('npEmpty').textContent = '';
+  npUpdateCount();
+  if (npState.observer) { npState.observer.disconnect(); npState.observer = null; }
+  var sentinel = document.getElementById('npSentinel');
+  if (sentinel && 'IntersectionObserver' in window) {
+    npState.observer = new IntersectionObserver(function(entries){
+      if (entries.some(function(entry){ return entry.isIntersecting; })) npLoadMore();
+    }, { root: npList(), rootMargin: '120px' });
+    npState.observer.observe(sentinel);
+  }
+  npLoadMore();
+}
+function openNotifyPopup(){
+  var modal = document.getElementById('notifyPopupModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  document.getElementById('npResult').textContent = '';
+  npState.selected = new Map();
+  npState.query = '';
+  document.getElementById('npSearch').value = '';
+  setTimeout(function(){ var input = document.getElementById('npSearch'); if (input) input.focus(); }, 30);
+  npReset();
+}
+function closeNotifyPopup(){
+  var modal = document.getElementById('notifyPopupModal');
+  if (modal) modal.classList.add('hidden');
+  if (npState.observer) { npState.observer.disconnect(); npState.observer = null; }
+}
+async function sendNotifyPopup(){
+  if (npState.sending) return;
+  var ids = Array.from(npState.selected.keys());
+  var title = document.getElementById('npTitle').value.trim();
+  var body = document.getElementById('npBody').value.trim();
+  var out = document.getElementById('npResult');
+  if (!ids.length) { out.textContent = '先选至少一个账号'; return; }
+  if (!title || !body) { out.textContent = '标题和正文都要填'; return; }
+  if (!confirm('将向 ' + ids.length + ' 位用户推送站内弹窗，确认发送？')) return;
+  npState.sending = true;
+  var button = document.getElementById('npSend');
+  button.disabled = true; button.textContent = '发送中…';
+  out.textContent = '';
+  try {
+    var r = await fetch('/api/admin/users/notices', {
+      method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: ids, title: title, body: body })
+    });
+    var data = await r.json().catch(function(){ return {}; });
+    if (!r.ok) { out.textContent = data.error || ('发送失败（' + r.status + '）'); return; }
+    var parts = ['已发送 ' + (data.sent || 0) + ' 人'];
+    if (data.failed) parts.push('失败 ' + data.failed + ' 人：' + (data.failures || []).slice(0, 5).map(function(f){ return f.id; }).join('、'));
+    if (data.truncated) parts.push('另有 ' + data.truncated + ' 人超出单次上限未发送');
+    if (data.invalid && data.invalid.length) parts.push(data.invalid.length + ' 个值不是有效账号，已跳过');
+    out.textContent = parts.join(' · ');
+    document.getElementById('npTitle').value = '';
+    document.getElementById('npBody').value = '';
+  } catch (e) {
+    out.textContent = '网络错误，请重试';
+  } finally {
+    npState.sending = false;
+    button.disabled = false; button.textContent = '发送';
+  }
+}
+document.addEventListener('DOMContentLoaded', function(){
+  var search = document.getElementById('npSearch');
+  if (search) {
+    var timer = null;
+    search.addEventListener('input', function(){
+      clearTimeout(timer);
+      timer = setTimeout(function(){ npState.query = search.value.trim(); npState.selected = new Map(); npReset(); }, 300);
+    });
+  }
+  var all = document.getElementById('npAll');
+  if (all) all.addEventListener('change', function(){
+    var box = npList();
+    if (!box) return;
+    box.querySelectorAll('label').forEach(function(row){
+      var input = row.querySelector('input[type=checkbox]');
+      if (!input) return;
+      if (all.checked && !input.checked) input.click();
+      if (!all.checked && input.checked) input.click();
+    });
+    npUpdateCount();
+  });
+  document.addEventListener('keydown', function(event){
+    if (event.key === 'Escape') closeNotifyPopup();
+  });
+});
+
+
+// ── 收件箱：待确认订单、新线索、待审投稿都收在这里，点一条跳到对应页面 ─────────
+var inboxOpen = false;
+var inboxItems = [];
+function inboxKindLabel(kind){ return kind === 'order' ? '订单' : kind === 'review' ? '审核' : kind === 'lead' ? '线索' : '系统'; }
+function inboxBadge(n){
+  var badge = document.getElementById('inboxBadge');
+  if (!badge) return;
+  badge.textContent = n > 99 ? '99+' : String(n);
+  badge.classList.toggle('hidden', !n);
+}
+function renderInbox(data){
+  var list = document.getElementById('inboxList');
+  if (!list) return;
+  inboxItems = (data && data.items) || [];
+  inboxBadge((data && data.unread) || 0);
+  if (!inboxItems.length) { list.innerHTML = '<div class="inbox-empty">还没有消息。待确认的订单、官网线索、商城投稿会自动出现在这里。</div>'; return; }
+  list.innerHTML = inboxItems.map(function(item){
+    var when = new Date(item.createdAt).toLocaleString(undefined, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    var target = item.target || {};
+    return '<button type="button" class="inbox-item' + (item.readAt ? '' : ' unread') + '" data-inbox="' + item.id + '" data-page="' + (target.page || 'orders') + '"' +
+      ' data-focus="' + (target.focus || '') + '" data-tab="' + (target.tab || '') + '">' +
+      '<span class="t">' + (item.readAt ? '' : '<i class="dot"></i>') + escapeHtml(inboxKindLabel(item.kind)) + ' · ' + escapeHtml(item.title) + '</span>' +
+      (item.body ? '<span class="b">' + escapeHtml(item.body) + '</span>' : '') +
+      '<span class="w">' + escapeHtml(when) + '</span></button>';
+  }).join('');
+  Array.prototype.forEach.call(list.querySelectorAll('[data-inbox]'), function(btn){
+    btn.addEventListener('click', function(){ openInboxItem(btn.getAttribute('data-inbox'), btn.getAttribute('data-page'), btn.getAttribute('data-focus'), btn.getAttribute('data-tab')); });
+  });
+}
+function loadInbox(){
+  fetch('/api/admin/inbox?limit=30', { credentials: 'same-origin' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(data){
+    if (data) renderInbox(data);
+  }).catch(function(){});
+}
+function toggleInbox(force){
+  var panel = document.getElementById('inboxPanel');
+  var btn = document.getElementById('inboxBtn');
+  if (!panel || !btn) return;
+  inboxOpen = typeof force === 'boolean' ? force : !inboxOpen;
+  panel.classList.toggle('hidden', !inboxOpen);
+  btn.setAttribute('aria-expanded', inboxOpen ? 'true' : 'false');
+  if (inboxOpen) loadInbox();
+}
+function openInboxItem(id, page, focus, tab){
+  fetch('/api/admin/inbox/read', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: [id] }) })
+    .then(function(){ return loadInbox(); }).catch(function(){});
+  toggleInbox(false);
+  if (typeof go === 'function') go(page || 'orders');
+  // 商城页的子标签由 marketTab 切；其余页面把 id 填进搜索框再触发一次查询。
+  if (page === 'market' && tab && typeof marketTab === 'function') setTimeout(function(){ marketTab(tab); }, 60);
+  if (focus) {
+    setTimeout(function(){
+      var input = document.getElementById('orderSearch') || document.getElementById('leadSearch') || document.getElementById('userSearch');
+      if (input) { input.value = focus; input.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (page === 'site' && typeof leadSearch === 'function') leadSearch();
+    }, 140);
+  }
+}
+document.addEventListener('DOMContentLoaded', function(){
+  var btn = document.getElementById('inboxBtn');
+  if (btn) btn.addEventListener('click', function(){ toggleInbox(); });
+  var all = document.getElementById('inboxReadAll');
+  if (all) all.addEventListener('click', function(){
+    fetch('/api/admin/inbox/read', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ all: true }) })
+      .then(function(){ return loadInbox(); }).catch(function(){});
+  });
+  document.addEventListener('click', function(event){
+    var box = document.getElementById('inboxBox');
+    if (box && inboxOpen && !box.contains(event.target)) toggleInbox(false);
+  });
+  document.addEventListener('keydown', function(event){ if (event.key === 'Escape') toggleInbox(false); });
+  loadInbox();
+  setInterval(loadInbox, 60000);
+});
+var AD_SURFACES = {
+  market: { box: 'adsEditorMarket', label: '商城' },
+  mall: { box: 'adsEditorMall', label: '开箱商城' },
+  site: { box: 'adsEditorSite', label: '官方网' }
+};
+var adCache = null;
+function escAd(value){
+  return String(value == null ? '' : value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function adField(surface, name, label, placeholder, type){
+  var ad = (adCache && adCache[surface]) || {};
+  var value = escAd(ad[name]);
+  return '<div><span class="sub">' + label + '</span><input data-ad-field="' + name + '" type="' + (type || 'text') + '" value="' + value +
+    '" placeholder="' + escAd(placeholder || '') + '" autocomplete="off"></div>';
+}
+function renderAdEditor(surface){
+  var box = document.getElementById(AD_SURFACES[surface].box);
+  if (!box) return;
+  var ad = (adCache && adCache[surface]) || {};
+  box.innerHTML =
+    '<div class="row" style="align-items:center;gap:12px;margin-bottom:10px">' +
+      '<label class="switchline" style="display:flex;align-items:center;gap:8px;margin:0">' +
+        '<input type="checkbox" data-ad-enabled style="width:auto;margin:0"' + (ad.enabled ? ' checked' : '') + ' onchange="saveAdAdmin(\'' + surface + '\')">' +
+        '<span>开启右下角弹窗广告</span>' +
+      '</label>' +
+      '<span class="sub" style="margin:0" id="adState-' + surface + '">' + (ad.enabled ? '已开启' : '已关闭') + '</span>' +
+      '<span class="sub" style="margin:0" id="adMsg-' + surface + '"></span>' +
+    '</div>' +
+    '<div class="formgrid">' +
+      adField(surface, 'title', '标题', '例如「春季上新 · 全套技能包 8 折」') +
+      adField(surface, 'body', '正文', '一句话说明；可留空') +
+      adField(surface, 'imageUrl', '插图地址', 'https://…（可留空）', 'url') +
+      adField(surface, 'linkUrl', '跳转地址', 'https://…（可留空）', 'url') +
+      adField(surface, 'buttonLabel', '按钮文字', '例如「去看看」') +
+      adField(surface, 'delaySeconds', '出现延时（秒）', '3', 'number') +
+    '</div>' +
+    '<div class="row" style="margin-top:8px"><button class="sun" onclick="saveAdAdmin(\'' + surface + '\')">保存广告</button>' +
+      '<button class="ghost" onclick="previewAd(\'' + surface + '\')">看效果</button></div>';
+}
+function adPayload(surface){
+  var box = document.getElementById(AD_SURFACES[surface].box);
+  var out = {};
+  var ad = (adCache && adCache[surface]) || {};
+  box.querySelectorAll('[data-ad-field]').forEach(function(input){
+    var name = input.getAttribute('data-ad-field');
+    out[name] = name === 'delaySeconds' ? Number(input.value || 0) : input.value;
+  });
+  var enabled = box.querySelector('[data-ad-enabled]');
+  out.enabled = !!(enabled && enabled.checked);
+  out.delaySeconds = Math.min(60, Math.max(0, Number(out.delaySeconds) || 0));
+  var merged = {}; merged[surface] = out;
+  return merged;
+}
+async function loadAdsAdmin(){
+  try {
+    adCache = await (await fetch('/api/admin/ads', { credentials: 'same-origin' })).json();
+  } catch (e) { adCache = null; }
+  Object.keys(AD_SURFACES).forEach(renderAdEditor);
+}
+async function saveAdAdmin(surface){
+  var msg = document.getElementById('adMsg-' + surface);
+  if (msg) msg.textContent = '保存中…';
+  try {
+    var r = await fetch('/api/admin/ads', {
+      method: 'PUT', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(adPayload(surface))
+    });
+    var j = await r.json().catch(function(){ return {}; });
+    if (!r.ok) { if (msg) msg.textContent = j.error || ('保存失败（' + r.status + '）'); return; }
+    adCache = j.ads || adCache;
+    Object.keys(AD_SURFACES).forEach(renderAdEditor);
+    var state = document.getElementById('adState-' + surface);
+    if (state) state.textContent = adCache[surface] && adCache[surface].enabled ? '已开启' : '已关闭';
+    var fresh = document.getElementById('adMsg-' + surface);
+    if (fresh) fresh.textContent = '已保存';
+  } catch (e) {
+    if (msg) msg.textContent = '网络错误，请重试';
+  }
+}
+function previewAd(surface){
+  var data = adPayload(surface)[surface];
+  var old = document.getElementById('adPreview');
+  if (old) old.remove();
+  var wrap = document.createElement('div');
+  wrap.id = 'adPreview';
+  wrap.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:9999;max-width:320px;background:#fff;border:1px solid #e6e0d4;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.18);padding:14px 16px';
+  wrap.innerHTML = '<div style="display:flex;justify-content:space-between;gap:10px"><b style="font-size:14px">' + escAd(data.title || '（无标题）') + '</b>' +
+    '<span style="cursor:pointer;color:#8a8375" onclick="this.closest(\'#adPreview\').remove()">✕</span></div>' +
+    (data.imageUrl ? '<img src="' + escAd(data.imageUrl) + '" style="width:100%;border-radius:10px;margin-top:8px" alt="">' : '') +
+    (data.body ? '<p style="font-size:13px;color:#5b5448;margin:8px 0 0">' + escAd(data.body) + '</p>' : '') +
+    (data.linkUrl ? '<a href="' + escAd(data.linkUrl) + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px;font-size:13px;color:#0b0d10;border-bottom:1px solid #0b0d10">' + escAd(data.buttonLabel || '去看看') + '</a>' : '');
+  document.body.appendChild(wrap);
+}
+async function loadMarketAds(){
+  if (typeof loadAdsEditor === "function") { return loadAdsEditor(); }
+  var data = await (await fetch('/api/admin/market/ads')).json();
+  var rows = (data.slots || []).map(function(slot, index){
+    var field = function(name, value){ return '<input data-field="' + name + '" value="' + String(value || '').replace(/"/g, '&quot;') + '" style="margin:0">'; };
+    return '<tr><td>' + (index + 1) + '</td><td>' + field('id', slot.id) + '</td><td><select data-field="placement" style="margin:0"><option value="rail"' + (slot.placement === 'rail' ? ' selected' : '') + '>右侧栏</option><option value="banner"' + (slot.placement === 'banner' ? ' selected' : '') + '>横幅</option></select></td><td>' + field('size', slot.size) + '</td><td>' + field('title', slot.title) + '</td><td>' + field('body', slot.body) + '</td><td>' + field('cta', slot.cta) + '</td><td>' + field('href', slot.href) + '</td><td>' + field('image', slot.image) + '</td></tr>';
+  }).join('');
+  var adsBox = document.getElementById('adsEditor');
+  if (!adsBox) return;
+  adsBox.innerHTML = '<div class="table-wrap"><table><thead><tr><th>#</th><th>ID</th><th>位置</th><th>尺寸</th><th>标题</th><th>内容</th><th>按钮</th><th>链接</th><th>插图</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
+async function saveAds(){
+  var slots = [];
+  document.querySelectorAll('#adsEditor tbody tr').forEach(function(row){
+    var slot = { id: '', placement: 'rail', size: '', title: '', body: '', cta: '', href: '' };
+    row.querySelectorAll('[data-field]').forEach(function(input){ slot[input.getAttribute('data-field')] = input.value.trim(); });
+    slots.push(slot);
+  });
+  var r = await fetch('/api/admin/market/ads', { method:'PUT', headers:{'content-type':'application/json'}, body: JSON.stringify({ slots: slots }) });
+  showMsg('msgAds', r.ok ? '已保存' : '保存失败', r.ok);
+}
+async function loadDownloads(){
+  var data = await (await fetch('/api/admin/market/downloads')).json();
+  document.getElementById('dlReleasePage').value = data.releasePage || '';
+  document.getElementById('dlOfficial').value = data.official || '';
+  document.getElementById('dlMirrorBase').value = data.mirrorBase || '';
+  var rows = (data.platforms || []).map(function(platform){
+    var field = function(name, value){ return '<input data-field="' + name + '" value="' + String(value || '').replace(/"/g, '&quot;') + '" style="margin:0">'; };
+    return '<tr><td>' + field('id', platform.id) + '</td><td>' + field('label', platform.label) + '</td><td>' + field('detail', platform.detail) + '</td><td>' + field('file', platform.file) + '</td><td>' + field('mirror', platform.mirror) + '</td></tr>';
+  }).join('');
+  document.getElementById('dlEditor').innerHTML = '<div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>ID</th><th>名称</th><th>说明</th><th>文件名</th><th>镜像地址</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
+async function saveDownloads(){
+  var platforms = [];
+  document.querySelectorAll('#dlEditor tbody tr').forEach(function(row){
+    var platform = { id: '', label: '', detail: '', file: '', mirror: '' };
+    row.querySelectorAll('[data-field]').forEach(function(input){ platform[input.getAttribute('data-field')] = input.value.trim(); });
+    platforms.push(platform);
+  });
+  var body = { releasePage: document.getElementById('dlReleasePage').value.trim(), official: document.getElementById('dlOfficial').value.trim(), mirrorBase: document.getElementById('dlMirrorBase').value.trim(), platforms: platforms };
+  var r = await fetch('/api/admin/market/downloads', { method:'PUT', headers:{'content-type':'application/json'}, body: JSON.stringify(body) });
+  showMsg('msgDl', r.ok ? '已保存' : '保存失败', r.ok);
+}
+function openItemModal(id){
+  var item = marketCache[id];
+  if (!item) return;
+  document.getElementById('itemIdLabel').textContent = id;
+  document.getElementById('itemTitle').value = item.title || '';
+  document.getElementById('itemSummary').value = item.summary || '';
+  document.getElementById('itemTags').value = (item.tags || []).join(', ');
+  document.getElementById('itemVersion').value = item.version || '';
+  document.getElementById('itemModal').classList.remove('hidden');
+}
+function closeItemModal(){ document.getElementById('itemModal').classList.add('hidden'); }
+async function saveItem(){
+  var id = document.getElementById('itemIdLabel').textContent;
+  var type = document.getElementById('marketType').value;
+  var body = { type: type, id: id, title: document.getElementById('itemTitle').value.trim(), summary: document.getElementById('itemSummary').value.trim(), tags: document.getElementById('itemTags').value.split(',').map(function(x){ return x.trim(); }).filter(Boolean), version: document.getElementById('itemVersion').value.trim() };
+  var r = await fetch('/api/admin/market/item', { method:'PUT', headers:{'content-type':'application/json'}, body: JSON.stringify(body) });
+  if (r.ok) { closeItemModal(); loadMarket(marketPage); } else { alert('保存失败'); }
+}
+function openAddItem(){
+  document.getElementById("addType").value = document.getElementById("marketType").value;
+  document.getElementById("addId").value = "";
+  document.getElementById("addTitle").value = "";
+  document.getElementById("addCategory").value = "";
+  document.getElementById("addTags").value = "";
+  document.getElementById("addSummary").value = "";
+  document.getElementById("addModal").classList.remove("hidden");
+}
+function closeAddItem(){ document.getElementById("addModal").classList.add("hidden"); }
+async function saveNewItem(){
+  var body = { type: document.getElementById("addType").value, id: document.getElementById("addId").value.trim(), title: document.getElementById("addTitle").value.trim(), category: document.getElementById("addCategory").value.trim(), tags: document.getElementById("addTags").value.split(",").map(function(x){ return x.trim(); }).filter(Boolean), summary: document.getElementById("addSummary").value.trim() };
+  var r = await fetch("/api/admin/market/item-add", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify(body) });
+  if (r.ok) { closeAddItem(); loadMarketOverview(); } else { alert((await r.json()).error || "创建失败"); }
+}
+async function deleteMarketItem(id){
+  if (!confirm("删除这个后台新增条目？")) return;
+  var type = document.getElementById("marketType").value;
+  var r = await fetch("/api/admin/market/item?type=" + type + "&id=" + encodeURIComponent(id), { method:"DELETE" });
+  if (r.ok) loadMarketOverview(); else alert((await r.json()).error || "删除失败");
+}
+function toggleAllMarket(checked){
+  document.querySelectorAll('.marketPick').forEach(function(box){ box.checked = checked; });
+}
+function marketBatch(field, value){
+  var ids = Array.prototype.slice.call(document.querySelectorAll('.marketPick:checked')).map(function(box){ return box.value; });
+  if (!ids.length) { alert('先勾选条目'); return; }
+  var type = document.getElementById('marketType').value;
+  var body = { type: type, ids: ids };
+  body[field] = value;
+  fetch('/api/admin/market/items', { method:'PUT', headers:{'content-type':'application/json'}, body: JSON.stringify(body) })
+    .then(function(r){ if (r.ok) { loadMarket(marketPage); loadMarketOverview(); } else { alert('批量操作失败'); } });
+}
+function marketGo(delta){
+  var max = Math.max(1, Math.ceil(marketTotal / marketPageSize));
+  var next = marketPage + delta;
+  if (next < 1 || next > max) return;
+  loadMarket(next);
+}
+async function toggleMarket(id, field, value){
+  var type = document.getElementById('marketType').value;
+  var body = { type: type, id: id };
+  body[field] = value;
+  var r = await fetch('/api/admin/market/item', { method:'PUT', headers:{'content-type':'application/json'}, body: JSON.stringify(body) });
+  if (r.ok) { loadMarket(marketPage); loadMarketOverview(); } else alert('保存失败');
+}
+function switchSection(name){
+  document.querySelectorAll('.topnav-links button').forEach(function(btn){ btn.classList.toggle('on', btn.getAttribute('data-section') === name); });
+  var pages = ['page-dashboard','page-orders','page-payment','page-notify','page-market','page-users','page-api','page-partners'];
+  var target = 'page-dashboard';
+  if (name !== 'dashboard') {
+    var active = document.querySelector('#nav button.on');
+    target = active ? 'page-' + active.getAttribute('data-page') : 'page-orders';
+  }
+  pages.forEach(function(id){ var el = document.getElementById(id); if (el) el.classList.toggle('hidden', id !== target); });
+  document.getElementById('shell').classList.toggle('only-dashboard', name === 'dashboard');
+  if (name === 'dashboard') loadDashboard();
+}
+async function loadDashboard(){
+  var stats = await (await fetch('/api/admin/stats')).json();
+  var cards = [
+    ['今日收入', '¥' + (stats.todayFen / 100).toFixed(2)],
+    ['累计收入', '¥' + (stats.totalFen / 100).toFixed(2)],
+    ['今日订单', String(stats.todayCount)],
+    ['待确认', String(stats.pending)]
+  ];
+  document.getElementById('dashStats').innerHTML = cards.map(function(card){
+    return '<div class="stat"><span>' + card[0] + '</span><b>' + card[1] + '</b></div>';
+  }).join('');
+  var pending = await (await fetch('/api/admin/orders?status=review&page=1&pageSize=5')).json();
+  document.getElementById('dashPending').innerHTML = pending.orders.length ? pending.orders.map(function(order){
+    return '<div class="row" style="justify-content:space-between;border-bottom:2px solid #f0e9d8;padding:6px 0"><span>' + order.id + ' · ' + order.sku + '</span><b>¥' + (order.priceFen / 100).toFixed(2) + '</b></div>';
+  }).join('') : '<div class="note">暂无待确认订单</div>';
+  var market = await (await fetch('/api/admin/market/stats')).json();
+  var overview = await (await fetch('/api/admin/market/overview')).json();
+  var labels = { skills: '技能', apps: '应用', mcp: 'MCP', teams: '团队', workflows: '工作流', staff: '员工' };
+  // 上架数量取后台真实状态：下架的条目不再算进这一行。
+  var shelf = (overview.overview || []).map(function(row){ return labels[row.type] + ' ' + row.live; }).join(' · ');
+  var siteState = overview.pending ? '<span class="status s-review">站点待发布</span>' : (overview.site && overview.site.ok ? '<span class="status s-paid">站点已同步</span>' : '<span class="status s-expired">站点未同步</span>');
+  document.getElementById('dashMarket').innerHTML = '<div class="row"><span class="status s-paid">今日访问 ' + market.site.today + '</span><span class="status s-new">累计访问 ' + market.site.total + '</span>' + siteState + '</div>' +
+    '<div class="note" style="margin-top:8px">' + (shelf || '暂无条目') + '（可在「管理 → 商城」上下架与推荐）</div>';
+}
+function showQqFields(){
+  var mode = document.getElementById('qqMode').value;
+  document.getElementById('qqQmsg').classList.toggle('hidden', mode !== 'qmsg');
+  document.getElementById('qqOfficial').classList.toggle('hidden', mode !== 'official');
+}
+function showNotifyPanel(){
+  var p = document.getElementById('notifyPlatform').value;
+  ['email','feishu','qq','wecom','dingtalk','pushplus','telegram'].forEach(function(name){
+    document.getElementById('panel-' + name).classList.toggle('hidden', name !== p);
+  });
+  var s = settingsView;
+  if (s) {
+    var enabled = p === 'telegram' ? s.notify.telegram.enabled : (p === 'qq' ? s.notify.qq.enabled : s.notify[p].enabled);
+    document.getElementById('notifyStatus').textContent = enabled ? '当前平台：已开启' : '当前平台：未开启';
+  }
+}
+
+/** A control that may no longer be on the page (the notify "doc" fields were dropped): read it as empty, never as a TypeError. */
+function fieldValue(id){ var node = document.getElementById(id); return node ? node.value : ''; }
+async function saveNotify(){
+  var p = document.getElementById('notifyPlatform').value;
+  var patch;
+  if (p === 'email') {
+    patch = { notify: { email: { enabled: document.getElementById('mailEnabled').checked, host: document.getElementById('mailHost').value.trim(), port: Number(document.getElementById('mailPort').value||465), secure: document.getElementById('mailSecure').checked, user: document.getElementById('mailUser').value.trim(), pass: document.getElementById('mailPass').value, from: document.getElementById('mailFrom').value.trim(), to: document.getElementById('mailTo').value.trim(), docUrl: fieldValue('emailDoc').trim() } } };
+  } else if (p === 'feishu') {
+    patch = { notify: { feishu: { enabled: document.getElementById('feishuEnabled').checked, url: document.getElementById('feishuUrl').value.trim(), secret: document.getElementById('feishuSecret').value, docUrl: fieldValue('feishuDoc').trim() } } };
+  } else if (p === 'qq') {
+    patch = { notify: { qq: { enabled: document.getElementById('qqEnabled').checked, mode: document.getElementById('qqMode').value, key: document.getElementById('qqKey').value.trim(), qq: document.getElementById('qqNumber').value.trim(), appId: document.getElementById('qqAppId').value.trim(), secret: document.getElementById('qqSecret').value, groupOpenId: document.getElementById('qqGroup').value.trim(), docUrl: fieldValue('qqDoc').trim() } } };
+  } else if (p === 'telegram') {
+    patch = { notify: { telegram: { enabled: document.getElementById('telegramEnabled').checked, botToken: document.getElementById('telegramToken').value, chatId: document.getElementById('telegramChat').value.trim(), docUrl: fieldValue('telegramDoc').trim() } } };
+  } else {
+    var enabledEl = document.getElementById(p + 'Enabled');
+    var urlEl = document.getElementById(p === 'pushplus' ? 'pushplusToken' : p + 'Url');
+    patch = { notify: {} };
+    patch.notify[p] = { enabled: enabledEl.checked, url: urlEl.value.trim(), docUrl: fieldValue(p + 'Doc').trim() };
+  }
+  var r = await fetch('/api/admin/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(patch)});
+  if(r.ok){ showMsg('msgNotify','已保存',true); loadSettings(); } else { showMsg('msgNotify','保存失败',false); }
+}
+async function testNotify(){
+  var p = document.getElementById('notifyPlatform').value;
+  var btn = event && event.target ? event.target : null;
+  var label = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '发送中…'; }
+  showMsg('msgNotify','正在发送…', true);
+  try {
+    var controller = new AbortController();
+    var timer = setTimeout(function(){ controller.abort(); }, 20000);
+    var r = await fetch('/api/admin/test-notify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({channel:p}),signal:controller.signal});
+    clearTimeout(timer);
+    var j = await r.json().catch(function(){ return {}; });
+    if(r.ok) showMsg('msgNotify','测试已发送到' + document.getElementById('notifyPlatform').selectedOptions[0].text,true);
+    else showMsg('msgNotify','发送失败：'+(j.error||('HTTP ' + r.status)),false);
+  } catch (e) {
+    showMsg('msgNotify','发送超时或网络错误：' + e.message, false);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+  }
+}
+if (new URLSearchParams(location.search).get('method') === 'email') { showEmailLogin(); }
+session();
+restoreAutoRefresh();
+var autoTimer = null;
+function toggleAutoRefresh(){
+  var on = document.getElementById('autoRefresh').checked;
+  localStorage.setItem('pay_auto_refresh', on ? '1' : '0');
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  if (on) {
+    autoTimer = setInterval(function(){ if (!document.hidden) refresh(); }, 5 * 60 * 1000);
+  }
+}
+function restoreAutoRefresh(){
+  var on = localStorage.getItem('pay_auto_refresh') === '1';
+  document.getElementById('autoRefresh').checked = on;
+  if (on) toggleAutoRefresh();
+}
+</script><script src="/market-admin.js"></script>
+<script src="/api-admin.js"></script>
+<script src="/users-admin.js"></script><script src="/site-admin.js"></script></body></html>

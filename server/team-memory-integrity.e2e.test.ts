@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { launchVerificationServer, verificationServerEnvironment } from "../scripts/control-mb.ts";
+import { launchVerificationServer, verificationServerEnvironment } from "../scripts/control-mengbot.ts";
 import { waitForExit } from "./testing/cleanup.ts";
-import { CAPTURE_MARKER } from "./memory-capture.ts";
-import type { TeamMemoryEntry } from "./team-memory.ts";
+import { CAPTURE_MARKER } from "./memory/memory-capture.ts";
+import type { TeamMemoryEntry } from "./team/team-memory.ts";
 
 it("preserves team identity, rejects stale writes and searches omitted shared notes", async () => {
-  const scratch = mkdtempSync(join(tmpdir(), "mb-memory-integrity-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-memory-integrity-"));
   const routes = join(scratch, "routes.json");
   writeFileSync(routes, JSON.stringify({ [CAPTURE_MARKER]: JSON.stringify([{ kind: "decision", text: "Use amber for the fixture", teamName: "Fixture treatment", key: "fixture/treatment", sourceTurn: 0, sourceQuote: "Use amber for the fixture", confidence: 0.9 }]) }));
   const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes });

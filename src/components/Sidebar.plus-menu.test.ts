@@ -2,7 +2,13 @@
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, admin: true as boolean | null }));
+const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, admin: true as boolean | null, openHub: vi.fn() }));
+vi.mock("@/lib/market-hub", () => ({
+  openMarketHub: fixture.openHub,
+  closeMarketHub: () => {},
+  selectMarketHubTab: () => {},
+  useMarketHub: () => ({ open: false, tab: "skills" }),
+}));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useState: (initial: unknown) => {
@@ -66,11 +72,16 @@ function plusMenu(admin: boolean | null) {
 }
 
 describe("the sidebar's + menu", () => {
-  it("offers a new bot and templates to someone who can make one, and while that isn't known yet", () => {
-    for (const admin of [true, null]) expect(plusMenu(admin)).toEqual(["New bot", "New group chat", "Templates"]);
+  it("offers a new bot and the tools to someone who can make one, and while that isn't known yet", () => {
+    // 工具入口（开箱商城 / 自动化 / 指挥中心）对所有人生效：Simple 模式会把工具列藏起来，这里是唯一入口。
+    for (const admin of [true, null]) {
+      expect(plusMenu(admin)).toEqual([
+        "New bot", "New group chat", "开箱商城", "Automations", "Command center",
+      ]);
+    }
   });
 
-  it("offers neither to a User, who keeps New group chat", () => {
-    expect(plusMenu(false)).toEqual(["New group chat"]);
+  it("offers no new bot or team to a User, but keeps the tools reachable", () => {
+    expect(plusMenu(false)).toEqual(["New group chat", "开箱商城", "Automations", "Command center"]);
   });
 });

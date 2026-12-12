@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
@@ -16,7 +16,7 @@ const QUESTION = "Is the PR up yet?";
 const ANSWER = "Yes: PR #42 is up. CI is still running, and I will tell you when it is done.";
 
 it("stops a turn that keeps the person's message unread in a long tool call, and answers it next", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "mb-person-first-"));
+  const folder = mkdtempSync(join(tmpdir(), "mengbot-person-first-"));
   const calls = join(folder, "calls.json"), markers = join(folder, "markers.json");
   writeFileSync(markers, JSON.stringify({ [QUESTION]: ANSWER }));
   const owner = randomBytes(32).toString("base64url");

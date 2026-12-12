@@ -18,7 +18,7 @@ const ownCloud = (entry: SavedEntry) => ("home" in entry && entry.home === true)
 export function ConnectedWorkspacesSettings() {
   const bridge = window.ogb?.environments;
   // Security: the desktop bridge alone is not enough; never offer access the server refuses.
-  const { state } = useStore();
+  const { state, dispatch } = useStore();
   const sharingOffered = sharedComputersEnabled(state.config) && Boolean(window.ogb?.computerSharing);
   const [saved, setSaved] = useState<SavedWorkspaces | null>(null);
   const [address, setAddress] = useState("");
@@ -75,6 +75,13 @@ export function ConnectedWorkspacesSettings() {
   const forgetEntry = locals.find(entry => entry.id === envForget);
   return <>
     <p className="text-[13px] leading-relaxed text-ink-secondary">One desktop app, wherever your bots live. Switching servers does not move or replace your bots, conversations, or provider accounts.</p>
+    <Card title={t("connectedWorkspaces.officialTitle")} subtitle={t("connectedWorkspaces.officialSubtitle")}>
+      <p className="text-[13px] leading-relaxed text-ink-secondary">{t("connectedWorkspaces.officialBody")}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className="ui-button ui-button-primary" onClick={() => dispatch({ type: "showCloudConsole" })}>{t("cloudConsole.open")}</button>
+        <button type="button" className="ui-button" onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "cloudAccount" })}>{t("settings.section.cloudAccount")}</button>
+      </div>
+    </Card>
     {saved?.packaged && <Card title={t("connectedWorkspaces.localTitle")} subtitle={t("connectedWorkspaces.localSubtitle")}>
       {envError && <p role="alert" className="text-[12px] text-danger">{envError}</p>}
       {locals.length > 0 && <ul className="divide-y divide-hairline/40">

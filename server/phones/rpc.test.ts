@@ -41,7 +41,7 @@ const call = (name: string, args: Record<string, unknown> = {}) => ({ method: "t
 const text = (result: PhoneToolsList | PhoneToolResult) => (result as PhoneToolResult).content[0]!.text;
 
 function harness(options: { bot?: () => BotRecord | null } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-phone-rpc-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-phone-rpc-"));
   dirs.push(dir);
   const clock = { now: 1_800_000_000_000 };
   const registry = new PhoneRegistry(join(dir, "phones.json"), () => clock.now);

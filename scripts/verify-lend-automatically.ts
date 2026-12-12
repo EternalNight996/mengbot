@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { launchVerificationServer, runControlMb } from "./control-mb.ts";
+import { launchVerificationServer, runControlMb } from "./control-mengbot.ts";
 import { mountPreview, type MountedPreview } from "./testing/preview-fixture.ts";
 import { activityPage } from "../electron/lending-activity-window.mjs";
 import { createLendingIndicator } from "../electron/lending-indicator.mjs";
@@ -96,12 +96,12 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 5px 8px; }
 }
 
 const ENTRIES = [
-  { at: Date.UTC(2026, 9, 29, 9, 41), server: "Client A", origin: "https://mb-c-client-a.fly.dev", action: "write_file", detail: "me/Documents/Proposal.md", ok: true },
-  { at: Date.UTC(2026, 9, 29, 9, 40), server: "Client A", origin: "https://mb-c-client-a.fly.dev", action: "read_file", detail: "me/Documents/Brief.md", ok: true },
-  { at: Date.UTC(2026, 9, 29, 9, 31), server: "My Cloud", origin: "https://mb-u-fixture.fly.dev", action: "internet", detail: "www.instagram.com", ok: true },
-  { at: Date.UTC(2026, 9, 29, 9, 30), server: "My Cloud", origin: "https://mb-u-fixture.fly.dev", action: "read_file", detail: "me/.ssh/id_ed25519", ok: false, error: "Desktop credentials and sharing settings cannot be accessed through a shared folder" },
-  { at: Date.UTC(2026, 9, 29, 9, 12), server: "My Cloud", origin: "https://mb-u-fixture.fly.dev", action: "computer_call", detail: "click", ok: true },
-  { at: Date.UTC(2026, 9, 29, 9, 11), server: "My Cloud", origin: "https://mb-u-fixture.fly.dev", action: "chrome", detail: "", ok: true },
+  { at: Date.UTC(2026, 9, 29, 9, 41), server: "Client A", origin: "https://mengbot-c-client-a.fly.dev", action: "write_file", detail: "me/Documents/Proposal.md", ok: true },
+  { at: Date.UTC(2026, 9, 29, 9, 40), server: "Client A", origin: "https://mengbot-c-client-a.fly.dev", action: "read_file", detail: "me/Documents/Brief.md", ok: true },
+  { at: Date.UTC(2026, 9, 29, 9, 31), server: "My Cloud", origin: "https://mengbot-u-fixture.fly.dev", action: "internet", detail: "www.instagram.com", ok: true },
+  { at: Date.UTC(2026, 9, 29, 9, 30), server: "My Cloud", origin: "https://mengbot-u-fixture.fly.dev", action: "read_file", detail: "me/.ssh/id_ed25519", ok: false, error: "Desktop credentials and sharing settings cannot be accessed through a shared folder" },
+  { at: Date.UTC(2026, 9, 29, 9, 12), server: "My Cloud", origin: "https://mengbot-u-fixture.fly.dev", action: "computer_call", detail: "click", ok: true },
+  { at: Date.UTC(2026, 9, 29, 9, 11), server: "My Cloud", origin: "https://mengbot-u-fixture.fly.dev", action: "chrome", detail: "", ok: true },
 ];
 const data = (html: string) => `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 const MENU_BAR = [
@@ -116,7 +116,7 @@ const SETTINGS = [
 const SKINS = [{ id: "daylight", look: "light", dark: false }, { id: "midnight", look: "dark", dark: true }];
 
 mkdirSync(shots, { recursive: true });
-const profile = mkdtempSync(join(tmpdir(), "mb-lend-auto-chrome-"));
+const profile = mkdtempSync(join(tmpdir(), "mengbot-lend-auto-chrome-"));
 const chrome = await openChrome(profile);
 const fixture = await launchVerificationServer();
 let ui: MountedPreview | undefined;

@@ -3,14 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { acpReadPaths, ownReadRoots, readOnlyPaths, readToolPaths, readsOwnFiles } from "./own-file-reads.ts";
+import { acpReadPaths, ownReadRoots, readOnlyPaths, readToolPaths, readsOwnFiles } from "./own/own-file-reads.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 /** A data folder with Iris's own folder, a conversation folder, her SOUL.md and another bot's folder. */
 function dataFolder() {
-  const data = mkdtempSync(join(tmpdir(), "mb-own-reads-"));
+  const data = mkdtempSync(join(tmpdir(), "mengbot-own-reads-"));
   dirs.push(data);
   const own = join(data, "workspaces", "iris"), conversation = join(data, "task-workspaces", "iris", "t1");
   const revision = join(own, "skills", ".revisions", "a".repeat(64));

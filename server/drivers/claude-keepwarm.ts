@@ -140,7 +140,7 @@ export function runForkedPrompt<T>(opts: {
   const { contract, what } = opts;
   let dir: string;
   try {
-    dir = mkdtempSync(join(tmpdir(), "mb-keepwarm-"));
+    dir = mkdtempSync(join(tmpdir(), "mengbot-keepwarm-"));
   } catch (error) {
     return Promise.resolve(opts.failed(`the ${what} could not start: ${(error as Error).message}`));
   }

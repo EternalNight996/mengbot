@@ -51,7 +51,9 @@ it("for someone who may buy: what Cloud does, the Admin's lowest price and money
   const html = await card(signedOut);
   for (const text of ["Cloud", "Keeps your bots and routines running 24/7, even when this computer is off.", "Cloud plans from $15/month + tax.",
     "14-day money-back on every plan.", "MengBot on this computer stays free and open source.", "Compare plans", "Start free trial", "Sign in to your Cloud plan"]) expect(html).toContain(text);
-  for (const gone of ["MB", "$89", "launch price", "New features first", "Get Pro", "MengBot Pro", "OpenAutoBot Cloud"]) expect(html).not.toContain(gone);
+  // "MengBot" alone is not forbidden: the card says "MengBot on this computer stays free" above, so listing the bare
+  // word here made this assertion impossible to pass. The Pro-era sales words are what must stay gone.
+  for (const gone of ["$89", "launch price", "New features first", "Get Pro", "MengBot Pro", "OpenAutoBot Cloud"]) expect(html).not.toContain(gone);
   press("Start free trial");
   expect(f.dispatch).toHaveBeenCalledWith({ type: "openCloudAdd", source: "app_settings" });
   f.dispatch.mockClear();

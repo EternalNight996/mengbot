@@ -12,7 +12,7 @@ import { NEEDS_YOU_WINDOW_MS, TODAY_MAX_LINES, TODAY_MAX_WINDOW_MS, type NeedsYo
 import { trialCreditKind } from "../shared/trial-credit.ts";
 import { toolkitName } from "./activity.ts";
 import { classifyError } from "./drivers/retry.ts";
-import { attentionRows, requestSenders, successfulCallsMentioning, workRows, type AttentionRow, type WorkRow } from "./message-db.ts";
+import { attentionRows, requestSenders, successfulCallsMentioning, workRows, type AttentionRow, type WorkRow } from "./message/message-db.ts";
 
 export interface TodayViewer {
   /** Engines, plans and connected apps are an admin's to fix; anyone else sees only their bots' questions. */

@@ -8,7 +8,8 @@ import type { KeyResult, KeyVia } from "@/lib/analytics-allowlist";
 import { keyRemoved, keySaved, keySaveFailure, savedKeyResult } from "@/lib/product-events";
 import { InstanceProviderMark } from "../ProviderIcons";
 import { keyEntry, keyForInstance, looksLikeOtherKey, savedState, shownKeyEntry, type KeyEntry, type KeyId, type SavedState } from "./key-catalog";
-import { checkKey, cleanKey, looksLikeKey, saveKey } from "./key-save";
+import { checkKey, cleanKey, errorText, looksLikeKey, saveKey } from "./key-save";
+import { KeyReveal } from "./KeyReveal";
 
 export const KEY_FIELD = "h-8 w-full min-w-0 rounded-lg border border-hairline/60 bg-inset px-3 font-mono text-[13px] leading-8 text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/60 disabled:opacity-60";
 export const KEY_ROW = "group flex scroll-mt-24 flex-col gap-2 rounded-[10px] px-4 py-2.5 transition-[background-color,box-shadow] duration-500 data-[key-highlight]:bg-accent/10 data-[key-highlight]:ring-1 data-[key-highlight]:ring-accent/40 motion-reduce:transition-none";
@@ -36,27 +37,42 @@ export function KeyStatusChip({ status }: { status: KeyStatus }) {
   );
 }
 
-export function MaskedKey({ saved, label }: { saved: SavedState; label: string }) {
+/** A saved key is never echoed back as text: this shows the mask, and the eye beside it asks for the Cloud password
+ * before revealing the value for a few seconds (KeyReveal). A key the server keeps is write-only by design. */
+export function MaskedKey({ saved, label, keyId }: { saved: SavedState; label: string; keyId?: KeyId }) {
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const slot = keyId ? keyEntry(keyId).target?.slot : undefined;
   return (
-    <span data-key-masked className={cn(KEY_FIELD, "block min-w-[min(100%,12rem)] flex-1 select-none truncate text-ink-secondary")}>
-      <span aria-hidden="true">{MASK}{saved.last4 ?? ""}</span>
-      <span className="sr-only">{saved.last4 ? t("keys.row.endsIn", { label, last4: saved.last4 }) : t("keys.row.savedKey", { label })}</span>
+    <span className="flex min-w-[min(100%,12rem)] flex-1 flex-col gap-1">
+      <span className="flex min-w-0 items-center gap-1.5">
+        {revealed
+          ? <code data-key-masked data-key-revealed title={t("keys.row.revealedNote")} className="block min-w-0 flex-1 select-all break-all rounded-lg border border-hairline/60 bg-inset px-3 py-1.5 font-mono text-[12px] leading-4 text-ink">{revealed}</code>
+          : <span data-key-masked className={cn(KEY_FIELD, "block min-w-0 flex-1 select-none truncate text-ink-secondary")}>
+              <span aria-hidden="true">{MASK}{saved.last4 ?? ""}</span>
+              <span className="sr-only">{saved.last4 ? t("keys.row.endsIn", { label, last4: saved.last4 }) : t("keys.row.savedKey", { label })}</span>
+            </span>}
+        {keyId && <KeyReveal slot={slot} onReveal={setRevealed} />}
+      </span>
     </span>
   );
 }
 
 export function SavedKeyLine({ id }: { id: KeyId }) {
   const { state } = useStore();
+  const [revealed, setRevealed] = useState<string | null>(null);
   const entry = keyEntry(id);
   const saved = savedState(entry, state.config);
   if (!saved.configured) return null;
   const label = t(entry.labelKey);
   return (
-    <div data-key-summary={id} className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-ink-secondary">
+    <div data-key-summary={id} className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-[12px] leading-4 text-ink-secondary">
       <Check size={13} aria-hidden="true" className="shrink-0 text-success" />
       <span className="shrink-0">{entry.target?.test || entry.target?.verifiedOnSave ? t("keys.connected") : t("common.saved")}</span>
-      <span aria-hidden="true" className="truncate font-mono">{MASK}{saved.last4 ?? ""}</span>
+      {revealed
+        ? <code data-key-revealed title={t("keys.row.revealedNote")} className="min-w-0 select-all break-all font-mono text-ink">{revealed}</code>
+        : <span aria-hidden="true" className="truncate font-mono">{MASK}{saved.last4 ?? ""}</span>}
       <span className="sr-only">{saved.last4 ? t("keys.row.endsIn", { label, last4: saved.last4 }) : t("keys.row.savedKey", { label })}</span>
+      <KeyReveal slot={entry.target?.slot} onReveal={setRevealed} />
     </div>
   );
 }
@@ -72,10 +88,6 @@ export function RowHeading({ entry, status, titleId }: { entry: KeyEntry; status
       <KeyStatusChip status={status} />
     </div>
   );
-}
-
-function errorText(cause: unknown): string {
-  return cause instanceof Error ? cause.message.replace(/^Error invoking remote method '[^']*': (?:\w+: )?/, "") : String(cause);
 }
 
 export function KeyRow({
@@ -327,7 +339,7 @@ export function KeyRow({
 
   const masked = (
     <div className="flex flex-wrap items-center gap-2">
-      <MaskedKey saved={saved} label={label} />
+      <MaskedKey saved={saved} label={label} keyId={entry.id} />
       <span className="flex shrink-0 items-center gap-2">
         <button ref={replaceRef} type="button" data-key-replace className="ui-button" disabled={busy !== null} onClick={startReplace}>{t("keys.row.replace")}</button>
         {!pointer && <button type="button" data-key-remove className="ui-button" disabled={busy !== null} onClick={() => void remove()}>{t("keys.row.remove")}</button>}

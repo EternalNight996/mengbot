@@ -24,6 +24,7 @@ export type BotUpdatePatch = Partial<
     | "fallback"
     | "speakReplies"
     | "replyStyle"
+    | "gear"
     | "voice"
     | "voiceNotes"
     | "xResearch"

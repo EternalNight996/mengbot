@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { createLentClones } from "../lent-clone.ts";
+import { createLentClones } from "../lent/lent-clone.ts";
 import { createCloudSyncRoutes } from "./cloud-sync.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -18,7 +18,7 @@ let auth: RequestAuth, cloudHome: boolean, home: string, server: Server, base: s
 
 beforeEach(async () => {
   auth = owner; cloudHome = true;
-  home = mkdtempSync(join(tmpdir(), "mb-sync-routes-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-sync-routes-"));
   mkdirSync(join(home, ".mengbot"));
   // Never GitHub from a test: a repository that does not exist.
   const clones = createLentClones({ dataDir: join(home, ".mengbot"), url: () => `file://${join(home, "no-such-repo.git")}` });
@@ -63,7 +63,7 @@ it("registers, uploads in parts, lists, serves a range, deletes and restores", a
   const ranged = await call("GET", `/api/sync/folders/${id}/file?path=a.txt`, undefined, { range: "bytes=6-" });
   expect(ranged.status).toBe(206);
   expect(ranged.body).toBe("world");
-  expect(ranged.headers.get("x-mb-sha256")).toBe(sha("hello world"));
+  expect(ranged.headers.get("x-mengbot-sha256")).toBe(sha("hello world"));
   expect((await call("POST", `/api/sync/folders/${id}/ops`, { ops: [{ op: "delete", path: "a.txt", baseSha256: sha("hello world") }] })).body).toEqual({ results: [{ ok: true }] });
   const [entry] = (await call("GET", "/api/sync/trash")).body.entries;
   expect((await call("POST", "/api/sync/trash/restore", { entryId: entry.id })).body).toEqual({ folderId: id, path: "a.txt" });
@@ -108,7 +108,7 @@ it("answers the desktop's held changes poll \"asleep\" when a Cloud home agrees 
   const answer = await held;
   expect(answer.status).toBe(503);
   expect(answer.body).toEqual({ error: "asleep" });
-  expect(answer.headers.get("x-mb-cloud-power")).toBe("asleep");
+  expect(answer.headers.get("x-mengbot-cloud-power")).toBe("asleep");
   expect((await call("GET", `/api/sync/changes?cursor=${cursor}&waitMs=60000`)).status).toBe(503);
   sleeping = false; abort = new AbortController();
   expect((await call("GET", `/api/sync/changes?cursor=${cursor}&waitMs=0`)).status).toBe(200);
@@ -138,7 +138,7 @@ it("lent folders: says it keeps their copies, registers one out of bots' reach, 
   expect(change).toMatchObject({ path: "idea.md", sha256: sha("an idea"), baseSha256: null });
   const served = await call("GET", `/api/sync/folders/${folder.id}/staged/${change.id}`);
   expect(served.body).toBe("an idea");
-  expect(served.headers.get("x-mb-sha256")).toBe(sha("an idea"));
+  expect(served.headers.get("x-mengbot-sha256")).toBe(sha("an idea"));
   expect(served.headers.get("content-disposition")).toBe("attachment");
   expect((await call("POST", `/api/sync/folders/${folder.id}/staged/${change.id}`, { sha256: sha("an idea") })).status).toBe(200);
   expect((await call("GET", `/api/sync/folders/${folder.id}/staged`)).body).toEqual({ staged: [] });

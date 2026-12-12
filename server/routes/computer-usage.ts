@@ -1,6 +1,6 @@
 import * as boat from "../boat.ts";
 import type { AppConfig } from "../config.ts";
-import type { TeamComputers } from "../team-computers.ts";
+import type { TeamComputers } from "../team/team-computers.ts";
 import type { RemoteComputerProvider } from "./config.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 

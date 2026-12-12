@@ -1,0 +1,5 @@
+{
+  "title": "安全",
+  "icon": "ShieldCheck",
+  "pages": ["index", "permissions-and-secrets", "analytics"]
+}

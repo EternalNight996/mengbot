@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { api, useStore, type ConfigStatus } from "@/state/store";
-import { builtInBrowserEnabled, showToolCallsEnabled, skillAuthoringEnabled } from "@/lib/feature-flags";
+import { builtInBrowserEnabled, showToolCallsEnabled, skillAuthoringEnabled, usageAccountingEnabled } from "@/lib/feature-flags";
 import { localeChoices } from "@/locales";
 import { activeLocale, t } from "@/lib/i18n";
 import { withTourReset } from "@/lib/guided-tour";
 import { completionPatch } from "@/lib/onboarding";
-import { useUpdaterState } from "@/lib/updater";
+import { useUpdateCheck, useUpdaterState, type UpdaterState, type UpdateCheck } from "@/lib/updater";
 import { productName } from "../lib/brand";
 import { BrowserProfilesManager } from "./BrowserProfilesManager";
+import { ResetAllDataCard } from "./ResetAllData";
+import { SiteDomainSettings } from "./SiteDomainSettings";
 import { NewBrowserSettings } from "./BrowserSettingsRows";
 import { Card, SettingRow, Switch } from "./SettingsPrimitives";
 import { LearnedSkillsSettings } from "./ShareLearnedSkillsSettings";
@@ -23,64 +25,63 @@ import { alternateSendLabel, parseFollowUpDefault, setFollowUpDefault, useFollow
 import { effectiveLanguage, setLanguageChoice, useLanguageChoice } from "@/lib/language-preference";
 import { Select } from "./Select";
 
-export function UpdatesRow({ title = t("settings.updates.title") }: { title?: string }) {
-  const s = useUpdaterState();
-  const updater = window.ogb?.updater;
-  if (!s || !updater) return null;
-  // A Microsoft Store build is updated by the Store (policy 10.2.5): the row says who does it, and the check it would
-  // have offered stays grey because the app's own updater is idle there and can find nothing.
-  if (s.store === true) {
-    return (
-      <SettingRow title={title} subtitle={t("settings.updates.storeManaged")}>
-        <button disabled className="ui-button">{t("settings.updates.check")}</button>
-      </SettingRow>
-    );
-  }
-  const label =
-    s.status === "checking"
-      ? t("settings.updates.checking")
-      : s.status === "downloading"
-        ? s.percent == null
+/** What the row says, from the one update state machine every update row shares (lib/updater.ts). */
+export function updatesRowLabel(phase: UpdateCheck["phase"], state: UpdaterState, failure?: string): string {
+  switch (phase) {
+    case "checking":
+      return t("settings.updates.checking");
+    case "downloading":
+      return state.version
+        ? state.percent == null
+          ? t("settings.updates.foundStarting", { version: state.version })
+          : t("settings.updates.foundDownloading", { version: state.version, percent: Math.round(state.percent) })
+        : state.percent == null
           ? t("settings.updates.startingDownload")
-          : t("settings.updates.downloading", { percent: Math.round(s.percent) })
-        : s.status === "preparing"
-          ? t("settings.updates.preparing")
-          : s.status === "downloaded"
-            ? s.installMode === "handoff"
-              ? t("settings.updates.readyInstall", { app: productName(), version: s.version ?? "" })
-              : t("settings.updates.ready", { app: productName(), version: s.version ?? "" })
-            : s.status === "installing"
-              ? s.message ||
-                (s.installMode === "handoff"
-                  ? t("settings.updates.openingTerminal")
-                  : t("settings.updates.restarting"))
-              : s.status === "handed-off"
-                ? t("settings.updates.handedOff")
-                : s.status === "error"
-                  ? t("settings.updates.failed", { message: s.message ?? t("settings.updates.unknownError") })
-                  : t("settings.updates.latest");
+          : t("settings.updates.downloading", { percent: Math.round(state.percent) });
+    case "preparing":
+      return t("settings.updates.preparing");
+    case "downloaded":
+      return state.installMode === "handoff"
+        ? t("settings.updates.readyInstall", { app: productName(), version: state.version ?? "" })
+        : t("settings.updates.ready", { app: productName(), version: state.version ?? "" });
+    case "installing":
+      return state.message ||
+        (state.installMode === "handoff" ? t("settings.updates.openingTerminal") : t("settings.updates.restarting"));
+    case "handed-off":
+      return t("settings.updates.handedOff");
+    case "error":
+      return t("settings.updates.failed", { message: failure ?? state.message ?? t("settings.updates.unknownError") });
+    case "up-to-date":
+      return t("settings.updates.latest");
+    default:
+      return t("settings.updates.notChecked");
+  }
+}
+
+export function UpdatesRow({ title = t("settings.updates.title") }: { title?: string }) {
+  const update = useUpdateCheck(useUpdaterState());
+  if (!update) return null;
+  const { state: s, phase } = update;
+  const label = updatesRowLabel(phase, s, update.failure);
   return (
     <SettingRow title={title} subtitle={label}>
       <button
         onClick={() => {
-          if (s.status === "downloaded") return void updater.install();
-          void updater.check();
+          if (phase === "downloaded") return update.install();
+          if (update.canRetry) update.check();
         }}
-        disabled={
-          s.status === "checking" || s.status === "downloading" || s.status === "preparing" ||
-          s.status === "installing" || s.retryable === false
-        }
+        disabled={update.busy || !update.canRetry}
         className="ui-button"
       >
-        {s.retryable === false
+        {!update.canRetry
           ? t("settings.updates.quitReopen")
-          : s.status === "downloaded"
+          : phase === "downloaded"
             ? s.installMode === "handoff"
               ? t("settings.updates.install")
               : t("settings.updates.restart")
-            : s.status === "preparing"
+            : phase === "preparing"
               ? t("settings.updates.preparingShort")
-              : s.status === "installing"
+              : phase === "installing"
                 ? s.installMode === "handoff"
                   ? t("settings.updates.opening")
                   : t("settings.updates.restartingShort")
@@ -370,17 +371,41 @@ export function ToolCallsRow() {
 export function ExperimentalFeaturesRow() {
   const { state, dispatch } = useStore();
   const skillAuthoring = skillAuthoringEnabled(state.config);
+  const skillsLibrary = state.config?.features?.skillsLibrary === true;
+  // On unless the person turned it off: the shop search every bot gets.
+  const mallSearch = state.config?.features?.mallSearch !== false;
+  // On unless the person turned it off: new employees pick their own model.
+  const autoAssign = state.config?.newBots?.autoAssign !== false;
+  // Experimental: book the tokens an engine never reported, estimated from the prompt MengBot measured.
+  const usageAccounting = usageAccountingEnabled(state.config);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const toggle = async (next: boolean) => {
+  const toggle = async (next: boolean, feature: "skillAuthoring" | "skillsLibrary" | "mallSearch" | "usageAccounting" = "skillAuthoring") => {
     if (saving) return;
     setSaving(true);
     setError("");
     try {
       const config: ConfigStatus = await api("/api/config", {
         method: "PATCH",
-        body: JSON.stringify({ features: { skillAuthoring: next } }),
+        body: JSON.stringify({ features: { [feature]: next } }),
+      });
+      dispatch({ type: "configStatus", config });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("settings.experimental.error"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleAutoAssign = async (next: boolean) => {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const config: ConfigStatus = await api("/api/config", {
+        method: "PATCH",
+        body: JSON.stringify({ newBots: { autoAssign: next } }),
       });
       dispatch({ type: "configStatus", config });
     } catch (cause) {
@@ -407,9 +432,71 @@ export function ExperimentalFeaturesRow() {
           className="disabled:cursor-wait disabled:opacity-50"
         />
       </div>
+      <div className="mt-4 flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="text-[14px] font-medium text-ink">{t("settings.experimental.skillsLibrary")}</div>
+          <div className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">
+            {t("settings.experimental.skillsLibraryDetail")}
+          </div>
+        </div>
+        <Switch
+          checked={skillsLibrary}
+          aria-label={t("settings.experimental.skillsLibraryAria")}
+          disabled={saving}
+          onClick={() => void toggle(!skillsLibrary, "skillsLibrary")}
+          className="disabled:cursor-wait disabled:opacity-50"
+        />
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="text-[14px] font-medium text-ink">{t("settings.experimental.mallSearch")}</div>
+          <div className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">
+            {t("settings.experimental.mallSearchDetail")}
+          </div>
+        </div>
+        <Switch
+          checked={mallSearch}
+          aria-label={t("settings.experimental.mallSearchAria")}
+          disabled={saving}
+          onClick={() => void toggle(!mallSearch, "mallSearch")}
+          className="disabled:cursor-wait disabled:opacity-50"
+        />
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-4" data-new-bot-auto-assign>
+        <div className="min-w-0">
+          <div className="text-[14px] font-medium text-ink">{t("settings.experimental.autoAssign")}</div>
+          <div className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">
+            {t("settings.experimental.autoAssignDetail")}
+          </div>
+        </div>
+        <Switch
+          checked={autoAssign}
+          aria-label={t("settings.experimental.autoAssignAria")}
+          disabled={saving}
+          onClick={() => void toggleAutoAssign(!autoAssign)}
+          className="disabled:cursor-wait disabled:opacity-50"
+        />
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="text-[14px] font-medium text-ink">{t("settings.experimental.usageAccounting")}</div>
+          <div className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">
+            {t("settings.experimental.usageAccountingDetail")}
+          </div>
+        </div>
+        <Switch
+          checked={usageAccounting}
+          aria-label={t("settings.experimental.usageAccountingAria")}
+          disabled={saving}
+          onClick={() => void toggle(!usageAccounting, "usageAccounting")}
+          className="disabled:cursor-wait disabled:opacity-50"
+        />
+      </div>
       {error ? <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p> : null}
+      <SiteDomainSettings />
       <LearnedSkillsSettings />
       <NewBrowserSettings />
+      <ResetAllDataCard />
     </Card>
   );
 }

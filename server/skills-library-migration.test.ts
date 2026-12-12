@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // config.ts resolves DATA_DIR at import time; isolate before importing.
-process.env.MB_DATA_DIR = mkdtempSync(join(tmpdir(), "mb-skills-migration-"));
+process.env.MB_DATA_DIR = mkdtempSync(join(tmpdir(), "mengbot-skills-migration-"));
 
-const library = await import("./skill-library.ts");
+const library = await import("./skill/skill-library.ts");
 const skills = await import("./skills.ts");
 const migration = await import("./skills-library-migration.ts");
 const { workspaceDir } = await import("./workspace.ts");
@@ -25,7 +25,7 @@ beforeEach(() => {
 
 describe("skills library migration", () => {
   it("rejects missing --data-dir values before importing or migrating", () => {
-    const directory = mkdtempSync(join(tmpdir(), "mb-migration-args-"));
+    const directory = mkdtempSync(join(tmpdir(), "mengbot-migration-args-"));
     try {
       for (const args of [["--data-dir"], ["--data-dir", "--other-option"]]) {
         const result = spawnSync(process.execPath, ["--experimental-strip-types",

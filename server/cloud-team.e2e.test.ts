@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchCloudSendFixture, type CloudSendFixture, type CloudTeamFixture } from "../scripts/testing/cloud-send-fixture.ts";
-import { TEAM_SESSION_MAX_MS } from "./cloud-team.ts";
-import { personKey } from "./person-key.ts";
+import { TEAM_SESSION_MAX_MS } from "./cloud/cloud-team.ts";
+import { personKey } from "./person/person-key.ts";
 import { startBrokerFake, type BrokerFake } from "./testing/broker-fake.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
@@ -27,7 +27,7 @@ const adaKey = personKey({ id: "", email: MEMBER_A.email }), benKey = personKey(
 
 beforeAll(async () => {
   broker = await startBrokerFake();
-  fx = await launchCloudSendFixture({ onePasswordToken: TOKEN, broker, team: { id: "team-acme-1", name: "Acme", engine: ENGINE } });
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: TOKEN, broker, team: { id: "team-acme-1", name: "Acme", engine: ENGINE } });
   team = fx.team!;
   owner = (await team.pair(OWNER)).token!;
   admin = (await team.pair(ADMIN)).token!;

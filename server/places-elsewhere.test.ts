@@ -6,11 +6,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createPlacesElsewhere, ONE_PLACE } from "./places-elsewhere.ts";
 import { createPlacesElsewhereRoutes } from "./routes/places-elsewhere.ts";
 import { PASS } from "./routes/table.ts";
-import { resolveTeammate } from "./peer-roster.ts";
+import { resolveTeammate } from "./peer/peer-roster.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
-const dataDir = () => { const dir = mkdtempSync(join(tmpdir(), "mb-places-elsewhere-")); dirs.push(dir); return dir; };
+const dataDir = () => { const dir = mkdtempSync(join(tmpdir(), "mengbot-places-elsewhere-")); dirs.push(dir); return dir; };
 const LAPTOP = { name: "Work laptop", kind: "computer" as const, bots: ["Scout", "Reviewer 2"] };
 const GARAGE = { name: "Garage server", kind: "server" as const, bots: ["Ledger"] };
 const CLOUD = { name: "My Cloud", kind: "cloud" as const, bots: ["Chief"] };

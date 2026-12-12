@@ -31,7 +31,7 @@ const picture = (url: string, token?: string) =>
   fetch(`${team.base}${url}`, { headers: { ...fx.edge, ...(token ? { authorization: `Bearer ${token}` } : {}) } });
 
 beforeAll(async () => {
-  fx = await launchCloudSendFixture({ onePasswordToken: `ops_fake-team-pictures-${randomBytes(8).toString("hex")}`, team: { id: "team-acme-1", name: "Acme" } });
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: `ops_fake-team-pictures-${randomBytes(8).toString("hex")}`, team: { id: "team-acme-1", name: "Acme" } });
   team = fx.team!;
   ada = (await team.pair(ADA)).token!;
   bob = (await team.pair(BOB)).token!;

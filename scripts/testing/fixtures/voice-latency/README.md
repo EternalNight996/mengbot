@@ -70,7 +70,7 @@ arrival (src/lib/voice-latency-probe.ts, enabled only by `?mbVoiceProbe=1`
 on the preview page).
 
 Reply routing is by prompt marker, not ordered slots: the harness POSTs
-`mb voice probe <id>` as the user text and the fake CLI answers with that
+`mengbot voice probe <id>` as the user text and the fake CLI answers with that
 marker's corpus reply (`FAKE_CLAUDE_MARKER_REPLIES`). The driver legitimately
 replays a user message over several CLI launches; marker routing makes every
 replay answer the same reply, so rows align regardless of replay count. A

@@ -10,7 +10,7 @@ import {
   evaluateConnectorTools,
   serviceSlugFor,
   serviceSlugForCandidates,
-} from "./connector-verdict.ts";
+} from "./connector/connector-verdict.ts";
 
 const toolsCall = (name: string, args: unknown) => ({
   jsonrpc: "2.0",

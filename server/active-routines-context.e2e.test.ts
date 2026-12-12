@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 
 it("shows a work conversation's interval monitor and stop rule in main chat, then reads back its pause", async () => {
   const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, { scripted: true });

@@ -32,17 +32,17 @@ beforeEach(() => {
   mode.advanced = false; dispatch.mockReset(); off.mockReset();
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); delete window.ogb; });
+afterEach(() => { act(() => root.unmount()); host.remove(); delete window.ogb; localStorage.removeItem("mengbot.sidebarToolsVisible.v1"); });
 
-it("leaves Files out of Simple mode's footer and rail, since the account menu holds it", async () => {
+it("leaves Files out of Simple mode's rail, since the account menu holds it", async () => {
   bridge("idle");
-  await render("comfortable");
-  expect(row()).toBeNull();
   await render("icons", {}, true);
   expect(row()).toBeNull();
 });
 
 it("shows Files in Simple mode's icon column once My Cloud is Ready, and opens it", async () => {
+  // Simple mode hides the Tools column by default; this is the person turning it on.
+  localStorage.setItem("mengbot.sidebarToolsVisible.v1", "1");
   bridge("idle");
   await render("icons");
   expect(row()!.getAttribute("aria-label")).toBe("Files");

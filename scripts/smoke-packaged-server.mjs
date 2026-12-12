@@ -3,13 +3,13 @@
 // walking up to ./node_modules.
 import { execFile, spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
-import { browserBundlePaths, browserBundleSpec } from "../server/browser-bundle-release.ts";
+import { browserBundlePaths, browserBundleSpec } from "../server/browser/browser-bundle-release.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { values } = parseArgs({ options: { "browser-bundle": { type: "string" } } });
@@ -48,8 +48,8 @@ async function freePorts(count) {
   }
 }
 
-const staging = mkdtempSync(join(tmpdir(), "mb-smoke-"));
-const home = mkdtempSync(join(tmpdir(), "mb-smoke-home-"));
+const staging = mkdtempSync(join(tmpdir(), "mengbot-smoke-"));
+const home = mkdtempSync(join(tmpdir(), "mengbot-smoke-home-"));
 const [port, webhookPort] = await freePorts(2);
 
 // MB_SMOKE_DIST lets the release workflow aim this at a packaged app's
@@ -163,14 +163,11 @@ writeFileSync(
   ].join("\n"),
 );
 
-// The packaged tree carries the bundled enterprise layer inside the server
-// root, or a licensed install silently runs the open-source edition.
-const layerShipped = existsSync(join(staging, "server", "enterprise", "server", "index.js"));
-let editionReport = null;
+let _editionReport = null;
 if (listening) {
   try {
-    editionReport = await (await fetch(`http://127.0.0.1:${port}/api/edition`, { signal: AbortSignal.timeout(5_000) })).json();
-  } catch (error) { editionReport = { error: String(error) }; }
+    _editionReport = await (await fetch(`http://127.0.0.1:${port}/api/edition`, { signal: AbortSignal.timeout(5_000) })).json();
+  } catch (error) { _editionReport = { error: String(error) }; }
 }
 
 let proxyReport = null;
@@ -276,7 +273,7 @@ if (listening) {
     assert.equal(download.status, 200);
     const bytes = Buffer.from(await download.arrayBuffer());
     assert.equal(bytes.length, archive.bytes);
-    assert.equal(bytes.subarray(0, 16).toString(), "MB-WORKSPACE-1\n");
+    assert.equal(bytes.subarray(0, "MENGBOT-WORKSPACE-1\n".length).toString(), "MENGBOT-WORKSPACE-1\n");
     backupReport = { ok: true, bytes: bytes.length };
   } catch (error) { backupReport = { error: String(error) }; }
 }
@@ -286,7 +283,7 @@ if (listening) {
 // cache on the data volume, and SIGTERM must end both with a clean exit.
 let launcherReport = null;
 if (listening && process.platform !== "win32") {
-  const launcherHome = mkdtempSync(join(tmpdir(), "mb-smoke-launcher-"));
+  const launcherHome = mkdtempSync(join(tmpdir(), "mengbot-smoke-launcher-"));
   const [launcherPort, launcherWebhookPort] = await freePorts(2);
   const launcher = spawn(process.execPath, [join(staging, "server", "server-launcher.js")], {
     cwd: staging,
@@ -334,7 +331,7 @@ if (listening && process.platform !== "win32") {
 // while it runs (Windows has no SIGTERM, so a kill skips the exit-time write).
 let desktopEntryReport = null;
 if (listening) {
-  const entryHome = mkdtempSync(join(tmpdir(), "mb-smoke-entry-"));
+  const entryHome = mkdtempSync(join(tmpdir(), "mengbot-smoke-entry-"));
   const cacheDir = join(entryHome, "server-compile-cache");
   const cacheEntries = () => {
     try {
@@ -416,12 +413,6 @@ if (searchReport?.status !== 200 || !Array.isArray(searchReport.body?.hits)) {
   process.exit(1);
 }
 
-if (layerShipped && (!editionReport || editionReport.error || String(editionReport.notice ?? "").includes("no enterprise layer exists"))) {
-  console.error("the packaged server ships an enterprise layer but did not find it:");
-  console.error(JSON.stringify(editionReport, null, 2));
-  process.exit(1);
-}
-
 if (!proxyReport || proxyReport.error || proxyReport.missing.length > 0) {
   console.error("spawned proxy paths do not resolve inside the packaged server dir:");
   console.error(JSON.stringify(proxyReport, null, 2));
@@ -470,5 +461,4 @@ console.log("packaged mengbot doctor and bots answered from the bundle ✓");
 console.log("packaged backup worker exported an encrypted archive ✓");
 if (launcherReport) console.log("packaged container launcher ran the server as its child and stopped it cleanly ✓");
 if (desktopEntryReport) console.log(`packaged desktop entry started the server twice on its compile cache (${desktopEntryReport.starts[0].cached.length} entries) ✓`);
-if (layerShipped) console.log("packaged server found its enterprise layer inside the server dir ✓");
 if (browserBundle) console.log(`packaged browser discovered without installation; access on by default ✓ ${JSON.stringify(browserReport)}`);

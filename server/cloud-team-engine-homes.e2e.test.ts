@@ -9,7 +9,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchCloudSendFixture, type CloudSendFixture, type CloudTeamFixture } from "../scripts/testing/cloud-send-fixture.ts";
 import { audienceHome } from "./engine-homes/layout.ts";
 import { claudeProjectSlug } from "./engine-homes/migrate.ts";
-import { personKey } from "./person-key.ts";
+import { personKey } from "./person/person-key.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
 const posix = process.platform !== "win32";
@@ -66,7 +66,7 @@ const transcriptsUnder = (dir: string): string[] => (existsSync(dir) ? readdirSy
 
 beforeAll(async () => {
   if (!posix) return;
-  fx = await launchCloudSendFixture({ onePasswordToken: TOKEN, team: { id: "team-acme-homes", name: "Acme", engine: HOME_FILES }, cloudEngine: HOME_FILES });
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: TOKEN, team: { id: "team-acme-homes", name: "Acme", engine: HOME_FILES }, cloudEngine: HOME_FILES });
   team = fx.team!;
   dataDir = join(team.home, ".mengbot");
   bobHome = audienceHome(dataDir, `member:${personKey({ id: "", email: BOB.email })}`);

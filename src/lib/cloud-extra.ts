@@ -33,7 +33,8 @@ export type AddCloudScreen =
   | { kind: "checking" }
   | { kind: "first" }
   | { kind: "stop"; reason: AddCloudStop; home: string | null }
-  | { kind: "unreachable" }
+  /** The plan catalogue did not come back: why, when the Admin said (never for a route it does not serve). */
+  | { kind: "unreachable"; cause: "network" | "server" | "unsupported" | null }
   | { kind: "error" }
   | { kind: "choose"; offer: CloudOffer }
   | { kind: "name"; plan: CloudOfferPlan }
@@ -46,7 +47,7 @@ export function addCloudScreen(view: AddCloudView | null | undefined, { now, tie
   now: number; tier?: string | null; failed?: boolean; stop?: AddCloudStop | null;
 }): AddCloudScreen {
   if (view === undefined) return { kind: "checking" };
-  if (view === null) return { kind: "unreachable" };
+  if (view === null) return { kind: "unreachable", cause: null };
   if (!view.signedIn || !view.hasCloud) return { kind: "first" };
   const adding = view.adding && !view.adding.done ? view.adding : null;
   if (adding) {
@@ -60,7 +61,7 @@ export function addCloudScreen(view: AddCloudView | null | undefined, { now, tie
   const blocked = stop ?? (view.canAdd ? null : view.blocked === "cap" || !view.blocked ? "one" : view.blocked);
   if (blocked) return { kind: "stop", reason: blocked, home };
   if (failed) return { kind: "error" };
-  if (!view.offer?.plans.length) return { kind: "unreachable" };
+  if (!view.offer?.plans.length) return { kind: "unreachable", cause: view.offerProblem?.reason ?? null };
   const plan = tier ? view.offer.plans.find((entry) => entry.tier === tier) : undefined;
   return plan ? { kind: "name", plan } : { kind: "choose", offer: view.offer };
 }

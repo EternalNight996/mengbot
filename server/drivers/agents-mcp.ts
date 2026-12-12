@@ -7,7 +7,7 @@ import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 import { callTool, capResult, toolCallContextFromEnv } from "./agents-call.ts";
 import { sendToolReceipt } from "./agents-timing.ts";
 import type { Json } from "./agents-client.ts";
-import { capToolListResult, toolLimitFromEnv } from "../tool-count-limit.ts";
+import { capToolListResult, toolLimitFromEnv } from "../tool/tool-count-limit.ts";
 
 /** What the agents server lists for `env`, before any tool limit. */
 export function agentsToolList(env: NodeJS.ProcessEnv) {

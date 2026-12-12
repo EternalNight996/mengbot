@@ -1,6 +1,6 @@
 import { z, type ZodString } from "zod";
 import * as boat from "../boat.ts";
-import type { ComputerControl } from "../computer-control.ts";
+import type { ComputerControl } from "../computer/computer-control.ts";
 import { isValidSshAlias, localVmMaxInstances, localVmMode, type AppConfig } from "../config.ts";
 import {
   containerComputerAction,
@@ -11,20 +11,20 @@ import {
   setupCommands,
   type LocalVmTarget,
   type Runtime,
-} from "../container-computer.ts";
+} from "../container/container-computer.ts";
 import { viewerTargetId } from "../../shared/desktop-viewer.ts";
-import { localVmViewerStatus } from "../desktop-viewer-targets.ts";
-import { keepFirefoxProfileBeforeRemove } from "../local-vm-profiles.ts";
-import type { ComputerIdleTimer } from "../computer-idle.ts";
-import type { LocalVmLease } from "../local-vm-lease.ts";
+import { localVmViewerStatus } from "../desktop/desktop-viewer-targets.ts";
+import { keepFirefoxProfileBeforeRemove } from "../local/local-vm-profiles.ts";
+import type { ComputerIdleTimer } from "../computer/computer-idle.ts";
+import type { LocalVmLease } from "../local/local-vm-lease.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { SessionRegistry } from "../sessions.ts";
 import { sectionKey, type BotRecord, type Store } from "../store.ts";
-import { teamComputerAssignment, teamComputerCreate, teamComputerOwner, type TeamComputerRecord, type TeamComputers } from "../team-computers.ts";
-import * as vps from "../vps-computer.ts";
-import { vpsAliasesInPlay } from "../vps-hosts.ts";
+import { teamComputerAssignment, teamComputerCreate, teamComputerOwner, type TeamComputerRecord, type TeamComputers } from "../team/team-computers.ts";
+import * as vps from "../vps/vps-computer.ts";
+import { vpsAliasesInPlay } from "../vps/vps-hosts.ts";
 import type { BusyFlag, RemoteComputerProvider } from "./config.ts";
 import { createComputerFramesRoutes } from "./computer-frames.ts";
 import { createComputerUsageRoutes } from "./computer-usage.ts";
@@ -284,14 +284,14 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
       res.setHeader("cache-control", "private, no-store");
       return json(res, 200, await localVmInventoryPayload());
     }
-    m = path.match(/^\/api\/local-computer\/(pull|run|start|stop|remove)$/);
+    m = path.match(/^\/api\/local-computer\/(pull|run|start|stop|remove|cancel)$/);
     if (m && method === "POST") {
       // JSON-only makes these non-simple requests: a hostile page cannot form-post them, and with no CORS the preflight stops them.
       if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
-      const action = z.enum(["pull", "run", "start", "stop", "remove"]).parse(m[1]);
-      if (localVmImageBusy.get() || localVmModeChangeBusy.get() || localVmLifecycleBusy.has(SHARED_LOCAL_VM_TARGET.key)) {
+      const action = z.enum(["pull", "run", "start", "stop", "remove", "cancel"]).parse(m[1]);
+      if (action !== "cancel" && (localVmImageBusy.get() || localVmModeChangeBusy.get() || localVmLifecycleBusy.has(SHARED_LOCAL_VM_TARGET.key))) {
         return json(res, 409, { error: "another Local VM setup action is still running" });
       }
       if (localVmMode(cfg) === "per-bot" && action === "run") {
@@ -308,7 +308,9 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
       if ((action === "stop" || action === "remove") && (localVmActiveThreads.has(SHARED_LOCAL_VM_TARGET.key) || localVmLifecycleBusy.has(SHARED_LOCAL_VM_TARGET.key))) {
         return json(res, 409, { error: localVmActiveThreads.has(SHARED_LOCAL_VM_TARGET.key) ? "the Local VM is being used by a bot — stop that turn first" : "another Local VM setup action is still running" });
       }
-      if (action === "pull") localVmImageBusy.set(true);
+      if (action === "cancel") {
+        // Nothing to claim: aborting a download must never wait on the flag it is meant to clear.
+      } else if (action === "pull") localVmImageBusy.set(true);
       else localVmLifecycleBusy.add(SHARED_LOCAL_VM_TARGET.key);
       try {
         if (action === "remove") await keepSignInsBeforeRemove(SHARED_LOCAL_VM_TARGET);
@@ -326,7 +328,9 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
           max_instances: localVmMaxInstances(cfg),
         });
       } finally {
-        if (action === "pull") localVmImageBusy.set(false);
+        if (action === "cancel") {
+          // The pull that was aborted owns the flag and clears it when it unwinds.
+        } else if (action === "pull") localVmImageBusy.set(false);
         else localVmLifecycleBusy.delete(SHARED_LOCAL_VM_TARGET.key);
       }
     }

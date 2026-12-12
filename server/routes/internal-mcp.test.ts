@@ -9,12 +9,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppConfig } from "../config.ts";
 import { createMcpConfig } from "../host/mcp-config.ts";
 import type { TeamConnectionsHost } from "../host/team-connections-host.ts";
-import { addBotMcpServer, keepForBot } from "../mcp-bot-servers.ts";
-import { botListing, mcpOwner } from "../mcp-bot-rules.ts";
-import { McpOAuthManager } from "../mcp-oauth.ts";
-import * as probeModule from "../mcp-probe.ts";
-import { listMcpServers, parseStoredMcpServer, type StoredMcpServer } from "../mcp-registry.ts";
-import { SecretVault } from "../secret-vault.ts";
+import { addBotMcpServer, keepForBot } from "../mcp/mcp-bot-servers.ts";
+import { botListing, mcpOwner } from "../mcp/mcp-bot-rules.ts";
+import { McpOAuthManager } from "../mcp/mcp-oauth.ts";
+import * as probeModule from "../mcp/mcp-probe.ts";
+import { listMcpServers, parseStoredMcpServer, type StoredMcpServer } from "../mcp/mcp-registry.ts";
+import { SecretVault } from "../secret/secret-vault.ts";
 import type { OptionCardData, WireMessage } from "../../shared/wire.ts";
 import { McpRequestService } from "../host/mcp-requests.ts";
 import { applyMcpChange, createInternalMcpRoutes, showMcpActivity, type InternalMcpDeps } from "./internal-mcp.ts";
@@ -48,7 +48,7 @@ interface Options {
 }
 
 function fixture(options: Options = {}) {
-  const dataDir = mkdtempSync(join(tmpdir(), "mb-internal-mcp-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "mengbot-internal-mcp-"));
   const cfg: Pick<AppConfig, "mcpServers" | "postiz"> = { mcpServers: structuredClone(options.servers ?? {}) };
   const mcpOAuth = new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") });
   let busy = false;
@@ -747,7 +747,7 @@ describe("internal mcp_server route, below Full access", () => {
 
   it("a client-id-only update does not say the destination changed, and a url change still names it", async () => {
     probeWith({ ok: true, tools: [] });
-    const app = { ...linear, oauth: { clientId: "mb-app", clientSecret: "old-client-secret" } };
+    const app = { ...linear, oauth: { clientId: "mengbot-app", clientSecret: "old-client-secret" } };
     const idOnly = await fixture({ servers: { linear: app } }).post({ action: "update", name: "linear", oauth: { clientId: "other-app" } });
     expect(idOnly.body.dropped).toEqual(["oauth client secret"]);
     expect(idOnly.body.text).toContain("OAuth client id changed");
@@ -759,13 +759,13 @@ describe("internal mcp_server route, below Full access", () => {
 
   it("a new literal OAuth client secret shows as its own change line without its value", async () => {
     probeWith({ ok: true, tools: [] });
-    const signedApp = { ...linear, enabled: false, oauth: { clientId: "mb-app", clientSecret: "old-client-secret" } };
+    const signedApp = { ...linear, enabled: false, oauth: { clientId: "mengbot-app", clientSecret: "old-client-secret" } };
     const { post, respond, stored, card } = fixture({ full: false, servers: { linear: signedApp } });
     expect((await post({ action: "update", name: "linear", oauth: { clientSecret: "new-client-secret" } })).status).toBe(202);
     expect(card()?.subtitle).toBe("new OAuth client secret");
     expect(JSON.stringify(card())).not.toMatch(/new-client-secret|old-client-secret/);
     await respond("allow");
-    expect(stored("linear")).toMatchObject({ oauth: { clientId: "mb-app", clientSecret: "new-client-secret" } });
+    expect(stored("linear")).toMatchObject({ oauth: { clientId: "mengbot-app", clientSecret: "new-client-secret" } });
   });
 
   it("a Change card lists each field as old → new with no secret value, and allow merges onto the server as it is then", async () => {

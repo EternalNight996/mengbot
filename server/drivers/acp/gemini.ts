@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { userHome } from "../../env-path.ts";
+import { userHome } from "../../env/env-path.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 
 const AUTH_PREFERENCE = ["gemini-api-key", "oauth-personal", "vertex-ai"];

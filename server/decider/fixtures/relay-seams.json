@@ -1,12 +1,12 @@
 {
   "about": [
     "Shared contract between MengBot (server/decider/relay.ts) and the mengbot-cloud Admin's decision relay.",
-    "MB sends POST <MB_CLOUD_DECIDER_URL>/v1/systemone with Authorization: Bearer <MB_CLOUD_DECIDER_TOKEN>, the header below naming the seam, and `body` as the JSON body (Jev's System One shape).",
-    "The relay accepts a request only when the named seam's shape check passes; `accepts` is that verdict. MB never sends one it would refuse (tests check both sides agree).",
-    "An oversize request is answered 413; MB reads that as too large, says so plainly and never retries it.",
+    "MengBot sends POST <MB_CLOUD_DECIDER_URL>/v1/systemone with Authorization: Bearer <MB_CLOUD_DECIDER_TOKEN>, the header below naming the seam, and `body` as the JSON body (Jev's System One shape).",
+    "The relay accepts a request only when the named seam's shape check passes; `accepts` is that verdict. MengBot never sends one it would refuse (tests check both sides agree).",
+    "An oversize request is answered 413; MengBot reads that as too large, says so plainly and never retries it.",
     "Regenerate from the real request builders when a seam changes, and copy this file to the Admin."
   ],
-  "header": "x-mb-seam",
+  "header": "x-mengbot-seam",
   "endpoint": "/v1/systemone",
   "limits": {
     "maxBodyBytes": 65536,

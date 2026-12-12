@@ -7,7 +7,7 @@ import {
   TEAM_MANIFEST_VERSION,
   type TeamManifestMember,
   type TeamManifestV2,
-} from "./team-manifest.ts";
+} from "./team/team-manifest.ts";
 import type { MengColor } from "./store.ts";
 
 export type ScoutRole =

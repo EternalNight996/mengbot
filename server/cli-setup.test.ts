@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR, instanceConfigs, loadConfig, PROVIDER_CREDENTIAL_ENV, WORKSPACE_CREDENTIAL_ENV, type AppConfig } from "./config.ts";
-import { acquireDataDirLease } from "./data-dir-lease.ts";
-import { SetupCancelled, type SetupIo } from "./cli-prompts.ts";
-import { isSetupComplete, readCliStartup, runSetup, saveCliStartup } from "./cli-setup.ts";
+import { acquireDataDirLease } from "./data/data-dir-lease.ts";
+import { SetupCancelled, type SetupIo } from "./cli/cli-prompts.ts";
+import { isSetupComplete, readCliStartup, runSetup, saveCliStartup } from "./cli/cli-setup.ts";
 import { OpenAICompatDriver } from "./drivers/openai-compat.ts";
 
 const options = { dataDir: DATA_DIR, port: 8799 };

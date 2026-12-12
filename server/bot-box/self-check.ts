@@ -10,7 +10,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
-import { engineInstallRoots, npmEnginesPrefix } from "../engine-roots.ts";
+import { engineInstallRoots, npmEnginesPrefix } from "../engine/engine-roots.ts";
 import { BOX_PROBE_SCRIPT, BoxRunner, BOX_BROKER_PORT, BOX_EGRESS_PORT, defaultCodeRoots, type BoxChecks } from "./box.ts";
 import { closeSync, existsSync } from "node:fs";
 import type { BridgeTools } from "./bridge.ts";
@@ -80,13 +80,13 @@ export async function runBoxSelfCheck(options: SelfCheckOptions): Promise<SelfCh
   writeFileSync(join(otherTask, "notes.md"), `other turn ${marker}`);
   writeFileSync(join(botFolder, "MEMORY.md"), "own bot");
   // An engine laid out as `npm install -g --prefix` leaves one: its bin entry a relative link into the package.
-  const engineBin = join(npmEnginesPrefix(data), "bin"), engineName = "mb-probe-engine", engineSays = "mb-probe-engine ran";
+  const engineBin = join(npmEnginesPrefix(data), "bin"), engineName = "mengbot-probe-engine", engineSays = "mengbot-probe-engine ran";
   const enginePackage = join(npmEnginesPrefix(data), "lib", "node_modules", engineName, "bin");
   for (const dir of [engineBin, enginePackage]) mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeFileSync(join(enginePackage, engineName), `#!/bin/sh\necho '${engineSays}'\n`, { mode: 0o755 });
   symlinkSync(join("..", "lib", "node_modules", engineName, "bin", engineName), join(engineBin, engineName));
   // The box's private /tmp is what is checked, so the host file goes to /tmp itself where there is one.
-  const hostTmpFile = join(existsSync("/tmp") ? "/tmp" : tmpdir(), `mb-box-check-${randomBytes(6).toString("hex")}`);
+  const hostTmpFile = join(existsSync("/tmp") ? "/tmp" : tmpdir(), `mengbot-box-check-${randomBytes(6).toString("hex")}`);
   writeFileSync(hostTmpFile, "host tmp");
 
   // The key the broker takes over: its own value, so a box that is never brokered (the host's network) is not counted

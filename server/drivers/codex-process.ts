@@ -1,7 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { cpus } from "node:os";
-import { splitCliString } from "../env-path.ts";
+import { splitCliString } from "../env/env-path.ts";
 
 /** Every Codex app-server starts its MCP servers with its thread; many starting at once on a small host
  * push those calls past their timeouts. Launches past this many wait until one has its turn running. */

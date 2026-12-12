@@ -10,11 +10,11 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { scrubHeldSecrets } from "../../shared/redact.ts";
-import { BrowserLanes } from "../browser-lane.ts";
-import { BROWSER_CALL_DEFAULTS, type BrowserTiming } from "../browser-runtime.ts";
-import { SecretHolds, type SecretHold } from "../browser-secret-hold.ts";
-import { scrubBrowserResult } from "../browser-tool-shape.ts";
-import type { FillLoginDeps } from "../login-fill.ts";
+import { BrowserLanes } from "./browser-lane.ts";
+import { BROWSER_CALL_DEFAULTS, type BrowserTiming } from "./browser-runtime.ts";
+import { SecretHolds, type SecretHold } from "./browser-secret-hold.ts";
+import { scrubBrowserResult } from "./browser-tool-shape.ts";
+import type { FillLoginDeps } from "../login/login-fill.ts";
 import type { Backend, OpenedBrowser } from "./backends.ts";
 import type { CdpBrowser } from "./cdp/browser.ts";
 import type { Download } from "./cdp/downloads.ts";

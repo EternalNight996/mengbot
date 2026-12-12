@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ComputerIdleTimer } from "./computer-idle.ts";
+import { ComputerIdleTimer } from "./computer/computer-idle.ts";
 
 describe("ComputerIdleTimer", () => {
   beforeEach(() => vi.useFakeTimers());

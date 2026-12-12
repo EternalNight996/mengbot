@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 
 it("preserves conversations and scheduled work when deletion cannot save, then safely retries", async () => {
   const fixture = await launchVerificationServer();

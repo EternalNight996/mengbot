@@ -1,3 +1,4 @@
+import { siteRoot } from "./site-domain";
 /** Boat's credit for people MengBot introduces to Boat. The person claims it by writing to Boat themselves: the app only
  * opens a draft they send, so nothing is ever claimed for them. */
 export interface BoatOffer {
@@ -12,8 +13,8 @@ export interface BoatOffer {
 }
 
 export const BOAT_OFFER: BoatOffer = {
-  url: "https://www.mengbot.com.cn",
-  claimTo: "eternalnightyeah2@yeah.net",
+  url: siteRoot(),
+  claimTo: "mengbot996@163.com",
   subject: "MengBot website enquiry",
   body: "Hi MengBot team,\n\nI am using MengBot and would like to ask about ___.\n\nThanks!",
   until: null,

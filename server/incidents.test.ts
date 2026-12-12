@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import "./server-line-packs.ts";
 import { chiefForBot, INCIDENT_HARD_LIMIT, INCIDENT_RETRY_LIMIT, IncidentLedger, incidentChip, incidentRequest, incidentText, type Incident } from "./incidents.ts";
-import { withPeerProvenance } from "./peer-provenance.ts";
+import { withPeerProvenance } from "./peer/peer-provenance.ts";
 
 const bots = [
   { id: "clive", name: "Clive", section: "Ops", chiefOfStaff: true },

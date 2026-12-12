@@ -1,5 +1,5 @@
 import { EXCERPT_SUMMARY_HEADER } from "../shared/wire.ts";
-import { boundedContextText, MAX_SUMMARY_BYTES, type ReplayEntry } from "./context-rebuild.ts";
+import { boundedContextText, MAX_SUMMARY_BYTES, type ReplayEntry } from "./context/context-rebuild.ts";
 
 /** Preserve recent exchanges verbatim. The caller excludes the incoming
  * request, so compaction never folds a turn that has not executed yet. */

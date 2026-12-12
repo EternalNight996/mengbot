@@ -3,16 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { addressHere, answerConnection, KEY_PROVIDERS, launcherOf, listConnections, releaseConnection, runsHere, signInDigest } from "./cloud-connections.ts";
+import { addressHere, answerConnection, KEY_PROVIDERS, launcherOf, listConnections, releaseConnection, runsHere, signInDigest } from "./cloud/cloud-connections.ts";
 import type { AppConfig } from "./config.ts";
 import type { HighLevelConnection } from "./highlevel/store.ts";
-import type { McpOAuthRecord } from "./mcp-oauth-store.ts";
-import type { StoredMcpServer } from "./mcp-registry.ts";
+import type { McpOAuthRecord } from "./mcp/mcp-oauth-store.ts";
+import type { StoredMcpServer } from "./mcp/mcp-registry.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const dirs: string[] = [];
 afterEach(async () => { for (const dir of dirs.splice(0)) await removeTempDir(dir); });
-const temp = () => { const dir = mkdtempSync(join(tmpdir(), "mb-connections-")); dirs.push(dir); return dir; };
+const temp = () => { const dir = mkdtempSync(join(tmpdir(), "mengbot-connections-")); dirs.push(dir); return dir; };
 
 const stdio = (command: string, args: string[] = [], env: Record<string, string> = {}): StoredMcpServer => ({ command, args, env, enabled: true });
 const remote = (url: string, extra: Partial<StoredMcpServer> = {}): StoredMcpServer => ({ type: "http", url, headers: {}, enabled: true, ...extra } as StoredMcpServer);

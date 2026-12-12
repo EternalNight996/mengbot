@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>登录 MengBot</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(1100px 620px at 18% 0%,#2c2118 0%,#0b0d10 58%);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#f4f4f5}
+.card{width:min(400px,calc(100vw - 32px));padding:30px;border-radius:22px;background:rgba(24,25,29,.94);border:1px solid rgba(255,255,255,.08);box-shadow:0 24px 80px rgba(0,0,0,.45);backdrop-filter:blur(18px)}
+.brand{display:flex;align-items:center;gap:11px;margin-bottom:24px}.mark{width:42px;height:42px;border-radius:13px;background:url("{{BRAND_ICON}}") center/cover no-repeat;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+.brand b{font-size:15px}.brand small{display:block;font-size:12px;color:#8d9099;margin-top:2px}
+h1{margin:0 0 6px;font-size:22px;letter-spacing:-.3px}.sub{margin:0 0 22px;color:#9a9ca3;font-size:13px;line-height:1.6}
+label{display:block;margin:13px 0 6px;font-size:12px;color:#a1a3aa}
+input[type=email],input[type=password]{width:100%;padding:12px 13px;border-radius:12px;border:1px solid #343740;background:#15171b;color:#f4f4f5;font-size:14px;outline:none;transition:border-color .15s,box-shadow .15s}
+input[type=email]:focus,input[type=password]:focus{border-color:#ff8a55;box-shadow:0 0 0 3px rgba(255,120,60,.14)}
+.error{margin:0 0 14px;padding:10px 12px;border-radius:11px;background:rgba(255,88,88,.12);border:1px solid rgba(255,88,88,.28);color:#ffb7ad;font-size:13px}
+.hidden{display:none}
+button{width:100%;margin-top:20px;padding:12px;border:0;border-radius:12px;background:linear-gradient(135deg,#ff9a62,#ff6a3d);color:#1b0e07;font-weight:700;font-size:15px;cursor:pointer}
+button:hover{filter:brightness(1.04)}.keep{display:flex;align-items:center;gap:8px;margin-top:14px;color:#9a9ca3;font-size:12px}.keep input{width:auto;margin:0}
+.footer{margin:20px 0 0;text-align:center;font-size:12px;color:#777b84}a{color:#ff9a62;text-decoration:none}
+</style>
+<div class="card">
+  <div class="brand"><div class="mark" role="img" aria-label="MengBot"></div><div><b>MengBot</b><small>Cloud 账号</small></div></div>
+  <h1>登录</h1>
+  <p class="sub">一个账号通行 MengBot 客户端、管理端和统计。</p>
+  <p class="error {{ERROR_CLASS}}" role="alert">{{ERROR}}</p>
+  <form method="post">
+    <label for="email">邮箱</label>
+    <input id="email" name="email" type="email" autocomplete="username" required value="{{EMAIL}}">
+    <label for="password">密码</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    <label class="keep"><input name="keep_password" type="checkbox" value="1" {{KEEP}}> 保留密码登录</label>
+    <button type="submit">继续</button>
+  </form>
+  <p class="footer">没有账号？<a id="registerLink" href="/register">去注册</a></p>
+</div>
+<script>
+  // 带上当前 interaction 路径，注册完直接回到授权流程，不用重新点一次登录。
+  document.getElementById('registerLink').href = '/register?next=' + encodeURIComponent(location.pathname);
+</script>
+</html>

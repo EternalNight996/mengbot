@@ -1,8 +1,11 @@
 // One builder for every turn's system prompt, so what a bot receives and the "what the model sees" preview are the same bytes.
-import { soulSystemPrompt } from "./bot-folder.ts";
-import { theirComputer } from "./lent-computers.ts";
+import { soulSystemPrompt } from "./bot/bot-folder.ts";
+import { parseGear, type BotGear } from "../shared/gear.ts";
+import { gearSystemPrompt } from "./gear/gear-prompt.ts";
+import { gearTable, type GearTable } from "./gear/gear-table.ts";
+import { theirComputer } from "./lent/lent-computers.ts";
 import { agentsToolBridged } from "./drivers/agents-bridge.ts";
-import { teammateAvailabilityPrompt, type RosterMember } from "./peer-roster.ts";
+import { teammateAvailabilityPrompt, type RosterMember } from "./peer/peer-roster.ts";
 import type { ConnectorToolGrant } from "../shared/wire.ts";
 import { loginLabel, type LoginPlace } from "../shared/logins.ts";
 import { isConversational, type ReplyStyle } from "../shared/reply-style.ts";
@@ -32,6 +35,17 @@ const VOLATILE_SECTIONS = new Set(["memory", "mentions", "outstanding", "teammat
 /** Its id is what puts it in the volatile half. */
 export function teamAvailabilityPart(team: readonly RosterMember[]): PromptPart {
   return { id: "availability", label: "Team availability", text: teammateAvailabilityPrompt(team) };
+}
+
+/** 装备（gear）段落: which staged playbook this bot works from. Stable, not volatile: it changes only when the
+ * person changes the setting, so a turn never re-uploads the cached prefix for it. No gear mounts no section at
+ * all, which keeps the prompt byte-identical for every bot that never used one. The stage table comes from
+ * gearTable (the other app's GET /api/gear/<id>, else the mirror in shared/gear.ts); priming it is fire-and-forget,
+ * because assembling a prompt must never wait on another process. */
+export function gearPart(gear: BotGear | undefined, table: GearTable = gearTable): PromptPart {
+  const mounted = parseGear(gear);
+  if (mounted) table.primeIfStale([mounted]);
+  return { id: "gear", label: "Gear", text: gearSystemPrompt(mounted, (id) => table.section(id)) };
 }
 
 /** One standing rule for a bridged turn, so every tool name the prompt, a description or a result gives
@@ -135,7 +149,7 @@ export function computerPrompt(kind: ComputerPromptKind | null): string {
 export const CLOUD_HOME_PLACE = "the user's My Cloud, their always-on MengBot in the cloud, not on their own computer";
 
 // The Cloud prompt names the synced folders; index.ts reads the registry through here.
-export { syncedFolders } from "./cloud-sync-store.ts";
+export { syncedFolders } from "./cloud/cloud-sync-store.ts";
 
 /** `asks`: the person's own Cloud, whose bots ask them to turn on what their computer doesn't give now (ask_for_computer). */
 export function cloudHomePrompt(sharedComputerTools: boolean, synced: ReadonlyArray<{ computerName: string; pcPath: string; cloudPath: string }> = [],
@@ -207,7 +221,7 @@ export const JUST_DO_IT_PROMPT =
   " Just do it is on: do not stop to ask the person to confirm a step or choose between options. Use what you know, a connected app, the web, a signed-in browser, then the computer; take the sensible default for anything left, carry on, and say in one plain line what you chose. Ask them only for what only they can do: a sign-in, a payment, a secret or an account of theirs.";
 
 export const CREDENTIAL_PROMPT =
-  " If a supported API key is missing for the service actually needed, use request_credential to create a secure credential request; a 1Password service account token, for signing in with logins from a 1Password vault, is one too (credential_id onePasswordToken). Before requesting a computer-provider key, inspect the configured targets with select_computer; an existing self-hosted VPS does not need Boat credentials. Do not request a different provider's key merely because a task mentions cloud. For any other secret (a Stripe or npm token, a webhook signing secret), give request_credential a label, reason and delivery: ref for mcp_server, file for your own commands. mcp_server sets up MCP servers in the chat: suggest one when a task needs a service you can't reach yet, and add, turn on or change one once the person asks or agrees. A freshly QR-paired mobile app or the desktop app can show the secure entry card. Never claim it opened unless the request succeeded, and never ask the user to paste credentials into chat.";
+  " If a supported API key is missing for the service actually needed, use request_credential to create a secure credential request; none of them opens a password vault: the person connects Bitwarden in Settings → Logins themselves. Before requesting a computer-provider key, inspect the configured targets with select_computer; an existing self-hosted VPS does not need Boat credentials. Do not request a different provider's key merely because a task mentions cloud. For any other secret (a Stripe or npm token, a webhook signing secret), give request_credential a label, reason and delivery: ref for mcp_server, file for your own commands. mcp_server sets up MCP servers in the chat: suggest one when a task needs a service you can't reach yet, and add, turn on or change one once the person asks or agrees. A freshly QR-paired mobile app or the desktop app can show the secure entry card. Never claim it opened unless the request succeeded, and never ask the user to paste credentials into chat.";
 /** Ten minutes stays inside the 20-minute turn stall watchdog, which sees nothing while a command runs. */
 export const BASH_MAX_TIMEOUT_MS = 600_000;
 const LONG_COMMANDS_TEXT =
@@ -241,6 +255,8 @@ export const BOT_API_PROMPT =
   " This message came through this bot's API. Answer from your standing instructions and what you already know, and keep credentials and file paths out of your reply.";
 export const TEAM_MEMORY_PROMPT =
   " When you learn who someone is, where something lives, what was decided, or what a term or nickname means, propose it with propose_team_memory. It applies immediately and the person sees it with an Undo; only a pending result waits for the owner, and then do not claim it is remembered.";
+export const MARKET_HIRING_PROMPT =
+  " Hiring: when the person asks to 招聘/招人/添加员工/组建团队, call market_search first — before inventing a role or writing a new prompt — and search ALL libraries (omit kind: employee, team, workflow, skill, app and MCP). Do not narrow to kind:\"staff\": matching team and workflow packs often carry the management method the new role needs. Show 3-5 matches with their kind (name + what it does + detail link), let the person choose, then install that template or use its full 岗位提示词. If a second, narrower search is useful, do it after the all-library search and say what it added. The full job prompt is on the market detail page and, once installed, in the bot's playbook/SOUL; the short description is not the full prompt.";
 export const PROFILE_PROMPT =
   " If the user asks you to change who you are — your name, title, description, or standing instructions (SOUL.md) — or to set yourself up, use propose_profile. MengBot has native bot-creation and team-setup tools for Chiefs: use your authorized tools rather than computer control to click through this app. Other bots should ask a reachable Chief through the peer tools; if none is reachable, explain the team-access blocker instead of clicking around it or claiming bots cannot be created programmatically." + APPLIED_RESULT_PROMPT;
 

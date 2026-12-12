@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { HELD_SECRET_MASK } from "./redact.ts";
-import { COMMAND_SUMMARY_MAX, askInputSummary, commandSummary, previewIsPartial, toolDetailPreview } from "./tool-summary.ts";
+import { COMMAND_SUMMARY_MAX, askInputSummary, commandSummary, previewIsPartial, toolDetailPreview } from "./tool/tool-summary.ts";
 
 describe("toolDetailPreview", () => {
   it("keeps useful input and results while removing nested credentials and binary data", () => {
@@ -45,14 +45,14 @@ describe("toolDetailPreview", () => {
 
 describe("commandSummary", () => {
   it("is the shell command, cut at 200", () => {
-    expect(commandSummary({ command: "pnpm control:mb doctor --url http://127.0.0.1:1", url: "x" }))
-      .toBe("pnpm control:mb doctor --url http://127.0.0.1:1");
+    expect(commandSummary({ command: "pnpm control:mengbot doctor --url http://127.0.0.1:1", url: "x" }))
+      .toBe("pnpm control:mengbot doctor --url http://127.0.0.1:1");
     expect(commandSummary({ command: "x".repeat(260) })).toBe("x".repeat(200));
   });
 
   it("says nothing for a call that runs no command — a Read, an Edit, a fetch", () => {
     expect(commandSummary({ file_path: "/tmp/notes.md" })).toBeUndefined();
-    expect(commandSummary({ file_path: "scripts/control-mb.ts", old_string: "a", new_string: "b" })).toBeUndefined();
+    expect(commandSummary({ file_path: "scripts/control-mengbot.ts", old_string: "a", new_string: "b" })).toBeUndefined();
     expect(commandSummary({ url: "https://example.com/docs" })).toBeUndefined();
     expect(commandSummary({ question: "Which one?" })).toBeUndefined();
     expect(commandSummary({})).toBeUndefined();

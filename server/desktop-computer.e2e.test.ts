@@ -102,7 +102,7 @@ describe("this computer belongs to the desktop app's own server", () => {
   const itHost = process.platform === "linux" ? it.skip : it;
 
   beforeAll(() => {
-    home = mkdtempSync(join(tmpdir(), "mb-desktop-computer-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-desktop-computer-"));
     data = join(home, "data");
     ui = join(home, "static");
     stateFile = join(home, "vm.json");

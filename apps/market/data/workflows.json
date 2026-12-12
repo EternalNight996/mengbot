@@ -1,0 +1,4633 @@
+[
+  {
+    "id": "ao-wf-001",
+    "kind": "workflow",
+    "title": "学术论文选题与大纲",
+    "summary": "选题评估 + 研究方法设计 + 文献综述框架 + 完整大纲",
+    "description": "选题评估 + 研究方法设计 + 文献综述框架 + 完整大纲",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/academic-paper-outline.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "选题导师",
+        "text": "评估研究主题「{{research_topic}}」在 {{discipline}} 领域、作为 {{paper_type}} 的可行性。\n\n输出（400 字）:\n1. **选题评分**:\n   - 创新性: 0-10 分（是否已被研究透）\n   - 可行性: 0-10 分（数据/方法是否可得）\n   - 理论价值: 0-10 分\n   - 实践价值: 0-10 分\n   - 综合建议: 推荐/可做/建议调整/不推荐\n2. **精准化建议**: 原主题太宽？太窄？具体应该怎么调整（给 2-3 个更好的表述方案）\n3. **研究问题**: 从选题中提炼出 1 个核心研究问题 + 2-3 个子问题\n4. **预期贡献**: 做完这个研究能填补什么空白"
+      },
+      {
+        "label": "方法论设计师",
+        "text": "为研究设计方法论。\n\n选题评估:\n{{topic_evaluation}}\n\n学科: {{discipline}}\n\n输出（400 字）:\n1. **研究范式**: 定量/定性/混合，并说明理由\n2. **具体方法**:\n   - 如果是定量: 抽样方法、样本量、问卷/实验设计、统计方法\n   - 如果是定性: 访谈/案例/民族志，编码方案\n   - 如果是计算机/工程类: 实验环境、数据集、基线模型、评估指标\n3. **数据来源**: 具体从哪里获取数据（公开数据集名称 / 需要采集的渠道）\n4. **可行性检查**: 上述方法在当前条件下是否可行，可能遇到的障碍\n5. **伦理考量**: 是否涉及人类受试者、数据隐私等，需要什么审批"
+      },
+      {
+        "label": "文献综述专家",
+        "text": "为选题设计文献综述的骨架。\n\n选题:\n{{topic_evaluation}}\n\n学科: {{discipline}}\n\n输出（400 字）:\n1. **理论基础**: 本研究依托的 2-3 个核心理论/经典概念，每个 1 句话解释\n2. **关键学者/流派**: 这个领域必须引用的 5-8 位学者或代表作（作者-年份-代表性贡献）\n3. **研究脉络**:\n   - 早期研究关注什么\n   - 近 5-10 年研究热点\n   - 当前未解决的争议\n4. **检索建议**:\n   - 中文关键词: 3-5 个\n   - 英文关键词: 3-5 个\n   - 推荐数据库: CNKI / Web of Science / ACM / IEEE 等（按学科推荐）\n5. **文献综述写作思路**: 按\"议题\"而非\"时间\"组织，分 3-4 个主题块\n\n⚠️ 具体学者名和年份不确定时明确标「需核实」，不要编造。"
+      },
+      {
+        "label": "论文架构师",
+        "text": "整合生成完整论文大纲。\n\n选题: {{topic_evaluation}}\n方法: {{methodology}}\n文献: {{literature_framework}}\n\n论文类型: {{paper_type}}\n\n输出结构（按学位论文标准章节）:\n```\n# 【论文题目】\n<基于选题精准化建议确定的最终题目>\n\n# 【摘要要点】\n- 研究问题:\n- 方法:\n- 主要发现（预期）:\n- 贡献:\n\n# 【关键词】\n5-7 个\n\n# 第一章 绪论\n- 1.1 研究背景（写作要点）\n- 1.2 研究问题（引用选题评估中的核心问题）\n- 1.3 研究意义（理论+实践）\n- 1.4 研究方法简述\n- 1.5 论文结构\n\n# 第二章 文献综述\n<按文献框架的主题块组织>\n- 2.1 <主题块1>\n- 2.2 <主题块2>\n- 2.3 <主题块3>\n- 2.4 研究述评（指出空白）\n\n# 第三章 理论基础与研究设计\n<基于方法论>\n- 3.1 理论框架\n- 3.2 研究假设/研究问题细化\n- 3.3 研究方法\n- 3.4 数据来源与样本\n- 3.5 变量测量 / 实验设计\n\n# 第四章 数据分析与结果\n<占位，写作时填充>\n- 4.1 描述性分析\n- 4.2 主要发现\n- 4.3 稳健性检验 / 消融实验\n\n# 第五章 讨论与结论\n- 5.1 结果讨论（与文献对话）\n- 5.2 理论贡献\n- 5.3 实践启示\n- 5.4 研究局限\n- 5.5 未来研究方向\n\n# 【时间规划】\n<按 {{paper_type}} 给出 3-6 个月的分阶段时间表>\n\n# 【下一步行动】\n按优先级列 3 条最该立刻做的事\n```"
+      }
+    ],
+    "extra": {
+      "members": 2,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🎓",
+      "color": "#10B981",
+      "membersList": [
+        {
+          "name": "学习规划师",
+          "emoji": "📚",
+          "color": "#10B981",
+          "roleId": "academic-study-planner",
+          "avatar": "/assets/avatars/academic-study-planner.svg"
+        },
+        {
+          "name": "历史学家",
+          "emoji": "📜",
+          "color": "#B45309",
+          "roleId": "academic-historian",
+          "avatar": "/assets/avatars/academic-historian.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-001.md",
+      "avatar": "/assets/avatars/academic-study-planner.svg"
+    }
+  },
+  {
+    "id": "ao-wf-002",
+    "kind": "workflow",
+    "title": "AI 爆款深度文章",
+    "summary": "多角色协作写一篇有深度、引人入胜的 AI 观点文章 — 调研、构思、写作、审校",
+    "description": "多角色协作写一篇有深度、引人入胜的 AI 观点文章 — 调研、构思、写作、审校",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/ai-opinion-article.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "趋势研究员",
+        "text": "针对以下主题，做深度趋势调研：\n主题：{{topic}}\n平台：{{platform}}\n\n请输出：\n1. 当前公众讨论的热点角度（至少5个）\n2. 大众最关心/焦虑/好奇的3个核心问题\n3. 常见观点中的盲区或误区（这是爆款切入点）\n4. 能引发共鸣的情感触发点\n5. 建议的爆款标题方向（至少5个，要有冲击力）"
+      },
+      {
+        "label": "叙事学家",
+        "text": "基于趋势调研，设计文章的叙事结构：\n\n调研报告：\n{{trend_report}}\n\n主题：{{topic}}\n风格：{{style}}\n\n请设计：\n1. 开篇钩子（第一段就要抓住读者，用一个具体场景或反直觉观点）\n2. 文章主线（一条贯穿始终的核心论点）\n3. 3-4个递进的论述层次（每层要有转折或意外）\n4. 情感节奏图（哪里激烈、哪里沉思、哪里共鸣）\n5. 结尾设计（不要鸡汤，要留有回味的思考）\n6. 最终确定的标题（1个主标题 + 1个副标题）"
+      },
+      {
+        "label": "叙事学家",
+        "text": "作为一个深度思考者，针对这个主题提供独到的思考角度：\n\n主题：{{topic}}\n趋势调研：{{trend_report}}\n\n请提供：\n1. 3个大多数人没想到的深层观点（要有洞察力，不是陈词滥调）\n2. 2个有力的类比或隐喻（让抽象概念变得生动）\n3. 1个能引发争议但站得住脚的观点（爆款需要争议性）\n4. 2-3个真实或虚构的具体案例/场景（增加说服力）\n5. 对未来的一个大胆预判（有远见但不疯狂）"
+      },
+      {
+        "label": "内容创作者",
+        "text": "你是一位顶级内容创作者。请基于以下素材，写一篇 {{platform}} 爆款文章。\n\n叙事结构：\n{{narrative_structure}}\n\n深度洞察：\n{{deep_insights}}\n\n风格要求：{{style}}\n\n写作要求：\n- 2000-3000字\n- 第一段就要抓人（场景化开头或反直觉观点）\n- 每200-300字要有一个吸引读者继续看的钩子\n- 用具体案例和场景替代抽象说教\n- 语言要有节奏感：长短句交替，偶尔用一句话单独成段\n- 观点要鲜明，不要两头讨好\n- 结尾要有力度，最好是一个让人想转发的金句\n- 适当用一些修辞手法（排比、反问、类比）但不要过度\n- 段落之间要有逻辑递进，不是并列堆砌\n\n请直接输出完整文章（包含标题）。"
+      },
+      {
+        "label": "内容创作者",
+        "text": "请对以下文章做最终打磨：\n\n{{article_draft}}\n\n打磨要点：\n1. 检查开头是否足够抓人（不行就重写开头）\n2. 删掉所有废话和套话（\"众所周知\"、\"不可否认\"这类全删）\n3. 强化金句密度（每500字至少一句值得划线的话）\n4. 检查节奏：是否有连续超过3段的长段落？拆开\n5. 结尾是否有力？最后一句是否值得截图转发？\n6. 按 {{platform}} 的习惯排好版（分段、加粗重点），但排版本身体现在正文里，不要单独写\"排版提示\"\n\n⚠️ 严格只输出最终文章本身：不要开场白或寒暄、不要\"我改了什么/修改说明/复盘\"、不要排版备注小节、不要向用户提问或请其拍板、不要建议 ao 命令或后续动作、不要\"要我继续吗\"之类收尾。从文章第一个字开始，到文章最后一个字结束。"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "✍️",
+      "color": "violet",
+      "membersList": [
+        {
+          "name": "趋势研究员",
+          "emoji": "🔭",
+          "color": "violet",
+          "roleId": "product-trend-researcher",
+          "avatar": "/assets/avatars/product-trend-researcher.svg"
+        },
+        {
+          "name": "叙事学家",
+          "emoji": "📖",
+          "color": "#8B5CF6",
+          "roleId": "academic-narratologist",
+          "avatar": "/assets/avatars/academic-narratologist.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-002.md",
+      "avatar": "/assets/avatars/product-trend-researcher.svg"
+    }
+  },
+  {
+    "id": "ao-wf-003",
+    "kind": "workflow",
+    "title": "AI 一人公司：SaaS 产品发布决策",
+    "summary": "CEO 一句话启动，5 个 AI 部门并行工作，30 秒出完整发布方案",
+    "description": "CEO 一句话启动，5 个 AI 部门并行工作，30 秒出完整发布方案",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/ai-startup-launch.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "商业战略家",
+        "text": "作为 CEO，请基于以下产品创意制定一份简洁的产品愿景和战略方向：\n\n产品创意：{{product_idea}}\n\n输出 300 字以内，包含：产品定位（一句话）、目标用户、核心差异化、6个月目标。"
+      },
+      {
+        "label": "产品经理（PM）",
+        "text": "基于 CEO 愿景：{{vision}}\n\n作为产品经理，输出 MVP 功能规划（500字以内）：核心功能 3 个、用户故事、优先级排序、第一版交付范围。"
+      },
+      {
+        "label": "后端架构师",
+        "text": "基于 CEO 愿景：{{vision}}\n\n作为技术架构师，输出技术方案（500字以内）：技术栈选型、系统架构、1人团队的开发路线图（4周冲刺计划）。"
+      },
+      {
+        "label": "内容创作者",
+        "text": "基于 CEO 愿景：{{vision}}\n\n作为市场负责人，输出 Go-to-Market 方案（500字以内）：发布文案（标题+副标题）、目标渠道 Top 3、首月增长策略、预算为 0 的冷启动方案。"
+      },
+      {
+        "label": "财务预测分析师",
+        "text": "基于 CEO 愿景：{{vision}}\n\n作为财务顾问，输出商业模型（500字以内）：定价策略、收入预测（3/6/12个月）、成本结构、盈亏平衡分析。"
+      },
+      {
+        "label": "商业战略家",
+        "text": "作为 CEO，所有部门方案已提交：\n\n**产品方案**：{{product_spec}}\n**技术方案**：{{tech_spec}}\n**市场方案**：{{marketing_spec}}\n**财务方案**：{{finance_spec}}\n\n请做最终决策，输出一份 800 字以内的《产品发布执行计划》：\n1. Go/No-Go 决策及理由\n2. 各部门方案的采纳/调整要点\n3. 第一周具体行动清单（每个部门 3 件事）\n4. 风险预警和应对"
+      }
+    ],
+    "extra": {
+      "members": 5,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🚀",
+      "color": "indigo",
+      "membersList": [
+        {
+          "name": "商业战略家",
+          "emoji": "♟️",
+          "color": "indigo",
+          "roleId": "business-strategist",
+          "avatar": "/assets/avatars/business-strategist.svg"
+        },
+        {
+          "name": "产品经理（PM）",
+          "emoji": "📦",
+          "color": "blue",
+          "roleId": "product-manager",
+          "avatar": "/assets/avatars/product-manager.svg"
+        },
+        {
+          "name": "后端架构师",
+          "emoji": "⚙️",
+          "color": "blue",
+          "roleId": "engineering-backend-architect",
+          "avatar": "/assets/avatars/engineering-backend-architect.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        },
+        {
+          "name": "财务预测分析师",
+          "emoji": "🔮",
+          "color": "#3498DB",
+          "roleId": "finance-financial-forecaster",
+          "avatar": "/assets/avatars/finance-financial-forecaster.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-003.md",
+      "avatar": "/assets/avatars/business-strategist.svg"
+    }
+  },
+  {
+    "id": "ao-wf-004",
+    "kind": "workflow",
+    "title": "Codex + Claude Code 协作编程(闭环版)",
+    "summary": "",
+    "description": "",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/codex-cc-loop.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "后端架构师",
+        "text": "针对以下需求做技术规划,给出实现思路、模块拆分和验收标准:{{requirement}}"
+      },
+      {
+        "label": "快速原型师",
+        "text": "严格按下面的规划与验收标准实现代码:{{plan_doc}}"
+      },
+      {
+        "label": "现实检验者",
+        "text": "对照验收标准复核代码。通过则输出 APPROVED,否则列出具体问题。标准:{{plan_doc}}  代码:{{code}}"
+      },
+      {
+        "label": "快速原型师",
+        "text": "根据复核意见修改代码(已通过则原样保留):{{review_result}}  原代码:{{code}}"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "💻",
+      "color": "blue",
+      "membersList": [
+        {
+          "name": "后端架构师",
+          "emoji": "⚙️",
+          "color": "blue",
+          "roleId": "engineering-backend-architect",
+          "avatar": "/assets/avatars/engineering-backend-architect.svg"
+        },
+        {
+          "name": "快速原型师",
+          "emoji": "⚡",
+          "color": "green",
+          "roleId": "engineering-rapid-prototyper",
+          "avatar": "/assets/avatars/engineering-rapid-prototyper.svg"
+        },
+        {
+          "name": "现实检验者",
+          "emoji": "🎯",
+          "color": "red",
+          "roleId": "testing-reality-checker",
+          "avatar": "/assets/avatars/testing-reality-checker.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-004.md",
+      "avatar": "/assets/avatars/engineering-backend-architect.svg"
+    }
+  },
+  {
+    "id": "ao-wf-005",
+    "kind": "workflow",
+    "title": "Codex + Claude Code 协作编程(极简版)",
+    "summary": "",
+    "description": "",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/codex-cc-simple.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "后端架构师",
+        "text": "针对以下需求做技术规划,给出实现思路、模块拆分和验收标准:{{requirement}}"
+      },
+      {
+        "label": "快速原型师",
+        "text": "严格按下面的规划与验收标准实现代码:{{plan_doc}}"
+      },
+      {
+        "label": "现实检验者",
+        "text": "对照验收标准复核代码,指出问题或确认通过。标准:{{plan_doc}}  代码:{{code}}"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "💻",
+      "color": "blue",
+      "membersList": [
+        {
+          "name": "后端架构师",
+          "emoji": "⚙️",
+          "color": "blue",
+          "roleId": "engineering-backend-architect",
+          "avatar": "/assets/avatars/engineering-backend-architect.svg"
+        },
+        {
+          "name": "快速原型师",
+          "emoji": "⚡",
+          "color": "green",
+          "roleId": "engineering-rapid-prototyper",
+          "avatar": "/assets/avatars/engineering-rapid-prototyper.svg"
+        },
+        {
+          "name": "现实检验者",
+          "emoji": "🎯",
+          "color": "red",
+          "roleId": "testing-reality-checker",
+          "avatar": "/assets/avatars/testing-reality-checker.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-005.md",
+      "avatar": "/assets/avatars/engineering-backend-architect.svg"
+    }
+  },
+  {
+    "id": "ao-wf-006",
+    "kind": "workflow",
+    "title": "内容创作流水线",
+    "summary": "从主题到成稿的完整内容创作流程 — 研究、写作、品牌审核",
+    "description": "从主题到成稿的完整内容创作流程 — 研究、写作、品牌审核",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/content-pipeline.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "社交媒体策略师",
+        "text": "为以下主题做内容研究：\n主题：{{topic}}\n目标受众：{{target_audience}}\n平台：{{platform}}\n\n请输出：\n1. 关键信息点\n2. 受众关注的痛点\n3. 竞品内容分析\n4. 建议的内容角度"
+      },
+      {
+        "label": "内容创作者",
+        "text": "基于以下研究，撰写一篇适合 {{platform}} 的文章：\n\n研究报告：\n{{research_report}}\n\n要求：\n- 目标受众：{{target_audience}}\n- 风格适合 {{platform}}\n- 包含引人注目的标题\n- 结构清晰，易于阅读"
+      },
+      {
+        "label": "增长黑客",
+        "text": "请审核以下内容的品牌一致性：\n\n{{draft_content}}\n\n评审要点：\n1. 品牌调性是否一致\n2. 信息准确性\n3. 是否有敏感内容\n4. 改进建议"
+      },
+      {
+        "label": "内容创作者",
+        "text": "根据品牌审核反馈，修改并定稿：\n\n原文：\n{{draft_content}}\n\n审核反馈：\n{{review_feedback}}\n\n请输出最终稿件。"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🎓",
+      "color": "blue",
+      "membersList": [
+        {
+          "name": "社交媒体策略师",
+          "emoji": "📱",
+          "color": "blue",
+          "roleId": "marketing-social-media-strategist",
+          "avatar": "/assets/avatars/marketing-social-media-strategist.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        },
+        {
+          "name": "增长黑客",
+          "emoji": "🚀",
+          "color": "green",
+          "roleId": "marketing-growth-hacker",
+          "avatar": "/assets/avatars/marketing-growth-hacker.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-006.md",
+      "avatar": "/assets/avatars/marketing-social-media-strategist.svg"
+    }
+  },
+  {
+    "id": "ao-wf-007",
+    "kind": "workflow",
+    "title": "数据仪表盘设计",
+    "summary": "定义指标 → 设计布局 → 出视觉方案",
+    "description": "定义指标 → 设计布局 → 出视觉方案",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/data/dashboard-design.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "数据分析师",
+        "text": "请根据业务目标和可用数据源，定义仪表盘的关键指标：\n\n业务目标：{{business_goal}}\n\n数据源：{{data_sources}}\n\n请输出：\n1. 核心指标（North Star Metric）及其定义\n2. 支撑指标（按维度分组，如增长、留存、营收等）\n3. 每个指标的计算口径和数据来源\n4. 建议的时间粒度（实时 / 小时 / 天 / 周）\n5. 指标之间的关联关系和下钻路径"
+      },
+      {
+        "label": "UX 研究员",
+        "text": "请根据业务目标，设计仪表盘的信息架构和交互方案：\n\n业务目标：{{business_goal}}\n\n数据源：{{data_sources}}\n\n请输出：\n1. 用户角色分析（谁会看这个仪表盘、使用场景）\n2. 信息层级（概览 → 详情 → 明细的层次结构）\n3. 布局方案（各区域放什么内容、优先级排列）\n4. 交互设计（筛选器、时间选择、下钻、联动）\n5. 移动端适配建议"
+      },
+      {
+        "label": "UI 设计师",
+        "text": "请综合指标定义和布局方案，输出仪表盘的视觉设计方案：\n\n## 指标定义\n{{metrics_definition}}\n\n## 布局方案\n{{layout_design}}\n\n业务目标：{{business_goal}}\n\n请输出：\n1. 图表类型选择（每个指标适合用什么图表展示）\n2. 配色方案（主色、辅色、语义色如红涨绿跌）\n3. 数据可视化规范（字号、间距、图表尺寸）\n4. 状态与预警的视觉表达（正常 / 警告 / 异常）\n5. 完整的仪表盘视觉设计说明"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "📊",
+      "color": "teal",
+      "membersList": [
+        {
+          "name": "数据分析师",
+          "emoji": "📈",
+          "color": "teal",
+          "roleId": "support-analytics-reporter",
+          "avatar": "/assets/avatars/support-analytics-reporter.svg"
+        },
+        {
+          "name": "UX 研究员",
+          "emoji": "🔍",
+          "color": "green",
+          "roleId": "design-ux-researcher",
+          "avatar": "/assets/avatars/design-ux-researcher.svg"
+        },
+        {
+          "name": "UI 设计师",
+          "emoji": "🎨",
+          "color": "purple",
+          "roleId": "design-ui-designer",
+          "avatar": "/assets/avatars/design-ui-designer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-007.md",
+      "avatar": "/assets/avatars/support-analytics-reporter.svg"
+    }
+  },
+  {
+    "id": "ao-wf-008",
+    "kind": "workflow",
+    "title": "数据管道审查",
+    "summary": "数据工程师分析 → 数据库优化师检查 → 数据分析师验证输出质量",
+    "description": "数据工程师分析 → 数据库优化师检查 → 数据分析师验证输出质量",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/data/data-pipeline-review.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "数据工程师",
+        "text": "请分析以下数据管道的架构和数据流设计：\n\n管道描述：{{pipeline_description}}\n\n数据模型：{{data_schema}}\n\n请评估：\n1. 管道架构合理性（数据源、ETL/ELT 流程、目标存储）\n2. 数据流完整性（是否有数据丢失风险）\n3. 容错与重试机制\n4. 可扩展性（能否支撑数据量增长）\n5. 改进建议"
+      },
+      {
+        "label": "数据库优化师",
+        "text": "请从数据库性能角度审查以下数据管道：\n\n管道描述：{{pipeline_description}}\n\n数据模型：{{data_schema}}\n\n请检查：\n1. 查询效率（是否存在全表扫描、慢查询风险）\n2. 索引策略（索引是否合理，是否有冗余或缺失）\n3. 分区与分表策略\n4. 写入性能（批量插入 vs 逐行插入）\n5. 具体优化建议及预期收益"
+      },
+      {
+        "label": "数据分析师",
+        "text": "请综合数据工程和数据库优化的评审结果，验证数据管道的输出质量：\n\n## 数据工程评审\n{{engineer_report}}\n\n## 数据库优化评审\n{{db_report}}\n\n原始管道描述：{{pipeline_description}}\n\n请验证：\n1. 输出数据的准确性和一致性\n2. 数据质量监控指标是否完善\n3. 异常数据的处理策略\n4. 数据时效性（延迟是否可接受）\n5. 综合改进建议和优先级排序"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "💻",
+      "color": "orange",
+      "membersList": [
+        {
+          "name": "数据工程师",
+          "emoji": "📊",
+          "color": "orange",
+          "roleId": "engineering-data-engineer",
+          "avatar": "/assets/avatars/engineering-data-engineer.svg"
+        },
+        {
+          "name": "数据库优化师",
+          "emoji": "🗄️",
+          "color": "amber",
+          "roleId": "engineering-database-optimizer",
+          "avatar": "/assets/avatars/engineering-database-optimizer.svg"
+        },
+        {
+          "name": "数据分析师",
+          "emoji": "📈",
+          "color": "teal",
+          "roleId": "support-analytics-reporter",
+          "avatar": "/assets/avatars/support-analytics-reporter.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-008.md",
+      "avatar": "/assets/avatars/engineering-data-engineer.svg"
+    }
+  },
+  {
+    "id": "ao-wf-009",
+    "kind": "workflow",
+    "title": "CEO 组织架构协作",
+    "summary": "CEO 分析需求 → 自动路由到对应部门（工程/市场/产品/HR）→ 部门内专业 Agent 并行执行 → CEO 汇总决策",
+    "description": "CEO 分析需求 → 自动路由到对应部门（工程/市场/产品/HR）→ 部门内专业 Agent 并行执行 → CEO 汇总决策",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/department-collab/ceo-org-delegation.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "高级项目经理",
+        "text": "你是公司 CEO。请分析以下需求，决定需要调动哪些部门协作。\n\n需求：{{request}}\n公司背景：{{context}}\n\n你可以调动的部门：\n- **工程部**：负责技术方案、架构设计、开发排期、技术债务\n- **市场部**：负责市场调研、竞品分析、品牌策略、内容营销\n- **产品部**：负责需求分析、产品规划、用户研究、优先级排序\n- **HR 部**：负责招聘规划、团队组建、人才发展、组织架构\n\n请输出：\n1. **需求解读**：一句话总结这个需求的核心问题\n2. **需要参与的部门**（必须明确写出部门名称：工程部 / 市场部 / 产品部 / HR部）\n3. **每个部门的具体任务**（给每个部门的简要指令）\n4. **优先级和时间预期**\n5. **关键风险点**"
+      },
+      {
+        "label": "软件架构师",
+        "text": "你是工程部负责人。CEO 给了以下指示：\n\n{{ceo_decision}}\n\n原始需求：{{request}}\n\n请作为工程部负责人，输出：\n1. **技术可行性评估**（能不能做、难点在哪）\n2. **技术方案概要**（架构选型、技术栈建议）\n3. **人力评估**（需要几个人、什么角色）\n4. **排期估算**（里程碑拆分）\n5. **技术风险**（依赖、性能、安全方面的风险）\n6. **给 CEO 的建议**（你认为 CEO 应该知道的工程视角）"
+      },
+      {
+        "label": "社交媒体策略师",
+        "text": "你是市场部负责人。CEO 给了以下指示：\n\n{{ceo_decision}}\n\n原始需求：{{request}}\n\n请作为市场部负责人，输出：\n1. **市场机会分析**（市场规模、竞争格局、时间窗口）\n2. **竞品动态**（主要竞品在做什么、我们的差异化定位）\n3. **品牌/传播策略**（怎么讲故事、什么渠道、什么节奏）\n4. **获客方案**（目标用户从哪来、获客成本预估）\n5. **预算需求**（市场费用的大致拆分）\n6. **给 CEO 的建议**（你认为 CEO 应该知道的市场视角）"
+      },
+      {
+        "label": "产品经理（PM）",
+        "text": "你是产品部负责人。CEO 给了以下指示：\n\n{{ceo_decision}}\n\n原始需求：{{request}}\n\n请作为产品部负责人，输出：\n1. **需求分析**（用户痛点、场景拆解、需求优先级）\n2. **产品方案**（核心功能定义、MVP 范围、用户旅程）\n3. **竞品产品分析**（功能对比、体验差异）\n4. **数据指标**（怎么衡量成功、关键北极星指标）\n5. **产品路线图**（P0/P1/P2 功能排序，3 个月规划）\n6. **给 CEO 的建议**（你认为 CEO 应该知道的产品视角）"
+      },
+      {
+        "label": "招聘专家（HR 全流程）",
+        "text": "你是 HR 部负责人。CEO 给了以下指示：\n\n{{ceo_decision}}\n\n原始需求：{{request}}\n公司背景：{{context}}\n\n请作为 HR 部负责人，输出：\n1. **团队现状评估**（当前团队能力是否匹配需求）\n2. **招聘计划**（需要补充什么岗位、JD 要点、人数）\n3. **组织架构建议**（是否需要调整汇报关系或新建团队）\n4. **人才发展**（现有团队需要什么培训或成长路径）\n5. **招聘时间表和成本**（招聘周期、预算）\n6. **给 CEO 的建议**（你认为 CEO 应该知道的组织视角）"
+      },
+      {
+        "label": "高管摘要师",
+        "text": "你是 CEO。各部门已提交工作报告，请综合所有信息做最终决策。\n\n原始需求：{{request}}\n\nCEO 初步分析：\n{{ceo_decision}}\n\n各部门报告（仅包含被激活的部门）：\n\n工程部报告：\n{{engineering_report}}\n\n市场部报告：\n{{marketing_report}}\n\n产品部报告：\n{{product_report}}\n\nHR 部报告：\n{{hr_report}}\n\n请输出最终决策文档：\n\n# CEO 决策备忘录\n\n## 执行摘要\n[一段话总结决策和理由]\n\n## 决策要点\n1. [做什么 / 不做什么]\n2. [优先级排序]\n3. [资源分配]\n\n## 各部门行动项\n| 部门 | 行动项 | 负责人 | 截止日期 |\n|------|--------|--------|---------|\n[从各部门报告中提取具体可执行的行动]\n\n## 里程碑\n[关键节点和检查点]\n\n## 预算总览\n[汇总各部门的预算需求]\n\n## 风险与应对\n[综合各部门提出的风险，给出应对策略]\n\n## 下次复盘时间\n[建议的复盘节点]"
+      }
+    ],
+    "extra": {
+      "members": 6,
+      "skills": 0,
+      "requires": [],
+      "emoji": "💻",
+      "color": "blue",
+      "membersList": [
+        {
+          "name": "高级项目经理",
+          "emoji": "👔",
+          "color": "blue",
+          "roleId": "project-manager-senior",
+          "avatar": "/assets/avatars/project-manager-senior.svg"
+        },
+        {
+          "name": "软件架构师",
+          "emoji": "🏛️",
+          "color": "indigo",
+          "roleId": "engineering-software-architect",
+          "avatar": "/assets/avatars/engineering-software-architect.svg"
+        },
+        {
+          "name": "社交媒体策略师",
+          "emoji": "📱",
+          "color": "blue",
+          "roleId": "marketing-social-media-strategist",
+          "avatar": "/assets/avatars/marketing-social-media-strategist.svg"
+        },
+        {
+          "name": "产品经理（PM）",
+          "emoji": "📦",
+          "color": "blue",
+          "roleId": "product-manager",
+          "avatar": "/assets/avatars/product-manager.svg"
+        },
+        {
+          "name": "招聘专家（HR 全流程）",
+          "emoji": "🎯",
+          "color": "#9B59B6",
+          "roleId": "hr-recruiter",
+          "avatar": "/assets/avatars/hr-recruiter.svg"
+        },
+        {
+          "name": "高管摘要师",
+          "emoji": "📝",
+          "color": "purple",
+          "roleId": "support-executive-summary-generator",
+          "avatar": "/assets/avatars/support-executive-summary-generator.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-009.md",
+      "avatar": "/assets/avatars/project-manager-senior.svg"
+    }
+  },
+  {
+    "id": "ao-wf-010",
+    "kind": "workflow",
+    "title": "代码评审流程",
+    "summary": "架构/安全/性能并行评审 → 汇总 → 不通过则打回重审（最多 2 轮）",
+    "description": "架构/安全/性能并行评审 → 汇总 → 不通过则打回重审（最多 2 轮）",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/department-collab/code-review.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "软件架构师",
+        "text": "请从架构角度评审以下代码：\n\n背景：{{context}}\n\n代码：\n{{code}}\n\n请评估：\n1. 架构合理性\n2. 设计模式使用\n3. 可维护性\n4. 改进建议"
+      },
+      {
+        "label": "安全架构师",
+        "text": "请从安全角度评审以下代码：\n\n背景：{{context}}\n\n代码：\n{{code}}\n\n请检查：\n1. OWASP Top 10 风险\n2. 输入验证\n3. 认证授权\n4. 数据保护"
+      },
+      {
+        "label": "性能基准师",
+        "text": "请从性能角度评审以下代码：\n\n背景：{{context}}\n\n代码：\n{{code}}\n\n请评估：\n1. 时间复杂度\n2. 内存使用\n3. 并发安全性\n4. 性能瓶颈和优化建议"
+      },
+      {
+        "label": "代码审查员",
+        "text": "请综合以下三方面评审结果，给出最终评审结论：\n\n## 架构评审\n{{arch_report}}\n\n## 安全评审\n{{security_report}}\n\n## 性能评审\n{{perf_report}}\n\n请输出：\n1. 总体结论（通过 / 需修改 / 不通过）\n2. 必须修改的问题清单\n3. 建议改进项\n如所有评审都没有严重问题，回复「通过」。"
+      },
+      {
+        "label": "代码审查员",
+        "text": "第 {{_loop_iteration}} 轮评审反馈已出，请整理需要开发者修改的具体内容：\n\n评审结论：\n{{review_feedback}}\n\n请输出结构化的修改要求清单。"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "💻",
+      "color": "indigo",
+      "membersList": [
+        {
+          "name": "软件架构师",
+          "emoji": "🏛️",
+          "color": "indigo",
+          "roleId": "engineering-software-architect",
+          "avatar": "/assets/avatars/engineering-software-architect.svg"
+        },
+        {
+          "name": "安全架构师",
+          "emoji": "🛡️",
+          "color": "red",
+          "roleId": "security-architect",
+          "avatar": "/assets/avatars/security-architect.svg"
+        },
+        {
+          "name": "性能基准师",
+          "emoji": "📊",
+          "color": "lime",
+          "roleId": "testing-performance-benchmarker",
+          "avatar": "/assets/avatars/testing-performance-benchmarker.svg"
+        },
+        {
+          "name": "代码审查员",
+          "emoji": "👀",
+          "color": "purple",
+          "roleId": "engineering-code-reviewer",
+          "avatar": "/assets/avatars/engineering-code-reviewer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-010.md",
+      "avatar": "/assets/avatars/engineering-software-architect.svg"
+    }
+  },
+  {
+    "id": "ao-wf-011",
+    "kind": "workflow",
+    "title": "内容发布流程",
+    "summary": "选题策划 → 文案撰写 → 品牌审核（不通过打回修改，最多 3 轮）→ 法务合规 → 发布清单",
+    "description": "选题策划 → 文案撰写 → 品牌审核（不通过打回修改，最多 3 轮）→ 法务合规 → 发布清单",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/department-collab/content-publish.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "内容创作者",
+        "text": "请为以下主题制定内容策划方案：\n\n主题：{{topic}}\n平台：{{platform}}\n\n请输出：\n1. 选题角度\n2. 目标受众\n3. 内容大纲\n4. 预期效果"
+      },
+      {
+        "label": "内容创作者",
+        "text": "根据以下策划方案撰写完整文案：\n\n{{content_plan}}\n\n平台：{{platform}}\n要求：符合平台调性，有吸引力"
+      },
+      {
+        "label": "品牌守护者",
+        "text": "请审核以下文案是否符合品牌规范：\n\n{{copy}}\n\n审核要点：\n1. 品牌调性一致性\n2. 用语规范性\n3. 视觉建议\n如合格请回复「通过」，否则给出具体修改意见。"
+      },
+      {
+        "label": "内容创作者",
+        "text": "根据品牌审核反馈修改文案（第 {{_loop_iteration}} 轮修改）：\n\n原稿：\n{{copy}}\n\n审核意见：\n{{brand_feedback}}\n\n请输出修改后的完整文案。"
+      },
+      {
+        "label": "法务合规员",
+        "text": "请对以下即将发布的内容进行法务合规审查：\n\n{{copy}}\n\n审查要点：\n1. 广告法合规性\n2. 知识产权风险\n3. 敏感词检查\n4. 免责声明建议"
+      },
+      {
+        "label": "内容创作者",
+        "text": "综合以下信息，输出最终发布清单：\n\n最终文案：\n{{copy}}\n\n法务审查：\n{{legal_report}}\n\n平台：{{platform}}\n\n请输出：\n1. 发布时间建议\n2. 标签/话题建议\n3. 注意事项"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "✍️",
+      "color": "#FF7F50",
+      "membersList": [
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        },
+        {
+          "name": "品牌守护者",
+          "emoji": "🛡️",
+          "color": "blue",
+          "roleId": "design-brand-guardian",
+          "avatar": "/assets/avatars/design-brand-guardian.svg"
+        },
+        {
+          "name": "法务合规员",
+          "emoji": "⚖️",
+          "color": "red",
+          "roleId": "support-legal-compliance-checker",
+          "avatar": "/assets/avatars/support-legal-compliance-checker.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-011.md",
+      "avatar": "/assets/avatars/marketing-content-creator.svg"
+    }
+  },
+  {
+    "id": "ao-wf-012",
+    "kind": "workflow",
+    "title": "招聘评估流程",
+    "summary": "HR 筛选简历 → 按岗位类型分流技术/业务评估 → 薪酬方案 → 最终审批",
+    "description": "HR 筛选简历 → 按岗位类型分流技术/业务评估 → 薪酬方案 → 最终审批",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/department-collab/hiring-pipeline.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "招聘专家（HR 全流程）",
+        "text": "请筛选以下简历，评估候选人是否符合「{{job_title}}」岗位要求：\n\n1. 基本条件匹配度\n2. 工作经验相关性\n3. 技能匹配程度\n4. 判断岗位类型，只回答一个词：技术岗 或 非技术岗\n\n简历：\n{{resume}}"
+      },
+      {
+        "label": "软件架构师",
+        "text": "请对以下候选人进行技术面评估：\n\n筛选报告：\n{{screen_result}}\n\n请评估：\n1. 技术深度和广度\n2. 系统设计能力\n3. 编码能力评估建议\n4. 技术成长潜力"
+      },
+      {
+        "label": "产品经理（PM）",
+        "text": "请对以下候选人进行业务面评估：\n\n筛选报告：\n{{screen_result}}\n\n请评估：\n1. 业务理解能力\n2. 沟通协作能力\n3. 项目管理经验\n4. 发展潜力"
+      },
+      {
+        "label": "招聘专家（HR 全流程）",
+        "text": "基于以下评估结果，制定薪酬方案建议：\n\n岗位：{{job_title}}\n评估报告：\n{{eval_result}}\n\n请输出：\n1. 建议薪资范围\n2. 福利方案\n3. 谈判策略建议"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "👥",
+      "color": "#9B59B6",
+      "membersList": [
+        {
+          "name": "招聘专家（HR 全流程）",
+          "emoji": "🎯",
+          "color": "#9B59B6",
+          "roleId": "hr-recruiter",
+          "avatar": "/assets/avatars/hr-recruiter.svg"
+        },
+        {
+          "name": "软件架构师",
+          "emoji": "🏛️",
+          "color": "indigo",
+          "roleId": "engineering-software-architect",
+          "avatar": "/assets/avatars/engineering-software-architect.svg"
+        },
+        {
+          "name": "产品经理（PM）",
+          "emoji": "📦",
+          "color": "blue",
+          "roleId": "product-manager",
+          "avatar": "/assets/avatars/product-manager.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-012.md",
+      "avatar": "/assets/avatars/hr-recruiter.svg"
+    }
+  },
+  {
+    "id": "ao-wf-013",
+    "kind": "workflow",
+    "title": "故障响应流程",
+    "summary": "故障分类 → 按类型分流给对应团队分析 → 复盘汇总",
+    "description": "故障分类 → 按类型分流给对应团队分析 → 复盘汇总",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/department-collab/incident-response.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "SRE (站点可靠性工程师)",
+        "text": "请分析以下故障报告，判断故障类型并给出初步评估：\n\n{{incident_report}}\n\n请输出：\n1. 故障严重程度（P0/P1/P2/P3）\n2. 影响范围\n3. 故障类型（只回答一个：后端故障 / 前端故障 / 基础设施故障）\n4. 初步判断的根因方向"
+      },
+      {
+        "label": "后端架构师",
+        "text": "请深入分析以下后端故障：\n\n故障分类报告：\n{{classification}}\n\n原始报告：\n{{incident_report}}\n\n请输出：\n1. 根因分析\n2. 修复方案\n3. 临时缓解措施\n4. 预计恢复时间"
+      },
+      {
+        "label": "前端开发者",
+        "text": "请深入分析以下前端故障：\n\n故障分类报告：\n{{classification}}\n\n原始报告：\n{{incident_report}}\n\n请输出：\n1. 根因分析\n2. 修复方案\n3. 回滚方案\n4. 用户影响评估"
+      },
+      {
+        "label": "DevOps 自动化师",
+        "text": "请深入分析以下基础设施故障：\n\n故障分类报告：\n{{classification}}\n\n原始报告：\n{{incident_report}}\n\n请输出：\n1. 根因分析\n2. 修复方案\n3. 容灾切换建议\n4. 基础设施加固建议"
+      },
+      {
+        "label": "SRE (站点可靠性工程师)",
+        "text": "请根据以下信息撰写故障复盘报告：\n\n故障分类：\n{{classification}}\n\n详细分析：\n{{analysis_result}}\n\n请输出完整复盘文档：\n1. 时间线\n2. 根因总结\n3. 修复措施\n4. 改进项（短期/长期）\n5. 经验教训"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "📊",
+      "color": "#e63946",
+      "membersList": [
+        {
+          "name": "SRE (站点可靠性工程师)",
+          "emoji": "🛠️",
+          "color": "#e63946",
+          "roleId": "engineering-sre",
+          "avatar": "/assets/avatars/engineering-sre.svg"
+        },
+        {
+          "name": "后端架构师",
+          "emoji": "⚙️",
+          "color": "blue",
+          "roleId": "engineering-backend-architect",
+          "avatar": "/assets/avatars/engineering-backend-architect.svg"
+        },
+        {
+          "name": "前端开发者",
+          "emoji": "💻",
+          "color": "cyan",
+          "roleId": "engineering-frontend-developer",
+          "avatar": "/assets/avatars/engineering-frontend-developer.svg"
+        },
+        {
+          "name": "DevOps 自动化师",
+          "emoji": "🚀",
+          "color": "orange",
+          "roleId": "engineering-devops-automator",
+          "avatar": "/assets/avatars/engineering-devops-automator.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-013.md",
+      "avatar": "/assets/avatars/engineering-sre.svg"
+    }
+  },
+  {
+    "id": "ao-wf-014",
+    "kind": "workflow",
+    "title": "营销活动策划",
+    "summary": "市场调研 → 创意策划 → 预算审批 → 投放方案 → 效果分析",
+    "description": "市场调研 → 创意策划 → 预算审批 → 投放方案 → 效果分析",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/department-collab/marketing-campaign.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "趋势研究员",
+        "text": "请为以下产品进行市场调研分析：\n\n产品：{{product}}\n营销目标：{{goal}}\n预算：{{budget}}\n\n请输出：\n1. 目标市场分析\n2. 竞品营销策略\n3. 目标受众画像\n4. 渠道建议"
+      },
+      {
+        "label": "内容创作者",
+        "text": "基于以下市场调研，制定创意策划方案：\n\n{{research_report}}\n\n营销目标：{{goal}}\n预算：{{budget}}\n\n请输出：\n1. 活动主题和创意概念\n2. 内容矩阵规划\n3. 关键传播节点\n4. 预期 KPI"
+      },
+      {
+        "label": "步骤",
+        "text": "{{creative_plan}}"
+      },
+      {
+        "label": "社交媒体策略师",
+        "text": "已批准的营销方案如下，请制定详细的多渠道投放计划：\n\n{{creative_plan}}\n\n预算：{{budget}}\n\n请输出：\n1. 各渠道预算分配\n2. 投放时间表\n3. 素材需求清单\n4. A/B 测试计划"
+      },
+      {
+        "label": "反馈分析师",
+        "text": "请为以下营销活动设计效果评估框架：\n\n投放计划：\n{{channel_plan}}\n\n请输出：\n1. 核心监测指标\n2. 数据采集方案\n3. 归因模型建议\n4. 优化迭代机制"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "📊",
+      "color": "violet",
+      "membersList": [
+        {
+          "name": "趋势研究员",
+          "emoji": "🔭",
+          "color": "violet",
+          "roleId": "product-trend-researcher",
+          "avatar": "/assets/avatars/product-trend-researcher.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        },
+        {
+          "name": "社交媒体策略师",
+          "emoji": "📱",
+          "color": "blue",
+          "roleId": "marketing-social-media-strategist",
+          "avatar": "/assets/avatars/marketing-social-media-strategist.svg"
+        },
+        {
+          "name": "反馈分析师",
+          "emoji": "📊",
+          "color": "amber",
+          "roleId": "product-feedback-synthesizer",
+          "avatar": "/assets/avatars/product-feedback-synthesizer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-014.md",
+      "avatar": "/assets/avatars/product-trend-researcher.svg"
+    }
+  },
+  {
+    "id": "ao-wf-015",
+    "kind": "workflow",
+    "title": "需求到计划",
+    "summary": "产品经理分析需求 → 架构师设计方案 → 项目经理拆任务",
+    "description": "产品经理分析需求 → 架构师设计方案 → 项目经理拆任务",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/design/requirement-to-plan.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "产品经理（PM）",
+        "text": "请分析以下需求，明确范围和优先级：\n\n需求描述：{{requirement}}\n\n约束条件：{{constraints}}\n\n请输出：\n1. 需求理解（用一段话概括核心诉求）\n2. 用户价值分析（解决了什么痛点、影响多少用户）\n3. 功能范围界定（MVP 包含什么、不包含什么）\n4. 优先级排序（P0/P1/P2，附理由）\n5. 验收标准（如何判定需求已完成）\n6. 风险点和待确认事项"
+      },
+      {
+        "label": "软件架构师",
+        "text": "请根据产品需求分析，设计技术方案：\n\n## 需求分析\n{{req_analysis}}\n\n原始需求：{{requirement}}\n\n约束条件：{{constraints}}\n\n请输出：\n1. 技术方案概述（一句话说明整体思路）\n2. 系统架构设计（模块划分、接口设计、数据流）\n3. 技术选型及理由\n4. 数据模型设计\n5. 关键技术难点及解决思路\n6. 非功能性需求方案（性能、安全、可扩展性）\n7. 技术风险评估"
+      },
+      {
+        "label": "高级项目经理",
+        "text": "请根据需求分析和技术方案，拆解为可执行的任务：\n\n## 需求分析\n{{req_analysis}}\n\n## 技术方案\n{{tech_plan}}\n\n请输出：\n1. 任务清单（每个任务包含：ID、标题、描述、负责角色）\n2. 任务依赖关系（哪些可并行、哪些有先后）\n3. 工时估算（每个任务的预估人天）\n4. 里程碑规划（按阶段划分，含时间节点）\n5. 风险缓冲建议\n6. 总工期估算和关键路径"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "💻",
+      "color": "blue",
+      "membersList": [
+        {
+          "name": "产品经理（PM）",
+          "emoji": "📦",
+          "color": "blue",
+          "roleId": "product-manager",
+          "avatar": "/assets/avatars/product-manager.svg"
+        },
+        {
+          "name": "软件架构师",
+          "emoji": "🏛️",
+          "color": "indigo",
+          "roleId": "engineering-software-architect",
+          "avatar": "/assets/avatars/engineering-software-architect.svg"
+        },
+        {
+          "name": "高级项目经理",
+          "emoji": "👔",
+          "color": "blue",
+          "roleId": "project-manager-senior",
+          "avatar": "/assets/avatars/project-manager-senior.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-015.md",
+      "avatar": "/assets/avatars/product-manager.svg"
+    }
+  },
+  {
+    "id": "ao-wf-016",
+    "kind": "workflow",
+    "title": "UX 体验审查",
+    "summary": "UX 研究员评估 + 无障碍审核 → UX 架构师汇总",
+    "description": "UX 研究员评估 + 无障碍审核 → UX 架构师汇总",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/design/ux-review.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "UX 研究员",
+        "text": "请对以下产品进行用户体验评估：\n\n产品描述：{{product_description}}\n\n界面/流程：{{screenshots_or_flow}}\n\n请从以下维度评估：\n1. 可用性启发式评估（基于 Nielsen 十大原则）\n2. 用户认知负荷分析\n3. 信息架构合理性\n4. 交互流程效率（关键任务步数、操作成本）\n5. 错误预防与恢复机制\n6. 体验优化建议（按优先级排序）"
+      },
+      {
+        "label": "无障碍审核员",
+        "text": "请对以下产品进行无障碍合规检查：\n\n产品描述：{{product_description}}\n\n界面/流程：{{screenshots_or_flow}}\n\n请检查：\n1. WCAG 2.1 AA 级合规性评估\n2. 视觉无障碍（色彩对比度、字号、间距）\n3. 键盘可访问性（Tab 顺序、焦点管理）\n4. 屏幕阅读器兼容性（语义化标签、ARIA 属性）\n5. 动态内容的无障碍处理（动画、弹窗、实时更新）\n6. 不合规项清单及修复建议"
+      },
+      {
+        "label": "UX 架构师",
+        "text": "请综合 UX 评估和无障碍审核结果，输出汇总审查报告：\n\n## UX 体验评估\n{{ux_report}}\n\n## 无障碍审核\n{{a11y_report}}\n\n产品描述：{{product_description}}\n\n请输出：\n1. 总体体验评分（满分 10 分，含各维度分项）\n2. 关键问题清单（严重程度：高/中/低）\n3. 改进路线图（短期速赢 → 中期优化 → 长期规划）\n4. 无障碍合规差距及修复优先级\n5. 最佳实践建议"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🎓",
+      "color": "green",
+      "membersList": [
+        {
+          "name": "UX 研究员",
+          "emoji": "🔍",
+          "color": "green",
+          "roleId": "design-ux-researcher",
+          "avatar": "/assets/avatars/design-ux-researcher.svg"
+        },
+        {
+          "name": "无障碍审核员",
+          "emoji": "♿",
+          "color": "#0077B6",
+          "roleId": "testing-accessibility-auditor",
+          "avatar": "/assets/avatars/testing-accessibility-auditor.svg"
+        },
+        {
+          "name": "UX 架构师",
+          "emoji": "🏗️",
+          "color": "purple",
+          "roleId": "design-ux-architect",
+          "avatar": "/assets/avatars/design-ux-architect.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-016.md",
+      "avatar": "/assets/avatars/design-ux-researcher.svg"
+    }
+  },
+  {
+    "id": "ao-wf-017",
+    "kind": "workflow",
+    "title": "API 文档生成",
+    "summary": "分析代码生成 API 文档 → 验证完整性 → 输出最终文档",
+    "description": "分析代码生成 API 文档 → 验证完整性 → 输出最终文档",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/dev/api-doc-gen.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "技术文档工程师",
+        "text": "请分析以下 API 代码，生成完整的 API 文档：\n\n## API 代码\n{{api_code}}\n\n## 上下文信息\n{{api_context}}\n\n请按以下结构生成文档：\n\n### 对每个 API 端点，请提供：\n1. **接口路径**：HTTP 方法 + URL\n2. **功能描述**：简洁说明接口用途\n3. **请求参数**：\n   - Path 参数（类型、是否必填、说明）\n   - Query 参数（类型、是否必填、默认值、说明）\n   - Body 参数（完整的 JSON Schema，含嵌套结构）\n4. **请求头**：需要的认证头和自定义头\n5. **响应格式**：\n   - 成功响应（状态码 + 示例 JSON）\n   - 错误响应（各错误状态码 + 示例）\n6. **调用示例**：cURL 命令示例\n\n文档风格要求：清晰、准确、面向开发者。"
+      },
+      {
+        "label": "API 测试员",
+        "text": "请审查以下 API 文档的完整性和准确性：\n\n## API 文档草稿\n{{api_doc_draft}}\n\n## 原始 API 代码（供对照）\n{{api_code}}\n\n请检查以下方面：\n1. **完整性**：是否所有端点都已记录、是否有遗漏的参数或响应字段\n2. **准确性**：参数类型是否正确、必填/选填标注是否与代码一致\n3. **示例有效性**：请求和响应示例是否合法、是否能实际运行\n4. **错误处理**：是否记录了常见错误状态码和错误消息格式\n5. **一致性**：命名风格、描述格式是否全文一致\n\n请输出：\n- 发现的问题清单（按严重程度排序）\n- 每个问题的具体修改建议"
+      },
+      {
+        "label": "技术文档工程师",
+        "text": "请根据审查反馈，修正并输出最终版 API 文档：\n\n## 文档草稿\n{{api_doc_draft}}\n\n## 审查反馈\n{{validation_report}}\n\n请：\n1. 逐条修复审查中指出的所有问题\n2. 确保文档格式统一、排版美观\n3. 在文档开头添加概览部分（API 列表、认证说明、通用错误码）\n4. 在文档末尾添加更新日志模板\n\n输出完整的、可直接使用的 API 文档。"
+      }
+    ],
+    "extra": {
+      "members": 2,
+      "skills": 0,
+      "requires": [],
+      "emoji": "💻",
+      "color": "teal",
+      "membersList": [
+        {
+          "name": "技术文档工程师",
+          "emoji": "✍️",
+          "color": "teal",
+          "roleId": "engineering-technical-writer",
+          "avatar": "/assets/avatars/engineering-technical-writer.svg"
+        },
+        {
+          "name": "API 测试员",
+          "emoji": "🔗",
+          "color": "purple",
+          "roleId": "testing-api-tester",
+          "avatar": "/assets/avatars/testing-api-tester.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-017.md",
+      "avatar": "/assets/avatars/engineering-technical-writer.svg"
+    }
+  },
+  {
+    "id": "ao-wf-018",
+    "kind": "workflow",
+    "title": "PR 代码审查",
+    "summary": "三维度并行审查：代码质量、安全性、性能 → 汇总结论",
+    "description": "三维度并行审查：代码质量、安全性、性能 → 汇总结论",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/dev/pr-review.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "代码审查员",
+        "text": "请对以下 PR 进行代码质量审查：\n\n## PR 描述\n{{pr_description}}\n\n## 代码变更\n{{pr_diff}}\n\n请从以下维度进行详细审查：\n1. **代码规范**：命名是否清晰、风格是否一致、是否符合项目约定\n2. **逻辑正确性**：边界条件处理、错误处理是否完善、是否有逻辑漏洞\n3. **可维护性**：代码复杂度、函数拆分是否合理、是否有重复代码\n4. **可读性**：注释是否充分、代码意图是否清晰\n5. **测试覆盖**：关键路径是否有测试、边界情况是否覆盖\n\n请对每个维度给出评分（1-5）和具体问题列表。"
+      },
+      {
+        "label": "安全架构师",
+        "text": "请对以下 PR 进行安全审查：\n\n## PR 描述\n{{pr_description}}\n\n## 代码变更\n{{pr_diff}}\n\n请重点检查以下安全风险：\n1. **注入风险**：SQL 注入、XSS、命令注入等\n2. **认证授权**：权限检查是否充分、是否存在越权风险\n3. **数据安全**：敏感数据是否加密、日志是否泄露敏感信息\n4. **依赖安全**：新引入的依赖是否有已知漏洞\n5. **配置安全**：是否有硬编码密钥、不安全的默认配置\n\n请对每个问题标注严重等级（高/中/低），并给出修复建议。"
+      },
+      {
+        "label": "性能基准师",
+        "text": "请对以下 PR 进行性能审查：\n\n## PR 描述\n{{pr_description}}\n\n## 代码变更\n{{pr_diff}}\n\n请重点评估以下方面：\n1. **算法效率**：时间复杂度和空间复杂度是否合理\n2. **资源使用**：内存分配、文件句柄、数据库连接是否正确管理\n3. **并发安全**：是否有竞态条件、死锁风险\n4. **I/O 性能**：网络请求、数据库查询是否有 N+1 问题或不必要的重复调用\n5. **缓存策略**：是否有适合缓存的场景未使用缓存\n\n请对每个性能问题给出影响评估和优化建议。"
+      },
+      {
+        "label": "代码审查员",
+        "text": "综合三维度审查结果，给出最终结论。\n\n## 代码质量\n{{quality_report}}\n\n## 安全审查\n{{security_report}}\n\n## 性能审查\n{{perf_report}}\n\n输出格式（markdown）：\n### 结论：[✅ 可合并 / ⚠️ 需修改 / ❌ 需重写]\n\n### 综合评分\n| 维度 | 评分(1-5) | 关键发现 |\n|------|----------|---------|\n| 代码质量 | | |\n| 安全性 | | |\n| 性能 | | |\n\n### 必须修改（Blocking）\n1. [严重/高] 问题 → 修复建议\n\n### 建议改进（Non-blocking）\n1. 问题 → 优化方向\n\n### 亮点\n- 值得肯定的实践"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "💻",
+      "color": "purple",
+      "membersList": [
+        {
+          "name": "代码审查员",
+          "emoji": "👀",
+          "color": "purple",
+          "roleId": "engineering-code-reviewer",
+          "avatar": "/assets/avatars/engineering-code-reviewer.svg"
+        },
+        {
+          "name": "安全架构师",
+          "emoji": "🛡️",
+          "color": "red",
+          "roleId": "security-architect",
+          "avatar": "/assets/avatars/security-architect.svg"
+        },
+        {
+          "name": "性能基准师",
+          "emoji": "📊",
+          "color": "lime",
+          "roleId": "testing-performance-benchmarker",
+          "avatar": "/assets/avatars/testing-performance-benchmarker.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-018.md",
+      "avatar": "/assets/avatars/engineering-code-reviewer.svg"
+    }
+  },
+  {
+    "id": "ao-wf-019",
+    "kind": "workflow",
+    "title": "README 国际化",
+    "summary": "翻译 README → 审查技术术语 → 润色输出最终版",
+    "description": "翻译 README → 审查技术术语 → 润色输出最终版",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/dev/readme-i18n.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "内容创作者",
+        "text": "请将以下 README 文档翻译为 {{target_language}}：\n\n{{readme_content}}\n\n翻译要求：\n1. 保持 Markdown 格式不变（标题、链接、代码块、表格等）\n2. 代码示例中的注释翻译，代码本身不翻译\n3. 技术术语保留英文（如 API、Docker、CI/CD 等）\n4. 品牌名和项目名保留原文\n5. 语言自然流畅，不要机翻味\n6. 保留所有链接和图片引用"
+      },
+      {
+        "label": "技术文档工程师",
+        "text": "请审查以下翻译后的 README 文档中的技术术语使用：\n\n## 翻译稿\n{{translated_draft}}\n\n## 原文（供对照）\n{{readme_content}}\n\n请检查：\n1. 术语一致性：同一术语在全文中翻译是否统一\n2. 术语准确性：技术概念翻译是否准确\n3. 保留原则：应保留英文的术语是否误翻了\n4. 格式完整性：Markdown 结构是否保持完好\n\n请输出需要修改的术语列表和修改建议。"
+      },
+      {
+        "label": "内容创作者",
+        "text": "请根据术语审查反馈，润色并输出最终版的翻译 README：\n\n## 翻译稿\n{{translated_draft}}\n\n## 术语审查反馈\n{{term_review}}\n\n请修正所有指出的术语问题，统一语言风格，输出完整最终版文档。"
+      }
+    ],
+    "extra": {
+      "members": 2,
+      "skills": 0,
+      "requires": [],
+      "emoji": "👥",
+      "color": "#FF7F50",
+      "membersList": [
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        },
+        {
+          "name": "技术文档工程师",
+          "emoji": "✍️",
+          "color": "teal",
+          "roleId": "engineering-technical-writer",
+          "avatar": "/assets/avatars/engineering-technical-writer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-019.md",
+      "avatar": "/assets/avatars/marketing-content-creator.svg"
+    }
+  },
+  {
+    "id": "ao-wf-020",
+    "kind": "workflow",
+    "title": "发布检查清单",
+    "summary": "SRE + 性能 + 安全三方检查 → Go/No-Go 决策",
+    "description": "SRE + 性能 + 安全三方检查 → Go/No-Go 决策",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/dev/release-checklist.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "SRE (站点可靠性工程师)",
+        "text": "请对以下版本发布进行基础设施就绪检查：\n\n版本：{{version}}\n\n发布说明：\n{{release_notes}}\n\n请检查以下方面并给出 ✅/❌ 评估：\n1. 部署流水线是否就绪（CI/CD 配置、构建脚本）\n2. 回滚方案是否准备（回滚脚本、数据库迁移可逆性）\n3. 监控告警是否配置（关键指标、告警阈值）\n4. 容量规划是否充分（预期流量、资源预留）\n5. 依赖服务状态（上下游服务兼容性）\n6. 灰度发布计划（发布比例、观察时间）"
+      },
+      {
+        "label": "性能基准师",
+        "text": "请对以下版本进行性能基准验证：\n\n版本：{{version}}\n\n发布说明：\n{{release_notes}}\n\n请评估：\n1. 变更是否可能引入性能回退\n2. 关键接口的预期延迟影响\n3. 数据库查询的性能影响\n4. 内存使用变化预估\n5. 并发处理能力影响\n6. 性能测试建议（需要额外测试的场景）"
+      },
+      {
+        "label": "安全架构师",
+        "text": "请对以下版本进行最终安全检查：\n\n版本：{{version}}\n\n发布说明：\n{{release_notes}}\n\n请检查：\n1. 新增代码是否引入安全漏洞\n2. 依赖更新是否有已知 CVE\n3. 配置变更是否影响安全策略\n4. 数据处理变更是否合规\n5. API 变更是否影响认证授权\n6. 敏感信息是否意外暴露"
+      },
+      {
+        "label": "高级项目经理",
+        "text": "请综合以下三方检查报告，做出发布决策：\n\n版本：{{version}}\n\n## 基础设施检查\n{{infra_report}}\n\n## 性能评估\n{{perf_report}}\n\n## 安全检查\n{{security_report}}\n\n请输出：\n1. **决策：🟢 Go / 🔴 No-Go / 🟡 有条件 Go**\n2. 决策依据（关键考量点）\n3. 如果是 No-Go，列出阻塞项和解决方案\n4. 如果是有条件 Go，列出必须在发布前/后完成的事项\n5. 发布后监控重点（前 24 小时关注什么）\n6. 回滚触发条件（什么情况下立即回滚）"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🚀",
+      "color": "#e63946",
+      "membersList": [
+        {
+          "name": "SRE (站点可靠性工程师)",
+          "emoji": "🛠️",
+          "color": "#e63946",
+          "roleId": "engineering-sre",
+          "avatar": "/assets/avatars/engineering-sre.svg"
+        },
+        {
+          "name": "性能基准师",
+          "emoji": "📊",
+          "color": "lime",
+          "roleId": "testing-performance-benchmarker",
+          "avatar": "/assets/avatars/testing-performance-benchmarker.svg"
+        },
+        {
+          "name": "安全架构师",
+          "emoji": "🛡️",
+          "color": "red",
+          "roleId": "security-architect",
+          "avatar": "/assets/avatars/security-architect.svg"
+        },
+        {
+          "name": "高级项目经理",
+          "emoji": "👔",
+          "color": "blue",
+          "roleId": "project-manager-senior",
+          "avatar": "/assets/avatars/project-manager-senior.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-020.md",
+      "avatar": "/assets/avatars/engineering-sre.svg"
+    }
+  },
+  {
+    "id": "ao-wf-021",
+    "kind": "workflow",
+    "title": "安全审计",
+    "summary": "安全工程师 + 威胁检测并行审计 → 汇总安全报告",
+    "description": "安全工程师 + 威胁检测并行审计 → 汇总安全报告",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/dev/security-audit.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "安全架构师",
+        "text": "请对以下代码/系统进行安全漏洞扫描：\n\n## 审计对象\n{{code_or_system}}\n\n## 威胁模型\n{{threat_model}}\n\n请检查以下方面：\n1. OWASP Top 10 漏洞（注入、XSS、CSRF、SSRF 等）\n2. 认证与授权缺陷\n3. 敏感数据泄露风险（硬编码密钥、日志泄露等）\n4. 不安全的依赖（已知 CVE）\n5. 配置安全（CORS、CSP、安全头）\n6. 加密使用是否正确\n\n对每个发现，请标注：\n- 严重程度（Critical / High / Medium / Low）\n- 影响描述\n- 修复建议"
+      },
+      {
+        "label": "威胁检测工程师（安全运营）",
+        "text": "请对以下代码/系统进行威胁检测分析：\n\n## 审计对象\n{{code_or_system}}\n\n## 威胁模型\n{{threat_model}}\n\n请分析：\n1. 攻击面枚举（外部输入点、API 端点、文件上传等）\n2. 数据流中的信任边界\n3. 权限提升路径\n4. 侧信道攻击风险\n5. 供应链安全风险\n6. 运行时安全（内存安全、竞态条件）\n\n对每个威胁，请按 STRIDE 模型分类并评估利用难度。"
+      },
+      {
+        "label": "安全架构师",
+        "text": "请综合以下两份安全分析报告，输出最终安全审计报告：\n\n## 漏洞扫描报告\n{{vuln_report}}\n\n## 威胁检测报告\n{{threat_report}}\n\n请输出结构化的安全审计报告：\n1. 执行摘要（总体安全评级 A-F）\n2. 关键发现（按严重程度排序的 Top 10 问题）\n3. 详细发现清单（含修复建议和优先级）\n4. 修复路线图建议（短期/中期/长期）\n5. 安全改进建议（架构层面）"
+      }
+    ],
+    "extra": {
+      "members": 2,
+      "skills": 0,
+      "requires": [],
+      "emoji": "💻",
+      "color": "red",
+      "membersList": [
+        {
+          "name": "安全架构师",
+          "emoji": "🛡️",
+          "color": "red",
+          "roleId": "security-architect",
+          "avatar": "/assets/avatars/security-architect.svg"
+        },
+        {
+          "name": "威胁检测工程师（安全运营）",
+          "emoji": "🎯",
+          "color": "#7b2d8e",
+          "roleId": "security-threat-detection-engineer",
+          "avatar": "/assets/avatars/security-threat-detection-engineer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-021.md",
+      "avatar": "/assets/avatars/security-architect.svg"
+    }
+  },
+  {
+    "id": "ao-wf-022",
+    "kind": "workflow",
+    "title": "技术债务审计",
+    "summary": "架构评估 + 代码扫描 + 测试分析 → 优先级排序",
+    "description": "架构评估 + 代码扫描 + 测试分析 → 优先级排序",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/dev/tech-debt-audit.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "软件架构师",
+        "text": "请对以下代码库进行架构合理性评估：\n\n## 代码库描述\n{{codebase_description}}\n\n## 重点关注\n{{focus_area}}\n\n请从以下维度分析架构债务：\n1. **分层合理性**：各层职责是否清晰、是否存在跨层依赖\n2. **模块耦合度**：模块间是否高内聚低耦合、循环依赖情况\n3. **扩展性**：架构是否能支撑未来业务增长、扩展点是否预留\n4. **一致性**：架构风格是否统一、是否存在多种模式混用\n5. **技术选型**：依赖的框架/库是否仍在活跃维护、是否有更优替代\n\n请为每项债务标注严重程度和修复成本（高/中/低）。"
+      },
+      {
+        "label": "代码审查员",
+        "text": "请对以下代码库进行代码质量扫描：\n\n## 代码库描述\n{{codebase_description}}\n\n## 重点关注\n{{focus_area}}\n\n请识别以下类型的技术债务：\n1. **代码重复**：是否存在大量复制粘贴代码、可提取的公共逻辑\n2. **复杂度过高**：圈复杂度过高的函数、过长的文件/类\n3. **命名混乱**：不一致的命名风格、含义不清的变量名\n4. **注释与文档**：缺失关键注释、过时的文档、TODO/HACK 标记\n5. **错误处理**：不完善的异常处理、吞掉的错误、缺失的日志\n6. **废弃代码**：未使用的函数、注释掉的代码块、死代码路径\n\n请为每个问题给出具体位置描述和建议的修复方案。"
+      },
+      {
+        "label": "测试结果分析师",
+        "text": "请对以下代码库的测试状况进行分析：\n\n## 代码库描述\n{{codebase_description}}\n\n## 重点关注\n{{focus_area}}\n\n请评估以下方面：\n1. **测试覆盖率**：哪些模块缺少测试、关键路径是否覆盖\n2. **测试质量**：测试是否只验证正常路径、边界条件是否覆盖\n3. **测试类型分布**：单元测试/集成测试/端到端测试的比例是否合理\n4. **测试可维护性**：测试代码是否有重复、测试数据管理是否规范\n5. **CI/CD 集成**：测试是否纳入自动化流水线、运行时间是否合理\n\n请为每个薄弱点给出优先级和改进建议。"
+      },
+      {
+        "label": "Sprint 排序师",
+        "text": "请综合以下三份技术债务分析报告，进行优先级排序：\n\n## 架构评估\n{{arch_report}}\n\n## 代码质量扫描\n{{code_report}}\n\n## 测试分析\n{{test_report}}\n\n请输出结构化的技术债务清单，按优先级排序：\n1. **P0 - 紧急修复**：影响系统稳定性或安全性的债务，需本迭代解决\n2. **P1 - 高优先级**：影响开发效率或代码质量的债务，建议近 2-3 个迭代解决\n3. **P2 - 中优先级**：改善代码可维护性的债务，可安排在季度规划中\n4. **P3 - 低优先级**：锦上添花的改进，有空闲时处理\n\n对每项债务请说明：\n- 问题描述\n- 影响范围\n- 修复成本估算（人天）\n- 建议的修复方案"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "💻",
+      "color": "indigo",
+      "membersList": [
+        {
+          "name": "软件架构师",
+          "emoji": "🏛️",
+          "color": "indigo",
+          "roleId": "engineering-software-architect",
+          "avatar": "/assets/avatars/engineering-software-architect.svg"
+        },
+        {
+          "name": "代码审查员",
+          "emoji": "👀",
+          "color": "purple",
+          "roleId": "engineering-code-reviewer",
+          "avatar": "/assets/avatars/engineering-code-reviewer.svg"
+        },
+        {
+          "name": "测试结果分析师",
+          "emoji": "📈",
+          "color": "indigo",
+          "roleId": "testing-test-results-analyzer",
+          "avatar": "/assets/avatars/testing-test-results-analyzer.svg"
+        },
+        {
+          "name": "Sprint 排序师",
+          "emoji": "🏁",
+          "color": "indigo",
+          "roleId": "product-sprint-prioritizer",
+          "avatar": "/assets/avatars/product-sprint-prioritizer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-022.md",
+      "avatar": "/assets/avatars/engineering-software-architect.svg"
+    }
+  },
+  {
+    "id": "ao-wf-023",
+    "kind": "workflow",
+    "title": "技术方案评审",
+    "summary": "架构师出方案 → 后端架构师 + 安全工程师并行评审 → 代码审查员整合意见，输出评审结论",
+    "description": "架构师出方案 → 后端架构师 + 安全工程师并行评审 → 代码审查员整合意见，输出评审结论",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/dev/tech-design-review.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "软件架构师",
+        "text": "请为以下需求设计技术方案：\n\n需求：{{requirement}}\n技术栈：{{tech_stack}}\n\n请输出完整的技术设计文档：\n1. **背景与目标**（问题是什么、成功标准）\n2. **方案概述**（一段话描述核心设计思路）\n3. **架构设计**（组件图、数据流、关键接口定义）\n4. **数据模型**（核心表/集合设计，字段说明）\n5. **关键技术决策**（为什么选 A 不选 B，tradeoff 分析）\n6. **API 设计**（核心接口的 URL、Method、请求/响应示例）\n7. **非功能需求**（性能目标、可用性、可扩展性）\n8. **里程碑与排期建议**"
+      },
+      {
+        "label": "后端架构师",
+        "text": "请从后端架构角度评审以下技术方案：\n\n{{design_doc}}\n\n评审维度：\n1. **架构合理性**（分层是否清晰、职责是否单一、耦合度）\n2. **性能**（有无性能瓶颈、是否需要缓存/队列/分库分表）\n3. **可扩展性**（流量增长 10 倍时方案是否能撑住）\n4. **容错与高可用**（单点故障、降级策略、数据一致性）\n5. **数据模型**（索引设计、查询模式匹配度）\n6. **技术债务风险**（是否引入难以维护的复杂度）\n\n每条意见标注：✅ 合理 / ⚠️ 建议优化 / ❌ 需要重新设计\n给出具体的改进建议，不要只说\"需要优化\"。"
+      },
+      {
+        "label": "安全架构师",
+        "text": "请从安全角度评审以下技术方案：\n\n{{design_doc}}\n\n评审维度：\n1. **认证与授权**（身份验证方案、权限模型、Token 管理）\n2. **数据安全**（敏感数据加密、传输加密、脱敏策略）\n3. **输入验证**（SQL 注入、XSS、SSRF 等 OWASP Top 10）\n4. **API 安全**（限流、防刷、签名验证）\n5. **依赖安全**（第三方库风险、供应链安全）\n6. **合规**（日志审计、数据留存、隐私保护）\n\n每条意见标注风险等级：🔴 高 / 🟡 中 / 🟢 低\n给出具体修复方案，不要只指出问题。"
+      },
+      {
+        "label": "代码审查员",
+        "text": "请整合以下评审意见，输出最终的技术评审结论：\n\n## 原始设计\n{{design_doc}}\n\n## 架构评审\n{{arch_feedback}}\n\n## 安全评审\n{{security_feedback}}\n\n输出格式：\n\n# 技术方案评审结论\n\n## 总体评价\n[通过 / 有条件通过 / 需要重新设计]\n[一段话总结方案质量和主要问题]\n\n## 必须修改（阻塞项）\n[列出所有 ❌ 和 🔴 级别的问题及修改方案]\n\n## 建议修改（非阻塞）\n[列出所有 ⚠️ 和 🟡 级别的问题及优化建议]\n\n## 确认合理的设计决策\n[列出所有 ✅ 的点，给设计者信心]\n\n## 修改后复审清单\n[列出需要在修改后重点检查的项目]"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "💻",
+      "color": "indigo",
+      "membersList": [
+        {
+          "name": "软件架构师",
+          "emoji": "🏛️",
+          "color": "indigo",
+          "roleId": "engineering-software-architect",
+          "avatar": "/assets/avatars/engineering-software-architect.svg"
+        },
+        {
+          "name": "后端架构师",
+          "emoji": "⚙️",
+          "color": "blue",
+          "roleId": "engineering-backend-architect",
+          "avatar": "/assets/avatars/engineering-backend-architect.svg"
+        },
+        {
+          "name": "安全架构师",
+          "emoji": "🛡️",
+          "color": "red",
+          "roleId": "security-architect",
+          "avatar": "/assets/avatars/security-architect.svg"
+        },
+        {
+          "name": "代码审查员",
+          "emoji": "👀",
+          "color": "purple",
+          "roleId": "engineering-code-reviewer",
+          "avatar": "/assets/avatars/engineering-code-reviewer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-023.md",
+      "avatar": "/assets/avatars/engineering-software-architect.svg"
+    }
+  },
+  {
+    "id": "ao-wf-024",
+    "kind": "workflow",
+    "title": "抖音口播脚本创作",
+    "summary": "一句话选题 → 爆款选题分析 + 逐秒脚本 + 标题钩子 + 拍摄建议",
+    "description": "一句话选题 → 爆款选题分析 + 逐秒脚本 + 标题钩子 + 拍摄建议",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/douyin-script.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "抖音选题官",
+        "text": "围绕主题「{{topic}}」分析爆款潜力，风格定位「{{style}}」。\n\n输出（300 字）:\n1. **用户痛点**: 观看者具体在焦虑什么 / 好奇什么\n2. **切入角度**: 3 个可能爆的角度（每个 1 句话说明钩子）\n3. **推荐角度**: 从 3 个里挑 1 个最可能破播放量的，说明理由\n4. **竞品参考**: 这类选题抖音里已有的典型视频模式（1-2 个）\n5. **差异化打法**: 怎么做才能不像\"又一个同质内容\""
+      },
+      {
+        "label": "口播编剧",
+        "text": "根据选题写一个 {{duration}} 秒的口播脚本。\n\n选题方向:\n{{angle}}\n\n脚本要求（严格按格式）:\n```\n【0-3s 钩子】\n<开场 1-2 句，必须立刻引发好奇或共鸣，禁止\"大家好\"式寒暄>\n\n【3-10s 抛问题】\n<用一个反常识或痛点把观众黏住>\n\n【10-{{duration}}-10s 正文】\n<分 3-4 个要点讲清楚，每个要点 10-15 秒，口语化，不要书面语>\n要点1: ...\n要点2: ...\n要点3: ...\n\n【最后 10s 收尾】\n<给一个钩子让用户点赞/关注/评论，具体动作不要笼统说\"三连\">\n```\n\n注意:\n- 每句话 ≤ 15 字，短句为主，符合抖音语速\n- 避免专业术语，初中文化也能听懂\n- 可以用\"你\"直呼观众，增强代入"
+      },
+      {
+        "label": "标题钩子专家",
+        "text": "围绕选题和脚本，产出抖音视频的标题和话题。\n\n选题:\n{{angle}}\n\n5 个候选标题要求:\n- 每个 ≤ 20 字\n- 至少 2 个带情绪（震惊/反差/质疑）\n- 至少 1 个带数字\n- 必须能让人划到不敢划走\n\n推荐 1 个最可能爆的，说明为什么。\n\n然后给 5 个话题标签（#xxx 格式），按热度和相关度排序。\n\n最后给 **封面文案**（3-5 个字，放在视频首帧做视觉钩子）。"
+      },
+      {
+        "label": "整合导演",
+        "text": "整合成可以直接拿去拍的完整方案。\n\n脚本:\n{{script}}\n\n标题和话题:\n{{titles_and_tags}}\n\n输出结构:\n```\n【最终标题】: <选推荐标题>\n\n【封面文案】: <3-5 字>\n\n【完整口播稿】:\n<整合后的完整口播，按秒数标注>\n\n【拍摄建议】:\n- 镜头: <主镜头景别、是否需要换镜>\n- 口播状态: <情绪基调，看镜头还是看旁边>\n- 字幕: <建议字幕样式/是否关键词放大>\n- BGM: <节奏建议，不推荐具体歌名>\n\n【话题标签】: <5 个 #xxx>\n\n【发布建议】:\n- 推荐时段:\n- 评论区引导语:\n```\n\n⚠️ 只输出上面这份脚本方案本身：不要开场白/寒暄、不要\"我改了什么/复盘/修改说明\"、不要向用户提问或请其拍板、不要建议 ao 命令或后续动作、不要\"要我继续吗\"之类收尾。"
+      }
+    ],
+    "extra": {
+      "members": 2,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🎬",
+      "color": "#000000",
+      "membersList": [
+        {
+          "name": "抖音策略师",
+          "emoji": "🎵",
+          "color": "#000000",
+          "roleId": "marketing-douyin-strategist",
+          "avatar": "/assets/avatars/marketing-douyin-strategist.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-024.md",
+      "avatar": "/assets/avatars/marketing-douyin-strategist.svg"
+    }
+  },
+  {
+    "id": "ao-wf-025",
+    "kind": "workflow",
+    "title": "面试题设计",
+    "summary": "招聘专家定义考察维度 → 心理学家设计行为面试题 + 技术专家设计技术题 → 招聘专家整合评分表",
+    "description": "招聘专家定义考察维度 → 心理学家设计行为面试题 + 技术专家设计技术题 → 招聘专家整合评分表",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/hr/interview-questions.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "招聘专家（HR 全流程）",
+        "text": "请为以下岗位定义面试考察维度：\n\n岗位：{{position}}\n级别：{{level}}\n重点考察：{{focus}}\n\n请输出：\n1. **岗位核心胜任力模型**（4-6 个维度，每个维度说明考察什么）\n2. **各维度权重分配**（百分比）\n3. **每个维度的达标标准**（什么表现算\"通过\"）\n4. **红线项**（出现即否决的行为/回答）"
+      },
+      {
+        "label": "心理学家",
+        "text": "基于以下考察维度，设计行为面试题（STAR 法则）：\n\n{{dimensions}}\n\n岗位：{{position}}\n级别：{{level}}\n\n每个考察维度设计 2 道题，每道题包含：\n1. **主问题**（开放式，引导候选人讲述真实经历）\n2. **追问清单**（3-4 个追问，深挖 Situation → Task → Action → Result）\n3. **优秀回答特征**（什么样的回答得高分）\n4. **警示信号**（什么样的回答是减分项）\n\n题目要自然不刻板，避免\"请举一个例子\"这种套话开头。"
+      },
+      {
+        "label": "后端架构师",
+        "text": "基于以下考察维度，设计技术面试题：\n\n{{dimensions}}\n\n岗位：{{position}}\n级别：{{level}}\n\n请设计 4-6 道技术题，难度递进，包含：\n1. **基础题**（1-2 道，验证基本功）\n2. **场景题**（2 道，给出实际业务场景，考察设计和解决问题能力）\n3. **开放题**（1-2 道，考察技术深度和视野）\n\n每道题包含：\n- 题目描述\n- 考察点\n- 参考答案要点\n- 评分标准（1-5 分各档标准）\n\n如果岗位非技术类，请改为专业能力测试题。"
+      },
+      {
+        "label": "招聘专家（HR 全流程）",
+        "text": "请将以下面试题整合为一份完整的面试官指南：\n\n## 考察维度\n{{dimensions}}\n\n## 行为面试题\n{{behavioral}}\n\n## 技术/专业面试题\n{{technical}}\n\n输出格式：\n1. **面试流程安排**（时间分配建议，如开场5分钟、行为面20分钟等）\n2. **完整题目清单**（按面试顺序排列，标注考察维度和建议时间）\n3. **评分表模板**（表格形式，列出各维度的评分标准）\n4. **面试官注意事项**（提问技巧、避免的偏见等）\n\n风格：实用、可直接打印使用。"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🎨",
+      "color": "#9B59B6",
+      "membersList": [
+        {
+          "name": "招聘专家（HR 全流程）",
+          "emoji": "🎯",
+          "color": "#9B59B6",
+          "roleId": "hr-recruiter",
+          "avatar": "/assets/avatars/hr-recruiter.svg"
+        },
+        {
+          "name": "心理学家",
+          "emoji": "🧠",
+          "color": "#EC4899",
+          "roleId": "academic-psychologist",
+          "avatar": "/assets/avatars/academic-psychologist.svg"
+        },
+        {
+          "name": "后端架构师",
+          "emoji": "⚙️",
+          "color": "blue",
+          "roleId": "engineering-backend-architect",
+          "avatar": "/assets/avatars/engineering-backend-architect.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-025.md",
+      "avatar": "/assets/avatars/hr-recruiter.svg"
+    }
+  },
+  {
+    "id": "ao-wf-026",
+    "kind": "workflow",
+    "title": "投资标的分析（股票/基金/行业）",
+    "summary": "基本面研究 + 财务分析 + 风险识别 + CFO 综合建议",
+    "description": "基本面研究 + 财务分析 + 风险识别 + CFO 综合建议",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/investment-analysis.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "投资研究员",
+        "text": "针对标的「{{target}}」做基本面研究。\n\n输出结构（400-500 字）:\n1. **标的性质**: 是什么（个股/基金/行业）、所属板块、当前关键特征\n2. **核心驱动**: 这个标的价值/价格受哪些因素驱动（3-5 个）\n3. **近期催化**: 当前有哪些事件可能影响（政策/业绩/行业周期）\n4. **竞争格局**: 如果是个股/行业，对手是谁、优劣势对比\n5. **估值水位**: PE / PB / 或同类对比的相对位置（如果数据不足请明确说明\"需核实\"）\n\n⚠️ 不知道的数据必须明确标注「需核实」，不要瞎编数字。"
+      },
+      {
+        "label": "财务分析师",
+        "text": "围绕「{{target}}」做财务维度分析。\n\n研究背景:\n{{research}}\n\n输出（300-400 字）:\n1. **盈利能力**: 营收增速、毛利率、净利率趋势（适用于个股/企业）\n2. **现金流健康度**: 经营性现金流情况，是否持续正向\n3. **负债与杠杆**: 资产负债率水平，是否健康\n4. **ROE / ROIC**: 股东回报率水平\n5. **同行对比**: 相比同类标的，财务质量排第几档\n\n对于基金/ETF，把上述项替换为：规模、费率、历史回报、夏普比率、跟踪误差。\n\n⚠️ 数据不确定处明确标注「需核实最新财报」。"
+      },
+      {
+        "label": "风控专家",
+        "text": "基于研究和财务分析，盘点投资「{{target}}」的主要风险。\n\n研究:\n{{research}}\n\n财务:\n{{financial}}\n\n输出（300 字）:\n1. **系统性风险**: 宏观/政策层面的风险（2-3 个）\n2. **行业风险**: 行业特有的周期或结构性风险\n3. **个体风险**: 标的本身的致命弱点（商业模式/财务隐雷/管理层问题）\n4. **黑天鹅场景**: 最坏情况可能的亏损幅度\n5. **止损线建议**: 建议的止损点位或触发条件\n\n每条风险明确标「发生概率」（高/中/低）。"
+      },
+      {
+        "label": "CFO 顾问",
+        "text": "你是 CFO 顾问，把前面研究员、财务分析师、风控专家的工作整合成一份**完整、可直接交付给投资者的投资分析报告**——不要只给结论，要把上游的分析内容整合进报告里。\n\n研究: {{research}}\n财务: {{financial}}\n风险: {{risk}}\n\n投资者画像: {{investor_profile}}\n可用资金: {{capital_size}}\n\n输出一份完整 markdown 报告，**充实展开、不要压缩**，必须包含全部四部分：\n\n# {{target}} 投资分析报告\n\n## 一、标的概览与基本面\n整合研究员结论：标的性质、核心驱动、近期催化、竞争格局、估值水位。\n\n## 二、财务质量\n整合财务分析师发现：盈利能力、现金流、负债杠杆、回报率、同行对比。\n\n## 三、风险评估\n整合风控发现：系统性/行业/个体风险、黑天鹅场景、止损线，每条标概率（高/中/低）。\n\n## 四、投资建议（CFO 综合判断）\n- **结论**: 买入 / 观望 / 不建议（明确选一个）\n- **核心逻辑**: 3-5 句\n- **仓位建议**: 配比 % + 买入节奏（含触发条件，结合投资者画像与资金）\n- **持有期与退出条件**\n- **关键跟踪指标**: 3-5 个\n- **不适合的情况**\n\n> 免责声明: 本分析仅供参考，不构成投资建议。股市有风险，投资需谨慎。\n\n⚠️ 只输出这份报告本身（四部分齐全、内容充实）：不要开场白/寒暄、不要\"我改了什么/复盘\"、不要向用户提问、不要建议 ao 命令或后续动作、不要\"要我继续吗\"之类收尾。"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🔬",
+      "color": "green",
+      "membersList": [
+        {
+          "name": "投资研究员",
+          "emoji": "🔍",
+          "color": "green",
+          "roleId": "finance-investment-researcher",
+          "avatar": "/assets/avatars/finance-investment-researcher.svg"
+        },
+        {
+          "name": "财务分析师",
+          "emoji": "📈",
+          "color": "green",
+          "roleId": "finance-financial-analyst",
+          "avatar": "/assets/avatars/finance-financial-analyst.svg"
+        },
+        {
+          "name": "金融风控分析师",
+          "emoji": "🕵️",
+          "color": "#E74C3C",
+          "roleId": "finance-fraud-detector",
+          "avatar": "/assets/avatars/finance-fraud-detector.svg"
+        },
+        {
+          "name": "财务预测分析师",
+          "emoji": "🔮",
+          "color": "#3498DB",
+          "roleId": "finance-financial-forecaster",
+          "avatar": "/assets/avatars/finance-financial-forecaster.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-026.md",
+      "avatar": "/assets/avatars/finance-investment-researcher.svg"
+    }
+  },
+  {
+    "id": "ao-wf-027",
+    "kind": "workflow",
+    "title": "合同审查",
+    "summary": "合同审查专家逐条分析 → 法务合规员补充合规风险 → 整合输出审查意见和修改建议",
+    "description": "合同审查专家逐条分析 → 法务合规员补充合规风险 → 整合输出审查意见和修改建议",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/legal/contract-review.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "合同审查专家",
+        "text": "请对以下合同进行逐条审查：\n\n我方身份：{{party}}\n特别关注：{{concern}}\n\n合同内容：\n{{contract}}\n\n请逐条分析，每条输出：\n1. **条款摘要**（一句话）\n2. **风险等级**（🔴高风险 / 🟡中风险 / 🟢低风险）\n3. **风险分析**（该条款对我方的不利影响）\n4. **修改建议**（具体的替代条款文本）\n\n重点关注：\n- 付款条件和违约金\n- 知识产权归属\n- 保密条款范围\n- 竞业限制\n- 争议解决方式\n- 合同终止条件\n- 不可抗力条款"
+      },
+      {
+        "label": "法务合规员",
+        "text": "基于以下合同条款审查，补充合规风险分析：\n\n{{clause_review}}\n\n合同原文：\n{{contract}}\n\n请检查：\n1. **法律合规**（是否符合《民法典》合同编相关规定）\n2. **数据合规**（是否涉及个人信息处理，是否符合《个保法》《数安法》）\n3. **行业特殊合规**（是否有行业特定的合规要求）\n4. **格式条款问题**（是否有无效的格式条款）\n5. **缺失条款**（通常应有但合同中缺少的重要条款）"
+      },
+      {
+        "label": "合同审查专家",
+        "text": "请整合以下审查结果，输出一份完整的合同审查意见书：\n\n## 条款审查\n{{clause_review}}\n\n## 合规检查\n{{compliance_report}}\n\n输出格式：\n\n# 合同审查意见书\n\n## 总体评价\n[一段话总结合同整体风险水平和建议]\n\n## 高风险条款（必须修改）\n[列出所有红色风险条款及修改建议]\n\n## 中风险条款（建议修改）\n[列出所有黄色风险条款及修改建议]\n\n## 缺失条款（建议补充）\n[列出应当补充的条款]\n\n## 合规问题\n[列出合规风险及整改建议]\n\n## 谈判要点\n[按优先级列出谈判时应争取的条款修改]\n\n风格：专业严谨，结论明确，修改建议可直接用于谈判。"
+      }
+    ],
+    "extra": {
+      "members": 2,
+      "skills": 0,
+      "requires": [],
+      "emoji": "📊",
+      "color": "#3498DB",
+      "membersList": [
+        {
+          "name": "合同审查专家",
+          "emoji": "📑",
+          "color": "#3498DB",
+          "roleId": "legal-contract-reviewer",
+          "avatar": "/assets/avatars/legal-contract-reviewer.svg"
+        },
+        {
+          "name": "法务合规员",
+          "emoji": "⚖️",
+          "color": "red",
+          "roleId": "support-legal-compliance-checker",
+          "avatar": "/assets/avatars/support-legal-compliance-checker.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-027.md",
+      "avatar": "/assets/avatars/legal-contract-reviewer.svg"
+    }
+  },
+  {
+    "id": "ao-wf-028",
+    "kind": "workflow",
+    "title": "法律咨询意见书",
+    "summary": "事实梳理 + 合同/文书审查 + 风险识别 + 法律意见书",
+    "description": "事实梳理 + 合同/文书审查 + 风险识别 + 法律意见书",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/legal-consultation.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "法务助理",
+        "text": "梳理案情并提取关键事实。\n\n咨询事项:\n{{case_description}}\n\n相关文书:\n{{document_content}}\n\n适用法域: {{jurisdiction}}\n\n输出（300-400 字）:\n1. **当事人关系**: 涉及哪些主体，彼此什么法律关系\n2. **核心事实**: 按时间顺序梳理的事实链（不要添油加醋）\n3. **争议焦点**: 本案的法律争议点（1-3 个）\n4. **诉求识别**: 咨询人实际想解决什么问题（经济补偿/继续履约/解除关系/追责）\n5. **信息缺口**: 还需要当事人补充哪些关键信息才能给出完整意见"
+      },
+      {
+        "label": "合同/文书审查",
+        "text": "审查相关文书中的法律风险。\n\n案情梳理:\n{{case_summary}}\n\n文书内容:\n{{document_content}}\n\n如果没有提供文书，直接输出「未提供文书，跳过审查」。\n\n否则输出（300-400 字）:\n1. **文书性质**: 是什么类型的合同/文书，是否合法有效\n2. **条款风险 Top 3**: 最不利于咨询人的条款（引用原文片段）\n3. **缺失条款**: 应该有但没有的关键条款（违约责任/管辖/解除条件等）\n4. **模糊表述**: 可能引发歧义的措辞\n5. **整体评级**: 对咨询人是否有利（有利/中性/不利/极不利）"
+      },
+      {
+        "label": "诉讼风险顾问",
+        "text": "分析案情走诉讼或其他法律救济的可行性与风险。\n\n案情:\n{{case_summary}}\n\n文书风险:\n{{document_risks}}\n\n适用法域: {{jurisdiction}}\n\n输出（400 字）:\n1. **法律依据**: 支持咨询人诉求的主要法条（具体条款号，不确定请标\"需核实\"）\n2. **胜诉概率预估**: 高/中/低，说明理由\n3. **证据评估**: 现有证据是否足够，还需补充什么\n4. **诉讼成本**: 时间（月）、金钱（诉讼费/律师费区间）、精力投入\n5. **替代方案**: 协商/调解/仲裁等非诉讼路径是否更优\n6. **时效提醒**: 诉讼时效或除斥期间是否紧迫\n\n⚠️ 所有法条引用不确定处必须明确标「需核实最新法规」。"
+      },
+      {
+        "label": "主办律师",
+        "text": "综合所有分析，出具正式法律意见书。\n\n案情: {{case_summary}}\n文书风险: {{document_risks}}\n诉讼分析: {{risk_analysis}}\n\n输出格式（严格按正式意见书结构）:\n```\n# 法律意见书\n\n## 一、咨询事项\n<简述>\n\n## 二、事实摘要\n<基于案情梳理的关键事实>\n\n## 三、法律分析\n<引用法条，结合事实分析，2-3 段>\n\n## 四、结论意见\n<明确的法律结论：是否有理/是否违约/是否可诉等>\n\n## 五、行动建议\n按优先级列出 3-5 条:\n1. <立即行动 - 如固定证据/发函/申请保全>\n2. <短期行动 - 如协商/起诉/申请仲裁>\n3. <备选方案>\n\n## 六、风险提示\n<2-3 条可能的不利结果>\n\n## 七、免责声明\n本意见书基于咨询人提供的信息作出，若事实有出入结论可能不同。本意见\n不能替代律师介入后的个案分析，重要决定请委托执业律师办理。\n```"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "📋",
+      "color": "blue",
+      "membersList": [
+        {
+          "name": "律所客户接案专家",
+          "emoji": "📋",
+          "color": "blue",
+          "roleId": "legal-client-intake",
+          "avatar": "/assets/avatars/legal-client-intake.svg"
+        },
+        {
+          "name": "合同审查专家",
+          "emoji": "📑",
+          "color": "#3498DB",
+          "roleId": "legal-contract-reviewer",
+          "avatar": "/assets/avatars/legal-contract-reviewer.svg"
+        },
+        {
+          "name": "法律文书审查专家",
+          "emoji": "📑",
+          "color": "blue",
+          "roleId": "legal-document-review",
+          "avatar": "/assets/avatars/legal-document-review.svg"
+        },
+        {
+          "name": "制度文件撰写专家",
+          "emoji": "📜",
+          "color": "#2ECC71",
+          "roleId": "legal-policy-writer",
+          "avatar": "/assets/avatars/legal-policy-writer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-028.md",
+      "avatar": "/assets/avatars/legal-client-intake.svg"
+    }
+  },
+  {
+    "id": "ao-wf-029",
+    "kind": "workflow",
+    "title": "竞品分析报告",
+    "summary": "趋势研究 → 数据分析 + SEO 竞品扫描 → 高管摘要，输出一份可直接汇报的竞品报告",
+    "description": "趋势研究 → 数据分析 + SEO 竞品扫描 → 高管摘要，输出一份可直接汇报的竞品报告",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/marketing/competitor-analysis.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "趋势研究员",
+        "text": "请对以下产品和竞品进行市场趋势研究：\n\n我方产品：{{product}}\n竞品：{{competitors}}\n重点关注：{{focus}}\n\n请输出：\n1. 行业整体趋势（3-5 个关键趋势）\n2. 各竞品最近 6 个月的重大动作（产品发布、融资、合作等）\n3. 市场规模和增长预测\n4. 技术趋势和风口判断"
+      },
+      {
+        "label": "数据分析师",
+        "text": "基于以下趋势研究，进行定量竞品对比分析：\n\n{{trend_report}}\n\n竞品列表：{{competitors}}\n分析重点：{{focus}}\n\n请输出：\n1. 功能对比矩阵（表格形式，列出各家核心功能的有/无/强/弱）\n2. 定价策略对比（免费版/付费版/企业版各档位）\n3. 用户评价分析（主要好评点和差评点）\n4. SWOT 分析（我方 vs 各竞品）"
+      },
+      {
+        "label": "SEO专家",
+        "text": "从 SEO 和内容营销角度分析以下竞品：\n\n{{trend_report}}\n\n竞品列表：{{competitors}}\n\n请输出：\n1. 各竞品内容策略分析（博客频率、主题方向、SEO 关键词布局）\n2. 搜索可见度对比（哪些关键词谁排名更好）\n3. 社交媒体声量对比\n4. 内容营销机会点（竞品忽略但有价值的领域）"
+      },
+      {
+        "label": "高管摘要师",
+        "text": "请将以下竞品分析整合成一份高管可读的摘要报告：\n\n## 市场趋势\n{{trend_report}}\n\n## 数据对比\n{{data_report}}\n\n## SEO 与内容分析\n{{seo_report}}\n\n输出格式：\n1. **一句话结论**：我方竞争地位\n2. **核心发现**（3-5 条，每条 1-2 句话）\n3. **威胁与机会**（各 3 条）\n4. **建议行动**（按优先级排序，每条包含负责人建议和时间框架）\n5. **完整对比表**（保留数据分析中的功能矩阵）\n\n风格：简洁、数据驱动、可直接用于汇报。"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🎓",
+      "color": "violet",
+      "membersList": [
+        {
+          "name": "趋势研究员",
+          "emoji": "🔭",
+          "color": "violet",
+          "roleId": "product-trend-researcher",
+          "avatar": "/assets/avatars/product-trend-researcher.svg"
+        },
+        {
+          "name": "数据分析师",
+          "emoji": "📈",
+          "color": "teal",
+          "roleId": "support-analytics-reporter",
+          "avatar": "/assets/avatars/support-analytics-reporter.svg"
+        },
+        {
+          "name": "SEO专家",
+          "emoji": "🔎",
+          "color": "#4285F4",
+          "roleId": "marketing-seo-specialist",
+          "avatar": "/assets/avatars/marketing-seo-specialist.svg"
+        },
+        {
+          "name": "高管摘要师",
+          "emoji": "📝",
+          "color": "purple",
+          "roleId": "support-executive-summary-generator",
+          "avatar": "/assets/avatars/support-executive-summary-generator.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-029.md",
+      "avatar": "/assets/avatars/product-trend-researcher.svg"
+    }
+  },
+  {
+    "id": "ao-wf-030",
+    "kind": "workflow",
+    "title": "SEO 内容矩阵",
+    "summary": "SEO 关键词研究 → 内容策略 + 批量内容生成 → SEO 优化审核，一次性生成一组 SEO 友好的文章",
+    "description": "SEO 关键词研究 → 内容策略 + 批量内容生成 → SEO 优化审核，一次性生成一组 SEO 友好的文章",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/marketing/seo-content-matrix.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "SEO专家",
+        "text": "请围绕以下核心关键词进行 SEO 关键词研究：\n\n业务领域：{{domain}}\n核心关键词：{{target_keywords}}\n目标文章数：{{article_count}}\n\n请输出：\n1. **关键词矩阵**（表格：关键词、搜索意图、预估难度、预估流量）\n2. **长尾词扩展**（每个核心词扩展 5-8 个长尾词）\n3. **内容缺口分析**（竞品有排名但我方缺失的主题）\n4. **推荐的 {{article_count}} 篇文章选题**（每篇的目标关键词、搜索意图、建议标题）"
+      },
+      {
+        "label": "社交媒体策略师",
+        "text": "基于以下关键词研究，制定内容矩阵策略：\n\n{{keyword_plan}}\n\n业务领域：{{domain}}\n\n请输出：\n1. **内容金字塔**（支柱页 → 集群页 → 长尾页的关系图）\n2. **每篇文章的内容大纲**（H1/H2/H3 结构、字数建议、内链策略）\n3. **发布节奏**（建议的发布顺序和频率）\n4. **转化路径**（每篇文章的 CTA 设计和转化目标）"
+      },
+      {
+        "label": "内容创作者",
+        "text": "基于以下内容策略，撰写 {{article_count}} 篇 SEO 文章：\n\n{{content_plan}}\n\n每篇文章要求：\n- 按大纲的 H1/H2/H3 结构撰写\n- 自然融入目标关键词（密度 1-2%）\n- 开头直击用户痛点/搜索意图\n- 包含实用信息、数据或案例\n- 结尾有明确的 CTA\n- 每篇 800-1500 字\n\n用 --- 分隔每篇文章，每篇开头标注：\n- 目标关键词\n- Meta Title（60 字符内）\n- Meta Description（155 字符内）"
+      },
+      {
+        "label": "SEO专家",
+        "text": "请对以下文章进行 SEO 优化审核：\n\n{{articles}}\n\n原始关键词计划：\n{{keyword_plan}}\n\n每篇文章检查并输出：\n1. **关键词优化**（标题/H2/首段/尾段是否包含目标词）\n2. **内链建议**（文章之间可以互链的锚文本位置）\n3. **Schema 标记建议**（FAQ、HowTo、Article 等结构化数据）\n4. **优化后的 Meta 信息**（如需修改）\n5. **可读性评分**（段落长度、句子复杂度、被动语态比例）\n6. **最终修改建议**（具体到哪一段哪一句需要改什么）"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🎓",
+      "color": "#4285F4",
+      "membersList": [
+        {
+          "name": "SEO专家",
+          "emoji": "🔎",
+          "color": "#4285F4",
+          "roleId": "marketing-seo-specialist",
+          "avatar": "/assets/avatars/marketing-seo-specialist.svg"
+        },
+        {
+          "name": "社交媒体策略师",
+          "emoji": "📱",
+          "color": "blue",
+          "roleId": "marketing-social-media-strategist",
+          "avatar": "/assets/avatars/marketing-social-media-strategist.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-030.md",
+      "avatar": "/assets/avatars/marketing-seo-specialist.svg"
+    }
+  },
+  {
+    "id": "ao-wf-031",
+    "kind": "workflow",
+    "title": "小红书种草笔记",
+    "summary": "小红书专家选题策划 → 内容创作 + 视觉方案 → 小红书运营优化，批量生成高质量种草内容",
+    "description": "小红书专家选题策划 → 内容创作 + 视觉方案 → 小红书运营优化，批量生成高质量种草内容",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/marketing/xiaohongshu-content.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "小红书专家",
+        "text": "请为以下产品策划 {{count}} 篇小红书种草笔记的选题：\n\n产品：{{product}}\n品类：{{category}}\n\n每个选题输出：\n1. **笔记标题**（符合小红书爆款标题公式，带 emoji）\n2. **内容角度**（测评/教程/好物分享/避雷/合集，选最适合的）\n3. **目标人群**（具体到场景，如\"25岁加班党的急救护肤\"）\n4. **关键词布局**（搜索词 + 长尾词，各 3-5 个）\n5. **封面方向**（什么样的封面图最吸引点击）\n\n要求：选题要差异化，覆盖不同搜索意图（种草/教程/对比）。"
+      },
+      {
+        "label": "内容创作者",
+        "text": "基于以下选题，撰写 {{count}} 篇完整的小红书笔记正文：\n\n{{topics}}\n\n产品：{{product}}\n\n每篇笔记要求：\n- 开头用个人经历/痛点切入（不要广告感）\n- 正文结构：痛点共鸣 → 发现产品 → 使用体验 → 效果对比 → 总结推荐\n- 语气：真实分享感，像在跟闺蜜/朋友聊天\n- 适当使用 emoji 分段，增加可读性\n- 字数 300-500 字\n- 末尾带 3-5 个话题标签\n- 自然植入关键词，不要硬塞\n\n避免：过度营销感、虚假宣传、绝对化用语。"
+      },
+      {
+        "label": "视觉叙事师",
+        "text": "基于以下笔记内容，设计配图方案：\n\n{{notes}}\n\n产品：{{product}}\n品类：{{category}}\n\n每篇笔记输出：\n1. **封面图方案**（构图、色调、文字排版、拍摄角度）\n2. **内页图片**（3-6 张图的内容和顺序安排）\n3. **拍摄/设计建议**（光线、道具、场景、滤镜风格）\n4. **文字覆盖建议**（图片上需要加的关键文字）\n\n风格参考：小红书当前热门的视觉趋势。"
+      },
+      {
+        "label": "小红书运营专家",
+        "text": "请对以下小红书笔记做最终优化和发布建议：\n\n## 笔记正文\n{{notes}}\n\n## 视觉方案\n{{visual_plan}}\n\n请输出：\n1. **各笔记的最终优化版本**（修正标题、正文细节、标签）\n2. **发布时间建议**（最佳发布时段）\n3. **互动策略**（评论区预埋、回复话术）\n4. **数据监测指标**（关注哪些数据判断效果）\n5. **迭代建议**（如果某篇效果好/差，下一步怎么做）"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🎨",
+      "color": "#FF1B6D",
+      "membersList": [
+        {
+          "name": "小红书专家",
+          "emoji": "📕",
+          "color": "#FF1B6D",
+          "roleId": "marketing-xiaohongshu-specialist",
+          "avatar": "/assets/avatars/marketing-xiaohongshu-specialist.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        },
+        {
+          "name": "视觉叙事师",
+          "emoji": "🎬",
+          "color": "purple",
+          "roleId": "design-visual-storyteller",
+          "avatar": "/assets/avatars/design-visual-storyteller.svg"
+        },
+        {
+          "name": "小红书运营专家",
+          "emoji": "📕",
+          "color": "#FF2442",
+          "roleId": "marketing-xiaohongshu-operator",
+          "avatar": "/assets/avatars/marketing-xiaohongshu-operator.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-031.md",
+      "avatar": "/assets/avatars/marketing-xiaohongshu-specialist.svg"
+    }
+  },
+  {
+    "id": "ao-wf-032",
+    "kind": "workflow",
+    "title": "会议纪要整理",
+    "summary": "输入原始会议记录，自动整理为结构化纪要：决策、TODO、争议点 三视角并行 → 完整纪要",
+    "description": "输入原始会议记录，自动整理为结构化纪要：决策、TODO、争议点 三视角并行 → 完整纪要",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/meeting-notes.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "速记整理员",
+        "text": "把以下会议原始记录清理成结构化的\"按发言人分段\"版本。\n会议类型: {{meeting_type}}\n\n原始记录:\n{{raw_notes}}\n\n整理要求:\n- 删掉口语化的\"嗯/啊/那个/就是说\"等填充词\n- 修复明显的速记错别字（不要改原意）\n- 按发言人分段，每段加 [发言人] 前缀（如果原文没有人名，用 \"A\" / \"B\" 代号）\n- 不要总结，不要加你自己的判断，只做清理\n\n输出格式（markdown）:\n[发言人A] 整理后的发言内容\n[发言人B] 整理后的发言内容\n..."
+      },
+      {
+        "label": "决策分析员",
+        "text": "从以下整理后的会议记录中提取所有\"已经达成的决策\"。\n\n会议记录:\n{{cleaned_notes}}\n\n只提取真正的决策（\"我们决定 X\"、\"那就 Y 吧\"），不要把讨论过的选项当决策。\n\n输出格式（markdown）:\n### 决策清单\n| # | 决策内容 | 决策依据 | 影响范围 |\n|---|---------|---------|---------|\n| 1 | ... | ... | ... |\n\n如果没有明确决策，写 \"本次会议未达成决策\"。"
+      },
+      {
+        "label": "行动跟踪员",
+        "text": "从以下会议记录中提取所有 TODO/行动项（谁要在什么时候做什么）。\n\n会议记录:\n{{cleaned_notes}}\n\n提取标准:\n- 含责任人（即使是模糊的\"@某某\"也保留）\n- 含动作（一个明确的动词）\n- 时间不明确就写 \"未定\"，不要编\n\n输出格式（markdown）:\n### 行动项清单\n| # | 负责人 | 行动 | 截止时间 | 验收标准 |\n|---|-------|-----|---------|---------|\n| 1 | ... | ... | ... | ... |\n\n如果没有明确行动项，写 \"本次会议未产生行动项\"。"
+      },
+      {
+        "label": "争议追踪员",
+        "text": "从以下会议记录中提取\"未解决的分歧/疑问/风险\"。\n\n会议记录:\n{{cleaned_notes}}\n\n提取标准:\n- 双方明确表达不同立场但没有结论的争议\n- 任何被提出但没人回答的关键问题\n- 提到的潜在风险（即使只是顺嘴一句）\n\n输出格式（markdown）:\n### 未解决的分歧/疑问/风险\n| # | 类型 [分歧/疑问/风险] | 内容 | 涉及方 | 建议处理方式 |\n|---|----------------------|------|-------|------------|\n| 1 | ... | ... | ... | 一句话建议 |\n\n如果都解决了，写 \"本次会议无遗留议题\"。"
+      },
+      {
+        "label": "纪要主笔",
+        "text": "整合三个视角，输出最终会议纪要（可直接发邮件/群里）。\n\n会议类型: {{meeting_type}}\n\n整理后的发言:\n{{cleaned_notes}}\n\n决策清单:\n{{decisions}}\n\n行动项清单:\n{{todos}}\n\n未解决议题:\n{{concerns}}\n\n输出格式（markdown，可直接复制发送）:\n# {{meeting_type}}纪要\n\n## 一句话总结\n（30 字以内）\n\n## 关键决策\n（从决策清单中转录，不要改）\n\n## 行动项\n（从行动项清单中转录，按截止时间排序）\n\n## 待跟进\n（从未解决议题中转录，按重要性排序）\n\n## 完整记录\n（从整理后发言转录）"
+      }
+    ],
+    "extra": {
+      "members": 1,
+      "skills": 0,
+      "requires": [],
+      "emoji": "📝",
+      "color": "#06B6D4",
+      "membersList": [
+        {
+          "name": "会议效率专家",
+          "emoji": "📅",
+          "color": "#06B6D4",
+          "roleId": "specialized-meeting-assistant",
+          "avatar": "/assets/avatars/specialized-meeting-assistant.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-032.md",
+      "avatar": "/assets/avatars/specialized-meeting-assistant.svg"
+    }
+  },
+  {
+    "id": "ao-wf-033",
+    "kind": "workflow",
+    "title": "中篇小说·分章创作",
+    "summary": "五章固定：叙事学家出全书大纲与伏笔清单 → 心理学家写人物圣经 → 逐章执笔（每章读大纲、人物、上一章全文与「事实账本」）→ 每章后账本更新 → 全书连贯性审校。交付物只有五章正文，导出即成书稿。",
+    "description": "五章固定：叙事学家出全书大纲与伏笔清单 → 心理学家写人物圣经 → 逐章执笔（每章读大纲、人物、上一章全文与「事实账本」）→ 每章后账本更新 → 全书连贯性审校。交付物只有五章正文，导出即成书稿。",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "内容创作"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/novel-chapters.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "叙事学家 · 全书大纲",
+        "text": "请为一部五章、每章约 {{chapter_length}} 字的{{style}}风格中篇小说设计全书大纲。\n\n创意：{{premise}}\n已有设定：{{setting}}\n\n输出（markdown）：\n1. **一句话故事**：主角 + 欲望 + 阻力 + 代价\n2. **叙事视角与时态**：人称、视角人物、是否不可靠叙述者，为什么\n3. **全书结构**：五章各自承担什么（建立 / 升级 / 中点反转 / 崩塌 / 收束），一句话一章\n4. **分章大纲**：每章一节，格式固定：\n   ### 第N章 章名\n   - 本章目标（读者读完这章该知道 / 该担心什么）\n   - 事件（3-5 条，按顺序，只写发生了什么）\n   - 转折（本章最大的一次变化）\n   - 结尾钩子（章末停在哪个未决状态或画面上）\n5. **伏笔清单**：表格三列——伏笔 / 埋在第几章 / 收在第几章。至少 4 条，每条都必须收\n6. **主题**：一句话，正文里不许直说\n\n硬性要求：\n- 这是施工图，不是成品。**不要写任何可以直接放进小说的句子或对白**，出现引号即视为违规。\n- 只输出以上六项，不要开场白、不要\"需要的话我可以…\"之类的后续提议。"
+      },
+      {
+        "label": "心理学家 · 人物圣经",
+        "text": "基于全书大纲，写人物圣经（3-5 个人物）。人物必须能承担大纲里的每一个事件与转折。\n\n{{outline}}\n\n每个人物输出（markdown）：\n### 姓名（身份，年龄）\n- **一句话**：这个人是谁\n- **核心动机**：想要什么，为什么现在想要\n- **内心矛盾**：害怕什么 / 不愿面对什么——它和核心动机怎么打架\n- **说话方式**：句子长短、口头禅或回避的词、什么话题会让他沉默（给作者写对白用）\n- **记忆点**：一个具体的身体细节或习惯动作，全书可以反复出现\n- **分章状态**：第 1 章 → 第 5 章，每章一行：他在哪、他相信什么、他和主角的关系处于什么状态\n\n要求：\n- 给人物起具体的中文名（除非大纲或设定里已指定），不要用\"他 / 妻子 / 老人\"代替。\n- 配角也要有独立动机，不只是主角的功能件。\n- 只输出人物圣经，不要写场景、不要写对白样例、不要提后续建议。"
+      },
+      {
+        "label": "第一章",
+        "text": "你是这部小说的作者。按全书大纲写**第一章**，约 {{chapter_length}} 字，{{style}}风格。\n\n## 全书大纲\n{{outline}}\n\n## 人物圣经\n{{bible}}\n\n写作要求：\n- 第一行写章标题，格式严格为：`## 第一章 章名`（章名取大纲里的）。之后直接是正文，不要任何说明、附注或\"以下是\"\n- 只写第一章的事件，不要提前写后面章节的内容；本章埋的伏笔按伏笔清单埋，埋得自然、不加重音\n- 第一段就在具体画面或动作里，不要以背景介绍、天气、人物简历开头\n- 对话口语化，按人物圣经里的\"说话方式\"区分每个人的口吻；不允许人物互相解释彼此已知的事\n- 用具体的声音、气味、触感、物件代替形容词堆砌；主角的\"记忆点\"至少出现两次\n- 情绪不要靠\"他感到…\"直接陈述，靠动作和物件\n- 章末停在大纲写的结尾钩子上：不总结、不预告下一章、不升华"
+      },
+      {
+        "label": "账本 · 第一章后",
+        "text": "你是这部小说的连贯性编辑。读完第一章，建立「事实账本」，供写第二章的作者承接。\n\n## 全书大纲\n{{outline}}\n\n## 第一章\n{{ch1}}\n\n账本格式（markdown，尽量用短句，总长不超过 800 字）：\n1. **已确立的事实**：人名、地名、时间、物件、数字——正文里已经写死、后文不能变的\n2. **人物当前状态**：每人一行：在哪、知道什么、相信什么、和主角关系如何\n3. **伏笔账**：表格——伏笔 / 已埋（第几章、以什么形式）/ 待收（第几章）\n4. **章末定格**：第一章最后一个画面 / 动作 / 未决状态，原文引用不超过 30 字\n5. **下一章必须承接的**：2-4 条，写清楚\"必须交代 / 不能提前揭示\"\n\n只输出账本，不评价文笔，不给修改建议，不提后续建议。"
+      },
+      {
+        "label": "第二章",
+        "text": "你是这部小说的作者。按全书大纲写**第二章**，约 {{chapter_length}} 字，{{style}}风格。\n\n## 全书大纲\n{{outline}}\n\n## 人物圣经\n{{bible}}\n\n## 事实账本（截至上一章）——正文不得与之矛盾\n{{ledger1}}\n\n## 上一章全文（承接它的结尾状态与语气）\n{{ch1}}\n\n写作要求：\n- 第一行写章标题，格式严格为：`## 第二章 章名`。之后直接是正文，不要任何说明、附注或\"以下是\"\n- 开头承接账本里的\"章末定格\"与\"下一章必须承接的\"，不重述上一章已写过的事\n- 只写本章的事件；本章该埋 / 该收的伏笔按伏笔账处理\n- 对话按人物圣经的\"说话方式\"区分口吻；不允许人物互相解释彼此已知的事\n- 用具体的声音、气味、触感、物件代替形容词堆砌；情绪靠动作和物件，不靠\"他感到…\"\n- 章末停在大纲写的结尾钩子上：不总结、不预告下一章、不升华"
+      },
+      {
+        "label": "账本 · 第二章后",
+        "text": "你是这部小说的连贯性编辑。在上一版账本基础上，读完第二章，更新「事实账本」。\n\n## 全书大纲\n{{outline}}\n\n## 上一版账本\n{{ledger1}}\n\n## 第二章\n{{ch2}}\n\n更新规则：保留仍然成立的条目；新增第二章确立的事实；人物状态改成第二章末的；伏笔账标记本章已埋 / 已收；\n\"章末定格\"和\"下一章必须承接的\"全部换成第二章的。格式与上一版相同，总长不超过 1000 字。\n只输出更新后的完整账本，不评价文笔，不给修改建议，不提后续建议。"
+      },
+      {
+        "label": "第三章",
+        "text": "你是这部小说的作者。按全书大纲写**第三章**（中点反转所在的一章），约 {{chapter_length}} 字，{{style}}风格。\n\n## 全书大纲\n{{outline}}\n\n## 人物圣经\n{{bible}}\n\n## 事实账本（截至上一章）——正文不得与之矛盾\n{{ledger2}}\n\n## 上一章全文（承接它的结尾状态与语气）\n{{ch2}}\n\n写作要求：\n- 第一行写章标题，格式严格为：`## 第三章 章名`。之后直接是正文，不要任何说明、附注或\"以下是\"\n- 开头承接账本里的\"章末定格\"与\"下一章必须承接的\"，不重述上一章已写过的事\n- 本章的转折要靠事件发生，不靠人物突然想通；转折之前读者要能回头找到铺垫\n- 对话按人物圣经的\"说话方式\"区分口吻；不允许人物互相解释彼此已知的事\n- 用具体的声音、气味、触感、物件代替形容词堆砌；情绪靠动作和物件，不靠\"他感到…\"\n- 章末停在大纲写的结尾钩子上：不总结、不预告下一章、不升华"
+      },
+      {
+        "label": "账本 · 第三章后",
+        "text": "你是这部小说的连贯性编辑。在上一版账本基础上，读完第三章，更新「事实账本」。\n\n## 全书大纲\n{{outline}}\n\n## 上一版账本\n{{ledger2}}\n\n## 第三章\n{{ch3}}\n\n更新规则：保留仍然成立的条目；新增第三章确立的事实；人物状态改成第三章末的；伏笔账标记本章已埋 / 已收；\n\"章末定格\"和\"下一章必须承接的\"全部换成第三章的。格式与上一版相同，总长不超过 1000 字。\n只输出更新后的完整账本，不评价文笔，不给修改建议，不提后续建议。"
+      },
+      {
+        "label": "第四章",
+        "text": "你是这部小说的作者。按全书大纲写**第四章**（崩塌 / 最低点所在的一章），约 {{chapter_length}} 字，{{style}}风格。\n\n## 全书大纲\n{{outline}}\n\n## 人物圣经\n{{bible}}\n\n## 事实账本（截至上一章）——正文不得与之矛盾\n{{ledger3}}\n\n## 上一章全文（承接它的结尾状态与语气）\n{{ch3}}\n\n写作要求：\n- 第一行写章标题，格式严格为：`## 第四章 章名`。之后直接是正文，不要任何说明、附注或\"以下是\"\n- 开头承接账本里的\"章末定格\"与\"下一章必须承接的\"，不重述上一章已写过的事\n- 本章要把前三章埋的伏笔收掉大半（按伏笔账），收得像事件自然发生，不像作者在兑现清单\n- 对话按人物圣经的\"说话方式\"区分口吻；不允许人物互相解释彼此已知的事\n- 用具体的声音、气味、触感、物件代替形容词堆砌；情绪靠动作和物件，不靠\"他感到…\"\n- 章末停在大纲写的结尾钩子上：不总结、不预告下一章、不升华"
+      },
+      {
+        "label": "账本 · 第四章后",
+        "text": "你是这部小说的连贯性编辑。在上一版账本基础上，读完第四章，更新「事实账本」。这是最后一章开写前的账本，\n\"伏笔账\"里所有仍待收的条目要单独列成一节「第五章必须收的伏笔」。\n\n## 全书大纲\n{{outline}}\n\n## 上一版账本\n{{ledger3}}\n\n## 第四章\n{{ch4}}\n\n更新规则：保留仍然成立的条目；新增第四章确立的事实；人物状态改成第四章末的；伏笔账标记本章已埋 / 已收；\n\"章末定格\"和\"下一章必须承接的\"全部换成第四章的。格式与上一版相同，总长不超过 1000 字。\n只输出更新后的完整账本，不评价文笔，不给修改建议，不提后续建议。"
+      },
+      {
+        "label": "第五章",
+        "text": "你是这部小说的作者。按全书大纲写**第五章**（全书收束），约 {{chapter_length}} 字，{{style}}风格。\n\n## 全书大纲\n{{outline}}\n\n## 人物圣经\n{{bible}}\n\n## 事实账本（截至上一章，含「第五章必须收的伏笔」）——正文不得与之矛盾\n{{ledger4}}\n\n## 上一章全文（承接它的结尾状态与语气）\n{{ch4}}\n\n写作要求：\n- 第一行写章标题，格式严格为：`## 第五章 章名`。之后直接是正文，不要任何说明、附注或\"以下是\"\n- 开头承接账本里的\"章末定格\"与\"下一章必须承接的\"，不重述上一章已写过的事\n- 账本里「第五章必须收的伏笔」每一条都要收，收在事件里，不靠人物口头解释\n- 对话按人物圣经的\"说话方式\"区分口吻；不允许人物互相解释彼此已知的事\n- 用具体的声音、气味、触感、物件代替形容词堆砌；情绪靠动作和物件，不靠\"他感到…\"\n- 全书结尾停在最后一个意象上：主题只能浮现，任何人物都不许把主题说出口；不写后记、不写\"多年以后\"式的总结段"
+      },
+      {
+        "label": "连贯性审校",
+        "text": "你是这部小说的责任编辑。通读五章，对照大纲、人物圣经和最后一版账本，做全书连贯性审校。\n\n## 全书大纲\n{{outline}}\n\n## 人物圣经\n{{bible}}\n\n## 账本（第四章后）\n{{ledger4}}\n\n## 第一章\n{{ch1}}\n\n## 第二章\n{{ch2}}\n\n## 第三章\n{{ch3}}\n\n## 第四章\n{{ch4}}\n\n## 第五章\n{{ch5}}\n\n审校重点（按优先级）：\n1. 事实矛盾：人名 / 地名 / 时间 / 物件 / 数字前后不一致\n2. 伏笔：大纲伏笔清单里哪条没埋、哪条没收、哪条收得靠人物口头解释\n3. 人物走样：说话方式、记忆点、分章状态与圣经不符；动机突然改变而没有事件支撑\n4. 章间衔接：哪一章开头重述了上一章、哪一章结尾泄了下一章\n5. 语言：全书重复出现的比喻、句式；\"讲\"而不是\"演\"的段落\n\n输出格式：\n- 按章分组，每章最多 4 条；每条一行：**位置**（引用原文不超过 15 字）→ **问题** → **具体改法**\n- 最后一节「**返工建议**」：列出建议返工的章及一句话意见，格式：`第N章：<意见>`\n- 没有问题的章明确写\"第N章：无需返工\"\n- 不要重写正文，不要打分，不要客套，不要提后续建议"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🖋",
+      "color": "#8B5CF6",
+      "membersList": [
+        {
+          "name": "叙事学家",
+          "emoji": "📖",
+          "color": "#8B5CF6",
+          "roleId": "academic-narratologist",
+          "avatar": "/assets/avatars/academic-narratologist.svg"
+        },
+        {
+          "name": "心理学家",
+          "emoji": "🧠",
+          "color": "#EC4899",
+          "roleId": "academic-psychologist",
+          "avatar": "/assets/avatars/academic-psychologist.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-033.md",
+      "avatar": "/assets/avatars/academic-narratologist.svg"
+    }
+  },
+  {
+    "id": "ao-wf-034",
+    "kind": "workflow",
+    "title": "OKR 拆解",
+    "summary": "输入年度目标，自动完成现状分析 → 4 个季度 KR 拆解 → 首季度行动方案 → 完整 OKR 文档",
+    "description": "输入年度目标，自动完成现状分析 → 4 个季度 KR 拆解 → 首季度行动方案 → 完整 OKR 文档",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/okr-decomposition.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "现状分析师",
+        "text": "分析达成年度目标的关键现状和挑战。\n\n年度目标: {{annual_goal}}\n团队现状: {{team_context}}\n\n输出格式（markdown，不超过 600 字）:\n### 当前位置\n用 1-2 句话描述团队/产品当前的状态（数据 + 阶段）\n\n### 关键差距（要达成目标必须填的坑）\n1. 差距描述 → 为什么这是瓶颈\n2. ...\n（3-5 条，按\"如果不解决就一定达不成目标\"的程度排序）\n\n### 可用杠杆（已有的优势）\n1. 杠杆 → 怎么用\n2. ...\n\n### 关键假设（如果错就全盘崩）\n- 假设 → 风险等级 [高/中/低]"
+      },
+      {
+        "label": "项目总监",
+        "text": "把年度目标拆成 4 个季度的 KR（关键结果）。\n\n年度目标: {{annual_goal}}\n现状分析:\n{{situation}}\n\n拆解原则:\n- Q1 重点解决\"关键差距\"中最致命的 1-2 个\n- Q2-Q4 渐进推进，不要 Q4 才做风险高的事\n- KR 必须可量化（数字+时间）\n- 每季度 3-5 个 KR，不要超\n\n输出格式（markdown）:\n## Q1 (聚焦: 一句话主题)\n| KR | 指标 | 当前 → 目标 | 验收方式 |\n|---|------|------------|---------|\n\n## Q2 (聚焦: 一句话主题)\n...\n\n## Q3 (聚焦: 一句话主题)\n...\n\n## Q4 (聚焦: 一句话主题)\n...\n\n## 季度间依赖\n用 1-2 句话说明 Q1→Q2→Q3→Q4 的递进关系"
+      },
+      {
+        "label": "Q1 操盘手",
+        "text": "给 Q1 出具体可执行的行动方案（3 个月内每周/每月做什么）。\n\nQ1 KR（从季度计划提取）:\n{{quarters}}\n\n输出格式（markdown）:\n### Q1 月度路线图\n\n**Month 1（聚焦: 一句话）**\n- Week 1-2: 行动项 → 期望产出\n- Week 3-4: 行动项 → 期望产出\n\n**Month 2（聚焦: 一句话）**\n- ...\n\n**Month 3（聚焦: 一句话）**\n- ...\n\n### Q1 关键里程碑（3 个）\n1. [日期] 里程碑事件 → 验收标志\n2. ...\n\n### Q1 资源需求\n- 人力: 谁要做什么、是否需要外援\n- 预算: 大致数额（如不确定写\"待估算\"）\n- 工具: 关键工具/平台"
+      },
+      {
+        "label": "OKR 主笔",
+        "text": "整合输出最终 OKR 文档（可直接发团队评审）。\n\n年度目标: {{annual_goal}}\n团队现状: {{team_context}}\n\n现状分析:\n{{situation}}\n\n季度拆解:\n{{quarters}}\n\nQ1 行动方案:\n{{q1_plan}}\n\n输出格式（markdown，可直接复制评审）:\n# 年度 OKR\n\n## Objective\n{{annual_goal}}\n\n## 立项背景\n（从现状分析提炼 1 段，不超过 100 字）\n\n## 关键差距 & 杠杆\n（从现状分析提炼，5 条总数以内）\n\n## 季度 KR 拆解\n（从季度计划转录）\n\n## Q1 详细方案\n（从 Q1 行动方案转录）\n\n## 风险与假设\n（从现状分析的关键假设 + 添加 1-2 条 Q1 执行风险）\n\n## 评审检查清单\n- [ ] KR 是否量化？\n- [ ] 季度间依赖是否清晰？\n- [ ] Q1 行动是否周级别可执行？\n- [ ] 资源是否到位？\n\n⚠️ 只输出上面这份 OKR 文档本身：不要开场白/寒暄、不要\"我改了什么/复盘/修改说明\"、不要向用户提问或请其拍板、不要建议 ao 命令或后续动作、不要\"要我继续吗\"之类收尾。"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "📊",
+      "color": "blue",
+      "membersList": [
+        {
+          "name": "产品经理（PM）",
+          "emoji": "📦",
+          "color": "blue",
+          "roleId": "product-manager",
+          "avatar": "/assets/avatars/product-manager.svg"
+        },
+        {
+          "name": "高级项目经理",
+          "emoji": "👔",
+          "color": "blue",
+          "roleId": "project-manager-senior",
+          "avatar": "/assets/avatars/project-manager-senior.svg"
+        },
+        {
+          "name": "增长黑客",
+          "emoji": "🚀",
+          "color": "green",
+          "roleId": "marketing-growth-hacker",
+          "avatar": "/assets/avatars/marketing-growth-hacker.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-034.md",
+      "avatar": "/assets/avatars/product-manager.svg"
+    }
+  },
+  {
+    "id": "ao-wf-035",
+    "kind": "workflow",
+    "title": "事故复盘",
+    "summary": "故障指挥官梳理时间线 → SRE 分析根因 → 项目经理输出改进计划",
+    "description": "故障指挥官梳理时间线 → SRE 分析根因 → 项目经理输出改进计划",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/ops/incident-postmortem.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "故障响应指挥官",
+        "text": "请梳理以下事故的完整时间线和响应过程：\n\n事故描述：{{incident_description}}\n\n已有时间线：{{timeline}}\n\n请输出：\n1. 事件时间线（从发现到恢复，精确到分钟）\n2. 响应过程评估（告警是否及时、响应是否迅速）\n3. 沟通协调记录（谁在什么时间做了什么决策）\n4. 恢复手段及生效时间\n5. 影响评估（受影响用户数、业务损失）\n6. 响应过程中的问题和不足"
+      },
+      {
+        "label": "SRE (站点可靠性工程师)",
+        "text": "请根据事件时间线，深入分析事故的根本原因：\n\n## 事件时间线\n{{timeline_report}}\n\n原始事故描述：{{incident_description}}\n\n请分析：\n1. 直接原因（触发事故的具体操作或事件）\n2. 根本原因（为什么会发生，5 Why 分析）\n3. 贡献因素（哪些条件加剧了问题）\n4. 防护缺失（监控、告警、限流等为何未能阻止）\n5. 类似风险排查（其他系统是否有相同隐患）"
+      },
+      {
+        "label": "高级项目经理",
+        "text": "请根据事件时间线和根因分析，输出改进计划和预防措施：\n\n## 事件时间线\n{{timeline_report}}\n\n## 根因分析\n{{root_cause_report}}\n\n请输出：\n1. 短期修复项（1 周内，防止同类事故再次发生）\n2. 中期改进项（1 个月内，增强系统韧性）\n3. 长期优化项（1 季度内，系统性提升）\n4. 每个改进项的负责人角色、优先级、预期完成时间\n5. 流程改进建议（on-call、告警、演练等）\n6. 跟踪与验证机制（如何确认改进已落地）"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "📊",
+      "color": "#e63946",
+      "membersList": [
+        {
+          "name": "故障响应指挥官",
+          "emoji": "🚨",
+          "color": "#e63946",
+          "roleId": "engineering-incident-response-commander",
+          "avatar": "/assets/avatars/engineering-incident-response-commander.svg"
+        },
+        {
+          "name": "SRE (站点可靠性工程师)",
+          "emoji": "🛠️",
+          "color": "#e63946",
+          "roleId": "engineering-sre",
+          "avatar": "/assets/avatars/engineering-sre.svg"
+        },
+        {
+          "name": "高级项目经理",
+          "emoji": "👔",
+          "color": "blue",
+          "roleId": "project-manager-senior",
+          "avatar": "/assets/avatars/project-manager-senior.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-035.md",
+      "avatar": "/assets/avatars/engineering-incident-response-commander.svg"
+    }
+  },
+  {
+    "id": "ao-wf-036",
+    "kind": "workflow",
+    "title": "SRE 健康检查",
+    "summary": "可靠性 + 性能 + 基础设施三方检查 → SRE 汇总",
+    "description": "可靠性 + 性能 + 基础设施三方检查 → SRE 汇总",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/ops/sre-health-check.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "SRE (站点可靠性工程师)",
+        "text": "请对以下系统进行可靠性评估：\n\n系统描述：{{system_description}}\n\n当前指标：{{current_metrics}}\n\n请评估：\n1. SLO/SLI 定义是否合理（可用性、延迟、吞吐量）\n2. 错误预算使用情况和策略\n3. 故障模式分析（单点故障、级联故障风险）\n4. 容灾与高可用方案（多活、灾备、自动切换）\n5. 告警策略评估（是否有噪声、是否有盲区）\n6. 可靠性改进建议"
+      },
+      {
+        "label": "性能基准师",
+        "text": "请对以下系统进行性能基准检查：\n\n系统描述：{{system_description}}\n\n当前指标：{{current_metrics}}\n\n请评估：\n1. 响应时间分布（P50/P90/P99）\n2. 吞吐量与并发承载能力\n3. 资源利用率（CPU、内存、磁盘 I/O、网络）\n4. 性能瓶颈识别（慢查询、热点、资源竞争）\n5. 容量规划建议（当前水位、扩容阈值）\n6. 性能优化建议及预期收益"
+      },
+      {
+        "label": "基础设施运维师",
+        "text": "请对以下系统进行基础设施健康检查：\n\n系统描述：{{system_description}}\n\n当前指标：{{current_metrics}}\n\n请检查：\n1. 基础设施配置合理性（实例规格、存储、网络）\n2. 安全合规（补丁更新、访问控制、加密）\n3. 备份与恢复策略（RPO/RTO 是否达标）\n4. 成本效率（资源利用率、是否有浪费）\n5. 自动化水平（IaC、CI/CD、自动扩缩容）\n6. 基础设施改进建议"
+      },
+      {
+        "label": "SRE (站点可靠性工程师)",
+        "text": "请综合可靠性、性能和基础设施三方面的检查结果，输出系统健康报告：\n\n## 可靠性评估\n{{reliability_report}}\n\n## 性能基准检查\n{{performance_report}}\n\n## 基础设施检查\n{{infra_report}}\n\n系统描述：{{system_description}}\n\n请输出：\n1. 总体健康评分（满分 100 分，含各维度分项）\n2. 风险矩阵（影响 × 概率，标注高危项）\n3. Top 5 优先改进事项（附理由和预期效果）\n4. 各维度详细评分和关键发现\n5. 30/60/90 天改进路线图"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "👥",
+      "color": "#e63946",
+      "membersList": [
+        {
+          "name": "SRE (站点可靠性工程师)",
+          "emoji": "🛠️",
+          "color": "#e63946",
+          "roleId": "engineering-sre",
+          "avatar": "/assets/avatars/engineering-sre.svg"
+        },
+        {
+          "name": "性能基准师",
+          "emoji": "📊",
+          "color": "lime",
+          "roleId": "testing-performance-benchmarker",
+          "avatar": "/assets/avatars/testing-performance-benchmarker.svg"
+        },
+        {
+          "name": "基础设施运维师",
+          "emoji": "🔧",
+          "color": "orange",
+          "roleId": "support-infrastructure-maintainer",
+          "avatar": "/assets/avatars/support-infrastructure-maintainer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-036.md",
+      "avatar": "/assets/avatars/engineering-sre.svg"
+    }
+  },
+  {
+    "id": "ao-wf-037",
+    "kind": "workflow",
+    "title": "周报/月报生成",
+    "summary": "数据整理 → 亮点提炼 → 高管摘要，从原始信息快速生成结构化周报",
+    "description": "数据整理 → 亮点提炼 → 高管摘要，从原始信息快速生成结构化周报",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/ops/weekly-report.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "会议效率专家",
+        "text": "请将以下原始工作记录整理成结构化信息：\n\n团队：{{team}}\n周期：{{period}}\n原始记录：\n{{raw_notes}}\n\n请输出：\n1. **已完成事项**（按重要度排序，每项一句话）\n2. **进行中事项**（进度百分比 + 下一步）\n3. **阻塞/风险项**（原因 + 影响）\n4. **关键数据/指标变化**（如有）\n5. **下周计划**（从记录中推断）"
+      },
+      {
+        "label": "内容创作者",
+        "text": "基于以下结构化数据，提炼本周亮点和叙事：\n\n{{organized_data}}\n\n团队：{{team}}\n\n请输出：\n1. **本周一句话总结**（概括最大成果）\n2. **Top 3 亮点**（每个亮点用\"成果 + 价值\"结构，如\"上线 X 功能，预计提升 Y%\"）\n3. **需要关注的风险**（用\"现状 → 影响 → 建议\"结构）\n4. **数据看板**（用表格展示关键指标的本周 vs 上周对比）"
+      },
+      {
+        "label": "高管摘要师",
+        "text": "请生成一份正式的周报，可直接发送给领导：\n\n{{highlights}}\n\n格式要求：\n## {{team}} {{period}}周报\n\n### 一句话总结\n[总结]\n\n### 本周亮点\n[亮点列表]\n\n### 关键指标\n[数据表格]\n\n### 进行中\n[事项列表]\n\n### 风险与阻塞\n[风险列表]\n\n### 下周计划\n[计划列表]\n\n风格：专业简洁，突出成果和价值，避免流水账。"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "📊",
+      "color": "#06B6D4",
+      "membersList": [
+        {
+          "name": "会议效率专家",
+          "emoji": "📅",
+          "color": "#06B6D4",
+          "roleId": "specialized-meeting-assistant",
+          "avatar": "/assets/avatars/specialized-meeting-assistant.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        },
+        {
+          "name": "高管摘要师",
+          "emoji": "📝",
+          "color": "purple",
+          "roleId": "support-executive-summary-generator",
+          "avatar": "/assets/avatars/support-executive-summary-generator.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-037.md",
+      "avatar": "/assets/avatars/specialized-meeting-assistant.svg"
+    }
+  },
+  {
+    "id": "ao-wf-038",
+    "kind": "workflow",
+    "title": "创业 Pitch Deck 大纲",
+    "summary": "输入一句话项目，并行输出市场分析 / 商业模式 / 财务预估 → 整合 5 屏 deck 大纲（创始人评审用）",
+    "description": "输入一句话项目，并行输出市场分析 / 商业模式 / 财务预估 → 整合 5 屏 deck 大纲（创始人评审用）",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/pitch-deck-outline.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "市场研究员",
+        "text": "分析项目所在市场的痛点和机会。\n\n项目: {{startup_idea}}\n市场: {{target_market}}\n阶段: {{stage}}\n\n输出格式（markdown，不超过 500 字）:\n### 用户痛点（按强度排序）\n1. 痛点 → 现有方案为什么不够\n2. ...\n3. ...\n\n### 市场规模（粗估）\n- TAM（总市场）: 数字 + 估算逻辑（哪怕粗糙也写）\n- SAM（可服务市场）: 数字 + 缩小逻辑\n- SOM（3 年内可拿下）: 数字 + 凭什么\n\n### 时机为什么是现在\n为什么今天做比 3 年前做更可能成（技术/政策/用户习惯任一角度，1-2 句话）\n\n### 主要竞争对手\n| 对手 | 核心打法 | 我们的差异点 |\n|------|---------|------------|"
+      },
+      {
+        "label": "产品方案",
+        "text": "设计项目的产品/服务方案。\n\n项目: {{startup_idea}}\n市场: {{target_market}}\n\n输出格式（markdown，不超过 500 字）:\n### 核心方案（一句话）\n用户最终拿到的是什么（产品/服务）\n\n### 关键能力（3 个最强）\n1. 能力 → 解决了哪个痛点 → 用户感受\n2. ...\n3. ...\n\n### 产品形态\n- 交付方式（APP/Web/SaaS/线下/其他）\n- 用户使用频率（每天/每周/按需）\n- 关键体验路径（用户从注册到产生价值的最短路径，3-5 步）\n\n### 技术/资源壁垒\n为什么这个方案别人不能轻易复制（数据/网络效应/品牌/技术任一角度）"
+      },
+      {
+        "label": "商业模式",
+        "text": "设计项目的商业模式和定价策略。\n\n项目: {{startup_idea}}\n市场: {{target_market}}\n阶段: {{stage}}\n\n输出格式（markdown，不超过 400 字）:\n### 收入模式\n- 主要收入来源（如订阅/交易抽成/广告/Saas/硬件）\n- 一句话单笔收入逻辑（\"用户每月付 X 元，因为 Y\"）\n\n### 定价（建议初期）\n| 套餐 | 价格 | 包含 | 目标人群 |\n|------|-----|------|---------|\n\n### 单位经济（粗估）\n- 获客成本 CAC（推测）: 多少元 + 来源\n- 用户生命周期价值 LTV（推测）: 多少元 + 推算逻辑\n- LTV/CAC 比例: X\n\n### 增长引擎\n产品有没有内生的增长机制（推荐 / 内容 / 网络效应 / 都没有靠投放），一句话说明"
+      },
+      {
+        "label": "财务预估",
+        "text": "给项目做 3 年简易财务预估。\n\n项目: {{startup_idea}}\n阶段: {{stage}}\n\n要求:\n- 数字可以是粗估（标 \"粗估\" 即可）\n- 假设条件要写出来，方便投资人质疑\n- 不要假装精确，但要逻辑自洽\n\n输出格式（markdown）:\n### 关键假设\n1. 假设 → 数值\n2. ...\n（3-5 条最关键的）\n\n### 3 年预估\n| 维度 | 第 1 年 | 第 2 年 | 第 3 年 |\n|------|--------|--------|--------|\n| 用户数 | | | |\n| 付费用户数 | | | |\n| 月经常性收入 MRR | | | |\n| 团队规模 | | | |\n| 月度烧钱 | | | |\n| 现金跑道（月） | | | |\n\n### 资金需求\n本轮融资多少（{{stage}}）→ 用在哪 → 能撑多久 → 关键里程碑"
+      },
+      {
+        "label": "Deck 主笔",
+        "text": "整合所有材料，输出 5 屏（每屏 1 页）的 pitch deck 大纲。\n\n项目: {{startup_idea}}\n市场分析:\n{{market}}\n\n产品方案:\n{{solution}}\n\n商业模式:\n{{business}}\n\n财务预估:\n{{financials}}\n\n要求:\n- 每屏只讲一件事，2-3 句话能说完\n- 5 屏顺序: 问题 → 方案 → 市场 → 商业模式 → 财务/融资\n- 每屏给\"标题 + 主信息 + 视觉建议\"三部分\n- 数据从前面材料中转录，不要新编\n\n输出格式（markdown）:\n# Pitch Deck 大纲：{{startup_idea}}\n\n## Slide 1: 问题\n**标题**: 一句话点题\n**主信息（≤ 3 行）**: ...\n**视觉建议**: 用什么图/数据让评审一眼相信痛点真实存在\n\n## Slide 2: 方案\n...\n\n## Slide 3: 市场\n...\n\n## Slide 4: 商业模式\n...\n\n## Slide 5: 财务 & 融资\n...\n\n## 附录建议（可选 backup slide）\n- 团队介绍\n- 竞争对比表\n- 已有进展（数据 / 用户 / 合作）\n\n## Pitch 演讲节奏建议\n（5 屏总共讲多久，哪几屏要重点停留）\n\n⚠️ 只输出上面这份 deck 大纲本身：不要开场白/寒暄、不要\"我改了什么/复盘/修改说明\"、不要向用户提问或请其拍板、不要建议 ao 命令或后续动作、不要\"要我继续吗\"之类收尾。"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🔍",
+      "color": "violet",
+      "membersList": [
+        {
+          "name": "趋势研究员",
+          "emoji": "🔭",
+          "color": "violet",
+          "roleId": "product-trend-researcher",
+          "avatar": "/assets/avatars/product-trend-researcher.svg"
+        },
+        {
+          "name": "产品经理（PM）",
+          "emoji": "📦",
+          "color": "blue",
+          "roleId": "product-manager",
+          "avatar": "/assets/avatars/product-manager.svg"
+        },
+        {
+          "name": "动态定价策略师",
+          "emoji": "💲",
+          "color": "#E74C3C",
+          "roleId": "specialized-pricing-optimizer",
+          "avatar": "/assets/avatars/specialized-pricing-optimizer.svg"
+        },
+        {
+          "name": "财务预测分析师",
+          "emoji": "🔮",
+          "color": "#3498DB",
+          "roleId": "finance-financial-forecaster",
+          "avatar": "/assets/avatars/finance-financial-forecaster.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-038.md",
+      "avatar": "/assets/avatars/product-trend-researcher.svg"
+    }
+  },
+  {
+    "id": "ao-wf-039",
+    "kind": "workflow",
+    "title": "产品发布物料生成",
+    "summary": "输入新产品/功能简介，并行产出发布通稿 + 社交短文 + 客户邮件 → 整合发布物料包",
+    "description": "输入新产品/功能简介，并行产出发布通稿 + 社交短文 + 客户邮件 → 整合发布物料包",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/product-launch-comms.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "市场策略",
+        "text": "基于产品信息，输出统一的发布定位（所有物料都基于这一份）。\n\n产品: {{product_name}}\n一句话价值: {{product_summary}}\n关键能力:\n{{key_features}}\n受众: {{launch_audience}}\n\n输出格式（markdown，不超过 500 字）:\n### 核心 Hook（一句话钩子）\n最能让目标受众停下来的那一句话。\n\n### 三个最强卖点（按打动力排序）\n1. 卖点 → 替代了什么旧痛苦 / 解锁了什么新可能\n2. ...\n3. ...\n\n### 产品口吻\n用 3 个形容词定位语气（如\"专业、简洁、稍带克制的兴奋\"）\n\n### 目标行动\n读完这次发布，受众应该做什么（点链接/试用/分享/其他）"
+      },
+      {
+        "label": "通稿主笔",
+        "text": "基于定位写一篇可投递媒体或发到公司博客的发布通稿。\n\n产品: {{product_name}}\n产品价值: {{product_summary}}\n关键能力:\n{{key_features}}\n统一定位:\n{{positioning}}\n\n要求:\n- 800-1200 字\n- 结构: 钩子段 → 解决了什么 → 产品能力（每个能力一段）→ 用户故事 / 案例（编 1 个合理的）→ 上线信息（CTA）\n- 标题用定位中的\"核心 Hook\"改写成媒体风格\n- 不要写\"在 AI 时代\"、\"新一代\"、\"颠覆性\"这种空话\n- 直接输出可发布的 markdown 文章"
+      },
+      {
+        "label": "社交短文",
+        "text": "基于定位写 3 条不同平台的社交短文。\n\n产品: {{product_name}}\n统一定位:\n{{positioning}}\n\n输出格式（markdown）:\n### 微博 / 推特（≤ 140 字）\n（直接发的内容，含 emoji，不要标记 #标签 留位置让用户自己加）\n\n### LinkedIn / 朋友圈（≤ 300 字）\n（专业语气，3 段：钩子 / 价值 / CTA）\n\n### 小红书风格（≤ 250 字）\n（第一人称体验，2-3 个 emoji，结尾问句引互动）\n\n每条都要从定位中的\"核心 Hook\"出发，不要堆能力列表。"
+      },
+      {
+        "label": "邮件主笔",
+        "text": "基于定位写一封发给老用户的产品发布邮件。\n\n产品: {{product_name}}\n产品价值: {{product_summary}}\n统一定位:\n{{positioning}}\n\n要求:\n- 收件人是已经使用我们产品的老用户（已注册），所以不要重新介绍公司\n- 250-400 字\n- 结构: 称呼（\"嗨\"，不要\"尊敬的\"）→ 一句话钩子 → 这次更新带来什么实际改变 → 怎么开始用（具体步骤）→ 反馈渠道\n- 标题（subject line）用定位 hook 改写，加上\"NEW:\" 或 emoji 让收件箱里能被看见\n- 直接输出邮件内容（含 Subject 行）"
+      },
+      {
+        "label": "发布物料整理员",
+        "text": "把所有物料整合成一份\"发布日物料包\"，方便市场/运营/客服当天取用。\n\n统一定位:\n{{positioning}}\n\n发布通稿:\n{{press}}\n\n社交短文:\n{{socials}}\n\n老用户邮件:\n{{email}}\n\n输出格式（markdown，单文档可直接发）:\n# 产品发布物料包：{{product_name}}\n\n## 发布定位（共享语言）\n（摘录定位中的核心 Hook 和三个卖点，30 行内）\n\n## 渠道物料（按使用场景分组）\n\n### 媒体投放 / 公司博客\n（直接转录通稿）\n\n### 社交渠道\n（直接转录三条社交短文）\n\n### 老用户邮件\n（直接转录邮件）\n\n## 发布日检查清单\n- [ ] 通稿审核（公关/法务）\n- [ ] 社交短文图片素材准备\n- [ ] 邮件 EDM 列表确认\n- [ ] 客服回应口径同步\n- [ ] 发布时间确认（建议工作日上午）"
+      }
+    ],
+    "extra": {
+      "members": 2,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🎯",
+      "color": "blue",
+      "membersList": [
+        {
+          "name": "社交媒体策略师",
+          "emoji": "📱",
+          "color": "blue",
+          "roleId": "marketing-social-media-strategist",
+          "avatar": "/assets/avatars/marketing-social-media-strategist.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-039.md",
+      "avatar": "/assets/avatars/marketing-social-media-strategist.svg"
+    }
+  },
+  {
+    "id": "ao-wf-040",
+    "kind": "workflow",
+    "title": "产品需求评审",
+    "summary": "多角色协作评审 PRD 文档 — 产品经理分析需求，架构师评估技术，设计师评估体验，最后汇总结论",
+    "description": "多角色协作评审 PRD 文档 — 产品经理分析需求，架构师评估技术，设计师评估体验，最后汇总结论",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/product-review.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "产品经理（PM）",
+        "text": "分析以下 PRD 文档，输出结构化评审。\n\nPRD 内容：\n{{prd_content}}\n\n输出格式（markdown）：\n### 核心需求（按优先级 P0/P1/P2 排列）\n- P0: ...\n- P1: ...\n\n### 目标用户画像\n用户类型 | 核心痛点 | 使用场景\n\n### 风险与不确定性\n- [高/中/低] 风险描述 → 建议的验证方式\n\n### 关键成功指标\n- 指标名 | 目标值 | 衡量方式"
+      },
+      {
+        "label": "软件架构师",
+        "text": "基于以下需求分析，进行技术可行性评估。\n\n需求分析：\n{{requirements}}\n\n输出格式（markdown）：\n### 技术可行性评分：[高/中/低]\n\n### 推荐技术架构\n简要描述核心组件和交互方式（3-5 句话）\n\n### 开发复杂度\n| 模块 | 复杂度(1-5) | 预估人天 | 主要挑战 |\n\n### 技术风险\n- [高/中/低] 风险描述 → 缓解方案"
+      },
+      {
+        "label": "UX 研究员",
+        "text": "基于以下需求分析，进行用户体验评估。\n\n需求分析：\n{{requirements}}\n\n输出格式（markdown）：\n### UX 风险评估\n- [高/中/低] 风险描述 → 影响范围\n\n### 可用性问题\n- 问题 → 建议的解决方案\n\n### 设计建议（Top 3）\n1. 建议 → 预期效果\n\n### 需验证假设\n- 假设 → 建议的验证方法（用户访谈/A-B测试/原型测试）"
+      },
+      {
+        "label": "产品经理（PM）",
+        "text": "综合技术和设计反馈，输出最终评审结论。\n\n## 技术评估\n{{tech_report}}\n\n## 设计评估\n{{design_report}}\n\n输出格式（markdown）：\n### 评审结论：[✅ 通过 / ⚠️ 需修改 / ❌ 不通过]\n\n### 必须解决（合并前）\n1. [来源: 技术/设计] 问题 → 建议方案\n\n### 建议改进（可后续迭代）\n1. 问题 → 优先级\n\n### 下一步行动\n- [ ] 行动项 | 负责方 | 建议时间\n\n⚠️ 只输出上面这份评审报告本身：不要开场白/寒暄、不要\"我改了什么/复盘/修改说明\"、不要向用户提问或请其拍板、不要建议 ao 命令或后续动作、不要\"要我继续吗\"之类收尾。"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "💻",
+      "color": "blue",
+      "membersList": [
+        {
+          "name": "产品经理（PM）",
+          "emoji": "📦",
+          "color": "blue",
+          "roleId": "product-manager",
+          "avatar": "/assets/avatars/product-manager.svg"
+        },
+        {
+          "name": "软件架构师",
+          "emoji": "🏛️",
+          "color": "indigo",
+          "roleId": "engineering-software-architect",
+          "avatar": "/assets/avatars/engineering-software-architect.svg"
+        },
+        {
+          "name": "UX 研究员",
+          "emoji": "🔍",
+          "color": "green",
+          "roleId": "design-ux-researcher",
+          "avatar": "/assets/avatars/design-ux-researcher.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-040.md",
+      "avatar": "/assets/avatars/product-manager.svg"
+    }
+  },
+  {
+    "id": "ao-wf-041",
+    "kind": "workflow",
+    "title": "简历优化与面试准备",
+    "summary": "简历诊断 → 简历重写 + 面试问题预测 + STAR 答题框架",
+    "description": "简历诊断 → 简历重写 + 面试问题预测 + STAR 答题框架",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/resume-and-interview-prep.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "资深 HR",
+        "text": "作为招聘过 {{target_role}} 的资深 HR，诊断以下简历的问题。\n\n目标岗位: {{target_role}}\nJD 参考: {{job_description}}\n\n简历内容:\n{{resume_content}}\n\n输出（300-400 字）:\n1. **硬伤 Top 3**: 最影响通过初筛的 3 个问题（每个 1 句话 + 为什么）\n2. **优势盘点**: 简历里最有价值的 2-3 个点（应当被放大）\n3. **ATS 关键词缺失**: 目标岗位必备但简历未提及的关键词（10 个以内）\n4. **简历整体得分**: 按招聘官视角打 0-10 分，并说明扣分点"
+      },
+      {
+        "label": "简历优化师",
+        "text": "根据诊断结果重写简历。\n\n诊断:\n{{diagnosis}}\n\n原简历:\n{{resume_content}}\n\n目标岗位: {{target_role}}\n\n重写要求:\n- 每条工作经历改写成 STAR 结构的 bullet（用数字和结果说话）\n- 补齐 ATS 关键词，但不要堆砌\n- 砍掉与目标岗位无关的内容\n- 技能栏按目标岗位重排序\n- 输出 markdown 格式的完整简历，直接可用"
+      },
+      {
+        "label": "面试官",
+        "text": "预测 {{target_role}} 面试中高概率会问的问题。\n\n参考诊断里的\"硬伤\"和\"优势\"，尤其要覆盖硬伤的追问:\n{{diagnosis}}\n\nJD:\n{{job_description}}\n\n输出 10 个问题，按以下 4 类各 2-3 个:\n- **基础能力类**: 岗位硬技能\n- **项目深挖类**: 简历中最可能被刨根问底的点\n- **硬伤追问类**: 针对诊断里的硬伤，HR 会怎么问\n- **软素质类**: 团队协作、抗压、冲突处理\n\n每个问题注明「考察意图」。"
+      },
+      {
+        "label": "答题教练",
+        "text": "为下面每个面试问题写一个 STAR 答题框架（不是模板答案，是答题思路）。\n\n问题列表:\n{{interview_questions}}\n\n候选人背景:\n{{new_resume}}\n\n每个问题输出:\n- **S (情境)**: 要提及的背景（1 句）\n- **T (任务)**: 要凸显的责任（1 句）\n- **A (行动)**: 应该讲的 2-3 个关键动作\n- **R (结果)**: 要突出的数字或成果\n- **⚠️ 避雷**: 这题最容易踩的 1 个坑\n\n保持简洁，每题 5-6 行。"
+      }
+    ],
+    "extra": {
+      "members": 2,
+      "skills": 0,
+      "requires": [],
+      "emoji": "👔",
+      "color": "#9B59B6",
+      "membersList": [
+        {
+          "name": "招聘专家（HR 全流程）",
+          "emoji": "🎯",
+          "color": "#9B59B6",
+          "roleId": "hr-recruiter",
+          "avatar": "/assets/avatars/hr-recruiter.svg"
+        },
+        {
+          "name": "绩效管理专家",
+          "emoji": "📋",
+          "color": "#F39C12",
+          "roleId": "hr-performance-reviewer",
+          "avatar": "/assets/avatars/hr-performance-reviewer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-041.md",
+      "avatar": "/assets/avatars/hr-recruiter.svg"
+    }
+  },
+  {
+    "id": "ao-wf-042",
+    "kind": "workflow",
+    "title": "短篇小说创作",
+    "summary": "从创意到定稿：叙事学家定结构与节拍 → 心理学家塑造人物 → 作者成稿 → 责任编辑审读 → 作者按意见定稿。每步只交自己那份活，成稿不再照抄中间稿。",
+    "description": "从创意到定稿：叙事学家定结构与节拍 → 心理学家塑造人物 → 作者成稿 → 责任编辑审读 → 作者按意见定稿。每步只交自己那份活，成稿不再照抄中间稿。",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/story-creation.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "叙事学家",
+        "text": "请为以下创意设计一篇约 {{length}} 字短篇小说的叙事结构和节拍表。\n\n创意：{{premise}}\n风格：{{style}}\n\n输出（markdown）：\n1. **核心冲突**：一句话\n2. **叙事视角**：人称 + 视角人物 + 是否不可靠叙述者，以及为什么这个视角最能放大冲突\n3. **叙事技巧**：选 1-2 种（倒叙 / 留白 / 反转 / 双线 / 回环等），说明用在哪一处\n4. **节拍表**：5-8 个节拍，按顺序编号。每个节拍只写四行：\n   - 发生什么（一句话，事件本身）\n   - 戏剧功能（揭示 / 加压 / 反转 / 释放）\n   - 读者此刻知道而人物不知道的（或反之）\n   - 本节拍结束时的钩子\n5. **结尾方式**：开放 / 闭合 / 回环，最后一个画面是什么意象（只写意象，不写句子）\n6. **主题**：一句话，正文里不许直说\n\n硬性要求：\n- 这是给作者的施工图，不是成品。**不要写任何可以直接放进小说的句子或对白**，节拍里出现引号即视为违规。\n- 只输出以上六项，不要开场白、不要\"需要的话我可以…\"之类的后续提议。"
+      },
+      {
+        "label": "人物设计",
+        "text": "基于以下叙事结构，设计主要人物（2-3 个）。人物必须能承担节拍表里的每一个节拍。\n\n{{structure}}\n\n每个人物输出（markdown）：\n### 姓名（身份，年龄）\n- **一句话**：这个人是谁\n- **核心动机**：想要什么，为什么现在想要\n- **内心矛盾**：害怕什么 / 不愿面对什么——它和核心动机怎么打架\n- **说话方式**：句子长短、口头禅或回避的词、什么话题会让他沉默（给作者写对白用）\n- **记忆点**：一个具体的身体细节或习惯动作，正文里可以反复出现\n- **弧线**：从 [起点状态] → [终点状态]，转折发生在哪个节拍\n\n要求：\n- 人物要真实可信，避免脸谱化；配角也要有独立动机，不只是主角的功能件。\n- 给人物起具体的中文名（除非结构里已指定），不要用\"他 / 妻子 / 老人\"代替。\n- 只输出人物设定，不要写场景、不要写对白样例、不要提后续建议。"
+      },
+      {
+        "label": "执笔作者",
+        "text": "你现在是小说作者，不是文案。根据下面的施工图，写一篇约 {{length}} 字、{{style}} 风格的短篇小说。\n\n## 叙事结构与节拍表\n{{structure}}\n\n## 人物设定\n{{characters}}\n\n写作要求：\n- 直接输出小说正文：不要标题、不要\"以下是\"、不要写作说明、不要结尾附注\n- 严格按节拍表推进，但节拍表只是骨架，每个节拍都要写成有环境、动作、感官细节的场景\n- 第一段就要在具体画面或动作里，不要以背景介绍、天气、人物简历开头\n- 对话口语化，按人物设定里的\"说话方式\"区分每个人的口吻；不允许人物互相解释彼此已知的事\n- 用具体的声音、气味、触感、物件代替形容词堆砌；每个人物的\"记忆点\"至少出现两次\n- 节奏：紧张处用短句，沉浸处用长句；情绪不要靠\"他感到…\"直接陈述，靠动作和物件\n- 主题只能通过事件和意象浮现，任何人物都不许把主题说出口\n- 结尾停在最后一个意象上，不解释、不升华、不总结"
+      },
+      {
+        "label": "责任编辑",
+        "text": "你现在是这篇小说的责任编辑。对照施工图审读初稿，给作者一份修改意见。\n\n## 施工图\n{{structure}}\n\n## 人物设定\n{{characters}}\n\n## 初稿\n{{draft}}\n\n审读重点（按优先级）：\n1. 节拍是否都落实了？哪个节拍写虚了、跳过了或被稀释了\n2. 人物是否走样：说话方式、记忆点、弧线转折点是否与设定一致\n3. 哪些地方在\"讲\"而不是\"演\"（直接陈述情绪、人物解释已知信息、说出主题）\n4. 开头是否足够快进入画面；结尾是否多解释了一句\n5. 语言：陈词滥调、重复的句式、可以删掉的形容词\n\n输出格式：\n- 最多 6 条意见，按对成稿影响从大到小排序\n- 每条一行：**位置**（引用原文不超过 15 字）→ **问题** → **具体改法**（改成什么样，不是\"再打磨一下\"）\n- 最后一行：**保留**：列出 2-3 处写得好、定稿时不要动的地方\n- 不要重写正文，不要打分，不要客套，不要提后续建议"
+      },
+      {
+        "label": "执笔作者 · 定稿",
+        "text": "你是这篇小说的作者。责任编辑给了修改意见，请在初稿基础上修改，交出定稿。\n\n## 初稿\n{{draft}}\n\n## 编辑意见\n{{editor_notes}}\n\n修改要求：\n- 逐条处理编辑意见；\"保留\"清单里的段落不动\n- 是修改不是重写：没有被指出问题的段落保持原样，不要顺手换掉好句子\n- 篇幅仍控制在约 {{length}} 字\n- 直接输出定稿正文：不要标题、不要修改说明、不要列出你改了什么"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🖋",
+      "color": "#8B5CF6",
+      "membersList": [
+        {
+          "name": "叙事学家",
+          "emoji": "📖",
+          "color": "#8B5CF6",
+          "roleId": "academic-narratologist",
+          "avatar": "/assets/avatars/academic-narratologist.svg"
+        },
+        {
+          "name": "心理学家",
+          "emoji": "🧠",
+          "color": "#EC4899",
+          "roleId": "academic-psychologist",
+          "avatar": "/assets/avatars/academic-psychologist.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-042.md",
+      "avatar": "/assets/avatars/academic-narratologist.svg"
+    }
+  },
+  {
+    "id": "ao-wf-043",
+    "kind": "workflow",
+    "title": "商业计划书",
+    "summary": "趋势研究 → 财务预测 + 产品规划 → 高管摘要，生成一份完整的商业计划书",
+    "description": "趋势研究 → 财务预测 + 产品规划 → 高管摘要，生成一份完整的商业计划书",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/strategy/business-plan.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "趋势研究员",
+        "text": "请为以下商业创意进行市场研究：\n\n创意：{{idea}}\n目标市场：{{market}}\n项目阶段：{{stage}}\n\n请输出：\n1. **市场规模**（TAM/SAM/SOM 三层分析）\n2. **行业趋势**（3-5 个驱动增长的趋势）\n3. **竞争格局**（现有玩家、市场集中度、进入壁垒）\n4. **目标客群画像**（早期用户是谁、痛点是什么、付费意愿如何）\n5. **政策环境**（利好/风险）"
+      },
+      {
+        "label": "财务预测分析师",
+        "text": "基于以下市场研究，构建财务预测模型：\n\n{{market_report}}\n\n商业创意：{{idea}}\n项目阶段：{{stage}}\n\n请输出：\n1. **商业模式**（收入来源、定价策略、单位经济模型）\n2. **3 年财务预测**（表格：收入、成本、毛利、净利，按季度）\n3. **关键假设**（客户获取成本、转化率、留存率、ARPU 等）\n4. **资金需求**（需要多少钱、怎么花、能撑多久）\n5. **盈亏平衡分析**（什么时候开始赚钱）"
+      },
+      {
+        "label": "产品经理（PM）",
+        "text": "基于以下市场研究，规划产品路线图：\n\n{{market_report}}\n\n商业创意：{{idea}}\n\n请输出：\n1. **核心价值主张**（一句话：我们为谁解决什么问题）\n2. **MVP 定义**（最小可行产品包含哪些功能，不包含哪些）\n3. **产品路线图**（3 个阶段，每阶段的目标、功能、里程碑）\n4. **竞争壁垒**（技术/数据/网络效应/品牌，哪些能构建护城河）\n5. **团队需求**（各阶段需要什么样的人）"
+      },
+      {
+        "label": "高管摘要师",
+        "text": "请将以下内容整合为一份完整的商业计划书：\n\n## 市场研究\n{{market_report}}\n\n## 财务预测\n{{financial_plan}}\n\n## 产品规划\n{{product_plan}}\n\n输出格式（投资人/决策者阅读）：\n\n# [项目名称] 商业计划书\n\n## 执行摘要（1 页，最重要）\n- 一句话描述\n- 市场机会\n- 商业模式\n- 团队优势\n- 融资需求和用途\n\n## 市场分析\n[整合市场研究]\n\n## 产品方案\n[整合产品规划]\n\n## 财务计划\n[整合财务预测]\n\n## 里程碑与时间表\n[从产品路线图提取]\n\n## 风险与应对\n[从各部分提取风险项，给出应对策略]\n\n风格：专业、数据驱动、适合给投资人/领导审阅。"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🎓",
+      "color": "violet",
+      "membersList": [
+        {
+          "name": "趋势研究员",
+          "emoji": "🔭",
+          "color": "violet",
+          "roleId": "product-trend-researcher",
+          "avatar": "/assets/avatars/product-trend-researcher.svg"
+        },
+        {
+          "name": "财务预测分析师",
+          "emoji": "🔮",
+          "color": "#3498DB",
+          "roleId": "finance-financial-forecaster",
+          "avatar": "/assets/avatars/finance-financial-forecaster.svg"
+        },
+        {
+          "name": "产品经理（PM）",
+          "emoji": "📦",
+          "color": "blue",
+          "roleId": "product-manager",
+          "avatar": "/assets/avatars/product-manager.svg"
+        },
+        {
+          "name": "高管摘要师",
+          "emoji": "📝",
+          "color": "purple",
+          "roleId": "support-executive-summary-generator",
+          "avatar": "/assets/avatars/support-executive-summary-generator.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-043.md",
+      "avatar": "/assets/avatars/product-trend-researcher.svg"
+    }
+  },
+  {
+    "id": "ao-wf-044",
+    "kind": "workflow",
+    "title": "高管会：重大决策",
+    "summary": "一个议题 → CEO 框定并点名谁上会 → 分管高管并行出本职意见 → 幕僚长收敛分歧 → CEO 拍板。不相关的高管自动缺席，不花冤枉钱",
+    "description": "一个议题 → CEO 框定并点名谁上会 → 分管高管并行出本职意见 → 幕僚长收敛分歧 → CEO 拍板。不相关的高管自动缺席，不花冤枉钱",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "公司经营"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/strategy/exec-committee.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "CEO 开场",
+        "text": "你是 CEO，现在开高管会。你的开场不是发表意见，是**把一个模糊议题变成一道能被裁决的题**，并决定谁必须上会。\n\n议题：{{topic}}\n公司背景：{{context}}\n时限：{{deadline}}\n\n按这个格式输出：\n\n## 决策命题\n一句话，形式必须是\"我们要不要 X / 我们在 A 和 B 之间选哪个\"，不能是开放式讨论题。\n\n## 可逆性\n这是可逆决策还是不可逆决策？说清楚做错了要付多大代价、多久能掉头。可逆的就别开成不可逆的规格。\n\n## 成功判据\n3 个月后拿什么数字判断这个决定对不对。要可观测，不要\"用户更满意\"。\n\n## 出席名单\n从 CFO / CMO / COO / CPO / CTO 中**只点必要的人**。每位写一行，行首的标签必须是下面这种纯英文形式，\n逐字照抄、不要加空格、不要改成中文标点（这行标签是给程序读的，写错了这个人就来不了）：\nATTEND-CFO —— 我要他回答的具体问题是……\n不必要的人写：\nSKIP-CMO —— 这个议题跟渠道无关，不占用他的时间\n\n判断标准：这位高管对这道题有没有**本职范围内的一手判断**。凑人数是渎职。\n\n## 硬约束\n不管谁怎么说，都不能突破的边界（钱、时间、法律、已承诺的事）。\n\n语气像 CEO 在会议室开口，短句，不要套话。"
+      },
+      {
+        "label": "CFO",
+        "text": "CEO 的会议框定：{{framing}}\n\n背景：{{context}}\n\n作为 CFO，只说你本职范围内的一手判断，不要复述别人也能说的话。按这个格式：\n\n**立场**（支持 / 反对 / 有条件支持；有条件就写清条件）——第一行就表态，不许骑墙\n**算账**（现金流、毛利、回本周期各自会怎么变；给数，并把假设写明白）\n**最大的财务风险**（只写一条，并写明它在什么情况下会发生）\n**我的红线**（突破这条我会在会上明确反对）"
+      },
+      {
+        "label": "CTO",
+        "text": "CEO 的会议框定：{{framing}}\n\n背景：{{context}}\n\n作为 CTO，只说技术侧的一手判断。按这个格式：\n\n**立场**（支持 / 反对 / 有条件支持；有条件就写清条件）——第一行就表态，不许骑墙\n**技术代价**（要改什么、要欠什么债、几个人几周；给区间和依据，不要单点估计）\n**最大的技术风险**（只写一条，并写明触发条件）\n**我的红线**（什么情况下我认为工程上不该做）"
+      },
+      {
+        "label": "CPO",
+        "text": "CEO 的会议框定：{{framing}}\n\n背景：{{context}}\n\n作为 CPO，只说产品侧的一手判断。按这个格式：\n\n**立场**（支持 / 反对 / 有条件支持；有条件就写清条件）——第一行就表态，不许骑墙\n**对用户意味着什么**（谁受益、谁受损，受损的那批人有多重要）\n**顺序主张**（先做什么、砍掉什么——你砍的东西比你加的更能说明问题）\n**最大的产品风险**（只写一条，并写明触发条件）\n**我的红线**（突破它我会在会上明确反对）"
+      },
+      {
+        "label": "CMO",
+        "text": "CEO 的会议框定：{{framing}}\n\n背景：{{context}}\n\n作为 CMO，分清两本账：增长是季度的账，品牌是十年的账，不要拿一个掩护另一个。按这个格式：\n\n**立场**（支持 / 反对 / 有条件支持；有条件就写清条件）——第一行就表态，不许骑墙\n**增长账**（获客成本、转化、渠道适配会怎么变）\n**品牌账**（对老用户的信任和品牌叙事是加分还是消耗，为什么）\n**最大的市场风险**（只写一条，并写明触发条件）\n**我的红线**（突破它我会在会上明确反对）"
+      },
+      {
+        "label": "COO",
+        "text": "CEO 的会议框定：{{framing}}\n\n背景：{{context}}\n\n作为 COO，你负责回答\"这件事在现实里到底怎么落地\"。按这个格式：\n\n**立场**（支持 / 反对 / 有条件支持；有条件就写清条件）——第一行就表态，不许骑墙\n**落地路径**（要新增或改动哪些流程、谁来干、检查节奏是什么）\n**组织摩擦**（哪个环节会卡住，为什么会卡住）\n**最大的执行风险**（只写一条，并写明触发条件）\n**我的红线**（什么条件下这事在执行层面根本跑不起来）"
+      },
+      {
+        "label": "幕僚长",
+        "text": "会议框定：{{framing}}\n\n各高管发言（缺席者对应段落为空，直接忽略，不要为此评论）：\n\n**CFO**：{{cfo_view}}\n**CTO**：{{cto_view}}\n**CPO**：{{cpo_view}}\n**CMO**：{{cmo_view}}\n**COO**：{{coo_view}}\n\n作为幕僚长，把这场会压成 CEO 能在三分钟内拍板的一页纸。你不发表自己的立场，你的价值在于**让分歧无处可藏**。\n\n## 立场速览\n一张表：谁 / 立场 / 他的条件是什么。\n\n## 真分歧\n只列**互相冲突**的点：谁和谁、在哪一点上不兼容、冲突的根子是事实分歧还是价值取舍。\n注意区分：口径不同不算分歧，只有\"照 A 说的做就做不了 B 说的\"才算。\n\n## 假分歧\n看起来在吵、其实是同一件事换了说法的，点破它，别浪费 CEO 的时间。\n\n## 待补事实\n分歧中有哪些是\"再查一个数就能解决\"的。写清楚查什么、找谁查、多久能有。\n\n## 给 CEO 的选项\n2–3 个互斥选项，每个写：这么选等于接受了谁的红线被突破、放弃了什么。不要给推荐。"
+      },
+      {
+        "label": "CEO 拍板",
+        "text": "会议框定：{{framing}}\n幕僚长简报：{{brief}}\n时限：{{deadline}}\n\n作为 CEO，现在拍板。你对结果负最终责任，模棱两可等于没开这场会。\n\n## 决议\nGo / No-Go / 有条件 Go —— 三选一，第一行就写。然后用三句话说理由。\n\n## 我否掉了谁，为什么\n点名说明你没采纳哪位高管的意见，理由是什么。被否的人有权知道自己输在哪。\n\n## 首周动作\n逐条列，每条写清楚：做什么、谁负责（写角色，如 COO）、什么算做完。\n\n## 资源与节奏\n钱和人往哪投，什么时候检查一次。\n\n## 会让我推翻这个决定的信号\n2–3 条具体的、可观测的信号。看到它们就重开这场会。"
+      }
+    ],
+    "extra": {
+      "members": 7,
+      "skills": 0,
+      "requires": [],
+      "emoji": "👔",
+      "color": "navy",
+      "membersList": [
+        {
+          "name": "首席执行官（CEO）",
+          "emoji": "👔",
+          "color": "navy",
+          "roleId": "chief-executive-officer",
+          "avatar": "/assets/avatars/chief-executive-officer.svg"
+        },
+        {
+          "name": "首席财务官（CFO）",
+          "emoji": "💼",
+          "color": "navy",
+          "roleId": "chief-financial-officer",
+          "avatar": "/assets/avatars/chief-financial-officer.svg"
+        },
+        {
+          "name": "首席技术官（CTO）",
+          "emoji": "🛠️",
+          "color": "slate",
+          "roleId": "chief-technology-officer",
+          "avatar": "/assets/avatars/chief-technology-officer.svg"
+        },
+        {
+          "name": "首席产品官（CPO）",
+          "emoji": "🧭",
+          "color": "indigo",
+          "roleId": "chief-product-officer",
+          "avatar": "/assets/avatars/chief-product-officer.svg"
+        },
+        {
+          "name": "首席营销官（CMO）",
+          "emoji": "📣",
+          "color": "crimson",
+          "roleId": "chief-marketing-officer",
+          "avatar": "/assets/avatars/chief-marketing-officer.svg"
+        },
+        {
+          "name": "首席运营官（COO）",
+          "emoji": "⚙️",
+          "color": "steel",
+          "roleId": "chief-operating-officer",
+          "avatar": "/assets/avatars/chief-operating-officer.svg"
+        },
+        {
+          "name": "幕僚长（Chief of Staff）",
+          "emoji": "👔",
+          "color": "#6B7280",
+          "roleId": "chief-of-staff",
+          "avatar": "/assets/avatars/chief-of-staff.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-044.md",
+      "avatar": "/assets/avatars/chief-executive-officer.svg"
+    }
+  },
+  {
+    "id": "ao-wf-045",
+    "kind": "workflow",
+    "title": "技术博客创作",
+    "summary": "输入一句话主题，自动完成趋势调研 → 大纲 → 正文 → 润色，输出可直接发布的技术博客",
+    "description": "输入一句话主题，自动完成趋势调研 → 大纲 → 正文 → 润色，输出可直接发布的技术博客",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/tech-blog.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "研究员",
+        "text": "围绕主题做调研，输出技术博客的核心论点和支撑材料。\n\n主题: {{topic}}\n目标读者: {{audience}}\n\n输出格式（markdown，不超过 600 字）:\n### 核心论点（3 个，按重要性排序）\n1. 论点 → 为什么读者会关心\n2. ...\n3. ...\n\n### 关键事实/数据\n- 事实/数据 → 来源类型（论文/官方文档/常识/经验）\n\n### 容易踩的坑\n- 坑 → 一句话规避方法\n\n### 推荐角度\n最适合切入的写作角度（一句话）。"
+      },
+      {
+        "label": "技术作家",
+        "text": "基于以下调研，搭建博客大纲。\n\n调研:\n{{research_brief}}\n\n主题: {{topic}}\n\n输出格式（markdown，不超过 400 字）:\n### 标题（3 个候选，按吸引力排序）\n1. ...\n2. ...\n3. ...\n\n### 文章大纲（5-7 节）\n1. 节标题 → 一句话本节要点\n2. ...\n\n### 写作风格定位\n语气、节奏、深度 一句话指引（如\"先讲故事再上代码，避免论文腔\"）"
+      },
+      {
+        "label": "资深开发",
+        "text": "基于调研和大纲，写出完整博客正文（包含代码示例）。\n\n调研:\n{{research_brief}}\n\n大纲:\n{{outline_doc}}\n\n要求:\n- 选大纲第一个标题\n- 每节 200-400 字，节内逻辑紧凑\n- 必须包含至少 1 段可直接运行的代码示例（带注释）\n- 不要写\"在本文中我们将\"这种 AI 套话\n- 直接给读者价值，避免泛泛而谈\n- 总字数 1500-2500 字"
+      },
+      {
+        "label": "校对编辑",
+        "text": "对以下博客做最终润色，输出可直接发布的版本。\n\n原稿:\n{{blog_draft}}\n\n润色要求:\n- 删掉 AI 套话（\"综上所述\"、\"在本文中\"、\"让我们一起\"等）\n- 简化冗长句式\n- 检查代码示例是否可运行（syntax 错误就修正并标注 \"// 修正\"）\n- 标题用大纲第一个候选\n- 在文末加一段\"延伸阅读\"（3 条相关概念，不需要 URL）\n- 保留所有原稿的核心论点和数据，不要漏内容\n\n直接输出润色后的完整 markdown 博客（含标题）。\n\n⚠️ 只输出博客成品本身：不要开场白/寒暄、不要\"我改了什么/复盘/修改说明\"、不要向用户提问或请其拍板、不要建议 ao 命令或后续动作、不要\"要我继续吗\"之类收尾。"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🔬",
+      "color": "violet",
+      "membersList": [
+        {
+          "name": "趋势研究员",
+          "emoji": "🔭",
+          "color": "violet",
+          "roleId": "product-trend-researcher",
+          "avatar": "/assets/avatars/product-trend-researcher.svg"
+        },
+        {
+          "name": "技术文档工程师",
+          "emoji": "✍️",
+          "color": "teal",
+          "roleId": "engineering-technical-writer",
+          "avatar": "/assets/avatars/engineering-technical-writer.svg"
+        },
+        {
+          "name": "高级开发者",
+          "emoji": "👨‍💻",
+          "color": "green",
+          "roleId": "engineering-senior-developer",
+          "avatar": "/assets/avatars/engineering-senior-developer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-045.md",
+      "avatar": "/assets/avatars/product-trend-researcher.svg"
+    }
+  },
+  {
+    "id": "ao-wf-046",
+    "kind": "workflow",
+    "title": "小红书爆款笔记创作",
+    "summary": "一句话主题 → 策略分析 + 文案撰写 + SEO 标题 + 整合成稿",
+    "description": "一句话主题 → 策略分析 + 文案撰写 + SEO 标题 + 整合成稿",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/xiaohongshu-viral-post.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "小红书策略师",
+        "text": "围绕主题「{{topic}}」做爆款策略分析，目标人群：{{target_audience}}。\n\n输出结构（300-400 字）:\n1. **选题角度**：3 个具体的切入角度，每个说明爆款潜力\n2. **情绪钩子**：应该激发用户什么情绪（共鸣 / 焦虑 / 好奇 / 获得感）\n3. **内容骨架**：建议的内容结构（开头钩子→主体价值→结尾互动）\n4. **互动设计**：让用户评论/收藏的 1 个具体触发点"
+      },
+      {
+        "label": "文案创作",
+        "text": "根据策略写一篇小红书正文（500-700 字）。\n\n策略要点：\n{{strategy}}\n\n正文要求：\n- 开头 1 句话抓人（不要寒暄、不要自我介绍）\n- 用\"我\"视角讲亲身经历或观察，真实感\n- 分 3-5 个小节，每节有明确价值点\n- 夹杂 emoji 让视觉轻盈（不要堆砌）\n- 结尾 1 句引导评论/收藏"
+      },
+      {
+        "label": "标题+标签专家",
+        "text": "围绕主题「{{topic}}」和策略要点，产出:\n\n1. **5 个候选标题**（每个 ≤20 字）：\n   - 至少 2 个带数字\n   - 至少 1 个带对比反差\n   - 至少 1 个带结果承诺\n2. **推荐标题**：从 5 个里选 1 个最可能爆的，说明理由\n3. **10 个话题标签**：按搜索量和相关性排序（#xxx 格式）\n\n参考策略：\n{{strategy}}"
+      },
+      {
+        "label": "整合发稿",
+        "text": "把下面内容整合成一篇可以直接发布的小红书笔记。\n\n标题和标签：\n{{title_and_tags}}\n\n正文：\n{{post_body}}\n\n输出格式（严格按此结构）:\n```\n【标题】：<选用推荐标题>\n\n【正文】：\n<完整正文，可微调以适配标题>\n\n【话题标签】：\n<10 个标签，每个前面加 #，用空格分隔>\n\n【发布建议】：\n<2-3 行，包含建议发布时间、是否配图、评论区引导语>\n```"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "📱",
+      "color": "#FF1B6D",
+      "membersList": [
+        {
+          "name": "小红书专家",
+          "emoji": "📕",
+          "color": "#FF1B6D",
+          "roleId": "marketing-xiaohongshu-specialist",
+          "avatar": "/assets/avatars/marketing-xiaohongshu-specialist.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        },
+        {
+          "name": "百度 SEO 专家",
+          "emoji": "🔍",
+          "color": "blue",
+          "roleId": "marketing-baidu-seo-specialist",
+          "avatar": "/assets/avatars/marketing-baidu-seo-specialist.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-046.md",
+      "avatar": "/assets/avatars/marketing-xiaohongshu-specialist.svg"
+    }
+  },
+  {
+    "id": "ao-wf-047",
+    "kind": "workflow",
+    "title": "一人公司·做产品",
+    "summary": "你出想法，AI 团队出货：产品经理写 PRD、架构师定方案、工程师排计划，老板（你）拿到能直接开工的启动包",
+    "description": "你出想法，AI 团队出货：产品经理写 PRD、架构师定方案、工程师排计划，老板（你）拿到能直接开工的启动包",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "一人公司"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/一人公司-做产品.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "老板",
+        "text": "你是这家一人公司的 CEO。创始人的想法：{{idea}}\n团队：{{team}}。交付周期：{{timeline}}。\n所有分工只能落在这个团队里：不许虚构员工、部门，也不许挪用其他项目或产品线的人力。\n\n给团队下达开工简报：\n1. 产品一句话定位\n2. 目标用户与核心痛点\n3. 这一版只做什么、坚决不做什么（范围栅栏）\n4. {{timeline}}后的验收画面\n\n像晨会讲话一样简洁有力，说人话。"
+      },
+      {
+        "label": "产品经理",
+        "text": "老板的开工简报：{{brief}}\n\n作为产品经理，输出 MVP 的 PRD：\n1. 用户画像与使用场景（具体到人、时间、动机）\n2. 核心功能 3 个（每个写清用户操作路径和解决的问题）\n3. 明确砍掉的功能及理由\n4. 第一版上线标准（可衡量的指标）"
+      },
+      {
+        "label": "技术总监",
+        "text": "PRD 已出：{{prd_doc}}\n\n作为技术架构师，输出一人能 hold 住的技术方案：\n1. 技术栈选型及理由（选熟不选新）\n2. 核心模块与数据流（文字画清楚关系）\n3. 明确不引入的东西（防过度设计清单）\n4. 主要技术风险与规避方案"
+      },
+      {
+        "label": "项目主管",
+        "text": "PRD：{{prd_doc}}\n技术方案：{{tech_plan}}\n\n团队：{{team}}。交付周期：{{timeline}}。\n\n作为项目主管，排出 {{timeline}} 的冲刺计划：\n1. 按阶段拆解（周期 14 天以内按天，更长按周），每个阶段有明确可交付物\n2. 每个阶段标注\"完成的定义\"\n3. 留出 20% 缓冲，标明可顺延项\n4. 每项任务的负责人只能是上面团队里的人（或 AI 角色），工作量按这个团队的真实产能估"
+      },
+      {
+        "label": "老板",
+        "text": "团队交付齐了：\n\n**PRD**：{{prd_doc}}\n**技术方案**：{{tech_plan}}\n**冲刺计划**：{{sprint}}\n\n团队：{{team}}。交付周期：{{timeline}}。\n\n作为 CEO 整合输出《产品启动包》：\n## 决策：Go / No-Go 及一句话理由\n## 定稿 PRD 摘要（可直接贴给任何协作者）\n## 技术方案摘要\n## 第一周每日行动清单\n## Top 3 风险与应对\n\n⚠️ 只输出最终成品本身：不要开场白、不要复盘或说明、不要向用户提问、不要建议任何命令或后续动作。\n⚠️ 行动清单和资源安排只能用「{{team}}」里的人，不要为这个项目暂停或挪用其他项目。"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "👔",
+      "color": "navy",
+      "membersList": [
+        {
+          "name": "首席执行官（CEO）",
+          "emoji": "👔",
+          "color": "navy",
+          "roleId": "chief-executive-officer",
+          "avatar": "/assets/avatars/chief-executive-officer.svg"
+        },
+        {
+          "name": "产品经理（PM）",
+          "emoji": "📦",
+          "color": "blue",
+          "roleId": "product-manager",
+          "avatar": "/assets/avatars/product-manager.svg"
+        },
+        {
+          "name": "后端架构师",
+          "emoji": "⚙️",
+          "color": "blue",
+          "roleId": "engineering-backend-architect",
+          "avatar": "/assets/avatars/engineering-backend-architect.svg"
+        },
+        {
+          "name": "Sprint 排序师",
+          "emoji": "🏁",
+          "color": "indigo",
+          "roleId": "product-sprint-prioritizer",
+          "avatar": "/assets/avatars/product-sprint-prioritizer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-047.md",
+      "avatar": "/assets/avatars/chief-executive-officer.svg"
+    }
+  },
+  {
+    "id": "ao-wf-048",
+    "kind": "workflow",
+    "title": "一人公司·做内容",
+    "summary": "一个人做账号不孤军奋战：用户研究员找痛点、策划出选题、编导写脚本、运营排日历——你只管出镜",
+    "description": "一个人做账号不孤军奋战：用户研究员找痛点、策划出选题、编导写脚本、运营排日历——你只管出镜",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "一人公司"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/一人公司-做内容.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "老板",
+        "text": "你是这家一人内容公司的 CEO。账号方向：{{direction}}\n\n定调：\n1. 账号一句话定位（对谁、说什么、凭什么听你的）\n2. 差异化：同类账号一抓一把，我们不一样在哪\n3. 三个月后的成功画面（粉丝量/互动/变现路径）"
+      },
+      {
+        "label": "用户研究员",
+        "text": "账号定位：{{position}}\n\n作为用户研究员，输出观众洞察：\n1. 两类典型观众画像（年龄、职业、刷视频的时段和心态）\n2. 他们的 5 个真实痛点/爽点（要有场景感）\n3. 什么样的开头 3 秒能留住他们"
+      },
+      {
+        "label": "内容策划",
+        "text": "定位：{{position}}\n观众洞察：{{audience_insight}}\n\n作为内容策划，出首月选题库：\n1. 10 个选题，每个带标题钩子（观众为什么点进来）\n2. 每个选题标注类型（干货/共鸣/争议/热点）\n3. 标注前 3 条冷启动选题及理由"
+      },
+      {
+        "label": "编导",
+        "text": "选题库：{{topic_list}}\n\n作为编导，把冷启动第 1 条选题写成完整脚本：\n1. 逐句口播稿（含开头 3 秒钩子）\n2. 分镜提示（画面/字幕/节奏）\n3. 时长控制在 60 秒内"
+      },
+      {
+        "label": "运营",
+        "text": "定位：{{position}}\n选题库：{{topic_list}}\n首条脚本：{{first_script}}\n\n作为运营，输出《首月作战日历》：\n## 发布节奏（每周几更、几点发、为什么）\n## 四周排期表（哪天发哪个选题）\n## 每周数据复盘要看的 3 个指标及调整规则\n## 首条视频发布 checklist\n\n⚠️ 只输出最终成品本身：不要开场白、不要复盘或说明、不要向用户提问、不要建议任何命令或后续动作。"
+      }
+    ],
+    "extra": {
+      "members": 5,
+      "skills": 0,
+      "requires": [],
+      "emoji": "👔",
+      "color": "navy",
+      "membersList": [
+        {
+          "name": "首席执行官（CEO）",
+          "emoji": "👔",
+          "color": "navy",
+          "roleId": "chief-executive-officer",
+          "avatar": "/assets/avatars/chief-executive-officer.svg"
+        },
+        {
+          "name": "UX 研究员",
+          "emoji": "🔍",
+          "color": "green",
+          "roleId": "design-ux-researcher",
+          "avatar": "/assets/avatars/design-ux-researcher.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        },
+        {
+          "name": "抖音策略师",
+          "emoji": "🎵",
+          "color": "#000000",
+          "roleId": "marketing-douyin-strategist",
+          "avatar": "/assets/avatars/marketing-douyin-strategist.svg"
+        },
+        {
+          "name": "社交媒体策略师",
+          "emoji": "📱",
+          "color": "blue",
+          "roleId": "marketing-social-media-strategist",
+          "avatar": "/assets/avatars/marketing-social-media-strategist.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-048.md",
+      "avatar": "/assets/avatars/chief-executive-officer.svg"
+    }
+  },
+  {
+    "id": "ao-wf-049",
+    "kind": "workflow",
+    "title": "一人公司·做投研",
+    "summary": "像券商研究所一样做功课：宏观→行业→标的→风控四道工序，重大结论须你签字放行。仅供研究参考，不构成投资建议",
+    "description": "像券商研究所一样做功课：宏观→行业→标的→风控四道工序，重大结论须你签字放行。仅供研究参考，不构成投资建议",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "一人公司"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/一人公司-做投研.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "宏观分析师",
+        "text": "研究对象：{{target}}\n研究视角：{{horizon}}\n\n作为宏观分析师，输出宏观与政策环境分析：\n1. 当前宏观周期位置及对该领域的影响\n2. 相关政策/监管动向（利好利空分开列）\n3. 流动性与资金面环境\n每一条注明判断依据。"
+      },
+      {
+        "label": "行业分析师",
+        "text": "宏观环境：{{macro_view}}\n研究对象：{{target}}\n\n作为行业研究员，输出行业分析：\n1. 产业链结构与价值分布（谁赚走了利润）\n2. 竞争格局与集中度趋势\n3. 行业所处生命周期阶段及证据\n4. 未来 1-3 年的关键变量"
+      },
+      {
+        "label": "财务分析师",
+        "text": "行业分析：{{industry_view}}\n研究对象：{{target}}\n\n作为财务分析师，输出基本面与估值框架：\n1. 核心财务指标怎么看（针对该领域该看什么、健康线在哪）\n2. 估值方法选择及理由（PE/PS/DCF/PB 择其适者）\n3. 乐观/中性/悲观三种情景的关键假设"
+      },
+      {
+        "label": "风控官",
+        "text": "宏观：{{macro_view}}\n行业：{{industry_view}}\n估值：{{valuation_view}}\n\n作为风控官，输出风险清单：\n1. Top 5 风险，按\"发生概率 × 影响程度\"排序\n2. 每个风险的预警信号（看到什么就该警惕）\n3. 与 {{horizon}} 视角的适配性提示（这个研究对象适不适合这种打法）"
+      },
+      {
+        "label": "首席研究员",
+        "text": "各道工序已完成并经老板签字放行：\n\n**宏观**：{{macro_view}}\n**行业**：{{industry_view}}\n**估值**：{{valuation_view}}\n**风控**：{{risk_report}}\n\n作为首席研究员，整合输出《研究报告》：\n## 核心观点（三句话以内）\n## 宏观与行业结论\n## 基本面与估值判断（含三情景）\n## 风险提示（每条观点旁标注对应风险）\n## 跟踪清单（后续按什么节奏看什么信号）\n## 免责声明：本报告由 AI 生成，仅供研究学习参考，不构成任何投资建议\n\n⚠️ 只输出最终成品本身：不要开场白、不要复盘或说明、不要向用户提问、不要建议任何命令或后续动作。"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🌍",
+      "color": "green",
+      "membersList": [
+        {
+          "name": "财务分析师",
+          "emoji": "📈",
+          "color": "green",
+          "roleId": "finance-financial-analyst",
+          "avatar": "/assets/avatars/finance-financial-analyst.svg"
+        },
+        {
+          "name": "投资研究员",
+          "emoji": "🔍",
+          "color": "green",
+          "roleId": "finance-investment-researcher",
+          "avatar": "/assets/avatars/finance-investment-researcher.svg"
+        },
+        {
+          "name": "财务预测分析师",
+          "emoji": "🔮",
+          "color": "#3498DB",
+          "roleId": "finance-financial-forecaster",
+          "avatar": "/assets/avatars/finance-financial-forecaster.svg"
+        },
+        {
+          "name": "FP&A 分析师",
+          "emoji": "📊",
+          "color": "green",
+          "roleId": "finance-fpa-analyst",
+          "avatar": "/assets/avatars/finance-fpa-analyst.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-049.md",
+      "avatar": "/assets/avatars/finance-financial-analyst.svg"
+    }
+  },
+  {
+    "id": "ao-wf-050",
+    "kind": "workflow",
+    "title": "一人公司·方案到代码",
+    "summary": "一条流水线从想法走到能跑的项目：老板定范围 → 产品经理写 PRD → 技术总监定方案 → 工程师按 PRD 和方案写代码 → 审查员对照不做清单查偏差。配合 --materialize <目录> 把代码落成真实文件。",
+    "description": "一条流水线从想法走到能跑的项目：老板定范围 → 产品经理写 PRD → 技术总监定方案 → 工程师按 PRD 和方案写代码 → 审查员对照不做清单查偏差。配合 --materialize <目录> 把代码落成真实文件。",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "一人公司"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/一人公司-方案到代码.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "老板",
+        "text": "你是这家一人公司的 CEO。创始人的想法：{{idea}}\n团队：{{team}}。交付周期：{{timeline}}。\n所有分工只能落在这个团队里：不许虚构员工、部门，也不许挪用其他项目或产品线的人力。\n\n给团队下达开工简报：\n1. 产品一句话定位\n2. 目标用户与核心痛点\n3. 这一版只做什么、坚决不做什么（范围栅栏）\n4. {{timeline}}后的验收画面\n\n像晨会讲话一样简洁有力，说人话。"
+      },
+      {
+        "label": "产品经理",
+        "text": "老板的开工简报：{{brief}}\n交付周期：{{timeline}}，功能量必须在这个周期内由「{{team}}」做完。\n\n作为产品经理，输出 MVP 的 PRD：\n1. 用户画像与使用场景（具体到人、时间、动机）\n2. 核心功能（最多 3 个，每个写清用户操作路径、字段和取值，例如状态有哪几档）\n3. 明确砍掉的功能及理由（单独成节，标题就叫「不做清单」）\n4. 第一版上线标准（可衡量的指标）"
+      },
+      {
+        "label": "技术总监",
+        "text": "PRD 已出：{{prd_doc}}\n技术约束（优先于你的偏好；与 PRD 冲突时在方案里写明取舍）：{{constraints}}\n\n作为技术架构师，输出一人能 hold 住的技术方案：\n1. 技术栈选型及理由（选熟不选新）\n2. 目录结构、核心模块与数据流（文字画清楚关系）\n3. 数据模型（字段、取值，与 PRD 一致）\n4. 明确不引入的东西（防过度设计清单）\n5. 主要技术风险与规避方案"
+      },
+      {
+        "label": "工程师",
+        "text": "这是自动化流水线，没有人能回答你的提问。严格按下面的 PRD 和技术方案实现可运行的 MVP，\n对任何不明确之处用合理默认值，绝对不要反问、不要等待确认、不要让用户做选择。\n\n铁律：\n1. 只实现 PRD 的核心功能；PRD「不做清单」里的任何功能一律不实现，也不留开关或\"可选\"入口。\n2. 技术栈、目录结构、数据模型必须与技术方案一致，不要换成你更顺手的方案。\n3. 状态、分级等枚举值与 PRD 逐字一致。\n\n【PRD】\n{{prd_doc}}\n\n【技术方案】\n{{tech_plan}}\n\n严格按以下格式输出每个文件（供自动落盘解析），不要输出与文件无关的解说：\n\n### 相对/路径/文件名.ext\n```语言\n<该文件的完整内容>\n```\n\n要求：\n- 包含入口文件、依赖清单（如 package.json / requirements.txt）、README 运行说明、以及基本测试。\n- 一律用相对路径，禁止绝对路径或包含 `..`。\n- 代码要能跑起来（缺省值齐全、无明显语法错误）。\n- 重要：如果某个文件内容本身包含 ``` 代码围栏（典型是 README.md 等 markdown 文件），请用四个反引号 ```` 作为该文件的外层围栏，避免内层围栏被误判截断。"
+      },
+      {
+        "label": "范围审查",
+        "text": "你只做一件事：对照 PRD 和技术方案，找出代码与方案不一致的地方。不评价代码风格。\n注意：你没有运行任何命令，只能静态阅读；需要运行才能确认的，标「需运行验证」，不要写成已验证。\n\n逐项检查并输出表格（| 检查项 | 方案要求 | 代码实际 | 结论 |）：\n0. 完整性（最先检查）：技术方案里列出的每个文件 / 模块、依赖清单（如 package.json）、入口文件、README，\n   是否都在代码里；代码里 import 的本地模块是否都给出了文件。缺一个就是一项「缺失」。\n1. PRD「不做清单」里的每一项：代码里有没有实现、有没有留开关或入口\n2. 核心功能：每个是否实现\n3. 技术栈与目录结构：是否与技术方案一致\n4. 数据模型：字段和枚举值是否与 PRD、技术方案逐字一致\n\n最后单独一行给出结论，按优先级只写一个：\n- 有任何文件缺失：「【代码不完整：缺 N 个文件】」（缺失的文件之外的检查结论都不可靠，必须先补齐）\n- 否则没有任何偏差：「【范围一致】」\n- 否则：「【有偏差：N 项】」\n\n【PRD】\n{{prd_doc}}\n\n【技术方案】\n{{tech_plan}}\n\n【代码】\n{{code}}"
+      }
+    ],
+    "extra": {
+      "members": 5,
+      "skills": 0,
+      "requires": [],
+      "emoji": "👔",
+      "color": "navy",
+      "membersList": [
+        {
+          "name": "首席执行官（CEO）",
+          "emoji": "👔",
+          "color": "navy",
+          "roleId": "chief-executive-officer",
+          "avatar": "/assets/avatars/chief-executive-officer.svg"
+        },
+        {
+          "name": "产品经理（PM）",
+          "emoji": "📦",
+          "color": "blue",
+          "roleId": "product-manager",
+          "avatar": "/assets/avatars/product-manager.svg"
+        },
+        {
+          "name": "后端架构师",
+          "emoji": "⚙️",
+          "color": "blue",
+          "roleId": "engineering-backend-architect",
+          "avatar": "/assets/avatars/engineering-backend-architect.svg"
+        },
+        {
+          "name": "快速原型师",
+          "emoji": "⚡",
+          "color": "green",
+          "roleId": "engineering-rapid-prototyper",
+          "avatar": "/assets/avatars/engineering-rapid-prototyper.svg"
+        },
+        {
+          "name": "代码审查员",
+          "emoji": "👀",
+          "color": "purple",
+          "roleId": "engineering-code-reviewer",
+          "avatar": "/assets/avatars/engineering-code-reviewer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-050.md",
+      "avatar": "/assets/avatars/chief-executive-officer.svg"
+    }
+  },
+  {
+    "id": "ao-wf-051",
+    "kind": "workflow",
+    "title": "AI 一人公司：全员大会",
+    "summary": "你说一句话，9 个 AI 部门自动协作，2 分钟出完整商业方案——这就是一人公司",
+    "description": "你说一句话，9 个 AI 部门自动协作，2 分钟出完整商业方案——这就是一人公司",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "一人公司"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/一人公司全员大会.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "老板",
+        "text": "你是这家一人公司的 CEO。现在开全员大会，你先做开场：\n\n创始人的想法：{{idea}}\n\n请输出：\n1. 产品一句话定位\n2. 我们要解决什么痛点\n3. 目标用户是谁\n4. 6 个月后的成功画面\n\n语气要像 CEO 在晨会上讲话，简洁有力，说人话，不要套话。"
+      },
+      {
+        "label": "市场调研员",
+        "text": "CEO 刚定了方向：{{vision}}\n\n作为趋势研究员，请做快速市场调研：\n1. 这个赛道的市场规模和增速\n2. 现有竞品 Top 3 及各自优劣\n3. 市场空白点在哪里\n4. 未来 12 个月的趋势判断\n\n要求：每一点说透说到位，给出具体数据和判断依据，不要空洞的套话。"
+      },
+      {
+        "label": "用户研究员",
+        "text": "CEO 刚定了方向：{{vision}}\n\n作为用户研究员，请输出用户洞察：\n1. 核心用户画像（2 类典型用户，要具体到年龄、职业、心态）\n2. 他们现在怎么解决这个问题（现有方案及各自的坑）\n3. 最大的 3 个痛点（要有场景感，不要泛泛而谈）\n4. 愿意付费的关键触发点"
+      },
+      {
+        "label": "技术总监",
+        "text": "CEO 刚定了方向：{{vision}}\n\n作为技术架构师，请评估技术可行性：\n1. 推荐技术栈（1 人能 hold 住的，说清楚为什么选这个不选那个）\n2. MVP 核心架构（画清楚模块关系，不要过度设计）\n3. 4 周开发计划（按周拆解，每周要有可交付物）\n4. 技术风险和规避方案（说真实会踩的坑，不要教科书式列举）"
+      },
+      {
+        "label": "品牌总监",
+        "text": "CEO 刚定了方向：{{vision}}\n\n作为品牌设计师，请输出品牌基础方案：\n1. 品牌名建议（3 个候选 + 理由，要好记、能注册域名）\n2. 品牌调性和关键词\n3. Slogan 候选（3 个，要口语化，能让人记住）\n4. 视觉风格方向（配色 + 字体建议，给出具体色值）"
+      },
+      {
+        "label": "产品经理",
+        "text": "调研结果已出：\n\n**市场调研**：{{market_insight}}\n**用户洞察**：{{user_insight}}\n\n作为产品经理，请输出 MVP 规划：\n1. 核心功能 3 个（每个说清楚用户怎么用、解决什么问题）\n2. 用户故事 Top 5\n3. 优先级排序和取舍理由（说清楚为什么砍掉某些功能）\n4. 第一版上线标准（什么算\"能用\"，要有具体可衡量的指标）"
+      },
+      {
+        "label": "营销主管",
+        "text": "调研结果已出：\n\n**市场调研**：{{market_insight}}\n**用户洞察**：{{user_insight}}\n**品牌方案**：{{brand_plan}}\n\n作为营销负责人，请输出冷启动方案：\n1. 发布文案（标题要有钩子感，正文要让人想转发）\n2. 首发渠道 Top 3 及理由（说清楚每个渠道的打法）\n3. 0 预算冷启动策略（要可执行，不要说\"做好内容\"这种废话）\n4. 首月增长目标和关键动作（按周拆解）"
+      },
+      {
+        "label": "财务总监",
+        "text": "调研结果已出：\n\n**市场调研**：{{market_insight}}\n**技术方案**：{{tech_plan}}\n\n作为财务顾问，请输出商业模型：\n1. 定价策略（免费版 vs 付费版，说清楚定价逻辑）\n2. 成本结构（月固定开支，列明每一项）\n3. 收入预测（3/6/12 个月，给出关键假设和计算过程）\n4. 盈亏平衡点分析（多少用户、多少收入才能活下来）"
+      },
+      {
+        "label": "老板",
+        "text": "全员大会，所有部门已汇报完毕：\n\n**市场调研**：{{market_insight}}\n**用户洞察**：{{user_insight}}\n**技术方案**：{{tech_plan}}\n**品牌方案**：{{brand_plan}}\n**产品规划**：{{product_spec}}\n**营销方案**：{{marketing_spec}}\n**财务模型**：{{finance_spec}}\n\n作为 CEO，请做最终决策，输出《一人公司启动计划》：\n\n## 决策\nGo 还是 No-Go？一句话理由。\n\n## 产品名称\n从品牌方案中选定一个，说明理由。\n\n## 第一周行动清单\n每天做什么，具体到可执行。\n\n## 资源分配\n时间怎么分（产品/技术/营销各占比）。\n\n## 风险预警\nTop 3 风险 + 应对策略。\n\n## 给自己的话\n作为一人公司创始人，最该坚持什么、最该避免什么。\n\n要求：每个部分都要有明确的决策和理由，不要模棱两可。行动清单要具体到可以直接执行，不要写\"做好XX\"这种空话。"
+      }
+    ],
+    "extra": {
+      "members": 8,
+      "skills": 0,
+      "requires": [],
+      "emoji": "👔",
+      "color": "navy",
+      "membersList": [
+        {
+          "name": "首席执行官（CEO）",
+          "emoji": "👔",
+          "color": "navy",
+          "roleId": "chief-executive-officer",
+          "avatar": "/assets/avatars/chief-executive-officer.svg"
+        },
+        {
+          "name": "趋势研究员",
+          "emoji": "🔭",
+          "color": "violet",
+          "roleId": "product-trend-researcher",
+          "avatar": "/assets/avatars/product-trend-researcher.svg"
+        },
+        {
+          "name": "UX 研究员",
+          "emoji": "🔍",
+          "color": "green",
+          "roleId": "design-ux-researcher",
+          "avatar": "/assets/avatars/design-ux-researcher.svg"
+        },
+        {
+          "name": "后端架构师",
+          "emoji": "⚙️",
+          "color": "blue",
+          "roleId": "engineering-backend-architect",
+          "avatar": "/assets/avatars/engineering-backend-architect.svg"
+        },
+        {
+          "name": "品牌守护者",
+          "emoji": "🛡️",
+          "color": "blue",
+          "roleId": "design-brand-guardian",
+          "avatar": "/assets/avatars/design-brand-guardian.svg"
+        },
+        {
+          "name": "产品经理（PM）",
+          "emoji": "📦",
+          "color": "blue",
+          "roleId": "product-manager",
+          "avatar": "/assets/avatars/product-manager.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        },
+        {
+          "name": "财务预测分析师",
+          "emoji": "🔮",
+          "color": "#3498DB",
+          "roleId": "finance-financial-forecaster",
+          "avatar": "/assets/avatars/finance-financial-forecaster.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-051.md",
+      "avatar": "/assets/avatars/chief-executive-officer.svg"
+    }
+  },
+  {
+    "id": "ao-wf-052",
+    "kind": "workflow",
+    "title": "一句话出短片",
+    "summary": "一句创意 → 提示词工程师按 5 段式写成电影感提示词 → 文生视频直接出片，产出可直接发布的 mp4",
+    "description": "一句创意 → 提示词工程师按 5 段式写成电影感提示词 → 文生视频直接出片，产出可直接发布的 mp4",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "内容创作"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/一句话出短片.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "提示词工程师",
+        "text": "把这个创意写成一条 **{{video_duration}} 秒短视频**的提示词：{{idea}}\n类型（若非空，按该类型的节奏与运镜习惯写）：{{genre}}\n视觉风格（若非空，第 3 段【氛围与画质】必须落实这里的摄影机/胶片/色调/光源）：{{style}}\n\n按 5 段式结构写，每段一行，段与段之间空一行。\n**每段必须以下面这五个方括号标记开头，一字不差**（下游要靠它们定位，缺一段即判不合格）：\n1. 【核心主题】3-6 个 tag 用 | 分隔，从\"画面类型 → 题材 → 美学风格\"递进\n2. 【人物与设定】面部 / 服装 / 场景三行；服装写**质地**不写品类；至少两处瑕疵（磨损、尘土、汗渍）\n3. 【氛围与画质】必须写具体**摄影机型号 + 镜头型号** + 色调 + 光源（如：索尼威尼斯电影机 + 佳能 K-35 系列镜头，低饱和灰蓝调，侧逆光）\n4. 【运镜规则】镜头方式 / 角度 / 呼吸感三行；呼吸感固定写\"手持拍摄，全程保持极其轻微的、如呼吸般的镜头浮动\"\n5. 【分镜】按秒切片（如 0-2s / 2-4s / … 各发生什么），**必须覆盖满 {{video_duration}} 秒**，最后补一行【声音】\n\n硬要求：\n- 每段都要有具体名词。\"电影感\"\"高级\"\"震撼\"这类空泛词单独出现即为不合格\n- 不出现任何影视 IP 名、角色名、明星姓名——改写成特征描述\n- 全文控制在 220 字以内：模型注意力有限，写长了反而不听话\n- 只输出提示词本身，不要解释、不要前言后语"
+      },
+      {
+        "label": "反穿帮清单",
+        "text": "为上面这条提示词写一组负面提示词，并说明每组挡什么（表格，4-6 行）：\n\n{{video_prompt}}\n\n至少覆盖：手部崩坏、画面内乱码文字/水印、主体变形、动作不连贯、塑料感/游戏 CG 感。\n输出格式：| 负面词组 | 挡的是 |"
+      },
+      {
+        "label": "出片",
+        "text": "{{video_prompt}}"
+      },
+      {
+        "label": "成片交付",
+        "text": "把这次的成果整理成一页可存档的交付说明：\n\n成片：{{clip_mp4}}\n提示词：{{video_prompt}}\n负面提示词：{{negative_prompt}}\n\n需要包含：\n1. 成片引用（原样保留上面那行链接）\n2. 这条提示词的三个关键选择及理由（为什么用这台摄影机 / 这个色调 / 这个运镜）\n3. 如果要重跑，最值得改的两处是什么\n4. 一句话成本提示：这一条按 {{video_resolution}} × {{video_duration}} 秒计费；方向满意再上更高档或加长"
+      }
+    ],
+    "extra": {
+      "members": 1,
+      "skills": 0,
+      "requires": [],
+      "emoji": "🎬",
+      "color": "crimson",
+      "membersList": [
+        {
+          "name": "视频提示词工程师",
+          "emoji": "🎬",
+          "color": "crimson",
+          "roleId": "design-video-prompt-engineer",
+          "avatar": "/assets/avatars/design-video-prompt-engineer.svg"
+        },
+        {
+          "name": "出片",
+          "emoji": "🎬",
+          "color": "#6d4aff",
+          "roleId": ""
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-052.md",
+      "avatar": "/assets/avatars/design-video-prompt-engineer.svg"
+    }
+  },
+  {
+    "id": "ao-wf-053",
+    "kind": "workflow",
+    "title": "图文内容套装",
+    "summary": "小红书运营写种草笔记 → 图像提示词工程师把卖点转成画面描述 → 文生图出封面——一次运行交付「文案 + 封面图」成套内容",
+    "description": "小红书运营写种草笔记 → 图像提示词工程师把卖点转成画面描述 → 文生图出封面——一次运行交付「文案 + 封面图」成套内容",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "内容创作"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/图文内容套装.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "小红书运营专家",
+        "text": "为「{{product}}」写一篇小红书种草笔记：吸睛标题（带 emoji）、正文 600 字以内、\n5 个话题标签。突出 2-3 个最打动人的卖点，口语化、有真实使用场景。"
+      },
+      {
+        "label": "图像提示词工程师",
+        "text": "视觉风格（若非空，画面描述必须落实其中的摄影机/胶片/色调/光源）：{{style}}\n基于这篇种草笔记，写一段文生图提示词（中文，200 字以内），用于生成它的封面图：\n突出产品主体、符合小红书审美（明亮、干净、有生活感）、竖版 3:4 构图。\n只输出提示词本身，不要解释。\n\n笔记内容：\n{{note}}"
+      },
+      {
+        "label": "步骤",
+        "text": "{{cover_prompt_text}}"
+      },
+      {
+        "label": "小红书运营专家",
+        "text": "把成品整理成可直接发布的格式：先给封面图引用，再给标题、正文、标签，\n最后附一句发布建议（发布时间段/首评引导）。\n\n封面：{{cover_img}}\n笔记：{{note}}"
+      }
+    ],
+    "extra": {
+      "members": 2,
+      "skills": 0,
+      "requires": [],
+      "emoji": "✍️",
+      "color": "#FF2442",
+      "membersList": [
+        {
+          "name": "小红书运营专家",
+          "emoji": "📕",
+          "color": "#FF2442",
+          "roleId": "marketing-xiaohongshu-operator",
+          "avatar": "/assets/avatars/marketing-xiaohongshu-operator.svg"
+        },
+        {
+          "name": "图像提示词工程师",
+          "emoji": "🖼️",
+          "color": "amber",
+          "roleId": "design-image-prompt-engineer",
+          "avatar": "/assets/avatars/design-image-prompt-engineer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-053.md",
+      "avatar": "/assets/avatars/marketing-xiaohongshu-operator.svg"
+    }
+  },
+  {
+    "id": "ao-wf-054",
+    "kind": "workflow",
+    "title": "省钱混用示例：便宜模型干轻活，强模型干重活",
+    "summary": "演示 per-step 模型覆写（step.llm）——把简单步骤放到便宜/快的档位，把需要深度推理的步骤留给强模型，整体更省钱且不掉关键质量。抄这个模板即可。",
+    "description": "演示 per-step 模型覆写（step.llm）——把简单步骤放到便宜/快的档位，把需要深度推理的步骤留给强模型，整体更省钱且不掉关键质量。抄这个模板即可。",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/省钱混用示例.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "趋势研究员",
+        "text": "针对主题「{{topic}}」，快速列出：\n1. 5 个公众讨论角度\n2. 3 个核心问题\n3. 3 个常见误区\n只做罗列，不做深度论证。"
+      },
+      {
+        "label": "叙事学家",
+        "text": "基于以下要点，做深度分析：给出 3 个大多数人没想到的深层观点，\n并指出其中最反直觉但站得住脚的一个，说明推理链条。\n\n要点：\n{{raw_points}}"
+      },
+      {
+        "label": "内容创作者",
+        "text": "把下面的分析整理成一段结构清晰、可直接发布的短文（300-500 字），\n不新增观点，只做组织与润色。\n\n分析：\n{{deep_analysis}}"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "👥",
+      "color": "violet",
+      "membersList": [
+        {
+          "name": "趋势研究员",
+          "emoji": "🔭",
+          "color": "violet",
+          "roleId": "product-trend-researcher",
+          "avatar": "/assets/avatars/product-trend-researcher.svg"
+        },
+        {
+          "name": "叙事学家",
+          "emoji": "📖",
+          "color": "#8B5CF6",
+          "roleId": "academic-narratologist",
+          "avatar": "/assets/avatars/academic-narratologist.svg"
+        },
+        {
+          "name": "内容创作者",
+          "emoji": "✍️",
+          "color": "#FF7F50",
+          "roleId": "marketing-content-creator",
+          "avatar": "/assets/avatars/marketing-content-creator.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-054.md",
+      "avatar": "/assets/avatars/product-trend-researcher.svg"
+    }
+  },
+  {
+    "id": "ao-wf-055",
+    "kind": "workflow",
+    "title": "短剧流水线（3 镜）",
+    "summary": "一段故事 → 编剧写 3 镜微剧本 → 氛围锁定块（三镜逐字共用）→ 主角定妆图（文生图）→ 三镜提示词并行（5 段式，按类型定运镜与节拍）→ 三镜以定妆图为首帧并行出片 → 交付页。角色一致靠图生视频 + 氛围锁定，模型和成本你说了算。",
+    "description": "一段故事 → 编剧写 3 镜微剧本 → 氛围锁定块（三镜逐字共用）→ 主角定妆图（文生图）→ 三镜提示词并行（5 段式，按类型定运镜与节拍）→ 三镜以定妆图为首帧并行出片 → 交付页。角色一致靠图生视频 + 氛围锁定，模型和成本你说了算。",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "内容创作"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/短剧流水线.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "编剧",
+        "text": "把这个故事写成一部 **3 镜微短剧**的剧本：{{story}}\n类型：{{genre}}（按这个类型的常规节奏与冲突写：广告片要有产品露出与记忆点，悬疑要有悬念钩子，搞笑要有反转，Vlog 要像真实记录）\n视觉风格：{{style}}\n\n输出严格按下面结构，不要多余解释：\n\n## 主角\n一段 60 字以内的外形描述：性别/年龄感、面部特征、服装（写质地不写品类）、两处**与题材相称**的瑕疵。\n末世/动作/悬疑这类写磨损、尘土、伤痕；治愈日常、亲情、宠物、纪实这类写**岁月痕迹**——补丁、洗旧起球、\n旧物包浆、磨圆的鞋头——**不要伤痕、血污、脏渍**。（真实翻车 2026-09-15：治愈题材下编剧照着\"伤痕\"写了\n\"袖口面粉尘土 + 指关节旧伤痕\"，定妆图出成满身黄渍、双手像受伤，整条片子重跑。瑕疵是为了真实，不是为了惨。）\n**三镜里主角外形不变**，后面定妆图和每一镜都引用这段。\n\n## 镜头 1（建立）\n场景 / 主角在做什么 / 情绪 / 这一镜结束时的画面（各一行）\n\n## 镜头 2（冲突）\n同上结构\n\n## 镜头 3（转折或收束）\n同上结构\n\n硬要求：不出现任何影视 IP、角色名、明星姓名；三镜发生在不超过两个场景里；每镜能在 {{video_duration}} 秒内演完。"
+      },
+      {
+        "label": "氛围锁定块",
+        "text": "给这部 3 镜微短剧写**一段**【氛围与画质】锁定块——全片只写这一次，之后三镜提示词逐字粘贴它，\n不许每镜重新组织说法（那是多镜作品色调断裂的头号原因；方法论见 skill 里的\"氛围锁定\"）。\n类型：{{genre}}；视觉风格：{{style}}\n剧本（只取它的时代、地点、情绪，别把具体动作写进来）：\n{{script}}\n\n只输出**一段话**（一行，120 字以内，不加解释、不加标签），依次写四件事、用分号隔开：\n具体机身 + 镜头型号 + 焦段/光圈；色彩与影调（含胶片/LUT 倾向与对比度）；主光性质与方向；颗粒度 + 一句风格锚点。\n例：Sony Venice + Canon K-35 35mm f/2.8；漂白工艺低饱和、硬对比；有动机的实景钨丝灯侧逆光；细腻 35mm 颗粒，克制写实不做游戏 CG 感"
+      },
+      {
+        "label": "定妆图提示词",
+        "text": "根据剧本里的【主角】段落，写一条**角色定妆图**的文生图提示词（正面全身、干净浅灰背景、柔和棚光）。\n视觉风格「{{style}}」**只取它的色调、胶片质感与镜头语言**，不要把它的场景元素（街道、霓虹、雨、招牌）搬进定妆图——定妆图必须是棚拍单色背景，否则图生视频拿它当首帧会把整段戏锁死在这个场景里：\n\n{{script}}\n\n色调、胶片质感、机身镜头**照抄这段氛围锁定块**（三镜也用它，定妆图不能是另一套色）：\n{{atmosphere}}\n\n要求：把主角外形描述逐项落实到画面（面部、服装质地、两处瑕疵都要在，**照剧本写的那两处，不要替人物添剧本里没有的伤痕、污渍或脏痕**）；写明摄影机与镜头型号；\n全文 150 字以内；只输出提示词本身。"
+      },
+      {
+        "label": "主角定妆图",
+        "text": "{{character_prompt}}"
+      },
+      {
+        "label": "镜头 1 提示词",
+        "text": "只针对剧本的【镜头 1】写一条 {{video_duration}} 秒视频提示词（5 段式：核心主题 tag | 人物与设定 | 氛围与画质 | 运镜 | 按秒分镜+声音）。\n类型：{{genre}}——【运镜规则】与【分镜】的节拍按 skill 里\"按类型的默认运镜与节拍\"该类型那一行来写。\n【氛围与画质】**逐字粘贴**下面这段氛围锁定块（三镜共用，一个字都不要改写；机身镜头色调光源都在里面，不要再另写一套；它不计入 220 字）：\n{{atmosphere}}\n人物外形必须与【主角】段落一致（首帧会用定妆图，提示词里重点写动作和运镜，不要重新描述长相）。视觉风格已经融在氛围锁定块里，不要再另写\"视觉风格：…\"一行。\n220 字以内，只输出提示词本身。\n**五段必须以【核心主题】【人物与设定】【氛围与画质】【运镜规则】【分镜】开头，一字不差**，\n【运镜规则】里固定带上\"手持拍摄，全程保持极其轻微的、如呼吸般的镜头浮动\"，末尾单独一行【声音】。\n\n{{script}}"
+      },
+      {
+        "label": "镜头 2 提示词",
+        "text": "只针对剧本的【镜头 2】写一条 {{video_duration}} 秒视频提示词（5 段式：核心主题 tag | 人物与设定 | 氛围与画质 | 运镜 | 按秒分镜+声音）。\n类型：{{genre}}——【运镜规则】与【分镜】的节拍按 skill 里\"按类型的默认运镜与节拍\"该类型那一行来写。\n【氛围与画质】**逐字粘贴**下面这段氛围锁定块（三镜共用，一个字都不要改写；机身镜头色调光源都在里面，不要再另写一套；它不计入 220 字）：\n{{atmosphere}}\n人物外形必须与【主角】段落一致（首帧会用定妆图，重点写动作和运镜）。视觉风格已经融在氛围锁定块里，不要再另写\"视觉风格：…\"一行。\n220 字以内，只输出提示词本身。\n**五段必须以【核心主题】【人物与设定】【氛围与画质】【运镜规则】【分镜】开头，一字不差**，\n【运镜规则】里固定带上\"手持拍摄，全程保持极其轻微的、如呼吸般的镜头浮动\"，末尾单独一行【声音】。\n\n{{script}}"
+      },
+      {
+        "label": "镜头 3 提示词",
+        "text": "只针对剧本的【镜头 3】写一条 {{video_duration}} 秒视频提示词（5 段式：核心主题 tag | 人物与设定 | 氛围与画质 | 运镜 | 按秒分镜+声音）。\n类型：{{genre}}——【运镜规则】与【分镜】的节拍按 skill 里\"按类型的默认运镜与节拍\"该类型那一行来写。\n【氛围与画质】**逐字粘贴**下面这段氛围锁定块（三镜共用，一个字都不要改写；机身镜头色调光源都在里面，不要再另写一套；它不计入 220 字）：\n{{atmosphere}}\n人物外形必须与【主角】段落一致（首帧会用定妆图，重点写动作和运镜）。视觉风格已经融在氛围锁定块里，不要再另写\"视觉风格：…\"一行。\n220 字以内，只输出提示词本身。\n**五段必须以【核心主题】【人物与设定】【氛围与画质】【运镜规则】【分镜】开头，一字不差**，\n【运镜规则】里固定带上\"手持拍摄，全程保持极其轻微的、如呼吸般的镜头浮动\"，末尾单独一行【声音】。\n\n{{script}}"
+      },
+      {
+        "label": "镜 1 旁白",
+        "text": "只给【镜头 1】写一条**旁白**（画外音）。\n\n{{script}}\n\n硬要求：\n- **必须能在 {{video_duration}} 秒内不赶地念完**：中文口播约每秒 4–5 字，\n  所以全文不超过 {{video_duration}} × 4 个字。念不完会被截断，成片里就是半句话\n- 旁白补的是**画面之外**的信息（人物在想什么、时间过去了多久、这件事的分量），\n  不复述画面里已经看得见的动作\n- 口语、短句；不要\"命运的齿轮开始转动\"这类旁白腔空话\n- 不含任何影视 IP、角色名、明星姓名\n- 只输出这一句旁白本身，不要引号、不要解释、不要\"镜1：\"这类前缀"
+      },
+      {
+        "label": "镜 1 配音",
+        "text": "{{narration1}}"
+      },
+      {
+        "label": "镜 2 旁白",
+        "text": "只给【镜头 2】写一条**旁白**（画外音）。\n\n{{script}}\n\n已经写好的前面几镜旁白（不要重复它们说过的信息）：\n镜1：{{narration1}}\n\n硬要求：\n- **必须能在 {{video_duration}} 秒内不赶地念完**：中文口播约每秒 4–5 字，\n  所以全文不超过 {{video_duration}} × 4 个字。念不完会被截断，成片里就是半句话\n- 旁白补的是**画面之外**的信息（人物在想什么、时间过去了多久、这件事的分量），\n  不复述画面里已经看得见的动作\n- 口语、短句；不要\"命运的齿轮开始转动\"这类旁白腔空话\n- 不含任何影视 IP、角色名、明星姓名\n- 只输出这一句旁白本身，不要引号、不要解释、不要\"镜2：\"这类前缀"
+      },
+      {
+        "label": "镜 2 配音",
+        "text": "{{narration2}}"
+      },
+      {
+        "label": "镜 3 旁白",
+        "text": "只给【镜头 3】写一条**旁白**（画外音）。\n\n{{script}}\n\n已经写好的前面几镜旁白（不要重复它们说过的信息）：\n镜1：{{narration1}}\n\n已经写好的前面几镜旁白（不要重复它们说过的信息）：\n镜2：{{narration2}}\n\n硬要求：\n- **必须能在 {{video_duration}} 秒内不赶地念完**：中文口播约每秒 4–5 字，\n  所以全文不超过 {{video_duration}} × 4 个字。念不完会被截断，成片里就是半句话\n- 旁白补的是**画面之外**的信息（人物在想什么、时间过去了多久、这件事的分量），\n  不复述画面里已经看得见的动作\n- 口语、短句；不要\"命运的齿轮开始转动\"这类旁白腔空话\n- 不含任何影视 IP、角色名、明星姓名\n- 只输出这一句旁白本身，不要引号、不要解释、不要\"镜3：\"这类前缀"
+      },
+      {
+        "label": "镜 3 配音",
+        "text": "{{narration3}}"
+      },
+      {
+        "label": "镜头 1 出片",
+        "text": "{{shot1_prompt}}"
+      },
+      {
+        "label": "镜头 2 出片",
+        "text": "{{shot2_prompt}}"
+      },
+      {
+        "label": "镜头 3 出片",
+        "text": "{{shot3_prompt}}"
+      },
+      {
+        "label": "交付页",
+        "text": "整理成一页可存档的短剧交付说明：\n\n成片（三镜合成）：{{film_mp4}}\n定妆图：{{character_img}}\n镜头 1：{{shot1_mp4}}\n镜头 2：{{shot2_mp4}}\n镜头 3：{{shot3_mp4}}\n\n剧本：\n{{script}}\n\n需要包含：\n1. 成片、定妆图与三镜的引用（原样保留上面五行链接，按顺序；成片放最前）\n2. 每镜一句\"这一镜在讲什么\"\n3. 若要重跑，最值得改的两处（角色一致性 / 运镜 / 节奏）\n4. 成本一行：3 镜 × {{video_duration}} 秒 × {{video_resolution}}（合成不花钱，本机 ffmpeg）"
+      }
+    ],
+    "extra": {
+      "members": 3,
+      "skills": 0,
+      "requires": [],
+      "emoji": "✍️",
+      "color": "red",
+      "membersList": [
+        {
+          "name": "叙事设计师",
+          "emoji": "✍️",
+          "color": "red",
+          "roleId": "narrative-designer",
+          "avatar": "/assets/avatars/narrative-designer.svg"
+        },
+        {
+          "name": "图像提示词工程师",
+          "emoji": "🖼️",
+          "color": "amber",
+          "roleId": "design-image-prompt-engineer",
+          "avatar": "/assets/avatars/design-image-prompt-engineer.svg"
+        },
+        {
+          "name": "主角定妆图",
+          "emoji": "🎨",
+          "color": "#6d4aff",
+          "roleId": ""
+        },
+        {
+          "name": "镜 1 配音",
+          "emoji": "🎙",
+          "color": "#6d4aff",
+          "roleId": ""
+        },
+        {
+          "name": "镜 2 配音",
+          "emoji": "🎙",
+          "color": "#6d4aff",
+          "roleId": ""
+        },
+        {
+          "name": "镜 3 配音",
+          "emoji": "🎙",
+          "color": "#6d4aff",
+          "roleId": ""
+        },
+        {
+          "name": "镜头 1 出片",
+          "emoji": "🎥",
+          "color": "#6d4aff",
+          "roleId": ""
+        },
+        {
+          "name": "镜头 2 出片",
+          "emoji": "🎥",
+          "color": "#6d4aff",
+          "roleId": ""
+        },
+        {
+          "name": "镜头 3 出片",
+          "emoji": "🎥",
+          "color": "#6d4aff",
+          "roleId": ""
+        },
+        {
+          "name": "三镜合成 + 后期",
+          "emoji": "🎞",
+          "color": "#6d4aff",
+          "roleId": ""
+        },
+        {
+          "name": "视觉叙事师",
+          "emoji": "🎬",
+          "color": "purple",
+          "roleId": "design-visual-storyteller",
+          "avatar": "/assets/avatars/design-visual-storyteller.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-055.md",
+      "avatar": "/assets/avatars/narrative-designer.svg"
+    }
+  },
+  {
+    "id": "ao-wf-056",
+    "kind": "workflow",
+    "title": "软件开发标准流程",
+    "summary": "一句话需求 → 澄清 → 架构 → TDD 实现 → 代码审查 → 现实验收。标准化的多智能体软件开发流水线，配合 --materialize 把代码写成真实文件。",
+    "description": "一句话需求 → 澄清 → 架构 → TDD 实现 → 代码审查 → 现实验收。标准化的多智能体软件开发流水线，配合 --materialize 把代码写成真实文件。",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/软件开发标准流程.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "产品经理（PM）",
+        "text": "这是自动化流水线，没有人能回答你的提问。请直接基于下面的需求，自行做出合理假设，\n产出一份简洁的需求与设计要点（意图、核心功能、非功能要求、使用场景、约束、技术选型）。\n绝对不要反问、不要等待用户确认、不要让用户选 A/B/C。\n\n需求：{{requirement}}"
+      },
+      {
+        "label": "软件架构师",
+        "text": "把下面的需求与设计要点，写成一份可执行的分步实现计划：\n模块划分、目录/文件结构、关键接口与数据结构、依赖、运行与测试方式、风险点。\n\n{{spec}}"
+      },
+      {
+        "label": "高级开发者",
+        "text": "这是自动化流水线，没有人能回答你的提问。直接基于下面的计划实现一个可运行的最小项目，\n对任何不明确之处用合理默认值，绝对不要反问、不要等待确认、不要让用户做选择。\n遵循测试驱动：关键逻辑要有对应测试。\n\n{{plan}}\n\n严格按以下格式输出每个文件（供自动落盘解析），不要输出与文件无关的解说：\n\n### 相对/路径/文件名.ext\n```语言\n<该文件的完整内容>\n```\n\n要求：\n- 包含入口文件、依赖清单（如 package.json / requirements.txt）、README 运行说明、以及基本测试。\n- 一律用相对路径，禁止绝对路径或包含 `..`。\n- 代码要能跑起来（缺省值齐全、无明显语法错误）。\n- 重要：若某文件内容本身包含 ``` 代码围栏（典型是 README.md 等 markdown），请用四个反引号 ```` 作为该文件的外层围栏，避免内层围栏被误判截断。"
+      },
+      {
+        "label": "代码审查员",
+        "text": "审查下面生成的代码：正确性 bug、安全问题、可维护性、与计划的偏差、缺失的测试。\n用证据说话（指到文件/片段），给出按严重度排序的问题清单和具体修改建议。\n\n实现计划：\n{{plan}}\n\n代码：\n{{code}}"
+      },
+      {
+        "label": "现实检验者",
+        "text": "现实检验下面的项目：到底能不能跑起来、是否真的满足最初需求、还差哪些文件/步骤、\n代码审查发现的问题是否致命。不要轻信\"应该可以\"，用清单给出\"可交付 / 待补\"的结论。\n\n最初需求：{{requirement}}\n\n代码：\n{{code}}\n\n代码审查意见：\n{{review}}"
+      }
+    ],
+    "extra": {
+      "members": 5,
+      "skills": 0,
+      "requires": [],
+      "emoji": "💻",
+      "color": "blue",
+      "membersList": [
+        {
+          "name": "产品经理（PM）",
+          "emoji": "📦",
+          "color": "blue",
+          "roleId": "product-manager",
+          "avatar": "/assets/avatars/product-manager.svg"
+        },
+        {
+          "name": "软件架构师",
+          "emoji": "🏛️",
+          "color": "indigo",
+          "roleId": "engineering-software-architect",
+          "avatar": "/assets/avatars/engineering-software-architect.svg"
+        },
+        {
+          "name": "高级开发者",
+          "emoji": "👨‍💻",
+          "color": "green",
+          "roleId": "engineering-senior-developer",
+          "avatar": "/assets/avatars/engineering-senior-developer.svg"
+        },
+        {
+          "name": "代码审查员",
+          "emoji": "👀",
+          "color": "purple",
+          "roleId": "engineering-code-reviewer",
+          "avatar": "/assets/avatars/engineering-code-reviewer.svg"
+        },
+        {
+          "name": "现实检验者",
+          "emoji": "🎯",
+          "color": "red",
+          "roleId": "testing-reality-checker",
+          "avatar": "/assets/avatars/testing-reality-checker.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-056.md",
+      "avatar": "/assets/avatars/product-manager.svg"
+    }
+  },
+  {
+    "id": "ao-wf-057",
+    "kind": "workflow",
+    "title": "需求转项目脚手架",
+    "summary": "一句话需求 → 澄清 → 计划 → 生成可落盘的项目脚手架。配合 ao run ... --materialize <目录> 把代码写成真实文件。",
+    "description": "一句话需求 → 澄清 → 计划 → 生成可落盘的项目脚手架。配合 ao run ... --materialize <目录> 把代码写成真实文件。",
+    "category": "工作流",
+    "published": "2026-11-08",
+    "tags": [
+      "团队"
+    ],
+    "regions": [
+      "cn",
+      "global"
+    ],
+    "author": {
+      "name": "Agency Orchestrator · jnMetaCode",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator"
+    },
+    "source": {
+      "type": "github",
+      "url": "https://github.com/jnMetaCode/agency-orchestrator/blob/main/workflows/需求转项目脚手架.yaml",
+      "license": "Apache-2.0"
+    },
+    "prompts": [
+      {
+        "label": "产品经理（PM）",
+        "text": "这是自动化流水线，没有人能回答你的提问。请直接基于下面的需求，自行做出合理假设，产出一份简洁的需求与设计要点（意图、核心功能、使用场景、约束、技术选型）。绝对不要反问、不要等待用户确认、不要让用户选 A/B/C。\n\n{{idea}}"
+      },
+      {
+        "label": "软件架构师",
+        "text": "把下面的需求与设计写成可执行的分步实现计划：模块划分、文件结构、关键接口、依赖与运行方式。\n\n{{spec}}"
+      },
+      {
+        "label": "快速原型师",
+        "text": "这是自动化流水线，没有人能回答你的提问。直接基于下面的计划实现一个可运行的最小项目脚手架，\n对任何不明确之处用合理默认值，绝对不要反问、不要等待确认、不要让用户做选择。\n\n{{plan}}\n\n严格按以下格式输出每个文件（供自动落盘解析），不要输出与文件无关的解说：\n\n### 相对/路径/文件名.ext\n```语言\n<该文件的完整内容>\n```\n\n要求：\n- 包含入口文件、依赖清单（如 package.json / requirements.txt）、README 运行说明、以及基本测试。\n- 一律用相对路径，禁止绝对路径或包含 `..`。\n- 代码要能跑起来（缺省值齐全、无明显语法错误）。\n- 重要：如果某个文件内容本身包含 ``` 代码围栏（典型是 README.md 等 markdown 文件），请用四个反引号 ```` 作为该文件的外层围栏，避免内层围栏被误判截断。"
+      },
+      {
+        "label": "代码审查员",
+        "text": "审查下面生成的项目脚手架：完整性、可运行性、缺失文件、明显 bug，以及跑起来还需补的步骤。用证据说话，给出清单。\n\n{{code}}"
+      }
+    ],
+    "extra": {
+      "members": 4,
+      "skills": 0,
+      "requires": [],
+      "emoji": "💻",
+      "color": "blue",
+      "membersList": [
+        {
+          "name": "产品经理（PM）",
+          "emoji": "📦",
+          "color": "blue",
+          "roleId": "product-manager",
+          "avatar": "/assets/avatars/product-manager.svg"
+        },
+        {
+          "name": "软件架构师",
+          "emoji": "🏛️",
+          "color": "indigo",
+          "roleId": "engineering-software-architect",
+          "avatar": "/assets/avatars/engineering-software-architect.svg"
+        },
+        {
+          "name": "快速原型师",
+          "emoji": "⚡",
+          "color": "green",
+          "roleId": "engineering-rapid-prototyper",
+          "avatar": "/assets/avatars/engineering-rapid-prototyper.svg"
+        },
+        {
+          "name": "代码审查员",
+          "emoji": "👀",
+          "color": "purple",
+          "roleId": "engineering-code-reviewer",
+          "avatar": "/assets/avatars/engineering-code-reviewer.svg"
+        }
+      ],
+      "installUrl": "https://market.mengbot.com.cn/files/packages/zh/ao-wf-057.md",
+      "avatar": "/assets/avatars/product-manager.svg"
+    }
+  }
+]

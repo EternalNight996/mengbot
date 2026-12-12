@@ -5,15 +5,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { HostTurnResult } from "../coordinator.ts";
-import { GROUP_GOAL_CONTROL_CLOSE, GROUP_GOAL_CONTROL_OPEN, GROUP_GOAL_MAX_TURNS, GROUP_GOAL_WAIT_MAX_MS, type GoalRunEnd } from "../group-goal-run.ts";
+import { GROUP_GOAL_CONTROL_CLOSE, GROUP_GOAL_CONTROL_OPEN, GROUP_GOAL_MAX_TURNS, GROUP_GOAL_WAIT_MAX_MS, type GoalRunEnd } from "../group/group-goal-run.ts";
 import type { BotRecord, Message, TaskRecord } from "../store.ts";
 import type { LiveGoalRun } from "./goal-cards.ts";
 import { createGoalTurns, type GoalLeadTurn } from "./goal-turns.ts";
 import { createOneOnOneGoals } from "./one-on-one-goals.ts";
 
 // A one-second cap: the real half hour is thousands of retries, each a timer round of its own.
-vi.mock("../group-goal-run.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../group-goal-run.ts")>()),
+vi.mock("../group/group-goal-run.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../group/group-goal-run.ts")>()),
   GROUP_GOAL_WAIT_MAX_MS: 1_000,
 }));
 

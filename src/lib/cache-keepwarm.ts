@@ -1,6 +1,6 @@
 import type { CacheKeepWarmStatus } from "../../shared/wire";
 import { t } from "./i18n";
-import { formatTokens, formatUsd, hasFiniteCost } from "./usage";
+import { formatTokens, formatCny, hasFiniteCost } from "./usage";
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
@@ -8,7 +8,7 @@ export function keepWarmLine(status: CacheKeepWarmStatus | undefined, format: (a
   if (!status) return null;
   const last = status.last
     ? hasFiniteCost(status.last.costUsd)
-      ? t("chat.keepWarm.lastCost", { tokens: formatTokens(status.last.read), cost: formatUsd(status.last.costUsd) })
+      ? t("chat.keepWarm.lastCost", { tokens: formatTokens(status.last.read), cost: formatCny(status.last.costUsd) })
       : t("chat.keepWarm.last", { tokens: formatTokens(status.last.read) })
     : null;
   if (status.state === "stopped") {

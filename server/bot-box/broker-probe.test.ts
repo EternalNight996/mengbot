@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { probeMcpServer } from "../mcp-probe.ts";
-import type { StoredRemoteMcpServer } from "../mcp-registry.ts";
+import { probeMcpServer } from "../mcp/mcp-probe.ts";
+import type { StoredRemoteMcpServer } from "../mcp/mcp-registry.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { openCredentialBroker, type CredentialBroker } from "./broker.ts";
 import { brokeredServer, brokerPath, type BrokerPath } from "./broker-probe.ts";
@@ -21,7 +21,7 @@ describe.skipIf(process.platform === "win32")("testing a URL server the way a bo
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
   async function broker(): Promise<BrokerPath> {
-    dir = mkdtempSync(join(tmpdir(), "mb-broker-probe-"));
+    dir = mkdtempSync(join(tmpdir(), "mengbot-broker-probe-"));
     credentials = await openCredentialBroker({ socketPath: join(dir, "b.sock") });
     return { broker: { port: 18080, mintForThread: credentials.mintForThread, revokeThread: credentials.revokeThread }, socketPath: credentials.socketPath };
   }

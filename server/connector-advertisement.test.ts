@@ -5,7 +5,7 @@ import {
   filterToolsListFrame,
   parseConnectorAllowedToolsEnv,
   serializeConnectorAllowedTools,
-} from "./connector-advertisement.ts";
+} from "./connector/connector-advertisement.ts";
 import type { ConnectorToolGrant } from "../shared/wire.ts";
 
 const grants = (value: Record<string, ConnectorToolGrant>) => value;

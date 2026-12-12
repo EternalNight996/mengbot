@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ComputerAsks, type DesktopState, type OnlineComputer } from "./computer-asks.ts";
-import type { LentPlatform } from "./lent-computers.ts";
+import { ComputerAsks, type DesktopState, type OnlineComputer } from "./computer/computer-asks.ts";
+import type { LentPlatform } from "./lent/lent-computers.ts";
 import type { Message } from "./store.ts";
 
 const bot = { id: "scout", name: "Scout", color: "blue" } as unknown as Parameters<ComputerAsks["ask"]>[0]["bot"];

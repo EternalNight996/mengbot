@@ -352,17 +352,15 @@ describe("sidebar head and foot", () => {
 });
 
 describe("sidebar foot in Simple mode", () => {
-  it("puts the account avatar then the Connect apps pill in the foot, with Automations and Team map in the account menu", () => {
+  it("keeps the foot to one account row: connecting apps and the market moved to the + menu", () => {
     fixture.advanced = false;
     const html = render();
     const foot = html.slice(html.indexOf('data-glass-bar="bottom"'));
     expect(foot).toContain('data-sidebar-footer="simple"');
-    expect(html).not.toContain('data-sidebar-nav="automations"');
-    expect(html).not.toContain('data-sidebar-nav="team-map"');
-    expect(html.match(/data-sidebar-nav="apps"/g)).toHaveLength(1);
+    // The Tools column lives in this foot now; only the market entry moved to the + menu.
+    expect(html).not.toContain('data-sidebar-nav="apps"');
     expect(foot.indexOf("data-sidebar-account")).toBeGreaterThan(-1);
-    expect(foot.indexOf("data-sidebar-account")).toBeLessThan(foot.indexOf('data-sidebar-nav="apps"'));
-    expect(foot).toMatch(/data-tour="nav-apps" data-sidebar-nav="apps"[^>]*>(<[^>]*>)*Connect apps</);
+    expect(foot).not.toContain("Connect apps");
     expect(foot.match(/data-app-face="/g)).toBeNull();
   });
 
@@ -372,6 +370,6 @@ describe("sidebar foot in Simple mode", () => {
     expect(html).not.toContain('data-sidebar-nav="routines"');
     expect(html.match(/data-sidebar-nav="automations"/g)).toHaveLength(1);
     expect(html.indexOf('data-sidebar-nav="automations"')).toBeGreaterThan(html.indexOf('data-glass-bar="bottom"'));
-    expect(html.match(/data-sidebar-nav="apps"/g)).toHaveLength(1);
+    expect(html).not.toContain('data-sidebar-nav="apps"');
   });
 });

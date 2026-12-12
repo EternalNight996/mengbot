@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { GROK_EXPORT_FILE, GROK_EXPORT_MAX_CHARS } from "../shared/grok-import.ts";
 import { redactSecretsInText } from "../shared/redact.ts";
-import type { SetupMachine } from "./setup-import.ts";
+import type { SetupMachine } from "./setup/setup-import.ts";
 
 const USER_DATA_FOLDERS = [["Library", "Application Support", "Grok Bot"], ["AppData", "Roaming", "Grok Bot"], [".config", "Grok Bot"]];
 const CACHE_FOLDER = "sand-client-persistence";

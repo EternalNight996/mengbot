@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 
 it("keeps the selected API model for direct, group and scheduled Boat turns and preserves human control", async () => {
   const rows: Array<{ id: string; name: string; state: string }> = [];

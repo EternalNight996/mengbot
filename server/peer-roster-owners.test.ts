@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
+import { chiefOfStaffSystemPrompt } from "./chief/chief-of-staff.ts";
 import { escalationDeliverable } from "./escalations.ts";
 import { chiefForBot } from "./incidents.ts";
-import { canManage, canReach, hasAuthority, reachablePeers } from "./peer-roster.ts";
+import { canManage, canReach, hasAuthority, reachablePeers } from "./peer/peer-roster.ts";
 
 const ADA = "ada@acme.test", BOB = "bob@acme.test";
 // Acme: Fox and Owl work on Product A for Bob; Tech Lead works on Product A too but reports to Ada.

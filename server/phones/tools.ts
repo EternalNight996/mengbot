@@ -2,7 +2,7 @@
 import type { ValidateFunction } from "ajv";
 
 import { PHONE_TOOL_NAMES, type PhonePlatform, type PhoneToolName } from "../../shared/phone-apps.ts";
-import { compileToolSchema, schemaProblems } from "../mcp-schema-validator.ts";
+import { compileToolSchema, schemaProblems } from "../mcp/mcp-schema-validator.ts";
 
 const ID = { type: "string", minLength: 1, maxLength: 256, description: "An id from an earlier result." };
 const TEXT = (maxLength: number, description?: string) => ({ type: "string", maxLength, ...(description ? { description } : {}) });

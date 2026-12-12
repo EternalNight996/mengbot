@@ -27,22 +27,22 @@ export function defaultResponderName(group: Group, members: Bot[]): string | nul
   return members.find((member) => member.id === value.botId)?.name ?? null;
 }
 
-export function groupResponseHint(group: Group, members: Bot[], { jevOn = true }: { jevOn?: boolean } = {}): string {
+export function groupResponseHint(group: Group, members: Bot[], { jevOn = true, router }: { jevOn?: boolean; router?: string } = {}): string {
   if (group.dm) return t("room.hint.dm");
   const value = effectiveDefaultResponder(group, members);
   if (value.kind === "everyone") return t("room.hint.everyone");
   if (value.kind === "mentions") return t("room.hint.mentions");
-  if (value.kind === "auto" && jevOn) return t("room.hint.auto");
+  if (value.kind === "auto" && jevOn) return router ? t("room.hint.autoNamed", { name: router }) : t("room.hint.auto");
   const name = defaultResponderName(group, members) ?? t("room.hint.leadFallback");
   return t("room.hint.lead", { name });
 }
 
-export function groupComposerHint(group: Group, members: Bot[], { jevOn = true }: { jevOn?: boolean } = {}): string {
+export function groupComposerHint(group: Group, members: Bot[], { jevOn = true, router }: { jevOn?: boolean; router?: string } = {}): string {
   if (group.dm) return t("composer.hint.dm");
   const value = effectiveDefaultResponder(group, members);
   if (value.kind === "everyone") return t("composer.hint.everyone");
   if (value.kind === "mentions") return t("composer.hint.mentions");
-  if (value.kind === "auto" && jevOn) return t("composer.hint.auto");
+  if (value.kind === "auto" && jevOn) return router ? t("composer.hint.autoNamed", { name: router }) : t("composer.hint.auto");
   return t("composer.hint.responder", {
     name: defaultResponderName(group, members) ?? t("composer.hint.lead"),
   });

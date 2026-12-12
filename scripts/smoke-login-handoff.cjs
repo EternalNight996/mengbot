@@ -15,7 +15,7 @@ const { once } = require("node:events");
 const { setTimeout: delay } = require("node:timers/promises");
 
 const root = resolve(__dirname, "..");
-const home = mkdtempSync(join(tmpdir(), "mb-login-handoff-smoke-"));
+const home = mkdtempSync(join(tmpdir(), "mengbot-login-handoff-smoke-"));
 app.setPath("userData", join(home, "electron"));
 const owner = randomBytes(32).toString("base64url");
 const password = `fake-handoff-${randomBytes(6).toString("hex")}`;
@@ -72,15 +72,15 @@ app.whenReady().then(async () => {
   assert.equal(answered.login.username, "alice");
   assert.equal(answered.login.password === password, true, "the saved password came back unchanged");
   assert.match(answered.login.totp, /^otpauth:\/\/totp\//);
-  await assert.rejects(handoff.request(harness, { kind: "1password" }), /1Password is not connected on this computer/);
+  await assert.rejects(handoff.request(harness, { kind: "bitwarden" }), /Bitwarden is not connected on this computer/);
   await assert.rejects(handoff.request(harness, { kind: "login", id: "no-such-login" }), /no longer saved on this computer/);
   assert.equal(logs.includes(password), false, "no secret in the server's output");
-  console.log(JSON.stringify({ passed: true, realUtilityPort: true, loginHandedOver: true, onePasswordRefusedPlainly: true, unknownLoginRefusedPlainly: true }));
+  console.log(JSON.stringify({ passed: true, realUtilityPort: true, loginHandedOver: true, bitwardenRefusedPlainly: true, unknownLoginRefusedPlainly: true }));
 }).catch((error) => {
   console.error(error);
   process.exitCode = 1;
 }).finally(async () => {
-  const evidence = join(tmpdir(), `mb-login-handoff-${Date.now()}.log`);
+  const evidence = join(tmpdir(), `mengbot-login-handoff-${Date.now()}.log`);
   writeFileSync(evidence, logs.replaceAll(owner, "[redacted]").replaceAll(password, "[redacted]"));
   console.log(`Fixture log: ${evidence}`);
   if (harness?.pid) {

@@ -1,0 +1,33 @@
+---
+title: 我的日志在哪里？
+description: MengBot 在 Windows、macOS 和 Linux 上把日志写在哪里，每个文件包含什么，以及如何安全地分享它们。
+---
+
+最快捷的方式：**设置 → 通用 → 诊断 → 打开日志文件夹**。它会在资源管理器或访达中打开该文件夹并显示其路径。
+
+## 在这台电脑上
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| **应用日志** | `%APPDATA%\MengBot\logs`（即 `C:\Users\<you>\AppData\Roaming\MengBot\logs`） | `~/Library/Logs/MengBot` | `~/.config/MengBot/logs` |
+| **机器人、聊天及其历史记录** | `%USERPROFILE%\.mengbot`（`C:\Users\<you>\.mengbot`） | `~/.mengbot` | `~/.mengbot` |
+
+在应用日志文件夹中：
+
+- **`server.log`**：应用自身的消息以及 MengBot 本地服务器打印的所有内容：引擎的启动和停止、登录问题、错误。这就是支持人员所要的文件。
+- **`desktop-crashes.log`**：应用本身的崩溃记录。达到 512 KB 时会被清空。
+- **`updater.log`**：更新程序检查、下载和安装的内容。
+
+`%APPDATA%` 是一个隐藏文件夹：把路径粘贴到文件资源管理器的地址栏，或按 <kbd>Win</kbd>+<kbd>R</kbd> 并输入 `%APPDATA%\MengBot\logs`。
+
+数据文件夹存放你的机器人和对话，包括每个对话在 `events\` 中的事件历史。它不是用来分享的日志：它包含你和你的机器人所写的内容。
+
+## 与支持人员分享
+
+**设置 → 通用 → 诊断 → 导出诊断…** 会保存一个文本文件，其中包含应用版本、启用了哪些功能，以及 `server.log`、`desktop-crashes.log` 和 `updater.log` 的最近部分。API 密钥、密码、令牌、每个网址的参数（登录验证码经由这些参数传输）、Cookie 和私钥在每一行中都会被替换为 `«redacted …»`。发送前请先阅读该文件。
+
+除非支持人员要求某个特定文件，否则避免发送原始日志文件或数据文件夹中的任何内容。
+
+## 我的云端
+
+我的云端在云端机器上保留自己的日志，你的电脑上不保存这些日志。MengBot 云端支持人员可以为我的云端读取它们：告诉他们出了什么问题以及大致时间。

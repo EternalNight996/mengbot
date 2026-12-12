@@ -48,7 +48,7 @@ posixOnly("bulk delete tasks e2e", () => {
 
   beforeAll(async () => {
     chmodSync(FAKE_CLAUDE, 0o755);
-    home = mkdtempSync(join(tmpdir(), "mb-bulk-delete-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-bulk-delete-"));
     mkdirSync(join(home, ".mengbot"), { recursive: true });
     finishGate = join(home, "finish-turn.gate");
     writeFileSync(

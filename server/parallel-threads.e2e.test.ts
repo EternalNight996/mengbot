@@ -8,19 +8,19 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { cloudPairingSignature, cloudRequestSignature } from "./cloud-home.ts";
+import { cloudPairingSignature, cloudRequestSignature } from "./cloud/cloud-home.ts";
 import { CONTROL_BUSY } from "./control-client.ts";
 import { BROWSER_HANDED_OVER, browserBusyText } from "./host/browser-seats.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
-const HOST = "mb-t-0123456789ab.fly.dev";
+const HOST = "mengbot-t-0123456789ab.fly.dev";
 type Role = "desktop" | "home" | "team";
 const TEAM = { id: "team-7f3a", name: "Acme" };
 
 class Fixture {
-  home = mkdtempSync(join(tmpdir(), "mb-parallel-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-parallel-"));
   dataDir = join(this.home, ".mengbot");
   gates = join(this.home, "gates");
   base = "";
@@ -125,7 +125,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-ac
     const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
     const response = await fetch(`${this.base}/api/cloud/pairing`, { method: "POST", headers: {
       host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", "content-type": "application/json",
-      "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce, "x-mb-cloud-signature": `v1=${cloudPairingSignature(this.secret, timestamp, nonce, body)}`,
+      "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce, "x-mengbot-cloud-signature": `v1=${cloudPairingSignature(this.secret, timestamp, nonce, body)}`,
     }, body });
     const granted = await response.json() as { code: string };
     return (await this.api("POST", "/api/auth/pair", { code: granted.code })).body.token as string;
@@ -381,7 +381,7 @@ describe("a Starter Cloud", () => {
   const tellPlan = async (tier: string) => {
     const body = JSON.stringify({ v: 1, tier }), timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
     const response = await fetch(`${f.base}/api/cloud/plan`, { method: "POST", body, headers: { host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", "content-type": "application/json",
-      "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce, "x-mb-cloud-signature": `v1=${cloudRequestSignature(f.secret, timestamp, nonce, "POST", "/api/cloud/plan", body)}` } });
+      "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce, "x-mengbot-cloud-signature": `v1=${cloudRequestSignature(f.secret, timestamp, nonce, "POST", "/api/cloud/plan", body)}` } });
     expect(response.status).toBe(200);
   };
   const starter = async () => {

@@ -9,7 +9,9 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { MENG_COLORS, type MengColor, type MengMotion, type MengState } from "@/lib/mascot";
-import { HALLOWEEN_BODIES, type HalloweenBody, type HalloweenBodyId } from "../../shared/halloween-bodies";
+import { HALLOWEEN_BODIES, type HalloweenBody, type HalloweenEyes } from "../../shared/halloween-bodies";
+import { DREAMY_BODIES, type DreamyBody, type DreamyPart } from "../../shared/dreamy-bodies";
+import { isDreamyBody, type BotBodyId } from "../../shared/bot-body";
 import type { CursorAvatarHandle } from "./CursorAvatar";
 import { mascotClock, usePrefersReducedMotion } from "./mascot-clock";
 import { frameFloorMs, nextFrameAt } from "./mascot-motion";
@@ -40,10 +42,19 @@ export type CarvedGeometry = {
   open: { cx: number; cy: number; rx: number; ry: number; opacity: number };
 };
 
+/** What both carved catalogs share: the face geometry and the clip the face lives in. */
+type CarvedEyes = HalloweenEyes & { face?: "light" };
+type CarvedBodyLike = {
+  id: string;
+  clip: string;
+  parts: ReadonlyArray<{ fill: string; d: string }>;
+  eyes: CarvedEyes;
+};
+
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Every attribute the face needs for a pose. */
-export function carvedGeometry(body: HalloweenBody, p: CarvedPose): CarvedGeometry {
+export function carvedGeometry(body: { eyes: CarvedEyes }, p: CarvedPose): CarvedGeometry {
   const e = body.eyes;
   const ax = Math.abs(p.gx);
   const lean = -p.gx * 9;
@@ -142,8 +153,22 @@ export function carvedFills(body: HalloweenBody, color: MengColor): { body: stri
   return { body: accent, accent };
 }
 
+/**
+ * The Dreamy bodies paint with a three-stop ramp, as the prototype did: a fixed
+ * `tint` first (black is black), the bot's own colour otherwise. `paint` does not
+ * tone the body down — the prototype's "pale" bodies are pale by their own hex.
+ */
+export function dreamyFills(body: DreamyBody, color: MengColor): { base: string; accent: string; ramp: readonly [string, string, string] } {
+  const base = body.tint ?? MENG_COLORS[color] ?? MENG_COLORS.green;
+  return {
+    base,
+    accent: mix(base, "#ffffff", 0.55),
+    ramp: [mix(base, "#ffffff", 0.72), base, mix(base, "#1b1338", 0.30)],
+  };
+}
+
 export type CarvedAvatarProps = {
-  body: HalloweenBodyId;
+  body: BotBodyId;
   color: MengColor;
   faceColor?: MascotFaceColor | null;
   size?: number;
@@ -160,9 +185,17 @@ function CarvedAvatarComponent(
   { body: bodyId, color, faceColor, size = 44, state = "idle", motion = "none", motionKey = 0, gaze, trackPointer = true, animated = true, label }: CarvedAvatarProps,
   ref: React.Ref<CursorAvatarHandle>,
 ) {
-  const body = HALLOWEEN_BODIES[bodyId];
+  const dreamy = isDreamyBody(bodyId);
+  const body: CarvedBodyLike = dreamy ? DREAMY_BODIES[bodyId] : HALLOWEEN_BODIES[bodyId as keyof typeof HALLOWEEN_BODIES];
+  const dreamyPaint = dreamy ? dreamyFills(body as DreamyBody, color) : null;
+  const halloweenPaint = dreamy ? null : carvedFills(body as HalloweenBody, color);
+  const accent = (dreamyPaint ?? halloweenPaint)!.accent;
   const faceInk = mascotFaceInk(faceColor);
+  const ink = faceInk ?? (body.eyes.face === "light" ? "#f8f5ff" : body.eyes.ink);
+  const mouthInk = faceInk ?? (body.eyes.face === "light" ? "#f8f5ff" : body.eyes.mouthInk);
   const uid = useId().replace(/:/g, "");
+  const clipId = `carved-${uid}`;
+  const gradientId = `dreamy-${uid}`;
   const reduced = usePrefersReducedMotion();
   const live = animated && !reduced;
   const group = useRef<SVGGElement>(null);
@@ -191,7 +224,7 @@ function CarvedAvatarComponent(
     else if (STARTLE.has(motion)) startle();
   }, [motion, motionKey, live]);
 
-  const paint = (p: CarvedPose) => {
+  const paintPose = (p: CarvedPose) => {
     const g = carvedGeometry(body, p);
     group.current?.setAttribute("transform", g.body);
     g.eyes.forEach((rect, i) => {
@@ -210,7 +243,7 @@ function CarvedAvatarComponent(
   useEffect(() => {
     if (live) return;
     pose.current = moodPose(state);
-    paint(pose.current);
+    paintPose(pose.current);
   }, [state, live, body]);
 
   useEffect(() => {
@@ -250,7 +283,7 @@ function CarvedAvatarComponent(
       const since = cue.current.blinkAt < 0 ? 1 : (now - cue.current.blinkAt) / 200;
       const blink = since >= 1 ? 0 : since < 0.45 ? since / 0.45 : 1 - (since - 0.45) / 0.55;
       p.shut += (Math.max(want.shut, blink) - p.shut) * (blink > 0 ? 1 : k(10));
-      paint(p);
+      paintPose(p);
       return nextFrameAt(now, frameFloorMs(size));
     };
     const ticket = mascotClock().add(step, group.current?.ownerSVGElement);
@@ -266,8 +299,45 @@ function CarvedAvatarComponent(
   };
   const onPointerLeave = () => { cue.current.pointer = null; };
 
-  const fills = carvedFills(body, color);
-  const resolve = (fill: string) => (fill === "body" ? fills.body : fill === "accent" ? fills.accent : fill);
+  const resolveHalloween = (fill: string) =>
+    fill === "body" ? halloweenPaint!.body : fill === "accent" ? accent : fill;
+
+  const resolveDreamy = (part: DreamyPart) => {
+    if (part.fill === "body") return `url(#${gradientId})`;
+    if (part.fill === "accent") return accent;
+    if (part.fill === "glow") return "rgb(255 255 255 / 0.55)";
+    if (part.fill === "ink") return "#241b3f";
+    return part.fill;
+  };
+  const dreamyPart = (part: DreamyPart, key: string) => {
+    const opacity = part.op ?? (part.fill === "accent" ? 0.75 : 1);
+    const stroke = part.stroke ? resolveDreamy(part) : "none";
+    const fill = part.stroke ? "none" : resolveDreamy(part);
+    return (
+      <path
+        key={key}
+        d={part.d}
+        fill={fill}
+        stroke={stroke}
+        strokeWidth={part.stroke ? part.w ?? 0 : undefined}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity={opacity}
+      />
+    );
+  };
+
+  const eyeRects = initial.eyes.map((rect, i) => (
+    <rect key={i} ref={eyes[i]} {...rect} fill={ink} />
+  ));
+  const mouth = body.eyes.mouth && (
+    <g>
+      <path ref={smile} d={initial.smile.d} transform={initial.smile.transform} opacity={initial.smile.opacity}
+        fill="none" stroke={mouthInk} strokeWidth={body.eyes.w * 0.36} strokeLinecap="round" />
+      <ellipse ref={open} {...initial.open} fill={mouthInk} />
+    </g>
+  );
+
   return (
     <span
       className="inline-flex shrink-0"
@@ -282,22 +352,35 @@ function CarvedAvatarComponent(
         aria-label={label ?? undefined}
         aria-hidden={label ? undefined : true}
         data-carved-body={body.id}
+        data-dreamy-body={dreamy ? body.id : undefined}
+        className={dreamy && live && size >= 96 ? "dreamy-float" : undefined}
         style={{ overflow: "visible" }}
       >
         <defs>
-          <clipPath id={`carved-${uid}`}><path d={body.clip} /></clipPath>
+          <clipPath id={clipId}><path d={body.clip} /></clipPath>
+          {dreamy && (
+            <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
+              {dreamyPaint!.ramp.map((stop, i) => <stop key={i} offset={["0", "0.5", "1"][i]} stopColor={stop} />)}
+            </linearGradient>
+          )}
         </defs>
         <g ref={group} transform={initial.body}>
-          {body.parts.map((part, i) => <path key={i} d={part.d} fill={resolve(part.fill)} />)}
-          <g clipPath={`url(#carved-${uid})`}>
-            {initial.eyes.map((rect, i) => <rect key={i} ref={eyes[i]} {...rect} fill={faceInk ?? body.eyes.ink} />)}
-          </g>
-          {body.eyes.mouth && (
-            <g>
-              <path ref={smile} d={initial.smile.d} transform={initial.smile.transform} opacity={initial.smile.opacity}
-                fill="none" stroke={faceInk ?? body.eyes.mouthInk} strokeWidth={body.eyes.w * 0.36} strokeLinecap="round" />
-              <ellipse ref={open} {...initial.open} fill={faceInk ?? body.eyes.mouthInk} />
-            </g>
+          {dreamy ? (
+            <>
+              <g clipPath={`url(#${clipId})`}>
+                <path d={body.clip} fill={`url(#${gradientId})`} fillOpacity={(body as DreamyBody).opacity ?? 1} />
+                {(body.parts as ReadonlyArray<DreamyPart>).filter((part) => !part.behind).map((part, i) => dreamyPart(part, `front-${i}`))}
+                {eyeRects}
+                {mouth}
+              </g>
+              {(body.parts as ReadonlyArray<DreamyPart>).filter((part) => part.behind).map((part, i) => dreamyPart(part, `behind-${i}`))}
+            </>
+          ) : (
+            <>
+              {body.parts.map((part, i) => <path key={i} d={part.d} fill={resolveHalloween(part.fill)} />)}
+              <g clipPath={`url(#${clipId})`}>{eyeRects}</g>
+              {mouth}
+            </>
           )}
         </g>
       </svg>

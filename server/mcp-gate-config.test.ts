@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { customServerGate, gateQueryTools, gateServer, hasOwnResultBudget, mcpStdioServer, resultBudget, serverResultBudget } from "./mcp-gate-config.ts";
-import { DEFAULT_RESULT_BUDGET } from "./mcp-trim.ts";
+import { customServerGate, gateQueryTools, gateServer, hasOwnResultBudget, mcpStdioServer, resultBudget, serverResultBudget } from "./mcp/mcp-gate-config.ts";
+import { DEFAULT_RESULT_BUDGET } from "./mcp/mcp-trim.ts";
 
 const server = { command: "example-mcp", args: ["--stdio"], env: { TOKEN: "disposable-test-token" } };
 const input = { name: "notes", server, threadId: "disposable-thread", budget: 0 };

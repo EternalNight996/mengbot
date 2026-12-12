@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 
 it("does not retarget a deleted room asker's late answer to the current speaker", async () => {
   const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" });

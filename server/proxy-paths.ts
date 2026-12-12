@@ -19,10 +19,10 @@ export const SPAWNED_PROXIES = {
   agents: resolveProxy("drivers/agents-proxy"),
   dweb: resolveProxy("drivers/dweb-proxy"),
   connectors: resolveProxy("connector-proxy"),
-  mcpGate: resolveProxy("mcp-gate"),
-  mcpRemote: resolveProxy("mcp-remote-proxy"),
+  mcpGate: resolveProxy("mcp/mcp-gate"),
+  mcpRemote: resolveProxy("mcp/mcp-remote-proxy"),
   phone: resolveProxy("drivers/phone-proxy"),
-  hook: resolveProxy("hooks/mb-hook"),
+  hook: resolveProxy("hooks/mengbot-hook"),
   piMcpExtension: resolveProxy("drivers/pi-mcp-extension"),
 } as const;
 

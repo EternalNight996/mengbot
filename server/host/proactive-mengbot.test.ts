@@ -3,13 +3,13 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { Notification } from "../../shared/notification.ts";
-import { cloudSendSummary, type CloudSendSources } from "../cloud-send.ts";
-import { automatedBot, kindRecord, MOVE_BOT_FIELDS, moveItems, moveKindsRoute, type MoveKindsDeps } from "../cloud-send-kinds.ts";
+import { cloudSendSummary, type CloudSendSources } from "../cloud/cloud-send.ts";
+import { automatedBot, kindRecord, MOVE_BOT_FIELDS, moveItems, moveKindsRoute, type MoveKindsDeps } from "../cloud/cloud-send-kinds.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import type { EmailHeader } from "../connected-reads.ts";
-import { ensureDefaultBot } from "../default-bot.ts";
-import { closeMessageDb } from "../message-db.ts";
-import { checkRunsLeft, CHECK_RUNS_PER_DAY } from "../routine-check-pacing.ts";
+import { ensureDefaultBot } from "../default/default-bot.ts";
+import { closeMessageDb } from "../message/message-db.ts";
+import { checkRunsLeft, CHECK_RUNS_PER_DAY } from "../routine/routine-check-pacing.ts";
 import { RoutineManager, type Routine, type RoutineRun } from "../routines.ts";
 import { Store, type BotRecord } from "../store.ts";
 import { BRIEF_FILE } from "./brief.ts";
@@ -264,7 +264,7 @@ describe("MengBot keeps an eye on the day", () => {
     const deps = (place: ReturnType<typeof start>): MoveKindsDeps => ({ dataDir: DATA_DIR, store: place.store, routines: () => place.routines, calls: () => null, webhooks: () => null,
       appEvents: () => null, claudeCodeSkills: () => [], instanceExists: () => true, owner: () => OWNER, ownRoutine: () => {} } as unknown as MoveKindsDeps);
     const sources = (withRoutines: boolean): CloudSendSources => ({
-      appVersion: "0.0.0", bots: () => here.store.bots, skills: () => [], picture: () => null, logins: () => [], onePassword: () => null, settings: () => ({}),
+      appVersion: "0.0.0", bots: () => here.store.bots, skills: () => [], picture: () => null, logins: () => [], bitwarden: () => null, settings: () => ({}),
       greetingOnly: (threadId, name) => {
         const rows = here.store.messagesFor(threadId);
         return rows.length === 1 && rows[0]!.role === "bot" && Boolean(rows[0]!.text?.includes(name));

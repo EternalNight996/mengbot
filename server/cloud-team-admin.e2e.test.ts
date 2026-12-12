@@ -7,13 +7,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { cloudPairingSignature, cloudRequestSignature } from "./cloud-home.ts";
-import { CLOUD_TEAM_ADMIN_PATH } from "./cloud-team-admin.ts";
+import { cloudPairingSignature, cloudRequestSignature } from "./cloud/cloud-home.ts";
+import { CLOUD_TEAM_ADMIN_PATH } from "./cloud/cloud-team-admin.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
-const HOST = "mb-t-0123456789ab.fly.dev";
+const HOST = "mengbot-t-0123456789ab.fly.dev";
 const secret = randomBytes(32).toString("base64url");
 const TEAM = { id: "team-7f3a", name: "Acme" };
 let home = "", dataDir = "", base = "", log = "";
@@ -25,12 +25,12 @@ async function call(method: string, path: string, options: { body?: string; head
 }
 function signed(method: "GET" | "POST", path: string, body = "") {
   const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
-  return call(method, path, { ...(body ? { body } : {}), headers: { ...(body ? { "content-type": "application/json" } : {}), "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce,
-    "x-mb-cloud-signature": `v1=${path === "/api/cloud/pairing" ? cloudPairingSignature(secret, timestamp, nonce, body) : cloudRequestSignature(secret, timestamp, nonce, method, path, body)}` } });
+  return call(method, path, { ...(body ? { body } : {}), headers: { ...(body ? { "content-type": "application/json" } : {}), "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce,
+    "x-mengbot-cloud-signature": `v1=${path === "/api/cloud/pairing" ? cloudPairingSignature(secret, timestamp, nonce, body) : cloudRequestSignature(secret, timestamp, nonce, method, path, body)}` } });
 }
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "mb-team-admin-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-team-admin-"));
   dataDir = join(home, ".mengbot");
   mkdirSync(dataDir, { recursive: true });
   const cli = join(home, "fixture-claude.mjs");

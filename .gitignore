@@ -16,8 +16,6 @@ electron/resources/MengBot Speech.app
 electron/resources/MengBot Recorder.app
 release
 .mb-scratch
-# scratch reports and one-off probes: kept out of git and out of lint
-.tmp/
 .wrangler/
 .dev.vars
 .dev.vars.*
@@ -44,4 +42,35 @@ deploy/podman/.env.*
 /.env
 
 experiments/**/target
-dist-cloud/
+.build-tmp/
+tmp/
+
+# Local build and debugging leftovers: a checkout stays clean enough to cut a
+# release from without hunting for whatever a session dropped at the root.
+/.tmp/
+/audit.json
+/_scratch-audit.json
+/build-server.log
+/merge-build.log
+/merge-install.log
+/build/installer-empty.nsh
+# copies electron-builder used to leave beside the project (the real ones are electron/)
+/cloud-account.mjs
+/preload.cjs
+/reports/*.txt
+
+# Local debug logs (Sogou IME skin log, scratch test logs): never in the repo.
+/debug.log
+/tc*.log
+
+# 运行时数据与临时备份，不进版本库
+pay-inbox.json
+*.bak-aggregate
+*.bak-locale
+
+# Local test logs and acceptance snapshots: never in the repo.
+/_scratch-*.log
+/*.vitest.log
+/test-logs/
+/reports/acceptance-2026-11-23/
+/reports/qa-2026-11-23/

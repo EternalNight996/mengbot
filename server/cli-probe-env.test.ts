@@ -54,7 +54,7 @@ function expectNoCredentials(file: string) {
 }
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "mb-cli-probe-env-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-cli-probe-env-"));
   const dataDir = join(home, ".mengbot");
   mkdirSync(dataDir, { recursive: true });
   // Answers like a signed-in Claude Code; `probe` (the CLI test) and

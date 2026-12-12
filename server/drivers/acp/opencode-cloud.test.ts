@@ -8,10 +8,10 @@ import { BOX_DENY_ENV } from "../../bot-box/boot.ts";
 import { botBox, BoxRunner, BOX_EGRESS_PORT } from "../../bot-box/box.ts";
 import type { BoxRequest } from "../../bot-box/plan.ts";
 import type { ProviderInstance } from "../../contracts.ts";
-import { engineInstallRoots } from "../../engine-roots.ts";
+import { engineInstallRoots } from "../../engine/engine-roots.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { recordEvents, type EventRecorder } from "../../testing/events.ts";
-import { forgetToolCountLimits } from "../../tool-count-limit.ts";
+import { forgetToolCountLimits } from "../../tool/tool-count-limit.ts";
 import { GrokAgentDriver } from "./grok.ts";
 import { createOpenCodeDriver, resetOpenCodeModelCache } from "./opencode-go.ts";
 
@@ -32,7 +32,7 @@ afterEach(async () => {
 });
 
 async function open(driver: ReturnType<typeof createOpenCodeDriver>, instanceId: string, environment: (scratch: string) => Record<string, string>) {
-  const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-cloud-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-cloud-"));
   const instance = await driver.create({
     instanceId, displayName: instanceId, enabled: true,
     config: { cli: FAKE_CLI, fullAuto: false, workspace: scratch },

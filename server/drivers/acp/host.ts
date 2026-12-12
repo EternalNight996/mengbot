@@ -3,7 +3,7 @@
 // threads to one host; every other driver links exactly one.
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 
-import { engineMemory } from "../../engine-memory.ts";
+import { engineMemory } from "../../engine/engine-memory.ts";
 import { appendNative } from "../native.ts";
 import { StderrTail } from "./exit-report.ts";
 import { acpRpcError } from "./rpc-error.ts";

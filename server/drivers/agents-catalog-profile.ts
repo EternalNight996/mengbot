@@ -6,6 +6,11 @@ export interface CatalogProfile {
   skillAuthoring: boolean;
   sharedComputers: boolean;
   voiceNotes: boolean;
+  /** The picture tools: `enabled` is the whole picture capability's switch, `chat` also allows making pictures in a
+   * conversation. Absent means off, so no agent sees generate_image until the person set the service up and allowed it. */
+  imageGen?: { enabled: boolean; chat: boolean };
+  /** An external video model is switched on and set up: generate_video is mounted. Absent means off. */
+  videoGen?: { enabled: boolean };
   /** A treg key or a Cloud plan's research credential is held and this bot's research switch is on: x_search is mounted.
    * Absent means off. */
   xResearch?: boolean;
@@ -34,10 +39,15 @@ export interface CatalogProfile {
 
 /** Everything is off unless the harness says "1". */
 export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
+  const imageOn = env.MB_IMAGE_GEN === "1";
   return {
     skillAuthoring: env.MB_SKILL_AUTHORING_ENABLED === "1",
     sharedComputers: env.MB_SHARED_COMPUTERS_ENABLED === "1",
     voiceNotes: env.MB_VOICE_NOTES === "1",
+    // The harness sets these only when the switch, the chat use and the saved credentials all allow it, so both of the
+    // picture switches read the one flag: a later split into two flags keeps this shape.
+    imageGen: imageOn ? { enabled: true, chat: true } : { enabled: false, chat: false },
+    videoGen: { enabled: env.MB_VIDEO_GEN === "1" },
     xResearch: env.MB_X_RESEARCH === "1",
     research: env.MB_RESEARCH === "1",
     cloudHome: env.MB_CLOUD_HOME === "1",

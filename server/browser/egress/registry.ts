@@ -2,8 +2,8 @@
 import { subscribe } from "node:diagnostics_channel";
 import type { Server } from "node:net";
 
-import { agentBrowserDevToolsPorts, agentBrowserStreamPorts } from "../../browser-engine.ts";
-import { sanitizePageText } from "../../browser-page-health.ts";
+import { agentBrowserDevToolsPorts, agentBrowserStreamPorts } from "../browser-engine.ts";
+import { sanitizePageText } from "../browser-page-health.ts";
 import { FLEET_FIRST_PORT, FLEET_PORT_STRIDE } from "../../fleet.ts";
 import { botEngineSessions } from "../../procs.ts";
 import { openGate, resolveTarget, type EgressGate, type GateTarget, type GateUpstream, type ResolvedAddress } from "./gate.ts";

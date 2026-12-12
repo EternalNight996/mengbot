@@ -25,8 +25,8 @@ import { startFakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 import { startFakeOAuth } from "./testing/fake-oauth-server.ts";
 import { freePortBlock, withFreeSignInPort } from "./testing/ports.ts";
 import { openSse } from "./testing/sse.ts";
-import { STARTER_COLORS } from "./bot-look.ts";
-import { DEFAULT_MASCOT_BODY } from "../shared/mascot-bodies.ts";
+import { STARTER_COLORS } from "./bot/bot-look.ts";
+import { MASCOT_BODY_IDS } from "../shared/mascot-bodies.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { FILE_MAX_BYTES, IMAGE_MAX_BYTES } from "./attachments.ts";
 import { computerPrompt, SIGN_IN_PROMPT } from "./system-prompt.ts";
@@ -399,7 +399,7 @@ const statusWithHeaders = (headers: Record<string, string>): Promise<number> =>
   });
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "mb-api-test-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-api-test-"));
   writeFileSync(join(home, "fake-agent-browser"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   staticDir = join(home, "static");
   fakeClaudeDump = join(home, "fake-claude-dump.json");
@@ -529,6 +529,17 @@ beforeAll(async () => {
         unread: false,
         createdAt: 2,
         pinnedCwd: null,
+      },
+      {
+        id: "test-fixed-folder-room",
+        threadId: "test-fixed-folder-room-thread",
+        name: "Fixed folder room",
+        memberIds: ["test-bot-a"],
+        defaultResponder: { kind: "member", botId: "test-bot-a" },
+        bulletin: "",
+        unread: false,
+        createdAt: 3,
+        pinnedCwd: "/tmp/fixed-folder",
       },
       {
         id: "test-linked-file-room",
@@ -1344,7 +1355,7 @@ describe("harness HTTP API", () => {
   });
 
   it("restores a live unanswered provider question after a server restart", async () => {
-    const isolatedHome = mkdtempSync(join(tmpdir(), "mb-question-restart-"));
+    const isolatedHome = mkdtempSync(join(tmpdir(), "mengbot-question-restart-"));
     const isolatedData = join(isolatedHome, ".mengbot");
     const isolatedStatic = join(isolatedHome, "static");
     const isolatedDump = join(isolatedHome, "fake-claude-dump.json");
@@ -1896,6 +1907,59 @@ describe("harness HTTP API", () => {
     } finally {
       await api("DELETE", `/api/groups/${room.id}`);
       for (const bot of [first, second, third]) await api("DELETE", `/api/bots/${bot.id}`);
+    }
+  });
+
+  it("creates a project group with a department, working folder and lead, and reassigns the lead", async () => {
+    const [lead, member, outsider] = await Promise.all([
+      api("POST", "/api/bots", { name: "Project lead", title: "Lead" }),
+      api("POST", "/api/bots", { name: "Project member", title: "Engineer" }),
+      api("POST", "/api/bots", { name: "Outsider", title: "Guest" }),
+    ]).then((created) => created.map((response) => response.body.bot));
+    const folder = mkdtempSync(join(tmpdir(), "mengbot-project-"));
+    let roomId: string | undefined;
+    try {
+      const created = await api("POST", "/api/groups", {
+        name: "Acme Portal",
+        memberIds: [lead.id, member.id],
+        section: "Engineering",
+        cwd: folder,
+        leadBotId: lead.id,
+      });
+      expect(created.status).toBe(201);
+      expect(created.body.group).toMatchObject({ name: "Acme Portal", section: "Engineering", cwd: folder, leadBotId: lead.id });
+      expect(created.body.group).not.toHaveProperty("pinnedCwd");
+      roomId = created.body.group.id;
+
+      // A lead must be one of the room's members.
+      const badLead = await api("POST", "/api/groups", { name: "Bad lead", memberIds: [member.id], leadBotId: outsider.id });
+      expect(badLead.status).toBe(400);
+
+      // The working folder must exist on this machine.
+      const badCwd = await api("POST", "/api/groups", { name: "Bad folder", memberIds: [member.id], cwd: join(folder, "missing") });
+      expect(badCwd.status).toBe(400);
+
+      // The lead may be changed after the room has started; clearing it leaves the room unled.
+      const switchedLead = await api("PATCH", `/api/groups/${roomId}`, { leadBotId: member.id });
+      expect(switchedLead.status).toBe(200);
+      expect(switchedLead.body.group.leadBotId).toBe(member.id);
+      const clearedLead = await api("PATCH", `/api/groups/${roomId}`, { leadBotId: null });
+      expect(clearedLead.status).toBe(200);
+      expect(clearedLead.body.group.leadBotId).toBeUndefined();
+
+      // A cleared department returns the room to the default group.
+      const clearedSection = await api("PATCH", `/api/groups/${roomId}`, { section: null });
+      expect(clearedSection.status).toBe(200);
+      expect(clearedSection.body.group.section).toBeUndefined();
+
+      // A lead removed from the room stops being its lead.
+      await api("PATCH", `/api/groups/${roomId}`, { leadBotId: lead.id, memberIds: [lead.id, member.id] });
+      const removedLead = await api("PATCH", `/api/groups/${roomId}`, { memberIds: [member.id] });
+      expect(removedLead.status).toBe(200);
+      expect(removedLead.body.group.leadBotId).toBeUndefined();
+    } finally {
+      if (roomId) await api("DELETE", `/api/groups/${roomId}`);
+      for (const bot of [lead, member, outsider]) await api("DELETE", `/api/bots/${bot.id}`);
     }
   });
 
@@ -2807,7 +2871,7 @@ describe("harness HTTP API", () => {
         });
         return { status: response.status, body: await response.json() as { id?: string; error?: string } };
       };
-      const folder = mkdtempSync(join(tmpdir(), "mb-create-cwd-"));
+      const folder = mkdtempSync(join(tmpdir(), "mengbot-create-cwd-"));
       const landed = await create(`Folder operator ${chief.id}`, folder) as { status: number; body: { id?: string; state?: string; detail?: string } };
       expect(landed.body).toMatchObject({ state: "applied" });
       expect(landed.body.detail).toContain(`Working folder: "${folder}"`);
@@ -3005,13 +3069,18 @@ describe("harness HTTP API", () => {
     expect((await api("DELETE", "/api/groups/test-dm")).status).toBe(200);
   });
 
-  it("rejects working-folder changes after a room has pinned its first turn", async () => {
-    const attempted = await api("PATCH", "/api/groups/test-pinned-room", { cwd: home });
-    expect(attempted.status).toBe(409);
-    expect(attempted.body.error).toMatch(/fixed after its first turn/i);
-    const state = await api("GET", "/api/bots");
-    expect(state.body.groups.find((group: { id: string }) => group.id === "test-pinned-room")).not.toHaveProperty("cwd");
+  it("allows one working-folder choice after a null pin, but locks a folder pinned to a path", async () => {
+    // A null pin (first turn ran without a folder) still allows the folder to be chosen once.
+    const chosen = await api("PATCH", "/api/groups/test-pinned-room", { cwd: home });
+    expect(chosen.status).toBe(200);
+    expect(chosen.body.group.cwd).toBe(home);
+    expect(chosen.body.group).not.toHaveProperty("pinnedCwd");
+    // A folder pinned to a real path is fixed.
+    const fixed = await api("PATCH", "/api/groups/test-fixed-folder-room", { cwd: home });
+    expect(fixed.status).toBe(409);
+    expect(fixed.body.error).toMatch(/fixed after its first turn/i);
     expect((await api("DELETE", "/api/groups/test-pinned-room")).status).toBe(200);
+    expect((await api("DELETE", "/api/groups/test-fixed-folder-room")).status).toBe(200);
   });
 
   it("renames rooms through a bounded non-empty name", async () => {
@@ -3739,7 +3808,7 @@ describe("harness HTTP API", () => {
     const requestId = randomUUID();
     const section = `Park machine ${requestId.slice(0, 8)}`;
     // The main fixture runs the production ceiling (minutes); this test boots its own server with a seconds-scale cap.
-    const isolatedHome = mkdtempSync(join(tmpdir(), "mb-computer-wait-park-"));
+    const isolatedHome = mkdtempSync(join(tmpdir(), "mengbot-computer-wait-park-"));
     const isolatedData = join(isolatedHome, ".mengbot");
     const isolatedStatic = join(isolatedHome, "static");
     const isolatedPort = await freePortBlock([0, 1]);
@@ -3934,7 +4003,7 @@ describe("harness HTTP API", () => {
     const requestId = randomUUID();
     const section = `Park goal machine ${requestId.slice(0, 8)}`;
     // An isolated server with a seconds-scale computer wait ceiling, plus scripted coordinator replies.
-    const isolatedHome = mkdtempSync(join(tmpdir(), "mb-computer-wait-goal-"));
+    const isolatedHome = mkdtempSync(join(tmpdir(), "mengbot-computer-wait-goal-"));
     const isolatedData = join(isolatedHome, ".mengbot");
     const isolatedStatic = join(isolatedHome, "static");
     const isolatedPort = await freePortBlock([0, 1]);
@@ -5564,7 +5633,7 @@ describe("harness HTTP API", () => {
   });
 
   it("carries a Full bot's access across engines silently, and keeps Custom bots on Codex", async () => {
-    const isolatedHome = mkdtempSync(join(tmpdir(), "mb-trusted-mode-model-"));
+    const isolatedHome = mkdtempSync(join(tmpdir(), "mengbot-trusted-mode-model-"));
     const isolatedData = join(isolatedHome, ".mengbot");
     const isolatedStatic = join(isolatedHome, "static");
     const isolatedPort = await freePortBlock([0, 1]);
@@ -5836,7 +5905,7 @@ describe("harness HTTP API", () => {
     expect(exported.body.team).not.toHaveProperty("room");
 
     const roomsBefore = (await api("GET", "/api/bots")).body.groups.length;
-    const folder = mkdtempSync(join(tmpdir(), "mb-project-"));
+    const folder = mkdtempSync(join(tmpdir(), "mengbot-project-"));
 
     const stream = await openSse(`${BASE}/api/events`);
     try {
@@ -6041,7 +6110,7 @@ describe("harness HTTP API", () => {
   });
 
   it("the scout reads a folder, proposes an importable team, and creates nothing until the human imports", async () => {
-    const folder = mkdtempSync(join(tmpdir(), "mb-scout-"));
+    const folder = mkdtempSync(join(tmpdir(), "mengbot-scout-"));
     writeFileSync(join(folder, "README.md"), "# Demo Shop\n\nA storefront demo.\n");
     writeFileSync(
       join(folder, "package.json"),
@@ -6594,7 +6663,7 @@ describe("harness HTTP API", () => {
         site: "example.com", hosts: ["accounts.example.com"], exactHost: false, username: "alice@example.com", hasTotp: true, source: "card", bots: [bot.id],
       })]);
       loginId = listed.body.logins[0].id;
-      expect(listed.body.onePassword).toEqual({ connected: false });
+      expect(listed.body.bitwarden).toEqual({ connected: false });
 
       const transcript = JSON.stringify((await api("GET", `/api/threads/${bot.threadId}/messages`)).body);
       const sealed = readFileSync(join(home, ".mengbot", "logins.json.enc"));
@@ -6761,7 +6830,7 @@ describe("harness HTTP API", () => {
   });
 
   it("keeps credential-card ownership stable while an encrypted phone save is in flight", async () => {
-    const isolatedHome = mkdtempSync(join(tmpdir(), "mb-phone-secret-races-"));
+    const isolatedHome = mkdtempSync(join(tmpdir(), "mengbot-phone-secret-races-"));
     const isolatedData = join(isolatedHome, ".mengbot");
     const isolatedStatic = join(isolatedHome, "static");
     const isolatedGate = join(isolatedHome, "credential-gate");
@@ -7873,7 +7942,7 @@ describe("harness HTTP API", () => {
       const plain = (await api("POST", "/api/bots", { name: "Wren", useDefaults: false })).body.bot;
       await api("DELETE", `/api/bots/${plain.id}`);
       const fresh = (await stream.until((frame) => frame.kind === "bot" && frame.bot?.id === plain.id)).bot;
-      expect(fresh.mascotBody).toBe(DEFAULT_MASCOT_BODY);
+      expect(MASCOT_BODY_IDS).toContain(fresh.mascotBody);
       expect(STARTER_COLORS).toContain(fresh.color);
     } finally {
       stream.close();
@@ -9223,6 +9292,7 @@ describe("harness HTTP API", () => {
       const root = /<mengbot-skill id="data-dashboards" version="[^"]+" root="([^"]+)">/.exec(system)?.[1];
       expect(root).toBeTruthy();
       expect(existsSync(join(root!, "dashboard.html"))).toBe(true);
+      expect(system).toContain("publish_page");
       expect(system).not.toContain('<mengbot-skill id="create-verification-skill"');
     } finally {
       await api("POST", `/api/bots/${bot.id}/interrupt`);
@@ -10317,7 +10387,7 @@ describe("harness HTTP API", () => {
     }
   }, 60_000);
   it("reconciles a committed crash-stale bot reference before ACK and profile-id reuse", async () => {
-    const isolatedHome = mkdtempSync(join(tmpdir(), "mb-browser-cleanup-restart-"));
+    const isolatedHome = mkdtempSync(join(tmpdir(), "mengbot-browser-cleanup-restart-"));
     const isolatedData = join(isolatedHome, ".mengbot");
     const isolatedStatic = join(isolatedHome, "static");
     const isolatedPort = await freePortBlock([0, 1]);
@@ -12201,7 +12271,7 @@ describe("harness HTTP API", () => {
       }
       const requests = connectorLinkRequests.slice(before);
       expect(requests).toHaveLength(3);
-      for (const request of requests) expect(request).toEqual({ toolkit: "slack", alias: expect.stringMatching(/^mb-retry-[0-9a-f-]{36}$/) });
+      for (const request of requests) expect(request).toEqual({ toolkit: "slack", alias: expect.stringMatching(/^mengbot-retry-[0-9a-f-]{36}$/) });
       expect(new Set(requests.map((request) => request.alias)).size).toBe(3);
       expect(connectorAccounts.map((account) => account.alias)).toEqual(["original", "expired"]);
 
@@ -13593,7 +13663,7 @@ describe("bot memory API", () => {
         id: "persona",
         label: "Identity",
         text: "You are Kiwi, a personal bot in MengBot. Role: Tracker. About: Files bugs.",
-        bytes: 78,
+        bytes: 74,
       });
       expect(before.body.sections.map((s: { id: string }) => s.id)).not.toContain("soul");
       expect(before.body.sections.map((s: { id: string }) => s.id)).toContain("memory");

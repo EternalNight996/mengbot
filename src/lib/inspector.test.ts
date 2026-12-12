@@ -11,7 +11,7 @@ describe("summarizeRuntime", () => {
       tone: "boundary",
     });
     expect(summarizeRuntime({ ...base, type: "turn.completed", ok: true, stopReason: "end_turn", cost: 0.01234 })).toEqual({
-      summary: "turn ok · end_turn · $0.0123",
+      summary: "turn ok · end_turn · ¥0.09",
       tone: "boundary",
     });
     expect(summarizeRuntime({ ...base, type: "turn.completed", ok: false }).tone).toBe("error");
@@ -67,11 +67,11 @@ describe("summarizeRuntime", () => {
         ...base,
         type: "request.opened",
         requestType: "question",
-        tool: "mb-ask",
+        tool: "mengbot-ask",
         summary: "Ship the release?",
         origin: "output",
       }).summary,
-    ).toBe("question (agent-composed): mb-ask — Ship the release?");
+    ).toBe("question (agent-composed): mengbot-ask — Ship the release?");
     expect(
       summarizeRuntime({ ...base, type: "request.opened", requestType: "question", tool: "ask_user", summary: "Ship?" }).summary,
     ).toBe("question: ask_user — Ship?");

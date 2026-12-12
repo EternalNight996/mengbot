@@ -7,7 +7,7 @@ import type { ModelCatalog, ProviderDriver, ProviderInstance, SendTurnInput } fr
 import { createAcpDriver, type AcpSupport } from "./drivers/acp/core.ts";
 import { ProviderRegistry } from "./harness/registry.ts";
 import * as procs from "./procs.ts";
-import { holdUntilFirstEngineRead } from "./first-engine-read.ts";
+import { holdUntilFirstEngineRead } from "./first/first-engine-read.ts";
 import { CodexDriver } from "./drivers/codex.ts";
 import { openStartupModelCatalog, readStartupModelCache, readStartupModelCacheEntry, STARTUP_MODEL_CACHE_FRESH_MS, unconfirmedModelCatalog, writeStartupModelCache } from "./startup-model-catalog.ts";
 

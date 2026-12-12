@@ -1,0 +1,29 @@
+noVNC — third-party notice
+==========================
+
+Component:  @novnc/novnc 1.7.0
+Copyright:  noVNC is Copyright (C) 2022 The noVNC authors (see AUTHORS in the package)
+License:    Mozilla Public License 2.0 (MPL-2.0), full text in LICENSE.txt
+
+How it is used here
+-------------------
+The browser desktop viewer bundles the noVNC core library unmodified.
+No noVNC source file has been edited by this project.
+
+Source code availability (MPL-2.0 §3.2)
+---------------------------------------
+The Corresponding Source of the bundled noVNC code is available at:
+
+  https://github.com/novnc/noVNC/tree/v1.7.0
+  npm package: @novnc/novnc@1.7.0 (https://www.npmjs.com/package/@novnc/novnc)
+
+The version bundled in a given build matches the "@novnc/novnc" entry in that
+build's package.json. Anyone who receives a binary distribution of this product
+may obtain the identical noVNC source from the locations above, or by requesting
+it from mengbot996@163.com.
+
+Accompanying licenses
+---------------------
+The noVNC package ships additional notices for third-party components it
+includes; those files are distributed unmodified inside the package's
+LICENSE.txt and the accompanying license files.

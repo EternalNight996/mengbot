@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="MengBot">
+  
+  <defs>
+    <linearGradient id="spectrum" x1="0.05" y1="0.1" x2="0.95" y2="0.95">
+      <stop offset="0%" stop-color="#B9A6FF"/><stop offset="16%" stop-color="#8FA8FF"/><stop offset="33%" stop-color="#8FD3FF"/><stop offset="50%" stop-color="#A8E6CF"/><stop offset="66%" stop-color="#F7D9A0"/><stop offset="83%" stop-color="#FFC2D1"/><stop offset="100%" stop-color="#FF9EC4"/>
+    </linearGradient>
+    <linearGradient id="spectrumSoft" x1="0.05" y1="0.1" x2="0.95" y2="0.95">
+      <stop offset="0%" stop-color="#B9A6FF" stop-opacity="0.72"/><stop offset="16%" stop-color="#8FA8FF" stop-opacity="0.72"/><stop offset="33%" stop-color="#8FD3FF" stop-opacity="0.72"/><stop offset="50%" stop-color="#A8E6CF" stop-opacity="0.72"/><stop offset="66%" stop-color="#F7D9A0" stop-opacity="0.72"/><stop offset="83%" stop-color="#FFC2D1" stop-opacity="0.72"/><stop offset="100%" stop-color="#FF9EC4" stop-opacity="0.72"/>
+    </linearGradient>
+    <linearGradient id="tent" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#B9A6FF" stop-opacity="0.95"/>
+      <stop offset="0.4" stop-color="#8FD3FF" stop-opacity="0.85"/>
+      <stop offset="0.75" stop-color="#A8E6CF" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#FFC2D1" stop-opacity="0.35"/>
+    </linearGradient>
+    <radialGradient id="bgGlow" cx="0.5" cy="0.38" r="0.62">
+      <stop offset="0" stop-color="#6C4FD0" stop-opacity="0.42"/>
+      <stop offset="0.45" stop-color="#2E5A8A" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#2E5A8A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bellLight" cx="0.38" cy="0.24" r="0.7">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="28"/>
+    </filter>
+    <filter id="soft12" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+    <clipPath id="bellClip">
+      <path d="M 236 604 C 236 388 336 244 512 244 C 688 244 788 388 788 604 C 744 574 704 620 660 600 C 618 580 578 628 536 600 C 524 590 500 590 488 600 C 446 628 406 580 364 600 C 320 620 280 574 236 604 Z"/>
+    </clipPath>
+  </defs>
+  <rect width="1024" height="1024" rx="232" fill="#07080C"/>
+  <rect width="1024" height="1024" rx="232" fill="url(#bgGlow)"/>
+  <g filter="url(#soft)" opacity="0.55">
+    <ellipse cx="512" cy="470" rx="300" ry="220" fill="#6C4FD0" opacity="0.35"/>
+  </g>
+  
+  <g fill="none" stroke="url(#tent)" stroke-linecap="round">
+    <path d="M 330 600 C 318 690 342 760 306 862" stroke-width="13"/>
+    <path d="M 400 610 C 388 700 414 770 380 868" stroke-width="12"/>
+    <path d="M 470 615 C 462 706 486 780 456 872" stroke-width="11"/>
+    <path d="M 554 615 C 562 706 538 780 568 872" stroke-width="11"/>
+    <path d="M 624 610 C 636 700 610 770 644 868" stroke-width="12"/>
+    <path d="M 694 600 C 706 690 682 760 718 862" stroke-width="13"/>
+  </g>
+  <path d="M 236 604 C 236 388 336 244 512 244 C 688 244 788 388 788 604 C 744 574 704 620 660 600 C 618 580 578 628 536 600 C 524 590 500 590 488 600 C 446 628 406 580 364 600 C 320 620 280 574 236 604 Z" fill="url(#spectrumSoft)" opacity="0.35"/>
+  <path d="M 236 604 C 236 388 336 244 512 244 C 688 244 788 388 788 604 C 744 574 704 620 660 600 C 618 580 578 628 536 600 C 524 590 500 590 488 600 C 446 628 406 580 364 600 C 320 620 280 574 236 604 Z" fill="#F8F5FF" opacity="0.82"/>
+       <path d="M 236 604 C 236 388 336 244 512 244 C 688 244 788 388 788 604 C 744 574 704 620 660 600 C 618 580 578 628 536 600 C 524 590 500 590 488 600 C 446 628 406 580 364 600 C 320 620 280 574 236 604 Z" fill="none" stroke="url(#spectrum)" stroke-width="16" opacity="0.9"/>
+  <g clip-path="url(#bellClip)">
+    <path d="M 236 604 C 236 388 336 244 512 244 C 688 244 788 388 788 604 C 744 574 704 620 660 600 C 618 580 578 628 536 600 C 524 590 500 590 488 600 C 446 628 406 580 364 600 C 320 620 280 574 236 604 Z" fill="url(#bellLight)"/>
+  </g>
+  <path d="M 236 604 C 236 388 336 244 512 244 C 688 244 788 388 788 604 C 744 574 704 620 660 600 C 618 580 578 628 536 600 C 524 590 500 590 488 600 C 446 628 406 580 364 600 C 320 620 280 574 236 604 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"/>
+  <g>
+    <rect x="438" y="418" width="46" height="66" rx="23" fill="#151024"/>
+    <rect x="540" y="418" width="46" height="66" rx="23" fill="#151024"/>
+    <circle cx="452" cy="440" r="6" fill="#FFFFFF" opacity="0.9"/>
+    <circle cx="554" cy="440" r="6" fill="#FFFFFF" opacity="0.9"/>
+    <path d="M 486 522 Q 512 544 538 522" fill="none" stroke="#151024" stroke-width="10" stroke-linecap="round"/>
+  </g>
+  <g fill="#FFFFFF">
+    <circle cx="300" cy="300" r="4" opacity="0.7"/>
+    <circle cx="742" cy="286" r="3" opacity="0.55"/>
+    <circle cx="806" cy="470" r="3.5" opacity="0.45"/>
+    <circle cx="220" cy="520" r="3" opacity="0.4"/>
+  </g>
+</svg>

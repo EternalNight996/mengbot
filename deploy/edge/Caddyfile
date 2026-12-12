@@ -1,0 +1,297 @@
+# One TLS edge for all MengBot hosts.
+{$TEAMS_HOST} {
+	redir https://market.mengbot.com.cn{uri} permanent
+}
+
+{$DOCS_HOST} {
+	encode zstd gzip
+	reverse_proxy docs:3000
+}
+
+{$CLOUD_HOST} {
+	encode zstd gzip
+	handle /account* {
+		reverse_proxy https://180.76.144.48:18088 {
+			header_up Host {http.request.host}
+			transport http {
+				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
+			}
+		}
+	}
+	handle /api/auth/* {
+		reverse_proxy https://180.76.144.48:18088 {
+			header_up Host {http.request.host}
+			transport http {
+				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
+			}
+		}
+	}
+	handle /cloud/desktop* {
+		reverse_proxy https://180.76.144.48:18088 {
+			header_up Host {http.request.host}
+			transport http {
+				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
+			}
+		}
+	}
+	handle /api/cloud/desktop/* {
+		reverse_proxy https://180.76.144.48:18088 {
+			header_up Host {http.request.host}
+			transport http {
+				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
+			}
+		}
+	}
+	# favicon 与设备登录页也属于 pay：留在 catch-all 会落到网页壳，/icon.png 返回的是 951 字节 HTML，
+	# 浏览器里表现为「图标永远加载不出来」。
+	handle /icon.png {
+		reverse_proxy https://180.76.144.48:18088 {
+			header_up Host {http.request.host}
+			transport http {
+				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
+			}
+		}
+	}
+	handle /device* {
+		reverse_proxy https://180.76.144.48:18088 {
+			header_up Host {http.request.host}
+			transport http {
+				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
+			}
+		}
+	}
+	# 云端控制台与设备授权页都在 pay 上：控制台要读 /api/auth/*、/api/subscribe/*，
+	# 落到 catch-all 的网页壳会得到「正在连接你的机器人…」——那要本地运行时，浏览器里永远连不上。
+	# 定价页是 pay 的页面（要读 /api/subscribe/views 与下单接口），不能落到网页壳
+	handle /pricing* {
+		reverse_proxy https://180.76.144.48:18088 {
+			header_up Host {http.request.host}
+			transport http {
+				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
+			}
+		}
+	}
+	handle /cloud* {
+		reverse_proxy https://180.76.144.48:18088 {
+			header_up Host {http.request.host}
+			transport http {
+				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
+			}
+		}
+	}
+	# Sign-up and sign-in are the payment service's own pages too: the web client would answer them with its shell,
+	# which needs a bot connection and never shows a form.
+	handle /register* {
+		reverse_proxy https://180.76.144.48:18088 {
+			header_up Host {http.request.host}
+			transport http {
+				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
+			}
+		}
+	}
+	# The payment service keeps its sign-in form inside the account page; /login points at that page instead of the
+	# web client's shell, which would ask for a bot connection.
+	handle /login* {
+		rewrite * /account
+		reverse_proxy https://180.76.144.48:18088 {
+			header_up Host {http.request.host}
+			transport http {
+				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
+			}
+		}
+	}
+	# The subscription pages are the payment service's own pages, not the web client's routes: they render from
+	# /api/subscribe/views and create orders on /api/order, so those two calls must reach the same service as the pages.
+	handle /subscribe* {
+		reverse_proxy https://180.76.144.48:18088 {
+			header_up Host {http.request.host}
+			transport http {
+				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
+			}
+		}
+	}
+	handle /api/subscribe/* {
+		reverse_proxy https://180.76.144.48:18088 {
+			header_up Host {http.request.host}
+			transport http {
+				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
+			}
+		}
+	}
+	handle /api/order* {
+		reverse_proxy https://180.76.144.48:18088 {
+			header_up Host {http.request.host}
+			transport http {
+				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
+			}
+		}
+	}
+	# 买断页是支付服务的页面，它要用 /api/v1/market/plans、/api/order*、/api/auth/*、/api/config——只有 pay.* 上这几个
+	# 前缀才全齐。留在 cloud 主机就会落到网页壳：返回 951 字节的启动 HTML，页面空白/报错。
+	handle /unlock* {
+		redir https://pay.mengbot.com.cn{uri} 302
+	}
+	# 根路径就是云端入口：直接进账号/云端中枢。之前的网页壳首屏要先连上机器人，浏览器里等于空转。
+	@cloudRoot path /
+	handle @cloudRoot {
+		# 必须显式写 * matcher：`redir /account 302` 会被解析成「路径 /account → 302」，
+		# 根路径反而落空，返回一个 200 空响应。
+		redir * /account 302
+	}
+	handle {
+		reverse_proxy cloud:80 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+}
+
+# The unified API on Baidu (self-signed TLS on 18088, checked against its private CA): pay, the console and the API
+# clients call all reach the same service, each on its own hostname.
+(baidu_api) {
+	reverse_proxy https://180.76.144.48:18088 {
+		header_up Host {http.request.host}
+		transport http {
+			tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
+		}
+	}
+}
+
+pay.mengbot.com.cn {
+	encode zstd gzip
+	import baidu_api
+}
+admin.mengbot.com.cn {
+	encode zstd gzip
+	import baidu_api
+}
+
+# What API clients call: the v1 API and a health probe, nothing else. The pay page, the console and the legacy
+# endpoints stay on their own hosts (the service answers /admin for every host that is not pay.*, so 404 it here).
+accounts.mengbot.com.cn {
+	encode zstd gzip
+	import baidu_api
+}
+
+api.mengbot.com.cn {
+	encode zstd gzip
+	handle /api/v1/* {
+		import baidu_api
+	}
+	handle /health {
+		import baidu_api
+	}
+	handle /api/cloud/desktop/* {
+		import baidu_api
+	}
+	handle /files/* {
+		import baidu_api
+	}
+	handle {
+		respond 404
+	}
+}
+
+market.mengbot.com.cn {
+	encode zstd gzip
+	# Every release rewrites these pages. Without an explicit policy a browser guesses a freshness window from
+	# Last-Modified (10% of the file's age), which is how an old storefront stays on screen for hours after a
+	# deploy. HTML must revalidate (ETag/304); versioned assets may be cached hard.
+	@asset path *.css *.js *.png *.svg *.ico *.webmanifest *.woff2 *.woff
+	header @asset Cache-Control "public, max-age=31536000, immutable"
+	@page not path *.css *.js *.png *.svg *.ico *.webmanifest *.woff2 *.woff
+	header @page Cache-Control "no-cache"
+	# Counts and interactions come from the unified API (api.mengbot.com.cn); the edge keeps no service of its own.
+	handle_path /files/* {
+		root * /srv/market/teams-files
+		file_server
+	}
+	handle_path /uploads/* {
+		root * /srv/market/uploads
+		file_server
+	}
+	handle_path /intl/* {
+		root * /srv/market/global
+		file_server
+	}
+	handle {
+		root * /srv/market/cn
+		file_server
+	}
+}
+
+analytics.mengbot.com.cn {
+	encode zstd gzip
+	reverse_proxy http://180.76.144.48:8060
+}
+
+prompt.mengbot.com.cn {
+	encode zstd gzip
+	# 静态页面与前台资源全部回源到百度云源站（nginx 已按 Host 分流到 prompt-mall）
+	# SSE（审核推送）需要 flush_interval -1，否则事件会攒着不发
+	reverse_proxy http://180.76.144.48:80 {
+		header_up Host {http.request.host}
+		header_up X-Forwarded-Proto https
+		flush_interval -1
+	}
+}
+
+# ---- Memory Eternal Cloud（多租户记忆服务端，由我方部署）----
+# 宿主 172.17.0.1:7999（docker0 网关：本机容器可达，公网不可达）
+mem.mengbot.com.cn {
+	encode zstd gzip
+	reverse_proxy 172.17.0.1:7999 {
+		# SSE（事件推送）要边到边推
+		flush_interval -1
+	}
+}
+
+# ---- 官网 app.mengbot.com.cn（Next.js 站点；www 的块留作切换用）----
+# 站点自己有 SSR、有 Route Handler（/admin-gateway 做 MengBot 身份校验），所以既不能整站 import baidu_api
+# （18088 是 pay 服务），也不能 file_server（动态路由会废）。做法：把管理端与页面留在站点，账号与目录回统一 API。
+(site_host) {
+	encode zstd gzip
+	@asset path *.css *.js *.png *.svg *.ico *.webmanifest *.woff2 *.woff
+	header @asset Cache-Control "public, max-age=31536000, immutable"
+	@page not path /api/* *.css *.js *.png *.svg *.ico *.webmanifest *.woff2 *.woff
+	header @page Cache-Control "no-cache"
+
+	handle /api/admin/* {
+		reverse_proxy {$SITE_BACKEND:http://180.76.144.48} {
+			header_up Host {http.request.host}
+			header_up X-Forwarded-Proto https
+		}
+	}
+	handle /api/auth/* {
+		import baidu_api
+	}
+	handle /api/v1/* {
+		import baidu_api
+	}
+	handle /api/public/* {
+		import baidu_api
+	}
+	handle /api/* {
+		reverse_proxy {$SITE_BACKEND:http://180.76.144.48} {
+			header_up Host {http.request.host}
+			header_up X-Forwarded-Proto https
+		}
+	}
+	handle {
+		reverse_proxy {$SITE_BACKEND:http://180.76.144.48} {
+			header_up Host {http.request.host}
+			header_up X-Forwarded-Proto https
+		}
+	}
+}
+
+app.mengbot.com.cn {
+	import site_host
+}
+
+# mengbot.com.cn {
+# 	import site_host
+# }
+
+mengbot.com.cn {
+	redir https://app.mengbot.com.cn{uri} 308
+}

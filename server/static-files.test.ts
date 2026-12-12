@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { serveStatic } from "./static-files.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "mb-static-"));
+const dir = mkdtempSync(join(tmpdir(), "mengbot-static-"));
 writeFileSync(join(dir, "index.html"), "app");
 writeFileSync(join(dir, "rail.html"), "rail");
 mkdirSync(join(dir, "assets"));
@@ -27,6 +27,18 @@ describe("serveStatic", () => {
     const rail = get("/rail");
     expect(rail.body).toBe("rail");
     expect(rail.headers).toMatchObject({ "content-type": "text/html", "cache-control": "no-cache", "x-frame-options": "DENY" });
+  });
+
+  it("gives the window a CSP that refuses inline/external scripts and framing", () => {
+    const page = get("/");
+    const csp = page.headers["content-security-policy"];
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).not.toContain("script-src 'self' 'unsafe-inline'");
+    expect(csp).not.toContain("unsafe-eval");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("base-uri 'none'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(page.headers["x-content-type-options"]).toBe("nosniff");
   });
 
   it("answers the app's paths with the app, and keeps hashed assets for good", () => {

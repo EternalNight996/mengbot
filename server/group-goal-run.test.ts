@@ -12,7 +12,7 @@ import {
   selectGroupGoalCoordinator,
   type GoalRunEnd,
   type GoalStepResult,
-} from "./group-goal-run.ts";
+} from "./group/group-goal-run.ts";
 
 const members = [
   { id: "scout-id", name: "Scout" },

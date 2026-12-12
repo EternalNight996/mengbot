@@ -39,7 +39,7 @@ export interface EnvironmentDescriptor {
     longCommands?: true;
     /** A lent computer may say it takes edit_file, append_file and delete_file; only then does this server send them. */
     fileEdits?: true;
-    /** A person's own MB Cloud home. */
+    /** A person's own MengBot Cloud home. */
     cloudHome?: true;
     /** A team's Cloud home: `label` is the team's name. */
     cloudTeam?: true;
@@ -51,6 +51,10 @@ export interface EnvironmentDescriptor {
     selfUpdate: "desktop-managed" | "operator";
     /** Whether /pair offers "sign in with your email" (an allow-list is set). */
     emailSignIn?: boolean;
+    /** Whether the account service also proves a password, so /pair can offer "use your password". */
+    passwordSignIn?: boolean;
+    /** Whether the browser can sign in by approving a device code on an already signed-in client. */
+    deviceSignIn?: boolean;
     /** GET /api/threads/:id/job answers, long-polled (the headless CLI needs it). */
     jobs: true;
   };
@@ -140,7 +144,7 @@ export function serverVersion(root = SERVER_ROOT): string {
   return "unknown";
 }
 
-export function environmentDescriptor(input: { environmentId: string; desktopManaged: boolean; emailSignIn?: boolean; sharedComputers?: boolean; cloudHome?: boolean; cloudTeam?: boolean; ownHome?: boolean; label?: string }): EnvironmentDescriptor {
+export function environmentDescriptor(input: { environmentId: string; desktopManaged: boolean; emailSignIn?: boolean; passwordSignIn?: boolean; deviceSignIn?: boolean; sharedComputers?: boolean; cloudHome?: boolean; cloudTeam?: boolean; ownHome?: boolean; label?: string }): EnvironmentDescriptor {
   return {
     environmentId: input.environmentId,
     label: input.label?.trim() || process.env.MB_ENVIRONMENT_LABEL?.trim() || hostname(),
@@ -158,6 +162,8 @@ export function environmentDescriptor(input: { environmentId: string; desktopMan
       ...(input.cloudHome === true && input.cloudTeam === true ? { cloudTeam: true as const } : {}),
       selfUpdate: input.desktopManaged ? "desktop-managed" : "operator",
       emailSignIn: input.emailSignIn === true,
+      ...(input.passwordSignIn === true ? { passwordSignIn: true as const } : {}),
+      ...(input.deviceSignIn === true ? { deviceSignIn: true as const } : {}),
       jobs: true,
     },
   };

@@ -8,7 +8,7 @@ import { botOwner } from "../../shared/bot-owner.ts";
 import type { Notification } from "../../shared/notification.ts";
 import { audienceMember, memberAudience, roomAudience, type Audience } from "../audience.ts";
 import { createTeamMessages, type TeamMessagesDeps } from "../host/team-messages.ts";
-import { personKey } from "../person-key.ts";
+import { personKey } from "../person/person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Message, StoreChange } from "../store.ts";
 
@@ -24,7 +24,7 @@ type Task = { threadId: string; title: string; archivedAt?: number; activity?: s
 type Bot = Partial<Omit<BotRecord, "tasks">> & { id: string; name: string; threadId: string; tasks: Task[] };
 
 export function teamInbox(options: { team?: boolean; representative?: TeamMessagesDeps["inbox"]["representative"]; noChiefFor?: string[]; handed?: Record<string, string>; confined?: string[] } = {}) {
-  const dataDir = mkdtempSync(join(tmpdir(), "mb-team-inbox-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "mengbot-team-inbox-"));
   const listeners = new Set<(change: StoreChange) => void>();
   const emit = (change: StoreChange) => { for (const listener of listeners) listener(change); };
   const threads = new Map<string, Message[]>();

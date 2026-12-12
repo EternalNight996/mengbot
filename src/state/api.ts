@@ -9,11 +9,15 @@ import { apiErrorCopy } from "../lib/api-error-copy";
 export class ApiError extends Error {
   readonly status: number;
   readonly body?: Record<string, unknown>;
-  constructor(message: string, status: number, body?: Record<string, unknown>) {
+  /** The server's own words, before apiErrorCopy() translated `message`. Code that matches a refusal by its text
+   * (lacksAdminScope, isBotLimitRefusal) reads this: the translation would never match the English original. */
+  readonly rawMessage?: string;
+  constructor(message: string, status: number, body?: Record<string, unknown>, rawMessage?: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.body = body;
+    this.rawMessage = rawMessage;
   }
 }
 
@@ -49,7 +53,7 @@ export async function api<T = any>(path: string, init?: ApiInit): Promise<T> {
     const error = body?.error;
     const raw = typeof error === "string" ? error : typeof error?.message === "string" ? error.message : `${res.status} ${res.statusText}`;
     const message = apiErrorCopy(raw);
-    const refused = new ApiError(message, res.status, body);
+    const refused = new ApiError(message, res.status, body, raw);
     if (res.status === 401 || (res.status === 403 && !lacksAdminScope(refused))) noteRefusedRequest();
     if (res.status === 409 && isBotLimitRefusal(refused)) showBotLimit();
     throw refused;

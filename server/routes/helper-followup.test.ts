@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { englishFollowup, FOLLOWUP_ENGLISH } from "../../shared/helper-followup.ts";
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
-import { createDefaultBot } from "../default-bot.ts";
+import { createDefaultBot } from "../default/default-bot.ts";
 import { isContextMessage } from "../delta-context.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";

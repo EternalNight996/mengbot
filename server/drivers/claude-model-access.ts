@@ -4,9 +4,9 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { ModelCatalog } from "../contracts.ts";
-import { userHome } from "../env-path.ts";
+import { userHome } from "../env/env-path.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
-import { topLevelJsonMember } from "../setup-import.ts";
+import { topLevelJsonMember } from "../setup/setup-import.ts";
 
 /** The account config of a very long project history: too large to scan on the server's thread for this list. */
 const ACCOUNT_FILE_MAX_BYTES = 32 * 1024 * 1024;

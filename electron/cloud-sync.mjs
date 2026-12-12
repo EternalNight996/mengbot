@@ -5,13 +5,13 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { foldKey, safeFolderName, skipped } from "./cloud-sync-rules.mjs";
+import { foldKey, safeFolderName, skipped } from "../shared/runtime/cloud-sync-rules.mjs";
 import { SyncAuthError, createSyncClient } from "./cloud-sync-client.mjs";
 import { CloudAsleepError, createCloudPowerGate } from "./cloud-power.mjs";
 import { fetchOutputs, newReport, passStopper, shareFolder } from "./cloud-sync-engine.mjs";
 import { openSyncState } from "./cloud-sync-state.mjs";
 import { watchFolder } from "./cloud-sync-scan.mjs";
-import { RECHECK_MS, copiedLent, folderKey as pathKey, lentReport, planLentCopies, reconcileLent, sameFolderOn } from "./lent-folders.mjs";
+import { RECHECK_MS, copiedLent, folderKey as pathKey, lentReport, planLentCopies, reconcileLent, sameFolderOn } from "../shared/runtime/lent-folders.mjs";
 import { applyStaged } from "./lent-staged.mjs";
 import { lentGit } from "./lent-git.mjs";
 

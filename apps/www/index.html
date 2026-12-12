@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="zh-CN" class="no-js">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MengBot · 中文优先的 AI 机器人团队</title>
+<meta name="description" content="MengBot 是一个中文优先的 AI 机器人团队：桌面端 + 自托管服务端，按岗位拆分机器人，会话、文件与任务留在你自己的数据目录。自带模型账号即可使用，需要时再订阅。" />
+<link rel="canonical" href="https://www.mengbot.com.cn/" />
+<meta name="theme-color" content="#0b0d10" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self' https:;" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="MengBot" />
+<meta property="og:title" content="MengBot · 中文优先的 AI 机器人团队" />
+<meta property="og:description" content="一个人干不完的活，交给一支机器人团队。桌面端 + 自托管服务端，按岗位拆分，数据留在本地。" />
+<meta property="og:url" content="https://www.mengbot.com.cn/" />
+<meta property="og:image" content="https://www.mengbot.com.cn/assets/og.svg" />
+<meta property="og:image:alt" content="MengBot —— 中文优先的 AI 机器人团队" />
+<meta property="og:locale" content="zh_CN" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="MengBot · 中文优先的 AI 机器人团队" />
+<meta name="twitter:description" content="按岗位拆分机器人，派活、接力、留下记录；数据留在你自己的机器上。" />
+<meta name="twitter:image" content="https://www.mengbot.com.cn/assets/og.svg" />
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="./assets/icon.png" />
+<link rel="stylesheet" href="./styles.css?v=20261120b" />
+<script>document.documentElement.className = document.documentElement.className.replace('no-js', 'js');</script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="./index.html">
+      <img src="./assets/logo.svg" alt="" width="26" height="26" />
+      <span>MengBot<small>数字员工团队</small></span>
+    </a>
+    <nav class="nav" aria-label="主导航">
+      <a href="./index.html" aria-current="page">首页</a>
+      <a href="https://market.mengbot.com.cn/" target="_blank" rel="noopener">资产中枢</a>
+      <a href="#download">下载</a>
+      <a href="#capabilities">能做什么</a>
+      <a href="#pricing">价格</a>
+      <a href="./business.html">商务合作</a>
+      <a href="./contact.html">联系我们</a>
+    </nav>
+    <div class="topbar-actions">
+      <div id="account-slot">
+        <a class="btn btn-ghost btn-sm" href="https://cloud.mengbot.com.cn/account" rel="noopener">登录</a>
+        <a class="btn btn-primary btn-sm" href="https://app.mengbot.com.cn/download.html" rel="noopener">免费下载</a>
+      </div>
+      <button class="menu-btn" type="button" id="menu-btn" aria-expanded="false" aria-controls="mobile-nav" aria-label="打开菜单">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round" /></svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-nav" id="mobile-nav">
+    <a href="./index.html">首页</a>
+    <a href="https://market.mengbot.com.cn/" target="_blank" rel="noopener">资产中枢</a>
+    <a href="#download">下载</a>
+    <a href="#capabilities">能做什么</a>
+    <a href="#pricing">价格</a>
+    <a href="./business.html">商务合作</a>
+    <a href="./contact.html">联系我们</a>
+    <a href="https://app.mengbot.com.cn/download.html" rel="noopener">免费下载</a>
+  </div>
+</header>
+
+<main id="main">
+
+  <div class="wrap">
+    <div class="notice-bar" data-site-notice hidden></div>
+  </div>
+
+  <section class="hero wrap">
+    <div class="hero-grid">
+      <div>
+        <p class="eyebrow">桌面端 + 自托管服务端</p>
+        <h1>一个人干不完的活，<br /><span class="grad">交给一支机器人团队</span></h1>
+        <p class="hero-lead">
+          MengBot 把 AI 拆成一排岗位：指挥负责拆需求，工程负责写代码，运营做内容，客服回消息。
+          一个任务派下去，谁接手、做到哪一步，都留在你自己的数据目录里。
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#download">免费下载桌面端</a>
+          <a class="btn btn-ghost" href="#pricing">看看多少钱</a>
+        </div>
+        <ul class="hero-facts">
+          <li>中文优先，默认中文界面</li>
+          <li>自带模型账号即可用</li>
+          <li>数据留在本机</li>
+          <li>Windows / macOS / Linux</li>
+        </ul>
+      </div>
+
+      <figure class="hero-shot-figure" style="margin:0">
+        <img class="hero-shot" src="./assets/screenshots/hero-console.png" alt="MengBot Cloud 控制台产品截图" width="1440" height="900" fetchpriority="high" />
+        <figcaption class="stage-caption">MengBot Cloud 控制台 · 实际产品截图</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="download-section" id="download">
+    <div class="wrap">
+      <div class="download-head">
+        <div>
+          <p class="eyebrow">DOWNLOAD MENGBOT</p>
+          <h2>一个团队，<span class="grad">在每个屏幕上。</span></h2>
+          <p>下载桌面端开始工作；手机和平板可以随时查看团队、派活和收结果。所有正式版本以 GitHub Releases 为主。</p>
+        </div>
+        <a class="download-github" href="https://github.com/EternalNight996/mengbot/releases/latest" target="_blank" rel="noopener">
+          <span>GitHub Releases</span>
+          <strong>查看全部版本和更新日志 →</strong>
+        </a>
+      </div>
+      <div class="platform-grid">
+        <a class="platform-card accent-blue" href="https://github.com/EternalNight996/mengbot/releases/latest" target="_blank" rel="noopener">
+          <figure><img src="./assets/screenshots/windows.svg" alt="MengBot 在 Windows 上的界面截图" loading="lazy" width="1200" height="760" /></figure>
+          <div class="platform-body"><div class="platform-name"><span class="platform-icon">⊞</span><h3>Windows</h3><span class="platform-tag">桌面端</span></div>
+            <p>Windows 10 / 11 · x64</p><span class="platform-cta">从 GitHub 下载 .exe →</span></div>
+        </a>
+        <a class="platform-card accent-orange" href="https://github.com/EternalNight996/mengbot/releases/latest" target="_blank" rel="noopener">
+          <figure><img src="./assets/screenshots/macos.svg" alt="MengBot 在 macOS 上的界面截图" loading="lazy" width="1200" height="760" /></figure>
+          <div class="platform-body"><div class="platform-name"><span class="platform-icon">⌘</span><h3>macOS</h3><span class="platform-tag">桌面端</span></div>
+            <p>Apple Silicon / Intel</p><span class="platform-cta">从 GitHub 下载 .dmg →</span></div>
+        </a>
+        <a class="platform-card accent-green" href="https://github.com/EternalNight996/mengbot/releases/latest" target="_blank" rel="noopener">
+          <figure><img src="./assets/screenshots/linux.svg" alt="MengBot 在 Linux 上的界面截图" loading="lazy" width="1200" height="760" /></figure>
+          <div class="platform-body"><div class="platform-name"><span class="platform-icon">◈</span><h3>Linux</h3><span class="platform-tag">桌面端</span></div>
+            <p>AppImage / deb</p><span class="platform-cta">从 GitHub 下载 →</span></div>
+        </a>
+        <a class="platform-card accent-purple" href="https://app.mengbot.com.cn/download.html">
+          <figure class="mobile-shot"><img src="./assets/screenshots/ios.svg" alt="MengBot 在 iPhone 上的界面截图" loading="lazy" width="520" height="760" /></figure>
+          <div class="platform-body"><div class="platform-name"><span class="platform-icon">●</span><h3>iOS</h3><span class="platform-tag">移动端</span></div>
+            <p>iPhone · TestFlight / GitHub 发布说明</p><span class="platform-cta">查看 iOS 版本 →</span></div>
+        </a>
+        <a class="platform-card accent-mint" href="https://app.mengbot.com.cn/download.html">
+          <figure class="mobile-shot"><img src="./assets/screenshots/android.svg" alt="MengBot 在 Android 上的界面截图" loading="lazy" width="520" height="760" /></figure>
+          <div class="platform-body"><div class="platform-name"><span class="platform-icon">▲</span><h3>Android</h3><span class="platform-tag">移动端</span></div>
+            <p>手机 / 平板 · APK 发布说明</p><span class="platform-cta">查看 Android 版本 →</span></div>
+        </a>
+      </div>
+      <p class="download-note">下载链接以 GitHub Releases 为主；国内下载入口作为镜像保留。移动端安装包以每个版本的发布说明为准。</p>
+    </div>
+  </section>
+
+  <section class="section wrap" id="capabilities">
+    <div class="section-head">
+      <p class="eyebrow">能做什么</p>
+      <h2>不是一个大聊天框，是一支能接活的团队</h2>
+      <p>下面六件事是现在就能用的，不是路线图。没做到的我们不会写在这里。</p>
+    </div>
+    <div class="bento">
+      <article class="card card-wide reveal">
+        <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3" /><circle cx="17" cy="11" r="2.4" /><path d="M3 19c.7-3 3-4.6 6-4.6s5.3 1.6 6 4.6M15.4 19c.4-2 1.6-3.1 3.3-3.1 1.2 0 2.2.6 2.8 1.7" stroke-linecap="round" /></svg></span>
+        <h3>团队式协作：派活、接力、互相评审</h3>
+        <p>按岗位拆机器人，不是一个助手干所有事。指挥拆任务并分派，工程写代码并跑测试，运营出稿，客服回消息；任务有交接记录，改了什么、谁改的，翻得到。</p>
+        <span class="meta">团队 / 房间 / 任务接力</span>
+      </article>
+
+      <article class="card reveal">
+        <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 17.5z" /><path d="M9 4v16M12.5 9h3M12.5 13h3" stroke-linecap="round" /></svg></span>
+        <h3>有记忆的工作区</h3>
+        <p>会话、文件、任务都落在你自己的数据目录。关机、重启、隔一周再开工，都能接着上次的地方继续。</p>
+        <span class="meta">会话 · 任务 · 文件</span>
+      </article>
+
+      <article class="card reveal">
+        <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9.5 14.5 14.5 9.5M8 11l-2.4 2.4a3.9 3.9 0 0 0 5.5 5.5L13 17M16 13l2.4-2.4a3.9 3.9 0 1 0-5.5-5.5L11 7" stroke-linecap="round" /></svg></span>
+        <h3>连接器与技能包</h3>
+        <p>邮件、日历、GitHub、Slack 一类连接器授权后，机器人能真的去读、去写；技能包是可复用的做事方法，装进库里就能被调用。</p>
+        <span class="meta">应用 · MCP · 技能</span>
+      </article>
+
+      <article class="card reveal">
+        <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="5" width="17" height="11" rx="2" /><path d="M8 19.5h8M12 16v3.5" stroke-linecap="round" /></svg></span>
+        <h3>桌面端常驻</h3>
+        <p>Electron 客户端：托盘常驻、开机自启、多窗口、语音与屏幕共享。关机就是关机——要「关机也在上班」，得加购 Cloud。</p>
+        <span class="meta">Windows · macOS · Linux</span>
+      </article>
+
+      <article class="card reveal">
+        <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3.5 20 8v8l-8 4.5L4 16V8z" /><path d="m4 8 8 4.5L20 8M12 12.5V20.5" stroke-linecap="round" /></svg></span>
+        <h3>自带模型账号</h3>
+        <p>默认 BYO：25+ 引擎由你自己登录或填 Key——Claude、ChatGPT、DeepSeek、通义、Kimi、OpenRouter、Ollama 和任何 OpenAI 兼容端点。不想折腾账号，也可以选带额度的套餐。</p>
+        <span class="meta">BYO 优先</span>
+      </article>
+
+      <article class="card card-wide reveal">
+        <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="2" /><rect x="4" y="14" width="16" height="6" rx="2" /><path d="M8 7h.01M8 17h.01" stroke-linecap="round" /></svg></span>
+        <h3>可自托管，数据可自持</h3>
+        <p>服务端可以跑在你自己的机器或自己的云上：<code>docker compose up -d</code> 一条命令起来，或者用 <code>pnpm dev:server</code> 直接跑。不登录云端也能用本地能力，会话不经过我们的服务器。</p>
+        <span class="meta">Docker Compose · Apache-2.0</span>
+      </article>
+    </div>
+  </section>
+
+  <section class="section wrap" id="products">
+    <div class="section-head">
+      <p class="eyebrow">产品矩阵</p>
+      <h2>五条产品线，加一个企业入口</h2>
+      <p>桌面端是主力，其余按需加购或搭配使用。点进去看各自的价格与限制。</p>
+    </div>
+    <div class="matrix">
+      <a class="matrix-item reveal" href="https://app.mengbot.com.cn/download.html" rel="noopener">
+        <span class="kicker">桌面端</span>
+        <h3>你的工位</h3>
+        <p>安装包装上就能用，自带更新、托盘常驻与多窗口；本地模型与本地数据都在这一层。</p>
+        <span class="go">下载安装包 →</span>
+      </a>
+      <a class="matrix-item reveal" href="https://pay.mengbot.com.cn/subscribe" rel="noopener">
+        <span class="kicker">Cloud</span>
+        <h3>关机也在上班</h3>
+        <p>把机器人放到云桌面常驻运行：共享或独享一台，定时任务不会因为你合上电脑而停。</p>
+        <span class="go">看云加购 →</span>
+      </a>
+      <a class="matrix-item reveal" href="https://market.mengbot.com.cn/" rel="noopener">
+        <span class="kicker">市场</span>
+        <h3>现成的岗位与连接器</h3>
+        <p>技能、应用、MCP、团队模板与工作流模板，看中的一键装进客户端，不用从空白开始配。</p>
+        <span class="go">逛市场 →</span>
+      </a>
+      <a class="matrix-item reveal" href="https://prompt.mengbot.com.cn/" rel="noopener">
+        <span class="kicker">提示词商城</span>
+        <h3>把好提示词攒成资产</h3>
+        <p>把反复调试过的提示词存成可复用条目，换一个机器人也能直接调用。</p>
+        <span class="go">进商城 →</span>
+      </a>
+      <a class="matrix-item reveal" href="./business.html#teams">
+        <span class="kicker">Teams</span>
+        <h3>一个团队一份工位</h3>
+        <p>共享机器人、组织记忆、权限与审计、账号池；按座计费，新人入职直接进去用。</p>
+        <span class="go">团队方案 →</span>
+      </a>
+      <a class="matrix-item reveal" href="./business.html">
+        <span class="kicker">企业</span>
+        <h3>私有部署与对接</h3>
+        <p>装在自己机房、接内部系统、按企业流程定制；SSO、审计与 SLA 按需谈。</p>
+        <span class="go">谈企业方案 →</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="section wrap" id="pricing">
+    <div class="section-head">
+      <p class="eyebrow">价格</p>
+      <h2>按月订阅，也能一次买断</h2>
+      <p>价格由购买页统一维护，这里显示的是当前生效的数字。买断解锁档（¥9 / ¥99 / ¥299 永久）在购买页里。</p>
+    </div>
+
+    <div class="pricing" id="pricing-cards">
+      <article class="plan" data-tier="personal">
+        <div class="plan-head"><h3>个人版</h3></div>
+        <p class="for">给自己配两三个岗位：写东西、查资料、整理文件</p>
+        <p class="price"><span class="cur">¥</span><span class="num text" data-price>以购买页为准</span><span class="per" data-period></span></p>
+        <p class="price-note" data-price-note></p>
+        <ul class="plan-list" data-plan-list>
+          <li><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" stroke-linecap="round" /></svg><span>10 个机器人</span></li>
+          <li><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" stroke-linecap="round" /></svg><span>3 个应用连接</span></li>
+          <li><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" stroke-linecap="round" /></svg><span>2000 张记忆卡片</span></li>
+          <li><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" stroke-linecap="round" /></svg><span>自带模型账号</span></li>
+        </ul>
+        <a class="btn btn-block" href="https://pay.mengbot.com.cn/subscribe" rel="noopener">查看并订阅</a>
+      </article>
+
+      <article class="plan hot" data-tier="pro">
+        <div class="plan-head"><h3>个人 Pro</h3><span class="tag">多数人买这个</span></div>
+        <p class="for">每天让机器人干几小时活的人</p>
+        <p class="price"><span class="cur">¥</span><span class="num text" data-price>以购买页为准</span><span class="per" data-period></span></p>
+        <p class="price-note" data-price-note></p>
+        <ul class="plan-list" data-plan-list>
+          <li><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" stroke-linecap="round" /></svg><span>10 个机器人</span></li>
+          <li><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" stroke-linecap="round" /></svg><span>5 个应用连接</span></li>
+          <li><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" stroke-linecap="round" /></svg><span>10000 张记忆卡片</span></li>
+          <li><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" stroke-linecap="round" /></svg><span>每月赠送额度，备份保留 14 天</span></li>
+        </ul>
+        <a class="btn btn-primary btn-block" href="https://pay.mengbot.com.cn/subscribe" rel="noopener">查看并订阅</a>
+      </article>
+
+      <article class="plan" data-tier="max">
+        <div class="plan-head"><h3>Max</h3></div>
+        <p class="for">不想在配额上算账、要独享云的人</p>
+        <p class="price"><span class="cur">¥</span><span class="num text" data-price>以购买页为准</span><span class="per" data-period></span></p>
+        <p class="price-note" data-price-note></p>
+        <ul class="plan-list" data-plan-list>
+          <li><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" stroke-linecap="round" /></svg><span>不限机器人与应用</span></li>
+          <li><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" stroke-linecap="round" /></svg><span>100000 张记忆卡片</span></li>
+          <li><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" stroke-linecap="round" /></svg><span>独享云桌面与更大额度</span></li>
+          <li><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" stroke-linecap="round" /></svg><span>备份保留 30 天 + 异地容灾</span></li>
+        </ul>
+        <a class="btn btn-block" href="https://pay.mengbot.com.cn/subscribe" rel="noopener">查看并订阅</a>
+      </article>
+    </div>
+    <p class="pricing-note">
+      价格、额度与退款规则以<a href="https://pay.mengbot.com.cn/subscribe" rel="noopener">购买页</a>为准；年付与半年付在购买页可切换。
+      团队按座计费、企业私有化按年报价，见<a href="./business.html">商务合作</a>。
+    </p>
+  </section>
+
+  <section class="section wrap" id="trust">
+    <div class="section-head">
+      <p class="eyebrow">为什么敢把活交给它</p>
+      <h2>本地优先，数据你说了算</h2>
+    </div>
+    <div class="trust">
+      <article class="trust-item reveal">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8 12h8" stroke-linecap="round" /></svg>本地优先</h3>
+        <p>模型调用由你的机器发起，会话、文件、任务落在你自己的数据目录。不登录云端也能用本地能力。</p>
+      </article>
+      <article class="trust-item reveal">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3.5 20 8v8l-8 4.5L4 16V8z" /><path d="m9 12 2.2 2.2L15.5 10" stroke-linecap="round" /></svg>数据自持</h3>
+        <p>账号数据随你走：换机器重新登录即可，不靠我们的服务器保存你的工作记录。要备份就备份目录本身。</p>
+      </article>
+      <article class="trust-item reveal">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 4.5h9l3.5 3.5v11.5A1.5 1.5 0 0 1 17 21H6a1.5 1.5 0 0 1-1.5-1.5v-14A1.5 1.5 0 0 1 6 4.5z" /><path d="M9 12h6M9 16h4" stroke-linecap="round" /></svg>可自托管</h3>
+        <p><code>docker compose up -d</code> 起服务端，或用 <code>pnpm</code> 直接跑。装在内网、跑在自己的云上都可以。</p>
+      </article>
+      <article class="trust-item reveal">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20c4.2-1.4 6.5-4.4 6.5-8.5V6.3L12 4 5.5 6.3v5.2C5.5 15.6 7.8 18.6 12 20z" /><path d="m9.2 12 2 2 3.6-3.7" stroke-linecap="round" /></svg>开源可查</h3>
+        <p>主程序以 Apache-2.0 发布：可以商用、可以自托管、可以二次开发，保留版权与许可声明即可。第三方组件归属列在 NOTICE。</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section wrap" id="faq">
+    <div class="section-head">
+      <p class="eyebrow">常见问题</p>
+      <h2>买之前最常问的八个问题</h2>
+    </div>
+    <div class="faq">
+      <details>
+        <summary>MengBot 和直接用聊天网页有什么区别？</summary>
+        <p>聊天网页是「你问一句它答一句」；MengBot 把工作拆给多个岗位的机器人：有人拆任务、有人执行、有人检查，中间的动作（读文件、发邮件、跑命令、改代码）由连接器和技能去真做。做完的记录落在你的工作区里，下次接着用。</p>
+      </details>
+      <details>
+        <summary>我需要自己准备模型账号吗？</summary>
+        <p>默认需要，这也是最省钱的方式：用自己的 Claude / ChatGPT / DeepSeek / 通义 / Kimi 账号或 API Key，我们只收软件与云的费用。不想折腾账号时，可以选带额度的套餐，额度按模型官方价加 20% 扣减，不赊账。</p>
+      </details>
+      <details>
+        <summary>我的数据存在哪里？</summary>
+        <p>会话、文件、任务存在你本机的数据目录，不经过我们的服务器。自建服务端时数据在你自己那台机器上；订阅 Cloud 时数据在你租用的那台云桌面里。我们不转售、也不共享任何人的账号额度。</p>
+      </details>
+      <details>
+        <summary>免费能用到什么程度？</summary>
+        <p>免费档给 2 个机器人、自带模型账号、本地使用，先把流程跑通足够。要更多机器人与应用连接，再看个人版 / Pro；要关机也在跑，加 Cloud。</p>
+      </details>
+      <details>
+        <summary>支持哪些系统？</summary>
+        <p>桌面端有 Windows、macOS、Linux 三套安装包。服务端可以用 Docker Compose 部署在 Linux 上，也可以直接用 pnpm 跑起来。手机端目前不做。</p>
+      </details>
+      <details>
+        <summary>能不能装在自己的服务器上？</summary>
+        <p>可以。仓库自带 compose 配置，一条命令起服务端；装在办公网内网、自己的云主机上都行。内网系统对接、按企业流程定制、SSO 与审计这些，走商务合作谈。</p>
+      </details>
+      <details>
+        <summary>订阅和买断有什么区别？</summary>
+        <p>订阅是按月付，含云常驻、额度、团队协作这类持续消耗的服务；买断是一次性付清，只买软件本身（不限机器人、不限应用），不含云和额度。两者都在购买页，价格以页面为准。</p>
+      </details>
+      <details>
+        <summary>发票、退款怎么处理？</summary>
+        <p>订阅 14 天内可申请退款，先扣掉已消耗的额度与云时长，剩余原路退回。需要发票请在<a href="./contact.html?interest=other">留言</a>里写明抬头与税号，客服会跟进确认。</p>
+      </details>
+    </div>
+  </section>
+
+  <section class="section-tight wrap">
+    <div class="band">
+      <h2>先装上，跑一件真活再说</h2>
+      <p>免费档够你把第一个岗位跑通：装客户端、接自己的模型账号、让它整理一个文件夹或者回一批邮件。</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="https://app.mengbot.com.cn/download.html" rel="noopener">免费下载桌面端</a>
+        <a class="btn btn-ghost" href="./contact.html">有问题，先聊聊</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="./index.html">
+          <img src="./assets/logo.svg" alt="" width="26" height="26" />
+          <span>MengBot</span>
+        </a>
+        <p>中文优先的 AI 机器人团队。桌面端 + 自托管服务端，数据留在你自己的机器上。</p>
+      </div>
+      <div class="footer-col">
+        <h4>产品</h4>
+        <a href="https://app.mengbot.com.cn/download.html" rel="noopener">桌面端下载</a>
+        <a href="https://pay.mengbot.com.cn/subscribe" rel="noopener">订阅与 Cloud</a>
+        <a href="https://market.mengbot.com.cn/" rel="noopener">市场</a>
+        <a href="https://prompt.mengbot.com.cn/" rel="noopener">提示词商城</a>
+      </div>
+      <div class="footer-col">
+        <h4>合作</h4>
+        <a href="./business.html">商务与合作</a>
+        <a href="./business.html#enterprise">企业私有化</a>
+        <a href="./business.html#api">API 与插件接入</a>
+        <a href="./business.html#teams">团队版</a>
+      </div>
+      <div class="footer-col">
+        <h4>关于</h4>
+        <a href="./contact.html">联系我们</a>
+        <a href="./legal.html">用户协议</a>
+        <a href="./legal.html#privacy">隐私政策</a>
+        <a href="./legal.html#refund">退款规则</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© 2026 惠州市梦游科技有限公司</span>
+      <span><a href="./legal.html">[[ICP]]</a></span>
+      <span>邮箱：<a href="mailto:mengbot996@163.com">mengbot996@163.com</a></span>
+      <span><a href="./contact.html">客服与工作时间</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="./app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,907 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Image as ImageIcon, KeyRound, LockKeyhole,
+  MessageSquare, Mic, Monitor, Phone, RefreshCw, ScanSearch, Settings2, ShieldCheck, Sparkles, Video,
+} from "lucide-react";
+
+import { api, useStore, type ConfigStatus } from "@/state/store";
+import { t } from "@/lib/i18n";
+import { cn } from "@/lib/cn";
+import type { AggregateUsage } from "@/lib/aggregate-quota";
+import { remainingCny } from "@/lib/aggregate-quota";
+import type { AiCapabilityChoice, AiCapabilityId, AiSettingsView } from "../../shared/ai-settings";
+import {
+  CAPABILITY_DESCRIPTION_KEY, CAPABILITY_LABEL_KEY, CAPABILITY_ORDER, capabilityModels, choiceForMode,
+  resolveAiSelection, type AiCatalogResponse, type ModelAvailability, type ResolvedAiSelection,
+} from "@/lib/ai-capabilities";
+import { EnginesSettings } from "./EnginesSettings";
+import { ImageModelSettings } from "./ImageModelSettings";
+import { VideoModelSettings } from "./VideoModelSettings";
+import { DecisionModelSettings } from "./DecisionModelSettings";
+import { LiveProviderSettings } from "./LiveProviderSettings";
+import { KeysPage } from "./keys/KeysPage";
+import { AggregateQuotaCard } from "./keys/AggregateQuotaCard";
+import { MengBotAccountCard } from "./keys/MengBotAccountCard";
+import { KEY_CATALOG, savedState } from "./keys/key-catalog";
+import { openKeySettings, useKeyFocus } from "./keys/key-focus";
+import { SettingsGroup, Switch } from "./SettingsPrimitives";
+
+type AiView = "home" | "mengbot" | "own" | { capability: AiCapabilityId };
+
+const CARD = "rounded-xl bg-card max-md:rounded-2xl in-data-[settings-look=simple]:rounded-[12px] in-data-[settings-look=simple]:border-[0.5px] in-data-[settings-look=simple]:border-(--settings-edge) in-data-[settings-look=simple]:bg-menu";
+
+function CapabilityIcon({ capability, size = 18 }: { capability: AiCapabilityId; size?: number }) {
+  const Icon = capability === "chat" ? MessageSquare : capability === "image" ? ImageIcon : capability === "video" ? Video : capability === "call" ? Phone
+    : capability === "voice" ? Mic : ScanSearch;
+  return <Icon size={size} aria-hidden="true" />;
+}
+
+/** A clickable settings row. The whole row is one button so the card and its chevron share a hit area. */
+function AiCard({ icon, title, subtitle, right, locked, onClick, children }: {
+  icon: ReactNode;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  right?: ReactNode;
+  locked?: boolean;
+  onClick: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div data-ai-card className={cn(CARD, "overflow-hidden", locked && "opacity-70")}>
+      <button type="button" onClick={onClick} className="flex w-full cursor-pointer items-center gap-4 px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60">
+        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-[11px] border border-hairline/50 bg-raised text-ink-secondary">{icon}</span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2 text-[14.5px] font-semibold leading-5 text-ink">{title}</span>
+          {subtitle && <span className="mt-0.5 block truncate text-[12.5px] leading-[18px] text-ink-secondary">{subtitle}</span>}
+        </span>
+        <span className="flex shrink-0 items-center gap-2">{right}<ChevronRight size={17} aria-hidden="true" className="text-ink-tertiary" /></span>
+      </button>
+      {children}
+    </div>
+  );
+}
+
+function Badge({ tone, children }: { tone: "auto" | "fixed" | "warn" | "plain"; children: ReactNode }) {
+  return <span data-ai-badge={tone} className={cn(
+    "rounded-full border px-2 py-0.5 text-[11.5px] leading-4",
+    tone === "auto" && "border-accent/35 bg-accent/10 text-accent-text",
+    tone === "fixed" && "border-success/30 bg-success/10 text-success",
+    tone === "warn" && "border-warning/30 bg-warning/10 text-warning",
+    tone === "plain" && "border-hairline/50 bg-raised text-ink-secondary",
+  )}>{children}</span>;
+}
+
+function sourceOf(model: ModelAvailability | undefined): string {
+  if (!model) return "";
+  return model.source === "mengbot" ? t("settings.ai.source.mengbot") : t("settings.ai.source.own");
+}
+
+function nameOf(model: ModelAvailability | undefined): string {
+  if (!model) return t("settings.ai.noModel");
+  return model.labelKey ? t(model.labelKey) : model.label;
+}
+
+function reasonOf(selection: ResolvedAiSelection): string {
+  return t(selection.reason === "auto-mengbot" ? "settings.ai.reason.auto.mengbot"
+    : selection.reason === "auto-own" ? "settings.ai.reason.auto.own"
+      : selection.reason === "fixed" ? "settings.ai.reason.fixed"
+        : selection.reason === "unknown-fixed" ? "settings.ai.reason.unknown"
+          : "settings.ai.reason.none");
+}
+
+function noteOf(model: ModelAvailability): string {
+  if (model.note === "plan-off") return t("settings.ai.planOff");
+  if (model.note === "balance") return t("settings.ai.balanceUnknown");
+  if (model.note === "not-connected") return t("settings.ai.notConnected");
+  if (model.note === "unknown-fixed") return t("settings.ai.modelUnavailable");
+  return t("settings.ai.unconnected");
+}
+
+function serverReason(reason: string): string {
+  const map: Record<string, string> = {
+    "takeover-mengbot": "settings.ai.reason.auto.mengbot",
+    "takeover-fallback": "settings.ai.reason.auto.own",
+    "own-auto": "settings.ai.reason.auto.own",
+    fixed: "settings.ai.reason.fixed",
+    "no-gateway": "settings.ai.reason.none",
+    "no-model": "settings.ai.reason.none",
+    "fixed-unavailable": "settings.ai.modelUnavailable",
+    "not-wired": "settings.ai.modelNotWired",
+  };
+  return t((map[reason] ?? "settings.ai.reason.none") as never);
+}
+
+function ModelSelect({ capability, value, options, onChange }: {
+  capability: AiCapabilityId;
+  value: string;
+  options: ModelAvailability[];
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const current = options.find((model) => model.id === value);
+  const label = current ? nameOf(current) : t("settings.ai.auto");
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  return (
+    <div ref={root} className="relative mt-1.5">
+      <button
+        type="button"
+        aria-label={`${t(CAPABILITY_LABEL_KEY[capability])} · ${t("settings.ai.how")}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        data-ai-aggregate-model={capability}
+        onClick={() => setOpen((next) => !next)}
+        className="flex w-full items-center justify-between gap-2 rounded-lg border border-hairline/50 bg-card px-2.5 py-1.5 text-left text-[12px] text-ink transition-colors hover:border-accent/40 hover:bg-raised"
+      >
+        <span className="min-w-0 truncate">{label}</span>
+        <ChevronDown size={13} aria-hidden="true" className={cn("shrink-0 text-ink-tertiary transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div role="listbox" aria-label={t(CAPABILITY_LABEL_KEY[capability])} style={{ backgroundColor: "var(--color-app)" }} className="absolute inset-x-0 z-[80] mt-1.5 max-h-72 overflow-auto rounded-xl border border-hairline/60 p-1 shadow-[0_18px_50px_rgba(0,0,0,.45)] ring-1 ring-black/20">
+          <button type="button" role="option" aria-selected={value === "auto"} onClick={() => { onChange("auto"); setOpen(false); }}
+            className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors hover:bg-raised", value === "auto" && "bg-accent/10 text-accent-text")}>
+            <span className="grid size-6 shrink-0 place-items-center rounded-md bg-raised text-[10px] font-semibold text-ink-tertiary">★</span>
+            <span className="min-w-0 flex-1 truncate">{t("settings.ai.auto")}</span>
+            {value === "auto" && <Check size={13} aria-hidden="true" />}
+          </button>
+          {options.map((model, index) => (
+            <button key={model.id} type="button" role="option" aria-selected={value === model.id}
+              onClick={() => { onChange(model.id); setOpen(false); }}
+              className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-raised", value === model.id && "bg-accent/10")}>
+              <span className="grid size-6 shrink-0 place-items-center rounded-md bg-raised text-ink-secondary"><CapabilityIcon capability={capability} size={13} /></span>
+              <span className="shrink-0 font-mono text-[10px] tabular-nums text-ink-tertiary">{String(index + 1).padStart(2, "0")}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12px] text-ink">{nameOf(model)}</span>
+                <span className="mt-0.5 flex items-center gap-1.5 overflow-hidden">
+                  <span className="shrink-0 text-[10.5px] text-ink-tertiary">{sourceOf(model)}</span>
+                  {index === 0 && <span className="shrink-0 rounded-full bg-accent/10 px-1.5 py-0 text-[10px] text-accent-text">推荐👍</span>}
+                  <span className="truncate text-[10.5px] text-ink-tertiary">{model.priceLabel ?? t("settings.ai.priceByUse")}</span>
+                </span>
+              </span>
+              {value === model.id && <Check size={13} aria-hidden="true" className="shrink-0 text-accent-text" />}
+            </button>
+          ))}
+          {options.length === 0 && <p className="px-3 py-2 text-[11.5px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AiSettingsPage() {
+  const { state, dispatch } = useStore();
+  const config = state.config;
+  const [view, setView] = useState<AiView>("home");
+  const [usage, setUsage] = useState<AggregateUsage | null>(null);
+  const [usageUnreachable, setUsageUnreachable] = useState(false);
+  const [catalog, setCatalog] = useState<AiCatalogResponse | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [otherKeysOpen, setOtherKeysOpen] = useState(false);
+  const [forceConfirm, setForceConfirm] = useState(false);
+  const accountInstanceRepair = useRef(false);
+  const migrationStarted = useRef(false);
+  const keyFocus = useKeyFocus();
+
+  const ai: AiSettingsView = config?.ai
+    ? {
+      ...config.ai,
+      caps: config.ai.caps ?? {},
+      advanced: config.ai.advanced ?? { reasoning: "auto", fallbackOrder: ["mengbot", "own", "error"] },
+      revision: config.ai.revision ?? 0,
+    }
+    : {
+      takeover: false, forceTakeover: false, caps: {}, capsBeforeForce: {}, assigned: {}, disabled: [], advanced: { reasoning: "auto", fallbackOrder: ["mengbot", "own", "error"] }, migrationVersion: 0, revision: 0,
+    };
+
+  const reloadConfig = useCallback(async () => {
+    const next = await Promise.resolve(api<ConfigStatus>("/api/config"));
+    if (next) dispatch({ type: "configStatus", config: next });
+    return next;
+  }, [dispatch]);
+
+  const ensureAccountInstance = useCallback(async () => {
+    const account = config?.mengbotAccount;
+    if (account?.connected !== true) return;
+    if (accountInstanceRepair.current) return;
+    accountInstanceRepair.current = true;
+    try {
+      await Promise.resolve(api("/api/config", {
+        method: "PUT",
+        body: JSON.stringify({
+          instances: {
+            mengbotAccount: {
+              driver: "openai-compat",
+              displayName: "MengBot 账号",
+              access: "api",
+              enabled: true,
+              config: {
+                url: account.baseUrl?.trim() || "https://apikey.mengbot.com.cn/v1",
+                apiKeyEnv: "MB_ACCOUNT_TOKEN",
+                exclusiveKeyEnv: true,
+              },
+            },
+          },
+        }),
+      }));
+      await reloadConfig();
+    } catch {
+      accountInstanceRepair.current = false;
+      // The force resolver will fall back to the normal selection if this repair is refused.
+    }
+  }, [config?.mengbotAccount, reloadConfig]);
+
+  const loadUsage = useCallback(async () => {
+    setUsageUnreachable(false);
+    try {
+      const next = await Promise.resolve(api<AggregateUsage>("/api/aggregate/usage"));
+      if (next) setUsage(next);
+      return next;
+    } catch {
+      setUsageUnreachable(true);
+      return null;
+    }
+  }, []);
+
+  const loadCatalog = useCallback(async () => {
+    try {
+      const next = await Promise.resolve(api<AiCatalogResponse>("/api/ai-models"));
+      if (next) setCatalog(next);
+      return next;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const refreshModels = useCallback(async () => {
+    setBusy("models");
+    try {
+      await loadCatalog();
+      await loadUsage();
+      await reloadConfig();
+      setNote(t("settings.ai.modelsFetched"));
+    } finally {
+      setBusy(null);
+    }
+  }, [loadCatalog, loadUsage, reloadConfig]);
+
+  useEffect(() => { void loadUsage(); void loadCatalog(); }, [loadUsage, loadCatalog]);
+
+  // Older accounts connected before the aggregate instance existed need it before force takeover
+  // can point chat at MengBot.
+  useEffect(() => { if (ai.forceTakeover) void ensureAccountInstance(); }, [ai.forceTakeover, ensureAccountInstance]);
+
+  // The first open on an older workspace migrates the old picks into `ai` once. The server writes
+  // config.json.ai-migration-*.bak before touching the file, and the call is a no-op after that.
+  useEffect(() => {
+    if (!config) return;
+    if (config.ai?.migrationVersion) return;
+    if (migrationStarted.current) return;
+    migrationStarted.current = true;
+    void Promise.resolve(api("/api/ai-settings/migrate", { method: "POST" }))
+      .then(() => reloadConfig())
+      .catch(() => { migrationStarted.current = false; });
+  }, [config, reloadConfig]);
+
+  // A key row opened from a capability's “set up” starts on the self-configured page; the key row
+  // then lands itself and lights up.
+  useEffect(() => {
+    if (keyFocus) {
+      setView("own");
+      setOtherKeysOpen(true);
+    }
+  }, [keyFocus]);
+
+  useEffect(() => {
+    if (!note) return;
+    const timer = window.setTimeout(() => setNote(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [note]);
+
+  const saveAi = useCallback(async (patch: Partial<AiSettingsView>, message?: string) => {
+    setBusy("save");
+    try {
+      const next = await Promise.resolve(api<ConfigStatus>("/api/config", {
+        method: "PUT",
+        body: JSON.stringify({ ai: { ...patch, revision: ai.revision } }),
+      }));
+      if (next) dispatch({ type: "configStatus", config: next });
+      if (message) setNote(message);
+      return next;
+    } catch (cause) {
+      const messageText = cause instanceof Error ? cause.message : String(cause);
+      setNote(/revision|another window/i.test(messageText) ? t("settings.ai.revisionConflict") : t("settings.ai.error.save"));
+      await reloadConfig().catch(() => {});
+      return undefined;
+    } finally {
+      setBusy(null);
+    }
+  }, [ai.revision, dispatch, reloadConfig]);
+
+  const updateCap = useCallback(async (capability: AiCapabilityId, choice: AiCapabilityChoice, message: string) => {
+    await saveAi({ takeover: ai.takeover, caps: { ...ai.caps, [capability]: choice } }, message);
+    // Language model: a fixed choice also becomes the chat default, so "pin it here" is visible in the
+    // model switcher and in new turns instead of staying a settings-only flag.
+    if (capability !== "chat" || choice.mode !== "fixed" || !choice.modelId) return;
+    const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
+    const target = state.instances.find((instance) =>
+      instance.driverKind === "openai-compat" && instance.models.options.some((option) => option.id === choice.modelId));
+    if (bot && target) {
+      dispatch({ type: "setModel", botId: bot.id, selection: { instanceId: target.instanceId, model: choice.modelId }, updateBotDefault: true });
+    }
+  }, [ai.caps, ai.takeover, saveAi, state, dispatch]);
+
+  const toggleForceTakeover = useCallback(async (enabled: boolean) => {
+    if (enabled) {
+      setForceConfirm(true);
+      return;
+    }
+    await saveAi({
+      forceTakeover: false,
+      caps: ai.capsBeforeForce,
+      capsBeforeForce: {},
+      assigned: {},
+    }, t("settings.ai.forceOff"));
+  }, [ai.capsBeforeForce, saveAi]);
+
+  const assignedModels = useCallback((fresh: AiCatalogResponse | null, liveUsage: AggregateUsage | null) => {
+    const assigned: NonNullable<AiSettingsView["assigned"]> = {};
+    for (const capability of CAPABILITY_ORDER) {
+      // Disabled or not-entitled capabilities are never assigned; fixed choices stay untouched.
+      if (ai.disabled.includes(capability) || ai.caps[capability]?.mode === "fixed") continue;
+      const capKey = capability === "call" ? "realtime" : capability === "voice" ? "tts" : capability === "judge" ? "decision" : capability;
+      if (liveUsage?.caps?.[capKey] !== true) continue;
+      const list = capability === "voice"
+        ? [...(fresh?.capabilities.voice?.tts ?? []), ...(fresh?.capabilities.voice?.asr ?? [])]
+        : fresh?.capabilities[capability] ?? [];
+      const chosen = list.find((entry) => entry.id === ai.assigned[capability]) ?? list.find((entry) => entry.id.startsWith("mb:"));
+      if (chosen) assigned[capability] = chosen.id;
+    }
+    return assigned;
+  }, [ai.assigned, ai.caps, ai.disabled]);
+
+  const confirmForceTakeover = useCallback(async () => {
+    setForceConfirm(false);
+    await ensureAccountInstance();
+    const [fresh, liveUsage] = await Promise.all([catalog ?? loadCatalog(), loadUsage()]);
+    await saveAi({
+      takeover: true,
+      forceTakeover: true,
+      capsBeforeForce: ai.caps,
+      caps: ai.caps,
+      assigned: assignedModels(fresh, liveUsage),
+    }, t("settings.ai.forceOn"));
+  }, [ai.caps, catalog, ensureAccountInstance, assignedModels, loadCatalog, loadUsage, saveAi]);
+
+  const reassignForcedModels = useCallback(async () => {
+    if (busy !== null) return;
+    setBusy("models");
+    try {
+      const [fresh, liveUsage] = await Promise.all([catalog ?? loadCatalog(), loadUsage()]);
+      await saveAi({ takeover: true, forceTakeover: true, caps: ai.caps, assigned: assignedModels(fresh, liveUsage) }, t("settings.ai.reassigned"));
+    } finally {
+      setBusy(null);
+    }
+  }, [ai.caps, assignedModels, busy, catalog, loadCatalog, loadUsage, saveAi]);
+
+  const toggleCapability = useCallback(async (capability: AiCapabilityId) => {
+    const disabled = ai.disabled.includes(capability)
+      ? ai.disabled.filter((entry) => entry !== capability)
+      : [...ai.disabled, capability];
+    await saveAi({ takeover: ai.takeover, disabled });
+  }, [ai.disabled, ai.takeover, saveAi]);
+
+  const toggleTakeover = useCallback(async () => {
+    if (ai.takeover) {
+      await saveAi({
+        takeover: false,
+        forceTakeover: false,
+        ...(ai.forceTakeover ? { caps: ai.capsBeforeForce, capsBeforeForce: {}, assigned: {} } : {}),
+      }, t("settings.ai.takeoverOff"));
+      return;
+    }
+    await saveAi({ takeover: true }, t("settings.ai.takeoverOn"));
+  }, [ai.capsBeforeForce, ai.forceTakeover, ai.takeover, saveAi]);
+
+  const allDefault = useCallback(async () => {
+    const usable = CAPABILITY_ORDER.filter((capability) => usage?.caps?.[capability === "call" ? "realtime" : capability === "voice" ? "tts" : capability === "judge" ? "decision" : capability] === true);
+    if (usable.length === 0) {
+      setNote(t("settings.ai.zeroDefault"));
+      return;
+    }
+    const caps: AiSettingsView["caps"] = { ...ai.caps };
+    for (const capability of usable) caps[capability] = { mode: "auto" };
+    const skipped = CAPABILITY_ORDER.filter((capability) => !usable.includes(capability));
+    await saveAi(
+      { takeover: true, caps },
+      skipped.length ? t("settings.ai.skipped", { list: skipped.map((capability) => t(CAPABILITY_LABEL_KEY[capability])).join(", ") }) : t("settings.ai.allDefaultDone"),
+    );
+  }, [ai.caps, saveAi, usage]);
+
+  const restore = useCallback(async () => {
+    setBusy("restore");
+    try {
+      await Promise.resolve(api("/api/ai-settings/restore", { method: "POST" }));
+      await reloadConfig();
+      setNote(t("settings.ai.restoreDone"));
+      setView("own");
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause);
+      setNote(/already|恢复过|restored/i.test(message) ? t("settings.ai.restoreAlready") : t("settings.ai.error.restore"));
+    } finally {
+      setBusy(null);
+    }
+  }, [reloadConfig]);
+
+  const vendorCounts = useMemo(() => {
+    let connected = 0;
+    for (const entry of KEY_CATALOG) {
+      if (entry.kind === "uses") continue;
+      if (savedState(entry, config).configured) connected += 1;
+    }
+    return { connected, total: KEY_CATALOG.filter((entry) => entry.kind !== "uses").length };
+  }, [config]);
+
+  const catalogCount = useMemo(() => {
+    if (!catalog) return 0;
+    const ids = new Set<string>();
+    for (const list of [catalog.capabilities.chat, catalog.capabilities.image, catalog.capabilities.video, catalog.capabilities.call, catalog.capabilities.judge]) {
+      for (const entry of list ?? []) ids.add(entry.id);
+    }
+    for (const entry of [...(catalog.capabilities.voice?.tts ?? []), ...(catalog.capabilities.voice?.asr ?? [])]) ids.add(entry.id);
+    return ids.size;
+  }, [catalog]);
+
+  const aggregateHealthy = usage?.configured === true && usage.failure === null && CAPABILITY_ORDER.some((capability) => usage.caps?.[{
+    chat: "chat", image: "image", video: "video", call: "realtime", voice: "tts", judge: "decision",
+  }[capability]] === true);
+  const aggregateConnected = usage?.configured === true || config?.mengbotAccount?.connected === true;
+  const usableCapabilities = usage ? CAPABILITY_ORDER.filter((capability) => usage.caps?.[{
+    chat: "chat", image: "image", video: "video", call: "realtime", voice: "tts", judge: "decision",
+  }[capability]] === true) : [];
+  const usableCaps = usableCapabilities.length;
+  const zeroChecked = useRef(false);
+  useEffect(() => {
+    if (!usage || zeroChecked.current) return;
+    zeroChecked.current = true;
+    if (usableCaps === 0 && ai.takeover) void saveAi({ takeover: false }, t("settings.ai.takeoverZero"));
+  }, [ai.takeover, saveAi, usage, usableCaps]);
+  const balance = usage?.period ? remainingCny(usage.period) : null;
+  const balanceReadable = usage?.dreamcoin !== null && usage?.dreamcoin !== undefined;
+  const accountLine = aggregateHealthy
+    ? t("settings.ai.connected")
+    : aggregateConnected ? (usableCaps === 0 ? t("settings.ai.noAggregate") : t("settings.ai.connectionTrouble")) : t("settings.ai.notConnected");
+  const balanceLine = balanceReadable
+    ? `${t("settings.ai.balance", { points: String(usage!.dreamcoin) })}${balance !== null ? ` · ¥${balance.toFixed(2)}` : ""}`
+    : t("settings.ai.balanceUnknown");
+
+  const modelFor = (capability: AiCapabilityId) => {
+    const models = capabilityModels(capability, config, usage, catalog);
+    return { models, selection: resolveAiSelection(capability, ai.caps[capability], models) };
+  };
+
+  const openKey = (keyId: Parameters<typeof openKeySettings>[0]) => {
+    setView("own");
+    if (keyId) dispatch(openKeySettings(keyId));
+  };
+
+  const home = (
+    <>
+      <SettingsGroup label={t("settings.ai.sources")} block="ai-sources">
+        <AiCard
+          icon={<Sparkles size={18} />}
+          title={<>{t("settings.ai.mengbot")} {aggregateHealthy && <span aria-hidden="true" className="size-1.5 rounded-full bg-success shadow-[0_0_8px_var(--color-success)]" />}</>}
+          subtitle={usage ? `${accountLine} · ${balanceLine} · ${t("settings.ai.supports", { count: String(usableCaps) })}` : accountLine}
+          right={<Badge tone={aggregateHealthy ? "fixed" : aggregateConnected ? "warn" : "plain"}>{aggregateHealthy ? t("settings.ai.connected") : aggregateConnected ? t("settings.ai.connectionTrouble") : t("settings.ai.connect")}</Badge>}
+          onClick={() => setView("mengbot")}
+        >
+          <div className="flex flex-wrap items-center gap-3 border-t border-hairline/40 px-4 py-3">
+            <Switch checked={ai.takeover} disabled={busy !== null} aria-label={t("settings.ai.takeover")} data-ai-takeover
+              onClick={() => void toggleTakeover()} />
+            <div className="min-w-0 flex-1">
+              <div className="text-[13px] font-medium text-ink">{t("settings.ai.takeover")}</div>
+              <div className="text-[12px] leading-4 text-ink-secondary">{ai.forceTakeover ? t("settings.ai.forceActiveNote") : ai.takeover ? t("settings.ai.takeoverOn") : t("settings.ai.takeoverOff")}</div>
+            </div>
+            <button type="button" className="ui-button shrink-0" data-ai-fetch-models disabled={busy !== null} onClick={() => void refreshModels()}>
+              <RefreshCw size={13} aria-hidden="true" />{busy === "models" ? t("settings.ai.fetchingModels") : t("settings.ai.fetchModels")}
+            </button>
+            <span data-ai-catalog-count className="shrink-0 text-[12px] text-ink-tertiary">{t("settings.ai.catalogCount", { count: String(catalogCount) })}</span>
+            <button type="button" className="ui-button shrink-0" data-ai-all-default disabled={busy !== null} onClick={() => void allDefault()}>{t("settings.ai.allDefault")}</button>
+          </div>
+          {ai.takeover && (
+            <div className="flex flex-wrap items-center gap-3 border-t border-hairline/40 px-4 py-2.5" data-ai-force-takeover>
+              <Switch checked={ai.forceTakeover} disabled={busy !== null} aria-label={t("settings.ai.forceTakeover")}
+                onClick={() => void toggleForceTakeover(!ai.forceTakeover)} />
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-medium text-ink">{t("settings.ai.forceTakeover")}</div>
+                <div className="text-[12px] leading-4 text-ink-secondary">{t("settings.ai.forceTakeoverDesc")}</div>
+              </div>
+              <button type="button" className="ui-button shrink-0" data-ai-reassign-models disabled={busy !== null} onClick={() => void reassignForcedModels()}>
+                <RefreshCw size={13} aria-hidden="true" />{t("settings.ai.reassignModels")}
+              </button>
+            </div>
+          )}
+          {ai.takeover && usableCaps === 0 && (
+            <p role="alert" data-ai-zero className="flex items-start gap-2 border-t border-danger/30 bg-danger/5 px-4 py-2.5 text-[12px] leading-4 text-danger">
+              <CircleAlert size={13} aria-hidden="true" className="mt-0.5 shrink-0" />{t("settings.ai.takeoverZero")}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-1.5 px-4 pb-3">
+            {CAPABILITY_ORDER.map((capability) => {
+              const { selection } = modelFor(capability);
+              const state = selection.status === "unavailable" || selection.status === "none" ? t("settings.ai.noModel") : selection.status === "fixed" ? t("settings.ai.fixed") : t("settings.ai.auto");
+              const price = selection.model?.priceLabel;
+              return (
+                <span key={capability} className="rounded-full border border-hairline/50 bg-raised px-2 py-0.5 text-[11.5px] text-ink-secondary">
+                  <b className="font-semibold text-ink">{t(CAPABILITY_LABEL_KEY[capability])}</b>{" "}{state}
+                  {price && <span className="ml-1 text-ink-tertiary">· {price}</span>}
+                </span>
+              );
+            })}
+          </div>
+        </AiCard>
+
+        <AiCard
+          icon={<KeyRound size={18} />}
+          title={t("settings.ai.own")}
+          subtitle={t("settings.ai.ownDesc", { connected: String(vendorCounts.connected), unconnected: String(Math.max(0, vendorCounts.total - vendorCounts.connected)) })}
+          locked={ai.takeover}
+          right={<Badge tone={ai.takeover ? "warn" : "plain"}>{ai.takeover ? t("settings.ai.takenOver") : t("settings.ai.configurable")}</Badge>}
+          onClick={() => setView("own")}
+        >
+          {ai.takeover && (
+            <div className="flex items-center gap-2 border-t border-hairline/40 px-4 py-2.5 text-[12px] leading-4 text-warning">
+              <LockKeyhole size={13} aria-hidden="true" />
+              {t("settings.ai.locked")}
+            </div>
+          )}
+        </AiCard>
+      </SettingsGroup>
+
+      <SettingsGroup label={t("settings.ai.capabilities")} block="ai-capabilities">
+        <div className="flex flex-col gap-2">
+          {CAPABILITY_ORDER.map((capability) => {
+            const { selection } = modelFor(capability);
+            const fixed = ai.caps[capability]?.mode === "fixed";
+            return (
+              <AiCard
+                key={capability}
+                icon={<CapabilityIcon capability={capability} />}
+                title={t(CAPABILITY_LABEL_KEY[capability])}
+                subtitle={`${t(CAPABILITY_DESCRIPTION_KEY[capability])} · ${selection.model ? `${nameOf(selection.model)} (${sourceOf(selection.model)})` : t("settings.ai.noModel")}`}
+                right={<Badge tone={selection.status === "unavailable" || selection.status === "none" ? "warn" : fixed ? "fixed" : "auto"}>{selection.status === "unavailable" || selection.status === "none" ? t("settings.ai.noModel") : fixed ? t("settings.ai.fixed") : t("settings.ai.auto")}</Badge>}
+                onClick={() => setView({ capability })}
+              />
+            );
+          })}
+        </div>
+      </SettingsGroup>
+
+      <SettingsGroup label={t("settings.ai.extensions")} block="ai-extensions">
+        <div className="flex flex-col gap-2">
+          <AiCard
+            icon={<Settings2 size={18} />}
+            title={t("settings.ai.apps")}
+            subtitle={t("settings.ai.appsDesc", { status: state.config?.composio?.configured ? t("settings.ai.connected") : t("settings.ai.notConnected") })}
+            right={<Badge tone="plain">{t("settings.ai.original")}</Badge>}
+            onClick={() => dispatch({ type: "togglePlugins", open: true, surface: "apps" })}
+          />
+          <AiCard
+            icon={<Monitor size={18} />}
+            title={t("settings.ai.computers")}
+            subtitle={t("settings.ai.computersDesc")}
+            right={<Badge tone="plain">{t("settings.ai.original")}</Badge>}
+            onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "computer" })}
+          />
+        </div>
+      </SettingsGroup>
+
+      {catalog?.recent && catalog.recent.some((entry) => entry.fallbackFrom) && (
+        <SettingsGroup label={t("settings.ai.recent")} block="ai-recent">
+          <div className={cn(CARD, "flex flex-col gap-1.5 px-4 py-3 text-[12px] leading-4 text-ink-secondary")}>
+            {catalog.recent.filter((entry) => entry.fallbackFrom).slice(0, 3).map((entry, index) => (
+              <p key={`${entry.at}-${index}`}>{t("settings.ai.recentLine", { from: entry.fallbackFrom!, to: entry.model, reason: serverReason(entry.reason) })}</p>
+            ))}
+          </div>
+        </SettingsGroup>
+      )}
+      <p className="px-1 text-[12px] leading-5 text-ink-tertiary">{t("settings.ai.samePage")}</p>
+    </>
+  );
+
+  const mengbotDetail = (
+    <>
+      <Back onBack={() => setView("home")} />
+      <div className="flex items-start gap-3 px-1">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-text"><Sparkles size={20} /></span>
+        <div className="min-w-0">
+          <h2 className="text-[20px] font-semibold tracking-tight text-ink">{t("settings.ai.mengbot")}</h2>
+          <p className="mt-1 text-[13px] leading-[18px] text-ink-secondary">{t("settings.ai.autoDesc")}</p>
+        </div>
+      </div>
+      <MengBotAccountCard />
+      <AggregateQuotaCard />
+      <div className={cn(CARD, "p-4")}>
+        <div className="flex flex-wrap items-center gap-3">
+          <Switch checked={ai.takeover} disabled={busy !== null} aria-label={t("settings.ai.takeover")}
+            onClick={() => void toggleTakeover()} />
+          <div className="min-w-0 flex-1">
+            <div className="text-[14px] font-medium text-ink">{t("settings.ai.takeover")}</div>
+            <div className="mt-0.5 text-[12px] leading-4 text-ink-secondary">{ai.forceTakeover ? t("settings.ai.forceActiveNote") : ai.takeover ? t("settings.ai.takeoverOn") : t("settings.ai.takeoverOff")}</div>
+          </div>
+          <button type="button" className="ui-button shrink-0" disabled={busy !== null} onClick={() => void allDefault()}>{t("settings.ai.allDefault")}</button>
+        </div>
+        {ai.takeover && (
+          <div className="mt-3 flex items-center gap-3 rounded-lg border border-hairline/40 bg-raised px-3 py-2.5" data-ai-force-takeover>
+            <Switch checked={ai.forceTakeover} disabled={busy !== null} aria-label={t("settings.ai.forceTakeover")}
+              onClick={() => void toggleForceTakeover(!ai.forceTakeover)} />
+            <div className="min-w-0 flex-1">
+              <div className="text-[13px] font-medium text-ink">{t("settings.ai.forceTakeover")}</div>
+              <div className="text-[12px] leading-4 text-ink-secondary">{t("settings.ai.forceTakeoverDesc")}</div>
+            </div>
+            <button type="button" className="ui-button shrink-0" disabled={busy !== null} onClick={() => void reassignForcedModels()}>
+              <RefreshCw size={13} aria-hidden="true" />{t("settings.ai.reassignModels")}
+            </button>
+          </div>
+        )}
+        {ai.takeover && usableCaps === 0 && <p role="alert" className="mt-3 flex items-start gap-2 text-[12px] leading-4 text-danger"><CircleAlert size={13} className="mt-0.5 shrink-0" />{t("settings.ai.takeoverZero")}</p>}
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          {CAPABILITY_ORDER.map((capability) => {
+            const { selection } = modelFor(capability);
+            const choice = ai.caps[capability];
+            const fixed = choice?.mode === "fixed";
+            const enabled = !ai.disabled.includes(capability);
+            const options = modelFor(capability).models.filter((model) => model.connected);
+            const pick = (value: string) => {
+              if (value === "auto") {
+                void updateCap(capability, choiceForMode(capability, "auto"), t("settings.ai.auto"));
+                return;
+              }
+              const model = options.find((candidate) => candidate.id === value);
+              void updateCap(capability, choiceForMode(capability, "fixed", value), model ? `${t("settings.ai.fixed")}: ${nameOf(model)}` : t("settings.ai.fixed"));
+            };
+            return (
+              <div key={capability} className="rounded-lg border border-hairline/40 bg-raised px-3 py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-medium text-ink">{t(CAPABILITY_LABEL_KEY[capability])}</span>
+                  <span className="flex items-center gap-2">
+                    <Switch checked={enabled} disabled={busy !== null} aria-label={t("settings.ai.capabilityEnabled")}
+                      onClick={() => void toggleCapability(capability)} />
+                    <Badge tone={!enabled ? "warn" : selection.status === "unavailable" || selection.status === "none" ? "warn" : "auto"}>{!enabled ? t("settings.ai.capabilityDisabled") : selection.status === "unavailable" || selection.status === "none" ? t("settings.ai.noModel") : fixed ? t("settings.ai.fixed") : t("settings.ai.auto")}</Badge>
+                  </span>
+                </div>
+                <div className="mt-0.5 truncate text-[11.5px] text-ink-secondary">{nameOf(selection.model)}</div>
+                {enabled ? (
+                  <ModelSelect
+                    capability={capability}
+                    value={fixed ? (choice?.modelId ?? "") : "auto"}
+                    options={options}
+                    onChange={pick}
+                  />
+                ) : <p className="mt-1.5 rounded-lg border border-hairline/40 bg-card px-2.5 py-1.5 text-[11px] text-ink-tertiary">{t("settings.ai.capabilityDisabledHint")}</p>}
+                {options.length === 0 && <p className="mt-1 text-[11px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {usageUnreachable && <p role="status" className="px-1 text-[12px] text-ink-tertiary">{t("settings.ai.balanceReadFailed")}</p>}
+      <div className="flex flex-wrap justify-start gap-2 px-1">
+        <button type="button" className="ui-button" disabled={busy !== null} onClick={() => void refreshModels()}>
+          <RefreshCw size={13} aria-hidden="true" />{busy === "models" ? t("settings.ai.fetchingModels") : t("settings.ai.fetchModels")}
+        </button>
+        <button type="button" className="ui-button" disabled={busy !== null} onClick={() => void loadUsage()}>
+          <RefreshCw size={13} aria-hidden="true" />{t("settings.ai.refresh")}
+        </button>
+      </div>
+    </>
+  );
+
+  const ownDetail = (
+    <>
+      <Back onBack={() => setView("home")} />
+      <div className="flex items-start gap-3 px-1">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-raised text-ink-secondary"><KeyRound size={20} /></span>
+        <div className="min-w-0">
+          <h2 className="text-[20px] font-semibold tracking-tight text-ink">{t("settings.ai.own")}</h2>
+          <p className="mt-1 text-[13px] leading-[18px] text-ink-secondary">{t("settings.ai.ownDesc", { connected: String(vendorCounts.connected), unconnected: String(Math.max(0, vendorCounts.total - vendorCounts.connected)) })}</p>
+        </div>
+      </div>
+      {ai.migrationVersion > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-hairline/40 bg-raised px-4 py-3">
+          <ShieldCheck size={16} aria-hidden="true" className="shrink-0 text-success" />
+          <span className="min-w-0 flex-1 text-[12px] leading-4 text-ink-secondary">
+            {ai.restoredAt ? t("settings.ai.restored") : ai.backupFile ? t("settings.ai.restoreNote", { file: ai.backupFile }) : t("settings.ai.restoreNote", { file: "-" })}
+          </span>
+          <button type="button" className="ui-button shrink-0" disabled={busy !== null || !ai.backupFile || Boolean(ai.restoredAt)} onClick={() => void restore()}>{t("settings.ai.restore")}</button>
+        </div>
+      )}
+      <EnginesSettings bare />
+      <details open={otherKeysOpen} onToggle={(event) => setOtherKeysOpen(event.currentTarget.open)} className="rounded-xl border border-hairline/40 bg-card" data-ai-other-keys>
+        <summary className="cursor-pointer list-none px-4 py-3 text-[13px] font-medium text-ink-secondary [&::-webkit-details-marker]:hidden">{t("settings.ai.otherKeys")}</summary>
+        <div className="border-t border-hairline/40 p-3"><KeysPage /></div>
+      </details>
+    </>
+  );
+
+  const capabilityDetail = (capability: AiCapabilityId) => {
+    const { models, selection } = modelFor(capability);
+    const choice = ai.caps[capability];
+    const fixed = choice?.mode === "fixed";
+    const connected = models.filter((model) => model.connected);
+    const disconnected = models.filter((model) => !model.connected);
+    const reason = selection.status === "unavailable" ? (selection.model?.note === "unknown-fixed" ? t("settings.ai.modelNotWired") : t("settings.ai.fixedUnavailable")) : reasonOf(selection);
+    return (
+      <>
+        <Back onBack={() => setView("home")} />
+        <div className="flex items-start gap-3 px-1">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-raised text-ink-secondary"><CapabilityIcon capability={capability} size={20} /></span>
+          <div className="min-w-0">
+            <h2 className="text-[20px] font-semibold tracking-tight text-ink">{t(CAPABILITY_LABEL_KEY[capability])}</h2>
+            <p className="mt-1 text-[13px] leading-[18px] text-ink-secondary">{t(CAPABILITY_DESCRIPTION_KEY[capability])} · {t("settings.ai.autoDesc")}</p>
+          </div>
+        </div>
+
+        <div className={cn(CARD, "p-4")}>
+          <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-ink-tertiary">{t("settings.ai.how")}</p>
+          <div className="flex flex-col gap-2">
+            <button type="button" data-ai-mode="auto" onClick={() => void updateCap(capability, choiceForMode(capability, "auto"), t("settings.ai.auto"))}
+              className={cn("flex items-start gap-3 rounded-xl border px-3 py-3 text-left transition-colors", !fixed ? "border-accent/50 bg-accent/8" : "border-hairline/50 bg-inset hover:bg-raised")}>
+              <span className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border", !fixed ? "border-accent" : "border-ink-tertiary")}>{!fixed && <span className="size-2 rounded-full bg-accent" />}</span>
+              <span className="min-w-0">
+                <span className="block text-[13.5px] font-semibold text-ink">{t("settings.ai.auto")}</span>
+                <span className="mt-0.5 block text-[12px] leading-4 text-ink-secondary">{t("settings.ai.autoDesc")}</span>
+              </span>
+            </button>
+            <button type="button" data-ai-mode="fixed" onClick={() => void updateCap(capability, choiceForMode(capability, "fixed", connected[0]?.id), connected[0] ? `${t("settings.ai.fixed")}: ${nameOf(connected[0])}` : t("settings.ai.noModel"))}
+              className={cn("flex items-start gap-3 rounded-xl border px-3 py-3 text-left transition-colors", fixed ? "border-accent/50 bg-accent/8" : "border-hairline/50 bg-inset hover:bg-raised")}>
+              <span className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border", fixed ? "border-accent" : "border-ink-tertiary")}>{fixed && <span className="size-2 rounded-full bg-accent" />}</span>
+              <span className="min-w-0">
+                <span className="block text-[13.5px] font-semibold text-ink">{t("settings.ai.fixed")}</span>
+                <span className="mt-0.5 block text-[12px] leading-4 text-ink-secondary">{t("settings.ai.fixedDesc")}</span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {fixed && (
+          <div className={cn(CARD, "p-4")} data-ai-picker>
+            <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-ink-tertiary">{t("settings.ai.pickFrom")}</p>
+            {connected.length > 0 && <>
+              <p className="mb-1.5 text-[11.5px] text-ink-tertiary">{t("settings.ai.connectedAvailable")}</p>
+              <div className="mb-3 flex flex-col gap-1.5">
+                {connected.map((model, index) => (
+                  <button key={model.id} type="button" data-ai-model={model.id}
+                    onClick={() => void updateCap(capability, choiceForMode(capability, "fixed", model.id), `${t("settings.ai.fixed")}: ${nameOf(model)}`)}
+                    className={cn("flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left", choice?.modelId === model.id ? "border-accent/50 bg-accent/8" : "border-hairline/50 bg-inset hover:bg-raised")}>
+                    <span className={cn("grid size-4 shrink-0 place-items-center rounded-full border", choice?.modelId === model.id ? "border-accent" : "border-ink-tertiary")}>{choice?.modelId === model.id && <span className="size-2 rounded-full bg-accent" />}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium text-ink">{nameOf(model)}</span>
+                      <span className="flex items-center gap-1.5 overflow-hidden text-[11.5px] text-ink-secondary">
+                        <span className="truncate">{model.kindKey ? t(model.kindKey) : model.kind}</span>
+                        {index === 0 && <span className="shrink-0 rounded-full bg-accent/10 px-1.5 text-[10px] text-accent-text">推荐👍</span>}
+                        <span className="shrink-0 text-ink-tertiary">{model.priceLabel ?? t("settings.ai.priceByUse")}</span>
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1">
+                      {model.offline && <Badge tone="plain">{t("settings.ai.offline")}</Badge>}
+                      <Badge tone={model.source === "mengbot" ? "auto" : "plain"}>{sourceOf(model)}</Badge>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>}
+            {disconnected.length > 0 && <>
+              <p className="mb-1.5 text-[11.5px] text-ink-tertiary">{t("settings.ai.unconnected")}</p>
+              <div className="flex flex-col gap-1.5">
+                {disconnected.map((model) => (
+                  <div key={model.id} data-ai-model={model.id} className="flex items-center gap-3 rounded-xl border border-hairline/40 bg-inset px-3 py-2.5 opacity-80">
+                    <span className="grid size-4 shrink-0 place-items-center rounded-full border border-ink-tertiary" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium text-ink">{nameOf(model)}</span>
+                      <span className="block truncate text-[11.5px] text-ink-secondary">{noteOf(model)}{model.priceLabel ? ` · ${model.priceLabel}` : ""}</span>
+                    </span>
+                    {model.offline && <Badge tone="plain">{t("settings.ai.offline")}</Badge>}
+                    <button type="button" className="ui-button shrink-0" data-ai-configure={model.id}
+                      onClick={() => model.source === "mengbot" ? setView("mengbot") : openKey(model.keyId)}>{t("settings.ai.configure")}</button>
+                  </div>
+                ))}
+              </div>
+            </>}
+            {models.length === 0 && <p className="text-[12px] text-ink-tertiary">{t("settings.ai.noModel")}</p>}
+            {models.length > 0 && connected.length === 0 && <p className="text-[12px] text-ink-tertiary">{t("settings.ai.planOff")}</p>}
+          </div>
+        )}
+
+        <div role="status" data-ai-effective className={cn(
+          "flex items-start gap-3 rounded-xl border px-4 py-3",
+          selection.status === "unavailable" || selection.status === "none" ? "border-danger/30 bg-danger/5" : "border-success/25 bg-success/5",
+        )}>
+          {selection.status === "unavailable" || selection.status === "none"
+            ? <CircleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-danger" />
+            : <Check size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-success" />}
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-semibold text-ink">{t("settings.ai.current", {
+              model: nameOf(selection.model),
+              source: sourceOf(selection.model) || "-",
+              reason,
+            })}</div>
+            {selection.status === "unavailable" && (
+              <button type="button" className="mt-2 rounded-lg bg-danger px-3 py-1.5 text-[12px] font-medium text-white" onClick={() => void updateCap(capability, choiceForMode(capability, "auto"), t("settings.ai.resetAuto"))}>
+                {t("settings.ai.resetAuto")}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <details className="rounded-xl border border-hairline/40 bg-card" data-ai-capability-config>
+          <summary className="cursor-pointer list-none px-4 py-3 text-[13px] font-medium text-ink-secondary [&::-webkit-details-marker]:hidden">
+            {t("settings.ai.config")}
+          </summary>
+          <div className="border-t border-hairline/40 p-3">
+            {capability === "image" && <ImageModelSettings />}
+            {capability === "video" && <VideoModelSettings />}
+            {capability === "call" && <LiveProviderSettings />}
+            {capability === "judge" && <DecisionModelSettings />}
+            {capability === "voice" && (
+              <div className="flex flex-col gap-2 px-1 text-[12.5px] leading-5 text-ink-secondary">
+                <p>{t("settings.ai.voiceConfig")}</p>
+                <button type="button" className="ui-button w-fit" onClick={() => openKey("elevenlabs")}>{t("settings.ai.configureVoice")}</button>
+              </div>
+            )}
+          </div>
+        </details>
+      </>
+    );
+  };
+
+  return (
+    <div data-ai-settings data-ai-view={typeof view === "string" ? view : "capability"} className="flex min-w-0 flex-col gap-5 pb-2">
+      {typeof view === "object" ? capabilityDetail(view.capability) : view === "mengbot" ? mengbotDetail : view === "own" ? ownDetail : home}
+      {note && <div role="status" className="pointer-events-none sticky bottom-2 z-10 mx-auto rounded-full border border-hairline/60 bg-[#22222e] px-4 py-2 text-[12.5px] text-ink shadow-lg">{note}</div>}
+      {forceConfirm && (
+        <div className="fixed inset-0 z-[200] grid place-items-center bg-black/55 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setForceConfirm(false); }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="force-takeover-title" style={{ backgroundColor: "var(--color-card)" }} className="w-full max-w-md rounded-2xl border border-hairline/60 p-5 shadow-[0_24px_80px_rgba(0,0,0,.55)]">
+            <div className="flex items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-danger/10 text-danger"><LockKeyhole size={20} aria-hidden="true" /></span>
+              <div className="min-w-0">
+                <h2 id="force-takeover-title" className="text-[16px] font-semibold text-ink">{t("settings.ai.forceConfirmTitle")}</h2>
+                <p className="mt-1 text-[12.5px] leading-5 text-ink-secondary">{t("settings.ai.forceConfirm")}</p>
+              </div>
+            </div>
+            <div className="mt-4 rounded-xl border border-hairline/50 bg-inset px-3 py-2.5 text-[12px] leading-5 text-ink-secondary">
+              <p>{t("settings.ai.forceTakeoverDesc")}</p>
+              <p className="mt-1 text-ink-tertiary">{t("settings.ai.forceRestoreHint")}</p>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" className="ui-button" onClick={() => setForceConfirm(false)}>{t("common.cancel")}</button>
+              <button type="button" className="rounded-lg bg-danger px-4 py-2 text-[12.5px] font-medium text-white hover:opacity-90" onClick={() => void confirmForceTakeover()}>{t("settings.ai.forceConfirmAction")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Back({ onBack }: { onBack: () => void }) {
+  return (
+    <button type="button" onClick={onBack} className="inline-flex w-fit cursor-pointer items-center gap-1 px-1 text-[12.5px] text-ink-secondary hover:text-ink">
+      <ChevronLeft size={14} aria-hidden="true" />{t("settings.ai.back")}
+    </button>
+  );
+}

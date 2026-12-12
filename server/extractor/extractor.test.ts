@@ -28,7 +28,7 @@ const extractor = (config: AppConfig, fetchImpl: FetchMock) => createExtractor({
 const sent = (fetchImpl: FetchMock, index = 0) => {
   const [url, init] = fetchImpl.mock.calls[index]!;
   const headers = init!.headers as Record<string, string>;
-  return { url: String(url), auth: headers.authorization, body: JSON.parse(String(init!.body)), ...(headers["x-mb-seam"] ? { seam: headers["x-mb-seam"] } : {}) };
+  return { url: String(url), auth: headers.authorization, body: JSON.parse(String(init!.body)), ...(headers["x-mengbot-seam"] ? { seam: headers["x-mengbot-seam"] } : {}) };
 };
 /** Answers like Workers AI, by model, from the fixture. */
 const workersAi = () => vi.fn<typeof fetch>(async (url) => json(String(url).endsWith("/clairic") ? workersFixture.clairic.response : workersFixture.clef.response));

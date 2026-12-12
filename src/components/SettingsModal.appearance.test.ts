@@ -220,8 +220,10 @@ describe("Settings → Appearance", () => {
     expect(html).toContain('aria-label="Choose tools layout"');
     expect(html).toContain("Tools layout");
     expect(html).toContain("As a column of avatars, the sidebar always shows icons.");
-    expect(html).toContain('<option value="rows" selected="">Rows</option>');
-    expect(html).toContain('<option value="toolbar">Toolbar</option>');
+    // 工具只剩左下角常驻工具栏一种形态：设置里不再提供 rows。
+    expect(html).not.toContain('value="rows"');
+    expect(html).toContain('value="toolbar"');
+    expect(html).toContain(">Toolbar</option>");
     expect(fixture.setSidebarToolsLayout).not.toHaveBeenCalled();
   });
 
@@ -296,7 +298,7 @@ describe("Settings → Appearance", () => {
     ["wide", "Wide"],
     ["full", "Full width"],
   ])("shows the saved chat width (%s) alongside message colors", (width, label) => {
-    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "mb-chat-width" ? width : null });
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "mengbot-chat-width" ? width : null });
     const html = render();
     expect(html).toContain('aria-label="Chat width"');
     expect(html).toContain(`<option value="${width}" selected="">${label}</option>`);
@@ -370,7 +372,7 @@ describe("Settings → Appearance", () => {
     const html = render();
     expect(html).toContain('<option value="backups" selected="">Backups</option>');
     expect(html).toContain("Export full backup");
-    expect(html).toContain('type="file" accept=".mbbackup"');
+    expect(html).toContain('type="file" accept=".mengbotbackup"');
     expect(html).toContain("Older team backups and shareable templates");
   });
 

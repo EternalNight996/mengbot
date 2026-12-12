@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { boxMemoryFrom, heapSizeArgs } from "./box-memory.ts";
+import { boxMemoryFrom, heapSizeArgs } from "./box/box-memory.ts";
 import { serverCommand } from "./server-launcher.ts";
 
 const GB = 1024 ** 3;
@@ -29,10 +29,10 @@ describe("the container's server command", () => {
   const small = { bytes: GB, cgroupLimit: GB };
 
   it("runs the server through the compile-cache bootstrap, its cache on the data volume, its heap sized to the limit", () => {
-    const command = serverCommand(here, { MB_DATA_DIR: join("/srv", "mb"), MB_PORT: "8799" }, { exists: () => true, box: small });
+    const command = serverCommand(here, { MB_DATA_DIR: join("/srv", "mengbot"), MB_PORT: "8799" }, { exists: () => true, box: small });
     expect(command).toEqual({
       args: ["--max-old-space-size=614", join(here, "desktop-entry.mjs")],
-      env: { MB_DATA_DIR: join("/srv", "mb"), MB_PORT: "8799", MB_SERVER_COMPILE_CACHE: join("/srv", "mb", "cache", "node-compile") },
+      env: { MB_DATA_DIR: join("/srv", "mengbot"), MB_PORT: "8799", MB_SERVER_COMPILE_CACHE: join("/srv", "mengbot", "cache", "node-compile") },
     });
     expect(serverCommand(here, {}, { exists: () => true, box: small }).env.MB_SERVER_COMPILE_CACHE)
       .toBe(join(homedir(), ".mengbot", "cache", "node-compile"));

@@ -11,6 +11,8 @@ it("names the saved-server switcher with the product word, not workspace", () =>
   const html = renderToStaticMarkup(createElement(DesktopWorkspaceSwitcher));
   expect(html).toContain('aria-label="Switch server: Servers"');
   expect(html).toContain(">Servers<");
+  // The official mark sits at the switcher's left, on the row that names this computer.
+  expect(html).toContain("data-brand-mark");
   expect(html).not.toMatch(/workspace/i);
 });
 
@@ -27,6 +29,8 @@ it("says My Cloud while a Cloud home is showing, in a browser too, never always 
   expect(visibleText(browser)).toBe("My Cloud");
   expect(browser).toContain("data-cloud-home-indicator");
   expect(browser).not.toContain("<button");
+  // A read-only label is not a switcher: it carries no brand mark of its own.
+  expect(browser).not.toContain("data-brand-mark");
   const compact = renderToStaticMarkup(createElement(DesktopWorkspaceSwitcher, { cloudHome: true, compact: true }));
   expect(compact).toContain('title="My Cloud"');
   expect(compact).toContain('<span class="sr-only">My Cloud</span>');

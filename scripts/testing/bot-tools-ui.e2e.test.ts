@@ -4,11 +4,11 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
+import { resolveAgentBrowserBinary } from "../../server/browser/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { BOT_ROLES } from "../../src/lib/bot-roles.ts";
-import { runControlMb } from "../control-mb.ts";
-import { UI_TOOLS_DIR } from "./control-mb-ui.ts";
+import { runControlMb } from "../control-mengbot.ts";
+import { UI_TOOLS_DIR } from "./control-mengbot-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -33,7 +33,7 @@ describe("bot setup and tools in the real renderer", () => {
     let stderr = "";
     // Windows kill("SIGINT") terminates immediately instead of delivering a
     // catchable signal. Ask the disposable launcher to run its normal cleanup.
-    const launcher = new URL("./control-mb-ui.ts", import.meta.url).href;
+    const launcher = new URL("./control-mengbot-ui.ts", import.meta.url).href;
     const bootstrap = `import { launchUi } from ${JSON.stringify(launcher)};
       process.on('message', message => { if (message === 'stop') process.emit('SIGINT'); });
       try { await launchUi([]); } finally { process.disconnect(); }`;

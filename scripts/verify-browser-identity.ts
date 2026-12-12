@@ -1,4 +1,4 @@
-// What sites see of a bot's browser: today's engine (agent-browser) drives the Chrome MB resolves, through the same launcher
+// What sites see of a bot's browser: today's engine (agent-browser) drives the Chrome MengBot resolves, through the same launcher
 // and identity connection as the server, on a throwaway profile. It checks the identity on a loopback probe page and, with
 // --public, reads the four public bot-test pages. Read-only: it never signs in or submits a form.
 // Usage: node --experimental-strip-types scripts/verify-browser-identity.ts [--chrome PATH] [--engine PATH] [--public] [--out DIR]
@@ -9,8 +9,8 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 
-import { agentBrowserIntegration, closeBrowserSession, prepareBrowserSessionState, resolveAgentBrowserBinary, setBrowserViewport } from "../server/browser-engine.ts";
-import { BrowserRuntime, browserRuntimeEnv, type BrowserSpawnSpec } from "../server/browser-runtime.ts";
+import { agentBrowserIntegration, closeBrowserSession, prepareBrowserSessionState, resolveAgentBrowserBinary, setBrowserViewport } from "../server/browser/browser-engine.ts";
+import { BrowserRuntime, browserRuntimeEnv, type BrowserSpawnSpec } from "../server/browser/browser-runtime.ts";
 import { ChromeLauncher } from "../server/browser/chrome/launcher.ts";
 import type { IdentitySidecars } from "../server/browser/chrome/sidecar.ts";
 import { openGate } from "../server/browser/egress/gate.ts";
@@ -169,11 +169,11 @@ export async function withBotBrowser<T>(options: BotBrowserOptions, work: (call:
   const profiles = join(scratch, "tmp");
   mkdirSync(profiles);
   // agent-browser's socket path must stay under 104 bytes; temporary folders on macOS are long.
-  const sockets = mkdtempSync(join(process.platform === "win32" ? tmpdir() : "/tmp", "mb-id-"));
+  const sockets = mkdtempSync(join(process.platform === "win32" ? tmpdir() : "/tmp", "mengbot-id-"));
   // Chrome on macOS with any other HOME asks for a keychain it cannot find, in a dialog on the person's screen; a test
   // runner's HOME is a temporary folder, so the real one comes from the user database.
   const home = userInfo().homedir;
-  const session = `${options.sessionPrefix ?? "mb-identity"}-${randomBytes(3).toString("hex")}`;
+  const session = `${options.sessionPrefix ?? "mengbot-identity"}-${randomBytes(3).toString("hex")}`;
   const launcher = new ChromeLauncher({ dataDir: join(scratch, "data"), env: { ...process.env, HOME: home, USERPROFILE: home, MB_CHROME_PATH: options.chrome }, log, ...(options.sidecars ? { sidecars: options.sidecars } : {}) });
   // Where the launcher adds nothing (MB_BROWSER_LEGACY_SHELL=1, a headless shell), agent-browser would otherwise look for a
   // browser of its own, such as an installed Google Chrome, instead of the one named here.
@@ -265,8 +265,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!engine) throw new Error("No agent-browser found: pass --engine or set MB_AGENT_BROWSER_PATH.");
   const plan = new ChromeLauncher({ dataDir: DATA_DIR }).plan();
   const chrome = values.chrome ?? (plan.kind === "chrome" ? plan.chrome.path : null);
-  if (!chrome) throw new Error(`MB would not start its own Chrome here (${plan.kind === "legacy" ? plan.reason : "Chrome for Testing is not downloaded yet"}); pass --chrome.`);
-  const out = resolve(values.out ?? mkdtempSync(join(tmpdir(), "mb-browser-identity-")));
+  if (!chrome) throw new Error(`MengBot would not start its own Chrome here (${plan.kind === "legacy" ? plan.reason : "Chrome for Testing is not downloaded yet"}); pass --chrome.`);
+  const out = resolve(values.out ?? mkdtempSync(join(tmpdir(), "mengbot-browser-identity-")));
   const { readout, public: verdicts } = await verifyBrowserIdentity({ engine, chrome, out, publicPages: values.public, sessionPrefix: values["session-prefix"], log: (line) => console.log(line) });
   printReadout(readout, verdicts);
   console.log(`\nresults: ${out}`);

@@ -1,4 +1,7 @@
+import { capabilitiesAcceptImages, capabilitiesNeedImageOcr } from "@/lib/composer-image-capabilities";
+import { openExternalLink } from "@/lib/app-links";
 import { directMessageSent, roomMessageSent } from "@/lib/product-events";
+import { cloudDictationAvailable } from "@/lib/cloud-dictation";
 import { useComposerDictation } from "@/lib/use-composer-dictation";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { Mic, Paperclip, Square, X } from "lucide-react";
@@ -12,6 +15,9 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { imeComposing, sendKeyLabel, sendsMessage, useSendKey } from "@/lib/send-key";
 import { alternateSend, alternateSendLabel, useFollowUpDefault } from "@/lib/follow-up"; import { followUpChoices, resolveFollowUp, type FollowUp } from "../../shared/follow-up";
 import {
+  clearComposerDraft,
+  DRAFT_MAX_CHARS,
+  downloadDraftText,
   draftRevision,
   appendDraftAttachments,
   changeDraftAttachmentPending,
@@ -26,6 +32,7 @@ import {
   useComposerDraft,
   useComposerChannelMode,
   useDraftAttachmentPending,
+  useDraftOversize,
   useFailedComposerSends,
   type ComposerSendSnapshot,
   type FailedComposerSend,
@@ -62,6 +69,7 @@ import {
   type Attachment,
   type PasteAttachment,
 } from "@/lib/composer-attachments";
+import { decisionModelName } from "@/lib/decider-model";
 import { goalCoordinatorForComposer, jevRoomRoutingOn, openTaskWorking, roomRouteForComposer } from "@/lib/group-routing";
 import { composerPlaceholder, sendLabels, SIMPLE_COMPOSER, SIMPLE_CONTROL, slotColors } from "./composer-simple"; import { ComposerSendButton } from "./ComposerSendButton";
 import { PendingApprovalActions, PendingApprovalPanel, pendingApprovals } from "./PendingApproval";
@@ -167,6 +175,7 @@ export function Composer({
     draftId,
     !group && bot ? `bot:${bot.id}` : undefined,
   );
+  const oversize = useDraftOversize(draftId);
   const attachmentPending = useDraftAttachmentPending(draftId);
   const failedSends = useFailedComposerSends(draftId); const picks = mentionPicksFor(draftId);
   const [channelMode, setChannelMode] = useComposerChannelMode(draftId);
@@ -207,6 +216,10 @@ export function Composer({
   );
   const displayPasteInChatBox = useCallback(
     function displayPasteInChatBox(attachment: PasteAttachment) {
+      if (attachment.text.length > DRAFT_MAX_CHARS) {
+        dispatch({ type: "error", message: t("composer.error.pasteTooLarge", { chars: attachment.text.length.toLocaleString() }) });
+        return;
+      }
       const nextText = appendPastedText(text, attachment.text);
       editText(nextText);
       editAttachments((prev) => prev.filter((a) => a.id !== attachment.id));
@@ -221,8 +234,10 @@ export function Composer({
     },
     [text, editText, editAttachments],
   );
-  const { recording, speechError, toggle: toggleMic, stop: stopDictation } = useComposerDictation({
-    draftId, text, onText: editText, available: capabilities.dictation.available,
+  // 本机系统识别优先；没有它但配了 MOSS 密钥时，麦克风改走云端转写。
+  const cloudDictation = !capabilities.dictation.available && cloudDictationAvailable(state.config);
+  const { recording, speechError, speechAction, toggle: toggleMic, stop: stopDictation } = useComposerDictation({
+    draftId, text, onText: editText, available: capabilities.dictation.available || cloudDictation, cloud: cloudDictation,
   });
   const [caret, setCaret] = useState(0);
   const shellRef = useRef<HTMLDivElement>(null);
@@ -275,19 +290,29 @@ export function Composer({
   const mentionListRef = useRef<HTMLDivElement>(null);
   const commandListRef = useRef<HTMLDivElement>(null);
 
+  const botImageCapabilities = (candidate?: Bot) =>
+    candidate
+      ? state.instances.find((i) => i.instanceId === candidate.modelSelection.instanceId)?.capabilities
+      : undefined;
   const botSupportsImages = (candidate?: Bot) =>
-    Boolean(
-      candidate &&
-        state.instances.find((i) => i.instanceId === candidate.modelSelection.instanceId)?.capabilities?.images,
-    );
-  const imageTargetsSupport = (message: string, mode: "chat" | "goal") => {
-    if (!group) return botSupportsImages(bot);
+    capabilitiesAcceptImages(botImageCapabilities(candidate), candidate?.modelSelection.model);
+  const botNeedsImageOcr = (candidate?: Bot) =>
+    capabilitiesNeedImageOcr(botImageCapabilities(candidate), candidate?.modelSelection.model);
+  const imageTargetsMatch = (
+    supports: (candidate?: Bot) => boolean,
+    message: string,
+    mode: "chat" | "goal",
+  ) => {
+    if (!group) return supports(bot);
     if (mode === "goal") {
-      return botSupportsImages(goalCoordinatorForComposer(message, members ?? [], group, picks.ids(message)) ?? undefined);
+      return supports(goalCoordinatorForComposer(message, members ?? [], group, picks.ids(message)) ?? undefined);
     }
     const route = roomRouteForComposer(message, members ?? [], group, picks.ids(message));
-    return route.ambiguous || (route.responders.length > 0 && route.responders.every(botSupportsImages));
+    return route.ambiguous || (route.responders.length > 0 && route.responders.every(supports));
   };
+  const imageTargetsSupport = (message: string, mode: "chat" | "goal") => imageTargetsMatch(botSupportsImages, message, mode);
+  /** 能发，但这一轮会先转文字；附件区提前说明，别让用户以为图片原样发出去了。 */
+  const imageTargetsNeedOcr = (message: string, mode: "chat" | "goal") => imageTargetsMatch(botNeedsImageOcr, message, mode);
   const typedGoalText = !group?.dm ? goalTextFromComposer(text) : null;
   const effectiveText = typedGoalText ?? text;
   const effectiveChannelMode = typedGoalText !== null ? "goal" : channelMode;
@@ -416,6 +441,14 @@ export function Composer({
   );
   const [steering, setSteering] = useState(false);
   const interruptTurn = () => {
+    // Stop must also empty the queue. A queued message starts the moment the running turn ends, so stopping
+    // only the turn reads as "Stop did nothing" — the next message is already on screen before the click lands.
+    // Each cancel hands its words back to the composer (editQueued does the same for one), so nothing is lost.
+    if (bot) {
+      for (const item of queuedMessages) {
+        dispatch({ type: "cancelQueued", botId: bot.id, threadId, queueId: item.queueId });
+      }
+    }
     if (group) dispatch({ type: "interruptGroup", groupId: group.id, threadId });
     else if (bot) dispatch({ type: "interrupt", botId: bot.id, threadId });
   };
@@ -515,6 +548,9 @@ export function Composer({
       });
       if (added.length) addAttachments(added);
       if (notice) setAttachmentNotice(notice);
+      else if (added.some((attachment) => attachment.kind === "image") && imageTargetsNeedOcr(effectiveText, effectiveChannelMode)) {
+        setAttachmentNotice(t("composer.imageOcrHint"));
+      }
     } finally {
       changeDraftAttachmentPending(draftId, false);
     }
@@ -526,7 +562,9 @@ export function Composer({
   const media = useLiveMedia();
   const callTarget = group?.id ?? bot?.id;
   const calling = callTarget !== undefined && (onCall === callTarget || (isLiveCallRunning(media.phase) && media.botId === callTarget));
-  const stoppable = busy || Boolean(!group && bot?.waitingForTeammates);
+  // Stop belongs to an active turn only. Waiting on teammates is not one: there the round button sends, and the copy
+  // says the bot is waiting, so a press never sits on a turn that does not exist.
+  const stoppable = busy;
   // Simple mode's round button is the call, Send while there is text, and Stop while the bot works.
   const stopInSlot = simpleDock && stoppable && !locked && !hasContent && !calling;
   const callShown = !simpleDock || (!hasContent && !stopInSlot);
@@ -633,6 +671,9 @@ export function Composer({
         return;
       }
       const kept = imagesThatFit(imageFiles, imageSlotsLeft(attachments), setAttachmentNotice, imageBytesLeft(attachments));
+      if (kept.length && imageTargetsNeedOcr(effectiveText, effectiveChannelMode)) {
+        setAttachmentNotice(t("composer.imageOcrHint"));
+      }
       changeDraftAttachmentPending(draftId, true);
       void (async () => {
         try {
@@ -652,6 +693,11 @@ export function Composer({
       return;
     }
     const pasted = e.clipboardData.getData("text/plain");
+    if (pasted.length > DRAFT_MAX_CHARS) {
+      e.preventDefault();
+      dispatch({ type: "error", message: t("composer.error.pasteTooLarge", { chars: pasted.length.toLocaleString() }) });
+      return;
+    }
     const reference = threadTokenFromPaste(pasted, threads, currentBotId);
     if (reference) {
       e.preventDefault();
@@ -698,9 +744,25 @@ export function Composer({
 
   return (
     <div className={cn("pointer-events-none relative px-5", simpleDock ? "pb-4" : "pb-3")}>
+      {oversize && (
+        <div className="pointer-events-auto mb-2 flex w-full items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning">
+          <span className="min-w-0 flex-1">{t("composer.draftTooLarge", { chars: oversize.chars.toLocaleString() })}</span>
+          <button type="button" className="shrink-0 underline" onClick={() => downloadDraftText(draftId)}>{t("composer.draftDownload")}</button>
+          <button type="button" className="shrink-0 underline" onClick={() => clearComposerDraft(draftId)}>{t("composer.draftDiscard")}</button>
+        </div>
+      )}
       {speechError && (
-        <div className="pointer-events-auto mb-2 w-full rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning">
-          {speechError}
+        <div className="pointer-events-auto mb-2 flex w-full items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning">
+          <span className="min-w-0 flex-1">{speechError}</span>
+          {speechAction && (
+            <button
+              type="button"
+              onClick={() => { void openExternalLink(speechAction.href); }}
+              className="shrink-0 rounded-md px-2 py-0.5 font-medium underline underline-offset-2"
+            >
+              {speechAction.label}
+            </button>
+          )}
         </div>
       )}
       <div className="pointer-events-auto relative w-full">
@@ -932,12 +994,14 @@ export function Composer({
           // is pending.
           disabled={blocking || locked}
           aria-busy={bot?.awaitingThreadSnapshot || undefined}
-          placeholder={composerPlaceholder({
-            simple: !advanced, locked: setupLocked, approval: blocking, attaching: attachmentPending, listening: recording,
-            replying: Boolean(replyTo), busy, canSteer: steersNow, queued: pendingCount > 0, busyName, sendLabel, group, members: members ?? [],
-            jevOn: jevRoomRoutingOn(state.config), goal: channelMode === "goal", botName: bot?.name ?? "",
-            setupHint: group ? null : setupRequestPlaceholder(bot, threadId),
-          })}
+          placeholder={oversize
+            ? t("composer.draftTooLargePlaceholder", { chars: oversize.chars.toLocaleString() })
+            : composerPlaceholder({
+              simple: !advanced, locked: setupLocked, approval: blocking, attaching: attachmentPending, listening: recording,
+              replying: Boolean(replyTo), busy, canSteer: steersNow, queued: pendingCount > 0, busyName, sendLabel, group, members: members ?? [],
+              jevOn: jevRoomRoutingOn(state.config), router: decisionModelName(state.config), goal: channelMode === "goal", botName: bot?.name ?? "",
+              setupHint: group ? null : setupRequestPlaceholder(bot, threadId),
+            })}
           aria-label={t("composer.placeholder.bot", { name: group ? group.name : (bot?.name ?? "") })}
             className={cn(
               "block max-h-[9rem] w-full resize-none overflow-y-auto bg-transparent placeholder:text-ink-tertiary focus:outline-none",
@@ -963,7 +1027,7 @@ export function Composer({
             <Square size={simpleDock ? 10 : 14} className="fill-current" />
           </button>
         )}
-        {!locked && !busy && capabilities.dictation.available && (
+        {!locked && !busy && (capabilities.dictation.available || cloudDictation) && (
           <button
             onClick={toggleMic}
             aria-label={recording ? t("composer.dictation.stop") : t("composer.dictation.start")}

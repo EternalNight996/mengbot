@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 import { request } from "../scripts/mcp-server.ts";
 import { rebuiltSessionNotice } from "./resume-recovery.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
@@ -462,7 +462,7 @@ it("does not treat self-opened work or an abandoned human branch as new human au
 }), 45_000);
 
 it("returns a nested coordinated result after Claude retries a transient provider exit", async () => {
-  const scratch = mkdtempSync(join(tmpdir(), "mb-coordination-retry-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-coordination-retry-"));
   try {
     await fixture(async f => {
       await f.start();
@@ -1057,7 +1057,7 @@ it("tells the Chief a teammate's turn stopped because its engine's settings chan
 
 // The small model's word is the fixture's: what matters here is what the runtime does with it.
 const withStatusAnswer = (answer: string) => {
-  const routes = join(mkdtempSync(join(tmpdir(), "mb-status-reply-")), "routes.json");
+  const routes = join(mkdtempSync(join(tmpdir(), "mengbot-status-reply-")), "routes.json");
   writeFileSync(routes, JSON.stringify({ "<teammate_reply>": answer }));
   return { FAKE_CLAUDE_TEXT_ROUTES: routes };
 };

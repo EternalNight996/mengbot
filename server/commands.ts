@@ -1,7 +1,7 @@
 // The receipt is written in the same SQLite transaction as the command's own rows, so only synchronous writes to this
 // database belong in `apply`. Files, provider calls, caches and broadcasts are not transactional: prepare replay-safe files
 // before and publish after. A receipt does not make external side effects exactly-once.
-import { readCommandReceipt, withCommandReceipt } from "./message-db.ts";
+import { readCommandReceipt, withCommandReceipt } from "./message/message-db.ts";
 
 export interface Command {
   /** Stable, dotted name of the mutation: "digest.append", "hook.ingest". */

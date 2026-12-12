@@ -28,9 +28,9 @@ import { closeMessageDb,
   recallMessages,
   searchMessages,
   setActiveLeaf,
-  updateMessage, describeMissingFts5 } from "./message-db.ts";
+  updateMessage, describeMissingFts5 } from "./message/message-db.ts";
 import type { NotificationLogEntry } from "../shared/notification.ts";
-import { withPeerProvenance } from "./peer-provenance.ts";
+import { withPeerProvenance } from "./peer/peer-provenance.ts";
 import { Store, type Message } from "./store.ts";
 import type { ModelSelection } from "./contracts.ts";
 

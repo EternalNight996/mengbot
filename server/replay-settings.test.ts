@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { selectReplay } from "./context-rebuild.ts";
+import { selectReplay } from "./context/context-rebuild.ts";
 import { replaySettings, replayToolHistoryEnabled } from "./replay-settings.ts";
 
 describe("replaySettings", () => {

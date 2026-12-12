@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { builtInBrowserEnabled, llmThreadTitlesEnabled, parseSkillReviewSteps, roomMemoryCaptureEnabled, savedStepsEnabled, shareLearnedSkillsMode, sharedComputersEnabled, showToolCallsEnabled, skillAuthoringEnabled, skillReviewEnabled, skillReviewSteps, skillReviewUnavailableEngines } from "./feature-flags";
+import {
+  builtInBrowserEnabled, llmThreadTitlesEnabled, parseSkillReviewSteps, roomMemoryCaptureEnabled, savedStepsEnabled,
+  shareLearnedSkillsMode, sharedComputersEnabled, showToolCallsEnabled, skillAuthoringEnabled, skillReviewEnabled,
+  skillReviewSteps, skillReviewUnavailableEngines, usageAccountingEnabled,
+} from "./feature-flags";
 
 describe("experimental feature flags", () => {
   it("keeps skill authoring on by default, before and after the config arrives", () => {
@@ -8,6 +12,14 @@ describe("experimental feature flags", () => {
     expect(skillAuthoringEnabled({})).toBe(true);
     expect(skillAuthoringEnabled({ features: {} })).toBe(true);
     expect(skillAuthoringEnabled({ features: { skillAuthoring: true } })).toBe(true);
+  });
+
+  it("books estimated usage by default, and stops only on an explicit opt-out", () => {
+    expect(usageAccountingEnabled(null)).toBe(true);
+    expect(usageAccountingEnabled({})).toBe(true);
+    expect(usageAccountingEnabled({ features: {} })).toBe(true);
+    expect(usageAccountingEnabled({ features: { usageAccounting: true } })).toBe(true);
+    expect(usageAccountingEnabled({ features: { usageAccounting: false } })).toBe(false);
   });
 
   it("switches skill authoring off only on an explicit opt-out", () => {

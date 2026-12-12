@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { PERSON_STOPPED_TURN_NAME, STOPPED_TURN_NAME } from "../shared/client-cancel.ts";
-import { LiveTurns } from "./live-turns.ts";
-import { PersonStops, stopReachesLiveTurn, stoppedTurnRow } from "./person-stops.ts";
+import { LiveTurns } from "./live/live-turns.ts";
+import { PersonStops, stopReachesLiveTurn, stoppedTurnRow } from "./person/person-stops.ts";
 import type { Message } from "./store.ts";
 
 const row = (fields: Partial<Message>): Message => ({ id: `m-${Math.random()}`, at: 1, role: "bot", kind: "activity", ...fields }) as Message;

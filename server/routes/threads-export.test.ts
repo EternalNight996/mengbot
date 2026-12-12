@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { WIDGET_SAMPLES } from "../../shared/widget-samples.ts";
-import { createAgentCard, prepareWidgetPress } from "../chat-widgets.ts";
+import { createAgentCard, prepareWidgetPress } from "../chat/chat-widgets.ts";
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { json, readBody } from "../harness/http.ts";

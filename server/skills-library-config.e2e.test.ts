@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { launchVerificationServer } from "../scripts/control-mb.ts";
+import { launchVerificationServer } from "../scripts/control-mengbot.ts";
 
 describe("skills library config visibility", () => {
   it("returns the saved opt-in flag to the actual settings client", async () => {

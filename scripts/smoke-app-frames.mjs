@@ -99,7 +99,7 @@ const GRABBER = `<!DOCTYPE html><html><body style="margin:0"><button id="b" styl
 
 if (!process.versions.electron) {
   const { build } = await import("esbuild");
-  const { createChatApps } = await import("../server/chat-apps.ts");
+  const { createChatApps } = await import("../server/chat/chat-apps.ts");
   const { BOT_HTML_CSP } = await import("../shared/app-frame/csp.ts");
   const { CSP_META_PREFIX } = await import("../shared/app-frame/document.ts");
   const engagement = process.argv.includes("--engagement");
@@ -116,7 +116,7 @@ if (!process.versions.electron) {
   await new Promise((resolve) => sink.listen(0, "127.0.0.1", resolve));
   const sinkOrigin = `http://127.0.0.1:${sink.address().port}`;
 
-  const data = mkdtempSync(join(tmpdir(), "mb-app-frame-smoke-"));
+  const data = mkdtempSync(join(tmpdir(), "mengbot-app-frame-smoke-"));
   let code = 1;
   try {
     const rows = new Map();

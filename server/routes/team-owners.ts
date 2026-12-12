@@ -4,19 +4,19 @@
 // sets a whole department's at once, for an Admin.
 // Security: all but the last are client-scoped, so the checks here are the gate. A member's name and picture are shown
 // to the team's signed-in members and nobody else; nothing else of their profile (About you) is ever served here.
-import type { AdminActionRow } from "../admin-activity.ts";
+import type { AdminActionRow } from "../admin/admin-activity.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import { botAvatarUrlSchema } from "../../shared/bot-avatar.ts";
 import { botOwner, nameFromEmail, ownerEmail } from "../../shared/bot-owner.ts";
 import { attachmentExists, readAttachment } from "../attachments.ts";
-import { setReportsTo } from "../bot-owners.ts";
-import type { CloudTeam } from "../cloud-team.ts";
-import { personKey } from "../person-key.ts";
+import { setReportsTo } from "../bot/bot-owners.ts";
+import type { CloudTeam } from "../cloud/cloud-team.ts";
+import { personKey } from "../person/person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
-import type { TeamPeople } from "../team-people.ts";
+import type { TeamPeople } from "../team/team-people.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export const TEAM_PEOPLE_PATH = "/api/team/people";

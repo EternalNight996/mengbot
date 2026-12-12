@@ -9,25 +9,25 @@ import {
   CLOUD_BROWSER_SIGN_IN_MAX_TTL_S, CLOUD_HOME_MARKER, CLOUD_IGNORED_KEYS, CLOUD_PAIRING_MAX_TTL_S, CLOUD_PAIRING_NONCE_MS, CLOUD_PAIRING_SKEW_S, cloudHomeConfiguration, cloudHomeConfigured,
   cloudHomeHost, cloudHomeOffersPlace, cloudHomePlaceRefusal, cloudPairingSignature, cloudRequestSignature, createCloudPairing, firstCloudTurnPatch, prepareCloudHomeVolume,
   withoutIgnoredCloudKeys,
-} from "./cloud-home.ts";
-import { cloudHomeChildEnvironments, cloudHomeDataDir, codeTrustProblem, edgeClientAddress, edgeHold, hardenHost, holdVolume, passwdIds, prepareCloudHomeData, spawnWithSecrets } from "./cloud-home-start.ts";
+} from "./cloud/cloud-home.ts";
+import { cloudHomeChildEnvironments, cloudHomeDataDir, codeTrustProblem, edgeClientAddress, edgeHold, hardenHost, holdVolume, passwdIds, prepareCloudHomeData, spawnWithSecrets } from "./cloud/cloud-home-start.ts";
 import { RESTART_EXIT_CODE, restartPolicy } from "./restart.ts";
-import { hostedModelPolicy } from "./hosted-models.ts";
+import { hostedModelPolicy } from "./hosted/hosted-models.ts";
 import { resolveRequestAuth } from "./request-auth.ts";
 import { SessionRegistry } from "./sessions.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
-import { portableWorkspaceConfig, restoredWorkspaceConfig } from "./workspace-backup-policy.ts";
+import { portableWorkspaceConfig, restoredWorkspaceConfig } from "./workspace/workspace-backup-policy.ts";
 
 const directories: string[] = [];
 afterEach(async () => { for (const directory of directories.splice(0)) await removeTempDir(directory); });
-const directory = () => { const value = mkdtempSync(join(tmpdir(), "mb-cloud-home-")); directories.push(value); return value; };
+const directory = () => { const value = mkdtempSync(join(tmpdir(), "mengbot-cloud-home-")); directories.push(value); return value; };
 
 // Shapes exactly as mengbot-cloud's provisioner writes them.
 const secret = "S".repeat(43);
 const machineId = "3f9c2a4e-8b1d-4c6e-9a7f-2d5e8c1b0a93";
 const contract = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
   MB_CLOUD_ROLE: "home", MB_CLOUD_MACHINE_ID: machineId, MB_CLOUD_ADMIN_URL: "https://cloud.example.test",
-  MB_PUBLIC_URL: "https://mb-u-1a2b3c4d5e6f.fly.dev", MB_CLOUD_BOOTSTRAP_SECRET: secret, ...extra,
+  MB_PUBLIC_URL: "https://mengbot-u-1a2b3c4d5e6f.fly.dev", MB_CLOUD_BOOTSTRAP_SECRET: secret, ...extra,
 });
 // A platform gateway's settings, as an Admin from before Cloud Pro dropped
 // included AI wrote them. A Cloud home ignores them.
@@ -45,7 +45,7 @@ it("is off on every ordinary server and desktop", () => {
 
 it("reads the Admin's contract", () => {
   expect(cloudHomeConfiguration(contract())).toEqual({
-    role: "home", team: null, machineId, adminOrigin: "https://cloud.example.test", publicOrigin: "https://mb-u-1a2b3c4d5e6f.fly.dev", bootstrapSecret: secret, warnings: [],
+    role: "home", team: null, machineId, adminOrigin: "https://cloud.example.test", publicOrigin: "https://mengbot-u-1a2b3c4d5e6f.fly.dev", bootstrapSecret: secret, warnings: [],
   });
   expect(cloudHomeConfiguration(contract({ MB_CLOUD_ADMIN_URL: "https://cloud.example.test/" }))!.adminOrigin).toBe("https://cloud.example.test");
 });
@@ -75,7 +75,7 @@ it.each<[string, NodeJS.ProcessEnv]>([
   ["an http Admin", contract({ MB_CLOUD_ADMIN_URL: "http://cloud.example.test" })],
   ["an Admin URL with a path", contract({ MB_CLOUD_ADMIN_URL: "https://cloud.example.test/api" })],
   ["an Admin URL with credentials", contract({ MB_CLOUD_ADMIN_URL: "https://user:pass@cloud.example.test" })],
-  ["an http public URL", contract({ MB_PUBLIC_URL: "http://mb-u-1a2b3c4d5e6f.fly.dev" })],
+  ["an http public URL", contract({ MB_PUBLIC_URL: "http://mengbot-u-1a2b3c4d5e6f.fly.dev" })],
   ["a machine id with a slash", contract({ MB_CLOUD_MACHINE_ID: "home/../x" })],
   ["a short secret", contract({ MB_CLOUD_BOOTSTRAP_SECRET: "S".repeat(42) })],
   ["a secret with padding", contract({ MB_CLOUD_BOOTSTRAP_SECRET: `${"S".repeat(42)}=` })],
@@ -330,7 +330,7 @@ it("holds its volume for as long as it lives, and says plainly why it will not s
 it.skipIf(!existsSync("/usr/bin/flock"))("a second home on a volume a live home holds refuses to start, and once that home dies, even uncleanly, the volume is free", async () => {
   const home = directory();
   const holder = spawn(process.execPath, ["--no-warnings", "--experimental-strip-types", "--input-type=module", "--eval",
-    `const { holdVolume } = await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, "cloud-home-start.ts")).href)});
+    `const { holdVolume } = await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, "cloud/cloud-home-start.ts")).href)});
      holdVolume(${JSON.stringify(home)}); process.stdout.write("held\\n"); setInterval(() => {}, 1000);`], { stdio: ["ignore", "pipe", "inherit"] });
   try {
     await new Promise<void>((resolve, reject) => {
@@ -349,16 +349,16 @@ it("lets only the tunnel name the client on an own server, and only Fly's proxy 
   const config = cloudHomeConfiguration(contract())!;
   const own = cloudHomeChildEnvironments(config, { ...contract(), PATH: "/usr/bin" }, "/data").edge;
   expect(own).toMatchObject({ MB_CLOUD_EDGE_CLIENT_IP_HEADER: "Cf-Connecting-IP", MB_CLOUD_EDGE_TRUSTED_PROXIES: "127.0.0.1/32 ::1/128" });
-  const fly = cloudHomeChildEnvironments(config, { ...contract(), PATH: "/usr/bin", FLY_APP_NAME: "mb-u-1a2b3c4d5e6f" }, "/data").edge;
+  const fly = cloudHomeChildEnvironments(config, { ...contract(), PATH: "/usr/bin", FLY_APP_NAME: "mengbot-u-1a2b3c4d5e6f" }, "/data").edge;
   expect(fly).toMatchObject({ MB_CLOUD_EDGE_CLIENT_IP_HEADER: "Fly-Client-IP", MB_CLOUD_EDGE_TRUSTED_PROXIES: "private_ranges" });
   expect(edgeClientAddress({ FLY_APP_NAME: " " })).toEqual(edgeClientAddress({}));
   // Both values are written into the edge's config as they are, so neither may come from anywhere but here.
-  for (const env of [{}, { FLY_APP_NAME: "mb-u-1a2b3c4d5e6f" }, { MB_CLOUD_EDGE_CLIENT_IP_HEADER: "X-Real-IP", MB_CLOUD_EDGE_TRUSTED_PROXIES: "0.0.0.0/0" }]) {
+  for (const env of [{}, { FLY_APP_NAME: "mengbot-u-1a2b3c4d5e6f" }, { MB_CLOUD_EDGE_CLIENT_IP_HEADER: "X-Real-IP", MB_CLOUD_EDGE_TRUSTED_PROXIES: "0.0.0.0/0" }]) {
     const edge = cloudHomeChildEnvironments(config, { ...contract(), PATH: "/usr/bin", ...env }, "/data").edge;
     expect(edge.MB_CLOUD_EDGE_CLIENT_IP_HEADER).toMatch(/^(?:Fly-Client-IP|Cf-Connecting-IP)$/);
     expect(edge.MB_CLOUD_EDGE_TRUSTED_PROXIES).toMatch(/^(?:private_ranges|127\.0\.0\.1\/32 ::1\/128)$/);
   }
-  expect(cloudHomeChildEnvironments(config, { ...contract(), PATH: "/usr/bin", FLY_APP_NAME: "mb-u-1a2b3c4d5e6f" }, "/data").server).not.toHaveProperty("MB_CLOUD_EDGE_CLIENT_IP_HEADER");
+  expect(cloudHomeChildEnvironments(config, { ...contract(), PATH: "/usr/bin", FLY_APP_NAME: "mengbot-u-1a2b3c4d5e6f" }, "/data").server).not.toHaveProperty("MB_CLOUD_EDGE_CLIENT_IP_HEADER");
 });
 
 it("gives the edge only its routing name and the server the contract, never a gateway's settings or a secret", () => {
@@ -367,7 +367,7 @@ it("gives the edge only its routing name and the server the contract, never a ga
   const config = cloudHomeConfiguration(withGateway())!;
   const { server, edge, secrets } = cloudHomeChildEnvironments(config, { ...withGateway(), ...relay, PATH: "/usr/bin" }, "/data");
   expect(server).toMatchObject({ HOME: "/data", MB_DATA_DIR: "/data/.mengbot", NODE_COMPILE_CACHE: "/data/.mengbot/cache/node-compile", MB_PORT: "8799", MB_WEBHOOK_PORT: "8800",
-    MB_PUBLIC_URL: "https://mb-u-1a2b3c4d5e6f.fly.dev", MB_WEBHOOK_PUBLIC_URL: "https://mb-u-1a2b3c4d5e6f.fly.dev", MB_CLOUD_SECRETS_FD: "3" });
+    MB_PUBLIC_URL: "https://mengbot-u-1a2b3c4d5e6f.fly.dev", MB_WEBHOOK_PUBLIC_URL: "https://mengbot-u-1a2b3c4d5e6f.fly.dev", MB_CLOUD_SECRETS_FD: "3" });
   for (const key of CLOUD_IGNORED_KEYS) expect(server).not.toHaveProperty(key);
   // The bot box switch reaches the server; an unknown name does not.
   expect(cloudHomeChildEnvironments(config, { ...withGateway(), PATH: "/usr/bin", MB_BOT_BOX: "0", MB_SOMETHING_ELSE: "x" }, "/data").server).toMatchObject({ MB_BOT_BOX: "0" });
@@ -477,7 +477,7 @@ it("ships an edge and a Fly template that keep the server private", () => {
 });
 
 it("the Cloud launcher starts the server again only when it asks to after a restore, and only a few times in a row", () => {
-  const launcher = readFileSync(join(import.meta.dirname, "cloud-home-start.ts"), "utf8");
+  const launcher = readFileSync(join(import.meta.dirname, "cloud/cloud-home-start.ts"), "utf8");
   expect(launcher).toContain("const policy = restartPolicy();");
   // The volume is prepared (and the previous machine's lease cleared) through one helper, as `meng`, before any child starts.
   expect(launcher).toContain("const prepare = () => prepareCloudHomeData(home, cloudHomeDataDir(env, home), config.machineId);");
@@ -505,7 +505,7 @@ it("records the first finished bot turn once, on a Cloud home only, and a moved 
 
 // The launcher only runs on Linux (the image); Windows passes descriptors differently.
 it.skipIf(process.platform === "win32")("hands the server its secrets over a pipe it reads once: never its environment, never a grandchild's", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "mb-cloud-secrets-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-cloud-secrets-"));
   try {
     const script = join(dir, "server.mjs");
     const out = join(dir, "out.json");
@@ -514,7 +514,7 @@ it.skipIf(process.platform === "win32")("hands the server its secrets over a pip
     writeFileSync(script, `
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-const { takeCloudSecrets } = await import(${JSON.stringify(join(import.meta.dirname, "cloud-home.ts"))});
+const { takeCloudSecrets } = await import(${JSON.stringify(join(import.meta.dirname, "cloud/cloud-home.ts"))});
 const secrets = takeCloudSecrets();
 const parentEnviron = (pid) => process.platform === "linux"
   ? readFileSync("/proc/" + pid + "/environ", "utf8")

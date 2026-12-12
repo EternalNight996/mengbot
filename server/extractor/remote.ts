@@ -2,7 +2,7 @@
 // asked for strict JSON). Error bodies are never read into a message: they can echo the request.
 import { refusal, RELAY_SEAM_HEADER } from "../decider/jev.ts";
 import { openrouterEndpoint } from "../decider/openrouter.ts";
-import { isLoopback } from "../provider-key-check.ts";
+import { isLoopback } from "../provider/provider-key-check.ts";
 import { EXTRACT_PATH, parseExtractResponse, parseExtractValues } from "./contract.ts";
 import type { ExtractBackendRequest, ExtractBackendResult, FieldSchema, FieldSpec } from "./types.ts";
 

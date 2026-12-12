@@ -9,9 +9,10 @@ import { ApiError } from "@/state/api";
 import type { Message } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({ api: vi.fn(), openExternal: vi.fn(async (_url: string) => {}) }));
+// The card draws its hint with no provider behind it, which is what useStoreOrNull reports as null.
 vi.mock("@/state/store", () => ({
   api: fixture.api,
-  useStore: () => { throw new Error("outside the app"); },
+  useStoreOrNull: () => null,
 }));
 import { ConnectorCard } from "./ConnectorCard";
 

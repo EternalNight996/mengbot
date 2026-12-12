@@ -10,15 +10,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { spawnWithSecrets } from "./cloud-home-start.ts";
-import { cloudPairingSignature } from "./cloud-home.ts";
+import { spawnWithSecrets } from "./cloud/cloud-home-start.ts";
+import { cloudPairingSignature } from "./cloud/cloud-home.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { markLeftBehind } from "./testing/cloud-left-behind.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
-const HOST = "mb-t-0123456789ab.fly.dev";
+const HOST = "mengbot-t-0123456789ab.fly.dev";
 const secret = randomBytes(32).toString("base64url");
 const PC = { id: randomUUID(), secret: randomBytes(32).toString("hex") };
 let home = "";
@@ -51,7 +51,7 @@ async function adminPairing(): Promise<string> {
   const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
   const response = await fetch(`${base}/api/cloud/pairing`, { method: "POST", headers: {
     host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", "content-type": "application/json",
-    "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce, "x-mb-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
+    "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce, "x-mengbot-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
   }, body });
   const granted = await response.json() as { code: string };
   return (await api("POST", "/api/auth/pair", { body: { code: granted.code } })).body.token;
@@ -61,7 +61,7 @@ async function adminPairing(): Promise<string> {
  * registers it; it answers computer_tools with its own tool list, as cua-driver there would. */
 async function lendPc(): Promise<void> {
   const environmentId = (await api("GET", "/.well-known/mengbot/environment")).body.environmentId as string;
-  const headers = { "x-mb-computer-secret": PC.secret };
+  const headers = { "x-mengbot-computer-secret": PC.secret };
   const connected = await api("POST", "/api/shared-computers/connect", { token: owner, headers, body: {
     id: PC.id, name: "OFFICE-PC", environmentId, folders: [], terminal: false, computer: true, platform: "win32", chrome: true,
     commandTimeouts: true, longCommands: true, fileEdits: true,
@@ -80,7 +80,7 @@ async function lendPc(): Promise<void> {
 }
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "mb-cloud-lent-screen-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-cloud-lent-screen-"));
   dataDir = join(home, ".mengbot");
   mkdirSync(dataDir, { recursive: true });
   const claude = join(home, "claude-cli.mjs");

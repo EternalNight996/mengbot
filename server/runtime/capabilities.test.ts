@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import { ENGINE_KINDS, engineCapabilities, replaysTranscriptNatively, type EngineCapabilities } from "./capabilities.ts";
 
-const chat: EngineCapabilities = { resume: false, nativeReviewer: false, full: true, edits: false, stepCap: 64, subagents: false };
+const chat: EngineCapabilities = { resume: false, nativeReviewer: false, full: true, edits: false, subagents: false };
 const bare: EngineCapabilities = { resume: true, nativeReviewer: false, full: true, edits: false, subagents: false };
 
 const EXPECTED: Record<string, EngineCapabilities> = {
@@ -69,15 +69,15 @@ describe("engineCapabilities", () => {
     for (const kind of ENGINE_KINDS) {
       const caps = engineCapabilities(kind);
       if (caps.resume) expect("stepCap" in caps, `${kind} keeps a native session and needs no step cap`).toBe(false);
-      else expect(caps.stepCap, `${kind} replays the transcript and needs the chat family's cap`).toBe(64);
+      else expect("stepCap" in caps, `${kind} runs on the tool budget now, not on a round cap`).toBe(false);
     }
   });
 
-  it("keeps the chat family's step cap equal to MAX_CHAT_ROUNDS in openai-chat.ts", () => {
+  it("advertises no round cap, because the chat driver no longer has one", () => {
     const source = readFileSync(new URL("../drivers/openai-chat.ts", import.meta.url), "utf8");
-    const found = /^const MAX_CHAT_ROUNDS = (\d+);/m.exec(source);
-    expect(found, "MAX_CHAT_ROUNDS moved or was renamed; update server/runtime/capabilities.ts").not.toBeNull();
-    expect(engineCapabilities("openai-compat").stepCap).toBe(Number(found![1]));
+    // P0 of MENGBOT-FIX-PLAN removed the 64-round cap in favour of a tool budget with 80%/95% gates. A step cap
+    // coming back here means the turn can die on a round count again.
+    expect(/^const MAX_CHAT_ROUNDS/m.test(source), "a round cap came back in openai-chat.ts").toBe(false);
   });
 });
 

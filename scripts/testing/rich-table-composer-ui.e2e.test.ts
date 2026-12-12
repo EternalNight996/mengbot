@@ -8,10 +8,10 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
+import { resolveAgentBrowserBinary } from "../../server/browser/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
-import { runControlMb } from "../control-mb.ts";
-import { UI_TOOLS_DIR } from "./control-mb-ui.ts";
+import { runControlMb } from "../control-mengbot.ts";
+import { UI_TOOLS_DIR } from "./control-mengbot-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -71,7 +71,7 @@ const PROBE = `(() => {
   let info: { ui: string } | undefined;
   try {
     let stdout = "", stderr = "";
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-mb.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-mengbot.ts"), "ui", "launch"], {
       cwd: ROOT,
       env: { ...process.env, FAKE_CLAUDE_REPLIES: JSON.stringify([REPLY]), FAKE_CLAUDE_TOOL_CALLS: "[]" },
       stdio: ["ignore", "pipe", "pipe"],

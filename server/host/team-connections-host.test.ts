@@ -6,11 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Audience } from "../audience.ts";
 import type { AppConfig } from "../config.ts";
 import type { McpServerSpec } from "../contracts.ts";
-import { McpOAuthManager } from "../mcp-oauth.ts";
-import { personKey } from "../person-key.ts";
-import { excludedWorkspaceAuthPath } from "../workspace-backup-policy.ts";
+import { McpOAuthManager } from "../mcp/mcp-oauth.ts";
+import { personKey } from "../person/person-key.ts";
+import { excludedWorkspaceAuthPath } from "../workspace/workspace-backup-policy.ts";
 import { appsFromCreator } from "../inherited-apps.ts";
-import { APP_TOOLS_ENV } from "../connector-app-tools.ts";
+import { APP_TOOLS_ENV } from "../connector/connector-app-tools.ts";
 import { createTeamConnectionsHost } from "./team-connections-host.ts";
 
 const ADA = personKey({ id: "", email: "ada@acme.test" });
@@ -35,7 +35,7 @@ const ROSTER = [
 ];
 
 function setup(options: { team?: boolean; requester?: Record<string, string>; servers?: Record<string, unknown>; roster?: typeof ROSTER } = {}) {
-  const dataDir = mkdtempSync(join(tmpdir(), "mb-team-connections-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "mengbot-team-connections-"));
   const requester = { "ada-chat": ADA, "cleo-chat": CLEO, "room-chat": ADA, "main-chat": ADA, "work-chat": ADA, "ada-work": ADA, "cleo-work": CLEO, ...options.requester };
   const cfg = { mcpServers: options.servers ?? {
     mail: { type: "http", url: "https://mail.example/mcp", headers: { Authorization: "Bearer team-mail-key" }, enabled: true },

@@ -4,11 +4,11 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { TeamSetupError, TeamSetupRequestService } from "./team-setup-requests.ts";
-import { hasTeamAuthority } from "./peer-roster.ts";
+import { TeamSetupError, TeamSetupRequestService } from "./team/team-setup-requests.ts";
+import { hasTeamAuthority } from "./peer/peer-roster.ts";
 import type { BotRecord, OptionCardData } from "./store.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
-import type { DirectApply } from "./direct-apply.ts";
+import type { DirectApply } from "./direct/direct-apply.ts";
 
 function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean }>, plan: { starter: boolean } = { starter: false }) {
   const bots: BotRecord[] = [];
@@ -153,7 +153,7 @@ describe("reviewed Chief team setup", () => {
   it("accepts a working folder on create only, with the profile path's exact validation copy", () => {
     const h = harness();
     const mira = specialist("Mira", "Work");
-    const folder = mkdtempSync(join(tmpdir(), "mb-team-cwd-"));
+    const folder = mkdtempSync(join(tmpdir(), "mengbot-team-cwd-"));
     const withFolder = h.propose([{ ...mira, fields: { ...mira.fields, cwd: folder } }]);
     expect(withFolder.detail).toContain(`Working folder: "${folder}"`);
     expect(() => h.propose([{ ...mira, fields: { ...mira.fields, cwd: "relative/path" } }]))

@@ -12,7 +12,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { inflateSync } from "node:zlib";
-import { browserBundlePaths, browserBundleSpec } from "../server/browser-bundle-release.ts";
+import { browserBundlePaths, browserBundleSpec } from "../server/browser/browser-bundle-release.ts";
 import { executableTarget } from "./prepare-cloudflared.mjs";
 import { WINDOWS_VENDOR_VERSION, verifyVendorCandidate, verifyVendorPatch } from "./build-windows-browser-vendor.mjs";
 
@@ -86,7 +86,7 @@ if (process.platform === "linux") {
   assert(!/docker|kubepods|lxc/.test(cgroup), "Sandbox verification requires a non-container Linux host; upstream agent-browser disables Chromium's sandbox for this cgroup");
 }
 
-const fixture = await mkdtemp(join(tmpdir(), "mb-browser-smoke-"));
+const fixture = await mkdtemp(join(tmpdir(), "mengbot-browser-smoke-"));
 const fixtureHome = join(fixture, "home");
 const env = {
   PATH: process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32") : "/usr/bin:/bin",
@@ -95,7 +95,7 @@ const env = {
   XDG_CONFIG_HOME: join(fixture, "config"), XDG_CACHE_HOME: join(fixture, "cache"),
   XDG_DATA_HOME: join(fixture, "data"), XDG_RUNTIME_DIR: join(fixture, "run"),
   TMPDIR: join(fixture, "tmp"), TMP: join(fixture, "tmp"), TEMP: join(fixture, "tmp"),
-  MB_DATA_DIR: join(fixture, "mb"), MB_RESOURCES_PATH: resolve(values.resources),
+  MB_DATA_DIR: join(fixture, "mengbot"), MB_RESOURCES_PATH: resolve(values.resources),
   ...(values["engine-candidate"] ? { MB_AGENT_BROWSER_PATH: enginePath, AGENT_BROWSER_EXECUTABLE_PATH: paths.chrome } : {}),
   // macOS's per-user temp directory is long; keep Unix socket paths <104 bytes.
   AGENT_BROWSER_SOCKET_DIR: join(fixture, "s"),
@@ -266,7 +266,7 @@ const interrupt = () => { for (const proc of children) proc.kill("SIGTERM"); };
 process.once("SIGINT", interrupt);
 process.once("SIGTERM", interrupt);
 try {
-  const { browserEngineStatus, agentBrowserIntegration, prepareBrowserSessionState, closeBrowserSession: closeSession } = await import("../server/browser-engine.ts");
+  const { browserEngineStatus, agentBrowserIntegration, prepareBrowserSessionState, closeBrowserSession: closeSession } = await import("../server/browser/browser-engine.ts");
   closeBrowserSession = closeSession;
   const status = browserEngineStatus({ dataDir: env.MB_DATA_DIR, env });
   assert.equal(status.kind, "ready", `Fresh-home runtime did not discover the bundle: ${JSON.stringify(status)}`);
@@ -296,7 +296,7 @@ try {
   gate = await openGate({ decide: (target, addresses) => refusalFor(target, addresses, rules) });
   for (const name of ["alpha", "beta"]) {
     const integration = agentBrowserIntegration({ binaryPath: status.binaryPath,
-      session: `mb-${name[0]}-${randomBytes(4).toString("hex")}`,
+      session: `mengbot-${name[0]}-${randomBytes(4).toString("hex")}`,
       encryptionKey: randomBytes(32).toString("hex"), persistent: false, env, egressPort: gate.port });
     assert.equal(resolve(integration.env.AGENT_BROWSER_EXECUTABLE_PATH ?? ""), resolve(paths.chrome), "MCP did not receive bundled Chromium");
     assert.equal(integration.env.AGENT_BROWSER_RESTORE_SAVE, "never");
@@ -307,7 +307,7 @@ try {
     await assert.rejects(readFile(join(env.AGENT_BROWSER_SOCKET_DIR, `${integration.env.AGENT_BROWSER_SESSION}.pid`)), { code: "ENOENT" });
     const client = mcp(integration);
     clients.push(client);
-    await client.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "mb-bundle-smoke", version: "1" } });
+    await client.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "mengbot-bundle-smoke", version: "1" } });
     client.proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
     const inventory = await client.request("tools/list");
     assert(inventory.tools.some((tool) => tool.name === "agent_browser_open"), "Browser tools missing from MCP core profile");
@@ -321,7 +321,7 @@ try {
   // The harness reads, sizes and pictures a bot's browser over the engine's own
   // loopback relay: page health, step evidence, preview frames and login typing.
   phase = "relay contract";
-  const { RelayPorts, relay } = await import("../server/browser-relay.ts");
+  const { RelayPorts, relay } = await import("../server/browser/browser-relay.ts");
   const relayTarget = { session: alpha.integration.env.AGENT_BROWSER_SESSION, binaryPath: alpha.integration.command, env: { ...env, ...alpha.integration.env } };
   const relayPort = await new RelayPorts().port(relayTarget);
   assert(relayPort, "The engine wrote no .stream file naming its relay, or the relay did not name this session");
@@ -341,8 +341,8 @@ try {
   const relayShot = join(fixture, "relay.jpg");
   await relayed({ action: "screenshot", path: relayShot, format: "jpeg", quality: 70 });
   assert((await stat(relayShot)).size > 0, "relayed screenshot wrote nothing");
-  const storage = "({ local: localStorage.getItem('mb-smoke'), cookie: document.cookie })";
-  const setStorage = (value) => `(() => { localStorage.setItem('mb-smoke', '${value}'); document.cookie = 'mb_smoke=${value}; Path=/; SameSite=Lax'; return ${storage}; })()`;
+  const storage = "({ local: localStorage.getItem('mengbot-smoke'), cookie: document.cookie })";
+  const setStorage = (value) => `(() => { localStorage.setItem('mengbot-smoke', '${value}'); document.cookie = 'mb_smoke=${value}; Path=/; SameSite=Lax'; return ${storage}; })()`;
   assert.deepEqual((await alpha.tool("agent_browser_eval", { script: setStorage("alpha") })).data.result, { local: "alpha", cookie: "mb_smoke=alpha" });
   assert.deepEqual((await beta.tool("agent_browser_eval", { script: storage })).data.result, { local: null, cookie: "" }, "Second bot inherited first bot's state");
   assert.deepEqual((await beta.tool("agent_browser_eval", { script: setStorage("beta") })).data.result, { local: "beta", cookie: "mb_smoke=beta" });
@@ -393,7 +393,11 @@ finally {
   process.removeListener("SIGINT", interrupt);
   process.removeListener("SIGTERM", interrupt);
   if (cleanupErrors.length) failure = new Error(`${failure?.message ?? "Browser test passed"}; browser cleanup failed, isolated fixture retained at ${fixture}: ${cleanupErrors.join("; ")}`);
-  else await rm(fixture, { recursive: true, force: true });
+  // A third-party input method can hold files inside the fixture's fake profile for a few seconds (Sogou keeps
+  // *.bin locked under LocalLow\SogouPY); failing to delete the scratch directory says nothing about the bundle.
+  else await rm(fixture, { recursive: true, force: true }).catch((error) => {
+    console.warn(`could not remove the isolated fixture ${fixture}: ${error.code ?? error.message}`);
+  });
 }
 if (failure) { console.error(failure.stack ?? failure); process.exitCode = 1; }
 else console.log(JSON.stringify({ ...report, cleanup: "owned browsers, local HTTP server, and isolated home removed" }, null, 2));

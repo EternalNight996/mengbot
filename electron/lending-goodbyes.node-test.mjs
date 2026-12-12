@@ -4,14 +4,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { createComputerSharing } from "./computer-sharing.mjs";
+import { createComputerSharing } from "../shared/runtime/computer-sharing.mjs";
 
 const until = async (check, what) => { for (let i = 0; i < 400; i++) { if (check()) return; await new Promise((resolve) => setTimeout(resolve, 5)); } assert.fail(`never: ${what}`); };
 const settledYet = async (promise) => { let done = false; void promise.then(() => { done = true; }); await new Promise((resolve) => setTimeout(resolve, 25)); return done; };
 
 /** One Cloud of the person's own, lent to, whose answer to a disconnect is held (`hold`) until the test lets it go, or fails (`fail`). */
 async function fixture(t, { screen = () => false } = {}) {
-  const dir = await mkdtemp(path.join(tmpdir(), "mb-lending-goodbyes-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "mengbot-lending-goodbyes-"));
   const env = { id: "cloud-a", origin: "https://a.fixture.test", name: "A's Cloud", cloud: { id: "c" } };
   const identity = { sessionId: randomUUID(), environmentId: randomUUID() };
   const f = { env, status: "connected", polls: 0, disconnects: 0, hold: false, fail: false, answer: Promise.withResolvers() };

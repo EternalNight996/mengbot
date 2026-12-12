@@ -6,9 +6,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { appendFile, mkdir, readdir, stat, unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 
-import type { AutoVerdictSource } from "./auto-approve.ts";
+import type { AutoVerdictSource } from "./auto/auto-approve.ts";
 import { redactSecrets } from "./redact.ts";
-import { csvCell, monthKey } from "./usage-ledger.ts";
+import { csvCell, monthKey } from "./usage/usage-ledger.ts";
+import type { AutoAssignCandidateView, AutoAssignExclusionView, CapabilityTier } from "../shared/auto-assign.ts";
 
 /** auto-* rows came from a policy with no card in front of a person; user-* rows record what a person answered. */
 export type DecisionKind =
@@ -267,4 +268,77 @@ export function decisionsCsv(rows: DecisionRow[]): string {
     ].map(csvCell).join(","));
   }
   return lines.join("\n") + "\n";
+}
+
+// —— 自动分配的决策日志（每次新建落一条，只作审计、不改变任何生效行为）——
+// 与授权决策日志分开落盘：只记 stateHash / 角色分类 / 候选与排除原因 / 最终选择 / 耗时，绝不记对话内容。
+export interface AutoAssignDecisionRecord {
+  at: string;
+  stateHash: string;
+  /** 角色分类（high/medium/any），不含角色原文，避免把标题/对话内容带入日志。 */
+  roleTier: CapabilityTier;
+  latencyMs: number;
+  /** 自动分配选出的目标；全排除或回退时为 null。 */
+  selection: { instanceId: string; model: string } | null;
+  noAvailableTarget: boolean;
+  /** 回退原因（exception / invalid-selection / no-available-target）；正常分配缺省。 */
+  fallbackReason?: string;
+  candidates: AutoAssignCandidateView[];
+  excluded: AutoAssignExclusionView[];
+}
+
+const AUTO_ASSIGN_DIR = "decisions/auto-assign";
+
+export function autoAssignDecisionFileFor(dataDir: string, at: Date): string {
+  return join(dataDir, AUTO_ASSIGN_DIR, `${monthKey(at)}.ndjson`);
+}
+
+async function writeAutoAssignDecision(dataDir: string, record: AutoAssignDecisionRecord): Promise<void> {
+  await mkdir(join(dataDir, AUTO_ASSIGN_DIR), { recursive: true, mode: 0o700 });
+  await appendFile(autoAssignDecisionFileFor(dataDir, new Date(record.at)), JSON.stringify(record) + "\n", { mode: 0o600 });
+}
+
+/** Fire-and-forget：决策日志绝不能反过来拖垮建员工。与授权决策日志分队列、分文件。 */
+export function appendAutoAssignDecision(dataDir: string, row: Omit<AutoAssignDecisionRecord, "at">): void {
+  const key = `auto-assign:${dataDir}`;
+  const record: AutoAssignDecisionRecord = { at: new Date().toISOString(), ...row };
+  const queued = (writeQueues.get(key) ?? Promise.resolve())
+    .then(() => writeAutoAssignDecision(dataDir, record))
+    .catch(() => {
+    });
+  writeQueues.set(key, queued);
+  void queued.finally(() => {
+    if (writeQueues.get(key) === queued) writeQueues.delete(key);
+  });
+}
+
+export async function flushAutoAssignDecision(dataDir: string): Promise<void> {
+  await writeQueues.get(`auto-assign:${dataDir}`);
+}
+
+export function readAutoAssignDecision(dataDir: string): AutoAssignDecisionRecord[] {
+  const dir = join(dataDir, AUTO_ASSIGN_DIR);
+  let names: string[] = [];
+  try {
+    names = readdirSync(dir).filter((name) => MONTH_FILE.test(name)).sort();
+  } catch {
+    return [];
+  }
+  const rows: AutoAssignDecisionRecord[] = [];
+  for (const name of names) {
+    let text: string;
+    try {
+      text = readFileSync(join(dir, name), "utf8");
+    } catch {
+      continue;
+    }
+    for (const line of text.split("\n")) {
+      if (!line) continue;
+      try {
+        rows.push(JSON.parse(line) as AutoAssignDecisionRecord);
+      } catch {
+      }
+    }
+  }
+  return rows;
 }

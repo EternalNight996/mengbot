@@ -102,7 +102,7 @@ describe("a cloud computer that can't start, against the real server", () => {
   }
 
   beforeAll(async () => {
-    home = mkdtempSync(join(tmpdir(), "mb-place-view-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-place-view-"));
     data = join(home, "data");
     ui = join(home, "static");
     mkdirSync(data);

@@ -5,9 +5,9 @@
 import type { IncomingMessage } from "node:http";
 
 import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
-import { bodyThreadIds, memberLevel, pathSubject, type AccessBot, type ThreadOwner, type VisibleSet } from "../bot-visibility.ts";
+import { bodyThreadIds, memberLevel, pathSubject, type AccessBot, type ThreadOwner, type VisibleSet } from "../bot/bot-visibility.ts";
 import { onParsedBody } from "../harness/http.ts";
-import { personKey } from "../person-key.ts";
+import { personKey } from "../person/person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { Store } from "../store.ts";

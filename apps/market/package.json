@@ -1,0 +1,15 @@
+{
+  "name": "@mengbot/market",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MengBot asset market: skills, connectors (apps + MCP) and team templates.",
+  "scripts": {
+    "extract": "node scripts/extract.mjs",
+    "sync:client-files": "node scripts/sync-client-files.mjs",
+    "build": "node scripts/sync-client-files.mjs && node scripts/extract.mjs && node scripts/build.mjs",
+    "publish": "node scripts/sync-client-files.mjs && node scripts/extract.mjs && node scripts/build.mjs && node scripts/verify-client-files.mjs",
+    "verify:client-files": "node scripts/verify-client-files.mjs",
+    "serve": "node scripts/serve.mjs"
+  }
+}

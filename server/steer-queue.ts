@@ -1,13 +1,13 @@
 // Mid-turn sends wait here off the transcript (else they become the active leaf mid-turn) and survive Stop: stop-then-steer is the feature.
 
 import { newId } from "./contracts.ts";
-import { chatFollowups, saveChatFollowup, settleChatFollowups } from "./message-db.ts";
+import { chatFollowups, saveChatFollowup, settleChatFollowups } from "./message/message-db.ts";
 import { drainCoalesceHead } from "./admission.ts";
-import { spokenLineFields } from "./live-call-record.ts";
-import { workOriginSchema, type WorkOrigin } from "./peer-provenance.ts";
+import { spokenLineFields } from "./live/live-call-record.ts";
+import { workOriginSchema, type WorkOrigin } from "./peer/peer-provenance.ts";
 import type { BotQueuedMessages, ResolvedSender, SteerQueueReason } from "../shared/wire.ts";
 import type { BotRecord, Message } from "./store.ts";
-import type { UsageTrigger } from "./usage-ledger.ts";
+import type { UsageTrigger } from "./usage/usage-ledger.ts";
 
 export interface SteerStore {
   bot(id: string): BotRecord | null;

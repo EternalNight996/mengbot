@@ -11,7 +11,7 @@ import { DATA_LIMITS, DATA_RESULTS_SCHEMA } from "../../shared/data-surface.ts";
 import { CLOSE_DRAIN_MS, EXTENSION_INSTALL_TIMEOUT_MS, Lane, closeNames, createDataEngine, dataEngine, drainLanes, duckdbDirectory, instanceSettings, levenshtein, likePattern, loadExtensions, type DataEngineOptions } from "./engine.ts";
 import { DataFailure, type BotDatabase, type DataEngine } from "./types.ts";
 
-const root = mkdtempSync(join(tmpdir(), "mb-data-engine-"));
+const root = mkdtempSync(join(tmpdir(), "mengbot-data-engine-"));
 const outOfTree = join(root, "duckdb-resources");
 const nodeApi = realpathSync(join(process.cwd(), "node_modules", "@duckdb", "node-api"));
 const bindings = realpathSync(join(nodeApi, "..", "node-bindings"));

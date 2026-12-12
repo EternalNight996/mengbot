@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { composeExecutionPrompt, foreignPaths, routineHostWarning } from "./routine-execution.ts";
+import { composeExecutionPrompt, foreignPaths, routineHostWarning } from "./routine/routine-execution.ts";
 
 describe("foreignPaths", () => {
   it("finds Windows paths on Linux and macOS, but not URLs, times or data URIs", () => {

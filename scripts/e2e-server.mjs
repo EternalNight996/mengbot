@@ -18,7 +18,7 @@ const KEEP_BOTS = flag("--keep-bots");
 const BOX_TOKEN = process.env.MB_E2E_BOX_TOKEN ?? "";
 
 const tag = Date.now().toString(36).slice(-6);
-const marker = (s) => `mb-e2e-${s}-${tag}`;
+const marker = (s) => `mengbot-e2e-${s}-${tag}`;
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // throw (not exit) so main's finally still deletes the test bots

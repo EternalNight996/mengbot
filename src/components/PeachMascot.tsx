@@ -107,11 +107,28 @@ export function PeachMascot({
       >
         <svg viewBox="0 0 200 200" width={size} height={size} role="img" aria-hidden={!interactive}>
           <defs>
-            <linearGradient id="pm-peach" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#FFE18A" />
-              <stop offset=".48" stopColor="#FFA39A" />
-              <stop offset="1" stopColor="#A8D89B" />
+            <linearGradient id="pm-peach" x1=".18" y1=".05" x2=".82" y2=".95">
+              <stop offset="0" stopColor="#FFF0AE" />
+              <stop offset=".34" stopColor="#FFB49B" />
+              <stop offset=".68" stopColor="#FF8F9E" />
+              <stop offset="1" stopColor="#93CF96" />
             </linearGradient>
+            {/* 左上柔光：像一个真实水果的受光面 */}
+            <radialGradient id="pm-gloss" cx=".32" cy=".22" r=".62">
+              <stop offset="0" stopColor="#FFFFFF" stopOpacity=".55" />
+              <stop offset=".55" stopColor="#FFFFFF" stopOpacity=".12" />
+              <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+            </radialGradient>
+            {/* 脸颊的暖色晕染 */}
+            <radialGradient id="pm-blush" cx=".5" cy=".5" r=".5">
+              <stop offset="0" stopColor="#FF7E8C" stopOpacity=".55" />
+              <stop offset="1" stopColor="#FF7E8C" stopOpacity="0" />
+            </radialGradient>
+            {/* 眼睛的深色玻璃质感 */}
+            <radialGradient id="pm-eye" cx=".38" cy=".3" r=".75">
+              <stop offset="0" stopColor="#3A2036" />
+              <stop offset="1" stopColor="#1B0F19" />
+            </radialGradient>
             <linearGradient id="pm-face" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0" stopColor="#FFFDF8" />
               <stop offset="1" stopColor="#F8EDE0" />
@@ -124,29 +141,43 @@ export function PeachMascot({
           <g className="pm-breathe">
             <path d="M54 61C54 48 64 38 77 38H123C136 38 146 48 146 61V151C146 164 136 174 123 174H77C64 174 54 164 54 151Z" fill="url(#pm-peach)" filter="url(#pm-shadow)" />
             <path d="M68 73C68 64 75 57 84 57H116C125 57 132 64 132 73V146C132 155 125 162 116 162H84C75 162 68 155 68 146Z" fill="url(#pm-face)" />
+            {/* 果皮受光：左上柔光 + 右下薄阴影，让圆润感立起来 */}
+            <path d="M54 61C54 48 64 38 77 38H123C136 38 146 48 146 61V151C146 164 136 174 123 174H77C64 174 54 164 54 151Z" fill="url(#pm-gloss)" />
             <g className="pm-leaf">
               <path d="M100 46C92 32 77 28 68 33C73 45 86 51 100 46Z" fill="#7EBA62" />
               <path d="M100 46C108 30 123 25 133 30C128 43 114 50 100 46Z" fill="#9BCB76" />
               <path d="M100 46V34" stroke="#5A9A49" strokeWidth="4" strokeLinecap="round" />
+              <path d="M100 45C93 37 84 33 74 33" stroke="#5A9A49" strokeWidth="1.6" strokeLinecap="round" opacity=".7" fill="none" />
+              <path d="M100 45C107 36 116 32 126 31" stroke="#5A9A49" strokeWidth="1.6" strokeLinecap="round" opacity=".7" fill="none" />
+              <ellipse cx="84" cy="37" rx="7" ry="3" fill="#FFFFFF" opacity=".28" transform="rotate(-18 84 37)" />
             </g>
             <g transform={`translate(${gaze.x} ${gaze.y})`}>
-              <ellipse cx="84" cy="108" rx="9" ry={blink ? 1.5 : 12} fill="#2B1727" />
-              {!blink && <ellipse cx="81.5" cy="103" rx="2.4" ry="3.2" fill="#fff" opacity=".9" />}
+              <ellipse cx="84" cy="108" rx="9.2" ry={blink ? 1.5 : 12.2} fill="url(#pm-eye)" />
+              {!blink && <ellipse cx="80.8" cy="102.4" rx="2.6" ry="3.4" fill="#fff" opacity=".95" />}
+              {!blink && <ellipse cx="87.2" cy="114" rx="1.5" ry="2" fill="#fff" opacity=".55" />}
+              {!blink && <path d="M76.5 97.5C78 95.5 80 94.4 82.2 94.2" stroke="#3A2036" strokeWidth="1.6" strokeLinecap="round" fill="none" opacity=".8" />}
               {wink ? (
                 <path d="M108 108C112 103 117 103 121 108" fill="none" stroke="#2B1727" strokeWidth="3.6" strokeLinecap="round" />
               ) : (
                 <>
-                  <ellipse cx="116" cy="108" rx="9" ry={blink ? 1.5 : 12} fill="#2B1727" />
-                  {!blink && <ellipse cx="113.5" cy="103" rx="2.4" ry="3.2" fill="#fff" opacity=".9" />}
+                  <ellipse cx="116" cy="108" rx="9.2" ry={blink ? 1.5 : 12.2} fill="url(#pm-eye)" />
+                  {!blink && <ellipse cx="112.8" cy="102.4" rx="2.6" ry="3.4" fill="#fff" opacity=".95" />}
+                  {!blink && <ellipse cx="119.2" cy="114" rx="1.5" ry="2" fill="#fff" opacity=".55" />}
+                  {!blink && <path d="M109 97.5C110.5 95.5 112.5 94.4 114.7 94.2" stroke="#3A2036" strokeWidth="1.6" strokeLinecap="round" fill="none" opacity=".8" />}
                 </>
               )}
             </g>
-            <ellipse cx="70" cy="124" rx="8" ry="4" fill="#FF8B93" opacity=".55" />
-            <ellipse cx="130" cy="124" rx="8" ry="4" fill="#FF8B93" opacity=".55" />
+            <ellipse cx="69" cy="124" rx="12" ry="8" fill="url(#pm-blush)" />
+            <ellipse cx="131" cy="124" rx="12" ry="8" fill="url(#pm-blush)" />
+            <ellipse cx="69" cy="123" rx="4.6" ry="2.4" fill="#FF9AA2" opacity=".5" />
+            <ellipse cx="131" cy="123" rx="4.6" ry="2.4" fill="#FF9AA2" opacity=".5" />
             {speaking && mouthOpen ? (
               <ellipse cx="100" cy="138" rx="12" ry="8" fill="#2B1727" />
             ) : (
-              <path d="M88 137C94 144 106 144 112 137" fill="none" stroke="#2B1727" strokeWidth="3.8" strokeLinecap="round" />
+              <>
+                <path d="M87 136.5C93 144.5 107 144.5 113 136.5" fill="none" stroke="#2B1727" strokeWidth="3.6" strokeLinecap="round" />
+                <path d="M92 140.5C96 143.2 104 143.2 108 140.5" fill="none" stroke="#FF8B93" strokeWidth="1.8" strokeLinecap="round" opacity=".7" />
+              </>
             )}
           </g>
           {sparkle && (

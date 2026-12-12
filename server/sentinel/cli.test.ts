@@ -22,7 +22,7 @@ describe("mengbot sentinel", () => {
   let dir: string;
   let fixture: FixtureDataDir;
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "mb-sentinel-cli-"));
+    dir = mkdtempSync(join(tmpdir(), "mengbot-sentinel-cli-"));
     fixture = fixtureDataDir(join(dir, "data"), [{ id: "b1", name: "Probe", threadId: "t1" }]);
   });
   afterEach(() => {
@@ -85,9 +85,9 @@ describe("mengbot sentinel", () => {
   });
 
   it("parses its options and defaults the output to a folder of its own, outside the data", () => {
-    const parsed = parseSentinelArgs(["--data-dir", "/data/mb"], {});
-    expect(parsed).toMatchObject({ dataDir: expect.stringMatching(/mb$/), out: expect.stringMatching(/mengbot-sentinel[\\/]data-[0-9a-f]{12}$/), json: false });
-    expect("out" in parsed && parsed.out.includes(join("data", "mb"))).toBe(false);
+    const parsed = parseSentinelArgs(["--data-dir", "/data/mengbot"], {});
+    expect(parsed).toMatchObject({ dataDir: expect.stringMatching(/mengbot$/), out: expect.stringMatching(/mengbot-sentinel[\\/]data-[0-9a-f]{12}$/), json: false });
+    expect("out" in parsed && parsed.out.includes(join("data", "mengbot"))).toBe(false);
     expect(parseSentinelArgs(["--queue-wait", "600", "--cost", "2.5", "--json"], { MB_DATA_DIR: "/d" })).toMatchObject({ queueWaitMs: 600_000, costUsd: 2.5, json: true });
     expect(parseSentinelArgs(["--cost", "-1"], {})).toEqual({ error: expect.stringContaining("--cost"), json: false });
     // an unset variable in a script is an error, not a threshold of 0

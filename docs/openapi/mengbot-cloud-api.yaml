@@ -1,0 +1,522 @@
+openapi: 3.1.0
+info:
+  title: MengBot Cloud API
+  version: "1.0.0"
+  summary: MengBot Cloud 对外接口：账号权益、桌面会话、令牌自检
+  description: |
+    契约版本 cloudContractVersion = 1。
+
+    - 时间字段一律 Unix 毫秒时间戳（webhook 的 expiresAt 例外，为 ISO 8601 字符串）。
+    - 认证统一走 Authorization: Bearer，前缀区分用途：mbt_ 服务令牌、mba_ 管理令牌、omc_ 设备令牌。
+    - 错误统一返回 { "error": "..." }，HTTP 状态码即语义。
+  contact:
+    name: MengBot
+    url: https://mengbot.com.cn
+  license:
+    name: Proprietary
+servers:
+  - url: https://api.mengbot.com.cn
+    description: 生产
+tags:
+  - name: token
+    description: 令牌自检
+  - name: accounts
+    description: 账号与权益
+  - name: desktop
+    description: 桌面会话
+  - name: meta
+    description: 版本与健康检查
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/me:
+    get:
+      tags: [token]
+      operationId: getTokenInfo
+      summary: 校验当前令牌
+      description: |
+        只返回令牌自身属性，不含任何账号数据，适合高频缓存。
+        外部服务用它验证 mbt_ 令牌并按结果缓存（建议 TTL 15 分钟）。
+      responses:
+        "200":
+          description: 令牌有效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenInfo"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/accounts/{email}/entitlement:
+    get:
+      tags: [accounts]
+      operationId: getAccountEntitlement
+      summary: 查询账号当前权益
+      parameters:
+        - $ref: "#/components/parameters/Email"
+      responses:
+        "200":
+          description: 账号权益快照
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountEntitlement"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/accounts/{email}/subscription:
+    get:
+      tags: [accounts]
+      operationId: getAccountSubscription
+      summary: 查询账号当前订阅（/entitlement 的别名）
+      deprecated: false
+      description: 返回体与 /entitlement 完全一致。
+      parameters:
+        - $ref: "#/components/parameters/Email"
+      responses:
+        "200":
+          description: 同 /entitlement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountEntitlement"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/cloud/desktop/authorize:
+    post:
+      tags: [desktop]
+      operationId: startDeviceAuthorization
+      summary: 申请设备码（设备码流程第一步）
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceAuthorizeRequest"
+            examples:
+              desktop:
+                value:
+                  deviceName: MengBot Desktop
+                  platform: win32
+                  appVersion: "1.0.0"
+      responses:
+        "200":
+          description: 设备码与用户确认地址
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceCodeGrant"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /api/cloud/desktop/token:
+    post:
+      tags: [desktop]
+      operationId: exchangeDeviceCode
+      summary: 用设备码换桌面令牌（设备码流程第二步）
+      security: []
+      description: 用户尚未确认时返回 400 authorization_pending，按 interval 继续轮询。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deviceCode]
+              properties:
+                deviceCode:
+                  type: string
+      responses:
+        "200":
+          description: 桌面令牌
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceToken"
+        "400":
+          description: invalid_grant / expired_token / authorization_pending / access_denied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/cloud/desktop/oidc/exchange:
+    post:
+      tags: [desktop]
+      operationId: exchangeOidcToken
+      summary: 用 OIDC access token 换桌面令牌（服务端对服务端，免配对）
+      description: |
+        需要 accounts.mengbot.com.cn 签发的有效 access token。
+        服务端会用该 token 调 issuer 的 /oidc/me 校验并定位账号，然后签发 30 天的 omc_ 令牌。
+      security:
+        - oidcBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceAuthorizeRequest"
+      responses:
+        "200":
+          description: 桌面令牌
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceToken"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /api/cloud/desktop/approve:
+    post:
+      tags: [desktop]
+      operationId: approveDeviceCode
+      summary: 在已登录网页批准设备码
+      description: 需要浏览器会话（Cookie），不是 Bearer。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userCode]
+              properties:
+                userCode:
+                  type: string
+                  example: ABCD-EFGH
+      responses:
+        "200":
+          description: 批准成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  email: { type: string }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "400":
+          description: invalid_or_expired_code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/cloud/desktop/session:
+    get:
+      tags: [desktop]
+      operationId: getDesktopSession
+      summary: 读取当前桌面会话与权益
+      description: 高频轮询点：常态 5 分钟一次；用户刚支付时可 10 秒内连拉 3 次。
+      security:
+        - deviceBearer: []
+      responses:
+        "200":
+          description: 会话
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesktopSession"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/cloud/desktop/revoke:
+    post:
+      tags: [desktop]
+      operationId: revokeDesktopToken
+      summary: 撤销当前桌面令牌
+      security:
+        - deviceBearer: []
+      responses:
+        "200":
+          description: 已撤销
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+  /api/v1/version:
+    get:
+      tags: [meta]
+      operationId: getVersion
+      summary: 服务版本
+      responses:
+        "200":
+          description: 版本信息
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  version: { type: string }
+                  runtime: { type: string }
+  /api/v1/health:
+    get:
+      tags: [meta]
+      operationId: getHealth
+      summary: 健康检查
+      responses:
+        "200":
+          description: 健康
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  mode: { type: string }
+                  database: { type: boolean }
+webhooks:
+  entitlementUpdated:
+    post:
+      summary: 权益变化（支付成功 / 续费 / 升级）
+      description: |
+        请求头带 X-MengBot-Event、X-MengBot-Event-Id、X-MengBot-Timestamp、X-MengBot-Signature。
+        签名形态：t=<unix_ms>,v1=<hex(HMAC_SHA256(secret, "<t>." + rawBody))>，对原始字节计算，时间戳容差 ±5 分钟。
+        接收方按 id 幂等、按 version 单调覆盖；重复投递可返回 200 + applied:false。
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntitlementEvent"
+      responses:
+        "200":
+          description: 已接收（含重复投递）
+  subscriptionCanceled:
+    post:
+      summary: 订阅取消 / 全额退款
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntitlementEvent"
+      responses:
+        "200":
+          description: 已接收
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: mbt_ 服务令牌或 mba_ 管理令牌
+    deviceBearer:
+      type: http
+      scheme: bearer
+      description: omc_ 桌面令牌（30 天）
+    oidcBearer:
+      type: http
+      scheme: bearer
+      description: accounts.mengbot.com.cn 签发的 OIDC access token
+  parameters:
+    Email:
+      name: email
+      in: path
+      required: true
+      description: 账号邮箱，需 URL 编码
+      schema:
+        type: string
+        format: email
+  responses:
+    Unauthorized:
+      description: 令牌缺失、无效或已撤销
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: 权限不足
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    BadRequest:
+      description: 参数错误
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: 机器可读错误码，如 invalid_grant、authorization_pending
+    TokenInfo:
+      type: object
+      required: [ok, scope, rateLimit, cloudContractVersion]
+      properties:
+        ok: { type: boolean, const: true }
+        scope:
+          type: string
+          enum: [client, admin]
+        tokenId:
+          type: [string, "null"]
+        rateLimit:
+          type: integer
+          description: 每分钟请求上限
+        cloudContractVersion:
+          type: integer
+          const: 1
+    Caps:
+      type: object
+      required: [bots, apps]
+      description: null 表示不限
+      properties:
+        bots:
+          type: [integer, "null"]
+          description: 机器人/员工席位数
+          minimum: 0
+        apps:
+          type: [integer, "null"]
+          description: 应用数上限
+          minimum: 0
+    Entitlement:
+      type: object
+      required: [plan, status, expiresAt, version, revision]
+      properties:
+        plan:
+          type: string
+          enum: [free, pro]
+        tier:
+          type: string
+          enum: [personal, pro, max]
+        status:
+          type: string
+          enum: [active, inactive]
+        expiresAt:
+          type: [integer, "null"]
+          description: 订阅结束时刻（毫秒）
+        version:
+          type: integer
+          const: 1
+          description: 协议版本，不用于比较新旧
+        revision:
+          type: integer
+          description: 单调递增，客户端缓存只接受更大值
+        caps:
+          $ref: "#/components/schemas/Caps"
+    Subscription:
+      type: object
+      required: [sku, name, activeUntil, daysLeft, bots, apps, tier]
+      properties:
+        sku: { type: string, example: sub-pro }
+        name: { type: string }
+        activeUntil: { type: string, format: date-time }
+        daysLeft: { type: integer, minimum: 1 }
+        bots: { type: [integer, "null"] }
+        apps: { type: [integer, "null"] }
+        tier: { type: string, enum: [personal, pro, max] }
+    AccountEntitlement:
+      type: object
+      required: [email, subscription, entitlement]
+      properties:
+        email: { type: string, format: email }
+        subscription:
+          oneOf:
+            - $ref: "#/components/schemas/Subscription"
+            - type: "null"
+        entitlement:
+          $ref: "#/components/schemas/Entitlement"
+    DeviceAuthorizeRequest:
+      type: object
+      required: [deviceName, platform]
+      properties:
+        deviceName:
+          type: string
+          maxLength: 100
+        platform:
+          type: string
+          enum: [win32, darwin, linux]
+        appVersion:
+          type: string
+    DeviceCodeGrant:
+      type: object
+      required: [cloudContractVersion, deviceCode, userCode, verificationUriComplete, expiresIn, interval]
+      properties:
+        cloudContractVersion: { type: integer, const: 1 }
+        deviceCode: { type: string }
+        userCode: { type: string, example: ABCD-EFGH }
+        verificationUriComplete: { type: string, format: uri }
+        expiresIn: { type: integer, example: 600 }
+        interval: { type: integer, example: 5 }
+    DeviceToken:
+      type: object
+      required: [cloudContractVersion, accessToken, expiresAt, device, account, entitlement]
+      properties:
+        cloudContractVersion: { type: integer, const: 1 }
+        accessToken:
+          type: string
+          description: omc_ 前缀，仅存服务端
+        expiresAt: { type: integer }
+        device:
+          type: object
+          properties:
+            id: { type: string }
+        account:
+          type: object
+          properties:
+            id: { type: string }
+            email: { type: string }
+            avatarUrl: { type: string }
+        entitlement:
+          $ref: "#/components/schemas/Entitlement"
+    DesktopSession:
+      type: object
+      required: [cloudContractVersion, expiresAt, device, account, entitlement]
+      properties:
+        cloudContractVersion: { type: integer, const: 1 }
+        expiresAt: { type: integer }
+        device:
+          type: object
+          properties:
+            id: { type: string }
+        account:
+          type: object
+          properties:
+            id: { type: string }
+            email: { type: string }
+            avatarUrl: { type: string }
+        entitlement:
+          $ref: "#/components/schemas/Entitlement"
+    EntitlementEvent:
+      type: object
+      required: [id, event, account, plan, status, expiresAt, version, caps, occurredAt]
+      properties:
+        id:
+          type: string
+          description: 事件唯一 id，接收方按它幂等
+          example: evt_01HX
+        event:
+          type: string
+          enum: [entitlement.updated, subscription.canceled, subscription.expired]
+        account:
+          type: string
+          format: email
+          description: 与 OIDC 的 email 一致
+        plan:
+          type: string
+          enum: [free, pro]
+        status:
+          type: string
+          enum: [active, inactive]
+        expiresAt:
+          type: [string, "null"]
+          format: date-time
+        version:
+          type: integer
+          description: 单调递增，接收方拒绝回退值
+        caps:
+          type: object
+          required: [seats, apps]
+          properties:
+            seats:
+              type: [integer, "null"]
+              description: 席位（= caps.bots）
+            apps:
+              type: [integer, "null"]
+        occurredAt: { type: integer }
+        sku: { type: string }
+        userId: { type: string }

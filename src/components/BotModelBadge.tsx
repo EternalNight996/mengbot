@@ -11,13 +11,22 @@ export function botModel(bot: Pick<Bot, "modelSelection">, instances: InstanceIn
   return { instance, label: label || instance.displayName };
 }
 
+/** The vendor a bot's chosen model is shown under: the model's own vendor when it has one, the account otherwise. */
+export function modelVendor(bot: Pick<Bot, "modelSelection">, instances: InstanceInfo[]): string | undefined {
+  const instance = instances.find((item) => item.instanceId === bot.modelSelection.instanceId);
+  if (!instance) return undefined;
+  const id = bot.modelSelection.model || instance.models?.default || "";
+  const option = instance.models?.options?.find((candidate) => candidate.id === id);
+  return option?.vendor ?? option?.provider ?? instance.displayName;
+}
+
 export function botTooltip(bot: Pick<Bot, "name" | "title" | "chiefOfStaff" | "modelSelection">, instances: InstanceInfo[]): string {
   const model = botModel(bot, instances);
   return [
     bot.name,
     bot.title.trim(),
     bot.chiefOfStaff ? t("sidebar.bot.chiefOfStaff") : "",
-    model ? t("sidebar.bot.modelBadge", { model: model.label, engine: model.instance.displayName }) : "",
+    model ? t("sidebar.bot.modelBadge", { model: model.label, engine: modelVendor(bot, instances) ?? model.instance.displayName }) : "",
   ].filter(Boolean).join(" · ");
 }
 
@@ -29,7 +38,7 @@ export function BotModelBadge({ bot, instances, avatarSize }: {
   const model = botModel(bot, instances);
   if (!model) return null;
   const size = Math.max(14, Math.round(avatarSize * 0.4));
-  const description = t("sidebar.bot.modelBadge", { model: model.label, engine: model.instance.displayName });
+  const description = t("sidebar.bot.modelBadge", { model: model.label, engine: modelVendor(bot, instances) ?? model.instance.displayName });
   return (
     <span data-testid="model-badge" role="img" aria-label={description} title={model.label}
       className="absolute -bottom-0.5 -left-0.5 flex items-center justify-center rounded-full border-2 border-panel bg-panel"
@@ -44,7 +53,7 @@ export function BotEngineMark({ bot, instances, className }: { bot: Pick<Bot, "m
   const model = botModel(bot, instances);
   if (!model) return null;
   return (
-    <span data-testid="model-badge" role="img" aria-label={t("sidebar.bot.modelBadge", { model: model.label, engine: model.instance.displayName })}
+    <span data-testid="model-badge" role="img" aria-label={t("sidebar.bot.modelBadge", { model: model.label, engine: modelVendor(bot, instances) ?? model.instance.displayName })}
       className={cn("flex shrink-0", className)}>
       <InstanceProviderMark instance={model.instance} size={14} subtle />
     </span>

@@ -40,7 +40,7 @@ beforeAll(async () => {
     requireHeaders: { "CF-Access-Client-Id": CLIENT_ID, "CF-Access-Client-Secret": CLIENT_SECRET },
     callResult: (params) => ({ content: [{ type: "text", text: `order ${String((params as { arguments?: { id?: unknown } }).arguments?.id)} shipped` }] }),
   });
-  fx = await launchCloudSendFixture({ onePasswordToken: TOKEN, team: { id: "team-acme-1", name: "Acme", engine: ENGINE, env: { MB_BOT_BOX: "0" } } });
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: TOKEN, team: { id: "team-acme-1", name: "Acme", engine: ENGINE, env: { MB_BOT_BOX: "0" } } });
   team = fx.team!;
   admin = (await team.pair(ADMIN)).token!;
   ada = (await team.pair(ADA)).token!;

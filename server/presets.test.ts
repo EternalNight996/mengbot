@@ -13,7 +13,7 @@ const skillText = (name: string, body = "Do it well.") => `---\nname: ${name}\nd
 let home: string;
 
 async function installation() {
-  home = mkdtempSync(join(tmpdir(), "mb-presets-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-presets-"));
   vi.resetModules();
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
@@ -23,9 +23,9 @@ async function installation() {
   const workspace = await import("./workspace.ts");
   const sections = await import("./section-context.ts");
   const presets = await import("./presets.ts");
-  const importer = await import("./package-import.ts");
-  const exporter = await import("./package-export.ts");
-  const parts = await import("./package-parts.ts");
+  const importer = await import("./package/package-import.ts");
+  const exporter = await import("./package/package-export.ts");
+  const parts = await import("./package/package-parts.ts");
   const { parsePackageDocument } = await import("../shared/package-format.ts");
   const store = new Store(() => ({ instanceId: "claude", model: "default-model" }));
   const routines = new RoutineManager({
@@ -64,7 +64,7 @@ async function installation() {
 }
 
 afterEach(async () => {
-  const { closeMessageDb } = await import("./message-db.ts");
+  const { closeMessageDb } = await import("./message/message-db.ts");
   closeMessageDb();
   vi.unstubAllEnvs();
   rmSync(home, { recursive: true, force: true });

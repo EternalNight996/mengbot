@@ -2,9 +2,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { remoteAccessPaths, startTeamPolicyClient, TEAM_POLICY_ADMIN_PATH, TEAM_POLICY_FILE, TEAM_POLICY_FRESH_MS, TEAM_POLICY_REFRESH_MS, teamManagedPolicy, teamPolicyDocumentSchema, teamPolicyFingerprint, teamPolicySignature, type TeamPolicyClient } from "./cloud-team-policy.ts";
-import { ManagedDesktopPolicy, type ManagedPolicy } from "./managed-policy.ts";
-import { excludedWorkspaceAuthPath } from "./workspace-backup-policy.ts";
+import { remoteAccessPaths, startTeamPolicyClient, TEAM_POLICY_ADMIN_PATH, TEAM_POLICY_FILE, TEAM_POLICY_FRESH_MS, TEAM_POLICY_REFRESH_MS, teamManagedPolicy, teamPolicyDocumentSchema, teamPolicyFingerprint, teamPolicySignature, type TeamPolicyClient } from "./cloud/cloud-team-policy.ts";
+import { ManagedDesktopPolicy, type ManagedPolicy } from "./managed/managed-policy.ts";
+import { excludedWorkspaceAuthPath } from "./workspace/workspace-backup-policy.ts";
 
 const TEAM = { id: "11111111-1111-4111-8111-111111111111", name: "Acme" };
 const doc = (limits: Record<string, unknown>) => ({ schema: 1, limits });
@@ -14,7 +14,7 @@ const dirs: string[] = [], clients: TeamPolicyClient[] = [];
 afterEach(() => { for (const client of clients.splice(0)) client.stop(); for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 function world(fetchImpl: (body: { loaded: { fingerprint: string } | null; problem: string | null }, init: RequestInit, url: string) => Response | Promise<Response>, options: { dataDir?: string; now?: () => number } = {}) {
-  const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "mb-team-policy-"));
+  const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "mengbot-team-policy-"));
   if (!options.dataDir) dirs.push(dataDir);
   const applied: (ManagedPolicy | null)[] = [], logs: string[] = [], timers: { run: () => void; ms: number }[] = [], reports: { loaded: { fingerprint: string } | null; problem: string | null }[] = [];
   const client = startTeamPolicyClient({
@@ -79,7 +79,7 @@ describe("the fetch", () => {
       expect(url).toBe(`https://cloud.example.test${TEAM_POLICY_ADMIN_PATH}`);
       expect(init.redirect).toBe("error");
       const headers = init.headers as Record<string, string>;
-      expect(headers["x-mb-cloud-signature"]).toBe(`v1=${teamPolicySignature("s".repeat(43), "cm-test-home", headers["x-mb-cloud-timestamp"]!, headers["x-mb-cloud-nonce"]!, String(init.body))}`);
+      expect(headers["x-mengbot-cloud-signature"]).toBe(`v1=${teamPolicySignature("s".repeat(43), "cm-test-home", headers["x-mengbot-cloud-timestamp"]!, headers["x-mengbot-cloud-nonce"]!, String(init.body))}`);
       return answer(document);
     });
     await client.settled();

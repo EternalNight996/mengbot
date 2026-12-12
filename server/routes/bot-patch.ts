@@ -2,36 +2,37 @@ import { z } from "zod";
 
 import { approvalModeFor, isApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { normalizeConnectorScopes } from "../../shared/connector-scopes.ts";
+import { parseGear } from "../../shared/gear.ts";
 import { normalizeOutboundPolicy } from "../../shared/outbound.ts";
 import { normalizePhoneApps } from "../../shared/phone-apps.ts";
 import { parseToolScope, toolScopeWidens } from "../../shared/tool-scope.ts";
 import { isMengColor, MENG_COLOR_NAMES, type WireBot, type WireGroup } from "../../shared/wire.ts";
-import { validateBotCwd } from "../bot-cwd.ts";
-import { parseBotProfilePatch } from "../bot-profile.ts";
+import { validateBotCwd } from "../bot/bot-cwd.ts";
+import { parseBotProfilePatch } from "../bot/bot-profile.ts";
 import { accessFromVisibility } from "../../shared/bot-access.ts";
-import { parseVisibility } from "../bot-visibility.ts";
-import type { BrowserLive } from "../browser-live.ts";
-import type { BrowserRuntime } from "../browser-runtime.ts";
+import { parseVisibility } from "../bot/bot-visibility.ts";
+import type { BrowserLive } from "../browser/browser-live.ts";
+import type { BrowserRuntime } from "../browser/browser-runtime.ts";
 import type { CacheKeepWarm } from "../cache-keepwarm.ts";
-import { cloudBackendChangeError, vpsBotAliasChangeError, vpsLeftBehindNotice, VPS_BOT_ALIAS_CHANGE_ERROR, VPS_BOT_ALIAS_LIFECYCLE_ERROR, VPS_BOT_ALIAS_RESOURCES_ERROR } from "../cloud-backend.ts";
+import { cloudBackendChangeError, vpsBotAliasChangeError, vpsLeftBehindNotice, VPS_BOT_ALIAS_CHANGE_ERROR, VPS_BOT_ALIAS_LIFECYCLE_ERROR, VPS_BOT_ALIAS_RESOURCES_ERROR } from "../cloud/cloud-backend.ts";
 import * as composio from "../composio.ts";
 import { isValidSshAlias, type AppConfig } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
-import type { createApprovalModeSupport } from "../harness-capabilities.ts";
+import type { createApprovalModeSupport } from "../harness/harness-capabilities.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import type { hostedModelPolicy } from "../hosted-models.ts";
-import { MAX_MCP_SERVERS, mcpServerNameError } from "../mcp-registry.ts";
-import type { MemoryUpkeep } from "../memory-upkeep.ts";
+import type { hostedModelPolicy } from "../hosted/hosted-models.ts";
+import { MAX_MCP_SERVERS, mcpServerNameError } from "../mcp/mcp-registry.ts";
+import type { MemoryUpkeep } from "../memory/memory-upkeep.ts";
 import { phoneAppsFor } from "../phones/access.ts";
-import { profileSnapshot } from "../profile-revision.ts";
-import { recordProfileChange } from "../profile-versions.ts";
-import { memberBotPatchViolation, requestSource, type RequestAuth } from "../request-auth.ts"; import { defaultBotPatchRefusal, ownsDefaultBot } from "../default-bot.ts";
+import { profileSnapshot } from "../profile/profile-revision.ts";
+import { recordProfileChange } from "../profile/profile-versions.ts";
+import { memberBotPatchViolation, requestSource, type RequestAuth } from "../request-auth.ts"; import { defaultBotPatchRefusal, ownsDefaultBot } from "../default/default-bot.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { SessionRegistry } from "../sessions.ts";
-import { parseConnectorTools } from "../connector-tools.ts";
+import { parseConnectorTools } from "../connector/connector-tools.ts";
 import { sectionKey, type BotRecord, type GroupRecord, type Store, type TaskRecord } from "../store.ts";
-import * as vps from "../vps-computer.ts";
-import { vpsSshAliasForBot } from "../vps-hosts.ts";
+import * as vps from "../vps/vps-computer.ts";
+import { vpsSshAliasForBot } from "../vps/vps-hosts.ts";
 import { pinnedClientThreadGuard } from "./pinned-client-thread.ts";
 import type { ModelSelectionCheck } from "./bots-create.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -80,6 +81,28 @@ export interface BotPatchRouteDeps {
   mainThreadTasks(botId: string): readonly TaskRecord[];
 }
 
+/** A member's session or a paired device may change how a bot looks, never what it may do: one rule for the fields a
+ * PATCH carries and for the gear endpoint, which is never a member-writable field. Null lets the request go on. */
+function memberPatchRefusal(
+  auth: RequestAuth,
+  pairedDevice: boolean,
+  body: unknown,
+  botId: string,
+  levelOf: BotPatchRouteDeps["levelOf"],
+  existing: BotRecord | null | undefined,
+): string | null {
+  if (!pairedDevice && !(auth.kind === "session" && !auth.scopes.includes("admin"))) return null;
+  const session = auth.kind === "session" ? auth.session : undefined;
+  const level = pairedDevice ? "chat" : levelOf(auth, botId);
+  const field = memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(existing, session?.email), session?.membershipAuthority === "team");
+  if (!field) return null;
+  return pairedDevice
+    ? `forbidden: a paired device may change how a bot looks, not "${field}"; change it on the host computer`
+    : level === "edit" ? `forbidden: "${field}" is an admin's to change`
+      : level === "view" ? `forbidden: you can view this bot, not change "${field}"`
+        : `forbidden: this session may change how a bot looks, not "${field}" (needs the admin scope)`;
+}
+
 export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
   const {
     store, cfg, registry, sessions, browserRuntime, browserLive, memoryUpkeep, cacheKeepWarm, hostedModels, supportsApprovalMode, activeVpsThreads,
@@ -93,6 +116,25 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
     let m: RegExpMatchArray | null = null;
     const routines = deps.routines();
     const requirePinnedClientThread = pinnedClientThread(auth, req);
+    // 装备模式 for hosts that inject the paragraph themselves (autokill-purge's "apply the gear" button): the same field
+    // a PATCH writes, whole-body, so a caller need not read the bot first. Both spellings of the path, POST and PUT.
+    m = path.match(/^\/api\/bots?\/([\w-]+)\/gear$/);
+    if (m && (method === "POST" || method === "PUT")) {
+      const botId = m[1];
+      const pairedDevice = req.headers["x-mengbot-companion"] === "1";
+      // Gear decides what the bot works from, so it is never a member-writable field: a PATCH's gate, reused as is.
+      const forbidden = memberPatchRefusal(auth, pairedDevice, { gear: "" }, botId, deps.levelOf, store.bot(botId));
+      if (forbidden) return json(res, 403, { error: forbidden });
+      if (!store.bot(botId)) return json(res, 404, { error: "no such bot" });
+      const body = await readBody(req);
+      // Format-checked only, like AutoKill's gear(): an unknown or absent value stores none instead of refusing.
+      const gear = parseGear(body && typeof body === "object" && !Array.isArray(body) ? (body as { gear?: unknown }).gear : undefined);
+      const bot = store.patchBot(botId, { gear });
+      if (!bot) return json(res, 404, { error: "no such bot" });
+      const visible = wireBot(bot);
+      broadcast({ kind: "bot", bot: visible });
+      return json(res, 200, { ok: true, gear: bot.gear ?? "" });
+    }
     m = path.match(/^\/api\/bots\/([\w-]+)$/);
     if (m && method === "PATCH") {
       const body = await readBody(req);
@@ -100,20 +142,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         return json(res, 400, { error: "body must be a JSON object" });
       }
       const pairedDevice = req.headers["x-mengbot-companion"] === "1";
-      if ((auth.kind === "session" && !auth.scopes.includes("admin")) || pairedDevice) {
-        const session = auth.kind === "session" ? auth.session : undefined;
-        const level = pairedDevice ? "chat" : deps.levelOf(auth, m[1]);
-        const field = memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.email), session?.membershipAuthority === "team");
-        if (field) {
-          return json(res, 403, {
-            error: pairedDevice
-              ? `forbidden: a paired device may change how a bot looks, not "${field}"; change it on the host computer`
-              : level === "edit" ? `forbidden: "${field}" is an admin's to change`
-                : level === "view" ? `forbidden: you can view this bot, not change "${field}"`
-                  : `forbidden: this session may change how a bot looks, not "${field}" (needs the admin scope)`,
-          });
-        }
-      }
+      const forbidden = memberPatchRefusal(auth, pairedDevice, body, m[1], deps.levelOf, store.bot(m[1]));
+      if (forbidden) return json(res, 403, { error: forbidden });
       if (body.color !== undefined && !isMengColor(body.color)) {
         return json(res, 400, { error: `color must be ${MENG_COLOR_NAMES.slice(0, -1).join(", ")}, or ${MENG_COLOR_NAMES.at(-1)}` });
       }
@@ -191,6 +221,29 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       for (const key of ["unread", "cloudBackend", "color", "mascotExpression", "mascotBody", "pinned", "hidden", "sidebarHidden", "welcomed"] as const) {
         if (body[key] !== undefined) patch[key] = body[key];
       }
+      // Where a mall template this bot was started from: written by the creation dialog, kept as history. It never
+      // changes what the bot may do, so it needs no approval, but it is validated like any other stored profile text.
+      if (Object.prototype.hasOwnProperty.call(body, "derivedFrom")) {
+        const raw = body.derivedFrom;
+        if (raw === null) patch.derivedFrom = undefined;
+        else if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+          return json(res, 400, { error: "derivedFrom must be an object or null" });
+        } else {
+          const row = raw as Record<string, unknown>;
+          const source = row.source === "builtin" || row.source === "market" ? row.source : null;
+          const state = row.state === "exact" || row.state === "approx" ? row.state : null;
+          const id = typeof row.id === "string" ? row.id.trim().slice(0, 120) : "";
+          const name = typeof row.name === "string" ? row.name.trim().slice(0, 120) : "";
+          const kind = typeof row.kind === "string" ? row.kind.trim().slice(0, 40) : "";
+          const detailUrl = typeof row.detailUrl === "string" && /^https?:\/\//u.test(row.detailUrl.trim())
+            ? row.detailUrl.trim().slice(0, 2_000) : undefined;
+          if (!source || !state || !id || !name || !kind || typeof row.at !== "number" || !Number.isFinite(row.at)) {
+            return json(res, 400, { error: "derivedFrom needs source, id, name, kind, state and at" });
+          }
+          patch.derivedFrom = { source, id, name, kind, state, modified: row.modified === true,
+            ...(detailUrl ? { detailUrl } : {}), at: Math.trunc(row.at) };
+        }
+      }
       const computerSpecified = Object.prototype.hasOwnProperty.call(body, "computer");
       let requestedComputer = existingBot?.computer;
       if (computerSpecified) {
@@ -209,6 +262,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         }
       }
       if (normalizedSelection) patch.modelSelection = normalizedSelection;
+      // A person choosing the bot's own model replaces the reason it was auto-assigned; thread-only overrides keep it.
+      if (normalizedSelection && body.threadId === undefined) patch.modelAssignment = undefined;
       // null/"" clears; the id is not checked against the transcript.
       if (body.pinnedMessageId !== undefined) {
         if (body.pinnedMessageId === null || body.pinnedMessageId === "") patch.pinnedMessageId = undefined;
@@ -278,6 +333,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         if (typeof body.xResearch !== "boolean") return json(res, 400, { error: "xResearch must be true or false" });
         patch.xResearch = body.xResearch;
       }
+      // 装备模式: format-checked only (shared/gear.ts), so a typo or a number stores none rather than 400s.
+      if (body.gear !== undefined) patch.gear = parseGear(body.gear);
       if (body.memoryEnabled !== undefined) {
         if (typeof body.memoryEnabled !== "boolean") return json(res, 400, { error: "memoryEnabled must be true or false" });
         if (existingBot && (existingBot.busy || activeGroupTurnForBot(existingBot.id)) &&

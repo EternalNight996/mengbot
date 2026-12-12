@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { profilePatchSchema, fitsOnOneLine } from "./bot-profile.ts";
+import { profilePatchSchema, fitsOnOneLine } from "./bot/bot-profile.ts";
 import { EFFORT_LEVELS, MENG_COLOR_NAMES } from "../shared/wire.ts";
 import { isModelVariant } from "./contracts.ts";
 import { normalizeCronSchedule } from "../shared/routine-schedule.ts";

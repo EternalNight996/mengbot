@@ -2,7 +2,7 @@
 
 import { cacheUntilConfigChanges } from "../../config.ts";
 import { redactSecretsInText } from "../../redact.ts";
-import { toolDetailPreview } from "../../tool-summary.ts";
+import { toolDetailPreview } from "../../tool/tool-summary.ts";
 
 const record = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
@@ -14,6 +14,8 @@ export interface UsageState {
   usagePeak: number | null;
   usageLast: number | null;
   usageCompacted: boolean;
+  /** 这一轮因为上下文超过上限被停过：只停一次，别在后续读数上反复触发。 */
+  contextCapped?: boolean;
 }
 
 export interface SessionReport {

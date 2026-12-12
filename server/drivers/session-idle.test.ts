@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { forgetPresence, personAsks, sawThread, seenWithin } from "../thread-presence.ts";
+import { forgetPresence, personAsks, sawThread, seenWithin } from "../thread/thread-presence.ts";
 import {
   armIdleClose, engineIdleMs, idleEnginesAllowed, keepWarm, sessionIdlePolicy, SMALL_BOX_IDLE_MS, stopIdleClose, UNWATCHED_IDLE_MS, warmEngineKeys,
 } from "./session-idle.ts";

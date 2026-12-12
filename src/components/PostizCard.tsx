@@ -53,6 +53,8 @@ export function PostizCard({ refreshKey = 0, onConnection }: {
   const [onlyMe, setOnlyMe] = useState(false);
   const [own, setOwn] = useState<OwnConnection>(null);
   const mounted = useRef(true);
+  // Loads overlap (initial, a check after connect, the connect's own finally): only the newest answer may land.
+  const loadGeneration = useRef(0);
   const signIn = useRef<{ controller: AbortController; complete?: (result: McpSignInStatus) => void } | null>(null);
 
   const ownConnection = useCallback(async (): Promise<OwnConnection> => {
@@ -62,16 +64,21 @@ export function PostizCard({ refreshKey = 0, onConnection }: {
   }, []);
 
   const load = useCallback(async (check = false): Promise<PostizStatus | null> => {
+    const generation = ++loadGeneration.current;
+    const current = () => mounted.current && generation === loadGeneration.current;
     try {
       const response = await api(check ? `${POSTIZ_API}/check` : POSTIZ_API, check ? { method: "POST" } : undefined);
-      if (!mounted.current) return null;
+      if (!current()) return null;
       if (!isPostizStatus(response)) throw new Error("unexpected Postiz status");
       setStatus(response);
       setLoadFailed(false);
-      if (response.team && response.scope === "person") setOwn(await ownConnection());
+      if (response.team && response.scope === "person") {
+        const mine = await ownConnection();
+        if (current()) setOwn(mine);
+      }
       return response;
     } catch (cause) {
-      if (!mounted.current) return null;
+      if (!current()) return null;
       if ((cause as { status?: number }).status === 403) setHidden(true);
       else setLoadFailed(true);
       return null;

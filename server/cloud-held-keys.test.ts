@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createHeldKeys } from "./cloud-held-keys.ts";
+import { createHeldKeys } from "./cloud/cloud-held-keys.ts";
 import { TRIAL_KEY_HELD } from "./trial-credit.ts";
 
 const dirs: string[] = [];
-const dataDir = () => { const dir = mkdtempSync(join(tmpdir(), "mb-held-keys-")); dirs.push(dir); return dir; };
+const dataDir = () => { const dir = mkdtempSync(join(tmpdir(), "mengbot-held-keys-")); dirs.push(dir); return dir; };
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 describe("a trial's moved AI keys", () => {

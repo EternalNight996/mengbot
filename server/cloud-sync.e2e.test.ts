@@ -8,12 +8,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createCloudFilesService } from "../electron/cloud-sync.mjs";
-import { cloudPairingSignature } from "./cloud-home.ts";
+import { cloudPairingSignature } from "./cloud/cloud-home.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
-const HOST = "mb-t-0123456789ab.fly.dev";
+const HOST = "mengbot-t-0123456789ab.fly.dev";
 const PC_ORIGIN = `https://${HOST}`;
 const secret = randomBytes(32).toString("base64url");
 let home: string;
@@ -47,14 +47,14 @@ async function ownerPairing(): Promise<string> {
   const body = JSON.stringify({ label: "MengBot app (Cloud)", ttlSeconds: 300 });
   const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
   const granted = await api("POST", "/api/cloud/pairing", { remote: true, headers: {
-    "content-type": "application/json", "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce,
-    "x-mb-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
+    "content-type": "application/json", "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce,
+    "x-mengbot-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
   }, body: JSON.parse(body) });
   return (await api("POST", "/api/auth/pair", { remote: true, body: { code: granted.body.code } })).body.token as string;
 }
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "mb-cloud-sync-e2e-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-cloud-sync-e2e-"));
   const dataDir = join(home, ".mengbot");
   mkdirSync(dataDir, { recursive: true });
   const cli = join(home, "fixture-claude.mjs");
@@ -120,7 +120,7 @@ function desktop(pcHome: string) {
 }
 
 it("shares a PC folder as a read-only copy: changes go to My Cloud, a bot's edit there is replaced, a delete goes to the trash", async () => {
-  const pcHome = realpathSync(mkdtempSync(join(tmpdir(), "mb-files-pc-")));
+  const pcHome = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-files-pc-")));
   const project = join(pcHome, "Clients");
   mkdirSync(project, { recursive: true });
   writeFileSync(join(project, "brief.md"), "the brief");
@@ -164,7 +164,7 @@ it("shares a PC folder as a read-only copy: changes go to My Cloud, a bot's edit
 }, 60_000);
 
 it("a bot's turn wakes the desktop, and its new work comes down to Documents/MengBot/<bot>/<conversation>", async () => {
-  const pcHome = realpathSync(mkdtempSync(join(tmpdir(), "mb-files-pc-")));
+  const pcHome = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-files-pc-")));
   const created = await api("POST", "/api/bots", { body: { name: "Report Owl", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } } });
   const bot = created.body.bot as { id: string; threadId: string };
   const service = desktop(pcHome);

@@ -12,7 +12,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 type Scenario = "lost-response" | "restart-after-5xx" | "in-progress" | "recovered-box";
 
-const JOURNAL_MODULE_URL = pathToFileURL(join(process.cwd(), "server", "boat-create-idempotency.ts")).href;
+const JOURNAL_MODULE_URL = pathToFileURL(join(process.cwd(), "server", "boat", "boat-create-idempotency.ts")).href;
 
 function journalWorker(dataDir: string, source: string) {
   const child = spawn(process.execPath, [
@@ -274,7 +274,7 @@ describe("Boat create idempotency", () => {
       rememberCreatedBoat,
       resolveBoatCreate,
       retireDeletedBoatCreate,
-    } = await import("./boat-create-idempotency.ts");
+    } = await import("./boat/boat-create-idempotency.ts");
     const hasUnresolvedBoatCreate = (owner: string) =>
       boatCreateRecoverySnapshot().some((record) => record.botId === owner && !record.resolved);
     const botId = "deletion-guard-bot";
@@ -312,7 +312,7 @@ describe("Boat create idempotency", () => {
       beginBoatCreate,
       boatCreateRecoverySnapshot,
       retireDeletedBoatCreate,
-    } = await import("./boat-create-idempotency.ts");
+    } = await import("./boat/boat-create-idempotency.ts");
     const hasUnresolvedBoatCreate = (owner: string) =>
       boatCreateRecoverySnapshot().some((record) => record.botId === owner && !record.resolved);
     const boxId = "bx_56789abc";
@@ -342,7 +342,7 @@ describe("Boat create idempotency", () => {
   });
 
   it("serializes two processes that primed independent journal caches", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-box-journal-processes-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-box-journal-processes-"));
     const requestBody = JSON.stringify({ ttlSeconds: 7_200, noEnv: true });
     const source = `
       const journal = await import(${JSON.stringify(JOURNAL_MODULE_URL)});
@@ -393,7 +393,7 @@ describe("Boat create idempotency", () => {
   });
 
   it("safely retires a complete lock left by an exited process", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-box-journal-stale-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-box-journal-stale-"));
     const exited = spawn(process.execPath, ["--eval", ""], { stdio: "ignore" });
     const exitedPid = exited.pid;
     expect(exitedPid).toBeTypeOf("number");
@@ -425,7 +425,7 @@ describe("Boat create idempotency", () => {
   });
 
   it("recovers when an elected stale-lock reaper also exited", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-box-journal-dead-reaper-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-box-journal-dead-reaper-"));
     const exitedOwner = spawn(process.execPath, ["--eval", ""], { stdio: "ignore" });
     const exitedOwnerPid = exitedOwner.pid;
     expect(exitedOwnerPid).toBeTypeOf("number");
@@ -467,7 +467,7 @@ describe("Boat create idempotency", () => {
   });
 
   it("bounds retries when a lock disappears between EEXIST and owner read", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-box-journal-vanishing-lock-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-box-journal-vanishing-lock-"));
     const lockPath = join(dataDir, "box-create-requests.lock");
     const source = `
       import fs from "node:fs";
@@ -523,7 +523,7 @@ describe("Boat create idempotency", () => {
   });
 
   it("bounds retries when every successfully reaped lock is replaced", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-box-journal-replaced-lock-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-box-journal-replaced-lock-"));
     const exited = spawn(process.execPath, ["--eval", ""], { stdio: "ignore" });
     const exitedPid = exited.pid;
     expect(exitedPid).toBeTypeOf("number");
@@ -586,7 +586,7 @@ describe("Boat create idempotency", () => {
   });
 
   it("never bypasses a live elected reaper when contenders race", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-box-journal-live-reaper-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-box-journal-live-reaper-"));
     const exitedOwner = spawn(process.execPath, ["--eval", ""], { stdio: "ignore" });
     const exitedOwnerPid = exitedOwner.pid;
     expect(exitedOwnerPid).toBeTypeOf("number");
@@ -646,7 +646,7 @@ describe("Boat create idempotency", () => {
   });
 
   it("fails closed instead of replacing an ownerless or corrupt lock", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-box-journal-corrupt-lock-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-box-journal-corrupt-lock-"));
     writeFileSync(join(dataDir, "box-create-requests.lock"), "not-json\n");
     const source = `
       const journal = await import(${JSON.stringify(JOURNAL_MODULE_URL)});

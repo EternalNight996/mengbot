@@ -34,7 +34,7 @@ afterEach(async () => {
 });
 
 function service(env: Record<string, string> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-highlevel-signin-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-highlevel-signin-"));
   dirs.push(dir);
   const created = createHighLevelService({ dataDir: dir, env: { MB_HIGHLEVEL_RELAY_URL: relay.url, MB_HIGHLEVEL_API_URL: hl.url, ...env }, pollMs: 20 });
   services.push(created);
@@ -126,7 +126,7 @@ describe("sign-in flow", () => {
   });
 
   it("expires after the cap and keeps polling through relay hiccups", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-highlevel-signin-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-highlevel-signin-"));
     dirs.push(dir);
     let now = Date.now();
     const svc = createHighLevelService({ dataDir: dir, env: { MB_HIGHLEVEL_RELAY_URL: relay.url, MB_HIGHLEVEL_API_URL: hl.url }, pollMs: 10, now: () => now });
@@ -160,7 +160,7 @@ describe("sign-in flow", () => {
 
 describe("a replaced flow's late claim", () => {
   function staged() {
-    const dir = mkdtempSync(join(tmpdir(), "mb-highlevel-signin-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-highlevel-signin-"));
     dirs.push(dir);
     const claims: Array<{ state: string; reject(error: unknown): void }> = [];
     let starts = 0;

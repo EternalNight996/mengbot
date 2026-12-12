@@ -1,11 +1,11 @@
-import { withMcpSignIn, type McpOAuthManager } from "../mcp-oauth.ts";
+import { withMcpSignIn, type McpOAuthManager } from "../mcp/mcp-oauth.ts";
 import { brokeredServer, type BrokerPath } from "../bot-box/broker-probe.ts";
-import { probeMcpServer, sendsCredentials, type McpProbeOptions, type McpProbeResult } from "../mcp-probe.ts";
-import { MAX_MCP_SERVERS, isRemoteMcpServer, parseStoredMcpServer, type McpRunsOn, type StoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
+import { probeMcpServer, sendsCredentials, type McpProbeOptions, type McpProbeResult } from "../mcp/mcp-probe.ts";
+import { MAX_MCP_SERVERS, isRemoteMcpServer, parseStoredMcpServer, type McpRunsOn, type StoredMcpServer, type StoredRemoteMcpServer } from "../mcp/mcp-registry.ts";
 import { postizKeyHeaders } from "../postiz/connection.ts";
 import type { AppConfig } from "../config.ts";
-import type { ChatAppsMcp } from "../chat-apps-mcp.ts";
-import type { CloudHomeConfig } from "../cloud-home.ts";
+import type { ChatAppsMcp } from "../chat/chat-apps-mcp.ts";
+import type { CloudHomeConfig } from "../cloud/cloud-home.ts";
 import type { BusyFlag } from "../routes/config.ts";
 import type { SessionRegistry } from "../sessions.ts";
 import type { TeamConnectionsHost } from "./team-connections-host.ts";

@@ -1,7 +1,7 @@
 // The `postiz` MCP server entry the Apps card manages: Postiz Cloud's OAuth endpoint for a sign-in, or a Postiz server's
 // key endpoint for an organisation API key. A saved key is sent only to the entry at the address it was saved for.
 import { POSTIZ_CLOUD, POSTIZ_SERVER } from "../../shared/postiz.ts";
-import type { StoredRemoteMcpServer } from "../mcp-registry.ts";
+import type { StoredRemoteMcpServer } from "../mcp/mcp-registry.ts";
 
 /** Postiz's MCP endpoint for clients that register themselves (RFC 7591) and sign in (Postiz 2.25: start.mcp.ts). */
 const SIGN_IN_PATH = "/mcp-oauth-dynamic";

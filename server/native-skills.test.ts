@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR, type AppConfig } from "./config.ts";
 import { createSkillsLibraryHost } from "./host/skills-library.ts";
-import { skillExport } from "./skill-export.ts";
+import { skillExport } from "./skill/skill-export.ts";
 import { installSkill, setSkillEnabled } from "./skills.ts";
 import type { BotRecord, Store } from "./store.ts";
 import { noteTypedSend } from "./typed-sends.ts";

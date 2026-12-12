@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type * as DuckDB from "@duckdb/node-api";
 
 import { DATA_LIMITS, DATA_RESULTS_SCHEMA } from "../../shared/data-surface.ts";
-import { botFolder as defaultBotFolder } from "../bot-folder.ts";
+import { botFolder as defaultBotFolder } from "../bot/bot-folder.ts";
 import { DATA_DIR } from "../config.ts";
 import {
   DataFailure,
@@ -81,7 +81,7 @@ export function instanceSettings(folder: string, dataDir: string, duckdbVersion:
     extension_directory: join(dataDir, "duckdb-extensions", duckdbVersion),
     autoinstall_known_extensions: "false",
     autoload_known_extensions: "true",
-    // Persistent secrets sit unencrypted on disk; MB's broker issues temporary ones.
+    // Persistent secrets sit unencrypted on disk; MengBot's broker issues temporary ones.
     allow_persistent_secrets: "false",
     preserve_insertion_order: "false",
   };

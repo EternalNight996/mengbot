@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ProviderAuthSessions } from "./provider-auth-sessions.ts";
+import { ProviderAuthSessions } from "./provider/provider-auth-sessions.ts";
 import type { ProviderAuthenticationStart } from "./contracts.ts";
 
 function fixture() {

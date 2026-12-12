@@ -21,8 +21,8 @@ import {
   resetMemoryJournalState,
   revertMemoryChange,
   unifiedDiff,
-} from "./memory-journal.ts";
-import { MEMORY_INDEX, hashMemoryText, readMemoryDoc } from "./memory-store.ts";
+} from "./memory/memory-journal.ts";
+import { MEMORY_INDEX, hashMemoryText, readMemoryDoc } from "./memory/memory-store.ts";
 import { WORKSPACES_DIR, appendMemoryLog, ensureWorkspace, memoryLogPath, workspaceDir } from "./workspace.ts";
 import * as workspace from "./workspace.ts";
 

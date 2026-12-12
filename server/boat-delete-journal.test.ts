@@ -8,7 +8,7 @@ import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const MODULE_URL = pathToFileURL(join(process.cwd(), "server", "boat-delete-journal.ts")).href;
+const MODULE_URL = pathToFileURL(join(process.cwd(), "server", "boat", "boat-delete-journal.ts")).href;
 const OPERATION_ID = "bdop_0123456789abcdef0123456789abcdef";
 
 function operation(
@@ -51,7 +51,7 @@ describe("Boat deletion journal", () => {
   let dataDir: string;
 
   beforeEach(() => {
-    dataDir = mkdtempSync(join(tmpdir(), "mb-box-delete-journal-"));
+    dataDir = mkdtempSync(join(tmpdir(), "mengbot-box-delete-journal-"));
     vi.stubEnv("MB_DATA_DIR", dataDir);
     vi.resetModules();
   });
@@ -63,7 +63,7 @@ describe("Boat deletion journal", () => {
   });
 
   it("persists a prepared target across a module restart without credentials", async () => {
-    let journal = await import("./boat-delete-journal.ts");
+    let journal = await import("./boat/boat-delete-journal.ts");
     const prepared = journal.prepareBoatDeletion({
       boxId: "bx_23456789",
       name: "ogb-0123456789ab-owner-abcdef",
@@ -76,7 +76,7 @@ describe("Boat deletion journal", () => {
     });
 
     vi.resetModules();
-    journal = await import("./boat-delete-journal.ts");
+    journal = await import("./boat/boat-delete-journal.ts");
     expect(journal.getBoatDeletion("bx_23456789")).toEqual(prepared);
     expect(journal.getBoatDeletion("bx_23456789")).not.toBeNull();
     expect(journal.hasPendingBoatDeletionForBot("owner-bot")).toBe(true);
@@ -90,7 +90,7 @@ describe("Boat deletion journal", () => {
   });
 
   it("advances a target-bound operation monotonically and retires idempotently", async () => {
-    const journal = await import("./boat-delete-journal.ts");
+    const journal = await import("./boat/boat-delete-journal.ts");
     journal.prepareBoatDeletion({ boxId: "bx_23456789", name: "owned-boat", ownerBotId: "owner-bot" });
 
     const pending = journal.markBoatDeletionAccepted("bx_23456789", operation());
@@ -113,7 +113,7 @@ describe("Boat deletion journal", () => {
   });
 
   it("records a block, keeps the target fenced, and supports an explicit deletion retry", async () => {
-    const journal = await import("./boat-delete-journal.ts");
+    const journal = await import("./boat/boat-delete-journal.ts");
     const identity = { boxId: "bx_23456789", name: "orphan-box", ownerBotId: null };
     journal.prepareBoatDeletion(identity);
     journal.markBoatDeletionAccepted("bx_23456789", operation());
@@ -132,7 +132,7 @@ describe("Boat deletion journal", () => {
   });
 
   it("refuses identity conflicts and non-target-bound provider receipts", async () => {
-    const journal = await import("./boat-delete-journal.ts");
+    const journal = await import("./boat/boat-delete-journal.ts");
     journal.prepareBoatDeletion({ boxId: "bx_23456789", name: "owned-boat", ownerBotId: "owner-bot" });
 
     expect(() => journal.prepareBoatDeletion({
@@ -165,7 +165,7 @@ describe("Boat deletion journal", () => {
   });
 
   it("rejects invalid targets before writing state", async () => {
-    const journal = await import("./boat-delete-journal.ts");
+    const journal = await import("./boat/boat-delete-journal.ts");
     expect(() => journal.prepareBoatDeletion({
       boxId: "../../config.json",
       name: "box",
@@ -185,7 +185,7 @@ describe("Boat deletion journal", () => {
   });
 
   it("fails closed on malformed or duplicate persisted authority", async () => {
-    const journal = await import("./boat-delete-journal.ts");
+    const journal = await import("./boat/boat-delete-journal.ts");
     journal.prepareBoatDeletion({ boxId: "bx_23456789", name: "owned-boat", ownerBotId: "owner-bot" });
     const path = join(dataDir, "box-delete-requests.json");
     writeFileSync(path, "{ truncated\n");
@@ -211,7 +211,7 @@ describe("Boat deletion journal", () => {
   });
 
   it("serializes independent processes without losing either prepared deletion", async () => {
-    const concurrentDir = mkdtempSync(join(tmpdir(), "mb-box-delete-processes-"));
+    const concurrentDir = mkdtempSync(join(tmpdir(), "mengbot-box-delete-processes-"));
     const source = (boxId: string, name: string) => `
       const journal = await import(${JSON.stringify(MODULE_URL)});
       journal.boatDeletionSnapshot();
@@ -249,7 +249,7 @@ describe("Boat deletion journal", () => {
   });
 
   it("recovers a complete lock left by an exited process", async () => {
-    const staleDir = mkdtempSync(join(tmpdir(), "mb-box-delete-stale-lock-"));
+    const staleDir = mkdtempSync(join(tmpdir(), "mengbot-box-delete-stale-lock-"));
     const exited = spawn(process.execPath, ["--eval", ""], { stdio: "ignore" });
     const exitedPid = exited.pid;
     expect(exitedPid).toBeTypeOf("number");
@@ -284,7 +284,7 @@ describe("Boat deletion journal", () => {
   it("does not overwrite a corrupt lock", async () => {
     const lockPath = join(dataDir, "box-delete-requests.lock");
     writeFileSync(lockPath, "not-json\n");
-    const journal = await import("./boat-delete-journal.ts");
+    const journal = await import("./boat/boat-delete-journal.ts");
     expect(() => journal.boatDeletionSnapshot()).toThrow(/recovery state is lock is invalid/i);
     expect(readFileSync(lockPath, "utf8")).toBe("not-json\n");
   });

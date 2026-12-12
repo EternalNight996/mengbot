@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BOT_PARTS, EMPTY, PICTURE_PART, itemKey } from "../electron/cloud-send-parts.mjs";
-import { botParts, cloudSendSummary, partHash, unused, type CloudSendSources } from "./cloud-send.ts";
+import { BOT_PARTS, EMPTY, PICTURE_PART, itemKey } from "../shared/runtime/cloud-send-parts.mjs";
+import { botParts, cloudSendSummary, partHash, unused, type CloudSendSources } from "./cloud/cloud-send.ts";
 import { keptBotIds } from "./routes/bots-create.ts";
 import type { BotRecord } from "./store.ts";
 
@@ -17,7 +17,7 @@ const sources = (extra: Partial<CloudSendSources> = {}): CloudSendSources => ({
   skills: () => [{ name: "weekly-summary", sha256: "a".repeat(64), enabled: true }],
   picture: () => new Uint8Array([1, 2, 3]),
   logins: () => [{ id: "l1", site: "example.test", hosts: ["accounts.example.test"], exactHost: false, username: "Alice", updatedAt: 5 }],
-  onePassword: () => ({ connectedAt: 7, grants: { v1: ["ember-0001"] } }),
+  bitwarden: () => ({ connectedAt: 7, grants: { v1: ["ember-0001"] } }),
   settings: () => ({ profile: { name: "Amit", aboutMe: "Solo developer." }, language: undefined }),
   ...extra,
 });
@@ -37,10 +37,10 @@ describe("what a server reports for Send to My Cloud", () => {
     expect(botParts(bot({ cwd: "/Users/amit/work" }), () => null)).toEqual(parts);
   });
 
-  it("lists bots, their skills, logins, 1Password and settings, without a secret or a picture's bytes", () => {
+  it("lists bots, their skills, logins, Bitwarden and settings, without a secret or a picture's bytes", () => {
     const summary = cloudSendSummary(sources());
     expect(summary.items.map((item) => item.key)).toEqual([
-      itemKey.bot("ember-0001"), itemKey.skill("ember-0001", "weekly-summary"), itemKey.login("example.test", "alice"), "1password",
+      itemKey.bot("ember-0001"), itemKey.skill("ember-0001", "weekly-summary"), itemKey.login("example.test", "alice"), "bitwarden",
       itemKey.setting("profile"), itemKey.setting("language"),
     ]);
     expect(summary.items.find((item) => item.kind === "login")).toMatchObject({ label: "accounts.example.test", detail: "Alice", id: "l1" });

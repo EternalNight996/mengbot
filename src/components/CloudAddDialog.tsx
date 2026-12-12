@@ -128,7 +128,7 @@ export function CloudAddDialog({ now = Date.now }: { now?: () => number }) {
   const [look, setLook] = useState<{ typed: string; color: CloudColor; dirty: boolean } | null>(null);
   const [auto, setAuto] = useState<AutoOpen>(null);
   const [note, setNote] = useState<Note>(null);
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
   const [arrived, setArrived] = useState(false);
   const [terms, setTerms] = useState(false);
   const [extraWide, setExtraWide] = useState(false);
@@ -223,11 +223,13 @@ export function CloudAddDialog({ now = Date.now }: { now?: () => number }) {
     setAuto(!overWelcome && typeof document.hasFocus === "function" && document.hasFocus() ? 3 : "off");
   }, [kind]);
   const resendAt = signIn?.step === "code" ? signIn.resendAt : 0;
+  // Armed once per second and re-armed by its own tick: typing in the code field no longer restarts the timer, so the
+  // countdown keeps moving. `now` and `tick` are the only things that should re-arm it.
   useEffect(() => {
     if (!resendAt || resendAt <= now()) return;
     const timer = setTimeout(() => setTick(now()), 1000);
     return () => clearTimeout(timer);
-  });
+  }, [resendAt, tick, now]);
   useEffect(() => {
     if (note !== "copied") return;
     const timer = setTimeout(() => setNote(null), 2500);

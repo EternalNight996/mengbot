@@ -14,8 +14,8 @@ CONNECTOR_IMAGE="${MENGBOT_CONNECTOR_IMAGE:-@MENGBOT_CONNECTOR_IMAGE@}"
 
 ETC_DIR="${MENGBOT_ETC_DIR:-/etc/mengbot}"
 APPARMOR_DIR="${MENGBOT_APPARMOR_DIR:-/etc/apparmor.d}"
-PROFILE=mb-home-narrow
-SECCOMP=seccomp-mb-home.json
+PROFILE=mengbot-home-narrow
+SECCOMP=seccomp-mengbot-home.json
 CONNECTOR=mengbot-connector
 CONNECTOR_NEXT=mengbot-connector-next
 HOME_CONTAINER=mengbot-home

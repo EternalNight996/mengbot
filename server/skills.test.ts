@@ -37,8 +37,8 @@ import {
   syncSkillLinks,
   undoSkillWrite,
 } from "./skills.ts";
-import { parseSkillSource } from "./skill-fetch.ts";
-import { ensureTaskWorkspaceWithSkills, syncTaskSkillLinks } from "./skill-task-links.ts";
+import { parseSkillSource } from "./skill/skill-fetch.ts";
+import { ensureTaskWorkspaceWithSkills, syncTaskSkillLinks } from "./skill/skill-task-links.ts";
 import { buildSystemPrompt } from "./system-prompt.ts";
 import { ensureTaskWorkspace, TASK_WORKSPACES_DIR, workspaceDir } from "./workspace.ts";
 
@@ -60,7 +60,7 @@ let scratch: string;
 let bot: string;
 
 beforeEach(() => {
-  scratch = mkdtempSync(join(tmpdir(), "mb-skills-"));
+  scratch = mkdtempSync(join(tmpdir(), "mengbot-skills-"));
   process.env.MB_TEST_UNUSED = scratch;
   bot = `test-bot-${Math.random().toString(36).slice(2, 10)}`;
 });

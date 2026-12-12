@@ -2,7 +2,7 @@
 // imported and library skills and the bot fields My Cloud sets by its own move route (server/cloud-send-kinds.ts), the
 // bots' memory and the person's learned facts and teams (server/cloud-send-memory.ts), each conversation's own settings,
 // and the bots' files (server/cloud-send-files.ts) once My Cloud has room for them.
-import { AUTOMATION_KINDS, MOVE_BOT_PARTS } from "./cloud-send-parts.mjs";
+import { AUTOMATION_KINDS, MOVE_BOT_PARTS } from "../shared/runtime/cloud-send-parts.mjs";
 import { moveFit, growToFit } from "./cloud-space.mjs";
 
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);

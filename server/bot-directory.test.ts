@@ -6,7 +6,7 @@ import {
   matchDirectoryBots,
   parseBotDirectory,
   type DirectoryBot,
-} from "./bot-directory.ts";
+} from "./bot/bot-directory.ts";
 import type { ProjectProfile } from "./project-scout.ts";
 
 const entry = (over: Partial<Record<string, unknown>> = {}) => ({

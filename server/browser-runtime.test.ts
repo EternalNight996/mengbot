@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import { delimiter, join, posix, win32 } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { addHeldSecretScrubber, HELD_SECRET_MASK } from "../shared/redact.ts";
-import { BROWSER_VIEWPORT } from "./browser-page-size.ts";
-import { BROWSER_CALL_DEFAULTS, BROWSER_HOVER_TOOL, BROWSER_RESTART_TOOL, BROWSER_UPLOAD_TOOL, BrowserRuntime, TransportError, browserRuntimeEnv, formatBrowserTiming, type BrowserSpawnSpec, type BrowserTiming } from "./browser-runtime.ts";
-import { launchSettingsKey } from "./browser-launch-key.ts";
-import { HARNESS_CALL_BUDGET_MS, HARNESS_PROXY_TIMEOUT_MS } from "./harness-budget.ts";
-import { RelayPorts } from "./browser-relay.ts";
-import { BrowserSteps, type StepCall, type StepContext } from "./browser-steps.ts";
+import { BROWSER_VIEWPORT } from "./browser/browser-page-size.ts";
+import { BROWSER_CALL_DEFAULTS, BROWSER_HOVER_TOOL, BROWSER_RESTART_TOOL, BROWSER_UPLOAD_TOOL, BrowserRuntime, TransportError, browserRuntimeEnv, formatBrowserTiming, type BrowserSpawnSpec, type BrowserTiming } from "./browser/browser-runtime.ts";
+import { launchSettingsKey } from "./browser/browser-launch-key.ts";
+import { HARNESS_CALL_BUDGET_MS, HARNESS_PROXY_TIMEOUT_MS } from "./harness/harness-budget.ts";
+import { RelayPorts } from "./browser/browser-relay.ts";
+import { BrowserSteps, type StepCall, type StepContext } from "./browser/browser-steps.ts";
 import { FakeRelay } from "./testing/fake-relay.ts";
 
 const runtimes: BrowserRuntime[] = [];
@@ -243,7 +243,7 @@ const spec = (): BrowserSpawnSpec => ({ command: process.execPath, args: ["-e", 
 /** A fake engine whose daemon is shared by every MCP process (BUSY_FILE),
  * with a log of the commands that reached it (CALL_LOG). */
 function daemonSpec(): { spec: BrowserSpawnSpec; busy: string; calls: () => string[]; cleanup: () => void } {
-  const dir = mkdtempSync(join(tmpdir(), "mb-daemon-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-daemon-"));
   const busy = join(dir, "busy"), log = join(dir, "calls");
   const value = spec();
   value.env.BUSY_FILE = busy;
@@ -1046,8 +1046,8 @@ describe("browser launch settings", () => {
       ["command", { ...first, command: `${process.execPath}-other` }],
       ["args", { ...first, args: [...first.args, "--headed"] }],
       ["executable", { ...first, env: { ...first.env, AGENT_BROWSER_EXECUTABLE_PATH: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" } }],
-      ["profile", { ...first, env: { ...first.env, AGENT_BROWSER_PROFILE: "/tmp/mb-profile-b" } }],
-      ["restore", { ...first, env: { ...first.env, AGENT_BROWSER_RESTORE: "mb-other" } }],
+      ["profile", { ...first, env: { ...first.env, AGENT_BROWSER_PROFILE: "/tmp/mengbot-profile-b" } }],
+      ["restore", { ...first, env: { ...first.env, AGENT_BROWSER_RESTORE: "mengbot-other" } }],
       ["proxy", { ...first, env: { ...first.env, AGENT_BROWSER_PROXY: "socks5://127.0.0.1:64123" } }],
       ["headless", { ...first, env: { ...first.env, AGENT_BROWSER_HEADLESS: "0" } }],
       ["a PATH directory", { ...first, env: { ...first.env, PATH: joined("/opt/homebrew/bin", basePath) } }],
@@ -1058,7 +1058,7 @@ describe("browser launch settings", () => {
   });
 
   it("keys the Node version fnm selects in both PATH forms", () => {
-    const root = mkdtempSync(join(tmpdir(), "mb-fnm-"));
+    const root = mkdtempSync(join(tmpdir(), "mengbot-fnm-"));
     try {
       const state = join(root, "state", "fnm_multishells");
       const install = (version: string) => {

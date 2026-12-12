@@ -23,6 +23,10 @@ export interface AcpTurn {
     usagePeak: number | null;
     usageLast: number | null;
     usageCompacted: boolean;
+    /** 这一轮的上下文已经超过上限并被停过：只停一次。 */
+    contextCapped?: boolean;
+    /** 这一轮是被上下文上限停下的：结算报 context_limit，而不是笼统的 cancelled。 */
+    contextLimited?: boolean;
     /** Stop went unanswered: only the cancel timeout settles the turn, once its session is closed or its process gone. */
     cancelling: boolean;
   };
@@ -34,6 +38,8 @@ export interface AcpTurn {
   endedToolIds: Set<string>;
   interruptTimer: ReturnType<typeof setTimeout> | null;
   stopQuietWatch: (() => void) | null;
+  /** 由会话建立后挂上：上下文超限时用它停下这一轮（在 usage_update 的处理里调用）。 */
+  interrupt?: () => void;
   flushAssistantText: () => void;
   receiveModelVariants: (result: any) => void;
 }
@@ -85,6 +91,7 @@ export function endTurn(current: AcpTurn, ok: boolean, stopReason: string | null
   const ended = ok && stopReason === null;
   const errorReply = ended && !current.state.stopped && !current.state.repliedText ? errorReplyFailure(ai, current.state.text) : null;
   if (!errorReply) current.flushAssistantText();
+  if (ended && current.state.contextLimited) return { ok: false, stopReason: "context_limit" };
   if (ended && current.state.stopped) return { ok, stopReason: "cancelled" };
   if (errorReply) {
     const { stopReason: failed, ...error } = errorReply;

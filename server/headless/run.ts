@@ -1,5 +1,5 @@
 // Exit codes: 0 done, 1 failed or stopped, 3 needs you, 4 timed out, 130 Ctrl-C (the work keeps running).
-import { messageFileTargets } from "../message-file.ts";
+import { messageFileTargets } from "../message/message-file.ts";
 import { EXIT, flag, HeadlessError, oneOf, parseCount, usageError } from "./args.ts";
 import { readJob, type HeadlessClient } from "./client.ts";
 import { newSendId, readMessage, resolveTarget, waitPolicy, type Target, type VerbContext, type VerbOutcome } from "./context.ts";
@@ -246,6 +246,6 @@ export async function waitVerb(ctx: VerbContext): Promise<VerbOutcome> {
     throw error;
   }
   const { human } = report(waited, waited.result.taskId);
-  // control-mb and MCP read the tool's own result: keep it as it came.
+  // control-mengbot and MCP read the tool's own result: keep it as it came.
   return { result: waited.stopped ? { ...waited.result, stopped: waited.stopped } : waited.result, exitCode: waited.exitCode, human };
 }

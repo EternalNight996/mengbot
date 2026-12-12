@@ -236,15 +236,15 @@ describe("sidebar attention pin preference", () => {
 });
 
 describe("sidebar tools layout preference", () => {
-  it("tools layout defaults to rows and ignores malformed values", () => {
-    expect(parseSidebarToolsLayout("rows")).toBe("rows");
+  it("tools layout is always the toolbar, and malformed values fall back to it", () => {
+    expect(parseSidebarToolsLayout("rows")).toBe("toolbar");
     expect(parseSidebarToolsLayout("toolbar")).toBe("toolbar");
-    expect(parseSidebarToolsLayout("icons")).toBe("rows");
-    expect(parseSidebarToolsLayout("")).toBe("rows");
-    expect(parseSidebarToolsLayout(null)).toBe("rows");
-    expect(loadSidebarToolsLayout({ getItem: () => null })).toBe("rows");
-    expect(loadSidebarToolsLayout({ getItem: () => "menu" })).toBe("rows");
-    expect(loadSidebarToolsLayout({ getItem: () => { throw new Error("blocked"); } })).toBe("rows");
+    expect(parseSidebarToolsLayout("icons")).toBe("toolbar");
+    expect(parseSidebarToolsLayout("")).toBe("toolbar");
+    expect(parseSidebarToolsLayout(null)).toBe("toolbar");
+    expect(loadSidebarToolsLayout({ getItem: () => null })).toBe("toolbar");
+    expect(loadSidebarToolsLayout({ getItem: () => "menu" })).toBe("toolbar");
+    expect(loadSidebarToolsLayout({ getItem: () => { throw new Error("blocked"); } })).toBe("toolbar");
 
     const setItem = vi.fn();
     saveSidebarToolsLayout("toolbar", { setItem });

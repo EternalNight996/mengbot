@@ -30,6 +30,10 @@ export const addEndpointSchema = z.object({
   url: z.string().max(512),
   key: z.string().trim().min(1).max(4096),
   models: z.array(z.string().trim().min(1).max(200)).max(64).optional(),
+  /** A starting list the provider's own /models replaces as soon as it answers. */
+  seedModels: z.array(z.string().trim().min(1).max(200)).max(64).optional(),
+  /** The vendor's documented model-list endpoint, when it is not `url` + "/models". */
+  modelsUrl: z.string().max(512).optional(),
   catalog: z.literal("lmstudio").optional(),
 }).strict();
 
@@ -45,9 +49,16 @@ export function addEndpoint(instances: InstanceConfigMap, body: AddEndpoint): { 
   if (/^https?:\/\//i.test(body.key)) return { error: "That API key looks like a URL. Paste the secret key itself, not a web address." };
   const instanceId = `${ADDED_ENDPOINT_PREFIX}${randomUUID()}`;
   const models = [...new Set(body.models ?? [])];
+  const seedModels = [...new Set(body.seedModels ?? [])];
+  const modelsUrl = body.modelsUrl ? endpointBaseUrl(body.modelsUrl) : null;
+  if (body.modelsUrl && !modelsUrl) return { error: "Enter the vendor's model-list address as an http or https URL without a user name, password or query string." };
   instances[instanceId] = {
     driver: "openai-compat", displayName: body.displayName, access: "api",
-    config: { key: body.key, url, ...(models.length ? { managedModels: models } : {}), ...(body.catalog ? { catalog: body.catalog } : {}) },
+    config: {
+      key: body.key, url,
+      ...(models.length ? { managedModels: models } : {}), ...(seedModels.length ? { seedModels } : {}),
+      ...(modelsUrl ? { modelsUrl } : {}), ...(body.catalog ? { catalog: body.catalog } : {}),
+    },
   };
   return { instanceId };
 }

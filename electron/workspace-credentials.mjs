@@ -4,11 +4,13 @@ export const WORKSPACE_CREDENTIALS = [
   { section: "tts", field: "key", name: "ttsKey", env: "MB_TTS_KEY" },
   { section: "tts", field: "fishKey", name: "fishAudioKey", env: "MB_FISH_AUDIO_API_KEY" },
   { section: "tts", field: "geminiKey", name: "geminiTtsKey", env: "MB_GEMINI_API_KEY" },
+  { section: "tts", field: "mossKey", name: "mossTtsKey", env: "MB_MOSS_TTS_KEY" },
   { section: "decider", field: "key", name: "jevApiKey", env: "MB_JEV_API_KEY" },
   { section: "decider", field: "openrouterKey", name: "openrouterDeciderKey", env: "MB_OPENROUTER_DECIDER_KEY" },
   { section: "decider", field: "workersAiToken", name: "workersAiToken", env: "MB_WORKERS_AI_TOKEN" },
   { section: "imageGen", field: "key", name: "openaiImageApiKey", env: "MB_OPENAI_IMAGE_KEY" },
   { section: "imageGen", field: "customApiKey", name: "customImageApiKey", env: "MB_CUSTOM_IMAGE_KEY" },
+  { section: "videoGen", field: "apiKey", name: "videoGenApiKey", env: "MB_VIDEO_API_KEY" },
   { section: "live", field: "key", name: "openaiLiveKey", env: "MB_OPENAI_LIVE_KEY" },
   { section: "treg", field: "key", name: "tregApiKey", env: "MB_TREG_KEY" },
   { section: "postiz", field: "key", name: "postizApiKey", env: "MB_POSTIZ_API_KEY" },
@@ -45,5 +47,9 @@ export function workspaceCredentialEnv(credentials) {
     const value = credentials?.[name];
     if (typeof value === "string" && value) env[envName] = value;
   }
+  // The MengBot account token is not a workspace credential with a config section: nothing migrates it, and it only
+  // ever travels from the OS store to the local server's child environment.
+  const account = credentials?.mengbotAccountToken;
+  if (typeof account === "string" && account.startsWith("mb_acct_")) env.MB_ACCOUNT_TOKEN = account;
   return env;
 }

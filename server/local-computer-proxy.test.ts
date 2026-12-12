@@ -11,12 +11,12 @@ import { delimiter, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CONTROL_UNCONFIRMED } from "./control-client.ts";
 import { gatedLocalComputer } from "./local-computer.ts";
-import { OWN_PROFILE_UNAVAILABLE } from "./local-computer-guidance.ts";
+import { OWN_PROFILE_UNAVAILABLE } from "./local/local-computer-guidance.ts";
 import { ComputerJournal, parseJournalEntry } from "./saved-steps/journal.ts";
 import { CLICK_SENT_UNCONFIRMED } from "./unconfirmed-click.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 import { wideSchema } from "./testing/oversized-tool-schema.ts";
-import { TOOL_SCHEMA_PROFILE_ENV } from "./tool-schema-profile.ts";
+import { TOOL_SCHEMA_PROFILE_ENV } from "./tool/tool-schema-profile.ts";
 
 // A disposable MCP child that never opens a computer or reads user data.
 const FAKE_DRIVER = `
@@ -94,7 +94,7 @@ describe("local computer proxy (isolated child and control endpoint)", () => {
     };
     const control = { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/control`, token: "isolated-control-token" };
     let connection = gatedLocalComputer(original, control);
-    const home = mkdtempSync(join(tmpdir(), "mb-cua-launch-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-cua-launch-"));
     let child: ChildProcess | undefined;
     try {
       if (runtime === "electron") {

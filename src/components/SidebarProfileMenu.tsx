@@ -24,11 +24,13 @@ import {
 } from "lucide-react";
 
 import { accountMenuItems, AccountsSheet, cloudRowLabel, cloudSignIn, useAccounts } from "./AccountMenu";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { AccountMoveStatus, useAccountMove, type AccountMoveKind } from "./AccountMove";
 import { InitialsAvatar } from "./Avatar";
 import { cloudAvatarUrl } from "@/lib/cloud-avatar";
 import { DiscordIcon } from "./DiscordIcon";
 import { AboutDialog } from "./AboutDialog";
+import { FeedbackDialog } from "./FeedbackDialog";
 import { PhoneAppDialog } from "./lazy-screens";
 import { CloudTile } from "./cloud-buy/parts";
 import { usageBridge } from "./CloudUsageMeter";
@@ -43,14 +45,14 @@ import { useSidebarPhoneStatus } from "./SidebarPhoneButton";
 import { api, useStore, type Action } from "@/state/store";
 import { serverCheckPhase, serverUpdateRow, type ServerUpdateCheck, type ServerUpdatePhase } from "@/lib/server-update";
 import type { CloudAccountBridge, CloudAccountState } from "../../electron/cloud-account.mjs";
-import { useUpdaterState, type UpdaterState } from "@/lib/updater";
+import { updateCheckPhase, useUpdateCheck, useUpdaterState, type UpdaterState } from "@/lib/updater";
 import { productName } from "../lib/brand";
 import { cloudColor } from "@/lib/cloud-look";
 import { cn } from "@/lib/cn";
 import { meterPercent, resetLine } from "@/lib/usage-meter";
 import type { CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
 import { activeLocale, t } from "@/lib/i18n";
-import { FEEDBACK_URL, HELP_CENTER_URL, appVersion, openExternalLink } from "@/lib/app-links";
+import { HELP_CENTER_URL, PHONE_APP_LINKS_AVAILABLE, appVersion, openExternalLink } from "@/lib/app-links";
 import { pinyin } from "pinyin-pro";
 import { useOtherServerName } from "@/lib/other-server";
 import { profileForSession, readSessionState, type SessionState } from "@/lib/session";
@@ -106,10 +108,9 @@ export type UpdatePhase =
   // or that it already runs a newer version than this page
   | "reload";
 
+/** Kept for callers that only know "is this up to date": the mapping itself lives in lib/updater.ts. */
 export function updatePhase(state: UpdaterState | null, upToDate: boolean): UpdatePhase {
-  const status = state?.status ?? "idle";
-  if (status !== "idle") return status;
-  return upToDate ? "up-to-date" : "idle";
+  return updateCheckPhase(state, upToDate ? "up-to-date" : "none");
 }
 
 export function updateLabel(phase: UpdatePhase, state: UpdaterState | null): string {
@@ -188,39 +189,28 @@ export function simpleUpdateTop(entry: Pick<UpdateEntry, "phase" | "source" | "i
   return null;
 }
 
+/** The desktop app's own update row. It shares one state machine with the Settings row (lib/updater.ts), so a click
+ * reads as checking at once and the result it ends with — up to date, a version to restart into, or a failure with a
+ * retry — stays put instead of vanishing after a moment. */
+// One quiet check per app session: the account menu should open already saying "you're up to date", not offer a
+// button that has to be clicked first.
+let updateAutoChecked = false;
+
 export function useUpdateItem(): UpdateEntry | null {
-  const state = useUpdaterState();
-  const updater = window.ogb?.updater;
-  const [pending, setPending] = useState(false);
-  const [checkedAt, setCheckedAt] = useState(0);
-  const status = state?.status ?? "idle";
-
-  useEffect(() => setPending(false), [status]);
-
-  const upToDate = Boolean(checkedAt) && (!state || state.status === "idle") && Date.now() - checkedAt < 3000;
+  const update = useUpdateCheck(useUpdaterState());
+  const autoPhase = update?.phase ?? "idle";
   useEffect(() => {
-    if (!upToDate) return;
-    const timer = setTimeout(() => setCheckedAt(0), 3000);
-    return () => clearTimeout(timer);
-  }, [upToDate]);
-
-  if (!updater || !state) return null;
-
-  // A Microsoft Store build is updated by the Store (policy 10.2.5), so its own updater stays idle and a check could
-  // only fail: the row says who manages it and stays grey, rather than offering an action that does nothing.
-  if (state.store === true) {
-    const managed = t("sidebar.update.storeManaged");
-    return {
-      phase: "idle",
-      pending: false,
-      label: managed,
-      source: "desktop",
-      item: { key: "update", label: managed, icon: <Check size={18} />, disabled: true, keepOpen: true, onSelect: () => {} },
-    };
-  }
-
-  const phase = updatePhase(state, upToDate);
-  const label = updateLabel(phase, state);
+    if (updateAutoChecked || !update || autoPhase !== "idle") return;
+    updateAutoChecked = true;
+    update.check();
+  }, [update, autoPhase]);
+  if (!update) return null;
+  const { state, phase: shared } = update;
+  const phase: UpdatePhase = shared;
+  const label = phase === "error"
+    ? update.failure?.trim() || t("sidebar.update.failed")
+    : updateLabel(phase, state);
+  const pending = update.waiting;
   return {
     phase,
     pending,
@@ -230,18 +220,16 @@ export function useUpdateItem(): UpdateEntry | null {
     item: {
       key: "update",
       label,
+      // A finished check names the build it is current with, so the row answers "already latest?" without a click.
+      ...(phase === "up-to-date" && appVersion() ? { subtitle: "v" + appVersion() } : {}),
       icon: <UpdateIcon phase={phase} pending={pending} />,
-      disabled: updateBusy(phase, pending) || state?.retryable === false,
+      disabled: updateBusy(phase, pending) || !update.canRetry,
       keepOpen: true,
       attention: phase === "downloaded" || phase === "error",
       attentionTone: phase === "error" ? "danger" : "accent",
       onSelect: () => {
-        if (phase === "downloaded") {
-          setPending(true);
-          return void updater.install();
-        }
-        setCheckedAt(Date.now());
-        void updater.check();
+        if (phase === "downloaded") return update.install();
+        if (update.canRetry) update.check();
       },
     },
   };
@@ -332,11 +320,14 @@ export function phoneMenuItems({
   connected,
   onConnect,
   onGetApp,
+  appsAvailable = PHONE_APP_LINKS_AVAILABLE,
 }: {
   destinations: PhoneDestination[];
   connected: boolean;
   onConnect: (destination: PhoneDestination) => void;
   onGetApp: () => void;
+  /** A configured store link or APK; without one the row would open an empty sheet, so it stays out. */
+  appsAvailable?: boolean;
 }): SidebarMenuItem[] {
   return [
     ...destinations.map((destination) => ({
@@ -351,12 +342,12 @@ export function phoneMenuItems({
         ) : undefined,
       onSelect: () => onConnect(destination),
     } satisfies SidebarMenuItem)),
-    {
+    ...(appsAvailable ? [{
       key: "phone-app",
       label: t("sidebar.menu.getPhoneApp"),
       icon: <Download size={18} />,
       onSelect: onGetApp,
-    },
+    }] : []),
   ];
 }
 
@@ -413,13 +404,16 @@ export function placeMenuItems(place: Pick<WorkspacePlace, "bridge" | "current" 
   const current = place.current;
   const icon = cloudColor(current?.color) ? <CloudTile color={current?.color} size={16} />
     : current?.local === false || (place.cloudHome && !current) ? <Cloud size={16} /> : <Laptop size={16} />;
+  // This computer's row carries the build it runs, so "which version am I on" needs no second click.
+  const localSubtitle = [current?.local && appVersion() ? "v" + appVersion() : "", place.cloudHome && place.onLine ? place.onLine : ""].filter(Boolean).join(" · ");
   return [
-    ...(current ? [{ key: "place", label: current.local ? t("rail.thisComputer") : current.name, ...(place.cloudHome && place.onLine ? { subtitle: place.onLine } : {}), icon, trailing: here, onSelect: place.openMenu }] : []),
+    ...(current ? [{ key: "place", label: current.local ? t("rail.thisComputer") : current.name, ...(localSubtitle ? { subtitle: localSubtitle } : {}), icon, trailing: here, onSelect: place.openMenu }] : []),
     ...(besideRail ? [] : [{ key: "switch-place", label: t("sidebar.menu.switchTo"), icon: <ArrowLeftRight size={16} />, onSelect: place.openMenu }]),
   ];
 }
 
-export function simplePhoneItems({ connected, onGetApp }: { connected: boolean; onGetApp: () => void }): SidebarMenuItem[] {
+export function simplePhoneItems({ connected, onGetApp, appsAvailable = PHONE_APP_LINKS_AVAILABLE }: { connected: boolean; onGetApp: () => void; appsAvailable?: boolean }): SidebarMenuItem[] {
+  if (!appsAvailable) return [];
   return [{
     key: "phone-app",
     label: t("sidebar.menu.getPhoneApp"),
@@ -595,8 +589,8 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const serverUpdate = useServerUpdateItem(!window.ogb?.updater);
   const update = desktopUpdate ?? serverUpdate;
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [phoneAppOpen, setPhoneAppOpen] = useState(false);
-  const [loginBusy, setLoginBusy] = useState(false);
   const [session, setSession] = useState<SessionState | null>(null);
   const triggerRef = useRef<HTMLSpanElement>(null);
 
@@ -653,7 +647,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const openCloudAccount = () => dispatch({ type: "toggleAppSettings", open: true, section: "cloudAccount" });
   const move = useAccountMove(state.config?.cloudHome === true, { onOpen: openCloudAccount, onPairPhone: () => dispatch(phonePairingSettingsAction()) });
   const accounts = useAccounts();
-  const signedOut = Boolean(accounts.view && !accounts.view.active);
   // Signed out, the You menu's row reads Sign in: it jumps to the Cloud's sign-in instead of opening Settings to find it.
   const accountRow = accounts.view && !accounts.view.active
     ? () => void cloudSignIn({ begin: window.ogb?.cloudAccount?.begin, openExternal: openExternalLink })
@@ -694,14 +687,15 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     },
     onAbout: () => setAboutOpen(true),
     onHelp: () => void openExternalLink(HELP_CENTER_URL),
-    onFeedback: () => void openExternalLink(FEEDBACK_URL),
+    onFeedback: () => setFeedbackOpen(true),
     onAccount: accountRow,
   });
-  const noteworthy = update && updateNoteworthy(update.phase, update.pending) && !updateHasButton(update.phase);
+  // A check in flight is not news: the row says "Checking…" where it is open, and the dot is for a result to act on.
+  const noteworthy = update && updateNoteworthy(update.phase) && !updateHasButton(update.phase);
   const needsYou = account?.automationsNeedYou === true;
   const initials = profileInitials(profile);
   const nameless = simple && initials === "?" ? <UserRound size={18} strokeWidth={1.75} aria-hidden /> : undefined;
-  const label = accountLabel(signedOut ? (loginBusy ? "正在登录…" : t("accounts.signIn")) : name, { automationsNeedYou: needsYou, update: simple && noteworthy && update ? update.label : null, move: move.kind });
+  const label = accountLabel(name, { automationsNeedYou: needsYou, update: simple && noteworthy && update ? update.label : null, move: move.kind });
   const dot = accountDot({ automationsNeedYou: needsYou, update: noteworthy ? (update.phase === "error" ? "failed" : "news") : null, move: move.kind });
   // Advanced's full row has its own update badge: its avatar's dot is the move's alone.
   const moveDot = accountDot({ automationsNeedYou: false, update: null, move: move.kind });
@@ -712,25 +706,25 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
         items={items}
         ariaLabel={name}
         onOpenChange={simple ? setMenuOpen : undefined}
-        triggerClassName={iconOnly || simple ? cn("shrink-0", circle || simple ? "rounded-full" : "rounded-xl") : "w-full"}
+        triggerClassName={iconOnly ? cn("shrink-0", circle ? "rounded-full" : "rounded-xl") : "w-full"}
         triggerTitle={iconOnly || simple ? label : undefined}
         triggerLabel={label}
         triggerTour={account?.place.switchable ? "server-switcher" : undefined}
-        onTrigger={signedOut ? () => {
-          setLoginBusy(true);
-          void cloudSignIn({ begin: window.ogb?.cloudAccount?.begin, openExternal: openExternalLink }).finally(() => setLoginBusy(false));
-          return true;
-        } : undefined}
         renderTrigger={({ open }) => simple ? (
+          // One full-width row: avatar, then the person's name — a big target wherever the thumb lands.
           <span
             ref={triggerRef}
             data-sidebar-account=""
-            className={cn("relative flex size-9 items-center justify-center rounded-full ring-2 transition-shadow", open ? "ring-ink/15" : "ring-transparent hover:ring-ink/10")}
+            className={cn(
+              "flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 text-left transition-colors",
+              open ? "bg-raised" : "hover:bg-raised/50",
+            )}
           >
-            {signedOut
-              ? <span className="flex size-9 items-center justify-center rounded-full bg-accent text-[12px] font-semibold text-white">登录</span>
-              : <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={36} fallback={nameless} fontSize={14} className="ring-1 ring-inset ring-ink/[0.04]" />}
-            {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute -right-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-panel", DOT_COLOR[dot])} />}
+            <span className="relative flex shrink-0 items-center justify-center">
+              <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={30} fallback={nameless} fontSize={13} className="ring-1 ring-inset ring-ink/[0.04]" />
+              {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute -right-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-panel", DOT_COLOR[dot])} />}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{name}</span>
           </span>
         ) : iconOnly ? (
           <span
@@ -742,9 +736,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
               open ? "bg-raised" : "hover:bg-raised/50",
             )}
           >
-            {signedOut
-              ? <span className="flex size-7 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-white">登录</span>
-              : <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={rail ? 30 : circle ? 26 : 28} />}
+            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={rail ? 30 : circle ? 26 : 28} />
             {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute end-1 top-1 size-2.5 rounded-full ring-2 ring-app", DOT_COLOR[dot])} />}
           </span>
         ) : (
@@ -756,15 +748,11 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
             )}
           >
             <span className="relative flex shrink-0">
-              {signedOut
-                ? <span className="flex size-7 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-white">登</span>
-                : profile?.avatarUrl
-                  ? <InitialsAvatar initials="" avatarUrl={profile.avatarUrl} size={28} />
-                  : <span className="flex size-7 items-center justify-center rounded-full bg-raised text-ink-secondary"><CircleUserRound size={16} strokeWidth={1.7} aria-hidden="true" /></span>}
+              <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={28} />
               {moveDot && <span aria-hidden data-account-dot={moveDot} className={cn("absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-app", DOT_COLOR[moveDot])} />}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[14px] font-medium leading-5 text-ink">{label}</span>
+              <span className="truncate text-[14px] font-medium leading-5 text-ink">{name}</span>
               <AccountMoveStatus kind={move.kind} place={move.place} />
             </span>
             {noteworthy && (
@@ -783,7 +771,17 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
         )}
       />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       {accounts.sheet && <AccountsSheet adding={accounts.sheet.email} note={accounts.sheet.note} onClose={accounts.closeSheet} />}
+      <ConfirmDialog
+        open={accounts.pendingSignOut !== null}
+        title={t("accounts.signOutTitle")}
+        body={t("accounts.signOutBody", { email: accounts.pendingSignOut?.email ?? "" })}
+        confirmLabel={t("accounts.signOutConfirm")}
+        cancelLabel={t("common.cancel")}
+        onCancel={accounts.cancelSignOut}
+        onConfirm={accounts.confirmSignOut}
+      />
       {phoneAppOpen && <PhoneAppDialog
         open
         onClose={() => setPhoneAppOpen(false)}

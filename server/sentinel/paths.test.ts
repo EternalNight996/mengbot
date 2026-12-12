@@ -13,17 +13,17 @@ describe("sentinel paths", () => {
   });
 
   it("gives any other data dir its own subfolder, the same one every time", () => {
-    const other = defaultSentinelOut("/srv/mb-data", "linux", "/home/meng", {});
+    const other = defaultSentinelOut("/srv/mengbot-data", "linux", "/home/meng", {});
     expect(other).toMatch(/^\/home\/meng\/\.local\/state\/mengbot-sentinel\/data-[0-9a-f]{12}$/);
-    expect(defaultSentinelOut("/srv/mb-data", "linux", "/home/meng", {})).toBe(other);
-    expect(defaultSentinelOut("/srv/mb-data-2", "linux", "/home/meng", {})).not.toBe(other);
+    expect(defaultSentinelOut("/srv/mengbot-data", "linux", "/home/meng", {})).toBe(other);
+    expect(defaultSentinelOut("/srv/mengbot-data-2", "linux", "/home/meng", {})).not.toBe(other);
   });
 
   it("knows when a folder is inside another", () => {
-    expect(isInside("/d/mb/sentinel", "/d/mb", "linux")).toBe(true);
-    expect(isInside("/d/mb", "/d/mb", "linux")).toBe(true);
-    expect(isInside("/d/mb-sentinel", "/d/mb", "linux")).toBe(false);
-    expect(isInside("/d", "/d/mb", "linux")).toBe(false);
-    expect(isInside("C:\\d\\mb\\x", "C:\\d\\mb", "win32")).toBe(true);
+    expect(isInside("/d/mengbot/sentinel", "/d/mengbot", "linux")).toBe(true);
+    expect(isInside("/d/mengbot", "/d/mengbot", "linux")).toBe(true);
+    expect(isInside("/d/mengbot-sentinel", "/d/mengbot", "linux")).toBe(false);
+    expect(isInside("/d", "/d/mengbot", "linux")).toBe(false);
+    expect(isInside("C:\\d\\mengbot\\x", "C:\\d\\mengbot", "win32")).toBe(true);
   });
 });

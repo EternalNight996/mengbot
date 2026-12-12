@@ -1,5 +1,5 @@
 // A Chief opens a new thread in a room, as the person's "New thread" does: it becomes the room's current thread.
-import { fitsOnOneLine } from "../bot-profile.ts";
+import { fitsOnOneLine } from "../bot/bot-profile.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { Store } from "../store.ts";
 

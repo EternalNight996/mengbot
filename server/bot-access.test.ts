@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { accessFromVisibility, atLeast, sharedLevel, visibilityFromAccess } from "../shared/bot-access.ts";
-import { accessOf, memberBot, memberLevel, parseBotAccess, VisibleSet } from "./bot-visibility.ts";
+import { accessOf, memberBot, memberLevel, parseBotAccess, VisibleSet } from "./bot/bot-visibility.ts";
 import { levelNeeded, relayedSendRefusal, setupCardRefusal } from "./host/bot-access-gate.ts";
 import { memberBotPatchViolation } from "./request-auth.ts";
 import { settledAccess } from "./routes/bot-access.ts";

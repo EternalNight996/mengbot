@@ -83,7 +83,7 @@ describe("ClaudeDriver keep-warm (fake CLI)", () => {
   beforeEach(async () => {
     ensureDirs();
     chmodSync(FAKE_CLI, 0o755);
-    scratch = mkdtempSync(join(tmpdir(), "mb-keepwarm-test-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-keepwarm-test-"));
     process.env.FAKE_CLAUDE_PING_DUMP = join(scratch, "ping.json");
     instance = await ClaudeDriver.create({
       instanceId: "claude-keepwarm",

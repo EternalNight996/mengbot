@@ -25,6 +25,7 @@ import { t } from "@/lib/i18n";
 import { CanvasComputers } from "./CanvasComputers";
 import { useMapComputers, useShowComputers } from "@/lib/map-computers";
 import { MapComposer } from "./MapComposer";
+import { TeamMonitorRail } from "./TeamMonitorRail";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { openBotSettings } from "./bot-panel/panel-link";
 import type { TeamComputer } from "../../shared/team-computer";
@@ -268,6 +269,7 @@ const SENT_HIGHLIGHT_MS = 1_400;
 
 export function TeamMapPage() {
   const { state, dispatch } = useStore();
+  const showThreads = useShowThreads();
   const { dragProps } = useCaptionChrome();
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const teamPeople = useTeamPeople();
@@ -297,8 +299,11 @@ export function TeamMapPage() {
   }, [bots, state.sections, state.groups]);
   const edges = useMemo(() => buildTeamMapEdges(bots, snapshot), [bots, snapshot]);
   const anyComputer = bots.some((bot) => bot.computer === "cloud" && bot.cloudBackend !== "vps") || computers.some((computer) => computer.section !== null);
+  // The owner's monitor: opens when a message is sent, folds away to a strip that keeps the running count.
+  const [monitorOpen, setMonitorOpen] = useState(false);
+  const [monitorBotIds, setMonitorBotIds] = useState<string[]>([]);
   const { show: showComputers, loaded: computersChoiceLoaded, choose: setShowComputers } = useShowComputers(anyComputer);
-  const mapComputers = useMapComputers(!remoteClient && computersChoiceLoaded && showComputers);
+  const mapComputers = useMapComputers(!remoteClient && computersChoiceLoaded && (showComputers || monitorOpen));
   const [taggedBotIds, setTaggedBotIds] = useState<string[]>([]);
   const [sent, setSent] = useState<{ botIds: string[]; key: number } | null>(null);
   const sentTimer = useRef<number | undefined>(undefined);
@@ -306,6 +311,9 @@ export function TeamMapPage() {
     window.clearTimeout(sentTimer.current);
     setSent((previous) => ({ botIds, key: (previous?.key ?? 0) + 1 }));
     sentTimer.current = window.setTimeout(() => setSent(null), SENT_HIGHLIGHT_MS);
+    // The work just started: show the owner what each agent is doing without asking for it.
+    setMonitorBotIds(botIds);
+    setMonitorOpen(true);
   }, []);
   useEffect(() => () => window.clearTimeout(sentTimer.current), []);
   const composerTeams = useMemo(() => sections.map((section) => ({ key: section.key, name: section.name, count: section.chiefs.length + section.members.length })), [sections]);
@@ -409,6 +417,17 @@ export function TeamMapPage() {
       </div>
       {!remoteClient && <CanvasComputers open={computersOpen} createRequest={createComputerRequest} drop={computerDrop} sections={sections}
         onClose={() => setComputersOpen(false)} onDropHandled={clearComputerDrop} onChange={setComputers} />}
+      {!remoteClient && <TeamMonitorRail
+        open={monitorOpen}
+        botIds={monitorBotIds}
+        bots={bots}
+        computers={mapComputers.computers}
+        frames={mapComputers.frames}
+        onOpen={() => setMonitorOpen(true)}
+        onClose={() => setMonitorOpen(false)}
+        onFocus={(botId) => setTaggedBotIds([botId])}
+        onOpenChat={(bot) => openBot(dispatch, bot, showThreads)}
+      />}
       </div>
       {edges.length > 0 && <details className="shrink-0 border-t border-hairline/40 bg-panel px-6 py-3">
         <summary className="cursor-pointer text-[12px] text-ink-secondary">{t("canvas.whoHandsOn")} · {edges.length}</summary>

@@ -1,6 +1,6 @@
 import skins from "./skin-overlay.cjs";
 import { createTalkPanel } from "./talk-panel.mjs";
-import { createTalkServer } from "./talk-server.mjs";
+import { createTalkServer } from "../shared/runtime/talk-server.mjs";
 import { createTalkSession } from "./talk-session.mjs";
 import { createCallPresence, createTalkShortcut, TALK_SHORTCUT_UNAVAILABLE } from "./talk-shortcut.mjs";
 

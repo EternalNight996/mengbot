@@ -1,0 +1,20 @@
+[package]
+name = "mengbot-rust-prototype"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+qrcode = "0.14"
+image = { version = "0.25", default-features = false, features = ["png"] }
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+rand = "0.8"
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls", "hostname"] }
+tokio-postgres = "0.7"

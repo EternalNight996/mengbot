@@ -16,9 +16,9 @@ import { constants } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 
 import { DATA_DIR } from "../config.ts";
-import { antigravityRuntimesRoot } from "../engine-roots.ts";
+import { antigravityRuntimesRoot } from "../engine/engine-roots.ts";
 import { extractZipMember, readZipDirectory } from "../zip-archive.ts";
-import { augmentedPath } from "../env-path.ts";
+import { augmentedPath } from "../env/env-path.ts";
 import {
   resolveAntigravityReleaseAsset,
   type AntigravityReleaseAsset,

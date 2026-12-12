@@ -6,8 +6,8 @@
 // A Chief may also answer, for the person, a question a teammate it manages puts to them in a thread the Chief did not open.
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import type { HandoffView } from "../coordinator.ts";
-import { peerDeliveryReceipt, type PeerDeliveryReceipt } from "../peer-delivery.ts";
-import { escapeNotes } from "../peer-provenance.ts";
+import { peerDeliveryReceipt, type PeerDeliveryReceipt } from "../peer/peer-delivery.ts";
+import { escapeNotes } from "../peer/peer-provenance.ts";
 import { AUTHORITY } from "../provenance-label.ts";
 import { composeAddition } from "../runtime/envelope.ts";
 import { personOnly, withDefault } from "../runtime/questions.ts";

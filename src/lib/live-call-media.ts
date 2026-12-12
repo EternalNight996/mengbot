@@ -6,6 +6,8 @@ import { openExternalLink } from "./app-links";
 import { endCall, startCall } from "./call";
 import { desktopCapabilitiesNow } from "./desktop";
 import { t } from "./i18n";
+import { openDomesticAudio, type DomesticAudio } from "./live-domestic-call";
+import type { DomesticLiveProviderId } from "../../shared/live-providers";
 
 export type LiveMediaPhase = "idle" | "starting" | "live" | "ending" | "ended" | "failed";
 
@@ -102,6 +104,10 @@ let connectTimer: ReturnType<typeof setTimeout> | null = null;
 let stopGestureWait: (() => void) | null = null;
 let serverCall: LiveCallState | null = null;
 let serverAttached = false;
+/** A China-hosted call's audio channel, when the call is not a WebRTC one. */
+let domesticAudio: DomesticAudio | null = null;
+/** The provider a retry should use: set when a call starts on a China-hosted model. */
+let domesticProvider: DomesticLiveProviderId | null = null;
 const watchers = new Set<() => void>();
 
 function set(patch: Partial<LiveMediaState>) {
@@ -177,8 +183,56 @@ function liveClient(capabilities: DesktopCapabilities): "desktop" | "web" {
   return inWebBrowser(capabilities) ? "web" : "desktop";
 }
 
-export async function startLiveCall(target: { botId: string; threadId: string }): Promise<void> {
+/** A call on a China-hosted realtime model: its audio runs over the bridge socket, and its captions
+ * are the provider's own transcripts. The bot's turns are not bridged into this call yet. */
+async function startDomesticLiveCall(target: { botId: string; threadId: string }, provider: DomesticLiveProviderId): Promise<void> {
+  release();
+  const mine = ++generation;
+  serverAttached = false;
+  set({ ...IDLE, phase: "starting", botId: target.botId, threadId: target.threadId });
+  startCall(target.botId);
+  try {
+    domesticAudio = await openDomesticAudio(target, {
+      onReady() {
+        if (mine !== generation) return;
+        set({ phase: "live", startedAt: Date.now() });
+      },
+      onCaption(role, text) {
+        if (mine !== generation) return;
+        set(role === "user" ? { heard: text.slice(-HEARD_CHARS) } : { caption: text.slice(-CAPTION_CHARS) });
+      },
+      onInterrupted() {
+        if (mine !== generation) return;
+        set({ caption: "", heard: "" });
+      },
+      onEnded(reason) {
+        if (mine !== generation) return;
+        domesticAudio = null;
+        finish({ text: reason, dropped: true }, reason);
+      },
+      onNotice(text) {
+        if (mine !== generation) return;
+        set({ notice: text });
+      },
+    });
+  } catch (error) {
+    if (mine !== generation) return;
+    const failed = { ...IDLE, phase: "failed" as const, botId: target.botId, threadId: target.threadId };
+    if (error instanceof DOMException && error.name === "NotFoundError") return set({ ...failed, notice: t("call.live.micMissing"), action: "retry" });
+    if (error instanceof DOMException && error.name === "NotAllowedError") {
+      const pageMic = await deps.pageMicrophone();
+      if (mine !== generation) return;
+      return set({ ...failed, ...micBlocked(deps.capabilities(), pageMic) });
+    }
+    set({ ...failed, action: "retry", notice: error instanceof Error ? error.message : String(error) });
+  }
+  void provider;
+}
+
+export async function startLiveCall(target: { botId: string; threadId: string }, options: { domestic?: DomesticLiveProviderId } = {}): Promise<void> {
   if (isLiveCallRunning(state.phase)) return;
+  domesticProvider = options.domestic ?? null;
+  if (options.domestic) return startDomesticLiveCall(target, options.domestic);
   release();
   const mine = ++generation;
   serverAttached = false;
@@ -264,6 +318,8 @@ export async function hangUpLiveCall(): Promise<void> {
   const { callId, phase } = state;
   if (phase === "idle" || phase === "ended" || phase === "failed") return dismissLiveNotice();
   const mine = ++generation;
+  domesticAudio?.hangUp();
+  domesticAudio = null;
   set({ phase: "ending", hangingUp: true });
   // Stop capturing now; keep the channel alive until its close command and the end request leave.
   stopCapturing();
@@ -276,6 +332,7 @@ export async function hangUpLiveCall(): Promise<void> {
 
 export function setLiveMuted(muted: boolean): void {
   for (const track of microphone?.getAudioTracks() ?? []) track.enabled = !muted;
+  domesticAudio?.mute(muted);
   set({ muted });
 }
 
@@ -311,7 +368,7 @@ export function dismissStartPrompt(botId: string): void {
 export function takeLiveCallAction(): void {
   const { action, botId, threadId, phase } = state;
   if (phase !== "failed") return;
-  if (action === "retry" && botId && threadId) void startLiveCall({ botId, threadId });
+  if (action === "retry" && botId && threadId) void startLiveCall({ botId, threadId }, domesticProvider ? { domestic: domesticProvider } : {});
   else if (action === "open-in-browser" && globalThis.location?.href) deps.openInBrowser(globalThis.location.href);
 }
 
@@ -467,6 +524,9 @@ function stopCapturing() {
 }
 
 function release() {
+  // A China-hosted call has no peer connection: closing its audio channel is what ends it here.
+  domesticAudio?.hangUp();
+  domesticAudio = null;
   for (const timer of [heardTimer, closeTimer, noticeTimer, connectTimer]) if (timer) clearTimeout(timer);
   heardTimer = closeTimer = noticeTimer = connectTimer = null;
   stopGestureWait?.();

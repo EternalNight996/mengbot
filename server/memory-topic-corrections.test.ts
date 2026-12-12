@@ -1,11 +1,11 @@
 import { rmSync } from "node:fs";
 import { beforeEach, expect, it } from "vitest";
 import { DATA_DIR } from "./config.ts";
-import { closeMessageDb } from "./message-db.ts";
-import { createMemoryUpkeep } from "./memory-upkeep.ts";
+import { closeMessageDb } from "./message/message-db.ts";
+import { createMemoryUpkeep } from "./memory/memory-upkeep.ts";
 import { writeMemoryTopic, readMemoryTopic, ensureWorkspace } from "./workspace.ts";
 import { memoryPassages, selectMemoryPassages, type RecallPassage } from "./recall.ts";
-import { TIDY_MARKER } from "./memory-tidy.ts";
+import { TIDY_MARKER } from "./memory/memory-tidy.ts";
 beforeEach(() => { closeMessageDb(); rmSync(DATA_DIR, { recursive: true, force: true }); });
 const bot = { id: "learning", name: "Editor" };
 

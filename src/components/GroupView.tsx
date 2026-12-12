@@ -29,12 +29,14 @@ import { roomActivityVisible } from "@/lib/room-activity";
 import { StatusActivityRow } from "@/components/StatusActivityRow"; import { BugReportNote } from "@/components/BugReportNote";
 import { normalizeState } from "@/lib/mascot";
 import { botTextShowsSpeaker, laterTextOwns, runShowsSpeaker } from "@/lib/room-speaker";
+import { decisionModelName } from "@/lib/decider-model";
 import { defaultResponderName, groupResponseHint, jevRoomRoutingOn } from "@/lib/group-routing";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { FailedTurnRow, MessageBoundary } from "./ChatView";
 import { SIMPLE_BOT_BUBBLE, SIMPLE_BUBBLE_MAX, SIMPLE_BUBBLE_TEXT, SIMPLE_USER_BUBBLE } from "./chat-bubble";
 import { ReplyBlocks } from "./ReplyBlocks";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { MentionsJump } from "@/mobile/MentionsJump";
 import { CopyButton, MESSAGE_ROW, MessageActions, messageActionClass, ReplyAction } from "./MessageActions";
 import { ReactAction, ReactionChips, useCanReact } from "./Reactions";
 import { ClusterLabel } from "./RoomClusterLabel";
@@ -88,7 +90,7 @@ import { citationPreviewText, splitTranscriptCitations, type CitationAttachment 
 import { highlightCitationSource } from "@/lib/citations-dom";
 import { latestFailure, latestReply, type TranscriptSnapshot } from "@/lib/transcript-announcer";
 import { pendingApprovals } from "./PendingApproval";
-import { DataResultChip } from "./DataResultChip";
+import { DataResultChip } from "./DataResultChip"; import { PublishedPageCard } from "./PublishedPageCard";
 import { TranscriptAnnouncer } from "./TranscriptAnnouncer";
 import { dayLabel, localDay } from "@/lib/transcript-derivations";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
@@ -196,7 +198,7 @@ function RoomTextMessage({
     </MessageActions>
   );
   return (
-    <div {...{ [MESSAGE_ROW]: "" }} className={cn("group flex w-full flex-col", user ? "items-end" : "items-start")}>
+    <div {...{ [MESSAGE_ROW]: "", "data-message-id": m.id }} className={cn("group flex w-full flex-col", user ? "items-end" : "items-start")}>
       {speaker && <div className="mb-0.5 px-1 text-[12px] font-medium text-ink-secondary">{speaker}</div>}
       <div className={cn("flex w-full items-end gap-1.5", user ? "justify-end" : "justify-start")}>
         {user && (
@@ -462,7 +464,7 @@ export const Transcript = memo(function Transcript({
             <CompactionChip message={m} />
           ) : m.kind === "digest" ? (
             showToolCalls ? <DigestChip message={m} /> : null
-          ) : m.kind === "text" && (m.text || m.attachments?.length) ? (
+          ) : m.publishedPage ? <PublishedPageCard message={m} /> : m.kind === "text" && (m.text || m.attachments?.length) ? (
             !user && isPureLeakedSystemHarnessMessage(m.text) && !m.attachments?.length ? null : (
               <RoomTextMessage
                 group={group}
@@ -530,6 +532,8 @@ function setupResponderMode(responder: GroupDefaultResponder): RoomResponderMode
 function RoomSetup({ group, members }: { group: Group; members: Bot[] }) {
   const { state, dispatch } = useStore();
   const jevOn = jevRoomRoutingOn(state.config);
+  // Whoever is configured to route the room — Jev, LingDT-Decision, or a gateway — not always Jev.
+  const routerName = decisionModelName(state.config);
   const [folder, setFolder] = useState(group.cwd ?? "");
   const [behavior, setBehavior] = useState<RoomResponderMode>(setupResponderMode(group.defaultResponder));
   const [leadId, setLeadId] = useState(
@@ -614,7 +618,7 @@ function RoomSetup({ group, members }: { group: Group; members: Bot[] }) {
       aria-labelledby="room-setup-title"
       className="relative z-20 w-full overflow-visible rounded-2xl border border-hairline/50 bg-card shadow-xl shadow-black/10"
     >
-      <div className="rounded-t-3xl border-b border-hairline/40 bg-panel/70 px-5 py-5 sm:px-7">
+      <div className="rounded-t-3xl border-b border-hairline/40 bg-panel/70 px-5 max-md:px-3 py-5 sm:px-7">
         <div className="flex items-start gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-sm font-bold text-white">1</span>
           <div>
@@ -626,7 +630,7 @@ function RoomSetup({ group, members }: { group: Group; members: Bot[] }) {
         </div>
       </div>
       <form
-        className="space-y-5 px-5 py-5 sm:px-7 sm:py-6"
+        className="space-y-5 px-5 max-md:px-3 py-5 sm:px-7 sm:py-6"
         onSubmit={(event) => {
           event.preventDefault();
           void finish("complete");
@@ -684,10 +688,10 @@ function RoomSetup({ group, members }: { group: Group; members: Bot[] }) {
                 >
                   {behavior === "auto" && <span className="size-1.5 rounded-full bg-white" />}
                 </span>
-                {jevOn ? t("room.responder.autoOption") : t("room.responder.autoOptionOff")}
+                {jevOn ? t("room.responder.autoOptionNamed", { name: routerName }) : t("room.responder.autoOptionOff")}
               </span>
               <span className="ml-6 mt-2 text-[12px] text-ink-secondary">
-                {jevOn ? t("room.setup.autoDetail") : t("room.setup.autoDetailOff")}
+                {jevOn ? t("room.setup.autoDetailNamed", { name: routerName }) : t("room.setup.autoDetailOff")}
               </span>
             </button>
 
@@ -1001,6 +1005,7 @@ export function GroupView({ group }: { group: Group }) {
   return (
     <main className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
       <GroupCallOverlay group={group} members={members} />
+      <MentionsJump messages={group.messages} peers={members} person={{ profileName: state.config?.profile?.name }} />
       {membersOpen && !remoteClient && !group.dm && (
         <ManageMembersPanel group={group} onClose={closeMembers} triggerRef={membersTriggerRef} />
       )}
@@ -1026,15 +1031,15 @@ export function GroupView({ group }: { group: Group }) {
       {!setupPending && <RoomContextWarnings group={group} members={members} />}
 
       {!setupPending && !group.dm && !remoteClient && state.config && group.defaultResponder.kind === "auto" && !jevRoomRoutingOn(state.config) && (
-        <div className="w-full px-5">
+        <div className="w-full px-5 max-md:px-3">
           <p data-testid="room-jev-off" className="mb-1 px-2 text-[12px] text-ink-secondary">
-            {t("room.responder.jevOffHint", { name: defaultResponderName(group, members) ?? t("room.responder.leadFallback") })}{" "}
+            {t("room.responder.routerOffHint", { name: defaultResponderName(group, members) ?? t("room.responder.leadFallback") })}{" "}
             <button
               type="button"
-              onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "decisionModel" })}
+              onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "connections" })}
               className="cursor-pointer text-accent hover:underline"
             >
-              {t("room.responder.jevOffOpen")}
+              {t("room.responder.routerOffOpen")}
             </button>
           </p>
         </div>
@@ -1045,7 +1050,7 @@ export function GroupView({ group }: { group: Group }) {
       {!setupPending && !simpleHeader && <RoomBulletin group={group} remoteClient={remoteClient} />}
 
       {!setupPending && folderOpen && !group.dm && (
-        <div className="w-full px-5">
+        <div className="w-full px-5 max-md:px-3">
           <div className="mb-1">
             <RoomWorkingFolder group={group} />
           </div>
@@ -1058,7 +1063,7 @@ export function GroupView({ group }: { group: Group }) {
         if (!pinned || !text) return null;
         const sender = pinned.role === "user" ? t("chat.you") : (pinned.from?.name ?? t("room.aBot"));
         return (
-          <div className="w-full px-5">
+          <div className="w-full px-5 max-md:px-3">
             <div className="mb-2 flex items-center gap-2 rounded-lg border border-accent/25 bg-accent/[0.07] px-3 py-1.5">
               <Pin size={12} className="shrink-0 text-accent" />
               <button
@@ -1085,7 +1090,7 @@ export function GroupView({ group }: { group: Group }) {
 
       <div
         ref={scrollRef}
-        className="glass-scroller h-full overflow-x-hidden overflow-y-auto px-5 [overflow-anchor:none]"
+        className="glass-scroller h-full overflow-x-hidden overflow-y-auto px-5 max-md:px-3 [overflow-anchor:none]"
         {...scrollHandlers}
       >
         {setupPending ? (
@@ -1118,7 +1123,7 @@ export function GroupView({ group }: { group: Group }) {
               </div>
               <div className="text-[17px] font-semibold text-ink">{group.name}</div>
               <div className="max-w-[380px] text-[14px] text-ink-secondary">
-                {groupResponseHint(group, members, { jevOn: jevRoomRoutingOn(state.config) })}
+                {groupResponseHint(group, members, { jevOn: jevRoomRoutingOn(state.config), router: decisionModelName(state.config) })}
               </div>
             </div>
           )}

@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-import { launchVerificationServer, runControlMb, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-mengbot.ts";
 import { ENVELOPE_MARK } from "./runtime/envelope.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";

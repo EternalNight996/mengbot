@@ -3,7 +3,7 @@
 // <root>/accounts/<account>/ai/run/@cf/cloudflare/<model> with a Bearer token; the REST answer wraps the model's own
 // answer as { result, success, errors, messages }. Clef takes and returns Jev's System One shape with `model` set to
 // "clef" or "clef-flash". Error bodies are never read into a message: they can echo the request.
-import { isLoopback } from "../provider-key-check.ts";
+import { isLoopback } from "../provider/provider-key-check.ts";
 import { jevRequestBody, parseJevResponse, questionsFit, refusal } from "./jev.ts";
 import type { BackendRequest, BackendResult, DeciderBackend } from "./types.ts";
 

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BotBox, BoxRunner, BOX_EGRESS_PORT, flyApiPrivate, procHidepid, writeSeccompFile } from "./box.ts";
 import { visibleInBox } from "./plan.ts";
 import { DENIED_SYSCALLS, seccompBytes } from "./seccomp.ts";
-import { engineInstallRoots, npmEnginesPrefix } from "../engine-roots.ts";
+import { engineInstallRoots, npmEnginesPrefix } from "../engine/engine-roots.ts";
 import { spawnCli } from "../procs.ts";
 import { waitForExit } from "../procs.ts";
 
@@ -67,7 +67,7 @@ describe("BoxRunner.wrap", () => {
 
 describe("the box's hardening (T0c)", () => {
   it("hands each box the seccomp filter on descriptor 3, and the no-seccomp mutation leaves it out", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-seccomp-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-seccomp-"));
     const file = join(dir, "seccomp.bpf");
     writeFileSync(file, seccompBytes());
     const setup = { dataDir: "/data/.mengbot", home: "/data", codeRoots: ["/app"], engineRoots: [], bridges: [] };
@@ -107,7 +107,7 @@ describe("BotBox", () => {
     for (const box of boxes.splice(0)) await box.stop();
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
-  const temp = () => { const dir = mkdtempSync(join(tmpdir(), "mb-box-")); dirs.push(dir); return dir; };
+  const temp = () => { const dir = mkdtempSync(join(tmpdir(), "mengbot-box-")); dirs.push(dir); return dir; };
 
   it("off: wraps nothing and reports why", async () => {
     const box = new BotBox();
@@ -139,8 +139,8 @@ describe("BotBox", () => {
     const wrapped = box.wrap({ command: "/usr/bin/codex", args: ["app-server"], env: { PATH: "/usr/bin" } })!;
     expect(wrapped.command).toBe("/usr/bin/bwrap");
     expect(wrapped.args).toContain(join(dataDir, "box", "harness.sock"));
-    expect(wrapped.args).toContain("/run/mb/harness.sock");
-    expect(wrapped.args).toContain("/run/mb/broker.sock");
+    expect(wrapped.args).toContain("/run/mengbot/harness.sock");
+    expect(wrapped.args).toContain("/run/mengbot/broker.sock");
     expect(box.report()).toMatchObject({ box: "bwrap", bridge: "node", boxed: 1, checks: null, broker: { on: true, tokens: 0 } });
     // A key becomes a token bound to this process; releasing it (the process exit) revokes it.
     const keyed = box.wrap({ command: "/usr/local/bin/claude", args: [], cwd: join(dataDir, "task-workspaces", "b1", "t1"), env: { PATH: "/usr/bin", ANTHROPIC_API_KEY: "sk-ant-real", XAI_API_KEY: "xai-real" } })!;
@@ -166,7 +166,7 @@ describe("the box a bot's Chrome runs in", () => {
     for (const box of boxes.splice(0)) await box.stop();
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
-  const temp = () => { const dir = mkdtempSync(join(tmpdir(), "mb-box-")); dirs.push(dir); return dir; };
+  const temp = () => { const dir = mkdtempSync(join(tmpdir(), "mengbot-box-")); dirs.push(dir); return dir; };
 
   it("is no box off a Cloud home, which is what Windows gets", () => {
     expect(new BotBox().browserBox(9, []), "no box off a Cloud home").toBeNull();
@@ -205,7 +205,7 @@ describe("spawnCli goes through the box", () => {
 
   it.skipIf(process.platform === "win32")("a bot spawn runs under the box's command; other spawns and box: false do not", async () => {
     const { botBox } = await import("./box.ts");
-    const dir = mkdtempSync(join(tmpdir(), "mb-spawn-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-spawn-"));
     dirs.push(dir);
     // A stand-in for bwrap: records its argv, then runs what follows `--`.
     const fakeBwrap = join(dir, "fake-bwrap.sh"), record = join(dir, "argv.txt");
@@ -228,7 +228,7 @@ describe("spawnCli goes through the box", () => {
     expect(boxed.boxed).toBe(true);
     expect(boxed.out).toBe("ran");
     expect(boxed.argv).toContain("--unshare-net");
-    expect(boxed.argv).toContain("/run/mb/egress.sock");
+    expect(boxed.argv).toContain("/run/mengbot/egress.sock");
     const engines = npmEnginesPrefix(join(dir, "data"));
     expect(boxed.argv, "the engines MengBot installed, read-only").toContain(`--ro-bind-try\n${engines}\n${engines}\n`);
     expect((await run("mengbot")).boxed).toBe(false);

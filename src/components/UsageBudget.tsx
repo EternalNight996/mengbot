@@ -3,7 +3,7 @@ import { Loader2, Plus, Trash2 } from "lucide-react";
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { formatUsd } from "@/lib/usage";
+import { formatCny } from "@/lib/usage";
 import { Card } from "./SettingsPrimitives";
 
 export interface BudgetState {
@@ -16,10 +16,27 @@ export interface BudgetState {
   exceeded: boolean;
 }
 
+/** 计费口径：按百万 token 的对话模型，或按单位（秒/字符/张/分钟）的语音、图片、视频。 */
+export type PriceUnit = "token" | "second" | "character" | "image" | "minute";
+
+export const PRICE_UNITS: readonly PriceUnit[] = ["token", "second", "character", "image", "minute"];
+
+/** 口径的中文名，键盘与下拉都用同一份，避免两处各写一遍。 */
+const UNIT_LABEL: Record<PriceUnit, Parameters<typeof t>[0]> = {
+  token: "usage.prices.unit.token",
+  second: "usage.prices.unit.second",
+  character: "usage.prices.unit.character",
+  image: "usage.prices.unit.image",
+  minute: "usage.prices.unit.minute",
+};
+
 export interface ModelPrice {
   inputPerMillion: number;
   outputPerMillion: number;
   cachedInputPerMillion?: number;
+  unit?: PriceUnit;
+  /** 每 1 个单位的美元；写了单位就不再读前三个字段。 */
+  unitPrice?: number;
 }
 
 export function entitledTo(config: ConfigStatus | null | undefined, feature: string): boolean {
@@ -72,7 +89,7 @@ export function BudgetCard({ budget }: { budget: BudgetState | null }) {
             <span className={cn(tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-ink")}>
               {budget.exceeded ? t("usage.budget.reached") : budget.warn ? t("usage.budget.nearing") : t("usage.budget.within")}
             </span>
-            <span className="tabular-nums text-ink-secondary">{t("usage.budget.spent", { spent: formatUsd(budget.spentUsd), cap: formatUsd(budget.monthlyUsd), percent: String(budget.percent) })}</span>
+            <span className="tabular-nums text-ink-secondary">{t("usage.budget.spent", { spent: formatCny(budget.spentUsd), cap: formatCny(budget.monthlyUsd), percent: String(budget.percent) })}</span>
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-inset" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, budget.percent)}>
             <div className={cn("h-full rounded-full", tone === "danger" ? "bg-danger" : tone === "warning" ? "bg-warning" : "bg-accent")} style={{ width: `${Math.min(100, budget.percent)}%` }} />
@@ -100,14 +117,23 @@ export function BudgetCard({ budget }: { budget: BudgetState | null }) {
   );
 }
 
-type PriceRow = { key: string; input: string; output: string; cached: string };
+type PriceRow = { key: string; unit: PriceUnit; unitPrice: string; input: string; output: string; cached: string };
+
+const emptyRow = (key = ""): PriceRow => ({ key, unit: "token", unitPrice: "", input: "", output: "", cached: "" });
 
 function rowsFrom(prices: Record<string, ModelPrice> | undefined): PriceRow[] {
-  const rows = Object.entries(prices ?? {}).map(([key, price]) => ({
-    key, input: String(price.inputPerMillion), output: String(price.outputPerMillion),
-    cached: price.cachedInputPerMillion === undefined ? "" : String(price.cachedInputPerMillion),
-  }));
-  return rows.length ? rows : [{ key: "default", input: "", output: "", cached: "" }];
+  const rows = Object.entries(prices ?? {}).map(([key, price]) => {
+    const unit = price.unit ?? "token";
+    return {
+      key, unit,
+      unitPrice: price.unitPrice === undefined ? "" : String(price.unitPrice),
+      // 按单位的条目没有 token 三个数字，界面也就不显示它们。
+      input: unit === "token" ? String(price.inputPerMillion) : "",
+      output: unit === "token" ? String(price.outputPerMillion) : "",
+      cached: unit === "token" && price.cachedInputPerMillion !== undefined ? String(price.cachedInputPerMillion) : "",
+    };
+  });
+  return rows.length ? rows : [emptyRow("default")];
 }
 
 export function PricesCard() {
@@ -130,6 +156,16 @@ export function PricesCard() {
     for (const row of rows) {
       const key = row.key.trim();
       if (!key) continue;
+      if (row.unit !== "token") {
+        // 按单位：只要一个数字，写进 unitPrice；服务端会把它按「数量 × 单价」记账。
+        const unitPrice = Number(row.unitPrice);
+        if (row.unitPrice.trim() === "" || !Number.isFinite(unitPrice) || unitPrice < 0) {
+          setError(t("usage.prices.invalidUnit", { model: key }));
+          return;
+        }
+        prices[key] = { inputPerMillion: 0, outputPerMillion: 0, unit: row.unit, unitPrice };
+        continue;
+      }
       const input = Number(row.input);
       const output = Number(row.output);
       const cached = row.cached.trim() === "" ? undefined : Number(row.cached);
@@ -164,24 +200,54 @@ export function PricesCard() {
           <input value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={3} aria-label={t("usage.prices.currency")} disabled={saving} className="w-16 rounded-lg border border-hairline/40 bg-inset px-2 py-1.5 text-[13px] uppercase text-ink focus:outline-none disabled:opacity-50" />
         </label>
       </div>
-      <div className="grid grid-cols-[1fr_5rem_5rem_5rem_auto] items-center gap-x-2 gap-y-1.5 text-[12px] font-medium uppercase tracking-wide text-ink-secondary">
+      <div className="grid grid-cols-[1fr_6.5rem_5rem_5rem_5rem_auto] items-center gap-x-2 gap-y-1.5 text-[12px] font-medium uppercase tracking-wide text-ink-secondary">
         <span>{t("usage.prices.colModel")}</span>
+        <span>{t("usage.prices.colUnit")}</span>
         <span>{t("usage.prices.colInput")}</span>
         <span>{t("usage.prices.colOutput")}</span>
         <span>{t("usage.prices.colCached")}</span>
         <span />
         {rows.map((row, index) => (
           <div key={index} className="contents">
-            <input value={row.key} onChange={(e) => update(index, { key: e.target.value })} placeholder={t("usage.prices.modelPlaceholder")} aria-label={t("usage.prices.colModel")} disabled={saving} className={cn(cell, "font-mono normal-case tracking-normal")} />
-            <input value={row.input} onChange={(e) => update(index, { input: e.target.value })} inputMode="decimal" aria-label={t("usage.prices.colInput")} disabled={saving} className={cell} />
-            <input value={row.output} onChange={(e) => update(index, { output: e.target.value })} inputMode="decimal" aria-label={t("usage.prices.colOutput")} disabled={saving} className={cell} />
-            <input value={row.cached} onChange={(e) => update(index, { cached: e.target.value })} inputMode="decimal" placeholder="—" aria-label={t("usage.prices.colCached")} disabled={saving} className={cell} />
-            <button type="button" onClick={() => setRows((current) => current.filter((_, i) => i !== index))} aria-label={t("usage.prices.remove")} disabled={saving} className="rounded-md p-1.5 text-ink-secondary hover:bg-control hover:text-danger disabled:opacity-50"><Trash2 size={13} /></button>
+            <input value={row.key} onChange={(e) => update(index, { key: e.target.value })} placeholder={t("usage.prices.modelPlaceholder")} aria-label={t("usage.prices.colModel")} disabled={saving} className={cell} />
+            <select
+              value={row.unit}
+              onChange={(e) => update(index, { unit: e.target.value as PriceUnit })}
+              aria-label={t("usage.prices.colUnit")}
+              data-price-unit={row.key}
+              disabled={saving}
+              className={cell}
+            >
+              {PRICE_UNITS.map((unit) => (
+                <option key={unit} value={unit}>{t(UNIT_LABEL[unit])}</option>
+              ))}
+            </select>
+            {row.unit === "token" ? (
+              <>
+                <input value={row.input} onChange={(e) => update(index, { input: e.target.value })} inputMode="decimal" aria-label={t("usage.prices.colInput")} disabled={saving} className={cell} />
+                <input value={row.output} onChange={(e) => update(index, { output: e.target.value })} inputMode="decimal" aria-label={t("usage.prices.colOutput")} disabled={saving} className={cell} />
+                <input value={row.cached} onChange={(e) => update(index, { cached: e.target.value })} inputMode="decimal" placeholder="—" aria-label={t("usage.prices.colCached")} disabled={saving} className={cell} />
+              </>
+            ) : (
+              <>
+                <input
+                  value={row.unitPrice}
+                  onChange={(e) => update(index, { unitPrice: e.target.value })}
+                  inputMode="decimal"
+                  placeholder="0.0004"
+                  aria-label={t("usage.prices.colUnitPrice")}
+                  disabled={saving}
+                  className={cell}
+                />
+                <span className="col-span-2 text-[11px] leading-4 text-ink-tertiary">{t("usage.prices.unitPer", { unit: t(UNIT_LABEL[row.unit]) })}</span>
+              </>
+            )}
+            <button type="button" onClick={() => setRows((current) => current.filter((_, i) => i !== index))} aria-label={t("usage.prices.remove")} disabled={saving} className="text-ink-tertiary hover:text-danger disabled:opacity-50"><Trash2 size={14} /></button>
           </div>
         ))}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => setRows((current) => [...current, { key: "", input: "", output: "", cached: "" }])} disabled={saving} className="flex items-center gap-1.5 rounded-lg border border-hairline/40 px-3 py-1.5 text-[12px] text-ink-secondary hover:bg-raised/50 hover:text-ink disabled:opacity-50"><Plus size={13} />{t("usage.prices.add")}</button>
+        <button type="button" onClick={() => setRows((current) => [...current, emptyRow()])} disabled={saving} className="flex items-center gap-1.5 rounded-lg border border-hairline/40 px-3 py-1.5 text-[12px] text-ink-secondary hover:bg-raised/50 hover:text-ink disabled:opacity-50"><Plus size={13} />{t("usage.prices.add")}</button>
         <button type="button" onClick={() => void save()} disabled={saving} className="ml-auto flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50">
           {saving && <Loader2 size={13} className="animate-spin" />}{t("common.save")}
         </button>

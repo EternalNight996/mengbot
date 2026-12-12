@@ -16,18 +16,16 @@ vi.mock("@/lib/analytics", () => ({
   setAnalyticsEnabled: () => {},
 }));
 
-describe("Settings → Decision and extraction", () => {
-  it("is a sidebar item of its own, not a row under Connections", async () => {
+describe("Settings after judgement and extraction moved to API keys", () => {
+  it("no longer offers a screen of its own for it", async () => {
     const { SettingsModal } = await import("./SettingsModal");
     const html = renderToStaticMarkup(createElement(StoreProvider, null, createElement(SettingsModal)));
-    expect(html).toContain('<option value="decisionModel">Decision and extraction</option>');
-    expect(html).toMatch(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?Decision and extraction<\/button>/);
+    expect(html).not.toContain('<option value="decisionModel">');
+    expect(html).not.toMatch(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?Decision and extraction<\/button>/);
   });
 
-  it("matches searches for decision, extraction, jev, typesafe, cloudflare, routing and auto", async () => {
-    const { SECTIONS, sectionMatches } = await import("./SettingsModal");
-    const section = SECTIONS.find((entry) => entry.id === "decisionModel")!;
-    for (const query of ["decision", "extraction", "jev", "typesafe", "cloudflare", "workers ai", "routing", "auto"]) expect(sectionMatches(section, query)).toBe(true);
-    expect(sectionMatches(section, "backups")).toBe(false);
+  it("keeps the search words on no section at all, since the screen is gone", async () => {
+    const { SECTIONS } = await import("./SettingsModal");
+    expect(SECTIONS.some((entry) => entry.id === "decisionModel")).toBe(false);
   });
 });

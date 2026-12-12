@@ -2,7 +2,7 @@
 // packaged app ships no node_modules. Entry points keep their exact relative
 // paths under dist-server, where the server locates each proxy by path.
 import { build } from "esbuild";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { serverLocalePlugin } from "./server-locale-plugin.mjs";
@@ -36,23 +36,25 @@ const ENTRY_POINTS = [
   "mengbot.ts",
   "pair-cli.ts",
   "workspace-backup.worker.ts",
-  // the MB Cloud Pro home image's entry point
-  "cloud-home-start.ts",
+  // the MengBot Cloud Pro home image's entry point
+  "cloud/cloud-home-start.ts",
   // the container image's entry point
   "server-launcher.ts",
+  // The seller-side payment / account / admin / OIDC service: its own HTTP server and its own upstream.
+  "pay/server.ts",
   // Imported directly by the packaged smoke probes. An explicit root sibling,
   // because tsc may emit its own copy under dist-server/server/.
   "proxy-paths.ts",
   "local-computer.ts",
   "local-computer-proxy.ts",
   // the hook helper Claude Code runs at PostToolUse/PreCompact/SessionStart/Stop
-  "hooks/mb-hook.ts",
+  "hooks/mengbot-hook.ts",
   "container-mcp.ts",
   "vps-container-mcp.ts",
   "permission-proxy.ts",
   "connector-proxy.ts",
-  "mcp-gate.ts",
-  "mcp-remote-proxy.ts",
+  "mcp/mcp-gate.ts",
+  "mcp/mcp-remote-proxy.ts",
   "harness-mcp-proxy.ts",
   "drivers/agents-proxy.ts",
   "drivers/dweb-proxy.ts",
@@ -122,27 +124,6 @@ await build({
   logLevel: "info",
 });
 
-// The enterprise layer (enterprise/LICENSE; delete the folder for pure OSS).
-// Shipped bundled to dist-server/enterprise/server/index.js, where the server
-// finds it; its own license travels with it.
-if (existsSync(join(root, "enterprise", "server", "index.ts"))) {
-  await build({
-    entryPoints: [join(root, "enterprise", "server", "index.ts")],
-    bundle: true,
-    platform: "node",
-    target: "node20",
-    format: "esm",
-    outfile: join(root, "dist-server", "enterprise", "server", "index.js"),
-    allowOverwrite: true,
-    logLevel: "info",
-    plugins: [serverLocalePlugin],
-  });
-  // enterprise/LICENSE is optional: a fork may strip the enterprise layer's terms.
-  if (existsSync(join(root, "enterprise", "LICENSE"))) {
-    copyFileSync(join(root, "enterprise", "LICENSE"), join(root, "dist-server", "enterprise", "LICENSE"));
-  }
-}
-
 // The packaged desktop and the container launcher run this bootstrap to turn on Node's compile cache.
 // Copied, not bundled: esbuild would inline index.js into it.
 copyFileSync(join(root, "scripts", "desktop-server-entry.mjs"), join(root, "dist-server", "desktop-entry.mjs"));
@@ -173,3 +154,24 @@ writeFileSync(join(root, "dist-server", "package.json"), `${JSON.stringify({ typ
 // tsc copies the language packs server/server-lines.ts imports (13 MB) beside its own output. The bundles above carry
 // the server's keys, so nothing reads the copies.
 rmSync(join(root, "dist-server", "src", "locales"), { recursive: true, force: true });
+
+// The pay service reads its pages from disk beside its bundle (import.meta.dirname):
+// buy.html, subscribe.html, admin.html, the OIDC pages, and subscribe-views.json. esbuild
+// bundles only the JS, so copy the pages next to it — a missing one throws at startup.
+const paySource = join(server, "pay");
+const payDest = join(root, "dist-server", "pay");
+mkdirSync(payDest, { recursive: true });
+let payAssets = 0;
+for (const name of readdirSync(paySource)) {
+  // Pages, their JSON data, the brand mark, and the admin consoles the pay service serves as-is.
+  if (!/\.(html|json|png|svg|ico|js)$/.test(name)) continue;
+  copyFileSync(join(paySource, name), join(payDest, name));
+  payAssets += 1;
+}
+// Provider descriptors live in a directory the service reads at runtime.
+const payProviders = join(paySource, "providers");
+if (existsSync(payProviders)) {
+  cpSync(payProviders, join(payDest, "providers"), { recursive: true });
+  payAssets += readdirSync(payProviders).length;
+}
+console.log(`dist-server/pay: ${payAssets} page assets copied`);

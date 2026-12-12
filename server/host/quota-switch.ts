@@ -1,12 +1,12 @@
 import type { ResolvedSender } from "../../shared/wire.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
-import type { DataContext } from "../data-context.ts";
+import type { DataContext } from "../data/data-context.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import type { hostedModelPolicy } from "../hosted-models.ts";
-import { resolvePeerComms, type ApprovalBus } from "../peer-approval.ts";
+import type { hostedModelPolicy } from "../hosted/hosted-models.ts";
+import { resolvePeerComms, type ApprovalBus } from "../peer/peer-approval.ts";
 import { createQuotaSwitch, type QuotaRequest, type QuotaSwitchDeps } from "../quota-switch.ts";
 import type { BotRecord, Message } from "../store.ts";
-import type { UsageTrigger } from "../usage-ledger.ts";
+import type { UsageTrigger } from "../usage/usage-ledger.ts";
 import { resolveYourComputerAsk } from "../your-computer-consent.ts";
 
 export interface QuotaSwitchHostDeps extends Pick<QuotaSwitchDeps, "store" | "coordinator" | "turnStops" | "takeover"> {

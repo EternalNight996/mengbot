@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildDevsReport, contactAddress, DEVS_REPORT_LIMITS, environmentSecrets, redactReportText, withoutContact, type DevsReportInput } from "./devs-report.ts";
+import { buildDevsReport, contactAddress, DEVS_REPORT_LIMITS, environmentSecrets, redactReportText, withoutContact, type DevsReportInput } from "./devs/devs-report.ts";
 
 const ANTHROPIC = `sk-ant-${"a".repeat(40)}`;
 const GITHUB = `ghp_${"b".repeat(36)}`;

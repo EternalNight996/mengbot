@@ -44,7 +44,7 @@ const fixture = (displayName: string, dump?: string) => ({
 });
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "mb-peer-allowlist-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-peer-allowlist-"));
   const data = join(home, ".mengbot");
   const staticDir = join(home, "static");
   mkdirSync(data, { recursive: true });

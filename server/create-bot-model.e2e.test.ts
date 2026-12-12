@@ -2,11 +2,11 @@ import { existsSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer } from "../scripts/control-mb.ts";
+import { launchVerificationServer } from "../scripts/control-mengbot.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 it("Chief creation uses the workspace default or a validated explicit model without inheriting permissions", async () => {
-  const temp = mkdtempSync(join(tmpdir(), "mb-create-model-"));
+  const temp = mkdtempSync(join(tmpdir(), "mengbot-create-model-"));
   const gate = join(temp, "finish");
   const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, undefined, ["codex"]);
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {

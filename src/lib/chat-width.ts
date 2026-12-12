@@ -3,7 +3,7 @@ export type ChatWidthId = (typeof CHAT_WIDTH_IDS)[number];
 
 export const DEFAULT_CHAT_WIDTH: ChatWidthId = "standard";
 
-const KEY = "mb-chat-width";
+const KEY = "mengbot-chat-width";
 
 function isChatWidthId(value: unknown): value is ChatWidthId {
   return (CHAT_WIDTH_IDS as readonly unknown[]).includes(value);

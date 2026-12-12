@@ -8,11 +8,11 @@
 // (request-auth's default): only the owner's app reaches them.
 import { z } from "zod";
 
-import type { ConnectionListing } from "../cloud-connections.ts";
-import type { ShareOutcome } from "../composio-share.ts";
+import type { ConnectionListing } from "../cloud/cloud-connections.ts";
+import type { ShareOutcome } from "../composio/composio-share.ts";
 import { parseHighLevelConnection, type HighLevelConnection } from "../highlevel/store.ts";
-import { parseMcpOAuthRecord, type McpOAuthRecord } from "../mcp-oauth-store.ts";
-import type { McpRunsOn } from "../mcp-registry.ts";
+import { parseMcpOAuthRecord, type McpOAuthRecord } from "../mcp/mcp-oauth-store.ts";
+import type { McpRunsOn } from "../mcp/mcp-registry.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 

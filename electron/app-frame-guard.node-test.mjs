@@ -4,7 +4,7 @@ import test from "node:test";
 import { appFrameNavigationAllowed, createPanelFrameLookup, isAppLink } from "./app-frame-guard.mjs";
 
 const appFrame = (url) => ({ isMainFrame: false, url, frame: { origin: "null", url: "" } });
-const PANEL = "mb-web-panel-4f1c2b8a";
+const PANEL = "mengbot-web-panel-4f1c2b8a";
 
 test("an app frame may load its own document", () => {
   assert.equal(appFrameNavigationAllowed(appFrame("about:srcdoc")), true);

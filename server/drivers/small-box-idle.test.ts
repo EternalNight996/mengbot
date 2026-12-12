@@ -15,8 +15,8 @@ import { GrokAgentDriver } from "./acp/grok.ts";
 import { ClaudeDriver } from "./claude.ts";
 
 const GB = 1024 ** 3;
-vi.mock("../box-memory.ts", async (original) => ({
-  ...await original<typeof import("../box-memory.ts")>(),
+vi.mock("../box/box-memory.ts", async (original) => ({
+  ...await original<typeof import("../box/box-memory.ts")>(),
   boxMemory: () => ({ bytes: GB, cgroupLimit: null }),
   availableMemory: () => 0.2 * GB,
 }));
@@ -31,7 +31,7 @@ beforeEach(() => {
   ensureDirs();
   chmodSync(FAKE_CLAUDE, 0o755);
   chmodSync(FAKE_ACP, 0o755);
-  scratch = mkdtempSync(join(tmpdir(), "mb-small-box-"));
+  scratch = mkdtempSync(join(tmpdir(), "mengbot-small-box-"));
 });
 afterEach(async () => {
   delete process.env.FAKE_CLAUDE_DUMP;

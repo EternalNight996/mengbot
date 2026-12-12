@@ -1,8 +1,9 @@
+import { siteUrl } from "./site-domain-main.mjs";
 import {
   ControlPlaneError,
   normalizeAccountEmail,
   normalizeControlPlaneURL,
-} from "./control-plane-client.mjs";
+} from "../shared/runtime/control-plane-client.mjs";
 import {
   MANAGED_COMPANION_ENDPOINT_FIELD,
   MANAGED_COMPANION_RELEASE_AT_FIELD,
@@ -12,7 +13,9 @@ import {
   withoutManagedCompanionTunnelAccess,
 } from "./managed-companion-tunnel.mjs";
 
-export const DEFAULT_COMPANION_CONTROL_PLANE_URL = "https://accounts.mengbot.com.cn";
+/** The control plane: the domain in use (Settings → Experimental features), overridable for a mirror.
+ *  Read at module scope, so a domain switch applies on the next launch. */
+export const DEFAULT_COMPANION_CONTROL_PLANE_URL = process.env.MB_ACCOUNTS_ORIGIN || siteUrl("accounts");
 
 export const COMPANION_CLIENT_INSTANCE_FIELD = "companionClientInstanceId";
 export const COMPANION_ACCOUNT_TOKEN_FIELD = "companionAccountToken";

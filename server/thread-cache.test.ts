@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
-import { closeMessageDb } from "./message-db.ts";
+import { closeMessageDb } from "./message/message-db.ts";
 import { Store } from "./store.ts";
-import { THREAD_IDLE_MS } from "./thread-cache.ts";
+import { THREAD_IDLE_MS } from "./thread/thread-cache.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
 

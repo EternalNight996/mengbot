@@ -48,13 +48,16 @@ function isSameFile(left, right) {
   return left.dev === right.dev && left.ino === right.ino;
 }
 
-// Paths come from model-rendered markdown, so they are untrusted.
-async function resolveSource(rawPath, { home, fsp, platform }) {
+// Paths come from model-rendered markdown, so they are untrusted. `root` is the folder the bots write in: main passes
+// the data directory the server actually runs on, and a missing one is told apart from a path outside it.
+async function resolveSource(rawPath, { home, root: allowedRoot = null, fsp, platform }) {
   const target = normalizeSourcePath(rawPath);
   const root = await canonicalPath(
-    path.join(home, ".mengbot"),
+    allowedRoot ?? path.join(home, ".mengbot"),
     fsp,
-    "Only files created by your bots can be saved",
+    allowedRoot
+      ? "This computer's bot data folder was not found, so nothing can be saved from it"
+      : "Only files created by your bots can be saved",
   );
   const filePath = await canonicalPath(target, fsp, "That file no longer exists");
   assertInside(root, filePath);
@@ -68,12 +71,12 @@ async function resolveSource(rawPath, { home, fsp, platform }) {
   return { filePath, stats };
 }
 
-export async function resolveSavablePath(rawPath, { home, fsp = fs.promises, platform = process.platform } = {}) {
-  return (await resolveSource(rawPath, { home, fsp, platform })).filePath;
+export async function resolveSavablePath(rawPath, { home, root, fsp = fs.promises, platform = process.platform } = {}) {
+  return (await resolveSource(rawPath, { home, root, fsp, platform })).filePath;
 }
 
-async function openSavableFile(rawPath, { home, fsp, platform }) {
-  const source = await resolveSource(rawPath, { home, fsp, platform });
+async function openSavableFile(rawPath, { home, root, fsp, platform }) {
+  const source = await resolveSource(rawPath, { home, root, fsp, platform });
   const noFollow = platform === "win32" ? 0 : fs.constants.O_NOFOLLOW ?? 0;
   const handle = await fsp.open(source.filePath, fs.constants.O_RDONLY | noFollow);
   try {
@@ -91,10 +94,10 @@ async function openSavableFile(rawPath, { home, fsp, platform }) {
 
 export async function withSavableFile(
   rawPath,
-  { home, fsp = fs.promises, platform = process.platform } = {},
+  { home, root, fsp = fs.promises, platform = process.platform } = {},
   operation,
 ) {
-  const { handle, filePath } = await openSavableFile(rawPath, { home, fsp, platform });
+  const { handle, filePath } = await openSavableFile(rawPath, { home, root, fsp, platform });
   try {
     return await operation({
       filePath,
@@ -158,8 +161,10 @@ export function collisionFreeDownloadPath(dir, sourcePath, { existsSync = fs.exi
   const fileName = path.basename(sourcePath);
   const ext = path.extname(fileName);
   const stem = path.basename(fileName, ext);
-  for (let n = 0; ; n += 1) {
+  // Bounded like defaultSaveName: a folder where every name is taken must not spin forever.
+  for (let n = 0; n < 1000; n += 1) {
     const candidate = path.join(dir, n === 0 ? fileName : `${stem} (${n})${ext}`);
     if (!existsSync(candidate)) return candidate;
   }
+  return path.join(dir, `${stem} (1000)${ext}`);
 }

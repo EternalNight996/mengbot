@@ -4,12 +4,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
+import { resolveAgentBrowserBinary } from "../../server/browser/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { canonicalJson, parsePackageDocument } from "../../shared/package-format.ts";
-import { runControlMb } from "../control-mb.ts";
+import { runControlMb } from "../control-mengbot.ts";
 import { request } from "../mcp-server.ts";
-import { UI_TOOLS_DIR } from "./control-mb-ui.ts";
+import { UI_TOOLS_DIR } from "./control-mengbot-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const FIXTURES = join(ROOT, "shared", "fixtures");
@@ -55,7 +55,7 @@ describe("the organization library in the real renderer", () => {
     let stdout = "";
     let stderr = "";
     let info: { ui: string; url: string; botId: string; dataDir: string; logPath: string };
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-mb.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-mengbot.ts"), "ui", "launch"], {
       cwd: ROOT, env: { ...process.env, MB_TEST_ORG_LIBRARY_KEY: key }, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
@@ -70,7 +70,7 @@ describe("the organization library in the real renderer", () => {
     const press = (keys: string) => ui("press", "--keys", keys);
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
     const api = (path: string, method = "GET", body?: unknown) => request(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, info.url);
-    const evidence = (name: string) => ui("screenshot", "--out", join(ROOT, ".mb-scratch", "verify-evidence", name));
+    const evidence = (name: string) => ui("screenshot", "--out", join(ROOT, ".mengbot-scratch", "verify-evidence", name));
 
     await click("New or share");
     await click("Templates");

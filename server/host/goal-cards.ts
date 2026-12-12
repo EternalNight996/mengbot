@@ -1,7 +1,7 @@
 // The goal run card: one receipt per run in the conversation it runs in, a room's or a one-on-one chat's.
 import type { GroupGoalRunCardData, GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
-import { GROUP_GOAL_MAX_TURNS } from "../group-goal-run.ts";
+import { GROUP_GOAL_MAX_TURNS } from "../group/group-goal-run.ts";
 import { buildNotification, type Notification } from "../notify.ts";
 import type { RoutineManager, RoutineRun } from "../routines.ts";
 import type { BotRecord, Message, Store } from "../store.ts";

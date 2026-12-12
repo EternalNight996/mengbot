@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import type { WireGroup } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
-import { personKey } from "../person-key.ts";
+import { personKey } from "../person/person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { GroupRecord } from "../store.ts";
 

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
-import { parseOrganizationBranding } from "./organization-branding.mjs";
+import { parseOrganizationBranding } from "../shared/runtime/organization-branding.mjs";
 import { libraryCapability, libraryRouteLimits, parseLibraryPointer } from "./org-library.mjs";
 
 const TOKEN = /^omd_[A-Za-z0-9_-]{43}$/;

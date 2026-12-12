@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
-import { LimitResetClock, UNNAMED_LIMIT_MS } from "../limit-resets.ts";
+import { LimitResetClock, UNNAMED_LIMIT_MS } from "../limit/limit-resets.ts";
 import { MODEL_HOLD_MS, SIGNED_OUT_RECHECK_MS, createLimitTakeover, signedOutStop, type LimitTakeoverDeps, type TakeoverEngine } from "./limit-takeover.ts";
 
 const NOW = Date.parse("2026-10-27T10:00:00Z");
@@ -34,7 +34,7 @@ const on = (instanceId: string, model: string): ModelSelection => ({ instanceId,
 const KAI = { id: "kai", name: "Kai" };
 
 const freshDir = () => {
-  const dir = mkdtempSync(join(tmpdir(), "mb-limit-takeover-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-limit-takeover-"));
   dirs.push(dir);
   return dir;
 };

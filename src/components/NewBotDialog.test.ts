@@ -3,7 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ effects: [] as EffectCallback[], dispatch: vi.fn(), api: vi.fn(), create: vi.fn(), setDraft: vi.fn(), ready: false, hook: 0, admin: false,
-  profile: {} as Record<string, unknown>, track: vi.fn(), advanced: true, appSettingsOpen: false, openBot: vi.fn(), close: vi.fn() }));
+  profile: {} as Record<string, unknown>, track: vi.fn(), advanced: true, appSettingsOpen: false, openBot: vi.fn(), close: vi.fn(), allowCreate: true }));
+vi.mock("@/lib/mall-hire", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/mall-hire")>(), mallHireAllowsCreate: () => fixture.allowCreate,
+}));
 vi.mock("@/state/thread-navigation", async importOriginal => ({
   ...await importOriginal<typeof import("@/state/thread-navigation")>(), openBot: fixture.openBot,
 }));
@@ -67,6 +70,7 @@ beforeEach(() => {
   fixture.ready = false; fixture.admin = false; fixture.create.mockReset(); fixture.setDraft.mockReset(); fixture.profile = {};
   fixture.track.mockReset();
   fixture.appSettingsOpen = false;
+  fixture.allowCreate = true;
   fixture.openBot.mockReset();
   fixture.close.mockReset();
   fixture.api.mockReturnValue(new Promise(() => {}));
@@ -118,6 +122,17 @@ describe("bot draft dialog", () => {
     expect(render().html).toMatch(/^<div[^>]* hidden/);
     expect(render(true).html).not.toMatch(/^<div[^>]* hidden/);
   });
+  it("refuses to create until the mall search finished, even when the click handler is invoked directly", async () => {
+    fixture.ready = true;
+    fixture.allowCreate = false;
+    const result = render();
+    const submit = result.nodes.filter(node => node.type === "button").at(-1)!;
+    expect(submit.props.disabled).toBe(true);
+    submit.props.onClick!();
+    await vi.waitFor(() => expect(fixture.create).not.toHaveBeenCalled());
+    expect(fixture.close).not.toHaveBeenCalled();
+  });
+
   it("opens immediately with all sections and no creation request", () => {
     const result = render();
     expect(result.html).toContain('role="dialog"');
@@ -135,13 +150,12 @@ describe("bot draft dialog", () => {
     expect(submit.props.disabled).toBe(true);
   });
 
-  it.each([undefined, null, { instanceId: "", model: "" }])("fills an unselected saved default from the available model (%j)", async selection => {
-    const available = { instanceId: "openrouter", model: "fixture-model" };
-    fixture.api.mockResolvedValue({ defaults: { profile: { modelSelection: selection }, memory: {}, skills: [], routines: [] }, modelSelection: available, suggestedName: "Fixture" });
+  it.each([undefined, null, { instanceId: "", model: "" }])("leaves an unselected saved default empty so the server assigns a model (%j)", async selection => {
+    fixture.api.mockResolvedValue({ defaults: { profile: { modelSelection: selection }, memory: {}, skills: [], routines: [] }, modelSelection: { instanceId: "openrouter", model: "fixture-model" }, suggestedName: "Fixture" });
     render();
     fixture.effects[0]();
     await vi.waitFor(() => expect(fixture.setDraft).toHaveBeenCalledOnce());
-    expect(fixture.setDraft.mock.calls[0]![0].bot.modelSelection).toEqual(available);
+    expect(fixture.setDraft.mock.calls[0]![0].bot.modelSelection).toEqual({ instanceId: "", model: "" });
   });
 
   it.each([

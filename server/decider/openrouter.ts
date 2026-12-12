@@ -1,7 +1,7 @@
 // No `reasoning` parameter is sent, and `provider.require_parameters` keeps the request on hosts that honour the
 // schema. Error bodies are never read into a message: they can echo the request.
 import type { BackendRequest, BackendResult, DeciderBackend, DeciderQuestion, OpenRouterApi } from "./types.ts";
-import { isLoopback } from "../provider-key-check.ts";
+import { isLoopback } from "../provider/provider-key-check.ts";
 import { jevRequestBody, parseJevResponse, questionsFit, refusal } from "./jev.ts";
 
 export const OPENROUTER_DEFAULT_BASE_URL = "https://openrouter.ai/api/v1";
@@ -105,13 +105,14 @@ export function openrouterRequestBody(state: unknown, questions: Record<string, 
   };
 }
 
-/** Plain chat-completions JSON mode: no OpenRouter routing fields and no strict schema. */
-export function compatibleRequestBody(state: unknown, questions: Record<string, DeciderQuestion>, model: string) {
+/** Plain chat-completions JSON mode: no OpenRouter routing fields and no strict schema. `jsonMode` off
+ * is for hosts that refuse `response_format`; the prompt already asks for JSON alone. */
+export function compatibleRequestBody(state: unknown, questions: Record<string, DeciderQuestion>, model: string, jsonMode = true) {
   return {
     model,
     temperature: 0,
     max_tokens: Math.min(MAX_TOKENS_CEILING, MAX_TOKENS_FLOOR + MAX_TOKENS_PER_OPTION * optionCount(questions) + MAX_TOKENS_PER_KEY_CHAR * keyChars(questions)),
-    response_format: { type: "json_object" },
+    ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: JSON.stringify({ state, questions: jevRequestBody(state, questions).questions }) },
@@ -126,11 +127,14 @@ export function openrouterDecisionsBody(state: unknown, questions: Record<string
   return { ...jevRequestBody(state, questions), model };
 }
 
-/** LingDT-Decision on Ant Digital DTMaaS: a task-specific protocol, not chat completions. */
-function systemoneEndpoint(baseUrl: string | undefined, model: string): URL | null {
-  const root = (baseUrl?.trim() || "https://maas.antdigital.com/v1/systemone").replace(/\/+$/, "");
+/** LingDT-Decision on Ant Digital DTMaaS: a task-specific protocol, not chat completions. Shared with
+ * server/extractor, which reads through the same route. */
+export function systemoneEndpoint(baseUrl: string | undefined, model: string): URL | null {
+  const root = (baseUrl?.trim() || "https://maas-api.antdigital.com/v1/systemone").replace(/\/+$/, "");
   try {
-    const url = new URL(/\/systemone(\/|$)/.test(root) ? root : root + "/" + encodeURIComponent(model));
+    // .../systemone/<model> is an older spelling of the same route: the model goes in the body here, so POST to the root.
+    const base = root.replace(/\/systemone\/[^/]+$/, "/systemone");
+    const url = new URL(base.endsWith("/systemone") ? base : base + "/" + encodeURIComponent(model));
     if (url.username || url.password) return null;
     if (url.protocol === "https:") return url;
     return url.protocol === "http:" && isLoopback(url.hostname) ? url : null;
@@ -139,15 +143,22 @@ function systemoneEndpoint(baseUrl: string | undefined, model: string): URL | nu
   }
 }
 
-function systemoneBody(state: unknown, questions: Record<string, DeciderQuestion>) {
-  const { model: _model, ...wire } = jevRequestBody(state, questions) as Record<string, unknown> & { model?: string };
-  return wire;
+/** Jev's System One shape is what an address ending in /systemone serves, whoever hosts it. */
+export function servesSystemone(baseUrl: string | undefined): boolean {
+  return /\/systemone(\/|$)/.test(baseUrl ?? "");
+}
+
+/** Jev's shape with the caller's model: DTMaaS names the model in the body and refuses a body without it. */
+function systemoneBody(state: unknown, questions: Record<string, DeciderQuestion>, model: string) {
+  return { ...jevRequestBody(state, questions), model };
 }
 
 async function decide(request: BackendRequest): Promise<BackendResult> {
   const asked = request.model?.trim() || OPENROUTER_DEFAULT_MODEL;
-  const systemone = /lingdt/i.test(asked) || /\/systemone(\/|$)/.test(request.baseUrl ?? "");
-  if (systemone) {
+  // The address alone says which shape is spoken. A model named after a gateway (LingDT-Decision) can sit
+  // behind an OpenAI-compatible host, and that host's chat route is not the one POSTing to /systemone reaches:
+  // maas.antdigital.com answers such a POST with 405 and only serves the portal.
+  if (servesSystemone(request.baseUrl)) {
     const endpoint = systemoneEndpoint(request.baseUrl, asked);
     if (!endpoint || !questionsFit(request.questions)) return { ok: false, reason: "misconfigured" };
     let response: Response;
@@ -160,7 +171,7 @@ async function decide(request: BackendRequest): Promise<BackendResult> {
           accept: "application/json",
           "x-request-id": "mengbot-" + Date.now(),
         },
-        body: JSON.stringify(systemoneBody(request.state, request.questions)),
+        body: JSON.stringify(systemoneBody(request.state, request.questions, asked)),
         signal: request.signal,
         redirect: "error",
       });
@@ -190,25 +201,31 @@ async function decide(request: BackendRequest): Promise<BackendResult> {
   const decisions = !compatible && (request.api ?? (request.model?.trim() ? "chat" : OPENROUTER_DEFAULT_API)) === "decisions";
   const endpoint = decisions ? openrouterDecisionsEndpoint(request.baseUrl) : openrouterEndpoint(request.baseUrl);
   if (!endpoint || !questionsFit(request.questions)) return { ok: false, reason: "misconfigured" };
+  const send = (payload: unknown) => request.fetch(endpoint, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${request.key}`,
+      "content-type": "application/json",
+      accept: "application/json",
+      ...(compatible ? {} : { "x-openrouter-title": "MengBot" }),
+    },
+    body: JSON.stringify(payload),
+    signal: request.signal,
+    // Never replay the key to wherever a redirect points.
+    redirect: "error",
+  });
   let response: Response;
   try {
-    response = await request.fetch(endpoint, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${request.key}`,
-        "content-type": "application/json",
-        accept: "application/json",
-        ...(compatible ? {} : { "x-openrouter-title": "MengBot" }),
-      },
-      body: JSON.stringify(decisions
-        ? openrouterDecisionsBody(request.state, request.questions, asked)
-        : compatible
-          ? compatibleRequestBody(request.state, request.questions, asked)
-          : openrouterRequestBody(request.state, request.questions, asked)),
-      signal: request.signal,
-      // Never replay the key to wherever a redirect points.
-      redirect: "error",
-    });
+    response = await send(decisions
+      ? openrouterDecisionsBody(request.state, request.questions, asked)
+      : compatible
+        ? compatibleRequestBody(request.state, request.questions, asked)
+        : openrouterRequestBody(request.state, request.questions, asked));
+    // A compatible host may refuse `response_format` it does not implement: ask once more in plain words.
+    if (!response.ok && response.status === 400 && compatible) {
+      await response.body?.cancel().catch(() => undefined);
+      response = await send(compatibleRequestBody(request.state, request.questions, asked, false));
+    }
   } catch {
     return { ok: false, reason: "unreachable" };
   }

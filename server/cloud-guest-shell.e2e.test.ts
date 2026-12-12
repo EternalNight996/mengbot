@@ -1,6 +1,6 @@
 // The real server booted the way the image's launcher boots it (secrets over a pipe, never the environment), synthetic
 // engines. No guest can connect, so what a guest left behind is written into the records while the server is stopped.
-import { BOT_API_ENGINE_REFUSAL } from "./bot-api-fence.ts";
+import { BOT_API_ENGINE_REFUSAL } from "./bot/bot-api-fence.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { connect } from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -10,8 +10,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { spawnWithSecrets } from "./cloud-home-start.ts";
-import { cloudPairingSignature } from "./cloud-home.ts";
+import { spawnWithSecrets } from "./cloud/cloud-home-start.ts";
+import { cloudPairingSignature } from "./cloud/cloud-home.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { markLeftBehind } from "./testing/cloud-left-behind.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
@@ -19,7 +19,7 @@ import { hostTimeout } from "./testing/host-timeout.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
-const HOST = "mb-t-0123456789ab.fly.dev";
+const HOST = "mengbot-t-0123456789ab.fly.dev";
 const secret = randomBytes(32).toString("base64url");
 const relayToken = `box_mb_${randomBytes(32).toString("base64url")}`;
 let home = "";
@@ -49,7 +49,7 @@ async function adminPairing(): Promise<string> {
   const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
   const response = await fetch(`${base}/api/cloud/pairing`, { method: "POST", headers: {
     host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", "content-type": "application/json",
-    "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce, "x-mb-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
+    "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce, "x-mengbot-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
   }, body });
   const granted = await response.json() as { code: string };
   return (await api("POST", "/api/auth/pair", { body: { code: granted.code } })).body.token;
@@ -77,7 +77,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", fake)).h
 }
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "mb-cloud-guest-shell-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-cloud-guest-shell-"));
   const dataDir = join(home, ".mengbot");
   mkdirSync(dataDir, { recursive: true });
   const codex = probing("codex", "fake-codex-app-server.ts", `process.env.FAKE_CODEX_DUMP = ${JSON.stringify(join(home, "codex.json"))};

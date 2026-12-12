@@ -5,7 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Group } from "@/state/store";
 
-const fixture = vi.hoisted(() => ({ dispatch: vi.fn() }));
+const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), openHub: vi.fn() }));
+vi.mock("@/lib/market-hub", () => ({ openMarketHub: fixture.openHub }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return {
@@ -78,6 +79,15 @@ describe("Command palette with an input method", () => {
     document.removeEventListener("keydown", onDocumentKey);
     expect(dialog()).not.toBeNull();
     expect(onDocumentKey).not.toHaveBeenCalled();
+  });
+
+  it.each(["market", "skills", "技能", "模版"])("finds the one marketplace with \"%s\" and opens it in the window", async (typed) => {
+    const input = open();
+    expect(dialog()!.textContent).toContain("Marketplace");
+    type(input, typed);
+    press(input, "Enter");
+    await vi.waitFor(() => expect(fixture.openHub).toHaveBeenCalled());
+    await vi.waitFor(() => expect(dialog()).toBeNull());
   });
 
   it("opens the match on the Enter after the text is committed", () => {

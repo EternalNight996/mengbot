@@ -71,7 +71,7 @@ async function platform(seen: Seen): Promise<{ origin: string; close: () => Prom
 const dirs: string[] = [];
 
 function home(): string {
-  const dir = mkdtempSync(join(tmpdir(), "mb-deepseek-account-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-deepseek-account-"));
   dirs.push(dir);
   return dir;
 }

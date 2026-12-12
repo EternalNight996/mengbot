@@ -2,9 +2,14 @@ import { useEffect, useState } from "react";
 import { Check, LogOut, Plus, UserRound, X } from "lucide-react";
 import type { AccountsView, AccountSwitchResult, RailOpenResult } from "../../electron/cloud-account.mjs";
 import { cn } from "@/lib/cn";
+import type { CloudSignInPhase } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";
+import { showToast } from "@/lib/toast";
 import { usePlaces } from "@/lib/places";
+import { cloudAccountUrl } from "@/lib/cloud-endpoints";
 import { CLOSE, Heading, PRIMARY, QUIET, SCREEN, SHEET } from "./cloud-buy/parts";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { codeDigits, SignInScreen } from "./cloud-buy/SignInScreen";
 import type { SidebarMenuItem } from "./SidebarPopoverMenu";
 
 export interface AccountsAccess {
@@ -29,7 +34,14 @@ export function switchNote(result: Pick<RailOpenResult | AccountSwitchResult, "o
 }
 
 /** Who is signed in on this device, on this app's own page; on any other page, only whether main offers the sheet. */
-export function useAccounts(): AccountsAccess & { sheet: { email: string | null; note: string | null } | null; closeSheet(): void } {
+export function useAccounts(): AccountsAccess & {
+  sheet: { email: string | null; note: string | null } | null;
+  closeSheet(): void;
+  /** A sign-out clicked, waiting for the person to say yes in the dialog the page renders. */
+  pendingSignOut: { id: string; email: string } | null;
+  confirmSignOut(): void;
+  cancelSignOut(): void;
+} {
   const bridge = window.ogb?.remoteClient?.active ? undefined : window.ogb?.accounts;
   const remote = window.ogb?.accountSheet;
   const own = window.ogb?.app?.ownPage === true && Boolean(bridge);
@@ -37,6 +49,7 @@ export function useAccounts(): AccountsAccess & { sheet: { email: string | null;
   const [view, setView] = useState<AccountsView | null>(null);
   const [offered, setOffered] = useState(false);
   const [sheet, setSheet] = useState<{ email: string | null; note: string | null } | null>(null);
+  const [pendingSignOut, setPendingSignOut] = useState<{ id: string; email: string } | null>(null);
   useEffect(() => {
     if (!own) return;
     const read = () => { void bridge!.list().then(setView).catch(() => {}); };
@@ -49,14 +62,30 @@ export function useAccounts(): AccountsAccess & { sheet: { email: string | null;
     void remote.offered().then((yes) => { if (alive) setOffered(yes === true); }).catch(() => {});
     return () => { alive = false; };
   }, [own, remote]);
+  const performSignOut = (id: string) => {
+    void bridge?.signOut(id).then((result) => {
+      // The AI MengBot account belongs to the person, not to this device: signing out of the account here must not
+      // leave the previous email or an apikey grant behind in AI settings. Only the active account's sign-out does it,
+      // so signing out a second account does not disconnect the one still in use.
+      if (view?.active?.id === id) void window.ogb?.mengbotAccount?.signOut?.().catch(() => {});
+      setView(result.view);
+      const note = switchNote(result);
+      if (note) setSheet({ email: null, note });
+      else showToast(t("accounts.signedOut"));
+    }).catch(() => setSheet({ email: null, note: t("accounts.failed") }));
+  };
   return {
     view: own ? view : null,
     openSheet: !own && offered && remote ? () => { void remote.open().catch(() => {}); } : null,
     noRail: !places.beside && !places.places.length,
-    signOut: (id) => { void bridge?.signOut(id).then((result) => { setView(result.view); const note = switchNote(result); if (note) setSheet({ email: null, note }); }).catch(() => setSheet({ email: null, note: t("accounts.failed") })); },
+    // Signing out asks first: the menu and the sheet only record the click, and the dialog the page renders decides.
+    signOut: (id) => setPendingSignOut({ id, email: view?.active?.email ?? "" }),
     add: (email) => setSheet({ email: email ?? "", note: null }),
     sheet,
     closeSheet: () => setSheet(null),
+    pendingSignOut,
+    confirmSignOut: () => { const pending = pendingSignOut; setPendingSignOut(null); if (pending) performSignOut(pending.id); },
+    cancelSignOut: () => setPendingSignOut(null),
   };
 }
 
@@ -83,8 +112,7 @@ export async function cloudSignIn({ begin, openExternal }: {
       // The bridge refused (offline, already connecting): the website can still take over.
     }
   }
-  // Never send a failed desktop sign-in to the old Cloud account page: it returned 502 and cannot sign this app in.
-  await openExternal("https://accounts.mengbot.com.cn/device");
+  await openExternal(cloudAccountUrl());
 }
 
 /** The You menu's last rows: who is signed in here and Sign out. The other accounts are on the rail, and so is Add another account,
@@ -101,57 +129,61 @@ export function accountMenuItems({ view, openSheet, noRail, signOut, add }: Acco
   ];
 }
 
-/** Add another account: the browser's OIDC sign-in only. The old emailed-code flow spoke to the retired Cloud endpoint. */
-function AddAccount({ start: _start, onDone, onBack }: { start: string; onDone: (note: string | null) => void; onBack: () => void }) {
+const EMAIL_STEP: CloudSignInPhase = { step: "email", intent: false, problem: null };
+
+/** Add another account in place: the emailed code, or the browser for single sign-on and two-step. The account in use goes
+ * on until this succeeds; the code's attempt and the token stay in main. */
+function AddAccount({ start, onDone, onBack }: { start: string; onDone: (note: string | null) => void; onBack: () => void }) {
   const bridge = window.ogb?.accounts;
+  const [phase, setPhase] = useState<CloudSignInPhase>(EMAIL_STEP);
+  const [email, setEmail] = useState(start);
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [waiting, setWaiting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const open = () => {
-    if (!bridge || busy) return;
+  const [browser, setBrowser] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  useEffect(() => () => { void bridge?.addCancel().catch(() => {}); }, [bridge]);
+  const send = () => {
+    if (busy || !bridge) return;
     setBusy(true);
-    setError(null);
-    void bridge.addBrowser().then((result) => {
-      if (result.outcome === "browser") setWaiting(true);
-      else setError("无法打开浏览器登录，请重试。");
-    }, () => setError("无法打开浏览器登录，请重试。")).finally(() => setBusy(false));
+    void bridge.addStart(email).then((result) => {
+      if (result.outcome === "sent") { setPhase({ step: "code", intent: false, email: result.email, resendAt: result.resendAt, problem: null, triesLeft: null, ...(result.signupOpen === false ? { signupOpen: false } : {}) }); setCode(""); }
+      else setPhase({ step: "email", intent: false, problem: result.outcome });
+    }, () => setPhase({ step: "email", intent: false, problem: "failed" })).finally(() => setBusy(false));
   };
-
+  const verify = (digits: string) => {
+    if (!bridge || phase.step !== "code") return;
+    const at = phase;
+    setBusy(true);
+    void bridge.addVerify(digits).then((result) => {
+      if (result.outcome === "switched") onDone(null);
+      else if (result.outcome === "added") onDone(t("accounts.added", { email: result.email ?? email }));
+      else if (result.outcome === "already") onDone(t("accounts.already", { email: result.email ?? email }));
+      else { setCode(""); setPhase({ ...at, problem: result.outcome, triesLeft: result.outcome === "wrong-code" ? result.triesLeft : null }); }
+    }, () => setPhase({ ...at, problem: "failed", triesLeft: null })).finally(() => setBusy(false));
+  };
+  // The browser's way ends in main, which says how once the list changes: the account in use now, kept for after a move, or the
+  // one in use already. Nothing else tells the sheet, and it would wait on "Finish signing in" for ever.
   useEffect(() => {
-    open();
-    return () => { void bridge?.addCancel().catch(() => {}); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bridge]);
-
-  useEffect(() => {
-    if (!waiting || !bridge) return;
-    const look = () => {
-      void bridge.addResult().then((result) => {
-        if (!result) return;
-        if (result.outcome === "switched") onDone(null);
-        else if (result.outcome === "added") onDone(t("accounts.added", { email: result.email ?? "" }));
-        else if (result.outcome === "already") onDone(t("accounts.already", { email: result.email ?? "" }));
-        else { setWaiting(false); setError("无法打开浏览器登录，请重试。"); }
-      }).catch(() => {});
-    };
+    if (!browser || !bridge) return;
+    const look = () => { void bridge.addResult().then((result) => {
+      if (!result) return;
+      if (result.outcome === "switched") onDone(null);
+      else if (result.outcome === "added") onDone(t("accounts.added", { email: result.email ?? email }));
+      else if (result.outcome === "already") onDone(t("accounts.already", { email: result.email ?? email }));
+      else { setBrowser(false); setPhase({ step: "email", intent: false, problem: "failed" }); }
+    }).catch(() => {}); };
     look();
     return bridge.onChanged(look);
-  }, [waiting, bridge, onDone]);
-
-  return (
-    <div data-accounts-browser className={SCREEN}>
-      <Heading title={t("accounts.browserTitle")} sub={t("accounts.browserBody")} />
-      {error && <p role="alert" className="mt-2 text-[13px] text-danger">{error}</p>}
-      {!waiting && (
-        <button type="button" className={PRIMARY} onClick={open} disabled={busy}>
-          {busy ? "正在打开浏览器…" : "打开浏览器登录"}
-        </button>
-      )}
-      <button type="button" className={QUIET} onClick={() => { void bridge?.addReopen().catch(() => {}); }}>{t("accounts.browserOpen")}</button>
-      <button type="button" className={QUIET} onClick={onBack}>{t("common.cancel")}</button>
-    </div>
-  );
+  }, [browser, bridge, onDone, email]);
+  if (browser) return <div data-accounts-browser className={SCREEN}>
+    <Heading title={t("accounts.browserTitle")} sub={t("accounts.browserBody")} />
+    <button type="button" className={QUIET} onClick={() => { void bridge?.addReopen().catch(() => {}); }}>{t("accounts.browserOpen")}</button>
+  </div>;
+  return <SignInScreen phase={phase} email={email} code={code} profileEmail={null} busy={busy} now={now} onBack={onBack} onEmail={setEmail} onSend={send}
+    onChangeEmail={() => { setPhase(EMAIL_STEP); void bridge?.addCancel().catch(() => {}); }}
+    onCode={(value) => { const digits = codeDigits(value); setCode(digits); if (digits.length === 8 && !busy) verify(digits); }}
+    onResend={send} onBrowser={() => { setBusy(true); void bridge?.addBrowser().then((result) => { if (result.outcome === "browser") setBrowser(true); else setPhase({ step: "email", intent: false, problem: "failed" }); }, () => setPhase({ step: "email", intent: false, problem: "failed" })).finally(() => setBusy(false)); }} />;
 }
 
 /** Over any place's page, on the rail's own page, or over this computer's: who is signed in here and Sign out, or a plain line
@@ -161,6 +193,7 @@ export function AccountsSheet({ onClose, adding = null, note: given = null }: { 
   const [view, setView] = useState<AccountsView | null>(null);
   const [note, setNote] = useState<string | null>(given);
   const [add, setAdd] = useState<string | null>(adding);
+  const [confirming, setConfirming] = useState(false);
   useEffect(() => {
     if (!bridge) return;
     const read = () => { void bridge.list().then(setView).catch(() => setNote(t("accounts.failed"))); };
@@ -172,7 +205,8 @@ export function AccountsSheet({ onClose, adding = null, note: given = null }: { 
     void bridge?.signOut(id).then((result) => {
       setView(result.view);
       const said = switchNote(result);
-      if (said) setNote(said); else onClose();
+      if (said) setNote(said);
+      else { onClose(); showToast(t("accounts.signedOut")); }
     }, () => setNote(t("accounts.failed")));
   };
   const active = view?.active ?? null;
@@ -185,9 +219,18 @@ export function AccountsSheet({ onClose, adding = null, note: given = null }: { 
           <Heading title={t("accounts.title")} />
           {active && !given && <p data-accounts-active className="truncate text-[14px] text-ink" title={active.email}>{t("accounts.heading")} {active.email}</p>}
           {note && <p role="status" data-accounts-note className="text-[13px] leading-5 text-ink-secondary">{note}</p>}
-          {active && !given && <button type="button" data-accounts-sign-out className={PRIMARY} onClick={() => signOut(active.id)}>{t("accounts.signOut")}</button>}
+          {active && !given && <button type="button" data-accounts-sign-out className={PRIMARY} onClick={() => setConfirming(true)}>{t("accounts.signOut")}</button>}
         </div>}
     </div>
+    <ConfirmDialog
+      open={confirming && active !== null}
+      title={t("accounts.signOutTitle")}
+      body={t("accounts.signOutBody", { email: active?.email ?? "" })}
+      confirmLabel={t("accounts.signOutConfirm")}
+      cancelLabel={t("common.cancel")}
+      onCancel={() => setConfirming(false)}
+      onConfirm={() => { setConfirming(false); if (active) signOut(active.id); }}
+    />
   </div>;
 }
 

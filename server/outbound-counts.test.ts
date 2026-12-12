@@ -3,14 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { OutboundCounts } from "./outbound-counts.ts";
+import { OutboundCounts } from "./outbound/outbound-counts.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 let dir: string;
 const file = () => join(dir, "outbound-counts.json");
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "mb-outbound-"));
+  dir = mkdtempSync(join(tmpdir(), "mengbot-outbound-"));
 });
 
 afterEach(async () => {

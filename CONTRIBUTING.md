@@ -4,13 +4,10 @@ Thanks for wanting to help — community PRs have already shipped in this repo, 
 This file tells you how to get a working dev setup, what the codebase expects from a change, and what
 makes a PR easy to merge. Read it once before opening anything; it's short on purpose.
 
-> **Note on documentation**: this public repository does not ship a `docs/` tree;
-> CI and release details live in the workflow files under `.github/workflows/`.
-
 ## Engineering rules
 
 Read [AGENTS.md](AGENTS.md) before changing code. It requires searching for an existing implementation first,
-recording dependency choices (with licence and maintenance evidence) in `docs/adr`, reusing common
+recording dependency choices (with licence and maintenance evidence) in [docs/adr](docs/adr), reusing common
 modules, and syncing callers, tests and docs when a shared interface changes.
 
 ## Ground rules
@@ -48,7 +45,7 @@ pnpm package:mac   # DMG + ZIP; requires Swift/Xcode tools
 pnpm package:linux # Ubuntu x64 .deb + AppImage; no Swift required
 ```
 
-To reproduce a failing CI test job, follow the shard configuration in `.github/workflows/`.
+To reproduce a failing CI test job, follow [Vitest shards](docs/ci.md#vitest-shards).
 Use the job's checkout revision, OS, file filters, shard fraction, and
 `MB_VITEST_E2E` value; the same shard number alone does not select the same files.
 
@@ -58,7 +55,7 @@ binary. Packaging continues to use `pnpm build:cloudflared`, which stages every 
 host's desktop package build requires. To stage only the current development target without
 launching Electron, run `node scripts/prepare-cloudflared.mjs --current`.
 
-For Ubuntu installation and real desktop checks, use the release checklist below.
+For Ubuntu installation and real desktop checks, see [`docs/linux-desktop.md`](docs/linux-desktop.md).
 
 ## Ubuntu release checklist
 
@@ -133,8 +130,8 @@ The SPI in [`server/contracts.ts`](server/contracts.ts) is deliberately small. A
 
 ## Agent-facing control CLIs
 
-Before claiming a server or conversation change works, use the isolated verification flow
-described in the repository's test harness. For new CLIs
+Before claiming a server or conversation change works, use the isolated flow
+in [`docs/verification/README.md`](docs/verification/README.md). For new CLIs
 intended for automation:
 
 - Reuse an existing MCP or API operation; keep the CLI to argument parsing and
@@ -197,7 +194,8 @@ node scripts/generate-locale.mjs it "Italian"
 The helper runs the model without repository access, custom instructions, or
 write-capable tools. It accepts only one complete JSON object. Do not edit
 `src/locales/source-hashes.json` for new keys: the release records their
-English source hashes. See the localization section of `AGENTS.md` for the workflow and safety rules.
+English source hashes. See
+[`docs/localization.md`](docs/localization.md) for the workflow and safety rules.
 
 Only a slice of the UI is extracted so far. Move strings into the catalog
 with `t("…")` as you touch components — never in big sweeps, which conflict
@@ -261,39 +259,26 @@ out of its commits and screenshots.
 
 - No DCO sign-off is required. Submit only code you wrote or have the right
   to contribute under the applicable project license.
-- Changes to the cloud seam and the licensing files (`LICENSE`, `NOTICE`,
-  `LICENSING.md`, `MODIFICATIONS.md`) have code owners; a maintainer review is
-  required there.
-- A CLA is available ([CLA.md](CLA.md)) for contributors who need it, for
-  example when contributing to a separately distributed enterprise edition.
-  It is not required for regular contributions to this repository.
-
-### Attribution rules for contributions
-
-- When you copy or adapt code from another project, add the attribution at the
-  adapted site (copyright line, license, source commit or URL) and list the
-  component under `third_party/` with its license file, the same way the
-  existing `third_party/*` entries do.
-- Third-party notices live in `NOTICE`; keep them accurate when you add or
-  remove a component.
+- The cloud seam and the licensing files have code owners; a maintainer review
+  is required there.
 
 ## CI, in one glance
 
 Every PR runs locale validation (`pnpm i18n:check`), lint, CI-selection tests,
 verification-documentation checks, and the required `CI` gate. The changed files
-select the remaining checks; see the workflow files. Documentation-only
+select the remaining checks; see [CI job selection](docs/ci.md). Documentation-only
 PRs run the docs tests, while translation-only PRs run the locale subset. Runtime
 changes select broader tests and smokes.
 
 - **typecheck + lint** — the static job always runs the checks above, and adds typecheck, Electron syntax checks, and a production UI build when selected. It runs before the dependent jobs.
-- **vitest (os, part)** — full platform suites use eight Linux or Windows shards and four macOS shards; subset jobs have their own file lists and shard counts. Windows jobs run on PRs whose changes can affect Windows or carry the `windows` label. macOS Vitest shards run in the nightly/manual full lane. Files run serially within each shard, balanced by recorded platform time. Use the shard settings in `.github/workflows/ci.yml` to reproduce a failing job.
+- **vitest (os, part)** — full platform suites use eight Linux or Windows shards and four macOS shards; subset jobs have their own file lists and shard counts. Windows jobs run on PRs whose changes can affect Windows or carry the `windows` label. macOS Vitest shards run in the nightly/manual full lane. Files run serially within each shard, balanced by recorded platform time. Use the [reproduction steps](docs/ci.md#vitest-shards) for the failing job.
 - **packaged server smoke (os)** — when selected, the server bundle is copied out of the repo and started with no `node_modules` in reach.
 - **Windows CUA host smoke**, **macOS smokes (packaged server + Electron)** — when selected, real Electron utility processes run against disposable homes; never the live app.
 - **CI** — the required aggregate gate checks that selected jobs passed and unselected jobs were skipped. Its log names any failing dependency.
 
 For eligible owner runs on Boat, the static job also runs the selected Linux
 test lanes; their logs appear in groups named for each lane. Fork PRs use
-GitHub-hosted jobs.
+GitHub-hosted jobs. See [Linux on Boat](docs/ci.md#linux-on-boat).
 
 A `pre-push` hook installed by `pnpm install` checks the files a push changes, in seconds: lint, the locale check when a catalog changed, and the size and vocabulary guards when a source they read changed. Typecheck and the suite stay in CI. A checkout without dependencies checks nothing and lets the push go. `git push --no-verify` skips it once; `MB_SKIP_HOOKS=1` skips it for a session.
 

@@ -98,7 +98,7 @@ async function makePermissionBot(patch: Record<string, unknown>) {
 posixOnly("authorization decisions are logged", () => {
   beforeAll(async () => {
     chmodSync(FAKE_CLI, 0o755);
-    home = mkdtempSync(join(tmpdir(), "mb-decisions-e2e-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-decisions-e2e-"));
     mkdirSync(join(home, ".mengbot"), { recursive: true });
     writeFileSync(
       join(home, ".mengbot", "config.json"),

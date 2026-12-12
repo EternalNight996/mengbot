@@ -1,7 +1,7 @@
 // With `wait` and the `version` a previous read returned, the request is held until the job changes or the wait runs out.
 import type { RequestAuth } from "../request-auth.ts";
 import type { SessionRegistry } from "../sessions.ts";
-import type { Viewer, VisibleSet } from "../bot-visibility.ts";
+import type { Viewer, VisibleSet } from "../bot/bot-visibility.ts";
 import { queuedChannelSends } from "../channel-queue.ts";
 import type { Coordinator } from "../coordinator.ts";
 import { jobView, type ConversationState, type JobScope, type JobView } from "../job-view.ts";

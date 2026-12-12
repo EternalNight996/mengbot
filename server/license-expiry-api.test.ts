@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { launchVerificationServer, type VerificationServer } from "../scripts/control-mb.ts";
+import { launchVerificationServer, type VerificationServer } from "../scripts/control-mengbot.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -24,7 +24,7 @@ describe("license expiry through the running server", () => {
   });
 
   const boot = async (expiresAt: string) => {
-    layerDir = mkdtempSync(join(tmpdir(), "mb-expiring-layer-"));
+    layerDir = mkdtempSync(join(tmpdir(), "mengbot-expiring-layer-"));
     mkdirSync(join(layerDir, "server"));
     writeFileSync(join(layerDir, "server", "index.js"),
       `export async function register() { return { customer: "Fixture Co", features: ["budgets"], expiresAt: ${JSON.stringify(expiresAt)} }; }\n`);

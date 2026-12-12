@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { APP_DOCS_SWEEP_GRACE_MS, AppDocs } from "./app-docs.ts";
+import { APP_DOCS_SWEEP_GRACE_MS, AppDocs } from "./app/app-docs.ts";
 
-const fresh = () => join(mkdtempSync(join(tmpdir(), "mb-app-docs-")), "app-docs");
+const fresh = () => join(mkdtempSync(join(tmpdir(), "mengbot-app-docs-")), "app-docs");
 const files = (dir: string, kind: string) => { try { return readdirSync(join(dir, kind)); } catch { return []; } };
 const age = (dir: string, ms: number) => {
   const then = new Date(Date.now() - ms);
@@ -90,7 +90,7 @@ describe("AppDocs", () => {
     expect(files(dir, "file")).toHaveLength(3);
     expect(docs.readFile(first.doc, "app.js")?.toString()).toBe("a()");
     expect(docs.readFile(second.doc, "data.parquet")?.toString()).toBe("PAR1");
-    expect(docs.readFile(second.doc, "../app.js")).toBeNull();
+    expect(docs.readFile(second.doc, "../apps/www/app.js")).toBeNull();
     expect(docs.readFile(second.doc, "index.html")).toBeNull();
     age(dir, APP_DOCS_SWEEP_GRACE_MS + 1_000);
     docs.sweep([second.doc]);

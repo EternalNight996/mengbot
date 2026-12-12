@@ -8,14 +8,14 @@
 //   DELETE /api/team/my-connections/mcp/:name
 // The Admin's Cloud page calls these with a session it opened for the person asking (a User's is a client session).
 // Every one acts on the session's own person only, and none answers with a key, a token or a path of an address.
-import type { AdminActionRow } from "../admin-activity.ts";
+import type { AdminActionRow } from "../admin/admin-activity.ts";
 import type { AppConfig } from "../config.ts";
 import type { TeamConnectionsHost } from "../host/team-connections-host.ts";
-import { McpOAuthError, McpSignInError, mcpCallbackOrigin } from "../mcp-oauth.ts";
-import { isRemoteMcpServer, parseStoredMcpServer } from "../mcp-registry.ts";
-import { personKey } from "../person-key.ts";
+import { McpOAuthError, McpSignInError, mcpCallbackOrigin } from "../mcp/mcp-oauth.ts";
+import { isRemoteMcpServer, parseStoredMcpServer } from "../mcp/mcp-registry.ts";
+import { personKey } from "../person/person-key.ts";
 import { provesSameOrigin, requestOrigin, type RequestAuth } from "../request-auth.ts";
-import { APP_SLUG, appLabel, MCP_NAME, personKeyHeader } from "../team-connections.ts";
+import { APP_SLUG, appLabel, MCP_NAME, personKeyHeader } from "../team/team-connections.ts";
 import { sessionMember } from "./team-phone.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import type * as Composio from "../composio.ts";

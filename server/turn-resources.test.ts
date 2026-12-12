@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TurnResources, type TurnOwner } from "./turn-resources.ts";
+import { TurnResources, type TurnOwner } from "./turn/turn-resources.ts";
 
 const a = { threadId: "a", generation: "1" };
 const b = { threadId: "b", generation: "2" };

@@ -65,6 +65,8 @@ export type AddCloudView =
     canAdd: boolean;
     blocked?: import("./cloud-account.mjs").CloudAddBlock;
     offer: import("./cloud-home.mjs").CloudOffer | null;
+    /** Why `offer` is empty, when it is: no answer, a route this Cloud does not serve, or a failing server. */
+    offerProblem?: { reason: "network" | "server" | "unsupported"; status?: number };
     /** How many Clouds of their own they have: the next one is suggested as "Cloud {count + 1}". */
     count: number;
     /** For the account a Team plan with organizations is billed to: whether a new one may be added now (else why), how many

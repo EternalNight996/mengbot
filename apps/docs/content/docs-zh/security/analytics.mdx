@@ -1,0 +1,147 @@
+---
+title: 使用情况分析
+description: 可选的产品分析可能发送的每个事件和属性、如何关闭它，以及哪些内容绝不会被发送。
+icon: ChartColumn
+---
+
+MengBot 可以向 PostHog（美国云端，`us.i.posthog.com`）发送匿名产品分析数据，以便其维护者了解人们设置并使用了哪些功能。本页列出了应用可能发送的每个事件和每个属性。除此之外不会发送任何内容。
+
+## 它是什么
+
+- `posthog-js` 仅在开关打开时加载。开关关闭时，该库不会被下载，也不会发送任何内容。
+- 自动捕获、页面浏览、问卷和功能开关均已关闭。事件仅来自本页列出的调用，重新打开分析本身不会发送任何事件。
+- 每个事件都带有 `app_version`（例如 `0.1.112`）和 `surface`：`local` 表示桌面应用自身的窗口，`server` 表示由服务器提供的页面（MengBot Cloud、自托管服务器，或浏览器中的应用）。
+- PostHog 会为每个事件添加其标准的设备信息：操作系统、浏览器及其版本、设备类型、屏幕和窗口尺寸、语言和时区。与任何服务器一样，PostHog 会看到请求来源的 IP 地址。
+- 事件与 PostHog 保存在页面存储中的随机 id 相关联。没有任何东西将它们与你关联：应用绝不会随事件发送你的邮箱或姓名。
+
+## 关闭它
+
+**设置 → 通用 → 使用情况分析。** 关闭后，不会加载任何内容，也不会发送任何内容：没有事件、没有每日快照，也没有快照的任何请求。
+
+桌面应用将此计算机页面的开关保存在该页面自身，因此它会保留应用提供该页面所用的端口（当常用端口被占用时，它会移到另一个端口）。它会在任何内容加载之前、以及在任何邮箱与你的事件关联之前被读取。仅在页面存储中关闭、且在应用保存它之前的开关，在另一个端口上不会生效，直到应用再次在该端口上提供其页面，届时它会将其移到应用中；在应用尚未保存任何选择之前，其页面在非首个端口上不会将任何邮箱与你的事件关联。每个服务器页面（你的 MengBot Cloud、自托管服务器、你使用的每个浏览器）都在该页面的存储中保留自己的开关。在桌面应用中关闭开关后，应用窗口显示的服务器页面（包括 My Cloud）在该服务器运行此版本后也会以关闭状态启动；在那里打开它只持续到该页面重新加载。在浏览器中，请在每个服务器的页面上分别关闭它。
+
+## 绝不会发送
+
+- API 密钥、令牌或密码，或任何由它们派生的内容：没有长度、前缀、哈希或末尾字符。
+- 机器人、房间、团队、人员、例程、文件、设备、模型、预设或账户的名称。
+- 邮箱。
+- URL、主机和地址。PostHog 自身的 `$current_url`、`$host`、`$pathname`、`$referrer`、`$referring_domain`、营销活动参数（`utm_*`、`gclid` 等）及其 `$initial_*` 和 `$session_entry_*` 副本会在事件离开应用之前被移除。
+- 文件路径，以及任何类型的 id：机器人、房间、对话、实例、账户或计算机。
+- 指令、提示词、消息内容、模型输出和错误消息。
+
+## 允许的值
+
+属性是计数、`true` 或 `false`，或应用代码中固定列表里的词（`src/lib/analytics-allowlist.ts`）。不在其列表中的值会以 `other` 发送。
+
+| 列表 | 值 |
+| --- | --- |
+| 密钥提供商 | `anthropic`、`openai`、`openrouter`、`openai_compat`、`xai`、`mistral`、`cerebras`、`groq`、`greenference`、`meta`、`boat`、`composio`、`opencode_go`、`custom_endpoint`、`elevenlabs`、`fish_audio`、`jev`、`openrouter_decider`、`openai_image`、`custom_image`、`openai_live`、`onepassword`、`treg`、`postiz` |
+| 引擎 | `claude`、`codex`、`gemini`、`cursor`、`opencode`、`qwen`、`hermes`、`cline`、`custom_acp`、`pi`、`openai_compat`、`grok`、`grok_api`、`kimi`、`droid`、`antigravity`、`minimax`、`mistral`、`cerebras`、`groq`、`greenference`、`meta`、`muse_code`、`deepseek`、`copilot` |
+| 应用 | 已连接应用默认列出的 24 个应用：`slack`、`github`、`gmail`、`googlecalendar`、`googlesheets`、`googledocs`、`googledrive`、`notion`、`linear`、`sentry`、`posthog`、`discord`、`twitter`、`reddit`、`zapier`、`hubspot`、`salesforce`、`jira`、`asana`、`trello`、`dropbox`、`airtable`、`figma`、`stripe`。其他所有应用均为 `other`。 |
+| 起始角色 | `assistant`、`inbox`、`research`、`coder`、`community`、`ops` |
+| Cloud 套餐 | `starter`、`personal`、`pro`、`max` |
+
+引擎以其种类命名，绝不以其运行的账户或端点命名：两个 Claude 账户都报告 `claude`。可能无法列出引擎的页面（成员的、Cloud 访客的或配对设备的）会列出应用自带的引擎，以及之后添加的任何引擎账户为 `other`。
+
+## 每日快照
+
+`app_snapshot` 是对已设置内容的一次计数，每天最多发送一次。它回答诸如有多少人使用自己的 Boat 密钥、有多少机器人在云端计算机上运行之类的问题，而不会发送任何名称。
+
+- 只有所有者或管理员会发送它。成员、未获得管理员访问权限的配对设备以及 Cloud 访客绝不会发送。
+- 应用在加载后检查一次，之后每小时检查一次，并且每个应用页面每个 UTC 日最多发送一次。
+- 它统计应用已加载的内容。它还会询问一次：此服务器询问其已登录设备（仅计数，绝不列出）及其已连接应用清单；在桌面应用中，应用自身询问已配对手机的数量和 Cloud 套餐；并且，当设置了 Boat 账户时，此服务器询问云端计算机的数量。为回答该问题，服务器会使用你的 Boat 密钥在 boat.dev 列出一次计算机，或在 MengBot Cloud 的中继上列出套餐包含的计算机。该列出操作只读取：绝不会更改计算机。
+- 当某个来源失败时，其属性会被省略，其余内容照常发送。
+
+| 属性 | 类型 | 含义 |
+| --- | --- | --- |
+| `key_providers` | 密钥提供商列表 | 已保存你自己密钥的提供商：模型提供商，以及设置时的 OpenAI 兼容密钥；`boat` 表示你自己的 Boat 密钥（不是套餐包含的）；`composio` 表示自托管的 Composio 项目；`opencode_go`；`elevenlabs` 或 `fish_audio` 表示你自己的语音密钥；`jev` 或 `openrouter_decider` 表示你自己的决策模型密钥；`openai_image` 或 `custom_image` 表示你自己的头像图片密钥（xAI 密钥只计一次，记为 `xai`）；`openai_live` 表示单独的 Live 通话密钥 |
+| `key_count` | 计数 | `key_providers` 有多少个条目 |
+| `has_boat_key` | true/false | 已保存你自己的 Boat 密钥 |
+| `cloud_computer_source` | `own_key`、`included`、`none` | 云端计算机的来源：你自己的 Boat 密钥（两者都存在时优先）、Cloud 套餐，或没有 |
+| `cloud_computers` | 计数 | 此安装为机器人和团队计算机管理的云端计算机；没有 Boat 账户时为 `0`；Boat 账户正在变更或无法读取提供商时省略 |
+| `team_computers` | 计数 | 团队计算机 |
+| `bots` | 计数 | 机器人，不计已归档的（以下任何机器人计数都不包括它们） |
+| `bots_cloud_boat`、`bots_cloud_vps` | 计数 | 设置为在云端计算机上工作的机器人，在 Boat 上或在你的 VPS 上 |
+| `bots_local_vm`、`bots_this_computer`、`bots_browser`、`bots_off`、`bots_auto` | 计数 | 设置为在本地 VM、此计算机、仅浏览器、无处工作，或保留为自动的机器人 |
+| `rooms` | 计数 | 房间 |
+| `bot_channels` | 计数 | 机器人彼此开设的频道 |
+| `teams` | 计数 | 团队 |
+| `routines`、`routines_enabled` | 计数 | 例程，以及其中有多少已开启；例程未加载时省略 |
+| `routines_cloud`、`routines_room_goal` | 计数 | 在云端计算机上运行的例程，以及追求房间目标的例程 |
+| `routines_once`、`routines_daily`、`routines_interval`、`routines_cron` | 计数 | 按计划类型划分的例程 |
+| `webhooks` | 计数 | Webhook 触发器；在未加载 webhook 的地方省略（作为远程客户端的桌面应用） |
+| `engines` | 引擎列表 | 已准备好使用的引擎，每个只列一次 |
+| `engine_count` | 计数 | 已就绪的引擎账户和端点 |
+| `custom_endpoints` | 计数 | 你添加的 OpenAI 兼容服务器 |
+| `trial_credit` | `active`、`used_up`、`ended`、`none` | Cloud 试用的 Claude 额度 |
+| `apps` | 应用列表 | 拥有可用账户的已连接应用；无法读取清单时省略 |
+| `apps_connected` | 计数 | 拥有可用账户的已连接应用 |
+| `connectors_mode` | `managed`、`self_hosted`、`unavailable` | 已连接应用的提供方式 |
+| `local_vm_mode` | `shared`、`per_bot`、`pool` | 本地 VM 隔离 |
+| `vps_configured` | true/false | 已设置 VPS |
+| `voice` | `elevenlabs`、`fish`、`system`、`chatterbox`、`xai`、`none` | 正在使用的语音提供商 |
+| `voice_included` | true/false | 语音随 Cloud 套餐提供 |
+| `decider` | `jev`、`openrouter`、`off` | 决策模型 |
+| `decider_included` | true/false | 决策模型随 Cloud 套餐提供 |
+| `live_calls` | true/false | 已设置 Live 通话 |
+| `phones_paired` | 计数 | 与桌面应用配对的手机（仅桌面应用） |
+| `paired_devices` | 计数 | 已登录此服务器且没有邮箱的设备，此设备除外 |
+| `phone_paired` | true/false | 上述任一计数大于零 |
+| `members` | 计数 | 已用邮箱登录此服务器的人员，你除外 |
+| `cloud_home` | true/false | 此服务器是 MengBot Cloud |
+| `cloud_plan` | `starter`、`personal`、`pro`、`max`、`other`、`none`、`unknown` | Cloud 套餐：免费或已退出登录时为 `none`，应用无法判断时为 `unknown` |
+| `cloud_trial` | true/false | Cloud 试用正在进行 |
+| `edition` | `oss`、`enterprise` | 版本 |
+| `org_managed` | true/false | 组织管理此桌面 |
+| `onboarded` | true/false | 已完成首次运行导览 |
+| `first_turn` | true/false | 机器人至少已回复一次 |
+| `platform` | `desktop`、`browser` | 桌面应用或浏览器 |
+| `remote_client` | true/false | 桌面应用已连接到另一台服务器 |
+
+## 事件
+
+| 事件 | 发送时机 | 属性 |
+| --- | --- | --- |
+| `app_first_open` | 此应用页面首次在分析开启时启动 | `platform`：`desktop`、`browser` |
+| `app_opened` | 此应用页面每次在分析开启时启动 | `platform`：`desktop`、`browser` |
+| `app_active` | 每天你使用应用时一次：当此应用页面启动、进入视图或被聚焦时，或当每十分钟一次的检查在页面处于视图且被聚焦时发现新的一天。每个应用页面按你计算机的日期每天最多一次，且页面隐藏时绝不发送 | `platform`：`desktop`、`browser`；`mode`：`simple`、`advanced`，此应用页面在计算当天时所用的外观 |
+| `onboarding_step` | 显示首次运行屏幕 | `step`：`meet`、`chief`；`replay`：true/false |
+| `onboarding_completed` | 首次运行在聊天中结束 | `reason`：`completed`；`at`：结束时所处的屏幕；`replay`：true/false |
+| `setup_import_applied` | 你在设置 → 导入中引入从本计算机其他 AI 工具发现的技能和 MCP 服务器 | `skills`、`tools`：添加了多少个。绝不包含它们的名称或来源 |
+| `onboarding_cloud` | 你点击 MengBot 首批消息下方的 Try Cloud，这会打开 Add a Cloud | `action`：`start_trial` |
+| `message_sent` | 你发送消息 | 发给机器人：`driver`：引擎；`queued`：true/false。发给房间：`room`：true；`mode`：`chat`、`goal`；`queued`：true/false |
+| `call_started` | 你与机器人开始通话 | `driver`：引擎；`mode`：`turns`、`live` |
+| `group_call_started` | 你与房间开始通话 | `memberCount`：计数 |
+| `room_created` | 你创建房间 | `members`：计数；`context`：true/false（它被放入团队） |
+| `room_members_changed` | 你更改房间成员 | `members`、`added`、`removed`：计数 |
+| `team_imported` | 你导入团队 | `members`：计数；`source`：`library`、`file`、`github`、`organization`、`scout`；`mode`：`add`、`project`；`format`：`team`、`package`、`backup` |
+| `team_scouted` | 应用为项目文件夹建议团队 | `signals`：计数 |
+| `bot_created` | 你通过 New bot 创建机器人，或从模板中的现成机器人创建 | `source`：`blank`（New bot）、`template`（起始角色）、`preset`；`template`：起始角色，仅当 `source` 为 `template` 时 |
+| `api_key_saved` | 你在设置 → API 密钥、Screen 面板、模型选择器、应用中的 X 卡片、聊天中机器人的请求中保存密钥，或添加 OpenAI 兼容服务器 | `provider`：密钥提供商；`via`：`settings`、`computer_panel`、`model_picker`、`apps`、`chat_request`；`result`：`ok`（提供商接受了它）、`rejected`（提供商拒绝了它）、`unverified`（已保存，未检查）、`error`（未保存） |
+| `api_key_removed` | 你在设置 → API 密钥、Screen 面板、模型选择器或应用中的 X 卡片中清除自己的密钥 | `provider`：密钥提供商；`via`：`settings`、`computer_panel`、`model_picker`、`apps` |
+| `engine_signed_in` | 你在应用内完成引擎登录 | `engine`：`claude`、`codex`、`grok`、`kimi`；`method`：`code`、`device_code`、`browser` |
+| `connector_connect` | 你在已连接应用中发起的 Connect 结束 | `app`：应用；`result`：`connected`（它添加的账户可用）、`failed` 或 `expired`（该账户失败或过期）、`timed_out`（两分钟内两者皆无） |
+| `app_snapshot` | 每天一次，如上所述 | 快照表中的属性 |
+| `cloud_card_shown` | 显示 MengBot Cloud 卡片 | `variant`：`signed_out`、`free` |
+| `cloud_card_action` | 你对 MengBot Cloud 卡片进行操作 | `action`：`start`、`howto`、`signin`、`not_now`、`close` |
+| `whats_new` | What's new 弹窗（更新后每人一次，在此计算机的页面上）：幻灯片出现在屏幕上时，每次弹窗出现时每张幻灯片计一次，或你对其进行操作 | `action`：`seen`、`next`、`back`（幻灯片通过其按钮、圆点或方向键切换）、`get_pro`（Get Pro，会打开 Add a Cloud）、`see_cloud`（See the new Cloud，会打开 Cloud 网站）、`start_team`（Start a Team，会在 Cloud 网站上打开 Team 套餐的结账，或为拥有自己套餐的人打开 Add a Cloud）、`not_now`、`close`（X、Escape 或点击外部）；`slide`：发生时所处的幻灯片：`pro`（新的 MengBot Cloud）、`team`（Team）；`audience`：`no_plan`（两张幻灯片）、`own_plan`（自己的 Cloud 套餐：仅 Team 幻灯片）；`signed_in`：true/false，已在应用中登录 MengBot Cloud；`campaign`：弹窗的活动，`whats-new-2026-11` |
+| `cloud_howto` | “Show me how”提示结束 | `result`：`no_button`、`skipped`、`closed` |
+| `cloud_dialog_shown` | Add a Cloud 对话框打开 | `source`：`app_card`、`app_howto`、`app_menu`、`app_settings`、`app_routines`、`app_whats_new_pro`（What's new 弹窗中的 Get Pro）、`app_whats_new_team`（其中的 Start a Team，适用于拥有自己套餐的人）、`app_onboarding`（MengBot 首批消息下方的 Try Cloud）；`view`：对话框的首个屏幕 |
+| `cloud_dialog_view` | Add a Cloud 对话框到达某一步骤 | `view`：`received`、`starting`、`ready` |
+| `cloud_signin` | 在 Add a Cloud 对话框内登录 MengBot Cloud 时推进一步 | `step`：`code_sent`（登录码已通过邮件发送）、`signed_in`、`browser`（Continue in browser）；`source`：同 `cloud_dialog_shown` |
+| `cloud_checkout_opened` | Cloud 结账在浏览器中打开 | `plan`：Cloud 套餐；`trial`：true/false；`source`：同 `cloud_dialog_shown` |
+| `cloud_add_another` | 为已拥有 Cloud 的人购买另一个 Cloud 时推进一步 | `step`：`plan`（已选择套餐）、`checkout_opened`、`ready`；`plan`：Cloud 套餐，用于 `plan` 和 `checkout_opened` |
+| `rail_place_opened` | 你从窗口左边缘的 Clouds 栏打开一个位置 | `kind`：`computer`、`cloud`、`team`、`server` |
+| `rail_add` | 你使用栏中的 ＋ | `step`：`opened`（其面板已打开）、`cloud`（Buy a Cloud，在此计算机自己的面板上）、`link`（Paste pairing link）、`address`（Enter its address instead）、`organization`（在 Team 套餐上添加的新组织） |
+| `cloud_setup_started` | 新 Cloud 开始其第一个任务 | 无 |
+| `cloud_intent_submitted` | 你告诉新 Cloud 首先做什么 | `idea`：`digest`、`watch`、`research`、`plan`，或为你自己的话则为无；`edited`：true/false |
+| `cloud_intent_skipped` | 你跳过该问题 | 无 |
+| `cloud_welcome_step` | 显示新 Cloud 欢迎流程的一步 | `step`：`bring`、`engine`、`files`、`done` |
+| `cloud_welcome_ended` | 新 Cloud 的欢迎流程结束 | `reason`：`done`、`skipped`；`at`：结束时所处的步骤 |
+| `product_hunt_card` | 你对 Product Hunt 卡片进行操作 | `action`：`upvote`、`not_now`、`close` |
+| `boat_offer` | Boat 的额度优惠：显示其一次性卡片或你对其进行操作，或你在设置 → API 密钥的 Boat 卡片上对其进行操作 | `action`：`shown`（仅卡片）、`get_boat`、`claim`（打开给 Boat 的草拟邮件）、`not_now`、`close`；`place`：`card`、`settings` |
+| `simple_mode_prompt` | Simple 模式弹窗（更新后在每个浏览器中显示一次，当屏幕上没有其他内容时）被显示、其 Simple 模式开关被切换，或被关闭（Done、X、Escape 或点击外部） | `action`：`shown`、`toggled`、`closed`；`mode`：`simple`、`advanced`，显示或关闭时所处的模式，或切换所打开的模式 |
+| `grok_move_popup` | 一次性的 Move from Grok Bot 弹窗被显示或你对其进行操作 | `action`：`shown`、`start`、`not_now`、`close` |
+| `two_places_card` | 你对说明你的机器人存在于两个地方（此计算机和你自己的服务器，或 My Cloud）的卡片进行操作 | `action`：`bring`、`not_now`；`kind`：`server`、`cloud`，它所提供的位置 |
+
+`api_key_saved` 对于服务器在保存前用其提供商检查的密钥（Boat、Composio、ElevenLabs、Fish Audio），以及保存后立即通过测试的模型提供商密钥，报告 `ok`。在使用前没有任何检查的密钥（OpenCode、OpenAI 图片、添加的 OpenAI 兼容服务器、来自聊天请求的 xAI 密钥）报告 `unverified`。

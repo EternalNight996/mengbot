@@ -10,7 +10,7 @@ import { hostTimeout } from "./testing/host-timeout.ts";
 let fx: CloudSendFixture;
 
 beforeAll(async () => {
-  fx = await launchCloudSendFixture({ onePasswordToken: `ops_fake-rooms-${randomBytes(8).toString("hex")}` });
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: `ops_fake-rooms-${randomBytes(8).toString("hex")}` });
 }, hostTimeout(90_000));
 afterAll(async () => {
   await fx?.close();

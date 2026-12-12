@@ -1,0 +1,8 @@
+[Unit]
+Description=MengBot uptime and database check
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/mengbot/scripts/monitor.sh

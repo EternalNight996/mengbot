@@ -1,8 +1,8 @@
 import type { AppConfig } from "../config.ts";
 import type { Coordinator, HandoffView } from "../coordinator.ts";
-import { peerDeliveryReceipt, type PeerDeliveryReceipt } from "../peer-delivery.ts";
-import { peerName } from "../peer-roster.ts";
-import { queuedJobDetail, roomQueue, sequentialRoomNotice, type RoomLineItem } from "../room-queue.ts";
+import { peerDeliveryReceipt, type PeerDeliveryReceipt } from "../peer/peer-delivery.ts";
+import { peerName } from "../peer/peer-roster.ts";
+import { queuedJobDetail, roomQueue, sequentialRoomNotice, type RoomLineItem } from "../room/room-queue.ts";
 import type { GroupRecord, Store } from "../store.ts";
 import type { RoomQueueEntry } from "../../shared/wire.ts";
 

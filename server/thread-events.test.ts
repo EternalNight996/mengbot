@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { readThreadEvents } from "./thread-events.ts";
+import { readThreadEvents } from "./thread/thread-events.ts";
 
 const dirs: string[] = [];
 function tmp() {
-  const d = mkdtempSync(join(tmpdir(), "mb-thread-events-"));
+  const d = mkdtempSync(join(tmpdir(), "mengbot-thread-events-"));
   dirs.push(d);
   return d;
 }
@@ -140,7 +140,7 @@ describe("readThreadEvents", () => {
       threadId: "t1",
       type: "request.opened",
       requestType: "question",
-      tool: "mb-ask",
+      tool: "mengbot-ask",
       summary: "Which framework?",
     };
     writeFileSync(

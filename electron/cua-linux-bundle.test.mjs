@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mb-appimage-bundle-test-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mengbot-appimage-bundle-test-"));
   temporaryDirectories.push(root);
   const resourcesPath = path.join(root, "resources");
   const source = path.join(resourcesPath, "cua-linux-x64");

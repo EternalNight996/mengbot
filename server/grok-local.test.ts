@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { lookForGrokBot, removeOldCursorSignIn } from "./grok-local.ts";
-import { thisMachine, type SetupFs, type SetupMachine } from "./setup-import.ts";
+import { thisMachine, type SetupFs, type SetupMachine } from "./setup/setup-import.ts";
 
 const homes: string[] = [];
 afterEach(() => {
@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 function fixtureHome() {
-  const home = mkdtempSync(join(tmpdir(), "mb-grok-home-"));
+  const home = mkdtempSync(join(tmpdir(), "mengbot-grok-home-"));
   homes.push(home);
   const put = (path: string, text: string) => {
     mkdirSync(dirname(join(home, path)), { recursive: true });

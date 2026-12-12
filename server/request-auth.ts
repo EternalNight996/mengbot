@@ -4,7 +4,7 @@ import type { IncomingMessage } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 
-import { BOT_PROFILE_PATCH_FIELDS } from "./bot-profile.ts";
+import { BOT_PROFILE_PATCH_FIELDS } from "./bot/bot-profile.ts";
 import type { Scope, SessionRecord, SessionRegistry } from "./sessions.ts";
 import { denyReason as companionDenial, isCompanionNotice } from "../companion/src/routes.ts";
 
@@ -53,6 +53,37 @@ export const SERVICE_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: Re
   { methods: ["GET", "POST", "PUT", "PATCH", "DELETE"], path: /^\/api\/internal\// }, // capability bearer checked in the handler
   { methods: ["POST"], path: /^\/api\/testing\/internal-capability$/ }, // exists only with its private key
 ];
+
+/** The header a local service (the Slack worker) presents instead of proving "I am on this machine". */
+export const SERVICE_RELAY_HEADER = "x-mengbot-relay";
+
+/** Health stays credential-free; the capability routes verify their own bearer inside the handler. Everything
+ * else in SERVICE_ALLOW is a cross-bot operation and requires the relay token. */
+const SERVICE_OPEN: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> = [
+  { methods: ["GET"], path: /^\/api\/health$/ },
+];
+const SERVICE_CAPABILITY: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> = [
+  { methods: ["GET", "POST", "PUT", "PATCH", "DELETE"], path: /^\/api\/internal\// },
+  { methods: ["POST"], path: /^\/api\/testing\/internal-capability$/ },
+];
+
+function matches(rules: ReadonlyArray<{ methods: readonly string[]; path: RegExp }>, method: string, path: string): boolean {
+  const upper = method.toUpperCase();
+  return rules.some((rule) => rule.methods.includes(upper) && rule.path.test(path));
+}
+
+export function serviceOpenAllowed(method: string, path: string): boolean {
+  return matches(SERVICE_OPEN, method, path);
+}
+
+export function serviceCapabilityAllowed(method: string, path: string): boolean {
+  return matches(SERVICE_CAPABILITY, method, path);
+}
+
+/** A route that used to be reachable by any loopback process; now needs the relay token. */
+export function serviceRelayRequired(method: string, path: string): boolean {
+  return matches(SERVICE_ALLOW, method, path) && !serviceOpenAllowed(method, path) && !serviceCapabilityAllowed(method, path);
+}
 
 export function serviceAllowed(method: string, path: string): boolean {
   const upper = method.toUpperCase();
@@ -439,6 +470,8 @@ export function requiredScope(method: string, path: string, features: { sharedCo
 const CLIENT_BOT_PATCH_FIELDS = new Set([
   "unread", "pinned", "pinnedMessageId", "color", "mascotExpression", "mascotBody", "mascotFaceColor",
   "avatarUrl", "avatarCrop", "avatarZoom", "avatarFocusX", "avatarFocusY", "sidebarHidden", "welcomed",
+  // Where a mall template came from: read-only history, never authority, so a paired device may record it too.
+  "derivedFrom",
 ]);
 /** How a bot looks to everyone who sees it. */
 const SHARED_LOOK_FIELDS = new Set([
@@ -510,6 +543,8 @@ export interface ResolveOptions {
   loopbackTrust?: LoopbackTrust;
   /** Under `service`: a per-launch secret from `mengbot serve` over stdin (never env, which other children read); it opens only pairing codes. */
   cliOwnerToken?: string;
+  /** Under `service`: the deployment's relay token. A local service (the Slack worker) sends it; a bot's shell does not have it. */
+  relayToken?: string;
   /** resolveLoopbackTrust's `localBrowsers`: a development server lets this machine's browsers use loopback trust. */
   trustLocalBrowser?: boolean;
   /** Why a session made for one task may not make this request (a Team Cloud's sign-in that moves one bot in), else null. */
@@ -625,16 +660,27 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
       ) {
         return { auth: { kind: "loopback", scopes: LOOPBACK_SCOPES }, status: 401, error: "" };
       }
-      // On a shared server "local" includes every bot's shell: default deny outside SERVICE_ALLOW.
-      if (!serviceAllowed(method, path)) {
-        return deny(403, "forbidden: on this shared server a local request without a session may only use the service routes; sign in to change settings, people or access");
+      // On a shared server "local" includes every bot's shell. Health is open; capability routes verify their own
+      // bearer in the handler; every other old SERVICE_ALLOW route is a cross-bot operation and needs the relay token.
+      if (serviceOpenAllowed(method, path) || serviceCapabilityAllowed(method, path)) {
+        return { auth: { kind: "loopback", scopes: SERVICE_SCOPES, trust: "service" }, status: 401, error: "" };
       }
-      return { auth: { kind: "loopback", scopes: SERVICE_SCOPES, trust: "service" }, status: 401, error: "" };
+      if (serviceRelayRequired(method, path)) {
+        const relay = headerValue(req.headers[SERVICE_RELAY_HEADER]);
+        if (options.relayToken && secureTokenMatch(relay, options.relayToken)) {
+          return { auth: { kind: "loopback", scopes: SERVICE_SCOPES, trust: "service" }, status: 401, error: "" };
+        }
+        return deny(403, "forbidden: a local service request without a session must present the relay token");
+      }
+      return deny(403, "forbidden: on this shared server a local request without a session may only use the service routes; sign in to change settings, people or access");
     }
     return { auth: { kind: "loopback", scopes: LOOPBACK_SCOPES }, status: 401, error: "" };
   }
 
   if (proxied) {
+    // A reverse proxy (the deploy/Caddyfile edge) in front of the server still serves the sign-in page to a browser;
+    // only non-browser clients are refused outright as proxy traffic.
+    if (fromBrowser(req) && !options.trustLocalBrowser) return deny(401, BROWSER_SIGN_IN);
     return deny(403, "forbidden: this request came through a proxy (pair this device to use the server remotely)");
   }
   if (!isLoopbackHost(headerValue(req.headers.host))) {

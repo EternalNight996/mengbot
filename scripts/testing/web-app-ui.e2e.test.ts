@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb, type VerificationServer } from "../control-mb.ts";
+import { launchVerificationServer, runControlMb, type VerificationServer } from "../control-mengbot.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
-import { ensureUiBrowser } from "./control-mb-ui.ts";
+import { ensureUiBrowser } from "./control-mengbot-ui.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const enabled = process.env.MB_UI_E2E === "1";
@@ -80,7 +80,7 @@ async function connect(url: string) {
       return value.result.value;
     };
     await request("Page.enable");
-    await request("Page.addScriptToEvaluateOnNewDocument", { source: "localStorage.setItem('mb-analytics-opt-out','1');localStorage.setItem('mb-email-gate','skipped');localStorage.setItem('grok-move-2026-11','1');" });
+    await request("Page.addScriptToEvaluateOnNewDocument", { source: "localStorage.setItem('mengbot-analytics-opt-out','1');localStorage.setItem('mengbot-email-gate','skipped');localStorage.setItem('grok-move-2026-11','1');" });
     await request("Runtime.enable");
     await request("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
     await request("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });

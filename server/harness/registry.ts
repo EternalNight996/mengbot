@@ -1,14 +1,14 @@
 // Provider instance registry — port of upstream's ProviderInstanceRegistryLive behavior, minus Effect.
-import { findCliCandidates } from "../env-path.ts";
-import { installNpmEngine, npmAvailable, serverInstallFor, standaloneLookupPath } from "../engine-install.ts";
-import { installStandaloneEngine, isAppStandaloneCopy, type StandaloneInstalled } from "../engine-standalone.ts";
-import { withEngineMemory } from "../engine-memory.ts";
+import { findCliCandidates } from "../env/env-path.ts";
+import { installNpmEngine, npmAvailable, serverInstallFor, standaloneLookupPath } from "../engine/engine-install.ts";
+import { installStandaloneEngine, isAppStandaloneCopy, type StandaloneInstalled } from "../engine/engine-standalone.ts";
+import { withEngineMemory } from "../engine/engine-memory.ts";
 import { withEngineHomes } from "../engine-homes/engine-homes.ts";
 import { withLocalContext } from "../drivers/local-inject.ts";
 import { engineStatusFile, snapshotFrom } from "./engine-status-file.ts";
 import { withUnaskedStops } from "./unasked-stop.ts";
 import { withWslNotice } from "./wsl-launch.ts";
-export { engineMemory } from "../engine-memory.ts";
+export { engineMemory } from "../engine/engine-memory.ts";
 import { clientInstall } from "../contracts.ts";
 import type {
   AnyProviderDriver,
@@ -492,6 +492,9 @@ export class ProviderRegistry {
             highlevelMcp: inst.adapter.capabilities.highlevelMcp === true,
             browserMcp: inst.adapter.capabilities.browserMcp === true,
             images: inst.adapter.capabilities.images === true,
+            imageOcr: inst.adapter.capabilities.imageOcr === true,
+            nativeImageInput: inst.adapter.capabilities.nativeImageInput === true,
+            nativeImageModels: inst.adapter.capabilities.nativeImageModels,
             effortLevels: inst.adapter.capabilities.effortLevels,
             modelVariants: inst.adapter.capabilities.modelVariants === true,
             queueing: inst.adapter.capabilities.queueing === true,

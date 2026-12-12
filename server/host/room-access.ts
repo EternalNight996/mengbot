@@ -1,5 +1,5 @@
 import type { HandoffView, RoomAddress } from "../coordinator.ts";
-import { peerAllowed, reachRefusal, type LookedAfterBy } from "../peer-roster.ts";
+import { peerAllowed, reachRefusal, type LookedAfterBy } from "../peer/peer-roster.ts";
 import type { GroupRecord, Store } from "../store.ts";
 
 export interface RoomAccessDeps {

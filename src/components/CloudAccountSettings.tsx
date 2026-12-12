@@ -1,21 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import type { CloudAccountState, CloudPlanBridge, CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
 import type { CloudCredit, CloudMachine, CloudTrial } from "../../electron/cloud-home.mjs";
-import { planTeam, teamPlan } from "../../electron/cloud-team-plan.mjs";
+import { planTeam, teamPlan } from "../../shared/runtime/cloud-team-plan.mjs";
 import { cloudFilesBridge } from "@/lib/cloud-files";
 import { moveLine } from "@/lib/cloud-send";
 import { activeLocale, t } from "@/lib/i18n";
+import { siteUrl } from "@/lib/site-domain";
 import { cloudCreditLine, cloudPlanLabel, cloudPlanLine, cloudPlanView, cloudTrialView, trialRunning, type CloudPlanView } from "@/lib/cloud-plan";
 import type { LocaleKey } from "@/locales";
 import { AccountsSheet } from "./AccountMenu";
 import { Card } from "./SettingsPrimitives";
+import { WebAccountCard } from "./WebAccountCard";
 import { CloudCancelPlan, type CloudRenewalActions } from "./CloudCancelPlan";
+import { UnlockSettingsCard } from "./UnlockSettingsCard";
+import { MengBotAccountCard } from "./keys/MengBotAccountCard";
+import { showToast } from "@/lib/toast";
+import { useStore } from "@/state/store";
 import { StagingMark } from "./cloud-buy/parts";
 import { CloudKeepHere } from "./CloudKeepHere";
 import { CloudSetupSteps } from "./CloudSetupSteps";
 import { useCloudSendNotice } from "./CloudSendStrip";
 import { OpenFilesButton } from "./OpenFilesButton";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
+import { Clock3, Monitor, Smartphone, Users } from "lucide-react";
 
 export { cloudPlanLabel };
 
@@ -178,6 +185,29 @@ export function TeamPeopleCard({ team }: { team: { name: string; cloudPage?: str
   </Card>;
 }
 
+/** Why a Cloud, in four lines, where a signed-out person decides: what keeps running, where, on what, with whom. */
+function CloudPitch() {
+  const items = [
+    { icon: <Clock3 size={15} aria-hidden="true" />, title: t("cloudAccount.pitch.always"), detail: t("cloudAccount.pitch.alwaysDetail") },
+    { icon: <Monitor size={15} aria-hidden="true" />, title: t("cloudAccount.pitch.computer"), detail: t("cloudAccount.pitch.computerDetail") },
+    { icon: <Smartphone size={15} aria-hidden="true" />, title: t("cloudAccount.pitch.phone"), detail: t("cloudAccount.pitch.phoneDetail") },
+    { icon: <Users size={15} aria-hidden="true" />, title: t("cloudAccount.pitch.team"), detail: t("cloudAccount.pitch.teamDetail") },
+  ];
+  return <div data-cloud-pitch className="w-full rounded-xl border border-accent/25 bg-accent/[0.06] p-4">
+    <p className="text-[15px] font-semibold text-ink">{t("cloudAccount.pitch.title")}</p>
+    <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">{t("cloudAccount.pitch.lead")}</p>
+    <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+      {items.map((item) => <li key={item.title} className="flex items-start gap-2 rounded-lg bg-panel/70 px-3 py-2">
+        <span className="mt-0.5 shrink-0 text-accent-text">{item.icon}</span>
+        <span className="min-w-0">
+          <span className="block text-[13px] font-medium text-ink">{item.title}</span>
+          <span className="block text-[12px] leading-5 text-ink-secondary">{item.detail}</span>
+        </span>
+      </li>)}
+    </ul>
+  </div>;
+}
+
 export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamHome, onConnectPhone }: {
   linkRequest?: number; cloudHome?: boolean; teamHome?: { name: string; cloudPage?: string }; onConnectPhone?: () => void; onAddCloud?: () => void; onSignIn?: () => void;
 } = {}) {
@@ -188,6 +218,7 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
   const [addingEmail, setAddingEmail] = useState(false);
   const [loginSheet, setLoginSheet] = useState(false);
   const [homeFailed, setHomeFailed] = useState(false), [phoneFailed, setPhoneFailed] = useState(false);
+  const { dispatch } = useStore();
   const generation = useRef(0), revision = useRef(0), pending = useRef(false);
   const link = useRef({ request: 0, arrived: false, connected: false });
   useEffect(() => {
@@ -203,11 +234,15 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
     });
     return () => { generation.current++; unsubscribe?.(); };
   }, [bridge]);
-  const perform = async (action: () => Promise<CloudAccountState>) => {
+  const perform = async (action: () => Promise<CloudAccountState>, success?: string) => {
     if (!bridge || pending.current) return;
     pending.current = true; setBusy(true); setError(false);
     const current = generation.current, started = revision.current;
-    try { const next = await action(); if (generation.current === current && revision.current === started) setAccount(next); }
+    try {
+      const next = await action();
+      if (generation.current === current && revision.current === started) setAccount(next);
+      if (success) showToast(success);
+    }
     catch { if (generation.current === current && revision.current === started) setError(true); }
     finally { pending.current = false; if (generation.current === current) setBusy(false); }
   };
@@ -253,9 +288,12 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
   if (!bridge) {
     const plan = window.ogb?.remoteClient?.active || !cloudHome ? undefined : window.ogb?.cloudPlan;
     return <>
+      <WebAccountCard />
       {cloudHome && teamHome ? <TeamPeopleCard team={teamHome} />
         : plan ? <CloudPlanOnCloud bridge={plan} onConnectPhone={onConnectPhone} /> : <p className="text-[13px] text-ink-secondary">{t("cloudAccount.desktopOnly")}</p>}
       {plan && !teamHome && <CloudKeepHere bridge={window.ogb?.cloudSendPage} />}
+      <UnlockSettingsCard />
+      <MengBotAccountCard />
     </>;
   }
   const view = cloudPlanView(account);
@@ -266,10 +304,10 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
   const setUp: CloudMachine | undefined = view.kind === "paid" ? { status: "provisioning" } : undefined;
   const machine: CloudMachine | undefined = onTeamPlan ? team?.machine ?? setUp : account?.status === "connected" ? account.machine ?? setUp : undefined;
   const enrollment = account?.status === "connecting" ? account.enrollment : undefined;
+  // One place to pay: the subscribe page also redeems unlock codes. The bare pay site is no longer offered.
   const addCloudButton = <div className="flex flex-col items-start gap-1">
-    <a className="ui-button ui-button-primary" href="https://pay.mengbot.com.cn/" target="_blank" rel="noreferrer">购买解锁码</a>
-    <a className="ui-button" href="https://pay.mengbot.com.cn/subscribe" target="_blank" rel="noreferrer">订阅方案（需登录）</a>
-    <p className="text-[12px] text-ink-secondary">买断一次付费永久有效；订阅按月，先登录账号再扫码。</p>
+    <a className="ui-button ui-button-primary" href={siteUrl("pay", "/subscribe?source=client.app_settings")} target="_blank" rel="noreferrer">{t("cloudAccount.subscribe")}</a>
+    <p className="text-[12px] text-ink-secondary">{t("cloudAccount.subscribeNote")}</p>
   </div>;
   return <>
     <p className="text-[13px] leading-relaxed text-ink-secondary">{t("cloudAccount.optional")}</p>
@@ -278,8 +316,9 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
       {(!account || view.kind === "unknown") && <p role="status" className="text-[13px] text-ink-secondary">{t("cloudAccount.loading")}</p>}
       {message && <p role="status" className="mb-3 text-[13px] text-ink-secondary">{message}</p>}
       {(view.kind === "signed-out" || view.kind === "removed") && <div className="flex flex-col items-start gap-3">
+        <CloudPitch />
         {addCloudButton}
-        {bridge.begin && <button type="button" disabled={busy} className="text-[13px] font-medium text-accent-text underline underline-offset-2 hover:text-ink" onClick={() => { setLoginSheet(true); void perform(() => bridge.begin()); }}>登录云端账号</button>}
+        {bridge.begin && <button type="button" disabled={busy} className="text-[13px] font-medium text-accent-text underline underline-offset-2 hover:text-ink" onClick={() => { setLoginSheet(true); void perform(() => bridge.begin()); }}>{t("cloudAccount.signIn")}</button>}
       </div>}
       {account?.status === "connecting" && <div className="flex flex-col items-start gap-3">
         <p role="status" className="text-[13px] text-ink-secondary">{t("cloudAccount.browser")}</p>
@@ -293,6 +332,7 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
       </div>}
       {signed && <div className="flex flex-col gap-3">
         {account.account && <p className="break-all text-[14px] text-ink">{account.account.email}</p>}
+        <button type="button" className="ui-button ui-button-primary w-fit" onClick={() => dispatch({ type: "showCloudConsole" })}>{t("cloudConsole.open")}</button>
         {line && <p role="status" data-cloud-plan={view.kind} className="text-[15px] font-medium text-ink">{line}
           {view.kind === "paid" && view.checking && <span className="ms-2 text-[12px] font-normal text-ink-secondary">{t("cloudAccount.checking")}</span>}</p>}
         {account.subscription && <p data-cloud-subscription className="text-[13px] text-ink-secondary">
@@ -300,10 +340,13 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
         </p>}
         {account.status === "connected" && trialLines(account.trial, account.credit)}
         {view.kind === "free" && addCloudButton}
+        {account.status === "connected" && account.machine?.status === "ready" && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("cloudAccount.manageHint")}</p>}
         <div className="flex flex-wrap gap-2">
           {view.kind === "reauth"
             ? <button type="button" disabled={busy} className="ui-button" onClick={() => void perform(() => bridge.signInAgain())}>{t("cloudAccount.signInAgain")}</button>
             : <>
+              {/* "Open the Cloud" lives on the machine card only: that one knows whether the Cloud is moving or out
+                  of reach, and hides the button when opening it would fail. A second copy here could not know. */}
               {!(view.kind === "free" && addCloudButton) && <button type="button" disabled={busy} className="ui-button" onClick={() => void perform(() => bridge.openDashboard())}>{view.kind === "free" ? t("cloudAccount.dashboard") : dashboardLabel(account, view)}</button>}
               <button type="button" disabled={busy} className="ui-button" onClick={() => void perform(() => bridge.refresh())}>{t("organization.refresh")}</button>
             </>}
@@ -313,11 +356,20 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
         {view.kind === "free" && !confirm && <p className="text-[12px] text-ink-secondary">{t(window.ogb?.accounts ? "cloudAccount.otherEmailOrTeam" : "cloudAccount.otherEmail")}{" "}
           <button type="button" data-cloud-other-email disabled={busy} className="underline hover:text-ink" onClick={() => (window.ogb?.accounts ? setAddingEmail(true) : setConfirm(true))}>{t(window.ogb?.accounts ? "cloudAccount.addOtherEmail" : "cloudAccount.useOtherEmail")}</button></p>}
         {addingEmail && <AccountsSheet adding="" onClose={() => setAddingEmail(false)} />}
-        {confirm && <div role="group" aria-label={t("cloudAccount.signoutTitle")} className="rounded-lg border border-hairline/40 p-3">
-          <p className="text-[13px] text-ink-secondary">{t("cloudAccount.signoutHelp")}</p><div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" autoFocus disabled={busy} className="ui-button" onClick={() => setConfirm(false)}>{t("cloudAccount.keep")}</button>
-            <button type="button" disabled={busy} className="ui-button text-danger" onClick={() => void perform(() => bridge.signOut())}>{t("cloudAccount.signOut")}</button>
-          </div></div>}
+        {confirm && <div className="ui-scrim fixed inset-0 z-[60] flex items-center justify-center p-4" onMouseDown={(event) => event.target === event.currentTarget && setConfirm(false)}>
+          <div role="alertdialog" aria-modal="true" aria-label={t("cloudAccount.signoutTitle")} data-cloud-signout-dialog className="w-full max-w-[420px] rounded-2xl border border-hairline/50 bg-panel p-5 shadow-2xl">
+            <p className="text-[13px] leading-relaxed text-ink-secondary">{t("cloudAccount.signoutHelp")}</p><div className="mt-4 flex justify-end gap-2">
+              <button type="button" autoFocus disabled={busy} className="ui-button" onClick={() => setConfirm(false)}>{t("cloudAccount.keep")}</button>
+              <button type="button" disabled={busy} className="ui-button text-danger" onClick={() => void perform(async () => {
+                const result = await bridge.signOut();
+                // The AI MengBot account is this person's; leaving it signed in would keep the previous email and its
+                // apikey grant after the account that owns them is gone.
+                await window.ogb?.mengbotAccount?.signOut?.().catch(() => {});
+                return result;
+              }, t("cloudAccount.signedOut"))}>{t("cloudAccount.signOut")}</button>
+            </div>
+          </div>
+        </div>}
       </div>}
       {error && <p role="alert" className="mt-3 text-[13px] text-danger">{t("cloudAccount.actionFailed")}</p>}
       {!account && <button type="button" disabled={busy} className="ui-button mt-3" onClick={() => void perform(() => bridge.state())}>{t("organization.refresh")}</button>}
@@ -327,5 +379,7 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
       : cloudHomeCard({ machine, busy, failed: homeFailed, onConnect: connectHome, trial: Boolean(account?.trial), waking: account?.waking === true, moving }))}
     {signed && view.kind === "paid" && !onTeamPlan && cloudPhoneCard({ ready: machine?.status === "ready", busy, failed: phoneFailed, onUse: openOnPhone })}
     <CloudKeepHere bridge={window.ogb?.cloudSendPage} />
+    <UnlockSettingsCard />
+    <MengBotAccountCard />
   </>;
 }

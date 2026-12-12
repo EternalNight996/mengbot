@@ -1,0 +1,10 @@
+# Maintainer review is required on the open-core boundary, the cloud seam and
+# the licensing files. Enforced when the ruleset requires code-owner review.
+/enterprise/                    @EternalNight996
+/server/brand.ts                @EternalNight996
+/server/tunnel.ts               @EternalNight996
+/LICENSE                        @EternalNight996
+/NOTICE                         @EternalNight996
+/LICENSING.md                   @EternalNight996
+/CLA.md                         @EternalNight996
+/.github/                       @EternalNight996

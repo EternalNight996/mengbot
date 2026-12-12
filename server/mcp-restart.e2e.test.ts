@@ -6,13 +6,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-import { launchVerificationServer } from "../scripts/control-mb.ts";
+import { launchVerificationServer } from "../scripts/control-mengbot.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
 const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
 
 it("restart keeps the key and replaces the warm process, and so does turning the server off and on in one turn", async () => {
-  const scratch = mkdtempSync(join(tmpdir(), "mb-mcp-restart-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-mcp-restart-"));
   const gate = join(scratch, "finish");
   const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
   const api = async (method: string, path: string, body?: unknown, token?: string) => {

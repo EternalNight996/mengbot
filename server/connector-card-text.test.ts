@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { connectorCardDescription, connectorCardText, signInCardText } from "./connector-card-text.ts";
+import { connectorCardDescription, connectorCardText, signInCardText } from "./connector/connector-card-text.ts";
 import "./server-line-packs.ts";
 
 describe("connectorCardText", () => {

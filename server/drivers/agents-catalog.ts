@@ -10,6 +10,7 @@ import { USAGE_LIMITS_TOOL_DEFINITION } from "./agents-usage-tool.ts";
 import { WAIT_TOOL_DEFINITIONS, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts";
 import { COMPUTER_ASK_TOOL_DEFINITIONS, COMPUTER_ASK_TOOL_NAMES } from "./agents-computer-ask-tool.ts";
 import { MENGBOT_TOOL_DEFINITIONS } from "./agents-mengbot-tools.ts";
+import { MALL_TOOL_DEFINITIONS, MARKET_TOOL_DEFINITIONS } from "./agents-mall-tools.ts";
 import { PERSON_TOOL_DEFINITIONS } from "./agents-person-tools.ts";
 import { RESEARCH_TOOL_DEFINITIONS, RESEARCH_TOOL_NAMES, X_TOOL_NAMES } from "./agents-research-tools.ts";
 import type { CatalogProfile } from "./agents-catalog-profile.ts";
@@ -233,6 +234,13 @@ const TOOL_DEFINITIONS = [
       reply: { type: "string", enum: ["resume", "none"], description: "resume (default): the result resumes you. none: a one-way notice that is never awaited; nothing comes back and nothing resumes you." },
       consult: { type: "boolean", description: "True for a question: the teammate answers from what it knows, acting on nothing, and you are resumed with the answer. Leave out for work." },
       done_when: { type: "string", maxLength: 1000, description: "Optional: what must be true for this to count as done, in one or two sentences; the teammate is held to it." },
+      acceptance: {
+        type: "object",
+        description: "Optional: a check that decides the work is really done. file: a path relative to the teammate's work directory that must exist and not be empty (e.g. report.md). human: a question the person answers. Command and URL checks are the person's to declare, not yours.",
+        properties: { kind: { type: "string", enum: ["file", "human"] }, spec: { type: "string", maxLength: 500 } },
+        required: ["kind", "spec"],
+        additionalProperties: false,
+      },
       answers: { type: "string", description: "Only to answer a teammate's question instead of sending work: the assignment id its question note names. message is the answer." },
     }, required: ["bot_ids", "message"] },
   },
@@ -460,7 +468,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "request_credential",
     description:
-      "Ask the person for a secret on a secure card in the app or a QR-paired phone, never in chat. credential_id: a key MengBot keeps (onePasswordToken: a 1Password service account token; email: a mailbox on any mail host, one card for its address and password). Other secrets: label, reason, delivery. You never see the value; end the turn, and you resume when they save or decline.",
+      "Ask the person for a secret on a secure card in the app or a QR-paired phone, never in chat. credential_id: a key MengBot keeps (email: a mailbox on any mail host, one card for its address and password). Other secrets: label, reason, delivery. You never see the value; end the turn, and you resume when they save or decline.",
     inputSchema: {
       type: "object",
       properties: {
@@ -497,7 +505,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "fill_login",
     description:
-      "Sign in with a login the person saved in MengBot or in their connected 1Password. Call it on the login page open in your browser: MengBot types the username, password and any one-time code itself, submits each step, and says where the page went; you never see the password. A login fills on its own site, such as any page of example.com. With no saved login for the site, sign in another way the person allowed (a code sent to their own email, which you read and type in, is one), or call request_sign_in.",
+      "Sign in with a login the person saved in MengBot or in their connected Bitwarden / Vaultwarden server. Call it on the login page open in your browser: MengBot types the username, password and any one-time code itself, submits each step, and says where the page went; you never see the password. A login fills on its own site, such as any page of example.com. With no saved login for the site, sign in another way the person allowed (a code sent to their own email, which you read and type in, is one), or call request_sign_in.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -523,6 +531,35 @@ const TOOL_DEFINITIONS = [
         },
       },
       required: ["text"],
+    },
+  },
+  {
+    name: "generate_image",
+    description:
+      "Make one picture from a written prompt with the picture service the person set up, saved into this conversation and attached to your reply. Use it when the person asks for a picture, illustration, drawing, logo idea or scene, and follow this tool's result: a made picture is saved here, never one you describe in words alone. Write the prompt as a full art brief (subject, composition, style, light); the model starts from nothing. Say what you made in one short line, then put the returned image line in your reply exactly as the result gives it.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        prompt: { type: "string", minLength: 1, maxLength: 2000, description: "What the picture shows, in plain words, including style and mood. At most 2000 characters." },
+        size: { type: "string", enum: ["1024x1024", "1024x1536", "1536x1024"], description: "Optional frame: square, tall or wide. Omit for square." },
+      },
+      required: ["prompt"],
+    },
+  },
+  {
+    name: "generate_video",
+    description:
+      "Make one short video clip from a written prompt with the video model the person set up. It is slow — up to about three minutes — so use it only when the person asks for a video or a moving shot, call it once, and then do nothing else while it runs. The clip is saved into this conversation and attached to your reply. Follow this tool's result: never claim a clip without it.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        prompt: { type: "string", minLength: 1, maxLength: 2000, description: "What the clip shows, and how the camera moves. At most 2000 characters." },
+        duration: { type: "integer", minimum: 2, maximum: 20, description: "Optional length in seconds, at most what the model allows; the model's own default when omitted." },
+        ratio: { type: "string", enum: ["16:9", "9:16", "1:1"], description: "Optional frame shape; omit for the model's default." },
+      },
+      required: ["prompt"],
     },
   },
   ...RESEARCH_TOOL_DEFINITIONS, ...HELPER_TOOL_DEFINITIONS, ...PERSON_TOOL_DEFINITIONS, ...DEVS_TOOL_DEFINITIONS,
@@ -877,6 +914,10 @@ const SKILL_TOOL_NAMES = new Set(["skills_list", "skill_manage"]);
 // Never advertised when sharing is off: a model shown a tool it cannot use spends turns finding out.
 export const SHARED_COMPUTER_TOOL_NAMES = new Set(["list_shared_computers", "shared_computer"]);
 const VOICE_TOOL_NAMES = new Set(["send_voice_note"]);
+// The media tools, listed only when the person's switches and saved credentials both allow the call: a model shown a
+// picture tool it cannot use spends turns finding out.
+const IMAGE_TOOL_NAMES = new Set(["generate_image"]);
+const VIDEO_TOOL_NAMES = new Set(["generate_video"]);
 const CHIEF_ONLY_TOOL_NAMES = new Set([
   "create_bot", "list_team_setup", "list_team_library", "propose_team_setup", "propose_bot_deletion", "manage_room", "retry_thread",
 ]);
@@ -891,6 +932,13 @@ const CLOUD_HOME_SURFACE = {
   description: "auto = suitable configured computer, cloud = the bot's cloud computer, browser = built-in browser. Omit to list. This server runs in the cloud: the user's own computer and a Local VM are not places here.",
 };
 
+/** The Experiment switch: off removes the shop tool from every profile, so no agent sees it at all. */
+let mallSearchOn = true;
+
+export function setMallSearchEnabled(on: boolean): void {
+  mallSearchOn = on;
+}
+
 export function availableTools(profile: CatalogProfile) {
   const tools = catalogTools(profile);
   const placed = profile.cloudHome
@@ -901,7 +949,7 @@ export function availableTools(profile: CatalogProfile) {
   return placed.map((tool) => ({ ...tool, inputSchema: advertisedSchema(tool.inputSchema, tool.description) }));
 }
 
-const FULL_INPUT_SCHEMAS = new Map<string, unknown>([...TOOL_DEFINITIONS, ...MENGBOT_TOOL_DEFINITIONS].map((tool) => [tool.name, tool.inputSchema]));
+const FULL_INPUT_SCHEMAS = new Map<string, unknown>([...TOOL_DEFINITIONS, ...MENGBOT_TOOL_DEFINITIONS, ...MALL_TOOL_DEFINITIONS, ...MARKET_TOOL_DEFINITIONS].map((tool) => [tool.name, tool.inputSchema]));
 
 /** A tool's input schema as the catalog writes it, before tools/list leaves anything out: what every call is held to. */
 export function fullInputSchema(name: string): unknown {
@@ -934,5 +982,15 @@ function catalogTools(profile: CatalogProfile) {
       const properties = Object.fromEntries(Object.entries(tool.inputSchema.properties).filter(([key]) => key !== "for_bot_id"));
       return { ...tool, description: tool.description.replace(CHIEF_PROFILE_TARGET, ""), inputSchema: { ...tool.inputSchema, properties } };
     });
-  return [...ROLE_TOOLS, ...(profile.mengbot === true ? MENGBOT_TOOL_DEFINITIONS : [])];
+  // Pictures and videos cost money and reach a provider, so each tool appears only where the person turned it on.
+  const MEDIA_READY_TOOLS = ROLE_TOOLS.filter((tool) =>
+    (!IMAGE_TOOL_NAMES.has(tool.name) || (profile.imageGen?.enabled === true && profile.imageGen.chat === true)) &&
+    (!VIDEO_TOOL_NAMES.has(tool.name) || profile.videoGen?.enabled === true));
+  // The person's MengBot also gets the shop search: what the mall already published, before it is built again.
+  // Every bot can search the shop before building the same thing again (unless the Experiment switch is off); only
+  // the person's MengBot also gets the MengBot-specific tools (rooms, teammates, routines).
+  // The shop search and the notification tools belong to the person's MengBot; the Experiment switch can drop the
+  // shop search for every bot without touching the rest of the catalog.
+  const mengbotTools = [...MENGBOT_TOOL_DEFINITIONS, ...MARKET_TOOL_DEFINITIONS, ...(mallSearchOn ? MALL_TOOL_DEFINITIONS : [])];
+  return [...MEDIA_READY_TOOLS, ...(profile.mengbot === true ? mengbotTools : [])];
 }

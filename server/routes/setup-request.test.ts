@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { DATA_DIR } from "../config.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { requiredScope } from "../request-auth.ts";
-import { openSetupOffer, setupTurnText, takeSetupRequest } from "../setup-request.ts";
+import { openSetupOffer, setupTurnText, takeSetupRequest } from "../setup/setup-request.ts";
 import { Store } from "../store.ts";
 import { createSetupRequestRoutes } from "./setup-request.ts";
 import { PASS } from "./table.ts";

@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { FileStamp, PageResult, ProcessEntry } from "./wait-probes.ts";
-import { CLOUD_IDLE_AWAKE_MS, createCloudPower } from "./cloud-power.ts";
+import type { FileStamp, PageResult, ProcessEntry } from "./wait/wait-probes.ts";
+import { CLOUD_IDLE_AWAKE_MS, createCloudPower } from "./cloud/cloud-power.ts";
 import { describeCondition, WAIT_WAKE_MS, WaitManager, waitList, type NewWaitCondition, type WaitManagerOptions, type WaitNotice, type WaitRecord } from "./waits.ts";
 
 const T0 = 1_800_000_000_000;
@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 function harness(options: Partial<WaitManagerOptions> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-waits-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-waits-"));
   dirs.push(dir);
   const file = join(dir, "waits.json");
   let clock = T0;

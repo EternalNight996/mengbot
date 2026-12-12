@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { personKey } from "../person-key.ts";
+import { personKey } from "../person/person-key.ts";
 import { teamAiOwner } from "./team-ai-owner.ts";
 
 const OLIVE = { email: "olive.smith@acme.test", role: "owner" as const };

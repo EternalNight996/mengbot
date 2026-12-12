@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CLOUD_CONNECTED_APPS_FILE, startCloudConnectedApps, type CloudConnectedAppsOptions } from "./cloud-connected-apps.ts";
+import { CLOUD_CONNECTED_APPS_FILE, startCloudConnectedApps, type CloudConnectedAppsOptions } from "./cloud/cloud-connected-apps.ts";
 import { connectionMode, connectorSetup, listToolkits, setManagedBrokerAccess } from "./composio.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
@@ -42,7 +42,7 @@ let lines: string[];
 let applied: ({ url: string; token: string } | null)[];
 
 beforeEach(() => {
-  dataDir = mkdtempSync(join(tmpdir(), "mb-cloud-connected-apps-"));
+  dataDir = mkdtempSync(join(tmpdir(), "mengbot-cloud-connected-apps-"));
   timers = [];
   lines = [];
   applied = [];
@@ -269,7 +269,7 @@ describe("a Cloud home's connected-apps installation", () => {
 });
 
 describe("a paid Cloud's grant", () => {
-  const GRANT = `v1.mb-machine-1.${"g".repeat(43)}`;
+  const GRANT = `v1.mengbot-machine-1.${"g".repeat(43)}`;
   const grantCalls = (calls: Call[]) => calls.filter((call) => call.path === "/v1/installation/cloud");
 
   it("presents the Admin's grant with the installation's token, once", async () => {

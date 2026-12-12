@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ToolResults, TOOL_RESULT_MAX_CHARS, TOOL_RESULT_PREVIEW_CHARS, TOOL_RESULT_TTL_MS } from "./tool-results.ts";
+import { ToolResults, TOOL_RESULT_MAX_CHARS, TOOL_RESULT_PREVIEW_CHARS, TOOL_RESULT_TTL_MS } from "./tool/tool-results.ts";
 
 const owner = { botId: "a", threadId: "chat" };
 

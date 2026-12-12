@@ -24,8 +24,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 
-import { runControlMb, verificationServerArgs, verificationServerEnvironment } from "./control-mb.ts";
-import { installedChrome } from "./testing/control-mb-ui.ts";
+import { runControlMb, verificationServerArgs, verificationServerEnvironment } from "./control-mengbot.ts";
+import { installedChrome } from "./testing/control-mengbot-ui.ts";
 import { FRAMES_START, FRAMES_STOP, launchChrome, switchExpression, TRANSCRIPT_BOX, type Chrome, type Page } from "./testing/bench-desktop-page.ts";
 import { removeTempDir, waitForExit } from "../server/testing/cleanup.ts";
 import { freePortBlock } from "../server/testing/ports.ts";
@@ -49,7 +49,7 @@ const { values } = parseArgs({
 const only = new Set((values.only ?? PHASES.join(",")).split(",").map((phase) => phase.trim()).filter(Boolean));
 for (const phase of only) if (!(PHASES as readonly string[]).includes(phase)) throw new Error(`unknown phase ${phase}; phases: ${PHASES.join(", ")}`);
 const IDLE_MS = Number(values["idle-seconds"]) * 1000;
-const STORAGE = { "mb-analytics-opt-out": "1", "mb-email-gate": "skipped", "mb-simple-mode-prompt": "1", "grok-move-2026-11": "1", "mb-advanced-mode": values.advanced ? "1" : "0" };
+const STORAGE = { "mengbot-analytics-opt-out": "1", "mengbot-email-gate": "skipped", "mengbot-simple-mode-prompt": "1", "grok-move-2026-11": "1", "mengbot-advanced-mode": values.advanced ? "1" : "0" };
 const log = (line: string) => process.stderr.write(`bench-desktop: ${line}\n`);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const round = (value: number, digits = 1) => Math.round(value * 10 ** digits) / 10 ** digits;
@@ -580,7 +580,7 @@ async function main() {
 
   let chrome: Chrome | undefined;
   if (needsUi) {
-    if (!chromePath) throw new Error("no Chrome: run `control-mb ui launch` once, or pass --chrome PATH");
+    if (!chromePath) throw new Error("no Chrome: run `control-mengbot ui launch` once, or pass --chrome PATH");
     chrome = await launchChrome(chromePath);
     cleanups.push(() => chrome!.close());
   }

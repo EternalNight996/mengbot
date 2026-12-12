@@ -8,7 +8,7 @@ import { installCloudFiles } from "./cloud-sync-main.mjs";
 test("Files keeps its settings in the folder main names (the staging Admin's own), else cloud-sync", async (t) => {
   const { existsSync } = await import("node:fs");
   for (const [stateDir, folder] of [[undefined, "cloud-sync"], ["cloud-sync-staging", "cloud-sync-staging"]]) {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "mb-files-dir-")));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-files-dir-")));
     const installed = installCloudFiles({
       app: { getPath: (name) => join(dir, name) }, ipcMain: { handle: () => {} }, dialog: {}, shell: { trashItem: async () => {} }, powerMonitor: { on: () => {} },
       fetch: async () => { throw new Error("offline"); }, localWorkspaceOnly: (_channel, handler) => handler, send: () => {}, cloudOrigin: () => null,
@@ -22,7 +22,7 @@ test("Files keeps its settings in the folder main names (the staging Admin's own
 });
 
 test("Files channels answer this computer's own window only, and share only a folder the person picked here", async (t) => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "mb-files-main-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-files-main-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const picked = join(dir, "home", "Clients");
   mkdirSync(picked, { recursive: true });
@@ -65,11 +65,11 @@ test("Files channels answer this computer's own window only, and share only a fo
 });
 
 test("a folder added on the Files page is lent, read only, and Stop sharing takes it back from lending", async (t) => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "mb-files-lend-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-files-lend-")));
   const picked = join(dir, "home", "Clients");
   mkdirSync(picked, { recursive: true });
   const handlers = new Map();
-  const env = { id: "my-cloud", origin: "https://mb-u-aaaaaaaaaaaa.fly.dev" };
+  const env = { id: "my-cloud", origin: "https://mengbot-u-aaaaaaaaaaaa.fly.dev" };
   let state = { enabled: false, folders: [], screen: false, internet: false, chrome: false, terminal: false };
   const saves = [];
   const sharing = {

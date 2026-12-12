@@ -131,7 +131,7 @@ describe("a slow cloud computer start", () => {
     await new Promise<void>(resolve => relay.listen(0, "127.0.0.1", resolve));
     const relayBase = `http://127.0.0.1:${(relay.address() as { port: number }).port}`;
 
-    home = mkdtempSync(join(tmpdir(), "mb-cloud-slow-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-cloud-slow-"));
     const data = join(home, "data");
     dumpFile = join(home, "dump.json");
     finishFile = join(home, "finish");

@@ -11,14 +11,24 @@ import {
   DEEPSEEK_MODELS,
   DEEPSEEK_MODELS_DEFAULT_TIMEOUT_MS,
   DEEPSEEK_MODELS_TIMEOUT_ENV,
+  DEEPSEEK_NATIVE_IMAGE_MODELS,
+  DSH_NATIVE_IMAGE_FLOOR,
+  DSH_UPDATE_COMMAND,
   DeepSeekAgentDriver,
+  deepseekImagePatchPath,
+  deepseekImagePatchYaml,
+  deepseekNativeImageArgs,
   deepseekPickerId,
+  deepseekReadsImagesNatively,
+  dshUpdateFor,
+  dshVersionNewer,
   deepseekSupport,
   deepseekWireValue,
   dshHome,
   fetchDeepSeekCatalog,
   hasDeepSeekKey,
   parseDeepSeekCatalog,
+  rememberDshVersion,
 } from "./deepseek.ts";
 
 describe("DeepSeek model ids", () => {
@@ -39,13 +49,18 @@ describe("DeepSeek model ids", () => {
     expect(deepseekPickerId('["a",1]')).toBeNull();
   });
 
-  it("ships the three official models with V4-Flash as default", () => {
+  it("ships both payment routes, with V4-Flash as default", () => {
+    // The account group must be listed before any Refresh: on a machine with no DEEPSEEK_API_KEY the official group
+    // fails the first prompt, and the picker used to offer nothing else.
     expect(DEEPSEEK_MODELS.default).toBe("deepseek-official/deepseek-v4-flash");
     expect(DEEPSEEK_MODELS.options.map((o) => o.id)).toEqual([
       "deepseek-official/deepseek-v4-flash",
       "deepseek-official/deepseek-flash",
       "deepseek-official/deepseek-v4-pro",
+      "deepseek-account/deepseek-flash",
+      "deepseek-account/deepseek-v4-pro",
     ]);
+    expect(DEEPSEEK_MODELS.options.find((o) => o.id === "deepseek-account/deepseek-flash")?.provider).toBe("DeepSeek Account");
   });
 });
 
@@ -55,7 +70,7 @@ describe("DeepSeek key detection", () => {
     for (const d of dirs.splice(0)) await removeTempDir(d);
   });
   const home = () => {
-    const d = mkdtempSync(join(tmpdir(), "mb-dsh-"));
+    const d = mkdtempSync(join(tmpdir(), "mengbot-dsh-"));
     dirs.push(d);
     return d;
   };
@@ -149,12 +164,71 @@ describe("DeepSeek ACP support", () => {
     expect(deepseekSupport.install?.command?.darwin).toBe("npm install -g @deepseek-ai/dsh");
     expect(deepseekSupport.install?.command?.win32).toBe("npm install -g @deepseek-ai/dsh");
     expect(deepseekSupport.install?.needsNode).toBe(true);
+  expect(deepseekSupport.install?.npmPackage).toBe("@deepseek-ai/dsh");
     // Keyless means "paste a key in Settings", never "sign in in Terminal".
     expect(deepseekSupport.install?.settings).toBe("connections");
   });
 
+  it("declares the OCR bridge instead of native image input", () => {
+    // dsh's initialize reports promptCapabilities.image: false; claiming images:true would let the composer
+    // promise a native attachment the prompt cannot carry.
+    expect(deepseekSupport.images).toBe(false);
+    expect(deepseekSupport.imageOcr).toBe(true);
+    expect(deepseekSupport.imageModels).toEqual(DEEPSEEK_NATIVE_IMAGE_MODELS);
+  });
+
+  it("enables native images for deepseek-flash only, on either provider", () => {
+    expect(deepseekReadsImagesNatively("deepseek-official/deepseek-flash")).toBe(true);
+    expect(deepseekReadsImagesNatively("deepseek-account/deepseek-flash")).toBe(true);
+    expect(deepseekReadsImagesNatively('["deepseek-official","deepseek-flash"]')).toBe(true);
+    expect(deepseekReadsImagesNatively("deepseek-official/deepseek-v4-flash")).toBe(false);
+    expect(deepseekReadsImagesNatively("deepseek-official/deepseek-v4-pro")).toBe(false);
+    expect(deepseekReadsImagesNatively("my-gateway/deepseek-flash")).toBe(false);
+    expect(deepseekReadsImagesNatively(undefined)).toBe(false);
+  });
+
+  it("patches only the static route, because initialize resolves the image flag from it", () => {
+    expect(deepseekImagePatchYaml("deepseek-official")).toBe(
+      "- id: acp\n  config:\n    provider: deepseek-official\n    model: deepseek-flash\n",
+    );
+    expect(deepseekImagePatchYaml("deepseek-account")).toContain("provider: deepseek-account");
+    expect(deepseekImagePatchPath("deepseek-account")).toMatch(/mengbot-dsh-patches[\\/]acp-deepseek-account-flash\.patch\.yml$/);
+  });
+
+  it("passes --patch only for an image model on a new enough dsh", () => {
+    const args = deepseekNativeImageArgs("deepseek-official/deepseek-flash", DSH_NATIVE_IMAGE_FLOOR);
+    expect(args).toEqual(["--patch", deepseekImagePatchPath("deepseek-official")]);
+    expect(deepseekNativeImageArgs("deepseek-official/deepseek-flash", "0.2.2-rc.4")).toBeNull();
+    expect(deepseekNativeImageArgs("deepseek-official/deepseek-flash", null)).toBeNull();
+    expect(deepseekNativeImageArgs("deepseek-official/deepseek-v4-pro", DSH_NATIVE_IMAGE_FLOOR)).toBeNull();
+    expect(deepseekNativeImageArgs(null, DSH_NATIVE_IMAGE_FLOOR)).toBeNull();
+  });
+
+  it("spawns the route patch for flash bots and the plain profile for everything else", () => {
+    const cli = "dsh-native-image-test";
+    rememberDshVersion(cli, DSH_NATIVE_IMAGE_FLOOR);
+    const flash = deepseekSupport.spawnArgs(
+      { cli, fullAuto: false },
+      { model: deepseekWireValue("deepseek-account/deepseek-flash") } as never,
+    );
+    expect(flash.slice(0, 2)).toEqual(["--profile", "acp"]);
+    expect(flash).toContain("--patch");
+    expect(flash.at(-1)).toBe(deepseekImagePatchPath("deepseek-account"));
+    expect(deepseekSupport.spawnArgs(
+      { cli, fullAuto: false },
+      { model: deepseekWireValue("deepseek-official/deepseek-v4-pro") } as never,
+    )).toEqual(["--profile", "acp"]);
+  });
+
   it("is authenticated exactly when a DeepSeek key is reachable", () => {
-    expect(deepseekSupport.isAuthenticated({ DEEPSEEK_API_KEY: "sk-x", DSH_HOME: "/nonexistent/dsh" }, { cli: "dsh", fullAuto: false }, "deepseek")).toBe(true);
+    expect(dshVersionNewer("0.2.2-rc.5", "0.1.7-rc.2")).toBe(true);
+  expect(dshVersionNewer("0.2.2", "0.2.2-rc.5")).toBe(true);
+  expect(dshVersionNewer("0.2.2-rc.1", "0.2.2-rc.5")).toBe(false);
+  expect(dshVersionNewer("0.1.7-rc.2", "0.1.7-rc.2")).toBe(false);
+  expect(dshUpdateFor("0.1.7-rc.2", "0.2.2-rc.5")).toMatchObject({ command: DSH_UPDATE_COMMAND, title: "DeepSeek Harness 0.2.2-rc.5 is available" });
+  expect(dshUpdateFor("0.2.2-rc.5", "0.2.2-rc.5")).toBeUndefined();
+  expect(dshUpdateFor("0.2.2-rc.5", null)).toBeUndefined();
+  expect(deepseekSupport.isAuthenticated({ DEEPSEEK_API_KEY: "sk-x", DSH_HOME: "/nonexistent/dsh" }, { cli: "dsh", fullAuto: false }, "deepseek")).toBe(true);
     expect(deepseekSupport.isAuthenticated({ DSH_HOME: "/nonexistent/dsh" }, { cli: "dsh", fullAuto: false }, "deepseek")).toBe(false);
   });
 
@@ -269,9 +343,10 @@ process.stdin.on("data", (chunk) => {
   });
 
   function fakeCli(env: Record<string, string>): { cli: string; env: Record<string, string>; dump: string } {
-    const home = mkdtempSync(join(tmpdir(), "mb-dsh-probe-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-dsh-probe-"));
     dirs.push(home);
-    const cli = join(home, "fake-dsh.ts");
+    // CommonJS, so Node 24 runs it whatever the package type is; require above needs that.
+    const cli = join(home, "fake-dsh.cjs");
     writeFileSync(cli, FAKE_CLI_SOURCE, { mode: 0o755 });
     const dump = join(home, "calls.json");
     // The spawn gets exactly this env, so PATH must survive for the `/usr/bin/env node` shebang.
@@ -280,7 +355,7 @@ process.stdin.on("data", (chunk) => {
 
   it("drives initialize → session/new → session/close and returns the catalog", async () => {
     const { cli, env, dump } = fakeCli({});
-    const cwd = mkdtempSync(join(tmpdir(), "mb-dsh-ws-"));
+    const cwd = mkdtempSync(join(tmpdir(), "mengbot-dsh-ws-"));
     dirs.push(cwd);
     await expect(fetchDeepSeekCatalog(cli, env, cwd)).resolves.toEqual(PARSED);
     const calls = JSON.parse(readFileSync(dump, "utf8")) as Array<{ method: string; params: any }>;
@@ -333,7 +408,7 @@ describe("DeepSeek Harness after a provider was added in dsh since its process s
     }
   });
   const open = async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-deepseek-stale-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-deepseek-stale-"));
     const modelsFile = join(scratch, "models");
     writeFileSync(modelsFile, `${base}\n`);
     const instance = await DeepSeekAgentDriver.create({
@@ -391,7 +466,7 @@ describe("DeepSeek Harness when a turn's tools change", () => {
   });
 
   it("resumes the session in a fresh process instead of the one where it is still open", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-deepseek-active-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-deepseek-active-"));
     const instance = await DeepSeekAgentDriver.create({
       instanceId: "deepseek-active", displayName: "DeepSeek Harness", enabled: true,
       config: { cli: FAKE_CLI, fullAuto: false, workspace: scratch },

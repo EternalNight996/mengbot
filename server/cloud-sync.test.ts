@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { SyncError, createCloudSync, type CloudSync } from "./cloud-sync.ts";
+import { SyncError, createCloudSync, type CloudSync } from "./cloud/cloud-sync.ts";
 
 const PC = "3f9c2a4e-8b1d-4c6e-9a7f-2d5e8c1b0a93";
 const GB = 1024 ** 3;
@@ -11,7 +11,7 @@ const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const scratch: string[] = [];
 const open: CloudSync[] = [];
 function setup(options: { freeBytes?: number; now?: () => number } = {}) {
-  const home = mkdtempSync(join(tmpdir(), "mb-cloud-sync-"));
+  const home = mkdtempSync(join(tmpdir(), "mengbot-cloud-sync-"));
   scratch.push(home);
   const dataDir = join(home, ".mengbot");
   mkdirSync(dataDir);

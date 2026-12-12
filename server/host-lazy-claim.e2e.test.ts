@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { writeFileAtomic } from "./atomic.ts";
 import { CONTROL_BUSY, CONTROL_HANDED_BACK, CONTROL_REFUSAL_PLAIN, CONTROL_WAITED, controlRefusal, createControlClient } from "./control-client.ts";
-import { computerPersonAwayText } from "./computer-wait.ts";
+import { computerPersonAwayText } from "./computer/computer-wait.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
@@ -117,7 +117,7 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
   const ASKS = "ask";
 
   beforeAll(async () => {
-    home = mkdtempSync(join(tmpdir(), "mb-host-lazy-claim-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-host-lazy-claim-"));
     data = join(home, "data");
     ui = join(home, "static");
     stateFile = join(home, "vm.json");

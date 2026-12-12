@@ -46,6 +46,24 @@ describe("usage budget and prices cards", () => {
     expect(both).toContain('value="EUR"');
   });
 
+  it("offers a meter per row, and a per-unit rate instead of three token figures", () => {
+    fixture.config = config(["billing"], {
+      billing: {
+        currency: "USD",
+        prices: {
+          "live/moss-live-1.0": { inputPerMillion: 0, outputPerMillion: 0, unit: "second", unitPrice: 0.0004 },
+          "claude-sonnet-5": { inputPerMillion: 4, outputPerMillion: 16 },
+        } as never,
+      },
+    });
+    const html = renderToStaticMarkup(createElement(UsageBudgetCards, { budget: null }));
+    // 每一行都有口径下拉，按秒的那行显示单价而不是 token 三格。
+    expect(html.match(/data-price-unit=/g)?.length).toBe(2);
+    expect(html).toContain('value="sec');
+    expect(html).toContain("per second");
+    expect(html).toContain("0.0004");
+  });
+
   it("says when no cap is set and tones the bar by state", () => {
     fixture.config = config(["budgets"]);
     expect(renderToStaticMarkup(createElement(UsageBudgetCards, { budget: null }))).toContain("No limit is set");

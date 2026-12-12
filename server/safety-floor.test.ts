@@ -28,7 +28,7 @@
 // gets a second reading.
 import { describe, expect, it } from "vitest";
 
-import { floorReading, floorVerdict, MAX_COMMAND_LENGTH } from "./safety-floor.ts";
+import { floorReading, floorVerdict, MAX_COMMAND_LENGTH } from "./safety/safety-floor.ts";
 
 type Platform = "darwin" | "linux" | "win32";
 const PLATFORMS: Platform[] = ["darwin", "linux", "win32"];
@@ -718,7 +718,7 @@ describe("floorVerdict", () => {
     expect(floorVerdict("rm -rf /tmp", "linux", "/tmp")).toBeNull();
     expect(floorVerdict("rm -rf /tmp/sandbox-home", "linux", "/tmp/sandbox-home")).toBeNull();
     expect(floorVerdict("rm -rf /private/tmp", "darwin", "/private/tmp")).toBeNull();
-    expect(floorVerdict("rm -rf /var/folders/ab/cd/T/mb-home", "darwin", "/var/folders/ab/cd/T/mb-home")).toBeNull();
+    expect(floorVerdict("rm -rf /var/folders/ab/cd/T/mengbot-home", "darwin", "/var/folders/ab/cd/T/mengbot-home")).toBeNull();
     expect(floorVerdict("rd /s /q C:\\Users\\ci\\AppData\\Local\\Temp\\home", "win32", "C:\\Users\\ci\\AppData\\Local\\Temp\\home")).toBeNull();
     // the command that says "home" still means it
     expect(floorVerdict("rm -rf ~", "linux", "/tmp")?.rule).toBe("delete-home");

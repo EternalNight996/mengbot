@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { agentBrowserDevToolsPorts, agentBrowserStreamPorts } from "../../browser-engine.ts";
+import { agentBrowserDevToolsPorts, agentBrowserStreamPorts } from "../browser-engine.ts";
 import { BrowserEgress, OwnListeners, staticOwnPorts, UNSHARED_NOTICE } from "./registry.ts";
 import type { ListenerOwnership } from "./ownership.ts";
 
@@ -51,13 +51,13 @@ describe("MengBot's own listeners", () => {
   });
 
   it("finds the ports agent-browser's daemons and Chrome profiles name", () => {
-    const home = mkdtempSync(join(tmpdir(), "mb-egress-ports-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-egress-ports-"));
     const run = join(home, ".agent-browser");
     mkdirSync(run, { recursive: true });
     writeFileSync(join(run, "bot-1.stream"), "50832\n");
     writeFileSync(join(run, "bot-2.stream"), "not a port");
     writeFileSync(join(run, "bot-1.pid"), "1234");
-    expect(agentBrowserStreamPorts({ HOME: home, USERPROFILE: home, AGENT_BROWSER_SESSION: "mb" })).toEqual([50832]);
+    expect(agentBrowserStreamPorts({ HOME: home, USERPROFILE: home, AGENT_BROWSER_SESSION: "mengbot" })).toEqual([50832]);
     const temp = join(home, "tmp");
     mkdirSync(join(temp, "agent-browser-chrome-0e60"), { recursive: true });
     mkdirSync(join(temp, "unrelated"), { recursive: true });

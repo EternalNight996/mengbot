@@ -3,17 +3,17 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
-import { ownerOnlyConversation } from "./cloud-lending.ts";
-import { stampOwner } from "./cloud-owner-lines.ts";
+import { ownerOnlyConversation } from "./cloud/cloud-lending.ts";
+import { stampOwner } from "./cloud/cloud-owner-lines.ts";
 import {
   DREAM_CONVERSATION_BYTES, DREAM_MARKER, DREAM_TOTAL_BYTES, MAX_IDEAS, MAX_LEARNED,
   dreamConversations, dreamPrompt, parseDream, type DreamConversation, type DreamSource,
-} from "./memory-dream.ts";
-import { parseMemoryEntries } from "./memory-entries.ts";
-import { flushMemoryJournal, readMemoryJournal } from "./memory-journal.ts";
-import { closeMessageDb } from "./message-db.ts";
+} from "./memory/memory-dream.ts";
+import { parseMemoryEntries } from "./memory/memory-entries.ts";
+import { flushMemoryJournal, readMemoryJournal } from "./memory/memory-journal.ts";
+import { closeMessageDb } from "./message/message-db.ts";
 import type { Message } from "./store.ts";
-import { createMemoryUpkeep, NO_DREAM_ENGINE, type UpkeepBot, type UpkeepEngine } from "./memory-upkeep.ts";
+import { createMemoryUpkeep, NO_DREAM_ENGINE, type UpkeepBot, type UpkeepEngine } from "./memory/memory-upkeep.ts";
 import { ensureWorkspace, readMemoryTopic, workspaceDir, writeMemoryFile, WORKSPACES_DIR } from "./workspace.ts";
 
 type Path = ReturnType<DreamSource["activePath"]>;

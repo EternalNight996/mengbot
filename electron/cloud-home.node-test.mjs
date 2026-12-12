@@ -10,7 +10,7 @@ import { handSaved } from "./own-home-main.mjs";
 import { homeLook, withoutOldCloudHome } from "./cloud-list.mjs";
 
 const NOW = 1_800_000_000_000;
-const origin = "https://mb-u-1a2b3c4d5e6f.fly.dev";
+const origin = "https://mengbot-u-1a2b3c4d5e6f.fly.dev";
 const code = "ABCD-EFGH-JK23";
 
 test("the Admin says whether this account may move to its Cloud, and when an ended Cloud it still holds is deleted", () => {
@@ -45,8 +45,8 @@ test("a Cloud whose plan sleeps carries the Admin's power word; a malformed one 
 
 test("a malformed summary is no machine at all", () => {
   for (const input of [null, undefined, "ready", [], { state: "running", origin }, { state: "ready" }, { state: "ready", origin: null },
-    { state: "ready", origin: "http://mb-u-1a2b3c4d5e6f.fly.dev" }, { state: "ready", origin: `${origin}/pair` },
-    { state: "ready", origin: "https://user:pw@mb-u-1a2b3c4d5e6f.fly.dev" }, { state: "ready", origin: "https://localhost" },
+    { state: "ready", origin: "http://mengbot-u-1a2b3c4d5e6f.fly.dev" }, { state: "ready", origin: `${origin}/pair` },
+    { state: "ready", origin: "https://user:pw@mengbot-u-1a2b3c4d5e6f.fly.dev" }, { state: "ready", origin: "https://localhost" },
     { state: "stopped", origin: "javascript:alert(1)" }, { state: "toString", origin }, { state: "__proto__", origin },
     { state: "allowance_used", origin }]) {
     assert.equal(parseCloudSummary(input), null, JSON.stringify(input));
@@ -56,7 +56,7 @@ test("a malformed summary is no machine at all", () => {
 test("a pairing grant is accepted only for the machine it was asked for, fresh and well formed", () => {
   const grant = { cloudContractVersion: 1, origin, code, pairingUrl: `${origin}/pair#code=${code}`, expiresAt: NOW + 300_000, credential: `mb_pair_${"c".repeat(43)}` };
   assert.deepEqual(parsePairingGrant(grant, origin, NOW), { origin, code, expiresAt: NOW + 300_000 });
-  for (const bad of [{ ...grant, origin: "https://mb-u-ffffffffffff.fly.dev" }, { ...grant, cloudContractVersion: 2 }, { ...grant, code: "abcd-efgh-jk23" },
+  for (const bad of [{ ...grant, origin: "https://mengbot-u-ffffffffffff.fly.dev" }, { ...grant, cloudContractVersion: 2 }, { ...grant, code: "abcd-efgh-jk23" },
     { ...grant, code: "ABCD-EFGH-JK01" }, { ...grant, code: `${code}&x=1` }, { ...grant, expiresAt: NOW }, { ...grant, expiresAt: NOW + 3_600_000 }, null]) {
     assert.equal(parsePairingGrant(bad, origin, NOW), null, JSON.stringify(bad));
   }
@@ -110,12 +110,8 @@ async function admin(t) {
     for await (const _chunk of req) {}
     f.requests.push(`${req.method} ${req.url} ${req.headers.authorization === `Bearer ${accessToken}` ? "token" : "anonymous"}`);
     const send = (status, data) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
-    // Sign-in runs through the issuer and the pay exchange, on this origin.
-    if (req.url === "/device/auth" && req.method === "POST") return send(200, { device_code: "D".repeat(43), user_code: "ABCDE-FGHJK",
-      verification_uri: `${f.origin}/device`, verification_uri_complete: `${f.origin}/device?user_code=ABCDE-FGHJK`, expires_in: 600, interval: 5 });
-    if (req.url === "/device-ready" && req.method === "POST") return send(200, { ok: true });
-    if (req.url === "/token" && req.method === "POST") return send(200, { access_token: accessToken, token_type: "Bearer" });
-    if (req.url === "/api/cloud/desktop/oidc/exchange" && req.method === "POST" && req.headers.authorization === `Bearer ${accessToken}`) return send(200, { ...identity(), accessToken });
+    if (req.url === "/api/cloud/desktop/authorize") return send(201, { cloudContractVersion: 1, deviceCode: "A".repeat(43), userCode: "ABCDE-FGHJK",
+      verificationUriComplete: `${f.origin}/cloud/desktop?code=ABCDE-FGHJK`, expiresIn: 600, interval: 5 });
     if (req.url === "/api/cloud/desktop/token") return send(200, { ...identity(), accessToken });
     if (req.headers.authorization !== `Bearer ${accessToken}`) return send(401, { error: "invalid_token" });
     if (req.url === "/api/cloud/desktop/session") return send(200, { ...identity(), entitlement: f.entitlement, cloud: f.cloud ?? null });
@@ -126,7 +122,7 @@ async function admin(t) {
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   f.origin = `http://127.0.0.1:${server.address().port}`;
-  f.client = createCloudAccountClient({ origin: f.origin, oidcIssuer: f.origin, payOrigin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.fixture", now: () => f.now,
+  f.client = createCloudAccountClient({ origin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.fixture", now: () => f.now,
     store: { read: async () => f.saved, write: async value => { f.saved = structuredClone(value); } },
     openBrowser: async () => {}, onState: state => f.states.push(state),
     setTimer: callback => { f.timer = callback; return 1; }, clearTimer: () => { f.timer = null; } });
@@ -167,7 +163,7 @@ test("a grant for another machine or an Admin refusal never connects", async t =
   const f = await admin(t);
   f.cloud = { state: "ready", origin, pairingAvailable: true };
   await f.connect();
-  f.pairing = { origin: "https://mb-u-ffffffffffff.fly.dev", code, expiresAt: NOW + 300_000 };
+  f.pairing = { origin: "https://mengbot-u-ffffffffffff.fly.dev", code, expiresAt: NOW + 300_000 };
   await assert.rejects(f.client.pairHome(), /Invalid Cloud pairing response/);
   f.pairingStatus = 409;
   await assert.rejects(f.client.pairHome(), error => error.status === 409);
@@ -459,7 +455,7 @@ test("the Server menu opens My Cloud through the Cloud's own connection, never a
   await context.switchEnvironment("vps");
   assert.deepEqual(calls, ["remember:null", "look:vps"], "a server that doesn't answer: the window stays where it is");
   answers = true;
-  const acme = { id: "acme", name: "Acme", origin: "https://mb-u-acme.fly.dev", team: { id: "team-acme", role: "member" } };
+  const acme = { id: "acme", name: "Acme", origin: "https://mengbot-u-acme.fly.dev", team: { id: "team-acme", role: "member" } };
   context.environmentsState = { environments: [entry, other, acme], activeId: environments.LOCAL_ID };
   calls.length = 0; await context.switchEnvironment("acme");
   assert.deepEqual(calls, ['home:{"place":{"team":"team-acme","name":"Acme"}}'], "a team opens through the home window's team pairing, never a plain navigation");
@@ -473,7 +469,7 @@ test("the Server menu opens My Cloud through the Cloud's own connection, never a
   context.cloudAccount = { homeTarget: () => null, state: () => ({ status: "connected", machine: { status: "stopped" } }) }; context.remember({ accountId: "a1", origin });
   connect = async () => { calls.push("connect"); throw new Error("Your Cloud is not ready to connect yet."); };
   calls.length = 0; await context.switchEnvironment("cloud");
-  assert.deepEqual(calls, ["remember:null", "connect", "settings"], "not signed in there: Settings → MB Cloud says what to do next");
+  assert.deepEqual(calls, ["remember:null", "connect", "settings"], "not signed in there: Settings → MengBot Cloud says what to do next");
   signedIn = true; calls.length = 0; await context.switchEnvironment("cloud");
   assert.deepEqual(calls, ["remember:null", "connect", "active:cloud", `navigate:${origin}`], "signed in there already: it opens as any server does");
   context.cloudAccount = null; context.environmentsState = { environments: [entry, other], activeId: environments.LOCAL_ID };

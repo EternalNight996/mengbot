@@ -1,0 +1,5 @@
+{
+  "title": "已连接的应用",
+  "icon": "PlugZap",
+  "pages": ["index", "multiple-accounts", "self-hosted-composio"]
+}

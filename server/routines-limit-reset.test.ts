@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { recoverRun } from "./routine-recovery.ts";
+import { recoverRun } from "./routine/routine-recovery.ts";
 import { RoutineManager, type RoutineRun } from "./routines.ts";
 
 const START = new Date(2026, 9, 19, 9, 0, 0).getTime();
@@ -12,7 +12,7 @@ const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 function harness() {
-  const dir = mkdtempSync(join(tmpdir(), "mb-limit-routines-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-limit-routines-"));
   dirs.push(dir);
   let now = START;
   const resets = new Map<string, number | null>();

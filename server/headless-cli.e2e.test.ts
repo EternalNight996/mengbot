@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { launchVerificationServer, type VerificationServer } from "../scripts/control-mb.ts";
+import { launchVerificationServer, type VerificationServer } from "../scripts/control-mengbot.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const ENTRY = join(import.meta.dirname, "mengbot.ts");
@@ -35,7 +35,7 @@ const botsNow = async () => json(await cli(["bots", "--json"])).bots as any[];
 beforeAll(async () => {
   // A port range of its own (19975-19999), and a scripted fake engine.
   session = await launchVerificationServer({ ...process.env, MB_TEST_PORTS: "19975-19999" }, undefined, undefined, undefined, undefined, { scripted: true });
-  dir = mkdtempSync(join(tmpdir(), "mb-headless-cli-"));
+  dir = mkdtempSync(join(tmpdir(), "mengbot-headless-cli-"));
 }, 60_000);
 
 afterAll(async () => {

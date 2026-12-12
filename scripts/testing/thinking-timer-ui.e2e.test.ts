@@ -10,14 +10,14 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
-import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
+import { resolveAgentBrowserBinary } from "../../server/browser/browser-engine.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
-import { runControlMb } from "../control-mb.ts";
-import { UI_TOOLS_DIR } from "./control-mb-ui.ts";
+import { runControlMb } from "../control-mengbot.ts";
+import { UI_TOOLS_DIR } from "./control-mengbot-ui.ts";
 import { fixtureApi } from "./preview-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const CLI = join(ROOT, "scripts", "control-mb.ts");
+const CLI = join(ROOT, "scripts", "control-mengbot.ts");
 const forced = process.env.MB_UI_E2E === "1";
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
 const enabled = forced || Boolean(binary);
@@ -29,7 +29,7 @@ const run = enabled ? it : it.skip;
 const LAUNCH_TIMEOUT_MS = forced ? 600_000 : 180_000;
 
 // MB_UI_EVIDENCE_DIR keeps the screenshot (CI uploads it); otherwise it is temporary.
-const evidenceDir = process.env.MB_UI_EVIDENCE_DIR ? resolve(ROOT, process.env.MB_UI_EVIDENCE_DIR) : mkdtempSync(join(tmpdir(), "mb-ui-evidence-"));
+const evidenceDir = process.env.MB_UI_EVIDENCE_DIR ? resolve(ROOT, process.env.MB_UI_EVIDENCE_DIR) : mkdtempSync(join(tmpdir(), "mengbot-ui-evidence-"));
 const ownsEvidenceDir = !process.env.MB_UI_EVIDENCE_DIR;
 
 interface Launched {

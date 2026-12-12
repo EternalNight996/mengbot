@@ -110,7 +110,7 @@ const VIEWS = [
 ];
 
 mkdirSync(shots, { recursive: true });
-const profile = mkdtempSync(join(tmpdir(), "mb-windows-lend-chrome-"));
+const profile = mkdtempSync(join(tmpdir(), "mengbot-windows-lend-chrome-"));
 const chrome = await openChrome(profile);
 let ui: MountedPreview | undefined;
 try {

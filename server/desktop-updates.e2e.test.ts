@@ -9,10 +9,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { writeFileAtomic } from "./atomic.ts";
-import { HOST_WHILE_UPDATING, LOCAL_VM_UPDATING, LOCAL_VM_UPDATING_PROBLEM, VPS_OUTDATED_HINT } from "./desktop-updates.ts";
+import { HOST_WHILE_UPDATING, LOCAL_VM_UPDATING, LOCAL_VM_UPDATING_PROBLEM, VPS_OUTDATED_HINT } from "./desktop/desktop-updates.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
-import { VPS_CONTAINER_LABEL, VPS_MANAGED_LABEL, vpsContainerName } from "./vps-computer.ts";
+import { VPS_CONTAINER_LABEL, VPS_MANAGED_LABEL, vpsContainerName } from "./vps/vps-computer.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const OLD_DESKTOP = { containers: ["shared"], outdated: ["shared"], imageMissing: true, holdPull: true };
@@ -134,7 +134,7 @@ describe.skipIf(process.platform === "win32")("a bot's old desktop after an app 
   }
 
   beforeAll(() => {
-    home = mkdtempSync(join(tmpdir(), "mb-desktop-updates-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-desktop-updates-"));
     data = join(home, "data");
     stateFile = join(home, "vm.json");
     dumpFile = join(home, "dump.json");

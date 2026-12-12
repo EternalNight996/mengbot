@@ -8,8 +8,10 @@ import { colorSwatch, MENG_COLOR_LABEL, MENG_COLOR_NAMES, PICKABLE_STATES, type 
 import type { Bot } from "@/state/store";
 import { MASCOT_BODIES, MASCOT_BODY_IDS } from "../../../shared/mascot-bodies";
 import { HALLOWEEN_BODIES, HALLOWEEN_BODY_IDS } from "../../../shared/halloween-bodies";
-import { isHalloweenBody, type BotBodyId } from "../../../shared/bot-body";
+import { DREAMY_BODIES, DREAMY_BODY_IDS } from "../../../shared/dreamy-bodies";
+import { isDreamyBody, isHalloweenBody, type BotBodyId } from "../../../shared/bot-body";
 import { useHalloweenDressed, wornBody } from "@/lib/halloween-dress";
+import { useDreamyDressed, wornDreamyBody } from "@/lib/dreamy-dress";
 import { MengAvatar } from "../Avatar";
 import { AvatarImageGenerator } from "../AvatarImageGenerator";
 import { AvatarFraming, OrganizationAvatarIcons, RESET_MASCOT_PATCH, useAvatarImage, type AvatarPatch } from "../avatar-editing";
@@ -67,9 +69,15 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
   const pickMascot = (patch: AvatarPatch) => onPatch(crop === "mascot" ? patch : { ...patch, avatarCrop: "mascot" });
   const body = bot.mascotBody ?? "cursor";
   const dressed = useHalloweenDressed();
-  const costume = wornBody(bot.mascotBody, bot.color, dressed);
-  const [moreLooks, setMoreLooks] = useState(() => dressed || isHalloweenBody(body) || Boolean(bot.mascotExpression && bot.mascotExpression !== "idle"));
-  const dressedAs = costume !== body && isHalloweenBody(costume) ? HALLOWEEN_BODIES[costume].name : null;
+  const dreamyDressed = useDreamyDressed();
+  const costume = dreamyDressed ? wornDreamyBody(bot.mascotBody, bot.color, true) : wornBody(bot.mascotBody, bot.color, dressed);
+  const [moreLooks, setMoreLooks] = useState(() =>
+    dressed || dreamyDressed || isHalloweenBody(body) || isDreamyBody(body) || Boolean(bot.mascotExpression && bot.mascotExpression !== "idle"));
+  const dressedAs = costume !== body
+    ? isHalloweenBody(costume) ? HALLOWEEN_BODIES[costume].name
+      : isDreamyBody(costume) ? DREAMY_BODIES[costume].name
+        : null
+    : null;
   const bodyButton = (id: BotBodyId, name: string) => (
     <button
       key={id}
@@ -174,6 +182,12 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
                 </div>
                 <div className="grid grid-cols-5 gap-1.5" data-halloween-bodies>
                   {HALLOWEEN_BODY_IDS.map((id) => bodyButton(id, HALLOWEEN_BODIES[id].name))}
+                </div>
+                <div className="flex flex-wrap items-baseline gap-x-2 px-1 pb-1.5 pt-2 text-[12px] text-ink-tertiary">
+                  <span>{t("botPanel.avatar.dreamy")}</span>
+                </div>
+                <div className="grid grid-cols-5 gap-1.5" data-dreamy-bodies>
+                  {DREAMY_BODY_IDS.map((id) => bodyButton(id, DREAMY_BODIES[id].name))}
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2.5" role="group" aria-label={t("botPanel.avatar.face")}>
                   <span className="mr-0.5 text-[12px] text-ink-tertiary">{t("botPanel.avatar.face")}</span>

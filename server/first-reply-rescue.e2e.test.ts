@@ -3,12 +3,12 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { openSse } from "./testing/sse.ts";
 
 it("posts one rescue notice into a silent first reply, readable as plain text, and settles it when the reply starts", async () => {
-  const scratch = mkdtempSync(join(tmpdir(), "mb-first-reply-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-first-reply-"));
   const release = join(scratch, "release");
   const fixture = await launchVerificationServer({
     ...process.env, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, MB_FIRST_REPLY_NOTICE_MS: "1500",

@@ -3,7 +3,7 @@
 // browsers read them: HTML's X-Frame-Options processing and CSP Level 3's frame-ancestors.
 import type { IncomingHttpHeaders } from "node:http";
 
-import { fetchPublicPage, type PageFetchOptions } from "./wait-probes.ts";
+import { fetchPublicPage, type PageFetchOptions } from "./wait/wait-probes.ts";
 
 /** `unknown` whenever this can't be sure. */
 export type Framing = "allowed" | "blocked" | "unknown";

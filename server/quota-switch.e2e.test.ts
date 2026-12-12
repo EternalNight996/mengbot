@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { runControlMb, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-mb.ts";
+import { runControlMb, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-mengbot.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { freePortBlock } from "./testing/ports.ts";

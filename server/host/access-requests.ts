@@ -2,15 +2,15 @@
 // the inbox of the bot's owner (or of each admin, when nobody owns it). Allow gives the asker Can chat at once and tells
 // them in their own inbox. Security: the route is client-scoped and the gate lets anyone who can view the bot reach it;
 // the card's answer takes effect only while the person answering can edit the bot.
-import type { AdminActionRow } from "../admin-activity.ts";
+import type { AdminActionRow } from "../admin/admin-activity.ts";
 import { randomUUID } from "node:crypto";
 
 import { ACCESS_REQUEST_OPTIONS, atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
 import { botOwner, nameFromEmail } from "../../shared/bot-owner.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
-import { accessOf, type Viewer, type VisibleSet } from "../bot-visibility.ts";
-import type { CloudTeam, TeamRole } from "../cloud-team.ts";
-import { personKey } from "../person-key.ts";
+import { accessOf, type Viewer, type VisibleSet } from "../bot/bot-visibility.ts";
+import type { CloudTeam, TeamRole } from "../cloud/cloud-team.ts";
+import { personKey } from "../person/person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import type { BotRecord, Store } from "../store.ts";

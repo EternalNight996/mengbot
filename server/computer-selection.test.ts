@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pickComputer, type ComputerOption } from "./computer-selection.ts";
+import { pickComputer, type ComputerOption } from "./computer/computer-selection.ts";
 
 const option = (surface: ComputerOption["surface"], state: "ready" | "asleep" | "missing" | "off"): ComputerOption => ({
   surface,

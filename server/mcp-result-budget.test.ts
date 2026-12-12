@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { customMcpServers } from "./config.ts";
-import { attachCustomMcp, customMcpResultBudgets } from "./mcp-result-budget.ts";
+import { attachCustomMcp, customMcpResultBudgets } from "./mcp/mcp-result-budget.ts";
 
 const cfg = (mcpServers: Record<string, unknown>) =>
   ({ mcpServers }) as Parameters<typeof customMcpServers>[0];

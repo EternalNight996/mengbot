@@ -33,7 +33,7 @@ function deferred() {
   return { promise, resolve };
 }
 function freshDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "mb-data-tools-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-data-tools-"));
   dirs.push(dir);
   return dir;
 }

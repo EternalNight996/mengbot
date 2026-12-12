@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { WebhookRequestService, type WebhookRequestCard, type WebhookRequestStore } from "./webhook-requests.ts";
+import { WebhookRequestService, type WebhookRequestCard, type WebhookRequestStore } from "./webhook/webhook-requests.ts";
 import { WebhookManager } from "./webhooks.ts";
 
 const dirs: string[] = [];
@@ -28,7 +28,7 @@ class MemoryStore implements WebhookRequestStore {
 }
 
 function harness() {
-  const dir = mkdtempSync(join(tmpdir(), "mb-webhook-requests-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-webhook-requests-"));
   dirs.push(dir);
   let now = Date.parse("2026-10-17T10:00:00Z");
   const queued: Array<{ webhookId: string; prompt: string }> = [];

@@ -2,10 +2,10 @@
 // home-window.node-test.mjs and home-window-states.node-test.mjs.
 import { createHomeWindow } from "../home-window.mjs";
 
-export const CLOUD = "https://mb-t-1.fly.dev";
-export const TEAM = "https://mb-u-acme.fly.dev";
+export const CLOUD = "https://mengbot-t-1.fly.dev";
+export const TEAM = "https://mengbot-u-acme.fly.dev";
 export const ACME = { id: "team-acme", name: "Acme", role: "member", machine: { status: "ready", origin: TEAM } };
-export const CLIENT = "https://mb-c-a.fly.dev";
+export const CLIENT = "https://mengbot-c-a.fly.dev";
 export const CLIENT_A = { id: "c-a", name: "Client A", color: "green", role: "owner", tier: "pro", runsOn: "cloud", status: "ready", origin: CLIENT, teamId: null, primary: false };
 export const LOCAL = "http://127.0.0.1:8799";
 export const ACCOUNT = { id: "acct-1", email: "person@example.test" };
@@ -88,10 +88,10 @@ export function world({ clean = null, journal = done(), marker = null, state = c
     cookieFetch: async (url, init) => {
       const atClient = String(url).startsWith(CLIENT), atTeam = String(url).startsWith(TEAM), server = atClient ? w.client : atTeam ? w.team : w.cloud;
       const base = atClient ? CLIENT : atTeam ? TEAM : CLOUD;
-      w.fetched.push([String(url).replace(base, atClient ? "client:" : atTeam ? "team:" : ""), init?.headers?.["x-mb-background"] ?? null]);
+      w.fetched.push([String(url).replace(base, atClient ? "client:" : atTeam ? "team:" : ""), init?.headers?.["x-mengbot-background"] ?? null]);
       if (server.down) throw new TypeError("fetch failed");
       const route = String(url).replace(base, "");
-      if (route === "/api/health") return new Response("", { status: server.health, headers: server.health === 503 ? { "x-mb-cloud-power": "asleep" } : {} });
+      if (route === "/api/health") return new Response("", { status: server.health, headers: server.health === 503 ? { "x-mengbot-cloud-power": "asleep" } : {} });
       if (route === "/api/auth/session") return server.signedIn ? json({ kind: "session", ...(server.expiresAt ? { expiresAt: server.expiresAt } : {}) }) : json({ error: "sign in" }, 401);
       if (route === "/api/auth/pair" && init?.method === "POST") {
         w.redeemed.push([atClient ? "client" : atTeam ? "team" : "cloud", JSON.parse(init.body)]);

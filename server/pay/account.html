@@ -1,0 +1,1389 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>账户与云端 · MengBot Cloud</title>
+<link rel="icon" href="/icon.png">
+<style>
+:root{
+  --ink:#171b19; --muted:#5d655f; --soft:#8a918b; --paper:#f6f3ea; --card:#fffdf8;
+  --line:#e5dfd1; --line-strong:#d5cdbb; --green:#176b52; --green-soft:#e7f4ee; --green-line:#cfe7dc;
+  --orange:#c94f2e; --orange-soft:#fdeee8; --gold:#8a6412; --gold-soft:#fbf3dc;
+  --brand:url({{BRAND_ICON}});
+  --shadow:0 18px 50px rgba(30,36,32,.07);
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;color:var(--ink);font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--paper)}
+body{min-height:100vh}
+a{color:inherit}
+button,input{font:inherit}
+button{cursor:pointer}
+.hidden{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* ---------- shared mark ---------- */
+.mark{width:38px;height:38px;border-radius:11px;background:var(--brand) center/cover no-repeat #fff;box-shadow:0 8px 22px rgba(23,107,82,.18);flex:none}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.2px}
+.brand small{display:block;font-size:10px;font-weight:600;letter-spacing:.26em;color:var(--soft)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line-strong);background:var(--card);border-radius:10px;padding:10px 14px;font-size:13px;font-weight:650;color:var(--ink);text-decoration:none;transition:background .15s,border-color .15s,transform .05s}
+.btn:hover{background:#fff}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--green);border-color:var(--green);color:#fff}
+.btn.primary:hover{filter:brightness(1.04)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+.btn.ghost:hover{background:#f1ede3;color:var(--ink)}
+.btn.danger{color:var(--orange);border-color:#eccdc3}
+.btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
+.control{width:100%;height:46px;border:1px solid var(--line-strong);border-radius:11px;background:#fff;color:var(--ink);padding:0 13px;font-size:14px;outline:none;transition:border-color .15s,box-shadow .15s}
+.control:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(23,107,82,.12)}
+.control.code{height:58px;text-align:center;font-size:24px;font-weight:750;letter-spacing:7px;font-variant-numeric:tabular-nums}
+label{display:block;font-size:12px;font-weight:650;color:var(--muted);margin:0 0 7px}
+.field{margin-top:14px}
+.notice{border-radius:11px;padding:10px 12px;font-size:13px;line-height:1.6;margin:12px 0}
+.notice.error{background:var(--orange-soft);color:#8d2e13;border:1px solid #f2cdc1}
+.notice.success{background:var(--green-soft);color:#0c513c;border:1px solid var(--green-line)}
+.notice.warn{background:var(--gold-soft);color:var(--gold);border:1px solid #eadcae}
+.badge{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:650}
+.badge.ok{background:var(--green-soft);color:var(--green)}
+.badge.warn{background:var(--gold-soft);color:var(--gold)}
+.badge.bad{background:var(--orange-soft);color:var(--orange)}
+.badge.muted{background:#f1ede3;color:var(--muted)}
+.nav-badge{min-width:18px;height:18px;padding:0 5px;margin-left:auto;border-radius:999px;background:var(--orange);color:#fff;
+  font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.nav-badge[hidden]{display:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.mono{font-variant-numeric:tabular-nums}
+
+/* ---------- signed out ---------- */
+.auth{min-height:100vh;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,4fr);gap:0}
+.auth-side{display:flex;flex-direction:column;justify-content:space-between;padding:34px 40px;background:
+  radial-gradient(700px 400px at 8% 8%,rgba(23,107,82,.12),transparent 60%),
+  radial-gradient(600px 420px at 90% 92%,rgba(201,79,46,.10),transparent 60%),var(--paper);border-right:1px solid var(--line)}
+.auth-side .story{max-width:460px;margin:auto 0;padding:40px 0}
+.auth-side h1{font-size:clamp(30px,3.4vw,44px);line-height:1.08;letter-spacing:-1.2px;margin:0 0 14px;color:var(--ink)}
+.auth-side p{font-size:15px;line-height:1.75;color:var(--muted);margin:0;max-width:400px}
+.auth-points{list-style:none;padding:0;margin:24px 0 0;display:grid;gap:9px}
+.auth-points li{display:flex;gap:9px;align-items:flex-start;font-size:13px;color:var(--muted)}
+.auth-points b{color:var(--ink);font-weight:650}
+.tick{width:18px;height:18px;border-radius:50%;background:var(--green-soft);color:var(--green);display:grid;place-items:center;flex:none;font-size:11px;font-weight:800;margin-top:1px}
+.auth-side .foot{font-size:11px;letter-spacing:.12em;color:var(--soft)}
+.auth-main{display:flex;align-items:center;justify-content:center;padding:28px;background:linear-gradient(180deg,#fbf9f2,#f6f3ea)}
+.auth-card{width:min(420px,100%);padding:28px;border-radius:20px;box-shadow:0 28px 80px rgba(35,40,36,.12)}
+.auth-card .brand{margin-bottom:20px}
+.login-tabs{display:flex;gap:4px;background:#f1ede3;border-radius:10px;padding:4px;margin:16px 0 2px}
+.login-tabs button{flex:1;border:0;background:transparent;border-radius:8px;padding:8px 10px;font-size:12.5px;font-weight:650;color:var(--muted);transition:background .15s,color .15s}
+.login-tabs button[aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.auth-heading h2{font-size:24px;line-height:1.2;letter-spacing:-.4px;margin:14px 0 6px}
+.auth-heading p{margin:0;color:var(--muted);font-size:13px;line-height:1.65}
+.auth-card .btn.full{width:100%;margin-top:16px;height:46px}
+.inline-actions{display:flex;justify-content:space-between;gap:10px;margin-top:10px}
+.link{border:0;background:none;padding:0;color:var(--muted);font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.link:hover{color:var(--ink)}
+/* 订单表里的解锁码：等宽 + 省略，点复制拿全文 */
+.code-short{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--muted);margin-right:8px}
+.auth-switch{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--soft)}
+.auth-switch button,.auth-switch a{border:0;background:none;color:var(--green);font-weight:650;font-size:12px;text-decoration:underline;text-underline-offset:2px}
+.auth-note{margin:16px 0 0;font-size:11.5px;line-height:1.7;color:var(--soft)}
+.pw-box{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line-strong)}
+.auth-status{min-height:16px;margin:8px 0 0;font-size:12px;color:var(--green)}
+@media(max-width:900px){.auth{grid-template-columns:1fr}.auth-side{display:none}.auth-main{padding:18px;align-items:flex-start;padding-top:32px}.auth-card{box-shadow:none;border:1px solid var(--line);background:var(--card)}}
+
+/* ---------- signed in ---------- */
+.dash{min-height:100vh;display:flex;flex-direction:column}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:12px 24px;background:rgba(255,253,248,.9);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.topbar .spacer{flex:1}
+.topbar .who{font-size:12px;color:var(--muted);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dash-body{display:grid;grid-template-columns:212px minmax(0,1fr);gap:24px;max-width:1180px;width:100%;margin:0 auto;padding:24px 24px 60px}
+.side{position:sticky;top:78px;align-self:start;padding:8px}
+.side .who{padding:12px 10px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.side .who b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side .who span{display:block;font-size:11px;color:var(--soft);margin-top:2px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{display:flex;align-items:center;gap:9px;border:0;background:transparent;border-radius:9px;padding:9px 10px;text-align:left;font-size:13px;color:var(--muted);font-weight:550}
+.nav button:hover{background:#f3efe5;color:var(--ink)}
+.nav button[aria-current="true"]{background:var(--green-soft);color:var(--green);font-weight:700}
+.nav .ico{width:17px;height:17px;flex:none;opacity:.82}
+.main{min-width:0}
+.page-head{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.page-head h1{font-size:26px;letter-spacing:-.6px;margin:0 0 4px}
+.page-head p{margin:0;color:var(--muted);font-size:13px}
+.page-head .spacer{flex:1}
+.panel{display:none}
+.panel.on{display:block;animation:fade .16s ease}
+@keyframes fade{from{opacity:.6;transform:translateY(2px)}to{opacity:1;transform:none}}
+
+.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
+.plan-card{padding:22px;position:relative;overflow:hidden}
+.plan-card::after{content:"";position:absolute;right:-40px;top:-40px;width:180px;height:180px;border-radius:50%;background:var(--green-soft);opacity:.65;pointer-events:none}
+.plan-card h2{font-size:18px;margin:10px 0 4px;letter-spacing:-.2px}
+.plan-card .price{display:flex;align-items:baseline;gap:6px;margin:12px 0 4px}
+.plan-card .price b{font-size:30px;letter-spacing:-1px}
+.plan-card .price span{font-size:12px;color:var(--soft)}
+.plan-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;position:relative;z-index:1}
+.plan-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px;position:relative;z-index:1}
+.plan-meta div{background:#f8f5ec;border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+.plan-meta b{display:block;font-size:10.5px;color:var(--soft);font-weight:600;letter-spacing:.02em}
+.plan-meta strong{display:block;font-size:13px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-col{display:flex;flex-direction:column;gap:12px}
+.mini{padding:16px}
+.mini h3{font-size:12px;color:var(--soft);font-weight:600;margin:0 0 8px;letter-spacing:.02em}
+.mini .big{font-size:22px;font-weight:750;letter-spacing:-.4px}
+.mini p{margin:4px 0 0;font-size:12px;color:var(--muted);line-height:1.55}
+.list{margin:0;padding:0;list-style:none}
+.list li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #f0ebdf;font-size:12.5px}
+.list li:first-child{border-top:0}
+.list .grow{flex:1;min-width:0}
+.list .title{display:block;color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list .sub{display:block;color:var(--soft);font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty{padding:22px;text-align:center;color:var(--soft);font-size:12.5px;border:1px dashed var(--line-strong);border-radius:11px;background:#fbf9f2}
+.section{padding:20px;margin-top:16px}
+.section-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.section-head h2{font-size:15px;margin:0;letter-spacing:-.1px}
+.section-head .spacer{flex:1}
+.section-head .small{color:var(--soft)}
+.apps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.app{display:flex;flex-direction:column;gap:2px;padding:12px;border:1px solid var(--line);border-radius:11px;background:#fbf9f2;text-decoration:none;transition:background .15s,border-color .15s}
+.app:hover{background:#fff;border-color:var(--line-strong)}
+.app b{font-size:12.5px;font-weight:650}
+.app span{font-size:11px;color:var(--soft)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-size:10.5px;letter-spacing:.04em;color:var(--soft);font-weight:600;padding:0 8px 8px;border-bottom:1px solid var(--line)}
+td{padding:11px 8px;border-bottom:1px solid #f0ebdf;vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.right,th.right{text-align:right}
+.row-actions{display:flex;gap:8px;flex-wrap:wrap}
+.pill-row{display:flex;flex-wrap:wrap;gap:6px}
+.device{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-top:1px solid #f0ebdf}
+.device:first-child{border-top:0}
+.device .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px var(--green-soft);margin-top:5px;flex:none}
+.device .dot.off{background:var(--soft);box-shadow:0 0 0 4px #f1ede3}
+.device .grow{flex:1;min-width:0}
+.device .title{font-size:12.5px;font-weight:600}
+.device .sub{font-size:11px;color:var(--soft);margin-top:2px;line-height:1.5}
+/* 云桌面：名称与状态徽标同一行、窄屏可换行；操作按钮固定在右侧 */
+.cloud-row .title{display:flex;align-items:center;gap:8px;flex-wrap:wrap;white-space:normal}
+.cloud-row .sub{white-space:normal}
+.cloud-row .badge{flex:none}
+.cloud-row .row-actions{flex:none;justify-content:flex-end}
+.profile{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.avatar{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#f1ece2;border:1px solid var(--line)}
+.profile-fields{flex:1;min-width:240px;max-width:420px}
+.save-row{display:flex;gap:8px;margin-top:10px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(8px);background:#171b19;color:#fff;border-radius:11px;padding:10px 14px;font-size:12.5px;opacity:0;pointer-events:none;transition:opacity .16s,transform .16s;z-index:50}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.skeleton{height:74px;border-radius:11px;background:linear-gradient(90deg,#f3efe5,#faf7ef,#f3efe5);background-size:200% 100%;animation:sh 1.2s linear infinite}
+@keyframes sh{to{background-position:-200% 0}}
+@media(max-width:860px){.dash-body{grid-template-columns:1fr;padding:16px}.side{position:static;display:flex;overflow-x:auto;gap:4px;padding:4px}.side .who{display:none}.nav{flex-direction:row;gap:4px}.nav button{white-space:nowrap}.hero{grid-template-columns:1fr}.apps{grid-template-columns:1fr}.plan-meta{grid-template-columns:1fr 1fr}.topbar{padding:10px 14px}.topbar .who{display:none}}
+</style>
+</head>
+<body>
+
+<!-- ================= signed out ================= -->
+<div class="auth" id="authView">
+  <aside class="auth-side">
+    <div class="brand"><span class="mark" role="img" aria-label="MengBot"></span><span>MengBot<small>CLOUD</small></span></div>
+    <div class="story">
+      <h1>你的云端账号。</h1>
+      <p>云端与 API 共用一个账号；本地应用仍然只属于你。登录后可以查看方案、订单和设备。</p>
+      <ul class="auth-points">
+        <li><span class="tick">✓</span><span><b>一个账号</b> · 云端工作台、API 与桌面端登录共用</span></li>
+        <li><span class="tick">✓</span><span><b>明白消费</b> · 方案、有效期、订单和额度都在一页</span></li>
+        <li><span class="tick">✓</span><span><b>可控安全</b> · 随时撤销设备与会话</span></li>
+      </ul>
+    </div>
+    <p class="foot">MENG BOT CLOUD · ACCOUNT</p>
+  </aside>
+  <main class="auth-main">
+    <div class="card auth-card" id="loginCard">
+      <div class="brand"><span class="mark" role="img" aria-label="MengBot"></span><span>MengBot<small>CLOUD</small></span></div>
+      <div class="auth-heading">
+        <h2 id="heading">登录 MengBot 云端</h2>
+        <p id="sub">我们会把登录验证码发送到你的邮箱。</p>
+      </div>
+      <div class="login-tabs" role="tablist" aria-label="登录方式">
+        <button type="button" role="tab" data-login-mode="code" aria-selected="true" onclick="setLoginMode('code')">验证码登录</button>
+        <button type="button" role="tab" data-login-mode="password" aria-selected="false" onclick="setLoginMode('password')">密码登录</button>
+      </div>
+      <div id="error" class="notice error hidden" role="alert"></div>
+
+      <form id="emailForm" onsubmit="return sendCode(event)" novalidate>
+        <div class="field"><label for="email">邮箱地址</label>
+          <input class="control" id="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required>
+        </div>
+        <button class="btn primary full" type="submit" id="sendBtn">发送验证码</button>
+      </form>
+
+      <form id="codeForm" class="hidden" onsubmit="return verifyCode(event)" novalidate>
+        <div class="field"><label for="code">登录验证码</label>
+          <input class="control code" id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="12345678" required>
+        </div>
+        <button class="btn primary full" type="submit" id="verifyBtn">继续</button>
+        <div class="inline-actions"><button type="button" class="link" onclick="resend()">重新发送</button><button type="button" class="link" onclick="useAnother()">换个邮箱</button></div>
+        <p class="auth-status" id="status"></p>
+      </form>
+
+      <div id="passwordBox" class="pw-box hidden">
+        <div class="field"><label for="pwEmail">邮箱</label><input class="control" id="pwEmail" type="email" autocomplete="email"></div>
+        <div class="field"><label for="pwPassword">密码</label><input class="control" id="pwPassword" type="password" autocomplete="current-password"></div>
+        <button class="btn primary full" type="button" onclick="passwordLogin()">登录</button>
+        <div class="inline-actions" style="justify-content:flex-end"><button type="button" class="link" onclick="openReset()">忘记密码？</button></div>
+      </div>
+      <p class="auth-switch"><span>还没有 Cloud 账号？</span><a id="registerLink" href="/register">注册</a></p>
+      <p class="auth-note">登录不会自动开通订阅、连接 AI 账号，也不会移动你本地的对话。</p>
+    </div>
+
+    <div class="card auth-card hidden" id="resetCard">
+      <div class="brand"><span class="mark" role="img" aria-label="MengBot"></span><span>MengBot<small>CLOUD</small></span></div>
+      <div class="auth-heading"><h2>重置密码</h2><p>用邮箱验证码设置新密码；重置后网页登录和桌面设备都会退出。</p></div>
+      <div id="resetError" class="notice error hidden" role="alert"></div>
+      <div class="field"><label for="resetEmail">邮箱地址</label><input class="control" id="resetEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
+      <button class="btn full" type="button" id="resetSendBtn" onclick="resetSendCode()">发送验证码</button>
+      <div class="field"><label for="resetCode">验证码</label><input class="control code" id="resetCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="8 位验证码"></div>
+      <div class="field"><label for="resetPassword">新密码</label><input class="control" id="resetPassword" type="password" autocomplete="new-password" placeholder="至少 8 位"></div>
+      <button class="btn primary full" type="button" onclick="submitReset()">重置密码</button>
+      <div class="auth-switch"><button type="button" onclick="closeReset()">返回登录</button></div>
+      <p class="auth-status" id="resetStatus"></p>
+    </div>
+  </main>
+</div>
+
+<!-- ================= signed in ================= -->
+<div class="dash hidden" id="doneForm">
+  <header class="topbar">
+    <div class="brand"><span class="mark" role="img" aria-label="MengBot"></span><span>MengBot<small>CLOUD</small></span></div>
+    <span class="who" id="doneText">已登录</span>
+    <div class="spacer"></div>
+    <a class="btn" href="/cloud/desktop">连接应用</a>
+    <a class="btn primary" href="https://app.mengbot.com.cn/downloads" target="_blank" rel="noreferrer">下载桌面端</a>
+    <button class="btn ghost" type="button" onclick="signOut()">退出登录</button>
+  </header>
+
+  <div class="dash-body">
+    <aside class="card side">
+      <div class="who"><b id="sideEmail">已登录</b><span id="sidePlan">MengBot Cloud</span></div>
+      <nav class="nav" id="nav" aria-label="账户导航">
+        <button type="button" data-panel="overview" aria-current="true"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-6h6v6"/></svg>概览</button>
+        <button type="button" data-panel="orders"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M7 3h10l2 4v14H5V7l2-4Z"/><path d="M5 8h14"/><path d="M9 12h6M9 16h6"/></svg>订单</button>
+        <button type="button" data-panel="devices"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>云端电脑</button>
+        <button type="button" data-panel="inbox"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3z"/><path d="m3 7 9 6 9-6"/></svg>消息<span class="nav-badge" id="inboxBadge" hidden></span></button>
+        <button type="button" data-panel="security"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 7.7-8 9-4.6-1.3-8-4.5-8-9V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg>账号安全</button>
+        <button type="button" data-panel="profile"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>个人资料</button>
+      </nav>
+    </aside>
+
+    <main class="main">
+      <section class="panel on" id="panel-overview">
+        <div class="notice warn hidden" id="passwordBanner" role="status">
+          <span>设置登录密码：设置后可直接用邮箱 + 密码登录；忘记旧密码也可以直接设一个新的。</span><button class="link" type="button" data-jump="security" style="margin-left:6px">去设置</button>
+        </div>
+        <div class="page-head"><div><h1>账户概览</h1><p id="overviewSub">方案、订单与设备，一眼看清。</p></div></div>
+        <div class="hero">
+          <div class="card plan-card" id="planCard">
+            <span class="badge ok" id="planBadge">加载中…</span>
+            <h2 id="planTitle">方案与额度</h2>
+            <p class="muted small" id="planLine">正在读取你的方案…</p>
+            <p class="muted small" id="creditLine" hidden></p>
+            <p class="muted small" id="botsLine">机器人额度：免费 5 个 · 个人版/Pro 10 个 · Max 不限 · 买断码 10 / 30 / 不限。</p>
+            <div class="price hidden" id="planPrice"><b id="planDays">—</b><span id="planPriceNote">天</span></div>
+            <div class="plan-actions" id="planActions"></div>
+            <div class="plan-meta" id="planMeta"></div>
+          </div>
+          <div class="side-col">
+            <div class="card mini">
+              <h3>累计消费</h3>
+              <div class="big mono" id="totalSpend">—</div>
+              <p id="orderCount">正在读取订单…</p>
+            </div>
+            <div class="card mini">
+              <h3>当前会话</h3>
+              <div class="big" id="sessionCount">—</div>
+              <p>在「账号安全」里可撤销其他会话。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card section" id="unlockSection">
+          <div class="section-head"><h2>员工席位（机器人）</h2><div class="spacer"></div><span class="small">买断一次，永久有效</span></div>
+          <p class="muted small">席位 = 同时能跑的机器人（员工）数量。订阅按月给、买断码一次给，两者取高的那个，不互相抵消。</p>
+          <div class="apps" id="unlockList"><div class="skeleton"></div></div>
+          <p class="muted small"><a id="unlockMoreLink" href="/subscribe?view=unlock" target="_blank" rel="noreferrer">看全部解锁档 →</a></p>
+        </div>
+
+        <div class="card section">
+          <div class="section-head"><h2>快捷入口</h2><div class="spacer"></div><span class="small">常用服务</span></div>
+          <div class="apps">
+            <a class="app" href="/cloud/desktop"><b>连接应用</b><span>用设备码把浏览器登录交给桌面端</span></a>
+            <a class="app" href="https://app.mengbot.com.cn/downloads" target="_blank" rel="noreferrer"><b>下载桌面端</b><span>云端电脑在桌面端登录后出现</span></a>
+            <a class="app" href="https://market.mengbot.com.cn/" target="_blank" rel="noreferrer"><b>模板市场</b><span>工作流、团队与技能</span></a>
+            <a class="app" href="https://api.mengbot.com.cn/api/v1/version" target="_blank" rel="noreferrer"><b>API 服务</b><span>接口状态</span></a>
+            <a class="app" href="/subscribe" target="_blank" rel="noreferrer"><b>订阅与解锁</b><span>个人订阅与解锁码</span></a>
+            </div>
+        </div>
+
+        <div class="card section">
+          <div class="section-head"><h2>最近订单</h2><div class="spacer"></div><button class="btn ghost" type="button" data-jump="orders">查看全部</button></div>
+          <div id="recentOrders"><div class="skeleton"></div></div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-orders">
+        <div class="page-head"><div><h1>订单</h1><p>每一笔购买与状态。</p></div></div>
+        <div class="card section">
+          <div class="section-head"><h2>全部订单</h2><div class="spacer"></div><span class="small" id="ordersCount"></span></div>
+          <div id="orderList"><div class="skeleton"></div></div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-devices">
+        <div class="page-head"><div><h1>云端电脑</h1><p>订阅开通的云桌面实例，和用设备码登录过的电脑，都在这一页。</p></div>
+          <div class="spacer"></div>
+          <a class="btn" href="/cloud/desktop">连接新应用</a>
+        </div>
+        <div class="card section" id="seatSection">
+        <div class="section-head"><h2>我的团队席位</h2><div class="spacer"></div><span class="small" id="seatHint"></span></div>
+        <div id="seatList"><div class="skeleton"></div></div>
+      </div>
+
+      <div class="card section" id="cloudDesktopSection">
+          <div class="section-head"><h2>我的云桌面</h2><div class="spacer"></div><span class="small" id="cloudDesktopCount"></span>
+            <button class="btn ghost" type="button" id="cloudDesktopRefresh" onclick="loadCloudDesktops()">刷新</button>
+          </div>
+          <p class="muted small">订阅 Pro / Max 后由云桌面厂商自动开通实例；开通通常 1-3 分钟，状态和入口都在这张卡片上。</p>
+          <div id="cloudDesktopList"><div class="skeleton"></div></div>
+        </div>
+        <div class="card section">
+          <div class="section-head"><h2>已授权设备</h2><div class="spacer"></div><span class="small">可单独撤销</span></div>
+          <p class="muted small" id="devicesHint">桌面端用设备码登录后，这里会出现那台电脑；没有设备时不会显示任何数字。</p>
+          <div id="deviceList"><div class="skeleton"></div></div>
+          <p class="muted small"><a href="https://app.mengbot.com.cn/downloads" target="_blank" rel="noreferrer">还没有设备？先下载 MengBot 桌面端 →</a></p>
+        </div>
+        <div class="card section">
+          <div class="section-head"><h2>网页会话</h2><div class="spacer"></div><button class="btn danger" type="button" onclick="revokeAll()">退出所有设备</button></div>
+          <div id="sessionList"><div class="skeleton"></div></div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-inbox">
+        <div class="page-head"><div><h1>消息</h1><p>续费提醒、订阅变更与系统公告。</p></div>
+          <div class="spacer"></div>
+          <button class="btn ghost" type="button" onclick="readAllInbox()">全部标为已读</button>
+        </div>
+        <div class="card section">
+          <div class="section-head"><h2>收件箱</h2><div class="spacer"></div><span class="small" id="inboxCount"></span></div>
+          <div id="inboxList"><div class="skeleton"></div></div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-security">
+        <div class="page-head"><div><h1>账号安全</h1><p>登录密码与最近的登录活动。</p></div></div>
+        <div class="card section" id="passwordSection">
+          <div class="section-head"><h2>登录密码</h2><div class="spacer"></div><span class="badge muted" id="passwordBadge">读取中…</span></div>
+          <p class="muted small" id="passwordHint">用邮箱和密码登录云端与桌面端；修改后其他设备会退出。</p>
+          <div id="passwordSetBox" class="hidden">
+            <div class="field"><label for="setNewPassword">新密码（至少 8 位）</label><input class="control" id="setNewPassword" type="password" autocomplete="new-password"></div>
+            <div class="field"><label for="setNewPassword2">确认新密码</label><input class="control" id="setNewPassword2" type="password" autocomplete="new-password"></div>
+            <div class="save-row"><button class="btn primary" type="button" id="setPasswordBtn" onclick="savePassword()">设置密码</button></div>
+            <p class="small muted" style="margin:10px 0 0">如果之前设置过密码，这里会直接覆盖旧密码；其他设备需要重新登录。</p>
+          </div>
+          <div id="passwordChangeBox" class="hidden">
+            <div class="field"><label for="oldPassword">当前密码</label><input class="control" id="oldPassword" type="password" autocomplete="current-password"></div>
+            <div class="field"><label for="changeNewPassword">新密码（至少 8 位）</label><input class="control" id="changeNewPassword" type="password" autocomplete="new-password"></div>
+            <div class="field"><label for="changeNewPassword2">确认新密码</label><input class="control" id="changeNewPassword2" type="password" autocomplete="new-password"></div>
+            <div class="save-row">
+              <button class="btn primary" type="button" id="changePasswordBtn" onclick="savePassword()">修改密码</button>
+              <button class="btn ghost" type="button" onclick="beginPasswordReset()">不知道当前密码？用邮箱验证码重设</button>
+            </div>
+          </div>
+        </div>
+        <div class="card section">
+          <div class="section-head"><h2>登录历史</h2><div class="spacer"></div><span class="small">最多 8 条</span></div>
+          <div id="historyList"><div class="skeleton"></div></div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-profile">
+        <div class="page-head"><div><h1>个人资料</h1><p>头像与昵称会显示在云端。</p></div></div>
+        <div class="card section">
+          <div class="profile">
+            <img class="avatar" id="acctAvatar" alt="头像">
+            <div class="profile-fields">
+              <label for="profileName">昵称</label>
+              <input class="control" id="profileName" maxlength="40" placeholder="你的昵称">
+              <div class="save-row">
+                <label class="btn" style="margin:0;cursor:pointer">上传头像<input id="avatarFile" type="file" accept="image/png,image/jpeg,image/webp" style="display:none"></label>
+                <button class="btn primary" type="button" onclick="saveProfile()">保存资料</button>
+              </div>
+              <p class="small muted" style="margin:10px 0 0">头像会压缩为 256px 的 WebP，仅用于账号展示。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script>
+var TOKEN_KEY = 'mengbot.account.token';
+function $(id){ return document.getElementById(id); }
+function tokenHeaders(){ var token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {} return token ? { authorization: 'Bearer ' + token } : {}; }
+// 登录后往哪回：
+//   1) ?next= 同源相对路径（OIDC interaction、站内深链）；
+//   2) ?next= 我方子域的 https 绝对地址（app. / prompt. / market. 等，白名单后缀防开放重定向）；
+//   3) 没带 next 时按来源页回跳 —— 官网那种静态页只会链到 /account，不带 next，
+//      以前登录完就卡在控制台，用户以为「登录不了」。
+function nextTarget(){
+  var raw = "";
+  try { raw = new URLSearchParams(location.search).get("next") || ""; } catch (e) { raw = ""; }
+  if (/^\/(?![\/\\])/.test(raw)) return raw;
+  if (/^https:\/\/[a-z0-9.-]+\.mengbot\.com\.cn(?:[/?#]|$)/i.test(raw)) return raw;
+  try {
+    var ref = new URL(document.referrer);
+    if (ref.protocol === "https:" && /(^|\.)mengbot\.com\.cn$/i.test(ref.hostname) && ref.hostname !== location.hostname) {
+      return ref.origin + ref.pathname + ref.search;
+    }
+  } catch (e) { /* 没有 referrer：就留在控制台 */ }
+  return null;
+}
+function afterLogin(){ var next = nextTarget(); if (!next) return false; location.replace(next); return true; }
+// 面板深链：/account?panel=inbox。只认已知面板，其它值回概览。
+var PANEL_NAMES = ['overview', 'orders', 'devices', 'inbox', 'security', 'profile'];
+function initialPanel(){
+  var asked = '';
+  try { asked = new URLSearchParams(location.search).get('panel') || ''; } catch (e) { asked = ''; }
+  return PANEL_NAMES.indexOf(asked) >= 0 ? asked : 'overview';
+}
+function openPanel(name){
+  document.querySelectorAll('.panel').forEach(function(p){ p.classList.toggle('on', p.id === 'panel-' + name); });
+  document.querySelectorAll('#nav button').forEach(function(b){ b.setAttribute('aria-current', String(b.getAttribute('data-panel') === name)); });
+}
+function selectLoginTab(mode){
+  document.querySelectorAll('[data-login-mode]').forEach(function(tab){ tab.setAttribute('aria-selected', String(tab.getAttribute('data-login-mode') === mode)); });
+}
+function setLoginMode(mode){
+  selectLoginTab(mode);
+  error(''); status('');
+  if (mode === 'password') {
+    $('emailForm').classList.add('hidden');
+    $('codeForm').classList.add('hidden');
+    $('passwordBox').classList.remove('hidden');
+    return;
+  }
+  show('emailForm');
+}
+function show(id){
+  selectLoginTab('code');
+  $('passwordBox').classList.add('hidden');
+  ['emailForm','codeForm','doneForm'].forEach(function(k){ $(k).classList.toggle('hidden', k !== id); });
+  $('authView').classList.toggle('hidden', id === 'doneForm');
+  $('doneForm').classList.toggle('hidden', id !== 'doneForm');
+  if (id === 'doneForm') { openPanel(initialPanel()); loadAccount(); }
+}
+function error(text){ var el=$('error'); el.textContent=text||''; el.classList.toggle('hidden', !text); }
+function status(text){ $('status').textContent=text||''; }
+function validEmail(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
+function toast(text){ var el=$('toast'); el.textContent=text; el.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(function(){ el.classList.remove('on'); }, 2200); }
+async function post(path, body){
+  var response = await fetch(path, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body) });
+  var data = await response.json().catch(function(){ return {}; });
+  if (!response.ok) {
+    var failure = new Error(data.error || '请求失败');
+    failure.data = data;
+    throw failure;
+  }
+  return data;
+}
+// A refresh must not buy a new code: the wait is stored per address, not per page load.
+function cooldownKey(scope, email){ return 'mengbot.cooldown.' + scope + ':' + email; }
+function readCooldown(scope, email){
+  try { var until = Number(localStorage.getItem(cooldownKey(scope, email)) || 0); return until > Date.now() ? until : 0; }
+  catch (e) { return 0; }
+}
+function writeCooldown(scope, email, until){
+  try { if (until > Date.now()) localStorage.setItem(cooldownKey(scope, email), String(until)); else localStorage.removeItem(cooldownKey(scope, email)); }
+  catch (e) {}
+}
+function retrySeconds(failure, fallback){ return (failure && failure.data && Number(failure.data.retryAfter)) || fallback; }
+function syncRegisterLink(){
+  var link = $('registerLink');
+  if (!link) return;
+  var next = nextTarget();
+  link.href = '/register' + (next ? '?next=' + encodeURIComponent(next) : '');
+}
+function fmtDate(value){ if (!value) return '—'; var d=new Date(value); return isNaN(d) ? '—' : d.toLocaleDateString('zh-CN'); }
+function fmtTime(value){ if (!value) return '—'; var d=new Date(value); return isNaN(d) ? '—' : d.toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}); }
+function money(fen){ var n=Number(fen||0)/100; return '¥' + n.toFixed(2); }
+var SKU_LABEL = {
+  'sub-personal':'个人版 · 月付', 'sub-pro':'个人 Pro · 月付', 'sub-max':'Max · 月付',
+  'extend-v1':'扩展解锁码', 'plus-lifetime':'进阶永久 · 买断', 'supreme-lifetime':'至尊永久 · 买断', 'unlock':'一次性解锁码',
+};
+function skuLabel(sku){ return SKU_LABEL[sku] || sku || '—'; }
+function el(tag, cls, text){ var node=document.createElement(tag); if (cls) node.className=cls; if (text !== undefined) node.textContent=text; return node; }
+function clear(node){ node.replaceChildren(); }
+function empty(text){ var p=el('div','empty',text); return p; }
+</script>
+<script>
+// 付费只有一个源站：cloud.mengbot.com.cn 的 /unlock、/subscribe?view=unlock 由 Cloud 应用接管，
+// 同源相对路径会再开一份内容相同的商店页，让「买席位」要点两次才到购买页。所有购买入口一律直连这里。
+var PAY_ORIGIN = 'https://pay.mengbot.com.cn';
+// 「看全部解锁档」同样落到那一个购买页：留在 Cloud 域名下会再开一份档位表相同的订阅页。
+(function(){
+  var moreUnlocks = document.getElementById('unlockMoreLink');
+  if (moreUnlocks) moreUnlocks.href = PAY_ORIGIN + '/unlock';
+})();
+var resendDeadline = 0, resendTimer = null;
+function tickResend(){
+  var left = Math.ceil((resendDeadline - Date.now()) / 1000);
+  if (left <= 0) {
+    clearInterval(resendTimer); resendTimer = null; resendDeadline = 0;
+    $('sendBtn').disabled = false; $('sendBtn').textContent = '重新获取验证码';
+    writeCooldown('login', ($('email').value || '').trim().toLowerCase(), 0);
+    return;
+  }
+  $('sendBtn').disabled = true; $('sendBtn').textContent = left + ' 秒后重新获取';
+}
+function startResendCountdown(seconds){
+  var email = ($('email').value || '').trim().toLowerCase();
+  resendDeadline = Date.now() + Math.max(1, seconds) * 1000;
+  writeCooldown('login', email, resendDeadline);
+  try { localStorage.setItem('mengbot.pendingEmail', email); } catch (e) {}
+  tickResend();
+  if (!resendTimer) resendTimer = setInterval(tickResend, 1000);
+}
+function resumeResendCountdown(){
+  var email = ($('email').value || '').trim().toLowerCase();
+  var until = email ? readCooldown('login', email) : 0;
+  clearInterval(resendTimer); resendTimer = null;
+  if (!until) { resendDeadline = 0; $('sendBtn').disabled = false; $('sendBtn').textContent = '发送验证码'; return; }
+  resendDeadline = until;
+  tickResend();
+  if (!resendTimer) resendTimer = setInterval(tickResend, 1000);
+}
+async function sendCode(event){
+  event.preventDefault(); error(''); status('');
+  var email = $('email').value.trim();
+  if (!validEmail(email)) { error('请输入有效的邮箱地址。'); return false; }
+  var stored = readCooldown('login', email.toLowerCase());
+  if (stored) { startResendCountdown(Math.ceil((stored - Date.now()) / 1000)); error('验证码已发送，请稍后再试。'); return false; }
+  $('sendBtn').disabled = true; $('sendBtn').textContent = '发送中…';
+  try {
+    await post('/api/auth/email/start', { email: email });
+    $('heading').textContent = '查收邮箱';
+    $('sub').textContent = '验证码已发送到 ' + email;
+    $('code').value = ''; show('codeForm'); setTimeout(function(){ $('code').focus(); }, 50);
+    startResendCountdown(60);
+  } catch (e) {
+    if (e.data && e.data.retryAfter) { show('codeForm'); startResendCountdown(retrySeconds(e, 60)); }
+    else { $('sendBtn').disabled = false; $('sendBtn').textContent = '发送验证码'; }
+    error(e.message);
+  }
+  return false;
+}
+async function verifyCode(event){
+  event.preventDefault(); error('');
+  var code = $('code').value.replace(/\D/g, '');
+  if (code.length !== 8) { error('请输入 8 位验证码。'); return false; }
+  $('verifyBtn').disabled = true; $('verifyBtn').textContent = '登录中…';
+  try {
+    var data = await post('/api/auth/email/verify', { email: $('email').value.trim(), code: code });
+    localStorage.setItem(TOKEN_KEY, data.token);
+    try { localStorage.removeItem('mengbot.pendingEmail'); } catch (e) {}
+    $('doneText').textContent = data.user.email;
+    if (data.user.avatarUrl) $('acctAvatar').src = data.user.avatarUrl;
+    $('heading').textContent = '你已登录'; $('sub').textContent = '云端门户已准备好。';
+    status('');
+    if (!afterLogin()) show('doneForm');
+  } catch (e) { error(e.message); }
+  $('verifyBtn').disabled = false; $('verifyBtn').textContent = '继续';
+  return false;
+}
+async function resend(){
+  status(''); error('');
+  var email = $('email').value.trim();
+  var stored = email ? readCooldown('login', email.toLowerCase()) : 0;
+  if (stored) { startResendCountdown(Math.ceil((stored - Date.now()) / 1000)); status('请 ' + Math.ceil((stored - Date.now()) / 1000) + ' 秒后再获取。'); return; }
+  try {
+    await post('/api/auth/email/start', { email: email });
+    status('新的验证码已发送。');
+    startResendCountdown(60);
+  } catch (e) {
+    if (e.data && e.data.retryAfter) startResendCountdown(retrySeconds(e, 60));
+    error(e.message);
+  }
+}
+function useAnother(){
+  error(''); status(''); $('code').value='';
+  $('heading').textContent = '登录 MengBot 云端';
+  $('sub').textContent = '我们会把登录验证码发送到你的邮箱。';
+  show('emailForm');
+}
+function togglePassword(){ setLoginMode($('passwordBox').classList.contains('hidden') ? 'password' : 'code'); }
+async function passwordLogin(){
+  error('');
+  try {
+    var data = await post('/api/auth/login', { email: $('pwEmail').value.trim(), password: $('pwPassword').value });
+    localStorage.setItem(TOKEN_KEY, data.token);
+    $('doneText').textContent = data.user.email;
+    $('heading').textContent = '你已登录'; $('sub').textContent = '云端门户已准备好。';
+    if (!afterLogin()) show('doneForm');
+  } catch (e) { error(e.message); }
+}
+function signOut(){
+  fetch('/api/auth/logout', { method:'POST', credentials:'same-origin', headers: tokenHeaders() }).catch(function(){});
+  localStorage.removeItem(TOKEN_KEY);
+  $('email').value=''; $('code').value='';
+  $('heading').textContent='登录 MengBot 云端'; $('sub').textContent='我们会把登录验证码发送到你的邮箱。';
+  show('emailForm');
+}
+</script>
+<script>
+var resetDeadline = 0, resetTimer = null;
+function resetError(text){ var node=$('resetError'); node.textContent=text||''; node.classList.toggle('hidden', !text); }
+function resetStatus(text){ $('resetStatus').textContent=text||''; }
+function resetTick(){
+  var left = Math.ceil((resetDeadline - Date.now())/1000);
+  if (left <= 0) {
+    clearInterval(resetTimer); resetTimer=null; resetDeadline=0;
+    writeCooldown('reset', ($('resetEmail').value || '').trim().toLowerCase(), 0);
+    $('resetSendBtn').disabled=false; $('resetSendBtn').textContent='发送验证码'; return;
+  }
+  $('resetSendBtn').disabled=true; $('resetSendBtn').textContent=left+' 秒后重发';
+}
+function resumeResetCooldown(){
+  var email = ($('resetEmail').value || '').trim().toLowerCase();
+  var until = email ? readCooldown('reset', email) : 0;
+  clearInterval(resetTimer); resetTimer = null;
+  resetDeadline = until;
+  if (!until) { $('resetSendBtn').disabled=false; $('resetSendBtn').textContent='发送验证码'; return; }
+  resetTick();
+  if (!resetTimer) resetTimer = setInterval(resetTick, 250);
+}
+function openReset(){
+  resetError(''); resetStatus('');
+  $('resetEmail').value = $('email').value || ($('pwEmail') ? $('pwEmail').value : '');
+  $('loginCard').classList.add('hidden'); $('resetCard').classList.remove('hidden'); $('resetEmail').focus();
+  resumeResetCooldown();
+}
+function closeReset(){ $('resetCard').classList.add('hidden'); $('loginCard').classList.remove('hidden'); }
+async function resetSendCode(){
+  var email = ($('resetEmail').value || '').trim().toLowerCase();
+  if (!validEmail(email)) return resetError('请填写有效的邮箱地址。');
+  var stored = readCooldown('reset', email);
+  if (stored) { resetDeadline = stored; resetTick(); if (!resetTimer) resetTimer = setInterval(resetTick, 250); return resetError('验证码已发送，请 ' + Math.ceil((stored - Date.now())/1000) + ' 秒后再试。'); }
+  if (resetDeadline > Date.now()) return resetError('验证码已发送，请稍后再试。');
+  resetError(''); resetStatus('发送中…');
+  try {
+    await post('/api/auth/email/start', { email: email });
+    resetStatus('验证码已发送，10 分钟内有效。');
+    resetDeadline = Date.now() + 60000;
+    writeCooldown('reset', email, resetDeadline);
+    resetTick();
+    if (!resetTimer) resetTimer = setInterval(resetTick, 250);
+  } catch (e) {
+    if (e.data && e.data.retryAfter) {
+      resetDeadline = Date.now() + retrySeconds(e, 60) * 1000;
+      writeCooldown('reset', email, resetDeadline);
+      resetTick();
+      if (!resetTimer) resetTimer = setInterval(resetTick, 250);
+    } else { resetDeadline = 0; resetTick(); }
+    resetError(e.message);
+  }
+}
+async function submitReset(){
+  var email = ($('resetEmail').value || '').trim().toLowerCase();
+  var code = ($('resetCode').value || '').replace(/\D/g, '');
+  var password = $('resetPassword').value || '';
+  if (!validEmail(email)) return resetError('请填写有效的邮箱地址。');
+  if (code.length !== 8) return resetError('请输入 8 位验证码。');
+  if (password.length < 8) return resetError('新密码至少 8 位。');
+  resetError('');
+  try {
+    await post('/api/auth/password/reset', { email: email, code: code, password: password });
+    closeReset(); show('emailForm'); $('email').value = email;
+    toast('密码已重置，所有设备已退出');
+  } catch (e) { resetError(e.message); }
+}
+</script>
+<script>
+var account = { user:null, plan:null, sessions:[], devices:[], cloudDesktops:[], orders:[], history:[], inbox:[], hasPassword:null };
+function signedHeaders(){ return Object.assign({'content-type':'application/json'}, tokenHeaders()); }
+function request(path, options){ return fetch(path, Object.assign({ credentials:'same-origin', headers: tokenHeaders() }, options || {})); }
+async function loadAccount(){
+  var email = $('doneText').textContent.replace(/^已登录：/, '');
+  if (email) { $('sideEmail').textContent = email; }
+  try {
+    var me = await request('/api/auth/me');
+    if (!me.ok) { signOut(); return; }
+    var data = await me.json();
+    account.user = data.user;
+    $('doneText').textContent = data.user.email;
+    $('sideEmail').textContent = data.user.email;
+    $('profileName').value = data.user.name || '';
+    if (data.user.avatarUrl) $('acctAvatar').src = data.user.avatarUrl;
+    else $('acctAvatar').src = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#e7f4ee"/><text x="32" y="40" font-size="24" text-anchor="middle" fill="#176b52" font-family="sans-serif">' + (data.user.email || 'M').slice(0,1).toUpperCase() + '</text></svg>');
+  } catch (e) { toast('读取账号失败'); }
+  loadPlan(); loadOrders(); loadSessions(); loadDevices(); loadCloudDesktops(); loadSeats(); loadCredits(); loadHistory(); loadInbox(); loadPassword();
+}
+function setPlanBadge(kind, text){ var b=$('planBadge'); b.className='badge ' + kind; b.textContent=text; }
+async function loadPlan(){
+  try {
+    var res = await request('/api/auth/plan');
+    if (!res.ok) return;
+    var data = await res.json();
+    account.plan = data;
+    var sub = data.subscription;
+    var hasPlan = Boolean(sub || data.plan);
+    setPlanBadge(hasPlan ? 'ok' : 'muted', hasPlan ? (sub ? '订阅中' : '已解锁') : '免费方案');
+    $('planTitle').textContent = sub ? sub.name : (data.plan ? data.plan.label : '免费方案');
+    $('planLine').textContent = sub
+      ? '有效期至 ' + fmtDate(sub.activeUntil) + ' · 剩 ' + sub.daysLeft + ' 天'
+      : (data.plan ? '已购买解锁码 · 永久有效' : '还没有订阅或解锁码。');
+    $('planDays').textContent = sub ? sub.daysLeft : (data.plan ? '∞' : '0');
+    $('planPriceNote').textContent = sub ? '天剩余' : (data.plan ? '永久' : '未开通');
+    $('planPrice').classList.toggle('hidden', !hasPlan);
+    // The bots a plan allows, said out loud on every plan, not only once someone bought an unlock code: Starter's 5 is
+    // the number a person hits first, and the reason they go looking for this page.
+    var starterBots = 5;
+    var hasUnlock = Boolean(data.plan && data.caps);
+    var subBots = sub ? sub.bots : null;
+    var unlockBots = hasUnlock ? data.caps.bots : null;
+    // 订阅与买断同时存在时取高的那一档；两侧都在、任一侧是 null（不限）才是不限。
+    // 只显示订阅值会把买断的席位吞掉；把「没买断」当成不限又会把个人版的 10 说成不限。
+    var botsNow;
+    if (!sub && !hasUnlock) botsNow = starterBots;
+    else if (!sub) botsNow = unlockBots;
+    else if (!hasUnlock) botsNow = subBots;
+    else botsNow = (subBots === null || unlockBots === null) ? null : Math.max(subBots, unlockBots);
+    $('botsLine').textContent = '机器人额度：' + (botsNow === null ? '不限' : botsNow + ' 个') +
+      (sub || data.plan ? '' : '（Starter 免费方案）') + ' · 更多请到「订阅与解锁」';
+    $('sidePlan').textContent = $('planTitle').textContent;
+    var actions = $('planActions'); clear(actions);
+    if (sub) {
+      var renew = el('a','btn primary','续费'); renew.href='/subscribe'; renew.target='_blank'; renew.rel='noreferrer'; actions.append(renew);
+      var up = el('a','btn','升级方案'); up.href='/subscribe?view=personal'; up.target='_blank'; up.rel='noreferrer'; actions.append(up);
+      var seats = el('a','btn','加买席位'); seats.href=PAY_ORIGIN + '/unlock'; seats.target='_blank'; seats.rel='noreferrer'; actions.append(seats);
+      var orders = el('button','btn','查看订单'); orders.type='button'; orders.onclick=function(){ openPanel('orders'); }; actions.append(orders);
+    } else {
+      var buy = el('a','btn primary','解锁更多机器人'); buy.href=PAY_ORIGIN + '/unlock'; buy.target='_blank'; buy.rel='noreferrer'; actions.append(buy);
+      var monthly = el('a','btn','按月订阅'); monthly.href='/subscribe?view=personal'; monthly.target='_blank'; monthly.rel='noreferrer'; actions.append(monthly);
+    }
+    var meta = $('planMeta'); clear(meta);
+    // 订阅视图只保证有 bots；apps/tasks 可能没返回。缺字段显示「—」，不能把 undefined 写到页面上。
+    var capsApps = (sub && sub.apps !== undefined) ? sub.apps : (data.caps ? data.caps.apps : undefined);
+    var rows = sub
+      ? [['机器人', sub.bots, '个'], ['应用', capsApps, '个'], ['任务', data.caps && data.caps.tasks !== undefined ? data.caps.tasks : null, '个']]
+      : data.plan && data.caps
+        ? [['机器人', data.caps.bots, '个'], ['应用', data.caps.apps, '个'], ['任务', data.caps.tasks, '个']]
+        : [['机器人', starterBots, '个'], ['方案', '免费', '']];
+    rows.forEach(function(row){
+      var value = row[1];
+      var text;
+      if (value === null) text = '不限';
+      else if (value === undefined || value === '') text = '—';
+      else text = String(value) + (row[2] ? ' ' + row[2] : '');
+      var d=el('div'); d.append(el('b',null,row[0])); d.append(el('strong',null,text)); meta.append(d);
+    });
+    $('totalSpend').textContent = money(data.totalFen);
+    $('orderCount').textContent = data.orders ? ('已购 ' + data.orders.length + ' 个解锁码') : '暂无解锁码';
+    renderUnlocks(data);
+  } catch (e) { setPlanBadge('muted','读取失败'); }
+}
+// 三档买断（员工席位）直连结账。PAY_ORIGIN 在脚本顶部统一定义，按钮与卡片走同一个源站。
+function renderUnlocks(data){
+  var box = $('unlockList');
+  if (!box) return;
+  clear(box);
+  var owned = data.plan && data.plan.sku ? data.plan.sku : null;
+  (data.unlocks || []).forEach(function(item){
+    var seats = item.bots === null ? '不限席位' : item.bots + ' 个席位';
+    var card = el('a','app');
+    card.href = PAY_ORIGIN + '/unlock?sku=' + encodeURIComponent(item.sku);
+    card.target = '_blank'; card.rel = 'noreferrer';
+    card.append(el('b', null, item.label + ' · ' + seats));
+    card.append(el('span', null, '¥' + (item.priceFen / 100) + ' 一次买断 · 永久有效' + (owned === item.sku ? ' · 已拥有' : '')));
+    box.append(card);
+  });
+  if (!(data.unlocks || []).length) box.append(el('p','muted small','暂时读取不到解锁档，请刷新页面。'));
+}
+function statusBadge(status){
+  var map = {
+    new:['warn','待支付'], review:['warn','待确认'], paid:['ok','已支付'],
+    refunded:['muted','已退款'], expired:['muted','已过期'], failed:['bad','失败'], cancelled:['muted','已取消'],
+  };
+  var v = map[status] || ['muted', status || '—'];
+  var b = el('span','badge ' + v[0], v[1]); return b;
+}
+// 解锁码只在「已支付的一次性订单」上有；订阅订单没有码，显示 —。
+function orderCodeCell(order){
+  var td = el('td','mono');
+  if (order.kind === 'subscription' || order.status !== 'paid' || !order.code) { td.textContent = '—'; return td; }
+  var code = String(order.code);
+  var shown = el('span','code-short', code.slice(0, 12) + '…');
+  shown.title = code;
+  td.append(shown);
+  var copy = el('button','link','复制');
+  copy.type = 'button';
+  copy.addEventListener('click', function(){
+    var done = function(){ toast('解锁码已复制'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).then(done, function(){ window.prompt('复制这段解锁码', code); });
+    } else {
+      window.prompt('复制这段解锁码', code);
+    }
+  });
+  td.append(copy);
+  return td;
+}
+function orderTable(orders){
+  var table=el('table'); var thead=el('thead'); var tr=el('tr');
+  ['时间','项目','金额','状态','解锁码'].forEach(function(h,i){ var th=el('th', i===2?'right':'', h); tr.append(th); });
+  thead.append(tr); table.append(thead);
+  var tbody=el('tbody');
+  orders.forEach(function(o){
+    var row=el('tr');
+    row.append(el('td',null,fmtTime(o.created_at)));
+    row.append(el('td',null,skuLabel(o.sku)));
+    row.append(el('td','right mono',money(o.price_fen)));
+    var td=el('td'); td.append(statusBadge(o.status)); row.append(td);
+    row.append(orderCodeCell(o));
+    tbody.append(row);
+  });
+  table.append(tbody); return table;
+}
+async function loadOrders(){
+  try {
+    var res = await request('/api/auth/orders');
+    if (!res.ok) return;
+    var data = await res.json(); account.orders = data.orders || [];
+    ['orderList','recentOrders'].forEach(function(id){
+      var box=$(id); clear(box);
+      if (!account.orders.length) { box.append(empty('还没有订单')); return; }
+      box.append(orderTable(id === 'recentOrders' ? account.orders.slice(0,3) : account.orders));
+    });
+    $('ordersCount').textContent = account.orders.length + ' 笔';
+  } catch (e) { $('orderList').replaceChildren(empty('无法读取订单')); }
+}
+async function loadSessions(){
+  try {
+    var res = await request('/api/auth/sessions');
+    if (!res.ok) return;
+    var data = await res.json(); account.sessions = data.sessions || [];
+    $('sessionCount').textContent = String(account.sessions.length);
+    var box=$('sessionList'); clear(box);
+    if (!account.sessions.length) { box.append(empty('没有有效会话')); return; }
+    account.sessions.forEach(function(s){
+      var row=el('div','device');
+      var dot=el('span','dot' + (s.current ? '' : ' off')); row.append(dot);
+      var grow=el('div','grow');
+      grow.append(el('div','title', (s.ip || '未知 IP') + (s.current ? ' · 当前会话' : '')));
+      grow.append(el('div','sub', fmtTime(s.created_at) + ' · ' + String(s.user_agent || '未知设备').slice(0,48)));
+      row.append(grow);
+      if (!s.current) { var b=el('button','btn ghost','撤销'); b.type='button'; b.onclick=function(){ revokeSession(s.id); }; row.append(b); }
+      box.append(row);
+    });
+  } catch (e) { $('sessionList').replaceChildren(empty('无法读取会话')); }
+}
+async function loadDevices(){
+  try {
+    var res = await request('/api/auth/devices');
+    if (!res.ok) return;
+    var data = await res.json(); account.devices = data.devices || [];
+    var box=$('deviceList'); clear(box);
+    if (!account.devices.length) { box.append(empty('没有桌面设备')); return; }
+    account.devices.forEach(function(d){
+      var row=el('div','device');
+      row.append(el('span','dot' + (d.current ? '' : ' off')));
+      var grow=el('div','grow');
+      grow.append(el('div','title', (d.device_name || '桌面设备') + (d.current ? ' · 当前' : '')));
+      grow.append(el('div','sub', fmtTime(d.created_at) + ' 授权 · ' + fmtDate(d.expires_at) + ' 到期'));
+      row.append(grow);
+      if (!d.current) { var b=el('button','btn ghost','撤销'); b.type='button'; b.onclick=function(){ revokeDevice(d.device_id); }; row.append(b); }
+      box.append(row);
+    });
+  } catch (e) { $('deviceList').replaceChildren(empty('无法读取设备')); }
+}
+/* ---------- 我的云桌面（第三方云桌面厂商的实例，由订阅开通） ---------- */
+// planSku → 友好名。与上方 SKU_LABEL 同源，但云桌面卡片上要读成「个人 Pro · 云桌面」。
+var CLOUD_PLAN_LABEL = { 'sub-personal':'个人版', 'sub-pro':'个人 Pro', 'sub-max':'Max', 'sub-merchant':'商户托管' };
+// 只有四种前端分支要展示：运行中 / 正在开通 / 已停用 / 开通失败；released 不展示。
+var CLOUD_STATUS_BADGE = {
+  ready: ['ok','运行中'], provisioning: ['warn','正在开通'], pending: ['warn','排队中'],
+  suspended: ['muted','已停用'], failed: ['bad','开通失败'], released: ['muted','已释放'],
+};
+function cloudPlanName(desktop){
+  var sku = desktop && desktop.planSku ? String(desktop.planSku) : '';
+  if (!sku) return '云桌面';
+  return (CLOUD_PLAN_LABEL[sku] || sku) + ' · 云桌面';
+}
+function cloudStatusBadge(status){
+  var v = CLOUD_STATUS_BADGE[status] || ['muted', status || '未知状态'];
+  return el('span', 'badge ' + v[0], v[1]);
+}
+// connectUrl 来自厂商，只认 http(s)；拿不到就不给「打开桌面」，改给「重新连接」再取一次。
+function cloudConnectUrl(desktop){
+  var url = desktop && desktop.connectUrl ? String(desktop.connectUrl) : '';
+  return /^https?:\/\//i.test(url) ? url : '';
+}
+function cloudDesktopDetail(desktop, status){
+  var parts = [];
+  if (status === 'ready') { parts.push('桌面已就绪'); if (desktop.readyAt) parts.push('开通于 ' + fmtTime(desktop.readyAt)); }
+  else if (status === 'provisioning' || status === 'pending') parts.push('正在开通，通常 1-3 分钟；稍后点「重新连接」看结果');
+  else if (status === 'suspended') parts.push('已停用，点「启动」恢复运行');
+  else if (status === 'failed') parts.push(desktop.lastError ? ('最近一次失败：' + String(desktop.lastError)) : '开通失败，点「重新连接」让云端重试');
+  if (desktop.expiresAt) parts.push('到期 ' + fmtDate(desktop.expiresAt));
+  if (desktop.graceUntil) parts.push('宽限期至 ' + fmtDate(desktop.graceUntil));
+  return parts.join(' · ');
+}
+function cloudDesktopActionButton(desktop, action, label, doneText, kind){
+  var button = el('button', 'btn' + (kind ? ' ' + kind : ''), label);
+  button.type = 'button';
+  button.addEventListener('click', function(){ runCloudDesktopAction(desktop, action, doneText, button); });
+  return button;
+}
+function cloudDesktopActions(desktop, status){
+  var box = el('div', 'row-actions');
+  if (status === 'ready') {
+    var url = cloudConnectUrl(desktop);
+    if (url) {
+      var open = el('a', 'btn primary', '打开桌面');
+      open.href = url; open.target = '_blank'; open.rel = 'noreferrer';
+      box.append(open);
+    } else {
+      box.append(cloudDesktopActionButton(desktop, 'reconnect', '重新连接', '已刷新'));
+    }
+    box.append(cloudDesktopActionButton(desktop, 'stop', '停止', '已停用', 'danger'));
+    return box;
+  }
+  if (status === 'suspended') {
+    box.append(cloudDesktopActionButton(desktop, 'start', '启动', '已启动', 'primary'));
+    box.append(cloudDesktopActionButton(desktop, 'reconnect', '重新连接', '已刷新'));
+    return box;
+  }
+  if (status === 'failed') {
+    box.append(cloudDesktopActionButton(desktop, 'reconnect', '重新连接', '已刷新'));
+    var support = el('a', 'btn', '联系客服');
+    support.href = 'mailto:support@mengbot.com.cn';
+    box.append(support);
+    return box;
+  }
+  // provisioning / pending 以及未知状态：只让用户重新取一次进度，避免狂点开通。
+  box.append(cloudDesktopActionButton(desktop, 'reconnect', '重新连接', '已刷新'));
+  return box;
+}
+function cloudDesktopRow(desktop, status){
+  var row = el('div', 'device cloud-row');
+  row.append(el('span', 'dot' + (status === 'ready' ? '' : ' off')));
+  var grow = el('div', 'grow');
+  var head = el('div', 'title');
+  head.append(el('span', null, cloudPlanName(desktop)));
+  head.append(cloudStatusBadge(status));
+  grow.append(head);
+  grow.append(el('div', 'sub', cloudDesktopDetail(desktop, status)));
+  row.append(grow);
+  row.append(cloudDesktopActions(desktop, status));
+  return row;
+}
+// 怎么连：优先给厂商的启动链接，其次给登录串（CVD 的 LoginMsg 是给客户端的）。
+var CIG_PORTAL = 'https://tencentcvd-100051472099-idp.cig.tencentcs.com';
+function cloudConnectBlock(desktop, status){
+  if (status !== 'ready') return null;
+  var wrap = el('div', 'sub');
+  wrap.style.marginTop = '6px';
+  var login = desktop.login ? String(desktop.login) : '';
+  var url = desktop.connectUrl ? String(desktop.connectUrl) : '';
+  if (url) {
+    var open = el('a', 'btn', '打开云桌面');
+    open.href = url;
+    open.target = '_blank';
+    open.rel = 'noreferrer';
+    wrap.append(open);
+  }
+  if (login) {
+    var line = el('div', 'muted small');
+    line.style.marginTop = '6px';
+    line.textContent = '登录信息：' + login;
+    var copy = el('button', 'btn small', '复制');
+    copy.type = 'button';
+    copy.addEventListener('click', function(){
+      if (navigator.clipboard) navigator.clipboard.writeText(login).then(function(){ toast('已复制登录信息'); }, function(){ toast('复制失败，请手动选中'); });
+      else toast('请手动选中复制');
+    });
+    wrap.append(line, copy);
+  }
+  // Citrix：启动链接 + ticket 交给 Workspace；也可以走网页门户登录
+  var portal = el('a', 'btn small', '网页登录门户');
+  portal.href = CIG_PORTAL;
+  portal.target = '_blank';
+  portal.rel = 'noreferrer';
+  portal.style.marginTop = '6px';
+  wrap.append(portal);
+  if (!url && !login) {
+    var tip = el('div', 'muted small');
+    tip.style.marginTop = '6px';
+    tip.textContent = desktop.needsBind
+      ? '实例已就绪。连接方式：下载「腾讯云云桌面」客户端，用我们发给你的账号登录；需要网页直连的话，客服会在开通后把链接发到你的消息里。'
+      : '实例已就绪，正在同步登录信息（通常 1 分钟内）。刷新页面即可看到连接入口。';
+    wrap.append(tip);
+    var client = el('a', 'btn small', '下载云桌面客户端');
+    client.href = 'https://cloud.tencent.com/document/product/1291/54160';
+    client.target = '_blank';
+    client.rel = 'noreferrer';
+    client.style.marginTop = '6px';
+    wrap.append(client);
+  }
+  return wrap;
+}
+function cloudDesktopEmpty(box, title, note){
+  var panel = empty(title);
+  panel.append(el('p', 'muted small', note));
+  var go = el('a', 'btn primary', '去订阅');
+  go.href = '/subscribe'; go.target = '_blank'; go.rel = 'noreferrer';
+  panel.append(go);
+  box.append(panel);
+}
+function renderCloudDesktops(){
+  var box = $('cloudDesktopList');
+  if (!box) return;
+  clear(box);
+  var all = account.cloudDesktops || [];
+  var shown = all.filter(function(item){ return item && String(item.status || '') !== 'released'; });
+  var count = $('cloudDesktopCount');
+  if (count) count.textContent = shown.length ? (shown.length + ' 台实例') : '';
+  if (!all.length) {
+    cloudDesktopEmpty(box, '还没有云桌面', '订阅 Pro / Max 后自动开通云桌面，开通通常 1-3 分钟。');
+    return;
+  }
+  if (!shown.length) {
+    cloudDesktopEmpty(box, '云桌面已释放', '实例已到期释放，续费后会自动开通新的云桌面。');
+    return;
+  }
+  shown.forEach(function(item){ box.append(cloudDesktopRow(item, String(item.status || ''))); });
+}
+function renderCloudDesktopsFailure(message){
+  var box = $('cloudDesktopList');
+  if (!box) return;
+  clear(box);
+  var count = $('cloudDesktopCount');
+  if (count) count.textContent = '';
+  var panel = empty(message || '暂时读取不到云桌面');
+  panel.append(el('p', 'muted small', '云端接口没有回应，稍后再试；设备授权不受影响。'));
+  var retry = el('button', 'btn', '重试');
+  retry.type = 'button';
+  retry.addEventListener('click', function(){ loadCloudDesktops(); });
+  panel.append(retry);
+  box.append(panel);
+}
+async function loadCloudDesktops(){
+  var box = $('cloudDesktopList');
+  if (!box) return;
+  box.replaceChildren(el('div', 'skeleton'));
+  try {
+    var res = await request('/api/auth/cloud-desktops');
+    if (res.status === 401) { signOut(); return; }
+    // 接口未上线（404）或服务端出错时也走失败态，页面不抛错、不留骨架。
+    if (!res.ok) { renderCloudDesktopsFailure('暂时读取不到云桌面'); return; }
+    var data = await res.json().catch(function(){ return {}; });
+    account.cloudDesktops = Array.isArray(data.desktops) ? data.desktops : [];
+    renderCloudDesktops();
+  } catch (e) {
+    renderCloudDesktopsFailure('暂时读取不到云桌面');
+  }
+}
+// 操作后只重画列表：契约里 start / stop / reconnect 都回 { desktop }，用返回值替换那一行即可。
+function applyCloudDesktop(desktop){
+  if (!desktop || !desktop.id) { loadCloudDesktops(); return; }
+  var next = [];
+  var replaced = false;
+  (account.cloudDesktops || []).forEach(function(item){
+    if (item && item.id === desktop.id) { next.push(desktop); replaced = true; } else { next.push(item); }
+  });
+  if (!replaced) next.push(desktop);
+  account.cloudDesktops = next;
+  renderCloudDesktops();
+}
+async function runCloudDesktopAction(desktop, action, doneText, button){
+  var id = desktop && desktop.id ? String(desktop.id) : '';
+  if (!id || !action) { toast('缺少云桌面实例信息'); return; }
+  if (button) button.disabled = true;
+  try {
+    var res = await request('/api/auth/cloud-desktops/' + encodeURIComponent(id) + '/' + action, {
+      method: 'POST', headers: signedHeaders(), body: JSON.stringify({}),
+    });
+    if (res.status === 401) { signOut(); return; }
+    var data = await res.json().catch(function(){ return {}; });
+    if (!res.ok) throw new Error(data.error || '操作失败');
+    applyCloudDesktop(data.desktop);
+    toast(doneText || '已刷新');
+  } catch (e) {
+    if (button) button.disabled = false;
+    toast(e.message || '操作失败，请稍后再试');
+  }
+}
+async function loadHistory(){
+  try {
+    var res = await request('/api/auth/login-history');
+    if (!res.ok) return;
+    var data = await res.json(); account.history = data.history || [];
+    var box=$('historyList'); clear(box);
+    if (!account.history.length) { box.append(empty('没有记录')); return; }
+    account.history.slice(0,8).forEach(function(s){
+      var row=el('div','device');
+      row.append(el('span','dot' + (s.revoked ? ' off' : '')));
+      var grow=el('div','grow');
+      grow.append(el('div','title', fmtTime(s.created_at) + ' · ' + (s.ip || '未知 IP')));
+      grow.append(el('div','sub', String(s.user_agent || '未知设备').slice(0,56)));
+      row.append(grow);
+      grow.append(el('span','badge ' + (s.revoked ? 'muted' : 'ok'), s.revoked ? '已退出' : '有效'));
+      box.append(row);
+    });
+  } catch (e) { $('historyList').replaceChildren(empty('无法读取记录')); }
+}
+async function revokeSession(id){
+  await request('/api/auth/sessions/revoke', { method:'POST', headers: signedHeaders(), body: JSON.stringify({ id:id }) });
+  toast('已撤销该会话'); loadSessions();
+}
+async function revokeDevice(id){
+  await request('/api/auth/devices/revoke', { method:'POST', headers: signedHeaders(), body: JSON.stringify({ id:id }) });
+  toast('已撤销该设备'); loadDevices();
+}
+async function revokeAll(){
+  await request('/api/auth/sessions/revoke', { method:'POST', headers: signedHeaders(), body: JSON.stringify({ all:true }) });
+  signOut();
+}
+/* ---------- 登录密码：首次设置 / 修改 ---------- */
+async function loadPassword(){
+  try {
+    var res = await request('/api/auth/password');
+    if (!res.ok) return;
+    var data = await res.json().catch(function(){ return {}; });
+    account.hasPassword = Boolean(data.hasPassword);
+    renderPassword();
+  } catch (e) { /* 读取失败不拖垮整页：卡片保持「读取中」 */ }
+}
+function renderPassword(){
+  var has = Boolean(account.hasPassword);
+  var badge = $('passwordBadge');
+  if (badge) { badge.className = 'badge ' + (has ? 'ok' : 'warn'); badge.textContent = has ? '已设置' : '未设置'; }
+  $('passwordHint').textContent = has
+    ? '修改后其他网页会话与桌面设备会退出，当前设备保持登录。'
+    : '你还没有在这里设置过密码。设置后可直接用邮箱 + 密码登录；忘记旧密码也可以直接设一个新的。';
+  $('passwordSetBox').classList.toggle('hidden', has);
+  $('passwordChangeBox').classList.toggle('hidden', !has);
+  var banner = $('passwordBanner');
+  if (banner) banner.classList.toggle('hidden', has);
+}
+function clearPasswordFields(){
+  ['oldPassword','changeNewPassword','changeNewPassword2','setNewPassword','setNewPassword2'].forEach(function(id){
+    var node = $(id); if (node) node.value = '';
+  });
+}
+async function savePassword(){
+  if (account.hasPassword === null) { toast('正在读取密码状态，请稍后再试'); return; }
+  var has = Boolean(account.hasPassword);
+  var next = (has ? $('changeNewPassword').value : $('setNewPassword').value) || '';
+  var confirm = (has ? $('changeNewPassword2').value : $('setNewPassword2').value) || '';
+  if (next.length < 8) { toast('新密码至少 8 位'); return; }
+  if (next !== confirm) { toast('两次输入的新密码不一致'); return; }
+  var body = { newPassword: next };
+  if (has) body.oldPassword = $('oldPassword').value || '';
+  var button = $(has ? 'changePasswordBtn' : 'setPasswordBtn');
+  button.disabled = true;
+  try {
+    var res = await request('/api/auth/password', { method:'POST', headers: signedHeaders(), body: JSON.stringify(body) });
+    var data = await res.json().catch(function(){ return {}; });
+    if (!res.ok) throw new Error(data.error || '保存失败');
+    if (data.token) { try { localStorage.setItem(TOKEN_KEY, data.token); } catch (e) {} }
+    account.hasPassword = true;
+    clearPasswordFields();
+    renderPassword();
+    toast(has ? '密码已修改，其他设备已退出' : '密码已设置，可以用密码登录了');
+  } catch (e) {
+    toast(e.message || '保存失败');
+  }
+  button.disabled = false;
+}
+// 只用验证码登录过的老账号没有当前密码可填：清掉本地会话，回到登录页用邮箱验证码重设。
+function beginPasswordReset(){
+  var email = account.user ? account.user.email : '';
+  try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+  account.user = null;
+  account.hasPassword = null;
+  $('doneForm').classList.add('hidden');
+  $('authView').classList.remove('hidden');
+  openReset();
+  if (email) $('resetEmail').value = email;
+  resetStatus('重置后会退出所有设备，用新密码重新登录。');
+}
+async function saveProfile(){
+  try {
+    var res = await request('/api/auth/profile', { method:'PATCH', headers: signedHeaders(), body: JSON.stringify({ name: $('profileName').value }) });
+    if (!res.ok) throw new Error('保存失败');
+    toast('资料已保存');
+  } catch (e) { toast(e.message); }
+}
+async function shrinkAvatar(file){
+  var bitmap = await createImageBitmap(file);
+  var side = Math.min(bitmap.width, bitmap.height);
+  var size = Math.min(256, side);
+  var canvas = document.createElement('canvas'); canvas.width=size; canvas.height=size;
+  canvas.getContext('2d').drawImage(bitmap,(bitmap.width-size)/2,(bitmap.height-size)/2,size,size,0,0,size,size);
+  return canvas.toDataURL('image/webp',0.86);
+}
+document.addEventListener('change', async function(event){
+  if (!event.target || event.target.id !== 'avatarFile') return;
+  var file = event.target.files && event.target.files[0]; if (!file) return;
+  try {
+    var dataUrl = await shrinkAvatar(file);
+    var response = await fetch('/api/auth/avatar', { method:'POST', headers: signedHeaders(), body: JSON.stringify({ dataUrl:dataUrl }) });
+    var data = await response.json().catch(function(){ return {}; });
+    if (!response.ok) throw new Error(data.error || '上传失败');
+    $('acctAvatar').src = data.avatarUrl || dataUrl; toast('头像已更新');
+  } catch (e) { toast(e.message); }
+});
+</script>
+<script>
+
+async function loadSeats(){
+  var box = document.getElementById('seatList');
+  var hint = document.getElementById('seatHint');
+  if (!box) return;
+  try {
+    var res = await request('/api/auth/team-seats');
+    if (!res.ok) { box.replaceChildren(empty('暂时读取不到席位')); return; }
+    var data = await res.json();
+    var seats = data.seats || [];
+    clear(box);
+    if (hint) hint.textContent = data.total ? (data.total + ' 席在用') : '';
+    if (!seats.length) {
+      var note = empty('还没有团队席位');
+      note.append(el('span', 'small muted', '按席位购买后，这里会显示席位数与到期时间。'));
+      box.append(note);
+      var buy = el('a', 'btn', '去购买席位');
+      buy.href = '/pricing#plans';
+      box.append(buy);
+      return;
+    }
+    seats.forEach(function(row){
+      var line = el('div', 'device');
+      line.append(el('span', 'dot'));
+      var grow = el('div', 'grow');
+      grow.append(el('div', 'title', (row.kind === 'dedicated' ? '独享云席位' : '共享云席位') + ' · ' + row.seats + ' 席'));
+      grow.append(el('div', 'sub', '到期 ' + fmtDate(row.expires_at) + (row.status === 'active' ? '' : ' · ' + row.status)));
+      line.append(grow);
+      box.append(line);
+    });
+  } catch (e) { box.replaceChildren(empty('暂时读取不到席位')); }
+}
+async function loadCredits(){
+  try {
+    var res = await request('/api/auth/credits');
+    if (!res.ok) return;
+    var data = await res.json();
+    var line = document.getElementById('creditLine');
+    if (!line) return;
+    line.hidden = false;
+    line.textContent = '模型点数：剩余 ' + Number(data.balance || 0).toLocaleString('zh-CN') + ' 点' + (data.nextExpiry ? ' · 最近一批到期 ' + fmtDate(data.nextExpiry) : '');
+  } catch (e) {}
+}
+
+/* ---------- 消息（原 /cloud 的收件箱并入这里） ---------- */
+async function loadInbox(){
+  try {
+    var res = await request('/api/auth/inbox?limit=20');
+    if (!res.ok) return;
+    var data = await res.json();
+    account.inbox = data.items || [];
+    renderInbox();
+  } catch (e) {
+    var box = $('inboxList');
+    if (box) box.replaceChildren(empty('无法读取消息'));
+  }
+}
+function isUnread(item){ return !(item && (item.read || item.readAt)); }
+function renderInbox(){
+  var box = $('inboxList');
+  if (!box) return;
+  clear(box);
+  var items = account.inbox || [];
+  var unread = items.filter(isUnread).length;
+  var badge = $('inboxBadge');
+  if (badge) { badge.hidden = unread === 0; badge.textContent = unread ? String(unread) : ''; }
+  var count = $('inboxCount');
+  if (count) count.textContent = items.length ? (items.length + ' 条 · 未读 ' + unread) : '';
+  if (!items.length) {
+    var note = empty('没有新消息');
+    note.append(el('span', 'small muted', '续费提醒、订阅变更和系统公告会出现在这里。'));
+    box.append(note);
+    return;
+  }
+  items.forEach(function(item){
+    var row = el('div', 'device');
+    row.append(el('span', 'dot' + (isUnread(item) ? '' : ' off')));
+    var grow = el('div', 'grow');
+    grow.append(el('div', 'title', item.title || item.subject || '通知'));
+    grow.append(el('div', 'sub', item.body || item.text || item.content || ''));
+    grow.append(el('div', 'sub small', fmtTime(item.createdAt || item.at || item.created_at)));
+    row.append(grow);
+    row.append(el('span', 'badge ' + (isUnread(item) ? 'warn' : 'muted'), isUnread(item) ? '未读' : '已读'));
+    box.append(row);
+  });
+}
+async function readAllInbox(){
+  var ids = (account.inbox || []).filter(isUnread).map(function(item){ return item.id; }).filter(Boolean);
+  if (!ids.length) { toast('没有未读消息'); return; }
+  try {
+    await fetch('/api/auth/inbox/read', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: Object.assign({ 'content-type': 'application/json' }, tokenHeaders()),
+      body: JSON.stringify({ ids: ids })
+    });
+    toast('已全部标为已读');
+    await loadInbox();
+  } catch (e) { toast('操作失败，请稍后再试'); }
+}
+
+(function(){
+  document.addEventListener('click', function(event){
+    var jump = event.target.closest('[data-jump]');
+    if (jump) { openPanel(jump.getAttribute('data-jump')); return; }
+    var nav = event.target.closest('#nav button');
+    if (nav) openPanel(nav.getAttribute('data-panel'));
+  });
+  // A cookie session counts too: the same sign-in wrote it, so this page and /cloud/desktop agree on who is here.
+  fetch('/api/auth/me', { credentials:'same-origin', headers: tokenHeaders() }).then(function(r){
+    if (!r.ok) throw new Error();
+    return r.json();
+  }).then(function(data){
+    $('doneText').textContent = data.user.email;
+    $('heading').textContent = '你已登录';
+    if (!afterLogin()) show('doneForm');
+  }).catch(function(){ try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} });
+
+  (function(){
+    var code = new URLSearchParams(location.search).get('code');
+    if (!code) return;
+    location.replace('/cloud/desktop?code=' + encodeURIComponent(code));
+  })();
+
+  if (new URLSearchParams(location.search).get('reset') === '1' && !localStorage.getItem(TOKEN_KEY)) openReset();
+
+  syncRegisterLink();
+  // Coming back to the page with a code already sent keeps its countdown, instead of offering an instant resend.
+  (function restorePendingCode(){
+    var email = ($('email').value || '').trim().toLowerCase();
+    if (!email) { try { email = localStorage.getItem('mengbot.pendingEmail') || ''; } catch (e) {} }
+    if (!email || !readCooldown('login', email)) return;
+    $('email').value = email;
+    $('heading').textContent = '查收邮箱';
+    $('sub').textContent = '验证码已发送到 ' + email;
+    show('codeForm');
+    startResendCountdown(Math.ceil((readCooldown('login', email) - Date.now()) / 1000));
+  })();
+})();
+</script>
+</body>
+</html>

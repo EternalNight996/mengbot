@@ -14,7 +14,7 @@ const {
   soulHash,
   soulSystemPrompt,
   writeSoulMirror,
-} = await import("./bot-folder.ts");
+} = await import("./bot/bot-folder.ts");
 
 describe("bot folder", () => {
   it("lives under DATA_DIR/bots/<id>", () => {

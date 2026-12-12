@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
-import { TalkServerError } from "./talk-server.mjs";
+import { TalkServerError } from "../shared/runtime/talk-server.mjs";
 import { TALK_TEXT, TALK_TIMING, createTalkSession } from "./talk-session.mjs";
 
 const flush = () => new Promise(resolve => setImmediate(resolve));

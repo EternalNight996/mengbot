@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { BrowserEvidence } from "../browser-evidence.ts";
+import { BrowserEvidence } from "../browser/browser-evidence.ts";
 import { json, readBody } from "../harness/http.ts";
 import { requiredScope, type RequestAuth } from "../request-auth.ts";
 import { createBrowserEvidenceRoutes } from "./browser-evidence.ts";
@@ -16,7 +16,7 @@ const cleanup: Array<() => Promise<unknown> | void> = [];
 afterEach(async () => { for (const step of cleanup.splice(0)) await step(); });
 
 async function serve() {
-  const dir = mkdtempSync(join(tmpdir(), "mb-evidence-routes-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-evidence-routes-"));
   const evidence = new BrowserEvidence({ root: join(dir, "evidence") });
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const record = async (threadId: string, picture: Buffer | null) => {

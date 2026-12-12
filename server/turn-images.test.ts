@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { extractReplayImages, extractSteerImages, extractTurnImages } from "./turn-images.ts";
+import { extractReplayImages, extractSteerImages, extractTurnImages } from "./turn/turn-images.ts";
 
 const IDS = [
   "123e4567-e89b-42d3-a456-426614174000",
@@ -18,7 +18,7 @@ describe("turn image admission", () => {
   const temporary: string[] = [];
 
   const store = (suffix = "") => {
-    const root = mkdtempSync(join(tmpdir(), `mb-turn-images${suffix}-`));
+    const root = mkdtempSync(join(tmpdir(), `mengbot-turn-images${suffix}-`));
     temporary.push(root);
     return root;
   };

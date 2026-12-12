@@ -21,7 +21,7 @@ export function slotColors(color: Bot["color"] | undefined, room: boolean): { fi
   return { fill: tone.fill, ink: tone.ink, button: { className: BOT_BUTTON, style: botButtonStyle(own) } };
 }
 
-export function composerPlaceholder({ simple, locked, approval, attaching, listening, replying, busy, canSteer, queued, busyName, sendLabel, group, members, jevOn, goal, botName, setupHint }: {
+export function composerPlaceholder({ simple, locked, approval, attaching, listening, replying, busy, canSteer, queued, busyName, sendLabel, group, members, jevOn, router, goal, botName, setupHint }: {
   simple: boolean;
   locked: boolean;
   approval: boolean;
@@ -36,6 +36,8 @@ export function composerPlaceholder({ simple, locked, approval, attaching, liste
   group?: Group;
   members: Bot[];
   jevOn: boolean;
+  /** Whoever routes the room, by the name the settings gave it. */
+  router?: string;
   goal: boolean;
   botName: string;
   setupHint: string | null | undefined;
@@ -66,7 +68,7 @@ export function composerPlaceholder({ simple, locked, approval, attaching, liste
   if (group) {
     return goal
       ? t("composer.placeholder.goal", { name: group.name })
-      : t("composer.placeholder.group", { name: group.name, hint: groupComposerHint(group, members, { jevOn }) });
+      : t("composer.placeholder.group", { name: group.name, hint: groupComposerHint(group, members, { jevOn, ...(router ? { router } : {}) }) });
   }
   return setupHint ?? t(goal ? "composer.placeholder.goalSolo" : "composer.placeholder.bot", { name: botName });
 }

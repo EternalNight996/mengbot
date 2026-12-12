@@ -141,7 +141,7 @@ describe("domain verification", () => {
     expect(request.mock.calls[0]![1]).toEqual(address);
   });
 
-  it("rejects another MB server", async () => {
+  it("rejects another MengBot server", async () => {
     const { verifier, request } = fixture();
     request.mockResolvedValueOnce({ environmentId: "another-server" });
     await expect(verifier.verify("bots.company.com")).rejects.toThrow("does not point to this");

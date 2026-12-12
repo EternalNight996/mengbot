@@ -6,15 +6,15 @@ import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { VM_WORKSPACE_GUEST, managedImageDockerfile, type LocalVmTarget } from "./container-computer.ts";
-import { rescueFirefoxProfile, rescueInstalledApps } from "./local-vm-profiles.ts";
+import { VM_WORKSPACE_GUEST, managedImageDockerfile, type LocalVmTarget } from "./container/container-computer.ts";
+import { rescueFirefoxProfile, rescueInstalledApps } from "./local/local-vm-profiles.ts";
 
 const temporary: string[] = [];
 afterEach(() => {
   for (const path of temporary.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 const scratch = () => {
-  const dir = mkdtempSync(join(tmpdir(), "mb-vm-profiles-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-vm-profiles-"));
   temporary.push(dir);
   return dir;
 };
@@ -135,7 +135,7 @@ printf '%s\\n' "$*" >> '${log}'
 [ "$1" = cp ] || { echo "unexpected: $*" >&2; exit 64; }
 ${opts.fail ? `echo '${opts.fail}' >&2; exit 1` : ""}
 src="\${2#*:}"
-[ -e "${container}$src" ] || [ -L "${container}$src" ] || { echo "Error response from daemon: Could not find the file $src in container mb" >&2; exit 1; }
+[ -e "${container}$src" ] || [ -L "${container}$src" ] || { echo "Error response from daemon: Could not find the file $src in container mengbot" >&2; exit 1; }
 [ -e "$3" ] && { echo "destination exists" >&2; exit 1; }
 cp -RP "${container}$src" "$3"
 `);

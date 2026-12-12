@@ -6,7 +6,8 @@ import { t } from "@/lib/i18n";
 import { applyWorkspaceClientState, collectWorkspaceClientState, WORKSPACE_RESTORE_MARKER } from "@/lib/workspace-backup-client";
 import { Card } from "./SettingsPrimitives";
 
-type BackupStatus = { busy: boolean; pendingRestore?: boolean; lastRestoreId?: string };
+type BackupProgress = { done: number; total: number; bytes: number };
+type BackupStatus = { busy: boolean; pendingRestore?: boolean; lastRestoreId?: string; progress?: BackupProgress | null };
 const inputClass = "w-full rounded-lg border border-hairline/50 bg-inset px-3 py-2 text-[14px] text-ink disabled:opacity-50";
 const buttonClass = "cursor-pointer inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-accent-ink disabled:opacity-40";
 const validPassword = (value: string) => value.length >= 12 && value.length <= 1024;
@@ -81,6 +82,14 @@ export function WorkspaceBackupSettings() {
     return () => { alive.current = false; };
   }, []);
 
+  // A backup takes seconds to minutes and the export request is one long await, so the only way to move the
+  // bar is to ask the server how far its worker has got while we wait.
+  useEffect(() => {
+    if (busy !== "export") return;
+    const tick = setInterval(() => { void refresh(); }, 600);
+    return () => clearInterval(tick);
+  }, [busy]);
+
   const perform = async (operation: NonNullable<typeof busy>, work: () => Promise<void>) => {
     if (lock.current || !status || status.busy || status.pendingRestore) return;
     lock.current = true;
@@ -147,6 +156,12 @@ export function WorkspaceBackupSettings() {
     if (alive.current) { setStatus({ busy: false, pendingRestore: true }); setPreview(null); setConfirmation(""); }
   });
 
+  const exportPercent = status?.progress && status.progress.total > 0
+    ? Math.min(100, Math.round((status.progress.done / status.progress.total) * 100))
+    : 0;
+  const formatBytes = (bytes: number) => bytes >= 1024 ** 3 ? (bytes / 1024 ** 3).toFixed(1) + " GB"
+    : bytes >= 1024 ** 2 ? (bytes / 1024 ** 2).toFixed(1) + " MB"
+    : (bytes / 1024).toFixed(0) + " KB";
   const disabled = busy !== null || !status || status.busy || Boolean(status.pendingRestore);
   return <>
     <section className="space-y-2 px-4">
@@ -158,6 +173,20 @@ export function WorkspaceBackupSettings() {
             {error && <p role="alert" className="break-words px-4 text-[13px] text-danger">{error}</p>}
             {status?.pendingRestore ? <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-ink"><WorkspaceBackupRestartNotice /></div> : <>
             {(!status || status.busy) && <div role="status" className="flex items-center gap-3 px-4 text-[13px] text-ink-secondary"><span>{status?.busy ? t("backup.serverBusy") : t("backup.checkStatus")}</span><button type="button" onClick={() => void refresh()} className="cursor-pointer underline">{t("connectors.action.retry")}</button></div>}
+            {/* The export request is one long await; the server reports how far its worker has got, so the
+                person sees the file count move instead of a spinner that never changes. */}
+            {busy === "export" && <div className="px-4">
+                <div className="flex items-baseline justify-between text-[12.5px] text-ink-secondary">
+                    <span>{t("backup.exporting")}</span>
+                    <span>{exportPercent}%</span>
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-raised">
+                    <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: exportPercent + "%" }} />
+                </div>
+                {status?.progress && <p className="mt-1 text-[12px] text-ink-tertiary">
+                    {status.progress.done} / {status.progress.total} · {formatBytes(status.progress.bytes)}
+                </p>}
+            </div>}
             <Card title={t("backup.export")} subtitle={t("backup.passwordHint")}>
                 <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void exportBackup(); }}>
                 <label className="text-[13px] text-ink">{t("backup.exportPassword")}<input type="password" autoComplete="new-password" minLength={12} maxLength={1024} required disabled={disabled} value={exportPassword} onChange={(event) => setExportPassword(event.target.value)} className={`${inputClass} mt-1`} /></label>
@@ -168,7 +197,7 @@ export function WorkspaceBackupSettings() {
             </Card>
             <Card title={t("backup.import")} subtitle={t("backup.importHint")}>
                 <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void previewBackup(); }}>
-                <label className="text-[13px] text-ink">{t("backup.file")}<input type="file" accept=".mbbackup" disabled={disabled} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setUploadedId(null); setPreview(null); setConfirmation(""); setImportPassword(""); setError(null); }} className="mt-1 block w-full min-w-0 rounded-lg border border-hairline/50 bg-inset p-2 text-[13px] text-ink file:mr-3 file:rounded file:border-0 file:bg-control file:px-2 file:py-1 file:text-ink disabled:opacity-50" /></label>
+                <label className="text-[13px] text-ink">{t("backup.file")}<input type="file" accept=".mengbotbackup" disabled={disabled} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setUploadedId(null); setPreview(null); setConfirmation(""); setImportPassword(""); setError(null); }} className="mt-1 block w-full min-w-0 rounded-lg border border-hairline/50 bg-inset p-2 text-[13px] text-ink file:mr-3 file:rounded file:border-0 file:bg-control file:px-2 file:py-1 file:text-ink disabled:opacity-50" /></label>
                 {!preview && <><label className="text-[13px] text-ink">{t("backup.importPassword")}<input type="password" autoComplete="off" maxLength={1024} required disabled={disabled || !file} value={importPassword} onChange={(event) => setImportPassword(event.target.value)} className={`${inputClass} mt-1`} /></label><button type="submit" disabled={disabled || !file || !importPassword} className={buttonClass}>{busy === "preview" ? <Loader2 aria-hidden="true" size={15} className="animate-spin" /> : <Upload aria-hidden="true" size={15} />}{busy === "preview" ? t("backup.validating") : t("backup.validate")}</button></>}
                 </form>
                 {preview && <div className="mt-4 flex flex-col gap-3">

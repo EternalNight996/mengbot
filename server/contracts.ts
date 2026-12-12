@@ -7,6 +7,7 @@ import type {
   DriverKind, InstanceId, ModelVariantOption, RuntimeEventListener, ThreadId, TurnId,
 } from "../shared/runtime-events.ts";
 import type { ProviderIcon } from "../shared/provider-icon.ts";
+import type { ModelPriceView } from "../shared/model-price.ts";
 
 export type { CloudBackend, EffortLevel, ModelSelection } from "../shared/wire.ts";
 export type {
@@ -98,6 +99,10 @@ export interface InstanceConfig {
   icon?: ProviderIcon;
   environment?: Record<string, string>;
   enabled?: boolean;
+  /** Models of this provider switched off by the person: kept, listed in settings, never offered to a bot or the default. */
+  disabledModels?: string[];
+  /** Model ids typed by hand: not a vendor's own catalog, so switching the vendor off never touches them. */
+  extraModels?: string[];
   /** Left out of every model list, picker and automatic choice; the engine itself (its CLI and sign-in) is untouched. */
   hidden?: boolean;
   /** Picker group over the driver's default: an `openai-compat` instance on a provider's own key is "api". */
@@ -131,6 +136,9 @@ export interface SendTurnInput {
   confinedWhy?: string;
   /** Images for this user turn only; kept out of replay transcripts. */
   images?: TurnImageInput[];
+  /** Last-resort text bridge for a turn whose driver expected native images but the runtime did not advertise
+   *  them at initialize (an older CLI, or a failed patch). Called only when the image blocks cannot be sent. */
+  imageOcrFallback?: () => Promise<string>;
   model?: string;
   effort?: EffortLevel;
   variant?: string;
@@ -257,8 +265,14 @@ export interface ProviderAdapter {
     deviceMcp?: boolean;
     /** The engine accepts images in the prompt (gates composer paste). */
     images?: boolean;
+    /** The host reads images for this engine before the turn (OCR bridge) and injects the text, so the composer may
+     *  accept images even though the engine's own prompt cannot carry them. */
+    imageOcr?: boolean;
     /** sendTurn consumes `images` as structured input, so dispatch strips the attachment path from `text`. */
     nativeImageInput?: boolean;
+    /** Picker ids (`provider/model`) of the only models this engine reads natively, when support is model-level.
+     *  Absent means the engine-wide `nativeImageInput` answer applies to every model. */
+    nativeImageModels?: readonly string[];
     /** Effort levels the driver can pass to its CLI, ascending; absent hides the control. */
     effortLevels?: readonly EffortLevel[];
     /** The driver validates and applies model-specific variant IDs per session. */
@@ -462,6 +476,12 @@ export interface ModelCatalog {
     loaded?: boolean;
     /** Upstream provider id (e.g. "zai"), shown as a badge so BYOK duplicates stay distinguishable. */
     provider?: string;
+    /** The vendor this model belongs to. Absent on a model typed by hand: switching a vendor never touches those. */
+    vendor?: string;
+    /** True on a model added by hand: it belongs to no vendor, so only its own switch governs it. */
+    unassociated?: true;
+    /** RMB list price for the row, when the checked table or the bundled catalog knows one. */
+    price?: ModelPriceView;
     /** Context window in tokens, when known; sizes the model-facing rebuild. */
     contextWindow?: number;
     /** Discovery hints; the native session revalidates these before each turn. */

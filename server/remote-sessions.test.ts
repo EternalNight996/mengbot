@@ -118,7 +118,7 @@ async function pairingCode(scopes?: string[]): Promise<{ code: string; credentia
 }
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "mb-remote-test-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-remote-test-"));
   const staticDir = join(home, "static");
   mkdirSync(join(home, ".mengbot"), { recursive: true });
   mkdirSync(join(staticDir, "assets"), { recursive: true });

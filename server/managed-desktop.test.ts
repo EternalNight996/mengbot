@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileS
 import { join } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
-import { companyInstanceConfigs, companyInstanceId, legacyCompanyInstanceId, LICENSE_EXPIRED_MESSAGE, ManagedDesktopProviders, parseManagedDesktopConnection, type ManagedDesktopConnection } from "./managed-desktop.ts";
+import { companyInstanceConfigs, companyInstanceId, legacyCompanyInstanceId, LICENSE_EXPIRED_MESSAGE, ManagedDesktopProviders, parseManagedDesktopConnection, type ManagedDesktopConnection } from "./managed/managed-desktop.ts";
 import { ProviderRegistry } from "./harness/registry.ts";
 import { makeFakeDriver } from "./testing/fake-driver.ts";
 import { DATA_DIR, instanceConfigs, loadConfig, persistableInstanceConfigs, saveConfig } from "./config.ts";
@@ -10,9 +10,9 @@ import { CodexDriver, managedCodexArgs } from "./drivers/codex.ts";
 import { ClaudeDriver } from "./drivers/claude.ts";
 import { recordEvents } from "./testing/events.ts";
 import { redactSecretsInText } from "./redact.ts";
-import { excludedWorkspaceAuthPath } from "./workspace-backup-policy.ts";
+import { excludedWorkspaceAuthPath } from "./workspace/workspace-backup-policy.ts";
 import type { ProviderInstance } from "./contracts.ts";
-import { selectDefaultModelSelection } from "./default-model-selection.ts";
+import { selectDefaultModelSelection } from "./default/default-model-selection.ts";
 import { Store } from "./store.ts";
 
 const managers: ManagedDesktopProviders[] = [], registries: ProviderRegistry[] = [];

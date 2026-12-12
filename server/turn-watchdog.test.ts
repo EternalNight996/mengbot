@@ -4,10 +4,10 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import type { RuntimeEvent } from "./contracts.ts";
-import { EngineMemory } from "./engine-memory.ts";
+import { EngineMemory } from "./engine/engine-memory.ts";
 import type { Message } from "./store.ts";
-import { TurnStops, stoppedTurnOutcome } from "./turn-outcome.ts";
-import { stallLimitMs, TurnWatchdog, type WatchedTurn } from "./turn-watchdog.ts";
+import { TurnStops, stoppedTurnOutcome } from "./turn/turn-outcome.ts";
+import { stallLimitMs, TurnWatchdog, type WatchedTurn } from "./turn/turn-watchdog.ts";
 
 const STALL = 10_000;
 const TOOL_STALL = 50_000;
@@ -208,10 +208,29 @@ describe("TurnWatchdog", () => {
 // The harness's stall handler (index.ts), run without starting a server.
 describe("the stall handler", () => {
   function load(engineMemory = new EngineMemory({ enabled: false }), env: Record<string, string> = {}) {
-    const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
-    const from = source.indexOf("\nconst TURN_STALL_MS"), to = source.indexOf("\nwatchdog.start();");
-    if (from < 0 || to <= from) throw new Error("Stall handler section moved");
-    const code = ts.transpileModule(`${source.slice(from, to)}\nglobalThis.watchdog = watchdog;`,
+    // 守护处理器随重构搬进 runtime/chat.ts:按"watchdog 构造块"精确切片,并按 skills.ts 的公式注入常量。
+    const source = readFileSync(new URL("./runtime/chat.ts", import.meta.url), "utf8");
+    const from = source.indexOf("const watchdog = new TurnWatchdog({");
+    if (from < 0) throw new Error("Stall handler section moved");
+    let depth = 0, to = -1, seen = false;
+    for (let i = from; i < source.length; i++) {
+      if (source[i] === "{") { depth++; seen = true; }
+      else if (source[i] === "}") { depth--; if (seen && depth === 0) { to = source.indexOf(";", i) + 1; break; } }
+    }
+    if (to <= from) throw new Error("Stall handler section moved");
+    const turnStall = Math.max(60_000, stallLimitMs(env.MB_TURN_STALL_MS, 20 * 60_000));
+    const toolStall = Math.max(turnStall, stallLimitMs(env.MB_TOOL_STALL_MS, 2 * 60 * 60_000));
+    const preamble = `const TURN_STALL_MS = ${turnStall};\nconst TOOL_STALL_MS = ${toolStall};\n`;
+    // stoppedTurnText 已随重构搬到 chat.ts 的另一位置，单独切出来一起注入。
+    const helperFrom = source.indexOf("function stoppedTurnText");
+    if (helperFrom < 0) throw new Error("stoppedTurnText moved");
+    let hDepth = 0, helperTo = -1, hSeen = false;
+    for (let i = helperFrom; i < source.length; i++) {
+      if (source[i] === "{") { hDepth++; hSeen = true; }
+      else if (source[i] === "}") { hDepth--; if (hSeen && hDepth === 0) { helperTo = i + 1; break; } }
+    }
+    const helperSrc = source.slice(helperFrom, helperTo).replace(/^export /, "");
+    const code = ts.transpileModule(`${preamble}${helperSrc}\n${source.slice(from, to)}\nglobalThis.watchdog = watchdog;`,
       { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText;
     const messages: Message[] = [
       { id: "a", role: "bot", kind: "activity", at: 1, turnId: "turn-1", tool: { name: "Bash", ok: true, itemId: "i1" } } as Message,
@@ -221,7 +240,7 @@ describe("the stall handler", () => {
     const context = vm.createContext({
       process: { env },
       RoomTurnStallRegistry: class { stall() {} },
-      TurnStops, stoppedTurnOutcome, reportsToRequester: () => true, stallLimitMs,
+      TurnStops, turnStops: new TurnStops(), stoppedTurnOutcome, reportsToRequester: () => true, stallLimitMs,
       TurnWatchdog: class { options: unknown; constructor(options: { onStall: (turn: WatchedTurn) => void }) { this.options = options; } },
       store: { messagesFor: () => messages, activePath: () => messages, appendMessage() {} },
       turnResourceOwners: new Map(), directTurnGenerationByThread: new Map([["t1", "gen-1"]]), directRequestOwners: new Map(),
@@ -234,6 +253,8 @@ describe("the stall handler", () => {
       finalizeDelegationWatch: (_threadId: string, _ok: boolean, _reply: string, why: string) => delegations.push(why),
       setTimeout: () => ({ unref() {} }),
       engineMemory,
+      state: { routines: undefined } as { routines?: { failThread?: (...a: unknown[]) => void } },
+      roomStallCompletions: { stall() {} },
     });
     vm.runInContext(code, context, { filename: "index.ts (stall handler fixture)" });
     return { context, settled, delegations };
@@ -283,15 +304,16 @@ describe("the stall handler", () => {
 // The harness's Stop during provider setup (index.ts), run against a real watchdog without starting a server.
 describe("a Stop that wins against a provider dispatch", () => {
   function load(watchdog: TurnWatchdog) {
-    const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+    const source = readFileSync(new URL("./runtime/chat.ts", import.meta.url), "utf8");
     const section = (from: string, to: string) => {
       const start = source.indexOf(from), end = source.indexOf(to, start);
       if (start < 0 || end <= start) throw new Error(`${from.trim()} moved`);
       return source.slice(start, end);
     };
-    const code = ts.transpileModule(section("\nfunction markCancelledProviderHandshake", "\nfunction clearCancelledProviderHandshake") +
-      section("\nfunction cancelDirectTurnDispatch", "\nconst {") + "\nglobalThis.cancelDirectTurnDispatch = cancelDirectTurnDispatch;",
-    { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText;
+    const stripExport = (s: string) => s.replace(/export /g, "");
+    const code = ts.transpileModule(stripExport(section("export function markCancelledProviderHandshake", "export function cancelDirectTurnDispatch") +
+      section("export function cancelDirectTurnDispatch", "const {")) + "\nglobalThis.cancelDirectTurnDispatch = cancelDirectTurnDispatch;",
+      { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText;
     const quarantined: string[] = [];
     const context = vm.createContext({
       watchdog,

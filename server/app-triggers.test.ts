@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { appEventCatalog } from "./app-event-catalog.ts";
-import { eventCount } from "./app-events.ts";
-import { brokerClient } from "./app-trigger-broker.ts";
-import { AppTriggerManager, type AppTriggerManagerOptions } from "./app-triggers.ts";
+import { appEventCatalog } from "./app/app-event-catalog.ts";
+import { eventCount } from "./app/app-events.ts";
+import { brokerClient } from "./app/app-trigger-broker.ts";
+import { AppTriggerManager, type AppTriggerManagerOptions } from "./app/app-triggers.ts";
 import { RoutineManager } from "./routines.ts";
 import { startBrokerFake, type BrokerFake } from "./testing/broker-fake.ts";
 
@@ -21,7 +21,7 @@ let failNextEnqueue: "before-save" | "after-save" | null = null;
 beforeEach(async () => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  dir = mkdtempSync(join(tmpdir(), "mb-app-triggers-"));
+  dir = mkdtempSync(join(tmpdir(), "mengbot-app-triggers-"));
   broker = await startBrokerFake();
   owner = await broker.install();
   gmail = broker.account(owner.userId, "gmail", "sales");
@@ -239,7 +239,7 @@ describe("appEventCatalog", () => {
 
 describe("createAppTriggerHost", () => {
   it("refuses a guest-driven Cloud turn and an app outside the bot's grants; otherwise applies with one receipt and Undo", async () => {
-    const { createAppTriggerHost } = await import("./app-trigger-host.ts");
+    const { createAppTriggerHost } = await import("./app/app-trigger-host.ts");
     const messages = new Map<string, Array<{ id: string; card?: any }>>();
     const bots: Record<string, any> = {
       scout: { id: "scout", name: "Scout", color: "#000" },
@@ -306,7 +306,7 @@ describe("instructions in the person's words", () => {
   it("tells the bot to write plain actions, and tells each run where its event is", async () => {
     const { TRIGGER_PROMPT } = await import("./system-prompt.ts");
     const { availableTools, catalogProfileFromEnv } = await import("./drivers/agents-catalog.ts");
-    const { eventPrompt } = await import("./app-events.ts");
+    const { eventPrompt } = await import("./app/app-events.ts");
     expect(TRIGGER_PROMPT).toContain('in the plain words the person would use ("draft a reply", "add the lead to the sheet"): never "event data", "payload", "webhook" or "trigger"');
     const create = availableTools(catalogProfileFromEnv({})).find((tool) => tool.name === "trigger")!;
     expect(create.description).toContain("write name and instructions as they would say them");

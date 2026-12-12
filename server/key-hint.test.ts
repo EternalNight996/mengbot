@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keyHint, keyStatus, withoutKeyHints } from "./key-hint.ts";
+import { keyHint, keyStatus, withoutKeyHints } from "./key/key-hint.ts";
 
 describe("a saved key's hint", () => {
   it("is the last four characters of a key long enough to spare them, and nothing for a short one", () => {

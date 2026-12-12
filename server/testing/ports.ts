@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 
-import { mcpOAuthRedirectUri } from "../mcp-oauth.ts";
+import { mcpOAuthRedirectUri } from "../mcp/mcp-oauth.ts";
 import { forWorker } from "./worker-port.ts";
 
 const isFree = (port: number): Promise<boolean> =>

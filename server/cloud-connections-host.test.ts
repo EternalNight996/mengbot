@@ -3,19 +3,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createCloudConnectionsHost } from "./cloud-connections-host.ts";
-import { signInDigest } from "./cloud-connections.ts";
+import { createCloudConnectionsHost } from "./cloud/cloud-connections-host.ts";
+import { signInDigest } from "./cloud/cloud-connections.ts";
 import type { AppConfig } from "./config.ts";
 import { createHighLevelService } from "./highlevel/service.ts";
 import type { HighLevelConnection } from "./highlevel/store.ts";
-import { McpOAuthManager } from "./mcp-oauth.ts";
-import type { McpOAuthRecord } from "./mcp-oauth-store.ts";
+import { McpOAuthManager } from "./mcp/mcp-oauth.ts";
+import type { McpOAuthRecord } from "./mcp/mcp-oauth-store.ts";
 import { PASS } from "./routes/table.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const dirs: string[] = [];
 afterEach(async () => { for (const dir of dirs.splice(0)) await removeTempDir(dir); });
-const temp = () => { const dir = mkdtempSync(join(tmpdir(), "mb-connections-host-")); dirs.push(dir); return dir; };
+const temp = () => { const dir = mkdtempSync(join(tmpdir(), "mengbot-connections-host-")); dirs.push(dir); return dir; };
 
 const LINEAR = "https://mcp.linear.app/sse";
 const signIn = (access: string, refresh: string): McpOAuthRecord => ({ url: LINEAR, state: "signed-in", clientId: "client", tokenEndpoint: "https://linear.app/token", tokens: { access, refresh, expiresAt: 10 } });
@@ -26,7 +26,7 @@ function host(cloudHome: boolean) {
   const config = { mcpServers: { linear: { type: "http", url: LINEAR, headers: {}, enabled: true }, dodo: { command: "npx", args: ["dodo"], env: {}, enabled: true } } } as unknown as AppConfig;
   const mcpOAuth = new McpOAuthManager({ file: join(dir, "mcp-oauth.json") });
   const highlevel = createHighLevelService({ dataDir: dir, env: {} });
-  const connections = createCloudConnectionsHost({ cloudHome: cloudHome ? { publicOrigin: "https://mb-u-1.fly.dev" } : null, config: () => config,
+  const connections = createCloudConnectionsHost({ cloudHome: cloudHome ? { publicOrigin: "https://mengbot-u-1.fly.dev" } : null, config: () => config,
     environmentId: "env-desktop-1", mcpOAuth, highlevel, engines: async () => ["claude", "openrouter"] });
   async function call(method: string, path: string, body?: unknown, type = "application/json") {
     let status = 0, answered: unknown = null;
@@ -99,7 +99,7 @@ describe("a move's routes and private port", () => {
     const desktop = host(false), cloud = host(true);
     cloud.mcpOAuth.markNeedsSignIn("linear", LINEAR);
     desktop.mcpOAuth.markNeedsSignIn("linear", LINEAR);
-    expect(cloud.connections.prompt({})).toContain("linear (sign in here: https://mb-u-1.fly.dev/?connect=mcp%3Alinear)");
+    expect(cloud.connections.prompt({})).toContain("linear (sign in here: https://mengbot-u-1.fly.dev/?connect=mcp%3Alinear)");
     expect(desktop.connections.prompt({})).toBe("");
   });
 });

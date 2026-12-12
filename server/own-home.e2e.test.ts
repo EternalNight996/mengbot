@@ -5,12 +5,12 @@
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createComputerSharing } from "../electron/computer-sharing.mjs";
-import { createLendingTarget } from "../electron/lending-target.mjs";
+import { createComputerSharing } from "../shared/runtime/computer-sharing.mjs";
+import { createLendingTarget } from "../shared/runtime/lending-target.mjs";
 import { launchOwnHomeFixture, type OwnHomeFixture, type OwnServer } from "../scripts/testing/own-home-fixture.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
-import { movedRefusal } from "./move-freeze.ts";
-import { webhookMovedLine } from "./cloud-send-arrived.ts";
+import { movedRefusal } from "./move/move-freeze.ts";
+import { webhookMovedLine } from "./cloud/cloud-send-arrived.ts";
 
 let fx: OwnHomeFixture;
 let garage: OwnServer, family: OwnServer;

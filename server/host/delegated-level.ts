@@ -1,8 +1,8 @@
 // A Chief of Staff's level flows down every hop of the work it hands out, a teammate's teammate too, in threads and in
 // rooms alike: each hand-off resolves the nearest Chief conversation up its chain (docs/approval-levels.md).
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
-import { delegatedApprovalMode } from "../auto-approve.ts";
-import { chiefLevel } from "../chief-level.ts";
+import { delegatedApprovalMode } from "../auto/auto-approve.ts";
+import { chiefLevel } from "../chief/chief-level.ts";
 import type { HandoffView, RoomAddress } from "../coordinator.ts";
 import type { BotRecord, Store } from "../store.ts";
 

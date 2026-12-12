@@ -17,7 +17,7 @@ import { z } from "zod";
 import { isSkillName } from "../shared/skill-md.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
-import { directoryEntryState, entryExistsWithoutFollowing } from "./skill-storage.ts";
+import { directoryEntryState, entryExistsWithoutFollowing } from "./skill/skill-storage.ts";
 import { INDEX_MAX_BYTES, INDEX_MAX_SKILLS, type SkillListing } from "./skills.ts";
 
 export const IMPORTED_SKILLS_DIR = join(DATA_DIR, "imported-skills");

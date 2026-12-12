@@ -13,11 +13,11 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchCloudSendFixture, type CloudSendFixture, type CloudTeamFixture } from "../scripts/testing/cloud-send-fixture.ts";
-import { TEAM_POLICY_ADMIN_PATH, teamPolicyFingerprint } from "./cloud-team-policy.ts";
+import { TEAM_POLICY_ADMIN_PATH, teamPolicyFingerprint } from "./cloud/cloud-team-policy.ts";
 import { startBrokerFake, type BrokerFake } from "./testing/broker-fake.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
-import { stagedWorkspaceData, stageWorkspaceBackup } from "./workspace-backup.ts";
+import { stagedWorkspaceData, stageWorkspaceBackup } from "./workspace/workspace-backup.ts";
 
 const ADA = { email: "ada@acme.test", role: "owner" as const };
 const MIRA = { email: "mira@acme.test", role: "member" as const };
@@ -26,7 +26,7 @@ const TEAM_LINE = "Acme's bots never use anyone's own computer; they use Acme's 
 const SECRET = "Zebrafinch42";
 const SHARED = "Okapi77";
 const PASSWORD = "correct horse battery staple";
-const clockDir = mkdtempSync(join(tmpdir(), "mb-wait-clock-"));
+const clockDir = mkdtempSync(join(tmpdir(), "mengbot-wait-clock-"));
 const CLOCK = join(clockDir, "offset");
 writeFileSync(CLOCK, "0");
 
@@ -91,7 +91,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => adminServer.listen(0, "127.0.0.1", resolve));
   gateway = await startFakeHttpMcp({ tools: [{ name: "lookup_order", inputSchema: { type: "object", properties: {} } }], callResult: () => ({ content: [{ type: "text", text: "ok" }] }) });
   broker = await startBrokerFake();
-  fx = await launchCloudSendFixture({ onePasswordToken: `ops_fake-team-${randomBytes(8).toString("hex")}`, broker, team: { id: "team-acme-3", name: "Acme", engine: ENGINE,
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: `ops_fake-team-${randomBytes(8).toString("hex")}`, broker, team: { id: "team-acme-3", name: "Acme", engine: ENGINE,
     env: { MB_BOT_BOX: "0", MB_TEST_WAIT_CLOCK: CLOCK, NODE_OPTIONS: `--import=${new URL("./testing/wait-clock-hooks.mjs", import.meta.url).href}`, FIXTURE_ADMIN_STAND_IN: `http://127.0.0.1:${(adminServer.address() as AddressInfo).port}` } } });
   team = fx.team!;
   ada = (await team.pair(ADA)).token!;
@@ -158,7 +158,7 @@ it("a lent computer: a team's bot hears the team's one line, not a personal Clou
   const environmentId = ((await environment.json()) as { environmentId: string }).environmentId;
   const lent = await team.as(ada, "POST", "/api/shared-computers/connect",
     { id: randomUUID(), name: "Ada's Mac", environmentId, folders: [], terminal: true, computer: true, platform: "darwin" },
-    { "x-mb-computer-secret": createHash("sha256").update("ada-mac").digest("hex") });
+    { "x-mengbot-computer-secret": createHash("sha256").update("ada-mac").digest("hex") });
   expect(lent.status, JSON.stringify(lent.body)).toBe(200);
   const used = await fetch(`${team.base}/api/internal/shared-computers`, { method: "POST", headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
     body: JSON.stringify({ action: "list_files", computer_id: randomUUID(), path: "/" }) });
@@ -208,9 +208,9 @@ it("the Owner's export carries the team's chats and nothing of a member's alone,
   expect(made.status, JSON.stringify(made.body)).toBe(200);
   const download = await fetch(`${team.base}/api/workspace-backup/download/${made.body.id}`, { headers: { ...fx.edge, authorization: `Bearer ${ada}` } });
   expect(download.status).toBe(200);
-  const unpack = mkdtempSync(join(tmpdir(), "mb-team-export-"));
+  const unpack = mkdtempSync(join(tmpdir(), "mengbot-team-export-"));
   try {
-    const archive = join(unpack, "export.mbbackup");
+    const archive = join(unpack, "export.mengbotbackup");
     writeFileSync(archive, Buffer.from(await download.arrayBuffer()));
     const staged = await stageWorkspaceBackup(unpack, archive, { password: PASSWORD, currentAppVersion: made.body.summary.appVersion });
     const { data } = stagedWorkspaceData(unpack, staged.id);

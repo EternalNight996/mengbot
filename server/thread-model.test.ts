@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection, ProviderSnapshot } from "./contracts.ts";
 import { Store, toWireTask, type BotRecord, type TaskRecord } from "./store.ts";
-import { threadModelFallback, type ThreadEngine } from "./thread-model.ts";
+import { threadModelFallback, type ThreadEngine } from "./thread/thread-model.ts";
 import type { TeamSetupRequest } from "../shared/team-setup.ts";
 
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };

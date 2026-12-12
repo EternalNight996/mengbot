@@ -639,30 +639,23 @@ describe("Chatterbox (local server)", () => {
     expect(message).toMatch(/couldn't reach the Chatterbox server/i);
   });
 
-  it("lists the server's models as voices, with audio/voices and Default as fallbacks", async () => {
+  it("prefers /audio/voices, falls back to the server's models, then to Default", async () => {
     refuse = null;
     modelsFail = false;
     modelsDrop = false;
     audioVoicesFail = false;
     const { listVoices } = await voice();
+    // 明确的音色清单优先：聚合网关的 /models 里是对话/图片模型，把它们当音色会让下拉框全是模型名。
+    expect(await listVoices(cfg(chatCfg({ baseUrl: stubBase })))).toEqual([
+      { id: "Emily.wav", label: "Emily" },
+      { id: "Gianna.wav", label: "Gianna" },
+    ]);
+    audioVoicesFail = true;
     expect(await listVoices(cfg(chatCfg({ baseUrl: stubBase })))).toEqual([
       { id: "alex", label: "alex" },
       { id: "turbo-en", label: "turbo-en" },
     ]);
     modelsFail = true;
-    expect(await listVoices(cfg(chatCfg({ baseUrl: stubBase })))).toEqual([
-      { id: "Emily.wav", label: "Emily" },
-      { id: "Gianna.wav", label: "Gianna" },
-    ]);
-    modelsFail = false;
-    modelsDrop = true;
-    expect(await listVoices(cfg(chatCfg({ baseUrl: stubBase })))).toEqual([
-      { id: "Emily.wav", label: "Emily" },
-      { id: "Gianna.wav", label: "Gianna" },
-    ]);
-    modelsDrop = false;
-    modelsFail = true;
-    audioVoicesFail = true;
     expect(await listVoices(cfg(chatCfg({ baseUrl: stubBase })))).toEqual([
       { id: "default", label: "Default", description: "the server's built-in Chatterbox voice" },
     ]);

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { loginMatchesHost, loginPlace, type LoginPlace } from "../shared/logins.ts";
-import { fillLogin, SECRET_HOLD_MS, type FillCandidate, type FillLoginDeps } from "./login-fill.ts";
+import { fillLogin, SECRET_HOLD_MS, type FillCandidate, type FillLoginDeps } from "./login/login-fill.ts";
 import { FakeLoginPage, LOGIN_FORM } from "./testing/fake-login-page.ts";
 import { parseTotpKey, totpCode, type TotpKey } from "./totp.ts";
 
@@ -76,7 +76,7 @@ describe("fill_login fills and submits in one call", () => {
     expect(outcome).toMatchObject({ ok: true, filled: ["username", "password"] });
     expect(page.pressed).toEqual(["Enter"]);
     expect(page.clicked).toHaveLength(1);
-    expect(page.clicked[0]).toMatch(/^\[data-mb-login="[0-9a-f]{24}:0:submit"\]$/u);
+    expect(page.clicked[0]).toMatch(/^\[data-mengbot-login="[0-9a-f]{24}:0:submit"\]$/u);
     expect(outcome.text).toContain("the page is now https://example.com/dashboard");
   });
 
@@ -224,7 +224,7 @@ describe("a login the site refuses is cleared from the page", () => {
     expect(page.sent).toHaveLength(1);
     expect(page.field("#password").value).toBe("");
     expect(page.field("#email").value).toBe("alice@example.com");
-    expect(page.window.document.querySelectorAll("[data-mb-login]")).toHaveLength(0);
+    expect(page.window.document.querySelectorAll("[data-mengbot-login]")).toHaveLength(0);
   });
 
   it("never submits twice when the site answers with its login form again", async () => {
@@ -291,7 +291,7 @@ describe("filling without submitting", () => {
     expect(page.field("#password").value).toBe(PASSWORD);
     await outcome.held!.clear!();
     expect(page.field("#password").value).toBe("");
-    expect(page.window.document.querySelectorAll("[data-mb-login]")).toHaveLength(0);
+    expect(page.window.document.querySelectorAll("[data-mengbot-login]")).toHaveLength(0);
   });
 
   it("leaves it to the bot when Enter sends nothing and the page has no sign-in button", async () => {

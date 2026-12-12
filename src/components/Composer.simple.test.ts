@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Group } from "@/state/store";
-import { restoreComposerDraft } from "@/lib/drafts";
+import { DRAFT_MAX_CHARS, restoreComposerDraft } from "@/lib/drafts";
 import { setCallMode } from "@/lib/call-mode";
 import { userBubbleTone } from "@/lib/user-bubble-tone";
 import { BOT_BUTTON, botButtonTone } from "@/lib/bot-button";
@@ -139,6 +139,18 @@ describe("the Simple composer in a bot chat", () => {
     openPlus();
     click(item("teach"));
     expect(container.querySelector("textarea")!.value).toBe("/learn how I file expenses");
+  });
+
+  it("shows a notice instead of loading a draft that is too large", () => {
+    const id = `bot:${bot.id}:${bot.threadId}-oversize`;
+    localStorage.setItem("mengbot-drafts", JSON.stringify({ [id]: "x".repeat(DRAFT_MAX_CHARS + 1) }));
+    render({ bot: { ...bot, threadId: `${bot.threadId}-oversize` } });
+    const textarea = container.querySelector("textarea")!;
+    expect(textarea.value).toBe("");
+    expect(textarea.getAttribute("placeholder")).toContain("characters omitted");
+    expect(container.textContent).toContain("characters");
+    expect(container.textContent).toContain("Download original");
+    expect(container.textContent).toContain("Delete draft");
   });
 
   it("opens the file picker straight from the + when attaching is its only row", () => {

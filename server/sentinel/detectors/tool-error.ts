@@ -1,4 +1,4 @@
-import { isHeldMemberLine } from "../../room-holds.ts";
+import { isHeldMemberLine } from "../../room/room-holds.ts";
 import { failureKey, HARNESS_NOTICE, signatureOf, toolOrigin } from "../normalize.ts";
 import type { Detector, Observation, Origin, Severity } from "../types.ts";
 import { isTurnTimeoutNotice } from "./turn-stop.ts";

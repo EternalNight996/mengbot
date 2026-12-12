@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createAboutMe } from "../about-me.ts";
-import { botMemoryUpdate } from "../memory-forget.ts";
-import { isForgotten } from "../profile-learned.ts";
+import { botMemoryUpdate } from "../memory/memory-forget.ts";
+import { isForgotten } from "../profile/profile-learned.ts";
 import { MEMORY_MAX_LINES, readMemoryFile, readMemoryTopic, writeMemoryFile, writeMemoryTopic } from "../workspace.ts";
 import { callTool, type ToolCallContext } from "./agents-call.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
@@ -69,6 +69,13 @@ describe("send_voice_note", () => {
 });
 
 describe("create_bot", () => {
+  it("makes the person's MengBot search the market before writing a role", async () => {
+    const result = await callTool("create_bot", { name: "Scout", role: "Ops", instructions: "Work." }, context({ mengbot: true }));
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("call market_search");
+    expect(result.text).toContain("Do not skip the search");
+  });
+
   it("passes a working folder through to the internal create route", async () => {
     const calls: Array<{ path: string; body: any }> = [];
     const result = await callTool("create_bot", { name: "Scout", role: "Ops", instructions: "Work.", cwd: "  /tmp/ops  " }, context({
@@ -348,5 +355,19 @@ describe("X research tools", () => {
       },
     }));
     expect(result).toEqual({ text: "X research is off for this bot. Turn it on in this bot's settings under Access.", isError: true });
+  });
+});
+
+describe("page tools", () => {
+  it("send the tool's arguments to their internal routes and hand back the sentence, or the refusal as an error", async () => {
+    const calls: Array<{ path: string; body: unknown }> = [];
+    const answers = [{ ok: true, status: 200, body: { ok: true, text: "Published “Bake sale” at https://abcdefghijklmnopqrstuvwxyz.mengbot.page/" } },
+      { ok: false, status: 402, body: { error: "You’ve used your 5 free pages. MengBot Cloud gives you more, and pages without the badge." } }];
+    const client = { api: async () => ({}), apiResponse: async (path: string, init?: RequestInit) => { calls.push({ path, body: JSON.parse(String(init?.body)) }); return answers.shift()!; } };
+    expect(await callTool("publish_page", { path: "site", title: "Bake sale" }, context({ client }))).toEqual({ text: "Published “Bake sale” at https://abcdefghijklmnopqrstuvwxyz.mengbot.page/" });
+    expect(await callTool("unpublish_page", { page_id: "abcdefghijklmnopqrstuvwxyz" }, context({ client })))
+      .toEqual({ text: "You’ve used your 5 free pages. MengBot Cloud gives you more, and pages without the badge.", isError: true });
+    expect(calls).toEqual([{ path: "/api/internal/pages/publish", body: { path: "site", title: "Bake sale" } },
+      { path: "/api/internal/pages/unpublish", body: { page_id: "abcdefghijklmnopqrstuvwxyz" } }]);
   });
 });

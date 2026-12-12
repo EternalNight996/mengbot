@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_ROOM_COMPACT_AT, roomCompactTokens, RoomContextTracker } from "./room-context.ts";
+import { DEFAULT_ROOM_COMPACT_AT, roomCompactTokens, RoomContextTracker } from "./room/room-context.ts";
 
 const IDLE_MS = 10 * 60_000;
 

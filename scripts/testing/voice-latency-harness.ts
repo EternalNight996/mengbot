@@ -1,7 +1,7 @@
 // Voice-latency measurement harness. Drives the real app — renderer store
 // speak path, the Speaker, the server TTS route and the provider call —
 // against the committed corpus fixture, through the same disposable
-// verification fixture `control-mb ui` uses. The record protocol is the
+// verification fixture `control-mengbot ui` uses. The record protocol is the
 // deterministic stub: no live engine call, no engine key. See
 // fixtures/voice-latency/README.md for the protocol.
 import { execFileSync } from "node:child_process";
@@ -10,8 +10,8 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { runControlMb, launchVerificationServer, type VerificationServer } from "../control-mb.ts";
-import { agentBrowser, ensureUiBrowser, sessionEnv } from "./control-mb-ui.ts";
+import { runControlMb, launchVerificationServer, type VerificationServer } from "../control-mengbot.ts";
+import { agentBrowser, ensureUiBrowser, sessionEnv } from "./control-mengbot-ui.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
 import { CADENCE, corpusFixtureId, readLfText, SYNTHESIS } from "./voice-latency-corpus.ts";
 import { launchVoiceLatencyStub, STUB_KEY, STUB_MODEL, STUB_VOICE } from "./voice-latency-stub.ts";
@@ -151,10 +151,10 @@ async function main(): Promise<void> {
 
   // Marker routing, not ordered slots: the driver replays a user message over
   // several CLI launches, and slot order would misalign replies across them.
-  const WARMUP_MARKER = "mb voice probe warmup";
-  const markerPath = join(mkdtempSync(join(tmpdir(), "mb-voice-latency-")), "marker-replies.json");
+  const WARMUP_MARKER = "mengbot voice probe warmup";
+  const markerPath = join(mkdtempSync(join(tmpdir(), "mengbot-voice-latency-")), "marker-replies.json");
   const markerReplies: Record<string, string> = { [WARMUP_MARKER]: WARMUP_REPLY };
-  for (const reply of selected) markerReplies[`mb voice probe ${reply.id}`] = reply.text;
+  for (const reply of selected) markerReplies[`mengbot voice probe ${reply.id}`] = reply.text;
   writeFileSync(markerPath, JSON.stringify(markerReplies));
   const fakeEnv: NodeJS.ProcessEnv = {
     FAKE_CLAUDE_MARKER_REPLIES: markerPath,
@@ -204,7 +204,7 @@ async function main(): Promise<void> {
       title: "Isolated MengBot Chat",
       logLevel: "warn",
     });
-    const session = { home: fixture.info.dataDir, session: `mb-voice-${new URL(fixture.info.url).port}`, chrome };
+    const session = { home: fixture.info.dataDir, session: `mengbot-voice-${new URL(fixture.info.url).port}`, chrome };
     browserEnv = sessionEnv(session, process.env);
     // Headless Chrome otherwise refuses media playback without a user gesture.
     browserEnv.AGENT_BROWSER_ARGS = [browserEnv.AGENT_BROWSER_ARGS ?? "", "--autoplay-policy=no-user-gesture-required"].filter(Boolean).join("\n");
@@ -212,8 +212,8 @@ async function main(): Promise<void> {
 
     // The `open` verb drops the query string, so the sink is installed by
     // eval; the preview entry's ?mbVoiceProbe hook stays as documentation.
-    await evalInPage(binary, browserEnv, "window.__mbVoiceProbe = window.__mbVoiceProbe ?? []");
-    if (await evalInPage(binary, browserEnv, "Array.isArray(window.__mbVoiceProbe)") !== true) {
+    await evalInPage(binary, browserEnv, "window.__mengbotVoiceProbe = window.__mengbotVoiceProbe ?? []");
+    if (await evalInPage(binary, browserEnv, "Array.isArray(window.__mengbotVoiceProbe)") !== true) {
       throw new Error("voice probe sink failed to install in the page");
     }
     // The app must render (and hydrate its event stream) before the first
@@ -228,7 +228,7 @@ async function main(): Promise<void> {
     const seen = new Set<string>();
 
     const pullSamples = async (): Promise<VoiceProbeSample[]> => {
-      const raw = await evalInPage(binary, browserEnv!, "JSON.stringify(window.__mbVoiceProbe)");
+      const raw = await evalInPage(binary, browserEnv!, "JSON.stringify(window.__mengbotVoiceProbe)");
       if (typeof raw !== "string") return [];
       return JSON.parse(raw) as VoiceProbeSample[];
     };
@@ -266,7 +266,7 @@ async function main(): Promise<void> {
           console.error(`${scope} timeout: samples=${samples.length} fresh=${fresh.length} quiet=${quiet} own=${own.length} expected=${expectedChars}c href=${JSON.stringify(href)}`);
           try {
             const tail = readFileSync(fixture!.info.logPath, "utf8").split("\n").filter((line) =>
-              line.includes("[mb-turn]") || line.includes("[mb-error]") || line.includes("tts")).slice(-10);
+              line.includes("[mengbot-turn]") || line.includes("[mengbot-error]") || line.includes("tts")).slice(-10);
             for (const line of tail) console.error(`  srv ${line.slice(0, 240)}`);
           } catch {}
           return null;
@@ -315,7 +315,7 @@ async function main(): Promise<void> {
       const expected = manifest.replies.find((row) => row.id === reply.id)?.blocks;
       if (!expected) throw new Error(`manifest has no block count for ${reply.id}`);
       const timeout = 45_000 + expected * 8_000;
-      const frames = await driveTurn(`reply ${reply.id}`, `mb voice probe ${reply.id}`, reply.text.length, timeout);
+      const frames = await driveTurn(`reply ${reply.id}`, `mengbot voice probe ${reply.id}`, reply.text.length, timeout);
       // The turn's other frames carry chunk-sized prefixes or trailing
       // auxiliary messages; the corpus reply is identified by its length.
       const audioFrame = frames?.filter((frame) => frame.textChars === reply.text.length)

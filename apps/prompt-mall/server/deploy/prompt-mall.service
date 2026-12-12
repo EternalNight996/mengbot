@@ -1,0 +1,35 @@
+[Unit]
+Description=开箱商城 API (mengbot-prompt-mall)
+Documentation=https://github.com/EternalNight996/mengbot-prompt-mall
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mall
+Group=mall
+# 项目根：web/（静态）与 server/ 都在同一层
+WorkingDirectory=/srv/prompt-mall
+EnvironmentFile=/srv/prompt-mall/server/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /srv/prompt-mall/server/server.mjs
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+# 日志走 journald
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=prompt-mall
+
+# 加固
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/srv/prompt-mall/server/data
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

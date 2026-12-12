@@ -22,10 +22,25 @@ type AvatarGenerationState = Pick<BotRecord, "avatarUrl" | "avatarCrop">;
 interface AvatarImageConfig {
   imageGen?: ImageGenerationConfig;
   xai?: { key?: string };
+  ai?: { takeover?: boolean; forceTakeover?: boolean };
+  mengbotAccount?: { connected?: boolean; baseUrl?: string; token?: string };
 }
 
 /** Public settings describe availability without returning provider secrets. */
 export function avatarImageStatus(cfg: AvatarImageConfig) {
+  const forcedToken = cfg.ai?.takeover === true && cfg.ai.forceTakeover === true ? cfg.mengbotAccount?.token?.trim() : "";
+  if (forcedToken) {
+    return {
+      provider: "custom" as const,
+      configured: true,
+      model: "seedream-image-v5.0-flash",
+      customUrl: "",
+      customModel: "",
+      openaiConfigured: Boolean(cfg.imageGen?.key?.trim()),
+      xaiConfigured: Boolean(cfg.xai?.key?.trim()),
+      customKeyConfigured: Boolean(cfg.imageGen?.customApiKey?.trim()),
+    };
+  }
   const provider = cfg.imageGen?.provider ?? "openai";
   const openaiConfigured = Boolean(cfg.imageGen?.key?.trim());
   const xaiConfigured = Boolean(cfg.xai?.key?.trim());
@@ -135,20 +150,25 @@ export async function generateAvatarImage(
     throw Object.assign(new Error(message), { status: 409 });
   }
 
-  const apiKey = (provider === "openai" ? cfg.imageGen?.key
+  const forcedGateway = cfg.ai?.takeover === true && cfg.ai.forceTakeover === true && Boolean(cfg.mengbotAccount?.token?.trim());
+  const gatewayToken = forcedGateway ? cfg.mengbotAccount?.token?.trim() : "";
+  const gatewayBase = (cfg.mengbotAccount?.baseUrl?.trim() || "https://apikey.mengbot.com.cn/v1").replace(/\/+$/, "");
+  const apiKey = forcedGateway ? gatewayToken : (provider === "openai" ? cfg.imageGen?.key
     : provider === "xai" ? cfg.xai?.key : cfg.imageGen?.customApiKey)?.trim();
-  const providerName = provider === "openai" ? "OpenAI" : provider === "xai" ? "xAI" : "Custom";
-  const url = provider === "openai" ? "https://api.openai.com/v1/images/generations"
-    : provider === "xai" ? "https://api.x.ai/v1/images/generations"
-      : `${settings.customUrl}/images/generations`;
+  const providerName = forcedGateway ? "MengBot aggregate" : provider === "openai" ? "OpenAI" : provider === "xai" ? "xAI" : "Custom";
+  const url = forcedGateway ? `${gatewayBase}/images/generations`
+    : provider === "openai" ? "https://api.openai.com/v1/images/generations"
+      : provider === "xai" ? "https://api.x.ai/v1/images/generations"
+        : `${settings.customUrl}/images/generations`;
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (apiKey) headers.authorization = `Bearer ${apiKey}`;
   const body = {
-    model,
+    model: forcedGateway ? "seedream-image-v5.0-flash" : model,
     prompt: avatarGenerationPrompt(bot, direction),
-    ...(provider === "openai" ? { size: "1024x1024", quality: "low", output_format: "webp" }
-      : provider === "xai" ? { response_format: "b64_json", aspect_ratio: "1:1" }
-        : { response_format: "b64_json", size: "1024x1024", n: 1 }),
+    ...(forcedGateway ? { size: "1024x1024", n: 1, response_format: "b64_json" }
+      : provider === "openai" ? { size: "1024x1024", quality: "low", output_format: "webp" }
+        : provider === "xai" ? { response_format: "b64_json", aspect_ratio: "1:1" }
+          : { response_format: "b64_json", size: "1024x1024", n: 1 }),
   };
 
   const timeoutSignal = AbortSignal.timeout(timeoutMs);

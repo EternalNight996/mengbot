@@ -2,7 +2,7 @@
 // else" (without), DELETE the x on the card or its chip. Open to anyone who may write in that conversation (client
 // scope, like sending a message): a pick does nothing a typed /setup could not.
 import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
-import { askForSetup, cancelSetupRequest, type SetupRequestStore } from "../setup-request.ts";
+import { askForSetup, cancelSetupRequest, type SetupRequestStore } from "../setup/setup-request.ts";
 import type { Message } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 

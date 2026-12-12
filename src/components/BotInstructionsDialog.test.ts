@@ -10,7 +10,7 @@ vi.mock("react-dom", () => ({
 
 import { BotInstructionsDialog } from "./BotInstructionsDialog";
 
-const bot = (description: string): Bot => ({
+const bot = (description: string, extra: Partial<Bot> = {}): Bot => ({
   id: "bot-1",
   threadId: "thread-1",
   name: "Scout",
@@ -21,12 +21,13 @@ const bot = (description: string): Bot => ({
   unread: false,
   modelSelection: { instanceId: "fixture", model: "fixture-model" },
   messages: [],
+  ...extra,
 });
 
-function renderDialog(description: string): string {
+function renderDialog(description: string, extra: Partial<Bot> = {}): string {
   vi.stubGlobal("document", { body: {} });
   return renderToStaticMarkup(
-    createElement(BotInstructionsDialog, { bot: bot(description), onClose: vi.fn() }),
+    createElement(BotInstructionsDialog, { bot: bot(description, extra), onClose: vi.fn() }),
   );
 }
 
@@ -53,8 +54,22 @@ describe("BotInstructionsDialog", () => {
   it("renders a clear empty state for blank instructions", () => {
     const markup = renderDialog("  \n\t  ");
 
-    expect(markup).toContain("No instructions yet");
+    expect(markup).toContain("No job prompt yet");
     expect(markup).toContain("Add them from this bot’s profile.");
     expect(markup).not.toContain("whitespace-pre-wrap");
+  });
+
+  it("shows the full SOUL.md and installed playbooks, not the short description", () => {
+    const soul = "FULL-SOUL\nYou are the complete job prompt.";
+    const playbook = "FULL-PLAYBOOK\nStep one, step two.";
+    const markup = renderDialog("A short blurb.", {
+      soul,
+      playbooks: [{ key: "main", name: "岗位提示词", summary: "", triggers: [], instructions: playbook }],
+    });
+    expect(markup).toContain("FULL-SOUL");
+    expect(markup).toContain("FULL-PLAYBOOK");
+    expect(markup).toContain("岗位提示词");
+    expect(markup).toContain("not the short description");
+    expect(markup).not.toContain("A short blurb.");
   });
 });

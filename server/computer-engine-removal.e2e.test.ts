@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { runControlMb } from "../scripts/control-mb.ts";
+import { runControlMb } from "../scripts/control-mengbot.ts";
 import { SNAPSHOT_REUSE_MS } from "./harness/registry.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
@@ -128,7 +128,7 @@ describe("removing the Computer engine", () => {
   const agentCalls: string[] = [];
   const boatPort = () => (boatServer.address() as { port: number }).port;
   const fresh = () => {
-    const home = mkdtempSync(join(tmpdir(), "mb-computer-engine-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-computer-engine-"));
     homes.push(home);
     const server = install(home, boatPort);
     running.push(server);

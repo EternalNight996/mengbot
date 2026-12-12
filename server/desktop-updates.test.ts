@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { ContainerComputerStatus, LocalVmTarget } from "./container-computer.ts";
-import { createLocalVmUpdater, localVmUpdateNeed, vpsDesktopOutdated } from "./desktop-updates.ts";
+import type { ContainerComputerStatus, LocalVmTarget } from "./container/container-computer.ts";
+import { createLocalVmUpdater, localVmUpdateNeed, vpsDesktopOutdated } from "./desktop/desktop-updates.ts";
 
 const status = (over: Partial<ContainerComputerStatus>) => ({
   runtime: "docker", daemonUp: true, image: true, imageMatches: true, managed: true, container: "running",

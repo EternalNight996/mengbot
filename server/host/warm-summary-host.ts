@@ -12,7 +12,7 @@
 // MengBot's fold.
 import type { IdleCompactResult } from "../contracts.ts";
 import { isContextMessage, type HandedState } from "../delta-context.ts";
-import { wakeHoldOf } from "../routine-due.ts";
+import { wakeHoldOf } from "../routine/routine-due.ts";
 import type { Routine, RoutineRun } from "../routines.ts";
 import { serverLine } from "../server-lines.ts";
 import type { Message, Store } from "../store.ts";

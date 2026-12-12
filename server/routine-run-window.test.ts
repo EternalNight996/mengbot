@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { appRunWindow, NEWEST_RUNS_PER_AUTOMATION, routineRunsFor } from "./routine-run-window.ts";
+import { appRunWindow, NEWEST_RUNS_PER_AUTOMATION, routineRunsFor } from "./routine/routine-run-window.ts";
 import type { RoutineRun } from "./routines.ts";
 
 const DAY = 86_400_000;

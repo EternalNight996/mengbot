@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="MengBot 中文优先的 AI 机器人团队">
+  <title>MengBot —— 中文优先的 AI 机器人团队</title>
+  <defs>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff9a62" />
+      <stop offset="1" stop-color="#ff6a3d" />
+    </linearGradient>
+    <radialGradient id="glow" cx="0.82" cy="0.06" r="0.72">
+      <stop offset="0" stop-color="#ff7a45" stop-opacity="0.34" />
+      <stop offset="1" stop-color="#ff7a45" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="#0b0d10" />
+  <rect width="1200" height="630" fill="url(#glow)" />
+
+  <g transform="translate(88,86)">
+    <rect width="72" height="72" rx="19" fill="url(#brand)" />
+    <g fill="none" stroke="#1d0d05" stroke-width="3.8" stroke-linecap="round" opacity="0.92">
+      <path d="M24 27 48 24M24 27 35 48M48 24 35 48" />
+    </g>
+    <g fill="#1d0d05">
+      <circle cx="23" cy="26" r="7" />
+      <circle cx="49" cy="23" r="6" />
+      <circle cx="35" cy="49" r="6.4" />
+    </g>
+    <text x="92" y="36" fill="#f3f5f9" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="30" font-weight="700" letter-spacing="0.5">MengBot</text>
+    <text x="92" y="62" fill="#7f8797" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="17">数字员工团队</text>
+  </g>
+
+  <g font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <text x="88" y="300" fill="#f3f5f9" font-size="62" font-weight="700" letter-spacing="-1">一个人干不完的活，</text>
+    <text x="88" y="386" fill="url(#brand)" font-size="62" font-weight="700" letter-spacing="-1">交给一支机器人团队</text>
+    <text x="88" y="452" fill="#b6bdc9" font-size="25">桌面端 + 自托管服务端 · 按岗位拆分机器人 · 数据留在你自己的机器上</text>
+    <line x1="88" y1="512" x2="1112" y2="512" stroke="#232732" stroke-width="2" />
+    <text x="88" y="556" fill="#7f8797" font-size="21">www.mengbot.com.cn</text>
+    <text x="1112" y="556" fill="#7f8797" font-size="21" text-anchor="end">Apache-2.0 · 中文优先</text>
+  </g>
+</svg>

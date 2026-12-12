@@ -10,14 +10,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { cloudPairingSignature, cloudRequestSignature } from "./cloud-home.ts";
+import { cloudPairingSignature, cloudRequestSignature } from "./cloud/cloud-home.ts";
 import { MORNING_WAKE_EARLY_MS } from "./host/brief.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { startBrokerFake, type BrokerFake } from "./testing/broker-fake.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
-const HOST = "mb-t-0f1e2d3c4b5a.fly.dev";
+const HOST = "mengbot-t-0f1e2d3c4b5a.fly.dev";
 const MACHINE = "7d2c9e4a-1b3f-4a6e-8c5d-0e9f8a7b6c51";
 const ZONE = "America/New_York";
 const MINUTE = 60_000;
@@ -53,7 +53,7 @@ async function signed(path: string, method = "GET", body = "") {
   const signature = method === "POST" && path === "/api/cloud/pairing" ? cloudPairingSignature(secret, timestamp, nonce, body) : cloudRequestSignature(secret, timestamp, nonce, method, path, body);
   const response = await fetch(`${base}${path}`, { method, headers: {
     host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", ...(body ? { "content-type": "application/json" } : {}),
-    "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce, "x-mb-cloud-signature": `v1=${signature}`,
+    "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce, "x-mengbot-cloud-signature": `v1=${signature}`,
   }, ...(body ? { body } : {}) });
   return response.json() as Promise<any>;
 }
@@ -76,7 +76,7 @@ describe("a new Cloud's first hour", () => {
 
   beforeAll(async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    home = mkdtempSync(join(tmpdir(), "mb-first-hour-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-first-hour-"));
     dataDir = join(home, ".mengbot");
     mkdirSync(dataDir, { recursive: true });
     broker = await startBrokerFake();

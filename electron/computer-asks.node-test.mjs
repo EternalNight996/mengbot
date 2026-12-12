@@ -10,11 +10,11 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { ownCloud } from "./cloud-list.mjs";
 import { createComputerAsks, QUIET_AFTER_NOT_NOW_MS } from "./computer-asks.mjs";
-import { createComputerSharing } from "./computer-sharing.mjs";
-import { createLendingTarget } from "./lending-target.mjs";
+import { createComputerSharing } from "../shared/runtime/computer-sharing.mjs";
+import { createLendingTarget } from "../shared/runtime/lending-target.mjs";
 import { createAskPrompt } from "./ask-prompt.mjs";
 
-const HOME = "https://mb-u-fixture.fly.dev", TEAM = "https://mb-t-acme.fly.dev";
+const HOME = "https://mengbot-u-fixture.fly.dev", TEAM = "https://mengbot-t-acme.fly.dev";
 const myCloud = { id: "my-cloud", name: "My Cloud", origin: HOME, home: true };
 const acme = { id: "acme", name: "Acme team", origin: TEAM, team: { id: "t-acme", role: "owner" } };
 const READY = { ready: true, lent: true, reason: null, fix: null };
@@ -60,7 +60,7 @@ function session() {
 }
 
 async function computer(t, { homes, places = [myCloud], screen = () => READY, prompt = async () => null, startScreen = async () => READY, confirmTerminal = async () => false }) {
-  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mb-computer-asks-")));
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mengbot-computer-asks-")));
   t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   const account = session();
   const target = createLendingTarget({ account: () => account, environments: () => places });
@@ -166,10 +166,10 @@ test("a prompt closes when the ask was answered elsewhere, and doesn't come up w
   const focused = { isDestroyed: () => false, isFocused: () => true, isVisible: () => true, show: () => {}, webContents: { getURL: () => `${HOME}/chat` } };
   const prompt = createAskPrompt({ dialog, window: () => focused, platform: "win32" });
   assert.equal(await prompt({ id: "my-cloud", name: "My Cloud", origin: HOME }, ask(), new AbortController().signal), null, "the card is right there");
-  assert.equal(await prompt({ id: "client", name: "Client A", origin: "https://mb-c-a.fly.dev" }, ask(), new AbortController().signal), "turn-on");
+  assert.equal(await prompt({ id: "client", name: "Client A", origin: "https://mengbot-c-a.fly.dev" }, ask(), new AbortController().signal), "turn-on");
   assert.equal(shown.at(-1).length, 1, "a PC's prompt has no parent window, so it shows even with the app in the tray");
   const mac = createAskPrompt({ dialog, window: () => null, platform: "darwin" });
-  assert.equal(await mac({ id: "client", name: "Client A", origin: "https://mb-c-a.fly.dev" }, ask(), new AbortController().signal), null,
+  assert.equal(await mac({ id: "client", name: "Client A", origin: "https://mengbot-c-a.fly.dev" }, ask(), new AbortController().signal), null,
     "on a Mac only a window's sheet can be closed again, so no window, no prompt");
 });
 

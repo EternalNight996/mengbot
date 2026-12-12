@@ -28,7 +28,7 @@ for (const { from } of resources) {
   if (!existsSync(join(root, from))) throw new Error(`${from} is missing: run pnpm build:cua:win first`);
 }
 
-const work = mkdtempSync(join(tmpdir(), "mb-cua-lend-"));
+const work = mkdtempSync(join(tmpdir(), "mengbot-cua-lend-"));
 const installed = join(work, "MengBot");
 cpSync(dirname(createRequire(import.meta.url)("electron")), installed, { recursive: true });
 renameSync(join(installed, "electron.exe"), join(installed, "MengBot.exe"));

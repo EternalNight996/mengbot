@@ -2,11 +2,11 @@
 // lends now, the ask_for_computer call itself, and a request that goes on by itself once the computer is on.
 import type { ServerResponse } from "node:http";
 
-import { ComputerAsks } from "../computer-asks.ts";
+import { ComputerAsks } from "../computer/computer-asks.ts";
 import type { json as sendJson } from "../harness/http.ts";
 import { PASS } from "../routes/table.ts";
 import type { Notification } from "../notify.ts";
-import type { SharedComputers } from "../shared-computers.ts";
+import type { SharedComputers } from "../shared/shared-computers.ts";
 import type { Store } from "../store.ts";
 import { ASK_FOR_COMPUTER_TOOL, COMPUTER_NEEDS } from "../../shared/computer-ask.ts";
 

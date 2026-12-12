@@ -17,11 +17,11 @@ import type {
   RuntimeEventListener, SendTurnInput, SteerOutcome,
 } from "../contracts.ts";
 import { newEventId, newId } from "../contracts.ts";
-import { augmentedPath } from "../env-path.ts";
+import { augmentedPath } from "../env/env-path.ts";
 import { describeSpawnFailure, execCli, killCliTree, spawnCli, type CliOwner } from "../procs.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { answersAlone } from "./permission-command.ts";
-import { commandSummary, toolDetailPreview } from "../tool-summary.ts";
+import { commandSummary, toolDetailPreview } from "../tool/tool-summary.ts";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { parseProtocolAskQuestions, questionAnswersById, type ProtocolAskQuestion } from "../../shared/ask-question.ts";
 import type { EffortLevel } from "../../shared/wire.ts";
@@ -330,7 +330,7 @@ export const MuseCodeDriver: ProviderDriver<MuseConfig> = {
     };
 
     const refreshModels = async () => {
-      const cwd = mkdtempSync(join(tmpdir(), "mb-muse-models-"));
+      const cwd = mkdtempSync(join(tmpdir(), "mengbot-muse-models-"));
       let host: Host | undefined;
       try {
         host = await startHost(["serve", "--disable-shell", "--disable-write", "--no-session-log"], cwd, "models", false, "mengbot");

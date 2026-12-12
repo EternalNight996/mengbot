@@ -3,6 +3,7 @@ import { Check, Loader2, Sparkles } from "lucide-react";
 
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { normalizeImageGenerationUrl, type AvatarImageProvider } from "../../shared/image-generation";
+import { imagePresetsFor } from "@/lib/image-presets";
 import { Select } from "./Select";
 import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
@@ -13,11 +14,8 @@ const PROVIDERS = {
   custom: { label: "国内 / 自定义", keyLabel: "国内图片 API 密钥", credential: "customImageApiKey" },
 } as const;
 
-const IMAGE_PRESETS = [
-  { label: "硅基流动", url: "https://api.siliconflow.cn/v1", model: "Kwai-Kolors/Kolors" },
-  { label: "智谱 CogView", url: "https://open.bigmodel.cn/api/paas/v4", model: "cogview-3-flash" },
-  { label: "火山方舟", url: "https://ark.cn-beijing.volces.com/api/v3", model: "doubao-seedream-3-0-t2i-250415" },
-] as const;
+/** The picture presets this screen offers, from the shared defaults table (src/lib/image-presets.ts). */
+const IMAGE_PRESETS = imagePresetsFor("avatar");
 
 const INPUT_CLASS = "w-full min-w-0 rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none disabled:opacity-50";
 const BUTTON_CLASS = "flex items-center justify-center gap-1.5 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50";
@@ -60,7 +58,7 @@ export function AvatarImageGenerator({
     customModel.trim() !== (imageGen?.customModel ?? "")
   ));
   const unsaved = settingsDirty || !!imageKey.trim();
-  const configured = provider === savedProvider && imageGen?.configured === true;
+  const configured = Boolean(state.config?.ai?.takeover && state.config.ai.forceTakeover) || (provider === savedProvider && imageGen?.configured === true);
 
   useEffect(() => {
     setImageKey("");
@@ -162,7 +160,7 @@ export function AvatarImageGenerator({
             <span className="text-[11px] text-ink-secondary">国内平替</span>
             {IMAGE_PRESETS.map((preset) => (
               <button key={preset.label} type="button" className="rounded-md border border-hairline/40 px-2 py-1 text-[11px] hover:bg-raised-hover" disabled={busy}
-                onClick={() => { setUrlDraft(preset.url); setModelDraft(preset.model); }}>
+                onClick={() => { setUrlDraft(preset.baseUrl); setModelDraft(preset.model); }}>
                 {preset.label}
               </button>
             ))}

@@ -219,3 +219,77 @@ describe("OpenRouter failures come back as reasons", () => {
     expect(Date.now() - started).toBeLessThan(1_000);
   });
 });
+
+describe("LingDT-Decision on Ant Digital's DTMaaS", () => {
+  // The saved preset: the API host (never the maas portal, which answers every POST with 405) and System One.
+  const LINGDT: AppConfig = {
+    decider: {
+      enabled: true, provider: "openrouter", openrouterKey: KEY,
+      openrouterModel: "lingdt-decision-1.1-27b", openrouterBaseUrl: "https://maas-api.antdigital.com/v1/systemone",
+      openrouterApi: "chat", jobs: { roomRouting: true },
+    },
+  };
+  const answered = (answers: unknown, extra: Record<string, unknown> = {}) => new Response(JSON.stringify({
+    errorCode: 0, model: "lingdt-decision-1.1-27b", usage: { input_tokens: 20, output_tokens: 0 }, answers, ...extra,
+  }), { status: 200 });
+
+  it("POSTs Jev's shape, model in the body, to the API host's /v1/systemone", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(answered({ answer: { type: "choice", choice: "theo", probabilities: { maya: 0.36, theo: 0.64 } } }));
+    const result = await decider(LINGDT, fetchImpl).choose("roomRouting", STATE, QUESTION);
+    expect(result).toMatchObject({ ok: true, provider: "openrouter", inputTokens: 20, model: "lingdt-decision-1.1-27b" });
+    if (result.ok) expect(result.answers).toMatchObject({ choice: "theo", pTop: 0.64 });
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(String(url)).toBe("https://maas-api.antdigital.com/v1/systemone");
+    expect(init?.headers).toMatchObject({ authorization: `Bearer ${KEY}` });
+    expect((init!.headers as Record<string, string>)["x-openrouter-title"]).toBeUndefined();
+    const body = JSON.parse(String(init?.body));
+    expect(body).toEqual({
+      model: "lingdt-decision-1.1-27b",
+      state: STATE,
+      questions: { answer: { type: "choice", instructions: QUESTION.instructions, criteria: OPTIONS } },
+    });
+    expect(body).not.toHaveProperty("response_format");
+  });
+
+  it("an address that spells the model in the path still POSTs the route root", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(answered({ answer: { type: "noul", noul: 0.83 } }));
+    const config: AppConfig = { decider: { ...LINGDT.decider, openrouterBaseUrl: "https://maas-api.antdigital.com/v1/systemone/lingdt-decision-1.1-27b" } };
+    await expect(decider(config, fetchImpl).yesNo("roomRouting", STATE, "Is it a bug?")).resolves.toMatchObject({ ok: true, answers: { type: "yesno", p: 0.83 } });
+    expect(String(fetchImpl.mock.calls[0]![0])).toBe("https://maas-api.antdigital.com/v1/systemone");
+    expect(JSON.parse(String(fetchImpl.mock.calls[0]![1]?.body)).model).toBe("lingdt-decision-1.1-27b");
+  });
+
+  it("a systemone error code is malformed, not an answer", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(answered({ answer: { type: "noul", noul: 0.5 } }, { errorCode: 10012 }));
+    await expect(decider(LINGDT, fetchImpl).choose("roomRouting", STATE, QUESTION)).resolves.toMatchObject({ ok: false, reason: "malformed" });
+  });
+});
+
+describe("an OpenAI-compatible gateway the person pointed the decider at", () => {
+  const CHAT: AppConfig = {
+    decider: {
+      enabled: true, provider: "openrouter", openrouterKey: KEY,
+      openrouterModel: "deepseek-chat", openrouterBaseUrl: "https://gateway.example.com/v1",
+      openrouterApi: "chat", jobs: { roomRouting: true },
+    },
+  };
+
+  it("gets chat completions in JSON mode, with no OpenRouter routing fields", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(completion(choiceAnswers("theo", { theo: 0.93, maya: 0.07 }), { model: "deepseek-chat" }));
+    await expect(decider(CHAT, fetchImpl).choose("roomRouting", STATE, QUESTION)).resolves.toMatchObject({ ok: true, model: "deepseek-chat" });
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(String(url)).toBe("https://gateway.example.com/v1/chat/completions");
+    expect((init!.headers as Record<string, string>)["x-openrouter-title"]).toBeUndefined();
+    expect(JSON.parse(String(init?.body))).toMatchObject({ model: "deepseek-chat", response_format: { type: "json_object" } });
+  });
+
+  it("a host that refuses response_format gets one plain retry", async () => {
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("{\"error\":\"response_format unsupported\"}", { status: 400 }))
+      .mockResolvedValueOnce(completion(choiceAnswers("theo", { theo: 0.9, maya: 0.1 })));
+    await expect(decider(CHAT, fetchImpl).choose("roomRouting", STATE, QUESTION)).resolves.toMatchObject({ ok: true });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetchImpl.mock.calls[1]![1]?.body))).not.toHaveProperty("response_format");
+  });
+});
+

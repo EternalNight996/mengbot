@@ -9,13 +9,14 @@ vi.mock("@/state/thread-navigation", async (importOriginal) => ({
 import type { Action, Bot } from "@/state/store";
 import { setTeamChats } from "@/state/team-chats";
 import { setTeamPeople, type TeamPeople } from "@/state/team-people";
+import type { ModelAssignment } from "../../shared/auto-assign";
 import { makeNewBot, type BotDefaultsAnswer } from "./new-bot";
 
 const ME = { email: "ada@acme.test", name: "Ada", role: "member", you: true as const };
 const BOB = { email: "bob@acme.test", name: "Bob", role: "admin" };
 const team: TeamPeople = { people: [ME, BOB], me: ME, admin: true, needsYou: [] };
 
-function server(answer: Partial<BotDefaultsAnswer> = {}, fail?: { on: "POST" | "PATCH"; error: string }) {
+function server(answer: Partial<BotDefaultsAnswer> = {}, fail?: { on: "POST" | "PATCH"; error: string }, assignment?: ModelAssignment) {
   const calls: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
   let bot: Bot | null = null;
   const request = vi.fn(async (path: string, init?: RequestInit) => {
@@ -28,7 +29,8 @@ function server(answer: Partial<BotDefaultsAnswer> = {}, fail?: { on: "POST" | "
     if (fail?.on === method) throw new Error(fail.error);
     if (path === "/api/bots" && method === "POST") {
       bot = { id: "created", threadId: "created-main", name: body.name, title: "", description: "", soul: "", color: "green", notifications: true,
-        unread: false, messages: [], section: body.section, modelSelection: body.modelSelection ?? { instanceId: "", model: "" } } as Bot;
+        unread: false, messages: [], section: body.section, modelSelection: body.modelSelection ?? { instanceId: "", model: "" },
+        ...(assignment ? { modelAssignment: assignment } : {}) } as Bot;
       return { bot };
     }
     if (path === "/api/bots/created" && method === "PATCH") { bot = { ...bot!, ...body }; return { bot }; }
@@ -66,14 +68,36 @@ describe("New bot", () => {
     expect(calls).toEqual([]);
   });
 
-  it("makes a bot at once from the New bot defaults and opens its chat", async () => {
+  it("makes a bot at once from the New bot defaults and lets the server pick its model", async () => {
     const { calls, request, created } = server();
     const sent = await newBot(request);
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual(["GET /api/bot-defaults", "POST /api/bots", "PATCH /api/bots/created"]);
-    expect(created()).toMatchObject({ name: "Pixel", modelSelection: { instanceId: "claude", model: "sonnet" }, requireAvailableModel: true, useDefaults: false });
+    expect(created()).toMatchObject({ name: "Pixel", useDefaults: false });
+    expect(created(), "auto-assign only runs when no modelSelection is sent").not.toHaveProperty("modelSelection");
+    expect(created()).not.toHaveProperty("requireAvailableModel");
     expect(created()).not.toHaveProperty("reportsTo");
     expect(sent).toEqual([{ type: "botAdded", bot: expect.objectContaining({ id: "created", name: "Pixel" }), preserveSelection: false }]);
     expect(fixture.track.mock.calls).toEqual([["bot_created", { source: "blank" }]]);
+  });
+
+  it("sends a model the saved defaults name themselves, and nothing else", async () => {
+    const { created, request } = server({ defaults: {
+      profile: { modelSelection: { instanceId: "codex", model: "gpt-5.6" } }, memory: {}, skills: [], routines: [],
+    } });
+    await newBot(request);
+    expect(created()).toMatchObject({ modelSelection: { instanceId: "codex", model: "gpt-5.6" }, requireAvailableModel: true });
+  });
+
+  it("keeps the modelAssignment the server returned, so the new bot can explain its model", async () => {
+    const assignment: ModelAssignment = {
+      assignmentReason: ["cost:free"],
+      candidates: [{ instanceId: "openrouter", model: "free-model", capabilityTier: "medium", costTier: "free",
+        unitTaskCostUsd: 0, qualityRank: 1, latencyP50Ms: null, failureRate: null, demoted: false, reasons: ["cost:free"] }],
+      excluded: [],
+      noAvailableTarget: false,
+    };
+    const sent = await newBot(server({}, undefined, assignment).request);
+    expect(sent[0]).toMatchObject({ type: "botAdded", bot: expect.objectContaining({ modelAssignment: assignment }) });
   });
 
   it("names the bot so it never repeats one already here", async () => {

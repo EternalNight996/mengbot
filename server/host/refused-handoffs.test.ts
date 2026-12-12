@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { RosterMember } from "../peer-roster.ts";
+import type { RosterMember } from "../peer/peer-roster.ts";
 import { createRefusedHandoffs } from "./refused-handoffs.ts";
 import type { Delivery } from "./person-inbox.ts";
 

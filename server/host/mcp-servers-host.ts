@@ -4,14 +4,14 @@ import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
 import type { AppConfig } from "../config.ts";
-import { launcherOf } from "../cloud-connections.ts";
+import { launcherOf } from "../cloud/cloud-connections.ts";
 import { customMcpServers } from "../config.ts";
 import type { McpServerSpec, StdioMcpSpec } from "../contracts.ts";
-import { addBotMcpServer, claimBotMcpServers, keepForBot, withoutBotMcpServers, type BotKept, type BotMcpServerAdd } from "../mcp-bot-servers.ts";
-import { MCP_RESTART_ENV } from "../mcp-app-catalog.ts";
-import { createMcpHealth, nameList, toolLabel, type McpHealthDeps } from "../mcp-health.ts";
-import { probeMcpServer } from "../mcp-probe.ts";
-import { isRemoteMcpServer, parseStoredMcpServer, type StoredStdioMcpServer } from "../mcp-registry.ts";
+import { addBotMcpServer, claimBotMcpServers, keepForBot, withoutBotMcpServers, type BotKept, type BotMcpServerAdd } from "../mcp/mcp-bot-servers.ts";
+import { MCP_RESTART_ENV } from "../mcp/mcp-app-catalog.ts";
+import { createMcpHealth, nameList, toolLabel, type McpHealthDeps } from "../mcp/mcp-health.ts";
+import { probeMcpServer } from "../mcp/mcp-probe.ts";
+import { isRemoteMcpServer, parseStoredMcpServer, type StoredStdioMcpServer } from "../mcp/mcp-registry.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 
 type Bot = { id: string; name: string; mcpServers?: string[]; toolScope?: unknown };

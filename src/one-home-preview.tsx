@@ -3,7 +3,7 @@
 // ?state=menu|moving|failing|cloud-failing|suggest&skin=midnight|daylight&lang=de
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import type { CloudSendNotice } from "../electron/cloud-send.mjs";
+import type { CloudSendNotice } from "../shared/runtime/cloud-send.mjs";
 import type { RailState } from "../electron/cloud-rail.mjs";
 import { PlacesRail } from "@/components/PlacesRail";
 import { SidebarFooter } from "@/components/SidebarFooter";
@@ -28,8 +28,8 @@ const cloudFailing = { phase: "copy" as const, failing: { error: "Some things di
 const move = stateName === "cloud-failing" ? cloudFailing : stateName === "failing"
   ? { phase: "copy" as const, place: "Garage server", failing: { error: "This app isn't signed in to Garage server. Open Garage server in this app, then try again." } }
   : stateName === "moving" ? { phase: "copy" as const, place: "Garage server", chats: { done: 14, total: 31 } } : null;
-const notice = { ready: true, bots: [], updatedBots: [], skills: 0, logins: 0, onePassword: false, settings: 0, signature: "", dismissed: false, running: false, last: null, whole: null,
-  arrived: { bots: 0, updatedBots: 0, skills: 0, logins: 0, settings: 0, onePassword: false, chats: { conversations: 0, messages: 0 } }, ...(move ? { move } : {}) } as unknown as CloudSendNotice;
+const notice = { ready: true, bots: [], updatedBots: [], skills: 0, logins: 0, bitwarden: false, settings: 0, signature: "", dismissed: false, running: false, last: null, whole: null,
+  arrived: { bots: 0, updatedBots: 0, skills: 0, logins: 0, settings: 0, bitwarden: false, chats: { conversations: 0, messages: 0 } }, ...(move ? { move } : {}) } as unknown as CloudSendNotice;
 Object.assign(window, { ogb: {
   workspaces: { places: async () => rail, state: async () => ({ local: true, name: "This computer" }), menu: async () => {}, open: async () => {}, add: async () => {},
     makeHome: async () => ({ started: true }), onChanged: () => () => {} },

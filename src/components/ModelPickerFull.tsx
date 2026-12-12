@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 import { InstanceProviderMark } from "./ProviderIcons";
 import { hasSavedApiKey, needsCli, needsSignIn } from "./EngineSetup";
 import { MENU_META, MENU_ROW, MENU_STROKE } from "./menu-recipe";
+import { modelPriceText, modelPriceTooltip } from "@/lib/model-price";
 import { Select } from "./Select";
 
 type ModelOption = InstanceInfo["models"]["options"][number];
@@ -29,6 +30,7 @@ export function ModelRow({ option, current, defaultId, botModel = false, onPick 
 }) {
   const blocked = option.orgBlocked === true;
   const meta = blocked ? t("model.orgBlocked") : [option.provider, option.id === defaultId ? t("model.effort.default") : undefined].filter(Boolean).join(" · ");
+  const price = blocked ? undefined : modelPriceText(option.price);
   return (
     <button
       type="button"
@@ -43,6 +45,7 @@ export function ModelRow({ option, current, defaultId, botModel = false, onPick 
       className={MENU_ROW}
     >
       <span className="min-w-0 flex-1 truncate">{option.label}</span>
+      {price && <span data-model-price className="shrink-0 text-[12px] leading-4 tabular-nums text-ink-tertiary" title={modelPriceTooltip(option.price)}>{price}</span>}
       {botModel && <span data-bot-model className="shrink-0 text-[12px] leading-4 text-ink-tertiary">{t("model.botModelTag")}</span>}
       {meta && <span className={MENU_META}>{meta}</span>}
       {option.loaded && (

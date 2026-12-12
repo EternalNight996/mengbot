@@ -9,14 +9,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cloudPairingSignature } from "./cloud-home.ts";
-import { CLOUD_CREDIT_INSTANCE } from "./cloud-credit-provider.ts";
+import { cloudPairingSignature } from "./cloud/cloud-home.ts";
+import { CLOUD_CREDIT_INSTANCE } from "./cloud/cloud-credit-provider.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { TRIAL_CREDIT_OWN_AI, TRIAL_CREDIT_REFUSED } from "./trial-credit.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
-const HOST = "mb-t-0123456789ab.fly.dev";
+const HOST = "mengbot-t-0123456789ab.fly.dev";
 const secret = randomBytes(32).toString("base64url");
 const TOKEN = `mb_ai_${randomBytes(32).toString("base64url")}`;
 /** The Admin's relay path; the Cloud is given `<origin>${RELAY_PATH}/v1`. */
@@ -112,7 +112,7 @@ beforeAll(async () => {
   // MB_CLOUD_AI_URL exactly as the Admin builds it: the origin, the relay path and `/v1`.
   const relay = `http://127.0.0.1:${(stub.address() as AddressInfo).port}${RELAY_PATH}/v1`;
 
-  home = mkdtempSync(join(tmpdir(), "mb-cloud-credit-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-cloud-credit-"));
   data = join(home, ".mengbot");
   mkdirSync(data, { recursive: true });
   // The person's own Claude Code, as on the image: signed out until the test
@@ -162,8 +162,8 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
   const body = JSON.stringify({ label: "MengBot app (Cloud)", ttlSeconds: 300 });
   const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
   const granted = await api("POST", "/api/cloud/pairing", { remote: true, headers: {
-    "content-type": "application/json", "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce,
-    "x-mb-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
+    "content-type": "application/json", "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce,
+    "x-mengbot-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
   }, body: JSON.parse(body) });
   ownerToken = (await api("POST", "/api/auth/pair", { remote: true, body: { code: granted.body.code } })).body.token as string;
 }, 45_000);

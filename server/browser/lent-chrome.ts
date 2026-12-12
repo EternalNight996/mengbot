@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type Server, type Socket } from "node:net";
 
-import { cloudLendingRefusalText, ONLY_THE_PERSON, type CloudLendingRefusal } from "../cloud-lending.ts";
+import { cloudLendingRefusalText, ONLY_THE_PERSON, type CloudLendingRefusal } from "../cloud/cloud-lending.ts";
 import type { ChromeRoute } from "../device-links.ts";
 
 export type LentChromeProblem = "offline" | "not-lent" | "no-chrome" | "unreachable" | "not-allowed";

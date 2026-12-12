@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { omittedFromErrorNote, textOnlyErrorResult, textOnlyErrorResultLine } from "./mcp-error-result.ts";
+import { omittedFromErrorNote, textOnlyErrorResult, textOnlyErrorResultLine } from "./mcp/mcp-error-result.ts";
 
 const PNG = "iVBORw0KGgo=";
 // The shape cua-driver 0.37.0 answers a refused pixel click with: text, a screenshot, and structured content.

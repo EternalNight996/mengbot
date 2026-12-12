@@ -3,8 +3,8 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { BACKGROUND_HEADERS } from "./cloud-power.mjs";
 import { createLoginHandoffClient } from "./cloud-logins.mjs";
-import { MOVE_LINE, TEAM_MOVE_LINE, resultKey } from "./cloud-send-parts.mjs";
-import { createCloudSend, sendNotice } from "./cloud-send.mjs";
+import { MOVE_LINE, TEAM_MOVE_LINE, resultKey } from "../shared/runtime/cloud-send-parts.mjs";
+import { createCloudSend, sendNotice } from "../shared/runtime/cloud-send.mjs";
 
 const SESSION_LABEL = "Send to My Cloud";
 const MOVE_LABEL = "Move to My Cloud";

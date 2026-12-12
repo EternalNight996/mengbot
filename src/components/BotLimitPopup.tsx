@@ -31,8 +31,10 @@ function BotLimitDialog({ onClose }: { onClose: () => void }) {
   const upgrade = useUpgrade(bridge, usage, "app_usage", setUpgraded, LAYER);
   const confirming = upgrade.confirming;
   // The Admin tells this Cloud about a new plan within a minute; until then the plan page and this Cloud disagree.
-  const goingThrough = plan?.tier !== undefined && plan.tier !== "starter";
-  const settled = upgraded !== null || goingThrough;
+  // A change already going through is said out loud, but it never replaces the limit that stopped this press or the way
+  // out of it: the person still has to read why they are here, and be able to upgrade from here.
+  const goingThrough = upgraded === null && plan?.tier !== undefined && plan.tier !== "starter";
+  const settled = upgraded !== null;
   const limit = state.config?.botLimit;
   const noRoom = limit !== undefined && botRoom(state) === 0;
 
@@ -61,7 +63,7 @@ function BotLimitDialog({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   const title = upgraded ? t("usageMeter.done", { plan: cloudPlanLabel(upgraded) })
-    : goingThrough ? t("usageMeter.pending")
+    : goingThrough && noRoom ? t("botLimit.titlePending", { count: limit })
       : noRoom ? t("botLimit.title", { count: limit }) : t("botLimit.titleTooMany");
   // A person's other Cloud reads its plan but upgrades on its Plan page; a browser tab or a paired device has no bridge at all.
   const inApp = Boolean(bridge && (usage || plan === null));
@@ -74,6 +76,7 @@ function BotLimitDialog({ onClose }: { onClose: () => void }) {
           <div aria-hidden="true"><MengAvatar color="chrome" size={52} state="idle" animated={false} /></div>
           <h2 id={TITLE} className="mt-5 text-[19px] font-semibold leading-6 tracking-[-0.012em] [text-wrap:balance]">{title}</h2>
           {!settled && <p id={BODY} className="mt-1.5 text-[14px] leading-5 text-ink-secondary [text-wrap:pretty]">{t(inApp ? "botLimit.body" : "botLimit.bodyElsewhere")}</p>}
+          {goingThrough && <p data-bot-limit-pending className="mt-2 text-[12px] leading-[18px] text-ink-secondary [text-wrap:pretty]">{t("botLimit.pendingHint")}</p>}
           {settled ? (
             <button type="button" onClick={onClose} className={cn(PRIMARY_BUTTON, "mt-5 w-full justify-center")}>{t("roomCard.gotIt")}</button>
           ) : usage ? (

@@ -1,10 +1,10 @@
-import "../testing/scrub-ambient-mb-env.ts";
+import "../testing/scrub-ambient-mengbot-env.ts";
 
 import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-import { USAGE } from "../cli-usage.ts";
+import { USAGE } from "../cli/cli-usage.ts";
 import { HEADLESS_VERBS } from "./args.ts";
 import type { HeadlessIo } from "./output.ts";
 import { runHeadless, VERB_HELP } from "./main.ts";

@@ -2,7 +2,7 @@
 // `is_free_tier`), so such a key defaults to a free model that can call tools. OpenRouter names free models "<id>:free".
 import { createHash } from "node:crypto";
 import type { ModelCatalog, ProviderInstance } from "../contracts.ts";
-import { checkProviderKey } from "../provider-key-check.ts";
+import { checkProviderKey } from "../provider/provider-key-check.ts";
 import { httpStatusOf } from "./engine-errors.ts";
 
 /** Free models that call tools well, best first; when none is listed, the first free tool-capable model wins. */

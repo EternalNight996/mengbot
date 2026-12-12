@@ -90,7 +90,7 @@ export function railPlaces({ saved, home = null, mine = null, state = null, offe
 }
 
 /** What buying another Cloud looks like from a page: no account, address or checkout page, only what the sheet says. */
-export function addCloudView(state, offer) {
+export function addCloudView(state, offer, offerProblem = null) {
   const connected = state?.status === "connected" ? state : null;
   if (!connected) return { signedIn: false };
   const clouds = Array.isArray(connected.clouds) ? connected.clouds : null;
@@ -105,6 +105,7 @@ export function addCloudView(state, offer) {
     canAdd: Boolean(clouds) && connected.addCloud?.canAdd !== false,
     ...(connected.addCloud?.canAdd === false ? { blocked: connected.addCloud.blocked } : {}),
     offer: offer ?? null, count: Math.max(owned.length, has ? 1 : 0),
+    ...(offerProblem && !offer?.plans?.length ? { offerProblem } : {}),
     ...(connected.organizations ? { organizations: { canAdd: connected.organizations.canAdd, count: connected.organizations.count, max: connected.organizations.max,
       ...(connected.organizations.blocked ? { blocked: connected.organizations.blocked } : {}) } } : {}),
     ...(home ? { home: { name: home.name, color: swatchColor(home.color) } } : {}),
@@ -156,7 +157,11 @@ export function installCloudRail({ ipcMain, guard, trusted, lists = trusted, bes
     if (!lists(event)) throw new Error(`${channel} is only available in this app's window`);
     return handler(event, ...args);
   }));
-  const view = async () => addCloudView(account()?.state() ?? null, account() ? await account().offer().catch(() => null) : null);
+  const view = async () => {
+    const client = account();
+    const offer = client ? await client.offer().catch(() => null) : null;
+    return addCloudView(client?.state() ?? null, offer, offer ? null : client?.offerProblem?.() ?? null);
+  };
   // ＋'s choices: main's, and a new organization while this account runs a Team plan's organizations (unless the Admin has
   // turned adding them off).
   const choices = () => { const organizations = account()?.state().organizations; return { ...add.choices(), organization: Boolean(organizations) && organizations.blocked !== "off" }; };

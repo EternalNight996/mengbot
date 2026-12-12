@@ -9,7 +9,7 @@ let home: string;
 
 /** The real package path over a throwaway home: what a moved Bot actually becomes. */
 async function installation() {
-  home = mkdtempSync(join(tmpdir(), "mb-grok-move-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-grok-move-"));
   vi.resetModules();
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
@@ -17,7 +17,7 @@ async function installation() {
   const { RoutineManager } = await import("./routines.ts");
   const skills = await import("./skills.ts");
   const workspace = await import("./workspace.ts");
-  const importer = await import("./package-import.ts");
+  const importer = await import("./package/package-import.ts");
   const store = new Store(() => ({ instanceId: "claude", model: "default-model" }));
   const routines = new RoutineManager({
     file: join(home, "routines.json"),
@@ -46,7 +46,7 @@ async function installation() {
 }
 
 afterEach(async () => {
-  const { closeMessageDb } = await import("./message-db.ts");
+  const { closeMessageDb } = await import("./message/message-db.ts");
   closeMessageDb();
   vi.unstubAllEnvs();
   rmSync(home, { recursive: true, force: true });

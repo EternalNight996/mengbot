@@ -1,7 +1,8 @@
 import { RuntimeCoordinator } from "./runtime-coordinator.ts";
-import type { WorkOrigin } from "./peer-provenance.ts";
+import type { WorkOrigin } from "./peer/peer-provenance.ts";
 import type { LegacyThreadResolver } from "./runtime/import-legacy.ts";
-import type { Answerer, Assignment, EnvelopeNames, Level, Limits, Mode, Origin, Outcome, Owner, Reply, Requester, StatusView, TurnEvidence } from "./runtime/types.ts";
+import type { AcceptanceDefinition } from "./acceptance/types.ts";
+import type { AcceptanceRecord, Answerer, Assignment, EnvelopeNames, Level, Limits, Mode, Origin, Outcome, Owner, Reply, Requester, StatusView, TurnEvidence } from "./runtime/types.ts";
 
 /** One coordinate_bots call, as the internal route hands it to the server. */
 export type CoordinateBotsCall = {
@@ -17,6 +18,8 @@ export type CoordinateBotsCall = {
   consult: boolean;
   inMyFolder?: boolean;
   doneWhen?: string;
+  /** How to check the work is really done; declared by the person's side (HTTP API / UI), never by an engine tool. */
+  acceptance?: AcceptanceDefinition;
   title?: string;
   projectId?: string;
   /** The assignment whose question the message answers, instead of new work. */
@@ -66,6 +69,10 @@ export interface HandoffView {
   cards?: string[];
   continuation?: { note: string; handoffPath?: string; count: number };
   goalRunId?: string;
+  /** How to check this work item is really done, when the requester gave a machine-checkable one. */
+  acceptance?: AcceptanceDefinition;
+  /** What the last acceptance check said, so the screen can say why it is still running. */
+  acceptanceResult?: AcceptanceRecord;
 }
 
 export interface BeginTurnRequest {
@@ -83,6 +90,12 @@ export interface HostTurnResult {
   ok: boolean;
   text: string;
   evidence?: TurnEvidence;
+  /** What the acceptance check said, when the work item declared one. */
+  acceptanceResult?: AcceptanceRecord;
+  /** The turn's own token total, when the engine reported one. */
+  usage?: { input: number; output: number };
+  /** The turn ran out of tool budget and delivered what it had (P0's "delivery" stop reason). */
+  delivered?: boolean;
   cap?: { note: string; handoffPath?: string };
   cards?: { question: string; ids: string[] };
   /** The question it ends on stayed in one person's private chat: only that person can answer it. */
@@ -105,6 +118,7 @@ export interface HandoffOptions {
   rework?: boolean;
   requestBatchKey?: string;
   doneWhen?: string;
+  acceptance?: AcceptanceDefinition;
 }
 
 export type RoomAddress = Pick<HandoffView, "groupId" | "threadId" | "botId">;

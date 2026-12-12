@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { widgetActions, type WidgetRoot } from "../shared/widget.ts";
-import { launchVerificationServer } from "../scripts/control-mb.ts";
+import { launchVerificationServer } from "../scripts/control-mengbot.ts";
 import { startFakeConnectedApps, type FakeConnectedApps } from "./testing/fake-connected-apps.ts";
 
 // The proactive main agent end to end on a real server (temporary home, the fake Claude CLI) against a stand-in for the
@@ -53,7 +53,7 @@ describe("MengBot keeps an eye on the day, hidden from the sidebar", () => {
   let api: ReturnType<typeof client>;
   let chief: { id: string; threadId: string };
   let watch: { id: string };
-  const markers = join(tmpdir(), `mb-watch-markers-${process.pid}-${Date.now()}.json`);
+  const markers = join(tmpdir(), `mengbot-watch-markers-${process.pid}-${Date.now()}.json`);
 
   beforeAll(async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});

@@ -7,7 +7,7 @@ import {
   guardTurnDispatch,
   isTurnAdmissionBlocked,
   isTurnEventQuarantined,
-} from "./turn-dispatch-guard.ts";
+} from "./turn/turn-dispatch-guard.ts";
 
 describe("retryable turn admission", () => {
   it("recognizes busy and capacity codes independently of their wording", () => {

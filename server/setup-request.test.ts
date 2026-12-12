@@ -3,12 +3,12 @@
 import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
+import { chiefOfStaffSystemPrompt } from "./chief/chief-of-staff.ts";
 import { DATA_DIR } from "./config.ts";
-import { ProfileRequestService } from "./profile-requests.ts";
+import { ProfileRequestService } from "./profile/profile-requests.ts";
 import type { ModelSelection } from "./contracts.ts";
 import type { RequestAuth } from "./request-auth.ts";
-import { askForSetup, cancelSetupRequest, forgetSetupPresser, openSetupOffer, setupCommandText, setupPresser, setupTurnText, takeSetupRequest } from "./setup-request.ts";
+import { askForSetup, cancelSetupRequest, forgetSetupPresser, openSetupOffer, setupCommandText, setupPresser, setupTurnText, takeSetupRequest } from "./setup/setup-request.ts";
 import { Store, type Message } from "./store.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });

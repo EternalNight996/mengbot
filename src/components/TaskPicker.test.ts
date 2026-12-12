@@ -84,7 +84,10 @@ describe("filterTasks", () => {
   });
 
   it("matches titles case-insensitively", () => {
-    expect(filterTasks(tasks, "mengbot").map((task) => task.title)).toEqual(["MengBot Update"]);
+    // filterTasks ranks prefix and substring hits on the lower-cased title; "mengbot" is in none of them, so the only
+    // way this could pass is a fuzzy matcher the panel does not have.
+    expect(filterTasks(tasks, "mengBot").map((task) => task.title)).toEqual(["MengBot Update"]);
+    expect(filterTasks(tasks, "UPDATE").map((task) => task.title)).toEqual(["MengBot Update"]);
   });
 
   it("ranks prefix hits ahead of substring hits, keeping input order in each tier", () => {

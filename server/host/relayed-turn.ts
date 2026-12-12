@@ -1,7 +1,7 @@
 // A bot carries on in one of its conversations from a line someone else sent there (a teammate's answer, passed back
 // from their inbox): the line starts its turn now, or waits behind the one running there, as a person's message would.
 import { admit, type AdmissionState } from "../admission.ts";
-import { escapeNotes, OUTSIDE, type WorkOrigin } from "../peer-provenance.ts";
+import { escapeNotes, OUTSIDE, type WorkOrigin } from "../peer/peer-provenance.ts";
 import { AUTHORITY, fromNote, personWho } from "../provenance-label.ts";
 import { queueSteeredMessage } from "../steer-queue.ts";
 import type { Message, Store } from "../store.ts";

@@ -4,10 +4,10 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import type { BrowserLive } from "../browser-live.ts";
-import type { BrowserRuntime, BrowserSpawnSpec } from "../browser-runtime.ts";
-import type { StepContext } from "../browser-steps.ts";
-import type { FillLoginDeps } from "../login-fill.ts";
+import type { BrowserLive } from "./browser-live.ts";
+import type { BrowserRuntime, BrowserSpawnSpec } from "./browser-runtime.ts";
+import type { StepContext } from "./browser-steps.ts";
+import type { FillLoginDeps } from "../login/login-fill.ts";
 import { LocalBackend } from "./backends.ts";
 import { sandboxDisabled } from "./chrome/host-setup.ts";
 import type { HostKind } from "./chrome/flags.ts";
@@ -22,7 +22,7 @@ import { LiveV1 } from "./viewers/live-v1.ts";
 import { StreamV2, type StreamRequest } from "./viewers/stream-v2.ts";
 
 /** A spec's command when the new engine runs the session; its one argument is the profile key. */
-export const CHROME_ENGINE = "mb-cdp";
+export const CHROME_ENGINE = "mengbot-cdp";
 
 type Spec = Pick<BrowserSpawnSpec, "command" | "env"> & { args?: readonly string[] };
 
@@ -170,7 +170,7 @@ export class ChromeEngine {
   summary(): { kind: "engine"; version: string; chrome: string } | { kind: "unavailable"; reason: string } {
     const plan = this.launcher.plan();
     if (plan.kind === "legacy") return { kind: "unavailable", reason: `Chrome is needed for the new browser: ${plan.reason}` };
-    return { kind: "engine", version: "mb-cdp", chrome: this.launcher.describe() };
+    return { kind: "engine", version: "mengbot-cdp", chrome: this.launcher.describe() };
   }
 
   /** fill_login's reads and typing on the new engine. */

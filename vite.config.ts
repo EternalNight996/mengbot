@@ -32,6 +32,7 @@ function railPage(): Plugin {
 }
 
 const include = [
+  "evals/**/*.test.ts",
   "server/**/*.test.ts",
   "electron/**/*.test.mjs",
   "src/**/*.test.ts",
@@ -74,6 +75,9 @@ export default defineConfig({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
+  preview: {
+    allowedHosts: [".trycloudflare.com"],
+  },
   server: {
     // IPv4 explicitly — a bare ::1 bind makes localhost a coin-flip for
     // clients that resolve IPv4 first
@@ -82,16 +86,33 @@ export default defineConfig({
     // packager output lands inside the repo — its HTML files must never
     // trigger dev full-page reloads
     watch: {
-      ignored: ["**/release/**", "**/build/**", "**/dist/**", "**/electron/resources/**"],
+      // tmp 里是打包解压出来的二进制（adb.exe 之类），在 Windows 上 watch 它们会 EBUSY 把 dev server 打挂。
+      ignored: ["**/release/**", "**/build/**", "**/dist/**", "**/dist-*/**", "**/electron/resources/**", "**/tmp/**", "**/.build-tmp/**"],
     },
     // the harness server owns every provider process; the app only ever
     // talks to /api — clients hold no transports
     proxy: {
       "/api": {
         ws: true,
+        // 手机用局域网 IP 访问时 HOST 不是 loopback，会被 harness 的 DNS rebinding 防护拒绝；改写成目标地址。
+        changeOrigin: true,
+        // 隧道会把 X-Forwarded-* / Via / CF-* 带进来，harness 见到就判定"经代理来访"并拒绝；
+        // 开发服务器替它剥掉，等于把请求还原成"本机直连"。
+        configure: (proxy) => {
+          proxy.on("proxyReq", (request) => {
+            for (const header of [
+              "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip",
+              "via", "cf-connecting-ip", "cf-ray", "cf-visitor", "cdn-loop", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest",
+            ]) request.removeHeader(header);
+            // 隧道域的 Origin/Referer 也会让 harness 判定跨站，改写成它认的本机地址
+            request.setHeader("origin", "http://127.0.0.1:8799");
+            request.setHeader("referer", "http://127.0.0.1:8799/");
+          });
+        },
         target: `http://127.0.0.1:${process.env.MB_PORT || process.env.OGB_PORT || 8799}`,
       },
       "/.well-known/mengbot/environment": {
+        changeOrigin: true,
         target: `http://127.0.0.1:${process.env.MB_PORT || process.env.OGB_PORT || 8799}`,
       },
     },

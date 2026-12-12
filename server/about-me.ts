@@ -1,5 +1,5 @@
 // About me, the profile every bot reads: facts bots learn into it, and lines a person asks a bot to forget.
-import { appendAboutMe, commitLearned, planLearned } from "./profile-learned.ts";
+import { appendAboutMe, commitLearned, planLearned } from "./profile/profile-learned.ts";
 
 const LEARNED_PREFIX = /^\s*-\s*\d{4}-\d{2}-\d{2} · learned by [^·\n]* · /;
 const BULLET = /^\s*(?:[-*•]|\d+[.)])\s+/;

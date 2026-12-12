@@ -1,5 +1,5 @@
 import { win32 } from "node:path";
-import { splitCliString } from "../env-path.ts";
+import { splitCliString } from "../env/env-path.ts";
 import type { ProviderSnapshot } from "../contracts.ts";
 
 /** Shown on an engine whose custom command starts it inside WSL: it chats, but MengBot's tool servers are Windows

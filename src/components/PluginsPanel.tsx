@@ -36,9 +36,12 @@ import { PostizCard } from "./PostizCard";
 import { POSTIZ_CATALOG_CARD, POSTIZ_SEARCH } from "@/lib/postiz";
 import { X_CARD_SEARCH, XCard } from "./XCard";
 import { mergeCompleteConnectorStatus, mergeCurrentConnectorStatus, onlyLatestConnectorResponses } from "@/lib/connector-status-merge";
+import { loadAppCatalog } from "@/lib/app-market";
+import { openMarketHub } from "@/lib/market-hub";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { openKeySettings } from "./keys/key-focus";
 import { lacksAdminScope } from "@/lib/admin-scope";
+import { MarketIcon } from "./MarketIcon";
 import { ServiceIcon, type ToolkitCard } from "./ServiceIcon"; import { AppsSection } from "./AppsSection";
 export { ServiceIcon, type ToolkitCard } from "./ServiceIcon";
 
@@ -255,16 +258,16 @@ export function PluginsPanel() {
   useEffect(() => {
     let alive = true;
     void loadConnectionInventory();
-    api("/api/connectors/catalog")
+    loadAppCatalog()
       .then((r) => {
         if (!alive) return;
-        setCards(r.cards ?? []);
+        setCards(r.cards);
         setSource(r.source ?? "curated");
-        setPagination(r.pagination ?? null);
+        setPagination((r.pagination as CatalogPagination | null) ?? null);
         setRegion(r.region === "cn" ? "cn" : "global");
         setConfigured(Boolean(r.configured));
         setMode(r.mode ?? "unavailable");
-        setSetup(r.setup);
+        setSetup(r.setup as ConnectorSetup | undefined);
       })
       .catch((e) => {
         if (!alive) return;
@@ -511,6 +514,17 @@ export function PluginsPanel() {
                   {connectedCount > 0 ? t("apps.connectedCount", { count: connectedCount }) : t("apps.filter.connected")}
                 </span>
                 <ChevronRight size={14} aria-hidden="true" className="shrink-0 rtl:-scale-x-100" />
+              </button>
+              <button
+                type="button"
+                data-market-hub-open
+                onClick={() => { close(); openMarketHub("apps"); }}
+                className="hidden h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink sm:flex"
+                title={t("marketHub.openMarketHub")}
+                aria-label={t("marketHub.openMarketHub")}
+              >
+                <MarketIcon size={16} />
+                <span className="whitespace-nowrap">{t("marketHub.open")}</span>
               </button>
               <button
                 onClick={() => { setCardsRefresh((value) => value + 1); void loadConnectionInventory(true); }}

@@ -6,17 +6,17 @@ import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
+import { resolveAgentBrowserBinary } from "../../server/browser/browser-engine.ts";
 import { FixtureServer } from "../../server/browser/cdp/testing/fixtures.ts";
 import { ChromeLauncher } from "../../server/browser/chrome/launcher.ts";
 import { chromeHost, installedGoogleChrome, isHeadlessShell } from "../../server/browser/chrome/resolve.ts";
 import { removeTempDir } from "../../server/testing/cleanup.ts";
 import { openOwnPageAsBot, withBotBrowser, type BotCall } from "../verify-browser-identity.ts";
-import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-mb-ui.ts";
+import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-mengbot-ui.ts";
 
 const enabled = process.env.MB_UI_E2E === "1" || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
 if (!enabled) console.log("skipping browser passkey e2e: no agent-browser binary resolves; set MB_UI_E2E=1 to install the pinned release");
-const out = mkdtempSync(join(tmpdir(), "mb-passkey-e2e-"));
+const out = mkdtempSync(join(tmpdir(), "mengbot-passkey-e2e-"));
 const home = userInfo().homedir;
 const machineEnv = { ...process.env, HOME: home, USERPROFILE: home };
 
@@ -64,7 +64,7 @@ describe.skipIf(!enabled)("a passkey step in a bot's headless browser on agent-b
     const browser = engine ? { binary: engine, chrome: picked } : await ensureUiBrowser(process.env, () => {}, UI_TOOLS_DIR);
     const chrome = picked || browser.chrome || installedGoogleChrome(chromeHost({ dataDir: out, env: machineEnv }));
     if (!chrome || isHeadlessShell(chrome)) throw new Error(`a full Chrome is needed, not ${chrome ?? "nothing"}: set MB_CHROME_PATH`);
-    await withBotBrowser({ engine: browser.binary, chrome, out, sessionPrefix: "mb-pk-e2e" }, async (call) => {
+    await withBotBrowser({ engine: browser.binary, chrome, out, sessionPrefix: "mengbot-pk-e2e" }, async (call) => {
       expect(await openOwnPageAsBot(call, fx.crossSiteUrl("/v3/signin/challenge/pk/presend"), (line) => console.log(line))).toBeNull();
       expect(await pageSays(call, "document.getElementById('state').textContent", (state) => !state.includes("Waiting"))).toContain("Something went wrong: NotAllowedError");
       await call("agent_browser_click", { selector: "#other" });

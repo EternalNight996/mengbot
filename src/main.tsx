@@ -4,6 +4,8 @@ import {
   BROWSER_SIGN_IN_FAILED, previewBrowserSignIn, readSessionState, SERVICE_TRUST_REASON, takeBrowserSignInFromLocation, takePairingCodeFromLocation, takeInvitedEmailFromLocation,
 } from "./lib/session";
 import { bootstrapBrand, productName } from "./lib/brand";
+import { installTouchClickBridge } from "./lib/touch-click-bridge";
+import { installStandaloneProbe } from "./lib/standalone-probe";
 import { loadPageLanguage } from "./lib/language-preference";
 import { applySkinChoice, readSkinChoice } from "./lib/skins";
 import { applyChatWidth, readChatWidth } from "./lib/chat-width";
@@ -13,35 +15,24 @@ import { BrowserSignInPage } from "./pair/BrowserSignInPage";
 import { PairPage } from "./pair/PairPage";
 import { HomeScreen, SignedOutAtHome } from "./components/HomeScreen";
 import { PageBoundary } from "./components/PageBoundary";
+import { InstallPrompt } from "./components/InstallPrompt";
 import { endedBeforeReload, forgetEndedSession, SESSION_ENDED_REASON } from "./lib/session-ended";
 import "./styles.css";
 import { startHardcodedZh } from "./lib/zh-hardcoded";
+import { resolveReachableDomain } from "./lib/site-domain";
 
-// 浏览器直连部署（cloud.mengbot.com.cn 这类 Web 入口）没有桌面桥：
-// 未登录时应该去账号中心登录，而不是弹出「输入配对码」。
-const browserHosted = (() => {
-  if (typeof window === "undefined") return false;
-  const bridge = (window as unknown as { ogb?: { home?: unknown } }).ogb;
-  return !bridge || bridge.home === undefined;
-})();
-const ACCOUNT_CENTER = "https://accounts.mengbot.com.cn/account";
-
-function gotoAccountCenter(): void {
-  const next = encodeURIComponent(location.href);
-  location.replace(`${ACCOUNT_CENTER}?redirect=${next}`);
-}
-
-// Before first paint; settleAdvancedModeDefault must run before applySkin writes mb-skin.
+// Before first paint; settleAdvancedModeDefault must run before applySkin writes mengbot-skin.
 settleAdvancedModeDefault();
+// Off the critical path: when the official domain stops answering, the stand-by
+// one is remembered for the next launch rather than delaying the first paint.
+void resolveReachableDomain();
 applySkinChoice(readSkinChoice());
 applyFont(readFont());
 applyChatWidth(readChatWidth());
 
-// The app is its own chunk, so these pages don't parse it. Everywhere else its fetch starts now, alongside the session
-// read, instead of after it. A failed fetch renders as a throw, so PageBoundary offers a reload.
-const PAGES_WITHOUT_THE_APP = new Set(["/home", "/pair", "/desktop-viewer"]);
+// The app is its own chunk, loaded only once the session says this browser is signed in: an unauthenticated phone gets
+// the small sign-in page instead of downloading the whole app. A failed fetch renders as a throw, so PageBoundary reloads.
 const loadApp = () => import("./App").catch((error: unknown) => ({ default: (): never => { throw error; } }));
-const appPage = PAGES_WITHOUT_THE_APP.has(location.pathname) ? null : loadApp();
 
 async function chooseRoot(): Promise<React.ReactNode> {
   const home = window.ogb?.home;
@@ -56,11 +47,6 @@ async function chooseRoot(): Promise<React.ReactNode> {
   }
   const session = await readSessionState();
   if (session.kind === "unauthenticated") {
-    // Web 入口（cloud.mengbot.com.cn）：未登录直接去账号中心，不弹配对页。
-    if (browserHosted) {
-      gotoAccountCenter();
-      return null;
-    }
     const pair = <PairPage initialCode={null} reason={endedBeforeReload() ? SESSION_ENDED_REASON : session.error} />;
     return home ? <SignedOutAtHome bridge={home} fallback={pair} /> : pair;
   }
@@ -70,13 +56,28 @@ async function chooseRoot(): Promise<React.ReactNode> {
     const { DesktopViewer } = await import("./components/DesktopViewer");
     return <DesktopViewer />;
   }
-  const { default: App } = await (appPage ?? loadApp());
+  const { default: App } = await loadApp();
   return <App />;
 }
 
+// A shell that delivers touch but no click leaves every button dead; the bridge only acts when the
+// browser's own click never arrives.
+installTouchClickBridge();
+// Only inside a home-screen icon: report what a tap actually reaches, because that window has no address bar.
+installStandaloneProbe();
+
 // The window is named before the brand file is asked for: the answer only ever renames it.
 document.title = productName();
-void Promise.all([bootstrapBrand(), chooseRoot(), loadPageLanguage()]).then(([, root]) => {
-  createRoot(document.getElementById("root")!).render(<StrictMode><PageBoundary>{root}</PageBoundary></StrictMode>);
-  startHardcodedZh();
+const language = loadPageLanguage();
+void Promise.all([bootstrapBrand(), chooseRoot(), language]).then(([, root]) => {
+  createRoot(document.getElementById("root")!).render(<StrictMode><PageBoundary>{root}</PageBoundary><InstallPrompt /></StrictMode>);
+  (window as unknown as { __mengbotBootReady?: () => void }).__mengbotBootReady?.();
+  // Once the language is settled: a Chinese session fetches the hardcoded-string pack as its own chunk, and an English
+  // one never does, so the launch bundle carries no Chinese pack at all.
+  void language.then(() => startHardcodedZh());
+  // Installable on phones: the shell is cached, while the API and SSE stay on the network (public/sw.js).
+  // Registered here, not on the load event: the app chunk may already be past load by the time this runs.
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined);
+  }
 });

@@ -6,7 +6,7 @@ import {
   emptyRoomPostBudget,
   type RoomPostBudget,
   type RoomPostRefusal,
-} from "./room-post-budget.ts";
+} from "./room/room-post-budget.ts";
 
 const T0 = 1_760_000_000_000;
 

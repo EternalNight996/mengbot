@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { DESCRIPTION_MAX, isSkillName, readSkillFrontmatter, SKILL_FILE_MAX_BYTES } from "../shared/skill-md.ts";
 import { nativeSkillFolders, readFileNoFollow, type ImportedSkillView, type SkillTurnEngine } from "./imported-skills.ts";
-import { entryExistsWithoutFollowing } from "./skill-storage.ts";
+import { entryExistsWithoutFollowing } from "./skill/skill-storage.ts";
 import type { SkillListing } from "./skills.ts";
 
 export interface NativeSkill extends ImportedSkillView {

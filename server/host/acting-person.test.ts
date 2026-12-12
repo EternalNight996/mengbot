@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { OUTSIDE, workOriginSchema, type WorkOrigin } from "../peer-provenance.ts";
-import { personKey } from "../person-key.ts";
+import { OUTSIDE, workOriginSchema, type WorkOrigin } from "../peer/peer-provenance.ts";
+import { personKey } from "../person/person-key.ts";
 import { createActingPeople, HandedPeople, onlyTheirs, privateHandBack, withPerson, type ActingLine, type DirectRequest, type RoomRun } from "./acting-person.ts";
 
 const ADA = personKey({ id: "", email: "ada@acme.test" });
@@ -16,7 +16,7 @@ const ask = (id: string, at: number): ActingLine => ({ id, at, role: "user", pee
 const userOrigin = (person?: string): WorkOrigin => ({ kind: "user", request: "File the notes in Notion", ...(person ? { person } : {}) });
 
 function world(options: { threads?: Record<string, ActingLine[]>; rooms?: string[]; direct?: Record<string, DirectRequest>; runs?: Record<string, RoomRun> } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-acting-person-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-acting-person-"));
   const handed = new HandedPeople(join(dir, "handed-people.json"));
   const people = createActingPeople({
     store: { groupByThread: (threadId) => (options.rooms ?? []).includes(threadId) || undefined, messagesFor: (threadId) => options.threads?.[threadId] ?? [] },
@@ -147,7 +147,7 @@ describe("the record of handed-on work", () => {
   });
 
   it("forgets work handed on more than thirty days ago", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-acting-person-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-acting-person-"));
     let now = 1_000;
     const handed = new HandedPeople(join(dir, "handed-people.json"), () => now);
     handed.record("old", ADA);

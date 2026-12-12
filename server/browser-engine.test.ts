@@ -33,9 +33,9 @@ import {
   prepareBrowserSessionState,
   resolveAgentBrowserBinary,
   setBrowserViewport,
-} from "./browser-engine.ts";
-import { AGENT_BROWSER_VERSION, agentBrowserReleaseUrl, agentBrowserReleaseVersion, resolveAgentBrowserReleaseAsset } from "./browser-engine-release.ts";
-import { browserBundlePaths, browserBundleSpec, SUPPORTED_BROWSER_TARGETS } from "./browser-bundle-release.ts";
+} from "./browser/browser-engine.ts";
+import { AGENT_BROWSER_VERSION, agentBrowserReleaseUrl, agentBrowserReleaseVersion, resolveAgentBrowserReleaseAsset } from "./browser/browser-engine-release.ts";
+import { browserBundlePaths, browserBundleSpec, SUPPORTED_BROWSER_TARGETS } from "./browser/browser-bundle-release.ts";
 import { spawnBotWork } from "./oom-score.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
@@ -81,7 +81,7 @@ describe("sizing the page of a launched browser", () => {
     queueMicrotask(() => { child.stdout.emit("data", output); child.emit("close", code); });
     return child as ReturnType<typeof spawn>;
   }
-  const env = { AGENT_BROWSER_SESSION: "bot-a", AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_RESTORE: "mb-key", PATH: "/bin" };
+  const env = { AGENT_BROWSER_SESSION: "bot-a", AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_RESTORE: "mengbot-key", PATH: "/bin" };
 
   it("sets the standard viewport through the session's own launch environment", async () => {
     vi.mocked(spawn).mockImplementation(() => viewportChild(JSON.stringify({ success: true, data: { width: 1280, height: 720 } })));
@@ -97,7 +97,7 @@ describe("sizing the page of a launched browser", () => {
   it.runIf(process.platform === "linux")("starts the engine, and the daemon and Chrome it starts, first in line when memory runs out", async () => {
     const actual = await vi.importActual<typeof import("node:child_process")>("node:child_process");
     vi.mocked(spawn).mockImplementation(actual.spawn);
-    const dir = mkdtempSync(join(tmpdir(), "mb-engine-score-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-engine-score-"));
     scratch.push(dir);
     const engine = join(dir, "agent-browser");
     writeFileSync(engine, `#!/bin/sh\n[ "$(cat /proc/self/oom_score_adj)" = 1000 ] && echo '{"success":true}' || echo '{"success":false}'\n`, { mode: 0o755 });
@@ -121,7 +121,7 @@ describe("sizing the page of a launched browser", () => {
 
 describe("asking a running browser", () => {
   function engine(running: string[][], answer: unknown = { success: true, data: { cdpUrl: "ws://127.0.0.1:9/devtools/browser/x" } }) {
-    const home = mkdtempSync(join(tmpdir(), "mb-browser-running-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-browser-running-"));
     scratch.push(home);
     vi.mocked(spawn).mockImplementation((_binary, args) => {
       const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill: () => true });
@@ -132,7 +132,7 @@ describe("asking a running browser", () => {
       });
       return child as ReturnType<typeof spawn>;
     });
-    return { HOME: home, USERPROFILE: home, PATH: "", AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "mb-key", AGENT_BROWSER_HEADLESS: "1" };
+    return { HOME: home, USERPROFILE: home, PATH: "", AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "mengbot-key", AGENT_BROWSER_HEADLESS: "1" };
   }
 
   it("never launches a stopped browser just to ask it something", async () => {
@@ -146,7 +146,7 @@ describe("asking a running browser", () => {
     const env = engine([["work"]]);
     expect(await inRunningBrowser("/engine", env, ["get", "cdp-url"])).toEqual({ cdpUrl: "ws://127.0.0.1:9/devtools/browser/x" });
     expect(vi.mocked(spawn).mock.calls[1]?.[1]).toEqual(["get", "cdp-url", "--json", "--no-webmcp"]);
-    expect(vi.mocked(spawn).mock.calls[1]?.[2]?.env).toMatchObject({ AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "mb-key", AGENT_BROWSER_HEADLESS: "1" });
+    expect(vi.mocked(spawn).mock.calls[1]?.[2]?.env).toMatchObject({ AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "mengbot-key", AGENT_BROWSER_HEADLESS: "1" });
   });
 
   it("treats a browser that closed while being asked as stopped, and any other failure as an error", async () => {
@@ -157,7 +157,7 @@ describe("asking a running browser", () => {
 
 describe("deleting one browser session's saved logins", () => {
   function fixture(closeCode = 0) {
-    const home = mkdtempSync(join(tmpdir(), "mb-browser-cleanup-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-browser-cleanup-"));
     scratch.push(home);
     const directory = join(home, ".agent-browser", "sessions");
     mkdirSync(join(directory, ".tmp"), { recursive: true });
@@ -217,7 +217,7 @@ describe("deleting one browser session's saved logins", () => {
       expect(env).not.toHaveProperty("AGENT_BROWSER_NO_WEBMCP");
       expect(env).not.toHaveProperty("AGENT_BROWSER_PROFILE");
       expect(env?.AGENT_BROWSER_SOCKET_DIR).toBe("/fixture/sockets");
-      expect(env?.AGENT_BROWSER_CONFIG).toBe(join(home, ".agent-browser", "mb-managed-config.json"));
+      expect(env?.AGENT_BROWSER_CONFIG).toBe(join(home, ".agent-browser", "mengbot-managed-config.json"));
       expect(readFileSync(env!.AGENT_BROWSER_CONFIG!, "utf8")).toBe("{}\n");
     }
   });
@@ -363,7 +363,7 @@ describe("a browser daemon that will not close (#2603)", () => {
     setInterval(() => {}, 1000);`;
   async function engine(options: { close: (pids: { daemon: number; browser: number; helper: number }) => number | Promise<number>; via?: "symlink" | "resolved" | "unreaped"; daemon?: string }) {
     const actual = await vi.importActual<typeof import("node:child_process")>("node:child_process");
-    const home = mkdtempSync(join(tmpdir(), "mb-browser-hung-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-browser-hung-"));
     scratch.push(home);
     const binaryPath = join(home, "agent-browser");
     symlinkSync(process.execPath, binaryPath);
@@ -491,7 +491,7 @@ describe("a browser daemon that will not close (#2603)", () => {
 
 describe("restoring exactly one browser profile", () => {
   function fixture() {
-    const home = mkdtempSync(join(tmpdir(), "mb-browser-restore-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-browser-restore-"));
     scratch.push(home);
     const directory = join(home, ".agent-browser", "sessions");
     mkdirSync(directory, { recursive: true });
@@ -502,7 +502,7 @@ describe("restoring exactly one browser profile", () => {
   it("uses fixed-length restore identities even for overlapping legacy names", () => {
     const keys = ["work", "work-client", "work-work-client", "WORK", "work_"].map(browserRestoreKey);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys.every((key) => /^mb-[a-f0-9]{64}$/.test(key))).toBe(true);
+    expect(keys.every((key) => /^mengbot-[a-f0-9]{64}$/.test(key))).toBe(true);
     for (const a of keys) for (const b of keys) if (a !== b) expect(b.startsWith(a + "-")).toBe(false);
   });
 
@@ -593,7 +593,7 @@ describe("restoring exactly one browser profile", () => {
 
   it("does not overwrite an unexpected managed config or start a browser with it", async () => {
     const { directory, options } = fixture();
-    const path = join(directory, "..", "mb-managed-config.json");
+    const path = join(directory, "..", "mengbot-managed-config.json");
     writeFileSync(path, '{"profile":"/fixture/shared"}');
     await expect(prepareBrowserSessionState("fixture-browser", "work", options)).rejects.toThrow(/configuration was changed/);
     expect(readFileSync(path, "utf8")).toBe('{"profile":"/fixture/shared"}');
@@ -602,17 +602,17 @@ describe("restoring exactly one browser profile", () => {
 });
 
 describe("finding the browser engine", () => {
-  it("pins the native-verified Windows revision in both download and desktop manifests", () => {
+  it("pins the official Windows fallback in both download and desktop manifests", () => {
     const asset = resolveAgentBrowserReleaseAsset("win32", "x64")!;
     expect(asset).toEqual({
-      target: "win32-x64", version: "0.36.0-mb.2",
-      asset: "agent-browser-win32-x64-0.36.0-mb.2.exe",
-      url: "https://github.com/EternalNight996/mengbot/releases/download/browser-engine-v0.36.0-mb.2/agent-browser-win32-x64-0.36.0-mb.2.exe",
-      bytes: 13829632, sha256: "e5baa0b536e14165b95a874cc323886edeab322daa95b0acfa03230d8b462c7b",
+      target: "win32-x64",
+      asset: "agent-browser-win32-x64.exe",
+      bytes: 13931520, sha256: "3345b9579a6e266a97c1dfc16b2c4af581de68830c77148da0baee945d804d79",
     });
-    expect(agentBrowserReleaseVersion(asset)).toBe("0.36.0-mb.2");
+    expect(agentBrowserReleaseVersion(asset)).toBe("0.37.0");
     expect(browserBundleSpec("win32-x64").engine).toEqual({
-      version: asset.version, asset: asset.asset, url: asset.url,
+      version: "0.37.0", asset: asset.asset,
+      url: "https://github.com/vercel-labs/agent-browser/releases/download/v0.37.0/agent-browser-win32-x64.exe",
       bytes: asset.bytes, sha256: asset.sha256, executable: "agent-browser.exe",
     });
     for (const [platform, arch] of [["darwin", "arm64"], ["darwin", "x64"], ["linux", "arm64"], ["linux", "x64"]] as const) {
@@ -620,16 +620,16 @@ describe("finding the browser engine", () => {
     }
   });
 
-  it("does not reuse a pre-fix Windows managed install for a revised release", () => {
-    const dataDir = join(tmpdir(), "mb-versioned-browser-fixture");
+  it("does not reuse an older Windows managed install for the current release", () => {
+    const dataDir = join(tmpdir(), "mengbot-versioned-browser-fixture");
     const old = join(dataDir, "tools", "agent-browser", "0.36.0", "agent-browser.exe");
-    const revised = pinnedBinaryPath(dataDir, "win32", "x64");
-    expect(revised).toBe(join(dataDir, "tools", "agent-browser", "0.36.0-mb.2", "agent-browser.exe"));
+    const current = pinnedBinaryPath(dataDir, "win32", "x64");
+    expect(current).toBe(join(dataDir, "tools", "agent-browser", "0.37.0", "agent-browser.exe"));
     const files = new Set([old]);
     const options = { dataDir, platform: "win32" as const, arch: "x64", env: { PATH: "" }, exists: (file: string) => files.has(file) };
     expect(resolveAgentBrowserBinary(options)).toBeNull();
-    files.add(revised);
-    expect(browserEngineStatus(options)).toMatchObject({ kind: "ready", binaryPath: revised, version: "0.36.0-mb.2" });
+    files.add(current);
+    expect(browserEngineStatus(options)).toMatchObject({ kind: "ready", binaryPath: current, version: "0.37.0" });
     expect(resolveAgentBrowserBinary({ ...options, env: { PATH: "", MB_AGENT_BROWSER_PATH: old } })).toBe(old);
   });
 
@@ -643,7 +643,7 @@ describe("finding the browser engine", () => {
 
   it.each(SUPPORTED_BROWSER_TARGETS)("uses the complete %s desktop bundle before old downloaded engines", (target) => {
     const [platform, arch] = target.split("-");
-    const env = { MB_RESOURCES_PATH: join(tmpdir(), "MB resources"), PATH: "" };
+    const env = { MB_RESOURCES_PATH: join(tmpdir(), "MengBot resources"), PATH: "" };
     const bundle = browserBundlePaths(join(env.MB_RESOURCES_PATH, "browser-engine"), target);
     const files = new Set([bundle.directory, bundle.engine, bundle.chrome, bundle.manifest, bundle.licenses]);
     const options = { env, platform: platform as NodeJS.Platform, arch, exists: (p: string) => files.has(p) };
@@ -664,7 +664,7 @@ describe("finding the browser engine", () => {
   });
 
   it("mounts the bundled browser with no download and keeps explicit Chrome overrides", async () => {
-    const resources = mkdtempSync(join(tmpdir(), "mb-browser-resources-"));
+    const resources = mkdtempSync(join(tmpdir(), "mengbot-browser-resources-"));
     scratch.push(resources);
     const host = { platform: "linux" as const, arch: "x64" };
     const env = { MB_RESOURCES_PATH: resources, PATH: "" };
@@ -687,7 +687,7 @@ describe("finding the browser engine", () => {
   });
 
   it("prefers the explicit path, then the pinned download, then PATH, and reports why when nothing is there", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-engine-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-engine-"));
     scratch.push(dataDir);
     const pinned = pinnedBinaryPath(dataDir);
     const name = process.platform === "win32" ? "agent-browser.exe" : "agent-browser";
@@ -714,8 +714,8 @@ describe("finding the browser engine", () => {
     expect(browserEngineStatus({ dataDir, env, exists, versionOf: () => AGENT_BROWSER_VERSION })).toMatchObject({ kind: "ready", binaryPath: pathBinary, managed: false });
   });
 
-  it("hands agent-browser the Chrome MB prepared instead of the bundled shell, never when it attaches to the person's Chrome", () => {
-    const resources = mkdtempSync(join(tmpdir(), "mb-browser-resources-"));
+  it("hands agent-browser the Chrome MengBot prepared instead of the bundled shell, never when it attaches to the person's Chrome", () => {
+    const resources = mkdtempSync(join(tmpdir(), "mengbot-browser-resources-"));
     scratch.push(resources);
     const host = { platform: "darwin" as const, arch: "arm64" };
     const env = { MB_RESOURCES_PATH: resources, PATH: "" };
@@ -742,7 +742,7 @@ describe("finding the browser engine", () => {
   });
 
   it("reports an unmanaged agent-browser's real version and warns when it is not the pin", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-engine-unmanaged-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-engine-unmanaged-"));
     scratch.push(dataDir);
     const name = process.platform === "win32" ? "agent-browser.exe" : "agent-browser";
     const binary = resolve(join(dataDir, "bin"), name);
@@ -776,7 +776,7 @@ describe("finding the browser engine", () => {
   });
 
   it("probes an unmanaged binary's version in the background, once per mtime, without blocking on a stalled binary", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-engine-probe-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-engine-probe-"));
     scratch.push(dir);
     const binary = join(dir, "agent-browser");
     writeFileSync(binary, "fixture");
@@ -827,7 +827,7 @@ describe("finding the browser engine", () => {
 
 describe("installing the browser engine", () => {
   it("downloads the pinned asset, verifies size and digest, and only then names the file", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-engine-install-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-engine-install-"));
     scratch.push(dataDir);
     const body = Buffer.from("#!/bin/sh\necho agent-browser\n");
     const asset = { target: "linux-x64", asset: "agent-browser-linux-x64", sha256: createHash("sha256").update(body).digest("hex"), bytes: body.length };
@@ -848,7 +848,7 @@ describe("installing the browser engine", () => {
   });
 
   it("refuses a download whose bytes do not match the pin, and leaves nothing behind", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-engine-bad-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-engine-bad-"));
     scratch.push(dataDir);
     const asset = { target: "linux-x64", asset: "agent-browser-linux-x64", sha256: "a".repeat(64), bytes: 5 };
     await expect(installAgentBrowserBinary({ dataDir, platform: "linux", asset, fetchImpl: async () => new Response(Buffer.from("hello")) })).rejects.toThrow(/SHA-256/u);
@@ -868,7 +868,7 @@ describe("what a bot gets", () => {
   });
 
   it("gives each saved session a profile of its own that outlives Chrome, and a temporary or My Chrome browser none", () => {
-    const dataDir = join(tmpdir(), "mb-profile-fixture");
+    const dataDir = join(tmpdir(), "mengbot-profile-fixture");
     const kept = (session: string, extra: Partial<Parameters<typeof agentBrowserIntegration>[0]> = {}) =>
       agentBrowserIntegration({ binaryPath: "/x", session, encryptionKey: "k", env: {}, dataDir, ...extra }).env;
     const work = kept("bot-1").AGENT_BROWSER_PROFILE!;
@@ -885,13 +885,13 @@ describe("what a bot gets", () => {
   });
 
   it("keeps a saved session's profile out of the new engine's folder, whose sweep stops every Chrome there it did not start", () => {
-    const dataDir = join(tmpdir(), "mb-profile-fixture");
+    const dataDir = join(tmpdir(), "mengbot-profile-fixture");
     const chrome = { pid: 4242, ppid: 4241, startTime: null, args: `/opt/chrome --remote-debugging-port=0 --user-data-dir=${browserProfileDirectory("bot-1", dataDir)} about:blank` };
     expect(strays({ processes: [chrome], registered: [], root: browserRoot(dataDir), alive: () => true })).toEqual([]);
   });
 
   it("counts a saved session's own Chrome among the DevTools ports no page may reach", () => {
-    const temp = mkdtempSync(join(tmpdir(), "mb-devtools-"));
+    const temp = mkdtempSync(join(tmpdir(), "mengbot-devtools-"));
     scratch.push(temp);
     const profiles = join(temp, "profiles");
     mkdirSync(join(temp, "agent-browser-chrome-1"), { recursive: true });
@@ -939,7 +939,7 @@ describe("what a bot gets", () => {
     expect(spec.env).toEqual({
       AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_NO_WEBMCP: "1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"),
       AGENT_BROWSER_RESTORE_SAVE: "auto", AGENT_BROWSER_ENCRYPTION_KEY: "session-key",
-      AGENT_BROWSER_CONFIG: expect.stringContaining("mb-managed-config.json"),
+      AGENT_BROWSER_CONFIG: expect.stringContaining("mengbot-managed-config.json"),
       AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0", PATH: "/usr/bin",
       AGENT_BROWSER_EXECUTABLE_PATH: "/opt/trusted chrome/chrome", ...keptNoGate("bot-1"),
     });
@@ -953,7 +953,7 @@ describe("what a bot gets", () => {
     expect(spec.env).toEqual({
       AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_NO_WEBMCP: "1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"),
       AGENT_BROWSER_RESTORE_SAVE: "auto", AGENT_BROWSER_ENCRYPTION_KEY: "session-key",
-      AGENT_BROWSER_CONFIG: expect.stringContaining("mb-managed-config.json"),
+      AGENT_BROWSER_CONFIG: expect.stringContaining("mengbot-managed-config.json"),
       AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0", PATH: "/usr/bin",
       AGENT_BROWSER_EXECUTABLE_PATH: "/opt/process-chrome/chrome", ...keptNoGate("bot-1"),
     });
@@ -1036,7 +1036,7 @@ describe("what a bot gets", () => {
   });
 
   it("makes one encryption key per data dir, private, and reuses it", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-engine-key-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-engine-key-"));
     scratch.push(dataDir);
     const key = browserEngineEncryptionKey(dataDir);
     expect(key).toMatch(/^[0-9a-f]{64}$/u);

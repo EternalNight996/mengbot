@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { createAutomationDestinations, type AutomationDestinationDeps } from "./automation-destinations.ts";
-import { CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
+import { createAutomationDestinations, type AutomationDestinationDeps } from "./automation/automation-destinations.ts";
+import { CLOUD_OUTSIDE_KEY } from "./cloud/cloud-sharing.ts";
 import type { Routine } from "./routines.ts";
 
 function world(writer: string) {

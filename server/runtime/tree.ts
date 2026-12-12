@@ -37,6 +37,9 @@ export const outwardInterrupted = (a: Assignment): boolean =>
 
 export const NO_PROGRESS_STRIKES = 2;
 export const SAME_ERROR_STRIKES = 3;
+/** A work item that declared an acceptance gets three attempts; the third that ends without passing fails it for
+ * good. Items with no acceptance keep the older guards, because "making progress" is all the harness can judge. */
+export const MAX_ATTEMPTS = 3;
 const ERROR_TEXT_MAX = 200;
 const STOP_TEXT_MAX = 300;
 
@@ -50,7 +53,13 @@ export function nextGuard(previous: LoopGuard | undefined, evidence: TurnEvidenc
   return { stale, errors };
 }
 
-export function loopStop(guard: LoopGuard, text: string): { reason: string; detail: string } | undefined {
+export function loopStop(guard: LoopGuard, text: string, work?: { attempts?: number; acceptance?: boolean }): { reason: string; detail: string } | undefined {
+  // The attempt ceiling comes first, and only for a work item that declared how to accept it: there the third
+  // unfinished attempt is a real failure ("needs you"), not another continuation.
+  if (work?.acceptance && work.attempts !== undefined && work.attempts >= MAX_ATTEMPTS) {
+    return { reason: `${MAX_ATTEMPTS} attempts without finishing`,
+      detail: `Stopped after ${MAX_ATTEMPTS} attempts without passing the acceptance check: ${clip(text.trim(), STOP_TEXT_MAX)}` };
+  }
   if (guard.stale >= NO_PROGRESS_STRIKES) {
     return { reason: `${guard.stale} continuations without a successful tool call`,
       detail: `Stopped after ${guard.stale} continuations without progress: ${clip(text.trim(), STOP_TEXT_MAX)}` };

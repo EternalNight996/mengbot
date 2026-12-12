@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { DialogWatch, localDevToolsUrl } from "./browser-dialogs.ts";
-import type { Cdp, CdpListeners } from "./browser-sites.ts";
+import { DialogWatch, localDevToolsUrl } from "./browser/browser-dialogs.ts";
+import type { Cdp, CdpListeners } from "./browser/browser-sites.ts";
 
 async function watching() {
   let listeners: CdpListeners = {};

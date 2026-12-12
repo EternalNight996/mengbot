@@ -10,11 +10,11 @@ import type { LocaleKey } from "@/locales";
 import type { TraceList, TraceRootSummary } from "../../shared/usage-trace";
 import { BotAvatar } from "./Avatar";
 import { PlanUsage } from "./PlanUsage";
-import { UnlockSettingsCard } from "./UnlockSettingsCard";
 import { Select } from "./Select";
 import { UsageBudgetCards, type BudgetState } from "./UsageBudget";
 import { TraceView } from "./usage/TraceView";
-import { LiveBadge, modelName, StatStrip, totalsStats } from "./usage/TraceWaterfall";
+import { LiveBadge, modelName, spentCost, StatStrip, totalsStats } from "./usage/TraceWaterfall";
+import { unitLines } from "./usage/units";
 
 export type UsageGroupBy = "bot" | "model" | "user" | "day" | "engine" | "routine" | "department";
 const OTHER_GROUPINGS: readonly UsageGroupBy[] = ["model", "user", "department", "day", "engine", "routine"];
@@ -27,11 +27,23 @@ export interface UsageGroup {
   output: number;
   cachedInput: number;
   costUsd: number | null;
+  /** Turns in this group that reported no price: their cost is unknown, not free (see summarizeUsage on the server). */
+  unpriced?: number;
+  /** The part of costUsd that came from a price list rather than the provider. */
+  estimatedUsd?: number | null;
+  /**
+   * What the group measured when money was not counted in tokens: seconds of calls, characters of speech, pictures.
+   * Kept apart from the token totals so the page never adds a token to a second (see summarizeUsage on the server).
+   */
+  units?: Partial<Record<string, number>>;
+  /** costUsd split by those same meters, so each line can show what one unit cost. */
+  unitCostUsd?: Partial<Record<string, number>>;
 }
 
 interface UsageSummary {
   groupBy: UsageGroupBy;
   groups: UsageGroup[];
+  total?: UsageGroup;
   budget?: BudgetState | null;
 }
 
@@ -77,15 +89,38 @@ function useUsageGroups(range: { from: string; to: string }, groupBy: UsageGroup
   return summary;
 }
 
+/**
+ * How much work a group stands for, for the bar's width: its tokens, or — for a group measured by the second or the
+ * picture, which has no tokens at all — the quantity it measured. The two are never added together into one figure;
+ * this number only sets a bar's length.
+ */
+function barWeight(group: UsageGroup): number {
+  const tokens = headlineTokens(group);
+  if (tokens > 0) return tokens;
+  return Object.values(group.units ?? {}).reduce<number>((sum, quantity) => sum + (typeof quantity === "number" ? quantity : 0), 0);
+}
+
 export function GroupBars({ groupBy, groups }: { groupBy: UsageGroupBy; groups: readonly UsageGroup[] }) {
   const { state } = useStore();
-  const top = [...groups].sort((a, b) => headlineTokens(b) - headlineTokens(a)).slice(0, 6);
-  const max = Math.max(...top.map(headlineTokens), 0);
+  const top = [...groups].sort((a, b) => barWeight(b) - barWeight(a)).slice(0, 6);
+  const max = Math.max(...top.map(barWeight), 0);
   if (!top.length || max <= 0) return <p className="text-[13px] text-ink-secondary">{t("usage.page.whereEmpty")}</p>;
   return (
     <ul className="flex flex-col gap-2.5">
       {top.map((group) => {
         const bot = groupBy === "bot" ? state.bots.find((item) => `bot:${item.id}` === group.key) : undefined;
+        const tokens = headlineTokens(group);
+        // A voice, speech or picture group has no token figure: it says what it measured and what one unit cost.
+        const measured = unitLines(group.units, group.unitCostUsd);
+        const showTokens = tokens > 0 || !measured.length;
+        // A group with no price shows no cost at all: "$0" there would claim it was free.
+        // "~" marks a figure from a price list rather than a provider's own: an estimate, not a receipt.
+        const money = hasFiniteCost(group.costUsd) && group.costUsd > 0
+          ? `${(group.estimatedUsd ?? 0) > 0 ? "~" : ""}${formatCost(group.costUsd)}`
+          : null;
+        const unpriced = (group.unpriced ?? 0) > 0
+          ? <span className="ml-1 text-ink-tertiary" title={t("usage.bot.unpriced")}>*</span>
+          : null;
         return (
           <li key={group.key} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-[13px]" title={t("usage.page.turns", { count: String(group.turns) })}>
             <span className="flex min-w-0 items-center gap-2 text-ink">
@@ -93,16 +128,34 @@ export function GroupBars({ groupBy, groups }: { groupBy: UsageGroupBy; groups: 
               <span className="truncate">{groupBy === "model" ? modelName(group.label, state.instances) : usageGroupLabel(groupBy, group)}</span>
             </span>
             <span className="h-2 overflow-hidden rounded-full bg-raised">
-              <span className="block h-full rounded-full bg-accent/70" style={{ width: `${Math.max(2, (headlineTokens(group) / max) * 100)}%` }} />
+              <span className="block h-full rounded-full bg-accent/70" style={{ width: `${Math.max(2, (barWeight(group) / max) * 100)}%` }} />
             </span>
             <span className="min-w-[4.5rem] text-right tabular-nums text-ink-secondary">
-              {formatTokens(headlineTokens(group))}
-              {hasFiniteCost(group.costUsd) && group.costUsd > 0 && ` · ${formatCost(group.costUsd)}`}
+              {showTokens && (
+                <span className="block">
+                  {formatTokens(tokens)}
+                  {money && ` · ${money}`}
+                  {unpriced}
+                </span>
+              )}
+              {measured.map((line) => <span key={line} className="block">{line}</span>)}
+              {!showTokens && money && <span className="block">{money}{unpriced}</span>}
             </span>
           </li>
         );
       })}
     </ul>
+  );
+}
+
+/** How many turns had no price at all, said in words: those rows show no cost instead of a silent $0. */
+export function UnpricedFootnote({ summary }: { summary: UsageSummary | null }) {
+  const unpriced = summary?.total?.unpriced ?? 0;
+  if (unpriced <= 0) return null;
+  return (
+    <p className="mt-3 text-[12px] text-ink-tertiary" data-testid="usage-unpriced">
+      {t("usage.bot.unpriced")} {t("usage.page.turns", { count: String(unpriced) })}
+    </p>
   );
 }
 
@@ -136,6 +189,7 @@ function WhereItWent({ range, version, onBudget }: { range: { from: string; to: 
           {byOther?.groupBy === other ? <GroupBars groupBy={other} groups={byOther.groups} /> : <Loader2 size={14} className="animate-spin text-ink-secondary" />}
         </div>
       </div>
+      <UnpricedFootnote summary={byBot} />
     </section>
   );
 }
@@ -167,7 +221,7 @@ export function RunRow({ root, onOpen }: { root: TraceRootSummary; onOpen: () =>
           {root.errors > 0 && <span className="rounded-md bg-danger/12 px-1.5 py-0.5 text-[12px] font-medium text-danger">{t("trace.groupErrors", { count: String(root.errors) })}</span>}
           {root.timed ? <span className="hidden min-w-[3.5rem] text-right sm:inline">{formatDuration(root.durationMs)}</span>
             : <span className="hidden rounded bg-raised px-1.5 text-[11px] sm:inline">{t("trace.notTimed")}</span>}
-          <span className="min-w-[3.5rem] text-right text-ink">{formatCost(root.costUsd)}</span>
+          <span className="min-w-[3.5rem] text-right text-ink">{spentCost(root.costUsd, root.tokens, root.usageStatus)}</span>
           <ChevronRight size={14} className="text-ink-tertiary" />
         </span>
       </button>
@@ -225,7 +279,6 @@ export function UsageSection() {
         </div>
       </div>
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-      <UnlockSettingsCard />
       {open ? (
         <TraceView id={open.id} at={open.at} actions={(
           <button type="button" onClick={() => setOpen(null)} className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink">

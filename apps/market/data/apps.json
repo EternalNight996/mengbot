@@ -1,0 +1,300 @@
+[
+  {
+    "id": "feishu",
+    "kind": "app",
+    "title": "飞书",
+    "summary": "消息、日历、云文档与审批",
+    "description": "消息、日历、云文档与审批",
+    "category": "应用",
+    "icon": "/assets/icons/feishu.ico",
+    "published": "2026-11-20",
+    "tags": [
+      "communication",
+      "productivity"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "飞书 · 字节跳动",
+      "url": "https://www.feishu.cn"
+    },
+    "source": {
+      "type": "local",
+      "url": "https://www.feishu.cn",
+      "license": "Proprietary"
+    },
+    "extra": {
+      "auth": "oauth",
+      "status": "即将开放"
+    },
+    "categories": [
+      "应用",
+      "社交聊天"
+    ]
+  },
+  {
+    "id": "wecom",
+    "kind": "app",
+    "title": "企业微信",
+    "summary": "企业通讯录、群消息与客户联系",
+    "description": "企业通讯录、群消息与客户联系",
+    "category": "应用",
+    "icon": "/assets/icons/wecom.ico",
+    "published": "2026-11-20",
+    "tags": [
+      "communication"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "企业微信 · 腾讯",
+      "url": "https://work.weixin.qq.com"
+    },
+    "source": {
+      "type": "local",
+      "url": "https://work.weixin.qq.com",
+      "license": "Proprietary"
+    },
+    "extra": {
+      "auth": "oauth",
+      "status": "即将开放"
+    },
+    "categories": [
+      "应用",
+      "社交聊天"
+    ]
+  },
+  {
+    "id": "dingtalk",
+    "kind": "app",
+    "title": "钉钉",
+    "summary": "消息、日程、审批与考勤",
+    "description": "消息、日程、审批与考勤",
+    "category": "应用",
+    "icon": "/assets/icons/dingtalk.ico",
+    "published": "2026-11-20",
+    "tags": [
+      "communication",
+      "productivity"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "钉钉 · 阿里巴巴",
+      "url": "https://www.dingtalk.com"
+    },
+    "source": {
+      "type": "local",
+      "url": "https://www.dingtalk.com",
+      "license": "Proprietary"
+    },
+    "extra": {
+      "auth": "oauth",
+      "status": "即将开放"
+    },
+    "categories": [
+      "应用",
+      "社交聊天"
+    ]
+  },
+  {
+    "id": "wechat",
+    "kind": "app",
+    "title": "微信",
+    "summary": "公众号与客服消息",
+    "description": "公众号与客服消息",
+    "category": "应用",
+    "icon": "/assets/icons/wechat.png",
+    "published": "2026-11-20",
+    "tags": [
+      "communication",
+      "social"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "微信 · 腾讯",
+      "url": "https://weixin.qq.com"
+    },
+    "source": {
+      "type": "local",
+      "url": "https://weixin.qq.com",
+      "license": "Proprietary"
+    },
+    "extra": {
+      "auth": "oauth",
+      "status": "即将开放"
+    },
+    "categories": [
+      "应用",
+      "社交聊天"
+    ]
+  },
+  {
+    "id": "yuque",
+    "kind": "app",
+    "title": "语雀",
+    "summary": "知识库、文档与团队空间",
+    "description": "知识库、文档与团队空间",
+    "category": "应用",
+    "icon": "/assets/icons/yuque.ico",
+    "published": "2026-11-20",
+    "tags": [
+      "productivity"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "语雀 · 阿里巴巴",
+      "url": "https://www.yuque.com"
+    },
+    "source": {
+      "type": "local",
+      "url": "https://www.yuque.com",
+      "license": "Proprietary"
+    },
+    "extra": {
+      "auth": "oauth",
+      "status": "即将开放"
+    },
+    "categories": [
+      "应用"
+    ]
+  },
+  {
+    "id": "tencent-docs",
+    "kind": "app",
+    "title": "腾讯文档",
+    "summary": "在线文档、表格与收集表",
+    "description": "在线文档、表格与收集表",
+    "category": "应用",
+    "icon": "/assets/icons/tencent-docs.ico",
+    "published": "2026-11-20",
+    "tags": [
+      "productivity",
+      "files"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "腾讯文档 · 腾讯",
+      "url": "https://docs.qq.com"
+    },
+    "source": {
+      "type": "local",
+      "url": "https://docs.qq.com",
+      "license": "Proprietary"
+    },
+    "extra": {
+      "auth": "oauth",
+      "status": "即将开放"
+    },
+    "categories": [
+      "应用"
+    ]
+  },
+  {
+    "id": "kdocs",
+    "kind": "app",
+    "title": "金山文档",
+    "summary": "在线文档、表格与协作",
+    "description": "在线文档、表格与协作",
+    "category": "应用",
+    "icon": "/assets/icons/kdocs.ico",
+    "published": "2026-11-20",
+    "tags": [
+      "productivity",
+      "files"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "金山文档 · 金山办公",
+      "url": "https://www.kdocs.cn"
+    },
+    "source": {
+      "type": "local",
+      "url": "https://www.kdocs.cn",
+      "license": "Proprietary"
+    },
+    "extra": {
+      "auth": "oauth",
+      "status": "即将开放"
+    },
+    "categories": [
+      "应用"
+    ]
+  },
+  {
+    "id": "qqmail",
+    "kind": "app",
+    "title": "QQ 邮箱",
+    "summary": "收发邮件与日程邀请",
+    "description": "收发邮件与日程邀请",
+    "category": "应用",
+    "icon": "/assets/icons/qqmail.ico",
+    "published": "2026-11-20",
+    "tags": [
+      "communication"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "QQ 邮箱 · 腾讯",
+      "url": "https://mail.qq.com"
+    },
+    "source": {
+      "type": "local",
+      "url": "https://mail.qq.com",
+      "license": "Proprietary"
+    },
+    "extra": {
+      "auth": "oauth",
+      "status": "即将开放"
+    },
+    "categories": [
+      "应用",
+      "社交聊天"
+    ]
+  },
+  {
+    "id": "baidu-netdisk",
+    "kind": "app",
+    "title": "百度网盘",
+    "summary": "文件浏览、上传与分享",
+    "description": "文件浏览、上传与分享",
+    "category": "应用",
+    "icon": "/assets/icons/baidu-netdisk.ico",
+    "published": "2026-11-20",
+    "tags": [
+      "files"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "百度网盘 · 百度",
+      "url": "https://pan.baidu.com"
+    },
+    "source": {
+      "type": "local",
+      "url": "https://pan.baidu.com",
+      "license": "Proprietary"
+    },
+    "extra": {
+      "auth": "oauth",
+      "status": "即将开放"
+    },
+    "categories": [
+      "应用"
+    ]
+  }
+]

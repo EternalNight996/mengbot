@@ -13,9 +13,22 @@ const HOSTILE = "sk-ant-api03-HOSTILE-0123456789";
 const DAY = Date.parse("2026-10-15T09:00:00.000Z");
 const NEXT_DAY = Date.parse("2026-10-16T00:00:01.000Z");
 
-const desk = vi.hoisted(() => ({
+const ph = vi.hoisted(() => ({
   captured: [] as Array<{ event: string; props: Record<string, unknown> }>,
+  module: () => ({
+    default: {
+      init: () => {},
+      has_opted_out_capturing: () => false,
+      opt_in_capturing: () => {},
+      opt_out_capturing: () => {},
+      register: () => {},
+      unregister: () => {},
+      capture: (event: string, props?: Record<string, unknown>) => void ph.captured.push({ event, props: props ?? {} }),
+      identify: () => {},
+    },
+  }),
 }));
+vi.mock("posthog-js", () => ph.module());
 
 const storage = new Map<string, string>();
 const memoryStorage = {
@@ -24,20 +37,10 @@ const memoryStorage = {
   removeItem: (key: string) => void storage.delete(key),
 };
 
-/** The main process owns sending now: this page forwards allowlisted events over IPC and is told the consent state. */
-const desktopAnalytics = {
-  enabled: () => storage.get("mb-analytics-opt-out") !== "1",
-  consent: () => (storage.get("mb-analytics-opt-out") === "1" ? "denied" : "granted"),
-  setConsent: () => Promise.resolve(),
-  set: () => Promise.resolve(),
-  track: (event: string, props?: Record<string, unknown>) => void desk.captured.push({ event, props: props ?? {} }),
-};
-
 beforeEach(() => {
   storage.clear();
-  desk.captured = [];
+  ph.captured = [];
   vi.stubGlobal("localStorage", memoryStorage);
-  vi.stubGlobal("window", { ogb: { desktopAnalytics } });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -164,7 +167,7 @@ function hostileSources(overrides: Partial<UsageSources> = {}): UsageSources & {
           status: "connected", account: { id: HOSTILE, email: `${HOSTILE}@example.com` }, deviceId: HOSTILE,
           entitlement: { plan: "pro", tier: "max", status: "active", expiresAt: null, version: 1 },
           trial: { state: "active", tier: "max", endsAt: 1, amount: 9900, chargeAt: 1, holdUntil: null },
-          machine: { status: "ready", origin: "https://hostile.example.test" },
+          machine: { status: "ready", origin: `https://${HOSTILE}.mengbot.cloud` },
         } as never;
       },
     },
@@ -177,13 +180,14 @@ function hostileSources(overrides: Partial<UsageSources> = {}): UsageSources & {
 
 async function freshModules() {
   vi.resetModules();
+  vi.doMock("posthog-js", () => ph.module());
   const analytics = await import("./analytics");
   const snapshot = await import("./usage-snapshot");
   await analytics.initAnalytics();
   return { analytics, snapshot };
 }
 
-const snapshots = () => desk.captured.filter(({ event }) => event === "app_snapshot").map(({ props }) => props);
+const snapshots = () => ph.captured.filter(({ event }) => event === "app_snapshot").map(({ props }) => props);
 
 describe("the daily usage snapshot", () => {
   it("counts what is set up from a workspace full of names, keys, ids and addresses, and sends none of them", async () => {
@@ -205,8 +209,8 @@ describe("the daily usage snapshot", () => {
     });
     expect(Object.keys(sent!).sort()).toEqual([...DOCUMENTED].sort());
     expectOnlyCountsFlagsAndWords(sent!);
-    const wire = JSON.stringify(desk.captured);
-    for (const fragment of [HOSTILE, "HOSTILE", "example.com", "example.test", "iPhone", "Owner", "3f0c2b1e", "/Users/"]) expect(wire).not.toContain(fragment);
+    const wire = JSON.stringify(ph.captured);
+    for (const fragment of [HOSTILE, "HOSTILE", "example.com", "mengbot.cloud", "iPhone", "Owner", "3f0c2b1e", "/Users/"]) expect(wire).not.toContain(fragment);
   });
 
   it("sends once per UTC day, writing the day before it gathers, and again after midnight", async () => {
@@ -214,18 +218,18 @@ describe("the daily usage snapshot", () => {
     let release!: () => void;
     const slow = hostileSources({ connectedApps: () => new Promise((resolve) => { release = () => resolve({ services: {}, authoritative: true }); }) });
     const first = snapshot.sendDailySnapshot(hostileState(), slow, DAY);
-    expect(storage.get("mb-analytics-snapshot-day")).toBe("2026-10-15");
+    expect(storage.get("mengbot-analytics-snapshot-day")).toBe("2026-10-15");
     expect(await snapshot.sendDailySnapshot(hostileState(), hostileSources(), DAY + 60_000)).toBe(false);
     release();
     expect(await first).toBe(true);
     expect(await snapshot.sendDailySnapshot(hostileState(), hostileSources(), DAY + 3_600_000)).toBe(false);
     expect(await snapshot.sendDailySnapshot(hostileState(), hostileSources(), NEXT_DAY)).toBe(true);
     expect(snapshots()).toHaveLength(2);
-    expect(storage.get("mb-analytics-snapshot-day")).toBe("2026-10-16");
+    expect(storage.get("mengbot-analytics-snapshot-day")).toBe("2026-10-16");
   });
 
   it("sends nothing on a page that already sent today, as another window of the same app would have", async () => {
-    storage.set("mb-analytics-snapshot-day", "2026-10-15");
+    storage.set("mengbot-analytics-snapshot-day", "2026-10-15");
     const { snapshot } = await freshModules();
     const sources = hostileSources();
     expect(await snapshot.sendDailySnapshot(hostileState(), sources, DAY)).toBe(false);
@@ -288,14 +292,14 @@ describe("the daily usage snapshot", () => {
 
 describe("an opted-out install", () => {
   it("captures nothing and asks no server, bridge or provider anything", async () => {
-    storage.set("mb-analytics-opt-out", "1");
+    storage.set("mengbot-analytics-opt-out", "1");
     const { snapshot } = await freshModules();
     const sources = hostileSources();
     const spies = [vi.spyOn(sources, "request"), vi.spyOn(sources, "connectedApps"), vi.spyOn(sources.companion!, "state"), vi.spyOn(sources.cloudAccount!, "state"), vi.spyOn(sources.cloudPlan!, "state")];
     expect(await snapshot.sendDailySnapshot(hostileState(), sources, DAY)).toBe(false);
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
-    expect(desk.captured).toEqual([]);
-    expect(storage.has("mb-analytics-snapshot-day")).toBe(false);
+    expect(ph.captured).toEqual([]);
+    expect(storage.has("mengbot-analytics-snapshot-day")).toBe(false);
   });
 
   it("drops a snapshot when analytics is switched off while it gathers", async () => {

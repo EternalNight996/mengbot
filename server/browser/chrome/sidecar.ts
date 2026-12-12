@@ -3,10 +3,10 @@
 // nothing but the override and the release; never Runtime.enable, the call sites detect (deviceandbrowserinfo, Chrome 153).
 import { execFile } from "node:child_process";
 
-import { inRunningBrowser } from "../../browser-engine.ts";
-import { browserRuntimeEnv } from "../../browser-runtime.ts";
+import { inRunningBrowser } from "../browser-engine.ts";
+import { browserRuntimeEnv } from "../browser-runtime.ts";
 import { spawnBotWork } from "../../oom-score.ts";
-import { connectCdp, type Cdp, type CdpEvent } from "../../browser-sites.ts";
+import { connectCdp, type Cdp, type CdpEvent } from "../browser-sites.ts";
 import { NO_PASSKEY_COMMANDS } from "../cdp/passkeys.ts";
 import type { ChromeIdentity } from "./identity.ts";
 

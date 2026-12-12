@@ -1,0 +1,31 @@
+---
+title: 面向自托管者的 Composio
+description: 配置项目密钥访问、作用域权限和无头开发。
+icon: KeyRound
+---
+
+最简单的开源设置方式是让每个安装所有者创建一个 Composio 项目，并将该项目的密钥粘贴到 MengBot 中。这样可以避免运营共享的凭据代理，并将使用情况归属于用户自己的 Composio 账户。
+
+## 最小权限作用域密钥
+
+如果你使用作用域 Composio 项目密钥，请授予：
+
+- Sessions：读取和写入
+- Toolkits：读取
+- Connected accounts：读取和写入
+
+断开连接期间的上游撤销需要 Connected-account 写入权限。
+
+## 源码运行与无头运行
+
+在 harness 进程上设置密钥：
+
+```bash
+COMPOSIO_API_KEY=ak_your_project_key pnpm dev:server
+```
+
+MengBot 会创建一个稳定的随机 Composio 用户标识符，并复用返回的 Session。它不会存储原始的 Gmail、Slack、GitHub 或其他提供方令牌。
+
+## 托管代理
+
+该仓库还包含一个用于托管部署的 Cloudflare Worker 代理。它返回相同的账户感知清单结构，同时将代理凭据排除在渲染器之外。仅当你有意运营托管连接服务时才使用它；普通自托管不需要它。

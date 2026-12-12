@@ -24,7 +24,7 @@ import { unsupportedCallsNotice } from "./codex-unsupported-calls.ts";
 import { rebuiltSessionNotice } from "../resume-recovery.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import * as procs from "../procs.ts";
-import { autoVerdict } from "../auto-approve.ts";
+import { autoVerdict } from "../auto/auto-approve.ts";
 import { formatQuestionAnswers } from "../../shared/ask-question.ts";
 
 vi.mock("./codex-release.ts", async (importOriginal) => ({
@@ -157,7 +157,7 @@ describe("CodexDriver turns (fake app-server)", () => {
 
   beforeEach(() => {
     chmodSync(FAKE_CLI, 0o755);
-    scratch = mkdtempSync(join(tmpdir(), "mb-codex-test-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-codex-test-"));
   });
 
   it("says once when its team tools did not start", async () => {
@@ -1205,7 +1205,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     });
     await recorder.until((event) => event.type === "turn.completed");
     const argv = JSON.parse(readFileSync(dump, "utf8")).argv.join(" ");
-    expect(argv).toContain("mcp_servers.fibery_mengbot.com.cnmand");
+    expect(argv).toContain("mcp_servers.fibery_mengbot.command");
     expect(argv).not.toContain("mcp_servers.fibery.command");
     expect(argv).toContain("mcp_servers.notes.command");
   });

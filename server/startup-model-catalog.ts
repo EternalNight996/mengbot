@@ -5,7 +5,7 @@ import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelCatalog } from "./contracts.ts";
 import { buildStamp } from "./environment.ts";
-import { afterFirstEngineRead } from "./first-engine-read.ts";
+import { afterFirstEngineRead } from "./first/first-engine-read.ts";
 
 const SAFE_INSTANCE_ID = /^[\w.-]+$/;
 /** A list this server's build read this recently is used as it is at start; an older one, or one an earlier build read,

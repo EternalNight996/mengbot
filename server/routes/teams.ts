@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { MAX_TEAM_BACKUP_BYTES } from "../../shared/team-backup.ts";
 import type { BotVisibility, WireBot, WireGroup } from "../../shared/wire.ts";
-import { validateBotCwd } from "../bot-cwd.ts";
-import { fetchBotDirectory, matchDirectoryBots, type MatchedDirectoryBot } from "../bot-directory.ts";
-import { isBotPackage, packageSummary, parsePackageDocument, renderBotPackageMarkdown, type PackageDocument } from "../bot-package.ts";
-import { parseVisibility } from "../bot-visibility.ts";
+import { validateBotCwd } from "../bot/bot-cwd.ts";
+import { fetchBotDirectory, matchDirectoryBots, type MatchedDirectoryBot } from "../bot/bot-directory.ts";
+import { isBotPackage, packageSummary, parsePackageDocument, renderBotPackageMarkdown, type PackageDocument } from "../package/bot-package.ts";
+import { parseVisibility } from "../bot/bot-visibility.ts";
 import { DATA_DIR } from "../config.ts";
 import type { AppConfig } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
-import type { OrgLibrary } from "../org-library.ts";
+import type { OrgLibrary } from "../org/org-library.ts";
 import {
   TeamExportError,
   createBotPackageExport,
@@ -16,24 +16,26 @@ import {
   createTeamPackageExport,
   type ExportablePackageSkill,
   type TeamExportSkip,
-} from "../package-export.ts";
+} from "../package/package-export.ts";
 import {
   PackageImportError,
   importPackageDocument,
   importTeamManifest,
   type PackageImportDeps,
   type PackageImportResult,
-} from "../package-import.ts";
+} from "../package/package-import.ts";
 import { readPublishedLibrary, writePublishedLibrary, type DefaultsPreset } from "../presets.ts";
 import { scoutProject, suggestTeam } from "../project-scout.ts";
 import { readPublishedTeam, writePublishedTeam } from "../published-teams.ts";
 import type { RoutineManager } from "../routines.ts";
 import { readSectionContext } from "../section-context.ts";
 import { sectionKey, type BotRecord, type GroupRecord, type Store } from "../store.ts";
-import { createTeamBackup, importTeamBackup } from "../team-backup.ts";
-import { fetchGithubTeam, fetchLibraryTeam, fetchTeamCatalog } from "../team-library.ts";
-import { librarySourceSlug, reportMarketEventInBackground } from "../market-events.ts";
-import { createTeamManifest, parseTeamManifest } from "../team-manifest.ts";
+import { createTeamBackup, importTeamBackup } from "../team/team-backup.ts";
+import { fetchGithubTeam, fetchLibraryTeam, fetchTeamCatalog } from "../team/team-library.ts";
+import { MARKET_LIBRARY_KINDS, isMarketLibraryKind } from "../../shared/market-templates.ts";
+import { loadMarketTemplates } from "../market/market-templates.ts";
+import { librarySourceSlug, reportMarketEventInBackground } from "../market/market-events.ts";
+import { createTeamManifest, parseTeamManifest } from "../team/team-manifest.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -195,6 +197,41 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       } catch (error) {
         return json(res, 400, { error: error instanceof Error ? error.message : "Team could not be exported" });
       }
+    }
+    // The market's libraries (teams, workflows, staff for Templates; skills for the Skills panel), read through the
+    // server so the renderer never reaches the network itself. A failed read is 502 and the panel falls back to what it
+    // has built in.
+    // MengBot's built-in asset query: one search across the market's five libraries (templates, skills, apps, MCP),
+    // served from the same cached reads the panel uses. The client's search box and the MengBot tool share this shape.
+    if (method === "GET" && path === "/api/market/search") {
+      const q = (url.searchParams.get("q") ?? "").trim().slice(0, 120);
+      if (!q) return json(res, 200, { items: [], total: 0 });
+      const asked = url.searchParams.get("kind");
+      if (asked && !isMarketLibraryKind(asked)) return json(res, 400, { error: "Unknown market library" });
+      const askedLimit = Number.parseInt(url.searchParams.get("limit") ?? "20", 10);
+      const limit = Number.isFinite(askedLimit) ? Math.min(50, Math.max(1, askedLimit)) : 20;
+      const words = q.toLowerCase().split(/\s+/u).filter(Boolean);
+      const kinds = asked ? [asked as (typeof MARKET_LIBRARY_KINDS)[number]] : MARKET_LIBRARY_KINDS;
+      const items: Array<Record<string, unknown>> = [];
+      for (const kind of kinds) {
+        const list = await loadMarketTemplates(kind);
+        if (!list) continue;
+        for (const entry of list.items) {
+          const haystack = [entry.title, entry.summary, entry.category, entry.author, ...entry.tags].join(" ").toLowerCase();
+          if (!words.every((word) => haystack.includes(word))) continue;
+          items.push({ kind, ...entry });
+          if (items.length >= limit) break;
+        }
+        if (items.length >= limit) break;
+      }
+      return json(res, 200, { items, total: items.length });
+    }
+    if (method === "GET" && path === "/api/market/templates") {
+      const kind = url.searchParams.get("kind") ?? "teams";
+      if (!isMarketLibraryKind(kind)) return json(res, 400, { error: "Unknown market library" });
+      const list = await loadMarketTemplates(kind);
+      if (!list) return json(res, 502, { error: "The market is unavailable" });
+      return json(res, 200, list);
     }
     if (method === "GET" && path === "/api/team-library/catalog") {
       try {

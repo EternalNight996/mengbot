@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { openLiveSocket } from "./live-call-controller.ts";
+import { openLiveSocket } from "./live/live-call-controller.ts";
 import {
   azureLiveEndpoint,
   azureOpenAiRoot,
@@ -22,7 +22,7 @@ import {
   spokenHangUp,
   openAiLiveEndpoint,
   type LiveEndpoint,
-} from "./live-call.ts";
+} from "./live/live-call.ts";
 import { CLOUD_HOME_PLACE } from "./system-prompt.ts";
 
 const OFFER = "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\n";
@@ -159,7 +159,7 @@ describe("live startup context", () => {
     const text = liveInstructions({ name: "Rigel", title: "QA" }, { cloudHome: true });
     expect(text.split("\n")[0]).toBe(`You are Rigel, QA, an AI agent that runs on ${CLOUD_HOME_PLACE}.`);
     expect(text.split("\n")[0]).toBe("You are Rigel, QA, an AI agent that runs on the user's My Cloud, their always-on MengBot in the cloud, not on their own computer.");
-    expect(text).not.toContain("MB");
+    expect(text.split("\n")[0]).not.toContain("runs in MengBot on the user's own computer");
     expect(liveInstructions({ name: "Rigel" }, { cloudHome: false }).split("\n")[0]).toBe("You are Rigel, an AI agent that runs in MengBot on the user's own computer.");
   });
 
@@ -193,7 +193,7 @@ describe("live startup context", () => {
 
 describe("live call summary line", () => {
   it("keeps counters and short codes only", async () => {
-    const { liveCallSummaryLine } = await import("./live-call.ts");
+    const { liveCallSummaryLine } = await import("./live/live-call.ts");
     const line = liveCallSummaryLine({
       botId: "bot-1", voice: "sol", client: "ios", seconds: 83.6, delegations: 3, sentToBot: 2, answers: 0, approvals: 1,
       notHeard: 1, replies: 2, end: "close_requested", errors: ["rate_limit", "bad code; rm -rf /", 7],

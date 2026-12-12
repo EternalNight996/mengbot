@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { queuedJobDetail, roomQueue, sequentialRoomNotice, type RoomLineItem } from "./room-queue.ts";
+import { queuedJobDetail, roomQueue, sequentialRoomNotice, type RoomLineItem } from "./room/room-queue.ts";
 
 const names: Record<string, string> = { lead: "Lead", scout: "Scout", e1: "Editor 1", e2: "Editor 2", e3: "Editor 3", e4: "Editor 4" };
 const nameOf = (id: string) => names[id] ?? id;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addressFor, addressRefusal, webhookAddress } from "./webhook-address.ts";
+import { addressFor, addressRefusal, webhookAddress } from "./webhook/webhook-address.ts";
 
 const SECRET = "whsec_fixture-only-secret-0123456789abcdef";
 const webhook = { id: "hook-1", endpointId: "wh_abc", botId: "owner" };

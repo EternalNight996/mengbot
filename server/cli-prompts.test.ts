@@ -1,7 +1,7 @@
 import { PassThrough } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defaultSetupIo, SetupCancelled } from "./cli-prompts.ts";
+import { defaultSetupIo, SetupCancelled } from "./cli/cli-prompts.ts";
 
 function terminal(raw = false, display: { isTTY?: boolean; columns?: number; rows?: number } = {}) {
   const input = Object.assign(new PassThrough(), {

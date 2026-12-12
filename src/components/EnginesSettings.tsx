@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
+import { Check, Loader2, LogOut, RefreshCw, TriangleAlert } from "lucide-react";
 
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { EngineCard, EngineSections, RefreshEngines, engineReady } from "./EngineLibrary";
@@ -18,6 +18,10 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Select } from "./Select";
 import { SettingsDisclosureRow, SettingsGroup, SettingsRows } from "./SettingsPrimitives";
 import { InstanceProviderMark } from "./ProviderIcons";
+import { ModelSwitches } from "./ModelSwitches";
+import { UnconnectedVendors } from "./UnconnectedVendors";
+import { AiProviderAccountsDisclosure } from "./keys/KeysPage";
+import { ProviderToggle } from "./ProviderToggle";
 
 interface ProbeResult {
   ok: boolean;
@@ -373,7 +377,10 @@ function DeepSeekAccountSection({ instance }: { instance: InstanceInfo }) {
     setError(null);
     try {
       await api(`/api/instances/${encodeURIComponent(instance.instanceId)}/auth/sign-out`, { method: "POST" });
-      await refreshInstances();
+      // Close the blocking sheet before a re-read that can be slow on a remote server; the card updates when it lands.
+      setConfirming(false);
+      setBusy(false);
+      await refreshInstances().catch(() => {});
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -426,6 +433,37 @@ function DeepSeekAccountSection({ instance }: { instance: InstanceInfo }) {
   );
 }
 
+/** Sign out of a device-code engine whose card has no account group (Kimi, Grok, Cursor), with the API-key flags left alone. */
+function EngineSignOutButton({ instance }: { instance: InstanceInfo }) {
+  const { refreshInstances } = useStore();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const signOut = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/instances/${encodeURIComponent(instance.instanceId)}/auth/sign-out`, { method: "POST" });
+      setConfirm(false);
+      setBusy(false);
+      await refreshInstances().catch(() => {});
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <div className="mt-3">
+    <button type="button" disabled={busy} onClick={() => setConfirm(true)}
+      className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-50">
+      {busy ? <Loader2 size={13} className="animate-spin" /> : <LogOut size={13} />}{t("accounts.signOut")}
+    </button>
+    {error && <p role="alert" className="mt-1 text-[12px] text-danger">{error}</p>}
+    <ConfirmDialog open={confirm} title={t("accounts.signOutTitle", { name: instance.displayName })} body={t("accounts.signOutBody")}
+      confirmLabel={t("accounts.signOut")} pending={busy} onCancel={() => { if (!busy) setConfirm(false); }} onConfirm={() => void signOut()} />
+  </div>;
+}
+
 function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: boolean }) {
   const policyNote = instance.policy && <p className="mb-2 text-[12px] leading-relaxed text-ink-secondary">
     <span className="font-medium text-ink">{t("policy.managedBy", { organization: instance.policy.organizationName })}</span> · {instance.policy.reason}
@@ -450,6 +488,8 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
       {engineReady(instance) && <AppCopyNotice instance={instance} className="mt-3" />}
       {instance.snapshot.update && <EngineUpdateNotice update={instance.snapshot.update} instance={instance} className="mt-3" quiet />}
       {instance.snapshot.warning && <EngineWarningNotice warning={instance.snapshot.warning} className="mt-3" />}
+      {engineReady(instance) && instance.snapshot.authenticated === true && instance.authentication?.signOut === true
+        && instance.driverKind !== "deepseekAgent" && accountGroupOf(instance) === null && <EngineSignOutButton instance={instance} />}
       {engineReady(instance) && instance.snapshot.authenticated === true && instance.driverKind !== "deepseekAgent" && (
         instance.authentication?.method === "device-code"
           ? <p className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} />{t(DEVICE_SIGN_IN_COPY[deviceSignInProvider(instance.driverKind)].connectedAccount)}</p>
@@ -466,6 +506,7 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
           {instance.instanceId.startsWith("antigravity-") && <AntigravityAccountAction instance={instance} action="remove" />}
         </div>
       )}
+      <ModelSwitches instance={instance} />
       <EngineAdvanced instance={instance} />
     </EngineCard>
   );
@@ -501,6 +542,7 @@ function SimpleEngines({ rows, isReady, renderEngine, more }: {
                       <span className="truncate text-[13px] leading-[18px] text-ink-secondary">{simpleStatus(instance, ready)}</span>
                     </span>
                   </span>
+                  <ProviderToggle instance={instance} title={instance.displayName} className="shrink-0" />
                   <button type="button" aria-expanded={open} className="ui-button ml-auto shrink-0" onClick={() => setOpened(open ? null : instance.instanceId)}>
                     {t(open ? "common.done" : ready ? "settings.simple.ai.manage" : "settings.simple.ai.setUp")}
                   </button>
@@ -510,6 +552,8 @@ function SimpleEngines({ rows, isReady, renderEngine, more }: {
             );
           })}
         </SettingsRows>
+        <AiProviderAccountsDisclosure />
+        <UnconnectedVendors />
       </SettingsGroup>
       {others.length > 0 && (
         <SettingsDisclosureRow
@@ -571,11 +615,13 @@ export function HiddenEngines() {
   );
 }
 
-export function EnginesSettings({ simple = false, more }: { simple?: boolean; more?: { id: string; open: boolean; onToggle: () => void } }) {
+export function EnginesSettings({ simple = false, more, bare = false }: { simple?: boolean; more?: { id: string; open: boolean; onToggle: () => void }; bare?: boolean }) {
   const { state } = useStore();
   // Leaving Settings ends the "now uses the copy MengBot installed" lines.
   useEffect(() => forgetAppCopySwitches, []);
-  const listed = state.instances.filter((i) => i.readOnly || i.cli !== undefined || i.cliDefault !== undefined || i.snapshot.state === "unavailable" || isApiKeyEngine(i));
+  const listed = state.instances.filter((i) => i.readOnly || i.cli !== undefined || i.cliDefault !== undefined || i.snapshot.state === "unavailable" || isApiKeyEngine(i))
+    // DeepSeek Harness is this build's default vendor: it is the first card, whatever order the engines arrived in.
+    .sort((a, b) => Number(b.driverKind === "deepseekAgent") - Number(a.driverKind === "deepseekAgent"));
   // A provider's accounts share one card, which takes the place of its first account.
   const groups = new Map<AccountGroup, InstanceInfo[]>();
   for (const instance of listed) {
@@ -591,7 +637,7 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
   const renderEngine = (instance: InstanceInfo, bare = false) => {
     const group = groupOf(instance);
     return group
-      ? <AccountsCard group={group} accounts={groups.get(group)!} advanced={<EngineAdvanced instance={instance} />} bare={bare} />
+      ? <AccountsCard group={group} accounts={groups.get(group)!} advanced={<><ModelSwitches instance={instance} /><EngineAdvanced instance={instance} /></>} bare={bare} />
       : <EngineRow instance={instance} bare={bare} />;
   };
 
@@ -599,14 +645,18 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
 
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-2">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 basis-60 space-y-2 px-4">
-          <h1 className="text-[22px] font-semibold tracking-tight text-ink">{t("settings.engines.title")}</h1>
-          <p className="mt-2 max-w-lg text-[13px] leading-relaxed text-ink-secondary">{t("engines.library.intro")}</p>
-        </div>
-        <RefreshEngines />
-      </div>
+      {bare
+        ? <div className="flex justify-end px-4"><RefreshEngines /></div>
+        : <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-60 space-y-2 px-4">
+            <h1 className="text-[22px] font-semibold tracking-tight text-ink">{t("settings.engines.title")}</h1>
+            <p className="mt-2 max-w-lg text-[13px] leading-relaxed text-ink-secondary">{t("engines.library.intro")}</p>
+          </div>
+          <RefreshEngines />
+        </div>}
       <EngineSections instances={rows} isReady={isReady} renderEngine={renderEngine} />
+      <AiProviderAccountsDisclosure />
+      <UnconnectedVendors />
       <HiddenEngines />
       <CacheKeepWarmSettings />
     </div>

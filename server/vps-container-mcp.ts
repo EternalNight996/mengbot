@@ -1,9 +1,9 @@
 // Stdio bridge to the Cua MCP server in a VPS container; auth is the user's SSH config and agent, and nothing is stored here.
-import { runMcpBridge } from "./mcp-bridge.ts";
-import { vpsContainerMcpArgs, vpsDockerArgs } from "./vps-computer.ts";
+import { runMcpBridge } from "./mcp/mcp-bridge.ts";
+import { vpsContainerMcpArgs, vpsDockerArgs } from "./vps/vps-computer.ts";
 import { DATA_DIR } from "./config.ts";
-import { augmentedPath } from "./env-path.ts";
-import { prepareVpsSsh } from "./vps-ssh.ts";
+import { augmentedPath } from "./env/env-path.ts";
+import { prepareVpsSsh } from "./vps/vps-ssh.ts";
 
 const [alias, containerName] = process.argv.slice(2);
 const sshAlias = alias ?? "";

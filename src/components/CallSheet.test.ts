@@ -45,6 +45,32 @@ describe("CallSheet", () => {
     expect(button?.getAttribute("aria-label")).toBe("Open the call: Call with Kiwi");
   });
 
+  it("shows every spoken line in the details, not just the six in the bubble", () => {
+    const many = ["One.", "Two.", "Three.", "Four.", "Five.", "Six.", "Seven.", "Eight."];
+    const withSpeech = msg("row-spoken", {
+      ...record,
+      callTranscript: { lines: many.map((text, index) => ({ role: index % 2 ? "assistant" : "user", text } as const)) },
+    });
+    flushSync(() => root.render(createElement(CallRecordRow, { message: withSpeech, transcript, botName: "Kiwi", threadId: "t", busy: false, hasMore: false })));
+    // 气泡里只显示最近 6 句。
+    const bubble = host.querySelector('[data-testid="call-record"]')!.textContent ?? "";
+    expect(bubble).toContain("Seven.");
+    expect(bubble).not.toContain("One.");
+    openSheet();
+    const sheetText = sheet()!.querySelector('[data-testid="call-sheet-transcript"]')?.textContent ?? "";
+    for (const line of many) expect(sheetText, line).toContain(line);
+  });
+
+  it("offers to copy the whole transcript as one block of text", () => {
+    const spoken = [{ role: "user" as const, text: "第一条" }, { role: "assistant" as const, text: "第二条" }];
+    const withSpeech = msg("row-copy", { ...record, callTranscript: { lines: spoken } });
+    flushSync(() => root.render(createElement(CallRecordRow, { message: withSpeech, transcript, botName: "Kiwi", threadId: "t", busy: false, hasMore: false })));
+    openSheet();
+    const copy = sheet()!.querySelector<HTMLButtonElement>('[data-testid="call-sheet-copy"]');
+    expect(copy).not.toBeNull();
+    expect(copy!.textContent).toBe("Copy transcript");
+  });
+
   it("opens on a click anywhere on the row, not only its title", () => {
     draw();
     flushSync(() => host.querySelector<HTMLElement>('[data-testid="call-record"]')!.click());

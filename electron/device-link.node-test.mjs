@@ -7,8 +7,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createRequire } from "node:module";
 
 import { createDeviceEgress, deviceRefusal, homeAddresses } from "./device-egress.mjs";
-import { linkUrl, runDeviceLink } from "./device-link.mjs";
-import { createLinkMux, MAX_CHUNK, MAX_STREAMS, STREAM_WINDOW } from "./device-link-protocol.mjs";
+import { linkUrl, runDeviceLink } from "../shared/runtime/device-link.mjs";
+import { createLinkMux, MAX_CHUNK, MAX_STREAMS, STREAM_WINDOW } from "../shared/runtime/device-link-protocol.mjs";
 
 const { WebSocketServer } = createRequire(import.meta.url)("ws");
 
@@ -247,17 +247,17 @@ test("the link signs in like the poll, takes My Cloud's word for this computer's
   const stop = new AbortController();
   let opened = 0;
   const connects = [];
-  const running = runDeviceLink({ url: end.url, headers: { cookie: "mb_session=s", "x-mb-computer-secret": "a".repeat(64) }, signal: stop.signal, onOpen: () => opened++, openMs: 100,
+  const running = runDeviceLink({ url: end.url, headers: { cookie: "mb_session=s", "x-mengbot-computer-secret": "a".repeat(64) }, signal: stop.signal, onOpen: () => opened++, openMs: 100,
     egress: { interfaces: () => ({}), resolve: async () => [{ address: SEEN_AS, family: 4 }], connect: (options) => { connects.push(options); return tcpConnect(1, "127.0.0.1"); } } });
   await until(() => end.sessions.length === 1 && opened === 1, "the link to open");
   assert.equal(end.sessions[0].headers.cookie, "mb_session=s");
-  assert.equal(end.sessions[0].headers["x-mb-computer-secret"], "a".repeat(64));
+  assert.equal(end.sessions[0].headers["x-mengbot-computer-secret"], "a".repeat(64));
   await delay(250); // past the opening limit: a link that opened is not ended by it
   assert.deepEqual(await end.sessions[0].mux.open({ host: "home-router.test", port: 443 }), { refused: "home-network" }, "the home's own public address is home");
   assert.equal(connects.length, 0);
   stop.abort();
   assert.deepEqual(await running, { code: 1000, reason: "stopped" });
-  assert.equal(linkUrl("https://mb-u-1.fly.dev", "/api/shared-computers/c/link"), "wss://mb-u-1.fly.dev/api/shared-computers/c/link");
+  assert.equal(linkUrl("https://mengbot-u-1.fly.dev", "/api/shared-computers/c/link"), "wss://mengbot-u-1.fly.dev/api/shared-computers/c/link");
   assert.equal(linkUrl("http://127.0.0.1:9", "/x"), "ws://127.0.0.1:9/x");
 });
 

@@ -2,7 +2,7 @@
 // words moved here from server/index.ts unchanged; this pins them.
 import { describe, expect, it } from "vitest";
 
-import { undeliveredApprovalTool } from "./auto-approve.ts";
+import { undeliveredApprovalTool } from "./auto/auto-approve.ts";
 
 describe("undeliveredApprovalTool", () => {
   it("names the grant the provider refused", () => {

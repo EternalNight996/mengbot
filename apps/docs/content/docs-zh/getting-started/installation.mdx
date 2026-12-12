@@ -1,0 +1,58 @@
+---
+title: 安装
+description: 在 macOS、Windows 或 Ubuntu 上安装 MengBot。
+icon: Download
+---
+
+## 下载已发布的构建版本
+
+在下方选择你的电脑。每个链接始终下载最新发布的构建版本。
+
+| 平台 | 推荐安装包 | 说明 |
+|---|---|---|
+| macOS Apple 芯片 | [下载 `.dmg`](https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-mac-arm64.zip) | 已签名并公证。拖入“应用程序”即可。 |
+| macOS Intel | [下载 `.dmg`](https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-mac-x64.zip) | 已签名并公证。 |
+| Windows x64 | [下载安装程序](https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-setup.exe) | 按用户安装；Windows 签名暂不可用。 |
+| Ubuntu 24.04 x64 | [下载 `.deb`](https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-amd64.deb) · [AppImage](https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-x86_64.AppImage) | 推荐使用 `.deb`；AppImage 为便携版。 |
+
+<Callout type="warn" title="Windows SmartScreen">
+  Windows 安装程序尚未进行代码签名。Windows 可能会显示“未知发布者”。在选择 **更多信息 → 仍要运行** 之前，请确认你是从官方 MengBot 发布仓库下载的。
+</Callout>
+
+## 安装智能体 CLI
+
+MengBot 需要至少安装并登录一个受支持的智能体引擎。Claude 和 Codex 是最常见的起点。
+
+1. 从其官方提供商处安装 CLI。
+2. 在终端中运行一次并完成登录。
+3. 重启 MengBot。
+4. 打开模型选择器。可用的引擎会正常显示；不可用的引擎会说明缺少什么。
+
+完整列表和显式路径覆盖请参见[智能体引擎](../providers/index.mdx)。
+
+## 在工作中使用 MengBot
+
+如果你的公司使用 MengBot Admin，你可以使用组织账号登录，以使用其提供的 AI 模型，同时也可使用你自己的模型。此功能为可选。请参见[在工作中使用 MengBot](./organisation.mdx)。
+
+## 从源码构建
+
+要求：Node.js 24 或更高版本、pnpm 10.33.0，以及至少一个已通过身份验证的智能体 CLI。
+
+```bash
+git clone https://github.com/EternalNight996/mengbot.git
+cd MengBot
+corepack enable
+pnpm install --frozen-lockfile
+```
+
+在单独的终端中分别运行 harness、Web UI 和 Electron 外壳：
+
+```bash
+pnpm dev:server
+pnpm dev
+pnpm dev:desktop
+```
+
+## 数据存放位置
+
+MengBot 将其应用数据存储在 `~/.mengbot` 下。Electron 窗口和浏览器数据使用各平台常规的应用程序数据目录。

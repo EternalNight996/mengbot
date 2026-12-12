@@ -1,9 +1,9 @@
 import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { beforeEach, describe, expect, it } from "vitest";
-import { SEES_EVERYTHING, VisibleSet } from "../bot-visibility.ts";
+import { SEES_EVERYTHING, VisibleSet } from "../bot/bot-visibility.ts";
 import { DATA_DIR } from "../config.ts";
-import { closeMessageDb } from "../message-db.ts";
+import { closeMessageDb } from "../message/message-db.ts";
 import { requiredScope, type RequestAuth } from "../request-auth.ts";
 import { Store } from "../store.ts";
 import { createTodayRoutes } from "./today.ts";

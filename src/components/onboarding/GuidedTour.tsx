@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
+import { closeMarketHub, openMarketHub } from "@/lib/market-hub";
 import { ANCHOR_EFFECTS, currentStep, stepNumber, TOUR_STEPS, withTourFinished, type TourEffect, type TourStep } from "@/lib/guided-tour";
 import { t } from "@/lib/i18n";
 import type { MengState } from "@/lib/mascot";
@@ -77,9 +78,11 @@ export function GuidedTour() {
           return;
         }
         case "openApps":
-          if (!press("nav-apps")) dispatch({ type: "togglePlugins", open: true });
+          // The marketplace is the one panel now; the anchor that opens it is the fixed button's.
+          if (!press("nav-apps")) openMarketHub();
           return;
         case "closeApps":
+          closeMarketHub();
           dispatch({ type: "togglePlugins", open: false });
           return;
         case "openAutomations":
@@ -132,7 +135,7 @@ export function GuidedTour() {
     closed.current = true;
     setDismissed(true);
     if (state.computerOpen) run("closeComputer");
-    if (state.pluginsOpen) run("closeApps");
+    run("closeApps");
     run("backToChat");
     void save(true).catch(() => {});
     dispatch({ type: "toggleTour", open: false });

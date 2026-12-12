@@ -1,8 +1,10 @@
 name: Package macOS
 
 on:
+  # Packaging follows the release tag, never an ordinary push: the old branch trigger let
+  # any push to release/v0.1.0 re-upload renamed assets over an already published version.
   push:
-    branches: [release/v0.1.0]
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       ref:
@@ -44,4 +46,32 @@ jobs:
           name: mac-release
           path: release/*.zip
           if-no-files-found: error
+      - name: Resolve the version this build is
+        id: version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Attach macOS zips to the public release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          VERSION="${{ steps.version.outputs.version }}"
+          tag="v$VERSION"
+          # The version comes from the checked-out tree, so a renamed asset can only ever
+          # land on its own release. Without that release the artifact is left for the
+          # release step instead of inventing one.
+          if ! gh release view "$tag" --repo EternalNight996/mengbot >/dev/null 2>&1; then
+            echo "::notice::no $tag release yet; keeping the artifact for the release step"
+            exit 0
+          fi
+          for f in release/*.zip; do
+            b=$(basename "$f")
+            case "$b" in
+              *arm64*) mv "$f" "release/MengBot-$VERSION-mac-arm64.zip" ;;
+              *x64*)   mv "$f" "release/MengBot-$VERSION-mac-x64.zip" ;;
+            esac
+          done
+          files=(release/*.zip)
+          [ ${#files[@]} -gt 0 ] || exit 1
+          gh release upload "$tag" "${files[@]}" --clobber --repo EternalNight996/mengbot
 # resync

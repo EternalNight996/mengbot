@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { localVmStopReason, recordLocalVmIdleStop } from "./local-vm-stop-reason.ts";
+import { localVmStopReason, recordLocalVmIdleStop } from "./local/local-vm-stop-reason.ts";
 
 it("remembers an idle stop across reads without mislabelling another target or a later external stop", () => {
-  const dir = mkdtempSync(join(tmpdir(), "mb-stop-reason-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-stop-reason-"));
   try {
     const status = { container: "stopped", stopped_at: "2026-10-01T12:00:00Z" };
     recordLocalVmIdleStop("shared", status.stopped_at, dir);

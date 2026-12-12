@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { instanceIcon, serverIconPreset } from "./provider-icon.ts";
+import { instanceIcon, serverIconPreset } from "./provider/provider-icon.ts";
 
 describe("a server's mark comes from its host", () => {
   it.each([

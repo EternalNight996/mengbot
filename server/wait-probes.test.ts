@@ -16,7 +16,7 @@ import {
   parsePs,
   parseTasklist,
   processRunning,
-} from "./wait-probes.ts";
+} from "./wait/wait-probes.ts";
 
 let dir = "";
 beforeAll(() => {

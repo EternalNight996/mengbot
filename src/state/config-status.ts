@@ -1,12 +1,13 @@
 // What GET /api/config tells the app about the server and its settings (re-exported by store.tsx).
 import type { EffortLevel, LiveSettings } from "../../shared/wire";
+import type { AiSettingsView } from "../../shared/ai-settings";
 import type { OnboardingStatus } from "@/lib/onboarding";
 import type { ModelSelection } from "./store";
 
 /** A saved credential: whether it is set and, for admins, its last four characters. The key itself never comes back. */
 export interface SavedKey { configured: boolean; last4?: string }
 
-export type NestedKeyName = "ttsKey" | "fishAudioKey" | "geminiTtsKey" | "jevApiKey" | "openrouterDeciderKey" | "workersAiToken" | "openaiImageApiKey" | "customImageApiKey" | "openaiLiveKey";
+export type NestedKeyName = "ttsKey" | "fishAudioKey" | "geminiTtsKey" | "mossTtsKey" | "ttsCompatKey" | "transcribeCompatKey" | "videoGenApiKey" | "jevApiKey" | "openrouterDeciderKey" | "workersAiToken" | "openaiImageApiKey" | "customImageApiKey" | "openaiLiveKey";
 
 /** GET /api/config — configured flags only; secrets are never echoed. */
 export interface ConfigStatus {
@@ -31,6 +32,15 @@ export interface ConfigStatus {
   openai?: SavedKey;
   openrouter?: SavedKey;
   openaiCompat?: SavedKey & { url?: string };
+  /** The person's MengBot account (apikey.mengbot.com.cn), non-secret metadata only: the token never leaves main/server. */
+  mengbotAccount?: {
+    connected: boolean;
+    email?: string;
+    userId?: string;
+    baseUrl?: string;
+    defaultModel?: string;
+    connectedAt?: number;
+  };
   /** what this server is entitled to; Settings shows only what works here.
    * `license` reaches admins only, and only while the key is inside its
    * warning window or grace period. */
@@ -52,7 +62,10 @@ export interface ConfigStatus {
    * older than the setting; read it with mcpCallTimeoutMinutes(). */
   mcp?: { callTimeoutMinutes: number };
   /** Workspace defaults for new bots; absent effort = no level is sent. */
-  newBots?: { effort?: EffortLevel };
+  newBots?: { effort?: EffortLevel; autoAssign?: boolean };
+  /** The unified AI screen: takeover, per-capability fixed overrides and advanced call parameters.
+   * Absent from older servers; the screen then computes its migration defaults. */
+  ai?: AiSettingsView;
   /** This Cloud is on the Starter plan, as the Admin last said; absent or false otherwise. */
   cloudStarter?: boolean;
   /** The most bots this Cloud's plan makes, its MengBot aside; absent when its plan has no such limit. */
@@ -79,7 +92,7 @@ export interface ConfigStatus {
     configured: boolean;
     ready: boolean;
     voice: string;
-    provider?: "elevenlabs" | "fish" | "system" | "chatterbox" | "xai" | "gemini";
+    provider?: "elevenlabs" | "fish" | "system" | "chatterbox" | "xai" | "gemini" | "moss" | "deepseek";
     baseUrl?: string;
     model?: string;
     /** Fish Audio speech model; present only while Fish is the provider. */
@@ -87,6 +100,8 @@ export interface ConfigStatus {
     /** ElevenLabs voice comes with Cloud Pro; no key is saved. */
     included?: boolean;
   };
+  /** 语音输入走哪条转写路，以及它有没有钥匙。Absent from servers older than the DeepSeek ASR setting. */
+  transcribe?: { provider: "openai-compatible" | "moss" | "deepseek"; configured: boolean };
   /** The decision model: switches and whether a key is on file. The key
    * itself never comes back. `enabled` is the switch as it takes effect
    * (off while no key is saved). `included`: Cloud Pro's decisions, no key
@@ -114,9 +129,12 @@ export interface ConfigStatus {
   live?: LiveSettings;
   /** Keys kept inside another setting (voice, decisions, pictures, live calls), by their desktop credential name. */
   savedKeys?: Partial<Record<NestedKeyName, SavedKey>>;
-  /** Shared write-only credential for on-demand GPT Image avatars. */
+  /** Shared write-only credential for on-demand GPT Image avatars, and the two switches that govern making pictures:
+   * `enabled` is the whole capability, `chat` also allows a picture made inside a conversation. */
   imageGen?: {
     configured: boolean;
+    enabled?: boolean;
+    chat?: boolean;
     provider?: "openai" | "xai" | "custom";
     model?: string;
     customUrl?: string;
@@ -125,14 +143,25 @@ export interface ConfigStatus {
     xaiConfigured?: boolean;
     customKeyConfigured?: boolean;
   };
+  /** The outside video model: its address and model as saved (never the key), whether it is switched on, and whether a
+   * key is on file. Absent until the person saved that screen once. */
+  videoGen?: {
+    enabled: boolean;
+    configured: boolean;
+    baseUrl?: string;
+    model?: string;
+    keyConfigured?: boolean;
+  };
   /** who's using the app — collected in onboarding, shown in the sidebar */
   profile?: { name: string; email: string; aboutMe?: string; avatarUrl?: string };
+  /** The server's sign-in allow list: only these accounts (and, when set, addresses) may sign in. */
+  signIn?: { admins?: string[]; members?: string[]; ips?: string[] };
   /** UI language override; "" (or absent) follows the system language. */
   language?: string;
   /** What a paired phone calls this computer; "" uses the default. */
   computerName?: string;
   /** Opt-in flags. Absent means off. */
-  features?: { skillAuthoring: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; llmThreadTitles?: boolean; skillsLibrary?: boolean; shareLearnedSkills?: "off" | "ask" | "auto"; roomMemoryCapture?: boolean; savedSteps?: boolean; savedStepsHere?: boolean };
+  features?: { mallSearch?: boolean; skillAuthoring: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; llmThreadTitles?: boolean; skillsLibrary?: boolean; shareLearnedSkills?: "off" | "ask" | "auto"; roomMemoryCapture?: boolean; savedSteps?: boolean; savedStepsHere?: boolean };
   /** First-run progress: whether the welcome tour was finished and which
    * one-time hints were dismissed. Server-owned so it follows the workspace. */
   onboarding?: OnboardingStatus;
@@ -144,7 +173,7 @@ export interface ConfigStatus {
   /** The enrolled organisation's read-only desktop policy; null when this
    * desktop is not enrolled or its Admin sends no policy. */
   managedPolicy?: ManagedPolicySummary | null;
-  /** This server is an MB Cloud home: it offers no "this computer" and no
+  /** This server is a MengBot Cloud home: it offers no "this computer" and no
    * Local VM (server/cloud-home.ts). Absent everywhere else. */
   cloudHome?: boolean;
   /** A Team Cloud: the team this server is the home of, and the Plan page (MengBot Cloud) where its people and plan

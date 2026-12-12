@@ -1,0 +1,195 @@
+{
+  "format": "mengbot.catalog",
+  "version": 1,
+  "teams": [
+    {
+      "slug": "seo-growth",
+      "name": "SEO 增长团队",
+      "summary": "把搜索机会变成可执行的技术修复与内容计划。",
+      "category": "营销",
+      "outcome": "找出并排序最可能带来高质量流量的搜索工作。",
+      "setupMinutes": 5,
+      "featured": true,
+      "package": "packages/seo-growth.md",
+      "manifest": "teams/seo-growth/team.mengteam.json",
+      "readme": "teams/seo-growth/README.md",
+      "members": 4,
+      "skills": [
+        "teams/seo-growth/skills/keyword-opportunity-map/SKILL.md",
+        "teams/seo-growth/skills/technical-seo-triage/SKILL.md",
+        "teams/seo-growth/skills/content-brief/SKILL.md"
+      ],
+      "requires": {
+        "apps": [
+          "Google Search Console",
+          "Google Analytics",
+          "Google Sheets"
+        ]
+      }
+    },
+    {
+      "slug": "engineering",
+      "name": "工程团队",
+      "summary": "规划、实现、评审、测试并发布软件，责任清晰。",
+      "category": "工程研发",
+      "outcome": "把产品意图推进成可验证的发布决策。",
+      "setupMinutes": 3,
+      "featured": true,
+      "package": "packages/engineering.md",
+      "manifest": "teams/engineering/team.mengteam.json",
+      "readme": "teams/engineering/README.md",
+      "members": 4,
+      "skills": [
+        "teams/engineering/skills/architecture-decision/SKILL.md",
+        "teams/engineering/skills/implementation-plan/SKILL.md",
+        "teams/engineering/skills/release-readiness/SKILL.md"
+      ],
+      "requires": {
+        "apps": [
+          "GitHub"
+        ]
+      }
+    },
+    {
+      "slug": "100x-marketing",
+      "name": "100 倍营销团队",
+      "summary": "面向定位、创意、分发与可衡量实验的快节奏增长团队。",
+      "category": "营销",
+      "outcome": "用可衡量实验把增长假设跑成结论。",
+      "setupMinutes": 5,
+      "featured": true,
+      "package": "packages/100x-marketing.md",
+      "manifest": "teams/100x-marketing/team.mengteam.json",
+      "readme": "teams/100x-marketing/README.md",
+      "members": 4,
+      "skills": [
+        "teams/100x-marketing/skills/positioning-brief/SKILL.md",
+        "teams/100x-marketing/skills/campaign-sprint/SKILL.md",
+        "teams/100x-marketing/skills/experiment-review/SKILL.md"
+      ],
+      "requires": {
+        "apps": [
+          "Google Analytics",
+          "Google Sheets",
+          "Slack"
+        ]
+      }
+    },
+    {
+      "slug": "reddit-lead-miner",
+      "name": "Reddit 线索挖掘",
+      "summary": "寻找高意向的公开对话，按 ICP 筛选并准备有上下文的触达。",
+      "category": "销售",
+      "outcome": "从公开社区找到值得跟进的线索并准备开场。",
+      "setupMinutes": 6,
+      "featured": true,
+      "package": "packages/reddit-lead-miner.md",
+      "manifest": "teams/reddit-lead-miner/team.mengteam.json",
+      "readme": "teams/reddit-lead-miner/README.md",
+      "members": 2,
+      "skills": [
+        "teams/reddit-lead-miner/skills/lead-qualification/SKILL.md",
+        "teams/reddit-lead-miner/skills/safe-outreach/SKILL.md"
+      ],
+      "requires": {
+        "apps": [
+          "Reddit",
+          "Google Sheets"
+        ]
+      }
+    },
+    {
+      "slug": "competitor-watch",
+      "name": "竞对情报",
+      "summary": "监控竞对公开变化，把有意义的证据整理成决策简报。",
+      "category": "策略",
+      "outcome": "把竞对变化转成有证据、可执行的判断。",
+      "setupMinutes": 4,
+      "featured": true,
+      "package": "packages/competitor-watch.md",
+      "manifest": "teams/competitor-watch/team.mengteam.json",
+      "readme": "teams/competitor-watch/README.md",
+      "members": 2,
+      "skills": [
+        "teams/competitor-watch/skills/change-detection/SKILL.md",
+        "teams/competitor-watch/skills/decision-brief/SKILL.md"
+      ],
+      "requires": {
+        "apps": [
+          "Google Sheets"
+        ]
+      }
+    },
+    {
+      "slug": "inbox-follow-up",
+      "name": "收件箱跟进",
+      "summary": "找出沉寂的真实销售对话，准备有依据的跟进草稿。",
+      "category": "销售",
+      "outcome": "让停摆的销售对话重新动起来，且不冒犯客户。",
+      "setupMinutes": 5,
+      "featured": true,
+      "package": "packages/inbox-follow-up.md",
+      "manifest": "teams/inbox-follow-up/team.mengteam.json",
+      "readme": "teams/inbox-follow-up/README.md",
+      "members": 2,
+      "skills": [
+        "teams/inbox-follow-up/skills/follow-up-triage/SKILL.md",
+        "teams/inbox-follow-up/skills/specific-follow-up/SKILL.md"
+      ],
+      "requires": {
+        "apps": [
+          "Gmail",
+          "HubSpot"
+        ]
+      }
+    },
+    {
+      "slug": "platform-support",
+      "name": "多平台客服值班组",
+      "summary": "四人客服值班组，面向同时在飞书、企业微信、微信客服接待用户的团队。调度员管队列，小水负责一线答疑，小王负责公告与活动，质检员做抽检和撤回复盘；每个动作都留痕，下一班可以无缝接手。",
+      "category": "运营",
+      "outcome": "已连接平台上的每条会话都有明确负责人",
+      "setupMinutes": 5,
+      "featured": false,
+      "package": "packages/platform-support.md",
+      "manifest": "teams/platform-support/team.mengteam.json",
+      "readme": "teams/platform-support/README.md",
+      "members": 4,
+      "skills": [
+        "teams/platform-support/skills/ticket-triage/SKILL.md",
+        "teams/platform-support/skills/recall-review/SKILL.md"
+      ],
+      "requires": {
+        "apps": [
+          "飞书",
+          "企业微信",
+          "微信客服"
+        ]
+      }
+    },
+    {
+      "slug": "news-broadcast",
+      "name": "今日新闻播报组",
+      "summary": "三人新闻小组，面向每天向多个聊天平台发布简报的团队。主编定选题与终审，播报员按平台改写，核对员在发送前核实事实与审批。此前播报中被撤回的消息会留在档案里供复盘。",
+      "category": "内容",
+      "outcome": "每天 09:00 前在所有已连接平台发出经核对的简报",
+      "setupMinutes": 6,
+      "featured": false,
+      "package": "packages/news-broadcast.md",
+      "manifest": "teams/news-broadcast/team.mengteam.json",
+      "readme": "teams/news-broadcast/README.md",
+      "members": 3,
+      "skills": [
+        "teams/news-broadcast/skills/news-brief/SKILL.md",
+        "teams/news-broadcast/skills/preflight-check/SKILL.md"
+      ],
+      "requires": {
+        "apps": [
+          "飞书",
+          "企业微信",
+          "微信客服"
+        ]
+      }
+    }
+  ]
+}

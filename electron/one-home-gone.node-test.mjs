@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createOneHome, QUIET_MS } from "./one-home.mjs";
+import { createOneHome, QUIET_MS } from "../shared/runtime/one-home.mjs";
 import { createGoneCheck, GONE_ASK_MS, installOneHome, oneHomeCloud } from "./one-home-main.mjs";
 import { moveStatus } from "./move-status.mjs";
 
@@ -9,7 +9,7 @@ import { moveStatus } from "./move-status.mjs";
 // another becomes My Cloud. The Admin's word on the Cloud moved to brings this computer home by itself, with every
 // automation off; nothing else does (an Admin that can't say, a session not verified, another account, a server of the
 // person's own). Every side is faked; nothing reaches the network.
-const GONE = "https://mb-trial-1.fly.dev", MINE = "https://mb-other-2.fly.dev";
+const GONE = "https://mengbot-trial-1.fly.dev", MINE = "https://mengbot-other-2.fly.dev";
 const reply = (status, body = {}) => ({ ok: status < 400, status, body });
 
 function computer({ journal = null, marker = { frozen: true, cloud: GONE }, admin = { [GONE]: "deleted" }, cloud = {} } = {}) {

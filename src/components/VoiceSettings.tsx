@@ -98,7 +98,7 @@ export function VoiceSettings({
       ? t("voice.hostLabel", { provider: t("voice.elevenlabs.label") })
       : provider === "chatterbox"
         ? t("voice.hostLabel", { provider: t("voice.chatterboxLabel") })
-        : provider === "xai" ? t("voice.grok.host") : t("voice.host");
+        : provider === "xai" ? t("voice.grok.host") : provider === "deepseek" ? t("voice.deepseek.host") : t("voice.host");
   const systemVoicesAvailable = capabilities.host.platform === "darwin";
   const hostConfigured = Boolean(tts?.configured);
   const included = Boolean(tts?.included);
@@ -201,7 +201,7 @@ export function VoiceSettings({
       .finally(() => current() && setAddingVoice(null));
   };
 
-  const setProvider = (next: "elevenlabs" | "fish" | "system" | "chatterbox" | "xai" | "gemini") => {
+  const setProvider = (next: "elevenlabs" | "fish" | "system" | "chatterbox" | "xai" | "gemini" | "moss" | "deepseek") => {
     if (next === provider || switching || (next === "system" && !systemVoicesAvailable)) return;
     setSwitching(true);
     setKeyDraft({ provider: null, value: "" });
@@ -321,6 +321,8 @@ export function VoiceSettings({
               { value: "xai", label: t("voice.grok.label"), available: true, span: "col-span-2" },
               { value: "gemini", label: "Gemini", available: true, span: "col-span-2" },
               { value: "system", label: t("voice.macBuiltIn"), available: systemVoicesAvailable, span: "col-span-2" },
+              { value: "moss", label: "MOSS", available: true, span: "col-span-2" },
+              { value: "deepseek", label: "DeepSeek", available: true, span: "col-span-2" },
               { value: "chatterbox", label: t("voice.chatterboxLocal"), available: true, span: "col-span-2" },
             ] as const).map((option) => (
               <button
@@ -406,6 +408,12 @@ export function VoiceSettings({
       {provider === "xai" && (
         <p className="mt-4 text-[13px] text-ink-secondary">
           {hostConfigured ? t("voice.grok.ready") : <>{t("voice.grok.missingKey")} <KeysLink id="xai" /></>}
+        </p>
+      )}
+
+      {provider === "deepseek" && (
+        <p className="mt-4 text-[13px] text-ink-secondary">
+          {hostConfigured ? t("voice.deepseek.ready") : <>{t("voice.deepseek.missingKey")} <KeysLink id="deepseek" /></>}
         </p>
       )}
 

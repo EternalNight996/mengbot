@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ARGUMENT_REFUSAL, argumentRefusalNote, exampleCall, fitArguments, fittedArgumentsNote } from "./connector-arguments.ts";
+import { ARGUMENT_REFUSAL, argumentRefusalNote, exampleCall, fitArguments, fittedArgumentsNote } from "./connector/connector-arguments.ts";
 
 /** The shapes Composio's own tools list, a definition behind a local $ref included. */
 const SEARCH = {

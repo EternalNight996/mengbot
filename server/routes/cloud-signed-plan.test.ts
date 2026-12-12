@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 
-import { createCloudHealth } from "../cloud-health.ts";
-import { cloudRequestSignature } from "../cloud-home.ts";
+import { createCloudHealth } from "../cloud/cloud-health.ts";
+import { cloudRequestSignature } from "../cloud/cloud-home.ts";
 import { DATA_DIR } from "../config.ts";
 import { SessionRegistry } from "../sessions.ts";
 import { CLOUD_PLAN_PATH, createCloudSignedRoutes } from "./cloud-signed.ts";
@@ -24,8 +24,8 @@ function routes(withPlan = true) {
   const handle = createCloudSignedRoutes({ secret, sessions, health, now, ...(withPlan ? { plan: (cancelled: boolean) => { told.push(cancelled); }, planTier: (tier: string) => { tiers.push(tier); } } : {}) });
   const sign = (body: string, key = secret, method = "POST") => {
     const timestamp = String(Math.floor(now() / 1000)), nonce = `nonce-${String(++counter).padStart(12, "0")}`;
-    return { "content-type": "application/json", "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce,
-      "x-mb-cloud-signature": `v1=${cloudRequestSignature(key, timestamp, nonce, method, CLOUD_PLAN_PATH, body)}` };
+    return { "content-type": "application/json", "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce,
+      "x-mengbot-cloud-signature": `v1=${cloudRequestSignature(key, timestamp, nonce, method, CLOUD_PLAN_PATH, body)}` };
   };
   const send = async (method: string, headers: Record<string, string>, body: string) => {
     const req = Object.assign(new PassThrough(), { method, url: CLOUD_PLAN_PATH, headers, socket: { remoteAddress: "127.0.0.1" } }) as unknown as IncomingMessage;

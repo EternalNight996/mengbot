@@ -5,9 +5,9 @@ import { DATA_DIR } from "./config.ts";
 import { isPickedBotName } from "./names.ts";
 import { hasSetupChoices, setupChoices } from "./initial-greeting.ts";
 import { aboutMeExcerpt, createSetupSuggestions, parseSetupSuggestions, RENAME_SETTLE_MS, SETUP_SUGGESTIONS_DEADLINE_MS, setupSuggestionPrompt,
-  suggestionBasis, worthAsking, type SuggestionApps, type SuggestionBasis } from "./setup-suggestions.ts";
+  suggestionBasis, worthAsking, type SuggestionApps, type SuggestionBasis } from "./setup/setup-suggestions.ts";
 import type { BotRecord, Message } from "./store.ts";
-import { cancelSetupRequest } from "./setup-request.ts";
+import { cancelSetupRequest } from "./setup/setup-request.ts";
 import type { SideJobText } from "./side-jobs.ts";
 import { Store } from "./store.ts";
 

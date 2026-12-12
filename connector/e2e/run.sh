@@ -106,7 +106,7 @@ printf '%s\n' "$status" >"$OUT/status-start.json"
 expect '.result.home.health.box | .box == "bwrap" and .checks == "32/32" and .failed == []' "$status" "the box passes 32/32"
 settings=$(home_settings)
 printf '%s\n' "$settings" >"$OUT/home-settings.json"
-expect '.apparmor == "mb-home-narrow" and .stopTimeout == 30' "$settings" "the home's AppArmor profile and stop timeout"
+expect '.apparmor == "mengbot-home-narrow" and .stopTimeout == 30' "$settings" "the home's AppArmor profile and stop timeout"
 expect '.host | .Init and .ShmSize == 536870912 and (.MaskedPaths // [] | length) == 0 and (.ReadonlyPaths // [] | length) == 0 and (.Privileged | not) and .OomScoreAdj == -800 and .RestartPolicy.Name == "no"' "$settings" "the home's container settings"
 expect '.host | (.CapDrop | map(sub("^CAP_"; ""))) == ["ALL"] and (.CapAdd | map(sub("^CAP_"; "")) | sort) == ["CHOWN", "KILL", "SETGID", "SETUID"]' "$settings" "the home's capabilities"
 expect '.host | .PortBindings["8080/tcp"] == [{"HostIp": "127.0.0.1", "HostPort": "8080"}] and (.SecurityOpt | any(startswith("seccomp="))) and (.SecurityOpt | any(. == "no-new-privileges=true" or . == "no-new-privileges"))' "$settings" "the home's port and seccomp"
@@ -176,7 +176,7 @@ sudo env "${INSTALL_ENV[@]}" sh "$ROOT/connector/install.sh" uninstall | tee "$O
 for container in mengbot-connector mengbot-home; do
   if docker inspect "$container" >/dev/null 2>&1; then fail "$container is still there after uninstall"; fi
 done
-[ ! -e /etc/apparmor.d/mb-home-narrow ] || fail "the AppArmor profile is still installed"
+[ ! -e /etc/apparmor.d/mengbot-home-narrow ] || fail "the AppArmor profile is still installed"
 [ "$(docker run --rm -v mengbot-data:/data --entrypoint cat "$HOME_B" /data/e2e-marker)" = kept ] || fail "uninstall did not keep the data"
 docker volume inspect mengbot-snapshot >/dev/null || fail "uninstall did not keep the safety copy"
 sudo env "${INSTALL_ENV[@]}" sh "$ROOT/connector/install.sh" uninstall --delete-data | tee -a "$OUT/uninstall.txt"

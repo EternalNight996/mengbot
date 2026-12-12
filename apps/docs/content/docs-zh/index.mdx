@@ -1,0 +1,52 @@
+---
+title: MengBot 文档
+description: 构建一支 AI 智能体团队，它们能对话、使用工具、操作计算机，并按计划持续工作。
+icon: BookOpen
+---
+
+<span className="mengbot-kicker">本地优先的智能体工作区</span>
+
+MengBot 将智能体 CLI 变成熟悉的桌面聊天应用。每个机器人都可以拥有自己的模型、指令、工作文件夹、已连接应用、计算机和周期性工作。
+
+<div className="mengbot-stat-row">
+  <div className="mengbot-stat"><strong>多种引擎</strong><span>Claude、Codex、Grok、Cursor、本地模型等</span></div>
+  <div className="mengbot-stat"><strong>真实工具</strong><span>应用、文件、终端、浏览器、虚拟机和云端桌面</span></div>
+  <div className="mengbot-stat"><strong>你的机器</strong><span>本地数据和自带智能体订阅</span></div>
+</div>
+
+<ProductScreenshot name="docs-fresh-bot" alt="一个名为 Bramble 的新 MengBot 机器人正在询问应该提供什么帮助" caption="一个干净的首次运行机器人。每次对话都属于真实的智能体进程，而不是模拟联系人。" />
+
+<Cards>
+  <Card title="安装 MengBot" href="/docs/getting-started/installation" description="下载已签名的构建版本，或从源代码运行应用。" />
+  <Card title="创建你的第一个机器人" href="/docs/getting-started/first-bot" description="选择一个引擎，为它指定工作文件夹，然后发送任务。" />
+  <Card title="连接应用" href="/docs/connected-apps" description="授权 Gmail、GitHub、Slack、Notion 以及数百种其他应用。" />
+  <Card title="为它配备计算机" href="/docs/computers" description="使用你的桌面、隔离的本地虚拟机、Boat 或你自己的 VPS。" />
+</Cards>
+
+## 各部分如何协同
+
+| 层级 | 作用 | 配置位置 |
+|---|---|---|
+| **机器人** | 保存身份、对话、记忆和默认设置 | 机器人设置 |
+| **智能体引擎** | 运行推理循环和工具 | 模型选择器和应用设置 |
+| **工作文件夹** | 为机器人提供项目上下文和安全的工作位置 | 机器人设置 |
+| **已连接应用** | 授权 Gmail 或 GitHub 等服务 | 已连接应用 |
+| **计算机** | 提供对桌面环境的可视化控制 | 屏幕面板 |
+| **自动化** | 稍后、按计划或通过 webhook 运行任务 | 自动化 |
+
+## 选择你的路径
+
+| 我想要… | 从这里开始 |
+|---|---|
+| 在五分钟内了解这个应用 | [快速导览](./getting-started/quick-tour.mdx) |
+| 选择 Claude、Codex、Cursor、Grok 或本地模型 | [智能体引擎](./providers/index.mdx) |
+| 组织机器人、任务、房间和委派 | [机器人与任务](./features/bots-and-tasks.mdx) |
+| 控制浏览器或桌面 | [计算机](./computers/index.mdx) |
+| 每天早上运行工作 | [自动化](./features/automation.mdx) |
+| 从 iPhone 访问我的机器人 | [iOS 伴侣应用](./mobile/ios-companion.mdx) |
+| 备份或迁移我的数据 | [数据与备份](./self-hosting/data-and-backups.mdx) |
+| 从源代码构建或参与贡献 | [参与贡献](./contributing/index.mdx) |
+
+<Callout type="info" title="文档跟踪已发布的行为">
+  MengBot 发展迅速。变更日志记录已发布的版本；提议中或未完成的工作会留在 GitHub 上，直到正式落地。
+</Callout>

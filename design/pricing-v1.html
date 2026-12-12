@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MengBot 订阅方案 · 设计稿 v1</title>
+<style>
+  :root{
+    --bg:#0b0d14; --panel:#141721; --panel-2:#181c29; --line:rgba(255,255,255,.08);
+    --ink:#f2f4fa; --ink-2:#a7aec2; --ink-3:#6f7891;
+    --accent:#3b82f6; --accent-2:#22d3ee; --ok:#34d399; --warn:#fbbf24;
+    --radius:18px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif;}
+  body{padding:40px 48px 60px;}
+  .wrap{max-width:1180px;margin:0 auto}
+  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:28px}
+  h1{font-size:30px;line-height:1.2;margin:0 0 8px;letter-spacing:-.5px}
+  .sub{color:var(--ink-2);font-size:15px;margin:0}
+  .toggle{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px}
+  .toggle button{border:0;background:transparent;color:var(--ink-2);font-size:14px;padding:8px 16px;border-radius:999px;cursor:pointer;font-family:inherit}
+  .toggle button.on{background:#fff;color:#0b0d14;font-weight:600}
+  .save{color:var(--ok);font-size:12px;margin-left:6px}
+  .cards{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+  .card{position:relative;background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:22px 20px 20px;display:flex;flex-direction:column;min-height:430px}
+  .card.hot{border-color:rgba(59,130,246,.55);box-shadow:0 0 0 1px rgba(59,130,246,.25),0 24px 60px -30px rgba(59,130,246,.55)}
+  .badge{position:absolute;top:-11px;left:50%;transform:translateX(-50%);background:var(--accent);color:#fff;font-size:12px;padding:4px 12px;border-radius:999px;white-space:nowrap;font-weight:600}
+  .name{font-size:15px;font-weight:600;color:var(--ink)}
+  .price{display:flex;align-items:baseline;gap:2px;margin:14px 0 4px}
+  .cur{font-size:18px;color:var(--ink-2)}
+  .num{font-size:38px;font-weight:700;letter-spacing:-1px}
+  .per{font-size:13px;color:var(--ink-3);margin-left:4px}
+  .alt{font-size:12px;color:var(--ink-3);min-height:16px}
+  .desc{font-size:13px;color:var(--ink-2);margin:12px 0 16px;min-height:38px}
+  ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--ink-2)}
+  li{display:flex;gap:8px;line-height:1.45}
+  .dot{flex:none;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;background:rgba(52,211,153,.14);color:var(--ok);font-size:10px;margin-top:1px}
+  .cta{margin-top:auto;display:block;width:100%;text-align:center;border-radius:12px;padding:11px 10px;font-size:14px;font-weight:600;cursor:pointer;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);font-family:inherit}
+  .cta.primary{background:#fff;color:#0b0d14;border-color:#fff}
+  .cta.ghost{background:transparent;color:var(--ink-2)}
+  .fine{font-size:11px;color:var(--ink-3);text-align:center;margin-top:10px;line-height:1.5}
+  .section{margin-top:26px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px}
+  .section h2{font-size:16px;margin:0 0 14px}
+  .addons{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+  .addon{background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:16px 16px}
+  .addon .t{font-size:14px;font-weight:600;margin-bottom:4px}
+  .addon .p{font-size:20px;font-weight:700;margin:6px 0}
+  .addon .d{font-size:12px;color:var(--ink-3);line-height:1.5}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:12px 10px;text-align:left;border-top:1px solid var(--line)}
+  th{color:var(--ink-3);font-weight:500;font-size:12px}
+  td:first-child{color:var(--ink-2)}
+  .yes{color:var(--ok)}
+  .no{color:var(--ink-3)}
+  .pay{display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:var(--ink-2);font-size:13px;margin-top:18px}
+  .pill{border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--panel-2);display:inline-flex;align-items:center;gap:6px}
+  .footer{display:flex;justify-content:space-between;align-items:center;margin-top:22px;color:var(--ink-3);font-size:12px}
+  .accentline{height:1px;background:linear-gradient(90deg,transparent,rgba(59,130,246,.5),transparent);margin:26px 0 18px}
+  .muted{color:var(--ink-3)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h1>选择你的方案</h1>
+      <p class="sub">一个机器人一个岗位。关机也在上班。· 模型自带或买额度</p>
+    </div>
+    <div class="toggle">
+      <button class="on">月付</button>
+      <button>年付<span class="save">省 2 个月</span></button>
+    </div>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="name">免费</div>
+      <div class="price"><span class="cur">¥</span><span class="num">0</span><span class="per">/月</span></div>
+      <div class="alt">先跑起来，不用信用卡</div>
+      <div class="desc">适合试用和极客：带自己的模型账号。</div>
+      <ul>
+        <li><span class="dot">✓</span>2 个机器人</li>
+        <li><span class="dot">✓</span>自带 Claude / ChatGPT / DeepSeek</li>
+        <li><span class="dot">✓</span>3 个应用连接</li>
+        <li><span class="dot">✓</span>5 个定时任务</li>
+      </ul>
+      <button class="cta ghost">免费开始</button>
+      <div class="fine">无需信用卡 · 随时升级</div>
+    </div>
+
+    <div class="card">
+      <div class="name">个人版</div>
+      <div class="price"><span class="cur">¥</span><span class="num">39</span><span class="per">/月</span></div>
+      <div class="alt">年付 ¥359</div>
+      <div class="desc">给一个人的团队：10 个机器人，模板开箱即用。</div>
+      <ul>
+        <li><span class="dot">✓</span>10 个机器人</li>
+        <li><span class="dot">✓</span>自带模型账号</li>
+        <li><span class="dot">✓</span>3 个应用连接</li>
+        <li><span class="dot">✓</span>岗位模板库</li>
+      </ul>
+      <button class="cta">选择个人版</button>
+      <div class="fine">14 天无理由退款</div>
+    </div>
+
+    <div class="card hot">
+      <div class="badge">最受欢迎</div>
+      <div class="name">个人 Pro</div>
+      <div class="price"><span class="cur">¥</span><span class="num">79</span><span class="per">/月</span></div>
+      <div class="alt">年付 ¥729</div>
+      <div class="desc">不想折腾账号？每月 ¥30 额度直接送（官方价 +20%）。</div>
+      <ul>
+        <li><span class="dot">✓</span>10 个机器人</li>
+        <li><span class="dot">✓</span><b style="color:var(--ink)">含 ¥30 额度/月</b></li>
+        <li><span class="dot">✓</span>5 个应用连接</li>
+        <li><span class="dot">✓</span>云常驻 9 折</li>
+      </ul>
+      <button class="cta primary">选择个人 Pro</button>
+      <div class="fine">今天 ¥79，之后每月计费</div>
+    </div>
+
+    <div class="card">
+      <div class="name">团队版</div>
+      <div class="price"><span class="cur">¥</span><span class="num">59</span><span class="per">/座 · 月</span></div>
+      <div class="alt">年付 ¥590/座</div>
+      <div class="desc">让全队用同一批机器人：共享记忆、权限与审计。</div>
+      <ul>
+        <li><span class="dot">✓</span>3 个机器人 / 座</li>
+        <li><span class="dot">✓</span>团队库与组织记忆</li>
+        <li><span class="dot">✓</span>权限、审计、账号池</li>
+        <li><span class="dot">✓</span>应用全部可用</li>
+      </ul>
+      <button class="cta">选择团队版</button>
+      <div class="fine">按座计费，随时增减</div>
+    </div>
+
+    <div class="card">
+      <div class="name">企业</div>
+      <div class="price"><span class="cur">¥</span><span class="num">4.98</span><span class="per">万起 / 年</span></div>
+      <div class="alt">含 5 人天实施</div>
+      <div class="desc">装进你自己的机房：源码级交付、SSO、专属支持。</div>
+      <ul>
+        <li><span class="dot">✓</span>私有化 / 专属云</li>
+        <li><span class="dot">✓</span>SSO、审计、SLA</li>
+        <li><span class="dot">✓</span>不限机器人</li>
+        <li><span class="dot">✓</span>专属客户成功</li>
+      </ul>
+      <button class="cta">预约演示</button>
+      <div class="fine">2 周免费 POC</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>按需加购</h2>
+    <div class="addons">
+      <div class="addon">
+        <div class="t">共享云常驻</div>
+        <div class="p">¥119<span class="per">/月</span></div>
+        <div class="d">关机也在跑。每台机器凑满 2 个租户才开，含每日备份 14 天。</div>
+      </div>
+      <div class="addon">
+        <div class="t">独享云常驻</div>
+        <div class="p">¥219<span class="per">/月</span></div>
+        <div class="d">独占 2C4G 一台，适合整天跑任务的机器人。</div>
+      </div>
+      <div class="addon">
+        <div class="t">额度充值</div>
+        <div class="p">官方价 <span style="color:var(--accent-2)">+20%</span></div>
+        <div class="d">¥30 / ¥99 / ¥299 余额，12 个月有效，按实际用量扣。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>方案对比</h2>
+    <table>
+      <tr><th>能力</th><th>免费</th><th>个人版</th><th>个人 Pro</th><th>团队版</th><th>企业</th></tr>
+      <tr><td>机器人</td><td>2</td><td>10</td><td>10</td><td>3 / 座</td><td>不限</td></tr>
+      <tr><td>模型</td><td>自带</td><td>自带</td><td class="yes">含 ¥30 额度</td><td>自带或充值</td><td>企业 API</td></tr>
+      <tr><td>应用连接</td><td>3</td><td>3</td><td>5</td><td>全部</td><td>全部</td></tr>
+      <tr><td>云常驻</td><td class="no">—</td><td>加购</td><td>加购 9 折</td><td>加购</td><td class="yes">专属云</td></tr>
+      <tr><td>团队 / 审计</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">含</td><td class="yes">含 + SSO</td></tr>
+      <tr><td>支持</td><td>社区</td><td>邮件</td><td>邮件优先</td><td>专属群</td><td>专属客户成功</td></tr>
+    </table>
+  </div>
+
+  <div class="pay">
+    <span>安全结账：</span>
+    <span class="pill">微信支付</span>
+    <span class="pill">支付宝</span>
+    <span class="pill">对公转账</span>
+    <span class="muted">·</span>
+    <span class="muted">14 天无理由退款 · 可开票</span>
+  </div>
+
+  <div class="footer">
+    <span>价格含税，年付一次性计费。额度按官方 API 价 +20% 扣减。</span>
+    <span>已有方案？登录</span>
+  </div>
+</div>
+</body>
+</html>

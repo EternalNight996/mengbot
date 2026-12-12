@@ -68,7 +68,7 @@ const roomOutcome = (groupId: string) => until(() => readHandoffs(join(fixtureHo
   Boolean);
 
 beforeAll(async () => {
-  fixtureHome = mkdtempSync(join(tmpdir(), "mb-group-vm-"));
+  fixtureHome = mkdtempSync(join(tmpdir(), "mengbot-group-vm-"));
   stateFile = join(fixtureHome, "vm.json");
   dumpFile = join(fixtureHome, "dump.json");
   finishFile = join(fixtureHome, "finish");
@@ -577,7 +577,7 @@ describe("Group Local VM ownership on the real isolated server", () => {
       expect(available.options.map((option: any) => option.surface)).toEqual(["cloud", "vm", "local", "browser"]);
       expect(before.mcpConfig.mcpServers.agents.env.MB_CLOUD_HOME).toBe("0");
       expect(before.systemPrompt).not.toContain(cloudHomePrompt(true));
-      expect(before.systemPrompt).not.toContain("You run on the user's MB Cloud");
+      expect(before.systemPrompt).not.toContain("You run on the user's MengBot Cloud");
       expect(available.options).toContainEqual(expect.objectContaining({ surface: "vm", available: true }));
       expect(available.options).toContainEqual(expect.objectContaining({ surface: "cloud", ready: false, canCreate: true }));
       expect(await (await call("POST", { surface: "auto" })).json()).toMatchObject({ status: "pending", surface: "vm" });

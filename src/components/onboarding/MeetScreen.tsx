@@ -70,7 +70,6 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
   const { recommended } = aiChoices(state.instances.filter((instance) => instance.install && !engineReady(instance)));
   const pill = useSignInPill(recommended);
   const [dialog, setDialog] = useState(false);
-  const [model, setModel] = useState("deepseekAgent");
   const [typing, setTyping] = useState(false);
 
   const logo = brand().logo;
@@ -118,25 +117,8 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
           </p>
         )}
         {signingIn && failure && <p role="alert" className="mt-2 text-[13px] leading-[18px] text-danger">{failure}</p>}
-        {!ready && !hosted && (
-          <div data-onboarding-model="" className="mt-4 flex w-full items-center gap-2">
-            <select
-              value={model}
-              onChange={(event) => setModel(event.target.value)}
-              aria-label={t("onboarding.meet.connectAi")}
-              className="h-9 min-w-0 flex-1 rounded-xl border border-hairline bg-card px-3 text-[13px] text-ink outline-none focus:border-accent"
-            >
-              <option value="deepseekAgent">DSH</option>
-              <option value="codex">Codex</option>
-              <option value="claudeAgent">Claude</option>
-            </select>
-            <button type="button" onClick={() => setDialog(true)} className="h-9 shrink-0 rounded-xl bg-ink px-3 text-[13px] font-medium text-app transition-opacity hover:opacity-90">
-              {t("onboarding.meet.connectAi")}
-            </button>
-          </div>
-        )}
       </div>
-      {dialog && <ConnectAiDialog hosted={hosted} tested={tested} focus={model} onClose={() => setDialog(false)} />}
+      {dialog && <ConnectAiDialog hosted={hosted} tested={tested} onClose={() => setDialog(false)} />}
     </div>
   );
 }

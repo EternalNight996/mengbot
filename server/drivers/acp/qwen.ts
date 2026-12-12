@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import type { ModelCatalog } from "../../contracts.ts";
 import { qualifiedModelLabel } from "../../contracts.ts";
-import { harnessHome } from "../../env-path.ts";
+import { harnessHome } from "../../env/env-path.ts";
 import { parseQwenLogLine } from "./quiet-status.ts";
 import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../local-inject.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";

@@ -2,9 +2,9 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createCreditMoves, type CreditMovesOptions } from "./cloud-credit-moves.ts";
+import { createCreditMoves, type CreditMovesOptions } from "./cloud/cloud-credit-moves.ts";
 import type { ModelSelection } from "./contracts.ts";
-import type { SelectableInstance } from "./default-model-selection.ts";
+import type { SelectableInstance } from "./default/default-model-selection.ts";
 
 const CREDIT = "trial-credit";
 type Task = { threadId: string; modelSelection?: ModelSelection };
@@ -50,7 +50,7 @@ describe("which engine a Cloud home's bots run on while it has the trial credit"
   });
 
   beforeEach(() => {
-    data = mkdtempSync(join(tmpdir(), "mb-credit-moves-"));
+    data = mkdtempSync(join(tmpdir(), "mengbot-credit-moves-"));
     busy = new Set(); status = "active"; saved = {}; notices = [];
     bots = [
       bot("seeded", { instanceId: CREDIT, model: "claude-sonnet-5" }),

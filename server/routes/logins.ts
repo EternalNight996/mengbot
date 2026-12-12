@@ -1,8 +1,9 @@
 // No answer ever carries a password, a 2FA key or the token: a saved secret is only ever replaced.
-import { LOGIN_FIELD_MAX, loginPlace, normalizeLoginHost, type LoginBots, type LoginSummary, type OnePasswordStatus } from "../../shared/logins.ts";
-import type { LoginPatch, NewLogin } from "../login-store.ts";
+import { LOGIN_FIELD_MAX, loginPlace, normalizeLoginHost, type BitwardenCredentials, type BitwardenStatus, type LoginBots, type LoginSummary } from "../../shared/logins.ts";
+import { normalizeServerUrl } from "../bitwarden.ts";
+import type { LoginPatch, NewLogin } from "../login/login-store.ts";
 import { parseTotpKey, type TotpKey } from "../totp.ts";
-import { parseLoginCsv } from "../login-csv.ts";
+import { parseLoginCsv } from "../login/login-csv.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface LoginRouteDeps {
@@ -11,19 +12,19 @@ export interface LoginRouteDeps {
   update(id: string, patch: LoginPatch): LoginSummary | null;
   remove(id: string): boolean;
   botExists(id: string): boolean;
-  onePassword: {
-    status(): OnePasswordStatus;
+  bitwarden: {
+    status(): BitwardenStatus;
     list(): LoginSummary[];
-    connect(token: string): Promise<OnePasswordStatus>;
-    refresh(): Promise<OnePasswordStatus>;
-    disconnect(): OnePasswordStatus;
-    /** Null for a vault the token does not read. */
-    grant(vaultId: string, bots: LoginBots): OnePasswordStatus | null;
+    connect(credentials: BitwardenCredentials): Promise<BitwardenStatus>;
+    refresh(): Promise<BitwardenStatus>;
+    disconnect(): BitwardenStatus;
+    /** Null for a vault the account does not read. */
+    grant(vaultId: string, bots: LoginBots): BitwardenStatus | null;
   };
 }
 
-const ONE_PASSWORD = "/api/logins/1password";
-const VAULT = /^\/api\/logins\/1password\/vaults\/([\w-]{1,128})$/u;
+const BITWARDEN = "/api/logins/bitwarden";
+const VAULT = /^\/api\/logins\/bitwarden\/vaults\/([\w-]{1,128})$/u;
 
 const ID = /^[\w-]{1,128}$/u;
 
@@ -33,10 +34,11 @@ export const LOGIN_ERRORS = {
   long: `Usernames and passwords can be at most ${LOGIN_FIELD_MAX} characters.`,
   totp: "That 2FA key is not valid. Paste the setup key (letters A–Z and digits 2–7) or the otpauth:// address from the site's QR code.",
   bots: "Choose every bot, or bots that exist.",
-  token: "Paste a 1Password service account token. It starts with ops_.",
-  notServiceAccount: "That is not a 1Password service account token: those start with ops_. Make one in 1Password under Developer → Service accounts. A Connect token, an account password or a Secret Key does not work here.",
+  serverUrl: "Enter the address of your Bitwarden or Vaultwarden server, such as https://vault.example.com.",
+  email: "Enter the email address of the Bitwarden account.",
+  masterPassword: "Enter the master password of the Bitwarden account.",
   exactHost: "exactHost must be true or false.",
-  readOnly: "This login is in 1Password. Change or remove it there.",
+  readOnly: "This login is in Bitwarden. Change or remove it there.",
 } as const;
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -78,7 +80,7 @@ export function createLoginRoutes(deps: LoginRouteDeps): RouteHandler {
     if (path !== "/api/logins" && !path.startsWith("/api/logins/")) return PASS;
     res.setHeader("cache-control", "no-store");
     if (path === "/api/logins" && method === "GET") {
-      return json(res, 200, { logins: [...deps.list(), ...deps.onePassword.list()], onePassword: deps.onePassword.status() });
+      return json(res, 200, { logins: [...deps.list(), ...deps.bitwarden.list()], bitwarden: deps.bitwarden.status() });
     }
     // JSON only, so a form posted from another local page cannot add or change one.
     if (method !== "GET" && method !== "DELETE" && !isJson(req)) return json(res, 415, { error: "content-type must be application/json" });
@@ -109,26 +111,30 @@ export function createLoginRoutes(deps: LoginRouteDeps): RouteHandler {
       return json(res, 200, { imported, skipped, invalid });
     }
 
-    // 1Password's own paths, ahead of the /api/logins/:id pattern they would match.
-    if (path === ONE_PASSWORD && method === "POST") {
+    // Bitwarden's own paths, ahead of the /api/logins/:id pattern they would match.
+    if (path === BITWARDEN && method === "POST") {
       const body = await readBody(req, 16_384);
-      const token = body && typeof body === "object" && typeof body.token === "string" ? body.token.trim() : "";
-      if (!token || token.length > 8192 || /\s/u.test(token)) return json(res, 400, { error: LOGIN_ERRORS.token });
-      if (!token.startsWith("ops_")) return json(res, 400, { error: LOGIN_ERRORS.notServiceAccount });
-      try { return json(res, 200, { onePassword: await deps.onePassword.connect(token) }); }
-      catch (error) { return json(res, 400, { error: error instanceof Error && error.message ? error.message : LOGIN_ERRORS.token }); }
+      const fields = body && typeof body === "object" ? body as Record<string, unknown> : {};
+      const serverUrl = normalizeServerUrl(fields.serverUrl);
+      if (!serverUrl) return json(res, 400, { error: LOGIN_ERRORS.serverUrl });
+      const email = typeof fields.email === "string" ? fields.email.trim().slice(0, 320) : "";
+      if (!email) return json(res, 400, { error: LOGIN_ERRORS.email });
+      const masterPassword = typeof fields.masterPassword === "string" ? fields.masterPassword.slice(0, 1024) : "";
+      if (!masterPassword) return json(res, 400, { error: LOGIN_ERRORS.masterPassword });
+      try { return json(res, 200, { bitwarden: await deps.bitwarden.connect({ serverUrl, email, masterPassword }) }); }
+      catch (error) { return json(res, 400, { error: error instanceof Error && error.message ? error.message : LOGIN_ERRORS.serverUrl }); }
     }
-    if (path === `${ONE_PASSWORD}/refresh` && method === "POST") return json(res, 200, { onePassword: await deps.onePassword.refresh() });
-    if (path === ONE_PASSWORD && method === "DELETE") return json(res, 200, { onePassword: deps.onePassword.disconnect() });
+    if (path === `${BITWARDEN}/refresh` && method === "POST") return json(res, 200, { bitwarden: await deps.bitwarden.refresh() });
+    if (path === BITWARDEN && method === "DELETE") return json(res, 200, { bitwarden: deps.bitwarden.disconnect() });
     const vault = VAULT.exec(path);
     if (vault && method === "PATCH") {
       const body = await readBody(req, 16_384);
       const bots = parseBots(body && typeof body === "object" ? body.bots : undefined, deps.botExists);
       if (!bots.ok || bots.value === undefined) return json(res, 400, { error: bots.ok ? LOGIN_ERRORS.bots : bots.error });
-      const status = deps.onePassword.grant(vault[1]!, bots.value);
-      return status ? json(res, 200, { onePassword: status }) : json(res, 404, { error: "no such vault" });
+      const status = deps.bitwarden.grant(vault[1]!, bots.value);
+      return status ? json(res, 200, { bitwarden: status }) : json(res, 404, { error: "no such vault" });
     }
-    if (path === ONE_PASSWORD || path.startsWith(`${ONE_PASSWORD}/`)) return json(res, 405, { error: "method not allowed" });
+    if (path === BITWARDEN || path.startsWith(`${BITWARDEN}/`)) return json(res, 405, { error: "method not allowed" });
     if (path === "/api/logins" && method === "POST") {
       const body = await readBody(req, 16_384);
       if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "send the login as a JSON object" });
@@ -148,7 +154,7 @@ export function createLoginRoutes(deps: LoginRouteDeps): RouteHandler {
       return json(res, 201, { login });
     }
     const id = path.slice("/api/logins/".length);
-    if (/^1password(?::|%3a)/iu.test(id)) return json(res, 409, { error: LOGIN_ERRORS.readOnly });
+    if (/^bitwarden(?::|%3a)/iu.test(id)) return json(res, 409, { error: LOGIN_ERRORS.readOnly });
     if (!ID.test(id)) return json(res, 404, { error: "no such login" });
     if (method === "DELETE") {
       return deps.remove(id) ? json(res, 200, { ok: true }) : json(res, 404, { error: "no such login" });

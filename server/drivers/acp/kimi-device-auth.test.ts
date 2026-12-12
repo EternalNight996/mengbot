@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { deviceSignInLink, deviceSignInPrompt, isDeviceSignInCode } from "../../../shared/device-sign-in.ts";
 import type { ProviderInstance } from "../../contracts.ts";
-import { serverInstallFor } from "../../engine-install.ts";
+import { serverInstallFor } from "../../engine/engine-install.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { DeviceAuthController } from "../device-auth.ts";
 import { KIMI_DEVICE_SIGN_IN, KimiAgentDriver } from "./kimi.ts";
@@ -23,6 +23,23 @@ describe("Kimi on a server without a terminal", () => {
 
   it("keeps Moonshot's own installer as the command for a terminal", () => {
     expect(KimiAgentDriver.install?.command?.linux).toBe("curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash");
+  });
+});
+
+describe("Kimi sign-out without a logout command", () => {
+  it("removes only Kimi's saved tokens and confirms it is signed out", () => {
+    const home = mkdtempSync(join(tmpdir(), "mengbot-kimi-signout-"));
+    const credentials = join(home, ".kimi-code", "credentials");
+    mkdirSync(credentials, { recursive: true });
+    writeFileSync(join(credentials, "kimi-code.json"), '{"access_token":"a","refresh_token":"r"}');
+    writeFileSync(join(credentials, "kimi-code-env-abc123.json"), '{"access_token":"","refresh_token":""}');
+    writeFileSync(join(credentials, "other.json"), '{"keep":true}');
+    const env = { HOME: home, USERPROFILE: home };
+    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env)).toBe(true);
+    KIMI_DEVICE_SIGN_IN.clear!(env);
+    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env)).toBe(false);
+    expect(existsSync(join(credentials, "other.json"))).toBe(true);
+    removeTempDir(home);
   });
 });
 
@@ -99,7 +116,7 @@ describe.skipIf(process.platform === "win32")("Kimi Code sign-in with a device c
 
   beforeEach(() => {
     chmodSync(FAKE_KIMI, 0o755);
-    home = mkdtempSync(join(tmpdir(), "mb-kimi-device-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-kimi-device-"));
     instances = [];
   });
   afterEach(async () => {
@@ -222,7 +239,7 @@ describe.skipIf(process.platform === "win32")("Kimi Code sign-in with a device c
     const instance = await kimi("approve");
     const start = await instance.startAuthentication!();
     expect((await instance.getAuthentication!(start.flowId!)).phase).toBe("waiting");
-    writeFileSync(join(home, ".mb-fake-kimi-approved"), "approve fixture only\n");
+    writeFileSync(join(home, ".mengbot-fake-kimi-approved"), "approve fixture only\n");
     await expect.poll(async () => (await instance.getAuthentication!(start.flowId!)).phase, { timeout: 5_000 }).toBe("succeeded");
   });
 });

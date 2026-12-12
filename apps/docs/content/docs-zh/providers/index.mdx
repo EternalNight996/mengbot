@@ -1,0 +1,74 @@
+---
+title: 智能体引擎
+description: 使用你已有的智能体订阅和 CLI。
+icon: BrainCircuit
+---
+
+MengBot 不会通过自己的模型账户代理每条消息。它会在你的电脑上启动受支持的智能体 CLI，并通过本地 harness 规范化它们的输出。
+
+<ProductScreenshot name="docs-engine-detection" alt="欢迎页的“连接 AI”步骤，Claude 登录排在首位，其他方式折叠在其下" caption="当还没有可用引擎时，欢迎页只提供一个推荐的登录方式，不要求填写可执行文件路径。应用设置 → 智能体引擎会显示每个引擎的安装和登录状态。" />
+
+## 内置引擎
+
+| 引擎 | 认证方式 | 说明 |
+|---|---|---|
+| Claude | Claude CLI 登录 | 对工具、审批、会话和本地计算机使用提供强力支持 |
+| Codex | Codex CLI 登录 | 模型发现、审批、引导和计算机工具 |
+| Grok | Grok CLI 登录 | 基于 ACP 的本地模型目录和会话支持 |
+| Cursor | Cursor Agent CLI 登录或 API 密钥 | 带实时模型发现的 ACP 驱动 |
+| GitHub Copilot | `copilot login`，或 `COPILOT_GITHUB_TOKEN` | 带套餐实时模型的 ACP 驱动，每个模型都标注其高级请求倍数 |
+| Kimi | Kimi CLI 登录 | ACP 集成 |
+| Droid | Factory Droid CLI 登录 | ACP 集成 |
+| Antigravity | 通过官方 ACP 服务器使用 Google 账户 | 托管安装、隔离账户、实时模型和审批卡片 |
+| OpenCode | 现有 OpenCode 提供商登录或可选 API 密钥 | 通过 ACP 实时发现 Zen、Go、第三方和本地模型 |
+| Qwen | Qwen CLI 登录 | ACP 集成 |
+| Hermes | Hermes CLI 登录 | ACP 集成 |
+| Pi | Pi CLI 登录 | 原生驱动 |
+
+可以在本地配置中声明额外的驱动实例。不可用的引擎会带着原因保持可见，而不会导致提供商集群崩溃。
+
+GitHub Copilot 在其 ACP 模式下运行官方 Copilot CLI（`npm install -g @github/copilot`），并向已登录的 Copilot 套餐计费，除非该 CLI 被设置为自带密钥：`githubCopilot` 实例的 `environment` 中的 `COPILOT_PROVIDER_*` 变量，或 Copilot CLI 主目录（`~/.copilot`，或 `COPILOT_HOME`）中的 `providers.json`，会将模型请求发送到该提供商，并由其计费。MengBot 自身环境中的 `GH_TOKEN` 或 `GITHUB_TOKEN` 永远不会传递给它，因为其中任何一个都会优先于 CLI 的登录；要使用它，请将其放入 `githubCopilot` 实例的 `environment` 中。`COPILOT_ALLOW_ALL` 始终会被移除，因此工具审批仍由 MengBot 负责。
+
+要使用 OpenRouter、Fireworks AI、DeepSeek、Cline，或你自己的 OpenAI 或 Anthropic 兼容服务，请参阅[其他模型提供商](./model-providers.mdx)。
+
+Codex 模型来自已登录 CLI 的实时模型列表。如果无法读取该列表，选择器会显示一个离线回退列表，其中包含 GPT-6 Astra、Sol 和 Luna，并将可用性标记为未验证。较旧的 CLI 可能不会暴露较新的模型；MengBot 会检查是否有更新的稳定版 Codex 发布，并为配置的可执行文件提供更新命令。更新 CLI 不会为账户授予模型访问权限。
+
+## Mistral API
+
+打开**设置 → 连接**，保存你的 **Mistral API 密钥**，然后在机器人的模型选择器中选择 **Mistral (API)**。无需安装 CLI。**测试**按钮会检查目录访问权限，而不会发送聊天消息。
+
+模型列表会从 Mistral 的 `/v1/models` 端点刷新，包括带版本的模型和别名。已归档和非聊天模型会被排除。当新模型对你的账户可用后，使用**刷新模型**；刷新失败会保留之前的列表。Mistral 会将请求计入你的 API 账户。
+
+对于服务器部署，请设置 `MISTRAL_API_KEY`，或在服务器配置中保存 `mistral.key`。高级用户可以声明额外的 `mistral` 实例，并指定 `config.model` 默认值和端点 URL。已保存的工作区密钥由这些实例共享。该连接通过共享的 chat-completions 运行时支持流式回复和结构化工具；它不会启动本地智能体 CLI，也不会授予文件系统访问权限。
+
+## 检测
+
+MengBot 会在后台检查常见安装目录和登录 shell。安装或认证 CLI 后，请重启应用。
+
+如果检测失败，请使用**设置 → 引擎**设置显式可执行文件路径。每个引擎都支持此操作，对于版本管理器、包装器、自定义构建以及不在常规路径中的 Windows 安装，这是最可靠的解决方案。
+
+## 模型选择
+
+模型选择器按提供商对模型分组，并标记默认项。受支持的引擎可以从已安装的 CLI 刷新其模型目录。更改模型会影响后续轮次；它不会重写之前的对话记录历史。
+
+<ProductScreenshot name="docs-model-picker" alt="MengBot 模型选择器，包含多个云端和本地引擎" caption="每个机器人都可以使用不同的引擎和模型。" />
+
+## Codex 浏览器工具
+
+Codex 机器人使用在 MengBot 中选择的浏览器和计算机。仅限桌面的 Codex 浏览器/计算机功能及其捆绑插件会为这些机器人进程禁用，因此机器人不会选择在 CLI 内不可用的原生桌面连接。这不会卸载插件，也不会更改独立的 Codex 应用。原生网络搜索会保持其配置的模式。
+
+在内置浏览器导航之后，MengBot 会在同一浏览器会话中收集快照。登录页面或重定向只能证明导航落到了哪里，不能确认请求的任务已完成。连接失败会保留所选的计算机/账户，并且不会自动重放不确定的操作。
+
+## 多个 Claude 账户
+
+打开**设置 → 引擎 → 添加 Claude 账户**，并为账户命名，例如 **Work** 或 **Personal**。MengBot 会为其创建一个单独的配置目录设置；它不会复制你现有的登录。在**管理账户和登录**下，复制登录命令并在托管 MengBot 的计算机上运行，然后选择**检查账户**。在 Windows 上，请使用 PowerShell。Claude 会处理浏览器登录并存储自己的凭据。
+
+在机器人的模型选择器中，选择 **Claude**，在**账户**下拉列表中选择 **Work** 或 **Personal**，然后选择一个模型以保存选择。Claude 在提供商列表中只出现一次。每个机器人保留自己的选择，聊天标题会显示账户名称。账户更改会应用于后续轮次，并且在该机器人响应期间会被阻止；其他机器人不受影响。更改选择时不会清除对话历史。
+
+原始的 **Default** 条目会继续使用你现有的 CLI 登录。高级用户可以提供一个现有的、单独的 Claude 配置目录。一旦某个账户已被机器人或对话历史使用，请添加新账户，而不是重新指向其目录。从 MengBot 中移除账户不会删除其文件或将其登出；请先将使用它的任何机器人移动到另一个账户。
+
+这不需要 CLI 代理，也没有自动账户轮换或回退。命名账户管理目前仅支持 Claude。
+
+<Callout type="info" title="订阅仍归提供商所有">
+  你现有的 CLI 登录或提供商 API 密钥决定访问权限和计费。MengBot 不会将一个订阅转变为对另一个提供商的访问权限。
+</Callout>

@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type SetStateAction } from "react";
 import { isAttachment, type Attachment } from "./composer-attachments.js";
+import { DRAFT_MAX_CHARS, draftTooLarge } from "./draft-limits.js";
+export { DRAFT_MAX_CHARS } from "./draft-limits.js";
 
-const KEY = "mb-drafts";
-const ATTACHMENTS_KEY = "mb-draft-attachments";
-const SEND_IDS_KEY = "mb-draft-send-ids";
-const CHANNEL_MODES_KEY = "mb-draft-channel-modes";
+const KEY = "mengbot-drafts";
+const DRAFT_KEY_PREFIX = "mengbot-draft:";
+const draftKey = (id: string) => `${DRAFT_KEY_PREFIX}${id}`;
+const ATTACHMENTS_KEY = "mengbot-draft-attachments";
+const SEND_IDS_KEY = "mengbot-draft-send-ids";
+const CHANNEL_MODES_KEY = "mengbot-draft-channel-modes";
 // Outside React, so a late failure from an unmounted composer cannot overwrite a newer draft.
 const draftRevisions = new Map<string, number>();
 const replyDrafts = new Map<string, string>();
@@ -41,6 +45,25 @@ let failedSendSequence = 0;
 type Values = Record<string, unknown>;
 type Store = Pick<Storage, "getItem" | "setItem"> | undefined;
 
+export type DraftOversize = { id: string; chars: number; source: "write" | "restore" | "paste" };
+type DraftOversizeListener = (event: DraftOversize | null) => void;
+const lastDraftOversize = new Map<string, DraftOversize>();
+const draftOversizeListeners = new Map<string, Set<DraftOversizeListener>>();
+
+function recordDraftOversize(event: DraftOversize): void {
+  lastDraftOversize.set(event.id, event);
+}
+
+function reportDraftOversize(event: DraftOversize): void {
+  recordDraftOversize(event);
+  for (const listener of draftOversizeListeners.get(event.id) ?? []) listener(event);
+}
+
+export function clearDraftOversize(id: string): void {
+  lastDraftOversize.delete(id);
+  for (const listener of draftOversizeListeners.get(id) ?? []) listener(null);
+}
+
 // localStorage can be unavailable or reject writes (private browsing, a full quota); memory answers every read.
 const fallbackTextDrafts = new Map<string, string>();
 const fallbackAttachmentDrafts = new Map<string, Attachment[]>();
@@ -73,18 +96,50 @@ function read(store: Store, key: string): Values {
   }
 }
 
+function readOne(store: Store, id: string): string {
+  try {
+    const single = store?.getItem(draftKey(id));
+    if (single !== null && single !== undefined) return single;
+  } catch {
+  }
+  const text = read(store, KEY)[id];
+  return typeof text === "string" ? text : "";
+}
+
 export function getDraft(store: Store, id: string): string {
   const memory = memoryFor(store, textDraftsByStore, fallbackTextDrafts);
   if (memory.has(id)) return memory.get(id)!;
-  const text = read(store, KEY)[id];
-  const value = typeof text === "string" ? text : "";
+  const value = readOne(store, id);
   memory.set(id, value);
   return value;
 }
 
-export function setDraft(store: Store, id: string, text: string): void {
-  memoryFor(store, textDraftsByStore, fallbackTextDrafts).set(id, text);
+export function setDraft(store: Store, id: string, text: string): boolean {
+  if (draftTooLarge(text)) {
+    reportDraftOversize({ id, chars: text.length, source: "write" });
+    return false;
+  }
+  const memory = memoryFor(store, textDraftsByStore, fallbackTextDrafts);
+  const previous = memory.get(id);
+  memory.set(id, text);
+  if (previous === text) return true;
   if (store) saveDraftLater(store, id);
+  return true;
+}
+
+/**
+ * The composer only ever receives a draft that fits its ceiling. An oversized
+ * stored draft stays exactly where it is (so "download original" still works),
+ * and the caller gets a placeholder instead of the 11 MB value.
+ */
+export function readComposerDraft(store: Store, id: string): { text: string; oversize?: DraftOversize } {
+  const raw = getDraft(store, id);
+  if (!draftTooLarge(raw)) return { text: raw };
+  const event: DraftOversize = { id, chars: raw.length, source: "restore" };
+  // This runs while the composer is rendering its initial state; remember the
+  // event for useDraftOversize, but do not notify listeners from render.
+  recordDraftOversize(event);
+  return { text: "", oversize: event };
 }
 
 const SAVE_DELAY_MS = 500;
@@ -102,21 +157,38 @@ function saveDraftLater(store: NonNullable<Store>, id: string): void {
   saveTimer = setTimeout(saveDrafts, SAVE_DELAY_MS);
 }
 
+function writeDraft(store: NonNullable<Store>, id: string, text: string): boolean {
+  try {
+    store.setItem(draftKey(id), text);
+    const legacy = read(store, KEY);
+    const previous = legacy[id];
+    // Migrate ordinary drafts out of the shared table. An oversized legacy
+    // value is the preserved original behind the placeholder, so leave it.
+    if (id in legacy && (typeof previous !== "string" || previous.length <= DRAFT_MAX_CHARS)) {
+      delete legacy[id];
+      store.setItem(KEY, JSON.stringify(legacy));
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function saveDrafts(): void {
   clearTimeout(saveTimer);
   for (const [store, ids] of unsavedDrafts) {
     const memory = memoryFor(store, textDraftsByStore, fallbackTextDrafts);
-    const drafts = read(store, KEY);
+    const saved: string[] = [];
     for (const id of ids) {
-      const text = memory.get(id);
-      if (text) drafts[id] = text;
-      else delete drafts[id];
+      const text = memory.get(id) ?? "";
+      if (readOne(store, id) === text) {
+        saved.push(id);
+        continue;
+      }
+      if (writeDraft(store, id, text)) saved.push(id);
     }
-    try {
-      store.setItem(KEY, JSON.stringify(drafts));
-      unsavedDrafts.delete(store);
-    } catch {
-    }
+    for (const id of saved) ids.delete(id);
+    if (ids.size === 0) unsavedDrafts.delete(store);
   }
 }
 
@@ -292,31 +364,38 @@ function setStoredSendId(store: Store, draftId: string, send: RestoredSend | und
   }
 }
 
-export function restoreComposerDraft(id: string, draft: DraftRestore): void {
+export function restoreComposerDraft(id: string, draft: DraftRestore): boolean {
+  if (draftTooLarge(draft.text)) {
+    reportDraftOversize({ id, chars: draft.text.length, source: "restore" });
+    return false;
+  }
   const store = getStore();
   setDraft(store, id, draft.text);
   setDraftAttachments(store, id, draft.attachments);
   setDraftChannelMode(store, id, draft.channelMode ?? "chat");
   for (const listener of restoreListeners.get(id) ?? []) listener(draft);
+  return true;
 }
 
-export function appendComposerDraft(id: string, text: string): void {
+export function appendComposerDraft(id: string, text: string): boolean {
   const store = getStore();
   const current = getDraft(store, id);
+  const base = draftTooLarge(current) ? "" : current;
   markDraftEdited(id);
-  restoreComposerDraft(id, {
-    text: current ? `${current}\n\n${text}` : text,
+  return restoreComposerDraft(id, {
+    text: base ? `${base}\n\n${text}` : text,
     attachments: getDraftAttachments(store, id),
     channelMode: getDraftChannelMode(store, id),
   });
 }
 
-export function prependComposerDraft(id: string, text: string): void {
+export function prependComposerDraft(id: string, text: string): boolean {
   const store = getStore();
   const current = getDraft(store, id);
+  const base = draftTooLarge(current) ? "" : current;
   markDraftEdited(id);
-  restoreComposerDraft(id, {
-    text: current.trim() ? `${text}\n\n${current}` : text,
+  return restoreComposerDraft(id, {
+    text: base.trim() ? `${text}\n\n${base}` : text,
     attachments: getDraftAttachments(store, id),
     channelMode: getDraftChannelMode(store, id),
   });
@@ -324,7 +403,8 @@ export function prependComposerDraft(id: string, text: string): void {
 
 /** Leads the draft with `text` once: asking again does not stack it. */
 export function leadComposerDraft(id: string, text: string): void {
-  if (!getDraft(getStore(), id).startsWith(text)) prependComposerDraft(id, text);
+  const current = getDraft(getStore(), id);
+  if (draftTooLarge(current) || !current.startsWith(text)) prependComposerDraft(id, text);
 }
 
 export function appendDraftAttachments(id: string, additions: Attachment[]): void {
@@ -432,11 +512,22 @@ export function recoverFailedComposerSend(sent: ComposerSendSnapshot): "restored
     return "outbox";
   }
   markDraftEdited(sent.draftId);
-  restoreComposerDraft(sent.draftId, {
+  if (!restoreComposerDraft(sent.draftId, {
     text: sent.text,
     attachments: sent.attachments,
     channelMode: sent.channelMode,
-  });
+  })) {
+    rememberFailedComposerSend(sent.draftId, {
+      sendId: sent.sendId,
+      text: sent.text,
+      requestText: sent.requestText,
+      replyToId: sent.replyToId,
+      threadId: sent.threadId,
+      channelMode: sent.channelMode,
+      mentions: sent.mentions,
+    });
+    return "outbox";
+  }
   // The response may have vanished after the server accepted it: the next Send reuses this identity.
   const retry = { sendId: sent.sendId, requestText: sent.requestText };
   restoredSends.set(sent.draftId, retry);
@@ -503,32 +594,106 @@ export function useComposerChannelMode(id: string): [ChannelMode, (next: SetStat
 
 export function useDraft(id: string, legacyId?: string): [string, (next: string) => void] {
   const store = getStore();
-  const [text, setText] = useState(() => {
-    const current = getDraft(store, id);
-    if (current || !legacyId) return current;
-    const legacy = getDraft(store, legacyId);
-    if (!legacy) return "";
-    setDraft(store, id, legacy);
+  const [state, setState] = useState<{ text: string; oversize?: DraftOversize }>(() => {
+    const current = readComposerDraft(store, id);
+    if (current.text || current.oversize || !legacyId) return current;
+    const legacy = readComposerDraft(store, legacyId);
+    if (!legacy.text) return legacy;
+    setDraft(store, id, legacy.text);
     setDraft(store, legacyId, "");
-    return legacy;
+    return { text: legacy.text };
   });
   const set = useCallback(
     (next: string) => {
-      setText(next);
+      if (draftTooLarge(next)) {
+        reportDraftOversize({ id, chars: next.length, source: "write" });
+        return;
+      }
+      // Keep the oversize notice: the preserved original is still the thing
+      // "download original" should save, even after a smaller replacement.
+      setState((current) => ({ ...current, text: next }));
       setDraft(store, id, next);
     },
     [store, id],
   );
   useEffect(() => {
-    const unsubscribe = subscribeToDraftRestores(id, (draft) => setText(draft.text));
+    const unsubscribe = subscribeToDraftRestores(id, (draft) => setState({ text: draft.text }));
     // A rejected request may have restored storage between this mount's init and its listener attaching.
-    setText(getDraft(store, id));
+    setState(readComposerDraft(store, id));
     return () => {
       unsubscribe();
       saveDrafts();
     };
   }, [id, store]);
-  return [text, set];
+  return [state.text, set];
+}
+
+/** The latest oversized-draft event for one composer, or null when it fits. */
+export function useDraftOversize(id: string): DraftOversize | null {
+  const [event, setEvent] = useState<DraftOversize | null>(() => lastDraftOversize.get(id) ?? null);
+  useEffect(() => {
+    const listeners = draftOversizeListeners.get(id) ?? new Set<DraftOversizeListener>();
+    listeners.add(setEvent);
+    draftOversizeListeners.set(id, listeners);
+    setEvent(lastDraftOversize.get(id) ?? null);
+    return () => {
+      listeners.delete(setEvent);
+      if (listeners.size === 0) draftOversizeListeners.delete(id);
+    };
+  }, [id]);
+  return event;
+}
+
+/** Clears a draft that is too large to edit, including its preserved original. */
+export function clearComposerDraft(id: string): void {
+  const store = getStore();
+  memoryFor(store, textDraftsByStore, fallbackTextDrafts).set(id, "");
+  if (store) {
+    try {
+      store.setItem(draftKey(id), "");
+      const legacy = read(store, KEY);
+      if (id in legacy) {
+        delete legacy[id];
+        store.setItem(KEY, JSON.stringify(legacy));
+      }
+    } catch {
+    }
+  }
+  clearDraftOversize(id);
+  const draft: DraftRestore = {
+    text: "",
+    attachments: getDraftAttachments(store, id),
+    channelMode: getDraftChannelMode(store, id),
+  };
+  for (const listener of restoreListeners.get(id) ?? []) listener(draft);
+}
+
+/** The oversized original behind a placeholder, or the current draft when it is ordinary. */
+export function draftOriginalText(id: string): string {
+  const store = getStore();
+  const legacy = read(store, KEY)[id];
+  return typeof legacy === "string" && draftTooLarge(legacy) ? legacy : getDraft(store, id);
+}
+
+/** Saves the preserved original as a text file without putting it back in the composer. */
+export function downloadDraftText(id: string): boolean {
+  const text = draftOriginalText(id);
+  if (!text) return false;
+  // `drafts.ts` is also type-checked by the server project, which has no DOM
+  // lib; a structural global keeps the helper usable in both programs.
+  const doc = (globalThis as {
+    document?: { createElement: (tag: string) => { href: string; download: string; click: () => void } };
+  }).document;
+  if (!doc) return false;
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = doc.createElement("a");
+  anchor.href = url;
+  anchor.download = `mengbot-draft-${id.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(-40) || "draft"}.txt`;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+  clearDraftOversize(id);
+  return true;
 }
 
 export function useComposerDraft(

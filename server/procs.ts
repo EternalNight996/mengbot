@@ -14,10 +14,10 @@ import type { Readable, Writable } from "node:stream";
 import { join } from "node:path";
 import { botBox, type WrappedSpawn } from "./bot-box/box.ts";
 import type { BoxRequest } from "./bot-box/plan.ts";
-import { engineMemory } from "./engine-memory.ts";
+import { engineMemory } from "./engine/engine-memory.ts";
 import { engineHomes } from "./engine-homes/engine-homes.ts";
 import type { HomedSpawn } from "./engine-homes/layout.ts";
-import { resolveCliSpawn, type ResolvedSpawn } from "./env-path.ts";
+import { resolveCliSpawn, type ResolvedSpawn } from "./env/env-path.ts";
 import { spawnBotWork } from "./oom-score.ts";
 
 export function resolveCli(cli: string, args: string[] = [], env?: NodeJS.ProcessEnv): ResolvedSpawn {
@@ -183,7 +183,8 @@ export function spawnCli(
   opts: CliSpawnOptions,
   owner: CliOwner = "mengbot",
 ): ChildProcessByStdio<Writable, Readable, Readable> {
-  const resolved = resolveCli(cli, args);
+  // Pass the child's environment: an Electron shim needs ELECTRON_RUN_AS_NODE set in the same object execFile gets.
+  const resolved = resolveCli(cli, args, opts.env);
   assertSafeCliArgv(resolved);
   const homed = owner === "bot" || opts.engineHome ? engineHomes.forSpawn(opts.env ?? process.env) : null;
   const options: CliSpawnOptions = homed ? { ...opts, env: homed.env } : opts;
@@ -232,7 +233,7 @@ export function execCli(
   opts: ExecFileOptions,
   cb: (err: Error | null, stdout: string, stderr?: string) => void,
 ): void {
-  const resolved = resolveCli(cli, args);
+  const resolved = resolveCli(cli, args, opts.env);
   try {
     assertSafeCliArgv(resolved);
   } catch (error) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { roomPostRefusal, sameNameRefusal, sameNameRefusalForBots, sharedNamesNote, unreachedMentionLines } from "./same-name-mentions.ts";
+import { roomPostRefusal, sameNameRefusal, sameNameRefusalForBots, sharedNamesNote, unreachedMentionLines } from "./same/same-name-mentions.ts";
 import { mentionedBots, roomResponders } from "./store.ts";
 
 const analyst = { id: "quill-analyst", name: "Quill", title: "Analyst" };

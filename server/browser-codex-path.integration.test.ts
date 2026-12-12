@@ -35,7 +35,7 @@ describe.skipIf(process.platform === "win32")("Codex browser turns with a minima
   };
 
   beforeAll(async () => {
-    home = mkdtempSync(join(tmpdir(), "mb-browser-codex-path-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-browser-codex-path-"));
     bin = join(home, ".local", "bin");
     const data = join(home, ".mengbot");
     mkdirSync(bin, { recursive: true });

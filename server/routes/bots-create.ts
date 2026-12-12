@@ -1,22 +1,23 @@
 import type { WireBot } from "../../shared/wire.ts";
 import type { BotLimit } from "../host/starter-bot-limit.ts";
-import { freshLook } from "../bot-look.ts";
-import { validateBotCwd } from "../bot-cwd.ts";
-import { parseBotProfilePatch } from "../bot-profile.ts";
-import { parseVisibility } from "../bot-visibility.ts";
-import type { createCloudRoutineAuthors } from "../cloud-lending.ts";
+import { freshLook } from "../bot/bot-look.ts";
+import { validateBotCwd } from "../bot/bot-cwd.ts";
+import { parseBotProfilePatch } from "../bot/bot-profile.ts";
+import { parseVisibility } from "../bot/bot-visibility.ts";
+import type { createCloudRoutineAuthors } from "../cloud/cloud-lending.ts";
 import type { AppConfig } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
-import type { hostedModelPolicy } from "../hosted-models.ts";
-import { MAX_MCP_SERVERS, mcpServerNameError } from "../mcp-registry.ts";
-import { journalMemoryWrite } from "../memory-journal.ts";
+import type { hostedModelPolicy } from "../hosted/hosted-models.ts";
+import { MAX_MCP_SERVERS, mcpServerNameError } from "../mcp/mcp-registry.ts";
+import { journalMemoryWrite } from "../memory/memory-journal.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
 import { PRESET_UNAVAILABLE_MESSAGE, applyPresetToBot, presetOffered, type OrgInstallStatus, type PresetStore } from "../presets.ts";
 import { adminOnlyBotSetting, clientBotPatchViolation, type RequestAuth } from "../request-auth.ts";
 import type { RoutineManager } from "../routines.ts";
+import { autoAssignEnabled } from "../runtime/auto-assign.ts";
 import { installOrgSkill, installSkill, parseSkillMd, setSkillEnabled } from "../skills.ts";
 import type { BotRecord, Store } from "../store.ts";
-import type { TeamPeople } from "../team-people.ts";
+import type { TeamPeople } from "../team/team-people.ts";
 import { writeMemoryFile, writeMemoryTopic } from "../workspace.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -192,10 +193,12 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       if (kept.id && "error" in keptBotIds(kept, store)) return json(res, 409, { error: "a bot with this id already exists here" });
       // A bot moved in from another computer keeps its own look; a new one named no look starts in a fresh one.
       const look = kept.id || settings.color || settings.mascotBody ? undefined : freshLook(store.bots);
-      const bot = store.createBot({ ...profile.patch, soul: settings.soul, section, modelSelection: selection,
-        toolScope: settings.toolScope ?? undefined, color: settings.color ?? look?.color, mascotBody: settings.mascotBody ?? look?.mascotBody,
+      // Leave the model unset for the store's auto-assignment unless this request named one, or the feature is off.
+      const autoAssigned = body.modelSelection === undefined && autoAssignEnabled(cfg.newBots?.autoAssign);
+      const bot = store.createBot({ ...profile.patch, soul: settings.soul, section, ...(autoAssigned ? {} : { modelSelection: selection }),
+        toolScope: settings.toolScope ?? undefined, color: settings.color ?? look?.color, mascotBody: settings.mascotBody,
         ...(deps.team && creator ? { createdBy: creator } : {}), ...(reportsTo ? { reportsTo } : {}),
-        ...(created?.ok ? { visibility: created.visibility } : {}) }, kept.id ? { ...kept, seedMessages: false } : {});
+        ...(created?.ok ? { visibility: created.visibility } : {}) }, kept.id ? { ...kept, seedMessages: false, body: "none" } : { body: "random" });
       const createdRoutines: Array<{ id: string; enabled: boolean }> = [];
       try {
         const { chiefOfStaff: _chief, managedSections: _managed, toolScope: _toolScope, ...ordinary } = settings;

@@ -122,7 +122,7 @@ export function SecretRequestCard({
       if (!savedLocally && secret.target !== CUSTOM_SECRET_TARGET) {
         const next = value.trim();
         const target = secret.target;
-        // The 1Password token goes to this server's Logins, which checks it with 1Password first, never the settings file.
+        // A credential card saves through the same route Settings uses; the Bitwarden account itself is connected in Logins.
         const request = credentialSaveRequest(target, next);
         const slot = desktopCredentialSlot(target);
         if (isConfigCredentialTarget(target)) {

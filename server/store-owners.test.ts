@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { botOwner, chiefScope, nameFromEmail } from "../shared/bot-owner.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
-import { setCreatedBy, setReportsTo } from "./bot-owners.ts";
+import { setCreatedBy, setReportsTo } from "./bot/bot-owners.ts";
 import { Store } from "./store.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });

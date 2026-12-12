@@ -1,10 +1,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { addSentChats, type SentConversation } from "./cloud-chat-merge.ts";
-import { chatHeads, chatIds, chatPage, cloudSendChatsRoute, CHAT_PAGE_BYTES, CHAT_ROWS_PAGE, CHATS_BODY_MAX, inOrder, threadRowsAfter, verifyChats, VERIFY_IDS } from "./cloud-send-chats.ts";
+import { addSentChats, type SentConversation } from "./cloud/cloud-chat-merge.ts";
+import { chatHeads, chatIds, chatPage, cloudSendChatsRoute, CHAT_PAGE_BYTES, CHAT_ROWS_PAGE, CHATS_BODY_MAX, inOrder, threadRowsAfter, verifyChats, VERIFY_IDS } from "./cloud/cloud-send-chats.ts";
 import { DATA_DIR } from "./config.ts";
-import { deleteThread, threadHeads } from "./message-db.ts";
+import { deleteThread, threadHeads } from "./message/message-db.ts";
 import { Store, type Message } from "./store.ts";
 
 const fresh = () => new Store(() => ({ instanceId: "fixture", model: "fixture-model" }));

@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { teamRoleScopes, type TeamRole } from "./cloud-team.ts";
-import { azureLiveCallRefusal, LIVE_AZURE_REFUSAL, liveScopeRefusal } from "./live-access.ts";
+import { teamRoleScopes, type TeamRole } from "./cloud/cloud-team.ts";
+import { azureLiveCallRefusal, LIVE_AZURE_REFUSAL, liveScopeRefusal } from "./live/live-access.ts";
 import { requiredScope, resolveRequestAuth, type RequestAuth, type ResolveOptions } from "./request-auth.ts";
 import { SessionRegistry, type Scope, type SessionRecord } from "./sessions.ts";
-import { moveInRefusal } from "./team-move-in.ts";
+import { moveInRefusal } from "./team/team-move-in.ts";
 
 const LIVE = "/api/live/session";
 const COOKIE = "mb_session_test";
@@ -19,7 +19,7 @@ const DESKTOP = { loopbackMutationToken: "desktop-secret", companionMutationToke
 
 let dir: string, sessions: SessionRegistry;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "mb-live-access-"));
+  dir = mkdtempSync(join(tmpdir(), "mengbot-live-access-"));
   sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
 });
 afterEach(() => {

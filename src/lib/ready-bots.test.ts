@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { MENG_COLORS } from "./mascot";
-import { CLASSIC_ROLE_IDS, READY_BOT_CATEGORIES, READY_BOTS, matchesReadyBot, readyBot, readyBotTemplate } from "./ready-bots";
+import {
+  CLASSIC_ROLE_IDS,
+  EMPLOYEE_TEMPLATES,
+  READY_BOT_CATEGORIES,
+  READY_BOTS,
+  localizedEmployeeTemplates,
+  matchesReadyBot,
+  readyBot,
+  readyBotTemplate,
+} from "./ready-bots";
+import { setLocale } from "./i18n";
 import { MASCOT_BODY_IDS } from "../../shared/mascot-bodies";
 import type { NewBotDefaults } from "../../shared/new-bot-defaults";
 
@@ -102,5 +112,54 @@ describe("the social media manager", () => {
     expect(template.profile.approvalMode).toBe("ask");
     expect(template.memory["memory/social.md"]).toContain("title: Social media");
     expect(template.memory["MEMORY.md"]).toContain("memory/social.md");
+  });
+});
+describe("the digital employees", () => {
+  it("are their own templates, with ids no built-in bot shares, and are still found by id", () => {
+    const ids = [...READY_BOTS, ...EMPLOYEE_TEMPLATES].map((bot) => bot.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(EMPLOYEE_TEMPLATES.length).toBeGreaterThanOrEqual(1);
+    for (const bot of EMPLOYEE_TEMPLATES) {
+      expect(READY_BOTS).not.toContainEqual(expect.objectContaining({ id: bot.id }));
+      expect(readyBot(bot.id)).toBe(bot);
+    }
+  });
+
+  it("each has a look the app can draw, a category, a short description and something to try", () => {
+    for (const bot of EMPLOYEE_TEMPLATES) {
+      expect(Object.keys(MENG_COLORS)).toContain(bot.look.color);
+      expect(MASCOT_BODY_IDS).toContain(bot.look.mascotBody);
+      expect(READY_BOT_CATEGORIES).toContain(bot.category);
+      expect(bot.description.length).toBeLessThanOrEqual(120);
+      expect(bot.tryAsking.length).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("fit the standing-instructions limit and bring only paused routines and memory notes", () => {
+    for (const bot of EMPLOYEE_TEMPLATES) {
+      expect(new TextEncoder().encode(bot.soul).length).toBeLessThan(24_000);
+      expect(bot.soul.length).toBeGreaterThan(200);
+      for (const routine of bot.routines ?? []) expect(routine.enabled).toBe(false);
+      for (const path of Object.keys(bot.notes ?? {})) expect(path).toMatch(/^(MEMORY\.md|memory\/[a-z0-9-]+\.md)$/);
+    }
+  });
+
+  it("say who the employee is in Chinese, including its instructions", () => {
+    setLocale("zh");
+    try {
+      const [support] = localizedEmployeeTemplates();
+      expect(support).toMatchObject({ id: "employee-support", name: "小服", title: "客服专员" });
+      expect(support!.soul).toContain("你是用户生意的客服专员");
+      expect(support!.tryAsking[0]).toContain("客服");
+    } finally {
+      setLocale("en");
+    }
+  });
+
+  it("become a bot through the same review template as the built-in ones", () => {
+    const recruiter = readyBot("employee-recruiter")!;
+    const template = readyBotTemplate(defaults(), recruiter);
+    expect(template.profile).toMatchObject({ name: recruiter.name, title: recruiter.title, soul: recruiter.soul });
+    expect(template.memory["MEMORY.md"]).toContain("memory/hiring.md");
   });
 });

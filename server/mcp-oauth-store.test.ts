@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { McpOAuthStore } from "./mcp-oauth-store.ts";
+import { McpOAuthStore } from "./mcp/mcp-oauth-store.ts";
 
 const URL_A = "https://mcp.example.com/mcp";
 let dir: string;

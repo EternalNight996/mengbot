@@ -8,7 +8,7 @@ import {
     learnSource,
     parseLearnCommand,
     parseSaveRunRequest,
-} from "./skill-learn.ts";
+} from "./skill/skill-learn.ts";
 import { SAVE_RUN_AS_SKILL_LINE } from "../shared/learn-request.ts";
 
 describe("parseLearnCommand", () => {

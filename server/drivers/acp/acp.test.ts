@@ -21,7 +21,7 @@ import { DroidAgentDriver } from "./droid.ts";
 import { CursorAgentDriver } from "./cursor.ts";
 import { QwenAgentDriver } from "./qwen.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
-import { TurnWatchdog } from "../../turn-watchdog.ts";
+import { TurnWatchdog } from "../../turn/turn-watchdog.ts";
 import { startFakeHttpMcp } from "../../testing/fake-http-mcp-server.ts";
 import { wideSchema } from "../../testing/oversized-tool-schema.ts";
 import * as procs from "../../procs.ts";
@@ -49,6 +49,24 @@ const NativeImageDriver = createAcpDriver({
   ...SELECT_MODEL_SUPPORT,
   driverKind: "nativeImageTest",
   images: true,
+});
+
+/** An ACP engine whose prompt carries no images, but whose runtime reads them to text first (the OCR bridge). */
+const ImageOcrDriver = createAcpDriver({
+  ...SELECT_MODEL_SUPPORT,
+  driverKind: "imageOcrTest",
+  images: false,
+  imageOcr: true,
+});
+
+/** Only one model reads images natively; the rest of the engine keeps the OCR bridge. */
+const PerModelImageDriver = createAcpDriver({
+  ...SELECT_MODEL_SUPPORT,
+  driverKind: "perModelImageTest",
+  images: false,
+  imageOcr: true,
+  imageModels: ["m-two"],
+  imagesForModel: (model) => model === "m-two",
 });
 
 const EnvPolicyDriver = createAcpDriver({
@@ -268,7 +286,7 @@ describe("ACP turns (fake CLI)", () => {
     delete process.env.AGY_ACP_DEFAULT_MODEL;
     ensureDirs();
     chmodSync(FAKE_CLI, 0o755);
-    scratch = mkdtempSync(join(tmpdir(), "mb-acp-test-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-acp-test-"));
   });
 
   afterEach(async () => {
@@ -319,6 +337,7 @@ describe("ACP turns (fake CLI)", () => {
     delete process.env.MENGBOT_ACP_PROMPT_IDLE_TIMEOUT_MS;
     delete process.env.MB_ACP_QUIET_NOTICE_MS;
     delete process.env.MB_ACP_QUIET_TICK_MS;
+    delete process.env.MB_TURN_CONTEXT_CAP;
     delete process.env.FAKE_ACP_QUIET_MS;
     delete process.env.FAKE_ACP_QWEN_LOG;
     delete process.env.FAKE_ACP_LOG_EVERY_MS;
@@ -910,6 +929,71 @@ describe("ACP turns (fake CLI)", () => {
     await send("turn 1", false);
     expect(planSteps(lastTurn())).toEqual([{ title: "Plan: 0 of 1 done — Read the brief", ok: true }]);
     expect(lastTurn().at(-1)).toMatchObject({ type: "turn.completed", ok: false, stopReason: "empty_turn" });
+  });
+
+  it("reports the OCR bridge without pretending the prompt carries images", async () => {
+    await create(ImageOcrDriver);
+    expect(instance.adapter.capabilities).toMatchObject({ images: false, imageOcr: true, nativeImageInput: false });
+  });
+
+  it("publishes the model-level native image list", async () => {
+    await create(PerModelImageDriver);
+    expect(instance.adapter.capabilities).toMatchObject({
+      images: false,
+      imageOcr: true,
+      nativeImageInput: false,
+      nativeImageModels: ["m-two"],
+    });
+  });
+
+  it("falls back to the OCR bridge when a model-level image turn meets an older runtime", async () => {
+    const dump = join(scratch, "per-model-image-fallback.json");
+    const imagePath = join(scratch, "per-model.png");
+    writeFileSync(imagePath, "per-model-image-bytes");
+    process.env.FAKE_ACP_DUMP = dump;
+    process.env.FAKE_ACP_DUMP_PROMPT = "1";
+    process.env.FAKE_ACP_MODELS = "m-one,m-two";
+    await create(PerModelImageDriver);
+
+    const { turnId } = await instance.adapter.sendTurn({
+      threadId: "t-per-model-image-fallback",
+      text: "Read this",
+      model: "m-two",
+      images: [{ path: imagePath, mime: "image/png", bytes: 21 }],
+      imageOcrFallback: async () => "OCR: MENGBOT 7391",
+    });
+    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+
+    expect(done).toMatchObject({ ok: true });
+    expect(JSON.parse(readFileSync(`${dump}.prompt.json`, "utf8"))).toEqual([
+      { type: "text", text: "Read this\n\nOCR: MENGBOT 7391" },
+    ]);
+  });
+
+  it("sends native images for a model-level image turn when the runtime advertises them", async () => {
+    const dump = join(scratch, "per-model-image-native.json");
+    const imagePath = join(scratch, "per-model-native.png");
+    const bytes = Buffer.from("per-model-native-bytes");
+    writeFileSync(imagePath, bytes);
+    process.env.FAKE_ACP_DUMP = dump;
+    process.env.FAKE_ACP_DUMP_PROMPT = "1";
+    process.env.FAKE_ACP_IMAGE_CAPABILITY = "1";
+    process.env.FAKE_ACP_MODELS = "m-one,m-two";
+    await create(PerModelImageDriver);
+
+    const { turnId } = await instance.adapter.sendTurn({
+      threadId: "t-per-model-image-native",
+      text: "Read this",
+      model: "m-two",
+      images: [{ path: imagePath, mime: "image/png", bytes: bytes.length }],
+      imageOcrFallback: async () => "should not be used",
+    });
+    await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+
+    expect(JSON.parse(readFileSync(`${dump}.prompt.json`, "utf8"))).toEqual([
+      { type: "text", text: "Read this" },
+      { type: "image", data: bytes.toString("base64"), mimeType: "image/png" },
+    ]);
   });
 
   it("fails clearly when an image-capable adapter meets an older ACP runtime", async () => {
@@ -2065,6 +2149,94 @@ describe("ACP turns (fake CLI)", () => {
     await instance.adapter.interruptTurn("t-stop-startup");
     const done = await recorder.until((e) => e.type === "turn.completed");
     expect(done).toMatchObject({ ok: true, stopReason: "cancelled" });
+    expect(recorder.events.filter((e) => e.type === "runtime.error")).toEqual([]);
+  });
+
+  it("a Stop that names another thread never cancels the turn in flight", async () => {
+    await create(GrokAgentDriver, "hang");
+    await instance.adapter.sendTurn({ threadId: "t-owner", text: "go" });
+    await recorder.until((e) => e.type === "session.started");
+    // A Stop naming a thread with nothing running used to abort whichever single turn was in flight, so one stray
+    // press from another caller cancelled unrelated work. Nothing may settle here.
+    await instance.adapter.interruptTurn("t-nobody-here");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(recorder.events.some((e) => e.type === "turn.completed")).toBe(false);
+    await instance.adapter.interruptTurn("t-owner");
+    await recorder.until((e) => e.type === "turn.completed");
+  });
+
+  it("a Stop carrying another turn's id never cancels the turn in flight", async () => {
+    await create(GrokAgentDriver, "hang");
+    const started = await instance.adapter.sendTurn({ threadId: "t-stamped", text: "go" });
+    await recorder.until((e) => e.type === "session.started");
+    // The press must name the turn it means; an id belonging to something else is a stale press, not an instruction.
+    await instance.adapter.interruptTurn("t-stamped", "some-other-turn");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(recorder.events.some((e) => e.type === "turn.completed")).toBe(false);
+    await instance.adapter.interruptTurn("t-stamped", started.turnId);
+    await recorder.until((e) => e.type === "turn.completed");
+  });
+
+  it("a Stop with no turn to name is dropped, never cancelling the next turn", async () => {
+    await create(GrokAgentDriver, "hang");
+    // Nothing is preparing and nothing is running for this thread, so there is no turn to bind the press to.
+    await instance.adapter.interruptTurn("t-idle");
+    await instance.adapter.sendTurn({ threadId: "t-idle", text: "go" });
+    await recorder.until((e) => e.type === "session.started");
+    expect(recorder.events.some((e) => e.type === "turn.completed")).toBe(false);
+    await instance.adapter.interruptTurn("t-idle");
+    await recorder.until((e) => e.type === "turn.completed");
+  });
+
+  it("warns in a band before the cap, and only once per band", async () => {
+    const usage = join(scratch, "usage-band.json");
+    writeFileSync(usage, JSON.stringify([450_000]));
+    process.env.FAKE_ACP_USAGE_UPDATES_FILE = usage;
+    process.env.MB_TURN_CONTEXT_CAP = "900000";
+    await create();
+    const first = await instance.adapter.sendTurn({ threadId: "t-band", text: "go" });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === first.turnId);
+    // 450k against a 600k cap is 75%: inside the warning band, so the next turn says so before anything dies.
+    process.env.MB_TURN_CONTEXT_CAP = "600000";
+    const second = await instance.adapter.sendTurn({ threadId: "t-band", text: "again" });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === second.turnId);
+    const said = () => recorder.events.filter((e) => e.type === "runtime.notice" && String((e as { message?: string }).message).includes("% of its limit"));
+    expect(said()).toHaveLength(1);
+    expect(String((said()[0] as { message?: string }).message)).toContain("75% of its limit");
+    // The same band must not be announced again on every turn.
+    const third = await instance.adapter.sendTurn({ threadId: "t-band", text: "third" });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === third.turnId);
+    expect(said()).toHaveLength(1);
+  });
+
+  it("refuses a turn on a thread already past the cap, before the engine is even launched", async () => {
+    const usage = join(scratch, "usage-past-cap.json");
+    writeFileSync(usage, JSON.stringify([450_000]));
+    process.env.FAKE_ACP_USAGE_UPDATES_FILE = usage;
+    process.env.MB_TURN_CONTEXT_CAP = "900000";
+    await create();
+    const first = await instance.adapter.sendTurn({ threadId: "t-past-cap", text: "go" });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === first.turnId);
+    // That turn recorded 450k for the thread. Tighten the cap below it: the next turn must be refused outright —
+    // no engine, no prompt, no mid-turn cancel that reads as "it died after one sentence".
+    process.env.MB_TURN_CONTEXT_CAP = "100000";
+    const launched = recorder.events.filter((e) => e.type === "session.started").length;
+    const second = await instance.adapter.sendTurn({ threadId: "t-past-cap", text: "again" });
+    const done = await recorder.until((e) => e.type === "turn.completed" && e.turnId === second.turnId);
+    expect(done).toMatchObject({ ok: false, stopReason: "context_limit" });
+    expect(recorder.events.filter((e) => e.type === "session.started")).toHaveLength(launched);
+    expect(recorder.events.some((e) => e.type === "runtime.error" && String((e as { message?: string }).message).includes("MB_TURN_CONTEXT_CAP"))).toBe(true);
+  });
+
+  it("a Stop made while the turn is still preparing is bound to that turn and honoured", async () => {
+    await create(GrokAgentDriver, "hang-initialize");
+    const pending = instance.adapter.sendTurn({ threadId: "t-prep-stop", text: "go" });
+    // No turn.started yet: the press has no active turn to hit, so it must bind to the prepared turn instead of
+    // being lost (the button does nothing) or leaking into whatever runs after it.
+    await instance.adapter.interruptTurn("t-prep-stop");
+    const { turnId } = await pending;
+    expect(await recorder.until((e) => e.type === "turn.completed" && (e as { turnId?: string }).turnId === turnId))
+      .toMatchObject({ stopReason: "cancelled" });
     expect(recorder.events.filter((e) => e.type === "runtime.error")).toEqual([]);
   });
 
@@ -3225,7 +3397,7 @@ describe("ACP snapshot", () => {
   });
 
   it("kimi checks KIMI_CODE_HOME before the child HOME", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-kimi-auth-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-kimi-auth-"));
     const kimiHome = join(scratch, "custom-kimi-home");
     const childHome = join(scratch, "child-home");
     mkdirSync(join(childHome, ".kimi-code", "credentials"), { recursive: true });
@@ -3250,7 +3422,7 @@ describe("ACP snapshot", () => {
   });
 
   it("droid resolves the signed-in CLI before falling back to FACTORY_API_KEY", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-droid-auth-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-droid-auth-"));
     const overrideHome = join(scratch, "custom-home");
     const childHome = join(scratch, "child-home");
     mkdirSync(join(childHome, ".factory"), { recursive: true });
@@ -3306,7 +3478,7 @@ describe("ACP snapshot", () => {
   });
 
   it("droid reads custom models, favourites order, and the configured default", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-droid-models-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-droid-models-"));
     mkdirSync(join(scratch, ".factory"), { recursive: true });
     writeFileSync(
       join(scratch, ".factory", "settings.json"),
@@ -3341,7 +3513,7 @@ describe("ACP snapshot", () => {
   });
 
   it("droid falls back to the built-in catalog when settings.json is unreadable", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-droid-nosettings-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-droid-nosettings-"));
     mkdirSync(join(scratch, ".factory"), { recursive: true });
     writeFileSync(join(scratch, ".factory", "settings.json"), "{ not json");
 
@@ -3362,7 +3534,7 @@ describe("ACP snapshot", () => {
   });
 
   it("kimi resolves default credentials from the child HOME", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-kimi-home-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-kimi-home-"));
     const credentialDir = join(scratch, ".kimi-code", "credentials");
     mkdirSync(credentialDir, { recursive: true });
     writeFileSync(join(credentialDir, "kimi-code.json"), "{}");

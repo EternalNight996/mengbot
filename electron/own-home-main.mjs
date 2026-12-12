@@ -6,9 +6,9 @@
 // Security: only a server that says this sign-in is its one owner's (server/own-home.ts) is ever chosen or written to, and
 // the choice is bound to that server's identity, so another server behind the same address takes nothing of this
 // computer's and is never lent it.
-import { createCloudSend } from "./cloud-send.mjs";
+import { createCloudSend } from "../shared/runtime/cloud-send.mjs";
 import { freezeAnswer } from "./one-home-main.mjs";
-import { awayIn, createOneHome, parseJournal } from "./one-home.mjs";
+import { awayIn, createOneHome, parseJournal } from "../shared/runtime/one-home.mjs";
 
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const ORIGIN = /^https?:\/\/[^/\s]+$/u;

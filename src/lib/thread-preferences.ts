@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 import { useAdvancedMode } from "./interface-mode";
 
-export const SHOW_THREADS_KEY = "mb-show-threads";
+export const SHOW_THREADS_KEY = "mengbot-show-threads";
 
 let sessionChoice: boolean | undefined;
 const listeners = new Set<() => void>();

@@ -3,7 +3,7 @@ export interface EnvironmentDescriptor {
   label: string;
   platform: string;
   version: string;
-  capabilities: { remoteSessions: true; selfUpdate: "desktop-managed" | "operator"; emailSignIn?: boolean; sharedComputers?: true; cloudHome?: true; cloudTeam?: true };
+  capabilities: { remoteSessions: true; selfUpdate: "desktop-managed" | "operator"; emailSignIn?: boolean; passwordSignIn?: boolean; deviceSignIn?: boolean; sharedComputers?: true; cloudHome?: true; cloudTeam?: true };
 }
 
 /** A Team Cloud's session: the team and this person's role in it (owner, admin or member). */
@@ -11,9 +11,11 @@ export interface TeamSession { id: string; name: string; role: string }
 
 export type SessionState =
   | { kind: "loopback"; trust?: "service" }
-  | { kind: "session"; id: string; label: string; email?: string; scopes: string[]; expiresAt: number; cloudGuest?: true; openedThreads?: string[]; reactor?: string; team?: TeamSession }
+  | { kind: "session"; id: string; label: string; email?: string; name?: string; avatarUrl?: string; plan?: { label: string; endsAt?: string; daysLeft?: number; caps?: { bots?: number | null; apps?: number | null; tasks?: number | null; devices?: number | null } }; scopes: string[]; expiresAt: number; cloudGuest?: true; openedThreads?: string[]; reactor?: string; team?: TeamSession }
   | { kind: "unauthenticated"; error: string }
   | { kind: "unreachable"; error: string };
+
+import { cloudAvatarUrl } from "./cloud-avatar";
 
 type SessionProfile = { name?: string; email?: string; avatarUrl?: string };
 
@@ -22,7 +24,17 @@ type SessionProfile = { name?: string; email?: string; avatarUrl?: string };
 export function profileForSession(profile: SessionProfile | undefined, sessionState: SessionState | null): SessionProfile | undefined {
   if (!sessionState) return undefined;
   if (sessionState.kind !== "session") return sessionState.kind === "loopback" ? profile : undefined;
-  if (sessionState.team || sessionState.scopes.includes("admin")) return profile;
+  if (sessionState.team || sessionState.scopes.includes("admin")) {
+    // The owner's profile may carry no name or picture yet; the signed-in account still names this person.
+    if (profile?.email?.trim() || profile?.name?.trim()) return profile;
+    const email = sessionState.email?.trim();
+    const name = sessionState.name?.trim();
+    const picture = sessionState.avatarUrl?.trim();
+    if (!email && !name) return profile;
+    // The PC's Cloud account draws the same generated picture for an address, so both ends show one identity.
+    const avatarUrl = profile?.avatarUrl?.trim() || picture || (email ? cloudAvatarUrl(email) : undefined);
+    return { ...profile, ...(email ? { email } : {}), ...(name ? { name } : {}), ...(avatarUrl ? { avatarUrl } : {}) };
+  }
   const email = sessionState.email;
   if (!email?.trim()) return undefined;
   return profile?.email?.trim().toLowerCase() === email.trim().toLowerCase() ? profile : { email };
@@ -47,6 +59,9 @@ export async function readSessionState(fetchImpl: typeof fetch = fetch): Promise
       id: record.id,
       label: typeof record.label === "string" ? record.label : "",
       ...(typeof record.email === "string" ? { email: record.email } : {}),
+      ...(typeof record.name === "string" ? { name: record.name } : {}),
+      ...(typeof record.avatarUrl === "string" ? { avatarUrl: record.avatarUrl } : {}),
+      ...(planOf(record.plan) ? { plan: planOf(record.plan)! } : {}),
       scopes: Array.isArray(record.scopes) ? record.scopes.filter((s): s is string => typeof s === "string") : [],
       expiresAt: typeof record.expiresAt === "number" ? record.expiresAt : 0,
       ...(typeof record.reactor === "string" ? { reactor: record.reactor } : {}),
@@ -58,6 +73,29 @@ export async function readSessionState(fetchImpl: typeof fetch = fetch): Promise
     };
   }
   return record.trust === "service" ? { kind: "loopback", trust: "service" } : { kind: "loopback" };
+}
+
+export interface AccountPlanView {
+  label: string;
+  endsAt?: string;
+  daysLeft?: number;
+  caps?: { bots?: number | null; apps?: number | null; tasks?: number | null; devices?: number | null };
+}
+
+function planOf(value: unknown): AccountPlanView | null {
+  const plan = Object(value) as { label?: unknown; endsAt?: unknown; daysLeft?: unknown; caps?: Record<string, unknown> };
+  if (typeof plan.label !== "string" || !plan.label.trim()) return null;
+  const cap = (input: unknown) => (typeof input === "number" ? input : input === null ? null : undefined);
+  const caps = plan.caps && typeof plan.caps === "object"
+    ? { bots: cap(plan.caps.bots), apps: cap(plan.caps.apps), tasks: cap(plan.caps.tasks), devices: cap(plan.caps.devices) }
+    : undefined;
+  const hasCaps = caps && Object.values(caps).some((value) => value !== undefined);
+  return {
+    label: plan.label.trim(),
+    ...(typeof plan.endsAt === "string" && plan.endsAt ? { endsAt: plan.endsAt } : {}),
+    ...(typeof plan.daysLeft === "number" && plan.daysLeft > 0 ? { daysLeft: plan.daysLeft } : {}),
+    ...(hasCaps ? { caps } : {}),
+  };
 }
 
 function teamSessionOf(value: unknown): TeamSession | null {
@@ -80,7 +118,13 @@ export function takePairingCodeFromLocation(): string | null {
   const m = /[#&]code=([^&]+)/.exec(location.hash);
   if (!m) return null;
   history.replaceState(null, "", location.pathname + location.search);
-  return decodeURIComponent(m[1]);
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    // A truncated or malformed escape (a hand-edited or truncated link): treat it as no code rather than white-screen
+    // the only way into pairing.
+    return null;
+  }
 }
 
 /** A single-use sign-in credential: taken off the address bar and out of history before anything renders, never shown. */
@@ -181,8 +225,83 @@ export function verifyEmailSignIn(input: { email: string; code: string; label: s
   return postAuth("/api/auth/email/verify", { email: input.email, code: input.code, label: input.label }, fetchImpl);
 }
 
+export interface DeviceSignInStart {
+  id: string;
+  userCode: string;
+  verificationUri: string;
+  interval: number;
+  expiresAt: number;
+}
+
+function deviceError(error: unknown): string {
+  return "could not reach the server (" + (error instanceof Error ? error.message : String(error)) + ")";
+}
+
+/** Client-synchronized sign-in, step 1: the server asks the Cloud Admin for a code the person approves on a client
+ * that is already signed in. Step 2 (pollDeviceSignIn) repeats until the approval lands. */
+export async function startDeviceSignIn(fetchImpl: typeof fetch = fetch): Promise<{ ok: true; device: DeviceSignInStart } | { ok: false; error: string }> {
+  try {
+    const res = await fetchImpl("/api/auth/device/start", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    const body: unknown = await res.json().catch(() => ({}));
+    const record = Object(body) as Partial<DeviceSignInStart> & { error?: unknown };
+    if (res.ok && typeof record.id === "string" && typeof record.userCode === "string" && typeof record.verificationUri === "string") {
+      return {
+        ok: true,
+        device: {
+          id: record.id,
+          userCode: record.userCode,
+          verificationUri: record.verificationUri,
+          interval: typeof record.interval === "number" ? record.interval : 5,
+          expiresAt: typeof record.expiresAt === "number" ? record.expiresAt : Date.now() + 600_000,
+        },
+      };
+    }
+    return { ok: false, error: typeof record.error === "string" ? record.error : String(res.status) + " " + res.statusText };
+  } catch (error) {
+    return { ok: false, error: deviceError(error) };
+  }
+}
+
+export async function pollDeviceSignIn(id: string, fetchImpl: typeof fetch = fetch): Promise<{ ok: true } | { pending: true } | { ok: false; error: string }> {
+  try {
+    const res = await fetchImpl("/api/auth/device/poll", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    if (res.status === 202) return { pending: true };
+    if (res.ok) return { ok: true };
+    const body: unknown = await res.json().catch(() => ({}));
+    const error = Reflect.get(Object(body), "error");
+    return { ok: false, error: typeof error === "string" ? error : String(res.status) + " " + res.statusText };
+  } catch (error) {
+    return { ok: false, error: deviceError(error) };
+  }
+}
+
+/** A new account at the account service; the server signs this browser in once it exists and is allowed. */
+export function registerAccount(input: { email: string; code: string; password: string; name?: string }, fetchImpl: typeof fetch = fetch): Promise<{ ok: true } | { ok: false; error: string }> {
+  return postAuth("/api/auth/account/register", input, fetchImpl);
+}
+
+/** Forgotten password: an email code plus a new password, exchanged by the server with the account service. */
+export function resetAccountPassword(input: { email: string; code: string; password: string }, fetchImpl: typeof fetch = fetch): Promise<{ ok: true } | { ok: false; error: string }> {
+  return postAuth("/api/auth/account/reset", input, fetchImpl);
+}
+
+/** The account's own email + password, proved by the site's account service; the server then issues this browser a session. */
+export function signInWithPassword(input: { email: string; password: string; label: string }, fetchImpl: typeof fetch = fetch): Promise<{ ok: true } | { ok: false; error: string }> {
+  return postAuth("/api/auth/account/login", { email: input.email, password: input.password, label: input.label }, fetchImpl);
+}
+
 export function reasonWorthShowing(reason: string | undefined): string | null {
   if (!reason) return null;
-  if (/through a proxy|loopback host required|cross-origin request|^40[13]$/i.test(reason)) return null;
+  if (/through a proxy|loopback host required|cross-origin request|^40[13]$|not signed in|session has expired|pair this device again/i.test(reason)) return null;
   return reason;
 }

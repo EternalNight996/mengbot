@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cloudHomePlaceRefusal } from "./cloud-home.ts";
-import { computerKindForResource, ManagedDesktopPolicy, mcpEntryMatches, parseManagedPolicy, type ManagedPolicy } from "./managed-policy.ts";
+import { cloudHomePlaceRefusal } from "./cloud/cloud-home.ts";
+import { computerKindForResource, ManagedDesktopPolicy, mcpEntryMatches, parseManagedPolicy, type ManagedPolicy } from "./managed/managed-policy.ts";
 
 const policies: ManagedDesktopPolicy[] = [];
 afterEach(() => { for (const policy of policies.splice(0)) policy.close(); vi.useRealTimers(); });
@@ -134,12 +134,13 @@ describe("organisation desktop policy overlay", () => {
 
 // Every computer claim in index.ts goes through bindTurnComputer: run its actual guard, not a copy.
 describe("claim-time computer refusal in bindTurnComputer", () => {
-  const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-  const start = source.indexOf("\nasync function bindTurnComputer(");
+  // bindTurnComputer / computerPlaceRefusal 已随重构搬进 runtime/chat.ts；把两个文件拼起来再切。
+  const source = [readFileSync(new URL("./index.ts", import.meta.url), "utf8"), readFileSync(new URL("./runtime/chat.ts", import.meta.url), "utf8")].map((s) => s.replace(/\r\n/g, "\n")).join("\n");
+  const start = Math.max(source.indexOf("\nasync function bindTurnComputer("), source.indexOf("\nexport async function bindTurnComputer("));
   const guardEnd = source.indexOf("  const active = () =>", start);
-  const guard = source.slice(start + 1, guardEnd) + "  return \"claimed\";\n}";
-  const refusalStart = source.indexOf("\nfunction computerPlaceRefusal(");
-  const refusal = source.slice(refusalStart + 1, source.indexOf("\n}\n", refusalStart) + 3);
+  const guard = source.slice(start + 1, guardEnd).replace(/^export /, "") + "  return \"claimed\";\n}";
+  const refusalStart = Math.max(source.indexOf("\nfunction computerPlaceRefusal("), source.indexOf("\nexport function computerPlaceRefusal("));
+  const refusal = source.slice(refusalStart + 1, source.indexOf("\n}\n", refusalStart) + 3).replace(/^export /, "");
   const code = ts.transpileModule(refusal + guard, { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText;
   const bind = (managedPolicy: ManagedDesktopPolicy, cloudHome = false) =>
     new Function("managedPolicy", "computerKindForResource", "CLOUD_HOME", "cloudHomePlaceRefusal", `${code}; return bindTurnComputer;`)(
@@ -157,7 +158,7 @@ describe("claim-time computer refusal in bindTurnComputer", () => {
     await expect(bindTurnComputer({}, "computer:host")).resolves.toBe("claimed");
   });
 
-  it("refuses this computer and a Local VM on an MB Cloud home, and nothing else", async () => {
+  it("refuses this computer and a Local VM on a MengBot Cloud home, and nothing else", async () => {
     expect(refusalStart).toBeGreaterThan(0);
     const { managed } = overlay(null);
     const bindTurnComputer = bind(managed, true);

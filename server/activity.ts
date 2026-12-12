@@ -1,9 +1,9 @@
 import { join } from "node:path";
 
 import { AGENTS_ACTION_TOOLS, agentsCallMember } from "../shared/agents-tool-names.ts";
-import { bridgedCallName } from "./agents-bridge-names.ts";
+import { bridgedCallName } from "./agents/agents-bridge-names.ts";
 import { readDecisions, type DecisionKind, type DecisionRow } from "./decision-log.ts";
-import { isRuntimeEvent, readRecentLines } from "./thread-events.ts";
+import { isRuntimeEvent, readRecentLines } from "./thread/thread-events.ts";
 
 import type { ActivityOutcome, ActivityRow } from "../shared/activity.ts";
 

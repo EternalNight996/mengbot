@@ -36,7 +36,7 @@ async function driverTools(mcp) {
     child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
   });
   try {
-    await request(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "mb-lend-smoke", version: "1" } });
+    await request(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "mengbot-lend-smoke", version: "1" } });
     child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
     return (await request(2, "tools/list", {}))?.tools ?? [];
   } finally {

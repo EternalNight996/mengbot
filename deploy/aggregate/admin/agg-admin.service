@@ -1,0 +1,15 @@
+[Unit]
+Description=Aggregate key admin (standalone)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/aggregate/admin
+EnvironmentFile=/opt/aggregate/admin/.env
+ExecStart=/usr/bin/node /opt/aggregate/admin/server.mjs
+Restart=always
+RestartSec=3
+User=ubuntu
+
+[Install]
+WantedBy=multi-user.target

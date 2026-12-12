@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TRIAL_CREDIT_REFUSED } from "../../shared/trial-credit.ts";
 import "../server-line-packs.ts";
 import { AUTO_RETRY_LEAD, RETRY_BLOCKED } from "../incidents.ts";
-import type { RoutineFailureFacts } from "../routine-recovery.ts";
+import type { RoutineFailureFacts } from "../routine/routine-recovery.ts";
 import { createChiefNotices, MEMORY_RETRY_MS, MEMORY_RETRY_TEXT, type ChiefNoticeDeps } from "./chief-notices.ts";
 
 function fixture(over: Partial<ChiefNoticeDeps> = {}) {

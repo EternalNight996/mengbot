@@ -1,0 +1,29 @@
+---
+title: 贡献指南
+description: 了解项目架构，并确保变更易于审查。
+icon: GitPullRequest
+---
+
+MengBot 欢迎聚焦的修复与功能。在提交拉取请求之前，请阅读仓库中的 [CONTRIBUTING.md](https://github.com/EternalNight996/mengbot/blob/main/CONTRIBUTING.md)。
+
+## 构建之前
+
+- 搜索未关闭和最近合并的 issue 与拉取请求。
+- 关联重叠的工作，并与当前贡献者协调。
+- 扩展现有的 harness、渲染器、companion 和 provider 边界，而不是新增一套并行系统。
+- 在进行大型跨平台变更之前，先开一个 issue。
+
+## 本地检查
+
+```bash
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm check:electron
+```
+
+当你的变更涉及 macOS、Windows、Ubuntu、Cloudflare 或 iOS 时，请运行对应平台的包测试或原生测试。
+
+## 保持 PR 精简
+
+每个拉取请求只处理一件事，更易于审查、测试、回滚和发布。大型原型适合作为集成分支，但上游提交应拆分为可独立通过检查的切片。

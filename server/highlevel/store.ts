@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { writeFileAtomic } from "../atomic.ts";
-import { decryptBrowserState, encryptBrowserState } from "../browser-sites.ts";
+import { decryptBrowserState, encryptBrowserState } from "../browser/browser-sites.ts";
 
 export const HIGHLEVEL_FILE = "highlevel.json.enc";
 export const HIGHLEVEL_KEY_FILE = "highlevel-key";

@@ -3,11 +3,11 @@ import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { TeamComputers, teamComputerAssignment, teamComputerCreate, teamComputerOwner } from "./team-computers.ts";
+import { TeamComputers, teamComputerAssignment, teamComputerCreate, teamComputerOwner } from "./team/team-computers.ts";
 
 const directories: string[] = [];
 const fixture = () => {
-  const directory = mkdtempSync(join(tmpdir(), "mb-team-computers-"));
+  const directory = mkdtempSync(join(tmpdir(), "mengbot-team-computers-"));
   directories.push(directory);
   const file = join(directory, "team-computers.json");
   const environmentId = randomUUID();

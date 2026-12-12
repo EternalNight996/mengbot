@@ -31,7 +31,7 @@ test("home is My Cloud only once the move switched and the same account is signe
 test("a frozen copy with its journal lost counts as moved, to the Cloud it names or the account's own", () => {
   assert.deepEqual(homeOf({ frozenCloud: CLOUD, state: connected() }), { kind: "cloud", origin: CLOUD });
   assert.deepEqual(homeOf({ frozenCloud: true, state: connected() }), { kind: "cloud", origin: CLOUD });
-  assert.deepEqual(homeOf({ frozenCloud: "https://mb-t-2.fly.dev", state: connected() }), { kind: "signin", other: true });
+  assert.deepEqual(homeOf({ frozenCloud: "https://mengbot-t-2.fly.dev", state: connected() }), { kind: "signin", other: true });
   assert.deepEqual(homeOf({ frozenCloud: true, state: { status: "unavailable", account: ACCOUNT } }), { kind: "signin" }, "no Cloud to name: the sign-in screen, never the frozen copy");
   assert.deepEqual(homeOf({ frozenCloud: CLOUD, state: null }), { kind: "signin" });
   assert.deepEqual(homeOf({ journal: { ...done(), phase: "freeze" }, frozenCloud: CLOUD, state: connected() }), { kind: "computer" }, "a move under way is not a move done");
@@ -361,7 +361,7 @@ const PRELOAD = readFileSync(new URL("./preload.cjs", import.meta.url), "utf8");
 function preload(origin, { home = false, activation = false, pairedElsewhere = false } = {}) {
   let bridge; const invoked = [], synced = [], listeners = new Map();
   vm.runInNewContext(PRELOAD, {
-    process: { platform: "darwin", argv: [`--mb-local-origin=${LOCAL}`, ...(pairedElsewhere ? ["--mengbot-remote-client"] : ["--mb-company-desktop=1"])] },
+    process: { platform: "darwin", argv: [`--mengbot-local-origin=${LOCAL}`, ...(pairedElsewhere ? ["--mengbot-remote-client"] : ["--mengbot-company-desktop=1"])] },
     location: { origin }, navigator: { userActivation: { isActive: activation } }, TextEncoder, localStorage: { getItem: () => null },
     queueMicrotask,
     require: () => ({ webUtils: {}, contextBridge: { exposeInMainWorld: (_name, value) => { bridge = value; } },
@@ -455,7 +455,7 @@ function pageIpc(overrides = {}) {
 }
 
 test("no page gets a control over lending this computer: not My Cloud's, another Cloud's or this computer's own, and main handles none", async () => {
-  for (const origin of [CLOUD, "https://mb-c-a.fly.dev", LOCAL]) {
+  for (const origin of [CLOUD, "https://mengbot-c-a.fly.dev", LOCAL]) {
     const page = preload(origin, { activation: true });
     assert.equal(page.bridge.cloudLending, undefined, origin);
     assert.equal(page.bridge.cloudAccount?.lending, undefined, origin);
@@ -714,7 +714,7 @@ test("while the window is on the place's own sign-in page, its 401s start no sec
   const w = world({ state: { ...connected(), teams: [ACME] }, team: { signedIn: false } });
   await w.home.show({ place: { team: "team-acme" } });
   assert.deepEqual(w.teamPairs, ["team-acme"]);
-  assert.match(w.url, /^https:\/\/mb-u-acme\.fly\.dev\/pair#code=/);
+  assert.match(w.url, /^https:\/\/mengbot-u-acme\.fly\.dev\/pair#code=/);
   w.home.responded({ url: `${TEAM}/api/auth/session`, statusCode: 401, webContentsId: 7 });
   await w.later(0);
   assert.deepEqual(w.teamPairs, ["team-acme"], "the code on its way is not replaced");
@@ -875,7 +875,7 @@ test("an account leaving: nothing under way for it goes on, and the next show ta
   assert.deepEqual(here.local, [false], "already on this computer's page: nothing moves");
 });
 
-const B_CLOUD = "https://mb-b.fly.dev";
+const B_CLOUD = "https://mengbot-b.fly.dev";
 const accountB = (machine) => ({ status: "connected", account: { id: "acct-2", email: "b@example.test" }, ...(machine ? { machine } : {}) });
 
 test("moved to A's Cloud, B signed in with a Cloud of its own: B's Cloud opens, and A's frozen copy is never shown", () => {

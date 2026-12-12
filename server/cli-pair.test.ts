@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runPair, type CliOptions } from "./cli.ts";
-import { SetupCancelled } from "./cli-prompts.ts";
+import { SetupCancelled } from "./cli/cli-prompts.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const mocks = vi.hoisted(() => ({
@@ -10,9 +10,9 @@ const mocks = vi.hoisted(() => ({
   createTunnelAccount: vi.fn(), describeTunnelAccount: vi.fn(), tailscaleStatus: vi.fn(),
   ui: { log: vi.fn(), choose: vi.fn(), ask: vi.fn(), secret: vi.fn(), confirm: vi.fn() },
 }));
-vi.mock("./cli-setup.ts", () => ({ readCliStartup: mocks.readCliStartup }));
-vi.mock("./cli-prompts.ts", async (original) => ({
-  ...await original<typeof import("./cli-prompts.ts")>(), defaultSetupIo: () => mocks.ui,
+vi.mock("./cli/cli-setup.ts", () => ({ readCliStartup: mocks.readCliStartup }));
+vi.mock("./cli/cli-prompts.ts", async (original) => ({
+  ...await original<typeof import("./cli/cli-prompts.ts")>(), defaultSetupIo: () => mocks.ui,
 }));
 vi.mock("./tailscale.ts", () => ({
   tailscaleStatus: mocks.tailscaleStatus,
@@ -197,9 +197,9 @@ describe("the phone-app link `mengbot pair` prints", () => {
 
   // MB_PUBLIC_URL may name a path behind a proxy; phones dial an origin, so re-deriving an invite would point at the proxy's root.
   it("prints no invite for a server whose public address has a path", async () => {
-    pairingResponse({ url: `https://proxy.example.test/mb/pair#code=${code}`, inviteUrl: null });
+    pairingResponse({ url: `https://proxy.example.test/mengbot/pair#code=${code}`, inviteUrl: null });
     expect(await runPair({ ...options, label: "Pixel" })).toBe(0);
-    expect(printed()).toContain(`https://proxy.example.test/mb/pair#code=${code}`);
+    expect(printed()).toContain(`https://proxy.example.test/mengbot/pair#code=${code}`);
     expect(printed()).not.toContain("phone app:");
   });
 });

@@ -30,6 +30,11 @@ export function cleanKey(text: string): string {
   return (quoted ? quoted[2]! : trimmed).trim();
 }
 
+/** The server's message without Electron's "Error invoking remote method '<name>': " wrapper. */
+export function errorText(cause: unknown): string {
+  return cause instanceof Error ? cause.message.replace(/^Error invoking remote method '[^']*': (?:\w+: )?/, "") : String(cause);
+}
+
 /** "treg is working ✓" with the team's balance, or the exact problem the server's check named. */
 export function tregVerdict(result: { ok?: unknown; balanceUsd?: unknown; message?: unknown }): string {
   if (result.ok !== true) return typeof result.message === "string" && result.message ? result.message : t("keys.testUnexpected", { status: "?" });

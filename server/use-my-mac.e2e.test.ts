@@ -13,16 +13,16 @@ import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createCloudPowerGate } from "../electron/cloud-power.mjs";
-import { createComputerSharing } from "../electron/computer-sharing.mjs";
+import { createComputerSharing } from "../shared/runtime/computer-sharing.mjs";
 import { gateChromeFlags } from "./browser/egress/gate.ts";
-import { cloudPairingSignature } from "./cloud-home.ts";
+import { cloudPairingSignature } from "./cloud/cloud-home.ts";
 import { findChrome, launchPipeChrome } from "./testing/chrome-pipe.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
-const HOST = "mb-t-0123456789ab.fly.dev";
+const HOST = "mengbot-t-0123456789ab.fly.dev";
 /** The Mac's public address as My Cloud sees it, through the edge. */
 const MAC_PUBLIC = "203.0.113.9";
 const edge = { host: HOST, "x-forwarded-for": MAC_PUBLIC, "x-forwarded-proto": "https", origin: `https://${HOST}` };
@@ -83,7 +83,7 @@ async function adminPairing(): Promise<string> {
   const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
   const response = await fetch(`${base}/api/cloud/pairing`, { method: "POST", headers: {
     ...edge, "content-type": "application/json",
-    "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce, "x-mb-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
+    "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce, "x-mengbot-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
   }, body });
   const granted = await response.json() as { code: string };
   const paired = await api("POST", "/api/auth/pair", { body: { code: granted.code } });
@@ -214,7 +214,7 @@ async function boot() {
 }
 
 beforeAll(async () => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), "mb-use-my-mac-")));
+  home = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-use-my-mac-")));
   const dataDir = join(home, ".mengbot");
   mkdirSync(dataDir, { recursive: true });
   mkdirSync(turnDumps());
@@ -325,7 +325,7 @@ posixOnly("a page that reaches for the Mac's home network, the Mac itself, a met
 }, hostTimeout(30_000));
 
 posixOnly("a 2 MiB file on the Mac reads whole through My Cloud, under its 4 MB body", async () => {
-  const folderPath = realpathSync(mkdtempSync(join(tmpdir(), "mb-use-my-mac-folder-")));
+  const folderPath = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-use-my-mac-folder-")));
   const bytes = randomBytes(2 * 1024 * 1024);
   writeFileSync(join(folderPath, "photo.bin"), bytes);
   const folder = { id: randomUUID(), name: "Photos", path: folderPath, write: false };
@@ -402,7 +402,7 @@ it("Pause survives a restart of the app: nothing is lent again, neither by itsel
   const again = lend(join(home, "desktop-profile", "computer-sharing.json"));
   const dialsBefore = dials;
   again.connector.start();
-  const project = realpathSync(mkdtempSync(join(tmpdir(), "mb-use-my-mac-project-")));
+  const project = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-use-my-mac-project-")));
   await expect(again.connector.lendProjects([project])).rejects.toThrow(/waits/);
   await new Promise((resolve) => setTimeout(resolve, 1000));
   expect(again.connector.paused()).toBe(true);

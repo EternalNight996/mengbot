@@ -48,7 +48,7 @@ const fixture = (displayName: string, environment: Record<string, string>) => ({
 });
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "mb-room-holds-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-room-holds-"));
   data = join(home, ".mengbot");
   const staticDir = join(home, "static");
   mkdirSync(data, { recursive: true });

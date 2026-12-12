@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CliOptions } from "./cli.ts";
-import { SetupCancelled, type SetupIo } from "./cli-prompts.ts";
-import { normalizePhoneOrigin, phonePairingInstructions, runPhoneSetup, type PhoneSetupDependencies } from "./cli-phone-setup.ts";
+import { SetupCancelled, type SetupIo } from "./cli/cli-prompts.ts";
+import { normalizePhoneOrigin, phonePairingInstructions, runPhoneSetup, type PhoneSetupDependencies } from "./cli/cli-phone-setup.ts";
 
 const options: CliOptions = {
   command: "start", port: 18799, dataDir: "/fixture/phone-home", tailscale: false,

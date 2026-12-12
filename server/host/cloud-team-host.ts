@@ -2,11 +2,11 @@
 // memory layer a turn reads and writes, whose "About you" and profile a turn gets, who "you" is for a member session,
 // and what that session is told. On any server that is not a Team Cloud every answer here is the plain one (the bot's own
 // memory, the server's profile), so a My Cloud and a desktop behave exactly as before.
-import type { ThreadAudiences } from "../bot-visibility.ts";
+import type { ThreadAudiences } from "../bot/bot-visibility.ts";
 import { type Audience, baseBotId, layerAudience, layerId, mayRead, memberAudience, audienceMember, threadAudienceFrom } from "../audience.ts";
-import type { CloudTeam, TeamRole } from "../cloud-team.ts";
+import type { CloudTeam, TeamRole } from "../cloud/cloud-team.ts";
 import { createPeopleAbout, type PeopleAbout, type PersonProfilePatch, type SeedField } from "../people-about.ts";
-import { personKey } from "../person-key.ts";
+import { personKey } from "../person/person-key.ts";
 import { ensureWorkspace, loadMemory, workspaceDir } from "../workspace.ts";
 import type { EngineHomes } from "../engine-homes/engine-homes.ts";
 import { storeThreads, type StoreBotThreads } from "../engine-homes/migrate.ts";

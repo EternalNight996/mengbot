@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { composeExecutionPrompt } from "./routine-execution.ts";
-import { ownersOwnLine, stampOwner } from "./cloud-owner-lines.ts";
+import { composeExecutionPrompt } from "./routine/routine-execution.ts";
+import { ownersOwnLine, stampOwner } from "./cloud/cloud-owner-lines.ts";
 import type { Message } from "./store.ts";
 
 const OWNER = { person: "p_owner0000000000000000", name: "Amit" };

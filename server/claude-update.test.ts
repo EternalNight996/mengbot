@@ -5,10 +5,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { CLAUDE_CODE_PACKAGE, isAppInstalledClaude, updateClaudeCli, type AppCopy } from "./claude-update.ts";
+import { CLAUDE_CODE_PACKAGE, isAppInstalledClaude, updateClaudeCli, type AppCopy } from "./claude/claude-update.ts";
 import { ClaudeDriver } from "./drivers/claude.ts";
-import { npmPackageOf } from "./engine-install.ts";
-import { registerPathDir, resetPathCacheForTests } from "./env-path.ts";
+import { npmPackageOf } from "./engine/engine-install.ts";
+import { registerPathDir, resetPathCacheForTests } from "./env/env-path.ts";
 
 type Callback = (error: Error | null, stdout: string, stderr?: string) => void;
 
@@ -86,7 +86,7 @@ describe("updateClaudeCli", () => {
 
 describe("isAppInstalledClaude", () => {
   it("is true only when the claude a turn runs is the one in the app's engines folder", () => {
-    const root = mkdtempSync(join(tmpdir(), "mb-claude-update-"));
+    const root = mkdtempSync(join(tmpdir(), "mengbot-claude-update-"));
     try {
       const engines = join(root, "tools", "npm", "bin");
       const other = join(root, "elsewhere");

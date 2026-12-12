@@ -9,7 +9,7 @@ import { basename, join } from "node:path";
 
 import { ATTACHMENTS_DIR, deleteAttachment, readAttachment, saveImage } from "../attachments.ts";
 import { DATA_DIR } from "../config.ts";
-import { BANNER_MAX_BYTES, BANNER_NAME, BANNER_REFUSALS, bannerRecord, checkBanner, type BannerRefusal, type StoredBanner } from "../workspace-banner.ts";
+import { BANNER_MAX_BYTES, BANNER_NAME, BANNER_REFUSALS, bannerRecord, checkBanner, type BannerRefusal, type StoredBanner } from "../workspace/workspace-banner.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export const BANNER_PATH = "/api/workspace/banner";

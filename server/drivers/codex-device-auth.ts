@@ -32,10 +32,11 @@ export const CODEX_DEVICE_SIGN_IN: DeviceSignIn = {
   failure: loginFailure,
   status: {
     args: ["login", "status"],
+    // Codex has printed "Not logged in" with exit 0 in some releases; the words decide the state, not the code.
     read: (code, output) =>
-      code === 0 && /^logged in.*chatgpt\b/im.test(output) ? "signed-in"
+      /^not logged in\b/im.test(output) ? "signed-out"
+      : /^logged in.*chatgpt\b/im.test(output) ? "signed-in"
       : code === 0 && codexReportsLogin(output) ? "other"
-      : code !== 0 && /^not logged in\b/im.test(output) ? "signed-out"
       : "unknown",
   },
   logoutArgs: ["logout"],

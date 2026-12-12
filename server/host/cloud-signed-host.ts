@@ -2,11 +2,11 @@
 // bootstrap secret. Null on any server that is not a Cloud home. The bot box's report rides both the health report and
 // its own route, `GET /api/cloud/box`.
 import type { BoxReport } from "../bot-box/box.ts";
-import { createCloudHealth, type CloudHealth, type CloudHealthDeps } from "../cloud-health.ts";
-import type { CloudHomeConfig } from "../cloud-home.ts";
-import type { CloudPower } from "../cloud-power.ts";
+import { createCloudHealth, type CloudHealth, type CloudHealthDeps } from "../cloud/cloud-health.ts";
+import type { CloudHomeConfig } from "../cloud/cloud-home.ts";
+import type { CloudPower } from "../cloud/cloud-power.ts";
 import { createCloudSignedRoutes } from "../routes/cloud-signed.ts";
-import type { TeamAdminSummary } from "../cloud-team-admin.ts";
+import type { TeamAdminSummary } from "../cloud/cloud-team-admin.ts";
 import type { SessionRegistry } from "../sessions.ts";
 
 export interface CloudSignedHostDeps {

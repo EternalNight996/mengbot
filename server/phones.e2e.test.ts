@@ -9,9 +9,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-import { launchVerificationServer, verificationServerEnvironment, type VerificationServer } from "../scripts/control-mb.ts";
+import { launchVerificationServer, verificationServerEnvironment, type VerificationServer } from "../scripts/control-mengbot.ts";
 import { PHONE_MCP_SERVER } from "../shared/phone-apps.ts";
-import { harnessMcpTokenEnv } from "./harness-mcp-token.ts";
+import { harnessMcpTokenEnv } from "./harness/harness-mcp-token.ts";
 import { PHONE_PLACE_PROMPT } from "./phones/instructions.ts";
 import { PHONE_INTERNAL_MCP_PATH } from "./phones/rpc.ts";
 import { READ_AND_DRAFT_REFUSAL } from "./read-and-draft.ts";

@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import { MAX_WINDOW_MINUTES } from "../cache-keepwarm.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { sessionIdlePolicy } from "../drivers/session-idle.ts";
-import { escapeNotes } from "../peer-provenance.ts";
+import { escapeNotes } from "../peer/peer-provenance.ts";
 import type { Message } from "../store.ts";
-import { turnClockLine, withTurnClock } from "../turn-clock.ts";
+import { turnClockLine, withTurnClock } from "../turn/turn-clock.ts";
 import {
   createRoomSessions, renderRoomDelta, ROOM_SESSION_ENGINES, roomSessionIdleMs,
   type RoomDispatch, type RoomDispatchInput, type RoomSessionEngine,

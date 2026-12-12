@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CloudSyncStore } from "./cloud-sync-store.ts";
-import { copyAge, createLentCopies } from "./lent-copies.ts";
-import { SharedComputers } from "./shared-computers.ts";
+import { CloudSyncStore } from "./cloud/cloud-sync-store.ts";
+import { copyAge, createLentCopies } from "./lent/lent-copies.ts";
+import { SharedComputers } from "./shared/shared-computers.ts";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const body = (result: any) => JSON.parse(result.content[0].text);
@@ -20,7 +20,7 @@ const desktop = randomUUID(), lending = randomUUID();
 const notes = randomUUID(), big = randomUUID(), docs = randomUUID();
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "mb-lent-copies-"));
+  dir = mkdtempSync(join(tmpdir(), "mengbot-lent-copies-"));
   now = Date.UTC(2026, 9, 27, 12);
   const store = new CloudSyncStore({ dataDir: join(dir, "data"), root: join(dir, "Synced") });
   const folder = store.register({ computerId: randomUUID(), computerName: "Ash-MBP", pcPath: "/Users/ash/Notes", name: "Notes" });

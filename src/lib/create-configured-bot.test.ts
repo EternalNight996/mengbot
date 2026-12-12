@@ -73,6 +73,14 @@ describe("configured bot creation", () => {
     expect(f.events).not.toContain("DELETE /api/bots/created");
   });
 
+  it("leaves the model to the server when the draft never named one, so auto-assign can run", async () => {
+    const f = fixture("ask");
+    expect(f.draft.template.profile.modelSelection).toBeUndefined();
+    await createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals);
+    expect(f.bodies[0]).not.toHaveProperty("modelSelection");
+    expect(f.bodies[0]).not.toHaveProperty("requireAvailableModel");
+  });
+
   for (const mode of ["ask", "auto", "full", "custom"] as const) {
     it(`commits ${mode} settings without reapplying the template`, async () => {
       const f = fixture(mode);

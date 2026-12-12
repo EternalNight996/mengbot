@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchSkillFromSource } from "./skill-fetch.ts";
+import { fetchSkillFromSource } from "./skill/skill-fetch.ts";
 
 const file = (name: string) => ({ type: "file", name, path: name, download_url: `https://raw.githubusercontent.com/a/b/main/${name}` });
 const dir = (path: string) => ({ type: "dir", name: path.split("/").at(-1), path });

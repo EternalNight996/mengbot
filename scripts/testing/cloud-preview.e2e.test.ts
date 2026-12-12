@@ -5,10 +5,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
+import { resolveAgentBrowserBinary } from "../../server/browser/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
-import { runControlMb } from "../control-mb.ts";
-import { UI_TOOLS_DIR } from "./control-mb-ui.ts";
+import { runControlMb } from "../control-mengbot.ts";
+import { UI_TOOLS_DIR } from "./control-mengbot-ui.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -27,7 +27,7 @@ describe("cloud preview recovery in the real renderer", () => {
     let stdout = "";
     let stderr = "";
     let info: FixtureInfo;
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-mb.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-mengbot.ts"), "ui", "launch"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });

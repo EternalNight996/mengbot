@@ -9,7 +9,7 @@ import {
   cloudBackendChangeError,
   vpsAliasResourceChangeError,
   vpsBotAliasChangeError,
-} from "./cloud-backend.ts";
+} from "./cloud/cloud-backend.ts";
 
 describe("cloud backend switching", () => {
   const activeTurnCases: Array<[string, boolean, boolean]> = [

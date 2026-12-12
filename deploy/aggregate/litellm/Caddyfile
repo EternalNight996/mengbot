@@ -1,0 +1,19 @@
+# 聚合网关的对外入口（同机 Caddy）：docker compose --profile tls up -d
+# 域名换这里一处即可；80/443 要在云厂商安全组放行，DNS 的 A 记录指到本机。
+apikey.mengbot.com.cn {
+	encode zstd gzip
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+	}
+	# 独立发钥匙后台（B 模式）：跑在宿主 172.17.0.1:4100
+	handle_path /admin* {
+		reverse_proxy 172.17.0.1:4100
+	}
+	# 其余全部是网关；流式要关掉缓冲，否则首字会被攒住
+	handle {
+		reverse_proxy litellm:4000 {
+			flush_interval -1
+		}
+	}
+}

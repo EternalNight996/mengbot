@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { loadMarketApps, marketAppsUrl, parseMarketApiApps, parseMarketApps, setMarketAppsForTests } from "./market-apps.ts";
+import { loadMarketApps, marketAppsUrl, parseMarketApiApps, parseMarketApps, setMarketAppsForTests } from "./market/market-apps.ts";
 
 const payload = [
   { slug: "feishu", label: "飞书", blurb: "消息、日历与云文档", categories: ["communication", "productivity"] },
@@ -45,7 +45,7 @@ describe("the market app catalog", () => {
     setMarketAppsForTests(null);
     const fetcher = vi.fn(async () => jsonResponse(payload));
     const first = await loadMarketApps({ fetcher: fetcher as unknown as typeof fetch, now: 1_000 });
-    const second = await loadMarketApps({ fetcher: fetcher as unknown as typeof fetch, now: 61_000 });
+    const second = await loadMarketApps({ fetcher: fetcher as unknown as typeof fetch, now: 30_000 });
     expect(first?.map((card) => card.slug)).toEqual(["feishu", "wecom"]);
     expect(second).toEqual(first);
     expect(fetcher).toHaveBeenCalledTimes(1);

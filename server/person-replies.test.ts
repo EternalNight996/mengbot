@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { queuedChannelMessage, queueChannelMessage } from "./channel-queue.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
-import { createPersonReplies, type PersonReplyDeps } from "./person-replies.ts";
+import { createPersonReplies, type PersonReplyDeps } from "./person/person-replies.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { SendSequencer } from "./send-idempotency.ts";
 import { drainSteeredMessages, queuedSteeredMessage, queueSteeredMessage } from "./steer-queue.ts";

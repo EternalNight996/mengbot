@@ -16,10 +16,10 @@ import { openCredentialBroker, type CredentialBroker } from "./bot-box/broker.ts
 import type { AppConfig } from "./config.ts";
 import type { McpServerSpec, RemoteMcpSpec } from "./contracts.ts";
 import { createTeamConnectionsHost } from "./host/team-connections-host.ts";
-import { RemoteMcpClient } from "./mcp-http.ts";
-import { McpOAuthManager } from "./mcp-oauth.ts";
-import { probeMcpServer } from "./mcp-probe.ts";
-import { personKey } from "./person-key.ts";
+import { RemoteMcpClient } from "./mcp/mcp-http.ts";
+import { McpOAuthManager } from "./mcp/mcp-oauth.ts";
+import { probeMcpServer } from "./mcp/mcp-probe.ts";
+import { personKey } from "./person/person-key.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 
 const ADA = personKey({ id: "", email: "ada@acme.test" });
@@ -32,7 +32,7 @@ describe.skipIf(process.platform === "win32")("a member's own MCP server and the
   let mounted: Record<string, McpServerSpec> = {};
 
   beforeAll(async () => {
-    dir = mkdtempSync(join(tmpdir(), "mb-team-box-mcp-"));
+    dir = mkdtempSync(join(tmpdir(), "mengbot-team-box-mcp-"));
     own = await startFakeHttpMcp({ exactPath: true, tools: [{ name: "plan_seating" }], requireHeader: { name: "Authorization", value: ADA_KEY } });
     gateway = await startFakeHttpMcp({
       exactPath: true, tools: [{ name: "lookup_order" }],

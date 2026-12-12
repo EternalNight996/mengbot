@@ -12,24 +12,34 @@ import { GuidedTour } from "@/components/onboarding/GuidedTour";
 import { LiveCallHost } from "@/components/LiveCallHost";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
 import { initAnalytics } from "@/lib/analytics";
-import { AnalyticsConsent } from "@/components/AnalyticsConsent";
 import { parseComputerHelp } from "@/lib/computer-control";
 import { Sidebar } from "@/components/Sidebar";
+import { usePhoneRoute } from "@/mobile/use-mobile-route";
+import { useEdgeSwipeBack } from "@/mobile/use-edge-swipe-back";
+import { rememberListScroll, restoreListScroll } from "@/mobile/phone-list-scroll";
+import { useMentionLink } from "@/mobile/use-mention-link";
+import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { ChatView } from "@/components/ChatView";
 import { GroupView } from "@/components/GroupView";
-import { SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQuery } from "@/lib/use-media-query";
+import { PHONE_LAYOUT, SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQuery } from "@/lib/use-media-query";
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
-  ActivityPanel, BotSettingsDialog, CloudAddDialog, ComputerPanel, FilesView, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
-  PluginsPanel, preloadScreens, RemoteAgentSettingsPanel, RemoteDesktopPanel, RoomPanel, SettingsModal, TeamMapPage, TriggersPage,
+  ActivityPanel, BotSettingsDialog, CloudAddDialog, CloudConsolePage, ComputerPanel, FilesView, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
+  MarketHubPanel, NewBotDialog, PluginsPanel, preloadScreens, RemoteAgentSettingsPanel, RemoteDesktopPanel, RoomPanel, SettingsModal,
+  TeamMapPage, TriggersPage,
 } from "@/components/lazy-screens";
+import { closeHireDialog, useHireDialog } from "@/lib/hire-dialog";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { useMarketHub } from "@/lib/market-hub";
 import { useRoomPanelShown } from "@/lib/room-panel";
 import { WorkspaceBackupRecovery } from "@/components/WorkspaceBackupSettings";
 import { NotificationRail, NotificationsPanel } from "@/components/NotificationsPanel";
 import { useNotificationFeed } from "@/lib/notification-preferences";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { AppNotices } from "@/components/AppNotices";
+import { CloudInboxPopups } from "@/components/InboxPopup";
+import { ToastHost } from "@/components/ToastHost";
+import { CloudSignInNotice } from "@/components/CloudSignInNotice";
 import { BotLimitPopup } from "@/components/BotLimitPopup";
 import { CloudAsleepStrip } from "@/components/CloudAsleepStrip";
 import { LiveConnectionStrip } from "@/components/LiveConnectionStrip";
@@ -81,6 +91,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   useInboxLoader(`${inboxVersion(state.bots) ?? ""}|${needsYou}`);
   const inboxReady = useInboxReady();
   const inboxShown = useInboxPanel().open && inboxReady;
+  const marketHub = useMarketHub();
   // A Switch AI pick lands once its stopped turn's chat is idle, wherever the person is by then.
   useAiSwitchKeeper({ bots: state.bots, dispatch });
   const showThreads = useShowThreads();
@@ -93,6 +104,50 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const twoSidePanelsFit = useMediaQuery(TWO_SIDE_PANELS_FIT, true);
   const sidebarAndPanelFit = useMediaQuery(SIDEBAR_AND_PANEL_FIT, true);
   const sidebarInline = useMediaQuery(SIDEBAR_INLINE, false);
+  // 手机端把"列表 ⇄ 会话"交给浏览器历史：返回键、侧滑、深链都落在原生栈上。
+  const phone = useMediaQuery(PHONE_LAYOUT, false);
+  const phoneRoute = usePhoneRoute(phone);
+  /** Set when the person presses a row in the list; consumed by the selection effect below. A flag, not a timestamp:
+   * a slow first paint can take longer than any fixed window, and then the chat would open without a "?chat=" entry. */
+  const phonePicked = useRef(false);
+  /** The chat a "?chat=" link already selected, so hydration or a later re-render does not select it again. */
+  const phoneDeepLinked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!phone) return;
+    setDrawerOpen(phoneRoute.chatId === null);
+    if (phoneRoute.chatId === null) {
+      // 抽屉动画约 200ms，等它落位再放回滚动位置
+      const timer = window.setTimeout(restoreListScroll, 260);
+      return () => window.clearTimeout(timer);
+    }
+  }, [phone, phoneRoute.chatId]);
+  // 列表里点开一行 → 把会话推进历史（只有用户真的按过行才算，避免首屏自动选中也压栈）
+  useEffect(() => {
+    if (!phone || !state.selectedId || !phonePicked.current) return;
+    phonePicked.current = false;
+    rememberListScroll();
+    phoneRoute.open(state.selectedId);
+  }, [phone, state.selectedId, phoneRoute]);
+  // 左边缘右滑 = 返回列表（只在会话页生效）
+  useEdgeSwipeBack(phone && phoneRoute.chatId !== null, phoneRoute.back);
+  // 深链 `?chat=x&mention=y`：进会话后滚到那条 @我的消息，然后摘掉参数
+  useMentionLink(phone, phoneRoute.chatId, phoneRoute.mentionId, phoneRoute.consumeMention);
+  // 深链的会话 id 要真的选中：路由只负责地址栏，选谁还是 store 说了算（分享链接、通知链接都靠这条）。
+  useEffect(() => {
+    if (!phone) return;
+    const target = phoneRoute.chatId;
+    if (!target) {
+      phoneDeepLinked.current = null;
+      return;
+    }
+    if (phoneDeepLinked.current === target) return;
+    const known = state.bots.some((candidate) => candidate.id === target) || state.groups.some((candidate) => candidate.id === target);
+    if (!known) return; // hydration 还没到，等 bots/groups 到位再试
+    phoneDeepLinked.current = target;
+    if (state.selectedId !== target) dispatch({ type: "select", id: target });
+  }, [phone, phoneRoute.chatId, state.selectedId, state.bots, state.groups, dispatch]);
+  // 手机键盘避让：只在这里挂一次，见 hooks/use-keyboard-inset.ts
+  useKeyboardInset();
   useEffect(() => {
     if (!window.ogb?.environments) return;
     const open = (computerId?: string | null) => {
@@ -150,7 +205,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const advanced = useAdvancedMode();
   const roomPanelOpen = useRoomPanelShown({ group, state, simple: !advanced && !remoteClient });
   const sidePanelOpen = (Boolean(bot) && (state.settingsOpen || state.computerOpen || state.inspectorOpen || state.activityOpen)) || roomPanelOpen || (notificationFeed && state.notificationsOpen) || inboxShown;
-  const collapseSidebar = sidePanelOpen && !sidebarAndPanelFit;
+  // A phone's drawer is a full screen of its own; collapsing it to icons when a panel opens leaves a narrow,
+  // unusable rail (and the panel fought it for the width).
+  const collapseSidebar = !phone && sidePanelOpen && !sidebarAndPanelFit;
   const calendarFocus = state.activeView === "routines" && state.routinesFocus.view === "calendar";
 
   const noEngines =
@@ -218,8 +275,15 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   useEffect(() => preloadScreens(), []);
 
   useEffect(() => {
+    // On a phone the drawer follows the route (the chat list is the home page), so a restored selection must not
+    // close it on first paint; row taps and the route close it themselves.
+    if (phone) return;
     setDrawerOpen(false);
-  }, [state.selectedId, bot?.threadId, group?.threadId, state.activeView, state.pluginsOpen, state.settingsOpen]);
+  }, [phone, state.selectedId, bot?.threadId, group?.threadId]);
+  // Opening another page (Tools row, bottom tab, settings) still gets the drawer out of the way on both.
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [state.activeView, state.pluginsOpen, state.settingsOpen]);
 
   useEffect(() => {
     if (state.activeView === "routines" && previousViewRef.current !== "routines") {
@@ -312,8 +376,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     <LiveConnectionStrip connected={state.connected} hydrated={state.hydrated === true} />
     <CloudSendStrip cloudHome={state.config?.cloudHome === true} />
     <HomeLine />
-    <AnalyticsConsent />
     <AppNotices quiet={paletteOpen || drawerOpen || Boolean(localVmWorkspaceBotId)} viewer={viewer} />
+    <CloudInboxPopups quiet={paletteOpen || drawerOpen} />
   </>;
   return (
     <div className={cn("flex h-full flex-col", framed && "bg-frame")}>
@@ -326,7 +390,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         ref={menuButtonRef}
         aria-label="Open bot list"
         aria-expanded={drawerOpen}
-        onClick={() => setDrawerOpen(true)}
+        onClick={() => { if (!(phone && phoneRoute.back())) setDrawerOpen(true); }}
         className="absolute left-3 top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink max-md:flex max-md:size-9 max-md:items-center max-md:justify-center max-md:rounded-full max-md:border max-md:border-hairline max-md:bg-card max-md:p-0 max-md:text-ink md:hidden"
       >
         <Menu size={18} className="max-md:hidden" />
@@ -335,7 +399,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {drawerOpen && !calendarFocus && (
         <div
           aria-hidden
-          onMouseDown={(e) => e.target === e.currentTarget && setDrawerOpen(false)}
+          onMouseDown={(e) => { if (!phone && e.target === e.currentTarget) setDrawerOpen(false); }}
           className="absolute inset-0 z-30 bg-black/50 md:hidden"
         />
       )}
@@ -346,15 +410,23 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         className={framed ? "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-app" : "contents"}>
       {framed && strips}
       <div className={framed ? "relative flex min-h-0 flex-1" : "contents"}>
-      {!calendarFocus && <Sidebar
+      {!calendarFocus && <div className="contents" onPointerDownCapture={(event) => {
+        const target = event.target;
+        if (phone && target instanceof Element && target.closest("[data-sidebar-bot-row], [data-sidebar-group-row], [data-sidebar-thread-row]")) phonePicked.current = true;
+      }}><Sidebar
         collapseToIcons={collapseSidebar}
         open={drawerOpen}
         onClose={() => {
-          setDrawerOpen(false);
+          // The drawer has to go even when there is no "?chat=" entry to pop (a Tools row or a tab was picked,
+          // or the person tapped the scrim): the panel behind it is what they asked for.
+          if (phone) { if (!phoneRoute.back()) setDrawerOpen(false); }
+          else setDrawerOpen(false);
           menuButtonRef.current?.focus();
         }}
-      />}
-      {state.activeView === "team-map" ? (
+      /></div>}
+      {state.activeView === "cloud-console" ? (
+        <CloudConsolePage />
+      ) : state.activeView === "team-map" ? (
         <TeamMapPage />
       ) : state.activeView === "files" ? (
         <FilesView />
@@ -424,11 +496,13 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       </div>
       </div>
       {state.appSettingsOpen && <SettingsModal />}
+      <HireDialogHost />
       {cloudAddOpened.current && <CloudAddDialog />}
       <CloudHowTo />
       <CloudSetup viewer={viewer} welcomeShown={welcomeOnScreen} />
       <WelcomeKeeper viewer={viewer} />
       {state.pluginsOpen && <PluginsPanel />}
+      {marketHub.open && <MarketHubPanel />}
       {state.shortcutsOpen && (
         <KeyboardShortcutsModal
           open={state.shortcutsOpen}
@@ -469,10 +543,20 @@ function Application() {
         <CloudTimeZoneSync viewer={viewer} />
         <GuidedTour />
         <LiveCallHost />
+        <CloudSignInNotice />
+        <ToastHost />
         <FirstConversationTour quiet={spotlightsQuiet(viewer)} />
       </StoreProvider>
     </DesktopCapabilitiesProvider>
   );
+}
+
+function HireDialogHost() {
+  const hire = useHireDialog();
+  if (!hire.open) return null;
+  return <NewBotDialog initialMallQuery={hire.seed} initialSection={hire.section}
+    onClose={closeHireDialog}
+    onCreated={(bot) => { closeHireDialog(); hire.onCreated?.(bot); }} />;
 }
 
 export default function App() {

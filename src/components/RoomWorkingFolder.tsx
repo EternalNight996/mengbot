@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { shortPath } from "@/lib/short-path";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
+import { RoomLead } from "./room-panel/RoomLead";
 
 /**
  * PATCHed directly, not via patchGroup: the server validates the path, and a rejected folder must not stick in local
@@ -18,8 +19,8 @@ export function RoomWorkingFolder({ group, heading = true }: { group: Group; hea
   const [saving, setSaving] = useState(false);
   const canPick = Boolean(window.ogb?.pickFolder);
   const pinned = group.pinnedCwd;
-  const locked = pinned !== undefined;
-  const shownCwd = locked ? (pinned ?? undefined) : group.cwd;
+  const locked = typeof pinned === "string";
+  const shownCwd = locked ? pinned : group.cwd;
 
   const save = async (cwd: string | null) => {
     setSaving(true);
@@ -88,6 +89,11 @@ export function RoomWorkingFolder({ group, heading = true }: { group: Group; hea
         </form>
       )}
       {error && <div className="mt-2 text-[12px] text-danger">{error}</div>}
+      {!group.dm && (
+        <div className="mt-3 border-t border-hairline/30 pt-3">
+          <RoomLead group={group} />
+        </div>
+      )}
     </div>
   );
 }

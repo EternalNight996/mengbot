@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadBundledSkills, selectBundledSkills } from "./skill-library.ts";
+import { loadBundledSkills, selectBundledSkills } from "./skill/skill-library.ts";
 
 describe("social-posts skill guide", () => {
   const skills = loadBundledSkills(join(process.cwd(), "skills"));

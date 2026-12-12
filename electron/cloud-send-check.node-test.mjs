@@ -134,7 +134,7 @@ test("each conversation's check says the rows My Cloud lacks and whether its pat
 test("a move's check passes only when nothing is missing, every path holds, and every line of the owner's carries them", () => {
   const passing = { gaps: { items: [], parts: [], memory: [], rooms: [], connections: [], conversations: [] },
     chats: [{ threadId: "t-a", missing: 0, unstamped: 0, path: "equal" }, { threadId: "t-b", missing: 0, unstamped: 0, path: "inside" }],
-    attachments: [], secrets: { equal: ["1password"], differs: [], missing: [] } };
+    attachments: [], secrets: { equal: ["bitwarden"], differs: [], missing: [] } };
   assert.equal(checkPassed(passing), true);
   for (const [why, failing] of [
     ["a gap", { ...passing, gaps: { ...passing.gaps, memory: [{ bot: "ember", path: "MEMORY.md" }] } }],
@@ -158,8 +158,8 @@ test("the attachments and credentials My Cloud lacks or holds otherwise are name
   };
   assert.deepEqual(await missingAttachments(session, names), names.filter((name) => name.startsWith("00000001")));
   assert.deepEqual(checked, [2_000, 500]);
-  const handoff = async (what) => ({ secrets: { "login:a|b": `h:${what.nonce}`, "key:openrouter": "mine", "mcp:docs": "d", "1password": "p" } });
-  const secrets = await checkSecrets({ handoff, session, skip: new Set(["1password"]) });
+  const handoff = async (what) => ({ secrets: { "login:a|b": `h:${what.nonce}`, "key:openrouter": "mine", "mcp:docs": "d", "bitwarden": "p" } });
+  const secrets = await checkSecrets({ handoff, session, skip: new Set(["bitwarden"]) });
   assert.deepEqual(secrets, { equal: ["login:a|b"], differs: ["key:openrouter"], missing: ["mcp:docs"] });
   await assert.rejects(checkSecrets({ handoff: async () => ({}), session }), /could not be checked/u);
 });

@@ -1,11 +1,11 @@
 // What a person's Stop does to a direct thread: the Stop button (POST /api/bots/:id/interrupt), a typed "stop"
 // while the bot works (acceptDirectSend), and "Restart turn" from the send menu. A stop ends what the request handed out too.
 import type { Handoffs } from "../delta-context.ts";
-import { addressesEveryone, isStopCommand } from "../room-holds.ts";
+import { addressesEveryone, isStopCommand } from "../room/room-holds.ts";
 import type { RoutineManager } from "../routines.ts";
 import { serverLine } from "../server-lines.ts";
 import type { Message, Store } from "../store.ts";
-import type { UsageTrigger } from "../usage-ledger.ts";
+import type { UsageTrigger } from "../usage/usage-ledger.ts";
 
 export interface PersonStopDeps {
   store: Pick<Store, "appendMessage" | "bot" | "botByThread" | "groupByThread" | "taskByThread" | "tasks">;

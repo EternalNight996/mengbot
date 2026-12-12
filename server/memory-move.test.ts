@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
-import { journalFile, JOURNAL_DIR } from "./memory-journal.ts";
-import { moveMemoryLayer } from "./memory-move.ts";
+import { journalFile, JOURNAL_DIR } from "./memory/memory-journal.ts";
+import { moveMemoryLayer } from "./memory/memory-move.ts";
 import { ensureWorkspace, isMemorySeed, workspaceDir } from "./workspace.ts";
 
 const at = (layer: string, path: string) => join(workspaceDir(layer), path);

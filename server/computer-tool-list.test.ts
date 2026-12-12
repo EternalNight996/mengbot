@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { LENT_SCREEN_TOOLS } from "../electron/lent-screen-tools.mjs";
-import { listsComputerTool } from "./computer-tool-list.ts";
+import { LENT_SCREEN_TOOLS } from "../shared/runtime/lent-screen-tools.mjs";
+import { listsComputerTool } from "./computer/computer-tool-list.ts";
 import { CUA_DRIVER_WINDOWS_TOOLS } from "./testing/cua-driver-tools.ts";
 
 const SCREEN_WORK = [

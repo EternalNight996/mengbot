@@ -7,11 +7,11 @@ import type { AppConfig } from "../config.ts";
 import { SERVER_PREFIXES } from "../drivers/agents-bridge.ts";
 import { MCP_CONFIG_BUSY, runsElsewhere, type McpConfig, type McpConfigRefusal } from "../host/mcp-config.ts";
 import { MCP_KEY_EXPIRED, type McpApplied, type McpCardAction, type McpUpdateFields } from "../host/mcp-requests.ts";
-import type { BotKept, BotMcpServerAdd } from "../mcp-bot-servers.ts";
-import { BOT_STRIPPED_KEYS, botChangeLines, botListing, botMayChange, botServerTarget, isSecretRef, mcpOwner, mergeBotUpdate } from "../mcp-bot-rules.ts";
-import type { McpAuthState, McpOAuthManager } from "../mcp-oauth.ts";
-import type { McpProbeResult } from "../mcp-probe.ts";
-import { isRemoteMcpServer, parseMcpServerMutation, parseStoredMcpServer, type StoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "../mcp-registry.ts";
+import type { BotKept, BotMcpServerAdd } from "../mcp/mcp-bot-servers.ts";
+import { BOT_STRIPPED_KEYS, botChangeLines, botListing, botMayChange, botServerTarget, isSecretRef, mcpOwner, mergeBotUpdate } from "../mcp/mcp-bot-rules.ts";
+import type { McpAuthState, McpOAuthManager } from "../mcp/mcp-oauth.ts";
+import type { McpProbeResult } from "../mcp/mcp-probe.ts";
+import { isRemoteMcpServer, parseMcpServerMutation, parseStoredMcpServer, type StoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "../mcp/mcp-registry.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 

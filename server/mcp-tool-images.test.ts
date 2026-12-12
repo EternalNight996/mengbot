@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractMcpImages } from "./mcp-tool-images.ts";
+import { extractMcpImages } from "./mcp/mcp-tool-images.ts";
 
 describe("extractMcpImages", () => {
   it("pulls image blocks out of a raw content array, ignoring text", () => {

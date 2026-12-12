@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { launchVerificationServer, runControlMb, type VerificationServer } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb, type VerificationServer } from "../scripts/control-mengbot.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { openSse } from "./testing/sse.ts";
-import { CAPTURE_MARKER } from "./memory-capture.ts";
-import { ORGANIZE_MARKER } from "./memory-organize.ts";
-import { TIDY_MARKER } from "./memory-tidy.ts";
-import { readUsage } from "./usage-ledger.ts";
+import { CAPTURE_MARKER } from "./memory/memory-capture.ts";
+import { ORGANIZE_MARKER } from "./memory/memory-organize.ts";
+import { TIDY_MARKER } from "./memory/memory-tidy.ts";
+import { readUsage } from "./usage/usage-ledger.ts";
 
 describe("spend cap and prices through real turns", () => {
   let session: VerificationServer;
@@ -18,7 +18,7 @@ describe("spend cap and prices through real turns", () => {
 
   beforeEach(async () => {
     // The folder shape core looks for: <dir>/server/index.js exporting register().
-    layerDir = mkdtempSync(join(tmpdir(), "mb-fake-layer-"));
+    layerDir = mkdtempSync(join(tmpdir(), "mengbot-fake-layer-"));
     mkdirSync(join(layerDir, "server"));
     writeFileSync(join(layerDir, "server", "index.js"), 'export async function register() { return { customer: "Fixture Co", features: ["budgets", "billing"], expiresAt: "2099-01-01" }; }\n');
     session = await launchVerificationServer(process.env, undefined, undefined, undefined, { dir: layerDir, licenseKey: "fixture-key" });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { captureRecentLog } from "./recent-log.ts";
+import { captureRecentLog } from "./recent/recent-log.ts";
 
 describe("the server's recent warnings and errors", () => {
   it("keeps the latest 200 warn and error lines, redacted and cut, and still prints every line", () => {

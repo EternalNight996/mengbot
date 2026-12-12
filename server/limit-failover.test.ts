@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { failoverLine, LimitFailovers, limitBackupAllowed, type LimitFailover } from "./limit-failover.ts";
+import { failoverLine, LimitFailovers, limitBackupAllowed, type LimitFailover } from "./limit/limit-failover.ts";
 
 const claude = { instanceId: "claude", driverKind: "claudeAgent" };
 const NOW = Date.parse("2026-10-19T10:00:00Z");
@@ -35,7 +35,7 @@ describe("LimitFailovers", () => {
   const from = { instanceId: "claude", model: "claude-sonnet-5" };
   const to = { instanceId: "codex", model: "gpt-fake-default" };
   function fixture(options: { blocked?: number | null; current?: typeof from | null; allowed?: boolean; signedOut?: () => boolean } = {}) {
-    const dir = mkdtempSync(join(tmpdir(), "mb-limit-failovers-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-limit-failovers-"));
     dirs.push(dir);
     let now = NOW;
     const state = { blocked: options.blocked ?? null, current: options.current === undefined ? to : options.current };

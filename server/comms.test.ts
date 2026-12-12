@@ -190,7 +190,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
 
   beforeAll(async () => {
     chmodSync(FAKE_CLI, 0o755);
-    home = mkdtempSync(join(tmpdir(), "mb-comms-test-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-comms-test-"));
     gateFile = join(home, "helper-gate");
     holdFile = join(home, "helper-hold");
     const antigravityDirectory = join(home, "fake-antigravity");
@@ -1025,7 +1025,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
   );
 
   it(
-    "continues a delegated teammate's step cap in place and returns the stall to its delegator",
+    "finishes a delegated teammate's long turn in place, with no step cap and no Continue task",
     async () => {
       compatAnswer = "steps";
       try {
@@ -1034,25 +1034,24 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
         const asker = await named("Asker", { modelSelection: DELEGATOR });
         expect((await startRoutine(asker.id, "hey @CapHelper please pick this up")).status).toBe(201);
 
-        let failed: any;
+        let replied: any;
         await waitUntil(async () => {
           const askerBot = await bot(asker.id);
-          failed = askerBot.messages.find((m: any) => m.kind === "activity" && m.tool?.ok === false && m.from?.botId === helper.id);
-          return Boolean(failed) && lastText(askerBot.messages)?.text === WOKE_WITH_FAILURE && !askerBot.busy;
-        }, 90_000, "the stall never reached the delegator");
-        expect(failed.tool.name).toMatch(/^CapHelper — failed: Stopped after 64 steps without a final answer\./);
-        expect(failed.tool.name).not.toContain("\n");
+          replied = askerBot.messages.find((m: any) => m.kind === "activity" && m.from?.botId === helper.id);
+          return Boolean(replied) && lastText(askerBot.messages)?.text === WOKE_WITH_RESULT && !askerBot.busy;
+        }, 180_000, "the teammate's result never reached the delegator");
+        // The 64-step cap used to stop this turn and hand off a Continue task. The tool budget now closes the turn out
+        // in place, so the delegator gets the teammate's own text instead of a stall.
         const tasks = (await bot(helper.id)).tasks;
         expect(tasks.map((task: any) => task.title).filter((title: string) => title?.startsWith("Continue:"))).toEqual([]);
         const handed = assignments(helper.id, asker.id);
         expect(handed).toHaveLength(1);
-        expect(handed[0]).toMatchObject({ status: "failed", outcome: "stalled", executions: 2 });
-        expect(handed[0]!.outcomeDetail).toMatch(/^Stopped after 2 continuations without progress: Stopped after 64 steps/);
+        expect(handed[0]).toMatchObject({ status: "completed", outcome: "done" });
       } finally {
         compatAnswer = "hang";
       }
     },
-    120_000,
+    240_000,
   );
 
   it(

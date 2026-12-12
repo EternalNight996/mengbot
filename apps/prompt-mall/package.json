@@ -1,0 +1,17 @@
+{
+  "name": "@mengbot/prompt-mall",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MengBot 提示词商城：提示词作品展示、云端投稿、审核后台（web/ + server/）",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server/server.mjs",
+    "dev": "node server/server.mjs",
+    "smoke": "node server/scripts/smoke.mjs",
+    "seed": "node server/scripts/seed-demo.cjs",
+    "check": "node --check web/market.js && node --check server/server.mjs"
+  }
+}

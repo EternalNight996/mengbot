@@ -6,7 +6,7 @@ const { join } = posix;
 
 /** A workspace name: DNS label and Unix user suffix at once. */
 export const FLEET_SLUG = /^[a-z][a-z0-9-]{1,30}$/;
-export const FLEET_USER_PREFIX = "mb-";
+export const FLEET_USER_PREFIX = "mengbot-";
 export const FLEET_FIRST_PORT = 8810;
 export const FLEET_PORT_STRIDE = 10;
 
@@ -34,7 +34,7 @@ export function fleetLayout(root = "/"): FleetLayout {
     unitFile: at("etc", "systemd", "system", "mengbot@.service"),
     fenceFile: at("etc", "mengbot", "fence.nft"),
     fenceUnitFile: at("etc", "systemd", "system", "mengbot-fence.service"),
-    caddyDir: at("etc", "caddy", "mb.d"),
+    caddyDir: at("etc", "caddy", "mengbot.d"),
     caddyfile: at("etc", "caddy", "Caddyfile"),
     homesDir: at("var", "lib", "mengbot"),
     agentUnitFile: at("etc", "systemd", "system", "mengbot-fleet.service"),
@@ -259,7 +259,7 @@ export interface WorkspaceSeed {
   brandJson?: string;
 }
 
-export const MANAGED_OPENROUTER = "mb-managed-openrouter";
+export const MANAGED_OPENROUTER = "mengbot-managed-openrouter";
 
 /** The gateway validates assignments too; keep filesystem seeds bounded and literal. */
 export function openRouterModelIds(value: unknown): string[] {

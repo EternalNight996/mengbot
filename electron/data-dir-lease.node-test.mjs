@@ -10,14 +10,14 @@ import {
   acquireDataDirLease,
   acquireDataDirLeaseForProcess,
   clearRecordsFromOtherMachines,
-} from "./data-dir-lease.mjs";
+} from "../shared/runtime/data-dir-lease.mjs";
 
-const MODULE_URL = new URL("./data-dir-lease.mjs", import.meta.url).href;
+const MODULE_URL = new URL("../shared/runtime/data-dir-lease.mjs", import.meta.url).href;
 const LEASE_NAME = "mengbot-server.lease";
 const roots = [];
 
 function temporaryDirectory(name = "data") {
-  const root = mkdtempSync(path.join(tmpdir(), "mb-electron-lease-"));
+  const root = mkdtempSync(path.join(tmpdir(), "mengbot-electron-lease-"));
   roots.push(root);
   const dataDir = path.join(root, name);
   mkdirSync(dataDir, { recursive: true });
@@ -362,7 +362,7 @@ test("a foreign-host reaper fails closed and identifies its preserved recovery r
 });
 
 test("legacy data is moved before lease creation", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "mb-electron-legacy-"));
+  const root = mkdtempSync(path.join(tmpdir(), "mengbot-electron-legacy-"));
   roots.push(root);
   const legacyDataDir = path.join(root, ".opengrokbot");
   const dataDir = path.join(root, ".mengbot");

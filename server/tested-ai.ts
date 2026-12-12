@@ -17,8 +17,8 @@ import { dirname } from "node:path";
 import { aiSignInKey, rankAis, type AiTestState } from "../shared/ai-ranking.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import type { ModelSelection, ProviderSnapshot } from "./contracts.ts";
-import { readyToRun, signedOut, type DefaultSelectionContext, type SelectableInstance } from "./default-model-selection.ts";
-import { checkEngine, type CheckableEngine, type EngineCheck } from "./engine-check.ts";
+import { readyToRun, signedOut, type DefaultSelectionContext, type SelectableInstance } from "./default/default-model-selection.ts";
+import { checkEngine, type CheckableEngine, type EngineCheck } from "./engine/engine-check.ts";
 import type { Store } from "./store.ts";
 
 export interface TestedAiDeps {

@@ -1,7 +1,7 @@
 import { OrganizationIdentity } from "./OrganizationIdentity";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { createPortal } from "react-dom";
-import { Archive, Bot as BotIcon, Check, ChevronRight, ClipboardCopy, Crown, FolderPlus, Library, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, Phone, Pin, Plus, Search, TextQuote, Trash2, Users, X } from "lucide-react";
+import { Archive, Bot as BotIcon, Check, ChevronRight, ClipboardCopy, Cloud, Crown, FolderPlus, Globe, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, Phone, Pin, Plus, Search, TextQuote, Trash2, Users, UsersRound, X, Zap } from "lucide-react";
 import { api, useStore, formatTime, visibleMessages, currentTaskBot, botOpensTo, openBot, openThread, type Action, type AppState, type Bot, type BotProject, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { approvalModeFor } from "../../shared/approval-mode";
 import { liveActivityLabel } from "@/lib/live-activity";
@@ -38,6 +38,7 @@ import { BotProjectDialog, FolderActions, FolderIcon, navigateThreadMenu } from 
 import { NewTaskFolderDialog } from "./NewTaskFolderDialog";
 import { GroupThreadList } from "./SidebarGroupThreadList";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { openHireDialog } from "@/lib/hire-dialog";
 import { draggedFolder, FOLDER_DRAG_TYPE, moveFolder, placeFolder } from "@/lib/folder-order";
 import { folderUnreadThreadIds, markFolderRead } from "@/lib/folder-read";
 import { HelperThreadGroup, orderedThreadList, partitionHelperThreads, SidebarThreadRow, stampClock, threadRecency, threadRowActions, useRelativeNow, useRevealedThreadRow, useSnoozeExpiry, visibleSidebarThreads } from "./SidebarThreadRow";
@@ -74,7 +75,6 @@ import { GlassBar, GlassScrollFrame, GlassScroller } from "./GlassScrollFrame";
 import { DesktopWorkspaceSwitcher, endCloudHowTo } from "./DesktopWorkspaceSwitcher"; import { PlaceTint } from "./PlaceTint"; import { ChromeRailToggle } from "./ChromeRailToggle";
 import { useCloudOwner } from "./CloudOwner";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
-import { appVersion } from "@/lib/app-links";
 import { NeedsYouButton, OwnerPickerHost, pickOwnerOf } from "./TeamOwner"; import { SidebarPeople } from "./SidebarPeople"; import { SidebarInboxRow } from "./SidebarInboxRow"; import { SidebarActiveThreads } from "./SidebarActiveThreads"; import { setAttentionPinned, useAttentionPinned } from "./inbox/attention-pinned"; import { useInboxSupport } from "@/state/inbox";
 import { showWhoReportsToWhom, TeamMenuItems } from "./SidebarTeamMenu";
 import { MENU_ITEM, MENU_SHEET } from "./menu-recipe";
@@ -99,8 +99,8 @@ import { SidebarPinnedThreadsPanel } from "./SidebarPinnedThreadsPanel";
 import { useLiveMedia } from "@/lib/live-call-media";
 import { LiveCallPill, liveBadgeFor } from "./LiveCallPill";
 import { ShortcutHint } from "./ShortcutHint";
-import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { MALL_WEB_PANEL } from "@/lib/web-panels";
 import { myDefaultBot, useViewerEmail, useWelcomingBot } from "@/lib/default-bot";
 import { PinnedBotRoster, PinnedCircleThreadSection } from "./PinnedCircleThreads";
 import { archiveBotWithNotice, onArchiveNotice } from "./bot-archive";
@@ -969,6 +969,7 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
   const [plusOpen, setPlusOpen] = useState(false);
   const plusMotion = useMenuMotion(plusOpen);
   const advanced = useAdvancedMode();
+
   const attentionPinned = useAttentionPinned();
   const inboxSupport = useInboxSupport();
   const [newRoom, setNewRoom] = useState(false);
@@ -1023,8 +1024,43 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [open, onClose, confirm, deletingRoom]);
 
+  const plusButtonRef = useRef<HTMLButtonElement>(null);
   const plusMenuRef = useRef<HTMLDivElement>(null);
-  usePopoverDismiss(plusOpen, plusMenuRef, () => setPlusOpen(false));
+  /** Fixed coordinates for the portal menu. The sidebar head sits in a glass bar with `isolation: isolate` and a
+   * backdrop blur; an absolutely positioned menu there is composited into that layer and clipped by it, which is what
+   * made the list's lower rows fuzzy. Rendering into body keeps the menu above every sidebar layer. */
+  const [plusAnchor, setPlusAnchor] = useState<{ top: number; left?: number; right?: number } | null>(null);
+  const closePlus = () => { setPlusOpen(false); setPlusAnchor(null); };
+  const togglePlus = () => {
+    if (plusOpen) { closePlus(); return; }
+    const rect = plusButtonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setPlusAnchor(rail
+      ? { top: rect.top, left: rect.right + 16 }
+      : { top: rect.bottom + 6, right: Math.max(8, window.innerWidth - rect.right) });
+    setPlusOpen(true);
+  };
+  useEffect(() => {
+    if (!plusOpen) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (plusButtonRef.current?.contains(target) || plusMenuRef.current?.contains(target)) return;
+      closePlus();
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") closePlus(); };
+    // The anchor is a screen position: any scroll or resize would leave the menu floating away from its button.
+    const onLayout = () => closePlus();
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onLayout);
+    window.addEventListener("scroll", onLayout, true);
+    return () => {
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onLayout);
+      window.removeEventListener("scroll", onLayout, true);
+    };
+  }, [plusOpen]);
 
   useEffect(() => {
     if (remoteClient) return;
@@ -1043,6 +1079,13 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
       setTeamLibraryOpen(true);
     });
   }, [remoteClient]);
+
+  // The app market's local side opens the template library without leaving the window; the panel closes itself first.
+  useEffect(() => {
+    const open = () => setTeamLibraryOpen(true);
+    window.addEventListener("mengbot:open-team-library", open);
+    return () => window.removeEventListener("mengbot:open-team-library", open);
+  }, []);
 
   useEffect(() => {
     if (!teamFeedback) return;
@@ -1157,10 +1200,13 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
   };
   const plusItem = cn(MENU_ITEM, "text-ink hover:bg-menu-hover");
   const plusControl = (
-    <div ref={plusMenuRef} className="contents">
+    <div className="contents">
     <button
-      ref={importReturnRef}
-      onClick={() => setPlusOpen((o) => !o)}
+      ref={(node) => {
+        plusButtonRef.current = node;
+        importReturnRef.current = node;
+      }}
+      onClick={togglePlus}
       aria-label={remoteClient ? t("sidebar.new") : t("sidebar.newOrShare")}
       className={phone ? PHONE_TOP_BUTTON : corner ? SIMPLE_CORNER_BUTTON : rail || simple ? SIMPLE_TOP_BUTTON : cn(
         "flex items-center justify-center text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
@@ -1170,13 +1216,13 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
     >
       <Plus size={corner ? 18 : phone || simple || density === "icons" ? 20 : 18} strokeWidth={phone ? 2 : 1.5} />
     </button>
-    {plusMotion.shown && (
-      <>
-        <div role="menu" aria-label={remoteClient ? t("sidebar.new") : t("sidebar.newOrShare")} onKeyDown={navigateThreadMenu} className={cn(
-          "absolute z-40 w-max min-w-[200px] overflow-hidden", MENU_SHEET,
-          rail ? "left-full top-0 ml-4" : cn("top-full", advanced ? "mt-1" : "mt-1.5", density === "icons" ? "left-0" : "right-0"),
-          plusMotion.className,
-        )} {...plusMotion.exitProps}>
+    {plusMotion.shown && plusAnchor && createPortal(
+        <div ref={plusMenuRef} role="menu" aria-label={remoteClient ? t("sidebar.new") : t("sidebar.newOrShare")} onKeyDown={navigateThreadMenu}
+          style={{ top: plusAnchor.top, left: plusAnchor.left, right: plusAnchor.right }}
+          className={cn(
+            "fixed z-50 w-max min-w-[200px] overflow-hidden", MENU_SHEET,
+            plusMotion.className,
+          )} {...plusMotion.exitProps}>
           {advanced && <button
             onClick={() => {
               setPlusOpen(false);
@@ -1189,7 +1235,7 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
             {t("sidebar.newChat.title")}
           </button>}
           {teamSettingsAllowed !== false && <button
-            onClick={() => { setPlusOpen(false); dispatch({ type: "newBot" }); }}
+            onClick={() => { setPlusOpen(false); openHireDialog(); }}
             role="menuitem"
             className={plusItem}
           >
@@ -1216,14 +1262,32 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
             <FolderPlus size={16} className="text-ink-secondary" /> {t("team.create")}
           </button>}
           {!remoteClient && <>
-          {teamSettingsAllowed !== false && <button
-            onClick={() => { setPlusOpen(false); setTeamLibraryOpen(true); }}
-            role="menuitem"
-            className={plusItem}
+          {/* The Tools column's places, reachable here too — the only way in when Simple mode hides the column. */}
+          <button
+            onClick={() => { setPlusOpen(false); dispatch({ type: "showWebPanel", id: MALL_WEB_PANEL.id }); }}
+            role="menuitem" data-plus-tool="mall" className={plusItem}
           >
-            <Library size={16} className="text-ink-secondary" />
-            {t("sidebar.teamLibrary")}
+            <Globe size={16} className="text-ink-secondary" />{MALL_WEB_PANEL.name}
+          </button>
+          <button
+            onClick={() => { setPlusOpen(false); dispatch({ type: "showRoutines", view: "list" }); }}
+            role="menuitem" data-plus-tool="automations" className={plusItem}
+          >
+            <Zap size={16} className="text-ink-secondary" />{t("sidebar.nav.automations")}
+          </button>
+          <button
+            onClick={() => { setPlusOpen(false); dispatch({ type: "showTeamMap" }); }}
+            role="menuitem" data-plus-tool="team-map" className={plusItem}
+          >
+            <UsersRound size={16} className="text-ink-secondary" />{t("sidebar.nav.teamMap")}
+          </button>
+          {window.ogb?.cloudAccount && window.ogb?.remoteClient?.active !== true && <button
+            onClick={() => { setPlusOpen(false); dispatch({ type: "showCloudConsole" }); }}
+            role="menuitem" data-plus-tool="cloud-console" className={plusItem}
+          >
+            <Cloud size={16} className="text-ink-secondary" />{t("sidebar.nav.cloudConsole")}
           </button>}
+          <div aria-hidden className="my-1 h-px bg-hairline/60" />
           {advanced && archivedBots.length > 0 && (
             <button
               onClick={() => {
@@ -1239,8 +1303,8 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
             </button>
           )}
           </>}
-        </div>
-      </>
+        </div>,
+        document.body,
     )}
     </div>
   );
@@ -1307,7 +1371,6 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
           className={cn("relative flex shrink-0 items-center", density === "icons" ? "flex-col gap-1" : corner ? "pointer-events-auto" : simpleDesk ? "gap-2" : simple ? "gap-1 pl-0.5" : "ml-0.5 gap-0.5")}
           style={windowNoDragStyle}
         >
-          <span data-app-version title={t("about.version", { version: appVersion() })} className="select-none px-1 text-[10px] tabular-nums text-ink-secondary/50">v{appVersion()}</span>
           {simpleDesk && <SidebarSearchToggle ref={searchToggleRef} corner={corner} open={searchShown} onToggle={() => (searchShown ? closeSearch() : setSearchOpen(true))} />}
           {density === "icons" && <button
             type="button"
@@ -1527,7 +1590,7 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
       {rail ? <SimpleRailFooter
         owner={cloudOwner}
         archived={archivedEntry}
-      /> : phone ? <SidebarPhoneBar query={query} onQuery={setQuery} /> : <SidebarFooter density={density} simple={simpleDesk} owner={cloudOwner} archived={archivedEntry} toolsCollapsed={sectionCollapsed(TOOLS_SECTION_ID)} onToggleTools={layoutInteractive ? () => toggleSection(TOOLS_SECTION_ID) : undefined} />}
+      /> : phone ? <SidebarPhoneBar query={query} onQuery={setQuery} onClose={() => onClose?.()} /> : <SidebarFooter density={density} simple={simpleDesk} owner={cloudOwner} archived={archivedEntry} toolsCollapsed={sectionCollapsed(TOOLS_SECTION_ID)} onToggleTools={layoutInteractive ? () => toggleSection(TOOLS_SECTION_ID) : undefined} />}
       </GlassBar>
       </GlassScrollFrame>
 
@@ -1635,7 +1698,7 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
           anchor={sidebarRef.current}
           style={windowNoDragStyle}
           onClose={() => setNewChatOpen(false)}
-          onNewBot={teamSettingsAllowed === false ? undefined : () => { setNewChatOpen(false); dispatch({ type: "newBot" }); }}
+          onNewBot={teamSettingsAllowed === false ? undefined : () => { setNewChatOpen(false); openHireDialog(); }}
           onNewGroup={() => { setNewChatOpen(false); setNewRoom(true); }}
         />,
         document.body,

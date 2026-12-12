@@ -1,7 +1,7 @@
 import { Children, createElement, isValidElement, type EffectCallback, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { CloudSendNotice, CloudSendPageBridge } from "../../electron/cloud-send.mjs";
+import type { CloudSendNotice, CloudSendPageBridge } from "../../shared/runtime/cloud-send.mjs";
 import type { TeamMoveView } from "../../electron/team-move.mjs";
 import { setLocale } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
@@ -28,7 +28,7 @@ const button = (component: () => ReactNode, label: string) => tree(component).fi
 
 const ACME = { id: "team-acme", name: "Acme" };
 const SCOUT = { id: "scout", name: "Scout", threadId: "scout-main", hidden: false } as Bot;
-const notice: CloudSendNotice = { ready: true, bots: [], updatedBots: [], skills: 0, logins: 0, onePassword: false, settings: 0, signature: "", dismissed: false, running: false, last: null, whole: null };
+const notice: CloudSendNotice = { ready: true, bots: [], updatedBots: [], skills: 0, logins: 0, bitwarden: false, settings: 0, signature: "", dismissed: false, running: false, last: null, whole: null };
 let page: CloudSendPageBridge & Required<Pick<CloudSendPageBridge, "teams" | "moveToTeam" | "teamRetry" | "openTeam">>;
 
 beforeEach(() => {

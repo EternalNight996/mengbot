@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 
-const directory = mkdtempSync(join(tmpdir(), "mb-today-bench-"));
+const directory = mkdtempSync(join(tmpdir(), "mengbot-today-bench-"));
 process.env.HOME = directory;
 process.env.USERPROFILE = directory;
 process.env.MB_DATA_DIR = join(directory, "data");
-const messageDb = await import("../server/message-db.ts");
+const messageDb = await import("../server/message/message-db.ts");
 const { todayReport } = await import("../server/today.ts");
 
 const total = Number(process.argv[2] ?? 50_000);

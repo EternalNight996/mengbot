@@ -165,10 +165,10 @@ describe("scopes", () => {
       ["GET", "/api/something-new"],
       ["POST", "/api/bots/x/sign-in-cards/m/provide"], ["POST", "/api/browser-engine/install"],
       ["GET", "/api/logins"], ["POST", "/api/logins"], ["PATCH", "/api/logins/l1"], ["DELETE", "/api/logins/l1"],
-      ["POST", "/api/logins/1password"], ["POST", "/api/logins/1password/refresh"], ["DELETE", "/api/logins/1password"],
+      ["POST", "/api/logins/bitwarden"], ["POST", "/api/logins/bitwarden/refresh"], ["DELETE", "/api/logins/bitwarden"],
       ["POST", "/api/threads/t/messages/m/app"], ["GET", "/api/bots/x/apps/m/rpc"], ["POST", "/api/bots/x/apps/m/delete"],
       ["POST", "/api/bots/x/apps/m/rpc/extra"], ["DELETE", "/api/bots/x/apps/m/context"],
-      ["PATCH", "/api/logins/1password/vaults/v1"], ["GET", "/api/bots/x/sign-in-cards/m/done"],
+      ["PATCH", "/api/logins/bitwarden/vaults/v1"], ["GET", "/api/bots/x/sign-in-cards/m/done"],
       ["GET", "/api/bots/x/queue/q/steer"], ["POST", "/api/bots/x/queue/q/steer/more"], ["POST", "/api/groups/g/queue/q/steer/more"],
       ["POST", "/api/tts/voices/add"],
     ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
@@ -241,7 +241,7 @@ describe("resolveRequestAuth", () => {
     resolveRequestAuth(request(headers, method), { sessions, cookieName, streamPath: "/api/events", url: new URL(path, "http://x") });
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "mb-auth-"));
+    dir = mkdtempSync(join(tmpdir(), "mengbot-auth-"));
     sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -445,9 +445,9 @@ describe("resolveRequestAuth", () => {
     const signedIn = sessions.exchange({ code: credential, label: "Chrome on Mac", source: "1.2.3.4", browser: true });
     if (!signedIn.ok) throw new Error(signedIn.error);
     const cookie = `${cookieName}=${signedIn.token}`;
-    const cloud = { host: "mb-u-0123456789ab.fly.dev", "x-forwarded-proto": "https", cookie };
+    const cloud = { host: "mengbot-u-0123456789ab.fly.dev", "x-forwarded-proto": "https", cookie };
     expect(resolve(cloud).auth?.kind).toBe("session");
-    expect(resolve({ ...cloud, origin: "https://mb-u-0123456789ab.fly.dev" }, "/api/bots", "POST").auth?.kind).toBe("session");
+    expect(resolve({ ...cloud, origin: "https://mengbot-u-0123456789ab.fly.dev" }, "/api/bots", "POST").auth?.kind).toBe("session");
     expect(resolve({ ...cloud, "sec-fetch-site": "same-origin" }, "/api/bots", "DELETE").auth?.kind).toBe("session");
     for (const [headers, method] of [[{}, "POST"], [{}, "PUT"], [{}, "PATCH"], [{}, "DELETE"], [{ "sec-fetch-site": "none" }, "POST"], [{ "sec-fetch-site": "cross-site" }, "POST"],
       [{ "sec-fetch-site": "same-site" }, "POST"], [{ origin: "https://evil.example", "sec-fetch-site": "same-origin" }, "POST"]] as const) {
@@ -464,7 +464,7 @@ describe("resolveRequestAuth", () => {
     expect(resolve({ ...cloud, "sec-fetch-site": "same-origin" }, connectorRefresh, "GET").auth?.kind).toBe("session");
     expect(resolve({ ...cloud, "sec-fetch-site": "same-site" }, "/api/bots", "GET").auth?.kind).toBe("session");
     const paired = pairedToken();
-    expect(resolve({ host: "mb-u-0123456789ab.fly.dev", "x-forwarded-proto": "https", cookie: `${cookieName}=${paired}` }, "/api/bots", "POST").auth?.kind).toBe("session");
+    expect(resolve({ host: "mengbot-u-0123456789ab.fly.dev", "x-forwarded-proto": "https", cookie: `${cookieName}=${paired}` }, "/api/bots", "POST").auth?.kind).toBe("session");
     expect(provesSameOrigin(request({ host: "a.example", origin: "http://a.example" }))).toBe(true);
     expect(provesSameOrigin(request({ host: "a.example" }))).toBe(false);
     expect(provesSameOrigin(request({ host: "a.example", origin: "https://evil.example", "sec-fetch-site": "same-origin" }))).toBe(false);
@@ -559,7 +559,7 @@ describe("an IPC listener (mengbot serve --tunnel) is remote by construction", (
   });
 
   it("never grants loopback trust over the socket, even with a loopback Host and no forwarded headers; a session works", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-auth-ipc-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-auth-ipc-"));
     try {
       const sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
       const gate = { sessions, cookieName: "mb_session_test", streamPath: "/api/events", url: new URL("/api/bots", "http://x") };
@@ -583,15 +583,17 @@ describe("loopback trust: owner on one person's machine, service on a shared wor
   let sessions: SessionRegistry;
   const cookieName = "mb_session_8799_env";
   const local = { host: "127.0.0.1:8799" };
-  const check = (method: string, path: string, options: { trust?: "owner" | "service"; headers?: Record<string, string>; desktopToken?: string } = {}) =>
+  const RELAY = "relay-token-for-the-service-test-0123456789";
+  const check = (method: string, path: string, options: { trust?: "owner" | "service"; headers?: Record<string, string>; desktopToken?: string; relayToken?: string } = {}) =>
     resolveRequestAuth(request({ ...local, ...options.headers }, method), {
       sessions, cookieName, streamPath: "/api/events", url: new URL(path, "http://x"),
       ...(options.trust ? { loopbackTrust: options.trust } : {}),
       ...(options.desktopToken !== undefined ? { loopbackMutationToken: options.desktopToken } : {}),
+      ...(options.relayToken !== undefined ? { relayToken: options.relayToken } : { relayToken: RELAY }),
     });
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "mb-auth-trust-"));
+    dir = mkdtempSync(join(tmpdir(), "mengbot-auth-trust-"));
     sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -637,7 +639,7 @@ describe("loopback trust: owner on one person's machine, service on a shared wor
 
   it("lets a service reach only its routes, as a client without admin", () => {
     for (const [method, path] of SERVICE_CALLS) {
-      expect(check(method, path, { trust: "service" }).auth, `${method} ${path}`).toEqual({ kind: "loopback", scopes: ["client"], trust: "service" });
+      expect(check(method, path, { trust: "service", headers: { "x-mengbot-relay": RELAY } }).auth, `${method} ${path}`).toEqual({ kind: "loopback", scopes: ["client"], trust: "service" });
     }
     for (const [method, path] of ADMIN_CALLS) {
       const denied = check(method, path, { trust: "service" });
@@ -645,6 +647,28 @@ describe("loopback trust: owner on one person's machine, service on a shared wor
       expect(denied.status).toBe(403);
       expect(denied.error).toMatch(/shared server.*sign in/);
     }
+  });
+
+  it("refuses cross-bot service routes without the relay token, but keeps health and capability routes", () => {
+    for (const [method, path] of [
+      ["POST", "/api/bots/bot-1/tasks"],
+      ["POST", "/api/bots/bot-1/messages/guarded"],
+      ["GET", "/api/bots"],
+      ["GET", "/api/threads/thread-1/messages"],
+      ["POST", "/api/threads/thread-1/respond"],
+    ] as const) {
+      const denied = check(method, path, { trust: "service" });
+      expect(denied.auth, `${method} ${path}`).toBeNull();
+      expect(denied.status).toBe(403);
+      expect(denied.error).toMatch(/relay token/);
+      const wrong = check(method, path, { trust: "service", headers: { "x-mengbot-relay": "wrong" } });
+      expect(wrong.auth, `${method} ${path} wrong`).toBeNull();
+      const allowed = check(method, path, { trust: "service", headers: { "x-mengbot-relay": RELAY } });
+      expect(allowed.auth, `${method} ${path} relay`).toMatchObject({ kind: "loopback", trust: "service" });
+    }
+    // Health and the handler-verified capability routes stay reachable without a relay token.
+    expect(check("GET", "/api/health", { trust: "service" }).auth).toMatchObject({ kind: "loopback", trust: "service" });
+    expect(check("POST", "/api/internal/agents", { trust: "service" }).auth).toMatchObject({ kind: "loopback", trust: "service" });
   });
 
   it("still admits a real session with its own scopes on a service-trust server", () => {
@@ -683,7 +707,7 @@ describe("loopback trust: owner on one person's machine, service on a shared wor
     expect(desktop.warning).toMatch(/ignored in the desktop app/);
   });
 
-  it("is always service on an MB Cloud home, where a local request is only ever a process on the machine", () => {
+  it("is always service on a MengBot Cloud home, where a local request is only ever a process on the machine", () => {
     const pick = (env: NodeJS.ProcessEnv) => resolveLoopbackTrust({ env, desktopManaged: false, hostedWorkspace: false, cloudHome: true });
     expect(pick({})).toEqual({ trust: "service", reason: "MengBot Cloud home", localBrowsers: false });
     expect(pick({ MB_LOOPBACK_TRUST: "service" })).toEqual({ trust: "service", reason: "MengBot Cloud home", localBrowsers: false });
@@ -728,7 +752,7 @@ describe("a browser on this machine is not the owner", () => {
     });
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "mb-auth-browser-"));
+    dir = mkdtempSync(join(tmpdir(), "mengbot-auth-browser-"));
     sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));

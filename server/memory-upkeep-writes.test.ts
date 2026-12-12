@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
-import { NO_TEXT_ENGINE, createMemoryUpkeep, type UpkeepBot } from "./memory-upkeep.ts";
+import { NO_TEXT_ENGINE, createMemoryUpkeep, type UpkeepBot } from "./memory/memory-upkeep.ts";
 import { ensureWorkspace, writeMemoryFile, writeMemoryTopic, WORKSPACES_DIR } from "./workspace.ts";
 
 // Counts every atomic write the upkeep makes, without changing how any of them lands on disk.

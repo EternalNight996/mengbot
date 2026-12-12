@@ -1,0 +1,76 @@
+# MengBot — single-file edge deployment.
+#
+# /opt/mengbot/www holds the built official site (apps/www/dist): publish-www.sh syncs the build there and the
+# edge serves it read-only from /srv/www. The mount is :ro on purpose — the edge only ever reads these files, and a
+# read-only bind catches any publish that tries to write through the container instead of the host path.
+name: ${EDGE_PROJECT:-mengbot-edge}
+
+services:
+  edge:
+    image: ${CADDY_IMAGE:-caddy:2}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      TEAMS_HOST: ${TEAMS_HOST:?set TEAMS_HOST}
+      DOCS_HOST: ${DOCS_HOST:?set DOCS_HOST}
+      CLOUD_HOST: ${CLOUD_HOST:?set CLOUD_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/mengbot/market:/srv/market:ro
+      - /opt/mengbot/www:/srv/www:ro
+      - /opt/mengbot/certs:/etc/caddy/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - docs
+      - cloud
+
+  docs:
+    build:
+      context: ../..
+      dockerfile: apps/docs/Dockerfile
+    image: ${DOCS_IMAGE:-mengbot-docs:latest}
+    restart: unless-stopped
+    environment:
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+
+  cloud:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      args:
+        ENGINES: ${ENGINES:-}
+    image: ${MB_IMAGE:-mengbot:latest}
+    restart: unless-stopped
+    init: true
+    shm_size: 512m
+    volumes:
+      - data:/data
+    environment:
+      MB_PORT: "8799"
+      MB_WEBHOOK_PORT: "8800"
+      MB_PUBLIC_URL: ${CLOUD_PUBLIC_URL:?set CLOUD_PUBLIC_URL}
+      MB_WEBHOOK_PUBLIC_URL: ${CLOUD_PUBLIC_URL}
+      MB_HTTPS_HOST: ${CLOUD_HOST}
+
+  cloud-edge:
+    image: ${CADDY_IMAGE:-caddy:2}
+    restart: unless-stopped
+    network_mode: service:cloud
+    command:
+      - /bin/sh
+      - -ec
+      - exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    volumes:
+      - ../local/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - cloud
+
+
+volumes:
+  data:
+  caddy_data:
+  caddy_config:

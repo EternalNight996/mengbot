@@ -6,13 +6,13 @@ import type { BotAccess } from "../../shared/bot-access.ts";
 import { sameAccess, visibilityFromAccess } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import type { WireBot } from "../../shared/wire.ts";
-import { accessOf, parseBotAccess, sameAudience } from "../bot-visibility.ts";
-import type { CloudTeam } from "../cloud-team.ts";
+import { accessOf, parseBotAccess, sameAudience } from "../bot/bot-visibility.ts";
+import type { CloudTeam } from "../cloud/cloud-team.ts";
 import { refusalFor } from "../host/bot-access-gate.ts";
-import type { AdminActionRow } from "../admin-activity.ts";
+import type { AdminActionRow } from "../admin/admin-activity.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
-import type { TeamPeople } from "../team-people.ts";
+import type { TeamPeople } from "../team/team-people.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const ONE_BOT = /^\/api\/bots\/([\w-]{1,128})\/access$/;

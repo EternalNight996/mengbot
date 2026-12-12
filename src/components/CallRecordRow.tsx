@@ -17,6 +17,7 @@ export function CallRecordRow({ message, transcript, botName, threadId, busy, ha
 }) {
   const [open, setOpen] = useState(false);
   const call = message.call;
+  const spoken = message.callTranscript?.lines ?? [];
   const callId = call?.callId;
   const lines = useMemo(() => (callId === undefined ? [] : callRecordLines(transcript, callId)), [transcript, callId]);
   if (!call) return null;
@@ -49,6 +50,22 @@ export function CallRecordRow({ message, transcript, botName, threadId, busy, ha
         {lines.length > 0 && (
           <ul className="flex max-w-full min-w-0 flex-col gap-0.5 text-[13px]">
             {lines.map((line) => <CallLineItem key={line.id} line={line} busy={busy} />)}
+          </ul>
+        )}
+        {spoken.length > 0 && (
+          <ul data-testid="call-transcript" className="flex max-w-full min-w-0 flex-col gap-0.5 text-[12.5px] leading-relaxed text-ink-secondary">
+            {spoken.slice(-6).map((line, index) => (
+              <li key={index} className="truncate">
+                <span className="mr-1 text-ink-tertiary">{t(line.role === "user" ? "chat.callRecord.said" : "chat.callRecord.answered")}</span>
+                {line.text}
+              </li>
+            ))}
+            {spoken.length > 6 && (
+              <li className="text-ink-tertiary">{t("chat.callRecord.moreSpoken", { count: spoken.length })}</li>
+            )}
+            {message.callTranscript?.truncated && (
+              <li className="text-ink-tertiary">{t("chat.callRecord.transcriptCapped")}</li>
+            )}
           </ul>
         )}
         {partial && <p className="max-w-full text-center text-[12px] text-ink-tertiary">{t("chat.callRecord.partial")}</p>}

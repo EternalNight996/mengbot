@@ -12,8 +12,8 @@ import { mcpAppFallbackText } from "../shared/app.ts";
 import { mcpAppNetwork } from "../shared/app-frame/csp.ts";
 import { APP_HELPER_SOURCE } from "../shared/app-frame/helper.ts";
 import { APP_SAMPLES, MCP_APP_SAMPLES } from "../shared/app-samples.ts";
-import { AppDocs } from "../server/app-docs.ts";
-import { appDocument, createAppCard, setAppContext } from "../server/chat-apps.ts";
+import { AppDocs } from "../server/app/app-docs.ts";
+import { appDocument, createAppCard, setAppContext } from "../server/chat/chat-apps.ts";
 import type { Message } from "../server/store.ts";
 import { APP_HOST_HTML, appHostHashOf } from "./build-app-host.ts";
 
@@ -28,7 +28,7 @@ const THREAD = "thread-apps";
 const BOT = { id: "bot-scout", name: "Scout" };
 
 export function buildAppFixtures(): AppFixtures {
-  const scratch = mkdtempSync(join(tmpdir(), "mb-app-fixtures-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-app-fixtures-"));
   try {
     const docs = new AppDocs(join(scratch, "app-docs"));
     const messages: Message[] = [];

@@ -29,7 +29,7 @@ describe("reply display", () => {
     const snippet = replySnippet(serializeCitation(citation));
     expect(snippet).toContain("quoted text");
     expect(snippet).toContain("why?");
-    expect(snippet).not.toContain("mb-citation");
+    expect(snippet).not.toContain("mengbot-citation");
   });
 });
 

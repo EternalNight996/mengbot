@@ -10,6 +10,11 @@ vi.mock("react", async original => ({ ...await original<typeof import("react")>(
   useEffect: (effect: EffectCallback) => { f.effects.push(effect); },
 }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: { host: { platform: f.platform } }, ready: true }) }));
+// The cards below the account block have their own tests; this file is about the Cloud account and its sheet.
+vi.mock("./UnlockSettingsCard", () => ({ UnlockSettingsCard: () => null }));
+vi.mock("./keys/MengBotAccountCard", () => ({ MengBotAccountCard: () => null }));
+const toast = vi.hoisted(() => ({ show: vi.fn() }));
+vi.mock("@/lib/toast", () => ({ showToast: toast.show }));
 vi.mock("@/state/store", async original => ({ ...await original<typeof import("@/state/store")>(), useStore: () => ({ state: { bots: [{ name: "Ember" }] }, dispatch: vi.fn() }) }));
 import { CloudAccountSettings, CloudPlanOnCloud, TeamPeopleCard, cloudLinkAction, cloudPlanLabel } from "./CloudAccountSettings";
 type Node = ReactElement<{ children?: ReactNode; onClick?: () => void }>;
@@ -21,7 +26,7 @@ const click = (label: string) => { const button = render().nodes.find(node => no
 let bridge: CloudAccountBridge, push: (state: CloudAccountState) => void;
 const free: CloudAccountState = { status: "connected", account: { id: "fixture", email: "person@example.test" }, entitlement: { plan: "free", status: "inactive", expiresAt: null, version: 0 } };
 beforeEach(() => {
-  f.values = []; f.index = 0; f.effects = []; f.platform = "darwin"; push = () => {};
+  f.values = []; f.index = 0; f.effects = []; f.platform = "darwin"; push = () => {}; toast.show.mockReset();
   bridge = { state: vi.fn().mockResolvedValue({ status: "signed-out" }), begin: vi.fn().mockResolvedValue({ status: "connecting" }),
     signInAgain: vi.fn().mockResolvedValue({ status: "connecting" }),
     reopen: vi.fn().mockResolvedValue({ status: "connecting" }), cancel: vi.fn().mockResolvedValue({ status: "signed-out" }),
@@ -36,10 +41,12 @@ it("loads optional account state without enrollment/network and delegates sign-i
   expect(render().html).toContain("Free local use"); expect(render().html).toContain("separate from organization sign-in");
   click("Sign in to your Cloud plan"); await flush(); expect(bridge.begin).toHaveBeenCalledExactlyOnceWith();
 });
-it("a free account starts in the Add a Cloud dialog, but only a verified native update displays Pro; unavailable/revoked states remove it", async () => {
-  const onAddCloud = vi.fn();
-  await ready(free); render({ onAddCloud }).nodes.find(node => node.type === "button" && node.props.children === "Add a Cloud")!.props.onClick!();
-  expect(onAddCloud).toHaveBeenCalledOnce(); expect(bridge.openDashboard).not.toHaveBeenCalled();
+it("a free account is offered the unlock purchase links, and only a verified native update displays Pro; unavailable/revoked states remove it", async () => {
+  await ready(free);
+  const html = render().html;
+  all(html, [`href="https://pay.mengbot.com.cn/subscribe?source=client.app_settings"`, "Subscribe or redeem a code"]);
+  none(html, ["Buy an unlock code", `href="https://pay.mengbot.com.cn/"`]);
+  expect(bridge.openDashboard).not.toHaveBeenCalled();
   expect(render().html).not.toContain("Pro active");
   push({ ...free, entitlement: { plan: "pro", status: "active", expiresAt: null, version: 1 } }); expect(render().html).toContain("Pro active");
   push({ status: "unavailable" }); expect(render().html).not.toContain("Pro active");
@@ -67,8 +74,12 @@ it("a monthly plan from the pay side shows under the plan, with its end date", a
 it("sign-out requires confirmation and preserves local and organization wording", async () => {
   await ready(free); click("Sign out of Cloud"); expect(bridge.signOut).not.toHaveBeenCalled();
   expect(render().html).toContain("does not cancel your subscription"); click("Keep signed in"); expect(bridge.signOut).not.toHaveBeenCalled();
+  const signOutAi = vi.fn(async () => ({ status: "signed-out" }));
+  (window as unknown as { ogb: { mengbotAccount: unknown } }).ogb.mengbotAccount = { signOut: signOutAi };
   click("Sign out of Cloud"); click("Sign out of Cloud"); await flush(); expect(bridge.signOut).toHaveBeenCalledExactlyOnceWith();
-  expect(render().html).toContain("Sign in to your Cloud plan"); expect(fetch).not.toHaveBeenCalled();
+  // The AI MengBot account goes with the account that owns it: no previous email or apikey grant is left behind.
+  await vi.waitFor(() => expect(signOutAi).toHaveBeenCalled());
+  expect(render().html).toContain("Sign in to your Cloud plan"); expect(toast.show).toHaveBeenCalledWith("Signed out on this computer."); expect(fetch).not.toHaveBeenCalled();
 });
 it("never accesses account bridge from remote companion pages", async () => {
   vi.stubGlobal("window", { ogb: { cloudAccount: bridge, remoteClient: { active: true } } }); render(); f.effects[0](); await flush();
@@ -92,7 +103,7 @@ it("a failed re-check keeps the plan, Cloud and Connect, and only says it is che
   all(html, ["Max active · verified by Cloud", "Checking with Cloud…", "Open the Cloud", "Manage Cloud subscription"]);
   none(html, [...BUY, ...ALARM]);
 });
-it("MB Cloud out of reach: the plan last verified stays named, calmly, with no offer to buy", async () => {
+it("MengBot Cloud out of reach: the plan last verified stays named, calmly, with no offer to buy", async () => {
   await ready({ status: "unavailable", message: "unreachable", account: { id: "fixture", email: "person@example.test" }, lastPlan: { tier: "personal", active: true } });
   let html = render().html;
   all(html, ["Personal · checking with Cloud…", "be reached right now, so this app", "Nothing has changed with your plan", "Manage Cloud subscription"]);
@@ -163,7 +174,7 @@ it("where this app can keep another account beside this one, the other email is 
 });
 it("a free account may add a Cloud, and is told what to do if it bought with another email", async () => {
   await ready(free);
-  all(render({ onAddCloud: vi.fn() }).html, ["No plan yet", ">Add a Cloud<", "Bought a plan with a different email?"]);
+  all(render({ onAddCloud: vi.fn() }).html, ["No plan yet", ">Subscribe or redeem a code<", "Bought a plan with a different email?"]);
   none(render({ onAddCloud: vi.fn() }).html, ["Choose a Cloud plan", "Free account", "a checkout return alone"]);
   button("Sign out and use that email")!.props.onClick!();
   expect(render().html).toContain("does not cancel your subscription"); expect(bridge.signOut).not.toHaveBeenCalled();
@@ -280,7 +291,7 @@ it.each([
 it("while the bots move to My Cloud, says how the move goes, with nothing to open or switch back to; Open the Cloud comes back after", async () => {
   let move: unknown = { phase: "copy", chats: { done: 3, total: 12 } };
   vi.stubGlobal("window", { ogb: { cloudAccount: bridge, cloudSendPage: { notice: vi.fn(async () => ({ ready: true, bots: [], move })), onNotice: vi.fn(() => () => {}), dismiss: vi.fn() } } });
-  const moving = async () => { await ready({ ...pro, machine: { status: "ready", origin } }); f.effects[2](); await flush(); return render(); };
+  const moving = async () => { await ready({ ...pro, machine: { status: "ready", origin } }); f.effects[3](); await flush(); return render(); };
   let view = await moving();
   all(view.html, ["Moving your bots to My Cloud… 3 of 12 chats", "data-cloud-moving"]);
   none(view.html, [">Open the Cloud</button>", "Switch back to This computer", "The Cloud is ready"]);
@@ -519,24 +530,17 @@ it("an ended trial is one message: what happens to the files, and Subscribe to k
   none(html, ["Subscribe again on your Plan page", "Your plan is not active right now", ...BUY]);
   expect(button("Subscribe to keep it")).toBeTruthy();
 });
-it("signed out or with no plan, the Add a Cloud button names the trial only when the Admin offers one, with its money-back", async () => {
-  const onAddCloud = vi.fn();
-  const offer = vi.fn().mockResolvedValue({ plans: [{ tier: "pro", amount: 4900, trialDays: 7 }], recommended: "pro", creditUsd: 5, refundDays: 14 });
-  (bridge as CloudAccountBridge).offer = offer;
+it("signed out or with no plan, the unlock purchase links and Sign in come in that order; a paid plan shows neither", async () => {
   await ready({ status: "signed-out" });
-  render({ onAddCloud }); f.effects.at(-1)!(); await flush();
-  expect(offer).toHaveBeenCalledExactlyOnceWith();
-  let html = render({ onAddCloud }).html;
-  all(html, [">Start free trial<", "14-day money-back on every plan.", "Sign in to your Cloud plan"]);
-  expect(html.indexOf("Start free trial")).toBeLessThan(html.indexOf("Sign in to your Cloud plan"));
-  render({ onAddCloud }).nodes.find(node => node.type === "button" && node.props.children === "Start free trial")!.props.onClick!();
-  expect(onAddCloud).toHaveBeenCalledOnce();
-  offer.mockResolvedValue({ plans: [{ tier: "pro", amount: 4900 }], recommended: "pro" });
-  push(free); render({ onAddCloud }); f.effects.at(-1)!(); await flush();
-  html = render({ onAddCloud }).html;
-  expect(html).toContain(">Add a Cloud<"); none(html, ["free trial", "money-back"]);
-  offer.mockClear(); push(pro); render({ onAddCloud }); f.effects.at(-1)!(); await flush();
-  expect(offer).not.toHaveBeenCalled(); none(render({ onAddCloud }).html, BUY);
+  let html = render().html;
+  all(html, [">Subscribe or redeem a code<", ">Sign in to your Cloud plan<", 'data-cloud-pitch']);
+  expect(html.indexOf("Subscribe or redeem a code")).toBeLessThan(html.indexOf("Sign in to your Cloud plan"));
+  none(html, ["Start free trial", "free trial", "money-back", ">Add a Cloud<"]);
+  push(free); html = render().html;
+  all(html, ["No plan yet", ">Subscribe or redeem a code<"]);
+  none(html, [">Add a Cloud<", "free trial", "money-back"]);
+  push(pro); html = render().html;
+  none(html, [">Buy an unlock code<", ">Subscribe (sign-in required)<", ">Sign in to your Cloud plan<", ...BUY]);
 });
 it("on My Cloud, Settings shows the trial and its credit, and its button names the trial's next step", async () => {
   const plan = { state: vi.fn().mockResolvedValue({ status: "paid", tier: "pro", trial: onTrial("active", { chargeAt: ENDS }), credit }),
@@ -550,12 +554,11 @@ it("on My Cloud, Settings shows the trial and its credit, and its button names t
   plan.state.mockResolvedValueOnce({ status: "paid", tier: "pro" }); f.values = []; view(); f.effects[0](); await flush();
   all(view().html, ["Pro active · verified by Cloud", "Manage in your browser"]); none(view().html, ["free trial", "Claude credit"]);
 });
-it("Sign in is the sheet's email code when Settings hands it over; the staging Admin is marked plainly", async () => {
-  const onSignIn = vi.fn();
+it("Sign in starts this computer's Cloud sign-in in Settings; the staging Admin is marked plainly", async () => {
   await ready();
-  render({ onSignIn }).nodes.find(node => node.type === "button" && node.props.children === "Sign in to your Cloud plan")!.props.onClick!();
+  render().nodes.find(node => node.type === "button" && node.props.children === "Sign in to your Cloud plan")!.props.onClick!();
   await flush();
-  expect(onSignIn).toHaveBeenCalledOnce(); expect(bridge.begin).not.toHaveBeenCalled();
+  expect(bridge.begin).toHaveBeenCalledExactlyOnceWith();
   expect(render().html).not.toContain("data-cloud-staging");
   push({ ...free, staging: true });
   const staging = render().html;
@@ -566,7 +569,7 @@ it("a Team plan has no Cloud of its own: the team's Cloud under its name, Open {
   const onTeam = (machine: Machine): CloudAccountState => ({ ...free, entitlement: { plan: "pro", tier: "team", status: "active", expiresAt: 1_900_000_000_000, version: 2 },
     teams: [{ id: "team-acme", name: "Acme", role: "owner", machine }] });
   bridge.openTeam = vi.fn().mockResolvedValue(undefined);
-  await ready(onTeam({ status: "ready", origin: "https://mb-t-2.fly.dev" }));
+  await ready(onTeam({ status: "ready", origin: "https://mengbot-t-2.fly.dev" }));
   let html = render().html;
   all(html, ['data-cloud-team="true"', "Acme is ready. It keeps your team&#x27;s bots running 24/7", "Open Acme"]);
   none(html, ["Setting up", "Reserving your machine", "Open the Cloud", PHONE, "is not ready yet"]);
@@ -577,6 +580,6 @@ it("a Team plan has no Cloud of its own: the team's Cloud under its name, Open {
   all(html, ["Setting up your team&#x27;s Cloud", 'data-cloud-setup="storage"', "Reserving your machine"]); none(html, ["Open Acme", PHONE]);
   push({ ...onTeam(null), teams: undefined });
   all(render().html, ["Your team&#x27;s Cloud", "Setting up your team&#x27;s Cloud"]);
-  push({ ...onTeam({ status: "ready", origin: "https://mb-t-2.fly.dev" }), entitlement: { plan: "pro", tier: "pro", status: "active", expiresAt: 1_900_000_000_000, version: 3 } });
+  push({ ...onTeam({ status: "ready", origin: "https://mengbot-t-2.fly.dev" }), entitlement: { plan: "pro", tier: "pro", status: "active", expiresAt: 1_900_000_000_000, version: 3 } });
   all(render().html, ["Setting up the Cloud", 'data-cloud-phone="steps"']);
 });

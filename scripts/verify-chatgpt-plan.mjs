@@ -8,8 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-const root = mkdtempSync(join(tmpdir(), "mb-chatgpt-plan-"));
-process.env.MB_DATA_DIR = join(root, "mb");
+const root = mkdtempSync(join(tmpdir(), "mengbot-chatgpt-plan-"));
+process.env.MB_DATA_DIR = join(root, "mengbot");
 const { chatgptPlanCodexArgs } = await import("../server/drivers/codex.ts");
 const home = join(root, "home");
 const cwd = join(root, "workspace");

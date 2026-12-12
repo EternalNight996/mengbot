@@ -4,7 +4,7 @@
 import { EMAIL_SLUG, type EmailAccountView, type EmailConnectAnswer, type EmailConnectRequest, type EmailStatus } from "../../shared/email.ts";
 import { boxRefusal } from "../bot-box/egress-gate.ts";
 import { resolveTarget } from "../browser/egress/gate.ts";
-import { secretForms } from "../login-store.ts";
+import { secretForms } from "../login/login-store.ts";
 import { HELD_SECRET_MASK } from "../redact.ts";
 import { EmailError, openGuard, pinned, testMailbox, testSending, type EmailGuard } from "./client.ts";
 import { discoverMailServers, liveDiscoverDeps, type DiscoverDeps, type MailCandidates } from "./discover.ts";

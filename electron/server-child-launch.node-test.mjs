@@ -68,7 +68,7 @@ test("every server child of one launch gets that launch's id, never one from the
 
 // A staged copy of the bootstrap beside a stand-in index.js that reports what the server would see.
 function stage(t, indexSource = REPORTING_INDEX) {
-  const dir = mkdtempSync(path.join(tmpdir(), "mb-server-entry-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "mengbot-server-entry-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(path.join(dir, "server"));
   copyFileSync(bootstrapSource, path.join(dir, "server", "desktop-entry.mjs"));

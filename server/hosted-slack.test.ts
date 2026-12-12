@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hostedSlackManagement } from "./hosted-slack.ts";
+import { hostedSlackManagement } from "./hosted/hosted-slack.ts";
 
 const hosted = {
   MB_ADMIN_URL: "https://admin.example.test",

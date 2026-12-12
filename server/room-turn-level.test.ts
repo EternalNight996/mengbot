@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { autoVerdict } from "./auto-approve.ts";
-import { createRoomTurnLevels } from "./room-turn-level.ts";
+import { autoVerdict } from "./auto/auto-approve.ts";
+import { createRoomTurnLevels } from "./room/room-turn-level.ts";
 
 // An ACP engine (Antigravity, Gemini) leaves every permission request to the app, with `execute` mapped to "shell".
 const own = () => "ask" as const;

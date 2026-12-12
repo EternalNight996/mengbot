@@ -31,7 +31,7 @@ export interface ToolSpan {
   endedAt?: number;
   status: TraceStatus;
   error?: string;
-  timedBy: "engine" | "mb";
+  timedBy: "engine" | "mengbot";
 }
 
 export type SpanRecord = StepSpan | ToolSpan;

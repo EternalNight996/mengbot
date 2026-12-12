@@ -3,7 +3,7 @@
 // line that opens it there once it arrived (server/bot-moves.ts). Admin scope: the person's own app runs the move.
 import { z } from "zod";
 
-import type { BotMoves } from "../bot-moves.ts";
+import type { BotMoves } from "../bot/bot-moves.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const bodySchema = z.object({

@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CONTROL_BUSY, CONTROL_HANDED_BACK, CONTROL_WAIT_MS, CONTROL_WAITED, controlRefusal, type ControlState } from "../control-client.ts";
-import { computerPersonAwayText } from "../computer-wait.ts";
+import { computerPersonAwayText } from "../computer/computer-wait.ts";
 import { ChatMcpClient } from "../drivers/chat-mcp-tools.ts";
-import { createGateInterceptor } from "../mcp-bridge.ts";
+import { createGateInterceptor } from "../mcp/mcp-bridge.ts";
 import { callOutcome, openComputerCaller, STEP_TIMEOUT_MS } from "./computer-client.ts";
 
 const FAKE = fileURLToPath(new URL("../testing/fake-mcp-server.ts", import.meta.url));
@@ -44,7 +44,7 @@ const recordingComputer = (env: Record<string, string> = {}) => open({ command: 
 
 describe("openComputerCaller", () => {
   it("calls a tool through MCP after the handshake", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-saved-steps-caller-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-saved-steps-caller-"));
     dirs.push(dir);
     const file = join(dir, "call.json");
     const caller = await open({ command: process.execPath, args: ["--experimental-strip-types", FAKE], env: { FAKE_MCP_CALL_FILE: file } });
@@ -81,7 +81,7 @@ describe("openComputerCaller", () => {
     ["a gate address but no turn token", { MB_CONTROL_URL: GATE.MB_CONTROL_URL }],
     ["a turn token but no gate address", { MB_CONTROL_TOKEN: GATE.MB_CONTROL_TOKEN }],
   ])("never drives a computer spec with %s", async (_, env) => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-saved-steps-caller-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-saved-steps-caller-"));
     dirs.push(dir);
     const file = join(dir, "started");
     const spawn = `require("node:fs").writeFileSync(${JSON.stringify(file)}, "")`;

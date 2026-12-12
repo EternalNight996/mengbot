@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { forgetPresence, onThreadSeen, personAsks, sawThread, seenWithin } from "./thread-presence.ts";
+import { forgetPresence, onThreadSeen, personAsks, sawThread, seenWithin } from "./thread/thread-presence.ts";
 
 afterEach(() => forgetPresence());
 

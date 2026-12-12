@@ -10,7 +10,7 @@ const dirs: string[] = [];
 
 /** A stand-in enterprise layer: the folder shape core looks for, with the given register(). */
 function fakeLayer(registerSource: string, file = "index.ts"): string {
-  const dir = mkdtempSync(join(tmpdir(), "mb-enterprise-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-enterprise-"));
   mkdirSync(join(dir, "server"));
   writeFileSync(join(dir, "server", file), registerSource);
   dirs.push(dir);
@@ -18,7 +18,7 @@ function fakeLayer(registerSource: string, file = "index.ts"): string {
 }
 
 afterEach(async () => {
-  await loadEnterpriseLayer({ dir: join(tmpdir(), "mb-enterprise-absent"), licenseKey: undefined });
+  await loadEnterpriseLayer({ dir: join(tmpdir(), "mengbot-enterprise-absent"), licenseKey: undefined });
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -74,7 +74,7 @@ describe("enterprise hook point", () => {
     expect(await bridge!.handlePublic(null as never, null as never, null as never)).toBe(false);
   });
   it("is the open-source edition when the folder is absent, and says so if a key was set anyway", async () => {
-    const absent = join(tmpdir(), "mb-enterprise-absent");
+    const absent = join(tmpdir(), "mengbot-enterprise-absent");
     expect(await loadEnterpriseLayer({ dir: absent, licenseKey: undefined })).toEqual({ edition: "oss", features: [] });
     const status = await loadEnterpriseLayer({ dir: absent, licenseKey: "mb1.x.y" });
     expect(status.edition).toBe("oss");
@@ -150,7 +150,7 @@ describe("enterprise hook point", () => {
   });
 
   it("finds the layer beside the server root, then inside it (the Docker and desktop layout), unless MB_ENTERPRISE_DIR says where", async () => {
-    const root = mkdtempSync(join(tmpdir(), "mb-layout-"));
+    const root = mkdtempSync(join(tmpdir(), "mengbot-layout-"));
     dirs.push(root);
     const serverRoot = join(root, "dist-server");
     const layer = (dir: string, customer: string) => {

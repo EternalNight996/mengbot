@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { createCloudFilesService } from "./cloud-sync.mjs";
 import { fakeCloud, sha } from "./fixtures/cloud-sync-fake-cloud.mjs";
-import { COPY_MAX_BYTES, folderKey, lendingForFiles, lentReport, planLentCopies, reconcileLent, sameFolderOn } from "./lent-folders.mjs";
+import { COPY_MAX_BYTES, folderKey, lendingForFiles, lentReport, planLentCopies, reconcileLent, sameFolderOn } from "../shared/runtime/lent-folders.mjs";
 
 const GB = 1024 ** 3;
 const AT = new Date(2026, 9, 27, 12).getTime();
@@ -55,7 +55,7 @@ test("Files' list follows lending: a folder shared from the Files page becomes t
 });
 
 test("lending for Files lends a folder read only on top of what is lent, and stops lending when it was all", async () => {
-  const env = { id: "cloud", origin: "https://mb-u-aaaaaaaaaaaa.fly.dev" };
+  const env = { id: "cloud", origin: "https://mengbot-u-aaaaaaaaaaaa.fly.dev" };
   let state = { enabled: true, folders: [folder("Documents")], screen: true, internet: true, chrome: false, terminal: false };
   const saved = [], revoked = [];
   const sharing = { cloudState: () => state, saveCloud: async (_env, input) => { saved.push(input); state = { ...state, ...input, enabled: true }; return state; }, revoke: () => { revoked.push(true); state = { ...state, enabled: false }; }, lentToCloud: () => ({ off: true }) };
@@ -79,7 +79,7 @@ test("lending for Files lends a folder read only on top of what is lent, and sto
 
 function setup(t) {
   // The native real path, as lending stores a lent folder's (see lent-staged.node-test.mjs).
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-lent-folders-")));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mengbot-lent-folders-")));
   const home = join(dir, "home");
   const notes = join(home, "Notes");
   mkdirSync(notes, { recursive: true });
@@ -93,7 +93,7 @@ function setup(t) {
   const service = createCloudFilesService({
     settingsFile: join(dir, "user", "settings.json"), stateFile: join(dir, "user", "state.db"),
     documentsDir: join(home, "Documents"), localDataDir: join(home, ".mengbot"), homeDir: home,
-    platform: process.platform, hostname: "Ash-MBP", cloudOrigin: () => "https://mb-u-aaaaaaaaaaaa.fly.dev", fetch: async () => { throw new Error("no network in tests"); },
+    platform: process.platform, hostname: "Ash-MBP", cloudOrigin: () => "https://mengbot-u-aaaaaaaaaaaa.fly.dev", fetch: async () => { throw new Error("no network in tests"); },
     trashItem: async (file) => { trashed.push(readFileSync(file, "utf8")); rmSync(file); }, markDownloaded: async () => {},
     createClient: () => cloud.client, watch: () => () => {}, freeBytes: () => 100 * GB, now: () => clock.now, lending, planDisk: () => ({ maxBytes: 20 * GB }),
   });
@@ -195,7 +195,7 @@ test("a Cloud from before lent copies gets none: lending stays live only there, 
 });
 
 test("a lent folder deleted from disk never stops lending or unlending the rest", async () => {
-  const env = { id: "cloud", origin: "https://mb-u-aaaaaaaaaaaa.fly.dev" };
+  const env = { id: "cloud", origin: "https://mengbot-u-aaaaaaaaaaaa.fly.dev" };
   const gone = folder("Gone"), kept = folder("Kept");
   let state = { enabled: true, folders: [gone, kept], screen: false, internet: true, chrome: false, terminal: false };
   const saved = [];

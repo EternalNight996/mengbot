@@ -11,7 +11,7 @@ import { freePortBlock } from "./testing/ports.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 
 // Library store import is root-explicit, so the spawned server’s DATA_DIR never has to match this process.
-import { installLibrarySkill } from "./skill-library.ts";
+import { installLibrarySkill } from "./skill/skill-library.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(SERVER_DIR, "..");
@@ -78,7 +78,7 @@ describe("bot wire privacy against the real server", () => {
 
   beforeAll(() => {
     chmodSync(FAKE_CLI, 0o755);
-    home = mkdtempSync(join(tmpdir(), "mb-bot-wire-privacy-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-bot-wire-privacy-"));
     data = join(home, "data");
     mkdirSync(data, { recursive: true });
   });

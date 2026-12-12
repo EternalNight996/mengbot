@@ -20,7 +20,7 @@ import {
   type ReviewMessage,
   type ReviewSkill,
   type SkillReviewDeps,
-} from "./skill-review.ts";
+} from "./skill/skill-review.ts";
 import { createSideJobs, type SideJobInstance, type SideJobsDeps } from "./side-jobs.ts";
 
 const BOT = { id: "bot-1", name: "Scout" };
@@ -163,7 +163,7 @@ describe("the scheduler", () => {
   let dir: string;
   let statePath: string;
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "mb-skill-review-"));
+    dir = mkdtempSync(join(tmpdir(), "mengbot-skill-review-"));
     statePath = join(dir, "skill-review.json");
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));

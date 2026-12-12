@@ -8,7 +8,7 @@ import path from "node:path";
 import {
   MANAGED_COMPANION_ORIGIN_PORT,
   validCompanionOriginTarget,
-} from "./companion-origin-gateway.mjs";
+} from "../shared/runtime/companion-origin-gateway.mjs";
 import { minimalGuardianEnvironment } from "./managed-companion-guardian.mjs";
 
 export const MANAGED_COMPANION_ENDPOINT_FIELD = "managedCompanionEndpointUrl";

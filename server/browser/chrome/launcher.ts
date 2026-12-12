@@ -5,8 +5,8 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { userInfo } from "node:os";
 
-import { browserEngineStatus } from "../../browser-engine.ts";
-import { attachesToChrome, ownsBrowserViewport, type BrowserLaunch } from "../../browser-runtime.ts";
+import { browserEngineStatus } from "../browser-engine.ts";
+import { attachesToChrome, ownsBrowserViewport, type BrowserLaunch } from "../browser-runtime.ts";
 import { DATA_DIR } from "../../config.ts";
 import { calibrateIdentity, chromeFingerprint, loadOrCalibrateIdentity, type CalibratedIdentity } from "./calibrate.ts";
 import { needsNoSandbox, type ChromeIdentity } from "./identity.ts";

@@ -11,8 +11,8 @@ import {
   requestPeerApproval,
   resolvePeerComms,
   type ApprovalBus,
-} from "./peer-approval.ts";
-import { closeMessageDb } from "./message-db.ts";
+} from "./peer/peer-approval.ts";
+import { closeMessageDb } from "./message/message-db.ts";
 import type { Notification } from "./notify.ts";
 import { Store, type BotRecord } from "./store.ts";
 

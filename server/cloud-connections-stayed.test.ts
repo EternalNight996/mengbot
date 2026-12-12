@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createStayedNotices, stayedConnectors, stayedLine } from "./cloud-connections-stayed.ts";
-import { isMailConnector, runsHere } from "./cloud-connections.ts";
+import { createStayedNotices, stayedConnectors, stayedLine } from "./cloud/cloud-connections-stayed.ts";
+import { isMailConnector, runsHere } from "./cloud/cloud-connections.ts";
 
 const MAC = { environmentId: "env-1", label: "Mac mini" };
 const stdio = (command: string, args: string[], extra: Record<string, unknown> = {}) => ({ command, args, env: {}, enabled: true, ...extra });
@@ -20,11 +20,11 @@ const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 function fixture(bots: Array<{ id: string; name: string; threadId: string; chiefOfStaff?: boolean; mcpServers?: string[]; toolScope?: unknown }>, servers: Record<string, unknown> = SERVERS, file?: string, mailConnected?: () => boolean) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-stayed-")); dirs.push(dir);
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-stayed-")); dirs.push(dir);
   const said: Array<{ threadId: string; text: string; kind: string }> = [];
   const notified: Array<{ text: string; bot: string; threadId: string }> = [];
   const notices = createStayedNotices({
-    file: file ?? join(dir, "told.json"), origin: "https://mb-u-1.fly.dev", servers: () => servers, programs: () => ["npx", "node", "python3"], bots: () => bots, language: () => undefined,
+    file: file ?? join(dir, "told.json"), origin: "https://mengbot-u-1.fly.dev", servers: () => servers, programs: () => ["npx", "node", "python3"], bots: () => bots, language: () => undefined,
     ...(mailConnected ? { mailConnected } : {}),
     say: (threadId, text, kind) => { said.push({ threadId, text, kind }); },
     notify: (text, bot, threadId) => { notified.push({ text, bot: bot.id, threadId }); },
@@ -53,7 +53,7 @@ describe("what stayed on the person's computer", () => {
     notices.moved();
     expect(said).toHaveLength(1);
     expect(said[0]).toMatchObject({ threadId: "t-c", kind: "line" });
-    expect(said[0]!.text.split("\n\n").map((line) => line.split(" ")[0])).toEqual(["easy", "fetch", "notes", "https://mb-u-1.fly.dev/?connect=email"]);
+    expect(said[0]!.text.split("\n\n").map((line) => line.split(" ")[0])).toEqual(["easy", "fetch", "notes", "https://mengbot-u-1.fly.dev/?connect=email"]);
     expect(notified).toEqual([{ text: said[0]!.text, bot: "c", threadId: "t-c" }]);
     notices.moved();
     expect(said, "a move resumed after a crash says nothing twice").toHaveLength(1);

@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { siteDomain } from "../runtime/site-domain.ts";
 
 import type { SkillsLibrarySkillWire } from "../../shared/wire.ts";
 import type { AppConfig } from "../config.ts";
 import { setImportedSkillEnabled } from "../imported-skills.ts";
 import { botSkillTemplateSchema } from "../new-bot-defaults.ts";
-import { fetchSkillFromSource } from "../skill-fetch.ts";
-import { installLibrarySkill, listLibrarySkills, readLibrarySkillFile, readSkillLibraryIndex, setLibrarySkillEveryBot, setLibrarySkillReviewState, skillsLibraryEnabled } from "../skill-library.ts";
+import { fetchSkillFromSource } from "../skill/skill-fetch.ts";
+import { installLibrarySkill, listLibrarySkills, readLibrarySkillFile, readSkillLibraryIndex, setLibrarySkillEveryBot, setLibrarySkillReviewState, skillsLibraryEnabled } from "../skill/skill-library.ts";
 import {
   installSkill, listBotSkillsWithOrigin, listStagedSkillWrites, parseSkillMd, removeSkill, scanSkillText, setSkillEnabled,
   type SkillListing, type StagedSkillWrite,
@@ -105,7 +106,7 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
 
     m = path.match(/^\/api\/skills-library$/);
     if (m && method === "GET") {
-      if (!skillsLibraryEnabled(cfg)) return json(res, 404, { error: "skills library is not enabled" });
+      if (!skillsLibraryEnabled(cfg)) return json(res, 404, { error: "skills library is not enabled", code: "skills_library_disabled" });
       const index = readSkillLibraryIndex();
       const skills: SkillsLibrarySkillWire[] = listLibrarySkills()
         .map((listing): SkillsLibrarySkillWire => ({
@@ -128,7 +129,7 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
       return json(res, 200, { skills });
     }
     if (m && method === "POST") {
-      if (!skillsLibraryEnabled(cfg)) return json(res, 404, { error: "skills library is not enabled" });
+      if (!skillsLibraryEnabled(cfg)) return json(res, 404, { error: "skills library is not enabled", code: "skills_library_disabled" });
       const parsed = z.object({ text: z.string().min(1) }).safeParse(await readBody(req));
       if (!parsed.success) return json(res, 400, { error: "text must be the SKILL.md contents to import" });
       const skill = parseSkillMd(parsed.data.text);
@@ -158,7 +159,7 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
       } catch {
         return json(res, 400, { error: "技能包地址不合法" });
       }
-      const allowed = new Set(["market.mengbot.com.cn"]);
+      const allowed = new Set([`market.${siteDomain()}`]);
       const marketHost = process.env.MB_MARKET_BASE ? new URL(process.env.MB_MARKET_BASE).hostname : "";
       if (marketHost) allowed.add(marketHost);
       if (
@@ -201,13 +202,13 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
     }
     m = path.match(/^\/api\/skills-library\/([a-z0-9-]+)$/);
     if (m && method === "GET") {
-      if (!skillsLibraryEnabled(cfg)) return json(res, 404, { error: "skills library is not enabled" });
+      if (!skillsLibraryEnabled(cfg)) return json(res, 404, { error: "skills library is not enabled", code: "skills_library_disabled" });
       const text = readLibrarySkillFile(m[1]!);
       if (text === null) return json(res, 404, { error: "no such skill" });
       return json(res, 200, { text });
     }
     if (m && method === "PATCH") {
-      if (!skillsLibraryEnabled(cfg)) return json(res, 404, { error: "skills library is not enabled" });
+      if (!skillsLibraryEnabled(cfg)) return json(res, 404, { error: "skills library is not enabled", code: "skills_library_disabled" });
       const parsed = z.object({ enabled: z.boolean().optional(), everyBot: z.boolean().optional() })
         .refine((body) => (body.enabled !== undefined) !== (body.everyBot !== undefined)).safeParse(await readBody(req));
       if (!parsed.success) return json(res, 400, { error: "enabled or everyBot must be true or false" });
@@ -219,7 +220,7 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/skills-library$/);
     if (m && method === "PUT") {
-      if (!skillsLibraryEnabled(cfg)) return json(res, 404, { error: "skills library is not enabled" });
+      if (!skillsLibraryEnabled(cfg)) return json(res, 404, { error: "skills library is not enabled", code: "skills_library_disabled" });
       if (!store.bot(m[1])) return json(res, 404, { error: "no such bot" });
       const parsed = z.object({ skills: z.array(z.string().min(1).max(64)).max(200) }).safeParse(await readBody(req));
       if (!parsed.success) return json(res, 400, { error: "skills must be a list of skill names" });

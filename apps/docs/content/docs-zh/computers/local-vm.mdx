@@ -1,0 +1,47 @@
+---
+title: 本地虚拟机
+description: 在隔离的 Docker 或 Podman 环境中运行桌面工作。
+icon: Boat
+---
+
+本地虚拟机为每个机器人提供一个容器化的 Linux 桌面，运行在与 MendBot 相同的机器上。它适用于浏览器操作、下载以及不应直接在宿主机桌面上运行的可重复自动化任务。
+
+## 要求
+
+- Docker Desktop、Docker Engine 或受支持的 Podman 环境
+- 足够的本地内存和磁盘空间以容纳桌面镜像
+- MendBot 进程可用的健康容器运行时
+
+在 Windows 上，Podman 是首选的本地虚拟机运行时。MendBot 会先检查 Podman 再检查 Docker，并在复用容器前验证确切的 Windows 到虚拟机工作区挂载。
+
+在 Windows 上启动两个桌面之前，请确认 Podman 机器正在运行，并且有足够的共享 CPU、内存和磁盘供两者使用。Podman Desktop 在 **Settings → Resources** 下展示该机器；两个 MendBot 桌面共用同一台机器的资源预算。
+
+## 运行两个机器人桌面
+
+1. 打开 **App Settings → Bot desktops**，准备托管桌面镜像，并选择 **Per bot**。
+2. 将 **Maximum per-bot desktops** 设置为 `2`。
+3. 将两个机器人的计算机设为 **Private desktop**，并从各自机器人的 Screen 面板创建桌面。
+4. 从任一机器人选择 **Open two desktops**，在同一工作区中同时查看两者。
+
+两个桌面可以同时保持运行，但同一时间只有一个窗格能持有交互控制权。切换控制权时会先释放前一个窗格；打开双窗格工作区绝不会创建或启动虚拟机。
+
+等效的源配置为：
+
+```json
+{
+  "localVm": {
+    "mode": "per-bot",
+    "maxInstances": 2
+  }
+}
+```
+
+本地虚拟机始终运行在与 MendBot 桌面进程相同的物理主机上。`maxInstances: 2` 并不会将一台来自 Mac 的虚拟机和另一台来自 Windows PC 的虚拟机组成资源池。若要在当前使用 Windows 容量，请在 Windows 上运行 MendBot 并使用其受支持的 Podman 通道，在那里创建两个按机器人分配的桌面。BYO-VPS 后端仅限于 x86_64 Linux Docker 主机；不要将其指向 Windows 作为远程本地虚拟机的替代方案。跨主机的 Mac 与 Windows 资源池化跟踪于 [issue #508](https://github.com/EternalNight996/mengbot/issues/508)。
+
+## 持久化
+
+机器人的工作区和浏览器配置文件位于持久挂载的目录中。重新创建桌面可以修复过时的运行时状态，而不会删除持久工作区。
+
+## 所有权与复用
+
+本地虚拟机的所有权使用可续期租约。MendBot 在复用前会验证解析后的镜像和容器安全契约，而不是仅信任可变的镜像标签。

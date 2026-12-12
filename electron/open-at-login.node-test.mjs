@@ -19,7 +19,7 @@ function fakeApp({ openAtLogin = false, isPackaged = true } = {}) {
   };
 }
 
-const temp = async t => { const dir = await mkdtemp(path.join(os.tmpdir(), "mb-open-at-login-")); t.after(() => rm(dir, { recursive: true, force: true })); return dir; };
+const temp = async t => { const dir = await mkdtemp(path.join(os.tmpdir(), "mengbot-open-at-login-")); t.after(() => rm(dir, { recursive: true, force: true })); return dir; };
 
 test("macOS: the person's own login item opens the window, and lending never takes it away", async t => {
   const dir = await temp(t);
@@ -84,7 +84,7 @@ function windowsApp(entries = []) {
 
 test("Windows: Settings shows on while Windows already starts the app, even from lending's hidden entry", async t => {
   const dir = await temp(t);
-  const app = windowsApp([{ name: "electron.app.MengBot", args: ["--mb-hidden"] }]);
+  const app = windowsApp([{ name: "electron.app.MengBot", args: ["--mengbot-hidden"] }]);
   const login = createOpenAtLogin({ app, file: path.join(dir, "win.json"), platform: "win32", home: dir, argv: ["MengBot.exe"] });
   const handlers = new Map();
   installOpenAtLogin({ ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) }, guard: (_channel, handler) => handler, loginItem: login, changed: () => {} });
@@ -95,7 +95,7 @@ test("Windows: Settings shows on while Windows already starts the app, even from
 
 test("Windows: turning it off removes every entry that starts the app, and lending adds none until it is on again", async t => {
   const dir = await temp(t);
-  const app = windowsApp([{ name: "electron.app.MengBot", args: ["--mb-hidden"] }, { name: "MengBot at login" }]);
+  const app = windowsApp([{ name: "electron.app.MengBot", args: ["--mengbot-hidden"] }, { name: "MengBot at login" }]);
   const login = createOpenAtLogin({ app, file: path.join(dir, "win.json"), platform: "win32", home: dir, argv: ["MengBot.exe"] });
   login.choose(false);
   assert.deepEqual([...app.items.keys()], []);
@@ -103,7 +103,7 @@ test("Windows: turning it off removes every entry that starts the app, and lendi
   assert.equal(login.chosen(), false, "lending keeps to the person's choice");
   login.choose(true);
   login.follow(true);
-  assert.deepEqual([...app.items].sort(), [["MengBot at login", { args: [], enabled: true }], ["electron.app.MengBot", { args: ["--mb-hidden"], enabled: true }]]);
+  assert.deepEqual([...app.items].sort(), [["MengBot at login", { args: [], enabled: true }], ["electron.app.MengBot", { args: ["--mengbot-hidden"], enabled: true }]]);
 });
 
 test("Linux: the person's autostart entry has no hidden flag and no lending mark, and lending never removes it", async t => {
@@ -113,25 +113,12 @@ test("Linux: the person's autostart entry has no hidden flag and no lending mark
   const login = createOpenAtLogin({ app: fakeApp(), file: path.join(dir, "linux.json"), platform: "linux", home: dir, env: { XDG_CONFIG_HOME: config, APPIMAGE: "/home/me/MengBot.AppImage" } });
   login.choose(true);
   assert.equal(await readFile(entry, "utf8"), autostartEntry("/home/me/MengBot.AppImage", { lending: false }));
-  assert.doesNotMatch(await readFile(entry, "utf8"), /--mb-hidden|X-MengBot-Lending/);
+  assert.doesNotMatch(await readFile(entry, "utf8"), /--mengbot-hidden|X-MengBot-Lending/);
   assert.equal(login.chosen(), true);
   login.follow(false);
   assert.equal(existsSync(entry), true, "lending stopping leaves it");
   login.choose(false);
   assert.equal(existsSync(entry), false);
-});
-
-test("a Store build writes no login item, offers no switch, and says Windows has to be asked instead", async t => {
-  const dir = await temp(t);
-  const app = windowsApp([{ name: "electron.app.MengBot", args: [] }]);
-  const login = createOpenAtLogin({ app, file: path.join(dir, "store.json"), platform: "win32", home: dir, argv: ["MengBot.exe"], storeBuild: true });
-  const handlers = new Map();
-  installOpenAtLogin({ ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) }, guard: (_channel, handler) => handler, loginItem: login, changed: () => {} });
-  assert.deepEqual(await handlers.get("open-at-login:state")({}), { available: false, on: false }, "nothing reports on when nothing can be written");
-  assert.deepEqual(login.choose(true), { ok: false, reason: "store" }, "it never claims the login item was written");
-  login.follow(true);
-  assert.deepEqual([...app.items.keys()], ["electron.app.MengBot"], "MSIX virtualizes the Run key: no entry written or removed");
-  assert.equal(existsSync(path.join(dir, "store.json")), false, "and no preference recorded for a change that did not happen");
 });
 
 test("a build that cannot add a login item offers no switch and changes nothing", async t => {

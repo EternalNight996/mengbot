@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { launchVerificationServer, runControlMb } from "./control-mb.ts";
+import { launchVerificationServer, runControlMb } from "./control-mengbot.ts";
 import { duskPng } from "./testing/dusk-banner.ts";
 import { openHeadlessChrome } from "./testing/headless-chrome.ts";
 import { mountPreview, parkUntilSignal, type MountedPreview } from "./testing/preview-fixture.ts";
@@ -102,7 +102,7 @@ try {
     await parkUntilSignal();
   } else {
     mkdirSync(shots, { recursive: true });
-    const profile = mkdtempSync(join(tmpdir(), "mb-rail-chrome-"));
+    const profile = mkdtempSync(join(tmpdir(), "mengbot-rail-chrome-"));
     const chrome = await openChrome(profile);
     try {
       let banner = false;

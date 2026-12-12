@@ -2,24 +2,16 @@ import { useEffect, useState } from "react";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { hintSeen, hintSeenPatch } from "@/lib/onboarding";
-import { api, useStore } from "@/state/store";
+import { api, useStoreOrNull } from "@/state/store";
 
 const COPY = { "spot.approval": "onboarding.hint.approval", "spot.connector": "onboarding.hint.connector" } as const;
 const shownHere = new Set<string>();
 
-/** A card drawn outside the app (a preview) has no record to go by, so no hint. */
-function useStoreIfAny(): ReturnType<typeof useStore> | null {
-  try {
-    return useStore();
-  } catch {
-    return null;
-  }
-}
-
 /** Simple mode's one-line hint on an approval or app card, the first time one shows (Advanced mode spotlights it
  * instead, FirstConversationTour). Seen once it shows, in the same record the spotlight uses. */
 export function CardHint({ id }: { id: keyof typeof COPY }) {
-  const store = useStoreIfAny();
+  // A card is also drawn outside the app (a preview) where there is no provider: useStoreOrNull answers null there.
+  const store = useStoreOrNull();
   const dispatch = store?.dispatch;
   const advanced = useAdvancedMode();
   const record = store?.state.config?.onboarding;

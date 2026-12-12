@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clipExecOutput, containerExec, perBotLocalVmTarget } from "./container-computer.ts";
+import { clipExecOutput, containerExec, perBotLocalVmTarget } from "./container/container-computer.ts";
 
 const target = perBotLocalVmTarget("bot-under-test");
 

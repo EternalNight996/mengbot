@@ -1,6 +1,6 @@
-import { hasTeamAuthority, peerAllowed } from "../peer-roster.ts"; import { chiefLevel } from "../chief-level.ts";
+import { hasTeamAuthority, peerAllowed } from "../peer/peer-roster.ts"; import { chiefLevel } from "../chief/chief-level.ts";
 import type { BotRecord } from "../store.ts";
-import { libraryTeamRoles } from "../team-library.ts";
+import { libraryTeamRoles } from "../team/team-library.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 interface CatalogInstance {

@@ -1,9 +1,9 @@
-// Offline end-to-end Qwen selection, using the standard isolated MB launcher.
+// Offline end-to-end Qwen selection, using the standard isolated MengBot launcher.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { launchVerificationServer, runControlMb } from "./control-mb.ts";
+import { launchVerificationServer, runControlMb } from "./control-mengbot.ts";
 import { readQwenModelCatalog } from "../server/drivers/acp/qwen.ts";
 
 const fixture = await launchVerificationServer();
@@ -63,7 +63,7 @@ await import(${JSON.stringify(fake)});
     evidence.push({ name, model, wait, messages, calls, rpc });
   }
   // Qwen acknowledges a live load without replacing its MCP configuration, so
-  // a changed bearer would need a fresh child. MB keeps the agents bearer
+  // a changed bearer would need a fresh child. MengBot keeps the agents bearer
   // while the grants are unchanged, so one child and its live session serve
   // every turn. Real proxy calls prove authentication on each turn, and the
   // bearer is refused once each turn settles.

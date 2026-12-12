@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAX_PACED_CHARACTERS, typeOneCharacterAtATime, typesInOneBurst, typingUnits, withoutLeakedToolTags } from "./paced-typing.mjs";
+import { MAX_PACED_CHARACTERS, typeOneCharacterAtATime, typesInOneBurst, typingUnits, withoutLeakedToolTags } from "../shared/runtime/paced-typing.mjs";
 
 const NOTEPAD = { pid: 4242, window: 0x30a5c };
 const CHAT = { pid: 77, window: 0x1f00 };

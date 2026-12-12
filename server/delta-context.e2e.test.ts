@@ -7,7 +7,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
 
-import { launchVerificationServer, runControlMb, verificationServerEnvironment } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb, verificationServerEnvironment } from "../scripts/control-mengbot.ts";
 import { request } from "../scripts/mcp-server.ts";
 import { UNSEEN_END } from "./delta-context.ts";
 import { ENVELOPE_MARK } from "./runtime/envelope.ts";
@@ -990,7 +990,7 @@ it("does not offer a steered message again after the person stops the turn it we
 }), hostTimeout(60_000));
 
 it("does not offer a message again that the person steered out of the queue into a turn they then stopped", () => {
-  const refuseLiveSteers = join(tmpdir(), `mb-queue-steer-${process.pid}-${Date.now()}.gate`);
+  const refuseLiveSteers = join(tmpdir(), `mengbot-queue-steer-${process.pid}-${Date.now()}.gate`);
   writeFileSync(refuseLiveSteers, "refuse live steers until the queue is lifted");
   return fixture(async (f) => {
     await f.useModel("codex");

@@ -1,9 +1,9 @@
 import type { WireGroup } from "../../shared/wire.ts";
-import { validateBotCwd } from "../bot-cwd.ts";
-import type { VisibleSet } from "../bot-visibility.ts";
+import { validateBotCwd } from "../bot/bot-cwd.ts";
+import type { VisibleSet } from "../bot/bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { GroupDefaultResponder, GroupRecord, Store } from "../store.ts";
-import type { ThreadStarters } from "../thread-starters.ts";
+import type { ThreadStarters } from "../thread/thread-starters.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface GroupRouteDeps {

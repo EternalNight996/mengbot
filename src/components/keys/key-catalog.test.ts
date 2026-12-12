@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { setLocale, t } from "@/lib/i18n";
 import type { ConfigStatus } from "@/state/store";
 import { WORKSPACE_CREDENTIAL_ENV } from "../../../server/credential-env.ts";
-import { CREDENTIAL_TARGETS, credentialConfigPatch, desktopCredentialSlot, isConfigCredentialTarget } from "../../../shared/credential-request";
-import { KEY_CATALOG, KEY_SECTIONS, keyEntry, keyForInstance, keyMatches, looksLikeOtherKey, savedState, type KeyId } from "./key-catalog";
+import { CREDENTIAL_TARGETS, credentialConfigPatch, desktopCredentialSlot, isConfigCredentialTarget, type CredentialTargetId } from "../../../shared/credential-request";
+import { KEY_CATALOG, KEY_GROUPS, KEY_SECTIONS, keyEntry, keyForInstance, keyMatches, looksLikeOtherKey, savedState, type KeyId } from "./key-catalog";
 
 const NOT_A_PERSONS_KEY: Record<string, string> = {
+  MB_ACCOUNT_TOKEN: "the MengBot account device grant, held by the desktop main process",
   MB_ANTHROPIC_API_URL: "the address the Anthropic key goes to, set by a hosted install",
   MB_HOSTED_MODEL_TOKEN: "a hosted install's model token",
   MB_HOSTED_MODELS: "a hosted install's model list",
@@ -53,28 +54,87 @@ describe("every credential has one home on the keys page", () => {
 
   // A key saved from a bot's card lands exactly where its Settings row puts it: the same desktop slot, or the same config.
   it("covers every credential a bot can ask for in a chat, saved where Settings saves it", () => {
-    const homes: Record<keyof typeof CREDENTIAL_TARGETS, KeyId> = {
+    const homes: Partial<Record<CredentialTargetId, KeyId>> = {
       xaiApiKey: "xai", boxToken: "box", opencodeGoApiKey: "opencodeGo", ttsKey: "elevenlabs", fishAudioKey: "fishAudio", geminiTtsKey: "geminiTts",
-      openaiImageApiKey: "imageOpenai", onePasswordToken: "onePassword", composioApiKey: "composio", openaiApiKey: "openai",
+      ttsCompatKey: "ttsCompat",
+      transcribeCompatKey: "transcribeCompat",
+      openaiImageApiKey: "imageOpenai", composioApiKey: "composio", openaiApiKey: "openai",
       anthropicApiKey: "anthropic", openrouterApiKey: "openrouter", mistralApiKey: "mistral", cerebrasApiKey: "cerebras", groqApiKey: "groq",
       greenferenceApiKey: "greenference", metaApiKey: "meta", deepseekApiKey: "deepseek",
     };
-    expect(Object.keys(homes).sort()).toEqual(Object.keys(CREDENTIAL_TARGETS).sort());
-    for (const [name, id] of Object.entries(homes) as Array<[keyof typeof CREDENTIAL_TARGETS, KeyId]>) {
-      const entry = keyEntry(id);
-      if (!entry.target) {
-        expect(entry.opens, name).toBe("logins");
+    // A password-vault target keeps no key row of its own: Logins sets it up, and the keys page only points there.
+    for (const name of Object.keys(CREDENTIAL_TARGETS) as CredentialTargetId[]) {
+      const id = homes[name];
+      if (!id) {
+        expect(isConfigCredentialTarget(name), name).toBe(false);
+        expect(keyEntry("bitwarden"), name).toMatchObject({ kind: "elsewhere", opens: "logins" });
+        expect(keyEntry("bitwarden").target, name).toBeUndefined();
         expect(desktopCredentialSlot(name), name).toBeNull();
         continue;
       }
-      expect(desktopCredentialSlot(name), name).toBe(entry.target.slot ?? null);
-      if (isConfigCredentialTarget(name)) expect(credentialConfigPatch(name, "k"), name).toEqual(entry.target.patch("k", true));
+      const entry = keyEntry(id);
+      expect(desktopCredentialSlot(name), name).toBe(entry.target?.slot ?? null);
+      if (isConfigCredentialTarget(name)) expect(credentialConfigPatch(name, "k"), name).toEqual(entry.target!.patch("k", true));
     }
+  });
+
+  it("puts the Cloud first in Computers, and Bitwarden where 1Password was", () => {
+    const computers = KEY_CATALOG.filter((entry) => entry.section === "computers").map((entry) => entry.id);
+    expect(computers).toEqual(["mengbotCloud", "box", "vps", "bitwarden"]);
+    expect(keyEntry("bitwarden")).toMatchObject({ name: "Bitwarden", kind: "elsewhere", opens: "logins", whereKey: "keys.where.logins" });
+    expect(t(keyEntry("bitwarden").purposeKey)).toContain("Bitwarden");
+  });
+
+  it("leads Apps and tools with MengBot and MCP side by side", () => {
+    const apps = KEY_CATALOG.filter((entry) => entry.section === "apps");
+    expect(apps.map((entry) => entry.id)).toEqual(["mengbotProtocol", "mcp", "composio", "treg", "postiz"]);
+    expect(apps.filter((entry) => entry.top).map((entry) => entry.id)).toEqual(["mengbotProtocol", "mcp"]);
+    expect(keyEntry("mcp")).toMatchObject({ kind: "elsewhere", plugins: "mcp" });
+  });
+
+  it("puts a China-hosted realtime voice row first in Voice and calls", () => {
+    const voice = KEY_CATALOG.filter((entry) => entry.section === "voice");
+    expect(voice[0]).toMatchObject({ id: "liveDomestic", kind: "uses", uses: "liveKey" });
+    expect(t(voice[0]!.labelKey)).toContain("realtime voice");
+    const config = { live: { configured: true, keySource: "live" } } as ConfigStatus;
+    expect(savedState(voice[0]!, config)).toEqual({ configured: true });
+  });
+
+  it("keeps the judgement model in one place, and pictures in a section of their own", () => {
+    // Judgement and extraction is configured in Settings, so this page only points at it: no second set of fields.
+    const decisions = KEY_CATALOG.filter((entry) => entry.section === "decisions");
+    expect(decisions.map((entry) => entry.id)).toEqual(["deciderHelper"]);
+    // The row is the configuration itself (a panel), not a pointer at a Settings screen that no longer exists.
+    expect(decisions[0]).toMatchObject({ kind: "panel" });
+    expect(decisions[0]!.opens).toBeUndefined();
+    expect(decisions[0]!.env).toEqual(["MB_JEV_API_KEY", "MB_OPENROUTER_DECIDER_KEY", "MB_WORKERS_AI_TOKEN"]);
+    // Pictures are their own section, never mixed in with the judgement model.
+    const pictures = KEY_CATALOG.filter((entry) => entry.section === "pictures");
+    expect(pictures.map((entry) => entry.id)).toEqual(["wanxImage", "siliconflowImage", "volcengineImage", "volcenginePlanImage", "imageOpenai", "videoModel", "imageCustom"]);
+    expect(pictures.every((entry) => entry.group === undefined)).toBe(true);
+    // No row anywhere else carries a decision or picture key now.
+    expect(KEY_CATALOG.filter((entry) => entry.section !== "decisions" && entry.section !== "pictures")
+      .filter((entry) => entry.env.some((env) => env.includes("DECIDER") || env === "MB_WORKERS_AI_TOKEN" || env.includes("IMAGE")))).toEqual([]);
+    expect(KEY_GROUPS.map((group) => t(group.titleKey))).toEqual(["Helpers: judgement and extraction", "Pictures", "Calls", "Speech", "Other clients (manual key)"]);
+    // Custom is a real connection now, not a pointer to another page: its key has a home of its own.
+    expect(keyEntry("imageCustom")).toMatchObject({ kind: "elsewhere", opens: "engines" });
+    expect(keyEntry("imageCustom").whereKey).toBe("keys.where.imageModels");
+  });
+
+  it("calls a picture preset connected when its vendor's address is the saved one, whatever path or model", () => {
+    const entry = keyEntry("volcengineImage");
+    const saved = (customUrl: string, customModel: string) =>
+      ({ imageGen: { provider: "custom", configured: true, customUrl, customModel } }) as ConfigStatus;
+    expect(savedState(entry, saved("https://ark.cn-beijing.volces.com/api/v3", "doubao-seedream-5-0-pro-260628"))).toEqual({ configured: true });
+    expect(savedState(entry, saved("https://ark.cn-beijing.volces.com/api/plan/v3", "doubao-seedream-5-0-flash-260915"))).toEqual({ configured: true });
+    // Another vendor's address belongs to that vendor's row, not this one.
+    expect(savedState(entry, saved("https://api.siliconflow.cn/v1", "Kwai-Kolors/Kolors"))).toEqual({ configured: false });
   });
 
   it("names each section plainly and says what each row is for in one line", () => {
     expect(KEY_SECTIONS.map((section) => t(section.titleKey))).toEqual([
-      "AI providers", "Your own model servers", "Voice and calls", "Computers and browser", "Apps and tools", "Helpers and pictures",
+      "AI providers", "Your own model servers", "Voice and calls", "Computers and browser", "Apps and tools",
+      "Judgement and extraction", "Pictures",
     ]);
     for (const entry of KEY_CATALOG) {
       const purpose = t(entry.purposeKey);
@@ -103,7 +163,7 @@ describe("searching the keys", () => {
   it("matches a provider's name, what the key is for, and its section's title", () => {
     expect(found("fish")).toEqual(["fishAudio"]);
     expect(found("ElevenLabs")).toEqual(["elevenlabs"]);
-    expect(found("Computers and browser")).toEqual(["box", "vps", "onePassword"]);
+    expect(found("Computers and browser")).toEqual(["mengbotCloud", "box", "vps", "bitwarden"]);
     expect(found("voice")).toEqual(expect.arrayContaining(["liveCalls", "liveKey", "elevenlabs", "fishAudio"]));
     expect(found("openai")).toEqual(expect.arrayContaining(["openai", "liveCalls", "liveKey", "imageOpenai"]));
     expect(found("gmail")).toEqual(["composio"]);

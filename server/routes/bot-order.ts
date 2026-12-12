@@ -1,4 +1,4 @@
-import type { VisibleSet } from "../bot-visibility.ts";
+import type { VisibleSet } from "../bot/bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { Store } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";

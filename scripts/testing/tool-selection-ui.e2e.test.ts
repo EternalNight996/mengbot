@@ -2,10 +2,10 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
+import { resolveAgentBrowserBinary } from "../../server/browser/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
-import { runControlMb } from "../control-mb.ts";
-import { UI_TOOLS_DIR } from "./control-mb-ui.ts";
+import { runControlMb } from "../control-mengbot.ts";
+import { UI_TOOLS_DIR } from "./control-mengbot-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env })) || process.env.MB_UI_E2E === "1";
@@ -17,7 +17,7 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
   try {
     let stdout = "", stderr = "";
     let info: { ui: string; url: string };
-    const launcher = new URL("./control-mb-ui.ts", import.meta.url).href;
+    const launcher = new URL("./control-mengbot-ui.ts", import.meta.url).href;
     child = spawn(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", `
       import { launchUi } from ${JSON.stringify(launcher)};
       process.on('message', message => { if (message === 'stop') process.emit('SIGINT'); });

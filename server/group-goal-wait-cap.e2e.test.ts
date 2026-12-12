@@ -44,7 +44,7 @@ const fixture = (displayName: string, environment: Record<string, string>) => ({
 });
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "mb-goal-wait-cap-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-goal-wait-cap-"));
   const data = join(home, ".mengbot");
   const staticDir = join(home, "static");
   mkdirSync(data, { recursive: true });

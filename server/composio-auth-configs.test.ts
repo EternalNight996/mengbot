@@ -12,7 +12,7 @@ import {
   relayMcp,
   setManagedBrokerAccess,
 } from "./composio.ts";
-import { forgetProjectAuthConfigs } from "./composio-project.ts";
+import { forgetProjectAuthConfigs } from "./composio/composio-project.ts";
 
 // Composio's own wording for a toolkit it has no managed sign-in for (Xero, Buffer) when the Session names no auth config.
 const NO_MANAGED_AUTH = (toolkit: string) =>
@@ -249,7 +249,7 @@ describe("a person's own Composio project", () => {
     expect(readFileSync(file, "utf8")).toContain("ac_xero_team");
     expect(readFileSync(file, "utf8")).not.toContain("ak_pick");
     vi.resetModules();
-    const restarted = await import("./composio-project.ts");
+    const restarted = await import("./composio/composio-project.ts");
     await expect(restarted.projectAuthConfigs("ak_pick")).resolves.toMatchObject({ configs: { xero: "ac_xero_team" } });
   });
 

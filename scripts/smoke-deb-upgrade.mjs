@@ -26,13 +26,13 @@ try {
   if (String(error?.message ?? error).includes("refusing to replace")) throw error;
 }
 
-const temporary = fs.mkdtempSync(path.join(path.resolve(runnerTemp), "mb-deb-upgrade-"));
+const temporary = fs.mkdtempSync(path.join(path.resolve(runnerTemp), "mengbot-deb-upgrade-"));
 if (path.dirname(temporary) !== path.resolve(runnerTemp)) fail("temporary fixture escaped RUNNER_TEMP");
 const legacyRoot = path.join(temporary, "legacy-package");
 const controlRoot = path.join(legacyRoot, "DEBIAN");
 const legacyApp = path.join(legacyRoot, "opt", "MengBot");
 const legacyResources = path.join(legacyApp, "resources");
-const legacyDeb = path.join(temporary, "mengbot_0.1.7_amd64.deb");
+const legacyDeb = path.join(temporary, "mengbot_0.0.1_amd64.deb");
 
 try {
   fs.mkdirSync(controlRoot, { recursive: true, mode: 0o755 });
@@ -43,7 +43,7 @@ try {
     path.join(controlRoot, "control"),
     [
       "Package: mengbot",
-      "Version: 0.1.7",
+      "Version: 0.0.1",
       "Architecture: amd64",
       "Maintainer: MengBot CI <ci@mengbot.invalid>",
       "Description: Legacy MengBot directory-mode upgrade fixture",
@@ -51,7 +51,7 @@ try {
     ].join("\n"),
     { mode: 0o644 },
   );
-  fs.writeFileSync(path.join(legacyResources, "legacy-upgrade-fixture"), "0.1.7\n", { mode: 0o644 });
+  fs.writeFileSync(path.join(legacyResources, "legacy-upgrade-fixture"), "0.0.1\n", { mode: 0o644 });
 
   execFileSync("dpkg-deb", ["--build", "--root-owner-group", legacyRoot, legacyDeb], {
     stdio: "inherit",
@@ -104,7 +104,7 @@ try {
     encoding: "utf8",
   }).trim();
   console.log(
-    `[smoke-deb-upgrade] OK: 0.1.7 legacy modes repaired by ${installedVersion} without weakening the runtime path`,
+    `[smoke-deb-upgrade] OK: 0.0.1 legacy modes repaired by ${installedVersion} without weakening the runtime path`,
   );
 } finally {
   fs.rmSync(temporary, { recursive: true, force: true });

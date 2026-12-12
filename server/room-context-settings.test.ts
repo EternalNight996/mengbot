@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { parseConfigPatch, parseStoredConfig } from "./config.ts";
-import { roomContextSettings, roomSessionsEnabled } from "./room-context-settings.ts";
+import { roomContextSettings, roomSessionsEnabled } from "./room/room-context-settings.ts";
 
 describe("room context settings", () => {
   it("keeps room sessions off unless the file switches them on", () => {

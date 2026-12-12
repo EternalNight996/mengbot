@@ -3,7 +3,7 @@
 // a bot's ask counts only as this turn's own request, and only while the work it carries came from the user; a routine's
 // run and its reports are the owner's only while the owner wrote it and nobody else has changed it since; a webhook's
 // payload and an outside event's run stay someone else's words.
-import type { CloudLendingTurn } from "../cloud-lending.ts";
+import type { CloudLendingTurn } from "../cloud/cloud-lending.ts";
 import type { LoopbackTrust } from "../request-auth.ts";
 
 type Line = CloudLendingTurn["thread"][number];

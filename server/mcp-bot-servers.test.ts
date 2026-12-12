@@ -4,13 +4,13 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { customMcpServers, type AppConfig } from "./config.ts";
-import { addBotMcpServer, botFolderUse, claimBotMcpServers, keepInBotFolder, withoutBotMcpServers } from "./mcp-bot-servers.ts";
+import { addBotMcpServer, botFolderUse, claimBotMcpServers, keepInBotFolder, withoutBotMcpServers } from "./mcp/mcp-bot-servers.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 function dataDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "mb-mcp-bot-servers-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-mcp-bot-servers-"));
   dirs.push(dir);
   return dir;
 }

@@ -3,7 +3,7 @@
 // except Full access ("Just do it"), which is the person's grant to act without asking. The answer covers that turn
 // only. Pending asks live in memory; a card left by a previous run is closed.
 import { newId } from "./contracts.ts";
-import { optionCardsForTools } from "./message-db.ts";
+import { optionCardsForTools } from "./message/message-db.ts";
 import { buildNotification, type Notification } from "./notify.ts";
 import type { BotRecord, Store } from "./store.ts";
 import { turnWaitedOnPerson } from "./waiting-on-person.ts";

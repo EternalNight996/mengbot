@@ -26,12 +26,12 @@ vi.mock("../boat.ts", async (importOriginal) => ({
   provisionBoat: (...args: unknown[]) => fake.provisionBoat(...args),
   listManagedBoats: (...args: unknown[]) => fake.listManagedBoats(...args),
 }));
-vi.mock("../boat-delete-journal.ts", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../boat-delete-journal.ts")>(),
+vi.mock("../boat/boat-delete-journal.ts", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../boat/boat-delete-journal.ts")>(),
   hasPendingBoatDeletionForBot: (botId: string) => fake.deleting.has(botId),
 }));
-vi.mock("../boat-create-idempotency.ts", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../boat-create-idempotency.ts")>(),
+vi.mock("../boat/boat-create-idempotency.ts", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../boat/boat-create-idempotency.ts")>(),
   boatCreateRecoverySnapshot: () => [...fake.creating].map(botId => ({ botId, resolved: false, boxId: null })),
 }));
 

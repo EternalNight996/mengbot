@@ -1,7 +1,8 @@
 import { join } from "node:path";
 
 import type { BeginTurnRequest, Coordinator, CoordinatorHost, CoordinatorOptions, HandoffOptions, HandoffView, HostTurnResult, LiveHandoffEdge, RoomAddress } from "./coordinator.ts";
-import type { WorkOrigin } from "./peer-provenance.ts";
+import type { AcceptanceDefinition } from "./acceptance/types.ts";
+import type { WorkOrigin } from "./peer/peer-provenance.ts";
 import { composeEnvelope, composeQuestion, composeReport, composeResume, composeRootTurn, continuationLine, envelopeNote } from "./runtime/envelope.ts";
 import { Runtime } from "./runtime/runtime.ts";
 import { importLegacyDelegations, importLegacyHandoffs, type LegacyThreadResolver } from "./runtime/import-legacy.ts";
@@ -10,7 +11,7 @@ import { personOnly, requesterDecides, withDefault } from "./runtime/questions.t
 import { isStatusOnly, mayBeStatusOnly, statusReplyPrompt } from "./runtime/status-reply.ts";
 import { answersSender, childrenSince, clip, isTerminal, path } from "./runtime/tree.ts";
 import type { Answerer, Assignment, EndResult, Origin, Owner, Reply, Requester, RunInput, RunResult, StatusView, TurnRunner } from "./runtime/types.ts";
-import { sameRequest } from "./same-request.ts";
+import { sameRequest } from "./same/same-request.ts";
 
 const NOT_RUNNING = "The originating room task is no longer running";
 const WRONG_SPEAKER = "The handoff belongs to a different room speaker";
@@ -82,6 +83,13 @@ export function needsInputQuestion(text: string): string | undefined {
   return question || undefined;
 }
 
+/** Two requests are the same only when the finish line and the acceptance agree: joining one that declared no
+ * acceptance would silently drop the check the newer request asked for. */
+function sameAcceptance(a: AcceptanceDefinition | undefined, b: AcceptanceDefinition | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return a.kind === b.kind && a.spec === b.spec && (a.timeoutMs ?? 0) === (b.timeoutMs ?? 0);
+}
+
 export function view(a: Assignment, parent?: Assignment): HandoffView {
   const groupId = a.assignee.destination.groupId;
   const status: HandoffView["status"] = hostFirstTurn(a) ? "source" : a.status === "needs_input" ? "waiting" : a.status;
@@ -100,6 +108,8 @@ export function view(a: Assignment, parent?: Assignment): HandoffView {
   if (a.carrying !== undefined) node.carrying = a.carrying;
   if (a.cards !== undefined) node.cards = a.cards;
   if (a.continuation !== undefined) node.continuation = { ...a.continuation };
+  if (a.acceptance !== undefined) node.acceptance = a.acceptance;
+  if (a.acceptanceResult !== undefined) node.acceptanceResult = a.acceptanceResult;
   if (a.goalRunId !== undefined) node.goalRunId = a.goalRunId;
   if (a.parentId !== undefined) node.parentId = a.parentId;
   if (groupId !== undefined) node.groupId = groupId;
@@ -239,7 +249,8 @@ export class RuntimeCoordinator implements Coordinator {
     if (!answersSender(parent, mode, target) && lineage.some(n => ancestorOf(address(n), target))) throw new Error(ANCESTOR);
     if (this.stoppedFor(root, target.botId)) throw new Error(STOPPED_AGAIN);
     const siblings = this.store.children(parent.id);
-    const existing = siblings.findLast(c => c.assignee.botId === target.botId && c.assignee.destination.groupId === target.groupId && c.brief === brief && c.mode === mode);
+    const existing = siblings.findLast(c => c.assignee.botId === target.botId && c.assignee.destination.groupId === target.groupId && c.brief === brief && c.mode === mode
+      && sameAcceptance(c.acceptance, options.acceptance));
     if (existing && !(rework && isTerminal(existing))) return { node: view(existing, parent), duplicate: true };
     if (mode === "work" && !rework && siblings.some(c => c.mode === "work" && kindOf(c.assignee.destination.groupId, parent) === kind &&
       c.assignee.destination.groupId === target.groupId && c.assignee.botId === target.botId && c.status === "completed")) throw new Error(ALREADY_COMPLETED);
@@ -259,6 +270,7 @@ export class RuntimeCoordinator implements Coordinator {
         threadId: target.threadId, ...(target.groupId ? { groupId: target.groupId } : {}) } },
       mode, reply, brief: text, rework,
       ...(options.doneWhen ? { doneWhen: options.doneWhen } : {}),
+      ...(options.acceptance ? { acceptance: options.acceptance } : {}),
       levels: { own: level.level, ...(level.chief !== undefined ? { chief: level.chief } : {}) },
       ...(level.driverKind !== undefined ? { driverKind: level.driverKind } : {}),
       approved: approvalGranted,
@@ -599,7 +611,11 @@ export class RuntimeCoordinator implements Coordinator {
           ...(input.continuation ? { continuation: input.continuation } : {}) })
         : input.continuation ? `${continuationLine(input.continuation)}\n${input.envelope}` : input.envelope;
     const note = resumed || root ? body : envelopeNote(body);
-    const evidence = (result: HostTurnResult) => result.evidence ? { evidence: result.evidence } : {};
+    // Both the harness's observations and the acceptance verdict travel with the result; either may be absent.
+    const evidence = (result: HostTurnResult) => ({
+      ...(result.evidence ? { evidence: result.evidence } : {}),
+      ...(result.acceptanceResult ? { acceptanceResult: result.acceptanceResult } : {}),
+    });
     const result = await this.host.run(node, resumed, signal,
       { text: `${input.restartNote}${body}`, note: `${input.restartNote}${note}`, restartNote: input.restartNote, turn: input.turn });
     if (signal.aborted) return { kind: "failed", outcome: "stopped", text: result.text };
@@ -631,7 +647,7 @@ export class RuntimeCoordinator implements Coordinator {
     const at = rows.findIndex(o => o.id === a.id);
     return rows.slice(0, Math.max(at, 0))
       .filter(o => o.parentId !== undefined && o.parentId !== a.parentId && !o.rework && o.mode === a.mode
-        && o.level === a.level && o.doneWhen === a.doneWhen
+        && o.level === a.level && o.doneWhen === a.doneWhen && sameAcceptance(o.acceptance, a.acceptance)
         && o.assignee.botId === a.assignee.botId && o.assignee.destination.groupId === undefined
         && (o.status === "completed" || (!isTerminal(o) && o.assignee.destination.threadId !== a.assignee.destination.threadId))
         && sameRequest(o.brief, a.brief))

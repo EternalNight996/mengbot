@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { listBotFiles, movedFilePath, moveFilesRoute } from "./cloud-send-files.ts";
+import { listBotFiles, movedFilePath, moveFilesRoute } from "./cloud/cloud-send-files.ts";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -19,7 +19,7 @@ describe("which bot files a move carries", () => {
   });
 
   it("lists them by path, size and sha256, never through a link", async () => {
-    const data = mkdtempSync(join(tmpdir(), "mb-files-"));
+    const data = mkdtempSync(join(tmpdir(), "mengbot-files-"));
     mkdirSync(join(data, "workspaces", "b1", "node_modules", "x"), { recursive: true });
     mkdirSync(join(data, "task-workspaces", "b1", "t1"), { recursive: true });
     writeFileSync(join(data, "workspaces", "b1", "notes.md"), "hello");
@@ -33,7 +33,7 @@ describe("which bot files a move carries", () => {
 });
 
 describe("My Cloud takes a file", () => {
-  const data = mkdtempSync(join(tmpdir(), "mb-files-"));
+  const data = mkdtempSync(join(tmpdir(), "mengbot-files-"));
   const owner = { person: "p_owner", name: "Amit" };
   const deps = (who: typeof owner | null = owner) => ({ dataDir: data, bots: () => [{ id: "b1" }], owner: () => who });
   async function send(query: Record<string, string | number>, bytes: string, who: typeof owner | null = owner) {

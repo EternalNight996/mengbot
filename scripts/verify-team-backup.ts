@@ -1,7 +1,7 @@
 // One owned fake-engine fixture. This command accepts no live server URL.
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
-import { launchVerificationServer, runControlMb } from "./control-mb.ts";
+import { launchVerificationServer, runControlMb } from "./control-mengbot.ts";
 import { request } from "./mcp-server.ts";
 import { parseTeamBackup } from "../shared/team-backup.ts";
 

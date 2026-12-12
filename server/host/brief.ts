@@ -10,7 +10,7 @@ import { z } from "zod";
 import type { NeedsYouItem } from "../../shared/today.ts";
 import type { WidgetAction, WidgetRoot } from "../../shared/widget.ts";
 import { writeFileAtomic } from "../atomic.ts";
-import { createAgentCard } from "../chat-widgets.ts";
+import { createAgentCard } from "../chat/chat-widgets.ts";
 import type { CalendarEvent, EmailHeader, ReadSession } from "../connected-reads.ts";
 import { recordsBlock, clean } from "../records-block.ts";
 import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
@@ -217,6 +217,13 @@ export function createBrief(deps: BriefDeps) {
     return state.important.filter((row) => !dismissed.has(row.messageId) && at - row.judgedAt <= IMPORTANT_DAYS_MS);
   }
 
+  /** The page a run published, from its live card in the run's chat: the brief opens the page itself, not a prompt. */
+  function publishedPage(run: RoutineRun): string | undefined {
+    if (!run.threadId) return undefined;
+    const from = run.startedAt ?? run.createdAt, to = run.finishedAt ?? Number.POSITIVE_INFINITY;
+    return deps.store.messagesFor(run.threadId).findLast((row) => row.publishedPage?.state === "live" && row.at >= from && row.at <= to)?.publishedPage?.url;
+  }
+
   function routineRows(since: number, w: BriefWords): { needs: NeedRow[]; done: BriefRow[] } {
     const needs: NeedRow[] = [], done: BriefRow[] = [];
     const latest = new Map<string, RoutineRun>();
@@ -232,7 +239,8 @@ export function createBrief(deps: BriefDeps) {
       if (!bot || bot.hidden) continue;
       const open = run.threadId && deps.store.taskByThread(run.botId, run.threadId) ? { botId: run.botId, threadId: run.threadId } : undefined;
       const name = oneLine(run.routineName, 80);
-      if (run.status === "completed") done.push({ text: name, note: clip(firstSentence(run.output ?? "") || w.finished, 140), ...(open ? { open } : {}) });
+      const page = run.status === "completed" && open ? publishedPage(run) : undefined;
+      if (run.status === "completed") done.push({ text: name, note: clip(firstSentence(run.output ?? "") || w.finished, 140), ...(open ? { open } : {}), ...(page ? { page } : {}) });
       else needs.push({ key: `routine:${name}:${run.status}`, text: run.status === "missed" ? w.missed(name) : w.failed(name), note: clip(oneLine(run.error ?? "", 140) || w.didNotFinish, 140), ...(open ? { open } : {}) });
     }
     return { needs, done };

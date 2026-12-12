@@ -1,5 +1,5 @@
-import type { PeerAction } from "./peer-approval-key.ts";
-import { hasAuthority, peerAllowed, peerName } from "./peer-roster.ts";
+import type { PeerAction } from "./peer/peer-approval-key.ts";
+import { hasAuthority, peerAllowed, peerName } from "./peer/peer-roster.ts";
 
 export type EscalationKind = "peer-approval" | "needs-input" | "raised";
 

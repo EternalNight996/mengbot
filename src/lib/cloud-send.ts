@@ -1,6 +1,6 @@
 // What either page says about the one-time move to My Cloud (electron/one-home.mjs), and what arrived, in words.
-import type { CloudSendCounts } from "../../electron/cloud-send.mjs";
-import type { OneHomeCounts, OneHomeNotCarried, OneHomeStayed, OneHomeView } from "../../electron/one-home.mjs";
+import type { CloudSendCounts } from "../../shared/runtime/cloud-send.mjs";
+import type { OneHomeCounts, OneHomeNotCarried, OneHomeStayed, OneHomeView } from "../../shared/runtime/one-home.mjs";
 import type { TeamMoveView } from "../../electron/team-move.mjs";
 import type { LocaleKey } from "@/locales";
 import { activeLocale, t } from "@/lib/i18n";
@@ -14,7 +14,7 @@ export function ipcErrorText(cause: unknown): string | null {
   return cause instanceof Error && cause.message ? cause.message.replace(/^Error invoking remote method '[^']*':\s*(?:\w*Error:\s*)?/u, "") : null;
 }
 
-/** "12 bots, 3 skills, 2 logins, 1Password and 48 chats", from counts only. */
+/** "12 bots, 3 skills, 2 logins, Bitwarden and 48 chats", from counts only. */
 export function countedList(sent: CloudSendCounts): string[] {
   const chats = sent.chats;
   return [
@@ -22,20 +22,20 @@ export function countedList(sent: CloudSendCounts): string[] {
     ...(sent.updatedBots ? [counted(sent.updatedBots, "cloudSend.list.changedBotOne", "cloudSend.list.changedBots")] : []),
     ...(sent.skills ? [counted(sent.skills, "cloudSend.list.skillOne", "cloudSend.list.skills")] : []),
     ...(sent.logins ? [counted(sent.logins, "cloudSend.list.loginOne", "cloudSend.list.logins")] : []),
-    ...(sent.onePassword ? [t("cloudSend.list.onePassword")] : []),
+    ...(sent.bitwarden ? [t("cloudSend.list.bitwarden")] : []),
     ...(sent.settings ? [t("cloudSend.list.settings")] : []),
     ...(chats?.conversations ? [counted(chats.conversations, "cloudSend.list.chatOne", "cloudSend.list.chats")]
       : chats?.messages ? [counted(chats.messages, "cloudSend.list.messageOne", "cloudSend.list.messages")] : []),
   ];
 }
 
-/** "4 bots, 2 skills, 2 logins, 1Password, 148 chats and 2 routines": what the move checked on both sides. */
+/** "4 bots, 2 skills, 2 logins, Bitwarden, 148 chats and 2 routines": what the move checked on both sides. */
 export function arrivedList(counts: OneHomeCounts): string[] {
   return [
     ...(counts.bots ? [counted(counts.bots, "cloudSend.list.botOne", "cloudSend.list.bots")] : []),
     ...(counts.skills ? [counted(counts.skills, "cloudSend.list.skillOne", "cloudSend.list.skills")] : []),
     ...(counts.logins ? [counted(counts.logins, "cloudSend.list.loginOne", "cloudSend.list.logins")] : []),
-    ...(counts.onePassword ? [t("cloudSend.list.onePassword")] : []),
+    ...(counts.bitwarden ? [t("cloudSend.list.bitwarden")] : []),
     ...(counts.chats ? [counted(counts.chats, "cloudSend.list.chatOne", "cloudSend.list.chats")] : []),
     ...(counts.routines ? [counted(counts.routines, "cloudSend.list.routineOne", "cloudSend.list.routines")] : []),
   ];

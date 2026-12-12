@@ -1,13 +1,13 @@
 import { APP_LIMITS, type AppPayload } from "../../shared/app.ts";
 import { APP_RPC_METHODS, type AppRpcMethod } from "../../shared/app-frame/bridge.ts";
 import { webOrigin } from "../../shared/app-frame/csp.ts";
-import { appRow, createChatApps, rowRate, type ChatApps } from "../chat-apps.ts";
+import { appRow, createChatApps, rowRate, type ChatApps } from "../chat/chat-apps.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export { createChatApps };
-export { createChatAppsMcp } from "../chat-apps-mcp.ts";
+export { createChatAppsMcp } from "../chat/chat-apps-mcp.ts";
 
 export interface McpRpcRequest {
   auth: RequestAuth;

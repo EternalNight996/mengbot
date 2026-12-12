@@ -1,0 +1,39 @@
+---
+title: 自托管 MengBot
+description: 在你掌控的基础设施上运行 harness 和桌面应用。
+icon: Server
+---
+
+MengBot 默认采用本地优先：harness 监听回环地址，智能体 CLI 在你的机器上运行，应用状态保存在 `~/.mengbot` 下。
+
+## 典型的自托管设置
+
+1. 在你的个人 macOS、Windows 或 Ubuntu 电脑上运行 MengBot。
+2. 单独安装并认证你想使用的智能体 CLI；npm 的 MengBot 包不包含它们。设置和运行服务器时使用同一个操作系统账户。
+3. 仅为你需要的服务添加可选的第三方密钥。
+4. 让 harness 保持在回环地址上。
+5. 通过配对从其他设备使用它：浏览器、桌面应用或手机，经由公网地址、你自己的域名或你的 tailnet。参见[在 VPS 上部署](/docs/self-hosting/deploy-vps)。
+
+对于 Linux 服务，VPS 指南涵盖[账户设置](/docs/self-hosting/deploy-vps#before-you-start)、[浏览器安装](/docs/self-hosting/deploy-vps#give-the-bots-a-browser-optional)和[无人值守启动](/docs/self-hosting/deploy-vps#keep-it-running)。以管理员身份安装浏览器库时，仍需要在服务用户的主目录中安装浏览器。服务运行的是已安装的选定版本；升级它是一个明确的步骤。
+
+在进行文件系统备份前先停止服务器。`.mengbot` 下的应用状态只是完整备份的一部分：还要保留服务用户的引擎凭据、浏览器状态和外部工作区。参见[数据与备份](/docs/self-hosting/data-and-backups)。
+
+## 哪些仍是第三方
+
+自托管 MengBot 并不会自托管每一个可选提供商：
+
+- 智能体提供商通过它们自己的 CLI 或 API 进行认证和计费。
+- 除非你替换该集成，否则 Composio 拥有已连接应用的 OAuth 授权。
+- Boat 拥有托管的云端计算机。
+- 当其托管语音引擎启用时，ElevenLabs 或 Fish Audio 负责合成语音。
+
+这些服务都是可选的。通过本地安装的智能体 CLI 进行本地聊天不需要它们。
+
+## 在开发期间以无头模式运行
+
+```bash
+pnpm install --frozen-lockfile
+pnpm dev:server
+```
+
+主 harness 默认监听 `127.0.0.1:8799`。请保持其私有；它掌管智能体进程、审批、计算机和工作区配置。

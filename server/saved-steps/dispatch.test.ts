@@ -6,7 +6,7 @@ import { newId, type ProviderInstance, type RuntimeEvent, type RuntimeEventListe
 import { CONTROL_BUSY } from "../control-client.ts";
 import { Handoffs, unseenMessages, type HandedState, type Handoff } from "../delta-context.ts";
 import { EventBus } from "../harness/bus.ts";
-import { LimitResetClock } from "../limit-resets.ts";
+import { LimitResetClock } from "../limit/limit-resets.ts";
 import { QuickModelFallback } from "../quick-model-fallback.ts";
 import type { Message } from "../store.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
@@ -769,7 +769,7 @@ describe("SavedStepsDispatch with the quick model fallback", () => {
   });
 
   it("shows a refused quick model's retry as the replay's one turn", async () => {
-    scratch = mkdtempSync(join(tmpdir(), "mb-saved-steps-dispatch-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-saved-steps-dispatch-"));
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const listeners = new Set<RuntimeEventListener>();
     const sent: SendTurnInput[] = [];

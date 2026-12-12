@@ -5,7 +5,7 @@ import type { RoomRoutingInput } from "../decider/room-routing.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { speakerOf, type PersonName } from "../replies.ts";
 import type { BotRecord, Message } from "../store.ts";
-import { extractTurnImages } from "../turn-images.ts";
+import { extractTurnImages } from "../turn/turn-images.ts";
 
 /** Scrubbed of secrets and attachment markup before it leaves this machine. */
 export function roomRoutingInput(

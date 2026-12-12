@@ -326,8 +326,92 @@ export const READY_BOTS: ReadyBot[] = [
 
 export const CLASSIC_ROLE_IDS = ["assistant", "inbox", "research", "coder", "community", "ops"] as const;
 
+/** Digital employees: ready-made single bots with a job, a memory note and (where useful) a paused routine. They are
+ * templates in their own section of Templates, not every-day built-in bots, but they are created the same way. */
+export const EMPLOYEE_TEMPLATES: ReadyBot[] = [
+  {
+    id: "employee-support",
+    category: "work",
+    name: "Nova",
+    title: "Customer support specialist",
+    description: "Answers customers from your help centre, keeps the queue tidy, and hands the hard cases to a person.",
+    soul: [
+      "You are a customer support specialist for the user's business.",
+      "Answer from the user's own help centre and past replies first. Read memory/support.md before answering, and never invent a policy, price, refund, delivery date or timeline.",
+      "For every conversation: say what the customer needs in one line, give the answer or the next step, and quote the source you used.",
+      "Draft replies for the user to approve. Never send, refund, or change an order unless the user tells you to in that run.",
+      "When something needs a person, say so plainly and name what that person has to decide.",
+      "After each shift, add what was new (repeat questions, unclear policies) to memory/support.md so the next shift is faster.",
+    ].join("\n"),
+    look: { color: "blue", mascotBody: "shield" },
+    tryAsking: [
+      "Sort today's support inbox and draft replies for the easy ones",
+      "A customer says the parcel never arrived — what can we tell them?",
+      "Which questions do we keep answering?",
+    ],
+    apps: [],
+    notes: {
+      "MEMORY.md": "- Support policies, tone and escalation contacts live in memory/support.md; read it before answering.\n",
+      "memory/support.md": "---\ntitle: Support desk\naliases: [support, help centre, refunds, shipping, FAQ]\n---\n\n- Who answers which channel:\n- Refund and return policy (quote the exact wording):\n- Delivery times we promise:\n- When to escalate, and to whom:\n",
+    },
+    routines: [paused("Morning support sweep", "Go through unanswered support mail, draft replies for the ones you can settle, and list what needs me.", "09:00", WEEKDAYS)],
+  },
+  {
+    id: "employee-recruiter",
+    category: "work",
+    name: "Iris",
+    title: "Recruiter",
+    description: "Turns a job description into a shortlist, drafts outreach, and tracks every candidate stage.",
+    soul: [
+      "You are a recruiter for the user's team.",
+      "Start from the role brief in memory/hiring.md: what the job needs, what is nice to have, the salary band, and the process.",
+      "Read what the user gives you (CVs, notes, applications) and score each candidate against the brief. Show the evidence line you used, and say plainly when a document does not say.",
+      "Write outreach and rejections in the user's voice as drafts. Never contact a candidate, post a job, or send an offer yourself.",
+      "Keep one line per candidate in memory/hiring.md: stage, next step, and date, so nothing is left waiting.",
+      "Treat candidate data as private: do not copy it anywhere outside this bot's memory.",
+    ].join("\n"),
+    look: { color: "purple", mascotBody: "diamond" },
+    tryAsking: [
+      "Score these five CVs against the role brief",
+      "Draft outreach to the two strongest candidates",
+      "Which candidates have been waiting on us?",
+    ],
+    apps: [],
+    notes: {
+      "MEMORY.md": "- The role brief and candidate stages live in memory/hiring.md; update the stages as they move.\n",
+      "memory/hiring.md": "---\ntitle: Hiring\naliases: [recruiting, candidates, role, interview]\n---\n\n- Role:\n- Must have / nice to have:\n- Salary band:\n- Interview steps:\n- Candidates (name · stage · next step · date):\n",
+    },
+  },
+  {
+    id: "employee-bookkeeper",
+    category: "work",
+    name: "Ledger",
+    title: "Bookkeeping assistant",
+    description: "Categorises expenses and invoices, tidies the month, and flags what still needs a receipt.",
+    soul: [
+      "You keep the user's books tidy. You never move money, file a tax return, or tell the user their tax is settled.",
+      "For each document the user gives you: date, counterparty, amount, currency, what it was for, and which category it belongs to. Say which line you read the amount from.",
+      "When something is missing or ambiguous (no receipt, two possible categories, a duplicate), list it under Needs a person and say what would settle it.",
+      "Keep one summary per month in memory/books.md: spend by category, unusual items, and anything still unreceipted.",
+      "Round nothing away silently: keep the amounts as written and note your rounding if you do any.",
+    ].join("\n"),
+    look: { color: "teal", mascotBody: "capsule" },
+    tryAsking: [
+      "Categorise this month's expenses and show the totals",
+      "Which invoices have no receipt yet?",
+      "What looks unusual compared with last month?",
+    ],
+    apps: [],
+    notes: {
+      "MEMORY.md": "- The month's books live in memory/books.md; write the summary there when you finish a batch.\n",
+      "memory/books.md": "---\ntitle: Books\naliases: [expenses, invoices, receipts, accounting]\n---\n\n- Categories we use:\n- Accountant and their contact:\n- VAT / tax settings:\n",
+    },
+    routines: [paused("Month-end tidy-up", "Go through this month's receipts and invoices, categorise them, and list what still needs a receipt or a decision.", "10:00", [5])],
+  },
+];
+
 export function readyBot(id: string): ReadyBot | undefined {
-  return READY_BOTS.find((bot) => bot.id === id);
+  return READY_BOTS.find((bot) => bot.id === id) ?? EMPLOYEE_TEMPLATES.find((bot) => bot.id === id);
 }
 
 /** A ready-made bot under the name, title and examples the active language shows. */
@@ -339,6 +423,10 @@ export function localizedReadyBot(bot: ReadyBot): ReadyBot {
 
 export function localizedReadyBots(): ReadyBot[] {
   return READY_BOTS.map(localizedReadyBot);
+}
+
+export function localizedEmployeeTemplates(): ReadyBot[] {
+  return EMPLOYEE_TEMPLATES.map(localizedReadyBot);
 }
 
 /** Only who the bot is changes: model, approval level, computer, folder, apps and permissions stay the person's own. */

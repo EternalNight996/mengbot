@@ -4,7 +4,7 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { isUsageRow, monthsBetween, type UsageRow } from "../usage-ledger.ts";
+import { isUsageRow, monthsBetween, type UsageRow } from "../usage/usage-ledger.ts";
 
 interface CachedMonth {
   size: number;

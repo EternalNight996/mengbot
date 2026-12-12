@@ -1,0 +1,80 @@
+name: mengbot-aggregate
+
+# LiteLLM 转接头 + Postgres（B 模式：每用户虚拟钥匙与预算）。
+# 只绑回环地址，对外一律经 MengBot 自己的入口，不直接暴露 4000。
+# 国内拉镜像：Docker Hub / ghcr 常被墙，可用镜像站（见 RUNBOOK「镜像」一节）：
+#   LITELLM_IMAGE=ghcr.nju.edu.cn/berriai/litellm:main-stable
+#   POSTGRES_IMAGE=docker.1ms.run/library/postgres:16
+# 每个服务的日志都滚动，别把 60G 盘写满（网关日志量不大，20MB×3 已足够排障）
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16}
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-litellm}
+      POSTGRES_DB: litellm
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  litellm:
+    image: ${LITELLM_IMAGE:-ghcr.io/berriai/litellm:main-stable}
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["--config", "/app/config.yaml", "--port", "4000", "--num_workers", "2"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${LITELLM_BIND:-127.0.0.1}:${LITELLM_PORT:-4000}:4000"
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+    env_file:
+      - .env
+    environment:
+      LITELLM_LOG: INFO
+      STORE_MODEL_IN_DB: "True"
+      # 不拉 GitHub 上的价格表（国内/无外网时常 SSL 失败），用镜像内置的那份
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      # 虚拟钥匙与预算都落这张库；密码与 .env 的 POSTGRES_PASSWORD 一致
+      DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD:-litellm}@postgres:5432/litellm
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=4)"]
+      interval: 20s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+
+  # 可选：同机 TLS 入口。只有对外暴露时才启动：docker compose --profile tls up -d
+  # 域名由 ./Caddyfile 指定；80/443 需在云厂商安全组放行，DNS 指到本机后自动签发证书。
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2}
+    profiles: ["tls"]
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "${CADDY_HTTP_PORT:-80}:80"
+      - "${CADDY_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - litellm
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

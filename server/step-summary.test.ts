@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { commandTarget, maskAssignments, STEP_TARGET_MAX, toolStep } from "./step-summary.ts";
-import { commandSummary, toolDetailPreview } from "./tool-summary.ts";
+import { commandSummary, toolDetailPreview } from "./tool/tool-summary.ts";
 
 const claudeBash = (command: string) => ({ title: "Bash", summary: commandSummary({ command }), input: toolDetailPreview({ command }) });
 

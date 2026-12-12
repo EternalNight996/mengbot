@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { DATA_DIR } from "../config.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { Store } from "../store.ts";
-import { createTeamPeople } from "../team-people.ts";
+import { createTeamPeople } from "../team/team-people.ts";
 import { createTeamOwnerRoutes } from "./team-owners.ts";
 
 const BOB = "bob@acme.test", ADA = "ada@acme.test";

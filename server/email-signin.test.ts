@@ -87,7 +87,7 @@ async function openEvents(cookie: string) {
 
 beforeAll(async () => {
   stub = await startControlPlaneStub();
-  home = mkdtempSync(join(tmpdir(), "mb-email-signin-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-email-signin-"));
   const staticDir = join(home, "static");
   mkdirSync(join(home, ".mengbot"), { recursive: true });
   mkdirSync(join(staticDir, "assets"), { recursive: true });

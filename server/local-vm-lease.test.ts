@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { LocalVmLease, LocalVmLeasePool } from "./local-vm-lease.ts";
+import { LocalVmLease, LocalVmLeasePool } from "./local/local-vm-lease.ts";
 
 describe("LocalVmLease", () => {
   it("serializes different threads while letting the owner renew", () => {

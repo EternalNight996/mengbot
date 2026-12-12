@@ -3,7 +3,7 @@ import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from "no
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb, verificationServerEnvironment } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb, verificationServerEnvironment } from "../scripts/control-mengbot.ts";
 import { request } from "../scripts/mcp-server.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 

@@ -22,11 +22,11 @@ import {
   roomRosterLine,
   teammateAvailabilityPrompt,
   type RosterMember,
-} from "./peer-roster.ts";
-import { chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
+} from "./peer/peer-roster.ts";
+import { chiefOfStaffSystemPrompt } from "./chief/chief-of-staff.ts";
 import { buildSystemPrompt, teamAvailabilityPart } from "./system-prompt.ts";
 
-import type { LivePeer } from "./peer-roster.ts";
+import type { LivePeer } from "./peer/peer-roster.ts";
 
 const fleet: RosterMember[] = [
   { id: "self", name: "Ada", section: "Work" },

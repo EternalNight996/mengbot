@@ -9,11 +9,11 @@ import { afterAll, describe, expect, it } from "vitest";
 import { defaultCodeRoots } from "./bot-box/box.ts";
 import { detectBox } from "./bot-box/detect.ts";
 import { boxUploadsDir, bwrapArgs, planBox } from "./bot-box/plan.ts";
-import { attachmentsForBox } from "./box-attachments.ts";
+import { attachmentsForBox } from "./box/box-attachments.ts";
 
 const detection = detectBox({ env: { ...process.env, MB_BOT_BOX: "1" } });
 const available = detection.box === "bwrap" && detection.tools !== null;
-const root = mkdtempSync(join(tmpdir(), "mb-box-attach-"));
+const root = mkdtempSync(join(tmpdir(), "mengbot-box-attach-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const home = join(root, "home"), dataDir = join(home, ".mengbot"), uploads = join(dataDir, "attachments");

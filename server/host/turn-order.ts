@@ -1,4 +1,4 @@
-import type { TurnKind } from "../agents-turn.ts";
+import type { TurnKind } from "../agents/agents-turn.ts";
 import type { HandoffView } from "../coordinator.ts";
 
 export interface TurnOrderDeps {

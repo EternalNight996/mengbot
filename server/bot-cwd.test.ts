@@ -3,9 +3,9 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { folderToFollow, inMyFolderCwd, sharedProjectFolder, validateBotCwd } from "./bot-cwd.ts";
+import { folderToFollow, inMyFolderCwd, sharedProjectFolder, validateBotCwd } from "./bot/bot-cwd.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "mb-cwd-"));
+const dir = mkdtempSync(join(tmpdir(), "mengbot-cwd-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("validateBotCwd", () => {
@@ -36,8 +36,8 @@ describe("validateBotCwd", () => {
 });
 
 describe("sharedProjectFolder", () => {
-  const data = join(dir, "mb-data");
-  const project = join(dir, "mb-data-site");
+  const data = join(dir, "mengbot-data");
+  const project = join(dir, "mengbot-data-site");
   mkdirSync(join(data, "task-workspaces", "bot", "thread"), { recursive: true });
   mkdirSync(project);
 
@@ -55,8 +55,8 @@ describe("sharedProjectFolder", () => {
 });
 
 describe("inMyFolderCwd", () => {
-  const data = join(dir, "mb-data");
-  const project = join(dir, "mb-data-site");
+  const data = join(dir, "mengbot-data");
+  const project = join(dir, "mengbot-data-site");
   const privateFolder = join(data, "task-workspaces", "bot", "thread");
 
   it("shares the sender's project folder outside a room unless asked not to", () => {
@@ -74,8 +74,8 @@ describe("inMyFolderCwd", () => {
 });
 
 describe("folderToFollow", () => {
-  const own = join(dir, "mb-data", "task-workspaces", "bot", "thread");
-  const bot = { id: "bot", cwd: join(dir, "mb-data-site") };
+  const own = join(dir, "mengbot-data", "task-workspaces", "bot", "thread");
+  const bot = { id: "bot", cwd: join(dir, "mengbot-data-site") };
   const folders = { worksInFolders: true, keepsPrivateFolder: false };
 
   it("moves a thread from its own folder to the working folder its bot has been given", () => {
@@ -86,7 +86,7 @@ describe("folderToFollow", () => {
     expect(folderToFollow({ id: "bot" }, "thread", own, folders)).toBeUndefined();
     expect(folderToFollow(bot, "thread", join(dir, "chosen"), folders)).toBeUndefined();
     expect(folderToFollow(bot, "thread", bot.cwd, folders)).toBeUndefined();
-    expect(folderToFollow(bot, "thread", join(dir, "mb-data", "task-workspaces", "bot", "other-thread"), folders)).toBeUndefined();
+    expect(folderToFollow(bot, "thread", join(dir, "mengbot-data", "task-workspaces", "bot", "other-thread"), folders)).toBeUndefined();
     expect(folderToFollow(bot, "thread", null, folders)).toBeUndefined();
     expect(folderToFollow(bot, "thread", undefined, folders)).toBeUndefined();
   });

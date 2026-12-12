@@ -12,7 +12,24 @@ describe("what the pair page says about why it was shown", () => {
     expect(reasonWorthShowing("forbidden: loopback host required (pair this device to use the server remotely)")).toBeNull();
     expect(reasonWorthShowing("403")).toBeNull();
     expect(reasonWorthShowing(undefined)).toBeNull();
-    expect(reasonWorthShowing("unauthorized: this session has expired or was revoked; pair this device again")).toMatch(/expired or was revoked/);
+    // A session that merely expired is not worth explaining on a fresh sign-in page.
+    expect(reasonWorthShowing("unauthorized: this session has expired or was revoked; pair this device again")).toBeNull();
+    expect(reasonWorthShowing("this browser is not signed in")).toBeNull();
+  });
+});
+
+describe("the sidebar's you", () => {
+  it("names an admin session by its account email when the owner profile has none", () => {
+    const session = { kind: "session" as const, id: "s", label: "iPhone", scopes: ["admin", "client"], expiresAt: 1, email: "Her@Example.test" };
+    expect(profileForSession({}, session)).toMatchObject({ email: "Her@Example.test" });
+    expect(profileForSession({}, session)?.avatarUrl).toMatch(/^data:image\/svg\+xml/);
+    expect(profileForSession({ name: "Owner" }, session)).toEqual({ name: "Owner" });
+    expect(profileForSession({ email: "her@example.test" }, session)).toEqual({ email: "her@example.test" });
+    expect(profileForSession({}, { ...session, name: "Ada", avatarUrl: "https://example.test/a.png" })).toEqual({
+      name: "Ada",
+      email: "Her@Example.test",
+      avatarUrl: "https://example.test/a.png",
+    });
   });
 });
 
@@ -31,7 +48,7 @@ describe("the invited address on a pair link", () => {
   });
 });
 
-describe("the MB Cloud page's \"Use in your browser\" link", () => {
+describe("the MengBot Cloud page's \"Use in your browser\" link", () => {
   const credential = `mb_pair_${"b".repeat(43)}`;
   it("is taken off the address bar and out of history before anything renders, whatever it carries", () => {
     const replaceState = vi.fn();
@@ -48,6 +65,18 @@ describe("the MB Cloud page's \"Use in your browser\" link", () => {
     expect(takeBrowserSignInFromLocation()).toBeNull();
     expect(replaceState).not.toHaveBeenCalled();
     expect(takePairingCodeFromLocation()).toBe("ABCD-EFGH-JKLM");
+    vi.unstubAllGlobals();
+  });
+
+  it("treats a malformed escape as no code instead of white-screening the pair page", () => {
+    const replaceState = vi.fn();
+    vi.stubGlobal("history", { replaceState });
+    vi.stubGlobal("location", { pathname: "/pair", search: "", hash: "#code=%" });
+    expect(takePairingCodeFromLocation()).toBeNull();
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/pair");
+    replaceState.mockClear();
+    vi.stubGlobal("location", { pathname: "/pair", search: "", hash: "#code=%E4" });
+    expect(takePairingCodeFromLocation()).toBeNull();
     vi.unstubAllGlobals();
   });
 

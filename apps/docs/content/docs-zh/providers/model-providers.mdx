@@ -1,0 +1,223 @@
+---
+title: 其他模型提供商
+description: 使用 OpenRouter、Fireworks AI、DeepSeek、Cline，或你自己的兼容 OpenAI 或 Anthropic 的服务。
+icon: Route
+---
+
+本页介绍各引擎目前可用的功能，以及与 OpenCode 2.x 的版本差异。
+
+## 目前可用的功能
+
+| 提供商 | OpenCode | 聊天引擎 | Claude Code | Codex |
+|---|---|---|---|---|
+| OpenRouter | 支持 | 支持 | 仅通过 Claude Code 自身的设置 | 尚不支持 |
+| Fireworks AI | 支持 | 支持 | 仅通过 Claude Code 自身的设置 | 尚不支持 |
+| DeepSeek | 支持 | 支持 | 仅通过 Claude Code 自身的设置 | 尚不支持 |
+| Cline | 支持 | 支持 | 不支持 | 不支持 |
+| 你自己的兼容 OpenAI 的地址 | 支持，需在 OpenCode 的配置文件中设置 | 支持 | 不支持 | 尚不支持 |
+| 你自己的兼容 Anthropic 的地址 | 未测试 | 不支持 | 仅通过 Claude Code 自身的设置 | 不支持 |
+
+“聊天引擎”是 MengBot 内置的、用于兼容 OpenAI 服务的引擎。
+在机器人的模型选择器中，它被称为 **OpenAI-compatible (OpenRouter / Groq)**，
+目前位于 Local 分组中。
+
+Cline 一行列出的是其托管模型服务。要运行 Cline 自己的编码智能体，
+请使用 [Cline 引擎](#cline-engine)。
+
+其他引擎（Antigravity、Cursor、Gemini、Qwen、Grok、Droid、Kimi、Hermes、
+Pi 和自定义智能体）使用各自的登录方式。
+
+你在 shell（`~/.zshrc`、`~/.bashrc`）中导出的密钥，在你从 Dock、Finder 或应用菜单
+打开桌面应用时不会传递给它：它只从你的 shell 复制 `PATH`。请改用下面的步骤。
+
+### OpenCode
+
+OpenCode 已支持 OpenRouter、Fireworks AI、DeepSeek 和 ClinePass。它
+只需要你的密钥。
+
+1. 在终端中运行 `opencode auth login`。
+2. 选择 **OpenRouter**、**Fireworks AI**、**DeepSeek** 或 **ClinePass**，
+   然后粘贴你的密钥。
+3. 在 MengBot 中打开机器人的模型选择器，选择 OpenCode，然后按
+   刷新按钮（**Refresh models**）。该提供商的模型会出现在
+   列表中。MengBot 在 OpenCode 1.x 和 2.x 上都会从 ACP 会话读取模型列表，
+   并以相同方式读取每个模型的推理强度级别：具有这些级别的模型
+   （例如 GitHub Copilot 的 GPT 和 Claude 模型）会在选择器的 **Reasoning**
+   下显示它们。
+
+MengBot 使用你正常的 OpenCode 登录和设置，因此应用内无需
+任何设置。请使用你的机器人所用的同一 OpenCode 版本登录（参见 [OpenCode 2.x](#opencode-2x)）。
+
+**你自己的兼容 OpenAI 的地址**（包括 Cline 额度，地址为
+`https://api.cline.bot/api/v1`）：
+
+1. 运行 `opencode auth login`，选择 **Other**，输入一个简短的 ID，例如
+   `myrouter`，然后粘贴你的密钥。
+2. 将该提供商添加到 `~/.config/opencode/opencode.json`
+   （Windows 上为 `%USERPROFILE%\.config\opencode\opencode.json`）：
+
+   ```json
+   {
+     "$schema": "https://opencode.ai/config.json",
+     "provider": {
+       "myrouter": {
+         "npm": "@ai-sdk/openai-compatible",
+         "name": "My router",
+         "options": { "baseURL": "https://router.example.com/v1" },
+         "models": { "model-id": { "name": "Model name" } }
+       }
+     }
+   }
+   ```
+
+   请保持此文件为纯 JSON，不要包含注释或尾随逗号。
+   当 OpenCode 机器人使用在此计算机上运行的模型时，MengBot 会编辑它。
+
+3. 在 MengBot 中刷新 OpenCode 的模型。
+
+[OpenCode 的提供商指南](https://opencode.ai/docs/providers/)提供了更多
+示例。OpenCode 也可以使用兼容 Anthropic 的地址，但我们尚未
+用 MengBot 测试过。
+
+在你从终端启动的自托管服务器上，OpenCode 还会读取在该终端中导出的
+提供商密钥，例如 `OPENROUTER_API_KEY`、
+`FIREWORKS_API_KEY` 或 `TOGETHER_API_KEY`。以这种方式导出的密钥
+会传递给该服务器上的每个引擎，任何能运行命令的机器人都
+可以读取它们。在 OpenCode 2.x 上这还会产生副作用；见下文。
+
+`CLINE_API_KEY` 的作用范围限于 Cline 和 OpenCode 引擎。对于 OpenCode 中的 ClinePass，
+`opencode auth login` 还会将其登录信息保存在 OpenCode 自身的设置中。
+
+### 聊天引擎
+
+聊天引擎一次只使用一个提供商。
+
+1. 打开 **Settings → Connections → Model providers**。
+2. 将你的密钥粘贴到 **OpenAI-compatible API key**，并设置
+   **OpenAI-compatible base URL**：
+
+   | 提供商 | Base URL |
+   |---|---|
+   | OpenRouter | `https://openrouter.ai/api/v1`（默认值） |
+   | Fireworks AI | `https://api.fireworks.ai/inference/v1` |
+   | DeepSeek | `https://api.deepseek.com` |
+   | Cline | `https://api.cline.bot/api/v1` |
+   | 其他任何提供商 | 你的提供商提供的兼容 OpenAI 的地址，通常以 `/v1` 结尾 |
+
+3. 按 **Test**。然后在机器人的模型选择器中选择 **OpenAI-compatible (OpenRouter / Groq)**，
+   并选择一个模型。
+
+在服务器上，你可以改为设置 `OPENAI_COMPAT_API_KEY` 和 `OPENAI_COMPAT_URL`。
+
+要同时使用多个提供商，请向 `config.json` 添加额外的 `openai-compat` 引擎
+（参见 [Bring your own engine](https://github.com/EternalNight996/mengbot/blob/main/docs/custom-engines.md#any-openai-compatible-endpoint-no-process-at-all)）。
+为每个引擎提供各自的密钥。没有密钥的引擎会使用
+Connections 中的密钥，并将其发送到该引擎的地址。
+
+### 免费的 OpenRouter 模型
+
+没有额度的新 OpenRouter 账户只能使用免费模型。付费模型
+会以“This model needs OpenRouter credit”停止。
+
+- **选择模型：** 模型选择器会将免费模型标记为 **(free)**。当密钥
+  属于免费账户时，支持工具调用的免费模型会排在前面，
+  其中之一会成为默认模型。对密钥按 **Test** 会说明这一点。你
+  自己选择的模型永远不会被更改。
+- **隐私设置：** 如果 OpenRouter 的隐私设置阻止了免费模型，
+  轮次会以“OpenRouter's privacy settings block this free model”停止。请在
+  [openrouter.ai/settings/privacy](https://openrouter.ai/settings/privacy) 允许
+  免费模型端点，或选择其他模型。
+- **每日限制：** OpenRouter 限制免费模型每天可接受的请求数，
+  机器人轮次的每一步都计为一次。当限制用尽时，
+  请等待其重置，或在
+  [openrouter.ai/credits](https://openrouter.ai/credits) 添加额度以提高限制。
+
+### Cline 引擎
+
+1. 使用 `npm install -g cline` 安装独立 CLI。
+2. 在终端中运行 `cline auth`，选择其提供商、模型和账户。
+3. 在 MengBot 的机器人模型选择器中，选择 **Cline** 和
+   **Cline default (configured)**。
+
+MengBot 使用 Cline 选定的提供商和已保存的凭据。通过 `cline auth` 更改
+提供商或模型；配置的模型会在每个提示之前被固定。
+未配置的账户仍不可用。**Set CLI** 可以选择一个带有 `--config` 或 `--data-dir` 的包装器，
+以使用单独的 Cline 主目录。
+
+Cline 会接收机器人作用域内的 MCP 工具，并使用 MengBot 的审批
+代理，包括 Full Access。不支持 Cline 原生的工具选择。
+
+### Claude Code
+
+应用目前还没有地方可以将 Claude Code 指向其他提供商。Connections 中的
+**Anthropic API key** 仅用于 Anthropic。
+
+你可以将 Claude Code 本身指向 OpenRouter、Fireworks AI 或 DeepSeek，
+你的 Claude 机器人会跟随它：
+
+- 将 `ANTHROPIC_BASE_URL` 和你的密钥放入
+  `~/.claude/settings.json` 的 `env` 块中。Fireworks 的 FireConnect 会为你完成此操作。
+  OpenRouter 和 DeepSeek 的指南使用 shell 导出，桌面应用
+  看不到这些导出，因此请将这些行复制到 `env` 块中。
+- 如果你还在那里设置了 `ANTHROPIC_MODEL`，该模型会出现在 Claude 模型选择器的
+  **Use a local model** 下；选择它。`ANTHROPIC_CUSTOM_MODEL_OPTION`
+  以及每个不是 Claude 模型的 `ANTHROPIC_DEFAULT_*_MODEL` 也是如此。
+  否则机器人会请求 Claude 模型，OpenRouter 会将其按 Claude 计费，而 DeepSeek 会将其替换为自己的模型。
+  FireConnect 的模型列表不会显示在 MengBot 中，因此请自行添加
+  `ANTHROPIC_MODEL`。机器人只运行你选择的模型：
+  `ANTHROPIC_DEFAULT_*_MODEL` 和 `CLAUDE_CODE_SUBAGENT_MODEL` 不会被
+  沿用。
+- 它仅在 Connections 中未保存 Anthropic API key 时生效。
+- 它会更改此计算机上所有位置的 Claude Code，而不仅仅是
+  MengBot。
+- 在服务器上，也请使用 `env` 块，而不要使用启动服务器的终端中的导出。
+  否则，保存在 Connections 中的 Anthropic 密钥可能会被
+  发送到该提供商。
+
+### Codex
+
+尚不支持。Codex 机器人使用你的 ChatGPT 登录，或你组织的模型。
+
+## Ollama 的上下文窗口
+
+在显存低于 23 GB 时，除非另有指定，Ollama 会给模型一个 4,096 个 token 的上下文窗口，
+并且会静默丢弃放不下的内容而不报错。这
+少于机器人的指令和工具所需，因此 MengBot 会在机器人首次使用模型时
+设置更大的窗口。
+
+你会在 `ollama list` 中看到结果，显示为第二个名称，例如
+`qwen3.5:4b-mengbot-64k`。它使用相同的权重，因此不会占用额外的磁盘空间。
+删除它是安全的：MengBot 会在需要时重新创建它。要释放模型使用的磁盘
+空间，请删除两个名称。
+
+窗口为 16K、32K 或 64K 个 token，取决于你的内存和模型大小。
+要自行选择，请在 Modelfile 中设置 `num_ctx`，或以
+`OLLAMA_CONTEXT_LENGTH` 启动 Ollama。Modelfile 中的 `num_ctx` 始终会被保留。
+使用 `OLLAMA_CONTEXT_LENGTH` 时，请在首轮之前保持模型已加载，因为
+MengBot 只能在运行中的模型上看到该设置。
+
+## 当前限制
+
+没有一份共享的提供商列表可以配置所有引擎。请使用上面各
+引擎的设置，并且不要假设为一个引擎保存的密钥会改变
+另一个引擎的登录或模型列表。
+
+## OpenCode 2.x
+
+MengBot 安装并测试 OpenCode 1.x（`opencode-ai` npm 包）。
+OpenCode 2.x 是一个单独的包 `@opencode/cli`，它还会安装一个
+名为 `opencode` 的命令。
+
+- 如果你从 MengBot 的 Settings 安装了 OpenCode，机器人会使用该副本。
+  否则它们会使用你 PATH 上的第一个 `opencode`，如果你
+  安装了 `@opencode/cli`，那就是 2.x。**Settings → Engines** 会显示正在使用的版本。
+- 2.x 以尽力支持的方式工作。版本特定差异：
+  - 某些 2.x 版本报告在新的 ACP 会话中缺少已配置的提供商
+    （[上游报告 #50236](https://github.com/anomalyco/opencode/issues/50236)）。
+    如果缺少某个提供商，请在更改凭据之前检查已安装的版本和上游
+    更新。
+  - 当在环境中设置了提供商密钥时（例如
+    服务器上的 `OPENROUTER_API_KEY`），2.x 会隐藏 OpenCode 的免费模型，
+    并将付费模型设为默认。
+  - 2.x 的登录信息与 1.x 分开保存，因此用其中一个版本进行的登录可能不会
+    被另一个版本看到。请使用你的机器人所用的版本运行 `opencode auth login`。

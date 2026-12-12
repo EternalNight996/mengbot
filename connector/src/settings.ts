@@ -35,8 +35,8 @@ export const PATHS = {
   profiles: process.env.MENGBOT_PROFILES_DIR || "/app/profiles",
 } as const;
 
-export const SECCOMP_FILE = "seccomp-mb-home.json";
-export const APPARMOR_PROFILE = "mb-home-narrow";
+export const SECCOMP_FILE = "seccomp-mengbot-home.json";
+export const APPARMOR_PROFILE = "mengbot-home-narrow";
 
 /** Where the home's edge listens on the server: loopback only, reached by the tunnel and by the connector. */
 export const HOME_PORT = 8080;

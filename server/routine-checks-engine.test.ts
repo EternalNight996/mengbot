@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CHECK_BOOT_HOLD_MS, CHECK_RUNS_PER_DAY } from "./routine-check-pacing.ts";
-import { CHECK_WAKE_MS } from "./routine-due.ts";
+import { CHECK_BOOT_HOLD_MS, CHECK_RUNS_PER_DAY } from "./routine/routine-check-pacing.ts";
+import { CHECK_WAKE_MS } from "./routine/routine-due.ts";
 import { RoutineManager, type Routine, type RoutineCheckResult, type RoutineChecks, type RoutineInput, type RoutineManagerOptions, type RoutineRun } from "./routines.ts";
 
 const MINUTE = 60_000;
@@ -12,7 +12,7 @@ const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 function harness(options: { bot?: () => "ready" | "busy" | "missing"; turn?: () => Promise<void>; resolveResultsThread?: RoutineManagerOptions["resolveResultsThread"] } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-checks-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-checks-"));
   dirs.push(dir);
   let now = new Date(2026, 9, 22, 9, 0, 0).getTime();
   const answers: RoutineCheckResult[] = [];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { DevsReportPayload } from "./devs-report.ts";
-import { askReportStatus, bugReportEndpoint, bugReportsHomeSignature, bugReportStatusEndpoint, devsStatusAsker, sendDevsReport } from "./devs-report-send.ts";
+import type { DevsReportPayload } from "./devs/devs-report.ts";
+import { askReportStatus, bugReportEndpoint, bugReportsHomeSignature, bugReportStatusEndpoint, devsStatusAsker, sendDevsReport } from "./devs/devs-report-send.ts";
 
 const PAYLOAD: DevsReportPayload = {
   installId: "4b7c1f2e-0a9d-4c2b-9f1e-6d5a4b3c2d1e", source: "bot", description: "it broke", appVersion: "0.1.128", platform: "darwin arm64, desktop app",
@@ -58,25 +58,13 @@ describe("sending a @devs report", () => {
 });
 
 describe("where reports go", () => {
-  /** A staging Admin of this test's own: staging has no fixed address, so the environment has to name one. */
-  const STAGING = "https://staging.example.test";
-  const staging = { MB_CLOUD_STAGING: "1", MB_CLOUD_STAGING_ORIGIN: STAGING };
-
   it("is a fixture's loopback or https address, else a Cloud home's own origin, else the staging or production Cloud", () => {
     expect(bugReportEndpoint({ MB_BUG_REPORT_URL: "http://127.0.0.1:4400/api/bug-reports" })).toBe("http://127.0.0.1:4400/api/bug-reports");
     expect(bugReportEndpoint({ MB_BUG_REPORT_URL: "http://192.0.2.1/api/bug-reports" })).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
     expect(bugReportEndpoint({ MB_BUG_REPORT_URL: "https://user:pw@evil.example/x" })).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
     expect(bugReportEndpoint({}, "https://cloud.mengbot.com.cn")).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
-    expect(bugReportEndpoint(staging, "https://cloud.example")).toBe("https://cloud.example/api/bug-reports");
-    expect(bugReportEndpoint(staging)).toBe(`${STAGING}/api/bug-reports`);
+    expect(bugReportEndpoint({ MB_CLOUD_STAGING: "1" })).toBe("https://mengbot-cloud-staging.fly.dev/api/bug-reports");
     expect(bugReportEndpoint({})).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
-  });
-
-  it("goes to production when MB_CLOUD_STAGING=1 has no address of its own, or one that isn't an https origin", () => {
-    expect(bugReportEndpoint({ MB_CLOUD_STAGING: "1" })).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
-    expect(bugReportEndpoint({ MB_CLOUD_STAGING: "1", MB_CLOUD_STAGING_ORIGIN: "" })).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
-    expect(bugReportEndpoint({ MB_CLOUD_STAGING: "1", MB_CLOUD_STAGING_ORIGIN: "http://staging.example.test" })).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
-    expect(bugReportEndpoint({ MB_CLOUD_STAGING: "1", MB_CLOUD_STAGING_ORIGIN: `${STAGING}/cloud` })).toBe("https://cloud.mengbot.com.cn/api/bug-reports");
   });
 });
 
@@ -92,13 +80,13 @@ describe("asking what became of the reports this app sent", () => {
     expect(desktop.sent[0]!.url).toBe("https://cloud.example/api/bug-reports/status");
     expect(desktop.sent[0]!.init).toMatchObject({ method: "POST", redirect: "error" });
     expect(desktop.sent[0]!.body).toEqual(QUESTION);
-    expect(Object.keys(desktop.sent[0]!.init.headers as Record<string, string>).filter((name) => name.startsWith("x-mb-cloud"))).toEqual([]);
+    expect(Object.keys(desktop.sent[0]!.init.headers as Record<string, string>).filter((name) => name.startsWith("x-mengbot-cloud"))).toEqual([]);
 
     const home = { machineId: "cm-test-home", bootstrapSecret: "s".repeat(43) }, cloud = endpoint(answer(200, ANSWER));
     expect(await askReportStatus("https://cloud.example/api/bug-reports/status", QUESTION, home, cloud.fetcher, () => 1_792_670_400_000)).toEqual(ANSWER);
     const headers = cloud.sent[0]!.init.headers as Record<string, string>, raw = String(cloud.sent[0]!.init.body);
-    expect(headers).toMatchObject({ "x-mb-cloud-machine": "cm-test-home", "x-mb-cloud-timestamp": "1792670400" });
-    expect(headers["x-mb-cloud-signature"]).toBe(`v1=${bugReportsHomeSignature(home.bootstrapSecret, home.machineId, "1792670400", headers["x-mb-cloud-nonce"]!, raw)}`);
+    expect(headers).toMatchObject({ "x-mengbot-cloud-machine": "cm-test-home", "x-mengbot-cloud-timestamp": "1792670400" });
+    expect(headers["x-mengbot-cloud-signature"]).toBe(`v1=${bugReportsHomeSignature(home.bootstrapSecret, home.machineId, "1792670400", headers["x-mengbot-cloud-nonce"]!, raw)}`);
     expect(JSON.stringify(cloud.sent)).not.toContain(home.bootstrapSecret);
   });
 

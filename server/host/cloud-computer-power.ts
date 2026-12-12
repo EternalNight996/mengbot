@@ -2,14 +2,14 @@
 // it has been idle for CLOUD_COMPUTER_IDLE_MS and no routine that uses it is due within ROUTINE_DUE_SOON_MS. Boat bills
 // while a computer is on, up to its own eight-hour auto-stop.
 import * as boat from "../boat.ts";
-import { boatCreateRecoverySnapshot } from "../boat-create-idempotency.ts";
-import { hasPendingBoatDeletionForBot } from "../boat-delete-journal.ts";
-import { ComputerIdleTimer } from "../computer-idle.ts";
+import { boatCreateRecoverySnapshot } from "../boat/boat-create-idempotency.ts";
+import { hasPendingBoatDeletionForBot } from "../boat/boat-delete-journal.ts";
+import { ComputerIdleTimer } from "../computer/computer-idle.ts";
 import type { AppConfig } from "../config.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { Routine } from "../routines.ts";
 import type { BotRecord } from "../store.ts";
-import type { TurnOwner } from "../turn-resources.ts";
+import type { TurnOwner } from "../turn/turn-resources.ts";
 
 export const CLOUD_COMPUTER_IDLE_MS = Math.max(1_000, Number(process.env.MB_CLOUD_COMPUTER_IDLE_MS) || 10 * 60_000);
 /** A computer stays on while a routine that uses it is due this soon. Longer than the idle window, so a routine every 30

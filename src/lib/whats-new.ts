@@ -1,9 +1,10 @@
 import type { CloudAccountState } from "../../electron/cloud-account.mjs";
 import type { CloudOffer } from "../../electron/cloud-home.mjs";
-import { CLOUD_TEAM_TIERS } from "../../electron/cloud-team-plan.mjs";
+import { CLOUD_TEAM_TIERS } from "../../shared/runtime/cloud-team-plan.mjs";
 import { track } from "@/lib/analytics";
 import { cloudPlanView, moneyBackShort, offerPlanLabel, trialRunning, trialTerms, usd } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";
+import { readCloudBase } from "@/lib/cloud-endpoints";
 import { WHATS_NEW_NOTICE } from "@/lib/notices";
 
 export type WhatsNewSlide = "pro" | "team";
@@ -13,15 +14,14 @@ export type WhatsNewAudience = "none" | "own" | "team" | "other";
 
 /** Each slide's tag on the Cloud's funnel: `src` on its links, and `source` on the checkout the app opens from it. */
 export const WHATS_NEW_SOURCES = { pro: "app_whats_new_pro", team: "app_whats_new_team" } as const satisfies Record<WhatsNewSlide, string>;
-const CLOUD_SITE = "https://cloud.mengbot.com.cn";
+const STAGING_SITE = "https://mengbot-cloud-staging.fly.dev";
+/** Read per call: the Cloud site follows the site domain chosen in Experimental features, which can change in this session. */
+const cloudSite = () => readCloudBase();
 
-/** Where these slides link: the Cloud website, or nothing on a staging Admin — its address belongs to whoever runs it
- * (MB_CLOUD_STAGING_ORIGIN), and a staging account must never be sent to the production paywall instead. */
-export const whatsNewCloudSite = (staging: boolean): string | null => (staging ? null : CLOUD_SITE);
 /** The Cloud website's Home, which shows the plans to someone without one; `src` on /cloud opens that page. */
-export const newCloudUrl = (site: string) => `${site}/cloud?src=${WHATS_NEW_SOURCES.pro}`;
+export const newCloudUrl = (staging = false) => `${staging ? STAGING_SITE : cloudSite()}/cloud?src=${WHATS_NEW_SOURCES.pro}`;
 /** The Team plan's checkout, as the website's Get Team opens it: its free trial while the Admin offers one. */
-export const startTeamUrl = (site: string) => `${site}/pro/buy?plan=team&src=${WHATS_NEW_SOURCES.team}`;
+export const startTeamUrl = (staging = false) => `${staging ? STAGING_SITE : cloudSite()}/pro/buy?plan=team&src=${WHATS_NEW_SOURCES.team}`;
 
 const listedCloud = (account: CloudAccountState, team: boolean) =>
   (account.clouds ?? []).some(cloud => cloud.managed !== false && cloud.status !== "ended" && (cloud.teamId !== null) === team);

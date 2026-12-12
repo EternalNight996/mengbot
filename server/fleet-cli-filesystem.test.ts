@@ -3,10 +3,10 @@ import { linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defaultFleetDeps, runFleetCommand, type FleetInput } from "./fleet-cli.ts";
+import { defaultFleetDeps, runFleetCommand, type FleetInput } from "./fleet/fleet-cli.ts";
 import { emptyRegistry, fleetLayout, MANAGED_OPENROUTER } from "./fleet.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
-import { readUsage, summarizeUsage, type UsageRow } from "./usage-ledger.ts";
+import { readUsage, summarizeUsage, type UsageRow } from "./usage/usage-ledger.ts";
 
 const fixture = vi.hoisted(() => ({ home: "", account: "", calls: [] as { command: string; args: string[]; options: ExecFileSyncOptionsWithStringEncoding }[] }));
 vi.mock("node:child_process", async (importOriginal) => {
@@ -17,7 +17,7 @@ vi.mock("node:child_process", async (importOriginal) => {
       fixture.calls.push({ command, args, options });
       // Only account discovery is synthetic. The actual unprivileged Node helper
       // runs against a disposable home; no useradd, chown or system services run.
-      if (command === "/usr/bin/getent") return fixture.account || `mb-acme:x:${process.getuid!()}:${process.getgid!()}:fixture:${fixture.home}:/usr/sbin/nologin\n`;
+      if (command === "/usr/bin/getent") return fixture.account || `mengbot-acme:x:${process.getuid!()}:${process.getgid!()}:fixture:${fixture.home}:/usr/sbin/nologin\n`;
       return actual.execFileSync(command, args, options);
     },
   };
@@ -30,7 +30,7 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)("fleet
   const deps = defaultFleetDeps();
 
   beforeEach(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), "mb-fleet-files-")));
+    root = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-fleet-files-")));
     fixture.home = join(root, "acme");
     fixture.account = "";
     fixture.calls = [];
@@ -41,12 +41,12 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)("fleet
   afterEach(async () => { await removeTempDir(root); });
 
   it("creates private tenant files and replaces them atomically through the real bounded child", () => {
-    deps.mkdir(data, 0o700, "mb-acme");
-    expect(deps.readText(file, "mb-acme")).toBeNull();
-    deps.writeText(file, '{"signIn":{"admins":["a@example.test"]}}', 0o600, "mb-acme");
+    deps.mkdir(data, 0o700, "mengbot-acme");
+    expect(deps.readText(file, "mengbot-acme")).toBeNull();
+    deps.writeText(file, '{"signIn":{"admins":["a@example.test"]}}', 0o600, "mengbot-acme");
     const oldInode = statSync(file).ino;
-    deps.writeText(file, '{"signIn":{"admins":["b@example.test"]}}', 0o600, "mb-acme");
-    expect(deps.readText(file, "mb-acme")).toContain("b@example.test");
+    deps.writeText(file, '{"signIn":{"admins":["b@example.test"]}}', 0o600, "mengbot-acme");
+    expect(deps.readText(file, "mengbot-acme")).toContain("b@example.test");
     expect(statSync(file).ino).not.toBe(oldInode);
     expect(statSync(data).mode & 0o777).toBe(0o700);
     expect(statSync(file).mode & 0o777).toBe(0o600);
@@ -68,8 +68,8 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)("fleet
     const target = join(root, "outside-secret");
     writeFileSync(target, "fixture-secret");
     if (kind === "symbolic") symlinkSync(target, file); else linkSync(target, file);
-    expect(() => deps.readText(file, "mb-acme")).toThrow("could not read workspace file");
-    expect(() => deps.writeText(file, "replacement", 0o600, "mb-acme")).toThrow("could not write workspace file");
+    expect(() => deps.readText(file, "mengbot-acme")).toThrow("could not read workspace file");
+    expect(() => deps.writeText(file, "replacement", 0o600, "mengbot-acme")).toThrow("could not write workspace file");
     expect(readFileSync(target, "utf8")).toBe("fixture-secret");
   });
 
@@ -78,27 +78,27 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)("fleet
     mkdirSync(outside);
     writeFileSync(join(outside, "config.json"), "untouched");
     symlinkSync(outside, data);
-    expect(() => deps.readText(file, "mb-acme")).toThrow("could not read workspace file");
-    expect(() => deps.writeText(file, "replacement", 0o600, "mb-acme")).toThrow("could not write workspace file");
-    expect(() => deps.mkdir(data, 0o700, "mb-acme")).toThrow("could not mkdir workspace file");
+    expect(() => deps.readText(file, "mengbot-acme")).toThrow("could not read workspace file");
+    expect(() => deps.writeText(file, "replacement", 0o600, "mengbot-acme")).toThrow("could not write workspace file");
+    expect(() => deps.mkdir(data, 0o700, "mengbot-acme")).toThrow("could not mkdir workspace file");
     expect(readFileSync(join(outside, "config.json"), "utf8")).toBe("untouched");
   });
 
   it("rejects special file types and oversized reads without echoing content", () => {
     mkdirSync(data);
     mkdirSync(file);
-    expect(() => deps.readText(file, "mb-acme")).toThrow("could not read workspace file");
+    expect(() => deps.readText(file, "mengbot-acme")).toThrow("could not read workspace file");
     const large = join(data, "large.json");
     writeFileSync(large, Buffer.alloc(4 * 1024 * 1024 + 1, "x"));
-    expect(() => deps.readText(large, "mb-acme")).toThrow("check ownership, links, file size and permissions");
+    expect(() => deps.readText(large, "mengbot-acme")).toThrow("check ownership, links, file size and permissions");
   });
 
   it("rejects root identities and paths outside the account home before launching file I/O", () => {
-    fixture.account = `mb-acme:x:0:0:fixture:${fixture.home}:/bin/sh`;
-    expect(() => deps.writeText(file, "secret", 0o600, "mb-acme")).toThrow("unsafe filesystem identity or path");
+    fixture.account = `mengbot-acme:x:0:0:fixture:${fixture.home}:/bin/sh`;
+    expect(() => deps.writeText(file, "secret", 0o600, "mengbot-acme")).toThrow("unsafe filesystem identity or path");
     fixture.account = "";
-    expect(() => deps.writeText(join(root, "outside"), "secret", 0o600, "mb-acme")).toThrow("unsafe filesystem identity or path");
-    expect(() => deps.readText(join(data, "..", "..", "outside"), "mb-acme")).toThrow("unsafe filesystem identity or path");
+    expect(() => deps.writeText(join(root, "outside"), "secret", 0o600, "mengbot-acme")).toThrow("unsafe filesystem identity or path");
+    expect(() => deps.readText(join(data, "..", "..", "outside"), "mengbot-acme")).toThrow("unsafe filesystem identity or path");
     expect(fixture.calls.every((call) => call.command === "/usr/bin/getent")).toBe(true);
   });
 
@@ -166,7 +166,7 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)("fleet
     ];
     writeFileSync(monthly, rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
     const reference = summarizeUsage(readUsage(data, { from: new Date("2026-09-01T00:00:00Z"), to: now }), "bot").total;
-    const result = deps.usage(data, "mb-acme", now);
+    const result = deps.usage(data, "mengbot-acme", now);
     expect(result).toEqual({ turns: reference.turns, costUsd: reference.costUsd, billableUsd: reference.billableUsd });
     expect(result).toEqual({ turns: 4, costUsd: 1.75, billableUsd: null });
     expect(JSON.stringify(result)).not.toContain("fixture-private");
@@ -193,29 +193,29 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)("fleet
     symlinkSync("/dev/zero", join(data, "usage", "2026-08.jsonl"));
     symlinkSync("/dev/zero", join(data, "usage", "2026-10.jsonl"));
     const reference = summarizeUsage(readUsage(data, { from: new Date("2026-09-01T00:00:00Z"), to: now }), "bot").total;
-    expect(deps.usage(data, "mb-acme", now)).toEqual({ turns: reference.turns, costUsd: reference.costUsd, billableUsd: null });
-    expect(deps.usage(data, "mb-acme", now)).toEqual({ turns: 2, costUsd: 0.75, billableUsd: null });
+    expect(deps.usage(data, "mengbot-acme", now)).toEqual({ turns: reference.turns, costUsd: reference.costUsd, billableUsd: null });
+    expect(deps.usage(data, "mengbot-acme", now)).toEqual({ turns: 2, costUsd: 0.75, billableUsd: null });
   });
 
   it("keeps turns without valid prices unpriced and rejects numeric overflow without exposing rows", () => {
     const monthly = usageFile();
     const rows = [usageRow({ costUsd: null }), usageRow({ costUsd: -5 }), { ...usageRow(), costUsd: "fixture-private-secret" }];
     writeFileSync(monthly, rows.map((row) => JSON.stringify(row)).join("\n"));
-    expect(deps.usage(data, "mb-acme", now)).toEqual({ turns: 3, costUsd: null, billableUsd: null });
+    expect(deps.usage(data, "mengbot-acme", now)).toEqual({ turns: 3, costUsd: null, billableUsd: null });
     writeFileSync(monthly, [usageRow({ costUsd: Number.MAX_VALUE }), usageRow({ costUsd: Number.MAX_VALUE })].map((row) => JSON.stringify(row)).join("\n"));
-    expect(() => deps.usage(data, "mb-acme", now)).toThrow(/^could not usage workspace file as mb-acme: check ownership, links, file size and permissions$/);
+    expect(() => deps.usage(data, "mengbot-acme", now)).toThrow(/^could not usage workspace file as mengbot-acme: check ownership, links, file size and permissions$/);
   });
 
   it("returns empty totals for missing nested data, missing usage directory and missing month", () => {
     const empty = { turns: 0, costUsd: null, billableUsd: null };
-    expect(deps.usage(join(fixture.home, "absent", "nested", ".mengbot"), "mb-acme", now)).toEqual(empty);
-    expect(deps.usage(data, "mb-acme", now)).toEqual(empty);
+    expect(deps.usage(join(fixture.home, "absent", "nested", ".mengbot"), "mengbot-acme", now)).toEqual(empty);
+    expect(deps.usage(data, "mengbot-acme", now)).toEqual(empty);
     mkdirSync(data);
-    expect(deps.usage(data, "mb-acme", now)).toEqual(empty);
+    expect(deps.usage(data, "mengbot-acme", now)).toEqual(empty);
     const monthly = usageFile();
-    expect(deps.usage(data, "mb-acme", now)).toEqual(empty);
+    expect(deps.usage(data, "mengbot-acme", now)).toEqual(empty);
     writeFileSync(monthly, "");
-    expect(deps.usage(data, "mb-acme", now)).toEqual(empty);
+    expect(deps.usage(data, "mengbot-acme", now)).toEqual(empty);
   });
 
   it.each(["symlink", "fifo", "directory", "hardlink", "ancestor", "oversized"])("refuses an unsafe %s usage ledger promptly without exposing raw content", (kind) => {
@@ -234,7 +234,7 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)("fleet
       writeFileSync(monthly, secret);
     } else writeFileSync(monthly, Buffer.alloc(4 * 1024 * 1024 + 1, secret));
     const start = performance.now();
-    expect(() => deps.usage(targetData, "mb-acme", now)).toThrow(/^could not usage workspace file as mb-acme: check ownership, links, file size and permissions$/);
+    expect(() => deps.usage(targetData, "mengbot-acme", now)).toThrow(/^could not usage workspace file as mengbot-acme: check ownership, links, file size and permissions$/);
     // Special files must fail on descriptor checks, not wait for the 5s kill deadline.
     expect(performance.now() - start).toBeLessThan(2000);
     expect(readFileSync(outside, "utf8")).toBe(secret);

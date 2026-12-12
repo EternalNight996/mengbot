@@ -10,7 +10,7 @@ const fixture = (name: string): any => JSON.parse(readFileSync(join(FIXTURES, na
 let home: string;
 
 async function installation(options: { refuse?: (name: string) => string | undefined; servers?: Record<string, unknown> } = {}) {
-  home = mkdtempSync(join(tmpdir(), "mb-package-import-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-package-import-"));
   vi.resetModules();
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
@@ -21,7 +21,7 @@ async function installation(options: { refuse?: (name: string) => string | undef
   const sections = await import("./section-context.ts");
   const { saveImage } = await import("./attachments.ts");
   const { botAvatarUrlFromStoredPath } = await import("../shared/bot-avatar.ts");
-  const importer = await import("./package-import.ts");
+  const importer = await import("./package/package-import.ts");
   const { parsePackageDocument } = await import("../shared/package-format.ts");
   const store = new Store(() => ({ instanceId: "claude", model: "default-model" }));
   const routines = new RoutineManager({
@@ -54,7 +54,7 @@ async function installation(options: { refuse?: (name: string) => string | undef
 }
 
 afterEach(async () => {
-  const { closeMessageDb } = await import("./message-db.ts");
+  const { closeMessageDb } = await import("./message/message-db.ts");
   closeMessageDb();
   vi.unstubAllEnvs();
   rmSync(home, { recursive: true, force: true });
@@ -114,7 +114,7 @@ describe("importing a whole team", () => {
   it("brings a new install's chrome 小梦 back in chrome from its own export", async () => {
     const app = await installation();
     app.store.seedIfEmpty();
-    const { createBotPackageExport } = await import("./package-export.ts");
+    const { createBotPackageExport } = await import("./package/package-export.ts");
     const exported = createBotPackageExport({ name: "Mine", groups: [], routines: [], bots: app.store.bots });
     const document: PackageDocument = app.parsePackageDocument(JSON.parse(JSON.stringify(exported)));
     expect(document.package.agents.map((agent) => [agent.name, agent.appearance?.color])).toEqual([["小梦", "chrome"]]);
@@ -248,7 +248,7 @@ describe("importing onto a Starter Cloud", () => {
   it("refuses a template's manifest the same way", async () => {
     const app = await onStarter(5);
     const before = app.snapshot();
-    const { parseTeamManifest } = await import("./team-manifest.ts");
+    const { parseTeamManifest } = await import("./team/team-manifest.ts");
     const manifest = parseTeamManifest({ format: "mengbot.team", version: 2, team: { name: "Desk", members: [{ key: "helper", name: "Helper", appearance: { color: "blue" } }] } });
     expect(() => app.importer.importTeamManifest(manifest, { mode: "add", cwd: null }, app.deps))
       .toThrow(expect.objectContaining({ code: "bot_limit", status: 409 }));

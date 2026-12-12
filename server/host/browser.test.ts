@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BUILT_IN_BROWSER_SYSTEM_PROMPT, browserEngineStatus, clearBrowserSessionState, closeBrowserSession, runningBrowserSessionNames } from "../browser-engine.ts";
+import { BUILT_IN_BROWSER_SYSTEM_PROMPT, browserEngineStatus, clearBrowserSessionState, closeBrowserSession, runningBrowserSessionNames } from "../browser/browser-engine.ts";
 import { CHROME_BROWSER_SYSTEM_PROMPT } from "../browser/prompt.ts";
 import { TOOL_LIST } from "../browser/tools.ts";
 import { browserEgress } from "../browser/egress/registry.ts";
@@ -12,18 +12,18 @@ import { REDDIT_REFUSAL } from "../browser/egress/reddit.ts";
 import type { Audience } from "../audience.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import type { Store } from "../store.ts";
-import { TurnResources, type TurnOwner } from "../turn-resources.ts";
-import { BrowserRuntime } from "../browser-runtime.ts";
+import { TurnResources, type TurnOwner } from "../turn/turn-resources.ts";
+import { BrowserRuntime } from "../browser/browser-runtime.ts";
 import { LentChromeDoors, type ChromeLender } from "../browser/lent-chrome.ts";
 import { audienceBrowserSuffix } from "../browser/audience.ts";
 import { chromeLauncher } from "../browser/chrome/launcher.ts";
 import type { CdpSession, Params } from "../browser/cdp/connection.ts";
 import { FileChoosers } from "../browser/cdp/files.ts";
-import { uploadableFiles } from "../browser-upload.ts";
+import { uploadableFiles } from "../browser/browser-upload.ts";
 import { createBrowserHost, type BrowserHostDeps } from "./browser.ts";
 
-vi.mock("../browser-engine.ts", async (original) => {
-  const actual = await original<typeof import("../browser-engine.ts")>();
+vi.mock("../browser/browser-engine.ts", async (original) => {
+  const actual = await original<typeof import("../browser/browser-engine.ts")>();
   return {
     ...actual,
     browserEngineStatus: vi.fn(actual.browserEngineStatus),
@@ -32,8 +32,8 @@ vi.mock("../browser-engine.ts", async (original) => {
     runningBrowserSessionNames: vi.fn(async () => []),
   };
 });
-vi.mock("../browser-processes.ts", async (original) => ({
-  ...await original<typeof import("../browser-processes.ts")>(),
+vi.mock("../browser/browser-processes.ts", async (original) => ({
+  ...await original<typeof import("../browser/browser-processes.ts")>(),
   orphanedBrowsers: vi.fn(async () => []),
 }));
 
@@ -101,7 +101,7 @@ describe("the bots' browser host with browserEngine.engine set to chrome", () =>
   it("gives a bot's turn the browser MCP server over its own profile on the new engine", async () => {
     const { host, minted } = setup("chrome");
     const browser = await host.browserIntegration("scout", undefined, turn);
-    expect(browser?.spec).toEqual({ command: "mb-cdp", args: ["bot:scout"], env: {} });
+    expect(browser?.spec).toEqual({ command: "mengbot-cdp", args: ["bot:scout"], env: {} });
     expect(browser?.integration).toMatchObject({ command: process.execPath, env: { MB_HARNESS_URL: "http://127.0.0.1:4100" } });
     expect(minted).toEqual([expect.objectContaining({ botId: "scout", browserSession: browser?.session, kind: "browser", ...turn })]);
     expect(host.usedBrowserSessions.get(browser!.session)).toEqual(browser?.spec);
@@ -422,7 +422,7 @@ describe("My Chrome on My Cloud, through the person's lent Chrome", () => {
       for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
     });
     function leftover(session: string | null) {
-      const folder = mkdtempSync(join(tmpdir(), "mb-host-leftover-"));
+      const folder = mkdtempSync(join(tmpdir(), "mengbot-host-leftover-"));
       folders.push(folder);
       mkdirSync(join(folder, "agent-browser"));
       if (session) writeFileSync(join(folder, "agent-browser", `${session}.pid`), "0");
@@ -504,7 +504,7 @@ describe("a deleted bot's browser", () => {
     vi.mocked(closeBrowserSession).mockClear().mockResolvedValue(true);
   }
   function daemons(sessions: string[]) {
-    const folder = mkdtempSync(join(tmpdir(), "mb-host-sweep-"));
+    const folder = mkdtempSync(join(tmpdir(), "mengbot-host-sweep-"));
     folders.push(folder);
     mkdirSync(join(folder, "agent-browser"));
     for (const session of sessions) writeFileSync(join(folder, "agent-browser", `${session}.pid`), "0");
@@ -651,13 +651,13 @@ describe("a Team Cloud's boxed browsers and the files a turn uploads", () => {
   afterEach(() => chromeLauncher.boxWith(() => null));
 
   it.each([null, "report.txt", "Report.txt"])("gives Chrome on Windows a private copy of a workspace file (name: %s)", async (name) => {
-    const work = realpathSync(mkdtempSync(join(tmpdir(), "mb-host-upload-windows-")));
+    const work = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-host-upload-windows-")));
     try {
       const file = join(work, "report.txt");
       writeFileSync(file, "report");
       const { host } = setup("chrome");
       vi.stubGlobal("process", { ...process, platform: "win32" });
-      const [staged] = await host.uploadPaths([{ file, name }], "bot-scout", { command: "mb-cdp", args: ["bot:scout"], env: {} });
+      const [staged] = await host.uploadPaths([{ file, name }], "bot-scout", { command: "mengbot-cdp", args: ["bot:scout"], env: {} });
       vi.unstubAllGlobals();
       expect(staged!.startsWith(join(DATA_DIR, "browser-uploads"))).toBe(true);
       expect(readFileSync(staged!, "utf8")).toBe("report");
@@ -668,7 +668,7 @@ describe("a Team Cloud's boxed browsers and the files a turn uploads", () => {
   });
 
   it.skipIf(process.platform === "win32").each([false, true])("keeps workspace bytes through a symlink swap while Chrome waits for a picker (boxed: %s)", async (boxed) => {
-    const work = realpathSync(mkdtempSync(join(tmpdir(), "mb-host-upload-")));
+    const work = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-host-upload-")));
     try {
       const secret = join(work, "secret.txt");
       const workspace = join(work, "workspace");
@@ -680,7 +680,7 @@ describe("a Team Cloud's boxed browsers and the files a turn uploads", () => {
       if ("error" in checked) throw new Error(checked.error);
       const box = { bwrap: "/usr/bin/bwrap", options: ["--unshare-pid"], seccomp: null };
       const { host } = setup("chrome", { cloudHome: true, ...(boxed ? { browserBox: () => box } : {}) });
-      const paths = await host.uploadPaths(checked.files.map((file) => ({ file, name: null })), "bot-scout", { command: "mb-cdp", args: ["bot:scout"], env: {} });
+      const paths = await host.uploadPaths(checked.files.map((file) => ({ file, name: null })), "bot-scout", { command: "mengbot-cdp", args: ["bot:scout"], env: {} });
       const choosers = new FileChoosers();
       let opened!: (params: Params) => void;
       const uploaded: Array<{ method: string; files: unknown; bytes: string[] }> = [];
@@ -703,7 +703,7 @@ describe("a Team Cloud's boxed browsers and the files a turn uploads", () => {
   });
 
   it("are copied into that browser's own profile, the one folder of the disk its box shows Chrome", async () => {
-    const work = realpathSync(mkdtempSync(join(tmpdir(), "mb-host-upload-")));
+    const work = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-host-upload-")));
     const file = join(work, "report.txt");
     writeFileSync(file, "report");
     const box = { bwrap: "/usr/bin/bwrap", options: ["--unshare-pid"], seccomp: null };

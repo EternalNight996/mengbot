@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { writeFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 import { fixtureApi } from "../scripts/testing/preview-fixture.ts";
 
 it("sends history once through the real OpenAI-compatible server route after a rewind", async () => {

@@ -40,7 +40,7 @@ describe("savedStepsEnabled", () => {
 
 describe("createSavedSteps", () => {
   it("runs the AI when the thread has no turn generation to keep the request from saving", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-saved-steps-facade-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-saved-steps-facade-"));
     dirs.push(dir);
     const events: RuntimeEvent[] = [];
     const slots = new Map<string, ProviderInstance>();
@@ -72,7 +72,7 @@ describe("createSavedSteps", () => {
   });
 
   it("replays from the bot's own store on the turn's computer and keeps the request from saving", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-saved-steps-facade-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-saved-steps-facade-"));
     dirs.push(dir);
     const events: RuntimeEvent[] = [];
     const slots = new Map<string, ProviderInstance>();
@@ -147,7 +147,7 @@ describe("SavedSteps.requestSettled", () => {
   const saved = () => steps.recipes.find("b1", requestKey(REQUEST));
 
   beforeEach(() => {
-    folder = mkdtempSync(join(tmpdir(), "mb-saved-steps-settle-"));
+    folder = mkdtempSync(join(tmpdir(), "mengbot-saved-steps-settle-"));
     dirs.push(folder);
     patches = [];
     enabled = true;

@@ -16,7 +16,7 @@ const MAX_ERROR_BYTES = 64 * 1024;
 /** Losing either argument makes the renderer unsafe or makes a live relay look local. */
 export function desktopCompanionRendererArguments(localOrigin, remoteAccess) {
   return [
-    `--mb-local-origin=${localOrigin}`,
+    `--mengbot-local-origin=${localOrigin}`,
     ...(remoteAccess ? ["--mengbot-remote-client"] : []),
   ];
 }
@@ -41,8 +41,10 @@ const cleanLabel = (value, fallback) => {
   return label || fallback;
 };
 
-/** A Tailscale MagicDNS name over HTTP (WireGuard encrypts it); a LAN IP would put the long-lived bearer on Wi-Fi in
- * plaintext, and the managed HTTPS route is gone. */
+/** Only the control plane's `c-<32 hex>` names: any other name in those zones never receives a pairing code. Ship a new domain here first. */
+const MANAGED_COMPANION_HOSTNAME = /^c-[0-9a-f]{32}\.(?:mengbot\.com|mengbot\.si)$/;
+
+/** HTTPS, or a Tailscale MagicDNS name (WireGuard protects its HTTP); a LAN IP would put the long-lived bearer on Wi-Fi in plaintext. */
 export function normalizeDesktopCompanionEndpoint(value) {
   let raw = String(value ?? "").trim();
   if (!raw) return "";
@@ -57,8 +59,10 @@ export function normalizeDesktopCompanionEndpoint(value) {
   }
   const hostname = parsed.hostname.toLowerCase();
   const tailscaleHttp = parsed.protocol === "http:" && hostname.endsWith(".ts.net");
+  const managedHttps =
+    parsed.protocol === "https:" && MANAGED_COMPANION_HOSTNAME.test(hostname);
   if (
-    !tailscaleHttp ||
+    (!tailscaleHttp && !managedHttps) ||
     parsed.username ||
     parsed.password ||
     (parsed.pathname !== "" && parsed.pathname !== "/") ||
@@ -74,20 +78,6 @@ export function normalizeDesktopCompanionEndpoint(value) {
 }
 
 export const normalizeTailscaleCompanionEndpoint = normalizeDesktopCompanionEndpoint;
-
-/** The address an older build saved for the managed HTTPS companion route. That route is gone, so a computer holding one
- * can only be paired again; the caller drops the record and says so rather than failing when it dials. */
-export function retiredDesktopCompanionEndpoint(credentials) {
-  const stored = credentials?.[DESKTOP_COMPANION_FIELD];
-  const value = typeof stored?.endpoint === "string" ? stored.endpoint.trim() : "";
-  if (!value || normalizeDesktopCompanionEndpoint(value)) return null;
-  try {
-    return new URL(value).origin;
-  } catch {
-    return null;
-  }
-}
-
 export function desktopCompanionAccess(credentials) {
   const stored = credentials?.[DESKTOP_COMPANION_FIELD];
   if (!stored || typeof stored !== "object" || Array.isArray(stored)) return null;
@@ -133,7 +123,7 @@ export async function pairDesktopCompanion({
 }) {
   const endpoint = normalizeDesktopCompanionEndpoint(rawEndpoint);
   if (!endpoint) {
-    throw new Error("Enter the other computer's full Tailscale name ending in .ts.net");
+    throw new Error("Enter the MengBot HTTPS companion address or full Tailscale name ending in .ts.net");
   }
   const code = String(rawCode ?? "").trim();
   if (!PAIRING_CODE.test(code)) throw new Error("Enter the six-digit code shown on the other computer");
@@ -366,7 +356,7 @@ export async function startDesktopCompanionRelay({
   ports = [8798, 18_798, 28_798],
 }) {
   const normalized = desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: access });
-  if (!normalized) throw new Error("The saved remote computer address is no longer supported; pair it again.");
+  if (!normalized) throw new Error("The saved remote computer credential is invalid");
   for (const port of ports) {
     const activeSockets = new Set();
     const server = createServer((req, res) => {

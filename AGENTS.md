@@ -29,9 +29,11 @@
 | 跨服务类型/契约 | packages/contracts |
 | 客户端与服务端共用内核 | shared/ |
 | 本地桌面 API | server/index.ts 及 server/ 模块 |
+| 公网 pay/admin API | server/pay/，模块见 server/pay/PERMISSIONS.md、API.md |
 | Electron 传输层 | electron/*-client.mjs、electron/cloud-account.mjs |
-| 构建与打包 | scripts/、build/、electron-builder.yml |
-| 历史决策 | docs/adr/（本仓库只保留客户端相关 ADR） |
+| 市场构建 | apps/market/scripts/ |
+| 部署与发布 | deploy/、docs/、.github/workflows/ |
+| 历史决策 | docs/、docs/adr/ |
 
 ## 二、复用优先
 
@@ -43,8 +45,9 @@
 
 - packages/contracts：跨端类型，pay 与客户端共用；
 - shared/：客户端（src + server 核心）内核，pay/cloud 不得 import；
-- electron/*-client.mjs：传输层，安全约束不同，不与浏览器/common fetch 封装混用；
-- 公网 pay/admin、market、cloud 后端不在本仓库；本仓库只含桌面客户端与本地服务。
+- server/pay/：公网 API，内部按模块拆分，禁止再出现 2000 行单文件；
+- electron/*-client.mjs：传输层，安全约束不同，不与浏览器共用 fetch 封装；
+- apps/market/scripts/：市场构建逻辑，不复制客户端脚本。
 
 ## 三、接口统一
 
@@ -98,7 +101,7 @@ pnpm test
 pnpm i18n:check   # 涉及 locales 时
 ~~~
 
-涉及打包/发布时，按 README 或 electron-builder 说明做构建验证。
+涉及部署/Docker 的改动，还要按对应 README 做构建或健康检查。
 
 ## 九、PR / 变更说明模板
 

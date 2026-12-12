@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StandaloneRelease } from "./contracts.ts";
-import { enginesBinDir, enginesPrefix, installNpmEngine, npmPackageOf, registerEnginesBinDir, serverInstallFor, standaloneEnginePath } from "./engine-install.ts";
-import { standaloneEngineDir, standalonePlatformKey } from "./engine-standalone.ts";
-import { augmentedPath, findCliCandidates, registerPathDir, resetPathCacheForTests } from "./env-path.ts";
+import { enginesBinDir, enginesPrefix, installNpmEngine, npmPackageOf, registerEnginesBinDir, serverInstallFor, standaloneEnginePath } from "./engine/engine-install.ts";
+import { standaloneEngineDir, standalonePlatformKey } from "./engine/engine-standalone.ts";
+import { augmentedPath, findCliCandidates, registerPathDir, resetPathCacheForTests } from "./env/env-path.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import * as procs from "./procs.ts";
 
@@ -60,7 +60,7 @@ function useFakeNpm() {
   const ctx = { scratch: "", binDir: "", base: "" };
   let originalPath: string | undefined;
   beforeEach(() => {
-    ctx.scratch = mkdtempSync(join(tmpdir(), "mb-engine-install-"));
+    ctx.scratch = mkdtempSync(join(tmpdir(), "mengbot-engine-install-"));
     ctx.binDir = join(ctx.scratch, "fake-path");
     ctx.base = join(ctx.scratch, "data");
     mkdirSync(ctx.binDir);
@@ -225,7 +225,7 @@ describe.skipIf(process.platform === "win32")("app-installed engines on PATH at 
   });
 
   it("puts the app's npm folder first and a checked standalone build last, behind the person's own PATH", () => {
-    scratch = mkdtempSync(join(tmpdir(), "mb-engine-boot-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-engine-boot-"));
     const base = join(scratch, "data");
     const engine = standaloneEngineDir("fake-engine", base);
     const program = "#!/bin/sh\necho 2.0.0\n";

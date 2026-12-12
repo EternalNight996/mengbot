@@ -11,7 +11,6 @@ import { DefaultBotSidebarRow } from "./DefaultBotControls";
 import { TalkShortcutRow } from "./TalkShortcutRow";
 import { AttachmentStorageSettings } from "./AttachmentStorageSettings";
 import { DiagnosticsRow } from "./DiagnosticsRow";
-import { EnginesSettings } from "./EnginesSettings";
 import { LocalComputerSection } from "./LocalComputerSection";
 import { PeopleSection } from "./PeopleSection";
 import { ActivitySection } from "./ActivitySection";
@@ -21,8 +20,11 @@ import { OrganizationSettings } from "./OrganizationSettings";
 import { CloudPlanRow, CloudPlanFootnote, useCloudPlan } from "./ProIntroduction";
 import { CloudUsageDetails, CloudUsageSummaryView, useCloudUsageSettings } from "./CloudUsageMeter";
 import { SettingRow, SettingsDisclosureRow, SettingsGroup, SettingsRows } from "./SettingsPrimitives";
+import { SignInSecurityCard } from "./SignInSecurityCard";
+import { WebAccountCard } from "./WebAccountCard";
 import { UsageSection } from "./UsageSection";
 import { UnlockSettingsCard } from "./UnlockSettingsCard";
+import { MengBotAccountCard } from "./keys/MengBotAccountCard";
 import { PlanUsageSummary } from "./PlanUsage";
 import { SkinPicker } from "./SkinPicker";
 import { PlaceLookRows } from "./PlaceLookCard";
@@ -36,7 +38,7 @@ import { AdvancedModeRow, BrowserProfilesRow, ColorUserBubblesRow, FollowUpRow, 
 import { ThemeRow } from "./ThemeRow";
 import { AdminOnly } from "./AdminOnly";
 
-export type SimpleDisclosureId = "ai-more" | "ai-keys" | "computer-elsewhere" | "billing-limits";
+export type SimpleDisclosureId = "ai-vendors" | "ai-engines" | "ai-more" | "ai-images" | "ai-videos" | "ai-keys" | "computer-elsewhere" | "billing-limits";
 
 export type Disclose = (id: SimpleDisclosureId) => { id: SimpleDisclosureId; open: boolean; onToggle: () => void };
 
@@ -48,18 +50,9 @@ export const SIMPLE_ADVANCED_ONLY: readonly LocaleKey[] = [
 
 type Has = (id: AppSettingsSection) => boolean;
 
-export function SimpleGeneralPage({ has, peopleOpen, onLooks }: { has: Has; peopleOpen: boolean; onLooks: () => void }) {
+export function SimpleGeneralPage({ has, onLooks }: { has: Has; onLooks: () => void }) {
   return (
     <>
-      {(has("general") || has("people")) && (
-        <SettingsGroup label={t("settings.group.account")} block="general">
-          <SettingsRows>
-            {has("general") && <ProfileSummaryRow />}
-            {has("general") && <CloudPlanRow place="account" />}
-            {has("people") && <div data-settings-block="people" className="scroll-mt-4"><PeopleSection simple startOpen={peopleOpen} /></div>}
-          </SettingsRows>
-        </SettingsGroup>
-      )}
       {has("appearance") && (
         <SettingsGroup label={t("settings.section.appearance")} block="appearance">
           <SettingsRows>
@@ -112,21 +105,6 @@ export function SimpleLooksPage({ onBack }: { onBack: () => void }) {
   );
 }
 
-export function SimpleAiPage({ has, disclose, connections }: { has: Has; disclose: Disclose; connections: ReactNode }) {
-  return (
-    <>
-      {has("engines") && <div data-settings-block="engines" className="flex scroll-mt-4 flex-col gap-7"><AdminOnly><EnginesSettings simple more={disclose("ai-more")} /></AdminOnly></div>}
-      {has("connections") && (
-        <AdminOnly>
-          <SettingsDisclosureRow title={t("settings.section.connections")} block="connections" {...disclose("ai-keys")}>
-            {connections}
-          </SettingsDisclosureRow>
-        </AdminOnly>
-      )}
-    </>
-  );
-}
-
 export type RemoteAccessCards = Record<"client" | "domain" | "pairing" | "companion", ReactNode>;
 
 export function SimpleComputerPage({ has, remoteAccess, servers, disclose }: { has: Has; remoteAccess: RemoteAccessCards; servers: ReactNode; disclose: Disclose }) {
@@ -156,28 +134,47 @@ export function SimpleComputerPage({ has, remoteAccess, servers, disclose }: { h
   );
 }
 
-export function SimpleBillingPage({ has, disclose, cloudAccount }: { has: Has; disclose: Disclose; cloudAccount: ReactNode }) {
+/** Usage: the meter, the limit it is running against, the upgrade, and the full detail once opened. */
+export function SimpleUsagePage({ has, disclose }: { has: Has; disclose: Disclose }) {
   const { usage, upgrade, dialog } = useCloudUsageSettings();
-  const plan = useCloudPlan();
-  const signedOut = plan?.view.kind === "signed-out" || plan?.view.kind === "removed";
   return (
     <>
       <div data-settings-block="usage" className="scroll-mt-4">
         {usage ? <CloudUsageSummaryView usage={usage} upgrade={upgrade}>{dialog}</CloudUsageSummaryView> : <AdminOnly note="settings.adminOnly.usage"><PlanUsageSummary /></AdminOnly>}
       </div>
-      <UnlockSettingsCard />
       {(usage || has("usage")) && (
         <SettingsDisclosureRow title={t("settings.simple.billing.limits")} {...disclose("billing-limits")}>
           {usage && <CloudUsageDetails usage={usage} upgrade={upgrade} />}
           {has("usage") && <AdminOnly note="settings.adminOnly.usage"><UsageSection /></AdminOnly>}
         </SettingsDisclosureRow>
       )}
+    </>
+  );
+}
+
+/** Cloud: who is signed in, the plan, unlock codes, and everything that changes the account itself. */
+export function SimpleCloudPage({ has, cloudAccount }: { has: Has; cloudAccount: ReactNode }) {
+  const { usage, upgrade } = useCloudUsageSettings();
+  const plan = useCloudPlan();
+  const signedOut = plan?.view.kind === "signed-out" || plan?.view.kind === "removed";
+  return (
+    <>
       {has("cloudAccount") && (
         <SettingsGroup label={t("settings.simple.billing.plan")} block="cloudAccount" footnote={<CloudPlanFootnote />}>
           <SettingsRows><CloudPlanRow place="plan" usage={usage} upgrade={upgrade} /></SettingsRows>
           {signedOut ? null : <div className="flex flex-col gap-4">{cloudAccount}</div>}
         </SettingsGroup>
       )}
+      <WebAccountCard />
+      <SignInSecurityCard />
+      <SettingsGroup label={t("settings.group.account")}>
+        <SettingsRows>
+          <div data-settings-block="people" className="scroll-mt-4"><PeopleSection simple /></div>
+          <ProfileSummaryRow />
+        </SettingsRows>
+      </SettingsGroup>
+      <UnlockSettingsCard />
+      <MengBotAccountCard />
     </>
   );
 }

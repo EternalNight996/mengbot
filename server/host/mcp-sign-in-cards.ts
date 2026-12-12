@@ -8,13 +8,13 @@ import type { IncomingMessage } from "node:http";
 import type { ConnectorCardData } from "../../shared/connector-card.ts";
 import type { WireMessage as Message } from "../../shared/wire.ts";
 import type { AppConfig } from "../config.ts";
-import { mcpSignInCardDescription, mcpSignInCardText } from "../connector-card-text.ts";
-import { cardOwner, McpOAuthError, McpSignInError, mcpCallbackOrigin, type McpOAuthManager, type McpSignInBrowser, type McpSignInPhase } from "../mcp-oauth.ts";
-import { isRemoteMcpServer, parseStoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
-import { personKey } from "../person-key.ts";
+import { mcpSignInCardDescription, mcpSignInCardText } from "../connector/connector-card-text.ts";
+import { cardOwner, McpOAuthError, McpSignInError, mcpCallbackOrigin, type McpOAuthManager, type McpSignInBrowser, type McpSignInPhase } from "../mcp/mcp-oauth.ts";
+import { isRemoteMcpServer, parseStoredMcpServer, type StoredRemoteMcpServer } from "../mcp/mcp-registry.ts";
+import { personKey } from "../person/person-key.ts";
 import { isLoopbackHost, isProxied, provesSameOrigin, requestOrigin, type RequestAuth } from "../request-auth.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
-import { appLabel } from "../team-connections.ts";
+import { appLabel } from "../team/team-connections.ts";
 import { runsElsewhere } from "./mcp-config.ts";
 
 interface CardStore {

@@ -12,11 +12,11 @@ import {
   resolveHeldReplyTarget,
   settleHeldChannelQueueHead,
 } from "./channel-queue.ts";
-import { saveChatFollowup } from "./message-db.ts";
+import { saveChatFollowup } from "./message/message-db.ts";
 
 describe("channel queue", () => {
   it("keeps readable citation prompts byte-for-byte through room queue and steer hold", () => {
-    const prompt = '<!--mb-citation-v1:fixture-->\n> Quoted message:\n> multiline 🐭\n>   code\n\nComment:\nCheck it';
+    const prompt = '<!--mengbot-citation-v1:fixture-->\n> Quoted message:\n> multiline 🐭\n>   code\n\nComment:\nCheck it';
     const queued = queueChannelMessage("group-citation", "thread-citation", prompt);
     const held = holdChannelQueue("group-citation", "thread-citation", queued.id)!;
     expect(held.items[0].text).toBe(prompt);

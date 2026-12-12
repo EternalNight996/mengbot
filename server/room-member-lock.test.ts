@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RoomMemberLock } from "./room-member-lock.ts";
+import { RoomMemberLock } from "./room/room-member-lock.ts";
 
 describe("RoomMemberLock", () => {
   it("lets one room thread hold a bot at a time", () => {

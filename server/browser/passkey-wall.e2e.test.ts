@@ -3,7 +3,7 @@
 // on a server.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { BrowserRuntime } from "../browser-runtime.ts";
+import type { BrowserRuntime } from "./browser-runtime.ts";
 import { hostTimeout } from "../testing/host-timeout.ts";
 import { FixtureServer } from "./cdp/testing/fixtures.ts";
 import { CHROME } from "./cdp/testing/real-chrome.ts";

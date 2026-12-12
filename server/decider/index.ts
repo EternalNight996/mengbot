@@ -15,6 +15,7 @@ import type {
 } from "./types.ts";
 import { DECIDER_JOBS } from "./types.ts";
 import { workersAiBackend } from "./workers-ai.ts";
+import { resolveAiModel } from "../ai-model-resolver.ts";
 
 export { DECIDER_JOBS } from "./types.ts";
 export { deciderOpenRouterKey } from "./accounts.ts";
@@ -310,6 +311,19 @@ export function createDecider(deps: DeciderDeps): Decider {
   ): Promise<DeciderResult<Answers<Qs>>> {
     try {
       const cfg = deps.config();
+      const resolved = resolveAiModel(cfg, "judge", "judge");
+      const fixed = cfg.ai?.caps?.judge?.mode === "fixed" && Boolean(cfg.ai.caps.judge.modelId);
+      if (fixed && !resolved.ok) {
+        return { ok: false, reason: "misconfigured" };
+      }
+      if (resolved.ok && resolved.source === "mb" && resolved.gateway) {
+        if (cfg.decider?.provider === "off") return { ok: false, reason: "disabled" };
+        if (cfg.decider?.enabled !== true) return { ok: false, reason: "disabled" };
+        if (isJob(seam) && !deciderJobOn(cfg, seam)) return { ok: false, reason: "job_off" };
+        return await call(seam, {
+          provider: "openrouter", token: resolved.gateway.token, api: resolved.gateway.baseUrl, included: false,
+        }, { model: resolved.model, api: "chat", state, questions }, options);
+      }
       const refused = gate(cfg, seam);
       if (refused) return { ok: false, reason: refused };
       const account = deciderAccount(cfg, seam)!;

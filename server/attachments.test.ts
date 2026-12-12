@@ -37,7 +37,7 @@ afterEach(() => {
 
 // The module reads DATA_DIR at import time, so the env var must be set
 // before the import is evaluated.
-const DATA_ROOT = mkdtempSync(join(tmpdir(), "mb-attachments-"));
+const DATA_ROOT = mkdtempSync(join(tmpdir(), "mengbot-attachments-"));
 process.env.MB_DATA_DIR = join(DATA_ROOT, "data");
 
 const {

@@ -1,6 +1,7 @@
 import { useCallback, useId, useState } from "react";
 
 import { LIVE_VOICE_OPTIONS } from "../../shared/live-call";
+import { domesticLiveProvider } from "../../shared/live-providers";
 import { t } from "@/lib/i18n";
 import { liveDisclosure } from "@/lib/call-mode";
 import { api, useStore, type ConfigStatus } from "@/state/store";
@@ -24,8 +25,10 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
     dialog?.querySelector<HTMLElement>("select, input, button")?.focus();
   }, []);
   const azure = live.provider === "azure";
-  const voice = live.voice || "marin";
-  const known = LIVE_VOICE_OPTIONS.some((option) => option.id === voice);
+  const domestic = domesticLiveProvider(live.provider);
+  const voices = domestic && domestic.voices.length > 0 ? domestic.voices : LIVE_VOICE_OPTIONS;
+  const voice = live.voice || (domestic ? domestic.voices[0]?.id ?? domestic.model : "marin");
+  const known = voices.some((option) => option.id === voice);
 
   const save = async (patch: Partial<Pick<LiveSettings, "voice" | "readTypedReplies" | "idleMinutes">>) => {
     setSaving(true);
@@ -77,8 +80,8 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
           disabled={saving}
           onChange={(event) => void save({ voice: event.target.value })}
         >
-          {!known && <option value={voice}>{voice}</option>}
-          {LIVE_VOICE_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+          {!known && voice && <option value={voice}>{voice}</option>}
+          {voices.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
         </Select>
       </label>
       <div className="-mt-2 text-[12px] text-ink-tertiary">{t("call.live.voiceNext")}</div>
@@ -107,7 +110,7 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
         </Select>
       </label>
       <div className="flex items-center justify-between gap-2 border-t border-hairline/60 pt-2">
-        <span className="text-ink-secondary">{t(azure ? "call.live.azureKey" : "call.live.key")}</span>
+        <span className="text-ink-secondary">{domestic ? domestic.name : t(azure ? "call.live.azureKey" : "call.live.key")}</span>
         <span className="flex gap-2">
           <button type="button" className="text-accent hover:underline" onClick={() => setChangingKey((open) => !open)}>
             {t("call.live.keyChange")}
@@ -120,11 +123,14 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
         </span>
       </div>
       {live.keySource !== "live" && azure && <div className="-mt-2 text-[12px] text-ink-tertiary">{t("call.live.azureNeedsKey")}</div>}
-      {live.keySource !== "live" && !azure && (
+      {live.keySource !== "live" && domestic && (
+        <div className="-mt-2 text-[12px] text-ink-tertiary">{t("call.live.domesticNeedsKey", { provider: domestic.name })} <KeysLink id="liveKey" purpose="liveCalls" /></div>
+      )}
+      {live.keySource !== "live" && !azure && !domestic && (
         <div className="-mt-2 text-[12px] text-ink-tertiary">{t(live.keySource === "openai" ? "call.live.keyFromApiKeys" : "call.live.needsKey")} <KeysLink id="openai" purpose="liveCalls" /></div>
       )}
       {changingKey && <LiveKeySetup compact onSaved={() => setChangingKey(false)} />}
-      <div className="text-[12px] text-ink-tertiary">{liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure })} {t(azure ? "call.live.azureCost" : "call.live.cost")}</div>
+      <div className="text-[12px] text-ink-tertiary">{domestic ? t("call.live.domesticCost") : `${liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure })} ${t(azure ? "call.live.azureCost" : "call.live.cost")}`}</div>
       {error && <div className="text-[12px] text-danger">{error}</div>}
     </div>
   );

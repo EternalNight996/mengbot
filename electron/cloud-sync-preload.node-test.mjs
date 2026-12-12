@@ -9,8 +9,8 @@ function load({ remote, active = true }) {
   const invoked = [];
   let bridge;
   const context = vm.createContext({
-    process: { platform: "fixture", argv: [`--mb-local-origin=${origin}`, "--mb-company-desktop=1"] },
-    location: { origin: remote ? "https://mb-u-aaaaaaaaaaaa.fly.dev" : origin }, TextEncoder,
+    process: { platform: "fixture", argv: [`--mengbot-local-origin=${origin}`, "--mengbot-company-desktop=1"] },
+    location: { origin: remote ? "https://mengbot-u-aaaaaaaaaaaa.fly.dev" : origin }, TextEncoder,
     navigator: { userActivation: { isActive: active } },
     localStorage: { getItem: () => null },
     require: () => ({ webUtils: {}, contextBridge: { exposeInMainWorld: (_key, value) => { bridge = value; } }, ipcRenderer: {

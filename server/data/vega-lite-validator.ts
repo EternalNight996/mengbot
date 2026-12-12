@@ -5,7 +5,7 @@ import { expressionInterpreter } from "vega-interpreter";
 import { compile, type TopLevelSpec } from "vega-lite";
 import vegaLiteSchema from "vega-lite/vega-lite-schema.json" with { type: "json" };
 
-import { schemaProblems } from "../mcp-schema-validator.ts";
+import { schemaProblems } from "../mcp/mcp-schema-validator.ts";
 import { DataFailure, type VegaLiteValidator } from "./types.ts";
 
 type Json = Record<string, unknown>;
@@ -53,6 +53,26 @@ function refuseInlineData(node: unknown, path: string): void {
   }
 }
 
+/** A link may only be a literal https URL; field/signal-driven or javascript:/data: links are refused. */
+const SAFE_LINK = /^https:\/\/[^\s]+$/i;
+
+function refuseUnsafeLinks(node: unknown, path: string): void {
+  if (Array.isArray(node)) {
+    node.forEach((item, i) => refuseUnsafeLinks(item, `${path}[${i}]`));
+    return;
+  }
+  if (!isRecord(node)) return;
+  for (const [key, value] of Object.entries(node)) {
+    const here = path ? `${path}.${key}` : key;
+    if (key === "href") {
+      if (typeof value !== "string" || !SAFE_LINK.test(value.trim())) {
+        fail(`${here}: href must be a literal https:// URL`, "Only clickable https links are allowed; javascript:, data:, relative and field/signal-driven links are refused");
+      }
+    }
+    refuseUnsafeLinks(value, here);
+  }
+}
+
 const silent = logger(None);
 
 export const validateVegaLite: VegaLiteValidator = async (input) => {
@@ -63,6 +83,7 @@ export const validateVegaLite: VegaLiteValidator = async (input) => {
   if (("mark" in spec || "layer" in spec) && spec.width === undefined) spec.width = "container";
 
   refuseInlineData(spec, "");
+  refuseUnsafeLinks(spec, "");
 
   const validate = schemaValidator();
   if (!validate(spec)) fail(firstProblem(validate.errors));

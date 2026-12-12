@@ -10,7 +10,6 @@ import { locales } from "./index";
 
 const RETIRED: ReadonlyArray<readonly [string, RegExp, string]> = [
   ["MB Cloud", /MB Cloud/i, "MengBot Cloud"],
-  ["MengBot Cloud", /MengBot Cloud/i, "MengBot Cloud"],
   ["MengBot Pro", /MengBot Pro\b/, "MengBot Cloud"],
   // \b before "_" fails, so environment names such as MB_PUBLIC_IPV4 pass.
   ["MB", /\bMB\b/, "MengBot"],
@@ -42,9 +41,6 @@ const EN_ALLOWED: Record<string, string> = {
   "botAccess.cloud.boat": "the own-key provider picker names its two providers, Boat and a VPS",
   "botAccess.cloud.hostedBackendDescription": "the own-key provider picker names its two providers, Boat and a VPS",
   "botAccess.cloud.vpsAutoDescription": "the own-key provider picker's VPS line names its Cloud choice",
-  "boatOffer.title": "Boat's credit offer names Boat, whose credit and plan it is",
-  "boatOffer.body": "Boat's credit offer names Boat, whose credit and plan it is",
-  "boatOffer.get": "Boat's credit offer names Boat, whose credit and plan it is",
 };
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -56,10 +52,7 @@ const isSource = (name: string) => /\.(?:ts|tsx|mjs|cjs|js)$/.test(name) && !/\.
 /** No snippet keeps the word file-wide; otherwise only literals containing the snippet. */
 const ALLOWED: ReadonlyArray<{ file: string; snippet?: string; why: string }> = [
   { file: "shared/credential-request.ts", snippet: "when Boat is selected", why: "the card that asks for a person's own Boat key" },
-  { file: "server/boat-create-idempotency.ts", snippet: "unnamed Boat", why: "own-key repair: boat.dev's own name for a machine" },
-  { file: "src/lib/boat-offer.ts", snippet: "MengBot introduced me", why: "the email a person sends Boat to claim its credit" },
-  { file: "server/workspace-backup.ts", snippet: "MB-WORKSPACE-1", why: "a backup file's format marker" },
-  { file: "electron/company-backups.mjs", snippet: "MB-WORKSPACE-1", why: "a backup file's format marker" },
+  { file: "server/boat/boat-create-idempotency.ts", snippet: "unnamed Boat", why: "own-key repair: boat.dev's own name for a machine" },
 ];
 
 function* sources(dir: string): Generator<string> {
@@ -137,7 +130,7 @@ describe("one name per thing", () => {
   });
 
   it("the public docs name MengBot Cloud and the Cloud as the app does", () => {
-    const names = new Set(["MB Cloud", "MengBot Cloud", "MengBot Pro", "Connect to my Cloud", "your Cloud", "my Cloud"]);
+    const names = new Set(["MB Cloud", "MengBot Pro", "Connect to my Cloud", "your Cloud", "my Cloud"]);
     const cloudNames = RETIRED.filter(([word]) => names.has(word));
     const pages = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
       const path = join(dir, name);
@@ -154,7 +147,10 @@ describe("one name per thing", () => {
     const e = en as Record<string, string>;
     const source = (file: string) => readFileSync(join(ROOT, file), "utf8");
     const myCloud = /CLOUD_HOME_NAME = "([^"]+)"/.exec(source("electron/cloud-home.mjs"))?.[1];
-    const thisComputer = /id: "workspace-local", label: "([^"]+)"/.exec(source("electron/environments.cjs"))?.[1];
+    // The switcher's local entry shows the copy table's label, so check the label where the copy table writes it.
+    const environments = source("electron/environments.cjs");
+    expect(environments).toMatch(/id: "workspace-local", label: copy\.thisComputer,/u);
+    const thisComputer = /thisComputer: zh \? "[^"]*" : "([^"]+)"/u.exec(environments)?.[1];
     const serverMenuLocal = /\{ label: "([^"]+)", type: "radio", checked: !active/.exec(source("electron/menu.mjs"))?.[1];
     expect([myCloud, thisComputer, serverMenuLocal]).toEqual([e["cloudSetup.myCloud"], e["place.local"], e["place.local"]]);
     const pointers: Array<[string, string[]]> = [
@@ -171,7 +167,7 @@ describe("one name per thing", () => {
 
   it("the check catches each retired word, and lets own-key Boat and env names through", () => {
     for (const bad of [
-      "Sign in to MB Cloud", "Sign in to MengBot Cloud", "Get MengBot Pro", "MengBot Pro plans",
+      "Sign in to MB Cloud", "Get MengBot Pro", "MengBot Pro plans",
       "restart MB", "Cloud box", "Hosted desktop", "Run it in its cloud VM", "Boat cloud runner",
       "Open your Cloud dashboard", "Connect to my Cloud", "Your Cloud is ready", "Let my Cloud use this Mac",
       "Local (this computer)", "Choose Cloud to wake", "Auto, Cloud or Browser", "including one from T3",

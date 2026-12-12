@@ -6,7 +6,7 @@ import { EVENTS_DIR } from "../config.ts";
 import { flushNativeLog } from "../drivers/native.ts";
 import { redactSecrets } from "../redact.ts";
 import { batchSaves } from "../save-batch.ts";
-import { capThreadLog, currentThreadLogCap } from "../thread-log-rotation.ts";
+import { capThreadLog, currentThreadLogCap } from "../thread/thread-log-rotation.ts";
 import { newId, type ProviderAdapter, type ProviderInstance, type RuntimeEvent, type RuntimeEventListener } from "../contracts.ts";
 import { LiveSteps } from "./live-steps.ts";
 import { ProgressGate } from "./progress-gate.ts";

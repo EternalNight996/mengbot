@@ -22,7 +22,7 @@ import { cn } from "@/lib/cn";
 import { useStore } from "@/state/store";
 import { VpsComputersCard } from "./VpsComputersCard"; import { KeysLink } from "./keys/KeysLink";
 
-type Action = "pull" | "run" | "start" | "stop" | "remove" | "recreate";
+type Action = "pull" | "run" | "start" | "stop" | "remove" | "recreate" | "cancel";
 
 interface Status {
   platform: string;
@@ -39,6 +39,14 @@ interface Status {
   desktopReady: boolean;
   ready: boolean;
   problem: string | null;
+  /** Present while the Cua image is being prepared: phase, current file and bytes received. */
+  prepare?: {
+    phase: "base-image" | "assets" | "build";
+    detail: string | null;
+    received: number;
+    total: number | null;
+    startedAt: number;
+  } | null;
   image_ref: string;
   base_image_ref: string;
   driver_version: string;
@@ -969,6 +977,7 @@ export function LocalComputerSection() {
       start: "vm.err.start",
       stop: "vm.err.stop",
       remove: "vm.deleteError",
+      cancel: "vm.err.prepare",
     };
     if (!response.ok) throw new Error(body.error ?? t(errorKeys[action]));
     signal.throwIfAborted();
@@ -1363,7 +1372,42 @@ export function LocalComputerSection() {
           </Step>
 
           <Step n={3} title={t("vm.setup.step3")} done={Boolean(status?.image)}>
-            {status?.daemonUp && (
+            {status?.prepare && (() => {
+              const p = status.prepare!;
+              const pct = p.total && p.total > 0 ? Math.min(100, Math.round((p.received / p.total) * 100)) : null;
+              const label = p.phase === "assets" && p.detail ? p.detail : t("vm.setup.prepare");
+              return (
+                <div data-local-vm-prepare className="mb-2 rounded-lg bg-composer p-3 ring-1 ring-inset ring-ink/[0.06]">
+                  <div className="flex items-center justify-between gap-3 text-[12px] text-ink-secondary">
+                    <span className="truncate">
+                      {label}
+                      {pct !== null ? ` · ${pct}%` : ""}
+                    </span>
+                    <button
+                      type="button"
+                      data-local-vm-cancel
+                      onClick={() => void act("cancel")}
+                      className="shrink-0 text-[12px] text-accent hover:underline"
+                    >
+                      {t("common.cancel")}
+                    </button>
+                  </div>
+                  <div
+                    className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ink/10"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={pct ?? undefined}
+                  >
+                    <div
+                      className={pct === null ? "h-full w-1/3 animate-pulse rounded-full bg-accent" : "h-full rounded-full bg-accent transition-[width] duration-300"}
+                      style={pct === null ? undefined : { width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
+            {status?.daemonUp && !status?.prepare && (
               <ActionButton action="pull" pending={pending} onClick={() => void act("pull")}>{t("vm.setup.prepare")}</ActionButton>
             )}
             {c?.pull && <details className="text-[12px] text-ink-secondary"><summary className="cursor-pointer">{t("vm.setup.showPull")}</summary><div className="mt-2"><CommandLine command={c.pull} /></div></details>}

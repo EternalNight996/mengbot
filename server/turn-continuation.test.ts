@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { classifyContinuable, writeTurnHandoff } from "./turn-continuation.ts";
+import { classifyContinuable, writeTurnHandoff } from "./turn/turn-continuation.ts";
 
 let temp: string | undefined;
 afterEach(() => {
@@ -13,18 +13,18 @@ afterEach(() => {
 });
 
 function withTempDataDir(): string {
-  temp = mkdtempSync(join(tmpdir(), "mb-handoff-"));
+  temp = mkdtempSync(join(tmpdir(), "mengbot-handoff-"));
   process.env.MB_DATA_DIR = temp;
   return temp;
 }
 
 describe("writeTurnHandoff", () => {
-  it("writes a structured handoff with the original task, ordered tool calls, and last text", () => {
+  it("writes a small, actionable handoff: the goal, what is left, the next three, and how to accept it", () => {
     const dir = withTempDataDir();
     const path = writeTurnHandoff({
       threadId: "thread-abc", turnId: "turn-xyz", model: "test-model",
       hasUsage: true, usage: { input: 10, output: 20 },
-      failure: "Stopped after 64 steps without a final answer",
+      failure: "Stopped after 200 tool calls without a final answer",
       toolCalls: 3,
       messages: [
         { role: "user", content: "Build the thing" },
@@ -37,20 +37,24 @@ describe("writeTurnHandoff", () => {
     expect(path).not.toBeNull();
     expect(path).toContain(join(dir, "handoffs", "cap-"));
     const text = readFileSync(path!, "utf8");
-    expect(text).toContain("# Handoff - turn ended without a final answer");
+    // P1 of MENGBOT-FIX-PLAN: the 30 KB transcript copy is gone. What a continuation needs is the goal, what is
+    // left, the next three actions and the acceptance line, all inside 2 KB.
+    expect(text).toContain("# Work item");
     expect(text).toContain("Build the thing");
-    expect(text).toContain("1. host_shell_exec - {\"command\":\"ls\"}");
-    expect(text).toContain("result ok: {\"ok\":true,\"result\":\"files\"}");
-    expect(text).toContain("result FAILED: {\"ok\":false,\"result\":\"boom\"}");
-    expect(text).toContain("Almost done");
-    expect(text).toContain("Stop reason: Stopped after 64 steps");
-    expect(text).toContain("Tokens this turn: 10 in / 20 out");
+    expect(text).toContain("## Left");
+    expect(text).toContain("Stopped after 200 tool calls");
+    expect(text).toContain("Where it stopped: Almost done");
+    expect(text).toContain("## Next 3");
+    expect(text).toContain("## Acceptance");
+    expect(text).not.toContain("Re-verify");
+    expect(text).not.toContain("Read this file completely");
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(2_000);
   });
 
   it("returns null when the handoff cannot be written", () => {
-    process.env.MB_DATA_DIR = join(tmpdir(), "mb-handoff-", "does-not-exist", "nested");
+    process.env.MB_DATA_DIR = join(tmpdir(), "mengbot-handoff-", "does-not-exist", "nested");
     expect(writeTurnHandoff({ threadId: "t", turnId: "u", toolCalls: 0, messages: [] })).not.toBeNull();
-    rmSync(join(tmpdir(), "mb-handoff-"), { recursive: true, force: true });
+    rmSync(join(tmpdir(), "mengbot-handoff-"), { recursive: true, force: true });
   });
 });
 

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { openSse } from "./testing/sse.ts";
 
@@ -482,7 +482,7 @@ it("never parks a report behind work the Chief handed on, even for a Chief that 
 
 it("tells the person of a failure whose report waited and was then refused", async () => {
   // A stand-in enterprise layer grants the monthly spend limit.
-  const layerDir = mkdtempSync(join(tmpdir(), "mb-incidents-layer-"));
+  const layerDir = mkdtempSync(join(tmpdir(), "mengbot-incidents-layer-"));
   mkdirSync(join(layerDir, "server"));
   writeFileSync(join(layerDir, "server", "index.js"), 'export async function register() { return { customer: "Fixture Co", features: ["budgets"], expiresAt: "2099-01-01" }; }\n');
   const { api, control, file, dump, messages, useCli, incidentsThread, pushes, close } = await launch(undefined, { dir: layerDir, licenseKey: "fixture-key" });

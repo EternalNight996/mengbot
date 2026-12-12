@@ -71,11 +71,11 @@ const handOn = (job: string, to: Bot, brief: string) => ({ key: `${job}-L`, matc
 const done = (job: string) => ({ key: `${job}-L-DONE`, match: [SETTLED, `${job}-JOB`], reply: `${job}-L-DONE: fertig.` });
 
 beforeAll(async () => {
-  browserTools = mkdtempSync(join(tmpdir(), "mb-question-routing-"));
+  browserTools = mkdtempSync(join(tmpdir(), "mengbot-question-routing-"));
   const binaryPath = join(browserTools, "agent-browser");
   // Answers the saved-login check a browser mount makes; every other command succeeds silently.
   writeFileSync(binaryPath, `#!/bin/sh\nif [ "$1" = session ] && [ "$2" = list ]; then printf '{"success":true,"data":{"sessions":[]}}'; fi\nexit 0\n`, { mode: 0o755 });
-  fx = await launchCloudSendFixture({ onePasswordToken: TOKEN, team: { id: "team-acme-qr", name: "Acme", engine: ENGINE,
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: TOKEN, team: { id: "team-acme-qr", name: "Acme", engine: ENGINE,
     env: { MB_AGENT_BROWSER_PATH: binaryPath, AGENT_BROWSER_EXECUTABLE_PATH: join(browserTools, "chrome") } } });
   team = fx.team!;
   writeFileSync(file("room-plan.json"), "{}");
@@ -101,7 +101,10 @@ afterAll(async () => {
   if (browserTools) await removeTempDir(browserTools);
 });
 
-describe("Just do it: nothing a bot can settle reaches the person", () => {
+// The fixture executes a POSIX shell script for the fake browser/engine. Windows has no /bin/sh, so this
+// end-to-end suite is POSIX-only; the unit suite still covers the same routing rules on every platform.
+const describePosix = process.platform === "win32" ? describe.skip : describe;
+describePosix("Just do it: nothing a bot can settle reaches the person", () => {
   it("hands Dachs's question to Fuchs, and with no answer from Fuchs Dachs goes on with its default and says so: no card, notification or inbox line for Marco", async () => {
     script(fuchs.id, handOn("JD1", dachs, "JD1-BRIEF: Exportiere den Monatsbericht."), done("JD1"),
       { key: "JD1-L-ASKED", match: ["yours to answer", "JD1-JOB"], reply: "JD1-L-ASKED: keine Vorgabe von mir." });
@@ -189,7 +192,7 @@ describe("Just do it: nothing a bot can settle reaches the person", () => {
   }, hostTimeout(180_000));
 });
 
-describe("Ask me first: a question waits for the person, and an answer counts wherever they give it", () => {
+describePosix("Ask me first: a question waits for the person, and an answer counts wherever they give it", () => {
   beforeAll(async () => {
     for (const bot of [fuchs, dachs]) expect((await team.as(marco, "PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask", applyToAllThreads: true })).status).toBe(200);
   });

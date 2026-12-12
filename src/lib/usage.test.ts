@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { botUsage, cachedInput, cachedUsageNote, headlineTokens, tokensColumnLabel, contextChip, contextDetail, contextShare, costCaption, formatTaskTokens, formatTokens, formatUsd, uncachedInput, lastTurnDetail, sumUsage, usageChip, usageDetail } from "./usage";
+import { botUsage, cachedInput, cachedUsageNote, headlineTokens, tokensColumnLabel, contextChip, contextDetail, contextShare, costCaption, formatTaskTokens, formatTokens, formatCny, uncachedInput, lastTurnDetail, sumUsage, usageChip, usageDetail } from "./usage";
 
 describe("usage formatting", () => {
   it("keeps output independent of the input headline, including a fully cached turn", () => {
@@ -44,13 +44,13 @@ describe("usage formatting", () => {
   });
 
   it("keeps small dollar amounts visible", () => {
-    expect(formatUsd(0)).toBe("$0");
-    expect(formatUsd(0.004)).toBe("$0.004");
-    expect(formatUsd(0.31)).toBe("$0.31");
+    expect(formatCny(0)).toBe("¥0");
+    expect(formatCny(0.004)).toBe("¥0.029");
+    expect(formatCny(0.31)).toBe("¥2.23");
   });
 
   it("does not throw on missing usage fields from older bots.json", () => {
-    expect(formatUsd(undefined as unknown as number)).toBe("");
+    expect(formatCny(undefined as unknown as number)).toBe("");
     expect(formatTokens(undefined as unknown as number)).toBe("0");
     expect(
       usageChip({ input: 100, output: 20, turns: 1 } as { input: number; output: number; costUsd: null; turns: number }),
@@ -58,8 +58,8 @@ describe("usage formatting", () => {
   });
 
   it("treats NaN and Infinity cost as missing", () => {
-    expect(formatUsd(Number.NaN)).toBe("");
-    expect(formatUsd(Number.POSITIVE_INFINITY)).toBe("");
+    expect(formatCny(Number.NaN)).toBe("");
+    expect(formatCny(Number.POSITIVE_INFINITY)).toBe("");
     expect(formatTokens(Number.NaN)).toBe("0");
     expect(formatTokens(Number.POSITIVE_INFINITY)).toBe("0");
     expect(usageChip({ input: 100, output: 20, costUsd: Number.NaN, turns: 1 })).toBe("100 input");
@@ -87,7 +87,7 @@ describe("usage formatting", () => {
   it("builds the chip: tokens always, cost only when known, nothing when unused", () => {
     expect(usageChip({ input: 0, output: 0, costUsd: null, turns: 0 })).toBe("");
     expect(usageChip({ input: 10_000, output: 2_400, costUsd: null, turns: 3 })).toBe("10k input");
-    expect(usageChip({ input: 10_000, output: 2_400, costUsd: 0.06, turns: 3 })).toBe("$0.06");
+    expect(usageChip({ input: 10_000, output: 2_400, costUsd: 0.06, turns: 3 })).toBe("¥0.432");
   });
 
   it("sums across tasks and leaves cost null until one reports it", () => {
@@ -141,7 +141,7 @@ describe("usage formatting", () => {
     const longThread = { input: 1_900_000, output: 12_000, cachedInput: 1_862_000, costUsd: null, turns: 12 };
     expect(uncachedInput(longThread)).toBe(38_000);
     expect(usageChip(longThread)).toBe("38k uncached");
-    expect(usageChip({ ...longThread, costUsd: 4.2 })).toBe("$4.20");
+    expect(usageChip({ ...longThread, costUsd: 4.2 })).toBe("¥30.24");
     expect(usageChip({ input: 1_900_000, output: 12_000, costUsd: null, turns: 12 })).toBe("1.9M input");
     expect(usageChip({ input: 0, output: 0, costUsd: null, turns: 0 })).toBe("");
   });

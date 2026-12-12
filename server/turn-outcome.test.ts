@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { RuntimeEvent } from "./contracts.ts";
 import { classifyError } from "./drivers/retry.ts";
 import type { Message } from "./store.ts";
-import { TurnStops, outwardActions, stoppedTurnOutcome, turnEvidence } from "./turn-outcome.ts";
+import { TurnStops, outwardActions, stoppedTurnOutcome, turnEvidence } from "./turn/turn-outcome.ts";
 
 const event = (fields: Record<string, unknown>): RuntimeEvent =>
   ({ eventId: "e", provider: "fake", threadId: "t1", createdAt: "", ...fields }) as unknown as RuntimeEvent;
@@ -164,8 +164,38 @@ describe("turnEvidence", () => {
     expect(turnEvidence(rows)).toEqual({
       toolCalls: 5, okToolCalls: 2,
       errors: ["error: upstream HTTP 500: boom", "Edit", "Read: ENOENT: no such file"],
+      commands: 2,
       outward: ["GMAIL_SEND_EMAIL"],
     });
+  });
+
+  it("records how many shells ran, which files an edit touched, and the last thing the bot said", () => {
+    const rows: Message[] = [
+      call("Bash", true, { input: JSON.stringify({ command: "pnpm test" }) }),
+      call("Edit", true, { input: JSON.stringify({ file_path: "server/prices.ts" }) }),
+      call("Write", true, { step: { activity: "write", target: "docs/TODO.md" } }),
+      call("Edit", false, { input: JSON.stringify({ file_path: "never-touched.ts" }) }),
+      call("Read", true),
+      { id: "text-1", role: "bot", kind: "text", at: 2, text: "Prices updated and the tests pass." } as Message,
+    ];
+    expect(turnEvidence(rows)).toMatchObject({
+      commands: 1,
+      filesChanged: ["server/prices.ts", "docs/TODO.md"],
+      summary: "Prices updated and the tests pass.",
+    });
+    // A failed edit changed nothing, so it is never claimed as a changed file.
+    expect(turnEvidence(rows).filesChanged).not.toContain("never-touched.ts");
+  });
+
+  it("counts a command by its live step when the agent named the tool after the command", () => {
+    // An ACP agent reports the call as e.g. "node check.mjs" with a command step, not as a tool called "bash";
+    // that is why a real run showed a shell call but commands: 0.
+    const rows: Message[] = [
+      call("node check.mjs", true, { step: { activity: "command", target: "node", detail: "node check.mjs" } }),
+      call("Bash", true),
+      call("Read", true, { step: { activity: "read", target: "hello.md" } }),
+    ];
+    expect(turnEvidence(rows)).toMatchObject({ commands: 2 });
   });
 
   it("clips an error text to 200 characters, and carries no outward field when nothing was done outward", () => {

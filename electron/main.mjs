@@ -23,6 +23,7 @@ import {
   readSafeLogTail,
 } from "./diagnostics.mjs";
 import { migrateWorkspaceCredentials, workspaceCredentialEnv } from "./workspace-credentials.mjs";
+import { createMengbotAccount } from "./mengbot-account.mjs";
 import { evictStartupCacheOnce } from "./startup-cache-eviction.mjs";
 import { activateExistingWindow, releaseSingleInstanceLock } from "./single-instance.mjs";
 import { bootFailureMessage, listeningSignal, pollServerIdentity, SERVER_BOOT_TIMEOUT_MS, SERVER_LISTENING_GRACE_MS } from "./server-boot-probe.mjs";
@@ -31,6 +32,7 @@ import { serverChildLaunch } from "./server-child-launch.mjs";
 import { packageUrlFromCommandLine, packageUrlFromDeepLink } from "./package-link.mjs";
 import { chatLinkFrom, chatLinkFromCommandLine } from "./chat-link.mjs"; import { installDesktopNotifications } from "./desktop-notifications.mjs";
 import { createOrganizationEntry, isOrganizationDeepLink, takeOrganizationDeepLink, organizationRestartIntent, withOrganizationRestartIntent, withoutOrganizationRestartIntent } from "./organization-entry.mjs";
+import { configureUserDataDir, registerSiteDomainIpc } from "./site-domain-main.mjs";
 import { windowBackground, windowChromeOptions } from "./window-chrome.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
 import { createStartupScreen } from "./startup-screen.mjs";
@@ -39,7 +41,7 @@ import { trayText } from "./tray-text.mjs";
 import { createLendingIndicator } from "./lending-indicator.mjs";
 import { createLendingDialogs } from "./lending-dialogs.mjs";
 import { createActivityWindow } from "./lending-activity-window.mjs";
-import { missingPermissions } from "./lent-screen-failures.mjs";
+import { missingPermissions } from "../shared/runtime/lent-screen-failures.mjs";
 import { createScreenControl } from "./screen-control.mjs"; import { createAskPrompt } from "./ask-prompt.mjs";
 let startupScreen = null;
 let desktopTray = null;
@@ -51,7 +53,7 @@ function desktopLanguageTag() {
 }
 import { collisionFreeDownloadPath, defaultSaveName, openLogsFolder, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
 import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs";
-import { appPermissionHandlers, externalLinkUrl } from "./app-permissions.mjs";
+import { appPermissionHandlers, externalLinkFailureMessage, externalLinkUrl } from "./app-permissions.mjs";
 import { appFrameNavigationAllowed, createPanelFrameLookup, isAppLink } from "./app-frame-guard.mjs";
 import { writeClipboardText } from "./clipboard-write.mjs";
 import {
@@ -59,8 +61,13 @@ import {
   managedComposioAccess,
   managedComposioBrokerUrl,
   managedComposioChildEnvironment,
-} from "./managed-composio.mjs";
-import { withoutManagedCompanionTunnelAccess } from "./managed-companion-tunnel.mjs";
+} from "../shared/runtime/managed-composio.mjs";
+import {
+  createManagedCompanionTunnel,
+  managedCompanionTunnelAccess,
+  resolveCloudflaredBinary,
+  resolveManagedCompanionGuardian,
+} from "./managed-companion-tunnel.mjs";
 import { createSecureCredentialState } from "./secure-credential-state.mjs";
 import {
   createPhoneSecretSaveCoordinator,
@@ -74,38 +81,42 @@ import {
   desktopCompanionAccess,
   desktopCompanionRendererArguments,
   pairDesktopCompanion,
-  retiredDesktopCompanionEndpoint,
   startDesktopCompanionRelay,
   withDesktopCompanionAccess,
   withoutDesktopCompanionAccess,
 } from "./desktop-companion-client.mjs";
 import { isKnownSkin, skinChrome } from "./skin-overlay.cjs";
 import { readSecureCredentials } from "./secure-credentials.mjs";
+import { createControlPlaneClient } from "../shared/runtime/control-plane-client.mjs";
+import {
+  companionAccountCleanupPending,
+  createCompanionAccountService,
+  managedEndpointNeed,
+  resolveCompanionControlPlaneURL,
+} from "./companion-account-service.mjs";
 import capabilitiesModule from "./capabilities.cjs";
 import environmentsModule from "./environments.cjs";
 import localOriginModule from "./local-origin.cjs";
 import { buildApplicationMenu } from "./menu.mjs";
-import { createComputerSharing, isHomeFolder, validateSharedFolders } from "./computer-sharing.mjs";
-import { createHostScreenLease } from "./host-screen-lease.mjs";
-import { acquireDataDirLease } from "./data-dir-lease.mjs";
+import { createComputerSharing, isHomeFolder, validateSharedFolders } from "../shared/runtime/computer-sharing.mjs";
+import { createHostScreenLease } from "../shared/runtime/host-screen-lease.mjs";
+import { acquireDataDirLease } from "../shared/runtime/data-dir-lease.mjs";
 import { switchLocalEnvironment } from "./environment-switch.mjs";
 import { createManagedDesktopClient, createManagedDesktopRelay, createManagedDesktopStore } from "./managed-desktop.mjs";
 import { CHECKOUT_SOURCES, cloudMenuSublabel, cloudTarget, createCloudAccountClient, createCloudAccountStore } from "./cloud-account.mjs";
 import { installCloudPlanIpc } from "./cloud-plan-ipc.mjs";
 import { cloudLinkOpensSheet, colorDotIcons, createCloudLook, createCloudReadyNotice, installCloudBuy, lookFile } from "./cloud-buy.mjs";
 import { createTrialNotices } from "./cloud-trial-notice.mjs";
-import { createDesktopPrefs, jsonFile, registerDesktopPrefs } from "./desktop-prefs.mjs";
-import { DESKTOP_PORTS, serverPortCandidates } from "./desktop-ports.mjs";
-import { createAnalytics } from "./analytics.mjs";
-import { createDesktopIncludedX } from "./included-x.mjs";
+import { createDesktopPrefs, DESKTOP_PORTS, jsonFile, registerDesktopPrefs } from "./desktop-prefs.mjs";
+import { createDesktopIncludedX } from "./included-x.mjs"; import { createDesktopIncludedPages } from "./included-pages.mjs";
 import { cloudPageSenderAllowed, cloudPlanDisk, cloudUnreachableText, createCloudPowerGate, isCloudHomeEntry, myCloudOrigin, rememberedCloudHome, savedCloudHomeOrigin, signInCloudSession, withCloudHome } from "./cloud-home.mjs";
 import { installCloudFiles } from "./cloud-sync-main.mjs";
 import { createCloudEntry } from "./cloud-entry.mjs";
-import { createLendingTarget } from "./lending-target.mjs"; import { createOpenAtLogin, installOpenAtLogin } from "./open-at-login.mjs";
-import { createCleanWorkspace } from "./clean-workspace.mjs"; import { installOneHome } from "./one-home-main.mjs"; import { handSaved, installOwnHome } from "./own-home-main.mjs"; import { serverOpens } from "./saved-server.mjs"; import { installTwoPlacesMain } from "./two-places-main.mjs";
+import { createLendingTarget } from "../shared/runtime/lending-target.mjs"; import { createOpenAtLogin, installOpenAtLogin } from "./open-at-login.mjs";
+import { createCleanWorkspace } from "./clean-workspace.mjs"; import { installOneHome } from "./one-home-main.mjs"; import { handSaved, installOwnHome } from "./own-home-main.mjs"; import { serverOpens } from "./saved-server.mjs"; import { installTwoPlacesMain } from "../shared/runtime/two-places-main.mjs";
 import { askForMicrophone, openPrivacySettings } from "./privacy-settings.mjs";
 import { createHomeWindow, installHomeWindowIpc } from "./home-window.mjs";
-import { createTeamProfileSeeds } from "./team-profile-seed.mjs";
+import { createTeamProfileSeeds } from "../shared/runtime/team-profile-seed.mjs";
 import { createHomePlaces } from "./home-places.mjs"; import { createDesktopRing, installAccounts } from "./accounts-main.mjs"; import { createAddedCloudNotice, installCloudRail, railPlaces } from "./cloud-rail.mjs"; import { createPlaceInboxWatch } from "./place-inbox-watch.mjs"; import { homeLook, otherOwnClouds, withoutOldCloudHome } from "./cloud-list.mjs"; import { installPlaceLook } from "./place-look.mjs"; import { CHROME_RAIL_PATH, createChromeRail } from "./chrome-rail.mjs";
 import { createWindowStateFile } from "./window-state-file.mjs";
 import { createEnvironmentsFile } from "./environments-file.mjs";
@@ -113,7 +124,6 @@ import { createOrgLibrary } from "./org-library.mjs";
 import { createCompanyBackups } from "./company-backups.mjs";
 import { createCompanyBackupSchedule } from "./company-backup-schedule.mjs";
 import { installServerSessions, reportOwnListeners } from "./server-session.mjs";
-import { INSTALLER_SERVER_PORT, STORE_SERVER_PORT, isStoreBuild, migrateLegacyUserData, resolveUserDataDir } from "./store-data-dir.mjs";
 
 const { desktopCapabilities, nativeDesktopActions } = capabilitiesModule;
 const nativeActions = nativeDesktopActions(process.platform);
@@ -130,34 +140,12 @@ const { MIN_BOUNDS, normalizeUnreadCount, resolveWindowState } = require("./wind
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // The product is MengBot; keep the pre-rename userData folder so existing bots, settings and local keys survive.
-const installerUserDataDir = path.join(app.getPath("appData"), "MengBot");
-// A Store build runs under its own package identity, where %APPDATA% is virtualized into the package's LocalCache: its own
-// profile files go to ~/.mengbot/app instead, taking the installer's files across once. Bots, sessions and workspaces live
-// in ~/.mengbot and are untouched by that virtualization, so they are not moved here.
-const { dir: userDataDir, migrate: userDataMigration } = resolveUserDataDir({
-  homeDir: os.homedir(),
-  legacyDir: installerUserDataDir,
-  store: isStoreBuild(),
-});
-app.setPath("userData", userDataDir);
-if (userDataMigration) {
-  try {
-    const carried = migrateLegacyUserData(userDataMigration);
-    // slog opens its log stream further down this module, so the line is written on the first turn after startup begins.
-    const line = `store userData: ${carried.migrated.length} migrated, ${carried.skipped.length} skipped from ${userDataMigration.fromDir}`;
-    setImmediate(() => slog(line));
-  } catch (error) {
-    // A profile file that will not copy is never worth failing a launch over.
-    const line = `store userData: migration failed (${error?.message ?? error})`;
-    setImmediate(() => slog(line));
-  }
-}
+app.setPath("userData", path.join(app.getPath("appData"), "MengBot"));
+// The site-domain mirror lives here; hand the directory over before anything reads it.
+configureUserDataDir(app.getPath("userData"));
 // vite binds IPv4; a bare "localhost" can resolve to ::1.
 const DEV_URL = process.env.ELECTRON_START_URL ?? "http://127.0.0.1:5199";
-// A Store build and the website build are different package identities, so the single-instance lock does not exclude each
-// other and both can run at once: whichever starts second would fail to bind a shared fixed port. Fixed, not probed, because
-// the pairing link names this port.
-let SERVER_PORT = isStoreBuild() ? STORE_SERVER_PORT : INSTALLER_SERVER_PORT;
+let SERVER_PORT = 8799;
 const APP_ICON = path.join(__dirname, "resources/app-icon.png");
 let desktopViewerWindow = null;
 let desktopViewerOwner = null;
@@ -186,7 +174,7 @@ let unreadCount = 0;
 let unreadOverlayIcon = null;
 // The pinned page's frame name (components/WebPanelPage.tsx): a token only main makes, so the frame guard lets that one
 // frame load the page the person pinned and no app frame can pass for it.
-const WEB_PANEL_FRAME_NAME = "mb-web-panel-" + randomUUID();
+const WEB_PANEL_FRAME_NAME = "mengbot-web-panel-" + randomUUID();
 const panelFrameName = createPanelFrameLookup(WEB_PANEL_FRAME_NAME);
 
 const windowStateFile = createWindowStateFile({ file: () => path.join(app.getPath("userData"), "window-state.json"), log: message => slog(message) });
@@ -210,6 +198,8 @@ if (process.platform === "linux") {
   if (linuxDisablesGpu()) app.disableHardwareAcceleration();
   app.setDesktopName("com.mengyou.autobot.desktop");
 }
+
+if (process.platform === "win32") app.setAppUserModelId("com.mengyou.mengbot");
 
 if (!app.requestSingleInstanceLock()) {
   console.log("[desktop] MengBot is already running — focusing that window");
@@ -325,7 +315,7 @@ let companyBackupClientStateRequest = null;
 let companyRestoreCommitting = false;
 let companyBackupConfigurationRevision = 0;
 const managedDesktopRelay = createManagedDesktopRelay();
-const includedX = createDesktopIncludedX({ account: () => cloudAccount, server: () => serverProc, log: slog });
+const includedX = createDesktopIncludedX({ account: () => cloudAccount, server: () => serverProc, log: slog }), includedPages = createDesktopIncludedPages({ account: () => cloudAccount, server: () => serverProc, log: slog });
 const cloudPower = createCloudPowerGate({ power: () => cloudAccount?.power() ?? null, wanted: () => Boolean(cloudSync?.running() || computerSharing?.lendingToCloud()) });
 const utilityServerExits = new WeakMap();
 const UTILITY_SERVER_STOP_TIMEOUT_MS = 6_500;
@@ -342,7 +332,7 @@ const serverSupervisor = createServerSupervisor({
     serverStartConflictOnly = false;
     slog(`server ready pid=${proc.pid} port=${SERVER_PORT}`);
     void readCloudOfferBrand();
-    syncManagedComposioCredentials(); includedX.serverStarted(); railChanged();
+    syncManagedComposioCredentials(); includedX.serverStarted(); includedPages.serverStarted(); railChanged();
     reportOwnListeners(proc);
     orgLibrary?.runtimeReady();
     if (managedDesktop) void managedDesktop.refresh().catch(() => {});
@@ -488,7 +478,7 @@ async function secureWorkspaceConfig() {
 }
 
 function composioBrokerUrl() {
-  return managedComposioBrokerUrl(process.env.MB_COMPOSIO_BROKER_URL);
+  return managedComposioBrokerUrl(process.env.MB_COMPOSIO_BROKER_URL, app.isPackaged);
 }
 
 // Finder/Explorer launches have no usable stdio, so the server child's output goes to server.log here.
@@ -498,7 +488,9 @@ const DESKTOP_CRASH_LOG_MAX_BYTES = 512 * 1024;
 let logStream = null;
 let desktopShutdownStarted = false;
 import {
+  companionAdvertisedHostedUrl,
   companionEnabledAtRest,
+  companionOriginTarget,
   companionPairing,
   companionRefreshTailscale,
   companionCloudDesktopAccess,
@@ -508,6 +500,7 @@ import {
   companionState,
   rememberCompanionEnabled,
   rememberCompanionKeepAwake,
+  setCompanionHostedUrl,
   setCompanionLifecycleListener,
   startCompanion,
   stopCompanion,
@@ -515,6 +508,7 @@ import {
 import { autoStartCompanion } from "./companion-autostart.mjs";
 import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from "./routine-wake.mjs";
 import { CREDENTIAL_PATCH, credentialSaveError } from "./credential-patch.mjs";
+import { createCredentialReveal } from "./credential-reveal.mjs";
 
 /** Second wall after preload's reduced bridge: computer-controlling IPC answers only the local server's UI.
  * Declared before any handler registration (temporal dead zone). */
@@ -572,6 +566,11 @@ installDesktopCrashListeners({
   mainWebContents: () => mainWindow?.webContents ?? null,
 });
 
+let managedCompanionConnector = null;
+let companionAccountService = null;
+let companionDesiredThisLaunch = false;
+let companionLaunchGeneration = 0;
+let advertisementTransition = Promise.resolve();
 
 /** Every credential writer goes through this one serialized hook, so concurrent saves never overwrite each other. */
 export async function updateSecureCredentialDocument(derive, afterPersist) {
@@ -582,6 +581,76 @@ export async function updateSecureCredentialDocument(derive, afterPersist) {
     secureCredentials = secureCredentialState.read();
   }
 }
+
+/** The local workspace's config.json, read for the account's non-secret metadata. Never the token. */
+function readDesktopConfig() {
+  try {
+    const value = JSON.parse(fs.readFileSync(path.join(runningDataDir ?? desktopDataDir(), "config.json"), "utf8"));
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The person's MengBot account: device flow in main, token in the OS store, metadata in the local config. */
+const mengbotAccountClient = createMengbotAccount({
+  token: () => secureCredentials.mengbotAccountToken ?? null,
+  readMeta: () => readDesktopConfig().mengbotAccount ?? null,
+  readConfig: () => readDesktopConfig(),
+  // Linux can fall back to a plaintext "basic_text" backend; that is not a credential store for a long-lived token.
+  canStoreToken: () => {
+    try {
+      return process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text";
+    } catch {
+      return false;
+    }
+  },
+  saveToken: async (token) => {
+    try {
+      if (process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text") {
+        throw new Error("The system keyring is unavailable (basic_text), so the account token was not saved.");
+      }
+    } catch (error) {
+      throw error instanceof Error ? error : new Error("The system keyring is unavailable, so the account token was not saved.");
+    }
+    await updateSecureCredentialDocument((credentials) => {
+      credentials.mengbotAccountToken = token;
+      return credentials;
+    });
+  },
+  clearToken: async () => {
+    await updateSecureCredentialDocument((credentials) => {
+      delete credentials.mengbotAccountToken;
+      return credentials;
+    });
+  },
+  patchConfig: async (patch) => {
+    if (!serverReady) throw new Error("The embedded bot server is unavailable");
+    const response = await fetch(`http://127.0.0.1:${SERVER_PORT}/api/config?secretStorage=external`, {
+      method: "PUT",
+      headers: desktopServerHeaders(
+        { "content-type": "application/json" },
+        { packaged: app.isPackaged, token: desktopMutationToken },
+      ),
+      body: JSON.stringify(patch),
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(body?.error ?? `The account settings could not be saved (${response.status})`);
+    return body;
+  },
+  openExternal: (url) => shell.openExternal(url),
+  deviceName: `MengBot desktop · ${os.hostname().slice(0, 60)}`,
+  apiBase: process.env.MB_ACCOUNT_API_BASE || undefined,
+  allowLoopback: process.env.MB_ACCOUNT_ALLOW_LOOPBACK === "1" || /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/.test(process.env.MB_ACCOUNT_API_BASE ?? ""),
+  emit: (state) => sendToPage(mainWindow, "mengbot-account:state-changed", state),
+  log: (line) => slog(`account: ${line}`),
+});
+
+ipcMain.handle("mengbot-account:state", localOnly("mengbot-account:state", () => mengbotAccountClient.state()));
+ipcMain.handle("mengbot-account:connect", localOnly("mengbot-account:connect", () => mengbotAccountClient.connect()));
+ipcMain.handle("mengbot-account:cancel", localOnly("mengbot-account:cancel", () => mengbotAccountClient.cancel()));
+ipcMain.handle("mengbot-account:sign-out", localOnly("mengbot-account:sign-out", () => mengbotAccountClient.signOut()));
+ipcMain.handle("mengbot-account:refresh", localOnly("mengbot-account:refresh", () => mengbotAccountClient.refresh({ force: true })));
 
 async function ensurePhoneSecretIdentity() {
   const existing = readPhoneSecretIdentity(secureCredentialState?.read() ?? secureCredentials);
@@ -603,72 +672,164 @@ async function ensurePhoneSecretIdentity() {
   }
 }
 
-async function desktopCompanionState() {
-  const state = await companionState();
+function publicManagedCompanionState() {
+  const access = managedCompanionTunnelAccess(secureCredentials);
+  const status = managedCompanionConnector?.getStatus();
+  if (status) {
+    const publicState = {
+      status: status.status,
+      configured: status.configured,
+      ready: status.ready,
+    };
+    if (status.endpoint) publicState.url = status.endpoint;
+    if (status.retryInMs) publicState.retryInMs = status.retryInMs;
+    if (status.error) publicState.error = status.error;
+    return publicState;
+  }
+  return access
+    ? { status: "stopped", configured: true, ready: false, url: access.endpoint }
+    : { status: "unconfigured", configured: false, ready: false };
+}
+
+function decorateDesktopCompanionState(state) {
   syncCompanionKeepAwake(state.enabled && !state.error, state.keepAwake === true);
-  return state;
+  return { ...state, managedConnection: publicManagedCompanionState() };
 }
 
-/** A computer saved in the retired managed HTTPS route can never be dialled again: drop the record, its connector
- * credentials and the account link it needed, and say so once, instead of failing at relay start. */
-async function discardRetiredCompanionRoutes() {
-  const retiredAddress = desktopRemoteAccess ? null : retiredDesktopCompanionEndpoint(secureCredentials);
-  const hostedConnector = Boolean(
-    secureCredentials?.managedCompanionEndpointUrl || secureCredentials?.managedCompanionConnectorToken,
-  );
-  if (!retiredAddress && !hostedConnector) return;
-  await updateSecureCredentialDocument((credentials) =>
-    withoutManagedCompanionTunnelAccess(retiredAddress ? withoutDesktopCompanionAccess(credentials) : credentials),
-  ).catch((error) => slog(`retired companion route could not be cleared: ${error?.message ?? error}`));
-  const detail = retiredAddress
-    ? `${retiredAddress} was a managed HTTPS companion address, which this version no longer serves. Pair this computer again over Tailscale.`
-    : "The managed HTTPS companion address this computer held is no longer served. Pair this computer again over Tailscale.";
-  slog(`retired companion route dropped: ${retiredAddress ?? "managed connector credentials"}`);
-  if (Notification.isSupported()) new Notification({ title: "Remote access needs pairing again", body: detail }).show();
+async function desktopCompanionState() {
+  return decorateDesktopCompanionState(await companionState());
 }
 
-function companionLaunchOptions() {
+function companionLaunchOptions(hostedUrl = null) {
   return {
     resourcesPath: process.resourcesPath,
     harnessPort: SERVER_PORT,
     mutationToken: companionMutationToken,
+    hostedUrl,
     // Only an embedded server receives the private half; a dev server must not advertise the public key.
     secretPublicKey: app.isPackaged && serverProc ? phoneSecretIdentity?.publicKey ?? null : null,
     log: slog,
   };
 }
 
-async function startDesktopCompanion({ remember = true } = {}) {
+function ensureManagedCompanionConnector() {
+  if (managedCompanionConnector) return managedCompanionConnector;
+  managedCompanionConnector = createManagedCompanionTunnel({
+    binaryPath: resolveCloudflaredBinary({
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath(),
+    }),
+    guardianEntry: resolveManagedCompanionGuardian({ appPath: app.getAppPath() }),
+    runtimeExecutable: process.execPath,
+    runtimeRoot: path.join(app.getPath("userData"), "managed-companion-tunnel"),
+    onChange: (status) => {
+      slog(`managed companion connection ${status.status}`);
+      if (!companionDesiredThisLaunch) return;
+      void reconcileCompanionAdvertisement(status.ready ? status.endpoint : null);
+    },
+    log: slog,
+  });
+  return managedCompanionConnector;
+}
+
+function reconcileCompanionAdvertisement(
+  endpoint,
+  ownedGeneration = companionLaunchGeneration,
+) {
+  const normalizedEndpoint = endpoint || null;
+  const work = advertisementTransition.then(async () => {
+    if (
+      ownedGeneration !== companionLaunchGeneration ||
+      !companionDesiredThisLaunch ||
+      !companionRunning() ||
+      companionAdvertisedHostedUrl() === normalizedEndpoint
+    ) {
+      return desktopCompanionState();
+    }
+    const updated = await setCompanionHostedUrl(normalizedEndpoint);
+    return { ...updated, managedConnection: publicManagedCompanionState() };
+  });
+  advertisementTransition = work.then(
+    () => {},
+    () => {},
+  );
+  return work;
+}
+
+async function startManagedCompanionConnection({ waitForVerification = true } = {}) {
+  if (companionAccountCleanupPending(secureCredentials)) {
+    return publicManagedCompanionState();
+  }
+  const access = managedCompanionTunnelAccess(secureCredentials);
+  if (!access) return publicManagedCompanionState();
+  const target = companionOriginTarget();
+  if (!target) return publicManagedCompanionState();
+  const operation = ensureManagedCompanionConnector().start({ ...access, originTarget: target });
+  if (!waitForVerification) {
+    void operation.catch(() => {});
+    return publicManagedCompanionState();
+  }
+  const status = await operation;
+  await reconcileCompanionAdvertisement(status.ready ? status.endpoint : null);
+  return publicManagedCompanionState();
+}
+
+async function startDesktopCompanion({ waitForHosted = true, remember = true } = {}) {
   const refusal = managedRemoteAccessRefusal();
   if (refusal) throw new Error(refusal);
+  companionDesiredThisLaunch = true;
+  companionLaunchGeneration += 1;
   const localState = await startCompanion(companionLaunchOptions());
-  if (!localState.enabled || localState.error) return desktopCompanionState();
+  if (!localState.enabled || localState.error) {
+    companionDesiredThisLaunch = false;
+    return desktopCompanionState();
+  }
   if (remember) rememberCompanionEnabled(true);
+  await startManagedCompanionConnection({ waitForVerification: waitForHosted });
   return desktopCompanionState();
 }
 
 async function stopDesktopCompanion({ remember = true } = {}) {
+  companionDesiredThisLaunch = false;
+  companionLaunchGeneration += 1;
   if (remember) rememberCompanionEnabled(false);
   syncCompanionKeepAwake(false, false);
+  await managedCompanionConnector?.stop();
   await stopCompanion();
   return desktopCompanionState();
 }
 
 async function refreshDesktopCompanionTailscale() {
   if (!companionRunning()) {
-    const started = await startDesktopCompanion();
+    const started = await startDesktopCompanion({ waitForHosted: false });
     if (!started.enabled || started.error) return started;
   }
-  const state = await companionRefreshTailscale();
-  syncCompanionKeepAwake(state.enabled && !state.error, state.keepAwake === true);
-  return state;
+  return decorateDesktopCompanionState(await companionRefreshTailscale());
 }
 
 setCompanionLifecycleListener(({ expected, pid }) => {
   if (expected) return;
   slog(`owned companion exited unexpectedly pid=${pid ?? "unknown"}`);
+  companionDesiredThisLaunch = false;
+  companionLaunchGeneration += 1;
   syncCompanionKeepAwake(false, false);
+  void managedCompanionConnector?.stop().catch(() => {});
 });
+
+/** Stops advertising the hosted route but keeps the retry credentials until remote cleanup is scheduled. */
+async function stopManagedCompanionEndpointLocally() {
+  await managedCompanionConnector?.stop();
+  if (companionDesiredThisLaunch) await reconcileCompanionAdvertisement(null);
+  return publicManagedCompanionState();
+}
+
+async function activatePersistedManagedCompanionEndpoint() {
+  if (companionDesiredThisLaunch) {
+    return startManagedCompanionConnection({ waitForVerification: true });
+  }
+  return publicManagedCompanionState();
+}
 
 function installationDisplayName() {
   const hostname = [...os.hostname()]
@@ -676,6 +837,47 @@ function installationDisplayName() {
     .join("")
     .trim();
   return hostname.slice(0, 80) || "This computer";
+}
+
+function ensureCompanionAccountService() {
+  if (companionAccountService) return companionAccountService;
+  const baseURL = resolveCompanionControlPlaneURL({
+    isPackaged: app.isPackaged,
+    environment: process.env,
+  });
+  let client = null;
+  if (baseURL) {
+    try {
+      client = createControlPlaneClient({ baseURL });
+    } catch {
+    }
+  }
+  companionAccountService = createCompanionAccountService({
+    client,
+    readCredentials: () => secureCredentialState?.read() ?? secureCredentials,
+    updateCredentials: updateSecureCredentialDocument,
+    identity: {
+      name: installationDisplayName(),
+      platform:
+        process.platform === "win32"
+          ? "windows"
+          : process.platform === "darwin"
+            ? "darwin"
+            : "linux",
+      appVersion: app.getVersion().slice(0, 64),
+    },
+    newClientInstanceId: randomUUID,
+    activatePersistedEndpoint: activatePersistedManagedCompanionEndpoint,
+    stopManagedEndpoint: stopManagedCompanionEndpointLocally,
+    managedConnectionState: publicManagedCompanionState,
+    companionIsOn: () => companionDesiredThisLaunch,
+    autoRecover: true,
+    onDemand: true,
+    managedEndpointNeeded: async () =>
+      companionRunning() ? managedEndpointNeed(await companionState().catch(() => null)) : null,
+    log: (line) => slog(line),
+  });
+  return companionAccountService;
 }
 
 // Everything the bug-report bundle needs: config is booleans only and the log is redacted, since it is pasted into public issues.
@@ -752,7 +954,7 @@ function ensureCloudAccount() {
       rememberedHome = rememberedCloudHome(rememberedHome, state);
       sendUpdaterState();
       cloudPower.changed(); computerSharing?.cloudChanged(); try { void oneHome.kick(); void homeWindow.changed(); announceAddedCloud(state); railChanged(); } catch {}
-      void includedX.onState(state); updatesConsent?.accountChanged(state); accounts.tell();
+      void includedX.onState(state); void includedPages.onState(state); updatesConsent?.accountChanged(state); accounts.tell();
       refreshCloudMenus();
       announceCloudReady(state);
       if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.mainFrame.url.startsWith(`${rendererOrigin()}/`) &&
@@ -1138,12 +1340,8 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
 
 async function startServerPackaged() {
   let everyPortForeignOwned = true;
-  // This build's own port comes first, then the shared fallbacks. The fixed port is a preference, not a reservation: a Store
-  // package and the website installer are different package identities, so their single-instance locks never exclude each
-  // other and both may be running at once. Whichever finds its port taken therefore steps down the list instead of failing.
-  const preferred = serverPortCandidates(SERVER_PORT, DESKTOP_PORTS);
   for (let attempt = 0; attempt < 2; attempt++) {
-    for (const port of preferred) {
+    for (const port of DESKTOP_PORTS) {
       if (desktopShutdownStarted) return false;
       const started = await startServerOn(port);
       if (started.proc) {
@@ -1683,6 +1881,9 @@ async function switchEnvironment(id) {
   persistEnvironments(withActive(environmentsState, id)); navigateMainWindow(activeOrigin());
 }
 
+/** The folder the native picker last handed back: the one path a page may name without choosing it itself. */
+let pickedDataDir = null;
+
 function createLocalEnvironment(name, dataDir) {
   if (!app.isPackaged) return { ok: false, error: "dev", state: environmentsState };
   const state = environmentsState;
@@ -1697,11 +1898,23 @@ function createLocalEnvironment(name, dataDir) {
     candidateDir = typeof dataDir === "string" ? dataDir.trim() : "";
     if (
       !candidateDir
+      || !path.isAbsolute(candidateDir)
       || candidateDir.split("/").some((segment) => segment === "." || segment === "..")
       || candidateDir !== path.normalize(candidateDir)
     ) {
       return { ok: false, error: "path", state };
     }
+    // realpath, so a symlink cannot place a bot's data outside the folders this computer keeps: $HOME or the data root.
+    const canonical = (dir) => { try { return fs.realpathSync(dir); } catch { return path.resolve(dir); } };
+    const inside = (root, dir) => dir === root || dir.startsWith(root + path.sep);
+    const parentCanon = canonical(path.dirname(path.resolve(candidateDir)));
+    // A folder the person chose in the system dialog is theirs to name, wherever it lives; a path a page made up is not.
+    // The picker's answer is used up by the create it belongs to, so a later page call cannot replay it.
+    const picked = pickedDataDir !== null && path.resolve(candidateDir) === pickedDataDir;
+    if (!inside(canonical(os.homedir()), parentCanon) && !inside(canonical(desktopDataDir()), parentCanon) && !picked) {
+      return { ok: false, error: "path", state };
+    }
+    pickedDataDir = null;
   }
   const result = withLocalEnvironment(state, { name, dataDir: candidateDir }, randomUUID, desktopDataDir());
   if (!result.ok) return { ok: false, error: result.error, state };
@@ -1902,8 +2115,18 @@ async function forgetEnvironment(id, purge = false, confirmed = false) {
   const env = environmentsState.environments.find((e) => e.id === id);
   if (!env) return;
   if (env.kind === "local" && environmentsState.activeId === id) return { ok: false, error: "active" };
-  if (env.kind !== "local" && !confirmed) {
-    const { response } = await dialog.showMessageBox({
+  // Deleting a local installation's own folder cannot be undone, so the person is asked here, inside the operation itself:
+  // no call site, present or future, can reach the delete without the answer. Forgetting a server keeps its dialog.
+  const deletesFiles = purge === true && env.kind === "local";
+  if (!confirmed && (deletesFiles || env.kind !== "local")) {
+    const { response } = await dialog.showMessageBox(deletesFiles ? {
+      type: "warning",
+      buttons: ["Delete", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+      message: `Delete “${env.name}” and its files?`,
+      detail: `The folder ${env.dataDir} is deleted from this computer with everything in it. This cannot be undone. Other servers on this computer are not affected.`,
+    } : {
       type: "warning",
       buttons: ["Forget", "Cancel"],
       defaultId: 1,
@@ -1911,7 +2134,7 @@ async function forgetEnvironment(id, purge = false, confirmed = false) {
       message: `Forget “${env.name}”?`,
       detail: "This app signs out of that server. The server keeps its own session list; revoke it there too if the device is gone.",
     });
-    if (response !== 0) return;
+    if (response !== 0) return deletesFiles ? { ok: false, error: "cancelled" } : undefined;
   }
   sharingController().forget(env);
   remoteMicrophoneRefused.delete(env.origin);
@@ -1923,18 +2146,28 @@ async function forgetEnvironment(id, purge = false, confirmed = false) {
     const root = path.resolve(desktopDataDir());
     // realpath, so a symlink named like a data dir cannot fool the guard.
     const canonical = (dir) => { try { return fs.realpathSync(dir); } catch { return dir; } };
+    const inside = (parent, dir) => dir === parent || dir.startsWith(parent + path.sep);
     const resolvedCanon = canonical(resolved);
     const rootCanon = canonical(root);
+    // The data root is <home>/.mengbot unless MB_DATA_DIR moved it, so its parent is this computer's home folder.
+    const homeCanon = canonical(path.dirname(root));
     if (runningDataDir && canonical(runningDataDir) === resolvedCanon) return { ok: false, error: "active" };
-    if (path.basename(resolved).startsWith(".mengbot") && resolvedCanon !== rootCanon && !resolvedCanon.startsWith(rootCanon + path.sep)) {
-      try {
-        await fs.promises.rm(resolved, { recursive: true, force: true });
-      } catch (error) {
-        slog(`forget environment: purge failed (${error?.message ?? error})`);
-        return { ok: false, error: "purge" };
-      }
-    } else {
+    const parentCanon = path.dirname(resolvedCanon);
+    // Only the folders this app makes for its bots (~/.mengbot-…), or one a person chose under their home or the data
+    // root, are ours to delete. Anything else may hold more than a bot's data, so it stays.
+    const namedHere = path.basename(resolved).startsWith(".mengbot") && inside(homeCanon, parentCanon);
+    const deletable = resolvedCanon !== rootCanon
+      && !inside(rootCanon, resolvedCanon)
+      && (namedHere || inside(homeCanon, parentCanon) || inside(rootCanon, parentCanon));
+    if (!deletable) {
       slog(`forget environment: purge skipped for ${env.dataDir}`);
+      return { ok: false, error: "purge" };
+    }
+    try {
+      await fs.promises.rm(resolved, { recursive: true, force: true });
+    } catch (error) {
+      slog(`forget environment: purge failed (${error?.message ?? error})`);
+      return { ok: false, error: "purge" };
     }
   }
   persistEnvironments(withoutEnvironment(environmentsState, id));
@@ -2005,15 +2238,21 @@ function createWindow({ deferNavigation = false } = {}) {
     ...windowChromeOptions(process.platform, windowFrameMade = desktopPrefs?.windowFrame() !== false),
     webPreferences: {
       contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
       preload: path.join(__dirname, "preload.cjs"),
       additionalArguments: [...desktopCompanionRendererArguments(rendererOrigin(), desktopRemoteAccess),
-        ...(app.isPackaged && !desktopRemoteAccess ? ["--mb-company-desktop=1"] : []), `--mb-app-version=${app.getVersion()}`,
-        "--mb-panel-frame=" + WEB_PANEL_FRAME_NAME],
+        ...(app.isPackaged && !desktopRemoteAccess ? ["--mengbot-company-desktop=1"] : []), `--mengbot-app-version=${app.getVersion()}`,
+        "--mengbot-panel-frame=" + WEB_PANEL_FRAME_NAME],
     },
   });
   mainWindow = win; hiddenStart = false; chromeRail.attach(win);
   win.on("show", () => desktopTray?.windowShown(win));
-  win.on("focus", () => { if (cloudAccount?.checkoutPending()) void cloudAccount.refresh().catch(() => {}); });
+  win.on("focus", () => {
+    if (cloudAccount?.checkoutPending()) void cloudAccount.refresh().catch(() => {});
+    if (mengbotAccountClient.state().status === "connected") void mengbotAccountClient.refresh().catch(() => {});
+  });
   win.on("close", (event) => {
     if (process.platform === "win32" && !desktopShutdownStarted && desktopTray) {
       event.preventDefault();
@@ -2243,18 +2482,35 @@ function createWindow({ deferNavigation = false } = {}) {
   if (!serverReady && (desktopRemoteAccess || (app.isPackaged && !remote))) serverUnavailableWindows.add(win);
   if (deferNavigation) return win;
   if (desktopRemoteAccess) {
-    win.loadURL(serverReady ? `http://127.0.0.1:${SERVER_PORT}` : buildErrorPage({ allPortsOccupied: serverStartConflictOnly, logDir: LOG_DIR }));
+    void win.loadURL(serverReady ? `http://127.0.0.1:${SERVER_PORT}` : buildErrorPage({ allPortsOccupied: serverStartConflictOnly, logDir: LOG_DIR })).catch(() => {});
   } else if (remote) {
     void win.loadURL(remote.origin).catch(() => {});
   } else if (app.isPackaged) {
-    win.loadURL(serverReady ? `http://127.0.0.1:${SERVER_PORT}` : buildErrorPage({ allPortsOccupied: serverStartConflictOnly, logDir: LOG_DIR }));
+    void win.loadURL(serverReady ? `http://127.0.0.1:${SERVER_PORT}` : buildErrorPage({ allPortsOccupied: serverStartConflictOnly, logDir: LOG_DIR })).catch(() => {});
   } else {
-    win.loadURL(DEV_URL);
+    void win.loadURL(DEV_URL).catch(() => {});
   }
   return win;
 }
 
 // From main so macOS attributes the Screen Recording prompt to the app, not the server.
+// 站内弹窗（后台「通知用户」发的）：主进程拿 Cloud 令牌问 pay，渲染进程只看到 JSON。
+ipcMain.handle("inbox:load", localOnly("inbox:load", async () => {
+  const client = cloudAccount;
+  if (!client || typeof client.inbox !== "function") return { items: [], signedOut: true };
+  const answer = await client.inbox("/api/auth/inbox").catch(() => ({ unreachable: true }));
+  const items = Array.isArray(answer?.items) ? answer.items.slice(0, 20) : [];
+  return { ...answer, items };
+}));
+ipcMain.handle("inbox:read", localOnly("inbox:read", async (_event, ids) => {
+  const list = Array.isArray(ids) ? ids.filter((id) => typeof id === "string").slice(0, 100) : [];
+  const client = cloudAccount;
+  if (!list.length || !client || typeof client.inbox !== "function") return { ok: true, updated: 0 };
+  const answer = await client.inbox("/api/auth/inbox/read", { method: "POST", body: JSON.stringify({ ids: list }) })
+    .catch(() => ({ updated: 0 }));
+  return { ok: true, updated: Number(answer?.updated ?? 0) };
+}));
+
 ipcMain.handle("screen:frame", localOnly("screen:frame", async () => {
   if (process.platform !== "darwin" && process.platform !== "win32") return null;
   const sources = await desktopCapturer.getSources({
@@ -2308,9 +2564,10 @@ ipcMain.handle("desktop:export-diagnostics", localOrHome("desktop:export-diagnos
   return result.filePath;
 }));
 
-// The path is renderer-controlled: it must resolve inside ~/.mengbot to a regular file, never a symlink escape.
+// The path is renderer-controlled: it must resolve inside this run's data directory to a regular file, never a symlink
+// escape. That directory is the one the server actually writes bots into, which MB_DATA_DIR or a local environment moves.
 ipcMain.handle("desktop:save-file", localOnly("desktop:save-file", async (event, rawPath) => {
-  return withSavableFile(rawPath, { home: os.homedir() }, async ({ defaultName, copyTo }) => {
+  return withSavableFile(rawPath, { home: os.homedir(), root: runningDataDir ?? desktopDataDir() }, async ({ defaultName, copyTo }) => {
     const parent = BrowserWindow.fromWebContents(event.sender);
     const defaultPath = await defaultSaveName(app.getPath("downloads"), defaultName);
     const choice = await dialog.showSaveDialog(parent ?? undefined, {
@@ -2365,7 +2622,14 @@ ipcMain.handle("window:state", (event) => {
 
 // Links resolved after Chromium's click gesture ended would be blocked as popups via window.open.
 ipcMain.handle("desktop:open-external", localOnly("desktop:open-external", async (_event, rawUrl) => {
-  await shell.openExternal(externalLinkUrl(rawUrl));
+  const target = externalLinkUrl(rawUrl);
+  try {
+    await shell.openExternal(target);
+  } catch {
+    // Windows hands a mailto: link to whichever program owns the association; with no mail app set up (a browser, or
+    // nothing) the system refuses here. Say so, so the page can offer the clipboard and webmail instead of a blank page.
+    throw new Error(externalLinkFailureMessage(target));
+  }
   return true;
 }));
 
@@ -2451,7 +2715,7 @@ ipcMain.handle("companion:refresh-tailscale", localOnly("companion:refresh-tails
 ipcMain.handle("companion:pairing", localOnly("companion:pairing", (_event, open, expectedToken) => {
   const refusal = open ? managedRemoteAccessRefusal() : null;
   if (refusal) throw new Error(refusal);
-  return companionPairing(Boolean(open), expectedToken).then(() => desktopCompanionState());
+  return companionPairing(Boolean(open), expectedToken).then(decorateDesktopCompanionState);
 }));
 ipcMain.handle("companion:cloud-desktop", localOnly("companion:cloud-desktop", (_event, deviceId, allowed) =>
   companionCloudDesktopAccess(deviceId, Boolean(allowed)).then(() => desktopCompanionState()),
@@ -2514,15 +2778,34 @@ ipcMain.handle("desktop-remote:disconnect", localOnly("desktop-remote:disconnect
   return { active: false };
 }));
 
+// Auth and connector credentials never cross this boundary.
+ipcMain.handle("companion-account:state", localOnly("companion-account:state", () => ensureCompanionAccountService().state()));
+ipcMain.handle("companion-account:request-code", localOnly("companion-account:request-code", (_event, email) =>
+  ensureCompanionAccountService().requestCode(email),
+));
+ipcMain.handle("companion-account:verify-code", localOnly("companion-account:verify-code", (_event, email, code) =>
+  ensureCompanionAccountService().verifyCode(email, code),
+));
+ipcMain.handle("companion-account:retry", localOnly("companion-account:retry", () => ensureCompanionAccountService().retry()));
+ipcMain.handle("companion-account:prepare", localOnly("companion-account:prepare", () => {
+  const refusal = managedRemoteAccessRefusal();
+  if (refusal) throw new Error(refusal);
+  return ensureCompanionAccountService().prepare();
+}));
+ipcMain.handle("companion-account:sign-out", localOnly("companion-account:sign-out", () => ensureCompanionAccountService().signOut()));
+
 const workspaceOnly = (handler) => (event, ...args) => {
   if (!workspaceSenderAllowed(event, mainWindow?.webContents, environmentsState, rendererOrigin())) throw new Error("These controls are only available in the main desktop window");
   return handler(event, ...args);
 };
 const localWorkspaceOnly = (channel, handler) => localOnly(channel, workspaceOnly(handler));
 // No renderer-supplied address, token, paid flag or callback can choose an account or activate Pro.
-for (const method of ["state", "begin", "signInAgain", "reopen", "cancel", "refresh", "signOut", "openDashboard", "offer"]) {
+for (const method of ["state", "begin", "signInAgain", "reopen", "cancel", "refresh", "signOut", "openDashboard", "offer", "marketSubmit"]) {
   ipcMain.handle(`cloud-account:${method}`, localWorkspaceOnly(`cloud-account:${method}`, () => (method === "signOut" ? accounts.signOutActive() : ensureCloudAccount()[method]())));
 }
+ipcMain.handle("cloud-account:marketSubmissions", localWorkspaceOnly("cloud-account:marketSubmissions", () => ensureCloudAccount().marketSubmissions()));
+ipcMain.handle("cloud-account:submitMarketItem", localWorkspaceOnly("cloud-account:submitMarketItem", (_event, payload) =>
+  ensureCloudAccount().submitMarketItem(payload && typeof payload === "object" && !Array.isArray(payload) ? payload : null)));
 ipcMain.handle("cloud-account:checkout", localWorkspaceOnly("cloud-account:checkout", async (_event, plan, source) => {
   if (!(await cloudOffersReady())) throw new Error("Cloud isn't offered in this app.");
   const client = ensureCloudAccount();
@@ -2544,6 +2827,17 @@ ipcMain.handle("cloud-account:openTeam", localWorkspaceOnly("cloud-account:openT
 // Cancel trial / Cancel plan and Keep my plan: the page sends the survey's words only; the Cloud is the verified session's own.
 ipcMain.handle("cloud-account:cancelPlan", localWorkspaceOnly("cloud-account:cancelPlan", (_event, survey) => ensureCloudAccount().cancelPlan(survey)));
 ipcMain.handle("cloud-account:keepPlan", localWorkspaceOnly("cloud-account:keepPlan", () => ensureCloudAccount().keepPlan()));
+// 聚合额度：账户令牌只在 main 进程里用，渲染层只拿到网关地址与虚拟钥匙
+// 桥只回 { ok, data } 或 { ok: false, status, message }：渲染层不碰传输细节，也不猜错误码来源。
+const aggregateBridge = (call) => async () => {
+  try {
+    return { ok: true, data: await call() };
+  } catch (error) {
+    return { ok: false, status: Number(error?.status) || 0, message: typeof error?.message === "string" ? error.message : "Aggregate request failed." };
+  }
+};
+ipcMain.handle("cloud-account:aggregateKey", localWorkspaceOnly("cloud-account:aggregateKey", aggregateBridge(() => ensureCloudAccount().aggregateKey())));
+ipcMain.handle("cloud-account:aggregateUsage", localWorkspaceOnly("cloud-account:aggregateUsage", aggregateBridge(() => ensureCloudAccount().aggregateUsage())));
 ipcMain.handle("organization:settings-opened", localWorkspaceOnly("organization:settings-opened", () => organizationEntry.settingsOpened()));
 ipcMain.handle("organization:state", localWorkspaceOnly("organization:state", () => ensureManagedDesktop().state()));
 ipcMain.handle("organization:begin", localWorkspaceOnly("organization:begin", (_event, input) => ensureManagedDesktop().begin(input)));
@@ -2641,7 +2935,7 @@ const cloudLook = createCloudLook({ store: lookFile(() => path.join(app.getPath(
 const cloudBuy = installCloudBuy({ ipcMain, guard: localWorkspaceOnly, client: ensureCloudAccount, offersReady: cloudOffersReady, clipboard, look: cloudLook });
 const localServerRequest = (route, init = {}) => (serverProc && serverReady ? fetch(`http://127.0.0.1:${SERVER_PORT}${route}`, { ...init, redirect: "error", credentials: "omit", headers: { ...init.headers, [DESKTOP_MUTATION_HEADER]: desktopMutationToken } }) : Promise.reject(new Error("not running")));
 const teamProfileSeeds = createTeamProfileSeeds({ teamFetch: (...args) => session.defaultSession.fetch(...args), localRequest: localServerRequest, log: slog });
-const oneHome = installOneHome({ ipcMain, clean: cleanWorkspace, cloudPage: cloudPageAsking, pageOrigin: activePageOrigin, confirmMove: confirmTeamMove, server: () => serverProc, cookieFetch: (...args) => session.defaultSession.fetch(...args), home: () => (myCloud() && cloudAccount ? { origin: myCloud(), grant: () => cloudAccount.pairHome() } : null), power: cloudPower, file: () => path.join(app.getPath("userData"), "cloud-send.json"), localRequest: localServerRequest, space: { disk: () => cloudPlanDisk(ensureCloudAccount().state()), grow: sizeGb => ensureCloudAccount().growDisk(sizeGb) }, reconnect: origin => signInCloudSession({ origin, mine: myCloud(), pair: () => ensureCloudAccount().pairHome(), fetch: (...args) => session.defaultSession.fetch(...args) }), window: () => (desktopRemoteAccess ? null : mainWindow), localOrigin: rendererOrigin, account: () => cloudAccount, journalFile: () => path.join(app.getPath("userData"), "one-home.json"), tempRoot: () => path.join(app.getPath("temp"), "mengbot-one-home"), lend: projects => sharingController().lendProjects(projects), phone: { paired: () => companionEnabledAtRest(), stop: () => stopDesktopCompanion({ remember: false }).then(() => {}), start: () => startDesktopCompanion({ remember: false }).then(() => {}) }, openHome: () => void showHome({ place: "cloud" }), openTeam: team => void showHome({ place: { team: team.id, name: team.name } }), openLocal: () => void showHome(), restart: () => relaunchAfterDesktopRemoteChange(), version: app.getVersion(), log: slog, other: () => ownHome, accountsHere: () => accountRing()?.count() ?? 1 }); ownHome = installOwnHome({ localRequest: localServerRequest, fetch: (...args) => session.defaultSession.fetch(...args), environments: () => environmentsState.environments, handoff: what => oneHome.handoff(what), cloudJournal: () => oneHome.journal(), journal: jsonFile(path.join(app.getPath("userData"), "own-home.json")), choice: jsonFile(path.join(app.getPath("userData"), "own-home-choice.json")), sendState: jsonFile(path.join(app.getPath("userData"), "own-home-send.json")), lend: (projects, place) => sharingController().lendProjects(projects, place), phone: { paired: () => companionEnabledAtRest(), stop: () => stopDesktopCompanion({ remember: false }).then(() => {}), start: () => startDesktopCompanion({ remember: false }).then(() => {}) }, openHome: place => void workspaceMenuAction(() => switchEnvironment(place.id)), lastInput: oneHome.lastInput, version: app.getVersion(), log: slog, onChange: () => { oneHome.publish(); computerSharing?.cloudChanged(); railChanged(); } }); twoPlaces = installTwoPlacesMain({ ipcMain, guard: localWorkspaceOnly, localRequest: localServerRequest, fetch: (...args) => session.defaultSession.fetch(...args), environments: () => environmentsState.environments, cloud: () => ({ origin: myCloud(), asleep: cloudPower.asleep() }), oneHome, ownHome, dismissed: jsonFile(path.join(app.getPath("userData"), "two-places.json")), account: () => cloudAccount, teamsRemembered: jsonFile(path.join(app.getPath("userData"), "team-places.json")), log: slog, tell: () => { if (mainWindow && !mainWindow.isDestroyed() && senderIsLocal({ sender: mainWindow.webContents })) mainWindow.webContents.send("two-places:changed"); } });
+const oneHome = installOneHome({ ipcMain, clean: cleanWorkspace, cloudPage: cloudPageAsking, pageOrigin: activePageOrigin, confirmMove: confirmTeamMove, server: () => serverProc, cookieFetch: (...args) => session.defaultSession.fetch(...args), home: () => (myCloud() && cloudAccount ? { origin: myCloud(), grant: () => cloudAccount.pairHome() } : null), power: cloudPower, file: () => path.join(app.getPath("userData"), "cloud-send.json"), localRequest: localServerRequest, space: { disk: () => cloudPlanDisk(ensureCloudAccount().state()), grow: sizeGb => ensureCloudAccount().growDisk(sizeGb) }, reconnect: origin => signInCloudSession({ origin, mine: myCloud(), pair: () => ensureCloudAccount().pairHome(), fetch: (...args) => session.defaultSession.fetch(...args) }), window: () => (desktopRemoteAccess ? null : mainWindow), localOrigin: rendererOrigin, account: () => cloudAccount, journalFile: () => path.join(app.getPath("userData"), "one-home.json"), tempRoot: () => path.join(app.getPath("temp"), "mengbot-one-home"), lend: projects => sharingController().lendProjects(projects), phone: { paired: () => companionEnabledAtRest(), stop: () => stopDesktopCompanion({ remember: false }).then(() => {}), start: () => startDesktopCompanion({ waitForHosted: false, remember: false }).then(() => {}) }, openHome: () => void showHome({ place: "cloud" }), openTeam: team => void showHome({ place: { team: team.id, name: team.name } }), openLocal: () => void showHome(), restart: () => relaunchAfterDesktopRemoteChange(), version: app.getVersion(), log: slog, other: () => ownHome, accountsHere: () => accountRing()?.count() ?? 1 }); ownHome = installOwnHome({ localRequest: localServerRequest, fetch: (...args) => session.defaultSession.fetch(...args), environments: () => environmentsState.environments, handoff: what => oneHome.handoff(what), cloudJournal: () => oneHome.journal(), journal: jsonFile(path.join(app.getPath("userData"), "own-home.json")), choice: jsonFile(path.join(app.getPath("userData"), "own-home-choice.json")), sendState: jsonFile(path.join(app.getPath("userData"), "own-home-send.json")), lend: (projects, place) => sharingController().lendProjects(projects, place), phone: { paired: () => companionEnabledAtRest(), stop: () => stopDesktopCompanion({ remember: false }).then(() => {}), start: () => startDesktopCompanion({ waitForHosted: false, remember: false }).then(() => {}) }, openHome: place => void workspaceMenuAction(() => switchEnvironment(place.id)), lastInput: oneHome.lastInput, version: app.getVersion(), log: slog, onChange: () => { oneHome.publish(); computerSharing?.cloudChanged(); railChanged(); } }); twoPlaces = installTwoPlacesMain({ ipcMain, guard: localWorkspaceOnly, localRequest: localServerRequest, fetch: (...args) => session.defaultSession.fetch(...args), environments: () => environmentsState.environments, cloud: () => ({ origin: myCloud(), asleep: cloudPower.asleep() }), oneHome, ownHome, dismissed: jsonFile(path.join(app.getPath("userData"), "two-places.json")), account: () => cloudAccount, teamsRemembered: jsonFile(path.join(app.getPath("userData"), "team-places.json")), log: slog, tell: () => { if (mainWindow && !mainWindow.isDestroyed() && senderIsLocal({ sender: mainWindow.webContents })) mainWindow.webContents.send("two-places:changed"); } });
 // Teams from the verified session as places this window shows (home-places.mjs): the one to open next time, and its lines.
 const homePlaces = createHomePlaces({ store: jsonFile(path.join(app.getPath("userData"), "home-place.json")), environments: () => environmentsState, persist: persistEnvironments, makeId: randomUUID, homeOrigin: myCloud, log: slog });
 const homeWindow = createHomeWindow({ clean: cleanWorkspace, journal: oneHome.journal, frozen: oneHome.marker, account: () => (app.isPackaged && !desktopRemoteAccess ? cloudAccount : null), restored: cloudAccountRestored,
@@ -2667,7 +2961,7 @@ const placeInbox = createPlaceInboxWatch({ places: () => [{ id: LOCAL_ID, local:
 const railList = () => { ownHome?.refresh(); return railPlaces({ saved: environmentsState, waiting: placeInbox.waiting, home: homeWindow.cloudOrigin() ?? ownHome?.origin() ?? null, mine: myCloud(), state: desktopRemoteAccess ? null : cloudAccount?.state(), offers: entry => !desktopRemoteAccess && ownHome?.offers(entry) === true, accounts: accountRing.waiting() }); };
 // The rail as the window's own chrome (chrome-rail.mjs): this app's page beside every place's page, the one that lists.
 const chromeRail = createChromeRail({ createView: options => new WebContentsView(options), preload: path.join(__dirname, "preload.cjs"), log: slog, prefs: () => desktopPrefs, changed: () => rail.changed(),
-  args: () => [...desktopCompanionRendererArguments(rendererOrigin(), desktopRemoteAccess), ...(app.isPackaged && !desktopRemoteAccess ? ["--mb-company-desktop=1"] : []), `--mb-app-version=${app.getVersion()}`],
+  args: () => [...desktopCompanionRendererArguments(rendererOrigin(), desktopRemoteAccess), ...(app.isPackaged && !desktopRemoteAccess ? ["--mengbot-company-desktop=1"] : []), `--mengbot-app-version=${app.getVersion()}`],
   url: () => `${rendererOrigin()}${CHROME_RAIL_PATH}`, wanted: () => !desktopRemoteAccess && serverReady && railList().length > 0 });
 chromeRail.install(ipcMain);
 function railChanged() { chromeRail.refresh(); rail.changed(); }
@@ -2751,12 +3045,19 @@ ipcMain.handle("environments:pick-dir", localWorkspaceOnly("environments:pick-di
   if (!mainWindow || mainWindow.isDestroyed()) return { ok: false };
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, { properties: ["openDirectory", "createDirectory"] });
   const chosen = canceled ? null : filePaths[0];
+  // Remembered for the create that follows, so a chosen folder anywhere is accepted while a guessed one is not.
+  if (chosen) pickedDataDir = path.resolve(chosen);
   return chosen ? { ok: true, path: chosen } : { ok: false };
 }));
 ipcMain.handle("environments:add-from-link", localWorkspaceOnly("environments:add-from-link", (_event, link, name) => {
   return connectHostedWorkspace(link, typeof name === "string" ? name : undefined);
 }));
-ipcMain.handle("environments:forget", localWorkspaceOnly("environments:forget", (_event, id, purge) => forgetEnvironment(typeof id === "string" ? id : "", purge === true)));
+ipcMain.handle("environments:forget", localWorkspaceOnly("environments:forget", async (_event, id, purge) => {
+  const forgetId = typeof id === "string" ? id : "";
+  // The confirmation for deleting a local installation's folder lives in forgetEnvironment, so every route to the delete
+  // passes through it.
+  return forgetEnvironment(forgetId, purge === true);
+}));
 
 // A cloud page may open the native chooser, never choose a destination or edit the saved list.
 // Once My Cloud is home the switcher lists only whole places, and shows only when there is more than My Cloud.
@@ -2834,10 +3135,55 @@ ipcMain.handle("credential:set", localOnly("credential:set", (_event, name, valu
   saveWorkspaceCredential(name, value),
 ));
 
-ipcMain.handle("approvals:set-trusted-mode", localOnly("approvals:set-trusted-mode", (_event, botId, mode, options) => {
+/** The Cloud account this computer is signed in to, live when the client is running and from the saved record before it. */
+async function signedInCloudEmail() {
+  const live = cloudAccount?.state?.();
+  if (live) return live.status === "connected" ? live.account?.email ?? null : null;
+  const saved = await cloudAccountStore().read().catch(() => null);
+  return typeof saved?.account?.email === "string" ? saved.account.email : null;
+}
+
+// Reading a saved key back: the OS-encrypted store holds the only copy, and only the person's Cloud password unlocks it.
+// The value travels once to the page and is never logged, cached or written; see credential-reveal.mjs for the check.
+const revealSavedCredential = createCredentialReveal({
+  names: () => Object.keys(CREDENTIAL_PATCH),
+  credentials: () => secureCredentials,
+  cloudOrigin: () => cloudTarget(process.env).origin,
+  signedInEmail: signedInCloudEmail,
+});
+ipcMain.handle("credential:reveal", localOnly("credential:reveal", async (_event, name, password) => {
+  if (!app.isPackaged) throw new Error("Saved keys can be read back only in the packaged desktop app");
+  return revealSavedCredential(name, password);
+}));
+
+ipcMain.handle("approvals:set-trusted-mode", localOnly("approvals:set-trusted-mode", async (_event, botId, mode, options) => {
   // A separately launched dev server is outside this trust path: never degrade this grant to loopback HTTP.
   if (!app.isPackaged || !serverProc) {
     throw new Error("Full and Custom approval modes require the embedded desktop server");
+  }
+  // Elevated modes let the bot run tools without asking per step. The renderer already asks, but a compromised
+  // renderer can answer for itself — the OS-level dialog is the one it cannot click.
+  if (mode === "full" || mode === "custom" || mode === "auto") {
+    const label = mode === "auto" ? "自动执行" : mode === "full" ? "完全放行" : "自定义审批";
+    const detail = mode === "auto"
+      ? "该模式下机器人可以不经逐次确认就执行工具调用。"
+      : mode === "full"
+        ? "该模式下机器人可以直接执行命令、修改文件，不再逐次询问。"
+        : "该模式使用自定义规则；请确认你了解这些规则会放行哪些操作。";
+    const prompt = {
+      type: "warning",
+      buttons: ["取消", "允许"],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+      title: "切换审批模式",
+      message: "允许机器人 " + String(botId).slice(0, 120) + " 使用「" + label + "」？",
+      detail,
+    };
+    const answer = mainWindow && !mainWindow.isDestroyed()
+      ? await dialog.showMessageBox(mainWindow, prompt)
+      : await dialog.showMessageBox(prompt);
+    if (answer.response !== 1) throw new Error("已取消审批模式切换");
   }
   return trustedApprovalMode.request(serverProc, botId, mode, options);
 }));
@@ -2963,7 +3309,7 @@ app.whenReady().then(async () => {
   secureCredentials = secureCredentialState.read();
   if (app.isPackaged) await ensurePhoneSecretIdentity();
   desktopRemoteAccess = desktopCompanionAccess(secureCredentials);
-  await discardRetiredCompanionRoutes();
+  const hostedAccount = desktopRemoteAccess ? null : ensureCompanionAccountService();
   // Display capture needs a one-shot renderer intent from the same frame/origin, no audio, and a user gesture.
   if (process.platform === "darwin" || process.platform === "linux") {
     session.defaultSession.setDisplayMediaRequestHandler(
@@ -3012,23 +3358,11 @@ app.whenReady().then(async () => {
       { useSystemPicker: false },
     );
   }
+registerSiteDomainIpc(ipcMain);
   registerCuaIpc();
   androidDevice.registerIpc(ipcMain);
   registerUpdaterIpc({ pageAllowed: updaterPageAllowed });
   desktopPrefs = createDesktopPrefs(jsonFile(path.join(app.getPath("userData"), "desktop-prefs.json")));
-  const analytics = createAnalytics({ prefs: desktopPrefs, appVersion: app.getVersion(), platform: process.platform });
-  ipcMain.on("desktop-analytics:consent:read", event => {
-    event.returnValue = senderIsLocal(event) ? desktopPrefs.analyticsConsent() : "unknown";
-  });
-  ipcMain.handle("desktop-analytics:consent:set", (event, granted) => {
-    if (!senderIsLocal(event)) throw new Error("forbidden");
-    desktopPrefs.setAnalyticsConsent(granted === true);
-    return desktopPrefs.analyticsConsent();
-  });
-  ipcMain.handle("desktop-analytics:track", (event, name, props) => {
-    if (!senderIsLocal(event)) return false;
-    return analytics.track(name, props);
-  });
   updatesConsent = registerDesktopPrefs({ ipcMain, cloudAccount: () => cloudAccount, prefs: desktopPrefs, localConfig: jsonFile(path.join(desktopDataDir(), "config.json")).read, cloudOffered: () => cloudAccountRestored().then(cloudOffersReady),
     frame: { made: () => windowFrameMade, restarts: process.platform === "win32", changed: () => void broadcastDesktopCapabilities() },
     languageChanged: (language, sender) => {
@@ -3112,7 +3446,7 @@ app.whenReady().then(async () => {
   if (!desktopRemoteAccess && serverReady && companionEnabledAtRest() && !oneHome.away() && !ownHome?.away() && !cleanWorkspace.marker().frozen) {
     // Retries stop once the person turns the phone off, starts it by hand or quits.
     const wanted = () => !desktopShutdownStarted && companionEnabledAtRest() && !companionRunning() && !oneHome.away() && !ownHome?.away();
-    void autoStartCompanion({ restored: managedDesktop?.whenRestored(), start: () => startDesktopCompanion({ remember: false }), wanted, log: slog });
+    void autoStartCompanion({ restored: managedDesktop?.whenRestored(), start: () => startDesktopCompanion({ waitForHosted: false, remember: false }), wanted, log: slog });
   }
   setLocalOrigin(rendererOrigin());
   session.defaultSession.webRequest.onCompleted({ urls: ["https://*/api/*"] }, details => homeWindow.responded(details));
@@ -3142,6 +3476,7 @@ app.whenReady().then(async () => {
   const deliveredCloudEntry = await cloudEntry.ready();
   if (!hiddenStart && !restoredOrganizationEntry && !deliveredOrganizationEntry && !deliveredCloudEntry) await showHome();
   // Reconcile incomplete setup and resume interrupted sign-out only once the local app is usable.
+  if (hostedAccount) void hostedAccount.restore().catch(() => {});
   // Registering from an unreadable store would mint a second installation identity.
   if (credentialStoreUnavailable) {
     slog("skipping connected-apps registration: the credential store was unreadable this launch");
@@ -3191,6 +3526,7 @@ process.once("SIGTERM", requestSignalQuit);
 
 app.on("before-quit", (e) => {
   talk.close();
+  mengbotAccountClient.close();
   desktopShutdownStarted = true;
   startupScreen?.dispose();
   companyBackupSchedule?.close();

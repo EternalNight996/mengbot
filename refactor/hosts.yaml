@@ -1,0 +1,114 @@
+# hosts.yaml —— 网关与部署的唯一声明源（单元化部署的输入）
+# 改域名/改路由只改这里；Caddyfile 与契约矩阵都由它生成。
+# target 语义：static=本地静态目录 | proxy=反向代理 | redirect=跳转 | external=不在本边缘 | reject=显式 404
+edge:
+  host: 177.4.34.100
+  tls: caddy-managed
+  # 可复用的上游片段（Caddy snippet），名字即路由 target 的别名
+  snippets:
+    baidu_api:
+      proxy: "https://180.76.144.48:18088"
+      tls_trust_pool: "/etc/caddy/certs/baidu-ca.pem"
+  # 必须有声明的 host（缺一个就报错）；这是项目策略，不是工具假设
+  require:
+    hosts: [mengbot.com.cn, app.mengbot.com.cn, market.mengbot.com.cn, docs.mengbot.com.cn, cloud.mengbot.com.cn, pay.mengbot.com.cn, admin.mengbot.com.cn, api.mengbot.com.cn, accounts.mengbot.com.cn, prompt.mengbot.com.cn, analytics.mengbot.com.cn]
+    api_host_404: api.mengbot.com.cn
+  hosts:
+    - host: mengbot.com.cn
+      routes:
+        - { match: "*", to: { kind: redirect, target: "https://app.mengbot.com.cn{uri}", code: 308 } }
+
+    - host: app.mengbot.com.cn
+      unit: sites/www          # 官网（Next.js 站点，SITE_BACKEND）
+      cache: { page_except: "/api/*" }
+      routes:
+        - { match: "/api/admin/*",  headers: ["X-Forwarded-Proto https"], to: { kind: proxy, target: "{$SITE_BACKEND:http://180.76.144.48}" } }
+        - { match: "/api/auth/*",   to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/api/v1/*",     to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/api/public/*", to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/api/*",        headers: ["X-Forwarded-Proto https"], to: { kind: proxy, target: "{$SITE_BACKEND:http://180.76.144.48}" } }
+        - { match: "*",             headers: ["X-Forwarded-Proto https"], to: { kind: proxy, target: "{$SITE_BACKEND:http://180.76.144.48}" }, fallback: true }
+
+    - host: market.mengbot.com.cn
+      unit: sites/market
+      # 每次发布都会重写页面：没有显式策略时浏览器按 Last-Modified 猜新鲜度（文件年龄的 10%），
+      # 于是旧店面在部署后还会在屏幕上挂几小时。HTML 必须回源校验（ETag/304），版本化资源可以长缓存。
+      cache: { page_except: "" }
+      routes:
+        - { match: "/files/*",   strip_prefix: true, to: { kind: static, root: "/srv/market/teams-files" } }
+        - { match: "/uploads/*", strip_prefix: true, to: { kind: static, root: "/srv/market/uploads" } }
+        - { match: "/intl/*",    strip_prefix: true, to: { kind: static, root: "/srv/market/global" } }
+        - { match: "*",          to: { kind: static, root: "/srv/market/cn" }, fallback: true }
+
+    - host: docs.mengbot.com.cn
+      env: DOCS_HOST   # 生产用 {$DOCS_HOST}，--env-placeholders 时输出占位符
+      unit: sites/docs
+      routes:
+        - { match: "*", to: { kind: proxy, target: "docs:3000" }, fallback: true }
+
+    - host: cloud.mengbot.com.cn
+      env: CLOUD_HOST   # 生产用 {$CLOUD_HOST}，--env-placeholders 时输出占位符
+      unit: core/cloud
+      routes:
+        # 账号/订阅/定价/设备/图标都必须落到 pay，否则会掉进网页壳（951 字节 HTML）
+        - { match: "/account*",          to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/api/auth/*",        to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/api/cloud/desktop/*", to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/cloud/desktop*",    to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/cloud*",            to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/device*",           to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/icon.png",          to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/login*",            rewrite: "/account", to: { kind: proxy, target: "baidu_api" } }   # 支付服务的登录表单在 /account 页里
+        - { match: "/pricing*",          to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/register*",         to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/subscribe*",        to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/api/subscribe/*",   to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/api/order*",        to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/unlock*",           to: { kind: redirect, target: "https://pay.mengbot.com.cn{uri}", code: 302 } }
+        - { match: "/",                  to: { kind: redirect, target: "/account", code: 302 } }   # 根路径即云端入口，直接进账号/中枢
+        - { match: "*",                  headers: ["X-Forwarded-Proto https"], to: { kind: proxy, target: "cloud:80" }, fallback: true }
+
+    - host: pay.mengbot.com.cn
+      unit: cloud/gateway
+      routes: [ { match: "*", to: { kind: proxy, target: "baidu_api" }, fallback: true } ]
+
+    - host: admin.mengbot.com.cn
+      unit: cloud/gateway
+      routes: [ { match: "*", to: { kind: proxy, target: "baidu_api" }, fallback: true } ]
+
+    - host: accounts.mengbot.com.cn
+      unit: cloud/control-plane
+      note: "DNS custom domain 指向 Cloudflare Worker（Better Auth）；边缘这条仅作回退"
+      routes: [ { match: "*", to: { kind: proxy, target: "baidu_api" }, fallback: true } ]
+
+    - host: api.mengbot.com.cn
+      unit: cloud/gateway
+      routes:
+        - { match: "/api/v1/*",             to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/health",               to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/api/cloud/desktop/*",  to: { kind: proxy, target: "baidu_api" } }
+        - { match: "/files/*",              to: { kind: proxy, target: "baidu_api" } }
+        - { match: "*",                     to: { kind: reject, status: 404 }, fallback: true }
+
+    - host: analytics.mengbot.com.cn
+      unit: ops/analytics
+      routes: [ { match: "*", to: { kind: proxy, target: "http://180.76.144.48:8060" }, fallback: true } ]
+
+    - host: prompt.mengbot.com.cn
+      unit: sites/prompt
+      routes:
+        - { match: "*", to: { kind: proxy, target: "http://180.76.144.48:80", flush: true }, fallback: true }
+
+    - host: mem.mengbot.com.cn
+      unit: ops/memory
+      routes: [ { match: "*", to: { kind: proxy, target: "172.17.0.1:7999", flush: true }, fallback: true } ]
+
+    - host: teams.mengbot.com.cn
+      env: TEAMS_HOST   # 生产用 {$TEAMS_HOST}，--env-placeholders 时输出占位符
+      routes:
+        - { match: "*", to: { kind: redirect, target: "https://market.mengbot.com.cn{uri}", code: 301 } }   # 生产用 permanent
+
+    # 生产边缘还没有这个 host（deploy/edge/Caddyfile 里搜不到）；上线前先在 hosts.yaml 保留声明
+    - host: composio.mengbot.com.cn
+      unit: cloud/composio-broker
+      routes: [ { match: "*", to: { kind: external, target: "cloudflare-worker" }, fallback: true } ]

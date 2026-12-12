@@ -9,17 +9,17 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
 
-import { cloudHomeChildEnvironments, spawnWithSecrets } from "../../server/cloud-home-start.ts";
-import { cloudHomeConfiguration, cloudPairingSignature } from "../../server/cloud-home.ts";
+import { cloudHomeChildEnvironments, spawnWithSecrets } from "../../server/cloud/cloud-home-start.ts";
+import { cloudHomeConfiguration, cloudPairingSignature } from "../../server/cloud/cloud-home.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { freePortBlock } from "../../server/testing/ports.ts";
 import { launchRestartableServer, type RestartableServer } from "../../server/testing/restartable-server.ts";
-import { runControlMb } from "../control-mb.ts";
-import { agentBrowser, ensureUiBrowser, sessionEnv, type UiHandle } from "./control-mb-ui.ts";
+import { runControlMb } from "../control-mengbot.ts";
+import { agentBrowser, ensureUiBrowser, sessionEnv, type UiHandle } from "./control-mengbot-ui.ts";
 import { mountPreview } from "./preview-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const SHOTS = process.env.MB_AUTOMATIONS_JOURNEY_SHOTS || join(ROOT, ".mb-scratch", "automations-journey");
+const SHOTS = process.env.MB_AUTOMATIONS_JOURNEY_SHOTS || join(ROOT, ".mengbot-scratch", "automations-journey");
 const SHORT_TMP = process.platform === "win32" ? tmpdir() : "/tmp";
 const enabled = process.env.MB_UI_E2E === "1";
 
@@ -51,7 +51,7 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
   mkdirSync(options.shots, { recursive: true });
   const tools = await ensureUiBrowser(process.env);
   const preview = await mountPreview({ info: { url: server.url } }, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Automations journey", logLevel: "warn", proxyHeaders: options.proxyHeaders });
-  const handle: UiHandle = { url: server.url, previewUrl: preview.previewUrl, session: `mb-journey-${server.port}`, binary: tools.binary, home: server.dataDir, botId: Object.values(options.bots)[0]!, logPath: server.logPath, chrome: tools.chrome };
+  const handle: UiHandle = { url: server.url, previewUrl: preview.previewUrl, session: `mengbot-journey-${server.port}`, binary: tools.binary, home: server.dataDir, botId: Object.values(options.bots)[0]!, logPath: server.logPath, chrome: tools.chrome };
   const browserEnv = sessionEnv(handle);
   const browser = (...args: string[]) => agentBrowser(tools.binary, browserEnv, args, 120_000);
   await browser("set", "viewport", "1280", "800");
@@ -347,7 +347,7 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
 
     // 10. Advanced mode, then a narrow window: nothing overflows, the panel and the calendar still work.
     await noOverflow("the list in Simple mode");
-    await evaluate(`localStorage.setItem("mb-advanced-mode", "1"); true`);
+    await evaluate(`localStorage.setItem("mengbot-advanced-mode", "1"); true`);
     await reload();
     await openAutomations();
     await expect.poll(() => rowStatus(EDITED)).toBe("working");
@@ -373,7 +373,7 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
     expect(await evaluate(`[...document.querySelectorAll("[aria-pressed=true]")].map((button) => button.textContent.trim())`)).toContain("Day");
     await screenshot("narrow-calendar");
     await click("List");
-    await evaluate(`localStorage.setItem("mb-advanced-mode", "0"); true`);
+    await evaluate(`localStorage.setItem("mengbot-advanced-mode", "0"); true`);
     await reload();
     await openChat("Scout", MAIN);
     await evaluate(`${card(FORM)}.scrollIntoView({ block: "center" }); true`);
@@ -393,13 +393,13 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
   }
 }, 900_000);
 
-const CLOUD_HOST = "mb-t-journey0123456.fly.dev";
+const CLOUD_HOST = "mengbot-t-journey0123456.fly.dev";
 const OUTSIDE_WHY = "A webhook's run made or changed this routine, so it runs without full access. Open it and save it once to run it with full access.";
 
 /** A Cloud home as its image starts it (cloud-home-start's own environment and secrets pipe), with a fake public origin,
  * no network beyond loopback, the scripted engine, and the owner's paired device. */
 async function launchCloudHome() {
-  const home = mkdtempSync(join(SHORT_TMP, "mb-cloud-journey-"));
+  const home = mkdtempSync(join(SHORT_TMP, "mengbot-cloud-journey-"));
   const dataDir = join(home, ".mengbot");
   mkdirSync(join(home, "tmp"), { recursive: true });
   mkdirSync(dataDir, { recursive: true });
@@ -444,7 +444,7 @@ await import(${JSON.stringify(pathToFileURL(join(ROOT, "server", "testing", "fak
   const body = JSON.stringify({ label: "MengBot app (Cloud)", ttlSeconds: 300 });
   const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
   const granted = await (await fetch(`${url}/api/cloud/pairing`, { method: "POST", headers: { ...edge, "content-type": "application/json",
-    "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce, "x-mb-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}` }, body })).json() as { code: string };
+    "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce, "x-mengbot-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}` }, body })).json() as { code: string };
   const paired = await (await fetch(`${url}/api/auth/pair`, { method: "POST", headers: { ...edge, origin: `https://${CLOUD_HOST}`, "content-type": "application/json" }, body: JSON.stringify({ code: granted.code }) })).json() as { token: string };
   const owner = { ...edge, origin: `https://${CLOUD_HOST}`, authorization: `Bearer ${paired.token}` };
   return {

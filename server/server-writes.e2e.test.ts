@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
-import { launchVerificationServer, runControlMb, type VerificationServer } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb, type VerificationServer } from "../scripts/control-mengbot.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 

@@ -9,10 +9,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "./testing/cleanup.ts";
 import { createPageSchema } from "./testing/oversized-tool-schema.ts";
-import { schemaBytes, TOOL_SCHEMA_PROFILE_ENV } from "./tool-schema-profile.ts";
+import { schemaBytes, TOOL_SCHEMA_PROFILE_ENV } from "./tool/tool-schema-profile.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const GATE = join(HERE, "mcp-gate.ts");
+const GATE = join(HERE, "mcp/mcp-gate.ts");
 
 /** Answers tools/call with whatever its script says and echoes anything else, to prove pass-through. */
 const UPSTREAM = `
@@ -126,7 +126,7 @@ describe("mcp-gate", () => {
   };
 
   beforeEach(() => {
-    scratch = mkdtempSync(join(tmpdir(), "mb-gate-test-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-gate-test-"));
     lines = [];
     waiting = [];
   });

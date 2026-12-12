@@ -1,8 +1,9 @@
 // The MengBot relay (accounts.mengbot.com.cn) holds HighLevel's client secret; this server only ever sees
 // tokens. Contract: spec §9 (start → authorizationUrl, claim once → tokens, refresh → new pair).
 import { z } from "zod";
+import { siteUrl } from "../runtime/site-domain.ts";
 
-export const HIGHLEVEL_RELAY_URL_DEFAULT = "https://accounts.mengbot.com.cn";
+export const HIGHLEVEL_RELAY_URL_DEFAULT = siteUrl("accounts");
 export const HIGHLEVEL_RELAY_ENV = "MB_HIGHLEVEL_RELAY_URL";
 const RELAY_TIMEOUT_MS = 20_000;
 const MAX_RELAY_BYTES = 64_000;

@@ -8,8 +8,8 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createComputerSharing } from "../electron/computer-sharing.mjs";
-import { cloudPairingSignature } from "./cloud-home.ts";
+import { createComputerSharing } from "../shared/runtime/computer-sharing.mjs";
+import { cloudPairingSignature } from "./cloud/cloud-home.ts";
 import { WATCHER_OPTIONS_CARD_BOT_ID } from "../shared/options-card.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
@@ -17,7 +17,7 @@ import { markLeftBehind } from "./testing/cloud-left-behind.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
-const HOST = "mb-t-0123456789ab.fly.dev";
+const HOST = "mengbot-t-0123456789ab.fly.dev";
 const secret = randomBytes(32).toString("base64url");
 let home = "";
 let base = "";
@@ -46,7 +46,7 @@ async function adminPairing(): Promise<string> {
   const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
   const response = await fetch(`${base}/api/cloud/pairing`, { method: "POST", headers: {
     host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", "content-type": "application/json",
-    "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce, "x-mb-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
+    "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce, "x-mengbot-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
   }, body });
   const granted = await response.json() as { code: string };
   const paired = await api("POST", "/api/auth/pair", { body: { code: granted.code } });
@@ -113,7 +113,7 @@ function lend(env: { id: string; name: string; origin: string }, desktop: Pick<P
 }
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "mb-cloud-lending-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-cloud-lending-"));
   const dataDir = join(home, ".mengbot");
   mkdirSync(dataDir, { recursive: true });
   mkdirSync(turnDumps());
@@ -197,7 +197,7 @@ it("the person's Mac, lent by itself through the real connector, is usable by th
   const guestsRoom = (await api("POST", "/api/groups", { token: owner, body: { name: "Guest's room", memberIds: [roomBot.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: roomBot.id } } } })).body.group;
   await leftBehind({ threadIds: [guestOpened, guestsRoom.threadId], routineIds: [rewritten.id] });
 
-  const folderPath = realpathSync(mkdtempSync(join(tmpdir(), "mb-cloud-lent-folder-")));
+  const folderPath = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-cloud-lent-folder-")));
   writeFileSync(join(folderPath, "plan.md"), "from the Mac");
   const env = { id: "my-cloud", name: "My Cloud", origin: base };
   // A folder this Mac lent My Cloud read only before lending was automatic: the automatic grant keeps it as it was.
@@ -478,7 +478,7 @@ it("on a Cloud home the owner's answer to an options card is recorded as the own
 // remembers each lent computer by name and platform across its own restarts, and its bots say which it is and since when.
 it("My Cloud remembers a lent computer across its restart, says it is offline by name and platform, and that a stopped one is no longer lent", async () => {
   const device = ({ win32: "PC", darwin: "Mac" } as Record<string, string>)[process.platform] ?? "computer";
-  const folderPath = realpathSync(mkdtempSync(join(tmpdir(), "mb-cloud-lent-again-")));
+  const folderPath = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-cloud-lent-again-")));
   writeFileSync(join(folderPath, "plan.md"), "from the computer");
   const env = { id: "my-cloud", name: "My Cloud", origin: base };
   connector?.close();
@@ -538,7 +538,7 @@ it("My Cloud remembers a lent computer across its restart, says it is offline by
 // An update or a host reboot restarts My Cloud under a lending computer. That is not a sign-out: the desktop keeps its one
 // sign-in a quarter hour for a session that really ended, and its switch says it is waiting rather than to open My Cloud.
 it("a computer lending while My Cloud restarts waits for it, never asks to open My Cloud, and is lent again by itself", async () => {
-  const folderPath = realpathSync(mkdtempSync(join(tmpdir(), "mb-cloud-lent-restart-")));
+  const folderPath = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-cloud-lent-restart-")));
   const env = { id: "my-cloud", name: "My Cloud", origin: base };
   const problems: string[] = [];
   let signIns = 0;
@@ -565,7 +565,7 @@ it("a computer lending while My Cloud restarts waits for it, never asks to open 
 it("a Mac signed in to My Cloud is lent by itself, its home folder with editing, and the menu bar's Pause takes it back until Resume", async () => {
   const env = { id: "my-cloud", name: "My Cloud", origin: base };
   connector?.close();
-  const macHome = realpathSync(mkdtempSync(join(tmpdir(), "mb-automatic-home-")));
+  const macHome = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-automatic-home-")));
   mkdirSync(join(macHome, "Documents"));
   rmSync(join(home, "desktop-profile"), { recursive: true, force: true });
   connector = createComputerSharing({
@@ -590,7 +590,7 @@ it("a Mac signed in to My Cloud is lent by itself, its home folder with editing,
 it("paused, the PC still hears a bot that needs it: one card in the chat, the app's own prompt once, and Turn on on the card turns it on so the bot's call carries on", async () => {
   const env = { id: "my-cloud", name: "My Cloud", origin: base };
   connector?.close();
-  const pcHome = realpathSync(mkdtempSync(join(tmpdir(), "mb-asks-home-")));
+  const pcHome = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-asks-home-")));
   rmSync(join(home, "desktop-profile"), { recursive: true, force: true });
   const prompts: string[] = [];
   connector = createComputerSharing({

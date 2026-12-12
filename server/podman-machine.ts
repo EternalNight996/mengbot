@@ -1,6 +1,6 @@
 // On a Mac, Podman runs containers inside its own small VM (a "Podman machine"), which stays stopped after the Mac
 // restarts. A bot that needs the Local VM starts that machine itself instead of failing with "Start podman first".
-import { sh, type CommandRunner, type ContainerComputerStatus } from "./container-computer.ts";
+import { sh, type CommandRunner, type ContainerComputerStatus } from "./container/container-computer.ts";
 
 const MACHINE_START_TIMEOUT_MS = 3 * 60_000;
 /** After a failed start, turns get the same message for a while instead of each waiting on another failing start. */

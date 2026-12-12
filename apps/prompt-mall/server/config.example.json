@@ -1,0 +1,24 @@
+{
+  "port": 8790,
+  "host": "0.0.0.0",
+  "siteName": "开箱商城",
+  "allowOrigin": "*",
+  "uploadMaxMB": 3,
+  "admin": {
+    "username": "admin",
+    "password": ""
+  },
+  "webhook": {
+    "url": ""
+  },
+  "secret": "",
+  "mengbotAdminSecret": "",
+  "oidc": {
+    "issuer": "https://accounts.mengbot.com.cn",
+    "clientId": "prompt-mall-cloud",
+    "clientSecret": "",
+    "redirectUri": "",
+    "scope": "openid profile email offline_access",
+    "adminEmail": ""
+  }
+}

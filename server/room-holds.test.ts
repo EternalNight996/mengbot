@@ -8,7 +8,7 @@ import {
   MAX_HELD_MESSAGES,
   rememberHeldMessage,
   stopWordPlacement,
-} from "./room-holds.ts";
+} from "./room/room-holds.ts";
 
 const members = ["scout", "pixel", "bee"];
 

@@ -1,26 +1,26 @@
 // Every reader of a bot's workspace files leaves its private secret files alone: backups, moves to a Cloud or a team,
-// Cloud Files, chat links and folders, attach_file and the extract helper, and browser uploads.
+// Cloud Files, chat links and folders, attach_file, publish_page and the extract helper, and browser uploads.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { skipped } from "../electron/cloud-sync-rules.mjs";
-import { uploadableFiles } from "./browser-upload.ts";
-import { listBotFiles } from "./cloud-send-files.ts";
-import { listMessageFolder, openMessageFile } from "./message-file.ts";
+import { skipped } from "../shared/runtime/cloud-sync-rules.mjs";
+import { uploadableFiles } from "./browser/browser-upload.ts";
+import { listBotFiles } from "./cloud/cloud-send-files.ts";
+import { listMessageFolder, openMessageFile } from "./message/message-file.ts";
 import { botFileSource, readPageBundle } from "./pages/bundle.ts";
-import { SECRET_FILE_REFUSAL, SECRET_FOLDER } from "./secret-folder.ts";
-import { excludedWorkspaceAuthPath } from "./workspace-backup-policy.ts";
-import { omittedFromWorkspaceBackup } from "./workspace-backup.ts";
+import { SECRET_FILE_REFUSAL, SECRET_FOLDER } from "./secret/secret-folder.ts";
+import { excludedWorkspaceAuthPath } from "./workspace/workspace-backup-policy.ts";
+import { omittedFromWorkspaceBackup } from "./workspace/workspace-backup.ts";
 
 let data = "";
 let workspace = "";
 let secret = "";
 
 beforeEach(() => {
-  data = mkdtempSync(join(tmpdir(), "mb-secret-folder-"));
+  data = mkdtempSync(join(tmpdir(), "mengbot-secret-folder-"));
   workspace = join(data, "workspaces", "atlas");
   mkdirSync(join(workspace, SECRET_FOLDER, "thread-1"), { recursive: true });
   secret = join(workspace, SECRET_FOLDER, "thread-1", "card-1");
@@ -52,7 +52,7 @@ describe("a bot's private secret files", () => {
     await opened.handle.close();
   });
 
-  it("are never read by the extract helper or uploaded to a page", async () => {
+  it("are never published, read by the extract helper, or uploaded to a page", async () => {
     await expect(readPageBundle(secret, [workspace])).rejects.toMatchObject({ status: 403, message: SECRET_FILE_REFUSAL });
     await expect(botFileSource(secret, async () => ({ roots: [workspace], vmWorkspace: null }))).rejects.toMatchObject({ status: 403 });
     expect(uploadableFiles([secret], [workspace])).toEqual({ error: SECRET_FILE_REFUSAL });

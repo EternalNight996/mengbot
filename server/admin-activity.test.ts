@@ -21,13 +21,13 @@ import {
   signInListsOf,
   TEAM_BOT_AUDIT_FIELDS,
   type AdminActionRow,
-} from "./admin-activity.ts";
+} from "./admin/admin-activity.ts";
 import { bindDecisionRetention, DEFAULT_DECISION_RETENTION_DAYS, type DecisionRow } from "./decision-log.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const dirs: string[] = [];
 const tempDir = () => {
-  const dir = mkdtempSync(join(tmpdir(), "mb-admin-activity-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-admin-activity-"));
   dirs.push(dir);
   return dir;
 };

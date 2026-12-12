@@ -24,12 +24,12 @@ import {
   trustedSessionMcpUrl,
   validateConnectorGrants,
 } from "./composio.ts";
-import { forgetProjectAuthConfigs } from "./composio-project.ts";
+import { forgetProjectAuthConfigs } from "./composio/composio-project.ts";
 import {
   CONNECTOR_ALLOWED_TOOLS_ENV,
   CONNECTOR_SERVICE_SLUGS_ENV,
   parseConnectorServiceSlugsEnv,
-} from "./connector-advertisement.ts";
+} from "./connector/connector-advertisement.ts";
 import type { ConnectorToolGrant } from "../shared/wire.ts";
 import { CURATED_CONNECTOR_SLUGS } from "../shared/connector-curated.ts";
 
@@ -1226,7 +1226,7 @@ describe.sequential("Composio Sessions", () => {
         const since = calls.slice(before);
         const links = since.filter((call) => call.method === "POST" && call.path.endsWith("/link"));
         expect(links).toHaveLength(2);
-        for (const link of links) expect(link.body).toEqual({ toolkit: "slack", alias: expect.stringMatching(/^mb-retry-[0-9a-f-]{36}$/) });
+        for (const link of links) expect(link.body).toEqual({ toolkit: "slack", alias: expect.stringMatching(/^mengbot-retry-[0-9a-f-]{36}$/) });
         expect(links[0].body.alias).not.toBe(links[1].body.alias);
         expect(since.filter((call) => call.path.endsWith("/connected_accounts")).every((call) =>
           new URLSearchParams(call.query).get("user_ids") === "mengbot_existing"

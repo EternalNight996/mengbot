@@ -28,7 +28,7 @@ import {
   turnEngine,
   type BridgeEngine,
   type EngineHost,
-} from "./agents-bridge-switch.ts";
+} from "./agents/agents-bridge-switch.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { instanceConfigs, parseConfigPatch, parseStoredConfig } from "./config.ts";
 import { BRIDGE_HOT_TOOL_NAMES, FIND_TOOL, USE_TOOL, agentsToolBridged } from "./drivers/agents-bridge.ts";
@@ -41,7 +41,7 @@ const ON = { features: { agentsToolBridge: true } };
 // Every folder a decision below reads is one of these: never the machine's
 // own home, project or policy files.
 const folders: string[] = [];
-const folder = () => { const made = mkdtempSync(join(tmpdir(), "mb-bridge-switch-")); folders.push(made); return made; };
+const folder = () => { const made = mkdtempSync(join(tmpdir(), "mengbot-bridge-switch-")); folders.push(made); return made; };
 afterAll(async () => { for (const made of folders) await removeTempDir(made); });
 /** A machine with no Claude settings anywhere. */
 const HOST: EngineHost = { home: folder(), managedPolicyFiles: [join(folder(), "managed-settings.json")] };
@@ -769,13 +769,13 @@ describe("what the prompt builder and the Activity log load", () => {
       const result = await build({ entryPoints: [join(here, entry)], bundle: true, platform: "node", format: "esm", write: false, metafile: true, logLevel: "silent", packages: "external" });
       return Object.keys(result.metafile.inputs);
     };
-    for (const entry of ["system-prompt.ts", "activity.ts", "agents-bridge-names.ts", "mcp-gate.ts", "drivers/agents-proxy.ts"]) {
+    for (const entry of ["system-prompt.ts", "activity.ts", "agents/agents-bridge-names.ts", "mcp/mcp-gate.ts", "drivers/agents-proxy.ts"]) {
       const inputs = await loaded(entry);
-      const drivers = inputs.filter((input) => /server\/drivers\/(claude|codex|pi|openai-chat|muse-code)\.ts$|server\/drivers\/acp\/|agents-bridge-switch\.ts$/.test(input));
+      const drivers = inputs.filter((input) => /server\/drivers\/(claude|codex|pi|openai-chat|muse-code)\.ts$|server\/drivers\/acp\/|server\/agents\/agents-bridge-switch\.ts$/.test(input));
       expect(drivers, entry).toEqual([]);
     }
     // and the switch, which reads the drivers to decide, is where they are loaded from
-    expect((await loaded("agents-bridge-switch.ts")).some((input) => input.endsWith("server/drivers/claude.ts"))).toBe(true);
+    expect((await loaded("agents/agents-bridge-switch.ts")).some((input) => input.endsWith("server/drivers/claude.ts"))).toBe(true);
   }, 60_000);
 });
 

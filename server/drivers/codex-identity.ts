@@ -2,7 +2,7 @@
 // API-key or keyring login with an old file's email. Only the protocol's display email leaves here.
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import { userHome } from "../env-path.ts";
+import { userHome } from "../env/env-path.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 
 const MAX_OUTPUT = 16_384;

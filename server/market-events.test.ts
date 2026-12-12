@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-import { librarySourceSlug, marketActor, marketEventsUrl, reportMarketEvent } from "./market-events.ts";
+import { librarySourceSlug, marketActor, marketEventsUrl, reportMarketEvent } from "./market/market-events.ts";
 
 const jsonResponse = (status = 201): Response =>
   new Response(JSON.stringify({ ok: true }), { status, headers: { "content-type": "application/json" } });

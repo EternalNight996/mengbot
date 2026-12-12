@@ -1,10 +1,10 @@
 // What a bot's turn is told about its teammates' open work: the assignments it still waits on, and, for a Chief, the
 // questions teammates it manages wait on the person for.
 import type { PersonWait } from "../../shared/person-wait.ts";
-import { chiefLevel } from "../chief-level.ts";
+import { chiefLevel } from "../chief/chief-level.ts";
 import type { HandoffView } from "../coordinator.ts";
-import { escapeNotes } from "../peer-provenance.ts";
-import { canManage } from "../peer-roster.ts";
+import { escapeNotes } from "../peer/peer-provenance.ts";
+import { canManage } from "../peer/peer-roster.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { SAY_LONG_WAIT, waitedLong, waitedWords, waitNow } from "./long-waits.ts";
 

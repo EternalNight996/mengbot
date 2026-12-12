@@ -7,8 +7,8 @@ import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { WELCOME_VERSION } from "../electron/onboarding-record.mjs";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { WELCOME_VERSION } from "../shared/runtime/onboarding-record.mjs";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 import { startBrokerFake, type BrokerFake } from "./testing/broker-fake.ts";
 
 const { MB_UI_CHROMIUM: chromiumPath, MB_UI_PLAYWRIGHT_CORE: playwrightPath, MB_UI_DIST: dist } = process.env;

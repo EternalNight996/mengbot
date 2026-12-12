@@ -9,18 +9,18 @@ import { z } from "zod";
 
 import { botAvatarUrlSchema } from "../../shared/bot-avatar.ts";
 import { readAttachment } from "../attachments.ts";
-import { arrivedRoute, automationsOffRoute, homeRoute } from "../cloud-send-arrived.ts";
-import { moveFilesRoute } from "../cloud-send-files.ts";
-import { automatedBot, moveBotParts, moveItems, moveKindsRoute, type MoveKindsDeps } from "../cloud-send-kinds.ts";
-import { cloudSendManifest } from "../cloud-send-manifest.ts";
-import { moveMemoryRoute, type MoveMemoryDeps } from "../cloud-send-memory.ts";
-import { cloudSendSummary, partHash, type CloudSendSources } from "../cloud-send.ts";
-import { cloudSendChatsRoute, type CloudSendChatsDeps } from "../cloud-send-chats.ts";
-import { loginFingerprints, VERIFY_NONCE } from "../cloud-send-verify.ts";
+import { arrivedRoute, automationsOffRoute, homeRoute } from "../cloud/cloud-send-arrived.ts";
+import { moveFilesRoute } from "../cloud/cloud-send-files.ts";
+import { automatedBot, moveBotParts, moveItems, moveKindsRoute, type MoveKindsDeps } from "../cloud/cloud-send-kinds.ts";
+import { cloudSendManifest } from "../cloud/cloud-send-manifest.ts";
+import { moveMemoryRoute, type MoveMemoryDeps } from "../cloud/cloud-send-memory.ts";
+import { cloudSendSummary, partHash, type CloudSendSources } from "../cloud/cloud-send.ts";
+import { cloudSendChatsRoute, type CloudSendChatsDeps } from "../cloud/cloud-send-chats.ts";
+import { loginFingerprints, VERIFY_NONCE } from "../cloud/cloud-send-verify.ts";
 import type { AppConfig } from "../config.ts";
-import type { LoginStore } from "../login-store.ts";
-import type { MoveAutomations } from "../move-freeze.ts";
-import { threadHeads } from "../message-db.ts";
+import type { LoginStore } from "../login/login-store.ts";
+import type { MoveAutomations } from "../move/move-freeze.ts";
+import { threadHeads } from "../message/message-db.ts";
 import type { LineLanguage } from "../server-lines.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
@@ -28,7 +28,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 export interface CloudSendRouteDeps extends Pick<CloudSendSources, "appVersion" | "bots" | "skills"> {
   messagesTail(threadId: string, limit: number): { messages: ReadonlyArray<{ role: string; text?: string }>; hasMore: boolean };
-  logins: Pick<LoginStore, "changes" | "get" | "onePasswordConnectedAt" | "onePasswordGrants" | "onePasswordToken">;
+  logins: Pick<LoginStore, "changes" | "get" | "bitwardenConnectedAt" | "bitwardenGrants" | "bitwardenCredentials">;
   config(): Pick<AppConfig, "profile" | "language">;
   lineLanguage?: LineLanguage;
   chats?: CloudSendChatsDeps;
@@ -65,9 +65,9 @@ export function createCloudSendRoutes(deps: CloudSendRouteDeps): RouteHandler {
     skills: deps.skills,
     picture: (avatarUrl) => botAvatarUrlSchema.safeParse(avatarUrl).success ? readAttachment(avatarUrl.slice("/api/attachments/".length))?.bytes ?? null : null,
     logins: () => deps.logins.changes(),
-    onePassword: () => {
-      const connectedAt = deps.logins.onePasswordConnectedAt();
-      return connectedAt === null ? null : { connectedAt, grants: deps.logins.onePasswordGrants() };
+    bitwarden: () => {
+      const connectedAt = deps.logins.bitwardenConnectedAt();
+      return connectedAt === null ? null : { connectedAt, grants: deps.logins.bitwardenGrants() };
     },
     settings: () => { const { profile, language } = deps.config(); return { profile, language }; },
     ...(deps.move ? { move: { items: (bots: ReadonlySet<string>, only?: BotRecord) => moveItems(deps.move!, bots, only), botParts: (bot: BotRecord) => moveBotParts(bot, partHash) } } : {}),

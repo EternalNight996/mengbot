@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CLOUD_ENTITLEMENT_FILE, planCapsFrom, readPlanCaps } from "./cloud-entitlement.ts";
+import { CLOUD_ENTITLEMENT_FILE, planCapsFrom, readPlanCaps } from "./cloud/cloud-entitlement.ts";
 
 const now = Date.parse("2026-11-10T00:00:00Z");
 const active = { status: "active", expiresAt: now + 86_400_000, caps: { bots: 10, apps: 5 }, plan: "pro", tier: "pro" };

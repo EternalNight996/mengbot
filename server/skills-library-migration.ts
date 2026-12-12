@@ -9,7 +9,7 @@ import {
   libraryArchiveDirectory,
   readSkillLibraryIndex,
   skillsLibraryRoot,
-} from "./skill-library.ts";
+} from "./skill/skill-library.ts";
 import { listMigratableSkills, removeManifestEntry } from "./skills.ts";
 
 export interface SkillMigrationOutcome {

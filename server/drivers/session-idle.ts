@@ -1,6 +1,6 @@
-import { availableMemory, boxMemory, type BoxMemory } from "../box-memory.ts";
-import { engineMemory, type EngineMemory } from "../engine-memory.ts";
-import { seenWithin } from "../thread-presence.ts";
+import { availableMemory, boxMemory, type BoxMemory } from "../box/box-memory.ts";
+import { engineMemory, type EngineMemory } from "../engine/engine-memory.ts";
+import { seenWithin } from "../thread/thread-presence.ts";
 
 export interface SessionIdlePolicy {
   idleMs: number;

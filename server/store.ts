@@ -4,43 +4,46 @@ import { join } from "node:path"; import { isDeepStrictEqual } from "node:util";
 import { OwnedFile, writeFileAtomic } from "./atomic.ts"; import { saveSoon } from "./save-batch.ts"; import { discardNativeLog } from "./drivers/native.ts";
 import { commitRegistryChange, keptRevocation, saveRegistryFor, touchesPermissions } from "./registry-save.ts";
 import { parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts"; import { grantScopedApps } from "../shared/connector-scopes.ts";
+import { isGearId } from "../shared/gear.ts";
 import { reorderStable } from "../shared/bot-order.ts";
 import { botOwner, chiefConflict, chiefScope, ownerEmail } from "../shared/bot-owner.ts";
 import { ensureSections, readSections, changeEmptySection } from "./section-context.ts";
-import type { TeamComputers } from "./team-computers.ts";
-import { removeBotFolder, soulFile, soulHash, writeSoulMirror } from "./bot-folder.ts";
-import type { BotProfilePatch } from "./bot-profile.ts";
-import { peerAllowKey, type PeerAction } from "./peer-approval-key.ts";
+import type { TeamComputers } from "./team/team-computers.ts";
+import { removeBotFolder, soulFile, soulHash, writeSoulMirror } from "./bot/bot-folder.ts";
+import type { BotProfilePatch } from "./bot/bot-profile.ts";
+import { peerAllowKey, type PeerAction } from "./peer/peer-approval-key.ts";
 import { DATA_DIR, EVENTS_DIR, NATIVE_DIR, loadBrowserProfileIdAliases } from "./config.ts";
-import * as mdb from "./message-db.ts";
-import { forgetBotMemoryJournal, journalFile } from "./memory-journal.ts";
+import * as mdb from "./message/message-db.ts";
+import { forgetBotMemoryJournal, journalFile } from "./memory/memory-journal.ts";
 import { runCommand, type Command } from "./commands.ts";
 import { workspaceDir } from "./workspace.ts";
 import type { Destination } from "./surface.ts";
 import { newId, type ModelSelection } from "./contracts.ts";
+import type { NewBotAssignment } from "../shared/auto-assign.ts";
+import type { ModelAssignment } from "../shared/auto-assign.ts";
 import { pickBotName } from "./names.ts";
-import { rotationColor } from "./bot-look.ts";
-import { redactBotAuthored } from "./message-redaction.ts";
+import { bodyForNewBot, pickNewBotBody, rotationColor } from "./bot/bot-look.ts";
+import { redactBotAuthored } from "./message/message-redaction.ts";
 import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN, botAvatarProfile, clampAvatarFocus, clampAvatarZoom } from "../shared/bot-avatar.ts";
 import { approvalModeFor, isApprovalMode, modelSwitchNeedsAsk, threadApproval, type ApprovalMode } from "../shared/approval-mode.ts";
 import { lastChangeRequestUrl } from "../shared/thread-link.ts";
-import { REMOVED_COMPUTER_DRIVER, type ComputerEngineMove } from "./computer-engine-removal.ts";
+import { REMOVED_COMPUTER_DRIVER, type ComputerEngineMove } from "./computer/computer-engine-removal.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import type { GroupGoalRunCardData } from "../shared/group-goal-run.ts";
 import { isMentionBoundary, isMentionNameContinuation } from "../shared/mention-boundary.ts"; import { resolveMentions } from "../shared/room-mentions.ts";
 import type { HandedState } from "./delta-context.ts";
-import type { AgentPart, PartPair, RoomPart } from "./package-parts.ts";
+import type { AgentPart, PartPair, RoomPart } from "./package/package-parts.ts";
 import type {
   BotActivity, GroupDefaultResponder, GroupTask as GroupTaskRecord,
   TaskClosedBy, TaskOpenedBy, TaskUsage, WireBot, WireGroup,
   WireMessage, WireTask, BotProject as BotProjectRecord,
 } from "../shared/wire.ts";
 import { movesThreadToTop, nextOpenThread } from "../shared/wire.ts";
-import { parseConnectorTools } from "./connector-tools.ts";
+import { parseConnectorTools } from "./connector/connector-tools.ts";
 import { sameModelSelection } from "../shared/thread-model.ts";
-import { initialGreetingMessage } from "./initial-greeting.ts"; import { createDefaultBot, defaultBotRefusal, type DefaultBotIntro } from "./default-bot.ts";
+import { initialGreetingMessage } from "./initial-greeting.ts"; import { createDefaultBot, defaultBotRefusal, type DefaultBotIntro } from "./default/default-bot.ts";
 import { appsFromCreator } from "./inherited-apps.ts";
-import { ThreadCache, type ThreadState } from "./thread-cache.ts";
+import { ThreadCache, type ThreadState } from "./thread/thread-cache.ts";
 export type {
   BotActivity, GroupDefaultResponder, OptionCardData,
   SecretRequestCardData, Surface, TaskClosedBy, TaskOpenedBy, TaskUsage,
@@ -192,6 +195,11 @@ export const botWireProjectionIsExact: BotWireProjectionIsExact = true;
 
 const BOTS_FILE = join(DATA_DIR, "bots.json");
 const GROUPS_FILE = join(DATA_DIR, "groups.json");
+/** Project rooms that must work in the shared repo; backfilled once at startup (with their stale null pin cleared). */
+const PROJECT_ROOM_CWD: Record<string, string> = {
+  "96882f61-2eab-4bf9-8c9a-124abe8b8813": "F:\\MengBotJob\\mengbot\\mengbot",
+  "2abf09ef-1b78-42be-9391-01261956b7d8": "F:\\MengBotJob\\mengbot\\mengbot",
+};
 const THREAD_MODEL_COPIES_CLEARED = join(DATA_DIR, "thread-model-copies-cleared");
 const ASKED_AT_FILLED = join(DATA_DIR, "asked-at-filled");
 
@@ -236,6 +244,23 @@ export function normalizeGroupDefaultResponder(
   }
   if (memberIds.length === 0) return { kind: "mentions" };
   return { kind: "member", botId: memberIds[0] };
+}
+
+/** The lead a room gets when none is set: its department head (a member who is a Chief of Staff), else its default
+ * responder, else its first member. */
+export function backfillRoomLead(
+  bots: readonly Pick<BotRecord, "id" | "chiefOfStaff">[],
+  group: Pick<GroupRecord, "memberIds" | "defaultResponder">,
+): string | undefined {
+  const members = group.memberIds ?? [];
+  if (!members.length) return undefined;
+  const chiefs = new Set(bots.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id));
+  const chief = members.find((id) => chiefs.has(id));
+  if (chief) return chief;
+  const responder = group.defaultResponder;
+  if (responder?.kind === "member" && members.includes(responder.botId)) return responder.botId;
+  if (responder?.kind === "auto" && responder.fallbackBotId && members.includes(responder.fallbackBotId)) return responder.fallbackBotId;
+  return members[0];
 }
 
 export function roomResponders<T extends { id: string; name: string; hidden?: boolean }>(
@@ -289,7 +314,8 @@ export class Store {
   groups: GroupRecord[] = [];
   private threads = new ThreadCache(() => this.busyThreadIds());
   private defaultSelection: () => ModelSelection;
-  private completeNewBotSelection: (selection: ModelSelection) => ModelSelection;
+  private completeNewBotSelection: (selection: ModelSelection, role?: string) => ModelSelection;
+  private completeAutoAssign?: (role?: string) => NewBotAssignment | null;
   private driverKindOf: (instanceId: string) => string | undefined;
   private initialLanguage: string | (() => string);
   private personName: () => string | undefined;
@@ -301,16 +327,19 @@ export class Store {
 
   constructor(
     defaultSelection: () => ModelSelection,
-    completeNewBotSelection: (selection: ModelSelection) => ModelSelection = (selection) => selection,
+    completeNewBotSelection: (selection: ModelSelection, role?: string) => ModelSelection = (selection) => selection,
     /** Unknown counts as another driver, so Full and Custom fall back to Ask. */
     driverKindOf: (instanceId: string) => string | undefined = () => undefined,
     initialLanguage: string | (() => string) = Intl.DateTimeFormat().resolvedOptions().locale,
     /** The person a new bot's greeting names, read as each bot is created; undefined where no one person owns the
      * server. */
     personName: () => string | undefined = () => undefined,
+    /** When there is no explicit template model, this picks one (role-aware) before falling back to `defaultSelection`. */
+    completeAutoAssign?: (role?: string) => NewBotAssignment | null,
   ) {
     this.defaultSelection = defaultSelection;
     this.completeNewBotSelection = completeNewBotSelection;
+    this.completeAutoAssign = completeAutoAssign;
     this.driverKindOf = driverKindOf;
     this.initialLanguage = initialLanguage;
     this.personName = personName;
@@ -363,6 +392,12 @@ export class Store {
       }
       if (b.autoStartVps !== undefined && b.autoStartVps !== true && b.autoStartVps !== false) {
         delete b.autoStartVps;
+        botsMigrated = true;
+      }
+      // 装备模式 is format-checked only: a typo on disk reads as none, exactly like an absent field, so an old
+      // bots.json is never rewritten just for being old.
+      if (b.gear !== undefined && b.gear !== "" && !isGearId(b.gear)) {
+        delete b.gear;
         botsMigrated = true;
       }
       if (b.managedSections !== undefined && (!b.chiefOfStaff || !Array.isArray(b.managedSections) ||
@@ -512,6 +547,29 @@ export class Store {
       g.pinnedCwd = active.pinnedCwd;
       g.pinnedMessageId = active.pinnedMessageId;
     }
+    // One-time backfill: rooms missing a lead get one, and the project rooms get their shared working folder (with a
+    // stale null pin cleared so the next turn re-pins it). Applied in memory only, then saved.
+    let roomsBackfilled = 0;
+    for (const g of this.groups) {
+      if (g.dm) continue;
+      if (!g.leadBotId) {
+        const lead = backfillRoomLead(this.bots, g);
+        if (lead) {
+          g.leadBotId = lead;
+          roomsBackfilled += 1;
+          groupsMigrated = true;
+        }
+      }
+      const projectCwd = PROJECT_ROOM_CWD[g.id];
+      if (projectCwd && !g.cwd) {
+        g.cwd = projectCwd;
+        const active = g.tasks?.find((task) => task.threadId === g.threadId);
+        if (active && active.pinnedCwd == null) delete active.pinnedCwd;
+        if (g.pinnedCwd == null) delete g.pinnedCwd;
+        groupsMigrated = true;
+      }
+    }
+    if (roomsBackfilled) console.info(`[rooms] backfilled ${roomsBackfilled} room${roomsBackfilled === 1 ? "" : "s"} with a lead`);
     if (groupsMigrated) this.saveGroups();
     const clearModelCopies = !existsSync(THREAD_MODEL_COPIES_CLEARED) && (botsLoaded || !existsSync(BOTS_FILE));
     const fillAskedAts = !existsSync(ASKED_AT_FILLED) && (botsLoaded || !existsSync(BOTS_FILE));
@@ -847,6 +905,10 @@ export class Store {
       bulletin?: string;
       defaultResponder?: GroupDefaultResponder;
       completed?: boolean; id?: string; threadId?: string;
+      /** The room's shared working folder (validated by the caller). */
+      cwd?: string;
+      /** The bot that leads this project group (组长); must be one of memberIds. */
+      leadBotId?: string;
     },
   ): GroupRecord {
     this.rememberSections([section]);
@@ -866,6 +928,8 @@ export class Store {
       dm: dm || undefined,
       busyBotId: null,
       section,
+      cwd: setup?.cwd,
+      leadBotId: setup?.leadBotId,
     };
     if (!dm) {
       group.tasks = [{ threadId, title: UNTITLED_TASK, createdAt, updatedAt: createdAt }];
@@ -884,7 +948,7 @@ export class Store {
     );
   }
 
-  patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "defaultResponder" | "bulletin" | "description" | "unread" | "lastReadMessageId" | "busyBotId" | "cwd" | "pinnedMessageId" | "section" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "installedPackage" | "turnTimeoutMinutes" | "holds" | "heldMessages">>): GroupRecord | null {
+  patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "defaultResponder" | "bulletin" | "description" | "unread" | "lastReadMessageId" | "busyBotId" | "cwd" | "leadBotId" | "pinnedMessageId" | "section" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "installedPackage" | "turnTimeoutMinutes" | "holds" | "heldMessages">>): GroupRecord | null {
     const group = this.group(id);
     if (!group) return null;
     if (Object.prototype.hasOwnProperty.call(patch, "section")) {
@@ -1301,8 +1365,45 @@ export class Store {
     return this.bots.find((b) => b.threadId === threadId || b.tasks?.some((t) => t.threadId === threadId)) ?? null;
   }
 
-  private newBotSelection(requested?: ModelSelection): ModelSelection {
-    return this.completeNewBotSelection(requested ?? this.defaultSelection());
+  private newBotSelection(requested?: ModelSelection, role?: string): NewBotAssignment {
+    if (requested?.instanceId || requested?.model) {
+      return { selection: this.completeNewBotSelection(requested, role) };
+    }
+    return this.runAutoAssign(role);
+  }
+
+  /** 自动分配的 fail-open 边界：任何异常 / 非法答案 / 全排除都回退默认模型并带 fallbackReason，绝不抛出、绝不阻塞建员工。 */
+  private runAutoAssign(role?: string): NewBotAssignment {
+    if (!this.completeAutoAssign) {
+      return { selection: this.completeNewBotSelection(this.defaultSelection(), role) };
+    }
+    const fallback = (reason: string, base?: ModelAssignment): NewBotAssignment => ({
+      selection: this.completeNewBotSelection(this.defaultSelection(), role),
+      assignment: {
+        assignmentReason: base?.assignmentReason ?? [],
+        candidates: base?.candidates ?? [],
+        excluded: base?.excluded ?? [],
+        noAvailableTarget: base?.noAvailableTarget ?? false,
+        fallbackReason: reason,
+      },
+    });
+    let result: NewBotAssignment | null;
+    try {
+      result = this.completeAutoAssign(role);
+    } catch {
+      return fallback("exception");
+    }
+    if (result === null) {
+      // 自动分配关闭（或无需分配）→ 默认选择，不写 assignment、不写 fallbackReason。
+      return { selection: this.completeNewBotSelection(this.defaultSelection(), role) };
+    }
+    const selection = result.selection;
+    if (!selection?.instanceId || !selection?.model) {
+      // 全排除（selection 为空 + noAvailableTarget）与非法答案（selection 为空）都回退，用不同 fallbackReason 区分。
+      const reason = result.assignment?.noAvailableTarget ? "no-available-target" : "invalid-selection";
+      return fallback(reason, result.assignment);
+    }
+    return result;
   }
 
   createBot(
@@ -1314,6 +1415,8 @@ export class Store {
     > = {},
     opts: {
       seedMessages?: boolean; id?: string; threadId?: string;
+      /** "random": pick a stable unused body; "none": leave it unset (the default bot's peach). */
+      body?: "random" | "none";
     } = {},
   ): BotRecord {
     const toolScope = parseToolScope(profile.toolScope);
@@ -1321,8 +1424,10 @@ export class Store {
     this.rememberSections([profile.section]);
     const name = profile.name?.trim() || pickBotName(this.bots.map((b) => b.name), typeof this.initialLanguage === "function" ? this.initialLanguage() : this.initialLanguage);
     const section = sectionKey(profile.section);
+    const assigned = this.newBotSelection(profile.modelSelection, profile.title);
+    const id = opts.id ?? newId();
     const bot: BotRecord = {
-      id: opts.id ?? newId(),
+      id,
       threadId: opts.threadId ?? newId(),
       name,
       title: profile.title ?? "",
@@ -1332,12 +1437,16 @@ export class Store {
       notifications: true,
       color: profile.color ?? rotationColor(this.bots.length), mascotFaceColor: profile.mascotFaceColor ?? undefined,
       ...(profile.mascotExpression ? { mascotExpression: profile.mascotExpression } : {}),
-      ...(profile.mascotBody ? { mascotBody: profile.mascotBody } : {}),
+      ...(() => {
+        const body = bodyForNewBot(id, profile.mascotBody, this.bots, opts.body ?? "random");
+        return body ? { mascotBody: body } : {};
+      })(),
       // Restricted from its first frame: no one else is ever told it exists.
       ...(profile.visibility && profile.visibility !== "everyone" ? { visibility: structuredClone(profile.visibility) } : {}),
       ...(toolScope.scope ? { toolScope: toolScope.scope } : {}),
       unread: false,
-      modelSelection: this.newBotSelection(profile.modelSelection),
+      modelSelection: assigned.selection,
+      ...(assigned.assignment ? { modelAssignment: assigned.assignment } : {}),
       resumeCursors: {},
       createdAt: Date.now(),
     };
@@ -1386,10 +1495,11 @@ export class Store {
       if (operation.action === "create") {
         if (at >= 0 || !operation.threadId || !operation.fields.name || !operation.fields.modelSelection) throw new Error("Invalid new bot in team setup");
         const createdAt = Date.now();
-        const modelSelection = this.newBotSelection(operation.fields.modelSelection);
+        const assigned = this.newBotSelection(operation.fields.modelSelection, operation.fields.title);
         next = { id: operation.botId, threadId: operation.threadId, name: operation.fields.name,
-          title: "", description: "", soul: "", notifications: true, color: rotationColor(nextBots.length), unread: false,
-          resumeCursors: {}, createdAt, ...operation.fields, modelSelection,
+          title: "", description: "", soul: "", notifications: true, color: rotationColor(nextBots.length), mascotBody: pickNewBotBody(operation.botId, nextBots), unread: false,
+          resumeCursors: {}, createdAt, ...operation.fields, modelSelection: assigned.selection,
+          ...(assigned.assignment ? { modelAssignment: assigned.assignment } : {}),
           autoApprove: false, approvePeerComms: false,
           // A restricted Chief never creates a bot everyone sees.
           ...(chief.visibility && chief.visibility !== "everyone" ? { visibility: structuredClone(chief.visibility) } : {}),
@@ -1460,6 +1570,38 @@ export class Store {
     this.bots = this.bots.map((candidate) => candidate.id === id ? next : candidate);
     this.emit({ type: "bot", botId: id });
     return next;
+  }
+
+  /** A provider, or one of its models, was switched off: every bot and conversation that named it moves to
+   * `replacement`. A move a conversation would need to ask about starts on Ask, as any other model switch does. */
+  moveSelections(shouldMove: (selection: ModelSelection) => boolean, replacement: ModelSelection): number {
+    const changed: BotRecord[] = [];
+    const next = this.bots.map((bot) => {
+      let updated: BotRecord = bot;
+      if (shouldMove(bot.modelSelection)) {
+        updated = { ...bot, modelSelection: structuredClone(replacement), tasks: this.withDefaultModel(bot, replacement) };
+      }
+      const tasks = updated.tasks;
+      if (tasks?.some((task) => task.modelSelection && shouldMove(task.modelSelection))) {
+        updated = { ...updated, tasks: tasks.map((task) => task.modelSelection && shouldMove(task.modelSelection)
+          ? {
+              ...task, modelSelection: structuredClone(replacement),
+              ...(this.switchNeedsAsk(bot.id, task.threadId, task.modelSelection, replacement) ? structuredClone(ASK_NOW) : {}),
+            }
+          : task) };
+      }
+      if (updated.fallback?.some(shouldMove)) {
+        const kept = updated.fallback.filter((candidate) => !shouldMove(candidate));
+        updated = { ...updated, fallback: kept.length ? kept : undefined };
+      }
+      if (updated !== bot) changed.push(updated);
+      return updated;
+    });
+    if (!changed.length) return 0;
+    this.saveBots(next);
+    this.bots = next;
+    for (const bot of changed) this.emit({ type: "bot", botId: bot.id });
+    return changed.length;
   }
 
   deleteBot(id: string, setupRequest?: TeamSetupRequest): boolean {
@@ -1943,6 +2085,17 @@ export class Store {
     });
     this.emit({ type: "group", groupId: group.id });
     return cwd;
+  }
+
+  /** Clears a null folder pin (first turn ran without a folder) so a later turn re-pins with a newly chosen folder. */
+  resetGroupCwdPin(groupId: string): void {
+    const group = this.group(groupId);
+    if (!group || group.dm) return;
+    const task = this.activeGroupTask(groupId);
+    this.commitGroupChange(group, "the room's folder", () => {
+      if (task && task.pinnedCwd == null) delete task.pinnedCwd;
+      if (group.pinnedCwd == null) delete group.pinnedCwd;
+    });
   }
 
   project(botId: string, projectId: string): BotProjectRecord | undefined {

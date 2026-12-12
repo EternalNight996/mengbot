@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createHostScreenLease, screenCheckFailedText } from "./host-screen-lease.mjs";
+import { createHostScreenLease, screenCheckFailedText } from "../shared/runtime/host-screen-lease.mjs";
 
 const answer = (status, body) => async () => new Response(body === undefined ? "" : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const lease = fetch => createHostScreenLease({ fetch, url: () => "http://127.0.0.1:1/api/desktop/shared-computer-control", timeoutMs: 200 });

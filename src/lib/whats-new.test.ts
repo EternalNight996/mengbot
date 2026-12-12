@@ -7,7 +7,7 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 import { track } from "@/lib/analytics";
 import { setLocale } from "@/lib/i18n";
 import { WHATS_NEW_NOTICE } from "@/lib/notices";
-import { newCloudUrl, reportWhatsNew, startTeamUrl, WHATS_NEW_SOURCES, whatsNewAudience, whatsNewCloudSite, whatsNewSlides, whatsNewView, type WhatsNewView } from "./whats-new";
+import { newCloudUrl, reportWhatsNew, startTeamUrl, WHATS_NEW_SOURCES, whatsNewAudience, whatsNewSlides, whatsNewView, type WhatsNewView } from "./whats-new";
 
 const DAY = 86_400_000, NOW = Date.UTC(2026, 10, 12);
 const OFFER: CloudOffer = { recommended: "pro", refundDays: 14, plans: [
@@ -18,7 +18,7 @@ const free: CloudAccountState = { status: "connected", account: { id: "a", email
 const onPlan = (tier: string, extra: Partial<CloudAccountState> = {}): CloudAccountState =>
   ({ ...free, entitlement: { plan: "pro", tier, status: "active", expiresAt: NOW + 30 * DAY, version: 2 }, ...extra });
 const listed = (patch: Partial<CloudListEntry>): CloudListEntry => ({ id: "c1", name: "My Cloud", color: null, role: "owner", tier: "pro", runsOn: "cloud", status: "ready",
-  origin: "https://mb-c1.fly.dev", teamId: null, primary: true, managed: true, ...patch });
+  origin: "https://mengbot-c1.fly.dev", teamId: null, primary: true, managed: true, ...patch });
 const team = { id: "t1", name: "Design Studio", role: "member" as const, machine: null };
 const running = { state: "active" as const, tier: "pro", endsAt: NOW + DAY, amount: 4900, chargeAt: NOW + DAY, holdUntil: null, deleteAt: null, keep: "none" as const };
 
@@ -98,13 +98,12 @@ describe("the slides' plans, from the Admin's offer", () => {
 });
 
 describe("the funnel", () => {
-  it("each slide's links carry its own source tag, to the Cloud website; a staging Admin gets none", () => {
+  it("each slide's links carry its own source tag, to the Cloud website or the staging Admin's", () => {
     expect(WHATS_NEW_SOURCES).toEqual({ pro: "app_whats_new_pro", team: "app_whats_new_team" });
-    const site = whatsNewCloudSite(false);
-    expect(site).toBe("https://cloud.mengbot.com.cn");
-    expect(newCloudUrl(site!)).toBe("https://cloud.mengbot.com.cn/cloud?src=app_whats_new_pro");
-    expect(startTeamUrl(site!)).toBe("https://cloud.mengbot.com.cn/pro/buy?plan=team&src=app_whats_new_team");
-    expect(whatsNewCloudSite(true), "a staging Admin's website address is not this app's to guess").toBeNull();
+    expect(newCloudUrl()).toBe("https://cloud.mengbot.com.cn/cloud?src=app_whats_new_pro");
+    expect(startTeamUrl()).toBe("https://cloud.mengbot.com.cn/pro/buy?plan=team&src=app_whats_new_team");
+    expect(newCloudUrl(true)).toBe("https://mengbot-cloud-staging.fly.dev/cloud?src=app_whats_new_pro");
+    expect(startTeamUrl(true)).toBe("https://mengbot-cloud-staging.fly.dev/pro/buy?plan=team&src=app_whats_new_team");
     for (const tag of Object.values(WHATS_NEW_SOURCES)) expect(tag, "the Admin's tag form").toMatch(/^[a-z0-9_]{1,32}$/);
   });
 

@@ -63,7 +63,7 @@ describe("transcript pages on bot and room frames", () => {
   const newestPage = Array.from({ length: 50 }, (_, i) => `message ${LONG - 50 + i}`);
 
   beforeAll(async () => {
-    home = mkdtempSync(join(tmpdir(), "mb-thread-page-frames-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-thread-page-frames-"));
     const data = join(home, ".mengbot");
     mkdirSync(data, { recursive: true });
     // one deliberately unknown driver: no engine CLI runs, nothing answers

@@ -31,7 +31,7 @@ describe("GitHub Copilot ACP driver", () => {
 
   beforeEach(() => {
     ensureDirs();
-    scratch = mkdtempSync(join(tmpdir(), "mb-copilot-contract-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-copilot-contract-"));
   });
   afterEach(async () => {
     recorder?.stop();
@@ -206,20 +206,20 @@ describe("GitHub Copilot ACP driver", () => {
       return join(home, "session-state", id);
     };
     const env = { COPILOT_HOME: home };
-    const ours = session("ours", join(scratch, "mb-acp-models-x"));
-    await forgetCopilotDiscoverySession({ sessionId: "ours", cwd: join(scratch, "mb-acp-models-x"), env });
+    const ours = session("ours", join(scratch, "mengbot-acp-models-x"));
+    await forgetCopilotDiscoverySession({ sessionId: "ours", cwd: join(scratch, "mengbot-acp-models-x"), env });
     expect(existsSync(ours)).toBe(false);
     // A quoted value, a trailing separator or (on Windows) another case still names the same folder.
-    const quoted = session("quoted", JSON.stringify(join(scratch, "mb-acp-models-y")));
-    await forgetCopilotDiscoverySession({ sessionId: "quoted", cwd: join(scratch, "mb-acp-models-y"), env });
-    const spelled = session("spelled", `${process.platform === "win32" ? join(scratch, "MB-ACP-MODELS-Z") : join(scratch, "mb-acp-models-z")}${sep}`);
-    await forgetCopilotDiscoverySession({ sessionId: "spelled", cwd: join(scratch, "mb-acp-models-z"), env });
+    const quoted = session("quoted", JSON.stringify(join(scratch, "mengbot-acp-models-y")));
+    await forgetCopilotDiscoverySession({ sessionId: "quoted", cwd: join(scratch, "mengbot-acp-models-y"), env });
+    const spelled = session("spelled", `${process.platform === "win32" ? join(scratch, "MengBot-ACP-MODELS-Z") : join(scratch, "mengbot-acp-models-z")}${sep}`);
+    await forgetCopilotDiscoverySession({ sessionId: "spelled", cwd: join(scratch, "mengbot-acp-models-z"), env });
     expect([existsSync(quoted), existsSync(spelled)]).toEqual([false, false]);
     const person = session("person", join(scratch, "project"), "copilot-cli");
     await forgetCopilotDiscoverySession({ sessionId: "person", cwd: join(scratch, "project"), env });
     const elsewhere = session("elsewhere", join(scratch, "other"));
-    await forgetCopilotDiscoverySession({ sessionId: "elsewhere", cwd: join(scratch, "mb-acp-models-x"), env });
-    await forgetCopilotDiscoverySession({ sessionId: "../copilot-home", cwd: join(scratch, "mb-acp-models-x"), env });
+    await forgetCopilotDiscoverySession({ sessionId: "elsewhere", cwd: join(scratch, "mengbot-acp-models-x"), env });
+    await forgetCopilotDiscoverySession({ sessionId: "../copilot-home", cwd: join(scratch, "mengbot-acp-models-x"), env });
     expect([existsSync(person), existsSync(elsewhere), existsSync(home)]).toEqual([true, true, true]);
   });
 

@@ -1,0 +1,115 @@
+import { describe, expect, it, vi } from "vitest";
+import { VENDOR_BUNDLES } from "./capability-bundles.ts";
+import {
+  catalogUrlOf,
+  createBundleSource,
+  mergeBundles,
+  remoteBundleFromCatalog,
+  DEFAULT_CATALOG_URL,
+} from "./bundles-remote.ts";
+
+const catalog = (capabilities: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+  catalog_version: 1,
+  vendors: [
+    {
+      id: "mengbot",
+      name: "MengBot 聚合",
+      key_url: "https://pay.mengbot.com.cn/subscribe",
+      docs_url: "https://mengbot.com.cn/docs/capabilities",
+      capabilities,
+      ...extra,
+    },
+  ],
+});
+
+const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+describe("the gateway's own catalogue entry", () => {
+  it("keeps only capabilities a setting can actually call", () => {
+    const bundle = remoteBundleFromCatalog(
+      catalog({
+        chat: { base_url: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash" },
+        image: { base_url: "https://apikey.mengbot.com.cn/v1", model: "hy-image" },
+        tts: { base_url: "https://apikey.mengbot.com.cn/v1", model: "" },
+        asr: { base_url: "not a url", model: "mengbot-asr" },
+        realtime: { base_url: "wss://apikey.mengbot.com.cn/v1/realtime", model: "mengbot-realtime" },
+        nonsense: { base_url: "https://x.example/v1", model: "nope" },
+      }),
+    )!;
+    expect(Object.keys(bundle.capabilities).sort()).toEqual(["chat", "image", "realtime"]);
+    expect(bundle.capabilities.realtime?.baseUrl).toBe("wss://apikey.mengbot.com.cn/v1/realtime");
+    expect(bundle.capabilities.chat?.auth).toBe("bearer");
+  });
+
+  it("refuses an entry with nothing usable, or one that is not ours", () => {
+    expect(remoteBundleFromCatalog(catalog({ chat: { base_url: "http://evil.example/v1", model: "x" } }))).toBeNull();
+    expect(remoteBundleFromCatalog({ vendors: [{ id: "moss", capabilities: { chat: { base_url: "https://a.example/v1", model: "m" } } }] })).toBeNull();
+    expect(remoteBundleFromCatalog({})).toBeNull();
+    expect(remoteBundleFromCatalog(null)).toBeNull();
+  });
+
+  it("allows plain HTTP only for a loopback gateway", () => {
+    const local = remoteBundleFromCatalog(catalog({ chat: { base_url: "http://127.0.0.1:8080/v1", model: "local-model" } }))!;
+    expect(local.capabilities.chat?.baseUrl).toBe("http://127.0.0.1:8080/v1");
+    expect(remoteBundleFromCatalog(catalog({ chat: { base_url: "http://example.com/v1", model: "m" } }))).toBeNull();
+  });
+});
+
+describe("merging the gateway's answer into the static table", () => {
+  it("takes our gateway's place and keeps it first", () => {
+    const remote = remoteBundleFromCatalog(catalog({ chat: { base_url: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash" } }))!;
+    const merged = mergeBundles(VENDOR_BUNDLES, remote);
+    expect(merged[0]?.id).toBe("mengbot");
+    expect(merged).toHaveLength(VENDOR_BUNDLES.length);
+    expect(merged[0]).toBe(remote);
+  });
+
+  it("leaves the table alone when the gateway said nothing", () => {
+    expect(mergeBundles(VENDOR_BUNDLES, null)).toBe(VENDOR_BUNDLES);
+  });
+});
+
+describe("the bundle source", () => {
+  it("answers with the merged table and asks once per window", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(catalog({ chat: { base_url: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash" } })));
+    let now = 1_000;
+    const source = createBundleSource({ fetchImpl: fetchImpl as never, url: DEFAULT_CATALOG_URL, now: () => now });
+    const first = await source.bundles();
+    expect(first[0]?.capabilities.chat?.model).toBe("mengbot-deepseek-flash");
+    await source.bundles();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    now += 6 * 60 * 1000;
+    await source.bundles();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to the static table when the gateway is down or answers rubbish", async () => {
+    const down = createBundleSource({ fetchImpl: (async () => { throw new Error("offline"); }) as never });
+    expect(await down.bundles()).toBe(VENDOR_BUNDLES);
+
+    const serverError = createBundleSource({ fetchImpl: (async () => jsonResponse({}, 503)) as never });
+    expect(await serverError.bundles()).toBe(VENDOR_BUNDLES);
+
+    const rubbish = createBundleSource({ fetchImpl: (async () => new Response("<html>", { status: 200 })) as never });
+    expect(await rubbish.bundles()).toBe(VENDOR_BUNDLES);
+  });
+
+  it("asks once when two screens open together, and asks again after invalidate", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(catalog({ chat: { base_url: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash" } })));
+    const source = createBundleSource({ fetchImpl: fetchImpl as never });
+    await Promise.all([source.bundles(), source.bundles()]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    source.invalidate();
+    await source.bundles();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("which catalogue URL a build uses", () => {
+  it("defaults to the gateway and refuses a non-TLS override", () => {
+    expect(catalogUrlOf({} as NodeJS.ProcessEnv)).toBe(DEFAULT_CATALOG_URL);
+    expect(catalogUrlOf({ MB_CAPABILITY_CATALOG_URL: "https://staging.example/v1/catalog" } as NodeJS.ProcessEnv)).toBe("https://staging.example/v1/catalog");
+    expect(catalogUrlOf({ MB_CAPABILITY_CATALOG_URL: "http://evil.example/v1/catalog" } as NodeJS.ProcessEnv)).toBe(DEFAULT_CATALOG_URL);
+    expect(catalogUrlOf({ MB_CAPABILITY_CATALOG_URL: "http://127.0.0.1:9000/v1/catalog" } as NodeJS.ProcessEnv)).toBe("http://127.0.0.1:9000/v1/catalog");
+  });
+});

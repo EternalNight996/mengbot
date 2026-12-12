@@ -7,8 +7,8 @@ import type { IncomingHttpHeaders } from "node:http";
 import { agentsMcp } from "../drivers/agents-mcp.ts";
 import { AGENTS_MCP_ENV } from "../drivers/agents-mcp-env.ts";
 import type { Json } from "../drivers/agents-client.ts";
-import { harnessMcpRequest, MAX_INPUT_BYTES, parseHarnessMcpKind } from "../harness-mcp-request.ts";
-import { parseToolLimit, TOOL_LIMIT_HEADER } from "../tool-count-limit.ts";
+import { harnessMcpRequest, MAX_INPUT_BYTES, parseHarnessMcpKind } from "../harness/harness-mcp-request.ts";
+import { parseToolLimit, TOOL_LIMIT_HEADER } from "../tool/tool-count-limit.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 import { AGENTS_ENV_HEADER, OWN_MCP_HTTP_PATH } from "./own-mcp-http-path.ts";

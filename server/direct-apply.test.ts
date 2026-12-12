@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { appliesNow, directApply } from "./direct-apply.ts";
+import { appliesNow, directApply } from "./direct/direct-apply.ts";
 
 describe("appliesNow", () => {
   it("applies at Full access and at every other level, with no card of MengBot's own", () => {

@@ -4,8 +4,8 @@ import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 
 import type { BoxReport } from "../bot-box/box.ts";
-import { boxSummary, createCloudHealth } from "../cloud-health.ts";
-import { cloudRequestSignature } from "../cloud-home.ts";
+import { boxSummary, createCloudHealth } from "../cloud/cloud-health.ts";
+import { cloudRequestSignature } from "../cloud/cloud-home.ts";
 import { DATA_DIR } from "../config.ts";
 import { SessionRegistry } from "../sessions.ts";
 import { CLOUD_BOX_PATH, createCloudSignedRoutes } from "./cloud-signed.ts";
@@ -27,7 +27,7 @@ function routes(box?: () => BoxReport) {
   const handle = createCloudSignedRoutes({ secret, sessions, health, box, now });
   const sign = (target: string, method = "GET", key = secret) => {
     const timestamp = String(Math.floor(now() / 1000)), nonce = `nonce-${String(++counter).padStart(12, "0")}`;
-    return { "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce, "x-mb-cloud-signature": `v1=${cloudRequestSignature(key, timestamp, nonce, method, target, "")}` };
+    return { "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce, "x-mengbot-cloud-signature": `v1=${cloudRequestSignature(key, timestamp, nonce, method, target, "")}` };
   };
   const send = async (method: string, target: string, headers: Record<string, string>) => {
     const req = Object.assign(new PassThrough(), { method, url: target, headers, socket: { remoteAddress: "127.0.0.1" } }) as unknown as IncomingMessage;

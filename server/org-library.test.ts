@@ -59,7 +59,7 @@ function relay(body: unknown, overrides: Record<string, unknown> = {}) {
 }
 
 function snapshot(): string {
-  const copy = mkdtempSync(join(tmpdir(), "mb-org-library-crash-"));
+  const copy = mkdtempSync(join(tmpdir(), "mengbot-org-library-crash-"));
   homes.push(copy);
   cpSync(home, copy, { recursive: true });
   return copy;
@@ -67,10 +67,10 @@ function snapshot(): string {
 
 async function installation(from?: string) {
   if (from) {
-    (await import("./message-db.ts")).closeMessageDb();
+    (await import("./message/message-db.ts")).closeMessageDb();
     home = from;
   } else {
-    home = mkdtempSync(join(tmpdir(), "mb-org-library-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-org-library-"));
     homes.push(home);
   }
   vi.resetModules();
@@ -85,8 +85,8 @@ async function installation(from?: string) {
   const { saveImage } = await import("./attachments.ts");
   const { botAvatarUrlFromStoredPath } = await import("../shared/bot-avatar.ts");
   const { DATA_DIR } = await import("./config.ts");
-  const { OrgLibrary, parseOrgLibraryCatalog } = await import("./org-library.ts");
-  const parts = await import("./package-parts.ts");
+  const { OrgLibrary, parseOrgLibraryCatalog } = await import("./org/org-library.ts");
+  const parts = await import("./package/package-parts.ts");
   const presetStore = (await import("./presets.ts")).createPresetStore(join(DATA_DIR, "org-library", "presets.json"));
   const store = new Store(() => ({ instanceId: "claude", model: "default-model" }));
   const routines = new RoutineManager({
@@ -129,7 +129,7 @@ async function installation(from?: string) {
 }
 
 afterEach(async () => {
-  const { closeMessageDb } = await import("./message-db.ts");
+  const { closeMessageDb } = await import("./message/message-db.ts");
   closeMessageDb();
   vi.unstubAllEnvs();
   vi.useRealTimers();
@@ -287,7 +287,7 @@ describe("adding from the shelf", () => {
     if (!outcome.ok || outcome.value.alreadyAdded) throw new Error(JSON.stringify(outcome));
     expect(outcome.status).toBe(201);
     const result = outcome.value.result;
-    const installId = createHash("sha256").update(`mb-install:v1\n${ADMIN}\n${ORG}\n${TEAM_ID}`).digest("hex").slice(0, 32);
+    const installId = createHash("sha256").update(`mengbot-install:v1\n${ADMIN}\n${ORG}\n${TEAM_ID}`).digest("hex").slice(0, 32);
     expect(result.installId).toBe(installId);
     const byKey = new Map(result.bots.map((bot) => [bot.installedPackage!.agentKey, app.store.bot(bot.id)!]));
     const scout = byKey.get("scout")!;

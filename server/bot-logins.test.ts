@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { cardLoginPlace, cardSignInElsewhere, observeSignInPage } from "./bot-logins.ts";
+import { cardLoginPlace, cardSignInElsewhere, observeSignInPage } from "./bot/bot-logins.ts";
 import { FakeLoginPage, LOGIN_FORM } from "./testing/fake-login-page.ts";
 
 let page: FakeLoginPage | null = null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLOUD_OUTSIDE_KEY, cloudShared, outsideDriven, type SharingEvidence } from "./cloud-sharing.ts";
+import { CLOUD_OUTSIDE_KEY, cloudShared, outsideDriven, type SharingEvidence } from "./cloud/cloud-sharing.ts";
 
 const OWNER = "p_owner", NOBODY = "p_nobody", DEVICE = "p_device", PHONE = "p_phone", GUEST = "p_guest";
 const ownersOrNone = (key: string) => [OWNER, NOBODY, CLOUD_OUTSIDE_KEY, DEVICE].includes(key);

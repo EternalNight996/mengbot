@@ -13,14 +13,14 @@ import { setTimeout as delay } from "node:timers/promises";
 const option = (name) => { const at = process.argv.indexOf(name); return at === -1 ? undefined : process.argv[at + 1]; };
 if (process.env.GITHUB_ACTIONS !== "true" || process.platform !== "darwin") throw new Error("This check edits /etc/hosts and the system keychain: it runs on a disposable GitHub macOS runner only.");
 const APP = resolve(option("--app") ?? "release/mac-arm64/MengBot.app");
-const OUT = resolve(option("--out") ?? mkdtempSync(join(tmpdir(), "mb-rail-evidence-")));
+const OUT = resolve(option("--out") ?? mkdtempSync(join(tmpdir(), "mengbot-rail-evidence-")));
 mkdirSync(OUT, { recursive: true });
 const ROOT = new URL("..", import.meta.url);
-const WORK = mkdtempSync(join(tmpdir(), "mb-rail-"));
+const WORK = mkdtempSync(join(tmpdir(), "mengbot-rail-"));
 const POLL_MS = 150_000;
 const DEBUG_PORT = 9333;
 
-const ADMIN_HOST = "cloud.mengbot.com.cn", AWAKE_HOST = "mb-u-aaaaaaaaaaaa.fly.dev", ASLEEP_HOST = "mb-u-bbbbbbbbbbbb.fly.dev";
+const ADMIN_HOST = "cloud.mengbot.com.cn", AWAKE_HOST = "mengbot-u-aaaaaaaaaaaa.fly.dev", ASLEEP_HOST = "mengbot-u-bbbbbbbbbbbb.fly.dev";
 const BLOCKED = ["us.i.posthog.com", "us-assets.i.posthog.com", "app.posthog.com"];
 const TOKEN = `omc_${"T".repeat(43)}`, COOKIE = "mb_session_fixture";
 const results = [];
@@ -74,7 +74,7 @@ function serve(tls) {
     if (!cloud) return reply(404, { error: "not_found" });
     const signedIn = (req.headers.cookie ?? "").includes(`${COOKIE}=`);
     if (path === "/api/inbox/count") {
-      cloud.requests.push({ at: Date.now(), cookie: signedIn, background: req.headers["x-mb-background"] === "1" });
+      cloud.requests.push({ at: Date.now(), cookie: signedIn, background: req.headers["x-mengbot-background"] === "1" });
       return signedIn ? reply(200, { count: cloud.count }) : reply(401, { error: "sign in" });
     }
     cloud.requests.push({ at: Date.now(), other: `${req.method} ${path}` });

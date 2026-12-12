@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>注册 MengBot</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(1100px 620px at 18% 0%,#2c2118 0%,#0b0d10 58%);font-family:ui-sans-serif,system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#f4f4f5}
+.card{width:min(400px,calc(100vw - 32px));padding:30px;border-radius:22px;background:rgba(24,25,29,.94);border:1px solid rgba(255,255,255,.08);box-shadow:0 24px 80px rgba(0,0,0,.45);backdrop-filter:blur(8px)}
+.brand{display:flex;align-items:center;gap:11px;margin-bottom:24px}.mark{width:42px;height:42px;border-radius:13px;background:url("{{BRAND_ICON}}") center/cover no-repeat;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+.brand b{font-size:15px}.brand small{display:block;font-size:12px;color:#8d9099;margin-top:2px}
+h1{margin:0 0 6px;font-size:22px;letter-spacing:-.3px}.sub{margin:0 0 22px;color:#9a9ca3;font-size:13px;line-height:1.6}
+label{display:block;margin:13px 0 6px;font-size:12px;color:#a1a3aa}
+input{width:100%;padding:12px 13px;border-radius:12px;border:1px solid #343740;background:#15171b;color:#f4f4f5;font-size:14px;outline:none;transition:border-color .15s}
+input:focus{border-color:#ff8a55;box-shadow:0 0 0 3px rgba(255,120,60,.14)}
+.coderow{display:flex;gap:8px}.coderow input{flex:1;letter-spacing:6px;font-variant-numeric:tabular-nums}
+.coderow button{flex:0 0 auto;margin:0;width:auto;padding:0 14px;font-size:13px;white-space:nowrap}
+.error{margin:0 0 14px;padding:10px 12px;border-radius:11px;background:rgba(255,88,88,.12);border:1px solid rgba(255,88,88,.28);color:#ffb7ad;font-size:13px}
+.hidden{display:none}
+button{width:100%;margin-top:20px;padding:12px;border:0;border-radius:12px;background:linear-gradient(135deg,#ff9a62,#ff6a3d);color:#1b0e07;font-weight:700;font-size:15px;cursor:pointer}
+button[disabled]{opacity:.6;cursor:default}
+.footer{margin:20px 0 0;text-align:center;font-size:12px;color:#777b84}a{color:#ff9a62;text-decoration:none}
+</style>
+<div class="card">
+  <div class="brand"><div class="mark" role="img" aria-label="MengBot"></div><div><b>MengBot</b><small>Cloud 账号</small></div></div>
+  <h1>注册</h1>
+  <p class="sub">一个账号通行 MengBot 客户端、管理端和统计。邮箱验证码通过后自动登录。</p>
+  <p class="error hidden" id="err" role="alert"></p>
+  <form id="form">
+    <label for="email">邮箱</label>
+    <input id="email" name="email" type="email" autocomplete="username" required>
+    <label for="code">邮箱验证码（8 位）</label>
+    <div class="coderow">
+      <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="12345678" required>
+      <button type="button" id="sendBtn">发送验证码</button>
+    </div>
+    <label for="name">昵称（可选）</label>
+    <input id="name" name="name" type="text" autocomplete="nickname">
+    <label for="password">密码（至少 8 位）</label>
+    <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+    <label for="password2">确认密码</label>
+    <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="8" required>
+    <button type="submit" id="submit">创建账号</button>
+  </form>
+  <p class="footer">已有账号？<a id="loginLink" href="/account">去登录</a></p>
+</div>
+<script>
+  var params = new URLSearchParams(location.search);
+  var next = params.get('next') || '/account';
+  document.getElementById('loginLink').href = '/account?next=' + encodeURIComponent(next);
+
+  var form = document.getElementById('form');
+  var err = document.getElementById('err');
+  var sendBtn = document.getElementById('sendBtn');
+  var COOLDOWN = 'mengbot.cooldown.register:';
+
+  function showError(text) { err.textContent = text || ''; err.classList.toggle('hidden', !text); }
+  function email() { return (document.getElementById('email').value || '').trim().toLowerCase(); }
+  function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
+  function readCooldown(key) {
+    try { var until = Number(localStorage.getItem(COOLDOWN + key) || 0); return until > Date.now() ? until : 0; }
+    catch (e) { return 0; }
+  }
+  function writeCooldown(key, until) {
+    try { if (until > Date.now()) localStorage.setItem(COOLDOWN + key, String(until)); else localStorage.removeItem(COOLDOWN + key); }
+    catch (e) {}
+  }
+
+  var deadline = 0, timer = null;
+  function tick() {
+    var left = Math.ceil((deadline - Date.now()) / 1000);
+    if (left <= 0) {
+      clearInterval(timer); timer = null; deadline = 0;
+      writeCooldown(email(), 0);
+      sendBtn.disabled = false; sendBtn.textContent = '发送验证码';
+      return;
+    }
+    sendBtn.disabled = true; sendBtn.textContent = left + ' 秒';
+  }
+  function startCountdown(seconds, key) {
+    deadline = Date.now() + Math.max(1, seconds) * 1000;
+    writeCooldown(key, deadline);
+    tick();
+    if (!timer) timer = setInterval(tick, 1000);
+  }
+  function resumeCountdown() {
+    var key = email();
+    var until = key ? readCooldown(key) : 0;
+    clearInterval(timer); timer = null;
+    if (!until) { deadline = 0; sendBtn.disabled = false; sendBtn.textContent = '发送验证码'; return; }
+    deadline = until;
+    tick();
+    if (!timer) timer = setInterval(tick, 1000);
+  }
+
+  sendBtn.addEventListener('click', async function () {
+    showError('');
+    var address = email();
+    if (!validEmail(address)) { showError('请先填写有效的邮箱地址。'); return; }
+    var stored = readCooldown(address);
+    if (stored) { startCountdown(Math.ceil((stored - Date.now()) / 1000), address); showError('验证码已发送，请稍后再试。'); return; }
+    sendBtn.disabled = true; sendBtn.textContent = '发送中…';
+    try {
+      var res = await fetch('/api/auth/email/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: address }) });
+      var body = await res.json().catch(function () { return {}; });
+      if (!res.ok) {
+        if (body.retryAfter) startCountdown(body.retryAfter, address);
+        else { sendBtn.disabled = false; sendBtn.textContent = '发送验证码'; }
+        showError(body.error || '验证码发送失败');
+        return;
+      }
+      startCountdown(60, address);
+      showError('');
+      document.getElementById('code').focus();
+    } catch (e) {
+      sendBtn.disabled = false; sendBtn.textContent = '发送验证码';
+      showError('网络异常，请重试');
+    }
+  });
+
+  document.getElementById('email').addEventListener('change', resumeCountdown);
+
+  form.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    showError('');
+    var address = email();
+    var code = (document.getElementById('code').value || '').replace(/\D/g, '');
+    var name = document.getElementById('name').value.trim();
+    var password = document.getElementById('password').value;
+    var password2 = document.getElementById('password2').value;
+    if (!validEmail(address)) { showError('请填写有效的邮箱地址。'); return; }
+    if (code.length !== 8) { showError('请输入邮件里的 8 位验证码。'); return; }
+    if (password !== password2) { showError('两次输入的密码不一致'); return; }
+    var button = document.getElementById('submit');
+    button.disabled = true;
+    try {
+      var res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: address, password: password, name: name, code: code }),
+      });
+      var body = await res.json();
+      if (!res.ok) { showError(body.error || '注册失败'); button.disabled = false; return; }
+      location.href = next;
+    } catch (e) {
+      showError('网络异常，请重试');
+      button.disabled = false;
+    }
+  });
+
+  resumeCountdown();
+</script>
+</html>

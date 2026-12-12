@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { boxUploadsDir, planBox } from "./bot-box/plan.ts";
-import { attachmentsForBox } from "./box-attachments.ts";
+import { attachmentsForBox } from "./box/box-attachments.ts";
 
 describe("attachmentsForBox", () => {
   let root: string, dataDir: string, uploads: string, cwd: string, shown: string;

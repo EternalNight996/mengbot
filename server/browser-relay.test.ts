@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { RelayPorts, RelayTimeout, captureFrame, relay, relayTarget, typeText } from "./browser-relay.ts";
+import { RelayPorts, RelayTimeout, captureFrame, relay, relayTarget, typeText } from "./browser/browser-relay.ts";
 import { FakeRelay } from "./testing/fake-relay.ts";
 
 const relays: FakeRelay[] = [];

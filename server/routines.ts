@@ -6,39 +6,39 @@ import { DATA_DIR } from "./config.ts";
 import type { RuntimeEvent } from "./contracts.ts";
 import { OwnedFile } from "./atomic.ts"; import { saveSoon } from "./save-batch.ts";
 import { redactSecretsInText } from "./redact.ts";
-import { activeRunsOf, nextDueOf, schedulerDueOf, wakeHoldOf } from "./routine-due.ts";
+import { activeRunsOf, nextDueOf, schedulerDueOf, wakeHoldOf } from "./routine/routine-due.ts";
 import { startDueTimer, type DueTimer } from "./due-timer.ts";
 import type { GroupGoalRunStatus } from "../shared/group-goal-run.ts";
 import type { RoutineRequestOperation } from "../shared/routine-request.ts";
-import { intervalAllowsOccurrence, intervalHasRestrictions, isSameLocalDay, latestIntervalOccurrence } from "./routine-intervals.ts";
-import { cloneSchedule, limitResetOccurrence, mergeScheduleUpdate, nextOccurrence, RoutineScheduleError, type RoutineSchedule, type RoutineScheduleInput } from "./routine-schedules.ts";
+import { intervalAllowsOccurrence, intervalHasRestrictions, isSameLocalDay, latestIntervalOccurrence } from "./routine/routine-intervals.ts";
+import { cloneSchedule, limitResetOccurrence, mergeScheduleUpdate, nextOccurrence, RoutineScheduleError, type RoutineSchedule, type RoutineScheduleInput } from "./routine/routine-schedules.ts";
 import { runsOnce } from "../shared/limit-reset.ts";
 import {
   isRoutineProblemRun, type RoutineAccess, type RoutineCheck, type RoutineContextAttachment, type RoutineDelivery, type RoutineIntervalWindow, type RoutineRetryCause,
   type RoutineHoldCause, type RoutineRunReport, type RoutineRunStatus, type RoutineRunTrigger,
 } from "../shared/routines.ts";
-import type { PartPair, RoutinePart } from "./package-parts.ts";
+import type { PartPair, RoutinePart } from "./package/package-parts.ts";
 import {
   composeExecutionPrompt, continuityCarry, ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED,
   routineFailure, routineHostWarning, skipNeedsNotice, supersededBy,
-} from "./routine-execution.ts";
+} from "./routine/routine-execution.ts";
 import {
   dispatchRefusal, engineFacts, loadOwnerNotices, recoverRun, requeueOnce, weekRuns, type RoutineAlert, type RoutineFailureFacts, type RoutineOwnerNotice,
-} from "./routine-recovery.ts";
-import { activeMs, askOf, settleAsk, waitingFor, type RoutineRunAsk } from "./routine-waits.ts";
-import { failsLikeLastOutcome, outcomesNewestFirst } from "./routine-outcomes.ts";
-import { EVENT_RETRY_WINDOW_MS, loadEventReceipts, MAX_EVENT_RECEIPTS, type EventRunReceipt } from "./routine-event-receipts.ts";
-import { attachmentPathsOf, attachmentsMalformed, cloneAttachments } from "./routine-attachments.ts";
-import { loadInstalledPackage, loadRequestReceipts, loadRoutine, loadRun } from "./routine-load.ts";
-import { applyHolds, holdCauses, type AppliedHolds } from "./routine-holds.ts";
-import { sanitizeInput } from "./routine-input.ts";
-import { checkHold, CHECK_BOOT_HOLD_MS, type CheckHold } from "./routine-check-pacing.ts";
-import { resolveRoutineResultsThread, routineRunDefinition, type ResultsThreadAllocation } from "./routine-run-definition.ts";
+} from "./routine/routine-recovery.ts";
+import { activeMs, askOf, settleAsk, waitingFor, type RoutineRunAsk } from "./routine/routine-waits.ts";
+import { failsLikeLastOutcome, outcomesNewestFirst } from "./routine/routine-outcomes.ts";
+import { EVENT_RETRY_WINDOW_MS, loadEventReceipts, MAX_EVENT_RECEIPTS, type EventRunReceipt } from "./routine/routine-event-receipts.ts";
+import { attachmentPathsOf, attachmentsMalformed, cloneAttachments } from "./routine/routine-attachments.ts";
+import { loadInstalledPackage, loadRequestReceipts, loadRoutine, loadRun } from "./routine/routine-load.ts";
+import { applyHolds, holdCauses, type AppliedHolds } from "./routine/routine-holds.ts";
+import { sanitizeInput } from "./routine/routine-input.ts";
+import { checkHold, CHECK_BOOT_HOLD_MS, type CheckHold } from "./routine/routine-check-pacing.ts";
+import { resolveRoutineResultsThread, routineRunDefinition, type ResultsThreadAllocation } from "./routine/routine-run-definition.ts";
 
 export type { RoutineContextAttachment, RoutineIntervalWindow, RoutineRunStatus, RoutineRunTrigger };
-export { intervalHasRestrictions } from "./routine-intervals.ts";
-export { nextOccurrence, RoutineScheduleError } from "./routine-schedules.ts";
-export type { RoutineIntervalSchedule, RoutineIntervalScheduleInput, RoutineSchedule, RoutineScheduleInput } from "./routine-schedules.ts";
+export { intervalHasRestrictions } from "./routine/routine-intervals.ts";
+export { nextOccurrence, RoutineScheduleError } from "./routine/routine-schedules.ts";
+export type { RoutineIntervalSchedule, RoutineIntervalScheduleInput, RoutineSchedule, RoutineScheduleInput } from "./routine/routine-schedules.ts";
 
 /** `cloud` runs the agent inside the bot's Boat VM; `meng` runs the bot's own provider and borrows only its computer tools. */
 export type RoutineRunOn = "meng" | "cloud";

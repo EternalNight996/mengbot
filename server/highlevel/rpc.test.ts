@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { HIGHLEVEL_TOOL_GROUPS, HIGHLEVEL_TOOL_NAMES, highlevelGroupsForTools, highlevelToolsForGroups } from "../../shared/highlevel.ts";
-import { connectorScopeRefusalText } from "../connector-verdict.ts";
+import { connectorScopeRefusalText } from "../connector/connector-verdict.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { FAKE_LOCATION_ID, startFakeHighLevel, type FakeHighLevel } from "../testing/fake-highlevel.ts";
 import { describeTool } from "../activity.ts";
@@ -31,7 +31,7 @@ const READ = HIGHLEVEL_TOOL_NAMES.filter((name) => !isHighLevelWrite(name));
 const WRITE = HIGHLEVEL_TOOL_NAMES.filter((name) => isHighLevelWrite(name));
 
 function harness(bot: HighLevelBot, options: { connected?: boolean } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-highlevel-rpc-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-highlevel-rpc-"));
   dirs.push(dir);
   const store = new HighLevelStore({ dataDir: dir });
   if (options.connected !== false) store.put({ kind: "oauth", accessToken: "hl_access_seed", refreshToken: "r", expiresAt: Date.now() + 3_600_000, locationId: FAKE_LOCATION_ID, scopes: "" });
@@ -201,7 +201,7 @@ describe("highlevelRpc", () => {
 
 describe("host", () => {
   it("mounts only with a connection and an allowed bot, records writes as activity rows, and lists itself in health only while a connection is saved", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-highlevel-host-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-highlevel-host-"));
     dirs.push(dir);
     const service = createHighLevelService({ dataDir: dir, env: { MB_HIGHLEVEL_RELAY_URL: "http://127.0.0.1:9", MB_HIGHLEVEL_API_URL: hl.url } });
     const bots = new Map<string, HighLevelBot & { color?: string }>([["b1", { ...legacy, color: "#abc" }], ["b4", { id: "b4", name: "Off", composio: false }]]);

@@ -18,7 +18,7 @@ const RULES: Array<{ pattern: RegExp; key: LocaleKey; scope?: (match: RegExpMatc
   { pattern: /^Usernames and passwords can be at most \d+ characters\./i, key: "api.error.loginLong" },
   { pattern: /^That 2FA key is not valid/i, key: "api.error.loginTotp" },
   { pattern: /^Choose every bot, or bots that exist\./i, key: "api.error.loginBots" },
-  { pattern: /^This login is in 1Password\./i, key: "api.error.loginReadOnly" },
+  { pattern: /^This login is in Bitwarden\./i, key: "api.error.loginReadOnly" },
   { pattern: /^forbidden: /i, key: "api.error.forbidden" },
   { pattern: /^unauthorized: /i, key: "api.error.unauthorized" },
 ];

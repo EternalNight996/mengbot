@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CloudSendNotice } from "../../../electron/cloud-send.mjs";
+import type { CloudSendNotice } from "../../../shared/runtime/cloud-send.mjs";
 import { EMPTY_ONBOARDING } from "@/lib/onboarding";
 import { setLocale } from "@/lib/i18n";
 import { ADVANCED_MODE_KEY } from "@/lib/interface-mode";
@@ -37,8 +37,8 @@ import { CloudWelcome, sentHere } from "./CloudWelcome";
 import { CLOUD_SETUP_MOVE_SKIPPED, CLOUD_WELCOME_DONE, CLOUD_WELCOME_SHOWN as SHOWN, welcomeStepHint } from "@/lib/cloud-setup";
 import { resetCloudWelcome, useCloudWelcome } from "@/lib/cloud-welcome";
 
-const CLOUD = { name: "Studio Cloud", origin: "https://mb-u-1a2b3c4d5e6f.fly.dev" };
-const quiet: CloudSendNotice = { ready: true, bots: [], updatedBots: [], skills: 0, logins: 0, onePassword: false, settings: 0, signature: "", dismissed: false, running: false, last: null, whole: null };
+const CLOUD = { name: "Studio Cloud", origin: "https://mengbot-u-1a2b3c4d5e6f.fly.dev" };
+const quiet: CloudSendNotice = { ready: true, bots: [], updatedBots: [], skills: 0, logins: 0, bitwarden: false, settings: 0, signature: "", dismissed: false, running: false, last: null, whole: null };
 const claude = { instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", access: "subscription", authentication: { method: "paste-code" }, snapshot: { state: "available", authenticated: false }, models: { default: "", options: [] } };
 const codex = { ...claude, instanceId: "codex", driverKind: "codex", displayName: "Codex" };
 const credit = { instanceId: "trial", driverKind: "openai-compat", displayName: "Trial credit · Claude", readOnly: true, trialCredit: "active", snapshot: { state: "available" }, models: { default: "", options: [] } };
@@ -331,10 +331,10 @@ describe("CloudWelcome", () => {
     expect(welcome.current!.ended).toBe(true);
   });
   describe("when this computer's things come over (the move, or Send everything)", () => {
-    const counts = { bots: 4, updatedBots: 0, skills: 2, logins: 2, onePassword: true, settings: 1, chats: { conversations: 3, messages: 10 } };
+    const counts = { bots: 4, updatedBots: 0, skills: 2, logins: 2, bitwarden: true, settings: 1, chats: { conversations: 3, messages: 10 } };
     const sentLast = (extra: Record<string, unknown> = {}) => ({ at: 1, reason: "move", failed: 0, seen: false, sent: counts, ...extra }) as NonNullable<CloudSendNotice["last"]>;
     const notice = (extra: Partial<CloudSendNotice> = {}): CloudSendNotice => ({
-      ready: true, bots: [], updatedBots: [], skills: 0, logins: 0, onePassword: false, settings: 0, signature: "", dismissed: false,
+      ready: true, bots: [], updatedBots: [], skills: 0, logins: 0, bitwarden: false, settings: 0, signature: "", dismissed: false,
       running: false, last: null, whole: null, ...extra,
     });
     let pushNotice: (value: CloudSendNotice) => void = () => {};
@@ -429,7 +429,7 @@ describe("CloudWelcome", () => {
       expect(host.querySelector("[data-bring-choice]")).toBeNull();
       for (const label of ["Continue", "Choose a team", "Skip for now"]) expect(button(label)).toBeUndefined();
       flushSync(() => pushNotice(notice({ last: sentLast() })));
-      await vi.waitFor(() => expect(text()).toContain("4 bots, 2 skills, 2 logins, 1Password, your settings, and 3 chats came over from This computer."));
+      await vi.waitFor(() => expect(text()).toContain("4 bots, 2 skills, 2 logins, Bitwarden, your settings, and 3 chats came over from This computer."));
       expect(text()).not.toContain("by themselves");
       expect(host.querySelector('[data-welcome-step="bring"]'), "never moved off a step the person opened").not.toBeNull();
       click("More");
@@ -439,7 +439,7 @@ describe("CloudWelcome", () => {
     });
 
     it("a whole send says what arrived and nothing about more coming", async () => {
-      withSend(notice({ last: sentLast({ reason: "button", sent: { ...counts, skills: 0, logins: 0, onePassword: false, settings: 0, chats: null } }) }));
+      withSend(notice({ last: sentLast({ reason: "button", sent: { ...counts, skills: 0, logins: 0, bitwarden: false, settings: 0, chats: null } }) }));
       fixture.state.config.onboarding = { ...EMPTY_ONBOARDING, hintsSeen: [SHOWN, welcomeStepHint("bring")] };
       render();
       flushSync(() => (rail() as HTMLButtonElement).click());

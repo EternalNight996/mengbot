@@ -1,5 +1,5 @@
 import type { Message, Store } from "../store.ts";
-import { toolResultPrefix } from "../tool-results.ts";
+import { toolResultPrefix } from "../tool/tool-results.ts";
 
 const MESSAGE_PAGE_MAX = 200;
 /** How much of a tool step's output a conversation page carries: the rest is fetched when the step is opened, so

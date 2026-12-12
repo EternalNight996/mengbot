@@ -3,7 +3,7 @@ import { analyticsEnabled, setAnalyticsEnabled } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
 import { SettingRow, Switch } from "./SettingsPrimitives";
 
-const ANALYTICS_DOC_URL = "mailto:eternalnightyeah2@yeah.net";
+const ANALYTICS_DOC_URL = "mailto:mengbot996@163.com";
 
 export function AnalyticsRow({ simple = false }: { simple?: boolean }) {
   const [on, setOn] = useState(analyticsEnabled);

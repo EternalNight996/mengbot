@@ -1,0 +1,10 @@
+[Unit]
+Description=MengBot backup (PostgreSQL + market content)
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/mengbot/scripts/backup.sh
+Nice=10
+IOSchedulingClass=idle

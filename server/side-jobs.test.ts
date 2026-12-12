@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR, loadConfig, parseConfigPatch, parseStoredConfig } from "./config.ts";
 import type { TextGenerationOptions } from "./contracts.ts";
-import { createMemoryUpkeep, NO_TEXT_ENGINE, type UpkeepBot } from "./memory-upkeep.ts";
-import { closeMessageDb } from "./message-db.ts";
+import { createMemoryUpkeep, NO_TEXT_ENGINE, type UpkeepBot } from "./memory/memory-upkeep.ts";
+import { closeMessageDb } from "./message/message-db.ts";
 import { createSideJobs, helperSelection, type SideJobBot, type SideJobInstance, type SideJobsDeps } from "./side-jobs.ts";
 import { ensureWorkspace, workspaceDir, WORKSPACES_DIR } from "./workspace.ts";
 

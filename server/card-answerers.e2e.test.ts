@@ -109,7 +109,7 @@ const refusal = /Only the person who started this conversation or sent this requ
 posixOnly("who may answer a card on a shared workspace", () => {
   beforeAll(async () => {
     chmodSync(FAKE_CLI, 0o755);
-    home = mkdtempSync(join(tmpdir(), "mb-card-answerers-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-card-answerers-"));
     const data = join(home, ".mengbot");
     mkdirSync(data, { recursive: true });
     writeFileSync(join(data, "config.json"), JSON.stringify({

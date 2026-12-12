@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // scripts/mcp-server.ts snapshots process.env at import time: scrub ambient MB_* / MENGBOT_* values first.
-import "./testing/scrub-ambient-mb-env.ts";
+import "./testing/scrub-ambient-mengbot-env.ts";
 
 import {
   handleToolCall,

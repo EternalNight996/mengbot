@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { GroqDriver } from "./drivers/groq.ts";
 import { recordEvents } from "./testing/events.ts";
-import { buildTurnContext, engineIsFresh, replaysNatively } from "./turn-context.ts";
+import { buildTurnContext, engineIsFresh, replaysNatively } from "./turn/turn-context.ts";
 
 type Body = { messages: Array<{ role: string; content: unknown }> };
 const FIRST = "my dog is named Biscuit, remember it";

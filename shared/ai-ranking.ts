@@ -1,6 +1,7 @@
 // Which of a person's AIs a new bot uses, and which one the welcome offers first: one ranking for the server's new-bot
-// default and the welcome. A Claude account, then a ChatGPT plan, then Gemini, then Grok, then every other AI in the
-// order the app lists them; OpenCode running only its free no-login models comes last, as a backup.
+// default and the welcome. DeepSeek Harness is this build's default vendor, then a Claude account, a ChatGPT plan,
+// Gemini, Grok, and every other AI in the order the app lists them; OpenCode running only its free no-login models
+// comes last, as a backup.
 
 export interface RankableAi {
   driverKind: string;
@@ -11,6 +12,8 @@ export interface RankableAi {
 export type AiTestState = "testing" | "passed" | "failed" | "untestable";
 
 const TIERS: Readonly<Record<string, number>> = {
+  // The default vendor of this build.
+  deepseekAgent: -1,
   claudeAgent: 0,
   codex: 1,
   geminiAgent: 2,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { adoptConversationSettings, conversationSettings } from "./cloud-send-chats.ts";
-import { listConnections, connectionFingerprints, answerConnection } from "./cloud-connections.ts";
+import { adoptConversationSettings, conversationSettings } from "./cloud/cloud-send-chats.ts";
+import { listConnections, connectionFingerprints, answerConnection } from "./cloud/cloud-connections.ts";
 import type { AppConfig } from "./config.ts";
 
 /** A bot with one conversation, and a room with one, as My Cloud holds them; each change is recorded. */

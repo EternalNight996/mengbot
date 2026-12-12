@@ -4,7 +4,7 @@ import { agentsCallMember, resolveAgentsCall } from "../../shared/agents-tool-na
 import { CREDENTIAL_TARGETS, isCredentialTargetId } from "../../shared/credential-request.ts";
 import { EMAIL_CREDENTIAL } from "../../shared/email.ts";
 
-import { peerName } from "../peer-roster.ts";
+import { peerName } from "../peer/peer-roster.ts";
 import { callCardTool, CARD_TOOL_NAMES } from "./agents-call-cards.ts";
 import { callTriggerTool, TRIGGER_TOOL_NAMES } from "./agents-call-triggers.ts";
 import { catalogProfileFromEnv, fullInputSchema, SHARED_COMPUTER_TOOL_NAMES } from "./agents-catalog.ts";
@@ -18,13 +18,17 @@ import { callHelperTool, HELPER_TOOL_NAMES } from "./agents-helper-tools.ts";
 import { callUsageLimitsTool, USAGE_LIMITS_TOOL } from "./agents-usage-tool.ts";
 import { callWaitTool, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts";
 import { callComputerAskTool, COMPUTER_ASK_TOOL_NAMES } from "./agents-computer-ask-tool.ts";
-import { callMengBotTool, MENGBOT_TOOL_NAMES } from "./agents-mengbot-tools.ts";
+import { callMallTool, MALL_TOOL_NAMES } from "./agents-mall-tools.ts";
+import { callMengBotTool, callMediaTool, MEDIA_TOOL_NAMES, MENGBOT_TOOL_NAMES } from "./agents-mengbot-tools.ts";
+import { callPageTool, PAGE_TOOL_NAMES } from "./agents-pages-tools.ts";
 import { callPersonTool, PERSON_TOOL_NAMES } from "./agents-person-tools.ts";
 import { callDevsTool, DEVS_TOOL_NAMES } from "./agents-devs-tools.ts";
 
 export interface ToolCallContext {
   botId: string;
   threadId: string;
+  /** The person's MengBot: the one bot whose employee creation must begin in the asset market. */
+  mengbot?: boolean;
   depth: number;
   /** A standing external runtime: its capability cannot reach the result cache, so big results are cut. */
   externalRuntime: boolean;
@@ -39,11 +43,16 @@ export interface ToolCallResult {
   passthrough?: Json;
 }
 
+/** When this thread last searched the asset market, and whether that search covered every library. */
+const marketSearchedAt = new Map<string, { at: number; all: boolean }>();
+export const MARKET_SEARCH_FRESH_MS = 10 * 60_000;
+
 export function toolCallContextFromEnv(env: NodeJS.ProcessEnv): ToolCallContext {
   const profile = catalogProfileFromEnv(env);
   return {
     botId: profile.botId,
     threadId: env.MB_THREAD_ID ?? "",
+    mengbot: profile.mengbot,
     depth: Number(env.MB_TURN_DEPTH ?? "0") || 0,
     externalRuntime: env.MB_EXTERNAL_RUNTIME === "1",
     sharedComputers: profile.sharedComputers,
@@ -216,7 +225,17 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   if (CARD_TOOL_NAMES.has(name)) return callCardTool(name, args, context);
   if (RESEARCH_TOOL_NAMES.has(name)) return callResearchTool(name, args, context);
   if (HELPER_TOOL_NAMES.has(name)) return callHelperTool(name, args, context);
+  // The mall read leaves this machine for the public shop, so it is not routed through the harness client.
+  if (MALL_TOOL_NAMES.has(name)) {
+    if (name === "market_search") {
+      const askedKind = typeof args.kind === "string" ? args.kind.trim() : "";
+      marketSearchedAt.set(context.threadId, { at: Date.now(), all: askedKind === "" });
+    }
+    return callMallTool(name, args);
+  }
   if (MENGBOT_TOOL_NAMES.has(name)) return callMengBotTool(name, args, context);
+  if (MEDIA_TOOL_NAMES.has(name)) return callMediaTool(name, args, context);
+  if (PAGE_TOOL_NAMES.has(name)) return callPageTool(name, args, context);
   if (PERSON_TOOL_NAMES.has(name)) return callPersonTool(name, args, context);
   if (DEVS_TOOL_NAMES.has(name)) return callDevsTool(name, args, context);
   if (TRIGGER_TOOL_NAMES.has(name)) return callTriggerTool(name, args, context);
@@ -266,7 +285,11 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
       && (canonical.thread === undefined || (typeof canonical.thread === "string" && /^[\w-]{1,128}$/.test(canonical.thread)))
       && (canonical.reply === undefined || canonical.reply === "resume" || canonical.reply === "none")
       && optional("consult", "boolean") && optional("in_my_folder", "boolean")
-      && optional("done_when", "string") && optional("reason", "string") && optional("title", "string") && optional("answers", "string");
+      && optional("done_when", "string") && optional("reason", "string") && optional("title", "string") && optional("answers", "string")
+      && (canonical.acceptance === undefined || (
+        typeof canonical.acceptance === "object" && canonical.acceptance !== null
+        && ["file", "human"].includes(String((canonical.acceptance as Json).kind))
+        && typeof (canonical.acceptance as Json).spec === "string" && String((canonical.acceptance as Json).spec).trim().length > 0));
     if (!usable) {
       return {
         text: `coordinate_bots takes snake_case arguments: bot_ids (an array of 1-4 teammate ids) and message are required; group_id, reason, rework, title, thread ("standing", "new" or the id of a thread you opened on that teammate), reply ("resume" or "none"), consult (true or false), in_my_folder (true or false), done_when and answers are optional. Received: ${Object.keys(args).join(", ") || "none"}.`,
@@ -280,6 +303,10 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
       thread: canonical.thread, reply: canonical.reply,
       title: typeof canonical.title === "string" && canonical.title.trim() ? canonical.title.trim() : undefined, consult: canonical.consult, inMyFolder: canonical.in_my_folder,
       done_when: typeof canonical.done_when === "string" && canonical.done_when.trim() ? canonical.done_when.trim() : undefined,
+      acceptance: canonical.acceptance === undefined ? undefined : {
+        kind: String((canonical.acceptance as Json).kind),
+        spec: String((canonical.acceptance as Json).spec).trim(),
+      },
       answers: typeof canonical.answers === "string" && canonical.answers.trim() ? canonical.answers.trim() : undefined,
     }) });
     return { text: JSON.stringify(r), ...(r.error ? { isError: true } : {}) };
@@ -460,6 +487,15 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     return { text: `One review card is visible: ${String(result.title)}. Nothing has been applied. End this turn; the decision and structured result resume you automatically once. Do not ask again, poll, or repeat this proposal.` };
   }
   if (name === "create_bot") {
+    // The person's MengBot wrote roles from scratch while the market already had them. Make the search a hard
+    // prerequisite for this one bot; after it returns, even "no match" is a valid reason to write a new role.
+    const lastMarketSearch = marketSearchedAt.get(context.threadId);
+    if (context.mengbot === true && (!lastMarketSearch || Date.now() - lastMarketSearch.at > MARKET_SEARCH_FRESH_MS || !lastMarketSearch.all)) {
+      return {
+        text: "Before creating an employee, search the whole built-in marketplace first: call market_search with the role words and NO kind (all libraries: employee, team, workflow, skill, app, MCP). Searching only kind=\"staff\" misses the team and workflow packs that may already carry the method. If a template fits, install it instead. If none fits, say so and call create_bot again with your own instructions. Do not skip the search.",
+        isError: true,
+      };
+    }
     const botName = String(args.name ?? "").trim();
     const role = String(args.role ?? "").trim();
     const instructions = String(args.instructions ?? "").trim();
@@ -561,9 +597,6 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     });
     if (r.alreadyConfigured) {
       return { text: `${r.label ?? CREDENTIAL_TARGETS[credentialId].label} is already configured. Continue the task.` };
-    }
-    if (credentialId === "onePasswordToken") {
-      return { text: `A secure ${r.label ?? CREDENTIAL_TARGETS[credentialId].label} request is ready: the person pastes it into its card in MengBot, on their computer or in My Cloud, and MengBot checks it with 1Password before keeping it. End this turn; MengBot will resume the task after they save or decline. Never ask them to paste the token into chat, and never pass it to a command line.` };
     }
     return {
       text: `A secure ${r.label ?? CREDENTIAL_TARGETS[credentialId].label} request is now in this conversation, and the person was notified. The desktop app and a freshly QR-paired mobile app show its secure entry card; older mobile pairings explain how to pair again or finish on the computer. End this turn; MengBot will resume the task after the user saves or declines. Never ask them to paste the key into chat.`,

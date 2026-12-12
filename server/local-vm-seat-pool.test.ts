@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { LocalVmLeasePool } from "./local-vm-lease.ts";
-import { LocalVmSeatPool } from "./local-vm-seat-pool.ts";
+import { LocalVmLeasePool } from "./local/local-vm-lease.ts";
+import { LocalVmSeatPool } from "./local/local-vm-seat-pool.ts";
 
 /** Wires the seat chooser to per-seat leases as server/index.ts does, on one virtual clock. */
 function harness(seatCount: () => number) {

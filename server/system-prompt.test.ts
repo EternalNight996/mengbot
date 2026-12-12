@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { soulSystemPrompt } from "./bot-folder.ts";
-import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "./browser-engine.ts";
+import { soulSystemPrompt } from "./bot/bot-folder.ts";
+import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "./browser/browser-engine.ts";
 import {
   longCommandsPrompt,
   buildSystemPrompt,
@@ -390,7 +390,7 @@ describe("cloudHomePrompt", () => {
     expect(cloudHomePrompt(false, [], [{ name: "Ash-MBP", platform: "darwin" }])).not.toContain("away_computers");
   });
 
-  // A Windows user was told to turn on "Let My Cloud use this Mac" on "this Mac", and the Cloud called "MB Cloud".
+  // A Windows user was told to turn on "Let My Cloud use this Mac" on "this Mac", and the Cloud called "MengBot Cloud".
   it("names the person's computer by its platform, never a Mac unless it is one, and the product by its name", () => {
     const pc = cloudHomePrompt(true, [], [{ name: "ASH-PC", platform: "win32" }]);
     expect(pc).toContain("If they ask for something on their PC (ASH-PC), check list_shared_computers");
@@ -398,7 +398,7 @@ describe("cloudHomePrompt", () => {
     const mac = cloudHomePrompt(false, [], [{ name: "Ash’s MacBook", platform: "darwin" }, { name: "ASH-PC", platform: "win32" }]);
     expect(mac).toContain("You cannot see or use their Mac (Ash’s MacBook), its screen or its files from here.");
     for (const text of [pc, mac, cloudHomePrompt(true), cloudHomePrompt(true, [], [{ name: "box", platform: "linux" }])]) {
-      expect(text).not.toMatch(/this Mac|MB Cloud|MengBot Cloud|Mac or PC/u);
+      expect(text).not.toMatch(/this Mac|MengBot Cloud|MengBot Cloud|Mac or PC/u);
       if (text.includes("Settings →")) expect(text).toContain("Settings → MengBot Cloud");
     }
     expect(cloudHomePrompt(true, [], [{ name: "box", platform: "linux" }])).toContain("Call it their computer: never assume it is a Mac.");

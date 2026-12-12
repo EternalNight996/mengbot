@@ -1,7 +1,7 @@
 // Who connects an AI for a team: its owner. A User can't, so what they read names the owner rather than telling them to.
 import { nameFromEmail } from "../../shared/bot-owner.ts";
-import type { TeamRole } from "../cloud-team.ts";
-import { personKey } from "../person-key.ts";
+import type { TeamRole } from "../cloud/cloud-team.ts";
+import { personKey } from "../person/person-key.ts";
 
 /** The team's owner by the name they chose. The Admin names a person here only when they first pair, so null until the
  * owner has opened the team. */

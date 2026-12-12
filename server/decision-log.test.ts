@@ -26,7 +26,7 @@ const row = (overrides: Partial<DecisionRow> = {}): Omit<DecisionRow, "at"> => (
 });
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "mb-decisions-"));
+  dir = mkdtempSync(join(tmpdir(), "mengbot-decisions-"));
 });
 
 afterEach(async () => {

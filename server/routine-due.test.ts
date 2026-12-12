@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHECK_WAKE_MS, nextDueOf, schedulerDueOf, wakeHoldOf } from "./routine-due.ts";
+import { CHECK_WAKE_MS, nextDueOf, schedulerDueOf, wakeHoldOf } from "./routine/routine-due.ts";
 
 const MINUTE = 60_000;
 const NOW = Date.UTC(2026, 9, 24, 9, 0);

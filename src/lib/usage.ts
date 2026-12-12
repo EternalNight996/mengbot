@@ -1,4 +1,5 @@
 import type { Bot, TaskUsage } from "@/state/store";
+import { cnyFromUsd } from "../../shared/model-price.ts";
 import { t } from "./i18n";
 
 export const EMPTY_USAGE: TaskUsage = { input: 0, output: 0, costUsd: null, turns: 0 };
@@ -48,11 +49,13 @@ const formatTenths = (value: number) => {
   return fraction === 0 ? `${value / 10}` : `${(value - fraction) / 10}.${fraction}`;
 };
 
-export function formatUsd(usd: number): string {
+/** 账本记 USD，界面一律人民币：按统一汇率换算后再格式化。 */
+export function formatCny(usd: number): string {
   if (!hasFiniteCost(usd)) return "";
-  if (usd === 0) return "$0";
-  if (usd < 0.01) return `$${usd.toFixed(3)}`;
-  return `$${usd.toFixed(2)}`;
+  const cny = cnyFromUsd(usd);
+  if (cny === 0) return "¥0";
+  if (cny < 1) return `¥${cny.toFixed(3)}`;
+  return `¥${cny.toFixed(2)}`;
 }
 
 /** Clamped to `input`: some providers report cache reads outside their input figure. */
@@ -129,7 +132,7 @@ export function lastTurnDetail(u: TaskUsage): string | null {
 
 export function usageChip(u: TaskUsage): string {
   if (u.turns === 0 && u.input + u.output === 0) return "";
-  if (hasFiniteCost(u.costUsd)) return formatUsd(u.costUsd);
+  if (hasFiniteCost(u.costUsd)) return formatCny(u.costUsd);
   if (cachedKnown(u)) return t("chat.usage.uncachedShort", { tokens: formatTokens(uncachedInput(u)) });
   return t("chat.usage.inputShort", { tokens: formatTokens(u.input) });
 }

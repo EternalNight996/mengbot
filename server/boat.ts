@@ -7,14 +7,14 @@ import { createHash } from "node:crypto";
 import { DATA_DIR, type AppConfig } from "./config.ts";
 import { loadEnvironmentId } from "./environment.ts";
 import { boatCredential, boatProviderApi, type ServiceCredential } from "./included-services.ts";
-import { relayBody, relayPath } from "./boat-relay.ts";
+import { relayBody, relayPath } from "./boat/boat-relay.ts";
 import {
   blockedUntilBoatFinishes,
   boatDeletionOperation,
   deletionBlockedError,
   keptForNewerSnapshots,
   type BoatDeletionOperation,
-} from "./boat-deletion.ts";
+} from "./boat/boat-deletion.ts";
 import {
   adoptResolvedBoat,
   beginBoatCreate,
@@ -24,7 +24,7 @@ import {
   resolveBoatCreate,
   retireDeletedBoatCreate,
   type BoatCreateRequest,
-} from "./boat-create-idempotency.ts";
+} from "./boat/boat-create-idempotency.ts";
 import {
   boatDeletionSnapshot,
   getBoatDeletion,
@@ -34,7 +34,7 @@ import {
   prepareBoatDeletion,
   retireBoatDeletion,
   type BoatDeletionRecord,
-} from "./boat-delete-journal.ts";
+} from "./boat/boat-delete-journal.ts";
 
 const shellQuote = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
 

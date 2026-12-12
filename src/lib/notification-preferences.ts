@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 
-export const NOTIFICATION_SOUNDS_KEY = "mb-notification-sounds";
-export const NOTIFICATION_FEED_KEY = "mb-notification-feed";
-export const FINISHED_NOTIFICATIONS_KEY = "mb-finished-notifications";
+export const NOTIFICATION_SOUNDS_KEY = "mengbot-notification-sounds";
+export const NOTIFICATION_FEED_KEY = "mengbot-notification-feed";
+export const FINISHED_NOTIFICATIONS_KEY = "mengbot-finished-notifications";
 
 let sessionChoice: boolean | undefined;
 let feedSessionChoice: boolean | undefined;

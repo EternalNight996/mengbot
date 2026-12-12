@@ -1,3 +1,4 @@
+import { siteUrl } from "./site-domain";
 // Pinned web panels: a few pages (a local dashboard, a CI page) the person
 // keeps one click away in the sidebar. Renderer-only data — no bot sees it,
 // no server stores it. Only plain http(s) pages without credentials are
@@ -87,6 +88,21 @@ export function parseWebPanels(raw: string | null | undefined): WebPanel[] {
     panels.push({ id, name: check.name, url: check.url });
   }
   return panels;
+}
+
+/** The one panel this build ships for: the prompt mall, always in Tools, never removable, never counted
+ * against the six. Its page plays each demo inside the frame, so nothing leaves the window. */
+export const MALL_WEB_PANEL_ID = "mall";
+export const MALL_WEB_PANEL: WebPanel = {
+  id: MALL_WEB_PANEL_ID,
+  name: "开箱商城",
+  url: siteUrl("prompt", "/"),
+};
+
+/** The rows the sidebar and the page show: the built-in panel first, then the person's own. A stored entry can
+ * never take the built-in's id, so no saved value hides or duplicates it. */
+export function webPanelEntries(stored: readonly WebPanel[]): WebPanel[] {
+  return [MALL_WEB_PANEL, ...stored.filter((panel) => panel.id !== MALL_WEB_PANEL_ID)];
 }
 
 export function newWebPanelId(existing: readonly WebPanel[]): string {

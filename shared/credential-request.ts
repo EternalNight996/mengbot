@@ -40,17 +40,23 @@ export const CREDENTIAL_TARGETS = {
     placeholder: "Paste your Fish Audio API key",
     helpUrl: "https://fish.audio/app/api-keys/",
   },
+  transcribeCompatKey: {
+    label: "OpenAI-compatible transcription key",
+    description: "The key for the transcription endpoint set under Settings — for example our own gateway.",
+    placeholder: "sk-…",
+    helpUrl: "https://mengbot.com.cn/docs/capabilities",
+  },
+  ttsCompatKey: {
+    label: "OpenAI-compatible speech key",
+    description: "The key for the speech endpoint set under Settings, Voice — for example our own gateway.",
+    placeholder: "sk-…",
+    helpUrl: "https://mengbot.com.cn/docs/capabilities",
+  },
   openaiImageApiKey: {
     label: "OpenAI API key",
     description: "Used only to generate custom bot avatar images.",
     placeholder: "sk-…",
     helpUrl: "https://platform.openai.com/api-keys",
-  },
-  onePasswordToken: {
-    label: "1Password service account token",
-    description: "Lets bots sign in with the website logins in the 1Password vault this token can read, the way Settings → Logins does.",
-    placeholder: "ops_…",
-    helpUrl: "https://developer.1password.com/docs/service-accounts/get-started/",
   },
   composioApiKey: {
     label: "Composio API key",
@@ -115,9 +121,8 @@ export const CREDENTIAL_TARGETS = {
 } as const;
 
 export type CredentialTargetId = keyof typeof CREDENTIAL_TARGETS;
-/** Saved in the sealed login store, not the settings file. */
-export type LoginCredentialTargetId = "onePasswordToken";
-export type ConfigCredentialTargetId = Exclude<CredentialTargetId, LoginCredentialTargetId>;
+/** Every credential a card saves goes to the settings file; the Bitwarden account itself is connected in Settings → Logins. */
+export type ConfigCredentialTargetId = CredentialTargetId;
 /** AI provider keys: the server's config only, like Settings → Keys, and refused where Admin manages the models. */
 export const PROVIDER_CREDENTIAL_TARGETS = [
   "openaiApiKey", "anthropicApiKey", "openrouterApiKey", "mistralApiKey", "cerebrasApiKey", "groqApiKey", "greenferenceApiKey", "metaApiKey", "deepseekApiKey",
@@ -127,7 +132,8 @@ export type CredentialConfig = {
   xai?: { key?: string };
   box?: { token?: string };
   opencodeGo?: { apiKey?: string };
-  tts?: { key?: string; fishKey?: string; geminiKey?: string };
+  tts?: { key?: string; fishKey?: string; geminiKey?: string; compatKey?: string };
+  transcribe?: { key?: string };
   imageGen?: { key?: string };
   composio?: { apiKey?: string };
   openai?: { key?: string };
@@ -139,8 +145,6 @@ export type CredentialConfig = {
   greenference?: { key?: string };
   meta?: { key?: string };
   deepseek?: { key?: string };
-  /** Not in the settings file: the server fills it from its login store. */
-  onePassword?: { connected?: boolean };
 };
 
 /** A secret MengBot does not keep itself: the bot names it, and gets a one-use reference or a private file. */
@@ -155,7 +159,7 @@ export function isCredentialTargetId(value: unknown): value is CredentialTargetI
 }
 
 export function isConfigCredentialTarget(id: CredentialTargetId): id is ConfigCredentialTargetId {
-  return id !== "onePasswordToken";
+  return isCredentialTargetId(id);
 }
 
 export function isProviderCredentialTarget(id: CredentialTargetId): boolean {
@@ -168,11 +172,9 @@ export function desktopCredentialSlot(id: CredentialTargetId): DesktopCredential
   return isConfigCredentialTarget(id) && !isProviderCredentialTarget(id) ? id as DesktopCredentialSlot : null;
 }
 
-/** Where a card saves what the person typed: the 1Password token goes to Logins, which checks it reaches 1Password. */
+/** Where a card saves what the person typed: the settings file, through the route Settings saves the same key with. */
 export function credentialSaveRequest(id: CredentialTargetId, value: string): { path: string; method: "PUT" | "POST"; body: object } {
-  return isConfigCredentialTarget(id)
-    ? { path: "/api/config", method: "PUT", body: credentialConfigPatch(id, value) }
-    : { path: "/api/logins/1password", method: "POST", body: { token: value } };
+  return { path: "/api/config", method: "PUT", body: credentialConfigPatch(id, value) };
 }
 
 export function credentialConfigPatch(id: ConfigCredentialTargetId, value: string): CredentialConfig {
@@ -189,6 +191,10 @@ export function credentialConfigPatch(id: ConfigCredentialTargetId, value: strin
       return { tts: { geminiKey: value } };
     case "fishAudioKey":
       return { tts: { fishKey: value } };
+    case "ttsCompatKey":
+      return { tts: { compatKey: value } };
+    case "transcribeCompatKey":
+      return { transcribe: { key: value } };
     case "openaiImageApiKey":
       return { imageGen: { key: value } };
     case "composioApiKey":
@@ -229,10 +235,12 @@ export function credentialIsConfigured(config: CredentialConfig, id: CredentialT
       return Boolean(config.tts?.geminiKey);
     case "fishAudioKey":
       return Boolean(config.tts?.fishKey);
+    case "ttsCompatKey":
+      return Boolean(config.tts?.compatKey);
+    case "transcribeCompatKey":
+      return Boolean(config.transcribe?.key);
     case "openaiImageApiKey":
       return Boolean(config.imageGen?.key);
-    case "onePasswordToken":
-      return Boolean(config.onePassword?.connected);
     case "composioApiKey":
       return Boolean(config.composio?.apiKey);
     case "openaiApiKey":

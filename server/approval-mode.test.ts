@@ -12,7 +12,7 @@ import {
   isApprovalMode,
 } from "../shared/approval-mode.ts";
 import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
-import { createApprovalModeSupport } from "./harness-capabilities.ts";
+import { createApprovalModeSupport } from "./harness/harness-capabilities.ts";
 
 describe("approval modes", () => {
   it("carries Full silently to any engine that runs it; Custom never crosses engines", () => {

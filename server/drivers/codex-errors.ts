@@ -1,5 +1,5 @@
-import { cloudHomeConfigured } from "../cloud-home.ts";
-import { hostTimeZone } from "../turn-clock.ts";
+import { cloudHomeConfigured } from "../cloud/cloud-home.ts";
+import { hostTimeZone } from "../turn/turn-clock.ts";
 import { USAGE_LIMIT } from "./retry.ts";
 import { CODEX_USAGE_LIMIT_REACHED } from "../../shared/codex-usage-limit.ts";
 

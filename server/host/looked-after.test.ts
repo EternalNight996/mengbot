@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { personKey } from "../person-key.ts";
+import { personKey } from "../person/person-key.ts";
 import { lookedAfterBy } from "./looked-after.ts";
 
 const ADA = "ada@acme.test";

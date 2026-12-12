@@ -39,7 +39,7 @@ export class FakeRelay {
   constructor(session = "bot-test") {
     this.session = session;
     this.sessionName = session;
-    this.dir = mkdtempSync(join(tmpdir(), "mb-relay-"));
+    this.dir = mkdtempSync(join(tmpdir(), "mengbot-relay-"));
     mkdirSync(join(this.dir, "s"), { recursive: true });
   }
 

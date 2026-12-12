@@ -174,7 +174,6 @@ export function SidebarPopoverMenu({
   triggerTitle,
   triggerLabel,
   triggerTour,
-  onTrigger,
   onOpenChange,
   renderTrigger,
 }: {
@@ -188,8 +187,6 @@ export function SidebarPopoverMenu({
   /** the trigger's own name, when it says more than the menu's */
   triggerLabel?: string;
   triggerTour?: string;
-  /** Return true to handle the click yourself instead of opening the menu. */
-  onTrigger?: () => boolean | void;
   onOpenChange?: (open: boolean) => void;
   renderTrigger: (state: { open: boolean }) => React.ReactNode;
 }) {
@@ -426,7 +423,6 @@ export function SidebarPopoverMenu({
         data-tour={triggerTour}
         onClick={(event) => {
           clearTimers();
-          if (onTrigger?.()) { event.preventDefault(); return; }
           if (open && (pinned || !openOnHover)) close();
           else {
             // event.detail is 0 for a click from Enter or Space: land on the first item.

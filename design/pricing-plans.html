@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MengBot Cloud · 订阅（四卡弹窗版式）</title>
+<style>
+  :root{
+    --page:#0a0b10; --panel:#14161d; --panel-2:#171a22; --line:#232733;
+    --ink:#f4f6fb; --ink-2:#c2c8d6; --ink-3:#7c8497; --accent:#3b82f6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--page);color:var(--ink);font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif}
+  body{padding:36px 44px 52px}
+  .wrap{max-width:1180px;margin:0 auto;border-radius:20px;background:#0c0e14;border:1px solid #1a1d26;overflow:hidden}
+  /* banner */
+  .banner{position:relative;height:150px;background:radial-gradient(120% 160% at 12% 0%,#243056 0%,#1a2140 45%,#141a30 100%);padding:26px 30px;overflow:hidden}
+  .banner h1{margin:0 0 8px;font-size:18px;font-weight:600;letter-spacing:.2px}
+  .banner p{margin:0;font-size:14px;line-height:1.55;color:#cdd5ea;max-width:560px}
+  .compare{display:inline-flex;align-items:center;gap:6px;margin-top:12px;font-size:13px;color:#aab6d6;cursor:pointer}
+  .art{position:absolute;right:26px;bottom:8px;width:300px;height:120px;opacity:.95}
+  /* cards */
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;padding:26px 26px 22px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 18px 18px;display:flex;flex-direction:column}
+  /* the details absorb the spare height, so every card's CTA sits on one line */
+  .card.hot{border-color:#3a4a72}
+  .badge{position:absolute;top:-10px;right:14px;background:#2b3550;color:#cfd9f5;font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid #3a4a72}
+  .card{position:relative}
+  .name{font-size:15px;font-weight:600}
+  .price{display:flex;align-items:baseline;gap:3px;margin:12px 0 8px}
+  .cur{font-size:16px;color:var(--ink-2)}
+  .num{font-size:34px;font-weight:700;letter-spacing:-.5px}
+  .per{font-size:12px;color:var(--ink-3)}
+  .desc{font-size:13px;line-height:1.5;color:var(--ink-2);min-height:58px}
+  ul{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:11px}
+  li{display:flex;gap:9px;font-size:13px;line-height:1.45;color:var(--ink-2)}
+  li svg{flex:none;margin-top:1px;color:#8e97ab}
+  .cta{margin-top:18px;border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:600;text-align:center;border:1px solid #2c3140;background:#1b1f29;color:var(--ink);cursor:pointer;font-family:inherit}
+  .cta.primary{background:#f7f8fb;color:#0a0b10;border-color:#f7f8fb}
+  .fine{font-size:11px;color:var(--ink-3);text-align:center;margin-top:9px;line-height:1.45;min-height:32px}
+  /* expanded detail */
+  .detail{flex:1;border-top:1px solid var(--line);margin-top:14px;padding-top:12px;font-size:11.5px;color:var(--ink-3);line-height:1.65}
+  .detail b{display:block;color:#9aa3b8;font-weight:500;margin-bottom:2px}
+  .detail .row{margin-bottom:6px}
+  /* included */
+  .included{border-top:1px solid var(--line);padding:16px 30px;display:flex;align-items:center;gap:26px;flex-wrap:wrap;color:#c7cddb;font-size:12.5px}
+  .included .t{color:var(--ink);font-weight:600;margin-right:6px}
+  .inc{display:inline-flex;align-items:center;gap:6px;color:#aeb6c8}
+  /* pay */
+  .pay{display:flex;align-items:center;gap:14px;padding:14px 30px;border-top:1px solid var(--line);font-size:12px;color:#98a0b3;flex-wrap:wrap}
+  .pill{border:1px solid #2b303c;background:#161922;border-radius:6px;padding:4px 10px;color:#c7cddb}
+  .right{margin-left:auto;color:#c7cddb}
+
+  .unlock{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0 26px 4px;padding:16px 20px;border-radius:14px;background:linear-gradient(90deg,rgba(59,130,246,.16),rgba(34,211,238,.08));border:1px solid rgba(59,130,246,.35)}
+  .u-left{display:flex;align-items:center;gap:14px;min-width:0}
+  .u-badge{flex:none;background:#3b82f6;color:#fff;font-size:12px;font-weight:600;padding:6px 12px;border-radius:999px}
+  .u-title{font-size:14px;font-weight:600;margin-bottom:3px}
+  .u-desc{font-size:12px;color:#aeb6c8;line-height:1.5}
+  .u-cta{flex:none;background:#f7f8fb;color:#0a0b10;border:0;border-radius:10px;padding:10px 18px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit}
+  .u-right{display:flex;align-items:center;gap:12px;flex:none}
+  .u-supreme{display:flex;align-items:center;gap:8px;font-size:12px;color:#c9d2e8;border-left:1px solid rgba(255,255,255,.12);padding-left:14px}
+  .u-badge2{background:linear-gradient(90deg,#f59e0b,#f97316);color:#1a1206;font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px}
+  .u-opt{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.25;padding:0 14px;border-left:1px solid rgba(255,255,255,.1);min-width:92px;height:44px}
+  .u-opt:first-child{border-left:0}
+  .u-opt s{font-size:10.5px;color:#7c8497}
+  .u-opt b{font-size:18px}
+  .u-opt span{font-size:10.5px;color:#aeb6c8}
+  .u-opt.hot b{color:#f5b44b}
+
+  .list{display:flex;align-items:center;gap:8px;margin:-2px 0 6px;font-size:12px;color:#7c8497}
+  .list s{opacity:.85}
+  .tagline{background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.4);color:#f5b44b;font-size:10.5px;padding:1px 7px;border-radius:999px}
+  .gift{margin-top:6px;font-size:11px;color:#7dd3fc;text-align:center;min-height:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="banner">
+    <h1>MengBot Cloud</h1>
+    <p>你的机器人，全天候在线。即使这台电脑关机，也能在云端全天候运行你的机器人。</p>
+    <span class="compare">比较方案 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
+    <svg class="art" viewBox="0 0 300 120" fill="none">
+      <circle cx="252" cy="26" r="18" fill="#e8e2c8" opacity=".9"/>
+      <circle cx="244" cy="20" r="4" fill="#d8d2ba" opacity=".7"/>
+      <path d="M60 88c0-14 12-25 27-25 6-14 20-23 36-23 19 0 35 11 40 27 15 1 27 12 27 26H60Z" fill="#efe6cf"/>
+      <rect x="92" y="52" width="20" height="24" rx="6" fill="#d97757"/><circle cx="99" cy="60" r="2.4" fill="#2a1d18"/><circle cx="106" cy="60" r="2.4" fill="#2a1d18"/>
+      <rect x="118" y="46" width="22" height="26" rx="6" fill="#7b6fd6"/><circle cx="125" cy="55" r="2.4" fill="#201d2e"/><circle cx="133" cy="55" r="2.4" fill="#201d2e"/>
+      <rect x="146" y="52" width="20" height="24" rx="6" fill="#5aa66f"/><circle cx="153" cy="60" r="2.4" fill="#1c2a20"/><circle cx="160" cy="60" r="2.4" fill="#1c2a20"/>
+      <path d="M172 96h44l-6 10h-32l-6-10Z" fill="#c9d2e8" opacity=".8"/>
+      <circle cx="40" cy="30" r="1.6" fill="#fff" opacity=".7"/><circle cx="74" cy="18" r="1.2" fill="#fff" opacity=".6"/><circle cx="210" cy="52" r="1.4" fill="#fff" opacity=".6"/>
+    </svg>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="name">免费</div>
+      <div class="price"><span class="cur">¥</span><span class="num">0</span><span class="per">/月</span></div>
+      <div class="desc">先跑起来。2 个机器人，自带模型账号。</div>
+      <ul>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>2 个机器人</li>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v10"/><rect x="9" y="12" width="6" height="8" rx="3"/><path d="M5 21h14"/></svg>自带模型账号</li>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>3 个应用连接</li>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>5 个定时任务</li>
+      </ul>
+      <div class="detail">
+        <div class="row"><b>云端桌面</b>不支持（可随时升级）</div>
+        <div class="row"><b>额度</b>无赠送</div>
+        <div class="row"><b>支持</b>社区</div>
+        <div class="row"><b>期限</b>一直免费，不限期</div>
+      </div>
+      <button class="cta">免费开始</button>
+      <div class="fine">¥9 解锁扩展 · 无需信用卡</div>
+      <div class="gift" aria-hidden="true"></div>
+    </div>
+
+    <div class="card">
+      <div class="name">个人版</div>
+      <div class="price"><span class="cur">¥</span><span class="num">39</span><span class="per">/月</span></div>
+      <div class="list"><s>¥59</s><span class="tagline">首发价</span></div>
+      <div class="desc">给一个人的团队。10 个机器人，模板开箱即用。</div>
+      <ul>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>每天 5 个定时任务</li>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>10 个机器人</li>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>3 个应用连接</li>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v10"/><rect x="9" y="12" width="6" height="8" rx="3"/><path d="M5 21h14"/></svg>自带模型账号</li>
+      </ul>
+      <div class="detail">
+        <div class="row"><b>云端桌面</b>机器人需要多少就有多少（加购）</div>
+        <div class="row"><b>合理使用</b>最多同时 5 个任务</div>
+        <div class="row"><b>共享云加购</b>¥119/月 · 4C4G 共享</div>
+        <div class="row"><b>每日备份</b>保留 14 天</div>
+      </div>
+      <button class="cta">选择个人版</button>
+      <div class="fine">今天 ¥39，另加税费，之后每月计费</div>
+      <div class="gift" aria-hidden="true"></div>
+    </div>
+
+    <div class="card hot">
+      <div class="badge">最受欢迎</div>
+      <div class="name">个人 Pro</div>
+      <div class="price"><span class="cur">¥</span><span class="num">79</span><span class="per">/月</span></div>
+      <div class="list"><s>¥99</s><span class="tagline">首发价</span></div>
+      <div class="desc">不想折腾账号？每月 ¥30 额度直接送（官方价 +20%）。</div>
+      <ul>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>空闲时休眠，约一秒内唤醒</li>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>10 个机器人 + 5 个应用</li>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>每月 ¥30 额度 · 12 个月有效</li>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v10"/><rect x="9" y="12" width="6" height="8" rx="3"/><path d="M5 21h14"/></svg>云常驻 9 折</li>
+      </ul>
+      <div class="detail">
+        <div class="row"><b>云端桌面</b>机器人需要多少就有多少</div>
+        <div class="row"><b>合理使用</b>最多同时 10 个任务</div>
+        <div class="row"><b>共享云</b>¥107/月（9 折）· 4C4G</div>
+        <div class="row"><b>每日备份</b>保留 14 天</div>
+      </div>
+      <button class="cta primary">选择个人 Pro</button>
+      <div class="fine">今天 ¥79，另加税费，之后每月计费</div>
+      <div class="gift">赠 ¥9 扩展解锁</div>
+    </div>
+
+    <div class="card">
+      <div class="name">Max</div>
+      <div class="price"><span class="cur">¥</span><span class="num">329</span><span class="per">/月</span></div>
+      <div class="list"><s>¥399</s><span class="tagline">首发价</span></div>
+      <div class="desc">独享云端机器，适合整天使用电脑的机器人。</div>
+      <ul>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>始终在线，全天候运行</li>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>不限机器人 · 全部应用</li>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>每月 ¥150 额度</li>
+        <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v10"/><rect x="9" y="12" width="6" height="8" rx="3"/><path d="M5 21h14"/></svg>独享 4C8G 云桌面</li>
+      </ul>
+      <div class="detail">
+        <div class="row"><b>云端桌面</b>独享一台，不与他人共享</div>
+        <div class="row"><b>配置</b>4 个共享 CPU · 8 GB 内存</div>
+        <div class="row"><b>存储</b>50 GB · 可扩至 200 GB</div>
+        <div class="row"><b>每日备份</b>保留 14 天</div>
+      </div>
+      <button class="cta">选择 Max</button>
+      <div class="fine">今天 ¥329，另加税费，之后每月计费</div>
+      <div class="gift">赠 ¥99 进阶永久</div>
+    </div>
+
+  </div>
+
+
+
+
+  <div class="unlock">
+    <div class="u-left">
+      <span class="u-badge">限时解锁</span>
+      <div>
+        <div class="u-title">一次付费，永久解锁</div>
+        <div class="u-desc">不想订阅？三档买断：¥9 / ¥99 / ¥299，解锁账号登录与更多机器人</div>
+      </div>
+    </div>
+    <div class="u-right">
+      <div class="u-opt"><s>¥19</s><b>¥9</b><span>扩展 · 单设备</span></div>
+      <div class="u-opt"><s>¥199</s><b>¥99</b><span>进阶 · 3 设备</span></div>
+      <div class="u-opt hot"><s>¥499</s><b>¥299</b><span>至尊 · 不限</span></div>
+      <button class="u-cta">查看解锁</button>
+    </div>
+  </div>
+  <div class="included">
+    <span class="t">所有方案均包含</span>
+    <span class="inc"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>你不在时也在工作</span>
+    <span class="inc"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>只属于你</span>
+    <span class="inc"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="6" y="2" width="12" height="20" rx="3"/></svg>随时随地访问</span>
+    <span class="inc"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/></svg>真正的浏览器和桌面</span>
+    <span class="inc"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 20V7M6 13l6-6 6 6"/></svg>把一切都带过去</span>
+  </div>
+
+  <div class="pay">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+    <span>在浏览器中安全结账</span>
+    <span class="pill">微信支付</span>
+    <span class="pill">支付宝</span>
+    <span class="pill">对公转账</span>
+    <span>· 两步即可取消</span>
+    <span class="right">已有方案？登录</span>
+  </div>
+</div>
+</body>
+</html>

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createOwnHome, oneOwner, ownServerOwner, type OwnServerFacts } from "./own-home.ts";
+import { createOwnHome, oneOwner, ownServerOwner, type OwnServerFacts } from "./own/own-home.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import type { SessionRecord } from "./sessions.ts";
 
@@ -38,7 +38,7 @@ describe("a server of one person's own", () => {
   });
 
   it("is that person's home once a move from them arrived, while it stays theirs alone", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-own-home-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-own-home-"));
     dirs.push(dataDir);
     let facts = solo;
     const home = createOwnHome({ dataDir, facts: () => facts });

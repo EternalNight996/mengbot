@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 function tempDir(): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "mb-model-catalog-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-model-catalog-")));
   dirs.push(dir);
   return dir;
 }

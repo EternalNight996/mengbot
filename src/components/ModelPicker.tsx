@@ -5,9 +5,11 @@ import { useStore, currentTaskBot, type Bot, type InstanceInfo, type ModelSelect
 import type { EffortLevel } from "../../shared/wire";
 import type { ModelVariantOption } from "../../shared/runtime-events";
 import { filterCustomModels, partitionCustomModels, suggestedModels } from "@/lib/custom-models";
+import { useDisabledEngines } from "@/lib/engine-disable";
 import { configuredModelInstances, isClaudeAccount, isCustomOnly, modelsAwaitEngine, SIGN_IN_FAMILY_LABEL, signInFamily } from "@/lib/engine-rail";
 import { modelName, simpleModelMenu } from "@/lib/simple-model-menu";
 import { choiceIsSelected, modelChoices, modelSelectionForPick, takesTypedModels, withTypedModels, type ModelChoice } from "@/lib/model-choices";
+import { providerOn, withEnabledModels } from "@/lib/model-visibility";
 export { modelSelectionForPick } from "@/lib/model-choices";
 import { pickerPlacement, type PickerPlacement } from "@/lib/picker-placement";
 import type { Typeahead } from "@/lib/menu-keys";
@@ -40,12 +42,32 @@ import { Select } from "./Select";
 
 const COMPACT_MODEL_COUNT = 5;
 
+/** Engines whose catalog this app run already asked for: reopening the picker must not ask again (a cold probe can
+ * take a while, and a failing one would spin on every open). Restarting the app, or the refresh button, asks again. */
+const autoCatalogAsks = new Set<string>();
+
+/** Test seam: let each test start from an app that has asked nothing yet. */
+export function resetAutoCatalogAsks(): void {
+  autoCatalogAsks.clear();
+}
+
+/** Whether this app run should ask the engine for its catalog now: once per engine per run, then the cached list. */
+export function shouldAskCatalog(instanceId: string | undefined): boolean {
+  if (!instanceId || autoCatalogAsks.has(instanceId)) return false;
+  autoCatalogAsks.add(instanceId);
+  return true;
+}
+
 function modelLabel(instance: InstanceInfo | undefined, model: string): string {
   return instance?.models.options.find((option) => option.id === model)?.label ?? model;
 }
 
 function modelProvider(instance: InstanceInfo | undefined, model: string): string | undefined {
-  return instance?.models.options.find((option) => option.id === model)?.provider;
+  const option = instance?.models.options.find((candidate) => candidate.id === model);
+  if (option?.unassociated) return t("engines.modelsNoVendor");
+  return option?.vendor ?? option?.provider
+    // A vendor's own endpoint names the vendor: every model it serves is shown with it.
+    ?? (instance?.access === "api" || instance?.driverKind === "openai-compat" ? instance.displayName : undefined);
 }
 
 export function effortLabel(level: EffortLevel): string {
@@ -298,9 +320,15 @@ export function ModelPicker({
 
   const selection = bot.modelSelection;
   const refocusAfterPick = useRefocusAfterPick(menuRef, open, selection, query);
-  const instances = withTypedModels(state.instances, selection, query);
+  // A model switched off in Settings is not offered; the current one stays listed so the picker can still name it.
+  const instances = withTypedModels(state.instances, selection, query)
+    .map((instance) => withEnabledModels(instance, instance.instanceId === selection.instanceId ? selection.model : undefined));
   const active = instances.find((instance) => instance.instanceId === selection.instanceId);
-  const pickerInstances = configuredModelInstances(instances, selection.instanceId);
+  // A switched-off provider is not offered here; the current one stays so the picker can still name it. The server's
+  // switch counts first: a local flag that never reached the server must not hide a provider the bots still use.
+  const disabledEngines = useDisabledEngines();
+  const offerable = instances.filter((instance) => providerOn(instance, disabledEngines) || instance.instanceId === selection.instanceId);
+  const pickerInstances = configuredModelInstances(offerable, selection.instanceId);
   const selectedVariantLabel = selection.variant === undefined ? undefined : variantLabel(
     active?.models.options.find((option) => option.id === selection.model)?.variants?.find((option) => option.id === selection.variant)
       ?? { id: selection.variant, label: selection.variant },
@@ -350,9 +378,13 @@ export function ModelPicker({
       });
   };
 
-  // An engine with no models listed yet, or only a list it never confirmed, is asked for them, then they are shown.
+  // An engine with no models listed yet, or only a list it never confirmed, is asked for them once per app run:
+  // reopening the picker then shows the cached list instead of a spinner every time. The refresh button (and
+  // restarting the app) is what asks again.
   useEffect(() => {
-    if (open) ((hasOfficialModels || customOnly) && !modelsAwaitEngine(railInstance) ? refreshLocalInstances : () => refreshModels(displayedInstanceId))();
+    if (!open) return;
+    if ((hasOfficialModels || customOnly) && !modelsAwaitEngine(railInstance)) { refreshLocalInstances(); return; }
+    if (displayedInstanceId && shouldAskCatalog(displayedInstanceId)) refreshModels(displayedInstanceId);
   }, [open, refreshLocalInstances]);
 
   useEffect(() => {

@@ -2,14 +2,14 @@ import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, rmSync, readFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GroupUsageReader } from "./group-thread-usage.ts";
+import { GroupUsageReader } from "./group/group-thread-usage.ts";
 
 vi.mock("node:fs", { spy: true });
 let dir: string;
 const load = (path: string) => { const reader = new GroupUsageReader(path); reader.refresh(); return reader; };
 const row = (at: string, patch = {}) => ({ at, threadId: "room", botId: "one", botName: "One", input: 100, output: 10, cachedInput: 80, costUsd: 0.01, ...patch });
 const write = (month: string, rows: unknown[]) => writeFileSync(join(dir, "usage", `${month}.jsonl`), rows.map(item => JSON.stringify(item)).join("\n") + "\n");
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "mb-group-usage-")); mkdirSync(join(dir, "usage")); });
+beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "mengbot-group-usage-")); mkdirSync(join(dir, "usage")); });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("group thread accounting", () => {

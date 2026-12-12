@@ -1,0 +1,39 @@
+{
+  "note": "广告位配置：改这里即可换文案/链接，不用动代码。placement = rail（右侧栏）| banner（中间横幅）",
+  "slots": [
+    {
+      "id": "rail-top",
+      "placement": "rail",
+      "size": "300×250",
+      "title": "把你的产品放到这里",
+      "body": "面向 AI 团队与自动化用户<br/>每周 1 万+ 次曝光",
+      "cta": "market@mengbot.com.cn",
+      "href": "mailto:market@mengbot.com.cn"
+    },
+    {
+      "id": "rail-mid",
+      "placement": "rail",
+      "size": "300×120",
+      "title": "行业模板包",
+      "body": "制造业 / 跨境 / 财税，按需定制",
+      "href": "mailto:market@mengbot.com.cn"
+    },
+    {
+      "id": "rail-low",
+      "placement": "rail",
+      "size": "300×250",
+      "title": "企业私有模板库",
+      "body": "内网部署 · 版本管理 · 权限控制",
+      "href": "mailto:market@mengbot.com.cn"
+    },
+    {
+      "id": "banner-top",
+      "placement": "banner",
+      "size": "970×90",
+      "title": "MengBot Pro · 解锁更多连接与应用",
+      "body": "按年订阅，团队席位与云端额度一起给",
+      "cta": "了解方案 →",
+      "href": "#"
+    }
+  ]
+}

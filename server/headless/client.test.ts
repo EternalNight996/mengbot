@@ -1,4 +1,4 @@
-import "../testing/scrub-ambient-mb-env.ts";
+import "../testing/scrub-ambient-mengbot-env.ts";
 
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +9,7 @@ import { removeTempDir } from "../testing/cleanup.ts";
 import { HeadlessError } from "./args.ts";
 import { explain, namedServer, openClient, readToken } from "./client.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "mb-client-"));
+const dir = mkdtempSync(join(tmpdir(), "mengbot-client-"));
 afterAll(() => removeTempDir(dir));
 
 describe("the server and the credential", () => {
@@ -43,7 +43,7 @@ describe("the server and the credential", () => {
     await expect(openClient({ port: "70000" }, { env: {} }, false)).rejects.toMatchObject({ exitCode: 2 });
   });
 
-  it("refuses control-mb's changes on a server it merely found", async () => {
+  it("refuses control-mengbot's changes on a server it merely found", async () => {
     await expect(openClient({}, { env: {}, requireExplicitForMutations: true }, true))
       .rejects.toMatchObject({ message: "mutating commands require an explicit MengBot instance", exitCode: 2 });
   });

@@ -13,14 +13,14 @@ import { APP_EXTENSION_KEY, APP_MIME } from "../shared/app.ts";
 import {
   APP_ONLY_REFUSAL, APP_REPORT_MAX_BYTES, AppObserver, appReportBody, modelVisible, parseAppMount, toolUiResource, toolVisibility,
   withUiExtension, withoutAppOnlyTools, type AppMount, type McpAppReport,
-} from "./mcp-app-observer.ts";
-import { gateServer, mcpStdioServer, type StdioServer } from "./mcp-gate-config.ts";
-import { RemoteMcpClient } from "./mcp-http.ts";
+} from "./mcp/mcp-app-observer.ts";
+import { gateServer, mcpStdioServer, type StdioServer } from "./mcp/mcp-gate-config.ts";
+import { RemoteMcpClient } from "./mcp/mcp-http.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startFakeHttpMcp, type FakeHttpMcp, type FakeHttpMcpTool } from "./testing/fake-http-mcp-server.ts";
 
 const FAKE_APP = fileURLToPath(new URL("./testing/fake-stdio-app-server.ts", import.meta.url));
-const TOKEN = "mb-comms-token-fixture";
+const TOKEN = "mengbot-comms-token-fixture";
 const BOARD_URI = "ui://fake-app/board.html";
 
 const HTTP_TOOLS: FakeHttpMcpTool[] = [
@@ -144,7 +144,7 @@ describe("the observer in a process", () => {
 
   it("gate: advertises the extension in the CLI's own handshake, hides app-only tools, and reports a UI call before trimming it", async () => {
     harness = await fakeHarness();
-    scratch = mkdtempSync(join(tmpdir(), "mb-app-observer-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-app-observer-"));
     const log = join(scratch, "frames.jsonl");
     const gated = gateServer({ name: "board", server: appServer({ FAKE_APP_LOG: log }), threadId: "t-observer", budget: 2_000, apps: mountFor("board") })!;
     expect(gated.env.MB_GATE_APPS).toBeDefined();
@@ -186,7 +186,7 @@ describe("the observer in a process", () => {
 
   it("gate: a server that refuses the extension gets the CLI's own handshake, and the CLI that answer", async () => {
     harness = await fakeHarness();
-    scratch = mkdtempSync(join(tmpdir(), "mb-app-observer-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-app-observer-"));
     const log = join(scratch, "frames.jsonl");
     const { ask } = start(gateServer({ name: "board", server: appServer({ FAKE_APP_LOG: log, FAKE_APP_STRICT: "1" }), threadId: "t-strict", budget: 0, apps: mountFor("board") })!);
     const cli = { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "codex-mcp-client", version: "0.153.4" } };
@@ -196,7 +196,7 @@ describe("the observer in a process", () => {
   }, 30_000);
 
   it("gate without apps: still hides app-only tools, observes nothing, rewrites nothing", async () => {
-    scratch = mkdtempSync(join(tmpdir(), "mb-app-observer-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-app-observer-"));
     const log = join(scratch, "frames.jsonl");
     const gated = gateServer({ name: "board", server: appServer({ FAKE_APP_LOG: log }), threadId: "t-plain", budget: 1_000 })!;
     expect(gated.env).not.toHaveProperty("MB_GATE_APPS");
@@ -311,7 +311,7 @@ describe("the observer object", () => {
   });
 });
 
-describe("MB's own client and the UI extension", () => {
+describe("MengBot's own client and the UI extension", () => {
   it("advertises it, and against a strict server falls back to the plain handshake once and says refused", async () => {
     for (const strictInitialize of ["http-400", "jsonrpc-error"] as const) {
       const fake = await startFakeHttpMcp({ strictInitialize, tools: HTTP_TOOLS });
@@ -342,7 +342,7 @@ describe("MB's own client and the UI extension", () => {
 
 // Keep the scratch helpers honest: a write the gate's fake logs is readable.
 it("the fake app server logs every frame it is sent", async () => {
-  const scratch = mkdtempSync(join(tmpdir(), "mb-app-observer-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-app-observer-"));
   try {
     const log = join(scratch, "frames.jsonl");
     writeFileSync(log, "");

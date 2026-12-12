@@ -11,7 +11,7 @@ import "../../src/styles.css";
 // The voice-latency harness opts in with ?mbVoiceProbe=1; the recorder in
 // src/lib/voice-latency-probe stays inert without this sink.
 if (new URLSearchParams(location.search).has("mbVoiceProbe")) {
-  (window as typeof window & { __mbVoiceProbe?: unknown[] }).__mbVoiceProbe = [];
+  (window as typeof window & { __mengbotVoiceProbe?: unknown[] }).__mengbotVoiceProbe = [];
 }
 setAnalyticsEnabled(false);
 // ?onboarding=1 plays a brand-new install, and a new install opens in Simple mode.

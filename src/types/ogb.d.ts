@@ -22,9 +22,9 @@ declare global {
 /** The package.json version, inlined by Vite's define at build time. */
 const __APP_VERSION__: string;
 
-  type DesktopSharedFolder = import("../../electron/computer-sharing.mjs").SharedFolder;
-  type DesktopComputerSharing = import("../../electron/computer-sharing.mjs").SharingState;
-  type DesktopLendingActivity = import("../../electron/computer-sharing.mjs").LendingActivityEntry;
+  type DesktopSharedFolder = import("../../shared/runtime/computer-sharing.mjs").SharedFolder;
+  type DesktopComputerSharing = import("../../shared/runtime/computer-sharing.mjs").SharingState;
+  type DesktopLendingActivity = import("../../shared/runtime/computer-sharing.mjs").LendingActivityEntry;
 
   type DesktopCapabilities = {
     host: {
@@ -114,6 +114,31 @@ const __APP_VERSION__: string;
     deviceId?: string;
   }
 
+  /** The person's MengBot account, as the settings card draws it. Never carries a token or a device_code. */
+  interface MengbotAccountState {
+    status: "signed-out" | "waiting" | "connected" | "reauth-required" | "error";
+    userCode?: string;
+    verificationUri?: string;
+    verificationUriComplete?: string | null;
+    expiresAt?: string;
+    interval?: number;
+    email?: string | null;
+    userId?: string | null;
+    plan?: string | null;
+    dreamcoin?: number | null;
+    cny?: number | null;
+    /** Requests this month across capabilities, summed by the gateway's usage view. */
+    requests?: number | null;
+    models?: string[];
+    defaultModel?: string | null;
+    checking?: boolean;
+    stale?: boolean;
+    reason?: string;
+    message?: string;
+    warning?: string;
+    code?: string;
+  }
+
   interface Window {
     ogb?: {
       platform: NodeJS.Platform;
@@ -123,12 +148,18 @@ const __APP_VERSION__: string;
       /** This app's own page only: the frame name a pinned page (a web panel) is framed under, so the app's own frame
        * guard lets that one frame load the page the person pinned (electron/main.mjs). Absent in a browser. */
       webPanelFrame?: string;
+      /** Which site domain the app talks to (Settings → Experimental features). Writing it here mirrors the choice
+       * to the main process, so the updater, the Cloud client and the companion control plane follow it too. */
+      siteDomain?: {
+        get(): Promise<string>;
+        set(domain: string): Promise<string>;
+      };
       organization?: import("../../electron/managed-desktop.mjs").ManagedDesktopBridge;
       cloudAccount?: import("../../electron/cloud-account.mjs").CloudAccountBridge;
       accounts?: import("../../electron/cloud-account.mjs").AccountsBridge;
       accountSheet?: import("../../electron/cloud-account.mjs").AccountSheetBridge;
       /** Either page in this app: the one-time move's line (on its way, what arrived, coming home). */
-      cloudSendPage?: import("../../electron/cloud-send.mjs").CloudSendPageBridge;
+      cloudSendPage?: import("../../shared/runtime/cloud-send.mjs").CloudSendPageBridge;
       /** This computer's page only: bots in two places, and the one tap that brings them together on one (electron/two-places.mjs). */
       twoPlaces?: {
         state(): Promise<{ suggest: import("../lib/two-places").TwoPlacesSuggestion | null }>;
@@ -274,6 +305,16 @@ const __APP_VERSION__: string;
         wakeState(): Promise<DesktopRoutineWake>;
         keepAwake(enabled: boolean): Promise<DesktopRoutineWake>;
       };
+      companionAccount?: {
+        state(): Promise<CompanionAccountState>;
+        requestCode(email: string): Promise<CompanionAccountState>;
+        verifyCode(email: string, code: string): Promise<CompanionAccountState>;
+        retry(): Promise<CompanionAccountState>;
+        /** Create or repair this computer's HTTPS address because a person
+         * is pairing now. Absent in older desktop builds. */
+        prepare?(): Promise<CompanionAccountState>;
+        signOut(): Promise<CompanionAccountState>;
+      };
       /** Local-shell-only bridge for trusted approval-mode transitions. It is
        * absent on remote server pages and in older desktop builds. */
       approvals?: {
@@ -361,7 +402,7 @@ const __APP_VERSION__: string;
       /** The desktop shell's app-menu Preferences… item was activated; open
        * app Settings. Every server's page in the window receives it, and the
        * bridge is absent in the browser. "cloud" is the
-       * mengbot://cloud link (Settings → MB Cloud, opened by the link). */
+       * mengbot://cloud link (Settings → MengBot Cloud, opened by the link). */
       onOpenAppSettings?(cb: (section?: "organization" | "cloud" | "cloud-settings" | "cloud-add" | "cloud-add-howto") => void): () => void;
       /** Updates the native Dock/taskbar unread indicator. */
       setUnreadCount?(count: number): void;
@@ -404,15 +445,34 @@ const __APP_VERSION__: string;
       /** Points this computer's file manager at a file a bot linked outside
        * its workspace, without opening or reading it. Local app only. */
       revealInFolder?(filePath: string): Promise<"shown" | "missing" | "invalid">;
+      /** 站内弹窗：后台「通知用户」发给这个账号的消息。主进程带着 Cloud 令牌去问 pay，
+       * 页面只拿到结果；没登录时 signedOut 为真，取不到时 unreachable 为真。 */
+      inbox?: {
+        load(): Promise<{ items?: Array<{ id: string; title: string; body: string; sender?: string; createdAt?: string }>; signedOut?: boolean; unreachable?: boolean }>;
+        read(ids: string[]): Promise<{ ok: boolean; updated: number }>;
+      };
       /** Opens this app's logs folder in Explorer or Finder and says where it is. */
       openLogsFolder?(): Promise<{ folder: string; opened: boolean; error?: string }>;
       /** This app's own login item, which opens the window. `available`: false in a build that cannot add one. */
       openAtLogin?: { state(): Promise<{ available: boolean; on: boolean }>; set(on: boolean): Promise<{ available: boolean; on: boolean }> };
       /** Save a provider credential through Electron's OS-backed store. */
       setCredential?(
-        name: "composioApiKey" | "xaiApiKey" | "boxToken" | "opencodeGoApiKey" | "ttsKey" | "fishAudioKey" | "geminiTtsKey" | "jevApiKey" | "openrouterDeciderKey" | "workersAiToken" | "openaiImageApiKey" | "customImageApiKey" | "openaiLiveKey" | "tregApiKey" | "postizApiKey",
+        name: "composioApiKey" | "xaiApiKey" | "boxToken" | "opencodeGoApiKey" | "ttsKey" | "fishAudioKey" | "geminiTtsKey" | "ttsCompatKey" | "transcribeCompatKey" | "jevApiKey" | "openrouterDeciderKey" | "workersAiToken" | "openaiImageApiKey" | "customImageApiKey" | "videoGenApiKey" | "mossTtsKey" | "openaiLiveKey" | "tregApiKey" | "postizApiKey",
         value: string,
       ): Promise<ConfigStatus>;
+      /** The person's MengBot account (apikey.mengbot.com.cn): the device flow runs in main, the token stays in the OS
+       * credential store. This bridge carries no token and no device_code. */
+      mengbotAccount?: {
+        state(): Promise<MengbotAccountState>;
+        connect(): Promise<MengbotAccountState>;
+        cancel(): Promise<MengbotAccountState>;
+        signOut(): Promise<MengbotAccountState>;
+        refresh(): Promise<MengbotAccountState>;
+        onState(callback: (state: MengbotAccountState) => void): () => void;
+      };
+      /** Read a saved key back after the person proves they own the Cloud account with its password.
+       * Resolves the key; rejects with a readable reason. The value is never logged or cached. */
+      revealCredential?(name: string, password: string): Promise<string>;
       /** In-app auto-update (packaged app only; dormant in dev). Updates
        * download by themselves. On this computer's page and the person's own
        * Cloud page; any other server's page gets no state. onState fires
@@ -470,9 +530,6 @@ export interface UpdaterState {
    * can be shown, use this.
    */
   installMode?: "restart" | "handoff";
-  /** A Microsoft Store build: the Store updates it, so this app's own updater stays idle (Store policy 10.2.5). The UI
-   * says "managed by Microsoft Store" instead of "latest", because idle there is not the same as up to date. */
-  store?: boolean;
   /** hand-off only: the install command, already on the clipboard */
   command?: string;
   /** hand-off only: whether a terminal was opened to paste it into */

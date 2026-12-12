@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 
-import { createCloudHealth } from "../cloud-health.ts";
-import { cloudRequestSignature } from "../cloud-home.ts";
-import { CLOUD_TEAM_ADMIN_PATH, teamAdminSummary, type TeamAdminSummary } from "../cloud-team-admin.ts";
+import { createCloudHealth } from "../cloud/cloud-health.ts";
+import { cloudRequestSignature } from "../cloud/cloud-home.ts";
+import { CLOUD_TEAM_ADMIN_PATH, teamAdminSummary, type TeamAdminSummary } from "../cloud/cloud-team-admin.ts";
 import { DATA_DIR } from "../config.ts";
 import { SessionRegistry } from "../sessions.ts";
 import { createCloudSignedRoutes } from "./cloud-signed.ts";
@@ -34,7 +34,7 @@ function routes(options: { team?: typeof team | null } = {}) {
   const handle = createCloudSignedRoutes({ secret, sessions, health, now, team: options.team === undefined ? team : options.team, teamAdmin: { summary: async () => summary } });
   const sign = (method: string, body = "", key = secret) => {
     const timestamp = String(Math.floor(now() / 1000)), nonce = `nonce-${String(++counter).padStart(12, "0")}`;
-    return { "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce, "x-mb-cloud-signature": `v1=${cloudRequestSignature(key, timestamp, nonce, method, CLOUD_TEAM_ADMIN_PATH, body)}` };
+    return { "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce, "x-mengbot-cloud-signature": `v1=${cloudRequestSignature(key, timestamp, nonce, method, CLOUD_TEAM_ADMIN_PATH, body)}` };
   };
   const send = async (method: string, headers: Record<string, string>, body = "") => {
     const req = Object.assign(new PassThrough(), { method, url: CLOUD_TEAM_ADMIN_PATH, headers, socket: { remoteAddress: "127.0.0.1" } }) as unknown as IncomingMessage;

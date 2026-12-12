@@ -2,9 +2,9 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR, type AppConfig } from "../config.ts";
-import * as probeModule from "../mcp-probe.ts";
-import { McpOAuthManager } from "../mcp-oauth.ts";
-import { listMcpServers, type StoredMcpServer } from "../mcp-registry.ts";
+import * as probeModule from "../mcp/mcp-probe.ts";
+import { McpOAuthManager } from "../mcp/mcp-oauth.ts";
+import { listMcpServers, type StoredMcpServer } from "../mcp/mcp-registry.ts";
 import { createMcpConfig } from "./mcp-config.ts";
 import type { TeamConnectionsHost } from "./team-connections-host.ts";
 

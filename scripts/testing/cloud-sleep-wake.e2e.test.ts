@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { cloudPairingSignature, cloudRequestSignature } from "../../server/cloud-home.ts";
+import { cloudPairingSignature, cloudRequestSignature } from "../../server/cloud/cloud-home.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { hostTimeout } from "../../server/testing/host-timeout.ts";
 import { freePortBlock } from "../../server/testing/ports.ts";
@@ -17,7 +17,7 @@ import { cloudAsleep, markCloudAwake, resetCloudPowerForTests } from "../../src/
 import { openLiveEvents, type LiveEventSourceLike, type LiveFrame } from "../../src/lib/live-events.ts";
 
 const SERVER_DIR = fileURLToPath(new URL("../../server/", import.meta.url));
-const HOST = "mb-t-7c6b5a4d3e2f.fly.dev";
+const HOST = "mengbot-t-7c6b5a4d3e2f.fly.dev";
 const MACHINE = "5c9e3d2f-0b8a-4f7e-9d6c-2b3c4d5e6f70";
 const EDGE = { host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", origin: `https://${HOST}` };
 const secret = randomBytes(32).toString("base64url");
@@ -44,8 +44,8 @@ async function admin(method: "GET" | "POST", path: string, body = "") {
     body: method === "POST" ? body : undefined,
     headers: {
       ...EDGE, ...(method === "POST" ? { "content-type": "application/json" } : {}),
-      "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce,
-      "x-mb-cloud-signature": `v1=${cloudRequestSignature(secret, timestamp, nonce, method, path, body)}`,
+      "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce,
+      "x-mengbot-cloud-signature": `v1=${cloudRequestSignature(secret, timestamp, nonce, method, path, body)}`,
     },
   });
   return { status: response.status, body: await response.json().catch(() => null) as any };
@@ -88,7 +88,7 @@ function browserEventSource(url: string) {
 beforeAll(async () => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  home = mkdtempSync(join(tmpdir(), "mb-cloud-sleep-wake-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-cloud-sleep-wake-"));
   writeFileSync(join(home, "config.json"), JSON.stringify({
     instances: { claude: { driver: "claudeAgent", displayName: "Fixture", config: { cli: join(SERVER_DIR, "testing", "fake-claude-cli.ts") } } },
   }));
@@ -118,7 +118,7 @@ beforeAll(async () => {
   const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
   const granted = await (await realFetch(`${base}/api/cloud/pairing`, { method: "POST", body, headers: {
     ...EDGE, "content-type": "application/json",
-    "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce, "x-mb-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
+    "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce, "x-mengbot-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
   } })).json() as { code: string };
   token = (await api("POST", "/api/auth/pair", { code: granted.code })).body.token;
 }, hostTimeout(60_000));

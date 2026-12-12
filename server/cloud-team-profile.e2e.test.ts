@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { seedTeamProfile } from "../electron/team-profile-seed.mjs";
+import { seedTeamProfile } from "../shared/runtime/team-profile-seed.mjs";
 import { launchCloudSendFixture, type CloudSendFixture, type CloudTeamFixture } from "../scripts/testing/cloud-send-fixture.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
@@ -83,7 +83,7 @@ async function configFrames(token: string, trigger: () => Promise<unknown>, unti
 }
 
 beforeAll(async () => {
-  fx = await launchCloudSendFixture({ onePasswordToken: `ops_fake-team-profile-${randomBytes(8).toString("hex")}`, team: { id: "team-acme-1", name: "Acme", engine: ENGINE } });
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: `ops_fake-team-profile-${randomBytes(8).toString("hex")}`, team: { id: "team-acme-1", name: "Acme", engine: ENGINE } });
   team = fx.team!;
   // A Team Cloud from before: its owner set Settings → Profile inside the team, into the server's one profile.
   const config = JSON.parse(readFileSync(configFile(), "utf8")) as Record<string, unknown>;

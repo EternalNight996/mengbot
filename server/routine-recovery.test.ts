@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
 import { TRIAL_CREDIT_REFUSED } from "../shared/trial-credit.ts";
 import {
-  classifyRoutineFailure, dispatchRefusal, retryNote, ROUTINE_BUSY_RECHECK_MS, ROUTINE_BUSY_WAIT_MS, weekRuns, type RoutineAlert,
-} from "./routine-recovery.ts";
+  classifyRoutineFailure, dispatchRefusal, retriesTeammateThread, retryNote, ROUTINE_BUSY_RECHECK_MS, ROUTINE_BUSY_WAIT_MS, weekRuns, type RoutineAlert,
+} from "./routine/routine-recovery.ts";
 import { RoutineManager, type RoutineManagerOptions, type RoutineRun } from "./routines.ts";
 
 const dirs: string[] = [];
@@ -30,7 +30,7 @@ const NO_HOURS = "This month's cloud desktop hours are used up. See your plan on
 type EventBody = RuntimeEvent extends infer E ? E extends RuntimeEvent ? Omit<E, "eventId" | "provider" | "threadId" | "createdAt"> : never : never;
 
 function harness(extra: Partial<RoutineManagerOptions> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-routine-recovery-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-routine-recovery-"));
   dirs.push(dir);
   let now = START;
   let tasks = 0;
@@ -87,8 +87,7 @@ function harness(extra: Partial<RoutineManagerOptions> = {}) {
   };
 }
 
-describe("classifyRoutineFailure", () => {
-  it.each<[string, Parameters<typeof classifyRoutineFailure>[1], ReturnType<typeof classifyRoutineFailure>]>([
+describe("classifyRoutineFailure", () => {  it.each<[string, Parameters<typeof classifyRoutineFailure>[1], ReturnType<typeof classifyRoutineFailure>]>([
     // The turn watchdog's stall is never retried; an engine's own stall is.
     [STALL, { cause: "stalled" }, { kind: "final" }],
     ["OpenCode sent nothing for 10 minutes with no tool running, so the turn was stopped as stuck.", { stalled: true, stopReason: "rpc_error" }, { kind: "retry", cause: "stalled" }],
@@ -472,5 +471,15 @@ describe("weekRuns", () => {
     h.complete(run.threadId!);
     expect(h.manager.listRoutines()[0]).toMatchObject({ id: routine.id, weekRuns: { ok: 1, total: 1 } });
     expect(JSON.parse(readFileSync(h.options.file!, "utf8")).routines[0]).not.toHaveProperty("weekRuns");
+  });
+});
+
+describe("retriesTeammateThread", () => {
+  it("never retries a work item that already used its acceptance attempts", () => {
+    // The third attempt is the ceiling; a fourth automatic retry would defeat it (MENGBOT-FIX-PLAN P1).
+    expect(retriesTeammateThread("Stopped after 3 attempts without passing the acceptance check: no test yet")).toBe(false);
+    expect(retriesTeammateThread("  Stopped after 3 attempts without passing the acceptance check: x")).toBe(false);
+    // An ordinary provider failure still gets its one automatic retry.
+    expect(retriesTeammateThread("DeepSeek Messages transport failed (session/prompt)")).toBe(true);
   });
 });

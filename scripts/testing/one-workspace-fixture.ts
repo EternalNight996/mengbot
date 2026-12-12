@@ -27,7 +27,7 @@ import { createHomePlaces } from "../../electron/home-places.mjs";
 import { createHomeWindow, installHomeWindowIpc, HOME_SCREEN_PATH } from "../../electron/home-window.mjs";
 import { createStartupScreen } from "../../electron/startup-screen.mjs";
 import { packageUrlFromDeepLink } from "../../electron/package-link.mjs";
-import { WELCOME_VERSION } from "../../electron/onboarding-record.mjs";
+import { WELCOME_VERSION } from "../../shared/runtime/onboarding-record.mjs";
 import { SPOTLIGHTS } from "../../src/lib/first-conversation.ts";
 import { TOUR_STEPS } from "../../src/lib/guided-tour.ts";
 import { NOTICES } from "../../src/lib/notices.ts";
@@ -180,7 +180,7 @@ function readBody(req: IncomingMessage): Promise<string> {
 function preloadStandIn(ipcBase: string, localOrigin: string): string {
   return `(() => {
   if (!/^https?:/.test(location.protocol)) return;
-  try { localStorage.setItem("mb-analytics-opt-out", "1"); localStorage.setItem("mb-email-gate", "skipped"); localStorage.setItem("mb-advanced-mode", "0");
+  try { localStorage.setItem("mengbot-analytics-opt-out", "1"); localStorage.setItem("mengbot-email-gate", "skipped"); localStorage.setItem("mengbot-advanced-mode", "0");
     for (const notice of ${JSON.stringify(NOTICES)}) localStorage.setItem(notice, "1"); } catch {}
   const listeners = new Map();
   window.__ogbEmit = (channel, ...args) => { for (const listener of [...(listeners.get(channel) ?? [])]) listener({}, ...args); };
@@ -204,7 +204,7 @@ function preloadStandIn(ipcBase: string, localOrigin: string): string {
     removeListener: (channel, listener) => { listeners.get(channel)?.delete(listener); },
   };
   const electron = { contextBridge: { exposeInMainWorld: (key, value) => { window[key] = value; } }, ipcRenderer, webUtils: { getPathForFile: () => "" } };
-  const process = { platform: "darwin", argv: ["--mb-local-origin=${localOrigin}", "--mb-company-desktop=1"] };
+  const process = { platform: "darwin", argv: ["--mengbot-local-origin=${localOrigin}", "--mengbot-company-desktop=1"] };
   (function (require, process) {
 ${PRELOAD}
   })(() => electron, process);
@@ -391,13 +391,13 @@ export async function launchHomeWorld(fx: CloudSendFixture, { chrome, ports, ver
     "desktop-notices:state": () => ({ seen: [...NOTICES], cloud: false }),
     "desktop-notices:seen": () => null,
     "cloud-plan:state": () => ({ status: "paid", tier: "pro", home: true }),
-    "cloud-send:notice": () => ({ ready: false, bots: [], updatedBots: [], skills: 0, logins: 0, onePassword: false, settings: 0, signature: "", dismissed: false, running: false, last: null, whole: null }),
+    "cloud-send:notice": () => ({ ready: false, bots: [], updatedBots: [], skills: 0, logins: 0, bitwarden: false, settings: 0, signature: "", dismissed: false, running: false, last: null, whole: null }),
     "update:get-state": () => ({ status: "idle" }),
     "perm:status": () => ({ mic: "unsupported", pageMic: "refused" }),
   };
 
   // Chrome, its two tabs' worth of windows.
-  const profile = mkdtempSync(join(tmpdir(), "mb-one-workspace-chrome-"));
+  const profile = mkdtempSync(join(tmpdir(), "mengbot-one-workspace-chrome-"));
   cleanup.push(() => rmSync(profile, { recursive: true, force: true }));
   const browser: ChildProcess = spawn(chrome, ["--headless=new", "--no-sandbox", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
     "--password-store=basic", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], {

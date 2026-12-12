@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { EXCERPT_SUMMARY_HEADER } from "../shared/wire.ts";
 import { deterministicSummary, draftSummary, foldPoint, summaryPrompt } from "./compaction-summary.ts";
-import type { ReplayEntry } from "./context-rebuild.ts";
+import type { ReplayEntry } from "./context/context-rebuild.ts";
 import { createSideJobs, type SideJobInstance, type SideJobsDeps } from "./side-jobs.ts";
 
 const history: ReplayEntry[] = [

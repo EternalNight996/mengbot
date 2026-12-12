@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // config.ts resolves DATA_DIR at import time; isolate before importing.
-process.env.MB_DATA_DIR = mkdtempSync(join(tmpdir(), "mb-skill-share-"));
+process.env.MB_DATA_DIR = mkdtempSync(join(tmpdir(), "mengbot-skill-share-"));
 
-const library = await import("./skill-library.ts");
+const library = await import("./skill/skill-library.ts");
 const skills = await import("./skills.ts");
-const share = await import("./skill-share.ts");
+const share = await import("./skill/skill-share.ts");
 const { buildSystemPrompt } = await import("./system-prompt.ts");
-const { learnSource } = await import("./skill-learn.ts");
+const { learnSource } = await import("./skill/skill-learn.ts");
 
 const SKILL = (name: string, body = "Do the thing.") =>
   `---\nname: ${name}\ndescription: Cuts a rough edit the way this team does.\n---\n\n# ${name}\n\n${body}\n`;
@@ -37,7 +37,7 @@ function learn(botId: string, name: string, body?: string) {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "mb-skill-share-lib-"));
+  root = mkdtempSync(join(tmpdir(), "mengbot-skill-share-lib-"));
   author = { id: id("author"), name: "Cutter", section: "Editing", assignedSkills: [] };
   mate = { id: id("mate"), name: "Colorist", section: " Editing ", assignedSkills: ["existing-skill"] };
   other = { id: id("other"), name: "Accountant", section: "Finance" };

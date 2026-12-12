@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 import { request } from "../scripts/mcp-server.ts";
 import type { TraceDetail, TraceList, TraceNode, TraceTool, TraceTurn } from "../shared/usage-trace.ts";
 
@@ -55,7 +55,7 @@ it("traces a person's message to the Chief through the teammate it delegated to 
     expect(research.threadId).not.toBe(researcher.activeTaskId);
     expect(toolsOf(research).map((tool) => tool.name)).toEqual(["list_room_targets", "list_bots", "list_rooms"]);
     for (const tool of toolsOf(research)) {
-      expect(tool).toMatchObject({ timedBy: "mb", status: "ok", icon: "bots" });
+      expect(tool).toMatchObject({ timedBy: "mengbot", status: "ok", icon: "bots" });
       expect(tool.endedAt! - tool.startedAt).toBeGreaterThanOrEqual(0);
       expect(tool.startedAt).toBeGreaterThanOrEqual(research.startedAt);
       expect(tool.endedAt!).toBeLessThanOrEqual(research.endedAt!);

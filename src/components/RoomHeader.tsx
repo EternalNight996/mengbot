@@ -3,6 +3,7 @@ import { ChevronRight, Pause, Plus, Search } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { roomContextWarnings } from "@/lib/context-warning";
+import { decisionModelName } from "@/lib/decider-model";
 import { effectiveDefaultResponder, jevRoomRoutingOn } from "@/lib/group-routing";
 import { t } from "@/lib/i18n";
 import { normalizeState } from "@/lib/mascot";
@@ -51,7 +52,7 @@ export function DefaultResponderSelect({ group, members }: { group: Group; membe
         ))}
       </optgroup>
       <optgroup label={t("room.responder.groupBehavior")}>
-        <option value="auto">{jevOn ? t("room.responder.autoOption") : t("room.responder.autoOptionOff")}</option>
+        <option value="auto">{jevOn ? t("room.responder.autoOptionNamed", { name: decisionModelName(state.config) }) : t("room.responder.autoOptionOff")}</option>
         <option value="everyone">{t("room.responder.everyoneOption")}</option>
         <option value="mentions">{t("room.responder.mentionsOption")}</option>
       </optgroup>

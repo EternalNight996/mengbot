@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createServer as createHttpServer, type IncomingMessage } from "node:http";
 import { createServer } from "vite";
 import type { InstanceInfo } from "../src/state/store.tsx";
-import { launchVerificationServer } from "./control-mb.ts";
+import { launchVerificationServer } from "./control-mengbot.ts";
 import { providerIconError, type ProviderIcon } from "../shared/provider-icon.ts";
 
 async function requestJson(req: IncomingMessage): Promise<unknown> {
@@ -75,7 +75,7 @@ try {
   controller.signal.throwIfAborted();
   ui = await createServer({
     root: fileURLToPath(new URL("..", import.meta.url)),
-    cacheDir: fileURLToPath(new URL("../.mb-scratch/engine-preview-vite", import.meta.url)),
+    cacheDir: fileURLToPath(new URL("../.mengbot-scratch/engine-preview-vite", import.meta.url)),
     // Own the HTTP listener so Vite never installs a process-exit handler.
     server: { middlewareMode: { server: httpServer }, hmr: { server: httpServer }, proxy: { "/api": { target: fixture.info.url } } },
     plugins: [{ name: "isolated-engines", configureServer(server) {

@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>订阅 · MengBot 云端数字员工</title>
+<style>
+  :root{
+    --brand:url({{BRAND_ICON}});
+    --page:#0b0d13; --panel:#141821; --panel-2:#181d27; --line:#252b38; --line-2:#2f3646;
+    --ink:#f3f5fa; --ink-2:#c3cad8; --ink-3:#8b93a5; --accent:#3b82f6; --accent-soft:#16243c;
+    --deal:#ff9a62; --green:#34d399; --warn:#fbbf24;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;color:var(--ink);background:
+    radial-gradient(1100px 620px at 50% -12%,#19202f 0%,#0f131b 55%,var(--page) 100%) fixed;
+    font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 20px 64px}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 0}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.2px;text-decoration:none}
+  .mark{width:34px;height:34px;border-radius:9px;background:var(--brand) center/cover no-repeat #fff;box-shadow:0 6px 18px rgba(0,0,0,.35);flex:none}
+  .brand small{display:block;font-size:9px;letter-spacing:.26em;color:var(--ink-3);font-weight:600}
+  .top-actions{display:flex;gap:8px;align-items:center}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;padding:9px 14px;
+    font-size:13px;font-weight:600;border:1px solid var(--line-2);background:var(--panel);color:var(--ink);
+    text-decoration:none;cursor:pointer;transition:.15s}
+  .btn:hover{background:var(--panel-2)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{filter:brightness(1.06)}
+  .btn.ghost{background:transparent;border-color:transparent;color:var(--ink-3)}
+  .btn.sm{padding:7px 11px;font-size:12px}
+
+  /* hero */
+  .hero{padding:30px 0 10px;text-align:center}
+  .hero h1{margin:0 0 12px;font-size:clamp(26px,3.6vw,40px);line-height:1.16;letter-spacing:-.5px}
+  .hero h1 em{font-style:normal;background:linear-gradient(90deg,#7dd3fc,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p{margin:0 auto;max-width:660px;color:var(--ink-2);font-size:14.5px;line-height:1.75}
+  .chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:18px 0 6px}
+  .chip{border:1px solid var(--line);background:#101521;border-radius:999px;padding:5px 11px;font-size:11.5px;color:var(--ink-3)}
+  .chip b{color:var(--ink-2);font-weight:600}
+
+  /* section */
+  .sec{margin-top:38px}
+  .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .sec-head h2{margin:0;font-size:17px;letter-spacing:.2px}
+  .sec-head p{margin:4px 0 0;color:var(--ink-3);font-size:12.5px}
+  .switch{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:#0f131c}
+  .switch span{padding:5px 12px;border-radius:999px;font-size:12px;color:var(--ink-3)}
+  .switch span.on{background:var(--accent-soft);color:#cfe1ff;box-shadow:inset 0 0 0 1px #2c4a74}
+  .switch i{font-style:normal;color:var(--deal);margin-left:4px}
+
+  /* plan cards */
+  .plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+  .plan{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:18px;
+    background:linear-gradient(180deg,#121722,#0f131b);padding:20px;overflow:hidden}
+  .plan.hot{border-color:#3b5b8f;box-shadow:0 24px 60px rgba(23,58,112,.28)}
+  .plan .tag{position:absolute;top:14px;right:14px;font-size:10.5px;letter-spacing:.06em;color:#ffd08a;
+    border:1px solid #7a5a24;background:#2a2114;border-radius:999px;padding:3px 8px}
+  .plan h3{margin:0 0 4px;font-size:15px;font-weight:650}
+  .plan .for{margin:0 0 14px;color:var(--ink-3);font-size:12px}
+  .price{display:flex;align-items:baseline;gap:4px}
+  .price b{font-size:34px;letter-spacing:-1px}
+  .price span{color:var(--ink-3);font-size:12.5px}
+  .price .year{margin-left:8px;font-size:11.5px;color:var(--ink-3)}
+  .plan ul{list-style:none;margin:16px 0 0;padding:0;display:flex;flex-direction:column;gap:9px}
+  .plan li{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--ink-2);line-height:1.6}
+  .tick{width:16px;height:16px;border-radius:50%;background:var(--accent-soft);color:#8fc0ff;display:grid;
+    place-items:center;font-size:10px;flex:none;margin-top:2px}
+  .plan .cta{margin-top:18px}
+  .plan .fine{margin:8px 0 0;font-size:11px;color:var(--ink-3);text-align:center}
+
+  /* team */
+  .team{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .team .plan{padding:20px}
+  .ent{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+    border:1px dashed var(--line-2);border-radius:16px;padding:16px 18px;background:#0f141d}
+  .ent h3{margin:0 0 4px;font-size:14px}
+  .ent p{margin:0;color:var(--ink-3);font-size:12px}
+
+  /* cloud */
+  .cloud{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .cc{border:1px solid var(--line);border-radius:15px;background:#101521;padding:16px;display:flex;flex-direction:column;gap:5px}
+  .cc.hot{border-color:#3b5b8f;background:linear-gradient(180deg,#141d2c,#0f131b)}
+  .cc .k{font-size:10.5px;letter-spacing:.08em;color:#9cc0ff;border:1px solid #2f4a76;border-radius:999px;
+    padding:2px 8px;align-self:flex-start}
+  .cc.hot .k{color:#ffd08a;border-color:#7a5a24}
+  .cc b{font-size:13px}
+  .cc .p{font-size:24px;font-weight:700}
+  .cc .p small{font-size:12px;color:var(--ink-3);font-weight:500}
+  .cc .per{font-size:11.5px;color:var(--ink-3)}
+  .cc .who{font-size:11px;color:#7f8798;margin-top:2px}
+  .cloud-note{margin:12px 0 0;font-size:11.5px;color:var(--ink-3)}
+
+  /* table */
+  .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:16px;background:#0f141d}
+  table{border-collapse:collapse;width:100%;min-width:760px;font-size:12.5px}
+  th,td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line)}
+  th{font-size:11.5px;letter-spacing:.04em;color:var(--ink-3);font-weight:600;background:#0c1017;position:sticky;top:0}
+  tr:last-child td{border-bottom:0}
+  td.us{background:#101a2a;font-weight:600}
+  .yes{color:var(--green)} .no{color:#6b7280} .part{color:var(--warn)}
+
+  /* faq */
+  details{border:1px solid var(--line);border-radius:13px;background:#0f141d;padding:14px 16px;margin-bottom:10px}
+  details summary{cursor:pointer;font-size:13px;font-weight:600;list-style:none}
+  details summary::-webkit-details-marker{display:none}
+  details p{margin:8px 0 0;color:var(--ink-2);font-size:12.5px;line-height:1.75}
+
+  .foot{margin-top:34px;border-top:1px solid var(--line);padding-top:18px;display:flex;justify-content:space-between;
+    gap:12px;flex-wrap:wrap;color:var(--ink-3);font-size:11.5px}
+  .foot a{text-decoration:none;border-bottom:1px solid var(--line);margin-left:12px}
+
+  @media (max-width:980px){ .plans,.cloud{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  @media (max-width:700px){
+    .period-wrap{flex:1 1 100%;margin-top:8px}
+    .period-wrap .seat-period{flex:1}
+    .seat-total{margin-top:10px}
+    .plans,.team,.cloud{grid-template-columns:minmax(0,1fr)}
+    .top-actions .hide-sm{display:none}
+    .hero{padding-top:16px}
+  }
+
+  /* 折扣：月付 / 半年 / 年付切换 */
+  .price .unit{color:var(--ink-3);font-size:12.5px}
+  .price .was{color:var(--ink-3);text-decoration:line-through;font-size:12.5px;margin-left:6px}
+  .price .off{margin-left:8px;font-size:11px;color:#ffd08a;border:1px solid #7a5a24;background:#2a2114;border-radius:999px;padding:2px 7px}
+  .permonth{margin:6px 0 0;font-size:11.5px;color:var(--ink-3)}
+  .permonth b{color:var(--ink-2)}
+  .switch span{cursor:pointer}
+  .promo{margin:14px 0 0;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .promo i{font-style:normal;font-size:11.5px;color:#cfe1ff;background:var(--accent-soft);border:1px solid #2c4a74;
+    border-radius:999px;padding:4px 10px}
+
+  .seats{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}
+  .seats-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .seats-row label{font-size:11.5px;color:var(--ink-3)}
+  .stepper{display:inline-flex;align-items:center;border:1px solid var(--line-2);border-radius:9px;overflow:hidden}
+  .stepper button{border:0;background:#0f141d;color:var(--ink-2);width:28px;height:30px;font-size:15px;cursor:pointer}
+  .stepper button:hover{background:#182031}
+  .stepper input{width:52px;height:30px;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);
+    background:#0b1017;color:var(--ink);text-align:center;font-size:12.5px}
+  .seat-total{margin-top:8px;font-size:12px;color:var(--ink-2)}
+  .seat-total b{color:#fff;font-size:15px}
+  .period-wrap{display:inline-flex;align-items:center;gap:6px;flex:0 1 auto}
+  .period-wrap label{margin:0}
+  .seat-period{height:30px;border-radius:8px;border:1px solid var(--line-2);background:#0f141d;color:var(--ink-2);padding:0 8px;font-size:12px}
+  .seat-period option{background:#0f141d;color:var(--ink)}
+  .seat-hint{margin:4px 0 0;font-size:11px;color:var(--ink-3)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <a class="brand" href="#"><span class="mark" role="img" aria-label="MengBot"></span><span>MengBot<small>CLOUD</small></span></a>
+    <div class="top-actions">
+      <a class="btn ghost sm hide-sm" href="#">文档</a>
+      <a class="btn ghost sm" href="#">登录</a>
+      <a class="btn primary sm" href="#plans">开始订阅</a>
+    </div>
+  </header>
+
+  <section class="hero">
+    <h1>一个订阅，<em>一群云端数字员工</em></h1>
+    <p>机器人 7×24 跑在云端：你关掉电脑，它们继续拉数据、写报告、回消息。模型随你换，云电脑按需加，账单一目了然。</p>
+    <div class="promo">
+      <i>年付立省 17%（= 10 个月价）</i><i>半年立省 8%</i><i>云电脑加购可与订阅同单结算</i>
+    </div>
+    <div class="chips">
+      <span class="chip"><b>25+</b> 模型引擎</span>
+      <span class="chip"><b>自带 Key</b> 也能用</span>
+      <span class="chip"><b>微信 / 支付宝</b> 支付</span>
+      <span class="chip"><b>专票 / 合同</b> 支持</span>
+    </div>
+  </section>
+
+  <section class="sec" id="plans">
+    <div class="sec-head">
+      <div>
+        <h2>个人订阅</h2>
+        <p>席位 = 同时能跑的机器人数量。点数 = 调用模型的额度，用不完可加量包。</p>
+      </div>
+      <div class="switch" role="group" aria-label="计费周期">
+        <span class="on" role="button" tabindex="0">月付</span><span role="button" tabindex="0">半年<i>省 8%</i></span><span role="button" tabindex="0">年付<i>省 17%</i></span>
+      </div>
+    </div>
+    <div class="plans">
+      <article class="plan">
+        <h3>Standard · 先跑起来</h3>
+        <p class="for">每天用，机器人跑在自己的电脑或服务器上</p>
+        <div class="price" data-base="79" data-half="435" data-year="790" data-sku="sub-personal">
+          <b>¥79</b><span class="unit">/月</span><span class="was" hidden></span><span class="off" hidden></span>
+        </div>
+        <p class="permonth" hidden></p>
+        <ul>
+          <li><span class="tick">✓</span>10 个机器人席位</li>
+          <li><span class="tick">✓</span>3 个并发任务</li>
+          <li><span class="tick">✓</span>每月 720 点模型额度</li>
+          <li><span class="tick">✓</span>云电脑 9 折加购</li>
+          <li><span class="tick">✓</span>定时任务 · 本地文件 · 浏览器</li>
+        </ul>
+        <a class="btn cta" data-cta="sub-personal" href="/subscribe?sku=sub-personal">选择 Standard</a>
+        <p class="fine">随时取消 · 7 天无理由</p>
+      </article>
+
+      <article class="plan hot">
+        <span class="tag">最受欢迎</span>
+        <h3>Pro · 多线并行</h3>
+        <p class="for">多个机器人协作，带定期任务</p>
+        <div class="price" data-base="159" data-half="875" data-year="1590" data-sku="sub-pro">
+          <b>¥159</b><span class="unit">/月</span><span class="was" hidden></span><span class="off" hidden></span>
+        </div>
+        <p class="permonth" hidden></p>
+        <ul>
+          <li><span class="tick">✓</span>20 个机器人席位</li>
+          <li><span class="tick">✓</span>6 个并发任务</li>
+          <li><span class="tick">✓</span>每月 4,720 点模型额度</li>
+          <li><span class="tick">✓</span>云电脑 8 折加购</li>
+          <li><span class="tick">✓</span>优先模型路由 · 失败自动换模型</li>
+        </ul>
+        <a class="btn primary cta" data-cta="sub-pro" href="/subscribe?sku=sub-pro">选择 Pro</a>
+        <p class="fine">随时取消 · 7 天无理由</p>
+      </article>
+
+      <article class="plan">
+        <h3>Max · 全托管</h3>
+        <p class="for">电脑关机也要跑，机器人团队常驻</p>
+        <div class="price" data-base="299" data-half="1645" data-year="2990" data-sku="sub-max">
+          <b>¥299</b><span class="unit">/月</span><span class="was" hidden></span><span class="off" hidden></span>
+        </div>
+        <p class="permonth" hidden></p>
+        <ul>
+          <li><span class="tick">✓</span>机器人席位不限</li>
+          <li><span class="tick">✓</span>12 个并发任务</li>
+          <li><span class="tick">✓</span>每月 15,960 点模型额度</li>
+          <li><span class="tick">✓</span>云电脑 7 折 + <b>首月 4C8G 免费</b></li>
+          <li><span class="tick">✓</span>7×24 托管 · 多机器人协同</li>
+        </ul>
+        <a class="btn cta" data-cta="sub-max" href="/subscribe?sku=sub-max">选择 Max</a>
+        <p class="fine">随时取消 · 7 天无理由</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head">
+      <div>
+        <h2>团队订阅（按席位）</h2>
+        <p>一个席位 = 一位同事 + 一组专属机器人。10 席起可签合同、开专票。</p>
+      </div>
+    </div>
+    <div class="team">
+      <article class="plan">
+        <h3>Team 共享云</h3>
+        <p class="for">小团队共用一台云电脑，成本最低</p>
+        <div class="price"><b>¥199</b><span class="unit">/席/月</span><span class="year">年付 ¥1,990/席（省 17%）</span></div>
+        <div class="seats" data-seat-card="seat-team-shared" data-per="199" data-min="10">
+          <div class="seats-row">
+            <label>席位数</label>
+            <span class="stepper"><button type="button" data-step="-1">−</button><input type="number" value="10" min="10" max="500"><button type="button" data-step="1">+</button></span>
+            <span class="period-wrap"><label>周期</label><select class="seat-period"><option value="month">月付</option><option value="year">年付（省 17%）</option></select></span>
+          </div>
+          <p class="seat-total">合计 <b>¥1,990</b> / 月</p>
+          <p class="seat-hint">10 席起 · 共享 8C16G（12 席/台）</p>
+        </div>
+        <ul>
+          <li><span class="tick">✓</span>共享 8C16G 云电脑（12 席/台）</li>
+          <li><span class="tick">✓</span>每人每月 5,000 点额度</li>
+          <li><span class="tick">✓</span>操作审计 · 会话录屏</li>
+          <li><span class="tick">✓</span>SSO / 成员与权限管理</li>
+        </ul>
+        <a class="btn cta" data-seat-cta="seat-team-shared" href="/subscribe?kind=seat&sku=seat-team-shared&seats=10">按席位购买</a>
+        <p class="fine">10 席起 · 可开发票 · 随时加减席位</p>
+      </article>
+
+      <article class="plan hot">
+        <span class="tag">企业常选</span>
+        <h3>Team 独享云</h3>
+        <p class="for">一人一台 7×24 云电脑，数据与性能都独立</p>
+        <div class="price"><b>¥299</b><span class="unit">/席/月</span><span class="year">年付 ¥2,990/席（省 17%）</span></div>
+        <div class="seats" data-seat-card="seat-team-dedicated" data-per="299" data-min="5">
+          <div class="seats-row">
+            <label>席位数</label>
+            <span class="stepper"><button type="button" data-step="-1">−</button><input type="number" value="5" min="5" max="500"><button type="button" data-step="1">+</button></span>
+            <span class="period-wrap"><label>周期</label><select class="seat-period"><option value="month">月付</option><option value="year">年付（省 17%）</option></select></span>
+          </div>
+          <p class="seat-total">合计 <b>¥1,495</b> / 月</p>
+          <p class="seat-hint">5 席起 · 一人一台 4C8G 7×24</p>
+        </div>
+        <ul>
+          <li><span class="tick">✓</span>每人一台 4C8G · 7×24 常驻</li>
+          <li><span class="tick">✓</span>每人每月 8,000 点额度</li>
+          <li><span class="tick">✓</span>可装任意软件 / 接内部系统</li>
+          <li><span class="tick">✓</span>优先支持 · 故障 4 小时响应</li>
+        </ul>
+        <a class="btn primary cta" data-seat-cta="seat-team-dedicated" href="/subscribe?kind=seat&sku=seat-team-dedicated&seats=5">按席位购买</a>
+        <p class="fine">5 席起 · 可开发票 · 随时加减席位</p>
+      </article>
+    </div>
+    <div class="ent">
+      <div>
+        <h3>企业版 · 10 席起</h3>
+        <p>私有化部署 / 独立 VPC / 专属云电脑池 / SLA 与专属客户成功，按需报价。</p>
+      </div>
+      <a class="btn" href="mailto:support@mengbot.com.cn?subject=企业版咨询">联系商务</a>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head">
+      <div>
+        <h2>云电脑：四种买法</h2>
+        <p>订阅本身不含云电脑。偶尔用按小时，关机也要跑买常驻——按小时算，常驻便宜约 4 倍。</p>
+      </div>
+    </div>
+    <div class="cloud">
+      <div class="cc">
+        <span class="k">弹性</span><b>40 小时/月</b><div class="p">¥49
+        <a class="btn sm" style="margin-top:8px" href="/subscribe?addon=cloud-40h">购买</a></div>
+        <span class="per">4C8G · 折合 ¥1.23/小时</span><span class="who">每天用一两小时，跑完就关</span>
+      </div>
+      <div class="cc">
+        <span class="k">弹性</span><b>160 小时/月</b><div class="p">¥169
+        <a class="btn sm" style="margin-top:8px" href="/subscribe?addon=cloud-160h">购买</a></div>
+        <span class="per">4C8G · 折合 ¥1.06/小时</span><span class="who">每天用 5 小时左右</span>
+      </div>
+      <div class="cc hot">
+        <span class="k">常驻 · 推荐</span><b>7×24 常驻</b><div class="p">¥229<small>/月</small>
+        <a class="btn sm" style="margin-top:8px" href="/subscribe?addon=cloud-7x24-4c8g">购买</a></div>
+        <span class="per">4C8G · 折合 ¥0.31/小时</span><span class="who">关机也要跑、定时任务</span>
+      </div>
+      <div class="cc">
+        <span class="k">常驻 · 大内存</span><b>7×24 常驻</b><div class="p">¥349<small>/月</small>
+        <a class="btn sm" style="margin-top:8px" href="/subscribe?addon=cloud-7x24-8c16g">购买</a></div>
+        <span class="per">8C16G · 折合 ¥0.48/小时</span><span class="who">多浏览器 / 重任务</span>
+      </div>
+    </div>
+    <p class="cloud-note">弹性档当月有效、关机不计费；常驻档 24 小时在线。Windows 镜像容量约为 Linux 的 6 折。</p>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head">
+      <div>
+        <h2>和同类比一比</h2>
+        <p>价格取各家公开页（2026-11），海外产品按 1:7.1 折算。</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>能力 / 价格</th><th class="us">MengBot 团队</th><th>飞书 aily</th><th>无影 AC</th><th>Soiawork</th><th>Grok Bot</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>每席月价</td><td class="us">¥199 / ¥299</td><td>¥198</td><td>¥289</td><td>¥160–240</td><td>¥852–2,130</td></tr>
+          <tr><td>含云电脑</td><td class="us yes">✓ 共享 / 独享</td><td class="no">✗ 另买</td><td class="yes">✓ 4C8G</td><td class="yes">✓ 1 台/席</td><td class="yes">✓ 独占 VM</td></tr>
+          <tr><td>模型可换</td><td class="us yes">✓ 25+ 引擎</td><td class="part">豆包为主</td><td class="no">✗ 锁阿里</td><td class="part">可接自定义</td><td class="no">✗ 仅 Grok</td></tr>
+          <tr><td>自带 Key</td><td class="us yes">✓</td><td class="no">✗</td><td class="part">部分</td><td class="part">部分</td><td class="no">✗</td></tr>
+          <tr><td>7×24 无人值守</td><td class="us yes">✓</td><td class="part">工作时段</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+          <tr><td>中文场景 / 发票</td><td class="us yes">✓ 专票 · 合同</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">✗ 海外</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+
+  <section class="sec" id="credits">
+    <div class="sec-head">
+      <div>
+        <h2>点数包：用完了不用换套餐</h2>
+        <p>订阅按实付金额的 40% 送点数（个人/团队/旗舰月付分别 720 / 4,720 / 15,960 点）。临时不够就买加量包，永久有效、不清零、可与订阅同单结算。</p>
+      </div>
+    </div>
+    <div class="cloud">
+      <div class="cc">
+        <span class="k">加量包</span><b>1,200 点</b><div class="p">¥30</div>
+        <span class="per">折合 ¥0.015/点</span><span class="who">够跑 1–2 天的日常任务</span>
+        <a class="btn sm" style="margin-top:8px" href="/subscribe?credit=credit-2k">购买</a>
+      </div>
+      <div class="cc hot">
+        <span class="k">最常买</span><b>4,000 点</b><div class="p">¥100</div>
+        <span class="per">折合 ¥0.014/点</span><span class="who">一个人一周的重任务</span>
+        <a class="btn sm" style="margin-top:8px" href="/subscribe?credit=credit-7k">购买</a>
+      </div>
+      <div class="cc">
+        <span class="k">加量包</span><b>12,000 点</b><div class="p">¥300</div>
+        <span class="per">折合 ¥0.0136/点</span><span class="who">团队共享 / 大项目冲刺</span>
+        <a class="btn sm" style="margin-top:8px" href="/subscribe?credit=credit-22k">购买</a>
+      </div>
+      <div class="cc">
+        <span class="k">说明</span><b>永不过期</b><div class="p" style="font-size:16px">按用量扣</div>
+        <span class="per">统一从 API 网关扣点</span><span class="who">余额不足会先降级到你自己的 Key</span>
+      </div>
+    </div>
+  </section>
+  <section class="sec">
+    <div class="sec-head"><div><h2>常见问题</h2><p>没写到的直接问客服。</p></div></div>
+    <details open><summary>云电脑必须买吗？</summary><p>不必。Standard / Pro 可以跑在你自己的电脑或服务器上；云电脑是给「电脑关机也要继续跑」的场景准备的。</p></details>
+    <details><summary>40 小时/月和 7×24 怎么选？</summary><p>按实际开机时长算：每天用一两小时选 40h 档（¥49）；电脑常关、任务要常跑选 7×24（¥229）。按小时折算，常驻便宜约 4 倍。</p></details>
+    <details><summary>点数用完了会停机吗？</summary><p>不会。超出后按实际用量 9 折计费，和下一期账单一起结；也可以先买加量包（永不过期）。</p></details>
+    <details><summary>能用自己的 Claude / ChatGPT / DeepSeek Key 吗？</summary><p>能。默认优先走你自己的账号与 Key，额度只在你选择「用 MengBot 额度」时才扣。</p></details>
+    <details><summary>团队怎么算席位？</summary><p>一个席位对应一位同事：可创建多个机器人、独立额度与审计记录。共享云 12 席共用一台 8C16G，独享云一人一台 4C8G。</p></details>
+    <details><summary>数据在哪？退订后保留多久？</summary><p>数据在境内云电脑的系统盘，退订后保留 7 天再回收；随时可导出文件与运行记录。</p></details>
+  </section>
+
+  <div class="foot">
+    <span>© 2026 MengBot · 价格含税，实际以订单为准</span>
+    <span><a href="#">服务条款</a><a href="#">隐私政策</a><a href="#">发票与合同</a></span>
+  </div>
+</div>
+
+<script>
+(function(){
+  var MODES = { month: { label: '月', suffix: '', off: 0 }, half: { label: '半年', suffix: '-half', off: 8 }, year: { label: '年', suffix: '-year', off: 17 } };
+  var mode = 'month';
+  var tabs = document.querySelectorAll('.switch span');
+  function fmt(n){ return '¥' + n.toLocaleString('zh-CN'); }
+  function render(){
+    document.querySelectorAll('.price[data-sku]').forEach(function(box){
+      var base = Number(box.dataset.base), half = Number(box.dataset.half), year = Number(box.dataset.year), sku = box.dataset.sku;
+      var total = mode === 'month' ? base : mode === 'half' ? half : year;
+      var months = mode === 'month' ? 1 : mode === 'half' ? 6 : 12;
+      var unit = mode === 'month' ? '/月' : (mode === 'half' ? '/半年' : '/年');
+      box.querySelector('b').textContent = fmt(total);
+      box.querySelector('.unit').textContent = unit;
+      var was = box.querySelector('.was'), off = box.querySelector('.off');
+      if (mode === 'month') { was.hidden = true; off.hidden = true; }
+      else {
+        was.hidden = false; was.textContent = fmt(base * months);
+        off.hidden = false; off.textContent = '省 ' + MODES[mode].off + '%';
+      }
+      var per = box.parentElement.querySelector('.permonth');
+      if (per) {
+        if (mode === 'month') { per.hidden = true; }
+        else { per.hidden = false; per.innerHTML = '折合 <b>' + fmt(Math.round(total / months)) + '/月</b> · 一次付 ' + fmt(total); }
+      }
+      var cta = document.querySelector('[data-cta="' + sku + '"]');
+      if (cta) cta.href = '/subscribe?sku=' + sku + MODES[mode].suffix;
+    });
+    tabs.forEach(function(tab, i){
+      var key = i === 0 ? 'month' : i === 1 ? 'half' : 'year';
+      tab.classList.toggle('on', key === mode);
+      tab.setAttribute('aria-pressed', String(key === mode));
+    });
+  }
+  tabs.forEach(function(tab, i){
+    tab.addEventListener('click', function(){ mode = i === 0 ? 'month' : i === 1 ? 'half' : 'year'; render(); });
+  });
+  var want = new URLSearchParams(location.search).get('period');
+  if (want === 'year') mode = 'year'; else if (want === 'half') mode = 'half';
+  render();
+})();
+</script>
+
+<script>
+(function(){
+  var ANNUAL_MONTHS = 10; // 年付 = 10 个月价（省 17%）
+  function fmt(n){ return '¥' + Math.round(n).toLocaleString('zh-CN'); }
+  document.querySelectorAll('[data-seat-card]').forEach(function(box){
+    var sku = box.dataset.seatCard;
+    var per = Number(box.dataset.per);
+    var min = Number(box.dataset.min);
+    var input = box.querySelector('input[type=number]');
+    var total = box.querySelector('.seat-total b');
+    var period = box.querySelector('.seat-period');
+    var cta = document.querySelector('[data-seat-cta="' + sku + '"]');
+    function seats(){ var n = Math.trunc(Number(input.value) || min); return Math.max(min, Math.min(500, n)); }
+    function render(){
+      var n = seats();
+      if (String(n) !== input.value) input.value = String(n);
+      var yearly = period.value === 'year';
+      var perPeriod = per * (yearly ? ANNUAL_MONTHS : 1);
+      var sum = perPeriod * n;
+      total.textContent = fmt(sum);
+      total.parentElement.lastChild.textContent = yearly ? ' / 年' : ' / 月';
+      if (cta) {
+        cta.href = '/subscribe?kind=seat&sku=' + sku + (yearly ? '-year' : '') + '&seats=' + n;
+        cta.textContent = yearly ? ('购买年付 · ' + n + ' 席') : ('购买月付 · ' + n + ' 席');
+      }
+    }
+    box.querySelectorAll('[data-step]').forEach(function(btn){
+      btn.addEventListener('click', function(){ input.value = String(seats() + Number(btn.dataset.step)); render(); });
+    });
+    input.addEventListener('input', render);
+    period.addEventListener('change', render);
+    render();
+  });
+})();
+</script>
+</body>
+</html>

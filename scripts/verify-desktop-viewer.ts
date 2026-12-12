@@ -6,14 +6,14 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { launchVerificationServer, runControlMb, type VerificationServer } from "./control-mb.ts";
-import { agentBrowser, ensureUiBrowser, sessionEnv } from "./testing/control-mb-ui.ts";
+import { launchVerificationServer, runControlMb, type VerificationServer } from "./control-mengbot.ts";
+import { agentBrowser, ensureUiBrowser, sessionEnv } from "./testing/control-mengbot-ui.ts";
 import { fixtureApi } from "./testing/preview-fixture.ts";
 import { fakeVnc } from "./testing/fake-vnc.ts";
-import { BASE_IMAGE_DIGEST, CUA_DRIVER_VERSION, IMAGE, IMAGE_LAYER_VERSION } from "../server/container-computer.ts";
+import { BASE_IMAGE_DIGEST, CUA_DRIVER_VERSION, IMAGE, IMAGE_LAYER_VERSION } from "../server/container/container-computer.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const scratch = mkdtempSync(join(tmpdir(), "mb-viewer-fixture-"));
+const scratch = mkdtempSync(join(tmpdir(), "mengbot-viewer-fixture-"));
 const bin = join(scratch, "bin");
 mkdirSync(bin);
 mkdirSync(join(scratch, "tmp"));

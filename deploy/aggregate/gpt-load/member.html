@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的梦币 · MengBot</title>
+<style>
+:root{--bg:#120a1b;--card:#1b1226;--line:#33263f;--ink:#efe6da;--muted:#b9a894;--peach:#ff9a62;--peach2:#ff6a3d;--ok:#8fe0b8;--bad:#ff9d9d}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;font:14px/1.6 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);
+background:radial-gradient(1100px 560px at 12% -10%,rgba(255,154,98,.22),transparent 60%),
+           radial-gradient(900px 520px at 100% 0%,rgba(255,106,61,.16),transparent 55%),
+           linear-gradient(180deg,#1a1124,#120a1b)}
+main{max-width:820px;margin:0 auto;padding:28px 18px 60px}
+header{display:flex;align-items:center;gap:14px;margin:8px 0 22px}
+header img{width:56px;height:56px;border-radius:16px;box-shadow:0 8px 24px rgba(255,120,70,.25)}
+h1{font-size:20px;margin:0}
+.sub{color:var(--muted);font-size:12px;margin:2px 0 0}
+.card{border:1px solid var(--line);border-radius:18px;padding:20px;background:rgba(27,18,38,.72);margin-bottom:16px;backdrop-filter:blur(6px)}
+.card h2{font-size:15px;margin:0 0 14px;font-weight:600}
+.balance{font-size:46px;font-weight:800;letter-spacing:-1.5px;color:var(--peach);line-height:1.1}
+.balance small{font-size:15px;color:var(--muted);margin-left:8px;font-weight:500}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+button{font:inherit;cursor:pointer;border-radius:12px;border:1px solid var(--line);background:#241a30;color:var(--ink);padding:10px 14px;transition:.15s}
+button:hover:not(:disabled){border-color:var(--peach);color:#ffd7ba}
+button:disabled{opacity:.55;cursor:not-allowed}
+.primary{background:linear-gradient(135deg,var(--peach),var(--peach2));border:none;color:#2a1206;font-weight:700}
+.primary:hover:not(:disabled){filter:brightness(1.06);color:#2a1206}
+.packs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.pack{border:1px solid var(--line);border-radius:14px;padding:14px;background:#221830;cursor:pointer;transition:.15s;position:relative;text-align:left}
+.pack:hover{border-color:var(--peach);transform:translateY(-1px)}
+.pack.sel{border-color:var(--peach);box-shadow:0 0 0 2px rgba(255,154,98,.25) inset}
+.pack .yuan{font-size:20px;font-weight:700}
+.pack .pts{color:var(--muted);font-size:12px;margin-top:2px}
+.pack .state{position:absolute;right:10px;top:10px;font-size:11px;color:var(--peach)}
+.custom{display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap}
+.custom input{width:120px;padding:10px;border-radius:12px;border:1px solid var(--line);background:#1a1224;color:var(--ink);font:inherit}
+.custom .conv{color:var(--peach);font-weight:600;min-width:110px}
+.spinner{width:16px;height:16px;border:2px solid rgba(255,255,255,.25);border-top-color:var(--peach);border-radius:50%;display:inline-block;vertical-align:-3px;margin-right:8px;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pay{display:none;margin-top:18px;padding-top:18px;border-top:1px dashed var(--line);text-align:center}
+.pay img{width:220px;height:220px;border-radius:12px;background:#fff;padding:8px;display:block;margin:0 auto 10px}
+.pay .hint{color:var(--muted);font-size:12px}
+.pay .timer{color:var(--peach);font-variant-numeric:tabular-nums}
+.status{margin-top:10px;font-size:13px;min-height:20px}
+.status.ok{color:var(--ok)}.status.bad{color:var(--bad)}.status.wait{color:var(--muted)}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+th,td{text-align:left;padding:9px 6px;border-bottom:1px solid #2a1f36;font-size:13px;font-variant-numeric:tabular-nums}
+th{color:var(--muted);font-weight:500}
+.plus{color:var(--ok)}.minus{color:var(--bad)}
+code{background:#241a30;padding:2px 7px;border-radius:7px;word-break:break-all;font-size:12.5px}
+.keyrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.muted{color:var(--muted)}
+.foot{margin-top:20px;color:#8f7f70;font-size:12px;text-align:center;line-height:1.8}
+@media (max-width:520px){.balance{font-size:38px}.packs{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <img src="/favicon.svg" alt="MengBot">
+  <div><h1>我的梦币</h1><p class="sub">MengBot 聚合网关 · 1 梦币 = ¥0.01</p></div>
+</header>
+
+<div class="card">
+  <h2>余额</h2>
+  <div class="balance" id="pts">—<small>梦币</small></div>
+  <div class="actions">
+    <button id="refreshBtn" onclick="refreshAll()">刷新</button>
+    <a href="/sso/logout" style="text-decoration:none"><button type="button">退出登录</button></a>
+  </div>
+</div>
+
+<div class="card">
+  <h2>充值梦币</h2>
+  <div class="packs" id="packs">
+    <button class="pack" data-fen="3000"><div class="yuan">¥30</div><div class="pts">3000 梦币</div><div class="state"></div></button>
+    <button class="pack" data-fen="10000"><div class="yuan">¥100</div><div class="pts">10000 梦币</div><div class="state"></div></button>
+    <button class="pack" data-fen="30000"><div class="yuan">¥300</div><div class="pts">30000 梦币</div><div class="state"></div></button>
+  </div>
+  <div class="custom">
+    <span class="muted">自定义 ¥</span>
+    <input id="customYuan" type="number" min="1" max="5000" step="1" value="50" oninput="syncCustom()">
+    <span class="conv" id="conv">= 5000 梦币</span>
+    <button class="primary" id="customBtn" onclick="orderCustom()">生成收款码</button>
+  </div>
+  <div class="status" id="orderStatus"></div>
+
+  <div class="pay" id="payPanel">
+    <div class="timer" id="timer">15:00</div>
+    <img id="payqr" alt="微信收款码">
+    <div class="hint">微信扫码支付，付款后点下面的按钮</div>
+    <div class="actions" style="justify-content:center">
+      <button class="primary" id="claimBtn" onclick="claimPaid()">我已完成支付</button>
+      <button id="cancelBtn" onclick="closePay()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>API 密钥</h2>
+  <div class="keyrow"><span id="keybox" class="muted">加载中…</span><span id="keyActions"></span></div>
+  <div id="newkey" style="display:none;margin-top:12px;padding:12px;border:1px dashed var(--peach);border-radius:12px">
+    <div class="muted" style="font-size:12px;margin-bottom:6px">新钥匙只显示这一次，请立即复制</div>
+    <code id="plainkey"></code>
+    <div class="actions"><button onclick="copyKey()">复制</button></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>最近流水</h2>
+  <table><thead><tr><th>时间</th><th>类型</th><th>梦币</th><th>凭证</th></tr></thead>
+  <tbody id="rows"><tr><td colspan="4" class="muted">加载中…</td></tr></tbody></table>
+</div>
+
+<p class="foot">API 入口 <code>https://apikey.mengbot.com.cn/v1</code><br>模型 <code>mengbot-deepseek-flash</code> / <code>mengbot-hunyuan</code></p>
+</main>
+<script>
+const kindName={topup:"充值",spend:"消费",refund:"退款",grant:"赠送"};
+let pollTimer=null,countTimer=null,currentOrder=null,plainKey="";
+
+function setStatus(text,kind){const el=document.getElementById("orderStatus");el.textContent=text||"";el.className="status "+(kind||"");}
+function syncCustom(){
+  const yuan=Number(document.getElementById("customYuan").value||0);
+  document.getElementById("conv").textContent="= "+(Math.round(yuan*100)||0)+" 梦币";
+}
+async function loadBalance(){
+  try{
+    const r=await fetch("/api/me/balance");
+    if(!r.ok){document.getElementById("pts").innerHTML="—<small>需重新登录</small>";return;}
+    const b=await r.json();
+    document.getElementById("pts").innerHTML=(Number(b.points)||0).toFixed(2)+"<small>梦币</small>";
+  }catch{e=>document.getElementById("pts").innerHTML="—<small>加载失败</small>";}
+}
+async function loadLedger(){
+  try{
+    const r=await fetch("/api/me/ledger?limit=20");
+    if(!r.ok)return;
+    const l=await r.json();
+    const rows=(l.entries||[]).map(e=>{
+      const neg=e.points<0;
+      const t=new Date(e.at).toLocaleString("zh-CN",{hour12:false});
+      return "<tr><td>"+t+"</td><td>"+(kindName[e.kind]||e.kind)+"</td><td class='"+(neg?"minus":"plus")+"'>"+(neg?"":"+")+Number(e.points).toFixed(2)+"</td><td class='muted'>"+(e.ref||"")+"</td></tr>";
+    }).join("");
+    document.getElementById("rows").innerHTML=rows||"<tr><td colspan='4' class='muted'>还没有流水</td></tr>";
+  }catch{}
+}
+async function loadKey(){
+  const box=document.getElementById("keybox"),acts=document.getElementById("keyActions");
+  try{
+    const r=await fetch("/api/me/key");
+    if(!r.ok){box.textContent=r.status===401?"登录已过期，请重新登录":"读取失败";return;}
+    const d=await r.json();
+    if(d.key){box.innerHTML="当前钥匙 <code>"+d.key.masked+"</code>";acts.innerHTML="<button onclick='rotateKey()'>重置密钥</button><button onclick='revokeKey()'>撤销</button>";}
+    else{box.textContent="还没有 API 密钥";acts.innerHTML="<button class='primary' onclick='createKey()'>创建 API 密钥</button>";}
+  }catch{box.textContent="读取失败，点「刷新」重试";}
+}
+function refreshAll(){setStatus("刷新中…","wait");Promise.all([loadBalance(),loadLedger(),loadKey()]).then(()=>setStatus(""));}
+
+function packButtons(){return Array.from(document.querySelectorAll(".pack"));}
+function lockPacks(lock,holder){
+  packButtons().forEach(b=>{b.disabled=lock;b.classList.toggle("sel",b===holder);b.querySelector(".state").textContent=(lock&&b===holder)?"下单中…":"";});
+  document.getElementById("customBtn").disabled=lock;
+}
+async function startOrder(payload,holder){
+  lockPacks(true,holder);
+  setStatus("<span class='spinner'></span>正在生成收款码…","wait");
+  try{
+    const r=await fetch("/api/me/topup",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+    const d=await r.json();
+    if(!r.ok){setStatus(d.error||"下单失败","bad");lockPacks(false);return;}
+    currentOrder=d.orderId;
+    document.getElementById("payqr").src=d.qrImage;
+    document.getElementById("payPanel").style.display="block";
+    setStatus("等待支付，付款后点「我已完成支付」","wait");
+    startCountdown(Number(d.expiresIn||900));
+    startPolling();
+  }catch{setStatus("网络异常，请重试","bad");}
+  finally{lockPacks(false);}
+}
+function startCountdown(sec){
+  clearInterval(countTimer);
+  const el=document.getElementById("timer");
+  let left=sec;
+  const tick=()=>{const m=Math.floor(left/60),s=left%60;el.textContent=m+":"+String(s).padStart(2,"0");if(left<=0){clearInterval(countTimer);el.textContent="已过期，请重新下单";}left--;};
+  tick();countTimer=setInterval(tick,1000);
+}
+function startPolling(){
+  clearInterval(pollTimer);
+  pollTimer=setInterval(async()=>{
+    if(!currentOrder)return;
+    try{
+      const r=await fetch("/api/me/topup/"+encodeURIComponent(currentOrder));
+      const s=await r.json();
+      if(s.status==="paid"){onPaid(s.points);}
+    }catch{}
+  },3000);
+}
+function onPaid(points){
+  clearInterval(pollTimer);clearInterval(countTimer);
+  setStatus("已到账 +"+points+" 梦币","ok");
+  document.getElementById("payPanel").style.display="none";
+  currentOrder=null;
+  refreshAll();
+}
+function closePay(){
+  clearInterval(pollTimer);clearInterval(countTimer);
+  document.getElementById("payPanel").style.display="none";
+  currentOrder=null;
+  setStatus("");
+}
+async function claimPaid(){
+  if(!currentOrder)return;
+  const btn=document.getElementById("claimBtn");
+  btn.disabled=true;btn.innerHTML="<span class='spinner'></span>确认中…";
+  try{
+    const r=await fetch("/api/me/topup/"+encodeURIComponent(currentOrder)+"/claim",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
+    const d=await r.json();
+    if(r.ok&&d.status==="paid"){onPaid(d.points);return;}
+    if(r.ok&&d.status==="pending"){setStatus("还没收到支付，稍等再试","wait");}
+    else setStatus(d.error||"确认失败，请稍后再试","bad");
+  }catch{setStatus("网络异常","bad");}
+  finally{btn.disabled=false;btn.textContent="我已完成支付";}
+}
+function orderCustom(){
+  const yuan=Number(document.getElementById("customYuan").value||0);
+  if(!(yuan>=1&&yuan<=5000)){setStatus("金额需在 ¥1–¥5000 之间","bad");return;}
+  startOrder({fen:Math.round(yuan*100)},null);
+}
+packButtons().forEach(b=>b.addEventListener("click",()=>startOrder({fen:Number(b.dataset.fen)},b)));
+
+async function createKey(){
+  const acts=document.getElementById("keyActions");
+  acts.innerHTML="<span class='spinner'></span>创建中…";
+  try{
+    const r=await fetch("/api/me/key",{method:"POST"});
+    const d=await r.json();
+    if(!r.ok){acts.innerHTML="<button class='primary' onclick='createKey()'>重试</button>";setStatus(d.error||"创建失败","bad");return;}
+    plainKey=d.key.plain;
+    document.getElementById("newkey").style.display="block";
+    document.getElementById("plainkey").textContent=plainKey;
+    loadKey();
+    setStatus("钥匙已创建，只显示一次","ok");
+  }catch{acts.innerHTML="<button class='primary' onclick='createKey()'>重试</button>";}
+}
+async function rotateKey(){
+  if(!confirm("重置会立即作废旧密钥、生成新密钥，确定？"))return;
+  const acts=document.getElementById("keyActions");
+  acts.innerHTML="<span class='spinner'></span>重置中…";
+  try{
+    const r=await fetch("/api/me/key?rotate=1",{method:"POST"});
+    const d=await r.json();
+    if(!r.ok){setStatus(d.error||"重置失败","bad");loadKey();return;}
+    plainKey=d.key.plain;
+    document.getElementById("newkey").style.display="block";
+    document.getElementById("plainkey").textContent=plainKey;
+    loadKey();
+    setStatus("新密钥已生成，旧密钥已失效","ok");
+  }catch{setStatus("重置失败","bad");loadKey();}
+}
+async function revokeKey(){
+  if(!confirm("撤销后这把钥匙立即失效，确定？"))return;
+  await fetch("/api/me/key",{method:"DELETE"});
+  document.getElementById("newkey").style.display="none";
+  loadKey();setStatus("已撤销","ok");
+}
+function copyKey(){
+  navigator.clipboard?.writeText(plainKey||"").then(()=>setStatus("已复制到剪贴板","ok"),()=>prompt("手动复制：",plainKey||""));
+}
+
+syncCustom();refreshAll();
+</script>
+</body>
+</html>

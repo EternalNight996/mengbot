@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 import type { AppConfig } from "../config.ts";
-import { mcpServerConfigHash } from "../mcp-app-catalog.ts";
+import { mcpServerConfigHash } from "../mcp/mcp-app-catalog.ts";
 import { claimedNotice, createMcpServersHost, startCheckTimeout } from "./mcp-servers-host.ts";
 
 const dirs: string[] = [];
@@ -21,7 +21,7 @@ function script(data: string, ...parts: string[]): string {
 }
 
 function setup(options: { boxed?: boolean; data?: string; bots?: Array<{ id: string; name: string; mcpServers?: string[]; toolScope?: unknown }> } = {}) {
-  const data = options.data ?? mkdtempSync(join(tmpdir(), "mb-mcp-host-"));
+  const data = options.data ?? mkdtempSync(join(tmpdir(), "mengbot-mcp-host-"));
   if (!options.data) dirs.push(data);
   const cfg: AppConfig = {
     mcpServers: {

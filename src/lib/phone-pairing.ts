@@ -1,5 +1,5 @@
 import type { CloudAccountState } from "../../electron/cloud-account.mjs";
-import { teamPlan } from "../../electron/cloud-team-plan.mjs";
+import { teamPlan } from "../../shared/runtime/cloud-team-plan.mjs";
 import type { LocaleKey } from "@/locales";
 import { cloudPlanView } from "./cloud-plan";
 import type { Action } from "@/state/store";

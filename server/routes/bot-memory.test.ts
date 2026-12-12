@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { json, onJsonBody, readBody } from "../harness/http.ts";
-import { recordMemoryChange } from "../memory-journal.ts";
-import { commitLearned, planLearned } from "../profile-learned.ts";
+import { recordMemoryChange } from "../memory/memory-journal.ts";
+import { commitLearned, planLearned } from "../profile/profile-learned.ts";
 import { requiredScope } from "../request-auth.ts";
-import { launchVerificationServer, type VerificationServer } from "../../scripts/control-mb.ts";
+import { launchVerificationServer, type VerificationServer } from "../../scripts/control-mengbot.ts";
 import { createBotMemoryRoutes, type BotMemoryRouteDeps } from "./bot-memory.ts";
 import { dispatchRoutes } from "./table.ts";
 

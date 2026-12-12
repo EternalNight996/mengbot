@@ -5,7 +5,7 @@ import { CUSTOM_SECRET_TARGET, credentialResumeOutcome, isCredentialTargetId } f
 import { phoneSecretEnvelopeSchema, type SecretCards } from "../host/secret-cards.ts";
 import type { PhoneSecretSubmissionRegistry } from "../phone-secret.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { SECRET_VALUE_MAX_BYTES } from "../secret-vault.ts";
+import { SECRET_VALUE_MAX_BYTES } from "../secret/secret-vault.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 /** Whose a conversation is, for who may type a secret into its card. */

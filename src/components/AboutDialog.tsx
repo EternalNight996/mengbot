@@ -1,16 +1,18 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   APP_AUTHOR,
   APP_COMPANY,
   APP_CONTACT_EMAIL,
+  SUPPORT_EMAIL_URL,
   appVersion,
+  openEmailDraft,
   platformLabel,
 } from "@/lib/app-links";
 import { productName } from "@/lib/brand";
 import { t } from "@/lib/i18n";
 import { useOtherServerName } from "@/lib/other-server";
-import { PeachMascot } from "./PeachMascot";
+import { MengPeachAvatar } from "./MengPeachAvatar";
 
 /** The app's own version first; `server` (useOtherServerName: set only when the app's window shows another server) adds a
  * line naming it with the version its page runs. A browser, or an app too old to say, keeps the page's version on one line. */
@@ -27,6 +29,7 @@ export function aboutVersionLines({ app, bundle, platform, server }: {
 
 export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [mailFailed, setMailFailed] = useState(false);
   const server = useOtherServerName(open);
 
   useEffect(() => {
@@ -57,7 +60,7 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
         aria-labelledby="about-dialog-title"
         className="w-full max-w-[360px] rounded-2xl border border-hairline/50 bg-panel p-6 text-center shadow-2xl"
       >
-        <PeachMascot size={76} interactive />
+        <MengPeachAvatar size={76} interactive label="MengBot" />
         <h2 id="about-dialog-title" className="mt-3 text-[17px] font-semibold text-ink">
           {productName()}
         </h2>
@@ -68,8 +71,19 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
         </p>
         <p className="mt-1 text-[12px] leading-relaxed text-ink-secondary">
           作者 {APP_AUTHOR} · {APP_COMPANY} ·{" "}
-          <a href={`mailto:${APP_CONTACT_EMAIL}`} className="text-accent hover:underline">{APP_CONTACT_EMAIL}</a>
+          {/* A plain mailto anchor is blocked by the window's navigation guard: this asks the app to open the draft. */}
+          <button
+            type="button"
+            onClick={() => {
+              setMailFailed(false);
+              void openEmailDraft(SUPPORT_EMAIL_URL).catch(() => setMailFailed(true));
+            }}
+            className="text-accent hover:underline"
+          >
+            {APP_CONTACT_EMAIL}
+          </button>
         </p>
+        {mailFailed && <p role="alert" className="mt-1 text-[12px] leading-relaxed text-danger">{t("about.mailFailed", { address: APP_CONTACT_EMAIL })}</p>}
         <p className="mt-1 text-[12px] leading-relaxed text-ink-secondary">
           开源许可：Apache-2.0。版权与许可声明完整保留在安装目录 licenses/ 与仓库 NOTICE、LICENSE 中。
         </p>

@@ -14,7 +14,7 @@ import {
   resetPathCacheForTests,
   splitCliString,
   userHome,
-} from "./env-path.ts";
+} from "./env/env-path.ts";
 import { resolveCli } from "./procs.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
@@ -35,11 +35,11 @@ describe("augmentedPath", () => {
   });
 
   it("prepends MB_EXTRA_PATH and dedupes", () => {
-    process.env.MB_EXTRA_PATH = ["/tmp/mb-extra", "/tmp/mb-extra"].join(delimiter);
+    process.env.MB_EXTRA_PATH = ["/tmp/mengbot-extra", "/tmp/mengbot-extra"].join(delimiter);
     resetPathCacheForTests();
     const parts = augmentedPath().split(delimiter);
-    expect(parts[0]).toBe("/tmp/mb-extra");
-    expect(parts.filter((p) => p === "/tmp/mb-extra")).toHaveLength(1);
+    expect(parts[0]).toBe("/tmp/mengbot-extra");
+    expect(parts.filter((p) => p === "/tmp/mengbot-extra")).toHaveLength(1);
   });
 
   posixIt("includes nvm bin dirs from the home dir, newest node first", () => {
@@ -68,14 +68,14 @@ describe("augmentedPath", () => {
   posixIt("makes a CLI in a known install dir spawnable despite a bare PATH", async () => {
     const bin = join(homedir(), ".local", "bin");
     mkdirSync(bin, { recursive: true });
-    const fake = join(bin, "mb-fake-cli");
+    const fake = join(bin, "mengbot-fake-cli");
     writeFileSync(fake, "#!/bin/sh\necho found-me\n");
     chmodSync(fake, 0o755);
     resetPathCacheForTests();
 
     const stdout = await new Promise<string>((resolve, reject) => {
       execFile(
-        "mb-fake-cli",
+        "mengbot-fake-cli",
         [],
         // bare GUI-style PATH + our augmentation — the augmentation must win
         { env: { PATH: augmentedPath() } },
@@ -168,7 +168,7 @@ describe("augmentedPath", () => {
 
   it.skipIf(process.platform !== "win32")("finds Antigravity installed after launch", () => {
     const previous = process.env.LOCALAPPDATA;
-    const localAppData = mkdtempSync(join(tmpdir(), "mb-localappdata-"));
+    const localAppData = mkdtempSync(join(tmpdir(), "mengbot-localappdata-"));
     try {
       process.env.LOCALAPPDATA = localAppData;
       const agyBin = join(localAppData, "agy", "bin");
@@ -185,7 +185,7 @@ describe("augmentedPath", () => {
 
   it.skipIf(process.platform !== "win32")("finds Docker Desktop's bin dir (#2117)", () => {
     const previous = process.env.ProgramFiles;
-    const programFiles = mkdtempSync(join(tmpdir(), "mb-programfiles-"));
+    const programFiles = mkdtempSync(join(tmpdir(), "mengbot-programfiles-"));
     try {
       process.env.ProgramFiles = programFiles;
       const dockerBin = join(programFiles, "Docker", "Docker", "resources", "bin");
@@ -227,7 +227,7 @@ describe("augmentedPath", () => {
   it("finds Cursor installed after launch on Windows", () => {
     const realPlatform = process.platform;
     const previous = { LOCALAPPDATA: process.env.LOCALAPPDATA, PATHEXT: process.env.PATHEXT };
-    const localAppData = mkdtempSync(join(tmpdir(), "mb-localappdata-"));
+    const localAppData = mkdtempSync(join(tmpdir(), "mengbot-localappdata-"));
     try {
       Object.defineProperty(process, "platform", { value: "win32" });
       process.env.LOCALAPPDATA = localAppData;
@@ -254,7 +254,7 @@ describe("augmentedPath", () => {
   it("finds Podman installed after launch on Windows", () => {
     const realPlatform = process.platform;
     const previous = { ProgramFiles: process.env.ProgramFiles, PATHEXT: process.env.PATHEXT };
-    const programFiles = mkdtempSync(join(tmpdir(), "mb-programfiles-"));
+    const programFiles = mkdtempSync(join(tmpdir(), "mengbot-programfiles-"));
     try {
       Object.defineProperty(process, "platform", { value: "win32" });
       process.env.ProgramFiles = programFiles;
@@ -412,7 +412,7 @@ winOnly("resolveCli (Windows)", () => {
   };
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "mb-shim-"));
+    dir = mkdtempSync(join(tmpdir(), "mengbot-shim-"));
   });
   afterEach(async () => {
     delete process.env.MB_EXTRA_PATH;
@@ -420,6 +420,24 @@ winOnly("resolveCli (Windows)", () => {
     // These tests spawn the shims out of this directory; a just-exited one can
     // still be holding it for a beat after the call returns.
     await removeTempDir(dir);
+  });
+
+  it("keeps the official DeepSeek Harness .cmd's Electron CLI line, not just its .exe", () => {
+    mkdirSync(join(dir, "bin"), { recursive: true });
+    writeFileSync(join(dir, "DeepSeek Harness.exe"), "MZ-not-really");
+    writeFileSync(join(dir, "bin", "dsh.cmd"), [
+      "@echo off",
+      "setlocal DisableDelayedExpansion",
+      'set "ELECTRON_RUN_AS_NODE=1"',
+      '"%~dp0..\\DeepSeek Harness.exe" --expose-internals "%~dp0..\\app.asar\\dsh\\cli.js" %*',
+      "exit /b %errorlevel%",
+    ].join("\r\n"));
+    const env: NodeJS.ProcessEnv = { PATH: join(dir, "bin"), PATHEXT: ".CMD" };
+    expect(resolveCli("dsh", ["--version"], env)).toEqual({
+      command: join(dir, "DeepSeek Harness.exe"),
+      args: ["--expose-internals", join(dir, "app.asar", "dsh", "cli.js"), "--version"],
+    });
+    expect(env.ELECTRON_RUN_AS_NODE).toBe("1");
   });
 
   it("parses an npm .cmd shim down to the .exe it wraps", () => {
@@ -534,11 +552,11 @@ winOnly("resolveCli (Windows)", () => {
   });
 
   it("leaves a non-sibling or -Command PowerShell launcher as the .cmd", () => {
-    const outside = join(dir, "..", "mb-outside.ps1");
+    const outside = join(dir, "..", "mengbot-outside.ps1");
     const escaped = join(dir, "escaped.cmd");
     const commanded = join(dir, "commanded.cmd");
     writeFileSync(outside, "Write-Output no\r\n");
-    writeFileSync(escaped, '%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -File "%SCRIPT_DIR%\\..\\mb-outside.ps1" %*\r\n');
+    writeFileSync(escaped, '%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -File "%SCRIPT_DIR%\\..\\mengbot-outside.ps1" %*\r\n');
     writeFileSync(commanded, 'powershell.exe -Command "Write-Output hi"\r\n');
     writeFileSync(join(dir, "ok.ps1"), "Write-Output ok\r\n");
     const mixedCommand = join(dir, "mixed-command.cmd");
@@ -617,7 +635,7 @@ describe("resolveCli with wrapper commands", () => {
     const bin = join(homedir(), ".local", "bin");
     mkdirSync(bin, { recursive: true });
     // simulate "/Applications/My Tools/claude": a real file at a spaced path
-    const spacedDir = join(bin, "mb space dir");
+    const spacedDir = join(bin, "mengbot space dir");
     mkdirSync(spacedDir, { recursive: true });
     const spaced = join(spacedDir, "myclaude");
     writeFileSync(spaced, "#!/bin/sh\n");
@@ -627,7 +645,7 @@ describe("resolveCli with wrapper commands", () => {
     });
     // a NONEXISTENT spaced string still splits (wrapper interpretation)
     expect(resolveCli(join(spacedDir, "nope two words"), ["--version"])).toEqual({
-      command: join(bin, "mb"),
+      command: join(bin, "mengbot"),
       args: ["space", "dir/nope", "two", "words", "--version"],
     });
   });
@@ -637,7 +655,7 @@ describe("registerPathDir", () => {
   afterEach(() => resetPathCacheForTests());
 
   it("puts an app-managed directory ahead of PATH once it exists, and survives a rescan", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-registered-path-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-registered-path-"));
     const missing = join(dir, "not-yet");
     try {
       registerPathDir(missing);
@@ -661,7 +679,7 @@ describe("registerFallbackPathDir", () => {
   });
 
   posixIt("keeps an app-installed directory last even when the inherited PATH already lists it first", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-fallback-path-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-fallback-path-"));
     originalPath = process.env.PATH;
     try {
       const own = join(dir, "own-bin");
@@ -681,7 +699,7 @@ describe("registerFallbackPathDir", () => {
   });
 
   posixIt("puts an app-installed directory after PATH and the vendors' own folders, so a person's copy wins", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-fallback-path-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-fallback-path-"));
     originalPath = process.env.PATH;
     try {
       const own = join(dir, "own-bin");

@@ -5,12 +5,12 @@ import {
   discoverExistingPoolLocalVms,
   localVmInventoryEntry,
   shouldArmLocalVmIdle,
-} from "./local-vm-inventory.ts";
+} from "./local/local-vm-inventory.ts";
 import {
   perBotLocalVmTarget,
   poolLocalVmTarget,
   type ContainerComputerStatus,
-} from "./container-computer.ts";
+} from "./container/container-computer.ts";
 
 describe("Local VM inventory", () => {
   it("finds existing VMs even after their bots move away from Local VM", async () => {

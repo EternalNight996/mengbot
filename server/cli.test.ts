@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { applyStartupPreferences, formatSessions, parseArgs, runAccess, runLogin, runOnboardingCommand, serverEntry, type CliOptions, verifyPhoneEndpoint } from "./cli.ts";
-import { browserSignInLines, pairingBlock, qrToString } from "./cli-pairing.ts";
-import { readAdminActivityRange } from "./admin-activity.ts";
-import { SetupCancelled } from "./cli-prompts.ts";
+import { browserSignInLines, pairingBlock, qrToString } from "./cli/cli-pairing.ts";
+import { readAdminActivityRange } from "./admin/admin-activity.ts";
+import { SetupCancelled } from "./cli/cli-prompts.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { startControlPlaneStub } from "./testing/control-plane-stub.ts";
 import { freePortBlock } from "./testing/ports.ts";
@@ -16,7 +16,7 @@ import { workerPort } from "./testing/worker-port.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const setup = vi.hoisted(() => ({ runSetup: vi.fn(), isSetupComplete: vi.fn(), readCliStartup: vi.fn(), saveCliStartup: vi.fn() }));
-vi.mock("./cli-setup.ts", () => setup);
+vi.mock("./cli/cli-setup.ts", () => setup);
 
 describe("mengbot command line", () => {
   it("parses commands and flags, and explains mistakes", () => {
@@ -151,7 +151,7 @@ describe("mengbot command line", () => {
   });
 
   it("serve: starts the server, prints the pairing link, and stops on SIGTERM", async () => {
-    const home = mkdtempSync(join(tmpdir(), "mb-cli-serve-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-cli-serve-"));
     const port = workerPort(21000, 9000);
     const child = spawn(process.execPath, ["--experimental-strip-types", join(SERVER_DIR, "mengbot.ts"), "serve", "--port", String(port), "--data-dir", join(home, "data"), "--label", "cli test", "--public-url", "https://mini.example"], {
       cwd: join(SERVER_DIR, ".."),
@@ -402,7 +402,7 @@ describe.skipIf(process.platform === "win32")("serve --tunnel", () => {
     });
 
   it("refuses without an account and says what to do; no local-only fallback", async () => {
-    const home = mkdtempSync(join(tmpdir(), "mb-cli-tunnel-none-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-cli-tunnel-none-"));
     const port = workerPort(21000, 9000);
     const child = cli(["serve", "--tunnel", "--port", String(port), "--data-dir", join(home, "data")], { HOME: home, USERPROFILE: home });
     let err = "";
@@ -423,7 +423,7 @@ describe.skipIf(process.platform === "win32")("serve --tunnel", () => {
   }, 30_000);
 
   it("a fleet credential in the environment serves --tunnel with no account file and no code", async () => {
-    const home = mkdtempSync(join(tmpdir(), "mb-cli-fleet-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-cli-fleet-"));
     const dataDir = join(home, "data");
     mkdirSync(dataDir, { recursive: true });
     const stub = await startControlPlaneStub();
@@ -483,7 +483,7 @@ describe.skipIf(process.platform === "win32")("serve --tunnel", () => {
   }, 120_000);
 
   it("serves at the account's public address through the gateway, where every request is remote", async () => {
-    const home = mkdtempSync(join(tmpdir(), "mb-cli-tunnel-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-cli-tunnel-"));
     const dataDir = join(home, "data");
     mkdirSync(dataDir, { recursive: true });
     const stub = await startControlPlaneStub();
@@ -565,7 +565,7 @@ describe.skipIf(process.platform === "win32")("serve --tunnel", () => {
 
 describe("mengbot access", () => {
   it("edits the sign-in allow-list in config.json without a running server", async () => {
-    const home = mkdtempSync(join(tmpdir(), "mb-cli-access-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-cli-access-"));
     const dataDir = join(home, "data");
     const out: string[] = [];
     const err: string[] = [];
@@ -602,13 +602,13 @@ describe("mengbot access", () => {
 
 describe.skipIf(process.platform === "win32")("serve --domain", () => {
   it("runs a managed Caddy for the domain and serves the pairing link there", async () => {
-    const home = mkdtempSync(join(tmpdir(), "mb-cli-domain-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-cli-domain-"));
     const dataDir = join(home, "data");
     mkdirSync(dataDir, { recursive: true });
     const fake = join(home, "fake-caddy");
     writeFileSync(fake, `#!/bin/sh\necho "$@" > "${join(home, "caddy-args.txt")}"\necho $$ > "${join(home, "caddy.pid")}"\nexec sleep 300\n`, { mode: 0o755 });
     const port = workerPort(21000, 9000);
-    const child = spawn(process.execPath, ["--experimental-strip-types", join(SERVER_DIR, "mengbot.ts"), "serve", "--domain", "mb.example.test", "--port", String(port), "--data-dir", dataDir], {
+    const child = spawn(process.execPath, ["--experimental-strip-types", join(SERVER_DIR, "mengbot.ts"), "serve", "--domain", "mengbot.example.test", "--port", String(port), "--data-dir", dataDir], {
       cwd: join(SERVER_DIR, ".."),
       env: { PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, MB_WEBHOOK_PORT: String(port + 1), MB_BROWSER_CONNECTION: join(home, "browser-connection.json"), MB_CADDY_PATH: fake },
       stdio: ["ignore", "pipe", "pipe"],
@@ -619,13 +619,13 @@ describe.skipIf(process.platform === "win32")("serve --domain", () => {
     try {
       const deadline = Date.now() + 60_000;
       while (!out.includes("open or scan:") && Date.now() < deadline && child.exitCode === null) await new Promise((r) => setTimeout(r, 200));
-      expect(out).toContain(`MengBot is running on http://127.0.0.1:${port}, reachable at https://mb.example.test`);
-      expect(out).toContain("https: Caddy serves https://mb.example.test");
-      expect(out).toContain("open or scan:  https://mb.example.test/pair#code=");
+      expect(out).toContain(`MengBot is running on http://127.0.0.1:${port}, reachable at https://mengbot.example.test`);
+      expect(out).toContain("https: Caddy serves https://mengbot.example.test");
+      expect(out).toContain("open or scan:  https://mengbot.example.test/pair#code=");
       const args = readFileSync(join(home, "caddy-args.txt"), "utf8").trim();
       expect(args).toMatch(/^run --config .*Caddyfile --adapter caddyfile$/);
       const caddyfile = readFileSync(join(dataDir, "caddy", "Caddyfile"), "utf8");
-      expect(caddyfile).toContain("mb.example.test {");
+      expect(caddyfile).toContain("mengbot.example.test {");
       expect(caddyfile).toContain(`reverse_proxy 127.0.0.1:${port}`);
       expect(caddyfile).toContain(`reverse_proxy 127.0.0.1:${port + 1}`);
     } finally {

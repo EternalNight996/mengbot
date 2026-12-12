@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { APP_TOOLS, appToolAnswer, appToolCall, appToolEntries, appToolsFor } from "./connector-app-tools.ts";
+import { APP_TOOLS, appToolAnswer, appToolCall, appToolEntries, appToolsFor } from "./connector/connector-app-tools.ts";
 
 const CONNECTED = ["gmail", "googlecalendar", "github"];
 const READS = ["gmail.search_emails", "gmail.read_email", "gmail.read_email_thread", "gmail.list_drafts", "gmail.read_draft", "googlecalendar.list_events", "googlecalendar.list_calendars"];

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { BANNER_MAX_BYTES, BANNER_REFUSALS, bannerMime, checkBanner } from "./workspace-banner.ts";
+import { BANNER_MAX_BYTES, BANNER_REFUSALS, bannerMime, checkBanner } from "./workspace/workspace-banner.ts";
 
 /** Small pictures a real encoder made, each carrying a camera make and model, a colour profile and text (EXIF, ICC, and a
  * comment or XMP or text chunks). */

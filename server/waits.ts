@@ -19,7 +19,7 @@ import {
   type FileStamp,
   type PageResult,
   type ProcessEntry,
-} from "./wait-probes.ts";
+} from "./wait/wait-probes.ts";
 
 export const WAIT_LIMITS = { perBot: 10, total: 50 } as const;
 export const WAIT_TICK_MS = 5_000, URL_CHECK_MS = 60_000, URL_BACKOFF_MAX_MS = 15 * 60_000;

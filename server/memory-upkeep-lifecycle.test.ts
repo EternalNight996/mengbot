@@ -3,11 +3,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
-import { DREAM_MARKER } from "./memory-dream.ts";
-import { ORGANIZE_MARKER } from "./memory-organize.ts";
-import { TIDY_MARKER } from "./memory-tidy.ts";
-import { createMemoryUpkeep, TIDY_CHECK_MS, type MemoryUpkeep } from "./memory-upkeep.ts";
-import { createMoveFreeze } from "./move-freeze.ts";
+import { DREAM_MARKER } from "./memory/memory-dream.ts";
+import { ORGANIZE_MARKER } from "./memory/memory-organize.ts";
+import { TIDY_MARKER } from "./memory/memory-tidy.ts";
+import { createMemoryUpkeep, TIDY_CHECK_MS, type MemoryUpkeep } from "./memory/memory-upkeep.ts";
+import { createMoveFreeze } from "./move/move-freeze.ts";
 import { ensureWorkspace, readMemoryTopic, workspaceDir, writeMemoryFile, writeMemoryTopic } from "./workspace.ts";
 
 const BOT = { id: "upkeep-lifecycle", name: "Scout" };

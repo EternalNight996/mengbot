@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { cloudHomeConfiguration } from "../server/cloud-home.ts";
-import { cloudHomeChildEnvironments } from "../server/cloud-home-start.ts";
+import { cloudHomeConfiguration } from "../server/cloud/cloud-home.ts";
+import { cloudHomeChildEnvironments } from "../server/cloud/cloud-home-start.ts";
 
 // The published images: the self-hosted server (the default target) and the
 // Cloud home. A pull downloads every layer whose digest changed, and a layer's
@@ -136,7 +136,7 @@ describe("container images", () => {
     const cache = new RegExp(/cache = re\.compile\(r"(.*)"\)/.exec(scan)![1]);
     const removed = shipped().flatMap(step => [...step.args.matchAll(/\brm -rf ([^;&|]+)/g)].flatMap(match => match[1].trim().split(/\s+/)));
     const throwaway = [...new Set(removed.filter(path => path.startsWith("/tmp/")))].sort();
-    expect(throwaway).toEqual(["/tmp/grok-install", "/tmp/node-compile-cache", "/tmp/npm-cache", "/tmp/mb-build-home", "/tmp/uv-install"]);
+    expect(throwaway).toEqual(["/tmp/grok-install", "/tmp/node-compile-cache", "/tmp/npm-cache", "/tmp/mengbot-build-home", "/tmp/uv-install"]);
     for (const path of throwaway) expect(cache.test(`${path.slice(1)}/leftover`), path).toBe(true);
     expect(scan).toContain('grok = files["usr/local/bin/grok"]');
   });
@@ -159,14 +159,14 @@ describe("container images", () => {
 
   it("hands the Cloud home's server every setting the image's ENV gives it", () => {
     // The root supervisor passes the server an allow-listed environment; a setting the image sets but the list drops is
-    // lost silently (MB_DUCKDB_DIR was: the server then found neither the 1Password SDK nor DuckDB in /app/duckdb).
+    // lost silently (MB_DUCKDB_DIR was: the server then found no DuckDB in /app/duckdb).
     const image: Record<string, string> = {};
     for (const step of chain("cloud-home").filter(step => step.op === "ENV")) {
       for (const [, name, value] of step.args.matchAll(/(?:^|\s)([A-Z][A-Z0-9_]*)=(\S*)/g)) image[name] = value;
     }
     expect(image.MB_DUCKDB_DIR).toBe("/app/duckdb");
     const contract = { MB_CLOUD_ROLE: "home", MB_CLOUD_MACHINE_ID: "3f9c2a4e-8b1d-4c6e-9a7f-2d5e8c1b0a93", MB_CLOUD_ADMIN_URL: "https://cloud.example.test",
-      MB_PUBLIC_URL: "https://mb-u-1a2b3c4d5e6f.fly.dev", MB_CLOUD_BOOTSTRAP_SECRET: "S".repeat(43) };
+      MB_PUBLIC_URL: "https://mengbot-u-1a2b3c4d5e6f.fly.dev", MB_CLOUD_BOOTSTRAP_SECRET: "S".repeat(43) };
     const { server } = cloudHomeChildEnvironments(cloudHomeConfiguration(contract)!, { ...image, ...contract }, "/data");
     // The launcher sets HOME, the ports and the data folder itself; everything else must come through unchanged.
     for (const name of Object.keys(image)) expect(server, name).toHaveProperty(name);
@@ -190,7 +190,7 @@ describe("container images", () => {
     expect(end).toBeGreaterThan(start);
     const prune = args.slice(start, end);
     const run = (target: string, elf = true) => {
-      const root = mkdtempSync(join(tmpdir(), "mb-agent-browser-"));
+      const root = mkdtempSync(join(tmpdir(), "mengbot-agent-browser-"));
       temporaryDirectories.push(root);
       const bin = join(root, "lib/node_modules/agent-browser/bin");
       mkdirSync(bin, { recursive: true });
@@ -221,7 +221,7 @@ describe("container images", () => {
     expect(build.steps.indexOf(stage)).toBeGreaterThan(declared);
     if (process.platform !== "win32") {
       for (const [targetArch, arch] of [["amd64", "x64"], ["arm64", "arm64"], ["", "x64"]]) {
-        const root = mkdtempSync(join(tmpdir(), "mb-duckdb-arch-"));
+        const root = mkdtempSync(join(tmpdir(), "mengbot-duckdb-arch-"));
         temporaryDirectories.push(root);
         mkdirSync(join(root, "scripts"));
         // A stand-in for the staging script: it stages the CPU it is told to, and records which.
@@ -255,7 +255,7 @@ describe("container images", () => {
 
   it("builds Cloud home from the same Dockerfile in CI, with its own layer cache", () => {
     const smoke = workflow.jobs["build-and-smoke"].steps.map((step: { run?: string }) => step.run ?? "").join("\n");
-    expect(smoke).toContain("docker build --target cloud-home --build-arg CLOUD_HOME_ENGINES= -t mb-cloud-home:ci .");
+    expect(smoke).toContain("docker build --target cloud-home --build-arg CLOUD_HOME_ENGINES= -t mengbot-cloud-home:ci .");
     const steps = workflow.jobs.publish.steps as { id?: string; uses?: string; with?: Record<string, string> }[];
     const server = steps.find(step => step.uses?.startsWith("docker/build-push-action@") && step.id !== "home")!;
     const home = steps.find(step => step.id === "home")!;
@@ -293,7 +293,7 @@ describe("container images", () => {
   it.skipIf(!jq)("resolves the current Chrome and engine releases, and keys on the date when a lookup fails", () => {
     const keys = (workflow.jobs.publish.steps as { id?: string; run?: string; env?: Record<string, string> }[]).find(step => step.id === "keys")!;
     const resolve = (ok: boolean) => {
-      const root = mkdtempSync(join(tmpdir(), "mb-docker-keys-"));
+      const root = mkdtempSync(join(tmpdir(), "mengbot-docker-keys-"));
       temporaryDirectories.push(root);
       const fake = (name: string, body: string) => writeFileSync(join(root, name), `#!/bin/sh\n${ok ? body : "exit 1"}\n`, { mode: 0o755 });
       fake("curl", `case "$*" in *madison*) printf ' chromium | 150.0.7871.100-1~deb12u1 | bookworm          | arm64\\n chromium | 156.0.8078.73-1~deb12u1  | bookworm-security | arm64\\n';; *) echo '{"channels":{"Stable":{"version":"154.0.8037.92","downloads":{}}}}';; esac`);
@@ -320,7 +320,7 @@ describe("container images", () => {
   // shared memory MengBot's desktop containers give it.
   it("runs every compose service of the server image with an init and Chrome's shared memory", () => {
     for (const file of ["../compose.yaml", "../deploy/docker-compose.yml", "../deploy/podman/compose.yaml"]) {
-      const service = parse(readFileSync(new URL(file, import.meta.url), "utf8")).services.mb;
+      const service = parse(readFileSync(new URL(file, import.meta.url), "utf8")).services.mengbot;
       expect(service.init, file).toBe(true);
       expect(service.shm_size, file).toBe("512m");
     }

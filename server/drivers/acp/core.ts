@@ -25,11 +25,52 @@ import {
   type LogSignal, type ProcessSample, type QuietState,
 } from "./quiet-status.ts";
 import { readSessionReport } from "./session-reports.ts";
+import { estimateContextSpend } from "../../usage/usage-ledger.ts";
 import { pickSessionModel, SessionModelControls, type AcpModelSelection } from "./session-model-controls.ts";
 import { versionFromProbe } from "./version-probe.ts"; import { engineHomes } from "../../engine-homes/engine-homes.ts";
 
 export function skipSubscriptionAuthForLocalInject(model: string | undefined): boolean {
   return Boolean(decodeInjectId(model));
+}
+
+export const DEFAULT_TURN_CONTEXT_CAP = 400_000;
+/** 引擎自报的窗口里一轮最多用到多少：剩下的留给这一轮的回复、工具结果和下一轮的安全垫。 */
+export const TURN_CONTEXT_WINDOW_SHARE = 0.85;
+/** 上下文用到上限的多少就先说话：警戒 70%，临界 90%，到 100% 才拒绝下一轮。 */
+export const CONTEXT_WARN_SHARE = 0.7;
+export const CONTEXT_CRITICAL_SHARE = 0.9;
+export type ContextBand = "warning" | "critical";
+
+/**
+ * 一轮的上下文上限。优先跟引擎自报的窗口走（窗口 × {@link TURN_CONTEXT_WINDOW_SHARE}），只有窗口未知时才退回
+ * {@link DEFAULT_TURN_CONTEXT_CAP}：写死一个绝对值，对 100 万窗口的引擎是白白掐死人，对 3.2 万窗口又形同没有护栏。
+ * MB_TURN_CONTEXT_CAP 显式给值优先于窗口；写 0 是「不设限」，写坏了回默认值，不能因为一个手误把护栏关掉。
+ */
+export function turnContextCap(env: NodeJS.ProcessEnv = process.env, window?: number): number {
+  const text = env.MB_TURN_CONTEXT_CAP?.trim();
+  if (text === "0") return 0;
+  if (text) {
+    const given = Number(text);
+    return Number.isFinite(given) && given > 0 ? Math.floor(given) : DEFAULT_TURN_CONTEXT_CAP;
+  }
+  if (typeof window === "number" && Number.isFinite(window) && window > 0) return Math.floor(window * TURN_CONTEXT_WINDOW_SHARE);
+  return DEFAULT_TURN_CONTEXT_CAP;
+}
+
+/** What a turn said about its own tokens: most ACP agents send only `usage_update` (a context reading), never counts. */
+interface AcpSpend {
+  /** One context reading per model call, in the order the agent reported them. */
+  samples: number[];
+  /** UTF-8 bytes of the reply and reasoning text the turn streamed. */
+  outputBytes: number;
+  /** True once this turn's tokens have been booked: by the prompt result's own counts, or by one estimate. */
+  reported: boolean;
+}
+const spendByTurn = new WeakMap<object, AcpSpend>();
+function spendOf(turn: object): AcpSpend {
+  let spend = spendByTurn.get(turn);
+  if (!spend) spendByTurn.set(turn, spend = { samples: [], outputBytes: 0, reported: false });
+  return spend;
 }
 
 import type {
@@ -49,14 +90,14 @@ import type {
   TurnImageInput,
 } from "../../contracts.ts";
 import { newEventId, newId, TurnNotStartedError } from "../../contracts.ts";
-import { augmentedPath } from "../../env-path.ts";
+import { augmentedPath } from "../../env/env-path.ts";
 import { supportsApprovalMode } from "../../../shared/approval-mode.ts";
 import { MAX_QUESTION_TEXT, parseAskQuestions, parseChoices, questionAnswersByQuestion } from "../../../shared/ask-question.ts";
 
 import { appendNative } from "../native.ts";
-import { acpSessionOperationKey, acpShellRequest, answersAlone, permissionLaunchCwd } from "../permission-command.ts"; import { acpReadPaths } from "../../own-file-reads.ts";
+import { acpSessionOperationKey, acpShellRequest, answersAlone, permissionLaunchCwd } from "../permission-command.ts"; import { acpReadPaths } from "../../own/own-file-reads.ts";
 import { openQuestionRequest, questionRequestFor, type AcpQuestionRequest } from "./question-requests.ts";
-import { commandSummary, toolDetailPreview } from "../../tool-summary.ts";
+import { commandSummary, toolDetailPreview } from "../../tool/tool-summary.ts";
 import { acpToolEndEvents } from "./tool-items.ts";
 import { AcpHost } from "./host.ts";
 import { exitDetail } from "./exit-report.ts";
@@ -67,7 +108,7 @@ import { classifyError } from "../retry.ts";
 import { engineFailureKind, engineFailureMessage, stopCause } from "../engine-errors.ts";
 import { narrowsNativeTools, parseToolScope } from "../../../shared/tool-scope.ts";
 import { acpMcpServers, type AcpMcpServer } from "../turn-mcp.ts"; import { acpToolOutput, acpToolProgress } from "../tool-progress.ts";
-import { learnedToolCountLimit, mcpToolBudget, retryUnderToolLimit } from "../../tool-count-limit.ts"; import { instanceEnvNames } from "../../bot-box/env.ts";
+import { learnedToolCountLimit, mcpToolBudget, retryUnderToolLimit } from "../../tool/tool-count-limit.ts"; import { instanceEnvNames } from "../../bot-box/env.ts";
 
 /** Failures fixed on the provider account, not by retrying; the reporting process stays pooled. */
 export type AccountErrorCode = Extract<ProviderErrorCode,
@@ -117,6 +158,14 @@ export interface AcpSupport {
   nativeSource: string;
   /** Whether models behind this CLI can consume a referenced image. */
   images?: boolean;
+  /** Picker ids of models that read images natively when the engine as a whole is not marked `images`. Published to the
+   *  client so the composer can say "attached" for exactly those models. */
+  imageModels?: readonly string[];
+  /** This turn's wire model is one of `imageModels`. The core calls it with the model it is about to prompt. */
+  imagesForModel?(model: string | undefined): boolean;
+  /** The CLI's prompt carries no image blocks; the runtime reads images with the host's OCR bridge and injects the
+   *  text instead. Deliberately separate from `images` so the composer can say "turned into text", not "attached". */
+  imageOcr?: boolean;
   /** Narrow compatibility exception for a CLI with verified native image
    * transport but a defective initialize capability (never a path fallback). */
   acceptsUnadvertisedImages?(initializeResult: unknown): boolean;
@@ -371,14 +420,44 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         asks: Map<string, AcpAskFinish>;
       }
       const active = new Map<string, Turn>();
+      // A Stop that lands while sendTurn is still preparing (spawning the engine, handshaking, signing in) has no
+      // entry in active to abort yet, so it is bound here to the turn being prepared: threadId → that turn's id plus
+      // the press. The binding is dropped as soon as the turn becomes active, settles, or is refused, so a press can
+      // never outlive the turn it was made against — nothing to tune, nothing carried into the next turn, and a
+      // press naming a thread with no turn at all is dropped on the spot instead of staying armed.
+      const preparing = new Map<string, { turnId: string; stop: boolean }>();
+      // 每个 thread 最后一次自报的上下文规模。它既是上限的依据，也让「已经超限」能在开口之前就判掉——不必先把引擎
+      // 拉起来、发了 prompt、再半路 session/cancel，那样人只看到「说一句话就挂了」，还不知道为什么。
+      const lastContext = new Map<string, { tokens: number; window?: number }>();
+      /** 每条 thread 已经提醒到哪一档：同一条线只提醒一次，越线才升级，不刷屏。 */
+      const warnedBand = new Map<string, ContextBand>();
+      /** 同一句话说清两处超限：开始之前拒绝，和跑到中途被停。 */
+      const contextCapMessage = (tokens: number, cap: number, before: boolean): string =>
+        `[MengBot stopped ${before ? "before starting " : ""}this turn: the thread's context is ${tokens.toLocaleString()} tokens, past the ${cap.toLocaleString()}-token limit for one turn. Start a fresh thread${before ? "" : " and ask again"}, or raise MB_TURN_CONTEXT_CAP.]`;
+      /** 撞墙之前的提醒：还有多少余量、到线会发生什么、现在能做什么。 */
+      const contextBandMessage = (band: ContextBand, tokens: number, cap: number): string => {
+        const share = `${Math.round((tokens / cap) * 100)}%`;
+        const next = band === "critical"
+          ? "The next turn on this thread will be refused."
+          : "MengBot refuses a turn once this passes the limit.";
+        return `This thread's context is at ${share} of its limit (${tokens.toLocaleString()} / ${cap.toLocaleString()} tokens). ${next} Start a fresh thread for new work, or lower Settings → context → compactAt so this thread gets compacted first.`;
+      };
+      /** True once, and only for the turn the press was bound to, when that turn reaches the point it can be stopped. */
+      const takeEarlyStop = (threadId: string, turnId: string): boolean => {
+        const prepared = preparing.get(threadId);
+        if (!prepared || !prepared.stop) return false;
+        if (prepared.turnId && prepared.turnId !== turnId) return false;
+        preparing.delete(threadId);
+        return true;
+      };
       const sessions = new Map<string, AcpSession>();
     // Retain every closing Qwen child until its tree is gone: closing drops the pool entry, not its native writer lease.
       const retiring = new Map<string, Set<ReturnType<typeof spawnCli>>>();
-      const retireChild = async (threadId: string, child: ReturnType<typeof spawnCli>): Promise<boolean> => {
+      const retireChild = async (threadId: string, child: ReturnType<typeof spawnCli>, timeoutMs?: number): Promise<boolean> => {
         let children = retiring.get(threadId);
         if (!children) retiring.set(threadId, children = new Set());
         children.add(child);
-        const stopped = await killCliTree(child);
+        const stopped = await killCliTree(child, timeoutMs);
         if (stopped) {
           children.delete(child);
           if (!children.size && retiring.get(threadId) === children) retiring.delete(threadId);
@@ -587,6 +666,17 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         return { lastState: () => state };
       };
 
+      /** Books a turn the agent named no token counts for, from the context readings it did send (see estimateContextSpend). */
+      const emitSpendEstimate = (threadId: string, current: AcpTurn) => {
+        const spend = spendByTurn.get(current);
+        if (!spend || spend.reported) return;
+        const estimate = estimateContextSpend(spend);
+        if (!estimate) return;
+        // Booked once: a completion that settles through two paths must not report the same turn twice.
+        spend.reported = true;
+        emit({ ...base(threadId, current.turnId), type: "thread.token-usage.updated", ...estimate });
+      };
+
       const settle = (threadId: string, session: AcpSession, ok: boolean, stopReason: string | null) => {
         const current = session.current;
         if (!current || current.state.settled) return;
@@ -599,8 +689,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
       // Detach before the final events: a listener may start the next turn synchronously.
         session.current = null;
         active.delete(threadId);
+        preparing.delete(threadId);
         const end = endTurn(current, ok, stopReason, support.displayName);
         if (end.error) emit({ ...base(threadId, current.turnId), type: "runtime.error", ...end.error });
+        emitSpendEstimate(threadId, current);
         emit({ ...base(threadId, current.turnId), type: "turn.completed", ok: end.ok, stopReason: end.stopReason, cost: null });
         if (session.child.exitCode === null && !session.closing && !session.dead) {
           armIdle(threadId);
@@ -891,6 +983,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                   alt: "Generated image",
                 });
               } else if (typeof delta === "string" && delta) {
+                spendOf(current).outputBytes += Buffer.byteLength(delta, "utf8");
                 const messageId = typeof u.messageId === "string" ? u.messageId : null;
                 if (support.resendsReasoningReply && messageId && messageId === current.state.textMessageId
                     && isHermesReasoningReplay(delta, current.state.text)) break;
@@ -907,7 +1000,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             }
             case "agent_thought_chunk": {
               const delta = u.content?.text;
-              if (typeof delta === "string" && delta) emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "reasoning_text", delta });
+              if (typeof delta === "string" && delta) {
+                spendOf(current).outputBytes += Buffer.byteLength(delta, "utf8");
+                emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "reasoning_text", delta });
+              }
               break;
             }
             case "tool_call": {
@@ -938,7 +1034,26 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             case "session_info_update":
             case "plan": {
               const report = readSessionReport(u, p._meta, current.state, session);
-              if (report.context) emit({ ...base(threadId, current.turnId), type: "thread.token-usage.updated", input: 0, output: 0, ...report.context });
+              if (report.context) {
+                spendOf(current).samples.push(report.context.contextTokens);
+                lastContext.set(threadId, { tokens: report.context.contextTokens, ...(report.context.contextWindow ? { window: report.context.contextWindow } : {}) });
+                emit({ ...base(threadId, current.turnId), type: "thread.token-usage.updated", input: 0, output: 0, ...report.context });
+                // 上下文上限：上限跟引擎自报的窗口走。超过就停，别让一轮工具循环把账烧穿；停的理由写进 state，
+                // 结算报 context_limit，日志里留下三个数字，事后不必再靠堆栈去猜。
+                const cap = turnContextCap(process.env, report.context.contextWindow);
+                if (!current.state.contextCapped && cap > 0 && report.context.contextTokens > cap) {
+                  current.state.contextCapped = true;
+                  current.state.contextLimited = true;
+                  console.log(`[context-cap] stop mid-turn thread=${threadId} used=${report.context.contextTokens} window=${report.context.contextWindow ?? "unknown"} cap=${cap}`);
+                  emit({
+                    ...base(threadId, current.turnId),
+                    type: "content.delta",
+                    streamKind: "assistant_text",
+                    delta: `\n\n${contextCapMessage(report.context.contextTokens, cap, false)}`,
+                  });
+                  current.interrupt?.();
+                }
+              }
               if (!report.step) break;
               current.flushAssistantText();
               const itemId = `plan-${newId()}`;
@@ -1010,6 +1125,11 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
 
       const sendTurn = async (turn: SendTurnInput, retryOf?: string) => {
         requireRunning();
+        // Registered before the first await, so a press arriving anywhere in this turn's preparation is attributed to
+        // this turn and nothing else. Overwriting a leftover entry for the thread is also the cleanup for a turn that
+        // was refused in preparation.
+        const prepared: { turnId: string; stop: boolean } = { turnId: "", stop: false };
+        preparing.set(turn.threadId, prepared);
         if (startupModelRefresh) await startupModelRefresh;
         requireRunning();
         const parsedScope = parseToolScope(turn.toolScope);
@@ -1028,6 +1148,30 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           throw new Error("local computer control requires interactive provider approvals");
         }
         const turnId = retryOf ?? newId();
+        prepared.turnId = turnId;
+        // 上一轮已经越过上限：在开口之前就判掉。不 spawn 引擎、不发 prompt、也不靠中途 cancel 收场——
+        // 那样人看到的只是「说一句话就挂了」，既不知道原因，也没有下一步。
+        const known = lastContext.get(threadId);
+        const refusedBy = known ? turnContextCap(process.env, known.window) : 0;
+        if (known && refusedBy > 0) {
+          const ratio = known.tokens / refusedBy;
+          if (ratio >= 1) {
+            preparing.delete(threadId);
+            console.log(`[context-cap] refuse before start thread=${threadId} used=${known.tokens} window=${known.window ?? "unknown"} cap=${refusedBy}`);
+            emit({ ...base(threadId, turnId), type: "turn.started" });
+            emit({ ...base(threadId, turnId), type: "runtime.error", message: contextCapMessage(known.tokens, refusedBy, true) });
+            emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "context_limit", cost: null });
+            return { turnId };
+          }
+          // 撞墙之前先说话：升到警戒线时提醒一次，升到临界线时再提醒一次，同一条线不重复刷屏。
+          const band: ContextBand | null = ratio >= CONTEXT_CRITICAL_SHARE ? "critical" : ratio >= CONTEXT_WARN_SHARE ? "warning" : null;
+          const said = warnedBand.get(threadId);
+          if (band && band !== said) {
+            warnedBand.set(threadId, band);
+            console.log(`[context-cap] warn ${band} thread=${threadId} used=${known.tokens} cap=${refusedBy} share=${(ratio * 100).toFixed(1)}%`);
+            emit({ ...base(threadId, turnId), type: "runtime.notice", message: contextBandMessage(band, known.tokens, refusedBy) });
+          }
+        }
         const cwd = turn.cwd ?? turnConfig.workspace ?? homedir();
         const env = childEnv(turnConfig);
         if (
@@ -1037,6 +1181,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           const authenticated = await support.isAuthenticated(env, turnConfig, instanceId);
           requireRunning();
           if (!authenticated) {
+            preparing.delete(threadId);
             emit({ ...base(threadId, turnId), type: "turn.started" });
             emit({ ...base(threadId, turnId), type: "runtime.error", message: support.loginNote, setup: true });
             emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "auth_required", cost: null });
@@ -1134,7 +1279,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         ): Promise<any> =>
           session.acp.request(method, params, timeoutMs, receive, idleMs, idleMessage);
 
-        const state: AcpTurn["state"] = { settled: false, promptSent: false, text: "", textMessageId: null, producedItem: false, repliedText: false, startupActivity: false, stopped: false, usagePeak: null, usageLast: null, usageCompacted: false, cancelling: false };
+        const state: AcpTurn["state"] = { settled: false, promptSent: false, text: "", textMessageId: null, producedItem: false, repliedText: false, startupActivity: false, stopped: false, usagePeak: null, usageLast: null, usageCompacted: false, contextCapped: false, contextLimited: false, cancelling: false };
         let acknowledge = () => {};
         let rejectStartup = (_error: TurnNotStartedError) => {};
         const startupAck = turn.startupRecovery ? new Promise<{ turnId: string }>((resolve, reject) => {
@@ -1196,6 +1341,16 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             closeSession(threadId, "stop");
           }
         };
+        current.interrupt = interrupt;
+        // The press arrived while this turn was still preparing: honour it now instead of running a turn the person
+        // already stopped. Reported as a normal cancelled turn so the transcript shows their Stop, not a failure.
+        if (takeEarlyStop(threadId, turnId)) {
+          console.log(`[interrupt] acp early stop honoured (driver=${DRIVER_KIND} thread=${threadId} turn=${turnId})`);
+          emit({ ...base(threadId, turnId), type: "turn.started" });
+          emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "cancelled", cost: null });
+          return { turnId };
+        }
+        preparing.delete(threadId);
         active.set(threadId, { stop: () => { state.stopped = true; closeSession(threadId, "stop"); }, interrupt, turnId, asks });
         if (retryOf === undefined) emit({ ...base(threadId, turnId), type: "turn.started" });
         session.current = current;
@@ -1203,10 +1358,19 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         (async () => {
           let pendingSplitReceipt: { key: string; receipt: PromptSplitReceipt; previous: PromptSplitReceipt | null } | null = null;
           try {
+            // Engine-wide image support, or one of the driver's image-capable models (DeepSeek Harness: flash only).
+            const nativeImagesThisTurn = support.images === true || support.imagesForModel?.(cliTurn.model) === true;
             const handshake = async (): Promise<boolean> => {
               for (const child of retiring.get(threadId) ?? []) {
-                const stopped = await retireChild(threadId, child);
+                let stopped = await retireChild(threadId, child);
                 if (state.settled || session.closing) throw new Error("session closed");
+                if (!stopped) {
+                  // A child that outlived the first TERM-then-KILL pass gets one short, forced pass before the turn is
+                  // refused: on Windows a console helper or a just-forked grandchild can still be shutting down.
+                  await new Promise((resolve) => setTimeout(resolve, 300));
+                  stopped = await retireChild(threadId, child, 1_000);
+                  if (state.settled || session.closing) throw new Error("session closed");
+                }
                 if (!stopped) {
                   closeSession(threadId, "replace-failed");
                   throw new Error(`${support.displayName} could not close its previous tool session. Try again.`);
@@ -1250,10 +1414,14 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               const images = turn.images ?? [];
               const accepts = session.initResult?.agentCapabilities?.promptCapabilities?.image === true ||
                 support.acceptsUnadvertisedImages?.(session.initResult) === true;
-              if (images.length && support.images === true && !accepts) {
-                throw new Error(
-                  `${support.displayName} is configured for image attachments, but this installed runtime does not advertise ACP image input. Update the ${support.displayName} CLI or send the message without an image.`,
-                );
+              if (images.length && nativeImagesThisTurn && !accepts) {
+                // A model-level native path falls back to the host's OCR bridge (an older CLI, or the patch did not
+                // apply); an engine-wide claim has no text path to fall back to and stays a clear refusal.
+                if (support.images === true && !turn.imageOcrFallback) {
+                  throw new Error(
+                    `${support.displayName} is configured for image attachments, but this installed runtime does not advertise ACP image input. Update the ${support.displayName} CLI or send the message without an image.`,
+                  );
+                }
               }
               return accepts;
             };
@@ -1433,9 +1601,21 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               : promptInput.system
                 ? `${promptInput.system}\n\n${promptInput.text}`
                 : promptInput.text;
-            const imageBlocks = support.images === true && runtimeAcceptsImages
+            const imageBlocks = nativeImagesThisTurn && runtimeAcceptsImages
               ? await readAcpImageBlocks(turn.images ?? [])
               : [];
+            // The driver expected native images but this runtime refused them at initialize (older CLI, or a patch
+            // that did not apply): read them to text through the host bridge rather than dropping the attachment.
+            let promptText = text;
+            if (nativeImagesThisTurn && (turn.images?.length ?? 0) > 0 && imageBlocks.length === 0) {
+              const fallback = turn.imageOcrFallback ? (await turn.imageOcrFallback()).trim() : "";
+              if (!fallback) {
+                throw new Error(
+                  `${support.displayName} did not accept this image, and no OCR bridge was available to read it. Update the ${support.displayName} CLI or send the message without an image.`,
+                );
+              }
+              promptText = `${text}\n\n${fallback}`;
+            }
             if (support.modelVariants && !modelControls.confirms(cliTurn.model)) {
               throw new Error(`${support.displayName} changed model before the prompt`);
             }
@@ -1449,7 +1629,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             const quiet = startQuietWatch(threadId, session, current);
             const result = await request(
               "session/prompt",
-              { sessionId, prompt: [{ type: "text", text }, ...imageBlocks] },
+              { sessionId, prompt: [{ type: "text", text: promptText }, ...imageBlocks] },
               undefined,
               undefined,
               promptIdleMs,
@@ -1482,6 +1662,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             // opencode 1.18.18 reports usage at the result root; grok and gemini under _meta.
             const usage = result?.usage ?? result?._meta ?? {};
             if (typeof usage.inputTokens === "number" || typeof usage.outputTokens === "number") {
+              spendOf(current).reported = true;
               // opencode 1.18.25 keeps only the uncached share in inputTokens and reports cache reads
               // beside it (omitted when 0); other agents count them inside. Absent is not zero.
               const input = usage.inputTokens ?? 0;
@@ -1556,6 +1737,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 }
                 acknowledge();
                 if (!state.stopped) emit({ ...base(threadId, turnId), type: "runtime.error", message: engineFailureMessage(support.displayName, message) ?? message });
+                emitSpendEstimate(threadId, current);
                 emit({ ...base(threadId, turnId), type: "turn.completed", ok: state.stopped,
                   stopReason: state.stopped ? "cancelled" : "rpc_error", cost: null });
                 return;
@@ -1619,7 +1801,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         if (support.requireAuthenticationBeforeSpawn && !(await support.isAuthenticated(env, turnConfig, instanceId))) {
           throw new Error(support.loginNote);
         }
-        const cwd = mkdtempSync(join(await support.oneShotFolder?.() ?? tmpdir(), "mb-acp-memory-"));
+        const cwd = mkdtempSync(join(await support.oneShotFolder?.() ?? tmpdir(), "mengbot-acp-memory-"));
         try {
           const turn = { threadId: `memory-text-${newId()}`, text: prompt, approvalMode: "ask", cwd } as SendTurnInput;
           support.applyTurnEnv?.(env, { fullAuto: false, cwd, threadId: turn.threadId, mcpServers: [] });
@@ -1678,6 +1860,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           startAuthentication: () => deviceSignIn.start(),
           getAuthentication: (flowId: string) => deviceSignIn.get(flowId),
           cancelAuthentication: () => deviceSignIn.cancel(),
+          signOut: () => deviceSignIn.signOut(),
         } : {}),
         snapshot,
         adapter: {
@@ -1691,7 +1874,9 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             browserMcp: true,
             dataMcp: true, highlevelMcp: true, deviceMcp: true,
             images: support.images !== false,
+            imageOcr: support.imageOcr === true,
             nativeImageInput: support.images === true,
+            nativeImageModels: support.imageModels,
             effortLevels: support.effortLevels,
             modelVariants: support.modelVariants === true,
             localComputerMcp: true,
@@ -1699,7 +1884,31 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             engineAdmission: true, ...(support.askTool ? { askTool: { kind: "native" as const, name: support.askTool } } : {}),
           },
           sendTurn,
-          interruptTurn: async (threadId) => active.get(threadId)?.interrupt(),
+          // A Stop must name the turn it means. The thread's own running turn wins; otherwise an exact turnId match
+          // is honoured (a caller may name the bot's default thread while the turn runs under a task id); a press
+          // that arrives during preparation is bound to that turn; anything else is dropped and logged. It never
+          // borrows another thread's turn — doing that once let a stray press cancel unrelated work.
+          interruptTurn: async (threadId, turnId) => {
+            const turn = active.get(threadId)
+              ?? (turnId ? [...active.values()].find((candidate) => candidate.turnId === turnId) : undefined);
+            console.log(`[interrupt] acp driver=${DRIVER_KIND} asked threadId=${threadId} turnId=${turnId ?? "(none)"} | hit=${Boolean(turn)} running=[${[...active.keys()].join(",") || "empty"}]`);
+            if (turn) {
+              if (turnId && turn.turnId !== turnId) {
+                console.log("[interrupt] acp stop names another turn — dropped");
+                return;
+              }
+              turn.interrupt();
+              console.log("[interrupt] acp interrupted");
+              return;
+            }
+            const prepared = preparing.get(threadId);
+            if (prepared && (!turnId || !prepared.turnId || prepared.turnId === turnId)) {
+              prepared.stop = true;
+              console.log(`[interrupt] acp stop bound to the turn still preparing (thread=${threadId} turn=${prepared.turnId || "starting"})`);
+              return;
+            }
+            console.log("[interrupt] acp nothing running for this thread — stop dropped");
+          },
           respondToRequest: async (threadId, requestId, decision) => {
             const turn = active.get(threadId);
             const finish = turn?.asks.get(requestId);

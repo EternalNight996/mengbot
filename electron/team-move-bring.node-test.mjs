@@ -22,7 +22,7 @@ const BOTS = [
 ];
 
 function fixture({ agrees = false, home = true, bots = BOTS } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-team-bring-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-team-bring-"));
   const handlers = new Map(), asked = [], pairs = [];
   const journal = { value: null, read() { return this.value; }, write(next) { this.value = next; } };
   const move = installTeamMove({

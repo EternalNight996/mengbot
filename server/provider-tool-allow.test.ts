@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { providerMcpTool, providerToolAllowKey } from "./provider-tool-allow.ts";
+import { providerMcpTool, providerToolAllowKey } from "./provider/provider-tool-allow.ts";
 
 describe("provider MCP tool grants", () => {
   it("parses the server and exact tool from provider-facing names", () => {

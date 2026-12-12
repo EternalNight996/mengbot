@@ -10,13 +10,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cloudPairingSignature } from "./cloud-home.ts";
-import { CLOUD_CONNECTED_APPS_FILE } from "./cloud-connected-apps.ts";
+import { cloudPairingSignature } from "./cloud/cloud-home.ts";
+import { CLOUD_CONNECTED_APPS_FILE } from "./cloud/cloud-connected-apps.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
-const HOST = "mb-t-0123456789ab.fly.dev";
+const HOST = "mengbot-t-0123456789ab.fly.dev";
 const secret = randomBytes(32).toString("base64url");
 const brokerToken = randomBytes(32).toString("hex");
 const CATALOG = ["outlook", "linkedin", "calendly", "gmail", "slack"];
@@ -84,8 +84,8 @@ globalThis.fetch = async (input, init) => {
   const body = JSON.stringify({ label: "MengBot app (Cloud)", ttlSeconds: 300 });
   const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
   const granted = await api("POST", "/api/cloud/pairing", { remote: true, headers: {
-    "content-type": "application/json", "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce,
-    "x-mb-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
+    "content-type": "application/json", "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce,
+    "x-mengbot-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
   }, body: JSON.parse(body) });
   ownerToken = (await api("POST", "/api/auth/pair", { remote: true, body: { code: granted.body.code } })).body.token as string;
 }
@@ -124,7 +124,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => broker.listen(0, "127.0.0.1", resolve));
   brokerUrl = `http://127.0.0.1:${(broker.address() as AddressInfo).port}`;
 
-  home = mkdtempSync(join(tmpdir(), "mb-cloud-connected-apps-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-cloud-connected-apps-"));
   dataDir = join(home, ".mengbot");
   mkdirSync(dataDir, { recursive: true });
   const cli = join(home, "fixture-claude.mjs");

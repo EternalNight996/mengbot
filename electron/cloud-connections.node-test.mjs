@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { adoptComposioId, collectConnections, ConnectionMoveError, parseConnections, releaseConnections, sendConnections } from "./cloud-connections.mjs";
+import { adoptComposioId, collectConnections, ConnectionMoveError, parseConnections, releaseConnections, sendConnections } from "../shared/runtime/cloud-connections.mjs";
 
 const COMPUTER = { environmentId: "env-desktop-1", label: "Mengyou's MacBook" };
 const INSTALLATION = "0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e";
@@ -35,7 +35,7 @@ function cloud({ connections = [], engines = [], commands = ["npx", "node"], rep
       calls.push([method, route, body]);
       if (method === "GET" && route === "/api/cloud-connections") {
         reads++;
-        return { ok: true, status: 200, body: { computer: { environmentId: "env-cloud", label: "mb-u-1" }, connections, engines: reads > readyAfter ? engines : [], commands } };
+        return { ok: true, status: 200, body: { computer: { environmentId: "env-cloud", label: "mengbot-u-1" }, connections, engines: reads > readyAfter ? engines : [], commands } };
       }
       const answer = reply(method, route, body) ?? { status: 200, body: {} };
       return { ok: answer.status >= 200 && answer.status < 300, ...answer };

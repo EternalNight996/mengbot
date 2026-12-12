@@ -5,9 +5,9 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import readline from "node:readline";
-import { lentScreenArguments, lentScreenToolListing } from "./lent-screen-tools.mjs";
-import { typeOneCharacterAtATime, typesInOneBurst } from "./paced-typing.mjs";
-import { helperMissing } from "./lent-screen-failures.mjs";
+import { lentScreenArguments, lentScreenToolListing } from "../shared/runtime/lent-screen-tools.mjs";
+import { typeOneCharacterAtATime, typesInOneBurst } from "../shared/runtime/paced-typing.mjs";
+import { helperMissing } from "../shared/runtime/lent-screen-failures.mjs";
 import { commandPath } from "./shell-path.mjs";
 
 /** Reads stay under the 4 MB body that carries a result to the server (base64 of 2 MiB is 2.8 MB); writes stay small. */
@@ -52,7 +52,7 @@ export function personalSecretPaths(home) {
   return typeof home === "string" && home ? PERSONAL_SECRETS.map(entry => path.join(home, ...entry.split("/"))) : [];
 }
 
-export { LENT_SCREEN_TOOLS } from "./lent-screen-tools.mjs";
+export { LENT_SCREEN_TOOLS } from "../shared/runtime/lent-screen-tools.mjs";
 
 /** Compared the way a case-folding, Unicode-normalizing filesystem compares it. */
 const gitComponent = part => part.normalize("NFC").toLowerCase() === ".git";
@@ -265,7 +265,7 @@ export function createSharedCua(connection, { platform = process.platform } = {}
     child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
   });
   let driver;
-  const ready = request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "mb-shared-desktop", version: "1" } }).then(answer => {
+  const ready = request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "mengbot-shared-desktop", version: "1" } }).then(answer => {
     driver = answer?.serverInfo;
     child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
   });

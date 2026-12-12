@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 function fixture(options: { free?: number } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-connector-home-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-connector-home-"));
   dirs.push(dir);
   const state = new StateStore(join(dir, "state"));
   const docker = new FakeDocker(state.dir);
@@ -103,7 +103,7 @@ describe("the home on an own server", () => {
     expect(spec).toEqual(homeSpec(A, env, SECCOMP));
     expect(spec.HostConfig).toMatchObject({
       Init: true, ShmSize: 512 * 1024 * 1024, MaskedPaths: [], ReadonlyPaths: [], CapDrop: ["ALL"], CapAdd: ["CHOWN", "SETUID", "SETGID", "KILL"], OomScoreAdj: -800,
-      SecurityOpt: ["apparmor=mb-home-narrow", `seccomp=${SECCOMP}`, "no-new-privileges=true"], RestartPolicy: { Name: "no" },
+      SecurityOpt: ["apparmor=mengbot-home-narrow", `seccomp=${SECCOMP}`, "no-new-privileges=true"], RestartPolicy: { Name: "no" },
       PortBindings: { "8080/tcp": [{ HostIp: "127.0.0.1", HostPort: "8080" }] }, Mounts: [{ Type: "volume", Source: "mengbot-data", Target: "/data" }],
     });
     expect(spec.StopTimeout).toBe(30);

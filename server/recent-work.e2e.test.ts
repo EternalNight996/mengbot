@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 
 function dailyLogs(root: string): Array<{ path: string; text: string }> {
   const out: Array<{ path: string; text: string }> = [];
@@ -50,7 +50,7 @@ it("carries a bot's recent 1:1 work into a room turn, tells the room, logs the t
     return `${sent?.systemPrompt ?? ""}\n${text}`;
   };
   try {
-    // SAFETY: control-mb returns the created bot record under `bot`
+    // SAFETY: control-mengbot returns the created bot record under `bot`
     const { bot: lead } = await runControlMb(["new-bot", "--name", "Lead"], { env }) as { bot: { id: string; threadId: string } };
     // SAFETY: same shape as above
     const { bot: helper } = await runControlMb(["new-bot", "--name", "Helper"], { env }) as { bot: { id: string } };

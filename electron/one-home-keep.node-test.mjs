@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createOneHome, QUIET_MS } from "./one-home.mjs";
+import { createOneHome, QUIET_MS } from "../shared/runtime/one-home.mjs";
 
-const CLOUD = "https://mb-t-1.fly.dev";
+const CLOUD = "https://mengbot-t-1.fly.dev";
 const reply = (status, body = {}) => ({ ok: status < 400, status, body });
 const KINDS = { routines: "routine", webhooks: "webhook", "calendar-calls": "call", "app-triggers": "app-event" };
 const keyOf = (route) => {

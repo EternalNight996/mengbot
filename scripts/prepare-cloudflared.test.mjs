@@ -159,7 +159,7 @@ describe("pinned cloudflared packaging", () => {
     expect(() => parsePrepareCloudflaredArgs(["--all"])).toThrow(/Usage:/);
     expect(() => parsePrepareCloudflaredArgs(["--current", "--current"])).toThrow(/Usage:/);
     // `mengbot serve --tunnel` stages into its data dir
-    expect(parsePrepareCloudflaredArgs(["--current", "--root", "/srv/mb"])).toEqual({ current: true, root: "/srv/mb" });
+    expect(parsePrepareCloudflaredArgs(["--current", "--root", "/srv/mengbot"])).toEqual({ current: true, root: "/srv/mengbot" });
     expect(() => parsePrepareCloudflaredArgs(["--root"])).toThrow(/Usage:/);
     expect(() => parsePrepareCloudflaredArgs(["--root", "/a", "--root", "/b"])).toThrow(/Usage:/);
   });

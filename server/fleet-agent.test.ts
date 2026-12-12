@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readBody, startFleetAgent } from "./fleet-agent.ts";
-import { fleetAvailable, fleetRequest } from "./fleet-client.ts";
-import type { FleetDeps } from "./fleet-cli.ts";
+import { readBody, startFleetAgent } from "./fleet/fleet-agent.ts";
+import { fleetAvailable, fleetRequest } from "./fleet/fleet-client.ts";
+import type { FleetDeps } from "./fleet/fleet-cli.ts";
 import { emptyRegistry, fleetLayout, MANAGED_OPENROUTER } from "./fleet.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
-import { appendUsage, flushUsageLedger, readUsage, summarizeUsage } from "./usage-ledger.ts";
+import { appendUsage, flushUsageLedger, readUsage, summarizeUsage } from "./usage/usage-ledger.ts";
 
 // A machine that records what the agent does to it, with a real temp root
 // for the files the agent reads back (registry, ledgers). No systemd, nft,
@@ -48,7 +48,7 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
   let stop: (() => Promise<void>) | null = null;
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), "mb-fleet-agent-"));
+    root = mkdtempSync(join(tmpdir(), "mengbot-fleet-agent-"));
     socketPath = join(root, "fleet.sock");
   });
 
@@ -102,7 +102,7 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
 
     const created = await fleetRequest(socketPath, "POST", "/workspaces", { slug: "acme", admins: ["ada@example.test"], members: ["@acme.test"], cap: 40, anthropicKey: "sk-ant-fixture", brandJson: '{"name":"Acme"}', portalUrl: "https://admin.example.test", anthropicUrl: "https://admin.example.test/api/gateway/acme/anthropic" });
     expect(created).toMatchObject({ status: 200, body: { ok: true, log: [expect.stringContaining("https://acme.agentada.cc is ready")] } });
-    expect(m.calls).toContain("useradd --system --create-home --home-dir " + join(root, "var/lib/mengbot/acme") + " --shell /usr/sbin/nologin --user-group mb-acme");
+    expect(m.calls).toContain("useradd --system --create-home --home-dir " + join(root, "var/lib/mengbot/acme") + " --shell /usr/sbin/nologin --user-group mengbot-acme");
     expect(JSON.parse(m.files.get(join(root, "var/lib/mengbot/acme/.mengbot/config.json"))!)).toMatchObject({ anthropic: { key: "sk-ant-fixture", url: "https://admin.example.test/api/gateway/acme/anthropic" }, budgets: { monthlyUsd: 40 } });
     expect(m.files.get(join(root, "etc/mengbot/instances/acme.env"))).toContain("MB_LICENSE_KEY=mb1.k");
     expect(m.files.get(join(root, "etc/mengbot/instances/acme.env"))).toContain("MB_ADMIN_URL=https://admin.example.test");
@@ -117,7 +117,7 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
     await flushUsageLedger(dataDir);
     const listed = await fleetRequest(socketPath, "GET", "/workspaces");
     expect(listed).toMatchObject({ status: 200, body: { domain: "agentada.cc", operator: "meng", workspaces: [{ slug: "acme", host: "acme.agentada.cc", port: 8810, live: "active", usage: { month: "2026-09", turns: 1, costUsd: 0.25 } }] } });
-    expect(m.calls).toContain(`usage ${dataDir} as mb-acme`);
+    expect(m.calls).toContain(`usage ${dataDir} as mengbot-acme`);
 
     const added = await fleetRequest(socketPath, "POST", "/workspaces/acme/users", { action: "add", email: "bob@acme.test", chatOnly: true });
     expect(added.status).toBe(200);
@@ -128,7 +128,7 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
     expect(m.calls).toContain("systemctl disable --now mengbot@acme.service");
     expect((await fleetRequest(socketPath, "DELETE", "/workspaces/acme", { keepData: true })).status).toBe(200);
     expect(m.calls.some((call) => call.startsWith("userdel"))).toBe(false);
-    expect(m.files.get(layout.fenceFile)).toContain("mb-acme");
+    expect(m.files.get(layout.fenceFile)).toContain("mengbot-acme");
     expect(await fleetRequest(socketPath, "GET", "/workspaces")).toMatchObject({ status: 200, body: { workspaces: [{ slug: "acme", status: "retained", live: "retained" }] } });
 
     const audit = readFileSync(join(root, "audit.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
@@ -187,25 +187,25 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
     let release!: () => void;
     const blocked = new Promise<void>((resolve) => { release = resolve; });
     const m = machine(root, { beforeRun: async (argv) => {
-      if (argv[0] === "useradd" && argv.at(-1) === "mb-alpha") await blocked;
+      if (argv[0] === "useradd" && argv.at(-1) === "mengbot-alpha") await blocked;
     } });
     const layout = fleetLayout(root);
     m.files.set(layout.registryFile, JSON.stringify(emptyRegistry("agentada.cc")));
     await boot(m);
     const alpha = fleetRequest(socketPath, "POST", "/workspaces", { slug: "alpha", admins: ["a@example.test"] });
     try {
-      await vi.waitFor(() => expect(m.calls.some((call) => call.endsWith("mb-alpha"))).toBe(true));
+      await vi.waitFor(() => expect(m.calls.some((call) => call.endsWith("mengbot-alpha"))).toBe(true));
       expect(await fleetRequest(socketPath, "GET", "/workspaces")).toMatchObject({ status: 200, body: { workspaces: [{ slug: "alpha", status: "provisioning", accountCreated: false, live: "provisioning" }] } });
       const beta = fleetRequest(socketPath, "POST", "/workspaces", { slug: "beta", admins: ["b@example.test"] });
       expect((await fleetRequest(socketPath, "GET", "/health")).status).toBe(200);
-      expect(m.calls.some((call) => call.endsWith("mb-beta"))).toBe(false);
+      expect(m.calls.some((call) => call.endsWith("mengbot-beta"))).toBe(false);
       release();
       expect((await alpha).status).toBe(200);
       expect((await beta).status).toBe(200);
       const registry = JSON.parse(m.files.get(layout.registryFile)!);
       expect(registry).toMatchObject({ nextPort: 8830, workspaces: { alpha: { port: 8810, status: "running" }, beta: { port: 8820, status: "running" } } });
-      expect(m.files.get(layout.fenceFile)).toContain("mb-alpha");
-      expect(m.files.get(layout.fenceFile)).toContain("mb-beta");
+      expect(m.files.get(layout.fenceFile)).toContain("mengbot-alpha");
+      expect(m.files.get(layout.fenceFile)).toContain("mengbot-beta");
     } finally {
       release();
       await alpha;
@@ -229,7 +229,7 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
     expect(alpha).toMatchObject({ status: 500, body: { error: "fixture write refused" } });
     expect(beta.status).toBe(200);
     expect(JSON.parse(m.files.get(layout.registryFile)!)).toMatchObject({ nextPort: 8830, workspaces: { alpha: { status: "error", accountCreated: true, port: 8810 }, beta: { status: "running", port: 8820 } } });
-    expect(m.files.get(layout.fenceFile)).toContain("mb-alpha");
+    expect(m.files.get(layout.fenceFile)).toContain("mengbot-alpha");
     expect(await fleetRequest(socketPath, "POST", "/workspaces/alpha/users", { action: "add", email: "x@example.test" })).toMatchObject({ status: 400, body: { error: expect.stringContaining("operator recovery") } });
   });
 
@@ -245,9 +245,9 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
     const entry = (slug: string, port: number) => ({ slug, host: `${slug}.agentada.cc`, port, webhookPort: port + 1, status: "running", createdAt: "" });
     m.files.set(fleetLayout(root).registryFile, JSON.stringify({ ...emptyRegistry("agentada.cc"), workspaces: { alpha: entry("alpha", 8810), beta: entry("beta", 8820) } }));
     m.deps.usage = (dataDir, owner, now) => {
-      expect(owner).toBe(dataDir.includes("/alpha/") ? "mb-alpha" : "mb-beta");
+      expect(owner).toBe(dataDir.includes("/alpha/") ? "mengbot-alpha" : "mengbot-beta");
       expect(now.toISOString()).toBe("2026-09-10T12:00:00.000Z");
-      if (owner === "mb-alpha") throw new Error("unsafe fixture-secret ledger");
+      if (owner === "mengbot-alpha") throw new Error("unsafe fixture-secret ledger");
       return { turns: 2, costUsd: 0.5, billableUsd: null };
     };
     await boot(m);

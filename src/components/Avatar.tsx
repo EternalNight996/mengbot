@@ -13,9 +13,12 @@ import { CHROME_EYES, CHROME_GRADIENT, MENG_COLORS, type MengColor, type MengMot
 import { CursorAvatar, type CursorAvatarHandle } from "./CursorAvatar";
 import { avatarCropRadius, botAvatarProfile, clampAvatarFocus, clampAvatarZoom, mascotFaceInk, type BotAvatarCrop, type MascotFaceColor } from "../../shared/bot-avatar";
 import { MASCOT_BODIES, botMascotBody, type MascotBody } from "../../shared/mascot-bodies";
-import { isHalloweenBody, type BotBodyId } from "../../shared/bot-body";
+import { isDreamyBody, isHalloweenBody, type BotBodyId } from "../../shared/bot-body";
 import { useHalloweenDressed, wornBody } from "@/lib/halloween-dress";
+import { useDreamyDressed, wornDreamyBody } from "@/lib/dreamy-dress";
 import { CarvedAvatar } from "./CarvedAvatar";
+import { MengPeachAvatar } from "./MengPeachAvatar";
+import { usePrefersReducedMotion } from "./mascot-clock";
 import { PEACH_SILHOUETTE } from "./peach-silhouette";
 import { steelBodyImage } from "@/lib/steel-body";
 
@@ -94,6 +97,8 @@ export type MengAvatarProps = {
   lookAround?: number;
   trackPointer?: boolean;
   animated?: boolean;
+  /** A spoken reply is playing: the mouth follows the 0.42s speech cycle. */
+  speaking?: boolean;
   bodyId?: BotBodyId;
   gradient?: [string, string, string];
   faceColor?: MascotFaceColor | null;
@@ -103,11 +108,14 @@ export type MengAvatarProps = {
 
 function MengAvatarComponent(props: MengAvatarProps, ref: React.Ref<MengAvatarHandle>) {
   const { bodyId, color, size, state, motion, motionKey, gaze, trackPointer, animated, label } = props;
-  if (isHalloweenBody(bodyId)) {
+  // Dreamy bodies are worn in every theme, like the Halloween ones: the skin
+  // decides the window's colours, not which bodies a bot may keep.
+  const resolvedBody = bodyId;
+  if (isHalloweenBody(resolvedBody) || isDreamyBody(resolvedBody)) {
     return (
       <CarvedAvatar
         ref={ref}
-        body={bodyId}
+        body={resolvedBody}
         color={color}
         faceColor={props.faceColor}
         size={size}
@@ -121,7 +129,7 @@ function MengAvatarComponent(props: MengAvatarProps, ref: React.Ref<MengAvatarHa
       />
     );
   }
-  return <GradientAvatar ref={ref} {...props} />;
+  return <GradientAvatar ref={ref} {...props} bodyId={resolvedBody} />;
 }
 
 function GradientAvatarComponent(
@@ -143,6 +151,7 @@ function GradientAvatarComponent(
     lookAround,
     trackPointer = true,
     animated = true,
+    speaking = false,
     bodyId,
     gradient,
     faceColor,
@@ -174,6 +183,8 @@ function GradientAvatarComponent(
   }, [motion, motionKey, animated]);
 
   const [pointer, setPointer] = useState({ x: 0, y: 0 });
+  const reduced = usePrefersReducedMotion();
+  const lastSpin = useRef(0);
   const range = forward ? POINTER_GAZE.forward : POINTER_GAZE.authored;
   const onPointerMove = (event: ReactPointerEvent<HTMLSpanElement>) => {
     if (!trackPointer || !animated) return;
@@ -184,10 +195,20 @@ function GradientAvatarComponent(
     });
   };
   const onPointerLeave = () => setPointer({ x: 0, y: 0 });
+  // Every bot avatar turns once when clicked, with the same 1.2s cooldown as 小梦. Reduced motion
+  // keeps the click useful (the pointer handler still runs) but never spins.
+  const spinOnClick = () => {
+    if (!animated || reduced) return;
+    const now = Date.now();
+    if (now - lastSpin.current < 1_200) return;
+    lastSpin.current = now;
+    inner.current?.spin(550);
+  };
 
   return (
     <span
-      className="inline-flex shrink-0"
+      className={cn("inline-flex shrink-0", animated && !reduced && (motionState ?? state) === "idle" && "meng-avatar-float")}
+      onClick={spinOnClick}
       onPointerMove={trackPointer && animated ? onPointerMove : undefined}
       onPointerLeave={trackPointer && animated ? onPointerLeave : undefined}
     >
@@ -209,6 +230,7 @@ function GradientAvatarComponent(
         eyeScale={eyeScale}
         showMouth={showMouth}
         mouthStroke={mouthStroke}
+        speaking={speaking}
         paused={!animated}
       />
     </span>
@@ -252,7 +274,8 @@ export function resolveBotAvatarOutcome(params: {
 
 export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotProps }: BotAvatarProps) {
   const profile = botAvatarProfile(bot);
-  const dressed = useHalloweenDressed();
+  const dressedHalloween = useHalloweenDressed();
+  const dressedDreamy = useDreamyDressed();
   const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => setImageFailed(false), [profile.avatarUrl]);
@@ -263,13 +286,36 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
     imageFailed,
   });
 
+  // Only the active skin dresses the bots; the other skin's switch is ignored.
+  const worn = dressedHalloween
+    ? wornBody(bot.mascotBody, bot.color, true)
+    : dressedDreamy
+      ? wornDreamyBody(bot.mascotBody, bot.color, true)
+      : bot.mascotBody;
+
   if (outcome !== "flatImage") {
     // MengBot wears the peach until its person picks another body: the fruit-theme icon as a
     // drawable body, so the face keeps blinking and showing expressions.
-    const peach = Boolean(bot.defaultBot) && !bot.mascotBody && !profile.avatarUrl && !dressed;
+    const peach = Boolean(bot.defaultBot) && !bot.mascotBody && !profile.avatarUrl && !dressedHalloween && !dressedDreamy;
+    if (peach) {
+      const peachState = mascotProps.speaking ? "speaking"
+        : mascotProps.state === "listening" ? "listening"
+          : mascotProps.state === "thinking" || mascotProps.state === "working" || mascotProps.state === "searching" ? "thinking"
+            : "idle";
+      return (
+        <MengPeachAvatar
+          size={size}
+          state={peachState}
+          speaking={mascotProps.speaking}
+          interactive={mascotProps.animated !== false && size >= 24}
+          animated={mascotProps.animated !== false}
+          label={label ?? bot.name ?? "MengBot"}
+        />
+      );
+    }
     return (
       <MengAvatar
-        bodyId={peach ? undefined : wornBody(bot.mascotBody, bot.color, dressed)}
+        bodyId={peach ? undefined : (worn ?? undefined)}
         {...mascotProps}
         color={bot.color}
         faceColor={bot.mascotFaceColor}

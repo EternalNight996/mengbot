@@ -67,7 +67,7 @@ let dataDir: string;
 let eventsDir: string;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(join(tmpdir(), "mb-activity-"));
+  dataDir = mkdtempSync(join(tmpdir(), "mengbot-activity-"));
   eventsDir = join(dataDir, "events");
   mkdirSync(eventsDir);
 });

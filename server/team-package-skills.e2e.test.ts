@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 import { request } from "../scripts/mcp-server.ts";
-import { parseBotPackage } from "./bot-package.ts";
+import { parseBotPackage } from "./package/bot-package.ts";
 
 it("transfers only selected skills disabled, preserves originals, and rolls back failed installation", async () => {
   const fixture = await launchVerificationServer();

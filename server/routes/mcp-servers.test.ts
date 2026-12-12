@@ -11,12 +11,12 @@ import type { BrokerPath } from "../bot-box/broker-probe.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { TeamConnectionsHost } from "../host/team-connections-host.ts";
-import { McpOAuthManager } from "../mcp-oauth.ts";
-import { listMcpServers } from "../mcp-registry.ts";
+import { McpOAuthManager } from "../mcp/mcp-oauth.ts";
+import { listMcpServers } from "../mcp/mcp-registry.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { startFakeOAuth } from "../testing/fake-oauth-server.ts";
 import { createMcpConfig } from "../host/mcp-config.ts";
-import { forgetToolBudgets, noteToolBudget } from "../tool-budgets.ts";
+import { forgetToolBudgets, noteToolBudget } from "../tool/tool-budgets.ts";
 import { createMcpServerRoutes } from "./mcp-servers.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -203,7 +203,7 @@ describe.skipIf(process.platform === "win32")("Test, where bots reach URL server
   });
   /** A broker; `slash` forwards a request for the server's own address with a slash added, as the broker once did. */
   async function brokerPath(slash = false): Promise<BrokerPath> {
-    dir = mkdtempSync(join(tmpdir(), "mb-mcp-test-route-"));
+    dir = mkdtempSync(join(tmpdir(), "mengbot-mcp-test-route-"));
     const request = ((target: RequestOptions, callback: Parameters<typeof httpRequest>[1]) =>
       httpRequest({ ...target, path: slash ? String(target.path).replace(/^\/mcp(?=\?|$)/, "/mcp/") : target.path }, callback as never)) as typeof httpRequest;
     broker = await openCredentialBroker({ socketPath: join(dir, "b.sock"), request });

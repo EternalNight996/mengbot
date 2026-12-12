@@ -1,0 +1,40 @@
+---
+title: Google Gemini (Antigravity)
+description: 安装 Google 官方 ACP 运行时，并在 MengBot 中使用你的 Google 订阅。
+icon: Sparkles
+---
+
+以下介绍如何在 MengBot 中使用 Google AI 订阅（免费版、Google AI Pro 或 Google AI Ultra）。2026 年 6 月 18 日，Google 将个人 Gemini 账户从 Gemini CLI 迁移至 Antigravity，因此该引擎列为 **Google Gemini (Antigravity)**。登录后，你的方案所包含的模型将会显示。
+
+MengBot 通过 Google 官方的 Agent Client Protocol 服务器连接 Google Antigravity。它不会索取你的 Google 密码，也不会从其他应用复制登录信息。
+
+## 设置
+
+1. 在模型选择器中选择一个 **Google Gemini (Antigravity)** 模型。
+2. 选择 **Install official Antigravity**。下载来自 `dl.google.com`，MengBot 会在安装前校验其固定大小和 SHA-256。
+3. 选择 **Sign in with Google**，并在浏览器中完成操作。
+4. 返回 MengBot，打开模型选择器，然后选择 **Refresh**。发现完成后，该账户可用的模型将会显示。
+
+运行时下载体积较大，因为 Google 将 ACP 服务器及其本地计算机 harness 一起打包发布。MengBot 将其存储在自己的数据目录中；它不会修改系统安装。
+
+## 从旧版 agy 集成升级后
+
+版本 0.1.51 从社区 `agy` CLI 切换到了 Google 官方 ACP 运行时。现有的 Antigravity 应用或 `agy` 登录不会使这个独立运行时登录。请在模型选择器中完成 **Install official Antigravity** 和 **Sign in with Google**，然后刷新并选择该账户可用的模型。
+
+已保存的旧版 `agy` 路径（包括 Windows `.cmd` shim）现在会解析到官方运行时。真正的自定义 ACP 可执行文件路径仍会被保留。迁移不会从其他应用复制凭据、不会移除旧 CLI，也不会更改你授权的 Google 账户。
+
+Google 登录属于引擎实例，而非运行时版本，因此普通的应用更新无需重新登录。冷启动可能较慢，尤其是在 Windows 上；设置和模型发现最多允许 90 秒。如果 Google 使已保存的会话过期或将其撤销，请在提示时重新登录。
+
+## 多个 Google 账户
+
+为另一个账户创建另一个 Antigravity 引擎实例。每个实例都有独立的私有 `GEMINI_HOME`、令牌、设置文件和模型目录。登录一个实例绝不会替换另一个实例的账户。
+
+## 远程服务器
+
+当 MengBot 服务器和浏览器位于不同计算机时，Google 的最终重定向指向服务器的回环地址，可能会显示一个无法在本地加载的页面。展开 **Signing in from another computer?**，从浏览器地址栏复制完整的重定向 URL，并将其粘贴到 MengBot 中。服务器仅接受由该次进行中的登录所创建的回环端口和 OAuth state。
+
+## 权限与工具
+
+Antigravity 使用与其他 ACP 引擎相同的 MengBot 审批卡片。已连接的应用、自定义 MCP 服务器、浏览器、计算机和队友工具仅会为活动会话挂载；MengBot 不再编辑用户的全局 Gemini MCP 配置。
+
+普通模式会在执行受保护操作前询问。完全访问映射到 Antigravity 原生的 `yolo` 模式，但原生问题仍会等待人工处理，而不会被自动猜测。

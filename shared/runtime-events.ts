@@ -18,6 +18,15 @@ export interface ModelVariantState {
   currentValue?: string;
 }
 
+/** What a turn delivered when it ran out of budget: the same four answers the
+ * deliver-now note asks the model for. Every string is bounded (2 KB a line). */
+export interface DeliveryReport {
+  done: string[];
+  left: string[];
+  verify: string[];
+  next: string[];
+}
+
 // A subset of upstream's ProviderRuntimeEvent union, sharing one base. `raw`
 // carries the native protocol message behind the normalization.
 export interface RuntimeEventBase {
@@ -76,6 +85,12 @@ export type RuntimeEvent = RuntimeEventBase &
         handoffPath: string;
         /** What stopped the turn without a final answer. */
         reason: "cap";
+      }
+    | {
+        /** The turn ran out of tool budget and was asked to deliver what it had instead of stopping dead.
+         * Not a failure: the turn goes on to end with `turn.completed` carrying this report's text as its answer. */
+        type: "turn.delivery";
+        report: DeliveryReport;
       }
     | {
         type: "turn.wait_started";

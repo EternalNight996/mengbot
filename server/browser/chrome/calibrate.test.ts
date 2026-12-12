@@ -13,7 +13,7 @@ const folders: string[] = [];
 afterAll(async () => { for (const folder of folders) await removeTempDir(folder); });
 
 function folder(): string {
-  const made = mkdtempSync(join(tmpdir(), "mb-calibrate-test-"));
+  const made = mkdtempSync(join(tmpdir(), "mengbot-calibrate-test-"));
   folders.push(made);
   return made;
 }

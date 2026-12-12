@@ -61,7 +61,7 @@ posixOnly("conversation branching e2e (fake ACP fleet)", () => {
 
   beforeAll(async () => {
     chmodSync(FAKE_CLI, 0o755);
-    home = mkdtempSync(join(tmpdir(), "mb-branch-test-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-branch-test-"));
     mkdirSync(join(home, ".mengbot"), { recursive: true });
     writeFileSync(
       join(home, ".mengbot", "config.json"),

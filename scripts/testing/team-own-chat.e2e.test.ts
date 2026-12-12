@@ -36,7 +36,7 @@ if (!teamFixture) console.info("skipping the team own-chat e2e: the cloud fixtur
 
   beforeAll(async () => {
     const launch = launchCloudSendFixture as unknown as (options: Record<string, unknown>) => Promise<typeof fx>;
-    fx = await launch({ onePasswordToken: `ops_fake-own-chat-${randomBytes(8).toString("hex")}`, team: { id: "team-acme-1", name: "Acme" } });
+    fx = await launch({ bitwardenMasterPassword: `ops_fake-own-chat-${randomBytes(8).toString("hex")}`, team: { id: "team-acme-1", name: "Acme" } });
     team = fx.team!;
     for (const [who, member] of Object.entries({ olive: { email: "olive@acme.test", role: "owner" }, ben: { email: "ben@acme.test", role: "admin" },
       ada: { email: "ada@acme.test", role: "member" }, cleo: { email: "cleo@acme.test", role: "member" } } as Record<string, Member>)) {

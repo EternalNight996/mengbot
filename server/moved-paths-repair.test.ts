@@ -8,7 +8,7 @@ const RESTORE_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 const WINDOWS = "C:\\Users\\Ada\\.mengbot";
 const scratch: string[] = [];
 function directory(): string {
-  const path = mkdtempSync(join(tmpdir(), "mb-moved-paths-"));
+  const path = mkdtempSync(join(tmpdir(), "mengbot-moved-paths-"));
   scratch.push(path);
   return path;
 }

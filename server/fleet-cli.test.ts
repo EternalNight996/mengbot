@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markProvisioningFailed, runFleetCommand, type FleetDeps, type FleetInput } from "./fleet-cli.ts";
+import { markProvisioningFailed, runFleetCommand, type FleetDeps, type FleetInput } from "./fleet/fleet-cli.ts";
 import { emptyRegistry, fenceRules, MANAGED_OPENROUTER, type FleetWorkspace } from "./fleet.ts";
 
 // A machine that records what the CLI would do to it. Nothing here touches
@@ -55,7 +55,7 @@ describe("mengbot fleet", () => {
     expect(await runFleetCommand(input, output.io, m.deps)).toBe(0);
     expect(JSON.parse(m.files.get(path)!)).toEqual({ ...config, provider: { ...config.provider, [MANAGED_OPENROUTER]: { ...config.provider[MANAGED_OPENROUTER], models: { "next/model": { name: "next/model" } } } } });
     expect(m.files.get(cfgPath)).toBe(initialFiles[cfgPath]);
-    expect(m.calls).toEqual([`read ${path} as mb-acme`, `write ${path} 600 as mb-acme`]);
+    expect(m.calls).toEqual([`read ${path} as mengbot-acme`, `write ${path} 600 as mengbot-acme`]);
     expect(output.out.join("\n") + output.err.join("\n")).not.toContain("scoped-secret");
     expect(await runFleetCommand({ ...input, openrouterModels: [] }, output.io, m.deps)).toBe(0);
     expect(JSON.parse(m.files.get(path)!).provider[MANAGED_OPENROUTER].models).toEqual({});
@@ -104,10 +104,10 @@ describe("mengbot fleet", () => {
     expect(code).toBe(0);
     expect(calls.slice(0, 5)).toEqual([
       `write ${registryFile} 600`,
-      "run useradd --system --create-home --home-dir /var/lib/mengbot/acme --shell /usr/sbin/nologin --user-group mb-acme",
+      "run useradd --system --create-home --home-dir /var/lib/mengbot/acme --shell /usr/sbin/nologin --user-group mengbot-acme",
       `write ${registryFile} 600`,
-      "mkdir /var/lib/mengbot/acme/.mengbot 700 as mb-acme",
-      "write /var/lib/mengbot/acme/.mengbot/config.json 600 as mb-acme",
+      "mkdir /var/lib/mengbot/acme/.mengbot 700 as mengbot-acme",
+      "write /var/lib/mengbot/acme/.mengbot/config.json 600 as mengbot-acme",
     ]);
     expect(JSON.parse(files.get("/var/lib/mengbot/acme/.mengbot/config.json")!)).toEqual({
       signIn: { admins: ["ada@example.test"], members: ["@acme.test"] }, anthropic: { key: "sk-ant-fixture" }, budgets: { monthlyUsd: 40 },
@@ -153,8 +153,8 @@ describe("mengbot fleet", () => {
     const added = io();
     expect(await runFleetCommand({ ...base, action: "users", slug: "acme", userAction: "add", email: "Bob@Acme.test", chatOnly: true }, added.io, ready.deps)).toBe(0);
     expect(JSON.parse(ready.files.get(dataFile)!).signIn).toEqual({ admins: ["ada@example.test"], members: ["bob@acme.test"] });
-    expect(ready.calls).toContain(`read ${dataFile} as mb-acme`);
-    expect(ready.calls).toContain(`write ${dataFile} 600 as mb-acme`);
+    expect(ready.calls).toContain(`read ${dataFile} as mengbot-acme`);
+    expect(ready.calls).toContain(`write ${dataFile} 600 as mengbot-acme`);
     expect(ready.calls.some((call) => call.startsWith("run chown"))).toBe(false);
     expect(added.out.at(-1)).toContain("bob@acme.test can sign in");
     const listed = io();
@@ -180,7 +180,7 @@ describe("mengbot fleet", () => {
     expect(JSON.parse(ready.files.get(registryFile)!).operator).toBe("newadmin");
   });
 
-  it.each(["/var/lib/mengbot/acme", "/etc/mengbot/instances/acme.env", "/etc/caddy/mb.d/acme.caddy", "/etc/systemd/system/mengbot@acme.service.d"])("refuses residual customer path %s before taking action", async (path) => {
+  it.each(["/var/lib/mengbot/acme", "/etc/mengbot/instances/acme.env", "/etc/caddy/mengbot.d/acme.caddy", "/etc/systemd/system/mengbot@acme.service.d"])("refuses residual customer path %s before taking action", async (path) => {
     const ready = machine({ root: true, files: { ...withRegistry(), [path]: "retained data" } });
     const result = io();
     expect(await runFleetCommand({ ...base, action: "create", slug: "acme", admins: ["a@example.test"] }, result.io, ready.deps)).toBe(2);

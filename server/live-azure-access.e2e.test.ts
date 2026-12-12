@@ -9,16 +9,16 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it } from "vitest";
-import { cloudPairingSignature } from "./cloud-home.ts";
-import { LIVE_AZURE_REFUSAL } from "./live-access.ts";
-import { LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY } from "./live-call.ts";
-import { LIVE_KEY_NEEDS_ENDPOINT } from "./live-config.ts";
+import { cloudPairingSignature } from "./cloud/cloud-home.ts";
+import { LIVE_AZURE_REFUSAL } from "./live/live-access.ts";
+import { LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY } from "./live/live-call.ts";
+import { LIVE_KEY_NEEDS_ENDPOINT } from "./live/live-config.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
-const HOST = "mb-t-0123456789ab.fly.dev";
+const HOST = "mengbot-t-0123456789ab.fly.dev";
 const REMOTE = { host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https" };
 const ENDPOINT = "https://fixture.openai.azure.com";
 const SESSIONS = `${ENDPOINT}/openai/v1/live/sessions`;
@@ -36,7 +36,7 @@ afterEach(async () => {
 
 async function boot(env: NodeJS.ProcessEnv, config: Record<string, unknown> = {}) {
   chmodSync(FAKE_CLAUDE, 0o755);
-  const home = mkdtempSync(join(tmpdir(), "mb-live-azure-"));
+  const home = mkdtempSync(join(tmpdir(), "mengbot-live-azure-"));
   const dataDir = join(home, ".mengbot");
   const fetches = join(home, "fetches.log");
   mkdirSync(dataDir, { recursive: true });
@@ -93,7 +93,7 @@ async function boot(env: NodeJS.ProcessEnv, config: Record<string, unknown> = {}
     const body = JSON.stringify({ label: "MengBot app (Cloud)", ttlSeconds: 300, ...claim });
     const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
     const response = await fetch(`${base}/api/cloud/pairing`, { method: "POST", headers: {
-      ...REMOTE, "content-type": "application/json", "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce, "x-mb-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
+      ...REMOTE, "content-type": "application/json", "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce, "x-mengbot-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
     }, body });
     const granted = await response.json() as { code: string };
     return redeem(granted.code);

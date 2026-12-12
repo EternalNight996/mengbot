@@ -1,7 +1,7 @@
 // On Windows, Antigravity's runtime unpacks 0.34-1.26 GB at each start and leaves it behind when stopped by force.
 // The system temp folder is searched only when the person asks (other apps start the same runtime). Answers carry sizes and counts, never paths.
 import type { LeftoverRemoval, LeftoverScan } from "../drivers/antigravity-temp.ts";
-import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
+import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted/hosted-models.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface AntigravityLeftoverRouteDeps {

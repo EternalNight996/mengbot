@@ -99,7 +99,7 @@ beforeAll(async () => {
   const stubBase = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
   relayUrl = `${stubBase}${RELAY_PATH}`;
 
-  home = mkdtempSync(join(tmpdir(), "mb-decider-included-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-decider-included-"));
   data = join(home, ".mengbot");
   mkdirSync(data, { recursive: true });
   engineDump = join(home, "engine-dump.json");

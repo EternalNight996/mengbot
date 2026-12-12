@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { eventBlock } from "./app-events.ts";
-import { escapeNotes, labelledLine, peerLineText, peerProvenanceNote, reportNote, webhookPostNote, withoutDeliveredNote } from "./peer-provenance.ts";
+import { eventBlock } from "./app/app-events.ts";
+import { escapeNotes, labelledLine, peerLineText, peerProvenanceNote, reportNote, webhookPostNote, withoutDeliveredNote } from "./peer/peer-provenance.ts";
 import { defuse } from "./records-block.ts";
 import { AUTHORITY, fromNote, fromNoteWith, lineNote, personWho, PRIVATE_CHAT, PROVENANCE_PROMPT, relayedWho, type LineLabels } from "./provenance-label.ts";
 import { composeEnvelope, composeReport } from "./runtime/envelope.ts";

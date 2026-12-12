@@ -3,6 +3,8 @@ import { ArrowUpRight, Check, ChevronDown, RefreshCw } from "lucide-react";
 import { useStore, type InstanceInfo } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useDisabledEngines } from "@/lib/engine-disable";
+import { ProviderToggle } from "./ProviderToggle";
 import { InstanceProviderMark } from "./ProviderIcons";
 
 export function engineReady(instance: InstanceInfo): boolean {
@@ -29,8 +31,12 @@ export interface EngineCardSummary { title: string; subtitle: string; ready: boo
 
 /** Children stay mounted so closing a card does not abandon an in-progress sign-in or a CLI path draft. */
 export function EngineCard({ instance, children, summary, bare = false }: { instance: InstanceInfo; children: ReactNode; summary?: EngineCardSummary; bare?: boolean }) {
+  // A provider can be switched off without losing its key: the switch sits on the card and the row dims. The server's
+  // own 'enabled' is the truth (it is what the default model skips); the local list covers the moment before a refresh.
+  const locallyDisabled = useDisabledEngines();
+  const disabled = instance.enabled === false || locallyDisabled.has(instance.instanceId);
   if (bare) return <div data-engine-card={instance.instanceId} className="min-w-0">{children}</div>;
-  const ready = summary?.ready ?? engineReady(instance);
+  const ready = (summary?.ready ?? engineReady(instance)) && !disabled;
   const email = instance.snapshot.authenticated === true ? instance.snapshot.account?.email : undefined;
   const title = summary?.title ?? instance.displayName;
   const subtitle = summary?.subtitle ?? email ?? (instance.access === "custom"
@@ -39,7 +45,8 @@ export function EngineCard({ instance, children, summary, bare = false }: { inst
   // Some CLIs return their executable name rather than a version.
   const version = instance.snapshot.version?.match(/\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?/)?.[0];
   return (
-    <details data-engine-card={instance.instanceId} className="group/engine min-w-0 rounded-2xl border border-hairline/40 bg-card transition-colors open:col-span-full open:border-hairline/70 hover:border-hairline/70">
+    <details data-engine-card={instance.instanceId} data-engine-disabled={disabled ? "on" : undefined}
+      className={cn("group/engine min-w-0 rounded-2xl border border-hairline/40 bg-card transition-colors open:col-span-full open:border-hairline/70 hover:border-hairline/70", disabled && "opacity-60")}>
       <summary className="cursor-pointer list-none rounded-2xl p-4 outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
         <div className="flex min-w-0 items-center gap-3">
           <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-hairline/30 bg-panel">
@@ -49,13 +56,14 @@ export function EngineCard({ instance, children, summary, bare = false }: { inst
             <div className="truncate text-[15px] font-semibold tracking-[-0.015em] text-ink" title={title}>{title}</div>
             <div className="mt-1 truncate text-[12px] text-ink-secondary" title={subtitle}>{subtitle}</div>
           </div>
+          <ProviderToggle instance={instance} title={title} />
           <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-ink-secondary transition-transform group-open/engine:rotate-180 motion-reduce:transition-none" />
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-medium", ready ? "bg-success/10 text-success" : "bg-control text-ink-secondary")}>
             {ready ? <Check size={12} aria-hidden="true" /> : <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />}
             {summary?.status ?? (ready ? t("onboarding.engines.ready") : instance.snapshot.state === "available" && instance.snapshot.authenticated === false
-              ? t("model.signInRequired") : t("onboarding.engines.needsSetup"))}
+              ? (disabled ? t("engines.disabled") : t("model.signInRequired")) : t("onboarding.engines.needsSetup"))}
           </span>
           {summary ? (
             <span className={cn("text-[11px] font-medium", ready ? "text-ink-secondary" : "text-accent-text")}>{summary.action}</span>

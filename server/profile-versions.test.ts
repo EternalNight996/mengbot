@@ -1,15 +1,15 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
-import { botFolder } from "./bot-folder.ts";
-import { profileRevision, profileSnapshot } from "./profile-revision.ts";
+import { botFolder } from "./bot/bot-folder.ts";
+import { profileRevision, profileSnapshot } from "./profile/profile-revision.ts";
 import {
   flushAllProfileHistory,
   flushProfileHistory,
   historyFile,
   readHistory,
   recordProfileChange,
-} from "./profile-versions.ts";
+} from "./profile/profile-versions.ts";
 
 const base = { name: "Scout", title: "", description: "", soul: "", notifications: true, speakReplies: false };
 

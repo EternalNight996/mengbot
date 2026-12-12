@@ -42,6 +42,10 @@ const RESET = new Date(2026, 9, 19, 15, 40, 0).getTime();
 const MONDAY = new Date(2026, 9, 26, 9, 0, 0).getTime();
 const HOVER_MS = 300;
 const HOUR = 3_600_000;
+// The clock text follows the machine's locale (15:40 on a 24-hour one), so a fixed "3:40 PM" only held on English
+// computers. These come from the same helper the components use.
+const AT_RESET = limits.resetTime(RESET, NOW);
+const AT_MONDAY = limits.resetTime(MONDAY, NOW);
 const claude = (used: number, blocked = false): EngineLimit => ({ engine: "claude", name: "Claude", driver: "claude", window: "5-hour", usedPercent: used, resetsAt: RESET, blocked });
 const bot = { id: "scout", name: "Scout", hidden: false, threadId: "t-main", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, tasks: [] } as unknown as Bot;
 const routine = (id: string, nextRunAt: number, extra: Partial<Routine> = {}): Routine => ({
@@ -91,8 +95,8 @@ afterEach(() => {
 
 describe("the words", () => {
   it("say how full an engine is and when it resets", () => {
-    expect(limits.limitLine(claude(92), NOW)).toBe("Claude: 92% used · resets 3:40 PM");
-    expect(limits.limitLine(claude(100, true), NOW)).toBe("Claude: at its limit · resets 3:40 PM");
+    expect(limits.limitLine(claude(92), NOW)).toBe(`Claude: 92% used · resets ${AT_RESET}`);
+    expect(limits.limitLine(claude(100, true), NOW)).toBe(`Claude: at its limit · resets ${AT_RESET}`);
     expect(limits.nearLimitEngines([claude(89), { ...claude(90), engine: "codex" }]).map((limit) => limit.engine)).toEqual(["codex"]);
   });
 
@@ -127,7 +131,7 @@ describe("the Automations page warning", () => {
     fixture.api.mockImplementation(async (path: unknown) => String(path).startsWith("/api/limit-resets/after-reset") ? { routine: moved } : { checkedAt: NOW, engines: [claude(92)] });
     const container = mount(createElement(LimitWarnings));
     const warning = container.querySelector('[data-limit-warning="claude"]')!;
-    expect(warning.textContent).toContain("Claude: 92% used · resets 3:40 PM");
+    expect(warning.textContent).toContain(`Claude: 92% used · resets ${AT_RESET}`);
     expect(warning.textContent).toContain("1 automation runs before then");
     flushSync(() => button(container, "Move to after reset").click());
     await settle();
@@ -187,7 +191,7 @@ describe("the bars", () => {
     expect(fine.querySelector("[data-usage-bars]")?.getAttribute("data-usage-bars")).toBe("fine");
     expect(fine.querySelector("[data-usage-glyph]")?.getAttribute("data-usage-glyph")).toBe("3");
     expect(fine.querySelector("[data-usage-warn]")).toBeNull();
-    expect(fine.querySelector(".sr-only")?.textContent).toBe("Claude: 38% used, resets 3:40 PM");
+    expect(fine.querySelector(".sr-only")?.textContent).toBe(`Claude: 38% used, resets ${AT_RESET}`);
     expect(fine.querySelector("svg path")).toBeNull();
     root!.unmount();
     serve([claude(100, true)]);
@@ -195,7 +199,7 @@ describe("the bars", () => {
     expect(out.querySelector("[data-usage-glyph]")?.getAttribute("data-usage-glyph")).toBe("0");
     expect(out.querySelector("[data-usage-warn]")).not.toBeNull();
     expect(out.querySelector("svg path")).not.toBeNull();
-    expect(out.querySelector(".sr-only")?.textContent).toBe("Claude: at its limit, resets 3:40 PM");
+    expect(out.querySelector(".sr-only")?.textContent).toBe(`Claude: at its limit, resets ${AT_RESET}`);
   });
 
   it("open every window in a card on a mouse hover, never on a touch, and keep the card's clicks from the model button", async () => {
@@ -209,7 +213,7 @@ describe("the bars", () => {
     hover(spot, "mouse");
     await wait(HOVER_MS);
     const card = document.querySelector<HTMLElement>("[data-usage-card]")!;
-    expect([...card.querySelectorAll("[data-usage-row]")].map((row) => row.textContent)).toEqual(["5-hour62% leftresets 3:40 PM", "Weekly20% leftresets Mon 9:00 AM"]);
+    expect([...card.querySelectorAll("[data-usage-row]")].map((row) => row.textContent)).toEqual([`5-hour62% leftresets ${AT_RESET}`, `Weekly20% leftresets ${AT_MONDAY}`]);
     expect(card.textContent).not.toContain("Check again");
     leave(spot);
     await wait(HOVER_MS);
@@ -219,7 +223,7 @@ describe("the bars", () => {
     hover(spot, "mouse");
     await wait(HOVER_MS);
     const blocked = document.querySelector<HTMLElement>("[data-usage-card]")!;
-    expect(blocked.querySelector('[data-usage-row="5-hour"]')?.textContent).toBe("5-hourAt its limitresets 3:40 PM");
+    expect(blocked.querySelector('[data-usage-row="5-hour"]')?.textContent).toBe(`5-hourAt its limitresets ${AT_RESET}`);
     expect(blocked.textContent).toContain("Clears by itself once Claude replies again.");
     fixture.api.mockClear();
     flushSync(() => blocked.querySelector<HTMLButtonElement>("[data-usage-check]")!.click());
@@ -238,7 +242,7 @@ describe("the bars", () => {
 
   it("stand alone in a phone's header only while near or at the limit, and open the bot's model there", () => {
     const alert = mount(createElement(UsageAlert, { engine: "claude" })).querySelector<HTMLButtonElement>("[data-usage-alert]")!;
-    expect(alert.getAttribute("aria-label")).toBe("Claude: 92% used, resets 3:40 PM");
+    expect(alert.getAttribute("aria-label")).toBe(`Claude: 92% used, resets ${AT_RESET}`);
     flushSync(() => alert.click());
     expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "toggleSettings", open: true, section: "model" }));
     root!.unmount();
@@ -253,8 +257,8 @@ describe("the chat", () => {
     fixture.api.mockImplementation(async (path: unknown) => String(path) === "/api/limit-resets/continue" ? { routine: created } : { checkedAt: NOW, engines: [claude(100, true)] });
     const tool = failedTurnTool("This Claude account has reached its 5-hour limit, which resets Oct 19, 3:40 PM (UTC).", { limitResetsAt: RESET });
     const container = mount(createElement(FailedTurnRow, { tool, engine: undefined, botId: "scout", threadId: "t-1", onRetry: vi.fn() }));
-    expect([...container.querySelectorAll("button")].map((candidate) => candidate.textContent?.trim())).toEqual(["Continue at 3:40 PM when your limit resets"]);
-    flushSync(() => button(container, "Continue at 3:40 PM when your limit resets").click());
+    expect([...container.querySelectorAll("button")].map((candidate) => candidate.textContent?.trim())).toEqual([`Continue at ${AT_RESET} when your limit resets`]);
+    flushSync(() => button(container, `Continue at ${AT_RESET} when your limit resets`).click());
     await settle();
     expect(fixture.api).toHaveBeenCalledWith("/api/limit-resets/continue", { method: "POST", body: JSON.stringify({ botId: "scout", threadId: "t-1" }) });
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "routinePatched", routine: created });
@@ -287,7 +291,7 @@ describe("the calendar", () => {
   it("draws each engine's next reset as a labelled marker", () => {
     const container = grid();
     const shown = container.querySelector('[data-limit-marker="claude"]')!;
-    expect(shown.textContent).toBe("Claude resets 3:40 PM");
+    expect(shown.textContent).toBe(`Claude resets ${AT_RESET}`);
     expect(shown.getAttribute("title")).toBe("Drop a bot or an automation here to run it when Claude's limit resets");
   });
 

@@ -17,7 +17,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   return { ...original, useStore: () => ({ state: { ...original.initialState, ...fixture.state }, dispatch: vi.fn() }) };
 });
 
-import { BotModelBadge, botModel } from "./BotModelBadge";
+import { BotModelBadge, botModel, modelVendor } from "./BotModelBadge";
 import { BotListItem, botRowProps, type BotRowProps } from "./Sidebar";
 
 const claude = {
@@ -44,6 +44,17 @@ describe("botModel", () => {
 
   it("finds nothing for an engine that is not installed", () => {
     expect(botModel(bot("gone", "opus"), [claude])).toBeNull();
+  });
+
+  it("names the model's own vendor, not only the account it was reached through", () => {
+    const router = {
+      instanceId: "router", driverKind: "openai-compat", displayName: "OpenRouter", access: "api",
+      snapshot: { state: "available" },
+      models: { default: "glm-5", options: [{ id: "glm-5", label: "GLM-5", vendor: "zai" }, { id: "free", label: "Free" }] },
+    } as InstanceInfo;
+    expect(modelVendor(bot("router", "glm-5"), [router])).toBe("zai");
+    expect(modelVendor(bot("router", "free"), [router])).toBe("OpenRouter");
+    expect(modelVendor(bot("gone", "x"), [router])).toBeUndefined();
   });
 });
 

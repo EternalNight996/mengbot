@@ -48,6 +48,16 @@ const assignmentSchema = z.object({
   reply: z.enum(["resume", "poll", "none"]),
   brief: z.string(),
   doneWhen: z.string().optional(),
+  /** How the work is accepted (declared by the person's side): command / http / file / human. */
+  acceptance: z.object({
+    kind: z.enum(["command", "http", "file", "human"]),
+    spec: z.string(),
+    timeoutMs: z.number().optional(),
+  }).optional(),
+  /** What the last acceptance check said. */
+  acceptanceResult: z.object({
+    ok: z.boolean(), detail: z.string(), at: z.number(), pending: z.boolean().optional(),
+  }).optional(),
   goalRunId: z.string().optional(),
   status: z.enum(["queued", "running", "needs_input", "waiting", "resume", "completed", "failed", "cancelled"]),
   outcome: z.enum(["done", "needs_input", "cap_continued", "stalled", "interrupted", "budget", "provider_error", "denied",

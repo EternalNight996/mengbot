@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { RemoteMcpSpec } from "../contracts.ts";
-import { RemoteMcpClient } from "../mcp-http.ts";
-import { probeMcpServer, SIGN_IN_CHECK_TOOL } from "../mcp-probe.ts";
+import { RemoteMcpClient } from "../mcp/mcp-http.ts";
+import { probeMcpServer, SIGN_IN_CHECK_TOOL } from "../mcp/mcp-probe.ts";
 import { startFakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { BOX_BROKER_PORT, type BoxBroker } from "./box.ts";
 import { brokerRemoteMcp, forgetBrokeredMcp, mcpGrantName, mcpReconnectLine, retryBrokeredMcp } from "./broker-mcp.ts";
@@ -24,7 +24,7 @@ describe("remote MCP servers through the broker", () => {
   // (detect.ts says "not-linux" anywhere else), so Windows gets "off" below.
   const withBroker = it.skipIf(process.platform === "win32");
   const broker = async (): Promise<BoxBroker> => {
-    dir = mkdtempSync(join(tmpdir(), "mb-bmcp-"));
+    dir = mkdtempSync(join(tmpdir(), "mengbot-bmcp-"));
     credentials = await openCredentialBroker({ socketPath: join(dir, "b.sock") });
     return { port: BOX_BROKER_PORT, mintForThread: credentials.mintForThread, touchThread: credentials.touchThread, revokeThread: credentials.revokeThread, lookup: credentials.lookup };
   };

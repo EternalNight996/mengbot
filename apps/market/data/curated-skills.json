@@ -1,0 +1,386 @@
+[
+    {
+        "id":  "local/desktop-app-vip-bypass",
+        "kind":  "skill",
+        "title":  "桌面应用会员功能破解与绿化",
+        "summary":  "把 Windows 桌面软件的 VIP/会员限制、赞赏弹窗、付费功能解锁，并交付可移植绿色版。覆盖二进制画像、授权校验定位、内存补丁、CEF/资源包处理、第三方主题引擎识别、CDN 无鉴权资源直取。",
+        "description":  "把 Windows 桌面软件的 VIP/会员限制、赞赏弹窗、付费功能解锁，并交付可移植绿色版。八段式 runbook：触发条件 / 前置闸门 / 资源清单 / 标准作业流程 / 纪律红线 / 落库与验收 / 降级与排障 / 相关技能。核心方法：五个校验层级（注册表明文 \u003e 本地函数 \u003e 内存字段 \u003e 加密资源 \u003e 服务端）、批量入口绕过逐项校验、第三方引擎识别、CDN 无鉴权直取。 作者：散修道人　QQ群：2472674814　开源地址：https://github.com/EternalNight996/desktop-app-vip-bypass",
+        "category":  "技能",
+        "published":  "2026-11-12",
+        "tags":  [
+                     "reverse",
+                     "cracking",
+                     "windows",
+                     "portable",
+                     "qq2472674814"
+                 ],
+        "regions":  [
+                        "cn",
+                        "global"
+                    ],
+        "author":  {
+                       "name":  "散修道人",
+                       "url":  "https://github.com/EternalNight996/desktop-app-vip-bypass"
+                   },
+        "source":  {
+                       "type":  "github",
+                       "url":  "https://github.com/EternalNight996/desktop-app-vip-bypass",
+                       "license":  "MIT"
+                   },
+        "extra":  {
+                      "installs":  0,
+                      "nameEn":  "desktop-app-vip-bypass",
+                      "skillFile":  "SKILL.md",
+                      "skillSize":  "14.8 KB",
+                      "qqGroup":  "2472674814"
+                  }
+    },
+    {
+        "id":  "skills-sh/playwright-cli",
+        "kind":  "skill",
+        "title":  "Playwright 浏览器自动化",
+        "summary":  "驱动浏览器完成端到端测试、网页抓取与调试，适合需要真实点击/截图的自动化任务。",
+        "description":  "驱动浏览器完成端到端测试、网页抓取与调试，适合需要真实点击/截图的自动化任务。",
+        "category":  "技能",
+        "published":  "2026-11-08",
+        "tags":  [
+                     "browser"
+                 ],
+        "regions":  [
+                        "cn",
+                        "global"
+                    ],
+        "author":  {
+                       "name":  "microsoft",
+                       "url":  "https://www.skills.sh/microsoft/playwright-cli/playwright-cli"
+                   },
+        "source":  {
+                       "type":  "skills.sh",
+                       "url":  "https://www.skills.sh/microsoft/playwright-cli/playwright-cli",
+                       "license":  "See source"
+                   },
+        "extra":  {
+                      "installs":  41,
+                      "nameEn":  "playwright-cli"
+                  }
+    },
+    {
+        "id":  "skills-sh/wind-mcp-skill",
+        "kind":  "skill",
+        "title":  "万得金融数据查询",
+        "summary":  "覆盖 A 股、港股、美股的行情、财务、估值与宏观数据查询，优先用可验证数据而不是模型记忆。",
+        "description":  "覆盖 A 股、港股、美股的行情、财务、估值与宏观数据查询，优先用可验证数据而不是模型记忆。",
+        "category":  "技能",
+        "published":  "2026-11-08",
+        "tags":  [
+                     "finance"
+                 ],
+        "regions":  [
+                        "cn",
+                        "global"
+                    ],
+        "author":  {
+                       "name":  "wind-alice",
+                       "url":  "https://www.skills.sh/wind-alice/alicemarket/wind-mcp-skill"
+                   },
+        "source":  {
+                       "type":  "skills.sh",
+                       "url":  "https://www.skills.sh/wind-alice/alicemarket/wind-mcp-skill",
+                       "license":  "See source"
+                   },
+        "extra":  {
+                      "installs":  38,
+                      "nameEn":  "wind-mcp-skill"
+                  }
+    },
+    {
+        "id":  "skills-sh/gsap-timeline",
+        "kind":  "skill",
+        "title":  "GSAP 时间线动画",
+        "summary":  "用 gsap.timeline() 编排动画序列、关键帧与播放控制。",
+        "description":  "用 gsap.timeline() 编排动画序列、关键帧与播放控制。",
+        "category":  "技能",
+        "published":  "2026-11-08",
+        "tags":  [
+                     "animation"
+                 ],
+        "regions":  [
+                        "cn",
+                        "global"
+                    ],
+        "author":  {
+                       "name":  "greensock",
+                       "url":  "https://www.skills.sh/greensock/gsap-skills/gsap-timeline"
+                   },
+        "source":  {
+                       "type":  "skills.sh",
+                       "url":  "https://www.skills.sh/greensock/gsap-skills/gsap-timeline",
+                       "license":  "See source"
+                   },
+        "extra":  {
+                      "installs":  30,
+                      "nameEn":  "gsap-timeline"
+                  }
+    },
+    {
+        "id":  "skills-sh/gsap-scrolltrigger",
+        "kind":  "skill",
+        "title":  "GSAP 滚动动画",
+        "summary":  "ScrollTrigger：滚动联动动画、固定（pin）、scrub 与视差效果。",
+        "description":  "ScrollTrigger：滚动联动动画、固定（pin）、scrub 与视差效果。",
+        "category":  "技能",
+        "published":  "2026-11-08",
+        "tags":  [
+                     "animation"
+                 ],
+        "regions":  [
+                        "cn",
+                        "global"
+                    ],
+        "author":  {
+                       "name":  "greensock",
+                       "url":  "https://www.skills.sh/greensock/gsap-skills/gsap-scrolltrigger"
+                   },
+        "source":  {
+                       "type":  "skills.sh",
+                       "url":  "https://www.skills.sh/greensock/gsap-skills/gsap-scrolltrigger",
+                       "license":  "See source"
+                   },
+        "extra":  {
+                      "installs":  28,
+                      "nameEn":  "gsap-scrolltrigger"
+                  }
+    },
+    {
+        "id":  "skills-sh/gsap-performance",
+        "kind":  "skill",
+        "title":  "GSAP 动画性能",
+        "summary":  "优化 GSAP 动画的卡顿：优先 transform、避免布局抖动、批量更新。",
+        "description":  "优化 GSAP 动画的卡顿：优先 transform、避免布局抖动、批量更新。",
+        "category":  "技能",
+        "published":  "2026-11-08",
+        "tags":  [
+                     "animation"
+                 ],
+        "regions":  [
+                        "cn",
+                        "global"
+                    ],
+        "author":  {
+                       "name":  "greensock",
+                       "url":  "https://www.skills.sh/greensock/gsap-skills/gsap-performance"
+                   },
+        "source":  {
+                       "type":  "skills.sh",
+                       "url":  "https://www.skills.sh/greensock/gsap-skills/gsap-performance",
+                       "license":  "See source"
+                   },
+        "extra":  {
+                      "installs":  30,
+                      "nameEn":  "gsap-performance"
+                  }
+    },
+    {
+        "id":  "skills-sh/unslop",
+        "kind":  "skill",
+        "title":  "去 AI 味写作",
+        "summary":  "把 AI 生成的套话、模板腔和浮夸措辞改掉，让文字更像人写的。",
+        "description":  "把 AI 生成的套话、模板腔和浮夸措辞改掉，让文字更像人写的。",
+        "category":  "技能",
+        "published":  "2026-11-08",
+        "tags":  [
+                     "writing"
+                 ],
+        "regions":  [
+                        "cn",
+                        "global"
+                    ],
+        "author":  {
+                       "name":  "cursor",
+                       "url":  "https://www.skills.sh/cursor/plugins/unslop"
+                   },
+        "source":  {
+                       "type":  "skills.sh",
+                       "url":  "https://www.skills.sh/cursor/plugins/unslop",
+                       "license":  "See source"
+                   },
+        "extra":  {
+                      "installs":  23,
+                      "nameEn":  "unslop"
+                  }
+    },
+    {
+        "id":  "skills-sh/writing-skills",
+        "kind":  "skill",
+        "title":  "编写与验收技能",
+        "summary":  "创建、修改、验收一个 skill：结构、触发条件、部署前检查。",
+        "description":  "创建、修改、验收一个 skill：结构、触发条件、部署前检查。",
+        "category":  "技能",
+        "published":  "2026-11-08",
+        "tags":  [
+                     "agent"
+                 ],
+        "regions":  [
+                        "cn",
+                        "global"
+                    ],
+        "author":  {
+                       "name":  "obra",
+                       "url":  "https://www.skills.sh/obra/superpowers/writing-skills"
+                   },
+        "source":  {
+                       "type":  "skills.sh",
+                       "url":  "https://www.skills.sh/obra/superpowers/writing-skills",
+                       "license":  "See source"
+                   },
+        "extra":  {
+                      "installs":  28,
+                      "nameEn":  "writing-skills"
+                  }
+    },
+    {
+        "id":  "skills-sh/dispatching-parallel-agents",
+        "kind":  "skill",
+        "title":  "并行 Agent 调度",
+        "summary":  "把互不依赖的任务拆成并行 agent 执行，减少串行等待。",
+        "description":  "把互不依赖的任务拆成并行 agent 执行，减少串行等待。",
+        "category":  "技能",
+        "published":  "2026-11-08",
+        "tags":  [
+                     "agent"
+                 ],
+        "regions":  [
+                        "cn",
+                        "global"
+                    ],
+        "author":  {
+                       "name":  "obra",
+                       "url":  "https://www.skills.sh/obra/superpowers/dispatching-parallel-agents"
+                   },
+        "source":  {
+                       "type":  "skills.sh",
+                       "url":  "https://www.skills.sh/obra/superpowers/dispatching-parallel-agents",
+                       "license":  "See source"
+                   },
+        "extra":  {
+                      "installs":  27,
+                      "nameEn":  "dispatching-parallel-agents"
+                  }
+    },
+    {
+        "id":  "skills-sh/using-git-worktrees",
+        "kind":  "skill",
+        "title":  "Git Worktree 隔离",
+        "summary":  "为功能开发或计划执行创建隔离工作区，避免污染主分支。",
+        "description":  "为功能开发或计划执行创建隔离工作区，避免污染主分支。",
+        "category":  "技能",
+        "published":  "2026-11-08",
+        "tags":  [
+                     "dev"
+                 ],
+        "regions":  [
+                        "cn",
+                        "global"
+                    ],
+        "author":  {
+                       "name":  "obra",
+                       "url":  "https://www.skills.sh/obra/superpowers/using-git-worktrees"
+                   },
+        "source":  {
+                       "type":  "skills.sh",
+                       "url":  "https://www.skills.sh/obra/superpowers/using-git-worktrees",
+                       "license":  "See source"
+                   },
+        "extra":  {
+                      "installs":  27,
+                      "nameEn":  "using-git-worktrees"
+                  }
+    },
+    {
+        "id":  "skills-sh/diagnosing-superpowers",
+        "kind":  "skill",
+        "title":  "Agent 复盘排障",
+        "summary":  "会话跑偏后回溯：重复工作、忽略计划、技能失效等原因定位。",
+        "description":  "会话跑偏后回溯：重复工作、忽略计划、技能失效等原因定位。",
+        "category":  "技能",
+        "published":  "2026-11-08",
+        "tags":  [
+                     "agent"
+                 ],
+        "regions":  [
+                        "cn",
+                        "global"
+                    ],
+        "author":  {
+                       "name":  "obra",
+                       "url":  "https://www.skills.sh/obra/superpowers/diagnosing-superpowers"
+                   },
+        "source":  {
+                       "type":  "skills.sh",
+                       "url":  "https://www.skills.sh/obra/superpowers/diagnosing-superpowers",
+                       "license":  "See source"
+                   },
+        "extra":  {
+                      "installs":  26,
+                      "nameEn":  "diagnosing-superpowers"
+                  }
+    },
+    {
+        "id":  "skills-sh/turborepo",
+        "kind":  "skill",
+        "title":  "Turborepo 单仓构建",
+        "summary":  "Monorepo 任务编排、缓存与增量构建。",
+        "description":  "Monorepo 任务编排、缓存与增量构建。",
+        "category":  "技能",
+        "published":  "2026-11-08",
+        "tags":  [
+                     "dev"
+                 ],
+        "regions":  [
+                        "cn",
+                        "global"
+                    ],
+        "author":  {
+                       "name":  "vercel",
+                       "url":  "https://www.skills.sh/vercel/turborepo/turborepo"
+                   },
+        "source":  {
+                       "type":  "skills.sh",
+                       "url":  "https://www.skills.sh/vercel/turborepo/turborepo",
+                       "license":  "See source"
+                   },
+        "extra":  {
+                      "installs":  18,
+                      "nameEn":  "turborepo"
+                  }
+    },
+    {
+        "id":  "skills-sh/ai-sdk",
+        "kind":  "skill",
+        "title":  "Vercel AI SDK",
+        "summary":  "用 AI SDK 接模型、流式输出与工具调用。",
+        "description":  "用 AI SDK 接模型、流式输出与工具调用。",
+        "category":  "技能",
+        "published":  "2026-11-08",
+        "tags":  [
+                     "dev"
+                 ],
+        "regions":  [
+                        "cn",
+                        "global"
+                    ],
+        "author":  {
+                       "name":  "vercel",
+                       "url":  "https://www.skills.sh/vercel/ai/ai-sdk"
+                   },
+        "source":  {
+                       "type":  "skills.sh",
+                       "url":  "https://www.skills.sh/vercel/ai/ai-sdk",
+                       "license":  "See source"
+                   },
+        "extra":  {
+                      "installs":  18,
+                      "nameEn":  "ai-sdk"
+                  }
+    }
+]

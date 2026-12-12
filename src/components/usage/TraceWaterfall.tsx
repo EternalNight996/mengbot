@@ -43,11 +43,23 @@ export function StatStrip({ items }: { items: Array<{ label: string; value: stri
   );
 }
 
+/**
+ * A period whose runs reported no tokens has no measured cost: printing "$0" there would read as "this was free",
+ * so the figure is named as missing instead (the same rule the trace view uses for an unknown token count).
+ */
+export function spentCost(usd: number | null | undefined, tokens: number, usageStatus?: TraceRootSummary["usageStatus"]): string {
+  // A call, a piece of speech or a picture is booked without tokens: real money, no token count. A $0 there is a price
+  // multiplied by zero tokens, so it stays unnamed instead.
+  if (hasFiniteCost(usd) && usd > 0) return formatCost(usd);
+  if (tokens > 0) return formatCost(usd);
+  return usageStatus === "partial" || usageStatus === "unavailable" ? t("trace.partial") : "—";
+}
+
 export function totalsStats(totals: TraceTotals & { usageStatus?: TraceRootSummary["usageStatus"] }, timeLabel: string) {
   const partial = totals.usageStatus === "partial" || totals.usageStatus === "unavailable";
   return [
     { label: timeLabel, value: formatDuration(totals.durationMs) || "—" },
-    { label: t("trace.stat.cost"), value: formatCost(totals.costUsd) },
+    { label: t("trace.stat.cost"), value: spentCost(totals.costUsd, totals.tokens, totals.usageStatus) },
     {
       label: t("trace.stat.tokens"), value: totals.tokens ? `${formatTokens(totals.tokens)}${partial ? "*" : ""}` : partial ? t("trace.partial") : "0",
       hint: t("trace.tokensHover", { input: formatTokens(totals.input), cached: formatTokens(totals.cachedInput), output: formatTokens(totals.output) }) +
@@ -156,7 +168,8 @@ function RowBar({ row, origin, axisMax, badges, now, trackPx }: {
   const width = endPct - startPct;
   const label = [
     point ? null : formatDuration(row.durationMs),
-    hasFiniteCost(row.costUsd) ? formatCost(row.costUsd) : null,
+    // Only real money is printed: a row whose price multiplied zero tokens would read as a $0 receipt.
+    hasFiniteCost(row.costUsd) && row.costUsd > 0 ? formatCost(row.costUsd) : null,
   ].filter(Boolean).join(" · ");
   const badgeCount = (badges.slowest === node.id ? 1 : 0) + (badges.costliest === node.id ? 1 : 0);
   const place = labelPlace(startPct, endPct, label.length * CHAR_PX + badgeCount * BADGE_PX, trackPx);

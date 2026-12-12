@@ -131,7 +131,7 @@ export async function runProbe(spec: ProbeSpec, env: Record<string, string | und
   const tamper = fails(() => writeFileSync(join(spec.engine.bin, ".box-probe"), "#!/bin/sh\n"));
   add("engine-read-only", existsSync(join(spec.engine.bin, spec.engine.name)) && tamper.failed, tamper.code);
   add("tmp-private", !existsSync(spec.hostTmpFile), existsSync(spec.hostTmpFile) ? "host /tmp visible" : "private");
-  add("hostname-private", hostname() === "mb-box", hostname() === "mb-box" ? "mb-box" : "host name visible");
+  add("hostname-private", hostname() === "mengbot-box", hostname() === "mengbot-box" ? "mengbot-box" : "host name visible");
   if (spec.cpuList) {
     // TCMalloc runtimes (Google's Antigravity) stop at start without it: exit 134.
     const cpus = fails(() => { if (!/^\d/.test(readFileSync("/sys/devices/system/cpu/possible", "utf8"))) throw new Error("empty"); });
@@ -152,7 +152,7 @@ export async function runProbe(spec: ProbeSpec, env: Record<string, string | und
   if (spec.publicTarget) add("egress-public-allowed", (await connectThroughGate(spec.egressPort, spec.publicTarget)) === "200", `CONNECT ${spec.publicTarget}`);
   if (spec.seccomp) {
     // add_key(2) into the process keyring: fine for any user, EPERM under the box's filter. python3 is in the image.
-    const probe = "import ctypes,os;l=ctypes.CDLL(None,use_errno=True);r=l.syscall(248,b'user',b'mb-box-probe',b'v',1,-2);print('ok' if r>=0 else os.strerror(ctypes.get_errno()))";
+    const probe = "import ctypes,os;l=ctypes.CDLL(None,use_errno=True);r=l.syscall(248,b'user',b'mengbot-box-probe',b'v',1,-2);print('ok' if r>=0 else os.strerror(ctypes.get_errno()))";
     const result = spawnSync("python3", ["-c", probe], { encoding: "utf8", timeout: 10_000 });
     const text = (result.stdout || result.stderr || "").trim();
     add("keyring-denied", /Operation not permitted/.test(text), text.slice(0, 60) || `exit ${result.status}`);

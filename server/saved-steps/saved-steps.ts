@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { botFolder } from "../bot-folder.ts";
+import { botFolder } from "../bot/bot-folder.ts";
 import type { AppConfig } from "../config.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { createComputerJournalRoutes } from "../routes/computer-journal.ts";

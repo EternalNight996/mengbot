@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AppConfig } from "./config.ts";
-import { claudeUserSkillsDir, settingsTurnFields } from "./turn-settings.ts";
+import { claudeUserSkillsDir, settingsTurnFields } from "./turn/turn-settings.ts";
 
 const dirs: string[] = [];
 const temp = () => {
-  const dir = mkdtempSync(join(tmpdir(), "mb-turn-settings-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-turn-settings-"));
   dirs.push(dir);
   return dir;
 };

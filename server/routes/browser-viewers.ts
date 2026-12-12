@@ -10,11 +10,11 @@ import { Readable, Transform } from "node:stream";
 
 import { BROWSER_UPLOAD_MAX_BYTES as UPLOAD_MAX_BYTES } from "../../shared/upload-limits.ts";
 import type { Audience } from "../audience.ts";
-import { storeUploads } from "../browser-upload.ts";
-import type { BrowserLive } from "../browser-live.ts";
+import { storeUploads } from "../browser/browser-upload.ts";
+import type { BrowserLive } from "../browser/browser-live.ts";
 import type { LiveRouter } from "../browser/engines.ts";
 import { requestedSize } from "../browser/viewers/viewport.ts";
-import { messageFileDisposition } from "../message-file.ts";
+import { messageFileDisposition } from "../message/message-file.ts";
 import { isSameOrigin, type RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import type { Upgrades } from "./upgrades.ts";

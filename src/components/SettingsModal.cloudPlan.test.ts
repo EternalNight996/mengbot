@@ -24,10 +24,10 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 const render = () => renderToStaticMarkup(createElement(SettingsModal));
 
-describe.each(["Simple", "Advanced"] as const)("%s Settings → MB Cloud on a server open in the app's window", (mode) => {
+describe.each(["Simple", "Advanced"] as const)("%s Settings → MengBot Cloud on a server open in the app's window", (mode) => {
   beforeEach(() => { fixture.advanced = mode === "Advanced"; });
   const reachable = () => fixture.advanced ? 'data-settings-section="cloudAccount"' : 'data-settings-block="cloudAccount"';
-  it("is not offered on a server that is not an MB Cloud home", () => {
+  it("is not offered on a server that is not a MengBot Cloud home", () => {
     vi.stubGlobal("window", { ogb: { cloudPlan: plan } });
     const html = render();
     expect(html).not.toContain("CLOUD_PLAN_MARKER"); expect(html).not.toContain(reachable());
@@ -37,7 +37,8 @@ describe.each(["Simple", "Advanced"] as const)("%s Settings → MB Cloud on a se
     fixture.config = { cloudHome: true };
     const html = render();
     expect(html).toContain("CLOUD_PLAN_MARKER home"); expect(html).toContain(reachable());
-    expect(html).toContain(fixture.advanced ? 'value="cloudAccount"' : 'data-settings-page="billing"');
+    // Simple mode split the old billing page into usage and cloud; the plan lives on "cloud".
+    expect(html).toContain(fixture.advanced ? 'value="cloudAccount"' : 'data-settings-page="cloud"');
   });
   it("is the full account section in the app on this computer", () => {
     vi.stubGlobal("window", { ogb: { cloudAccount: {}, cloudPlan: plan } });

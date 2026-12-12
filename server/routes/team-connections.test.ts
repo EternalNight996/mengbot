@@ -5,9 +5,9 @@ import { expect, it } from "vitest";
 
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import type { TeamConnectionsHost } from "../host/team-connections-host.ts";
-import { personKey } from "../person-key.ts";
+import { personKey } from "../person/person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { PeopleConnections } from "../team-connections.ts";
+import { PeopleConnections } from "../team/team-connections.ts";
 import { createTeamConnectionRoutes, type TeamConnectionRouteDeps } from "./team-connections.ts";
 
 const URL_A = "https://mail.example.com/mcp";

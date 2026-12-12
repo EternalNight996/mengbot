@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { NATIVE_DIR } from "../config.ts";
 import { redactSecrets } from "../redact.ts";
-import { capThreadLog, currentThreadLogCap } from "../thread-log-rotation.ts";
+import { capThreadLog, currentThreadLogCap } from "../thread/thread-log-rotation.ts";
 
 const INLINE_DATA_CHARS = 1024;
 const DATA_URL = /^data:[^,;]{0,100};base64,/;

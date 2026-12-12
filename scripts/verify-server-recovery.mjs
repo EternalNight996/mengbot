@@ -11,10 +11,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createServerSupervisor } from "../electron/server-supervisor.mjs";
 import { pollServerIdentity } from "../electron/server-boot-probe.mjs";
-import { acquireDataDirLease } from "../electron/data-dir-lease.mjs";
+import { acquireDataDirLease } from "../shared/runtime/data-dir-lease.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const flag = "--mb-server-recovery-fixture";
+const flag = "--mengbot-server-recovery-fixture";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until(check, label) {
   const deadline = Date.now() + 30_000;
@@ -221,7 +221,7 @@ if (process.versions.electron && process.argv.includes(flag)) {
 } else {
   assert.notEqual(process.platform, "win32", "This crash fixture uses POSIX SIGSTOP/SIGKILL");
   // macOS's default temp path leaves no room for the server's Unix sockets.
-  const output = mkdtempSync(join(process.platform === "darwin" ? "/tmp" : tmpdir(), "mb-server-recovery-"));
+  const output = mkdtempSync(join(process.platform === "darwin" ? "/tmp" : tmpdir(), "mengbot-server-recovery-"));
   const electron = createRequire(import.meta.url)("electron");
   cpSync(join(root, "dist-server"), join(output, "server"), { recursive: true });
   mkdirSync(join(output, "ui"));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { classifyTurn, fastModelFor, routeDirectTurn, routeTurn, type RouteInput } from "./turn-route.ts";
+import { classifyTurn, fastModelFor, routeDirectTurn, routeTurn, type RouteInput } from "./turn/turn-route.ts";
 import type { ModelCatalog } from "./contracts.ts";
 
 const plain = { attachments: 0, priorTurnUsedTools: false };

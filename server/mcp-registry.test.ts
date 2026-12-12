@@ -8,7 +8,7 @@ import {
   parseMcpServerMutation,
   parseMcpServersImport,
   parseStoredMcpServer,
-} from "./mcp-registry.ts";
+} from "./mcp/mcp-registry.ts";
 
 describe("custom MCP registry", () => {
   it("parses stdio servers and keeps newly added commands disabled", () => {

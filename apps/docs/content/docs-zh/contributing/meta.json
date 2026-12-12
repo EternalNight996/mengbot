@@ -1,0 +1,5 @@
+{
+  "title": "贡献",
+  "icon": "GitPullRequest",
+  "pages": ["index", "documentation"]
+}

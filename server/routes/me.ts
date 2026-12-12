@@ -2,7 +2,7 @@
 // "About you", read into their own turns only, with the address of their verified sign-in. Anywhere else the server's one
 // profile (Settings → Profile) is the person's, and this answers 404.
 import { botAvatarUrlSchema } from "../../shared/bot-avatar.ts";
-import type { CloudTeam } from "../cloud-team.ts";
+import type { CloudTeam } from "../cloud/cloud-team.ts";
 import type { MemberProfile, MemberProfilePatch } from "../host/cloud-team-host.ts";
 import { ABOUT_ME_MAX, PERSON_NAME_MAX, type SeedField } from "../people-about.ts";
 import type { RequestAuth } from "../request-auth.ts";

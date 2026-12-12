@@ -4,7 +4,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { boxMemory, heapSizeArgs, type BoxMemory } from "./box-memory.ts";
+import { boxMemory, heapSizeArgs, type BoxMemory } from "./box/box-memory.ts";
 import { restartPolicy } from "./restart.ts";
 
 /** The server's heap sized to the container's memory limit, run through the bootstrap that keeps Node's compile cache on

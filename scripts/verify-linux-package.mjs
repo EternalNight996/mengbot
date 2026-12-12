@@ -72,8 +72,12 @@ function requireUpdaterTarget(resources, label) {
   const updateFile = path.join(resources, "app-update.yml");
   requireFile(updateFile);
   const update = readFileSync(updateFile, "utf8");
-  if (!/^owner: EternalNight996$/m.test(update) || !/^repo: mengbot$/m.test(update)) {
-    fail(`${label} app-update.yml does not point at EternalNight996/mengbot`);
+  const github = /^owner: EternalNight996$/m.test(update) && /^repo: mengbot$/m.test(update);
+  // Production uses the generic market mirror (electron/updater-feed.mjs falls back to GitHub). Accept that feed
+  // when its URL is the official host; an internal/stale host must still fail.
+  const mirror = /^provider: generic$/m.test(update) && /^url: https:\/\/market\.mengbot\.vip\/files\/releases\/latest\/?$/m.test(update);
+  if (!github && !mirror) {
+    fail(`${label} app-update.yml does not point at EternalNight996/mengbot or the official generic mirror`);
   }
 }
 
@@ -429,7 +433,7 @@ for (const expected of [
   if (!fields.includes(expected)) fail(`DEB metadata is missing ${JSON.stringify(expected)}`);
 }
 
-const extracted = mkdtempSync(path.join(tmpdir(), "mb-deb-verify-"));
+const extracted = mkdtempSync(path.join(tmpdir(), "mengbot-deb-verify-"));
 try {
   execFileSync("dpkg-deb", ["--extract", deb, extracted]);
   const debAppRoot = path.join(extracted, "opt", "MengBot");
@@ -447,13 +451,12 @@ try {
     const packaged = path.join(debResources, "cua-linux-x64", path.basename(unpackedFile));
     if (debHashes.get(packaged) !== expected) fail(`DEB and linux-unpacked CUA hashes differ`);
   }
-  const desktopFile = path.join(
-    extracted,
-    "usr",
-    "share",
-    "applications",
-    "com.mengbot.app.desktop",
-  );
+  // electron-builder names this after the executable (mengbot.desktop) unless a custom
+  // desktop entry name is configured. Accept the packaged name instead of pinning one spelling.
+  const applicationsDir = path.join(extracted, "usr", "share", "applications");
+  const desktopName = readdirSync(applicationsDir).find((name) => name.endsWith(".desktop"));
+  if (!desktopName) fail("DEB has no desktop entry under usr/share/applications");
+  const desktopFile = path.join(applicationsDir, desktopName);
   const scalableIcon = path.join(
     extracted,
     "usr",
@@ -481,7 +484,7 @@ try {
   rmSync(extracted, { recursive: true, force: true });
 }
 
-const appImageExtracted = mkdtempSync(path.join(tmpdir(), "mb-appimage-verify-"));
+const appImageExtracted = mkdtempSync(path.join(tmpdir(), "mengbot-appimage-verify-"));
 try {
   const offset = execFileSync(appImage, ["--appimage-offset"], {
     encoding: "utf8",

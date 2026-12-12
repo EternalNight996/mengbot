@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 import { openSse } from "./testing/sse.ts";
 
 it("opening a conversation reads its notifications in the feed and tells every open app, leaving other conversations' alone", async () => {

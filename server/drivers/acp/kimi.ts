@@ -1,6 +1,6 @@
 // Kimi Code: Moonshot's `kimi acp` on the Kimi Code subscription login
 // (~/.kimi-code/credentials), not a Moonshot API key. Verified on kimi-code 0.29.1.
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -57,6 +57,17 @@ function kimiSignedIn(env: Record<string, string | undefined>): boolean {
   }
 }
 
+/** Kimi has no logout command: its credential files are the sign-in, so removing them is the sign-out. */
+function kimiSignOut(env: Record<string, string | undefined>): void {
+  const credentials = join(kimiDataRoot(env), "credentials");
+  let names: string[] = [];
+  try { names = readdirSync(credentials); } catch { return; }
+  for (const name of names) {
+    if (!KIMI_TOKEN_FILE.test(name)) continue;
+    try { unlinkSync(join(credentials, name)); } catch {}
+  }
+}
+
 /** Never the CLI's own words, which may carry tokens (kimi-code 2.4.1 ends with "Login failed: …" or "Login cancelled: …",
  * and after 900s with "Login failed: Device authorization timed out"). */
 function kimiLoginFailure(output: string): string {
@@ -76,6 +87,7 @@ export const KIMI_DEVICE_SIGN_IN: DeviceSignIn = {
   install: "Install it with Moonshot's installer (https://code.kimi.com), or from Settings when this server has npm, then try again.",
   failure: kimiLoginFailure,
   signedIn: kimiSignedIn,
+  clear: kimiSignOut,
 };
 
 function quoteToml(value: string): string {

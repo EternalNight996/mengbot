@@ -29,7 +29,7 @@ const input = (now = 1_000_000) => ({
 });
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "mb-migrate-"));
+  root = mkdtempSync(join(tmpdir(), "mengbot-migrate-"));
   home = join(root, "home");
   dataDir = join(home, ".mengbot");
   mkdirSync(dataDir, { recursive: true });

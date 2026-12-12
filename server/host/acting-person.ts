@@ -11,8 +11,8 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 
 import { writeFileAtomic } from "../atomic.ts";
-import { answeredByPerson } from "../cloud-lending.ts";
-import type { WorkOrigin } from "../peer-provenance.ts";
+import { answeredByPerson } from "../cloud/cloud-lending.ts";
+import type { WorkOrigin } from "../peer/peer-provenance.ts";
 
 export const HANDED_PEOPLE_FILE = "handed-people.json";
 

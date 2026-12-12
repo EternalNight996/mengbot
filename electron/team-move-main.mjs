@@ -5,7 +5,7 @@
 import { readFileSync, renameSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { createCloudSend } from "./cloud-send.mjs";
+import { createCloudSend } from "../shared/runtime/cloud-send.mjs";
 import { openOwnerSession } from "./cloud-send-main.mjs";
 import { createTeamMove } from "./team-move.mjs";
 

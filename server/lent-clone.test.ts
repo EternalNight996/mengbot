@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createLentClones, runGit } from "./lent-clone.ts";
+import { createLentClones, runGit } from "./lent/lent-clone.ts";
 
 // Clones run only on a Cloud home, which is Linux; Windows holds a just-written .git a moment too long to move it.
 describe.skipIf(process.platform === "win32")("cloning a lent GitHub repository", () => {
@@ -11,7 +11,7 @@ describe.skipIf(process.platform === "win32")("cloning a lent GitHub repository"
   const sh = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { encoding: "utf8" }).trim();
 
   beforeEach(() => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), "mb-lent-clone-")));
+    dir = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-lent-clone-")));
     // A repository standing in for GitHub: a bare one with two commits on main.
     const work = join(dir, "work");
     mkdirSync(work);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { discoverMcpAuth, isAllowedAuthUrl, resourceMetadataUrl } from "./mcp-oauth-discovery.ts";
+import { discoverMcpAuth, isAllowedAuthUrl, resourceMetadataUrl } from "./mcp/mcp-oauth-discovery.ts";
 
 const AS = {
   issuer: "https://auth.example.com",

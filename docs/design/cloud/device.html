@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>登录 MengBot Cloud · 设备授权（设计稿）</title>
+<link rel="icon" href="app-icon.svg" />
+<link rel="stylesheet" href="styles.css" />
+<style>
+  body{display:flex;align-items:center;justify-content:center;padding:24px;background:
+    radial-gradient(circle at 12% 10%,rgba(23,107,82,.12),transparent 28%),
+    radial-gradient(circle at 88% 86%,rgba(201,79,46,.10),transparent 30%),var(--bg)}
+  .auth{width:min(460px,100%);padding:28px;text-align:center;position:relative;overflow:hidden}
+  .auth::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.5),transparent 30%);pointer-events:none}
+  .logo{width:64px;height:64px;border-radius:16px;box-shadow:0 16px 40px rgba(23,107,82,.22);margin:0 auto 14px;display:block}
+  .auth h1{font-size:22px;margin:0 0 6px}
+  .code{margin:18px auto 6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:30px;letter-spacing:5px;font-weight:700;background:#f8f5ec;border:1px solid var(--line);border-radius:12px;padding:14px 8px}
+  .who{display:flex;align-items:center;gap:10px;text-align:left;background:#f8f5ec;border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-top:16px}
+  .avatar{width:32px;height:32px;border-radius:50%;background:var(--green-soft);color:var(--green);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+  .actions{display:flex;gap:10px;margin-top:18px}
+  .actions .btn{flex:1;justify-content:center}
+  .fine{margin-top:16px;font-size:11px;color:var(--soft);line-height:1.7;text-align:left}
+  .trust{display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+  <main class="card auth">
+    <img class="logo" src="app-icon.svg" alt="MengBot Cloud" />
+    <h1>在浏览器中继续登录</h1>
+    <p>确认是你本人发起的登录。登录后，这台电脑会出现在「我的 Cloud」里。</p>
+
+    <div class="code" aria-label="设备代码">L975B-9V2TR</div>
+    <div class="sub">设备代码 · 10 分钟内有效</div>
+
+    <div class="who">
+      <span class="avatar">P</span>
+      <div style="min-width:0"><b style="display:block;font-size:13px">person@example.com</b><span class="sub">MengBot 账号 · 个人版</span></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn primary" data-toast="已确认登录，正在返回应用…">确认登录</button>
+      <button class="btn" data-toast="已取消，不会登录">取消</button>
+    </div>
+
+    <div class="fine">
+      <p>· 只授权这台电脑登录，不会读取你的聊天或文件；</p>
+      <p>· 不是在你自己发起的登录？关闭此页，并到「账户与订单 → 安全」退出所有设备；</p>
+      <p>· 代码只用于本次登录，过期后需重新生成。</p>
+    </div>
+    <div class="trust">
+      <span class="chip">官方 MengBot Cloud</span>
+      <span class="chip">TLS 加密</span>
+      <span class="chip">可随时撤销</span>
+    </div>
+  </main>
+  <div class="toast" id="toast"></div>
+  <script>
+    const toast = document.getElementById('toast');
+    let timer;
+    document.addEventListener('click', (event) => {
+      const target = event.target.closest('[data-toast]');
+      if (!target) return;
+      toast.textContent = target.dataset.toast;
+      toast.classList.add('on');
+      clearTimeout(timer);
+      timer = setTimeout(() => toast.classList.remove('on'), 2200);
+    });
+  </script>
+</body>
+</html>

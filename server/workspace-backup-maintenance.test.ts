@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { WorkspaceBackupMaintenance } from "./workspace-backup-maintenance.ts";
+import { WorkspaceBackupMaintenance } from "./workspace/workspace-backup-maintenance.ts";
 
 it("refuses in-flight requests and turns, gates new work, and unlocks on failure", async () => {
   const gate = new WorkspaceBackupMaintenance();

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { boundedAgentResult } from "./agents-result.ts";
-import { TOOL_RESULT_MAX_CHARS } from "../tool-results.ts";
+import { TOOL_RESULT_MAX_CHARS, TOOL_RESULT_PREVIEW_CHARS } from "../tool/tool-results.ts";
 
 const id = "r-37a58e8d-4411-4a9c-bc1a-00c4278201db";
 
@@ -12,11 +12,13 @@ it("leaves small results unchanged without cache I/O", async () => {
 
 it("returns a bounded preview and an exact next offset without breaking emoji", async () => {
   const save = vi.fn().mockResolvedValue({ id });
-  const text = `${"x".repeat(15_999)}🌱${"y".repeat(15_000)}`;
+  // 预览长度从常量来：上限改了（16k → 4k 字符）这条用例跟着走，不用改数字。
+  const solid = TOOL_RESULT_PREVIEW_CHARS - 1;
+  // 超过「24k 字符以上才截断」的门槛，才走到预览 + 保存那条路。
+  const text = `${"x".repeat(solid)}🌱${"y".repeat(25_000)}`;
   const reply = await boundedAgentResult(text, save);
-  expect(reply.length).toBeLessThan(17_000);
+  expect(reply).toContain(`id "${id}" and offset ${solid}`);
   expect(Buffer.from(reply).toString()).toBe(reply);
-  expect(reply).toContain(`id "${id}" and offset 15999`);
   expect(save).toHaveBeenCalledExactlyOnceWith(text, false);
 });
 

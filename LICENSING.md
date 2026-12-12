@@ -7,8 +7,6 @@
 **Apache License 2.0** —— 完整条款见 [LICENSE](LICENSE)。
 你可以自由使用、修改、分发（含商用），需保留版权与许可声明。
 
-本仓库不包含企业版目录 `enterprise/`，因此不涉及该目录的单独许可。
-
 ## 2. `third_party/` 与随包分发的第三方组件
 
 保留各自许可与归属声明，见各子目录内的 `LICENSE*`、`THIRD_PARTY_*`、`SBOM.cdx.json`。
@@ -27,19 +25,21 @@
 | Cache Tax（保活设计） | MIT | `third_party/cache-tax/` |
 | Provider 图标（Lobe Icons / Simple Icons） | MIT / CC0 | `third_party/provider-icons/` |
 | cloudflared | Apache-2.0 | `third_party/cloudflared/` |
+| Web 字体（Inter / Geist / Geist Mono / KaTeX） | OFL-1.1 | `third_party/fonts/` |
+| noVNC（桌面浏览器查看器） | MPL-2.0 | `third_party/novnc/` |
+| Agency Orchestrator / agency-agents-zh（市场模板） | Apache-2.0 / MIT | `third_party/agency-orchestrator/` |
 | Puppeteer / hpke-js / 1Password SDK 等 | 见各自 LICENSE | `third_party/*` |
 
 ## 3. 商标
 
 "MengBot"、"梦游" 及本项目图标为惠州市梦游科技有限公司的商标/标识。
-Apache-2.0 **不授予**商标使用权；分发衍生版本时请更换名称与图标，避免让用户误认官方来源。
+Apache-2.0 **不授予**商标使用权；分发时请更换名称与图标，避免让用户误认官方来源。
 
 ## 4. 贡献
 
-- 代码贡献默认按 Apache-2.0 授权（见 [CONTRIBUTING.md](CONTRIBUTING.md)）。
-- 提交较大改动前建议签署 [CLA.md](CLA.md)。
+代码贡献默认按 Apache-2.0 授权（见 [CONTRIBUTING.md](CONTRIBUTING.md)）。提交时只须提供你有权按本项目许可贡献的代码，无需签署额外协议。
 
 ## 5. 版权
 
-- 本项目：Copyright 2026 惠州市梦游科技有限公司（Apache-2.0）。
-- 第三方组件的归属声明见 [NOTICE](NOTICE) 与 `third_party/` 各目录。
+- 本项目代码与修改部分：Copyright 2026 惠州市梦游科技有限公司，按 Apache License 2.0 授权。
+- 第三方组件：归属与许可见 [NOTICE](NOTICE) 及 `third_party/` 各目录内的许可文件。

@@ -7,8 +7,8 @@
 import { getDomain } from "tldts";
 
 /** Where a login came from: the sign-in card's Save, Settings, or the person's
- * 1Password vault (read-only here). */
-export type LoginSource = "card" | "settings" | "1password";
+ * Bitwarden / Vaultwarden server (read-only here; this used to be 1Password). */
+export type LoginSource = "card" | "settings" | "bitwarden";
 
 /** Which bots may use a login: every bot, or the ones named. */
 export type LoginBots = "all" | string[];
@@ -39,9 +39,9 @@ export interface LoginSummary extends LoginPlace {
   lastUsedAt?: number;
 }
 
-/** A 1Password vault the service account reads, and the bots that may use its
- * logins. A vault nobody narrowed is for every bot. */
-export interface OnePasswordVault {
+/** A Bitwarden folder or collection the account reads, shown as a vault here,
+ * and the bots that may use its logins. A vault nobody narrowed is for every bot. */
+export interface BitwardenVault {
   id: string;
   title: string;
   /** Its Login items with a website and a password. */
@@ -49,11 +49,21 @@ export interface OnePasswordVault {
   bots: LoginBots;
 }
 
-/** 1Password, connected with a service account. The token itself never leaves
- * the server. */
-export interface OnePasswordStatus {
+/** What a Bitwarden / Vaultwarden connection is: where the server is, and the
+ * account. The master password itself never leaves the server. */
+export interface BitwardenCredentials {
+  serverUrl: string;
+  email: string;
+  masterPassword: string;
+}
+
+/** Bitwarden, connected with the person's own server and account. */
+export interface BitwardenStatus {
   connected: boolean;
-  vaults?: OnePasswordVault[];
+  /** The server and account it is connected as, for Settings to name them; never the master password. */
+  serverUrl?: string;
+  email?: string;
+  vaults?: BitwardenVault[];
   /** How many items have a website and a password, across every vault. */
   items?: number;
   error?: string;

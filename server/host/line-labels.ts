@@ -1,6 +1,6 @@
 // Which note a person's line carries in this conversation: on a place several people sign in to, each person's line in a
 // chat more than one of them can write in is named; a member's private chat and a one-person place keep the bare line.
-import { labelledLine } from "../peer-provenance.ts";
+import { labelledLine } from "../peer/peer-provenance.ts";
 import { AUTHORITY, fromNoteWith, routineWho, type LineLabels } from "../provenance-label.ts";
 import { speakerOf, type PersonName } from "../replies.ts";
 import type { RoutineRunTrigger } from "../routines.ts";

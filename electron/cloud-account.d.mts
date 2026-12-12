@@ -18,7 +18,7 @@ export interface CloudAccountState {
   subscription?: { sku: string; name: string; activeUntil: string; daysLeft: number; bots: number | null; apps: number | null };
   verifiedAt?: number;
   verifiedUntil?: number;
-  /** Connected, but the last checks with MB Cloud failed; the snapshot is the last verified one. */
+  /** Connected, but the last checks with MengBot Cloud failed; the snapshot is the last verified one. */
   checking?: true;
   /** Not connected (unavailable, or the sign-in ended): the paid plan last
    * verified for this account, for display only. It activates nothing. */
@@ -40,7 +40,7 @@ export interface CloudAccountState {
    * whether main keeps that page (`link`), and `done` once it was opened or announced. */
   /** `cloudId` null: a checkout the Admin said is still open, before the session lists its Cloud. */
   adding?: { cloudId: string | null; name: string; color: import("./cloud-list.mjs").CloudSwatch | null; tier: string | null; startedAt: number; link?: true; done?: true };
-  /** A payment MB Cloud received and is still linking to this account. */
+  /** A payment MengBot Cloud received and is still linking to this account. */
   purchase?: import("./cloud-home.mjs").CloudPurchase;
   /** Connected: the free trial on this account's Cloud, when the Admin says (display only). */
   trial?: import("./cloud-home.mjs").CloudTrial;
@@ -131,6 +131,12 @@ export type CloudUpgradeResult =
   | { outcome: "failed" };
 export interface CloudAccountBridge {
   state(): Promise<CloudAccountState>;
+  /** Opens the market's submit page signed in as this account, after a one-time consent page. */
+  marketSubmit?(): Promise<{ outcome: "opened" | "signed-out" | "failed" }>;
+  /** Submits an item from inside the app; the token never reaches the page. */
+  submitMarketItem?(payload: Record<string, unknown>): Promise<{ outcome: "submitted"; id: string } | { outcome: "signed-out" | "duplicate" | "failed"; message?: string }>;
+  /** This account's own submissions, newest first. */
+  marketSubmissions?(): Promise<{ outcome: "ok"; submissions: Array<Record<string, unknown>> } | { outcome: "signed-out" | "failed" }>;
   begin(): Promise<CloudAccountState>;
   /** Only when the sign-in has ended: forget it and start a new one. */
   signInAgain(): Promise<CloudAccountState>;
@@ -247,9 +253,7 @@ export interface CloudPlanBridge {
 }
 
 export declare const CLOUD_ORIGIN: string;
-/** The staging Admin's address, from MB_CLOUD_STAGING_ORIGIN alone (https, no credentials, no path); "" means staging is
- * unavailable, and a fixed address is never assumed. */
-export declare function stagingCloudOrigin(env?: NodeJS.ProcessEnv): string;
+export declare const STAGING_CLOUD_ORIGIN: string;
 export declare function cloudTarget(env?: Record<string, string | undefined>): {
   origin: string; staging: boolean;
   /** Under userData: the sign-in, saved servers, Files' folder, the Cloud's chosen name. */

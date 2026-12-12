@@ -22,12 +22,12 @@ function nativelyRequired() {
 }
 
 describe("packaged native modules", () => {
-  it("finds the Data engine, chart rendering and 1Password loads in the server", () => {
-    expect(nativelyRequired()).toEqual(["@1password/sdk", "@duckdb/node-api", "@resvg/resvg-js"]);
+  it("finds the Data engine and chart rendering loads in the server", () => {
+    expect(nativelyRequired()).toEqual(["@duckdb/node-api", "@resvg/resvg-js"]);
   });
 
   it("declares every natively required package in the npm manifest at the app's exact pin", () => {
-    const checkout = mkdtempSync(join(tmpdir(), "mb-npm-package-"));
+    const checkout = mkdtempSync(join(tmpdir(), "mengbot-npm-package-"));
     temporaryDirectories.push(checkout);
     const pins = Object.fromEntries(nativelyRequired().map((name, i) => [name, `9.9.${i}`]));
     writeFileSync(join(checkout, "package.json"), JSON.stringify({ version: "0.0.1", dependencies: { ...pins, react: "19.0.0" } }));

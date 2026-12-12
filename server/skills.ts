@@ -24,13 +24,13 @@ import { z } from "zod";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
 import { redactSecretsInText } from "./redact.ts";
-import { LEARN_SOURCE_PREFIX } from "./skill-learn.ts";
-import { libraryDescriptionsAt, librarySkillFilePath, listLibrarySkills, type LibrarySkillListing } from "./skill-library.ts";
-import { readManagedLinks, writeManagedLinks } from "./skill-link-registry.ts";
+import { LEARN_SOURCE_PREFIX } from "./skill/skill-learn.ts";
+import { libraryDescriptionsAt, librarySkillFilePath, listLibrarySkills, type LibrarySkillListing } from "./skill/skill-library.ts";
+import { readManagedLinks, writeManagedLinks } from "./skill/skill-link-registry.ts";
 import {
   directoryEntryState, entryExistsWithoutFollowing, formatKb, isSkillReferencePath, learnedSkillDirectoryMatches, publishReviewedRevision,
   readReferenceFiles, referenceLimitError, referencePathError, REFERENCES_ADVICE, skillReferencesSha256, STAGED_SKILL_FILE_MAX_BYTES,
-} from "./skill-storage.ts";
+} from "./skill/skill-storage.ts";
 import { workspaceDir } from "./workspace.ts";
 import { isSkillName, parseSkillMd, scanSkillText, SKILL_FILE_MAX_BYTES, type ParsedSkill } from "../shared/skill-md.ts";
 
@@ -43,7 +43,7 @@ export {
   SKILL_NAME_MAX,
   type ParsedSkill,
 } from "../shared/skill-md.ts";
-export { STAGED_SKILL_FILE_MAX_BYTES } from "./skill-storage.ts";
+export { STAGED_SKILL_FILE_MAX_BYTES } from "./skill/skill-storage.ts";
 
 export const INDEX_MAX_SKILLS = 30;
 export const INDEX_MAX_BYTES = 4_000;

@@ -22,7 +22,7 @@ localStorage.setItem(GROK_MOVE_NOTICE, "1");
 setAdvancedMode(true);
 applySkin((params.get("skin") ?? "midnight") as SkinId);
 
-const ORIGIN = "https://mb-u-fixture.fly.dev";
+const ORIGIN = "https://mengbot-u-fixture.fly.dev";
 const account = {
   status: "connected", account: { id: "acct_fixture", email: "you@example.test" }, deviceId: "device-fixture",
   entitlement: { plan: "pro", tier: "pro", status: "active", expiresAt: Date.now() + 30 * 86_400_000, version: 3 },

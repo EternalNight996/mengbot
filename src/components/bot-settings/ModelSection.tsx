@@ -1,5 +1,5 @@
 import { EffortRow, ModelPicker } from "../ModelPicker";
-import { X } from "lucide-react";
+import { LockKeyhole, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useStore, type Bot } from "@/state/store";
 import { useBotEditor } from "./BotEditorContext";
@@ -7,27 +7,46 @@ import { ProposalStatus } from "./ProposalStatus";
 import { ThreadModelsLine } from "../ThreadModelsLine";
 import { t } from "@/lib/i18n";
 import { Select } from "../Select";
+import { AutoAssignExplanation } from "../AutoAssignExplanation";
 
 export function ModelSection({ bot }: { bot: Bot }) {
   const { state, dispatch } = useStore();
   const { draft } = useBotEditor();
+  const forced = Boolean(state.config?.ai?.takeover && state.config.ai.forceTakeover);
+  const forcedModel = (() => {
+    const assigned = state.config?.ai?.caps?.chat;
+    if (assigned?.mode === "fixed" && assigned.modelId) return assigned.modelId.replace(/^mb:/, "");
+    return state.config?.ai?.assigned?.chat?.replace(/^mb:/, "") || state.config?.mengbotAccount?.defaultModel || "mengbot-deepseek-flash";
+  })();
   const modelVariants = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId)?.capabilities?.modelVariants;
   return (
     <div className="flex flex-col gap-4">
+      {!draft && <AutoAssignExplanation bot={bot} />}
       <div className="rounded-xl bg-card p-4">
-        <ModelPicker
-          bot={bot}
-          contained
-          label={
-            <div>
-              <div className="text-[15px] font-medium text-ink">{t("model.section.default")}</div>
-              <div className="mt-0.5 text-[13px] text-ink-secondary">
-                {draft ? t("model.section.starting") : t("model.section.threads")}
-              </div>
-              <ProposalStatus bot={bot} kind="chief" />
+        {forced ? (
+          <div data-model-forced className="flex items-start gap-3 rounded-xl border border-accent/30 bg-accent/10 px-3 py-3">
+            <LockKeyhole size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-accent-text" />
+            <div className="min-w-0">
+              <div className="text-[14px] font-medium text-ink">{t("model.section.default")} · {t("chat.forceTakeoverModel")}</div>
+              <div className="mt-0.5 truncate font-mono text-[12px] text-accent-text">{forcedModel}</div>
+              <div className="mt-1 text-[12px] leading-5 text-ink-secondary">{t("settings.ai.forceTakeoverDesc")}</div>
             </div>
-          }
-        />
+          </div>
+        ) : (
+          <ModelPicker
+            bot={bot}
+            contained
+            label={
+              <div>
+                <div className="text-[15px] font-medium text-ink">{t("model.section.default")}</div>
+                <div className="mt-0.5 text-[13px] text-ink-secondary">
+                  {draft ? t("model.section.starting") : t("model.section.threads")}
+                </div>
+                <ProposalStatus bot={bot} kind="chief" />
+              </div>
+            }
+          />
+        )}
         {!draft && <ThreadModelsLine bot={bot} className="mt-3" />}
         {!draft && <div className="mt-3 text-[13px] text-ink-secondary">{t("model.section.installationDefault")}</div>}
       </div>

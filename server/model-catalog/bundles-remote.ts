@@ -1,0 +1,311 @@
+// The runtime capability catalogue.
+//
+// The static table in capability-bundles.ts can only promise what we have verified by hand. Our own gateway knows
+// better: it has the channel routes, the model ids the upstream really serves and the abilities that are actually
+// plugged in. GET /v1/catalog is that knowledge in the same shape, so this module asks the gateway and lets its answer
+// win for the one vendor it speaks for — pictures, clips, speech, transcription and live calls appear the moment the
+// gateway has a channel for them, without a client release.
+//
+// Failure is not an error here: an unreachable or malformed catalogue keeps the static table, so settings still open
+// on a plane and a local build still fills chat and judgement.
+
+import {
+  CAPABILITIES,
+  OWN_GATEWAY_BUNDLE_ID,
+  VENDOR_BUNDLES,
+  type AuthKind,
+  type Capability,
+  type CapabilityDefault,
+  type CapabilityPrice,
+  type CapabilityTier,
+  type CapabilityVoice,
+  type VendorBundle,
+} from "./capability-bundles.ts";
+
+/** Where the gateway publishes its catalogue. */
+export const DEFAULT_CATALOG_URL = "https://apikey.mengbot.com.cn/v1/catalog";
+
+/** The env var that points a build at another gateway (staging, a self-hosted instance, a test double). */
+export const CATALOG_URL_ENV = "MB_CAPABILITY_CATALOG_URL";
+
+/** How long one answer is reused. The gateway itself caches its upstream facts, so this only bounds staleness here. */
+export const CATALOG_TTL_MS = 5 * 60 * 1000;
+
+/** A catalogue must not hold up the settings screen. */
+export const CATALOG_TIMEOUT_MS = 3_000;
+
+/** A capability as the gateway describes it. Only the fields we can act on are read. */
+interface RemoteCapability {
+  base_url?: unknown;
+  model?: unknown;
+  auth?: unknown;
+  protocol?: unknown;
+  note?: unknown;
+  models?: unknown;
+  price?: unknown;
+  tiers?: unknown;
+  voices?: unknown;
+}
+
+interface RemoteVendor {
+  id?: unknown;
+  name?: unknown;
+  key_url?: unknown;
+  docs_url?: unknown;
+  capabilities?: unknown;
+}
+
+const HTTPS = /^https:\/\//i;
+const WSS = /^wss:\/\//i;
+const LOCAL_HTTP = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i;
+
+/** The endpoint families a setting can express. Anything else is dropped rather than written as an unknown value. */
+const PROTOCOLS = new Set([
+  "openai-chat",
+  "openai-images",
+  "openai-video",
+  "ark-task",
+  "openai-speech",
+  "openai-transcribe",
+  "openai-ws",
+  "moss",
+]);
+
+/** A base address we are willing to write into a setting: TLS, or plain HTTP only for a loopback gateway. */
+function safeBaseUrl(value: unknown, realtime: boolean): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().replace(/\/+$/, "");
+  if (!trimmed || trimmed.length > 2048) return null;
+  if (HTTPS.test(trimmed)) return trimmed;
+  if (realtime && WSS.test(trimmed)) return trimmed;
+  if (LOCAL_HTTP.test(trimmed)) return trimmed;
+  return null;
+}
+
+function text(value: unknown, max = 200): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function authOf(value: unknown): AuthKind {
+  return value === "app-id-and-token" ? "app-id-and-token" : "bearer";
+}
+
+/** A finite, non-negative number, or null. Prices arrive as JSON numbers from the gateway. */
+function money(value: unknown): number | null {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** The per-unit price, kept only when it names a unit and a price. */
+function priceOf(input: unknown): CapabilityPrice | undefined {
+  if (!input || typeof input !== "object") return undefined;
+  const raw = input as Record<string, unknown>;
+  const unit = text(raw.unit, 40);
+  const points = money(raw.points);
+  if (!unit || points === null) return undefined;
+  const cny = money(raw.cny);
+  // The gateway writes snake_case; a self-hosted or older build may write camelCase. Accept both.
+  const chargedOn = text(raw.chargedOn ?? raw.charged_on, 40);
+  const source = text(raw.source, 40);
+  return {
+    unit,
+    points,
+    ...(cny !== null ? { cny } : {}),
+    ...(chargedOn ? { chargedOn } : {}),
+    ...(source ? { source } : {}),
+  };
+}
+
+/** Model ids the gateway lists for a capability. Kept in order, de-duplicated, bounded. */
+function modelsOf(input: unknown): string[] | undefined {
+  if (!Array.isArray(input)) return undefined;
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const value of input.slice(0, 200)) {
+    const model = text(value, 120);
+    if (!model || seen.has(model)) continue;
+    seen.add(model);
+    out.push(model);
+  }
+  return out.length ? out : undefined;
+}
+
+/** Price tiers (image economy / quality). A tier without an id, a model or a price is dropped: it cannot be chosen. */
+function tiersOf(input: unknown): CapabilityTier[] | undefined {
+  if (!Array.isArray(input)) return undefined;
+  const out: CapabilityTier[] = [];
+  for (const entry of input.slice(0, 8)) {
+    if (!entry || typeof entry !== "object") continue;
+    const raw = entry as Record<string, unknown>;
+    const id = text(raw.id, 40);
+    const label = text(raw.label, 60);
+    const model = text(raw.model, 120);
+    const points = money(raw.points);
+    if (!id || !model || points === null) continue;
+    const cny = money(raw.cny);
+    out.push({ id, label: label || id, model, points, ...(cny !== null ? { cny } : {}) });
+  }
+  return out.length ? out : undefined;
+}
+
+/** Voice ids a speech capability accepts. */
+function voicesOf(input: unknown): CapabilityVoice[] | undefined {
+  if (!Array.isArray(input)) return undefined;
+  const out: CapabilityVoice[] = [];
+  for (const entry of input.slice(0, 64)) {
+    if (!entry || typeof entry !== "object") continue;
+    const raw = entry as Record<string, unknown>;
+    const id = text(raw.id, 80);
+    if (!id) continue;
+    out.push({ id, label: text(raw.label, 60) || id });
+  }
+  return out.length ? out : undefined;
+}
+
+/** One vendor's capabilities, keeping only entries a setting can actually call. */
+function capabilitiesOf(input: unknown): Partial<Record<Capability, CapabilityDefault>> {
+  const out: Partial<Record<Capability, CapabilityDefault>> = {};
+  if (!input || typeof input !== "object") return out;
+  for (const capability of CAPABILITIES) {
+    const entry = (input as Record<string, RemoteCapability>)[capability];
+    if (!entry || typeof entry !== "object") continue;
+    const realtime = capability === "realtime";
+    const baseUrl = safeBaseUrl(entry.base_url, realtime);
+    const model = text(entry.model, 120);
+    if (!baseUrl || !model) continue;
+    const note = text(entry.note, 400);
+    const protocol = text(entry.protocol, 40);
+    const price = priceOf(entry.price);
+    const tiers = tiersOf(entry.tiers);
+    const models = modelsOf(entry.models);
+    const voices = voicesOf(entry.voices);
+    out[capability] = {
+      baseUrl,
+      model,
+      auth: authOf(entry.auth),
+      ...(PROTOCOLS.has(protocol) ? { protocol } : {}),
+      ...(note ? { note } : {}),
+      ...(price ? { price } : {}),
+      ...(tiers ? { tiers } : {}),
+      ...(models ? { models } : {}),
+      ...(voices ? { voices } : {}),
+    };
+  }
+  return out;
+}
+
+/**
+ * The gateway's own vendor entry, as a bundle the table can merge.
+ * Returns null when the catalogue has no entry for us, or one we cannot use at all.
+ */
+export function remoteBundleFromCatalog(catalog: unknown): VendorBundle | null {
+  const vendors = (catalog as { vendors?: unknown })?.vendors;
+  if (!Array.isArray(vendors)) return null;
+  const wanted = vendors.find((vendor: RemoteVendor) => text(vendor?.id, 40) === OWN_GATEWAY_BUNDLE_ID) as RemoteVendor | undefined;
+  if (!wanted) return null;
+  const capabilities = capabilitiesOf(wanted.capabilities);
+  if (!Object.keys(capabilities).length) return null;
+  const keyUrl = text(wanted.key_url, 400);
+  const docsUrl = text(wanted.docs_url, 400);
+  return {
+    id: OWN_GATEWAY_BUNDLE_ID,
+    name: text(wanted.name, 80) || "MengBot 聚合（自建）",
+    keyUrl: HTTPS.test(keyUrl) ? keyUrl : "https://pay.mengbot.com.cn/subscribe",
+    docsUrl: HTTPS.test(docsUrl) ? docsUrl : "https://mengbot.com.cn/docs/capabilities",
+    capabilities,
+  };
+}
+
+/**
+ * The static table with the gateway's answer taking its place. Order is the table's, so our own vendor stays first
+ * and the settings screen keeps opening on it; a remote entry for a vendor we do not list is appended.
+ */
+export function mergeBundles(local: readonly VendorBundle[], remote: VendorBundle | null): readonly VendorBundle[] {
+  if (!remote) return local;
+  const merged = local.map((bundle) => (bundle.id === remote.id ? remote : bundle));
+  if (!merged.some((bundle) => bundle.id === remote.id)) merged.push(remote);
+  return merged;
+}
+
+export interface BundleSourceOptions {
+  /** Settings screen calls this on every open; tests pass a stub. */
+  fetchImpl?: typeof fetch;
+  url?: string;
+  ttlMs?: number;
+  timeoutMs?: number;
+  now?: () => number;
+  local?: readonly VendorBundle[];
+}
+
+export interface BundleSource {
+  /** The table to draw: the gateway's answer when it arrives in time, the static one otherwise. Never throws. */
+  bundles(): Promise<readonly VendorBundle[]>;
+  /** Drops the cached answer, so the next call asks again (settings refresh, gateway switched). */
+  invalidate(): void;
+  /** Where the last answer came from: our gateway, or the table compiled into this build. */
+  origin?(): "aggregate" | "static";
+}
+
+let sharedSource: BundleSource | undefined;
+
+/** One catalogue for the whole server: the settings route and the model resolver must see the same answer. */
+export function defaultBundleSource(): BundleSource {
+  sharedSource ??= createBundleSource();
+  return sharedSource;
+}
+
+export function catalogUrlOf(env: NodeJS.ProcessEnv = process.env): string {
+  const configured = (env[CATALOG_URL_ENV] ?? "").trim();
+  if (!configured) return DEFAULT_CATALOG_URL;
+  return safeBaseUrl(configured, true) ?? DEFAULT_CATALOG_URL;
+}
+
+export function createBundleSource(options: BundleSourceOptions = {}): BundleSource {
+  const url = options.url ?? catalogUrlOf();
+  const ttlMs = options.ttlMs ?? CATALOG_TTL_MS;
+  const timeoutMs = options.timeoutMs ?? CATALOG_TIMEOUT_MS;
+  const local = options.local ?? VENDOR_BUNDLES;
+  const now = options.now ?? (() => Date.now());
+
+  let cached: { at: number; value: readonly VendorBundle[] } | null = null;
+  let inflight: Promise<readonly VendorBundle[]> | null = null;
+  let origin: "aggregate" | "static" = "static";
+
+  const load = async (): Promise<readonly VendorBundle[]> => {
+    const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+    try {
+      const res = await fetchImpl(url, {
+        headers: { accept: "application/json", "user-agent": "MengBot" },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) { origin = "static"; return local; }
+      const remote = remoteBundleFromCatalog(await res.json());
+      origin = remote ? "aggregate" : "static";
+      return mergeBundles(local, remote);
+    } catch {
+      origin = "static";
+      return local;
+    }
+  };
+
+  return {
+    async bundles() {
+      if (cached && now() - cached.at < ttlMs) return cached.value;
+      // Two screens opening at once ask once, not twice.
+      if (!inflight) {
+        inflight = load().then((value) => {
+          cached = { at: now(), value };
+          inflight = null;
+          return value;
+        });
+      }
+      return inflight;
+    },
+    origin() { return origin; },
+    invalidate() {
+      cached = null;
+      inflight = null;
+      origin = "static";
+    },
+  };
+}

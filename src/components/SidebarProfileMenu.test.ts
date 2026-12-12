@@ -199,12 +199,13 @@ describe("updateNoteworthy", () => {
 });
 
 describe("outward links", () => {
-  it("sends Help Center to the published docs site", () => {
-    expect(HELP_CENTER_URL).toBe("https://docs.mengbot.com.cn");
+  it("sends Help Center to the docs site on the domain in use", () => {
+    // The shipped default is mengbot.com.cn while mengbot.com.cn has no A record (src/lib/site-domain.ts).
+    expect(HELP_CENTER_URL).toMatch(/^https:\/\/docs\.mengbot\.(vip|com\.cn)$/);
   });
 
   it("opens a feedback mail draft that says which build the person is on", () => {
-    expect(FEEDBACK_URL.startsWith("mailto:eternalnightyeah2@yeah.net?subject=")).toBe(true);
+    expect(FEEDBACK_URL.startsWith("mailto:mengbot996@163.com?subject=")).toBe(true);
     expect(FEEDBACK_URL).toContain(encodeURIComponent("MengBot 反馈"));
     expect(FEEDBACK_URL).toContain(encodeURIComponent("版本："));
   });
@@ -220,7 +221,7 @@ describe("the phone entries", () => {
   const items = (target: PhonePairingTarget, access: PhonePairingAccess | null, account: CloudAccountState | null = null, connected = false) => {
     const onConnect = vi.fn(), onGetApp = vi.fn();
     const destinations = phoneDestinations(connectPhoneEntry(target, access), cloudPhoneDestination(account));
-    return { list: phoneMenuItems({ destinations, connected, onConnect, onGetApp }), onConnect, onGetApp };
+    return { list: phoneMenuItems({ destinations, connected, onConnect, onGetApp, appsAvailable: true }), onConnect, onGetApp };
   };
   const shown = (...args: Parameters<typeof items>) => items(...args).list.map((item) => [item.label, item.subtitle ?? null, ...(item.note ? [item.note] : [])]);
   const APP = ["Get the phone app", null];
@@ -275,6 +276,15 @@ describe("the phone entries", () => {
     for (const target of ["computer", "server"] as const) {
       expect(items(target, null).list.map((item) => item.label)).not.toContain("Get MengBot for iOS");
     }
+  });
+
+  it("leaves Get the phone app out while there is no store link or APK to point at", () => {
+    const onConnect = vi.fn(), onGetApp = vi.fn();
+    const destinations = phoneDestinations(connectPhoneEntry("computer", null), cloudPhoneDestination(null));
+    const hidden = phoneMenuItems({ destinations, connected: false, onConnect, onGetApp, appsAvailable: false });
+    expect(hidden.map((item) => item.key)).not.toContain("phone-app");
+    expect(simplePhoneItems({ connected: false, onGetApp, appsAvailable: false })).toEqual([]);
+    expect(simplePhoneItems({ connected: true, onGetApp, appsAvailable: true }).map((item) => item.key)).toEqual(["phone-app"]);
   });
 
   it("each line hands on its own destination", () => {
@@ -408,6 +418,16 @@ describe("profileMenuItems", () => {
     expect(onUsage).toHaveBeenCalledOnce();
     expect(onAccount).toHaveBeenCalledOnce();
   });
+
+  it("sends Send Feedback to the feedback panel, not straight to a mailto address", () => {
+    const onFeedback = vi.fn(), onHelp = vi.fn();
+    const items = build({ onFeedback, onHelp });
+    const submenu = items.find((item) => item.key === "support")!.submenu!;
+    submenu.find((item) => item.key === "feedback")!.onSelect();
+    expect(onFeedback).toHaveBeenCalledOnce();
+    submenu.find((item) => item.key === "help")!.onSelect();
+    expect(onHelp).toHaveBeenCalledOnce();
+  });
 });
 
 describe("Simple mode's account menu", () => {
@@ -423,7 +443,7 @@ describe("Simple mode's account menu", () => {
     ...patch,
   });
   const build = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}) => profileMenuItems({
-    phone: simplePhoneItems({ connected: false, onGetApp: noop }),
+    phone: simplePhoneItems({ connected: false, onGetApp: noop, appsAvailable: true }),
     usage: true,
     update: { key: "update", label: "Check for updates", onSelect: noop },
     account: "Cloud",
@@ -589,8 +609,9 @@ describe("Simple mode's account menu", () => {
   });
 
   it("shows one Get the phone app row, dotted while this computer's phone is connected", () => {
-    expect(simplePhoneItems({ connected: true, onGetApp: noop }).map((item) => [item.key, Boolean(item.trailing)])).toEqual([["phone-app", true]]);
-    expect(simplePhoneItems({ connected: false, onGetApp: noop })[0]!.trailing).toBeUndefined();
+    expect(simplePhoneItems({ connected: true, onGetApp: noop, appsAvailable: true }).map((item) => [item.key, Boolean(item.trailing)])).toEqual([["phone-app", true]]);
+    expect(simplePhoneItems({ connected: false, onGetApp: noop, appsAvailable: true })[0]!.trailing).toBeUndefined();
+    expect(simplePhoneItems({ connected: true, onGetApp: noop, appsAvailable: false })).toEqual([]);
   });
 });
 

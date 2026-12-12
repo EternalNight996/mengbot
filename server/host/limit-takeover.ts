@@ -8,12 +8,12 @@ import { approvalModeFor, modelSwitchNeedsAsk, type ApprovalMode } from "../../s
 import { writeFileAtomic } from "../atomic.ts";
 import { recoveryCapabilityError } from "../automatic-recovery.ts";
 import type { InstanceConfigMap, ProviderAdapter, RuntimeEvent } from "../contracts.ts";
-import { readyToRun, selectDefaultModelSelection, type DefaultSelectionContext, type SelectableInstance } from "../default-model-selection.ts";
+import { readyToRun, selectDefaultModelSelection, type DefaultSelectionContext, type SelectableInstance } from "../default/default-model-selection.ts";
 import { engineFailureKind } from "../drivers/engine-errors.ts";
 import { classifyError } from "../drivers/retry.ts";
-import { billsEachUse, failoverLine, limitBackupAllowed, signedOutLine, type LimitFailover } from "../limit-failover.ts";
-import { LimitNotices, limitNoticeText, signedOutNoticeText } from "../limit-notices.ts";
-import { UNNAMED_LIMIT_MS } from "../limit-resets.ts";
+import { billsEachUse, failoverLine, limitBackupAllowed, signedOutLine, type LimitFailover } from "../limit/limit-failover.ts";
+import { LimitNotices, limitNoticeText, signedOutNoticeText } from "../limit/limit-notices.ts";
+import { UNNAMED_LIMIT_MS } from "../limit/limit-resets.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 
 /** What a usage limit refused (the runtime error's `limit`): the account on that engine, one model's own window, or

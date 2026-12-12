@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createTeamManifest, importedMemberProfile, parseTeamManifest } from "./team-manifest.ts";
+import { createTeamManifest, importedMemberProfile, parseTeamManifest } from "./team/team-manifest.ts";
 
 describe("team manifests", () => {
   it("round-trips optional soul exactly and rejects over-budget Unicode", () => {

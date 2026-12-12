@@ -2,24 +2,10 @@ MengBot
 Copyright 2026 惠州市梦游科技有限公司（MengBot / 梦游）。保留所有权利。
 
 ================================================================
-一、著作权归属
+第三方组件归属声明（Third-party notices）
 ================================================================
 
-本项目由惠州市梦游科技有限公司独立开发与维护。
-代码与文档的著作权归惠州市梦游科技有限公司所有，以 Apache License 2.0 对外授权。
-
-================================================================
-二、许可与合规说明
-================================================================
-
-主程序以 Apache License, Version 2.0 发布，完整条款见 LICENSE。
-
-第三方组件保留各自许可证与归属声明，见下面第三部分、third_party/ 目录及构建时打包的
-licenses/ 目录。分发本项目时请一并保留本 NOTICE。
-
-================================================================
-三、第三方组件归属声明（Third-party notices）
-================================================================
+以下归属声明对应随本项目分发的第三方组件，依各自许可保留，不得删除。
 
 The Google Antigravity ACP integration adapts release, installation, profile,
 authentication, and runtime temporary-folder behavior from T3 Code, Copyright
@@ -113,8 +99,8 @@ License; the template carries both notices, so every copy of it keeps them.
 
 The browser desktop viewer bundles the unmodified noVNC 1.7.0 library,
 Copyright the noVNC authors, under MPL-2.0 and its accompanying licenses.
-Attribution, license terms and the corresponding source location are in
-public/novnc-NOTICE.txt (novnc-NOTICE.txt in the built UI).
+License terms and the corresponding source location are in
+third_party/novnc/NOTICE.txt (novnc-NOTICE.txt in the built UI).
 The iOS companion app bundles a prebuilt WebRTC library for Live calls
 (stasel/WebRTC), built from the WebRTC project, Copyright (c) 2011, The WebRTC
 project authors, used under the BSD 3-Clause License. WebRTC includes
@@ -128,3 +114,49 @@ Teams' display-name rule. Copyright 2025-2026 Vexa.ai Inc. and the Vexa
 contributors, used under the Apache License, Version 2.0
 (third_party/vexa/LICENSE). The adapted parts were rewritten in our own code;
 no Vexa file is included unmodified.
+
+================================================================
+素材与内容来源（Content and asset sources）
+================================================================
+
+Market data：应用市场中的部分条目（如 MCP 服务器目录）来自第三方平台的公开页面，
+名称、简介与图标权利归各自平台与作者所有；本项目仅用于说明与跳转，
+权利人如有异议可联系下架。
+
+Role templates：apps/market 下的 ao-* 条目来自两个上游项目，许可不同：
+
+- ao-role-*（角色库）：改编自 agency-agents-zh
+  （https://github.com/jnMetaCode/agency-agents-zh，MIT License，全文见
+  third_party/agency-orchestrator/LICENSE-MIT.txt）。Copyright (c) 2025
+  Michael Sitarzewski（original English version）；Copyright (c) 2026
+  jnMetaCode（Chinese translation and localization）。
+- ao-wf-*（工作流）：改编自 agency-orchestrator
+  （https://github.com/jnMetaCode/agency-orchestrator，Apache License 2.0，
+  全文见 third_party/agency-orchestrator/LICENSE-APACHE-2.0.txt）。
+
+各类模板的 author 字段标注对应上游作者。
+
+Template `license` field：团队模板 frontmatter 中的 `license` 字段表示**本仓库对该模板
+整理文本**的授权，不代替原始工作流的授权。grok-* 系列模板改编自公开分享的 Grok Bot
+工作流，其著作权与署名归各模板 `author` 字段所指的作者；本仓库不代原作者对外授权。
+
+Icons and brand marks：apps/market/assets/icons/ 下的第三方图标与品牌标识
+（飞书、钉钉、企业微信、微信、腾讯文档、百度网盘等）归各自所有者所有，
+仅用于标识对应服务，不代表任何官方合作或背书。
+
+Avatars：apps/market/assets/avatars/ 由 DiceBear（https://www.dicebear.com/）
+的 Avataaars 风格生成，原设计 Avataaars（https://avataaars.com/）
+by Pablo Stanley，作者声明可免费用于个人与商业用途。
+
+Web fonts：界面随包携带 Inter、Geist、Geist Mono、KaTeX 字体，
+均以 SIL Open Font License 1.1 授权（Copyright 2016 The Inter Project Authors /
+Copyright 2024 The Geist Project Authors / Copyright (c) 2013-2020 Khan Academy
+and other contributors），许可文本随安装包分发：licenses/inter-OFL-1.1.txt、
+licenses/geist-OFL-1.1.txt、licenses/geist-mono-OFL-1.1.txt、licenses/katex-OFL-1.1.txt。
+
+
+The image pipeline bundles sharp 0.35.5 (Apache-2.0) and its prebuilt native
+binding, including libvips under LGPL-3.0-or-later. The LGPL text and source
+offer are shipped as licenses/sharp-LGPL-3.0-or-later.txt and
+licenses/sharp-NOTICE.md; sources: https://github.com/lovell/sharp and
+https://github.com/libvips/libvips.

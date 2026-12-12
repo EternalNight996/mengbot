@@ -13,8 +13,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 
-const LINUX_GUIDE_URL =
-  "mailto:eternalnightyeah2@yeah.net";
+const LINUX_GUIDE_URL = "mailto:mengbot996@163.com";
 
 export function LinuxLocalControl() {
   const { capabilities } = useDesktopCapabilities();

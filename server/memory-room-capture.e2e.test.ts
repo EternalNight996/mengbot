@@ -3,12 +3,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 import type { WireBot } from "../shared/wire.ts";
-import { CAPTURE_MARKER } from "./memory-capture.ts";
+import { CAPTURE_MARKER } from "./memory/memory-capture.ts";
 
 it("captures a member bot's room turn into its memory, sourced to the room, once Learn from group chats is on", async () => {
-  const scratch = mkdtempSync(join(tmpdir(), "mb-room-capture-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-room-capture-"));
   const routes = join(scratch, "routes.json");
   const textLog = join(scratch, "text-prompts.jsonl");
   writeFileSync(routes, JSON.stringify({
@@ -65,7 +65,7 @@ it("captures a member bot's room turn into its memory, sourced to the room, once
 
 // Codex has no generateText: its background call is generateMemoryText, a tool-free `codex exec`.
 it("captures a Codex member bot's room turn through Codex's own background call", async () => {
-  const scratch = mkdtempSync(join(tmpdir(), "mb-room-capture-codex-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-room-capture-codex-"));
   const routes = join(scratch, "routes.json");
   const textLog = join(scratch, "codex-exec.jsonl");
   writeFileSync(routes, JSON.stringify({

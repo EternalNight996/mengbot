@@ -11,16 +11,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { BrowserEvidence, type StepRecord } from "../../server/browser-evidence.ts";
-import { agentBrowserIntegration, closeBrowserSession, prepareBrowserSessionState, resolveAgentBrowserBinary, setBrowserViewport } from "../../server/browser-engine.ts";
-import { relay, RelayPorts, relayTarget } from "../../server/browser-relay.ts";
-import { BrowserRuntime, browserRuntimeEnv, type BrowserSpawnSpec, type BrowserTiming } from "../../server/browser-runtime.ts";
-import { BrowserSteps, type StepContext } from "../../server/browser-steps.ts";
+import { BrowserEvidence, type StepRecord } from "../../server/browser/browser-evidence.ts";
+import { agentBrowserIntegration, closeBrowserSession, prepareBrowserSessionState, resolveAgentBrowserBinary, setBrowserViewport } from "../../server/browser/browser-engine.ts";
+import { relay, RelayPorts, relayTarget } from "../../server/browser/browser-relay.ts";
+import { BrowserRuntime, browserRuntimeEnv, type BrowserSpawnSpec, type BrowserTiming } from "../../server/browser/browser-runtime.ts";
+import { BrowserSteps, type StepContext } from "../../server/browser/browser-steps.ts";
 import { openGate, type EgressGate } from "../../server/browser/egress/gate.ts";
 import { refusalFor } from "../../server/browser/egress/policy.ts";
 import { removeTempDir } from "../../server/testing/cleanup.ts";
-import { launchVerificationServer, runControlMb } from "../control-mb.ts";
-import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-mb-ui.ts";
+import { launchVerificationServer, runControlMb } from "../control-mengbot.ts";
+import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-mengbot-ui.ts";
 
 const forced = process.env.MB_UI_E2E === "1";
 const enabled = forced || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -72,7 +72,7 @@ describe("page health and browser steps on the real engine", () => {
   let chrome = "";
   let gate: EgressGate | undefined;
   const timings: BrowserTiming[] = [];
-  const session = `mb-ev-${randomBytes(3).toString("hex")}`;
+  const session = `mengbot-ev-${randomBytes(3).toString("hex")}`;
 
   beforeAll(async () => {
     if (!enabled) return;
@@ -85,9 +85,9 @@ describe("page health and browser steps on the real engine", () => {
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-    home = mkdtempSync(join(tmpdir(), "mb-evidence-e2e-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-evidence-e2e-"));
     // Unix socket paths must stay short (macOS temp paths are long).
-    sockets = mkdtempSync(join(posix ? "/tmp" : tmpdir(), "mb-ev-"));
+    sockets = mkdtempSync(join(posix ? "/tmp" : tmpdir(), "mengbot-ev-"));
     mkdirSync(join(home, "tmp"), { recursive: true });
     // Desktop rules: the fixture page is a local dev server.
     gate = await openGate({ decide: (destination, addresses) => refusalFor(destination, addresses, {
@@ -218,7 +218,7 @@ describe("page health and browser steps on the real engine", () => {
     expect(children.length).toBeGreaterThan(0);
     for (const [pid] of children) process.kill(Number(pid), "SIGKILL");
     await expect.poll(async () => (await relay(port, { action: "stream_status" }, { timeoutMs: 2_000 })).data?.connected, { timeout: 10_000 }).toBe(false);
-    await expect(runtime.previewFrame(session, () => import("../../server/browser-relay.ts").then((module) => module.captureFrame(ports, target())))).rejects.toThrow(/no open page/);
+    await expect(runtime.previewFrame(session, () => import("../../server/browser/browser-relay.ts").then((module) => module.captureFrame(ports, target())))).rejects.toThrow(/no open page/);
     expect((await relay(port, { action: "stream_status" }, { timeoutMs: 2_000 })).data?.connected).toBe(false);
     const snapshot = await call("snapshot", {}, false);
     expect(snapshot.join("\n")).toContain("The browser had stopped and was started again during this call");

@@ -1,0 +1,11 @@
+# 赞助渠道 —— GitHub 会据此在仓库页显示 Sponsor 按钮 / FUNDING 面板。
+# 本项目永久开源免费（Apache-2.0），赞助完全自愿，不影响任何功能。
+#
+# GitHub Sponsors：账号尚未开通（github.com/sponsors/EternalNight996 会跳回个人主页），
+# 开通后再去掉下面的注释并填用户名。
+# github: EternalNight996
+
+custom:
+  - https://github.com/EternalNight996/mengbot/blob/main/SPONSOR.md
+  - https://raw.githubusercontent.com/EternalNight996/mengbot/main/assets/support/wechat-pay.jpg
+  - https://raw.githubusercontent.com/EternalNight996/mengbot/main/assets/support/wechat-reward.jpg

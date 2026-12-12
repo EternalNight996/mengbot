@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createComputerFrames, createFrameBudget, mapComputerState, type ComputerFramesOptions, type FrameMachine } from "./computer-frames.ts";
+import { createComputerFrames, createFrameBudget, mapComputerState, type ComputerFramesOptions, type FrameMachine } from "./computer/computer-frames.ts";
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 

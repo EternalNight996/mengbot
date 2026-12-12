@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
-import { createComputerSharing } from "./computer-sharing.mjs";
+import { createComputerSharing } from "../shared/runtime/computer-sharing.mjs";
 
 async function fixture(t) {
-  const dir = await mkdtemp(path.join(tmpdir(), "mb-sharing-races-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "mengbot-sharing-races-"));
   const file = path.join(dir, "computer-sharing.json");
   const env = { id: "cloud", origin: "https://cloud.fixture.test", name: "Cloud" };
   const info = { sessionId: randomUUID(), environmentId: randomUUID() };

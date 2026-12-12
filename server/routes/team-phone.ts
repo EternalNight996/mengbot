@@ -7,7 +7,7 @@
 import type { IncomingMessage } from "node:http";
 
 import { phonePairingLink } from "../../shared/pairing-link.ts";
-import { teamRoleScopes, type CloudTeam, type TeamMember } from "../cloud-team.ts";
+import { teamRoleScopes, type CloudTeam, type TeamMember } from "../cloud/cloud-team.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { formatPairingCode, type PublicSession, type SessionRecord, type SessionRegistry } from "../sessions.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";

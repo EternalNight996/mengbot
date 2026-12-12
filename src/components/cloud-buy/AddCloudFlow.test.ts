@@ -37,6 +37,20 @@ it("each screen follows the Admin's word first: a Cloud being bought shows how i
   expect(["cap", "mystery", "rate", "checkout_open"].map(addCloudStop)).toEqual(["one", "one", "rate", "checkout_open"]);
 });
 
+it("an empty catalogue says whether the network failed or the service answered without plans", async () => {
+  view = base({ offer: null, offerProblem: { reason: "network" } });
+  await mount();
+  expect(host.querySelector("[data-cloud-add='extra-unreachable']")?.textContent).toContain("Can't reach Cloud right now.");
+  await act(async () => root?.unmount()); root = null;
+  view = base({ offer: null, offerProblem: { reason: "server", status: 502 } });
+  await mount();
+  expect(host.querySelector("[data-cloud-add='extra-unreachable']")?.textContent).toContain("Cloud answered but sent no plans.");
+  await act(async () => root?.unmount()); root = null;
+  view = base({ offer: null, offerProblem: { reason: "unsupported" } });
+  await mount();
+  expect(host.querySelector("[data-cloud-add='extra-unreachable']")?.textContent).toContain("Cloud answered but sent no plans.");
+});
+
 it("every Admin swatch is drawn in the colour main saves for it", () => {
   expect(SWATCH_COLOR).toEqual(CLOUD_SWATCH_COLORS);
   expect(swatchFill("green")).toBe("var(--identity-teal)");

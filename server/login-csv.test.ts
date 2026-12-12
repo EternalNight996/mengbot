@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseLoginCsv } from "./login-csv.ts";
+import { parseLoginCsv } from "./login/login-csv.ts";
 
 describe("login CSV import", () => {
   it("reads a 1Password export", () => {

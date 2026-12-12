@@ -5,13 +5,13 @@
 import { CLOUD_TIER } from "../host/cloud-plan-tier.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { BoxReport } from "../bot-box/box.ts";
-import { boxSummary } from "../cloud-health.ts";
-import { CLOUD_HEALTH_PATH, CLOUD_PAIRING_PATH, createCloudPairing, createCloudRequestVerifier, readSignedBody } from "../cloud-home.ts";
-import { teamMemberEmail, type CloudTeam } from "../cloud-team.ts";
-import { CLOUD_TEAM_ADMIN_PATH, type TeamAdminSummary } from "../cloud-team-admin.ts";
-import { CLOUD_TEAM_POLICY_CHANGED_PATH } from "../cloud-team-policy.ts";
-import type { CloudHealth } from "../cloud-health.ts";
-import { CLOUD_IDLE_ACTIVITY_MS, CLOUD_POWER_PATH, CLOUD_POWER_SLEEP_PATH, type CloudPower } from "../cloud-power.ts";
+import { boxSummary } from "../cloud/cloud-health.ts";
+import { CLOUD_HEALTH_PATH, CLOUD_PAIRING_PATH, createCloudPairing, createCloudRequestVerifier, readSignedBody } from "../cloud/cloud-home.ts";
+import { teamMemberEmail, type CloudTeam } from "../cloud/cloud-team.ts";
+import { CLOUD_TEAM_ADMIN_PATH, type TeamAdminSummary } from "../cloud/cloud-team-admin.ts";
+import { CLOUD_TEAM_POLICY_CHANGED_PATH } from "../cloud/cloud-team-policy.ts";
+import type { CloudHealth } from "../cloud/cloud-health.ts";
+import { CLOUD_IDLE_ACTIVITY_MS, CLOUD_POWER_PATH, CLOUD_POWER_SLEEP_PATH, type CloudPower } from "../cloud/cloud-power.ts";
 import { json } from "../harness/http.ts";
 import { requestSource } from "../request-auth.ts";
 import type { SessionRegistry } from "../sessions.ts";
@@ -71,7 +71,7 @@ export function createCloudSignedRoutes(deps: {
     res.setHeader("cache-control", "no-store");
     const source = requestSource(req);
     const header = (name: string) => { const value = req.headers[name]; return typeof value === "string" ? value : undefined; };
-    const signed = { timestamp: header("x-mb-cloud-timestamp"), nonce: header("x-mb-cloud-nonce"), signature: header("x-mb-cloud-signature") };
+    const signed = { timestamp: header("x-mengbot-cloud-timestamp"), nonce: header("x-mengbot-cloud-nonce"), signature: header("x-mengbot-cloud-signature") };
     if (power && path === CLOUD_POWER_PATH) {
       if (method !== "GET") { json(res, 405, { error: "method_not_allowed" }); return true; }
       const verdict = powerReads.verify({ ...signed, method, target: `${path}${url.search}`, body: "" });

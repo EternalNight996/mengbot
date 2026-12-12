@@ -10,10 +10,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchCloudSendFixture, type CloudSendFixture, type CloudTeamFixture } from "../scripts/testing/cloud-send-fixture.ts";
-import { resolveAgentBrowserBinary } from "./browser-engine.ts";
+import { resolveAgentBrowserBinary } from "./browser/browser-engine.ts";
 import { audienceBrowserSuffix } from "./browser/audience.ts";
-import { TEAM_SESSION_MAX_MS } from "./cloud-team.ts";
-import { personKey } from "./person-key.ts";
+import { TEAM_SESSION_MAX_MS } from "./cloud/cloud-team.ts";
+import { personKey } from "./person/person-key.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
 const OWNER = { email: "olive@acme.test", role: "owner" as const };
@@ -30,7 +30,7 @@ if (!REAL_BROWSER) console.log("skipping the Team Cloud sign-in check: it needs 
 /** Without a real browser, an agent-browser stand-in that logs each command with the session it is for, so the browser
  * each turn and each view reaches is visible by name. */
 const stub = REAL_BROWSER ? null : (() => {
-  const dir = mkdtempSync(join(tmpdir(), "mb-team-browser-stub-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-team-browser-stub-"));
   const engine = join(dir, "agent-browser"), log = join(dir, "commands.log");
   writeFileSync(engine, ["#!/bin/sh", `printf '%s %s\\n' "$AGENT_BROWSER_SESSION" "$1" >> '${log}'`,
     `if [ "$1" = session ]; then printf '{"success":true,"data":{"sessions":[]}}\\n'; fi`, "exit 0"].join("\n"), { mode: 0o755 });
@@ -44,7 +44,7 @@ let bot: { id: string; mainThreadId: string };
 let adaThread = "", cleoThread = "", roomId = "", roomThread = "";
 
 beforeAll(async () => {
-  fx = await launchCloudSendFixture({ onePasswordToken: `ops_fake-team-${randomBytes(8).toString("hex")}`, team: { id: "team-acme-1", name: "Acme", engine: ENGINE, ...(stub ? { env: { MB_AGENT_BROWSER_PATH: stub.engine } } : {}) } });
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: `ops_fake-team-${randomBytes(8).toString("hex")}`, team: { id: "team-acme-1", name: "Acme", engine: ENGINE, ...(stub ? { env: { MB_AGENT_BROWSER_PATH: stub.engine } } : {}) } });
   team = fx.team!;
   owner = (await team.pair(OWNER)).token!;
   admin = (await team.pair(ADMIN)).token!;

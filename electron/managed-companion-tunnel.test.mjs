@@ -28,11 +28,11 @@ const ORIGIN_TARGET =
         socketPath:
           "\\\\.\\pipe\\mengbot-companion-origin-31337-12345678-1234-1234-1234-123456789abc",
       }
-    : { pid: 31337, socketPath: "/tmp/mb-companion-origin-test/origin.sock" };
+    : { pid: 31337, socketPath: "/tmp/mengbot-companion-origin-test/origin.sock" };
 const temporaryDirectories = [];
 
 function temporaryDirectory() {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "mb-managed-tunnel-"));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "mengbot-managed-tunnel-"));
   temporaryDirectories.push(directory);
   return directory;
 }

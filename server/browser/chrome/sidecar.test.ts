@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { Cdp, CdpListeners } from "../../browser-sites.ts";
+import type { Cdp, CdpListeners } from "../browser-sites.ts";
 import { NO_PASSKEY_AUTHENTICATOR } from "../cdp/passkeys.ts";
 import type { ChromeIdentity } from "./identity.ts";
 import { IDENTITY_LANDS_MS, IdentitySidecars, startIdentitySidecar } from "./sidecar.ts";

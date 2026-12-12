@@ -10,7 +10,7 @@ import { DATA_DIR, type AppConfig } from "../config.ts";
 import { json, readBody } from "../harness/http.ts";
 import { IMPORTED_SKILLS_DIR, importedSkillsFor } from "../imported-skills.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { thisMachine } from "../setup-import.ts";
+import { thisMachine } from "../setup/setup-import.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { createSetupImportRoutes } from "./setup-import.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -32,7 +32,7 @@ const AUTH: Record<string, RequestAuth> = {
 
 /** A fixture home with one skill and one MCP server; never the real one. */
 function fixtureHome() {
-  const home = mkdtempSync(join(tmpdir(), "mb-setup-route-home-"));
+  const home = mkdtempSync(join(tmpdir(), "mengbot-setup-route-home-"));
   homes.push(home);
   const put = (path: string, text: string) => {
     mkdirSync(dirname(join(home, path)), { recursive: true });

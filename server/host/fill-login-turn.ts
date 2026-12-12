@@ -1,9 +1,9 @@
 // fill_login for one turn: filled by the server as one browser action, answered with a status in words, never a value.
 import type { Surface } from "../../shared/wire.ts";
-import type { BotLogins } from "../bot-logins.ts";
-import { BROWSER_CONTROL_REFUSAL } from "../browser-runtime.ts";
-import type { StepContext } from "../browser-steps.ts";
-import { fillLogin, type FillLoginDeps, type FillLoginOutcome } from "../login-fill.ts";
+import type { BotLogins } from "../bot/bot-logins.ts";
+import { BROWSER_CONTROL_REFUSAL } from "../browser/browser-runtime.ts";
+import type { StepContext } from "../browser/browser-steps.ts";
+import { fillLogin, type FillLoginDeps, type FillLoginOutcome } from "../login/login-fill.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { BotRecord } from "../store.ts";
 import { surfaceLabel } from "../surface.ts";
@@ -27,8 +27,8 @@ export interface FillLoginTurnDeps {
   claim(turn: Turn, resource: string): boolean;
   withSecretInput(session: string, spec: Spec, fill: () => Promise<FillLoginOutcome>, ctx: StepContext): Promise<FillLoginOutcome>;
   logins: Pick<BotLogins, "candidates" | "sitesFor" | "markUsed">;
-  /** Why 1Password's logins may be missing just now. */
-  onePasswordTrouble(): string | undefined;
+  /** Why Bitwarden's logins may be missing just now. */
+  bitwardenTrouble(): string | undefined;
   loginInput(session: string, spec: Spec, env: NodeJS.ProcessEnv): Pick<FillLoginDeps, "engine" | "insertText" | "press" | "click">;
   remember: FillLoginDeps["remember"];
   stepContext(bot: BotRecord, turn: Turn): StepContext;
@@ -50,8 +50,8 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
       return { ok: false, text: where ? `${ONLY_IN_BROWSER}${notHere}, and ${why}. ${signIn}` : `fill_login works in the built-in browser, and this conversation has none. ${signIn}` };
     }
     if (!deps.logins.sitesFor(bot.id).length) {
-      const trouble = deps.onePasswordTrouble();
-      return { ok: false, text: `You have no saved logins to fill${trouble ? ` (1Password could not be read just now: ${trouble})` : ""}. ${signIn}` };
+      const trouble = deps.bitwardenTrouble();
+      return { ok: false, text: `You have no saved logins to fill${trouble ? ` (Bitwarden could not be read just now: ${trouble})` : ""}. ${signIn}` };
     }
     if (!deps.moveToBrowser(turn)) {
       return { ok: false, text: `${ONLY_IN_BROWSER}${notHere}, and this run cannot move to your browser. ${signIn} For runs like this to sign in by themselves, the person can choose Browser under where this bot works.` };
@@ -81,7 +81,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
         submit: rawSubmit !== false,
         candidates: (host) => deps.logins.candidates(bot.id, host),
         available: async () => deps.logins.sitesFor(bot.id),
-        trouble: deps.onePasswordTrouble,
+        trouble: deps.bitwardenTrouble,
       }, {
         ...deps.loginInput(session, spec, env),
         remember: deps.remember,

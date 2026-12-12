@@ -11,15 +11,15 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { createComputerSharing, validateSharedFolders } from "../electron/computer-sharing.mjs";
+import { createComputerSharing, validateSharedFolders } from "../shared/runtime/computer-sharing.mjs";
 import { createCloudFilesService } from "../electron/cloud-sync.mjs";
-import { lendingForFiles } from "../electron/lent-folders.mjs";
-import { cloudPairingSignature } from "./cloud-home.ts";
+import { lendingForFiles } from "../shared/runtime/lent-folders.mjs";
+import { cloudPairingSignature } from "./cloud/cloud-home.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
-const HOST = "mb-t-0123456789ab.fly.dev";
+const HOST = "mengbot-t-0123456789ab.fly.dev";
 const PC_ORIGIN = `https://${HOST}`;
 const secret = randomBytes(32).toString("base64url");
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -53,14 +53,14 @@ async function ownerPairing(): Promise<string> {
   const body = JSON.stringify({ label: "MengBot app (Cloud)", ttlSeconds: 300 });
   const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
   const granted = await api("POST", "/api/cloud/pairing", { remote: true, headers: {
-    "content-type": "application/json", "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce,
-    "x-mb-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
+    "content-type": "application/json", "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce,
+    "x-mengbot-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
   }, body: JSON.parse(body) });
   return (await api("POST", "/api/auth/pair", { remote: true, body: { code: granted.body.code } })).body.token as string;
 }
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "mb-lent-e2e-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-lent-e2e-"));
   const dataDir = join(home, ".mengbot");
   mkdirSync(dataDir, { recursive: true });
   const cli = join(home, "fixture-claude.mjs");
@@ -144,7 +144,7 @@ async function botTools(botId: string) {
 }
 
 it("a lent folder keeps working while the Mac is away: read from the copy, changes saved and applied when it's back, both kept on a conflict", async () => {
-  const pc = realpathSync(mkdtempSync(join(tmpdir(), "mb-lent-pc-")));
+  const pc = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-lent-pc-")));
   const notes = join(pc, "Notes");
   mkdirSync(notes);
   writeFileSync(join(notes, "plan.md"), "the plan");

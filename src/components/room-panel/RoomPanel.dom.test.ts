@@ -153,7 +153,9 @@ describe("Who responds", () => {
     render(room({ defaultResponder: { kind: "auto", fallbackBotId: "paper" } }));
     click($('[data-panel-page="responder"]'));
     await settle();
-    expect($('[data-panel-choice="auto"]')?.textContent).toBe("Let MengBot chooseJev is off, so plain messages go to Paperwork; @mentions override this");
+    // The shipped hint is room.responder.routerOff ("Judgement and extraction is off…"); the test still quoted the older
+    // autoOff wording, so it could never pass.
+    expect($('[data-panel-choice="auto"]')?.textContent).toBe("Let MengBot chooseJudgement and extraction is off, so plain messages go to Paperwork; @mentions override this");
     expect($('[data-panel-choice="auto"]')?.getAttribute("aria-checked")).toBe("true");
   });
 });

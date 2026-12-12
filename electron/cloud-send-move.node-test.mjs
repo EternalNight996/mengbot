@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { EMPTY, itemKey } from "./cloud-send-parts.mjs";
-import { createCloudSend, sendNotice } from "./cloud-send.mjs";
+import { EMPTY, itemKey } from "../shared/runtime/cloud-send-parts.mjs";
+import { createCloudSend, sendNotice } from "../shared/runtime/cloud-send.mjs";
 import { manifestGaps, noGaps } from "./cloud-send-check.mjs";
 import { installCloudSend, openOwnerSession } from "./cloud-send-main.mjs";
 
-const CLOUD = "https://mb-u-1.fly.dev";
+const CLOUD = "https://mengbot-u-1.fly.dev";
 const LOCAL = "http://127.0.0.1:4100";
 const summary = (items, extra = {}) => ({ v: 1, appVersion: "0.1.120", items, chats: 1, ...extra });
 const bot = (id, parts) => ({ key: itemKey.bot(id), kind: "bot", label: id, id, parts });
@@ -229,7 +229,7 @@ test("Settings learns how many conversations are still to go, and a pass says ho
 
 test("a move's session counts as someone using My Cloud, so it stays awake; any other session main opens never does", async () => {
   const headers = [];
-  const fetchImpl = async (url, init) => { headers.push([String(url).replace(CLOUD, ""), init.headers["x-mb-background"] ?? null, init.body]); return json({ token: "mb_sess_fake" }); };
+  const fetchImpl = async (url, init) => { headers.push([String(url).replace(CLOUD, ""), init.headers["x-mengbot-background"] ?? null, init.body]); return json({ token: "mb_sess_fake" }); };
   const target = { origin: CLOUD, grant: async () => ({ origin: CLOUD, code: "C" }) };
   const moving = await openOwnerSession(target, fetchImpl, { label: "Move to My Cloud", background: false });
   await moving.call("GET", "/api/cloud-send");
@@ -251,7 +251,7 @@ test("a move's session counts as someone using My Cloud, so it stays awake; any 
     file: () => "/nonexistent/cloud-send.json", window: () => null, localOrigin: () => LOCAL,
     fetch: async (url, init) => {
       const route = String(url).replace(CLOUD, "");
-      if (route === "/api/auth/pair") { paired.push([JSON.parse(init.body).label, init.headers["x-mb-background"] ?? null]); return json({ token: "mb_sess_fake" }); }
+      if (route === "/api/auth/pair") { paired.push([JSON.parse(init.body).label, init.headers["x-mengbot-background"] ?? null]); return json({ token: "mb_sess_fake" }); }
       return json(route === "/api/cloud-send" || route === "/api/cloud-send?move=1" ? summary([]) : route === "/.well-known/mengbot/environment" ? { capabilities: { move: 1 } } : route === "/api/cloud-connections" ? listing : {});
     },
   });
@@ -268,7 +268,7 @@ test("an app or key that could not move is said with My Cloud's reason, counted,
   const outcome = await send.send({ reason: "move" });
   assert.deepEqual(outcome.result.bots, ["ember"]);
   assert.deepEqual(outcome.result.failed, [{ key: "key:openrouter", kind: "connection", label: "OpenRouter", error: "My Cloud said: this key is not for this Cloud", final: true }]);
-  assert.deepEqual(sendNotice(send.snapshot()).last.reasons, [{ what: { bots: [], skills: 0, logins: 0, onePassword: false, settings: 0, connections: 1, chats: false },
+  assert.deepEqual(sendNotice(send.snapshot()).last.reasons, [{ what: { bots: [], skills: 0, logins: 0, bitwarden: false, settings: 0, connections: 1, chats: false },
     error: "My Cloud said: this key is not for this Cloud" }]);
 });
 

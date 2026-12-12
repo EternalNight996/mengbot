@@ -131,7 +131,7 @@ describe("Codex generateMemoryText (fake CLI)", () => {
 
   beforeEach(() => {
     chmodSync(FAKE_CLI, 0o755);
-    scratch = mkdtempSync(join(tmpdir(), "mb-codex-bg-test-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-codex-bg-test-"));
     log = join(scratch, "exec.jsonl");
     mkdirSync(join(scratch, ".codex"), { recursive: true });
   });
@@ -168,7 +168,7 @@ describe("Codex generateMemoryText (fake CLI)", () => {
     const folder = call!.argv[call!.argv.indexOf("--cd") + 1]!;
     expect(realpathSync.native(dirname(folder))).toBe(realpathSync.native(dirname(call!.cwd)));
     expect(basename(folder)).toBe(basename(call!.cwd));
-    expect(basename(folder)).toMatch(/^mb-codex-background-/);
+    expect(basename(folder)).toMatch(/^mengbot-codex-background-/);
     expect(call!.cwd).not.toBe(scratch);
     expect(existsSync(call!.cwd)).toBe(false);
     expect(call!.env.CODEX_HOME).toBe(join(scratch, ".codex"));

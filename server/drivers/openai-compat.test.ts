@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { recordEvents } from "../testing/events.ts";
-import { buildTurnContext, replaysNatively } from "../turn-context.ts";
+import { buildTurnContext, replaysNatively } from "../turn/turn-context.ts";
 import { instanceConfigs } from "../config.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 import { flushNativeLogs } from "./native.ts";
@@ -136,6 +136,24 @@ describe("OpenAICompatDriver", () => {
     await inst.dispose();
   });
 
+  it("believes the capability labels a gateway puts on its models", async () => {
+    // Our gateway lists pictures, clips and speech beside chat: the labels are the honest filter, not the name shape.
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ object: "list", data: [
+      { id: "mengbot-deepseek-flash", object: "model", x_capability: "chat", x_capabilities: ["chat", "decision"] },
+      { id: "mengbot-image", object: "model", x_capability: "image" },
+      { id: "mengbot-tts", object: "model", x_capability: "tts" },
+      { id: "mengbot-realtime", object: "model", x_capability: "realtime" },
+      { id: "legacy-unlabelled", object: "model" },
+    ] })));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "openai-compat-gateway", displayName: "MengBot Aggregate", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url: "https://apikey.mengbot.com.cn/v1", key: "sk-gl-fixture" }),
+      environment: {},
+    });
+    await vi.waitFor(() => expect(inst.models.options.map((option) => option.id)).toEqual(["mengbot-deepseek-flash"]));
+    await inst.dispose();
+  });
+
   it("lists Gemini's chat models by their plain IDs", async () => {
     const fetchMock = vi.fn(async () => Response.json({ object: "list", data: [
       { id: "models/gemini-2.5-pro", object: "model", owned_by: "google" },
@@ -154,6 +172,21 @@ describe("OpenAICompatDriver", () => {
     });
     await vi.waitFor(() => expect(inst.models.options.map((option) => option.id)).toEqual(["gemini-2.5-pro", "gemini-2.5-flash"]));
     expect(fetchMock).toHaveBeenCalledWith("https://generativelanguage.googleapis.com/v1beta/openai/models", expect.anything());
+    await inst.dispose();
+  });
+
+  it("asks the vendor's documented model-list address when it is not /models", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ data: [{ id: "ernie-4.5" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "openai-compat-baidu", displayName: "Baidu", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({
+        url: "https://qianfan.baidubce.com/v2", key: "sk-fixture", modelsUrl: "https://qianfan.baidubce.com/v2/models",
+      }),
+      environment: {},
+    });
+    await vi.waitFor(() => expect(inst.models.options.map((option) => option.id)).toEqual(["ernie-4.5"]));
+    expect(fetchMock).toHaveBeenCalledWith("https://qianfan.baidubce.com/v2/models", expect.anything());
     await inst.dispose();
   });
 

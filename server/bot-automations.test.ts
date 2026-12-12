@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { tieAutomationsToBots } from "./bot-automations.ts";
+import { tieAutomationsToBots } from "./bot/bot-automations.ts";
 
 function fixture(bots: string[], owners: { routines?: string[]; runs?: string[]; webhooks?: string[]; apps?: string[]; waits?: string[] }) {
   let listener: ((change: { type: string; botId?: string }) => void) | undefined;

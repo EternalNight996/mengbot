@@ -20,7 +20,7 @@ function harness(over: Partial<FillLoginTurnDeps> & { at?: Surface | null } = {}
     claim: () => true,
     withSecretInput: (_session, _spec, fill) => fill(),
     logins: { sitesFor: () => [BANK], candidates: async () => [], markUsed: () => {} },
-    onePasswordTrouble: () => undefined,
+    bitwardenTrouble: () => undefined,
     loginInput: () => ({ engine: async () => null, insertText: async () => {}, press: async () => {}, click: async () => {} }),
     remember: () => {},
     stepContext: () => ({ botId: "b1", botName: "Statements", threadId: "t1", generation: "g1", turnId: () => null, record: false }),
@@ -57,14 +57,14 @@ describe("fill_login outside the bot's own browser", () => {
     expect(answer.text).toContain("Call request_sign_in so the person signs in on this computer.");
   });
 
-  it("never moves when the bot has no login to fill, and says 1Password could not be read", async () => {
+  it("never moves when the bot has no login to fill, and says Bitwarden could not be read", async () => {
     const { fill, moveToBrowser } = harness({
       logins: { sitesFor: () => [], candidates: async () => [], markUsed: () => {} },
-      onePasswordTrouble: () => "Could not reach 1Password. Check the internet connection and try again.",
+      bitwardenTrouble: () => "Could not reach the Bitwarden server. Check the address, that the server is running, and the network, then try again.",
     });
     const answer = await fill(bot, turn, undefined, undefined);
     expect(moveToBrowser).not.toHaveBeenCalled();
-    expect(answer.text).toBe("You have no saved logins to fill (1Password could not be read just now: Could not reach 1Password. Check the internet connection and try again.). Call request_sign_in so the person signs in on this computer.");
+    expect(answer.text).toBe("You have no saved logins to fill (Bitwarden could not be read just now: Could not reach the Bitwarden server. Check the address, that the server is running, and the network, then try again.). Call request_sign_in so the person signs in on this computer.");
   });
 
   it("never moves when the bot's browser cannot be its place, and says why", async () => {
@@ -92,16 +92,16 @@ describe("fill_login in the bot's own browser", () => {
     expect(answer).toEqual({ ok: false, text: "The browser is not available on this computer right now. Call request_sign_in instead." });
   });
 
-  it("says 1Password could not be read when no login matches the page", async () => {
+  it("says Bitwarden could not be read when no login matches the page", async () => {
     const { fill } = harness({
       at: "browser",
       target: async () => ({ session: "bot-b1", spec: { command: "agent-browser", env: {} }, env: {} }),
       loginInput: () => ({ engine: async () => ({ url: "https://bank.test/sign-in" }), insertText: async () => {}, press: async () => {}, click: async () => {} }),
-      onePasswordTrouble: () => "1Password is limiting requests right now. Try again in a few minutes.",
+      bitwardenTrouble: () => "Bitwarden is limiting requests right now. Try again in a few minutes.",
     });
     const answer = await fill(bot, turn, undefined, undefined);
     expect(answer.ok).toBe(false);
     expect(answer.text).toContain("No saved login for bank.test.");
-    expect(answer.text).toContain("1Password could not be read just now, so its logins may be missing: 1Password is limiting requests right now.");
+    expect(answer.text).toContain("Bitwarden could not be read just now, so its logins may be missing: Bitwarden is limiting requests right now.");
   });
 });

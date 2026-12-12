@@ -3,24 +3,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { loginFingerprints } from "./cloud-send-verify.ts";
-import { LOGIN_HANDOFF_REQUEST, LOGIN_HANDOFF_RESULT, ONE_PASSWORD_DEAD_HERE, receiveLoginHandoff, totpAddress, type ConnectionHandoffAnswer, type LoginHandoffResult } from "./login-handoff.ts";
-import { LoginStore } from "./login-store.ts";
-import { ONE_PASSWORD_MALFORMED, ONE_PASSWORD_REFUSED } from "./onepassword.ts";
+import { loginFingerprints } from "./cloud/cloud-send-verify.ts";
+import { BITWARDEN_DEAD_HERE, LOGIN_HANDOFF_REQUEST, LOGIN_HANDOFF_RESULT, receiveLoginHandoff, totpAddress, type ConnectionHandoffAnswer, type LoginHandoffResult } from "./login/login-handoff.ts";
+import { BITWARDEN_NOT_BITWARDEN, BITWARDEN_REFUSED } from "./bitwarden.ts";
+import { LoginStore } from "./login/login-store.ts";
 import { parseTotpKey } from "./totp.ts";
 
 // Obvious fakes only.
 const PASSWORD = "fake-handoff-Passw0rd";
-const TOKEN = "ops_fake-handoff-token";
+const CREDENTIALS = { serverUrl: "https://vault.example.test", email: "person@example.test", masterPassword: "fake-handoff-master" };
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
-function setup(onePasswordProblem?: () => string | undefined) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-login-handoff-"));
+function setup(bitwardenProblem?: () => string | undefined) {
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-login-handoff-"));
   dirs.push(dir);
   const store = new LoginStore({ dataDir: dir });
   const posted: LoginHandoffResult[] = [];
-  const ask = (message: unknown) => receiveLoginHandoff(message, store, (reply) => { posted.push(reply); return true; }, onePasswordProblem);
+  const ask = (message: unknown) => receiveLoginHandoff(message, store, (reply) => { posted.push(reply); return true; }, bitwardenProblem);
   return { store, posted, ask };
 }
 
@@ -35,43 +35,43 @@ describe("the private login handoff to the desktop's main process", () => {
     expect(parseTotpKey((posted[0] as { login: { totp: string } }).login.totp)).toEqual(totp);
   });
 
-  it("hands the 1Password token with its vaults' bots, and says plainly when there is nothing to hand", () => {
+  it("hands the Bitwarden account with its vaults' bots, and says plainly when there is nothing to hand", () => {
     const { store, posted, ask } = setup();
-    ask({ type: LOGIN_HANDOFF_REQUEST, requestId: "request-0002", what: { kind: "1password" } });
-    store.setOnePasswordToken(TOKEN);
-    store.setOnePasswordGrant("v1", ["pepper"]);
-    ask({ type: LOGIN_HANDOFF_REQUEST, requestId: "request-0003", what: { kind: "1password" } });
+    ask({ type: LOGIN_HANDOFF_REQUEST, requestId: "request-0002", what: { kind: "bitwarden" } });
+    store.setBitwardenCredentials(CREDENTIALS);
+    store.setBitwardenGrant("v1", ["pepper"]);
+    ask({ type: LOGIN_HANDOFF_REQUEST, requestId: "request-0003", what: { kind: "bitwarden" } });
     ask({ type: LOGIN_HANDOFF_REQUEST, requestId: "request-0004", what: { kind: "login", id: "gone" } });
     expect(posted).toEqual([
-      { type: LOGIN_HANDOFF_RESULT, requestId: "request-0002", ok: false, error: "1Password is not connected on this computer." },
-      { type: LOGIN_HANDOFF_RESULT, requestId: "request-0003", ok: true, onePassword: { token: TOKEN, grants: { v1: ["pepper"] } } },
+      { type: LOGIN_HANDOFF_RESULT, requestId: "request-0002", ok: false, error: "Bitwarden is not connected on this computer." },
+      { type: LOGIN_HANDOFF_RESULT, requestId: "request-0003", ok: true, bitwarden: { ...CREDENTIALS, grants: { v1: ["pepper"] } } },
       { type: LOGIN_HANDOFF_RESULT, requestId: "request-0004", ok: false, error: "This login is no longer saved on this computer." },
     ]);
   });
 
-  it("does not hand over a 1Password token that 1Password refused on this computer, and says how to fix it here", () => {
-    let problem: string | undefined = ONE_PASSWORD_REFUSED;
+  it("does not hand over a Bitwarden account that Bitwarden refused on this computer, and says how to fix it here", () => {
+    let problem: string | undefined = BITWARDEN_REFUSED;
     const { store, posted, ask } = setup(() => problem);
-    store.setOnePasswordToken(TOKEN);
-    ask({ type: LOGIN_HANDOFF_REQUEST, requestId: "request-0101", what: { kind: "1password" } });
-    problem = ONE_PASSWORD_MALFORMED;
-    ask({ type: LOGIN_HANDOFF_REQUEST, requestId: "request-0102", what: { kind: "1password" } });
-    // Not reaching 1Password says nothing about the token: My Cloud checks it for itself.
-    problem = "Could not reach 1Password. Check the internet connection and try again.";
-    ask({ type: LOGIN_HANDOFF_REQUEST, requestId: "request-0103", what: { kind: "1password" } });
+    store.setBitwardenCredentials(CREDENTIALS);
+    ask({ type: LOGIN_HANDOFF_REQUEST, requestId: "request-0101", what: { kind: "bitwarden" } });
+    problem = BITWARDEN_NOT_BITWARDEN;
+    ask({ type: LOGIN_HANDOFF_REQUEST, requestId: "request-0102", what: { kind: "bitwarden" } });
+    // Not reaching Bitwarden says nothing about the account: My Cloud checks it for itself.
+    problem = "Could not reach the Bitwarden server. Check the address, that the server is running, and the network, then try again.";
+    ask({ type: LOGIN_HANDOFF_REQUEST, requestId: "request-0103", what: { kind: "bitwarden" } });
     expect(posted).toEqual([
-      { type: LOGIN_HANDOFF_RESULT, requestId: "request-0101", ok: false, error: ONE_PASSWORD_DEAD_HERE },
-      { type: LOGIN_HANDOFF_RESULT, requestId: "request-0102", ok: false, error: ONE_PASSWORD_DEAD_HERE },
-      { type: LOGIN_HANDOFF_RESULT, requestId: "request-0103", ok: true, onePassword: { token: TOKEN, grants: {} } },
+      { type: LOGIN_HANDOFF_RESULT, requestId: "request-0101", ok: false, error: BITWARDEN_DEAD_HERE },
+      { type: LOGIN_HANDOFF_RESULT, requestId: "request-0102", ok: false, error: BITWARDEN_DEAD_HERE },
+      { type: LOGIN_HANDOFF_RESULT, requestId: "request-0103", ok: true, bitwarden: { ...CREDENTIALS, grants: {} } },
     ]);
-    expect(JSON.stringify(posted.slice(0, 2))).not.toContain(TOKEN);
+    expect(JSON.stringify(posted.slice(0, 2))).not.toContain(CREDENTIALS.masterPassword);
   });
 
   it("answers nothing to a malformed ask, and leaves every other private message to its own handler", () => {
     const { store, posted, ask } = setup();
-    store.setOnePasswordToken(TOKEN);
+    store.setBitwardenCredentials(CREDENTIALS);
     for (const malformed of [
-      { type: LOGIN_HANDOFF_REQUEST, requestId: "x", what: { kind: "1password" } },
+      { type: LOGIN_HANDOFF_REQUEST, requestId: "x", what: { kind: "bitwarden" } },
       { type: LOGIN_HANDOFF_REQUEST, requestId: "request-0005", what: { kind: "everything" } },
       { type: LOGIN_HANDOFF_REQUEST, requestId: "request-0006", what: { kind: "login", id: "../../etc" } },
       { type: LOGIN_HANDOFF_REQUEST, requestId: "request-0007" },

@@ -2,22 +2,53 @@ import { useState } from "react";
 
 import { t } from "@/lib/i18n";
 import { api, useStore } from "@/state/store";
-import type { LiveProvider, LiveSettings } from "../../shared/wire";
+import { DOMESTIC_LIVE_PROVIDERS, domesticLiveProvider } from "../../shared/live-providers";
+import type { LiveProviderChoice, LiveSettings } from "../../shared/wire";
 import { Select } from "./Select";
 
-type ProviderPatch = Partial<Pick<LiveSettings, "provider" | "azureEndpoint" | "azureDeployment">>;
+type ProviderPatch = Partial<Pick<LiveSettings, "provider" | "azureEndpoint" | "azureDeployment" | "liveEndpoint" | "liveModel">>;
 
 const FIELD = "w-full rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-[13px] text-ink outline-none focus:border-accent/60";
 
+/** The provider a Live call runs on: OpenAI itself, Azure, or one China-hosted realtime model.
+ * A China-hosted provider keeps its address and model here, editable, because a vendor that
+ * renames either is a settings change rather than a new release. */
 export function LiveProviderSettings() {
   const { state, dispatch } = useStore();
   const live: LiveSettings = state.config?.live ?? { configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 };
-  const provider: LiveProvider = live.provider ?? "moss";
+  const provider: LiveProviderChoice = live.provider ?? "openai";
+  const domestic = domesticLiveProvider(provider);
   const [endpoint, setEndpoint] = useState(live.azureEndpoint ?? "");
   const [deployment, setDeployment] = useState(live.azureDeployment ?? "");
+  const [socket, setSocket] = useState(live.liveEndpoint ?? "");
+  const [model, setModel] = useState(live.liveModel ?? "");
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [verdict, setVerdict] = useState<{ ok: boolean; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const azureChanged = endpoint.trim() !== (live.azureEndpoint ?? "") || deployment.trim() !== (live.azureDeployment ?? "");
+  const domesticChanged = socket.trim() !== (live.liveEndpoint ?? "") || model.trim() !== (live.liveModel ?? "");
+
+  /** Opens one real session to the chosen provider, so a wrong key or address shows here and not mid-call. */
+  const test = async () => {
+    if (testing) return;
+    setTesting(true);
+    setVerdict(null);
+    setError(null);
+    try {
+      const result = await api<{ ok: true; latencyMs: number; provider: string } | { ok: false; reason: string }>(
+        "/api/live/domestic/test",
+        { method: "POST", body: "{}", timeoutMs: 25_000 },
+      );
+      setVerdict(result.ok
+        ? { ok: true, text: t("call.live.testOk", { provider: result.provider, ms: String(result.latencyMs) }) }
+        : { ok: false, text: t("call.live.testFailed", { reason: result.reason }) });
+    } catch (failure) {
+      setVerdict({ ok: false, text: failure instanceof Error ? failure.message : String(failure) });
+    } finally {
+      setTesting(false);
+    }
+  };
 
   const save = async (patch: ProviderPatch) => {
     setSaving(true);
@@ -40,20 +71,13 @@ export function LiveProviderSettings() {
           size="sm"
           value={provider}
           disabled={saving}
-          onChange={(event) => void save({ provider: event.target.value as LiveProvider })}
+          onChange={(event) => void save({ provider: event.target.value as LiveProviderChoice })}
         >
-          <option value="moss">MOSS-Live（默认）</option>
-          <option value="doubao">豆包实时语音</option>
-          <option value="qwen">Qwen Audio Realtime</option>
           <option value="openai">{t("call.live.provider.openai")}</option>
           <option value="azure">{t("call.live.provider.azure")}</option>
+          {DOMESTIC_LIVE_PROVIDERS.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
         </Select>
       </label>
-      {(provider === "moss" || provider === "doubao" || provider === "qwen") && (
-        <div className="rounded-lg border border-hairline bg-inset px-3 py-2 text-[12px] leading-relaxed text-ink-secondary">
-          该厂商实时语音适配器正在接入；完成前请选择 OpenAI 或 Azure。
-        </div>
-      )}
       {provider === "azure" && (
         <form
           className="flex flex-col gap-2"
@@ -98,6 +122,74 @@ export function LiveProviderSettings() {
             </button>
           )}
         </form>
+      )}
+      {domestic && (
+        <form
+          className="flex flex-col gap-2"
+          data-live-provider={domestic.id}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save({ liveEndpoint: socket.trim(), liveModel: model.trim() });
+          }}
+        >
+          <label className="flex flex-col gap-1">
+            <span className="text-[12px] text-ink-secondary">{t("call.live.endpoint")}</span>
+            <input
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              value={socket}
+              placeholder={domestic.endpoint || "wss://…"}
+              onChange={(event) => setSocket(event.target.value)}
+              className={FIELD}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[12px] text-ink-secondary">{t("call.live.model")}</span>
+            <input
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              value={model}
+              placeholder={domestic.model || "model-id"}
+              onChange={(event) => setModel(event.target.value)}
+              className={FIELD}
+            />
+          </label>
+          <div className="text-[12px] text-ink-tertiary">{t("call.live.domesticHint")}</div>
+          <div data-live-domestic-pending className="text-[12px] text-ink-tertiary">{t("call.live.domesticPending")}</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-live-test
+              disabled={testing || saving}
+              onClick={() => void test()}
+              className="rounded-lg bg-control px-3 py-1.5 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
+            >
+              {testing ? t("call.live.testing") : t("call.live.test")}
+            </button>
+            {domesticChanged && (
+              <button
+                type="submit"
+                disabled={saving}
+                className="self-start rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
+              >
+                {t("common.save")}
+              </button>
+            )}
+            {domestic.docsUrl && (
+              <a className="text-[12px] text-accent hover:underline" href={domestic.docsUrl} target="_blank" rel="noreferrer">
+                {t("call.live.domesticDocs")}
+              </a>
+            )}
+          </div>
+        </form>
+      )}
+      {verdict && (
+        <div role="status" data-live-test-result={verdict.ok ? "ok" : "failed"} className={verdict.ok ? "text-[12px] text-success" : "text-[12px] text-danger"}>
+          {verdict.text}
+        </div>
       )}
       {error && <div className="text-[12px] text-danger">{error}</div>}
     </div>

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>商户接入 · MengBot Cloud</title>
+<link rel="icon" href="/icon.png">
+<style>
+:root{--ink:#171b19;--muted:#5d655f;--soft:#8a918b;--paper:#f6f3ea;--card:#fffdf8;--line:#e5dfd1;--line-strong:#d5cdbb;--green:#176b52;--orange:#c94f2e;--gold:#8a6412;--brand:url({{BRAND_ICON}})}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;color:var(--ink);font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--paper)}
+body{padding:28px 18px 60px}
+.wrap{max-width:760px;margin:0 auto}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;margin-bottom:20px}
+.mark{width:38px;height:38px;border-radius:11px;background:var(--brand) center/cover no-repeat #fff;box-shadow:0 8px 22px rgba(23,107,82,.18)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px;box-shadow:0 18px 50px rgba(30,36,32,.06)}
+h1{font-size:22px;margin:0 0 6px}
+h2{font-size:15px;margin:22px 0 10px}
+p.sub{color:var(--muted);font-size:13.5px;line-height:1.75;margin:0 0 18px}
+label.field{display:block;font-size:13px;color:var(--muted);margin:0 0 14px}
+input,select{width:100%;height:44px;border:1px solid var(--line-strong);border-radius:10px;background:#fff;padding:0 12px;font-size:14px;margin-top:6px}
+button{height:42px;padding:0 18px;border-radius:10px;border:1px solid var(--line-strong);background:#fff;font-size:14px;cursor:pointer}
+button.primary{background:var(--green);border-color:var(--green);color:#fff}
+button:disabled{opacity:.55;cursor:not-allowed}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.msg{font-size:13px;color:var(--orange);min-height:18px}
+.ok{color:var(--green)}
+.secret{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:#f4f1e6;border:1px dashed var(--line-strong);border-radius:10px;padding:12px;word-break:break-all;font-size:13px}
+.hint{font-size:12.5px;color:var(--soft);line-height:1.7}
+.hidden{display:none!important}
+a.link{color:var(--green);text-decoration:none}
+.notice{background:#fbf3dc;border:1px solid #ecd9a6;border-radius:12px;padding:12px 14px;font-size:13px;color:#6b5316}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><span class="mark"></span><div>MengBot Cloud<small style="display:block;font-size:10px;letter-spacing:.26em;color:var(--soft)">MERCHANT ONBOARDING</small></div></div>
+
+  <div class="card">
+    <h1>商户接入</h1>
+    <p class="sub">把你的云端实例接到 MengBot 托管：注册商户 → 拿到服务端凭据 → 订阅商户套餐。
+    个人订阅请去 <a class="link" href="/subscribe">订阅页</a>。</p>
+
+    <div id="gate" class="hidden">
+      <div class="notice">商户注册需要一个 MengBot 账号（用于归属与账单）。先登录，再创建商户。</div>
+      <label class="field" style="margin-top:14px">邮箱<input id="loginEmail" type="email" autocomplete="username" placeholder="you@example.com"></label>
+      <label class="field">密码<input id="loginPassword" type="password" autocomplete="current-password" placeholder="账号密码"></label>
+      <div class="row"><button class="primary" id="loginBtn" onclick="loginNow()">登录</button><button class="ghost" onclick="ssoLogin()">用 MengBot 账号一键登录</button><span class="msg" id="loginMsg"></span></div>
+      <p class="hint" style="margin-top:12px">没有账号？<a class="link" href="/register">注册</a>　·　订阅与订单在 <a class="link" href="/account">账号页</a></p>
+    </div>
+
+    <div id="form" class="hidden">
+      <label class="field">商户名称<input id="name" placeholder="例如：Memory Eternal" autocomplete="off"></label>
+      <label class="field">用途
+        <select id="kind">
+          <option value="business">商务托管：把云端实例接入 MengBot</option>
+          <option value="client">客户端订阅：给 bot 客户端用的订阅主体</option>
+        </select>
+      </label>
+      <p class="hint" style="margin:0 0 14px">套餐在下一步的订阅页选（这里只创建商户，不重复选）。客户端订阅同样需要一个商户主体，创建后把商户 ID 与服务端凭据配置到客户端即可。</p>
+      <div class="row"><button class="primary" id="submit" onclick="register()">提交商户申请</button><span class="msg" id="msg"></span></div>
+      <div class="row" style="margin-top:10px"><button class="ghost" onclick="claimCredential()">已通过审核？领取商户凭据</button><span class="msg" id="claimMsg"></span></div>
+      <p class="hint" style="margin-top:14px">提交后进入人工审核（通知管理员，通常很快）；通过后回到本页点「领取凭据」，凭据只显示一次。</p>
+    </div>
+
+    <div id="done" class="hidden">
+      <div id="doneTitle" class="ok" style="font-weight:700;margin-bottom:8px"></div>
+      <p class="hint">服务端凭据（只显示这一次，请立刻保存到你的环境变量）：</p>
+      <div class="secret" id="credential"></div>
+      <div class="row" style="margin-top:16px">
+        <button class="ghost" id="claimDone" onclick="claimCredential()">领取凭据</button>
+        <button class="primary" id="goSubscribe" hidden>去订阅商户套餐</button>
+        <button class="ghost" id="copyCred" hidden onclick="copyCredential()">复制凭据</button>
+        <button class="ghost" id="rotateCred" hidden onclick="rotateCredential()">轮换凭据</button>
+      </div>
+      <p class="hint" style="margin-top:14px">凭据用法：<code>Authorization: Bearer mbz_…</code> 调
+        <code>GET /api/v1/merchants/{id}/subscription</code> 与 <code>/accounts</code>。</p>
+    </div>
+  </div>
+</div>
+<script>
+var created = null;
+function ssoLogin(){
+  location.href = '/auth/cloud/start?as=user&next=' + encodeURIComponent('/merchant');
+}
+async function loginNow(){
+  var email = document.getElementById('loginEmail').value.trim();
+  var password = document.getElementById('loginPassword').value;
+  var msg = document.getElementById('loginMsg');
+  if (!email || !password) { msg.textContent = '填邮箱和密码'; return; }
+  document.getElementById('loginBtn').disabled = true;
+  msg.textContent = '';
+  try {
+    var r = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: email, password: password }) });
+    var data = await r.json().catch(function(){ return {}; });
+    if (!r.ok) { msg.textContent = data.error || '登录失败'; document.getElementById('loginBtn').disabled = false; return; }
+    await boot();
+    document.getElementById('loginBtn').disabled = false;
+  } catch (e) {
+    msg.textContent = '网络错误';
+    document.getElementById('loginBtn').disabled = false;
+  }
+}
+async function boot(){
+  var r = await fetch('/api/auth/me', { credentials: 'same-origin' });
+  var ok = r.ok;
+  document.getElementById('gate').classList.toggle('hidden', ok);
+  document.getElementById('form').classList.toggle('hidden', !ok);
+}
+async function register(){
+  var name = document.getElementById('name').value.trim();
+  var kind = document.getElementById('kind').value === 'client' ? 'client' : 'business';
+  var plan = kind === 'client' ? 'sub-pro' : 'sub-merchant';
+  var msg = document.getElementById('msg');
+  if (!name) { msg.textContent = '填个商户名称'; return; }
+  document.getElementById('submit').disabled = true;
+  msg.textContent = '';
+  try {
+    var r = await fetch('/api/merchant/register', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: name, planSku: plan, kind: kind }) });
+    var data = await r.json().catch(function(){ return {}; });
+    if (!r.ok) { msg.textContent = data.error || '创建失败'; document.getElementById('submit').disabled = false; return; }
+    showDone(data, Boolean(data.pending));
+  } catch (e) {
+    msg.textContent = '网络错误';
+    document.getElementById('submit').disabled = false;
+  }
+}
+function showDone(data, pending){
+  created = data;
+  document.getElementById('form').classList.add('hidden');
+  document.getElementById('done').classList.remove('hidden');
+  document.getElementById('doneTitle').textContent = pending
+    ? '申请已提交审核：' + data.name + '（' + data.id + '）'
+    : '商户已通过审核：' + (data.name || data.merchantId);
+  document.getElementById('credential').textContent = pending
+    ? '审核通过后点「领取凭据」显示 mbz_ 凭据（只显示一次）。'
+    : data.credential;
+  document.getElementById('claimDone').hidden = !pending;
+  document.getElementById('goSubscribe').hidden = pending || !data.subscribeUrl;
+  document.getElementById('copyCred').hidden = pending;
+  document.getElementById('rotateCred').hidden = pending;
+  if (!pending && data.subscribeUrl) document.getElementById('goSubscribe').onclick = function(){ location.href = data.subscribeUrl; };
+}
+async function claimCredential(){
+  var msg = document.getElementById('claimMsg');
+  try {
+    var r = await fetch('/api/merchant/claim', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(created ? { merchantId: created.id || created.merchantId } : {}) });
+    var data = await r.json().catch(function(){ return {}; });
+    if (!r.ok) {
+      var text = data.error || '领取失败';
+      if (msg) msg.textContent = text;
+      var cred = document.getElementById('credential');
+      if (cred && !document.getElementById('done').classList.contains('hidden')) cred.textContent = text;
+      return;
+    }
+    if (msg) msg.textContent = '';
+    data.id = data.merchantId || data.id;
+    showDone(data, false);
+  } catch (e) {
+    if (msg) msg.textContent = '网络错误';
+    var cred = document.getElementById('credential');
+    if (cred && !document.getElementById('done').classList.contains('hidden')) cred.textContent = '网络错误';
+  }
+}
+async function rotateCredential(){
+  if (!created) return;
+  if (!confirm('轮换后旧凭据立即失效，所有用它的服务端都要更新。继续？')) return;
+  var r = await fetch('/api/merchant/rotate', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ merchantId: created.id }) });
+  var data = await r.json().catch(function(){ return {}; });
+  if (!r.ok) { alert(data.error || '轮换失败'); return; }
+  created.credential = data.credential;
+  document.getElementById('credential').textContent = data.credential;
+  alert('已轮换，新凭据已显示在页面上（只显示这一次）。');
+}
+function copyCredential(){
+  if (!created) return;
+  navigator.clipboard && navigator.clipboard.writeText(created.credential);
+}
+boot();
+</script>
+</body>
+</html>

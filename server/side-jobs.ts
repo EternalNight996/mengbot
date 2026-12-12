@@ -6,8 +6,8 @@ import { z } from "zod";
 import { helperModelAllowed } from "../shared/wire.ts";
 import type { ProviderAdapter, ProviderInstance, SmallModelFallback, TextGenerationOptions } from "./contracts.ts";
 import { refusesModel } from "./quick-model-fallback.ts";
-import { fastModelFor } from "./turn-route.ts";
-import type { UsageRow, UsageTrigger } from "./usage-ledger.ts";
+import { fastModelFor } from "./turn/turn-route.ts";
+import type { UsageRow, UsageTrigger } from "./usage/usage-ledger.ts";
 
 /** config.json `helper`: a connected instance and optionally one of its models. Stored config only, so a settings
  * request cannot set it; a mistyped entry reads as no helper rather than costing the whole config. */

@@ -2,8 +2,8 @@ import type { Surface } from "../shared/wire.ts";
 import { canWorkOnCloud, type CloudEngine } from "../shared/cloud-computer.ts";
 import { canUseMcpServer } from "../shared/tool-scope.ts";
 import { placeRowText, type PlaceRow, type PlaceSource } from "../shared/place-view.ts";
-import { PLAIN_WORDS } from "./local-computer-guidance.ts";
-import { theirComputer, type LentPlatform } from "./lent-computers.ts";
+import { PLAIN_WORDS } from "./local/local-computer-guidance.ts";
+import { theirComputer, type LentPlatform } from "./lent/lent-computers.ts";
 export type { Surface, PlaceSource };
 
 /** The bot's "Works on" setting; undefined = Auto. */

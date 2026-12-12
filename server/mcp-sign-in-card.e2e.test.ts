@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-import { launchVerificationServer } from "../scripts/control-mb.ts";
+import { launchVerificationServer } from "../scripts/control-mengbot.ts";
 import { startFakePostiz, type FakePostiz } from "./testing/fake-postiz.ts";
 
 /** A real server with the fake Claude engine held mid-turn until the gate opens, a stand-in OAuth provider, and Iris's
@@ -14,7 +14,7 @@ async function onSignInCard(run: (f: {
   messages: () => Promise<any[]>; card: () => Promise<any>; endTurn: () => Promise<void>;
 }) => Promise<void>) {
   const provider = await startFakePostiz();
-  const scratch = mkdtempSync(join(tmpdir(), "mb-mcp-sign-in-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-mcp-sign-in-"));
   const gate = join(scratch, "finish");
   const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {

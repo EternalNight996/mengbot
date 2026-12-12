@@ -5,9 +5,16 @@ import { composeEnvelope } from "./envelope.ts";
 import { assignmentLevel } from "./level.ts";
 import type { RuntimeStore } from "./store.ts";
 import { answersSender, asking, awaited, childrenSince, settledSince, clip, continuations, CUT_TWICE, duration, isTerminal, loopStop, nextGuard, outwardDetail, ownsConversation, path, restartNote, wakeOwner } from "./tree.ts";
+import type { AcceptanceDefinition } from "../acceptance/types.ts";
 import { DEFAULT_LIMITS, type Answerer, type Assignment, type Assignee, type Clock, type EndResult, type EnqueueRequest, type EnqueueResult, type EnvelopeNames,
   type EventKind, type InboxItem, type InboxKind, type Level, type Limits, type LiveEdge, type Origin, type Outcome, type Owner,
   type Reply, type Requester, type RunInput, type RunResult, type StatusView, type TurnRunner } from "./types.ts";
+
+/** One request means the same words AND the same finish line: a different acceptance is different work. */
+function sameAcceptance(a: AcceptanceDefinition | undefined, b: AcceptanceDefinition | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return a.kind === b.kind && a.spec === b.spec && (a.timeoutMs ?? 0) === (b.timeoutMs ?? 0);
+}
 
 export interface RuntimeOptions {
   /** Default: Date.now and performance.now. */
@@ -151,7 +158,10 @@ export class Runtime {
     const live = this.turns.get(rootId);
     // Dropping the handle without an abort makes turnEnded ignore the run() result that follows.
     this.turns.delete(rootId);
-    const evidence = result.evidence ? { evidence: result.evidence } : {};
+    const evidence = {
+      ...(result.evidence ? { evidence: result.evidence } : {}),
+      ...(result.acceptanceResult ? { acceptanceResult: result.acceptanceResult } : {}),
+    };
     const outcome: RunResult = result.needsInput
       ? { kind: "needs_input", question: result.needsInput.question, ...(result.needsInput.cards ? { cards: result.needsInput.cards } : {}), ...evidence }
       : result.continue
@@ -198,7 +208,8 @@ export class Runtime {
     }
     if (parent) {
       const existing = this.store.children(parent.id).findLast(c => c.brief === brief && c.mode === mode && c.assignee.botId === target.botId &&
-        c.assignee.destination.threadId === target.destination.threadId && c.assignee.destination.groupId === target.destination.groupId);
+        c.assignee.destination.threadId === target.destination.threadId && c.assignee.destination.groupId === target.destination.groupId
+        && sameAcceptance(c.acceptance, req.acceptance));
       if (existing && !(req.rework && isTerminal(existing))) return { ok: true, assignment: existing, duplicate: true };
       if (parent.depth + 1 > this.limits.depth) return refuse(`Assignment depth limit reached (${this.limits.depth})`);
       if (root?.budgets && root.budgets.requests + 1 > this.limits.requests) {
@@ -213,6 +224,7 @@ export class Runtime {
       id: randomUUID(), rootId: parent ? parent.rootId : "", ...(parent ? { parentId: parent.id } : {}), depth: parent ? parent.depth + 1 : 0,
       origin: root ? root.origin : req.origin, requester: req.requester, assignee: target, mode,
       reply: req.reply ?? (mode === "notify" ? "none" : "resume"), brief, ...(req.doneWhen ? { doneWhen: req.doneWhen } : {}),
+      ...(req.acceptance ? { acceptance: req.acceptance } : {}),
       status: "queued", level, levelSource: source, executions: 0, restarts: 0, createdAt: now, lastActivityAt: now, result: "",
       rework: Boolean(req.rework), ...(req.approved !== undefined ? { approved: req.approved } : {}),
       ...(req.batchKey !== undefined ? { batchKey: req.batchKey } : {}), version: 1,
@@ -458,12 +470,13 @@ export class Runtime {
     const problem = this.safe("validate", () => this.runner.validate(n, parentRow));
     if (!this.lastThrew && problem) { this.settle(n, "failed", "refused", problem); return; }
     if (result.evidence) n.evidence = result.evidence;
+    if (result.acceptanceResult) n.acceptanceResult = result.acceptanceResult;
     const root = n.parentId ? this.store.get(n.rootId) : n;
     if (result.kind === "continue") {
       // The count comes from events because dispatch deletes n.continuation.
       n.result = clip(result.text, RESULT_MAX);
       n.guard = nextGuard(n.guard, result.evidence);
-      const stop = loopStop(n.guard, result.text);
+      const stop = loopStop(n.guard, result.text, { attempts: n.executions, acceptance: n.acceptance !== undefined });
       if (stop) {
         this.store.update(n, { kind: "stalled", at: now, detail: `no progress: ${stop.reason}` });
         this.settle(n, "failed", "stalled", stop.detail);

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0b0c" />
+<meta name="robots" content="noindex, nofollow" />
+<title>MengBot 手机端 · 调试检验端</title>
+<link rel="stylesheet" href="/debug/mobile.css" />
+<script src="/debug/mobile.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <div class="grow">
+    <h1>MengBot 手机端 · 调试检验端</h1>
+    <p id="meta" class="meta">正在读取环境…</p>
+  </div>
+  <div class="actions">
+    <button id="run-page" type="button" class="btn primary">页面自检</button>
+    <button id="run-ui" type="button" class="btn">App 内检查</button>
+    <button id="copy" type="button" class="btn">复制报告</button>
+    <button id="clear" type="button" class="btn ghost">清空</button>
+  </div>
+</header>
+
+<p id="summary" class="summary" role="status">尚未运行。</p>
+<p class="hint">页面自检在当前页跑（环境 / PWA / API / 配对 / 云端独立性 / 事件流）。App 内检查会开一个手机尺寸的 App 窗口，在里面点会话、走返回、试深链和配对页——弹窗被拦截时按钮会报错，允许后重试即可。</p>
+
+<main class="grid">
+  <section class="card" aria-labelledby="page-title">
+    <h2 id="page-title">页面自检</h2>
+    <div id="page-results" class="results"><p class="empty">点「页面自检」开始。</p></div>
+  </section>
+  <section class="card" aria-labelledby="ui-title">
+    <h2 id="ui-title">App 内检查 <span class="tag">需要 App 窗口</span></h2>
+    <div id="ui-results" class="results"><p class="empty">点「App 内检查」开始。</p></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p class="hint">说明：本页只读，不改数据；所有请求同源、沿用你当前登录态。报告可在下方复制给开发。</p>
+  <pre id="report" class="report" aria-live="polite"></pre>
+</footer>
+</body>
+</html>

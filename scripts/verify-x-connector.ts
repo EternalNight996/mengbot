@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { launchVerificationServer, type VerificationServer } from "./control-mb.ts";
+import { launchVerificationServer, type VerificationServer } from "./control-mengbot.ts";
 import { fixtureApi, mountPreview, type MountedPreview } from "./testing/preview-fixture.ts";
 
 const RELAY_PATH = "/api/cloud/services/x", PLAN_TOKEN = "mb_x_verify_fixture", OWN_KEY = "treg_verify_fixture_key";
@@ -29,7 +29,7 @@ async function serveStub(): Promise<{ server: Server; url: string }> {
 }
 
 const stub = await serveStub();
-const output = process.env.MB_UI_EVIDENCE_DIR || "/tmp/mb-x-connector-evidence";
+const output = process.env.MB_UI_EVIDENCE_DIR || "/tmp/mengbot-x-connector-evidence";
 mkdirSync(output, { recursive: true });
 const { chromium } = await import(process.env.MB_VERIFY_PLAYWRIGHT || "playwright");
 const browser = await chromium.launch({ headless: true, executablePath: process.env.MB_VERIFY_BROWSER_CHROME || undefined });

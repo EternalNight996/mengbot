@@ -5,7 +5,7 @@ import { MAX_WINDOW_MINUTES } from "../cache-keepwarm.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { Handoffs, handedStateUsable, sessionStart, unseenMessages, type HandedState, type HandoffStore, type SessionStart } from "../delta-context.ts";
 import { sessionIdlePolicy } from "../drivers/session-idle.ts";
-import { roomSessionsEnabled } from "../room-context-settings.ts";
+import { roomSessionsEnabled } from "../room/room-context-settings.ts";
 import type { Message } from "../store.ts";
 import { isRoomContextMessage, type RoomLine, type RoomWindow } from "./room-transcript.ts";
 

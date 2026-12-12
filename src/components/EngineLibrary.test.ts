@@ -1,8 +1,13 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { InstanceInfo } from "@/state/store";
 import { EngineCard, EngineSections, engineReady } from "./EngineLibrary";
+
+// The card's switch talks to the store; these tests render it without the app around it.
+vi.mock("@/state/store", () => ({
+  useStore: () => ({ state: { instances: [] }, dispatch: () => {}, refreshInstances: async () => {} }),
+}));
 import { CursorMark, HermesMark, InstanceProviderMark } from "./ProviderIcons";
 
 const instance = (overrides: Partial<InstanceInfo> = {}): InstanceInfo => ({

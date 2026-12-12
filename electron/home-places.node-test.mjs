@@ -4,7 +4,7 @@ import test from "node:test";
 import environments from "./environments.cjs";
 import { createHomePlaces } from "./home-places.mjs";
 
-const HOME = "https://mb-t-1.fly.dev", TEAM = "https://mb-u-acme.fly.dev", OTHER = "https://mb-u-beta.fly.dev";
+const HOME = "https://mengbot-t-1.fly.dev", TEAM = "https://mengbot-u-acme.fly.dev", OTHER = "https://mengbot-u-beta.fly.dev";
 const acme = { id: "team-acme", name: "Acme", role: "admin", machine: { status: "ready", origin: TEAM } };
 const beta = { id: "team-beta", name: "Beta", role: "member", machine: { status: "ready", origin: OTHER } };
 const connected = (teams) => ({ status: "connected", account: { id: "acct-1" }, teams });

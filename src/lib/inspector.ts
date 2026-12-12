@@ -1,4 +1,5 @@
 import type { RuntimeEvent } from "../../shared/runtime-events";
+import { cnyFromUsd } from "../../shared/model-price.ts";
 import type { InspectorEntry, NativeRecord } from "../../shared/inspector";
 export type { InspectorEntry, InspectorPage, NativeRecord } from "../../shared/inspector";
 
@@ -64,7 +65,7 @@ export function summarizeRuntime(e: RuntimeEvent): { summary: string; tone: Insp
     case "turn.completed": {
       const parts = [e.ok ? "turn ok" : "turn failed"];
       if (e.stopReason) parts.push(e.stopReason);
-      if (typeof e.cost === "number") parts.push(`$${e.cost.toFixed(4)}`);
+      if (typeof e.cost === "number") parts.push(`¥${cnyFromUsd(e.cost).toFixed(2)}`);
       if (e.denials?.length) parts.push(`${e.denials.length} denied`);
       return { summary: parts.join(" · "), tone: e.ok ? "boundary" : "error" };
     }

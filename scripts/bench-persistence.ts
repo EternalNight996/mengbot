@@ -6,11 +6,11 @@ import { join } from "node:path";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import { setImmediate as yieldLoop, setTimeout as delay } from "node:timers/promises";
 
-const directory = mkdtempSync(join(tmpdir(), "mb-persistence-bench-"));
+const directory = mkdtempSync(join(tmpdir(), "mengbot-persistence-bench-"));
 const previousDataDir = process.env.MB_DATA_DIR;
 process.env.MB_DATA_DIR = directory;
 mkdirSync(join(directory, "events"));
-const db = await import("../server/message-db.ts");
+const db = await import("../server/message/message-db.ts");
 const { EventBus } = await import("../server/harness/bus.ts");
 const { appendNative } = await import("../server/drivers/native.ts");
 mkdirSync(join(directory, "native"));

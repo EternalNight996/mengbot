@@ -10,10 +10,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ensureDirs, NATIVE_DIR } from "../config.ts";
 import type { ProviderInstance, SendTurnInput } from "../contracts.ts";
-import { forgetKey, keyRejected } from "../key-rejections.ts";
+import { forgetKey, keyRejected } from "../key/key-rejections.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
-import { toolBudgetOf } from "../tool-budgets.ts";
+import { toolBudgetOf } from "../tool/tool-budgets.ts";
 import { isOpenAIChatModel, OpenAICompatDriver } from "./openai-compat.ts";
 import { createModelRoutes, isOpenAIAddress, responsesRequest, routeRefusal } from "./openai-responses.ts";
 
@@ -97,7 +97,7 @@ afterEach(async () => {
 
 async function fixture(script: Script, apiUrl = OPENAI) {
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  const directory = mkdtempSync(join(tmpdir(), "mb-responses-"));
+  const directory = mkdtempSync(join(tmpdir(), "mengbot-responses-"));
   const calls: Call[] = [];
   const server = createServer(async (request, response) => {
     if (request.url === "/v1/models") {

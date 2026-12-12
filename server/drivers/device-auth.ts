@@ -42,6 +42,8 @@ export interface DeviceSignIn {
   /** Without a status command: whether the sign-in a turn uses is now there. */
   signedIn?(env: Env): boolean;
   logoutArgs?: readonly string[];
+  /** A provider with no logout command (Kimi): remove its saved sign-in files instead, then verify signedIn. */
+  clear?(env: Env): void | Promise<void>;
 }
 
 type Flow = {
@@ -177,8 +179,7 @@ export class DeviceAuthController {
   }
 
   private async signOutNow(): Promise<void> {
-    const { product, account, status, logoutArgs } = this.spec;
-    if (!status || !logoutArgs) throw new Error(`Signing out of ${account} is not available from here.`);
+    const { product, account, status, logoutArgs, clear, signedIn } = this.spec;
     if (this.disposed) throw new Error("This provider was removed. Refresh Settings before signing out.");
     if (this.flow?.status.phase === "waiting") throw new Error(`Finish or cancel the ${account} sign-in in progress before signing out.`);
     await this.flow?.stopping;
@@ -187,6 +188,19 @@ export class DeviceAuthController {
     const { home, homeKey } = this.home(env, "signing out");
     if (authenticatingHomes.has(homeKey)) {
       throw new Error(`A ${account} sign-in is running for this server account. Finish or cancel it before signing out.`);
+    }
+    // Kimi has no logout command: its saved token files are the sign-in, so remove those and verify.
+    if (!status || !logoutArgs) {
+      if (!clear) throw new Error(`Signing out of ${account} is not available from here.`);
+      if (!signedIn?.(env)) return;
+      authenticatingHomes.add(homeKey);
+      try {
+        await clear(env);
+        if (signedIn?.(env)) throw new Error(`${product} still reports a sign-in on this server. Check its saved sign-in and try again.`);
+      } finally {
+        authenticatingHomes.delete(homeKey);
+      }
+      return;
     }
     authenticatingHomes.add(homeKey);
     try {

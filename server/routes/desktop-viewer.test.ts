@@ -9,10 +9,10 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { SessionRegistry } from "../sessions.ts";
 import { resolveRequestAuth, type RequestAuth } from "../request-auth.ts";
 import { json, readBody } from "../harness/http.ts";
-import { SHARED_LOCAL_VM_TARGET, perBotLocalVmTarget, poolLocalVmTarget, type ContainerComputerStatus } from "../container-computer.ts";
+import { SHARED_LOCAL_VM_TARGET, perBotLocalVmTarget, poolLocalVmTarget, type ContainerComputerStatus } from "../container/container-computer.ts";
 import { createDesktopViewer, desktopViewerUrl, type DesktopTarget } from "./desktop-viewer.ts";
 import { viewerTargetId } from "../../shared/desktop-viewer.ts";
-import { localDesktopTarget, localVmViewerStatus } from "../desktop-viewer-targets.ts";
+import { localDesktopTarget, localVmViewerStatus } from "../desktop/desktop-viewer-targets.ts";
 
 let dir: string;
 let sessions: SessionRegistry;
@@ -76,7 +76,7 @@ function open(path = `${base}/websockify`, overrides: Record<string, string> = {
 }
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), "mb-viewer-"));
+  dir = mkdtempSync(join(tmpdir(), "mengbot-viewer-"));
   now = Date.now();
   sessions = new SessionRegistry({ file: join(dir, "sessions.json"), now: () => now });
   admin = sessions.issue({ label: "Mac", scopes: ["admin", "client"] });

@@ -8,10 +8,10 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { executeSharedOperation, sharedCommand, createSharedCua } from "./shared-computer-access.mjs";
-import { createComputerSharing, validateSharedFolders } from "./computer-sharing.mjs";
+import { createComputerSharing, validateSharedFolders } from "../shared/runtime/computer-sharing.mjs";
 
 async function fixture(t) {
-  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mb-shared-access-")));
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mengbot-shared-access-")));
   // Windows keeps a just-ended shell's working folder busy for a moment after the command's result.
   t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   const folder = { id: randomUUID(), name: "Fixture", path: dir, write: false };
@@ -142,7 +142,7 @@ test("a passage is edited, lines appended and a file deleted only where writes a
   await assert.rejects(stat(path.join(dir, "old.tmp")), { code: "ENOENT" });
 
   if (process.platform !== "win32") {
-    const outside = path.join(await realpath(await mkdtemp(path.join(tmpdir(), "mb-outside-"))), "secret.txt");
+    const outside = path.join(await realpath(await mkdtemp(path.join(tmpdir(), "mengbot-outside-"))), "secret.txt");
     t.after(() => rm(path.dirname(outside), { recursive: true, force: true }));
     await writeFile(outside, "kept");
     await symlink(outside, path.join(dir, "pointer.txt"));
@@ -181,7 +181,7 @@ test("a new file's missing folders are made inside the shared folder, never in a
   await assert.rejects(run({ action: "write_file", path: "vault/deep/planted.json", content: "{}" }), /Desktop credentials|sharing settings/);
   await assert.rejects(stat(path.join(dir, "vault", "deep")), { code: "ENOENT" });
   if (process.platform !== "win32") {
-    const outside = await realpath(await mkdtemp(path.join(tmpdir(), "mb-shared-outside-")));
+    const outside = await realpath(await mkdtemp(path.join(tmpdir(), "mengbot-shared-outside-")));
     t.after(() => rm(outside, { recursive: true, force: true }));
     await symlink(outside, path.join(dir, "linked"));
     await assert.rejects(run({ action: "write_file", path: "linked/deep/planted.md", content: "x" }), /Symbolic links/);
@@ -234,7 +234,7 @@ test("text that escapes past the server's body limit is refused with the way to 
 
 test("no folder grant reaches a browser's saved passwords, the Windows credential vault and its keys, startup programs or ~/.cua", async t => {
   const { personalSecretPaths } = await import("./shared-computer-access.mjs");
-  const home = await realpath(await mkdtemp(path.join(tmpdir(), "mb-secrets-home-")));
+  const home = await realpath(await mkdtemp(path.join(tmpdir(), "mengbot-secrets-home-")));
   t.after(() => rm(home, { recursive: true, force: true }));
   const secret = (relative) => path.join(home, ...relative.split("/"));
   const windows = [
@@ -652,7 +652,7 @@ test("filesystem identities keep all 64 bits instead of rounding distinct inode 
 });
 
 test("with the whole home folder lent, keys, a browser profile and this app's data are still refused, while ordinary files read", async () => {
-  const home = await realpath(await mkdtemp(path.join(tmpdir(), "mb-lent-home-")));
+  const home = await realpath(await mkdtemp(path.join(tmpdir(), "mengbot-lent-home-")));
   const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   let sharing;
   try {

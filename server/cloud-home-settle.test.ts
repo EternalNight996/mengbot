@@ -2,11 +2,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { settleCloudHome, type CloudHomeSettleDeps } from "./cloud-home-settle.ts";
-import { createCloudRoutineAuthors } from "./cloud-lending.ts";
-import { CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
-import { asSchedule } from "./routine-requests.ts";
-import { ThreadStarters } from "./thread-starters.ts";
+import { settleCloudHome, type CloudHomeSettleDeps } from "./cloud/cloud-home-settle.ts";
+import { createCloudRoutineAuthors } from "./cloud/cloud-lending.ts";
+import { CLOUD_OUTSIDE_KEY } from "./cloud/cloud-sharing.ts";
+import { asSchedule } from "./routine/routine-requests.ts";
+import { ThreadStarters } from "./thread/thread-starters.ts";
 
 const key = (name: string) => `p_${name.padEnd(22, "x")}`;
 const OWNER = key("owner"), NOBODY = key("nobody"), GUEST = key("guest");
@@ -22,7 +22,7 @@ const line = (id: string, person?: string) => ({ id, role: "user", kind: "text",
 /** A Cloud home's records: conversations by id, routines, their writers, and the people who have sessions. */
 function cloudHome(threads: Record<string, any[]>, routines: Array<{ id: string; sourceThreadId?: string }>, writers: Record<string, string>,
   options: { sessions?: Array<{ id: string; scopes: string[] }>; webhookRuns?: string[] } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-cloud-home-settle-")); dirs.push(dir);
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-cloud-home-settle-")); dirs.push(dir);
   writeFileSync(join(dir, "lending-routines.json"), JSON.stringify({ version: 1, routines: {}, writers }));
   writeFileSync(join(dir, "thread-starters.json"), "{}");
   const authors = createCloudRoutineAuthors(join(dir, "lending-routines.json"));

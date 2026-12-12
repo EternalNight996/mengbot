@@ -39,8 +39,8 @@ import {
   type CommandRunner,
   type LocalVmTarget,
   autoLocalVmAttachable,
-} from "./container-computer.ts";
-import { PIDS_LIMIT } from "./container-limits.ts";
+} from "./container/container-computer.ts";
+import { PIDS_LIMIT } from "./container/container-limits.ts";
 
 function runner(responses: Record<string, string | Error>) {
   const calls: string[] = [];
@@ -57,7 +57,7 @@ function runner(responses: Record<string, string | Error>) {
 }
 
 it("recognizes only a durable VM workspace directory as prior provisioning evidence", () => {
-  const root = mkdtempSync(join(tmpdir(), "mb-vm-workspace-"));
+  const root = mkdtempSync(join(tmpdir(), "mengbot-vm-workspace-"));
   const target = { ...perBotLocalVmTarget("workspace-fixture"), workspaceDir: join(root, "workspace") };
   try {
     expect(localVmWorkspaceExists(target)).toBe(false);

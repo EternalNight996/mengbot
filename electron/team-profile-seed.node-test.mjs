@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { SEED_PICTURE_MAX_BYTES, seedTeamProfile } from "./team-profile-seed.mjs";
+import { SEED_PICTURE_MAX_BYTES, seedTeamProfile } from "../shared/runtime/team-profile-seed.mjs";
 
-const TEAM = "https://mb-t-1.fly.dev";
+const TEAM = "https://mengbot-t-1.fly.dev";
 
 /** A team whose `/api/me` answers `me` (or each status in `statuses` first), and a computer whose profile is `local`. */
 function world({ me = { name: "", email: "ada@acme.test", seeded: [] }, statuses = [], local = {}, picture = { type: "image/png", bytes: 68 } } = {}) {
@@ -82,7 +82,7 @@ test("a team that is not a Team Cloud, or a computer whose server is not running
 });
 
 test("seeds each team once per run, and again after a seed that could not finish", async () => {
-  const { createTeamProfileSeeds } = await import("./team-profile-seed.mjs");
+  const { createTeamProfileSeeds } = await import("../shared/runtime/team-profile-seed.mjs");
   let calls = 0, answer = 401;
   const seeds = createTeamProfileSeeds({
     teamFetch: async () => { calls++; return new Response("", { status: answer }); },

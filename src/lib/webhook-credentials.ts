@@ -1,6 +1,6 @@
 import type { WebhookCredential } from "./webhooks.js";
 
-const KEY = "mb-webhook-credentials";
+const KEY = "mengbot-webhook-credentials";
 
 type Store = Pick<Storage, "getItem" | "setItem"> | undefined;
 

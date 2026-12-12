@@ -7,14 +7,14 @@ import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { launchVerificationServer, runControlMb, type VerificationServer } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb, type VerificationServer } from "../scripts/control-mengbot.ts";
 import { handleToolCall, request } from "../scripts/mcp-server.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { memoryDate } from "./workspace.ts";
 
 describe("independent bot tasks through the isolated control surface", () => {
   let session: VerificationServer;
-  const cuaRecordDir = mkdtempSync(join(tmpdir(), "mb-independent-cua-"));
+  const cuaRecordDir = mkdtempSync(join(tmpdir(), "mengbot-independent-cua-"));
   const cuaRecord = join(cuaRecordDir, "cua-connection.json");
   afterAll(() => rmSync(cuaRecordDir, { recursive: true, force: true }));
   let models: string[];

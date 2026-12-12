@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { WireBot } from "../../shared/wire.ts";
 import type { BotRecord, Store } from "../store.ts";
-import type { TeamComputers } from "../team-computers.ts";
+import type { TeamComputers } from "../team/team-computers.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const SECTION_ERRORS: Record<string, string> = {

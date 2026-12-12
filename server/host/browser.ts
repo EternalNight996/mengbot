@@ -6,13 +6,13 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import type { Audience } from "../audience.ts";
-import type { CloudLendingRefusal } from "../cloud-lending.ts";
+import type { CloudLendingRefusal } from "../cloud/cloud-lending.ts";
 import type { AppConfig } from "../config.ts";
 import { browserEngineAttachCdpUrl, browserProfilePartitionId, browserProfilePartitionTarget, builtInBrowserEnabled, DATA_DIR } from "../config.ts";
-import { BrowserRuntime, TransportError, attachesToChrome, browserRuntimeEnv, formatBrowserTiming } from "../browser-runtime.ts";
-import { RelayTimeout, relay, relayCommand, relayInput } from "../browser-relay.ts";
-import { browserSteps } from "../browser-steps.ts";
-import { BrowserLive } from "../browser-live.ts";
+import { BrowserRuntime, TransportError, attachesToChrome, browserRuntimeEnv, formatBrowserTiming } from "../browser/browser-runtime.ts";
+import { RelayTimeout, relay, relayCommand, relayInput } from "../browser/browser-relay.ts";
+import { browserSteps } from "../browser/browser-steps.ts";
+import { BrowserLive } from "../browser/browser-live.ts";
 import { browserEgress, type EgressSetup } from "../browser/egress/registry.ts";
 import {
   agentBrowserIntegration,
@@ -27,11 +27,11 @@ import {
   browserSessionId, isTemporaryBrowserSession, browserProfileDirectory,
   noteBrowserEngineUnavailable,
   setBrowserViewport,
-} from "../browser-engine.ts";
-import { BrowserSweep, browserIdleMs, type BrowserCleanupWireRequest } from "../browser-lifecycle-cleanup.ts";
+} from "../browser/browser-engine.ts";
+import { BrowserSweep, browserIdleMs, type BrowserCleanupWireRequest } from "../browser/browser-lifecycle-cleanup.ts";
 import { AudienceBrowsers, audienceBrowserSuffix } from "../browser/audience.ts";
-import type { BrowserSitesTarget } from "../browser-sites.ts";
-import { namedUploadPaths } from "../browser-upload.ts";
+import type { BrowserSitesTarget } from "../browser/browser-sites.ts";
+import { namedUploadPaths } from "../browser/browser-upload.ts";
 import type { BrowserSitesRef } from "../routes/browser-sites.ts";
 import { chromeLauncher } from "../browser/chrome/launcher.ts";
 import { LAUNCHER_SECCOMP_FD, type LauncherBox } from "../browser/chrome/wrapper.ts";
@@ -42,13 +42,13 @@ import { CHROME_BROWSER_SYSTEM_PROMPT } from "../browser/prompt.ts";
 import { passkeyAnnotation } from "../browser/passkey-notice.ts";
 import { LentChromeDoors, lentChromeGuidance, type ChromeLender } from "../browser/lent-chrome.ts";
 import type { ChromeRoute } from "../device-links.ts";
-import type { EngineBrowsers } from "../engine-memory.ts";
-import { augmentedPath } from "../env-path.ts";
-import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
-import type { FillLoginDeps } from "../login-fill.ts";
+import type { EngineBrowsers } from "../engine/engine-memory.ts";
+import { augmentedPath } from "../env/env-path.ts";
+import { harnessMcpTokenEnv } from "../harness/harness-mcp-token.ts";
+import type { FillLoginDeps } from "../login/login-fill.ts";
 import { AGENTS_NODE_FLAG, SPAWNED_PROXIES } from "../proxy-paths.ts";
 import type { Store } from "../store.ts";
-import type { TurnOwner, TurnResources } from "../turn-resources.ts";
+import type { TurnOwner, TurnResources } from "../turn/turn-resources.ts";
 
 export interface BrowserHostDeps {
   cfg: AppConfig;
@@ -513,7 +513,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   /** Chrome receives private copies; a boxed agent-browser reads them from its own profile's folder. */
   function uploadPaths(files: ReadonlyArray<{ file: string; name: string | null }>, session: string, spec: Spec): Promise<string[]> {
     const chrome = chromeTarget(session, spec);
-    const folder = boxed && !chrome ? join(browserProfileDirectory(session), "mb-uploads") : join(DATA_DIR, "browser-uploads");
+    const folder = boxed && !chrome ? join(browserProfileDirectory(session), "mengbot-uploads") : join(DATA_DIR, "browser-uploads");
     return namedUploadPaths(files, folder, Date.now(), { everyFile: boxed || Boolean(chrome) });
   }
   /** The saved sign-ins of a bot's or a shared profile's browser, for one audience. */

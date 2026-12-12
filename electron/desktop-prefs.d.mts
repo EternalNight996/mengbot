@@ -18,12 +18,6 @@ export interface DesktopAnalyticsBridge {
   enabled(): boolean | null;
   /** This computer's page only. */
   set?(enabled: boolean): Promise<void>;
-  /** unknown until the first-run prompt is answered; only "granted" sends events. */
-  consent?(): "unknown" | "granted" | "denied";
-  /** This computer's page only. */
-  setConsent?(granted: boolean): Promise<void>;
-  /** This computer's page only: queued in main and sent in batches. */
-  track?(event: string, props?: Record<string, unknown>): void;
 }
 /** The app's language on this computer, one pick for every page its window shows. */
 export interface DesktopLanguageBridge {

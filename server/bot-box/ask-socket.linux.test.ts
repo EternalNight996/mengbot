@@ -15,7 +15,7 @@ import { bwrapArgs, planBox } from "./plan.ts";
 
 const detection = detectBox({ env: { ...process.env, MB_BOT_BOX: "1" } });
 const available = detection.box === "bwrap" && detection.tools !== null;
-const root = mkdtempSync(join(tmpdir(), "mb-box-ask-"));
+const root = mkdtempSync(join(tmpdir(), "mengbot-box-ask-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const home = join(root, "home"), dataDir = join(home, ".mengbot"), cwd = join(dataDir, "task-workspaces", "bot-a", "t-1");

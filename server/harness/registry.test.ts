@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ModelCatalog, StandaloneRelease } from "../contracts.ts";
-import { standalonePlatformKey } from "../engine-standalone.ts";
-import { findCliCandidates, registerFallbackPathDir, registerPathDir, resetPathCache, resetPathCacheForTests } from "../env-path.ts";
+import { standalonePlatformKey } from "../engine/engine-standalone.ts";
+import { findCliCandidates, registerFallbackPathDir, registerPathDir, resetPathCache, resetPathCacheForTests } from "../env/env-path.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { makeFakeDriver } from "../testing/fake-driver.ts";
 import { ENGINE_LIST_REUSE_MS, ProviderRegistry, SNAPSHOT_DEADLINE_MS, SNAPSHOT_REUSE_MS } from "./registry.ts";
@@ -520,7 +520,7 @@ process.exit(0);
     resetPathCacheForTests();
   }
   function withFakeNpm(present: boolean): string {
-    scratch = mkdtempSync(join(tmpdir(), "mb-registry-install-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-registry-install-"));
     originalPath = process.env.PATH;
     const binDir = join(scratch, "fake-path");
     mkdirSync(binDir);

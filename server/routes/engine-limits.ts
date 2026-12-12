@@ -4,7 +4,7 @@ import type { ServerResponse } from "node:http";
 
 import type { Audience } from "../audience.ts";
 import type { InstanceConfigMap, ProviderSnapshot } from "../contracts.ts";
-import { engineLimitsFor, type EngineLimitInstance } from "../engine-limits.ts";
+import { engineLimitsFor, type EngineLimitInstance } from "../engine/engine-limits.ts";
 import type { json as sendJson } from "../harness/http.ts";
 import type { PlanAccount, PlanUsageReport } from "../plan-usage.ts";
 import { planAccountsFromInstances } from "../plan-usage.ts";

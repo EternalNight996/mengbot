@@ -14,7 +14,7 @@ import {
   usageCsv,
   usageFileFor,
   type UsageRow,
-} from "./usage-ledger.ts";
+} from "./usage/usage-ledger.ts";
 
 function row(overrides: Partial<UsageRow> = {}): Omit<UsageRow, "at"> & { at?: string } {
   return {
@@ -35,7 +35,7 @@ function row(overrides: Partial<UsageRow> = {}): Omit<UsageRow, "at"> & { at?: s
 
 describe("usage ledger files", () => {
   let dataDir: string;
-  beforeEach(() => { dataDir = mkdtempSync(join(tmpdir(), "mb-usage-")); });
+  beforeEach(() => { dataDir = mkdtempSync(join(tmpdir(), "mengbot-usage-")); });
   afterEach(async () => { await removeTempDir(dataDir); });
 
   it("appends one private row per turn into the month's file and reads it back in order", async () => {
@@ -64,6 +64,40 @@ describe("usage ledger files", () => {
     const rows = readUsage(dataDir, { from: new Date("2026-09-01T00:00:00Z"), to: new Date("2026-09-30T23:59:59Z") });
     expect(rows[0]!.promptBytes).toEqual({ stable: 21_396, volatile: 8_102 });
     expect(rows[1]).not.toHaveProperty("promptBytes");
+  });
+
+  it("leaves the row at zero when the person turned the estimate off in Settings", async () => {
+    appendUsage(dataDir, row({
+      at: "2026-09-03T10:00:00.000Z", input: 0, output: 0, cachedInput: 0, costUsd: 0,
+      promptBytes: { stable: 21_396, volatile: 8_102 },
+    }), { estimate: false });
+    await flushUsageLedger(dataDir);
+    const [row0] = readUsage(dataDir, { from: new Date("2026-09-01T00:00:00Z"), to: new Date("2026-09-30T23:59:59Z") });
+    expect(row0!.input).toBe(0);
+    expect(row0!.output).toBe(0);
+    expect(row0).not.toHaveProperty("inputEstimated");
+    expect(row0!.promptBytes).toEqual({ stable: 21_396, volatile: 8_102 });
+  });
+
+  it("books a prompt it measured for a turn that named no tokens, and says the figure is an estimate", async () => {
+    appendUsage(dataDir, row({
+      at: "2026-09-03T10:00:00.000Z", input: 0, output: 0, cachedInput: 0, costUsd: 0,
+      promptBytes: { stable: 21_396, volatile: 8_102 },
+    }));
+    await flushUsageLedger(dataDir);
+    const [row0] = readUsage(dataDir, { from: new Date("2026-09-01T00:00:00Z"), to: new Date("2026-09-30T23:59:59Z") });
+    // 29,498 bytes at four to a token, marked as ours, and priced from the list rather than kept at a zero-token price.
+    expect(row0).toMatchObject({ input: 7_375, output: 0, inputEstimated: true, costSource: "estimated" });
+    expect(row0!.costUsd).toBeGreaterThan(0);
+  });
+
+  it("leaves a row alone when it has no prompt to estimate from", async () => {
+    appendUsage(dataDir, row({ at: "2026-09-03T10:00:00.000Z", input: 0, output: 0, costUsd: null }));
+    await flushUsageLedger(dataDir);
+    const [row0] = readUsage(dataDir, { from: new Date("2026-09-01T00:00:00Z"), to: new Date("2026-09-30T23:59:59Z") });
+    expect(row0).toMatchObject({ input: 0, output: 0, costUsd: null });
+    expect(row0).not.toHaveProperty("inputEstimated");
+    expect(row0).not.toHaveProperty("costSource");
   });
 
   it("stores an estimate as such, and drops a label that has no cost behind it", async () => {

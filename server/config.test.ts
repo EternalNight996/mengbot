@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utime
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { botThreadLimitText, defaultBotThreads, maxConcurrentBotThreads, maxConcurrentChildThreads } from "./bot-thread-limits.ts";
+import { botThreadLimitText, defaultBotThreads, maxConcurrentBotThreads, maxConcurrentChildThreads } from "./bot/bot-thread-limits.ts";
 import type { JsonValue } from "./schema.ts";
 
 import { cacheUntilConfigChanges,
@@ -2309,5 +2309,40 @@ describe("X research's included relay token", () => {
   it("keeps the plan's research token and the person's own treg key as workspace credentials that never reach an engine", () => {
     expect(WORKSPACE_CREDENTIAL_ENV).toContain("MB_CLOUD_X_TOKEN");
     expect(WORKSPACE_CREDENTIAL_ENV).toContain("MB_TREG_KEY");
+  });
+});
+
+describe("the MengBot account section", () => {
+  it("merges MB_ACCOUNT_TOKEN from the environment and never writes a token to config.json", () => {
+    const path = join(DATA_DIR, "config.json");
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(path, JSON.stringify({ mengbotAccount: { connected: true, email: "owner@example.test" } }));
+    const previous = process.env.MB_ACCOUNT_TOKEN;
+    process.env.MB_ACCOUNT_TOKEN = "mb_acct_from_env";
+    try {
+      expect(loadConfig().mengbotAccount).toMatchObject({ connected: true, token: "mb_acct_from_env" });
+      saveConfig({ mengbotAccount: { connected: true, email: "owner@example.test", token: "mb_acct_live_patch" } });
+      const disk = JSON.parse(readFileSync(path, "utf8"));
+      expect(disk.mengbotAccount).toEqual({ connected: true, email: "owner@example.test" });
+      expect(JSON.stringify(disk)).not.toContain("mb_acct_");
+    } finally {
+      if (previous === undefined) delete process.env.MB_ACCOUNT_TOKEN;
+      else process.env.MB_ACCOUNT_TOKEN = previous;
+      rmSync(path, { force: true });
+    }
+  });
+
+  it("exclusiveKeyEnv keeps the account instance off the manual workspace key", () => {
+    const map = instanceConfigs({
+      openaiCompat: { key: "sk-gl-manual" },
+      instances: {
+        mengbotAccount: {
+          driver: "openai-compat",
+          config: { url: "https://apikey.mengbot.com.cn/v1", apiKeyEnv: "MB_ACCOUNT_TOKEN", exclusiveKeyEnv: true },
+        },
+      },
+    });
+    const launched = engineLaunches(map, { OPENAI_COMPAT_API_KEY: "sk-gl-manual", MB_ACCOUNT_TOKEN: "mb_acct_account" });
+    expect((launched.mengbotAccount as { fallbackEnv: Record<string, string> }).fallbackEnv).toEqual({ MB_ACCOUNT_TOKEN: "mb_acct_account" });
   });
 });

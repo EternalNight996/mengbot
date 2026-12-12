@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LentComputers, provenRequestPerson, SharedComputers, sharedComputerOperation, sharedComputerScopeRefusal } from "./shared-computers.ts";
-import { hostScreenBusyText, SharedComputerControl } from "./shared-computer-control.ts";
-import { TurnResources } from "./turn-resources.ts";
+import { LentComputers, provenRequestPerson, SharedComputers, sharedComputerOperation, sharedComputerScopeRefusal } from "./shared/shared-computers.ts";
+import { hostScreenBusyText, SharedComputerControl } from "./shared/shared-computer-control.ts";
+import { TurnResources } from "./turn/turn-resources.ts";
 
 const secret = "a".repeat(64);
 const other = "b".repeat(64);
@@ -31,7 +31,7 @@ describe("shared computer authority and lifecycle", () => {
     broker.close();
   });
   it("chromeLender names the newest computer that lends Chrome, and whether it is online", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-chrome-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-chrome-"));
     let live = true;
     const broker = new SharedComputers(() => live, new LentComputers(join(dir, "lent.json")));
     const a = { ...registration(), name: "A", platform: "darwin" as const, chrome: true };

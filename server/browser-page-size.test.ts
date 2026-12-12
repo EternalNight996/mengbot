@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BROWSER_VIEWPORT, MAX_PAGE_PIXELS, PageSizes, streamedPage, type PageSize } from "./browser-page-size.ts";
+import { BROWSER_VIEWPORT, MAX_PAGE_PIXELS, PageSizes, streamedPage, type PageSize } from "./browser/browser-page-size.ts";
 
 function deferred() {
   let resolve!: () => void;

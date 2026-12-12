@@ -4,8 +4,8 @@ import { pathToFileURL } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { launchVerificationServer, runControlMb, type VerificationServer } from "../scripts/control-mb.ts";
-import { hashMemoryText } from "./memory-store.ts";
+import { launchVerificationServer, runControlMb, type VerificationServer } from "../scripts/control-mengbot.ts";
+import { hashMemoryText } from "./memory/memory-store.ts";
 
 interface Reply {
   status: number;

@@ -462,11 +462,59 @@ function GrokKeyInstead({ className, unframed }: { className?: string; unframed:
   );
 }
 
+function EndpointKeyForm({ instance }: { instance: InstanceInfo }) {
+  const { dispatch, refreshModels } = useStore();
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<"saved" | "cleared" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (clear: boolean) => {
+    if (busy || (!clear && !key.trim())) return;
+    if (clear && !window.confirm(t("engineSetup.endpointKey.clearConfirm"))) return;
+    setBusy(true); setError(null); setDone(null);
+    try {
+      const answer = await api<{ instances?: InstanceInfo[] }>(`/api/instances/${encodeURIComponent(instance.instanceId)}`, {
+        method: "PATCH",
+        body: JSON.stringify(clear ? { clearApiKey: true } : { apiKey: key.trim() }),
+      });
+      if (Array.isArray(answer?.instances)) dispatch({ type: "instances", instances: answer.instances });
+      setKey("");
+      setDone(clear ? "cleared" : "saved");
+      if (!clear) await refreshModels(instance.instanceId).catch(() => {});
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("engines.modelsSaveFailed"));
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <input type="password" value={key} onChange={(event) => { setKey(event.target.value); setError(null); setDone(null); }}
+          placeholder={t("engineSetup.endpointKey.placeholder")} aria-label={t("engineSetup.endpointKey.placeholder")}
+          autoComplete="off" spellCheck={false}
+          className="h-8 min-w-0 flex-1 rounded-lg border border-hairline/60 bg-inset px-3 font-mono text-[12px] text-ink placeholder:font-sans placeholder:text-ink-tertiary focus:outline-none focus:ring-1 focus:ring-accent" />
+        <button type="button" disabled={busy || !key.trim()} onClick={() => void run(false)}
+          className="ui-button ui-button-primary h-8 shrink-0 disabled:opacity-50">
+          {busy ? <Loader2 size={13} className="animate-spin" /> : t("engineSetup.endpointKey.save")}
+        </button>
+        <button type="button" disabled={busy} onClick={() => void run(true)}
+          className="ui-button h-8 shrink-0 text-danger disabled:opacity-50">
+          {t("engineSetup.endpointKey.clear")}
+        </button>
+      </div>
+      {done && <p role="status" className="text-[12px] text-success">{t(done === "saved" ? "engineSetup.endpointKey.saved" : "engineSetup.endpointKey.cleared")}</p>}
+      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+    </div>
+  );
+}
+
 function ApiKeyEngineSetup({ instance, className, unframed, configured = false }: { instance: InstanceInfo; className?: string; unframed: boolean; configured?: boolean }) {
   const { dispatch } = useStore();
   const remote = window.ogb?.remoteClient?.active === true;
   const inline = remote ? undefined : inlineKey(instance);
-  const copy = configured
+  const addedEndpoint = instance.driverKind === "openai-compat" && Boolean((instance as InstanceInfo & { url?: string }).url);
+  const copy = addedEndpoint
+    ? { title: "engineSetup.apiKey.configuredTitle", description: "engineSetup.endpointKey.description", action: "engineSetup.apiKey.change" } as const
+    : configured
     ? { title: "engineSetup.apiKey.configuredTitle", description: remote ? "engineSetup.apiKey.configuredRemote" : inline ? null : "engineSetup.apiKey.configuredDescription", action: "engineSetup.apiKey.change" } as const
     : { title: "engineSetup.apiKey.title", description: remote ? "engineSetup.apiKey.remote" : inline ? "engineSetup.apiKey.inline" : "engineSetup.apiKey.description", action: "engineSetup.apiKey.open" } as const;
   return (
@@ -485,7 +533,7 @@ function ApiKeyEngineSetup({ instance, className, unframed, configured = false }
       {!inline && isApiKeyEngine(instance) && needsSignIn(instance) && (
         <p role="alert" className="mt-2 text-[12px] leading-relaxed text-danger">{t("engineSetup.apiKey.rejected")}</p>
       )}
-      {inline ? <KeyRow id={inline} bare via="model_picker" rejected={isApiKeyEngine(instance) && needsSignIn(instance)} className="mt-2 px-0 pb-0" /> : !remote && (
+      {addedEndpoint ? <EndpointKeyForm instance={instance} /> : inline ? <KeyRow id={inline} bare via="model_picker" rejected={isApiKeyEngine(instance) && needsSignIn(instance)} className="mt-2 px-0 pb-0" /> : !remote && (
         <button
           type="button"
           onClick={() => dispatch(openKeysFor(instance))}

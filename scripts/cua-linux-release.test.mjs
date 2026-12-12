@@ -15,7 +15,7 @@ const BLOCK = 512;
 const temporaryDirectories = [];
 
 function temporaryProject() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mb-cua-stage-test-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mengbot-cua-stage-test-"));
   temporaryDirectories.push(root);
   fs.writeFileSync(
     path.join(root, "package.json"),

@@ -5,8 +5,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import type { AppConfig } from "../config.ts";
 import { customMcpServers } from "../config.ts";
-import { noteKeyAccepted } from "../key-rejections.ts";
-import { McpOAuthManager } from "../mcp-oauth.ts";
+import { noteKeyAccepted } from "../key/key-rejections.ts";
+import { McpOAuthManager } from "../mcp/mcp-oauth.ts";
 import { startFakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { FAKE_POSTIZ_KEY, startFakePostiz, type FakePostiz } from "../testing/fake-postiz.ts";
 import { createPostiz } from "./service.ts";
@@ -28,7 +28,7 @@ afterAll(async () => {
   await fake.close();
 });
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "mb-postiz-"));
+  dir = mkdtempSync(join(tmpdir(), "mengbot-postiz-"));
   cfg = { mcpServers: {} };
   oauth = new McpOAuthManager({ file: join(dir, "mcp-oauth.json") });
   busy = false;

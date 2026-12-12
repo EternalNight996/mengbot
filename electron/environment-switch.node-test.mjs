@@ -3,11 +3,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DataDirLeaseError } from "./data-dir-lease.mjs";
+import { DataDirLeaseError } from "../shared/runtime/data-dir-lease.mjs";
 import { switchLocalEnvironment, validateTargetDir } from "./environment-switch.mjs";
 
 function realDir() {
-  const dir = mkdtempSync(join(tmpdir(), "mb-switch-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-switch-"));
   return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 

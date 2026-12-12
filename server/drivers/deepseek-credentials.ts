@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
-import { harnessHome } from "../env-path.ts";
+import { harnessHome } from "../env/env-path.ts";
 import { writeFileAtomic } from "../atomic.ts";
 
 export const DEEPSEEK_ACCOUNT_KEY = "deepseek-account-platform/default";

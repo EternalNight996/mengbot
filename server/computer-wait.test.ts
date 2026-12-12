@@ -6,7 +6,7 @@ import {
   computerStoppedWaitingText,
   computerWaitDuration,
   computerWaitingText,
-} from "./computer-wait.ts";
+} from "./computer/computer-wait.ts";
 
 describe("computer wait wording", () => {
   it("reads as a queue position behind a named turn, never as an error", () => {

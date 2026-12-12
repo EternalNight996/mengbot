@@ -4,7 +4,7 @@
 // by its name (an outbound tool, a tool selection, an engine's own rules) never runs through it.
 import { isOutboundTool } from "../../shared/outbound.ts";
 import { READ_ONLY_ANNOTATIONS } from "../agent-tool-policy.ts";
-import { bm25Ranker } from "../mcp-directory.ts";
+import { bm25Ranker } from "../mcp/mcp-directory.ts";
 import { AGENTS_TOOL_ALIASES } from "../../shared/agents-tool-names.ts";
 import type { Json } from "./agents-client.ts";
 
@@ -205,7 +205,7 @@ export function createToolBridge(tools: readonly BridgeTool[]): ToolBridge {
   }
 
   // Only the call's shape is checked here: the tool reads its own arguments, as on a direct call.
-  function use(args: unknown): BridgeRoute {
+  function handleUseTool(args: unknown): BridgeRoute {
     const name = record(args) && typeof args.name === "string" ? args.name : "";
     const input = record(args) ? args.arguments : undefined;
     if (!name.trim() || (input != null && !record(input))) return { answer: { text: USE_USAGE, isError: true } };
@@ -219,9 +219,9 @@ export function createToolBridge(tools: readonly BridgeTool[]): ToolBridge {
 
   async function route(name: string, args: Json): Promise<BridgeRoute | undefined> {
     if (name === FIND_TOOL) return { answer: await find(args) };
-    if (name === USE_TOOL) return use(args);
+    if (name === USE_TOOL) return handleUseTool(args);
     return undefined;
   }
 
-  return { listed, hidden, find, use, route };
+  return { listed, hidden, find, use: handleUseTool, route };
 }

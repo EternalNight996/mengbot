@@ -5,18 +5,18 @@ import {
   ATTACHMENTS_DIR, attachmentStorageUsage, clearAttachments, deleteAttachment, extensionForMime, FILE_MAX_BYTES, IMAGE_MAX_BYTES,
   parseAudioRange, readAttachment, saveFile, saveImageUpload, validateAttachmentUploadId, type SavedAttachment,
 } from "../attachments.ts";
-import { deliveredCopy } from "../bot-attachment.ts";
-import { memberBot, memberGroup, type Viewer, type VisibleSet } from "../bot-visibility.ts";
-import type { ComputerControl } from "../computer-control.ts";
+import { deliveredCopy } from "../bot/bot-attachment.ts";
+import { memberBot, memberGroup, type Viewer, type VisibleSet } from "../bot/bot-visibility.ts";
+import type { ComputerControl } from "../computer/computer-control.ts";
 import { speakerOf, type PersonName } from "../replies.ts";
 import type { Coordinator } from "../coordinator.ts";
 import type { WorkspaceAccess } from "../enterprise.ts";
-import type { GroupUsageReader } from "../group-thread-usage.ts";
-import { readMessage, searchMessagesAsync } from "../message-db.ts";
+import type { GroupUsageReader } from "../group/group-thread-usage.ts";
+import { readMessage, searchMessagesAsync } from "../message/message-db.ts";
 import {
   listMessageFolder, messageAttachmentName, messageFileDisposition, messageFileDownloadName, messageFolderEntryName,
   messageImageTargetAt, messageReferencesFile, openMessageFile, openMessageFolderEntry, referencedFileName,
-} from "../message-file.ts";
+} from "../message/message-file.ts";
 import { resolveRequestAuth, type RequestAuth, type ResolveOptions } from "../request-auth.ts";
 import type { queuedSteerSnapshot } from "../steer-queue.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";

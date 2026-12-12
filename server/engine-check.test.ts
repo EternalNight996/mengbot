@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { checkEngine, engineCheckError } from "./engine-check.ts";
+import { checkEngine, engineCheckError } from "./engine/engine-check.ts";
 
 const engine = (generateText?: (prompt: string) => Promise<string>, instanceId = "claude") =>
   ({ instanceId, displayName: "Claude", driverKind: "claudeAgent", generateText: generateText && vi.fn(generateText) });

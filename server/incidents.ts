@@ -1,8 +1,8 @@
 import type { WireMessage as Message } from "../shared/wire.ts";
-import { withoutDeliveredNote } from "./peer-provenance.ts";
+import { withoutDeliveredNote } from "./peer/peer-provenance.ts";
 import { AUTHORITY, fromNoteWith, HARNESS_WHO } from "./provenance-label.ts";
 import { botOwner } from "../shared/bot-owner.ts";
-import { hasTeamAuthority } from "./peer-roster.ts";
+import { hasTeamAuthority } from "./peer/peer-roster.ts";
 import { serverLine, type ServerLineKey } from "./server-lines.ts";
 
 export type IncidentKind = "failed" | "stalled" | "could-not-start" | "routine-failed";

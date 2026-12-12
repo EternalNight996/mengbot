@@ -1,12 +1,12 @@
 // /api/shared-computers: a desktop lending its computer to this server (on a Cloud home, to My Cloud). A main-process-only
 // secret binds poll, results and the device link to that desktop; with the feature off the family 404s like a build
 // without it.
-import { answerAsleep, type CloudPower } from "../cloud-power.ts";
+import { answerAsleep, type CloudPower } from "../cloud/cloud-power.ts";
 import type { DeviceLinks } from "../device-links.ts";
 import { requestSource, type RequestAuth } from "../request-auth.ts";
 import type { SessionRecord } from "../sessions.ts";
-import { desktopPresence, type Answerer, type ComputerAsks } from "../computer-asks.ts";
-import { responseGone, sharedComputerRegistration, type SharedComputers } from "../shared-computers.ts";
+import { desktopPresence, type Answerer, type ComputerAsks } from "../computer/computer-asks.ts";
+import { responseGone, sharedComputerRegistration, type SharedComputers } from "../shared/shared-computers.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 import type { Upgrades } from "./upgrades.ts";
 
@@ -42,7 +42,7 @@ export function createSharedComputerRoutes(deps: {
       if (!pending) return json(res, 426, { error: "WebSocket upgrade required" });
       if (auth.kind !== "session") return json(res, 403, { error: "Pair this desktop first" });
       if (!deps.sessionLive(auth.session.id)) return json(res, 401, { error: "Session ended" });
-      const computer = deps.computers.linkable(link[1]!, auth.session.id, String(req.headers["x-mb-computer-secret"] ?? ""));
+      const computer = deps.computers.linkable(link[1]!, auth.session.id, String(req.headers["x-mengbot-computer-secret"] ?? ""));
       if (pending.socket.destroyed) return;
       pending.release();
       deps.links.accept({ req, socket: pending.socket, head: pending.head }, { ...computer, seenAs: requestSource(req) }, deps.power());
@@ -55,7 +55,7 @@ export function createSharedComputerRoutes(deps: {
     const body = await readBody(req, 4_000_000);
     if (!deps.enabled()) return json(res, 404, { error: `no route: ${method} ${path}` });
     if (!deps.sessionLive(auth.session.id)) return json(res, 401, { error: "Session ended" });
-    const secret = String(req.headers["x-mb-computer-secret"] ?? "");
+    const secret = String(req.headers["x-mengbot-computer-secret"] ?? "");
     if (path === "/api/shared-computers/connect") {
       const parsed = sharedComputerRegistration.safeParse(body);
       if (!parsed.success) return json(res, 400, { error: "Invalid computer registration" });

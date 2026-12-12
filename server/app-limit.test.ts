@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appLimitRefusal } from "./app-limit.ts";
+import { appLimitRefusal } from "./app/app-limit.ts";
 
 const opts = (cap: number | "unlimited" | null, connected: string[], slug: string) => ({
   cap: () => cap,

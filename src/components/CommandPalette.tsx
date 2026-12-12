@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Bot as BotIcon, MessageSquare, Search, Users } from "lucide-react";
 import { api, openBot, useStore, type Bot, type Group } from "@/state/store";
+import { openMarketHub } from "@/lib/market-hub";
+import { MarketIcon } from "./MarketIcon";
 import { t } from "@/lib/i18n";
 import { rankByName } from "@/lib/palette-rank";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -10,11 +12,12 @@ import { landOnSearchHit } from "@/lib/focus-message";
 import { imeComposing } from "@/lib/send-key";
 
 type PaletteEntry =
+  | { kind: "market-hub" }
   | { kind: "bot"; bot: Bot }
   | { kind: "room"; group: Group }
   | { kind: "message"; hit: SearchHit };
 
-const OPEN_EVENT = "mb:open-command-palette";
+const OPEN_EVENT = "mengbot:open-command-palette";
 
 export function openCommandPalette() {
   window.dispatchEvent(new Event(OPEN_EVENT));
@@ -86,7 +89,15 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
 
   const bots = rankByName(state.bots.filter((b) => !b.hidden), q);
   const rooms = rankByName(state.groups, q);
+  // The app market is one fixed destination: typing "market", "apps", "skills", "templates", 商城, 应用, 技能 or 模版
+  // finds the panel that keeps all three together.
+  const marketShown = !q || [
+    t("sidebar.nav.market"), "market", "marketplace", "app store", "apps", "skills", "skill", "templates", "template",
+    "商城", "应用", "应用商城", "技能", "模版", "模板",
+  ].some((name) => name.toLowerCase().includes(q));
+  const fixedEntries: PaletteEntry[] = marketShown ? [{ kind: "market-hub" }] : [];
   const entries: PaletteEntry[] = [
+    ...fixedEntries,
     ...bots.map((bot): PaletteEntry => ({ kind: "bot", bot })),
     ...rooms.map((group): PaletteEntry => ({ kind: "room", group })),
     ...(q ? messageHits.map((hit): PaletteEntry => ({ kind: "message", hit })) : []),
@@ -94,7 +105,9 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
   const selected = entries.length ? Math.min(cursor, entries.length - 1) : 0;
 
   const activate = async (entry: PaletteEntry) => {
-    if (entry.kind === "message") {
+    if (entry.kind === "market-hub") {
+      openMarketHub();
+    } else if (entry.kind === "message") {
       const hit = entry.hit;
       try {
         await landOnSearchHit(hit, state, dispatch, showThreads);
@@ -128,8 +141,8 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
     }
   };
 
-  const roomOffset = bots.length;
-  const messageOffset = bots.length + rooms.length;
+  const roomOffset = fixedEntries.length + bots.length;
+  const messageOffset = fixedEntries.length + bots.length + rooms.length;
 
   const row = (key: string, index: number, onPick: () => void, children: React.ReactNode, twoLine = false) => (
     <button
@@ -180,6 +193,16 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
               {q ? `Nothing matches “${query}”` : "Nothing to switch to yet"}
             </div>
           )}
+          {fixedEntries.map((entry, index) => row(
+            entry.kind,
+            index,
+            () => void activate(entry),
+            <>
+              <MarketIcon size={16} />
+              <span className="truncate text-[14px] text-ink">{t("sidebar.nav.market")}</span>
+              <span className="min-w-0 truncate text-[13px] text-ink-secondary">{t("marketHub.paletteHint")}</span>
+            </>,
+          ))}
           {bots.length > 0 && (
             <div className="px-3 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
               {t("teamShare.part.bots")}
@@ -188,7 +211,7 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
           {bots.map((bot, i) =>
             row(
               `bot:${bot.id}`,
-              i,
+              fixedEntries.length + i,
               () => void activate({ kind: "bot", bot }),
               <>
                 <BotIcon size={16} className="shrink-0 text-ink-secondary" />

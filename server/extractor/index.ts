@@ -1,14 +1,18 @@
 // Typed values out of text or images, mirroring server/decider: never throws, every failure is { ok: false, reason }.
 // Whose key: the person's own Workers AI token (Clairic, with Clef for yes/no and choices), else Cloud's included relay
-// (only for requests it accepts), else the OpenRouter LLM fallback, else nothing. Jev does not extract. One switch for
-// both helper models: decider.enabled.
+// (only for requests it accepts), else the OpenRouter LLM fallback, else nothing. Jev does not extract; a decider on
+// LingDT-Decision's System One address does, through the same route and key it decides with. One switch for both
+// helper models: decider.enabled.
 import type { AppConfig } from "../config.ts";
 import { helpersOn, includedAccount, openrouterAccount, sharedOpenRouterKey, workersAiAccount, type HelperAccount } from "../decider/accounts.ts";
 import type { DeciderFailure } from "../decider/types.ts";
 import { EXTRACT_KEY_CHECK, extractRequestProblem, relayAcceptsExtract } from "./contract.ts";
 import { extractWithOpenRouter, extractWithRelay, OPENROUTER_EXTRACT_MODEL } from "./remote.ts";
+import { extractWithSystemone } from "./systemone.ts";
+import { servesSystemone } from "../decider/openrouter.ts";
 import type { ExtractBackendRequest, ExtractBackendResult, ExtractInput, ExtractOptions, ExtractResult, ExtractSeam, FieldSchema } from "./types.ts";
 import { extractWithWorkersAi } from "./workers-ai.ts";
+import { resolveAiModel } from "../ai-model-resolver.ts";
 
 export type { ExtractInput, ExtractResult, ExtractSeam, FieldSchema } from "./types.ts";
 
@@ -64,7 +68,7 @@ export function createExtractor(deps: ExtractorDeps): Extractor {
   const fetchImpl = deps.fetch ?? fetch;
   const now = deps.now ?? (() => performance.now());
 
-  async function call(account: HelperAccount, cfg: AppConfig, seam: ExtractSeam, fields: FieldSchema, input: ExtractInput, options: ExtractOptions): Promise<ExtractResult> {
+  async function call(account: HelperAccount, cfg: AppConfig, seam: ExtractSeam, fields: FieldSchema, input: ExtractInput, options: ExtractOptions, modelOverride?: string): Promise<ExtractResult> {
     const provider = account.provider;
     if (options.signal?.aborted) return { ok: false, provider, reason: "cancelled" };
     const timeoutMs = Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, options.timeoutMs ?? DEFAULT_EXTRACT_TIMEOUT_MS));
@@ -80,10 +84,13 @@ export function createExtractor(deps: ExtractorDeps): Extractor {
     });
     const request: ExtractBackendRequest = {
       key: account.token, baseUrl: account.api, ...(account.accountId ? { accountId: account.accountId } : {}),
-      ...(provider === "openrouter" ? { model: openrouterModel(cfg) } : {}),
+      ...(provider === "openrouter" ? { model: modelOverride ?? openrouterModel(cfg) } : {}),
       seam, fields, input, referenceDate: today(deps.timeZone?.()), signal: controller.signal, fetch: fetchImpl,
     };
-    const backend = provider === "workersai" ? extractWithWorkersAi : provider === "openrouter" ? extractWithOpenRouter : extractWithRelay;
+    // A decider pointed at a System One address reads through LingDT-Decision's own spans, not chat completions.
+    const backend = provider === "workersai" ? extractWithWorkersAi
+      : provider === "openrouter" ? (servesSystemone(cfg.decider?.openrouterBaseUrl) ? extractWithSystemone : extractWithOpenRouter)
+        : extractWithRelay;
     const started = now();
     let outcome: ExtractBackendResult;
     try {
@@ -110,6 +117,15 @@ export function createExtractor(deps: ExtractorDeps): Extractor {
         if (!any) return { ok: false, reason: cfg.decider?.enabled === true ? "no_key" : "disabled" };
         if (!helpersOn(cfg, any)) return { ok: false, reason: "disabled" };
         if (seam === "inboxTriage" && cfg.decider?.jobs?.inboxTriage === false) return { ok: false, reason: "job_off" };
+        const resolved = resolveAiModel(cfg, "judge", "judge");
+        const fixed = cfg.ai?.caps?.judge?.mode === "fixed" && Boolean(cfg.ai.caps.judge.modelId);
+        if (fixed && !resolved.ok) return { ok: false, reason: "misconfigured" };
+        if (resolved.ok && resolved.source === "mb" && resolved.gateway) {
+          if (cfg.decider?.enabled !== true) return { ok: false, reason: "disabled" };
+          return await call({
+            provider: "openrouter", token: resolved.gateway.token, api: resolved.gateway.baseUrl, included: false,
+          }, cfg, seam, fields, input, options, resolved.model);
+        }
         const account = extractorAccount(cfg, { seam, fields, input });
         // Through the included token, only the exact requests the relay takes.
         if (!account) return { ok: false, reason: any.included ? "misconfigured" : "no_key" };

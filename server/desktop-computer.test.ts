@@ -4,7 +4,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createDesktopComputer, DESKTOP_COMPUTER_GRANT, thisComputerNotReady } from "./desktop-computer.ts";
+import { createDesktopComputer, DESKTOP_COMPUTER_GRANT, thisComputerNotReady } from "./desktop/desktop-computer.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const READY = { mode: "embedded", status: "ready", socketPath: "/fixture/cua.sock", mcpCommand: "/fixture/cua-driver", mcpArgs: ["mcp"], mcpEnv: {} };
@@ -21,7 +21,7 @@ afterEach(() => {
 
 describe("this computer, only for the desktop app's own server", () => {
   it("finds nothing on a server the app did not launch, though the app's record, its folder and the desktop flag are all there", () => {
-    const home = mkdtempSync(join(tmpdir(), "mb-desktop-computer-"));
+    const home = mkdtempSync(join(tmpdir(), "mengbot-desktop-computer-"));
     folders.push(home);
     for (const folder of [join(home, "user-data"), join(home, "Library", "Application Support", "MengBot")]) {
       mkdirSync(folder, { recursive: true, mode: 0o700 });

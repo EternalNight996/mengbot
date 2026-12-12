@@ -35,7 +35,7 @@ function loadEnvironmentIdInChild(dataDir: string): Promise<string> {
 
 function importComputerProvidersInChild(dataDir: string): Promise<void> {
   const boatUrl = new URL("./boat.ts", import.meta.url).href;
-  const vpsUrl = new URL("./vps-computer.ts", import.meta.url).href;
+  const vpsUrl = new URL("./vps/vps-computer.ts", import.meta.url).href;
   const source = `await import(${JSON.stringify(boatUrl)}); await import(${JSON.stringify(vpsUrl)});`;
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -66,7 +66,7 @@ afterEach(() => {
 
 describe("environment identity", () => {
   it("creates the id once, owner-only, and keeps it across restarts", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-env-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-env-"));
     dirs.push(dir);
     const id = loadEnvironmentId(dir);
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
@@ -75,7 +75,7 @@ describe("environment identity", () => {
   });
 
   it("publishes one complete id when independent processes start together", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-env-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-env-"));
     dirs.push(dir);
 
     const ids = await Promise.all(Array.from({ length: 12 }, () => loadEnvironmentIdInChild(dir)));
@@ -86,7 +86,7 @@ describe("environment identity", () => {
   });
 
   it("fails closed instead of rotating a malformed existing identity", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-env-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-env-"));
     dirs.push(dir);
     const file = join(dir, "environment-id");
     writeFileSync(join(dir, "environment-id"), "garbage\n");
@@ -95,19 +95,19 @@ describe("environment identity", () => {
   });
 
   it("rejects UUID-shaped garbage and an unreadable identity path", () => {
-    const malformedDir = mkdtempSync(join(tmpdir(), "mb-env-"));
+    const malformedDir = mkdtempSync(join(tmpdir(), "mengbot-env-"));
     dirs.push(malformedDir);
     writeFileSync(join(malformedDir, "environment-id"), "------------------------------------\n");
     expect(() => loadEnvironmentId(malformedDir)).toThrow(/not a valid UUID/);
 
-    const unreadableDir = mkdtempSync(join(tmpdir(), "mb-env-"));
+    const unreadableDir = mkdtempSync(join(tmpdir(), "mengbot-env-"));
     dirs.push(unreadableDir);
     mkdirSync(join(unreadableDir, "environment-id"));
     expect(() => loadEnvironmentId(unreadableDir)).toThrow(/Cannot read the existing environment identity/);
   });
 
   it("does not create the data directory merely by importing computer providers", async () => {
-    const parent = mkdtempSync(join(tmpdir(), "mb-provider-import-"));
+    const parent = mkdtempSync(join(tmpdir(), "mengbot-provider-import-"));
     dirs.push(parent);
     const dataDir = join(parent, "not-created-yet");
     await importComputerProvidersInChild(dataDir);
@@ -163,7 +163,7 @@ describe("environment identity", () => {
 
   it("reads the version the bundle carries when no package.json sits beside it, as in the Cloud home image", () => {
     delete process.env.MB_APP_VERSION;
-    const image = mkdtempSync(join(tmpdir(), "mb-image-"));
+    const image = mkdtempSync(join(tmpdir(), "mengbot-image-"));
     dirs.push(image);
     const bundle = join(image, "dist-server");
     mkdirSync(bundle);

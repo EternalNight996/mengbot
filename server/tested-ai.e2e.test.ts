@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it } from "vitest";
-import { verificationServerEnvironment } from "../scripts/control-mb.ts";
+import { verificationServerEnvironment } from "../scripts/control-mengbot.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
@@ -24,7 +24,7 @@ afterEach(async () => {
 
 /** `claude`'s connection check fails; `spare`'s answers. */
 function freshHome(extra: Record<string, unknown> = {}): string {
-  const home = mkdtempSync(join(tmpdir(), "mb-tested-ai-"));
+  const home = mkdtempSync(join(tmpdir(), "mengbot-tested-ai-"));
   homes.push(home);
   mkdirSync(join(home, "tmp"), { recursive: true });
   mkdirSync(join(home, "spare-claude"), { recursive: true });

@@ -4,13 +4,13 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { RESERVE_BYTES, clashPath, neverFromCloud, validWirePath, windowsProblem } from "./cloud-sync-rules.mjs";
+import { RESERVE_BYTES, clashPath, neverFromCloud, validWirePath, windowsProblem } from "../shared/runtime/cloud-sync-rules.mjs";
 import { planOutputs, planShare } from "./cloud-sync-plan.mjs";
 import { scanPc, sha256File } from "./cloud-sync-scan.mjs";
 import { SyncAuthError } from "./cloud-sync-client.mjs";
 import { CloudAsleepError } from "./cloud-power.mjs";
 
-const TEMP_TAG = ".mb-sync-";
+const TEMP_TAG = ".mengbot-sync-";
 const TEMP_STALE_MS = 24 * 60 * 60_000;
 const CONCURRENCY = 2;
 

@@ -10,7 +10,7 @@ import {
   nativeSkillFolders, readImportedSkillFile, setImportedSkillEnabled, storeImportedSkills, syncImportedSkillLinks, type ImportedSkillInput,
 } from "./imported-skills.ts";
 import { skillCommandTurnText } from "../shared/skill-command.ts";
-import { ensureTaskWorkspaceWithSkills } from "./skill-task-links.ts";
+import { ensureTaskWorkspaceWithSkills } from "./skill/skill-task-links.ts";
 import { installSkill, setSkillEnabled } from "./skills.ts";
 import type { BotRecord, Store } from "./store.ts";
 import { noteTypedSend } from "./typed-sends.ts";

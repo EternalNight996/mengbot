@@ -41,7 +41,7 @@ test("the feed's checksum becomes the hex the script compares", () => {
 });
 
 function fixture() {
-  const dir = mkdtempSync(join(tmpdir(), "mb-elevated-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-elevated-"));
   const cache = join(dir, "cache dir", "o'brien", "pending");
   mkdirSync(cache, { recursive: true });
   const file = join(cache, "MengBot-2.0.0-amd64.deb");
@@ -139,7 +139,7 @@ test("nothing is run for a file or checksum that cannot be trusted", async () =>
 const linuxOnly = { skip: process.platform !== "linux" && "the root script runs only on Linux" };
 
 function runScript(file, expected, { aptBody } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-script-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-script-"));
   const bin = join(dir, "bin");
   const log = join(dir, "apt.log");
   mkdirSync(bin);

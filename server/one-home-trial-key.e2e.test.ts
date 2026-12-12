@@ -7,7 +7,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchCloudSendFixture, type CloudSendFixture } from "../scripts/testing/cloud-send-fixture.ts";
-import { CLOUD_CREDIT_INSTANCE } from "./cloud-credit-provider.ts";
+import { CLOUD_CREDIT_INSTANCE } from "./cloud/cloud-credit-provider.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { TRIAL_CREDIT_OWN_AI, TRIAL_KEY_HELD } from "./trial-credit.ts";
 
@@ -40,7 +40,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(relay.address() as AddressInfo).port}${RELAY_PATH}/v1`;
   // A new Cloud on its trial: its own Claude is signed out, and the credit is all it has.
-  fx = await launchCloudSendFixture({ onePasswordToken: `ops_fake-trial-${randomBytes(8).toString("hex")}`, cloudSignedIn: false,
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: `ops_fake-trial-${randomBytes(8).toString("hex")}`, cloudSignedIn: false,
     cloudEnv: { MB_CLOUD_AI_URL: url, MB_CLOUD_AI_TOKEN: CREDIT_TOKEN } });
 }, hostTimeout(90_000));
 afterAll(async () => {

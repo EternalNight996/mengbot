@@ -1,0 +1,27 @@
+name: gpt-load
+
+# 聚合网关（gpt-load 2.x，替代 LiteLLM）：控制台 + 数据面同一端口 3001
+# 镜像走南京大学 GHCR 镜像；只绑回环，对外由边缘 Caddy 反代。
+services:
+  gpt-load:
+    image: ghcr.nju.edu.cn/tbphp/gpt-load:2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3001"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=3001
+      - DATA_DIR=/app/data
+      - LOG_LEVEL=info
+      - TZ=Asia/Shanghai
+    volumes:
+      - gpt-load-data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  gpt-load-data:

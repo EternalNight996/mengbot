@@ -11,7 +11,7 @@ import {
   createCompanionOriginEndpoint,
   createCompanionOriginGateway,
   validCompanionOriginTarget,
-} from "./companion-origin-gateway.mjs";
+} from "../shared/runtime/companion-origin-gateway.mjs";
 
 const allocations = [];
 const servers = [];

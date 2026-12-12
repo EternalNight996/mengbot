@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modelContextWindow } from "./model-context-window.ts";
+import { modelContextWindow } from "./model/model-context-window.ts";
 
 describe("model context window fallback", () => {
   it("knows the common families and stays silent otherwise", () => {

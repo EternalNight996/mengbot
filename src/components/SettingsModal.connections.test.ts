@@ -3,16 +3,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 
-const fixture = vi.hoisted(() => ({ config: undefined as import("@/state/store").ConfigStatus | undefined }));
+const fixture = vi.hoisted(() => ({ config: undefined as import("@/state/store").ConfigStatus | undefined, section: "connections" as import("@/state/store").AppSettingsSection }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
-  api: vi.fn(),
-  useStore: () => ({ state: { appSettingsSection: "connections", instances: [], config: fixture.config }, dispatch: vi.fn() }),
+  api: vi.fn(async () => ({})),
+  useStore: () => ({ state: { appSettingsSection: fixture.section, instances: [], config: fixture.config }, dispatch: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn() }),
 }));
 vi.mock("@/lib/analytics", () => ({ analyticsEnabled: () => false, setAnalyticsEnabled: vi.fn() }));
 
 beforeEach(() => {
+  fixture.section = "connections";
   fixture.config = undefined;
   vi.stubGlobal("window", {});
   vi.stubGlobal("document", { documentElement: { dataset: {} } });
@@ -33,6 +34,7 @@ describe("Settings → Connections", () => {
   });
 
   it("points OpenCode users at `opencode auth login` for other providers", async () => {
+    fixture.section = "engines";
     const { SettingsModal } = await import("./SettingsModal");
     const html = renderToStaticMarkup(createElement(SettingsModal));
     expect(html).toContain("More providers for OpenCode bots");
@@ -40,6 +42,7 @@ describe("Settings → Connections", () => {
   });
 
   it("offers keys for other OpenCode providers next to the OpenCode key", async () => {
+    fixture.section = "engines";
     const { SettingsModal } = await import("./SettingsModal");
     const html = renderToStaticMarkup(createElement(SettingsModal));
     const opencode = html.indexOf('data-api-key-row="opencodeGo"');
@@ -59,6 +62,7 @@ describe("Settings → Connections", () => {
       localVm: { mode: "shared", maxInstances: 1 },
       cloudHome: true,
     });
+    fixture.section = "engines";
     const { SettingsModal } = await import("./SettingsModal");
     const html = renderToStaticMarkup(createElement(SettingsModal));
     expect(html).toContain("OpenCode API key");

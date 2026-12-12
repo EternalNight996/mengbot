@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { connectionFingerprints } from "./cloud-connections.ts";
-import { fingerprint, loginFingerprints } from "./cloud-send-verify.ts";
+import { connectionFingerprints } from "./cloud/cloud-connections.ts";
+import { fingerprint, loginFingerprints } from "./cloud/cloud-send-verify.ts";
 import type { AppConfig } from "./config.ts";
-import { LoginStore } from "./login-store.ts";
+import { LoginStore } from "./login/login-store.ts";
 import { parseTotpKey } from "./totp.ts";
 
 // Obvious fakes only.
@@ -14,7 +14,7 @@ const KEY = "sk-or-v1-fakeverify0000";
 const NONCE = "x".repeat(43);
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
-const store = () => { const dir = mkdtempSync(join(tmpdir(), "mb-verify-")); dirs.push(dir); return new LoginStore({ dataDir: dir }); };
+const store = () => { const dir = mkdtempSync(join(tmpdir(), "mengbot-verify-")); dirs.push(dir); return new LoginStore({ dataDir: dir }); };
 
 describe("credential fingerprints a move checks by", () => {
   it("are equal for the same login and token saved on two servers, and change with the secret or the nonce", () => {
@@ -22,10 +22,10 @@ describe("credential fingerprints a move checks by", () => {
     const [here, there] = [store(), store()];
     for (const side of [here, there]) {
       side.create({ site: "example.test", hosts: ["accounts.example.test"], exactHost: false, username: "alice", password: PASSWORD, totp, source: "settings", bots: "all" });
-      side.setOnePasswordToken("ops_fake-verify");
+      side.setBitwardenCredentials({ serverUrl: "https://vault.example.test", email: "person@example.test", masterPassword: "fake-verify-master" });
     }
     expect(loginFingerprints(NONCE, there)).toEqual(loginFingerprints(NONCE, here));
-    expect(Object.keys(loginFingerprints(NONCE, here)).sort()).toEqual(["1password", "login:example.test|alice"]);
+    expect(Object.keys(loginFingerprints(NONCE, here)).sort()).toEqual(["bitwarden", "login:example.test|alice"]);
     const login = there.list()[0]!;
     there.update(login.id, { password: `${PASSWORD}-2` });
     expect(loginFingerprints(NONCE, there)["login:example.test|alice"]).not.toBe(loginFingerprints(NONCE, here)["login:example.test|alice"]);

@@ -9,7 +9,7 @@ import { commandPath, probeShellPath } from "./shell-path.mjs";
 const payload = result => JSON.parse(result.content[0].text);
 
 test("a lent command finds the tools on the person's shell PATH though the app was opened from the Dock", { skip: process.platform === "win32" }, async t => {
-  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mb-shell-path-")));
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mengbot-shell-path-")));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const bin = path.join(dir, "brew", "bin");
   await mkdir(bin, { recursive: true });

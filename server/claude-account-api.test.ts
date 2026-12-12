@@ -57,7 +57,7 @@ async function idle(id: string) {
 }
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "mb-claude-account-api-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-claude-account-api-"));
   dataDir = join(home, ".mengbot");
   mkdirSync(dataDir, { recursive: true });
   cli = join(home, "fixture-claude.mjs");

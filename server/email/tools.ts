@@ -3,7 +3,7 @@
 import type { ValidateFunction } from "ajv";
 
 import { EMAIL_TOOL_NAMES, type EmailToolName } from "../../shared/email.ts";
-import { compileToolSchema, schemaProblems } from "../mcp-schema-validator.ts";
+import { compileToolSchema, schemaProblems } from "../mcp/mcp-schema-validator.ts";
 import { LIST_MAX } from "./client.ts";
 
 const ACCOUNT = { type: "string", maxLength: 320, description: "Which mailbox, by its address. Leave out when there is one." };

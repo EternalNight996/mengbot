@@ -7,7 +7,7 @@ import { DETECTORS } from "./index.ts";
 import { queueWait } from "./queue-wait.ts";
 import { retryLoop } from "./retry-loop.ts";
 import { toolError } from "./tool-error.ts";
-import { heldMemberLine } from "../../room-holds.ts";
+import { heldMemberLine } from "../../room/room-holds.ts";
 import { turnStop } from "./turn-stop.ts";
 
 const config: DetectorConfig = { queueWaitMs: 300_000, costUsd: 5, retryLoopMin: 3, now: 10_000_000 };

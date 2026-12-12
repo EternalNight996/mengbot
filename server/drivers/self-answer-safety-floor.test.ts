@@ -17,10 +17,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { autoVerdict } from "../auto-approve.ts";
+import { autoVerdict } from "../auto/auto-approve.ts";
 import { ensureDirs } from "../config.ts";
 import type { ProviderInstance, RuntimeEvent } from "../contracts.ts";
-import { bindSafetyFloor, denyAtSafetyFloor, heldAtSafetyFloor } from "../safety-floor-gate.ts";
+import { bindSafetyFloor, denyAtSafetyFloor, heldAtSafetyFloor } from "../safety/safety-floor-gate.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
 import { GrokAgentDriver } from "./acp/grok.ts";
@@ -50,7 +50,7 @@ beforeEach(() => {
   ensureDirs();
   chmodSync(FAKE_CODEX, 0o755);
   chmodSync(FAKE_ACP, 0o755);
-  scratch = mkdtempSync(join(tmpdir(), "mb-floor-drivers-"));
+  scratch = mkdtempSync(join(tmpdir(), "mengbot-floor-drivers-"));
 });
 
 afterEach(async () => {

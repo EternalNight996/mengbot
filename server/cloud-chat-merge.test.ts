@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { activePath, applyChatMerge, mergeStagedChats, mergeThread, planChatMerge, type ChatsSide, type ChatStore, type ThreadRows } from "./cloud-chat-merge.ts";
+import { activePath, applyChatMerge, mergeStagedChats, mergeThread, planChatMerge, type ChatsSide, type ChatStore, type ThreadRows } from "./cloud/cloud-chat-merge.ts";
 import { DATA_DIR } from "./config.ts";
 import { Store, type Message, type TaskRecord } from "./store.ts";
 
@@ -128,7 +128,7 @@ describe("planning across bots and rooms", () => {
 describe("applied to a live store", () => {
   /** This computer's copy as a backup stages it: rosters, its message database and its uploads. */
   function staged(bots: unknown[], groups: unknown[], threads: Record<string, Message[]>, files: Record<string, string> = {}) {
-    const data = mkdtempSync(join(tmpdir(), "mb-staged-chats-"));
+    const data = mkdtempSync(join(tmpdir(), "mengbot-staged-chats-"));
     writeFileSync(join(data, "bots.json"), JSON.stringify(bots));
     writeFileSync(join(data, "groups.json"), JSON.stringify(groups));
     const db = new DatabaseSync(join(data, "messages.db"));

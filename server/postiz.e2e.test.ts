@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import { launchVerificationServer, runControlMb, type VerificationServer } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb, type VerificationServer } from "../scripts/control-mengbot.ts";
 import { FAKE_POSTIZ_KEY, startFakePostiz, type FakePostiz } from "./testing/fake-postiz.ts";
 
 type Dump = { prompt?: string; systemPrompt: string | null; mcpConfig: { mcpServers: Record<string, { url?: string; alwaysLoad?: boolean }> } };
@@ -67,7 +67,7 @@ const draft = { socialPost: [{ integrationId: "int_linkedin", date: "2026-11-02T
 beforeAll(async () => {
   cloud = await startFakePostiz();
   own = await startFakePostiz();
-  scratch = mkdtempSync(join(tmpdir(), "mb-postiz-e2e-"));
+  scratch = mkdtempSync(join(tmpdir(), "mengbot-postiz-e2e-"));
   writeFileSync(join(scratch, "tool-calls.json"), "[]");
   fixture = await launchVerificationServer({ ...process.env, MB_POSTIZ_CLOUD_URL: cloud.url, FAKE_CLAUDE_TOOL_CALLS_FILE: join(scratch, "tool-calls.json") });
 }, 60_000);

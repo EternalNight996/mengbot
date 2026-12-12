@@ -25,7 +25,7 @@ import {
   type FrameContext,
   type StreamSeen,
   type Viewer,
-} from "./bot-visibility.ts";
+} from "./bot/bot-visibility.ts";
 
 const ADA: Viewer = { kind: "member", email: "ada@example.test" };
 const BOB: Viewer = { kind: "member", email: "bob@example.test" };

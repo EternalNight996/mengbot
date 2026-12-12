@@ -3,7 +3,7 @@
 // answers, not before it listens, and the logs' sweep then runs once a day.
 import { cleanupStaleAttachmentPartials } from "../attachments.ts";
 import type { BotRecord } from "../store.ts";
-import { sweepThreadEventLogs } from "../thread-retention.ts";
+import { sweepThreadEventLogs } from "../thread/thread-retention.ts";
 
 export const THREAD_LOG_RETENTION_SWEEP_MS = 24 * 60 * 60 * 1000;
 

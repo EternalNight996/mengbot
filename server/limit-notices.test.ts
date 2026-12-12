@@ -3,14 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { LimitNotices, UNNAMED_STRETCH_MS, limitNoticeText } from "./limit-notices.ts";
-import { UNNAMED_LIMIT_MS } from "./limit-resets.ts";
+import { LimitNotices, UNNAMED_STRETCH_MS, limitNoticeText } from "./limit/limit-notices.ts";
+import { UNNAMED_LIMIT_MS } from "./limit/limit-resets.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 function notices(now: { at: number }) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-limit-notices-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-limit-notices-"));
   dirs.push(dir);
   return { file: join(dir, "limit-notices.json"), make: () => new LimitNotices(join(dir, "limit-notices.json"), () => now.at) };
 }

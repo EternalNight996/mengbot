@@ -2,17 +2,17 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ThreadLogRetentionCandidate } from "./thread-retention.ts";
+import type { ThreadLogRetentionCandidate } from "./thread/thread-retention.ts";
 
 let home: string;
 
 async function freshSweep() {
-  home = mkdtempSync(join(tmpdir(), "mb-retention-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-retention-"));
   vi.resetModules();
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
   await import("./config.ts");
-  return import("./thread-retention.ts");
+  return import("./thread/thread-retention.ts");
 }
 
 afterEach(() => {

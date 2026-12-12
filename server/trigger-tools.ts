@@ -3,8 +3,8 @@
 import { z } from "zod";
 
 import type { AppTrigger } from "../shared/app-triggers.ts";
-import { appWhenText } from "./app-trigger-requests.ts";
-import { canManage, type RosterMember } from "./peer-roster.ts";
+import { appWhenText } from "./app/app-trigger-requests.ts";
+import { canManage, type RosterMember } from "./peer/peer-roster.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
 import type { WebhookTrigger } from "./webhooks.ts";

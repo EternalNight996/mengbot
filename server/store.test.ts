@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { soulFile, soulHash } from "./bot-folder.ts";
-import { flushProfileHistory, readHistory, recordProfileChange } from "./profile-versions.ts";
+import { soulFile, soulHash } from "./bot/bot-folder.ts";
+import { flushProfileHistory, readHistory, recordProfileChange } from "./profile/profile-versions.ts";
 import { DATA_DIR } from "./config.ts";
 import {
   beginMemoryTurn,
@@ -15,15 +15,15 @@ import {
   journalFile,
   journalMemoryWrite,
   resetMemoryJournalState,
-} from "./memory-journal.ts";
+} from "./memory/memory-journal.ts";
 import type { ModelSelection } from "./contracts.ts";
-import * as mdb from "./message-db.ts";
-import { peerAllowKey } from "./peer-approval-key.ts";
-import { hasTeamAuthority } from "./peer-roster.ts";
-import { Store, toWireTask, type BotRecord } from "./store.ts";
+import * as mdb from "./message/message-db.ts";
+import { peerAllowKey } from "./peer/peer-approval-key.ts";
+import { hasTeamAuthority } from "./peer/peer-roster.ts";
+import { Store, backfillRoomLead, toWireTask, type BotRecord } from "./store.ts";
 import type { TeamSetupRequest } from "../shared/team-setup.ts";
 import { SECTION_CONTEXTS_FILE, readSectionContext, writeSectionContext } from "./section-context.ts";
-import { TeamComputers } from "./team-computers.ts";
+import { TeamComputers } from "./team/team-computers.ts";
 import { allowsTool } from "../shared/tool-scope.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
@@ -1273,7 +1273,7 @@ describe("Store", () => {
     const store = new Store(selection);
     const chief = store.createBot({ name: "Chief", section: "Ops" });
     store.patchBot(chief.id, { chiefOfStaff: true });
-    const folder = mkdtempSync(join(tmpdir(), "mb-store-cwd-"));
+    const folder = mkdtempSync(join(tmpdir(), "mengbot-store-cwd-"));
     store.applyTeamSetup({ version: 1, requestId: "setup-cwd", botId: chief.id, threadId: chief.threadId,
       reason: "Requested", createdAt: 1, requesterRevision: "fixture", newTeams: [], operations: [
         { action: "create", botId: "cwd-bot", threadId: "cwd-thread", fields: { name: "Foldered", section: "Ops", modelSelection: selection(), cwd: folder } },
@@ -2473,6 +2473,37 @@ describe("Store room working folder", () => {
     store.patchGroup(group.id, { cwd: "/tmp/project-a" });
     expect(store.pinGroupCwd(group.id)).toBeNull();
     expect(store.group(group.id)?.pinnedCwd).toBeNull();
+  });
+
+  it("clears a null pin so a later folder choice re-pins", () => {
+    const store = new Store(selection);
+    const bot = store.createBot();
+    const group = store.createGroup("Team", [bot.id]);
+    expect(store.pinGroupCwd(group.id)).toBeNull();
+    store.patchGroup(group.id, { cwd: "/tmp/project-a" });
+    store.resetGroupCwdPin(group.id);
+    expect(store.group(group.id)?.pinnedCwd).toBeUndefined();
+    expect(store.pinGroupCwd(group.id)).toBe("/tmp/project-a");
+  });
+});
+
+describe("backfillRoomLead", () => {
+  const bots = [
+    { id: "chief", chiefOfStaff: true },
+    { id: "worker", chiefOfStaff: false },
+    { id: "guest", chiefOfStaff: false },
+  ];
+  it("picks the room's department head when one is a member", () => {
+    expect(backfillRoomLead(bots, { memberIds: ["worker", "chief"], defaultResponder: { kind: "member", botId: "worker" } })).toBe("chief");
+  });
+  it("falls back to the default responder", () => {
+    expect(backfillRoomLead(bots, { memberIds: ["worker", "guest"], defaultResponder: { kind: "member", botId: "guest" } })).toBe("guest");
+  });
+  it("falls back to the first member", () => {
+    expect(backfillRoomLead(bots, { memberIds: ["guest", "worker"], defaultResponder: { kind: "everyone" } })).toBe("guest");
+  });
+  it("returns undefined for an empty room", () => {
+    expect(backfillRoomLead(bots, { memberIds: [], defaultResponder: { kind: "everyone" } })).toBeUndefined();
   });
 });
 

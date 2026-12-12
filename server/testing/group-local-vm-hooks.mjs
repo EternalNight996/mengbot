@@ -3,7 +3,7 @@
 import { registerHooks } from 'node:module';
 const state = process.env.MB_TEST_VM_STATE;
 if (!state) throw new Error('An explicit isolated VM state file is required');
-const actual = new URL('../container-computer.ts?actual', import.meta.url).href;
+const actual = new URL('../container/container-computer.ts?actual', import.meta.url).href;
 const atomic = new URL('../atomic.ts', import.meta.url).href;
 const mock = new URL('./group-local-vm-mock.mjs', import.meta.url).href;
 const profilesMock = new URL('./group-local-vm-profiles-mock.mjs', import.meta.url).href;

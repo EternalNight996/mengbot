@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>账户与订单 · MengBot Cloud（设计稿）</title>
+<link rel="icon" href="app-icon.svg" />
+<link rel="stylesheet" href="styles.css" />
+<style>
+  .layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:22px;align-items:start}
+  .side{position:sticky;top:24px;padding:10px}
+  .side .who{padding:12px;border-bottom:1px solid var(--line);margin-bottom:8px}
+  .side .who b{display:block;font-size:13px}
+  .side .who span{font-size:11px;color:var(--soft)}
+  .nav{display:flex;flex-direction:column;gap:2px}
+  .nav button{display:flex;align-items:center;gap:9px;border:0;background:transparent;border-radius:9px;padding:9px 10px;text-align:left;font-size:13px;color:var(--muted)}
+  .nav button[aria-current="true"]{background:var(--green-soft);color:var(--green);font-weight:600}
+  .nav button:hover{background:#f4f0e6}
+  .panel{display:none}
+  .panel.on{display:block}
+  .hero{padding:22px;display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+  .hero .plan{flex:1;min-width:260px}
+  .hero h1{font-size:24px}
+  .price{margin-top:10px;display:flex;align-items:baseline;gap:6px}
+  .price b{font-size:28px}
+  .price span{color:var(--soft);font-size:12px}
+  .meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+  .meta div{background:#f8f5ec;border:1px solid var(--line);border-radius:10px;padding:10px}
+  .meta b{display:block;font-size:12px;color:var(--soft);font-weight:500}
+  .meta strong{display:block;margin-top:3px;font-size:13px}
+  .section{padding:20px;margin-top:18px}
+  .section-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .section-head .spacer{flex:1}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;font-weight:500;color:var(--soft);font-size:11px;padding:8px 6px;border-bottom:1px solid var(--line)}
+  td{padding:11px 6px;border-bottom:1px solid #f0ebdf;vertical-align:top}
+  td .sub{display:block;margin-top:2px}
+  .row-actions{display:flex;gap:8px}
+  .method{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .method .card{border:1px solid var(--line);border-radius:12px;padding:14px;min-width:240px;box-shadow:none;background:#faf8f2}
+  .empty{border:1px dashed var(--line-strong);border-radius:12px;padding:26px;text-align:center;color:var(--soft);font-size:13px}
+  .notice{display:flex;gap:10px;align-items:flex-start;background:var(--gold-soft);border:1px solid #ecdcae;border-radius:12px;padding:12px 14px;font-size:12px;color:#6d4d09;margin-top:14px}
+  @media(max-width:860px){.layout{grid-template-columns:1fr}.side{position:static}.meta{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <div class="brand"><img src="app-icon.svg" alt="MengBot" /><div>MengBot Cloud<small>账户中心 · 设计稿</small></div></div>
+    <div class="spacer"></div>
+    <span class="chip">person@example.com</span>
+    <button class="btn" data-toast="已返回应用">返回应用</button>
+  </header>
+
+  <div class="layout">
+    <aside class="card side">
+      <div class="who"><b>person@example.com</b><span>个人账号 · 已登录</span></div>
+      <nav class="nav" id="nav">
+        <button aria-current="true" data-panel="overview">概览</button>
+        <button data-panel="orders">账户与订单</button>
+        <button data-panel="payment">付款方式</button>
+        <button data-panel="invoices">发票</button>
+        <button data-panel="security">安全与登录</button>
+      </nav>
+    </aside>
+
+    <main>
+      <section class="panel on" id="panel-overview">
+        <div class="card hero">
+          <div class="plan">
+            <span class="badge ok">Personal · 使用中</span>
+            <h1 style="margin-top:10px">个人版</h1>
+            <p>10 个机器人 · 每天 5 个定时任务 · 云端桌面按需加购 · 每日备份保留 14 天。</p>
+            <div class="price"><b>¥39</b><span>/ 月（含税）</span></div>
+            <div class="row-actions" style="margin-top:14px">
+              <button class="btn primary" data-toast="打开方案管理">管理订阅</button>
+              <button class="btn" data-toast="打开升级方案">升级方案</button>
+            </div>
+            <div class="meta">
+              <div><b>下次续费</b><strong>2026-12-12</strong></div>
+              <div><b>云端电脑</b><strong>运行中</strong></div>
+              <div><b>本月额度</b><strong>已用 32%</strong></div>
+            </div>
+          </div>
+          <div style="min-width:200px;flex:0 0 220px">
+            <div class="notice">取消订阅后，云端文件会保留 30 天；期间可随时恢复。</div>
+          </div>
+        </div>
+
+        <div class="card section">
+          <div class="section-head"><h2>最近订单</h2><div class="spacer"></div><button class="btn ghost" data-panel-jump="orders">查看全部</button></div>
+          <table>
+            <thead><tr><th>日期</th><th>项目</th><th>金额</th><th>状态</th><th></th></tr></thead>
+            <tbody>
+              <tr><td>2026-11-12</td><td>个人版 · 月付<div class="sub">订单 MB-20261112-0412</div></td><td>¥39.00</td><td><span class="badge ok">已支付</span></td><td><button class="btn ghost" data-toast="发票已开始下载">发票</button></td></tr>
+              <tr><td>2026-10-12</td><td>个人版 · 月付<div class="sub">订单 MB-20261012-0388</div></td><td>¥39.00</td><td><span class="badge ok">已支付</span></td><td><button class="btn ghost" data-toast="发票已开始下载">发票</button></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-orders">
+        <div class="card section">
+          <div class="section-head"><h2>账户与订单</h2><div class="spacer"></div><span class="sub">共 2 笔</span></div>
+          <table>
+            <thead><tr><th>日期</th><th>项目</th><th>金额</th><th>状态</th><th>发票</th></tr></thead>
+            <tbody>
+              <tr><td>2026-11-12</td><td>个人版 · 月付<div class="sub">MB-20261112-0412</div></td><td>¥39.00</td><td><span class="badge ok">已支付</span></td><td><button class="btn ghost" data-toast="发票已开始下载">下载</button></td></tr>
+              <tr><td>2026-10-12</td><td>个人版 · 月付<div class="sub">MB-20261012-0388</div></td><td>¥39.00</td><td><span class="badge ok">已支付</span></td><td><button class="btn ghost" data-toast="发票已开始下载">下载</button></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-payment">
+        <div class="card section">
+          <div class="section-head"><h2>付款方式</h2></div>
+          <div class="method">
+            <div class="card"><b style="font-size:13px">微信支付</b><p style="margin-top:4px">默认付款方式 · 下次扣款 2026-12-12</p></div>
+            <button class="btn" data-toast="打开付款方式编辑">更换付款方式</button>
+          </div>
+          <div class="notice">扣款失败会重试 3 次；期间 Cloud 继续运行，并会在应用内提醒你。</div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-invoices">
+        <div class="card section">
+          <div class="section-head"><h2>发票</h2></div>
+          <div class="empty">发票会在付款成功后自动生成；企业抬头可在结算时填写。</div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-security">
+        <div class="card section">
+          <div class="section-head"><h2>安全与登录</h2></div>
+          <p>已登录设备：这台电脑（Windows）· 最近活动 2 分钟前</p>
+          <div class="row-actions" style="margin-top:14px"><button class="btn danger" data-toast="已发送退出确认">退出所有设备</button></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+  const toast = document.getElementById('toast');
+  let timer;
+  function say(text){ toast.textContent = text; toast.classList.add('on'); clearTimeout(timer); timer = setTimeout(() => toast.classList.remove('on'), 2200); }
+  document.addEventListener('click', (event) => {
+    const target = event.target.closest('[data-toast]');
+    if (target) { say(target.dataset.toast); return; }
+    const jump = event.target.closest('[data-panel-jump]');
+    if (jump) { show(jump.dataset.panelJump); return; }
+    const nav = event.target.closest('#nav button');
+    if (nav) show(nav.dataset.panel);
+  });
+  function show(name){
+    document.querySelectorAll('.panel').forEach((panel) => panel.classList.toggle('on', panel.id === 'panel-' + name));
+    document.querySelectorAll('#nav button').forEach((button) => button.setAttribute('aria-current', String(button.dataset.panel === name)));
+  }
+</script>
+</body>
+</html>

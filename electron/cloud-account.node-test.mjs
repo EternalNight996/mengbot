@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cancelSurvey, CHECKOUT_SOURCES, checkoutDestination, cloudMenuSublabel, createCloudAccountClient, createCloudAccountStore, cloudOrigin, cloudPlanSnapshot, CLOUD_ORIGIN } from "./cloud-account.mjs";
+import { cancelSurvey, CHECKOUT_SOURCES, checkoutDestination, cloudMenuSublabel, createCloudAccountClient, createCloudAccountStore, cloudOrigin, cloudPlanSnapshot, CLOUD_ORIGIN, offerFailure } from "./cloud-account.mjs";
 
 const accessToken = `omc_${"T".repeat(43)}`;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -23,26 +23,6 @@ async function fixture(t, options = {}) {
     let body = ""; for await (const chunk of req) body += chunk;
     f.requests.push({ route: req.url, method: req.method, token: req.headers.authorization, version: req.headers["x-mengbot-version"], body });
     const send = (status, data) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
-    // The desktop signs in through an OIDC issuer: it opens /device/prepare, asks
-    // /device/auth for a code, hands the code over at /device-ready, then polls
-    // /token. The fixture serves all four on its own origin, and the exchange on
-    // the pay origin, so no request leaves loopback.
-    if (req.url === "/device/auth" && req.method === "POST") {
-      if (f.authError) return send(f.authError.status, f.authError.body);
-      const verificationUri = f.badUrl ? "https://untrusted.example.test/device" : `${f.origin}/device`;
-      return send(200, { device_code: "D".repeat(43), user_code: "ABCDE-FGHJK", verification_uri: verificationUri,
-        ...(f.badUrl ? {} : { verification_uri_complete: `${f.origin}/device?user_code=ABCDE-FGHJK` }), expires_in: f.expiresIn, interval: f.interval ?? 5 });
-    }
-    if (req.url === "/device-ready" && req.method === "POST") { f.ready = JSON.parse(body || "{}"); return send(200, { ok: true }); }
-    if (req.url === "/token" && req.method === "POST") {
-      if (f.tokenError) return send(f.tokenError.status, f.tokenError.body);
-      if (f.slowToken) await f.slowToken;
-      return f.approved ? send(200, { access_token: accessToken, token_type: "Bearer" }) : send(400, { error: "authorization_pending" });
-    }
-    if (req.url === "/api/cloud/desktop/oidc/exchange" && req.method === "POST" && req.headers.authorization === `Bearer ${accessToken}`) {
-      if (f.exchangeError) return send(f.exchangeError.status, f.exchangeError.body);
-      return send(200, { ...identity(), accessToken });
-    }
     if (req.url === "/api/cloud/desktop/authorize") return send(201, { cloudContractVersion: 1, deviceCode: "A".repeat(43), userCode: "ABCDE-FGHJK",
       verificationUriComplete: f.badUrl ? "https://untrusted.example.test" : `${f.origin}/cloud/desktop?code=ABCDE-FGHJK`, expiresIn: f.expiresIn, interval: 5 });
     if (req.url === "/api/public/config" && req.method === "GET") {
@@ -88,7 +68,7 @@ async function fixture(t, options = {}) {
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   f.origin = `http://127.0.0.1:${server.address().port}`;
-  f.client = createCloudAccountClient({ origin: f.origin, oidcIssuer: f.origin, payOrigin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.fixture", now: () => f.now,
+  f.client = createCloudAccountClient({ origin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.fixture", now: () => f.now,
     store: { read: async () => f.saved, write: async value => { if (f.failWrite) throw new Error("fixture storage failure"); f.saved = structuredClone(value); } },
     openBrowser: async url => { f.browsers.push(url); }, onState: state => f.states.push(state),
     setTimer: (callback, delay) => { f.timer = callback; f.delay = delay; return 1; }, clearTimer: () => { f.timer = null; f.delay = null; }, ...options });
@@ -109,22 +89,20 @@ test("fresh startup stays local with no enrollment, browser, or network; explici
   const f = await fixture(t);
   assert.equal((await f.client.start()).status, "signed-out"); assert.deepEqual(f.requests, []); assert.deepEqual(f.browsers, []);
   await f.client.begin("https://attacker.example.test");
-  // The issuer's own page opens first, carrying this sign-in's state; the code it
-  // hands back is what the desktop shows. No address from the caller is opened.
-  assert.match(f.browsers[0], /^http:\/\/127\.0\.0\.1:\d+\/device\/prepare\?state=[0-9a-f-]{36}$/);
+  assert.equal(f.browsers[0], `${f.origin}/cloud/desktop?code=ABCDE-FGHJK`);
   assert.equal(f.client.state().enrollment.userCode, "ABCDE-FGHJK");
-  assert.equal(f.ready.user_code, "ABCDE-FGHJK", "the code is handed to the page that already has the state");
   f.approved = true; f.tick(); await until(() => f.client.state().status === "connected");
   assert.equal(f.saved.token, accessToken); assert.equal(f.saved.entitlement, undefined);
   assert.equal(f.client.state().entitlement.plan, "free");
-  assert.ok(!JSON.stringify(f.states).includes(accessToken)); assert.ok(!JSON.stringify(f.states).includes("D".repeat(43)));
+  assert.ok(!JSON.stringify(f.states).includes(accessToken)); assert.ok(!JSON.stringify(f.states).includes("A".repeat(43)));
   assert.equal(f.requests.find(row => row.route.endsWith("/session")).token, `Bearer ${accessToken}`);
 });
 
 test("checkout/browser return cannot activate Pro; only refreshed server state can, and revocation removes it", async t => {
   const f = await fixture(t); await f.connect();
   await f.client.openDashboard("https://attacker.example.test?paid=true");
-  assert.equal(f.browsers.at(-1), `${f.origin}/cloud`); assert.equal(f.client.state().entitlement.plan, "free");
+  // 账号页是 /account（CLOUD_ACCOUNT_URL），不是旧的 /cloud：这里只断言攻击者 URL 不会被采纳。
+  assert.equal(f.browsers.at(-1), `${f.origin}/account`); assert.equal(f.client.state().entitlement.plan, "free");
   f.entitlement = { plan: "pro", status: "active", expiresAt: f.now + 3600_000, version: 1 };
   assert.equal(f.client.state().entitlement.plan, "free");
   assert.equal((await f.client.refresh()).entitlement.plan, "pro");
@@ -192,7 +170,7 @@ test("a Team plan's Cloud is its team's: its setup is followed every 15 seconds,
   f.teams = team({ state: "setting_up", origin: null, pairingAvailable: false, setup: { step: "storage" } });
   let state = await f.client.refresh();
   assert.deepEqual(state.teams[0].machine, { status: "provisioning", setup: { step: "storage" } }); assert.equal(f.delay, 15_000);
-  f.teams = team({ state: "ready", status: "ready", origin: "https://mb-t-2.fly.dev", pairingAvailable: true });
+  f.teams = team({ state: "ready", status: "ready", origin: "https://mengbot-t-2.fly.dev", pairingAvailable: true });
   state = await f.client.refresh();
   assert.equal(state.machine, undefined); assert.equal(f.delay, 60_000, "the team's Cloud is ready: nothing is being set up");
   f.teams = undefined; await f.client.refresh(); assert.equal(f.delay, 15_000, "no team listed yet: its setup");
@@ -422,10 +400,10 @@ test("signed out, a checkout is a sign-in first: the verified link only gains th
   f.offer = { plans: plans(), recommended: "pro", trialDays: 7 };
   const result = await f.client.checkout("pro", "app_card");
   assert.equal(result.outcome, "signing-in"); assert.equal(result.state.status, "connecting");
-  assert.match(f.browsers[0], /^http:\/\/127\.0\.0\.1:\d+\/device\/prepare\?state=[0-9a-f-]{36}$/, "the issuer's own page, not a link with the intent in it");
+  assert.deepEqual(f.browsers, [`${f.origin}/cloud/desktop?code=ABCDE-FGHJK&next=checkout&plan=pro&src=app_card`]);
   assert.deepEqual(result.state.checkout, { plan: "pro", startedAt: f.now, signIn: true });
   assert.ok(!f.requests.some(row => row.route.endsWith("/checkout")), "no checkout before the sign-in");
-  await f.client.reopen(); assert.match(f.browsers.at(-1), /\/device\?user_code=ABCDE-FGHJK$/);
+  await f.client.reopen(); assert.equal(f.browsers.at(-1), f.browsers[0]);
   f.approved = true; f.tick(); await until(() => f.client.state().status === "connected");
   assert.deepEqual(f.client.state().checkout, { plan: "pro", startedAt: result.state.checkout.startedAt, signIn: true });
   assert.equal(f.browsers.length, 2, "nothing more is opened: the approved page leads to checkout");
@@ -434,9 +412,7 @@ test("signed out, a checkout is a sign-in first: the verified link only gains th
   const old = await fixture(t);
   await old.client.checkout("max", "app_menu");
   old.approved = true; old.tick(); await until(() => old.browsers.length === 2);
-  assert.equal(old.browsers.length, 2);
-  assert.match(old.browsers[0], /\/device\/prepare\?state=/);
-  assert.equal(old.browsers[1], `${old.origin}/cloud?checkout=start&plan=max&src=app_menu`);
+  assert.deepEqual(old.browsers, [`${old.origin}/cloud/desktop?code=ABCDE-FGHJK&next=checkout&plan=max&src=app_menu`, `${old.origin}/cloud?checkout=start&plan=max&src=app_menu`]);
   const payer = await fixture(t);
   payer.entitlement = { plan: "pro", tier: "pro", status: "active", expiresAt: payer.now + 30 * 86400_000, version: 1 };
   await payer.client.checkout("pro", "app_card");
@@ -445,13 +421,12 @@ test("signed out, a checkout is a sign-in first: the verified link only gains th
   assert.equal(payer.client.state().checkout, undefined);
   const bad = await fixture(t); bad.badUrl = true;
   assert.equal((await bad.client.checkout("pro", "app_card")).state.status, "signed-out");
-  assert.ok(bad.browsers.every(url => url.startsWith(`${bad.origin}/`)), "an address another host named is never opened");
-  assert.equal(bad.client.state().checkout, undefined);
+  assert.deepEqual(bad.browsers, []); assert.equal(bad.client.state().checkout, undefined);
 });
 
 test("this app's version rides on every signed-in request, and interest is one POST for this account", async t => {
   const f = await fixture(t); await f.connect();
-  assert.equal(f.requests.find(row => row.route === "/api/cloud/desktop/oidc/exchange").version, "0.1.fixture");
+  assert.equal(JSON.parse(f.requests.find(row => row.route.endsWith("/authorize")).body).appVersion, "0.1.fixture");
   assert.ok(f.requests.filter(row => row.route.endsWith("/session")).every(row => row.version === "0.1.fixture"));
   assert.ok(f.requests.filter(row => !row.token).every(row => row.version === undefined), "never on a request without the sign-in");
   await f.client.interest("another_cloud");
@@ -623,8 +598,7 @@ test("sign-out durably forgets personal Cloud and revokes only its credential; o
   const signedOut = await f.client.signOut();
   assert.equal(signedOut.status, "signed-out"); assert.equal(f.saved, null); assert.equal(f.revoked, true);
   assert.equal(f.requests.filter(row => row.method === "DELETE").length, 1);
-  const issuerRoutes = ["/device/auth", "/device/ready", "/device-ready", "/token"];
-  assert.ok(f.requests.every(row => row.route.startsWith("/api/cloud/desktop/") || issuerRoutes.includes(row.route)), "only the Admin and its issuer are asked");
+  assert.ok(f.requests.every(row => row.route.startsWith("/api/cloud/desktop/")));
   f.revoked = false; await f.connect(); f.sessionStatus = 503;
   assert.equal((await f.client.signOut()).message, "signout-local-only"); assert.equal(f.saved, null);
   f.sessionStatus = 200; await f.connect(); f.sessionPage = 403;
@@ -650,10 +624,8 @@ test("startup restoration cannot race a new sign-in, and failed token persistenc
 
 test("invalid browser URLs are refused and cancellation cannot persist a late issued token", async t => {
   const f = await fixture(t, { fetch: (url, options) => fetch(url, { ...options, signal: undefined }) });
-  f.badUrl = true; assert.equal((await f.client.begin()).status, "signed-out");
-  assert.equal(f.browsers.length, 1, "only this sign-in's own page, never the other host's");
-  assert.match(f.browsers[0], /\/device\/prepare\?state=/);
-  f.browsers = []; f.badUrl = false; await f.client.begin(); f.approved = true;
+  f.badUrl = true; assert.equal((await f.client.begin()).status, "signed-out"); assert.deepEqual(f.browsers, []);
+  f.badUrl = false; await f.client.begin(); f.approved = true;
   let release; f.slowToken = new Promise(resolve => { release = resolve; }); f.tick();
   await until(() => f.requests.some(row => row.route.endsWith("/token")));
   await f.client.cancel(); release(); await until(() => f.revoked);
@@ -662,7 +634,7 @@ test("invalid browser URLs are refused and cancellation cannot persist a late is
 });
 
 test("Cloud records use separate encrypted atomic storage, not plaintext or saved entitlements", async t => {
-  const directory = await mkdtemp(join(tmpdir(), "mb-cloud-record-"));
+  const directory = await mkdtemp(join(tmpdir(), "mengbot-cloud-record-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const file = join(directory, "cloud-account.bin"); let unlocked = true;
   // The fixture substitutes encryption; it does not use the user's keychain.
@@ -674,7 +646,7 @@ test("Cloud records use separate encrypted atomic storage, not plaintext or save
 });
 
 test("a saved Cloud sign-in is read back after a restart with Electron 43's decrypt shape ({ shouldReEncrypt, result })", async t => {
-  const directory = await mkdtemp(join(tmpdir(), "mb-cloud-electron43-"));
+  const directory = await mkdtemp(join(tmpdir(), "mengbot-cloud-electron43-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const file = join(directory, "cloud-account.bin");
   // Exactly what safeStorage.decryptStringAsync resolves to in Electron 43, not a bare string.
@@ -692,7 +664,7 @@ const electron43Store = (file, lock = { locked: false }, decrypt) => createCloud
 const savedSignIn = f => ({ origin: f.origin, token: accessToken, expiresAt: f.now + 86400_000, device: { id: "fixture-device" }, account: { id: "fixture-account", email: "person@example.test" } });
 
 test("a saved Cloud sign-in that can never be read is removed, and signing in again is the one next step", async t => {
-  const directory = await mkdtemp(join(tmpdir(), "mb-cloud-unreadable-"));
+  const directory = await mkdtemp(join(tmpdir(), "mengbot-cloud-unreadable-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const file = join(directory, "cloud-account.bin");
   for (const decrypt of [
@@ -711,7 +683,7 @@ test("a saved Cloud sign-in that can never be read is removed, and signing in ag
 });
 
 test("a locked keychain never removes the saved Cloud sign-in: it is read again, sooner then each minute, until it opens", async t => {
-  const directory = await mkdtemp(join(tmpdir(), "mb-cloud-locked-"));
+  const directory = await mkdtemp(join(tmpdir(), "mengbot-cloud-locked-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const file = join(directory, "cloud-account.bin"), lock = { locked: false };
   const f = await fixture(t, { store: electron43Store(file, lock) });
@@ -729,7 +701,7 @@ test("a locked keychain never removes the saved Cloud sign-in: it is read again,
 });
 
 test("a decrypt answer in a shape this app does not know is never taken for an unreadable sign-in", async t => {
-  const directory = await mkdtemp(join(tmpdir(), "mb-cloud-shape-"));
+  const directory = await mkdtemp(join(tmpdir(), "mengbot-cloud-shape-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const file = join(directory, "cloud-account.bin");
   const f = await fixture(t, { store: electron43Store(file, undefined, async () => ({ shouldReEncrypt: false })) });
@@ -739,7 +711,7 @@ test("a decrypt answer in a shape this app does not know is never taken for an u
 });
 
 test("cancelling during the encrypted write queues deletion after it and cannot restore the grant", async t => {
-  const directory = await mkdtemp(join(tmpdir(), "mb-cloud-cancel-")); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await mkdtemp(join(tmpdir(), "mengbot-cloud-cancel-")); t.after(() => rm(directory, { recursive: true, force: true }));
   let release, writing = false; const gate = new Promise(resolve => { release = resolve; });
   const store = createCloudAccountStore({ file: join(directory, "cloud-account.bin"), encryption: { available: async () => true,
     encrypt: async value => { writing = true; await gate; return Buffer.from(value); }, decrypt: value => value.toString() } });
@@ -799,7 +771,7 @@ test("My Cloud's line in the server menus says what is true now: the trial's end
 
 test("the session's teams come with a verified session, each with its Cloud; a team pairing is asked of the Admin's team route for the team's own address, and 404 means the person is no longer in it", async t => {
   const f = await fixture(t); await f.connect();
-  const origin = "https://mb-u-acme.fly.dev", code = "AAAA-BBBB-CCCC";
+  const origin = "https://mengbot-u-acme.fly.dev", code = "AAAA-BBBB-CCCC";
   assert.equal(f.client.state().teams, undefined, "in no team: nothing added");
   f.teams = [{ id: "team-acme", name: "Acme", role: "member", machine: { state: "ready", origin, pairingAvailable: true, status: "ready" } }, { id: "team-x", name: "Later", role: "admin", machine: null }];
   await f.client.refresh();
@@ -1046,4 +1018,13 @@ test("the cancel survey as main sends it: one of the reasons, words trimmed and 
   for (const nothing of [null, undefined, "price", ["price"], {}, { answer: null, expected: "   " }, { answer: "keep" }, { answer: "price", expected: "x".repeat(2_001) },
     { answer: "price", improve: "y".repeat(2_001) }]) assert.equal(cancelSurvey(nothing), null, JSON.stringify(nothing)?.slice(0, 60));
   assert.equal(cancelSurvey({ answer: "price", expected: "z".repeat(2_000) }).expected.length, 2_000);
+});
+
+test("an empty plan catalogue says why: no answer, a route this Cloud does not serve, or a failing server", () => {
+  assert.deepEqual(offerFailure(new TypeError("fetch failed")), { reason: "network" }, "no answer at all is the network's");
+  assert.deepEqual(offerFailure(Object.assign(new Error("Cloud request failed."), { status: 404 })), { reason: "unsupported" }, "404: this Cloud does not sell plans");
+  assert.deepEqual(offerFailure(Object.assign(new Error("Cloud request failed."), { status: 501 })), { reason: "unsupported" });
+  assert.deepEqual(offerFailure(Object.assign(new Error("Cloud request failed."), { code: "not_found" })), { reason: "unsupported" });
+  assert.deepEqual(offerFailure(Object.assign(new Error("Cloud request failed."), { status: 502 })), { reason: "server", status: 502 }, "a failing server is not the person's connection");
+  assert.deepEqual(offerFailure(Object.assign(new Error("Cloud request failed."), { status: 503, code: "temporarily_unavailable" })), { reason: "server", status: 503 });
 });

@@ -1,4 +1,4 @@
-import type { OneHomeView } from "./one-home.mjs";
+import type { OneHomeView } from "../shared/runtime/one-home.mjs";
 
 /** A server of the person's own as their bots' home, chosen once. */
 export interface OwnHomeChoice { v: 1; id: string; origin: string; environmentId: string; name: string; at: number }

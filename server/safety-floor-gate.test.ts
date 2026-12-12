@@ -8,9 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DATA_DIR, ensureDirs, loadConfig, parseConfigPatch, parseStoredConfig, saveConfig, type AppConfig } from "./config.ts";
 import type { RequestOutcome } from "./contracts.ts";
 import { flushDecisionLog, readDecisions } from "./decision-log.ts";
-import { autoVerdict } from "./auto-approve.ts";
-import { bindSafetyFloor, denyAtSafetyFloor, floorBlockForToolCall, heldAtSafetyFloor, safetyFloorBlock, safetyFloorClears, safetyFloorEnabled, safetyFloorOn, shellCommandOfToolCall } from "./safety-floor-gate.ts";
-import { floorReading } from "./safety-floor.ts";
+import { autoVerdict } from "./auto/auto-approve.ts";
+import { bindSafetyFloor, denyAtSafetyFloor, floorBlockForToolCall, heldAtSafetyFloor, safetyFloorBlock, safetyFloorClears, safetyFloorEnabled, safetyFloorOn, shellCommandOfToolCall } from "./safety/safety-floor-gate.ts";
+import { floorReading } from "./safety/safety-floor.ts";
 
 const ON: AppConfig = { safetyFloor: { enabled: true } };
 /** The server's platform is given to every bind that expects the floor to
@@ -434,7 +434,7 @@ describe("on a Windows server", () => {
     try {
       // a fresh copy of the module: the notice is once per server process
       vi.resetModules();
-      const fresh = await import("./safety-floor-gate.ts");
+      const fresh = await import("./safety/safety-floor-gate.ts");
       fresh.bindSafetyFloor(() => ({}), undefined, "win32");
       fresh.bindSafetyFloor(() => ON, undefined, "linux");
       fresh.bindSafetyFloor(() => ON, undefined, "darwin");
@@ -447,7 +447,7 @@ describe("on a Windows server", () => {
       expect(String(warnings.mock.calls[0][0])).toMatch(/^\[safety-floor\] .*not applied on a Windows server yet/);
       // the environment switch counts as "on" too
       vi.resetModules();
-      const viaEnv = await import("./safety-floor-gate.ts");
+      const viaEnv = await import("./safety/safety-floor-gate.ts");
       process.env.MB_SAFETY_FLOOR = "1";
       try {
         viaEnv.bindSafetyFloor(() => ({}), undefined, "win32");

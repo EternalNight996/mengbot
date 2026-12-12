@@ -4,7 +4,7 @@ import type { BotRecord } from "../store.ts";
 import { LONG_WAIT_MS, waitedWords } from "./long-waits.ts";
 import { createTeammatePrompts, type TeammatePromptDeps } from "./teammate-prompts.ts";
 
-vi.mock("../peer-roster.ts", () => ({ canManage: () => true }));
+vi.mock("../peer/peer-roster.ts", () => ({ canManage: () => true }));
 
 const chief = { id: "chief", name: "Clive", chiefOfStaff: true } as BotRecord;
 const teammate = { id: "mira", name: "Mira" } as BotRecord;

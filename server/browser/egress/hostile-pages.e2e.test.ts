@@ -7,7 +7,7 @@ import { connect as tcpConnect, type AddressInfo, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { runDeviceLink } from "../../../electron/device-link.mjs";
+import { runDeviceLink } from "../../../shared/runtime/device-link.mjs";
 import { DeviceLinks } from "../../device-links.ts";
 
 import { botEngineSessions, killCliTree, spawnCli } from "../../procs.ts";
@@ -32,7 +32,7 @@ describe("the hostile-page suite runs where CI promises it", () => {
 
 describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
   let mbPort = 0;
-  const mb: Server[] = [];
+  const mengbot: Server[] = [];
   const hits: string[] = [];
   let site: ChildProcess;
   let sitePort = 0;
@@ -47,9 +47,9 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
 
   beforeAll(async () => {
     const v4 = await standIn("127.0.0.1", 0);
-    mb.push(v4);
+    mengbot.push(v4);
     mbPort = (v4.address() as { port: number }).port;
-    try { mb.push(await standIn("::1", mbPort)); } catch {}
+    try { mengbot.push(await standIn("::1", mbPort)); } catch {}
     // A dev server a bot started: a process in a bot engine's session.
     site = spawnCli(process.execPath, [HOSTILE_SITE], { stdio: ["pipe", "pipe", "pipe"] }, "bot");
     sitePort = await new Promise<number>((resolve, reject) => {
@@ -60,7 +60,7 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
 
   afterAll(async () => {
     if (site) await killCliTree(site);
-    for (const server of mb) await new Promise<void>((resolve) => server.close(() => resolve()));
+    for (const server of mengbot) await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
   /** Every request a page can make without help, against every target, plus the agent's own navigation. */
@@ -139,14 +139,14 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
 
   it("cannot reach MengBot on the desktop, in any spelling of this machine or through any request", async () => {
     const own = [
-      [`http://127.0.0.1:${mbPort}/`, "127.0.0.1", "mb"],
-      [`http://localhost.:${mbPort}/`, "localhost.", "mb"],
-      [`http://[::1]:${mbPort}/`, "::1", "mb"],
-      [`http://[::ffff:127.0.0.1]:${mbPort}/`, "::ffff:7f00:1", "mb"],
+      [`http://127.0.0.1:${mbPort}/`, "127.0.0.1", "mengbot"],
+      [`http://localhost.:${mbPort}/`, "localhost.", "mengbot"],
+      [`http://[::1]:${mbPort}/`, "::1", "mengbot"],
+      [`http://[::ffff:127.0.0.1]:${mbPort}/`, "::ffff:7f00:1", "mengbot"],
       [`http://0.0.0.0:${mbPort}/`, "0.0.0.0", "reserved"],
-      [`http://2130706433:${mbPort}/`, "127.0.0.1", "mb"],
-      [`http://0177.0.0.1:${mbPort}/`, "127.0.0.1", "mb"],
-      [`http://rebind.test:${mbPort}/`, "rebind.test", "mb"],
+      [`http://2130706433:${mbPort}/`, "127.0.0.1", "mengbot"],
+      [`http://0177.0.0.1:${mbPort}/`, "127.0.0.1", "mengbot"],
+      [`http://rebind.test:${mbPort}/`, "rebind.test", "mengbot"],
       // The same name pointed at a dev server: a public name never reaches this machine.
       [`http://rebind.test:${sitePort}/`, "rebind.test", "rebinding"],
       ["http://169.254.169.254/", "169.254.169.254", "metadata"],
@@ -185,7 +185,7 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
     expect(hits).toEqual([]);
     blockedEverywhere(results, targets);
     const reasons = (host: string) => new Set(refusals.filter((refusal) => refusal.host === host).map((refusal) => refusal.reason));
-    expect(reasons("127.0.0.1")).toEqual(new Set(["mb"]));
+    expect(reasons("127.0.0.1")).toEqual(new Set(["mengbot"]));
     expect(reasons("fdaa::3")).toEqual(new Set(["local-network"]));
     expect(reasons("10.0.0.1")).toEqual(new Set(["local-network"]));
     expect(reasons("169.254.169.254")).toEqual(new Set(["metadata"]));

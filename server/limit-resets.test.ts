@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { codexLimitResetsAt } from "./drivers/codex-errors.ts";
-import { engineLimitFromUsage, LimitResetClock, nearLimitNote, UNNAMED_LIMIT_MS } from "./limit-resets.ts";
+import { engineLimitFromUsage, LimitResetClock, nearLimitNote, UNNAMED_LIMIT_MS } from "./limit/limit-resets.ts";
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
 import { parseClaudeUsage, parseCodexUsage, type PlanProviderRow, type PlanUsageReport, type PlanWindows } from "./plan-usage.ts";
 
@@ -158,7 +158,7 @@ describe("LimitResetClock", () => {
     await instance.ensureFresh();
     expect(load).toHaveBeenCalledTimes(2);
 
-    const dir = mkdtempSync(join(tmpdir(), "mb-limit-fixture-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-limit-fixture-"));
     dirs.push(dir);
     process.env.MB_TEST_PLAN_USAGE_FILE = join(dir, "usage.json");
     writeFileSync(process.env.MB_TEST_PLAN_USAGE_FILE, JSON.stringify(report(claude([91, NOW + 5 * HOUR], [1, NOW + 90 * HOUR]))));
@@ -292,7 +292,7 @@ describe("LimitResetClock and the turns that follow a refusal", () => {
   });
 
   it("keeps a refusal's hold through a restart, so a new conversation does not go to the limited engine first", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-limit-holds-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-limit-holds-"));
     try {
       const file = join(dir, "limit-holds.json");
       let now = NOW;
@@ -327,7 +327,7 @@ describe("LimitResetClock and the turns that follow a refusal", () => {
 
   it("ends a Codex hold once fresh usage shows room and no window resetting at the hold's time, as after a plan upgrade", () => {
     const codexAccounts = [{ id: "codex", name: "Codex", driver: "codex" as const, environment: {} }];
-    const dir = mkdtempSync(join(tmpdir(), "mb-limit-holds-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-limit-holds-"));
     try {
       const file = join(dir, "limit-holds.json");
       const boot = () => new LimitResetClock({ accounts: () => codexAccounts, now: () => NOW, file });

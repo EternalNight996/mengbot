@@ -7,7 +7,7 @@ import type { ModelCatalog, ProviderInstance, RuntimeEvent, RuntimeEventListener
 import { EventBus } from "./harness/bus.ts";
 import { QuickModelFallback, refusesModel, type QuickRoute } from "./quick-model-fallback.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
-import { routeDirectTurn } from "./turn-route.ts";
+import { routeDirectTurn } from "./turn/turn-route.ts";
 
 const CHATGPT_REFUSAL = 'unexpected status 400 Bad Request: {"type":"invalid_request_error","message":"The \'gpt-5.4-mini\' model is not supported when using Codex with a ChatGPT account."}';
 
@@ -76,7 +76,7 @@ describe("QuickModelFallback", () => {
   let delivered: Array<{ event: RuntimeEvent; routed: string | undefined }>;
 
   beforeEach(() => {
-    scratch = mkdtempSync(join(tmpdir(), "mb-quick-fallback-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-quick-fallback-"));
     file = join(scratch, "refused-quick-models.json");
     stopped = false;
     fallback = new QuickModelFallback({ file, publish: (event) => bus.publish(event), stopped: () => stopped });

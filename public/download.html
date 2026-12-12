@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>安装 MengBot</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:radial-gradient(900px 600px at 20% 0%, rgba(23,107,82,.22), transparent 60%), #0a0e15; color:#eef1f6; font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:40px 20px 64px; }
+  .brand { display:flex; align-items:center; gap:12px; font-size:20px; font-weight:800; }
+  .brand img { width:38px; height:38px; border-radius:11px; }
+  h1 { font-size:28px; margin:22px 0 6px; }
+  p.lede { color:#98a3b4; font-size:14px; line-height:1.7; margin:0 0 26px; }
+  section { background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); border-radius:16px; padding:20px; margin:0 0 16px; }
+  h2 { font-size:16px; margin:0 0 8px; display:flex; align-items:center; gap:8px; }
+  .tag { font-size:11px; font-weight:600; color:#8ee6b0; background:rgba(142,230,176,.12); border:1px solid rgba(142,230,176,.25); padding:2px 8px; border-radius:999px; }
+  .tag.soon { color:#ffd27a; background:rgba(255,210,122,.1); border-color:rgba(255,210,122,.25); }
+  p { color:#b7c1d0; font-size:14px; line-height:1.8; margin:0 0 12px; }
+  ol { margin:0 0 14px; padding-left:20px; color:#b7c1d0; font-size:14px; line-height:1.9; }
+  a.btn { display:inline-flex; align-items:center; gap:8px; padding:12px 20px; border-radius:999px; background:#176b52; color:#fff; text-decoration:none; font-weight:700; font-size:14px; }
+  a.btn.ghost { background:rgba(255,255,255,.06); color:#d6deea; border:1px solid rgba(255,255,255,.14); }
+  a { color:#8ee6b0; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
+  code { background:rgba(255,255,255,.08); padding:1px 6px; border-radius:6px; font-size:12.5px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><img src="/app-icon-192.png" alt=""> MengBot</div>
+  <h1>安装 MengBot</h1>
+  <p class="lede">一个账号，桌面、手机、Web 全部同步。下面是 v0.1.4 的临时移动端入口：Android 是过渡 APK，iPhone/iPad 先用主屏描述文件；正式商店包后续替换。</p>
+
+  <section>
+    <h2>Android <span class="tag">APK</span></h2>
+    <p><b>临时包</b>，约 0.36 MB，包名 <code>vip.mengbot.app</code>，版本 0.1.290。它不是 v0.1.4 桌面版的一部分，正式版 APK 会在移动端域名和商店资质准备好后重新签名发布。</p>
+    <ol>
+      <li>点击下方按钮下载 APK；</li>
+      <li>浏览器提示时允许「安装未知应用」；</li>
+      <li>安装后打开，登录同一个 MengBot 账号。</li>
+    </ol>
+    <p>用 Chrome / Edge 打开网页版时，页面底部也会出现「安装 MengBot 到桌面」，点一下就能装，不用进浏览器菜单。</p>
+    <div class="row">
+      <a class="btn" href="https://github.com/EternalNight996/mengbot/releases/download/v0.1.23/MengBot-0.1.290-android.apk">下载 Android APK</a>
+      <a class="btn ghost" href="/">直接打开网页版</a>
+    </div>
+  </section>
+
+  <section id="ios">
+    <h2>iPhone / iPad <span class="tag">浏览器直接体验</span></h2>
+    <p><b>推荐先在浏览器里用</b>：Safari 打开下面的地址就能登录，功能与桌面端一致，不需要安装任何东西。</p>
+    <div class="row">
+      <a class="btn" href="https://app.mengbot.com.cn/pair">浏览器在线体验（Safari 打开）</a>
+    </div>
+    <p style="margin-top:14px">登录成功后可以在分享菜单里「添加到主屏幕」当图标用。注意：iOS 的主屏图标（standalone）目前有系统级限制，<b>键盘可能不弹</b>，所以先用 Safari 登录再添加，登录态会带过去。</p>
+    <h2 style="margin-top:22px">临时描述文件 <span class="tag soon">备用</span></h2>
+    <p>Safari 打开下面的链接，下载 MengBot.mobileconfig，命名为 <b>MengBot</b>，主屏会出现图标。</p>
+    <div class="row">
+      <a class="btn ghost" href="/download/MengBot.mobileconfig">下载 MengBot.mobileconfig</a>
+    </div>
+    <details style="margin-top:14px">
+      <summary style="cursor:pointer;color:#8ee6b0;font-size:13px">装不上？查看详细步骤</summary>
+      <ol style="margin-top:10px">
+        <li>提示「此网站正尝试下载一个配置描述文件」→ 允许；</li>
+        <li>设置 → 通用 → VPN与设备管理 → 已下载的描述文件 → MengBot → 安装；</li>
+        <li>回主屏，图标出现，点开就是 MengBot。</li>
+      </ol>
+      <p>微信/QQ 内置浏览器不支持，请用 Safari。</p>
+    </details>
+    <p style="margin-top:14px">原生 iOS 应用（App Store / TestFlight）要等内容备案完成后才能上架，上线后这里会替换成商店入口。</p>
+  </section>
+
+  <section>
+    <h2>Windows / macOS / Linux</h2>
+    <p>三端安装包都在这页直接下载；也可以不装包，直接用浏览器打开网页版。<b>这一版出 Windows 与 Linux</b>；macOS 需要 macOS 构建机，暂缺。</p>
+    <div class="row">
+      <a class="btn" href="https://github.com/EternalNight996/mengbot/releases/download/v0.1.23/MengBot-0.1.23-setup.exe">Windows 安装版 0.1.4</a>
+      <a class="btn" href="https://github.com/EternalNight996/mengbot/releases/download/v0.1.23/MengBot-0.1.23-x64.zip">Windows 免安装 0.1.4</a>
+      <a class="btn ghost" href="https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-mac-arm64.zip">macOS arm64（0.1.0）</a>
+      <a class="btn ghost" href="https://github.com/EternalNight996/mengbot/releases/download/v0.1.0/MengBot-0.1.0-mac-x64.zip">macOS Intel（0.1.0）</a>
+      <a class="btn ghost" href="https://github.com/EternalNight996/mengbot/releases/download/v0.1.23/MengBot-0.1.23-x86_64.AppImage">Linux AppImage 0.1.4</a>
+      <a class="btn ghost" href="https://github.com/EternalNight996/mengbot/releases/download/v0.1.23/MengBot-0.1.23-amd64.deb">Linux deb 0.1.4</a>
+      <a class="btn ghost" href="/">打开网页版</a>
+    </div>
+    <p style="margin-top:14px"><b>直接装成桌面应用（不用装 Electron 包）：</b>用 Chrome / Edge 打开 <a href="/">app.mengbot.com.cn</a>，页面底部会出现「安装 MengBot 到桌面」，点一下即可装成独立窗口；也可以点地址栏右侧的安装图标。</p>
+  </section>
+
+  <section id="connect">
+    <h2>手机怎么连电脑？</h2>
+    <p><b>同一个 WiFi（直连这台 PC）：</b>桌面端打开 <b>设置 → 远程访问 → 配对设备</b>，会给出配对码和这台电脑的局域网地址；手机连同一个 WiFi，扫码或打开该地址，输入配对码即可。</p>
+    <p><b>不在同一 WiFi（远程）：</b>同一入口复制 <b>配对链接</b>（带中继、外网可打开），手机用流量打开，同样输入配对码。连的是你自己电脑上的工作区，不是另起一个云端实例。</p>
+    <p>连不上先查防火墙：Windows 设置 → 网络和 Internet → 当前 WiFi → 网络配置文件改为「专用网络」，并允许 MengBot 通过防火墙。已配对的设备可在「远程访问」里随时撤销。</p>
+  </section>
+
+  <p style="text-align:center;color:#5f6b7d;font-size:12px;margin-top:24px">MengBot · app.mengbot.com.cn</p>
+</main>
+</body>
+</html>

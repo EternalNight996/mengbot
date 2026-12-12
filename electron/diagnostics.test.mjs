@@ -433,7 +433,7 @@ describe("diagnosticsFileName", () => {
 });
 
 it("appends a crash line, truncates a full log, and refuses a hard-linked one", () => {
-  const dir = mkdtempSync(join(tmpdir(), "mb-crash-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-crash-"));
   const file = join(dir, "logs", "desktop-crashes.log");
   appendDesktopCrashRecord(file, 64, "first crash");
   expect(readFileSync(file, "utf8")).toMatch(/^\[.+\] first crash\n$/);

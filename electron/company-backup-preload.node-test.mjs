@@ -12,7 +12,7 @@ function fixture({ remote = false, company = true, remoteClient = false, storage
   const location = { origin: remote ? "https://remote.invalid" : origin };
   let bridge;
   const context = vm.createContext({
-    process: { platform: "fixture", argv: [`--mb-local-origin=${origin}`, ...(company ? ["--mb-company-desktop=1"] : []), ...(remoteClient ? ["--mengbot-remote-client"] : [])] },
+    process: { platform: "fixture", argv: [`--mengbot-local-origin=${origin}`, ...(company ? ["--mengbot-company-desktop=1"] : []), ...(remoteClient ? ["--mengbot-remote-client"] : [])] },
     location, TextEncoder,
     localStorage: storage ?? { getItem: key => values.get(key) ?? null },
     require: name => {
@@ -50,13 +50,13 @@ test("tools layout persists in the backup client keys", () => {
 
 test("each native request collects fresh allowed state and never credentials or unknown keys", () => {
   const f = fixture();
-  f.values.set("mb-drafts", "first draft"); f.values.set("mb-skin", "dark");
+  f.values.set("mengbot-drafts", "first draft"); f.values.set("mengbot-skin", "dark");
   f.values.set("auth-token", "synthetic secret");
   f.collect({ requestId });
-  assert.deepEqual(f.sent[0], ["company-backups:client-state", { requestId, clientState: { "mb-drafts": "first draft", "mb-skin": "dark" } }]);
-  f.values.set("mb-drafts", "newer draft"); f.values.delete("mb-skin");
+  assert.deepEqual(f.sent[0], ["company-backups:client-state", { requestId, clientState: { "mengbot-drafts": "first draft", "mengbot-skin": "dark" } }]);
+  f.values.set("mengbot-drafts", "newer draft"); f.values.delete("mengbot-skin");
   f.collect({ requestId });
-  assert.deepEqual(f.sent[1][1].clientState, { "mb-drafts": "newer draft" });
+  assert.deepEqual(f.sent[1][1].clientState, { "mengbot-drafts": "newer draft" });
   assert.equal(JSON.stringify(f.sent).includes("synthetic secret"), false);
 });
 
@@ -70,7 +70,7 @@ for (const options of [{ remote: true }, { company: false }, { remoteClient: tru
 test("navigation, inaccessible storage and oversized UTF-8 snapshots return only a safe failure", () => {
   const navigated = fixture(); navigated.location.origin = "https://remote.invalid";
   const unreadable = fixture({ storage: { getItem: () => { throw new Error("private path"); } } });
-  const oversized = fixture(); oversized.values.set("mb-drafts", "🐭".repeat(600_000));
+  const oversized = fixture(); oversized.values.set("mengbot-drafts", "🐭".repeat(600_000));
   for (const f of [navigated, unreadable, oversized]) {
     f.collect({ requestId });
     assert.deepEqual(f.sent, [["company-backups:client-state", { requestId, unavailable: true }]]);

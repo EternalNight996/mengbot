@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { parseOrganizationBranding } from "./organization-branding.mjs";
+import { parseOrganizationBranding } from "../shared/runtime/organization-branding.mjs";
 
 const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRZkAAAAASUVORK5CYII=";
 const icon = { id: randomUUID(), name: "Support", image };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hostTimeZone, takesTurnClock, turnClockLine, withTurnClock } from "./turn-clock.ts";
+import { hostTimeZone, takesTurnClock, turnClockLine, withTurnClock } from "./turn/turn-clock.ts";
 
 const at = (iso: string) => Date.parse(iso);
 

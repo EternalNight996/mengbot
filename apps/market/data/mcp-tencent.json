@@ -1,0 +1,941 @@
+[
+  {
+    "id": "tencent/11698",
+    "kind": "mcp",
+    "title": "云开发MCP",
+    "summary": "云开发 CloudBase 是专为 AI Coding 提供的 AI 原生后端服务，通过 MCP 可以获得数据库、登录认证、云函数、容器托管、网站托管等一站式的后端集成和部署",
+    "description": "云开发 CloudBase 是专为 AI Coding 提供的 AI 原生后端服务，通过 MCP 可以获得数据库、登录认证、云函数、容器托管、网站托管等一站式的后端集成和部署",
+    "category": "腾讯产品MCP",
+    "published": "2025-06-12",
+    "tags": [
+      "腾讯产品MCP",
+      "开发者工具"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "TencentCloudBase",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/11698",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/11698.png",
+    "extra": {
+      "views": 34209,
+      "publisher": "TencentCloudBase",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10195",
+    "kind": "mcp",
+    "title": "MySQL MCP 服务器",
+    "summary": "MySQL MCP 服务器是一个基于模型上下文协议（MCP）的实现，旨在安全地促进 AI 应用程序与 MySQL 数据库之间的通信。它通过受控接口提供结构化访问，支持列出可用表、读取表内容、执行 SQL 查询及错误处理等功能。服务器通过环境变量配置数据库连接，确保安全性，并支持与 Claude Desktop 和 Visual Studio Code 等工具的集成。其设计注重安全性，建议使用最小权限原则和日志记录来监控数据库操作。安装可通过 pip 或 Smithery 完成",
+    "description": "MySQL MCP 服务器是一个基于模型上下文协议（MCP）的实现，旨在安全地促进 AI 应用程序与 MySQL 数据库之间的通信。它通过受控接口提供结构化访问，支持列出可用表、读取表内容、执行 SQL 查询及错误处理等功能。服务器通过环境变量配置数据库连接，确保安全性，并支持与 Claude Desktop 和 Visual Studio Code 等工具的集成。其设计注重安全性，建议使用最小权限原则和日志记录来监控数据库操作。安装可通过 pip 或 Smithery 完成，开发者和贡献者可遵循标准流程进行扩展和优化。",
+    "category": "数据库与文件",
+    "published": "2025-04-22",
+    "tags": [
+      "数据库与文件"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "designcomputer",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10195",
+      "license": "See source"
+    },
+    "icon": null,
+    "extra": {
+      "views": 30203,
+      "publisher": "designcomputer",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10011",
+    "kind": "mcp",
+    "title": "EdgeOne Pages",
+    "summary": "基于 EdgeOne Pages 的 MCP 服务器，支持代码部署为在线页面。",
+    "description": "基于 EdgeOne Pages 的 MCP 服务器，支持代码部署为在线页面。",
+    "category": "开发者工具",
+    "published": "2025-04-22",
+    "tags": [
+      "开发者工具",
+      "腾讯产品MCP"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "TencentEdgeOne",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10011",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/10011.png",
+    "extra": {
+      "views": 29957,
+      "publisher": "TencentEdgeOne",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/11721",
+    "kind": "mcp",
+    "title": "TDesign MCP Server",
+    "summary": "TDesign MCP Server 是一个功能强大的工具，旨在支持组件库的开发和使用。它提供四个核心功能：1) `get-component-changelog` 用于获取组件的变更日志，帮助开发者进行版本升级；2) `get-component-docs` 提供组件文档，辅助代码生成和转换；3) `get-component-dom` 获取组件的 DOM 结构，便于自定义 CSS 样式；4) `get-component-list` 列出所有可用组件，帮助开发者选择和组合",
+    "description": "TDesign MCP Server 是一个功能强大的工具，旨在支持组件库的开发和使用。它提供四个核心功能：1) `get-component-changelog` 用于获取组件的变更日志，帮助开发者进行版本升级；2) `get-component-docs` 提供组件文档，辅助代码生成和转换；3) `get-component-dom` 获取组件的 DOM 结构，便于自定义 CSS 样式；4) `get-component-list` 列出所有可用组件，帮助开发者选择和组合组件以实现新功能。通过简单的 JSON 配置，开发者可以轻松启动并使用该服务器。",
+    "category": "腾讯产品MCP",
+    "published": "2025-07-25",
+    "tags": [
+      "腾讯产品MCP",
+      "设计与创意"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "腾讯TDesign团队",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/11721",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/11721.png",
+    "extra": {
+      "views": 25498,
+      "publisher": "腾讯TDesign团队",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10919",
+    "kind": "mcp",
+    "title": "MCP股票数据服务器",
+    "summary": "这是一个 模型上下文协议（Model Context Protocol, MCP）服务器 ，提供对金融数据集（Financial Datasets）中股票市场数据的访问接口 。 它允许 Claude 和其他 AI 助手通过 MCP 接口直接检索财务报表、股票价格、市场新闻。",
+    "description": "这是一个 模型上下文协议（Model Context Protocol, MCP）服务器 ，提供对金融数据集（Financial Datasets）中股票市场数据的访问接口 。 它允许 Claude 和其他 AI 助手通过 MCP 接口直接检索财务报表、股票价格、市场新闻。",
+    "category": "数据库与文件",
+    "published": "2025-04-22",
+    "tags": [
+      "数据库与文件"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "financial-datasets",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10919",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/10919.png",
+    "extra": {
+      "views": 24512,
+      "publisher": "financial-datasets",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/11474",
+    "kind": "mcp",
+    "title": "腾讯云TAPD MCP Server",
+    "summary": "与 TAPD API 无缝集成，提升开发效率。TAPD 是腾讯敏捷研发管理平台，覆盖需求、计划、研发、测试、发布研发全生命周期。支持用自然语言与 TAPD 对话，实现需求、缺陷、任务、迭代等管理。",
+    "description": "与 TAPD API 无缝集成，提升开发效率。TAPD 是腾讯敏捷研发管理平台，覆盖需求、计划、研发、测试、发布研发全生命周期。支持用自然语言与 TAPD 对话，实现需求、缺陷、任务、迭代等管理。",
+    "category": "腾讯产品MCP",
+    "published": "2025-04-23",
+    "tags": [
+      "腾讯产品MCP",
+      "开发者工具"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "腾讯云TAPD团队",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/11474",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/11474.png",
+    "extra": {
+      "views": 23559,
+      "publisher": "腾讯云TAPD团队",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/11803",
+    "kind": "mcp",
+    "title": "腾讯文档MCP",
+    "summary": "腾讯文档 MCP 提供了一套完整的在线文档操作工具，支持创建、查询、编辑多种类型的在线文档。",
+    "description": "腾讯文档 MCP 提供了一套完整的在线文档操作工具，支持创建、查询、编辑多种类型的在线文档。",
+    "category": "腾讯产品MCP",
+    "published": "2026-03-11",
+    "tags": [
+      "腾讯产品MCP",
+      "文档工具"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "腾讯文档团队",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/11803",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/11803.png",
+    "extra": {
+      "views": 23234,
+      "publisher": "腾讯文档团队",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10039",
+    "kind": "mcp",
+    "title": "小红书MCP发布器",
+    "summary": "用于发布小红书的MCP插件。",
+    "description": "用于发布小红书的MCP插件。",
+    "category": "浏览器自动化",
+    "published": "2025-04-22",
+    "tags": [
+      "浏览器自动化"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "XGenerationLab",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10039",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/10039.png",
+    "extra": {
+      "views": 23076,
+      "publisher": "XGenerationLab",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10854",
+    "kind": "mcp",
+    "title": "企业微信机器人消息服务器",
+    "summary": "一个符合模型上下文协议（MCP）标准的微信企业机器人服务器实现方案。",
+    "description": "一个符合模型上下文协议（MCP）标准的微信企业机器人服务器实现方案。",
+    "category": "社交媒体",
+    "published": "2025-05-14",
+    "tags": [
+      "社交媒体"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "loonghao",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10854",
+      "license": "See source"
+    },
+    "icon": null,
+    "extra": {
+      "views": 21253,
+      "publisher": "loonghao",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10018",
+    "kind": "mcp",
+    "title": "Figma",
+    "summary": "通过这个模型上下文协议（MCP）插件，允许AI编码工具访问您的Figma文件，当Agent端能够访问Figma设计数据时，它在一次性准确生成设计方面的表现远胜于像粘贴截图这样的替代方法。",
+    "description": "通过这个模型上下文协议（MCP）插件，允许AI编码工具访问您的Figma文件，当Agent端能够访问Figma设计数据时，它在一次性准确生成设计方面的表现远胜于像粘贴截图这样的替代方法。",
+    "category": "开发者工具",
+    "published": "2025-04-22",
+    "tags": [
+      "开发者工具"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "GLips",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10018",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/10018.png",
+    "extra": {
+      "views": 20348,
+      "publisher": "GLips",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/11470",
+    "kind": "mcp",
+    "title": "微信读书",
+    "summary": "微信读书MCP服务器是一个桥接微信读书数据和Claude Desktop的轻量级服务器，使您可以在Claude中无缝访问微信读书的笔记和阅读数据。",
+    "description": "微信读书MCP服务器是一个桥接微信读书数据和Claude Desktop的轻量级服务器，使您可以在Claude中无缝访问微信读书的笔记和阅读数据。",
+    "category": "搜索与信息检索",
+    "published": "2025-04-23",
+    "tags": [
+      "搜索与信息检索"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "ChenyqThu",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/11470",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/11470.png",
+    "extra": {
+      "views": 19287,
+      "publisher": "ChenyqThu",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10012",
+    "kind": "mcp",
+    "title": "时间服务",
+    "summary": "一个提供时间和时区转换功能的模型上下文协议（MCP）服务。该服务使大型语言模型（LLMs）能够获取当前时间信息，并使用IANA时区名称进行时区转换，同时支持自动检测系统时区。",
+    "description": "一个提供时间和时区转换功能的模型上下文协议（MCP）服务。该服务使大型语言模型（LLMs）能够获取当前时间信息，并使用IANA时区名称进行时区转换，同时支持自动检测系统时区。",
+    "category": "开发者工具",
+    "published": "2025-04-22",
+    "tags": [
+      "开发者工具"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "modelcontextprotocol",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10012",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/10012.png",
+    "extra": {
+      "views": 18701,
+      "publisher": "modelcontextprotocol",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/11710",
+    "kind": "mcp",
+    "title": "腾讯云日志服务CLS",
+    "summary": "通过 MCP Server 查询日志服务 CLS 中存储的日志数据，以实现大模型平台/工具与日志数据的结合。例如使用自然语言查询日志，降低日志查询复杂度；整合至运维排障流程中，智能分析系统异常。",
+    "description": "通过 MCP Server 查询日志服务 CLS 中存储的日志数据，以实现大模型平台/工具与日志数据的结合。例如使用自然语言查询日志，降低日志查询复杂度；整合至运维排障流程中，智能分析系统异常。",
+    "category": "腾讯产品MCP",
+    "published": "2025-06-25",
+    "tags": [
+      "腾讯产品MCP"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "腾讯云CLS团队",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/11710",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/11710.png",
+    "extra": {
+      "views": 17496,
+      "publisher": "腾讯云CLS团队",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/11143",
+    "kind": "mcp",
+    "title": "Feishu-MCP（飞书模型上下文协议工具）",
+    "summary": "为 Cursor、Windsurf、Cline 和其他 AI 驱动的编码工具提供访问飞书文档的能力，基于 Model Context Protocol 服务器实现。当 Cursor 能够访问飞书文档数据时，它可以更准确地理解和处理文档内容，比其他方法（如复制粘贴文本）更加高效。",
+    "description": "为 Cursor、Windsurf、Cline 和其他 AI 驱动的编码工具提供访问飞书文档的能力，基于 Model Context Protocol 服务器实现。当 Cursor 能够访问飞书文档数据时，它可以更准确地理解和处理文档内容，比其他方法（如复制粘贴文本）更加高效。",
+    "category": "文档工具",
+    "published": "2025-04-22",
+    "tags": [
+      "文档工具"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "cso1z",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/11143",
+      "license": "See source"
+    },
+    "icon": null,
+    "extra": {
+      "views": 17026,
+      "publisher": "cso1z",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/11602",
+    "kind": "mcp",
+    "title": "Context7 MCP",
+    "summary": "Context7 MCP 是一个模型上下文协议（MCP）服务器，旨在为开发者提供最新的代码文档和示例。它通过直接从源代码提取特定版本的文档，确保生成的内容是最新且准确的。Context7 解决了传统 LLMs 依赖于过时或通用信息的问题，避免了过时代码、虚构 API 和旧版本包的通用答案。",
+    "description": "Context7 MCP 是一个模型上下文协议（MCP）服务器，旨在为开发者提供最新的代码文档和示例。它通过直接从源代码提取特定版本的文档，确保生成的内容是最新且准确的。Context7 解决了传统 LLMs 依赖于过时或通用信息的问题，避免了过时代码、虚构 API 和旧版本包的通用答案。",
+    "category": "内容抓取",
+    "published": "2025-07-21",
+    "tags": [
+      "内容抓取",
+      "开发者工具"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "upstash",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/11602",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/11602.png",
+    "extra": {
+      "views": 16394,
+      "publisher": "upstash",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10268",
+    "kind": "mcp",
+    "title": "Playwright浏览器自动化工具",
+    "summary": "提供llm与网页交互能力，截取屏幕截图，生成测试代码，网页和在浏览器环境中执行JavaScript等功能。",
+    "description": "提供llm与网页交互能力，截取屏幕截图，生成测试代码，网页和在浏览器环境中执行JavaScript等功能。",
+    "category": "浏览器自动化",
+    "published": "2025-04-22",
+    "tags": [
+      "浏览器自动化"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "executeautomation",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10268",
+      "license": "See source"
+    },
+    "icon": null,
+    "extra": {
+      "views": 15293,
+      "publisher": "executeautomation",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/11764",
+    "kind": "mcp",
+    "title": "元宝搜索MCP",
+    "summary": "元宝搜索MCP基于腾讯云元宝搜索服务（Tencent Yuanbao Search，wsa）封装而成，以互联网全网公开资源为基础，叠加腾讯优质内容生态，结合元宝APP联网搜索应用实践，从数据收录到智能检索召回，全链路构建AI友好搜索引擎",
+    "description": "元宝搜索MCP基于腾讯云元宝搜索服务（Tencent Yuanbao Search，wsa）封装而成，以互联网全网公开资源为基础，叠加腾讯优质内容生态，结合元宝APP联网搜索应用实践，从数据收录到智能检索召回，全链路构建AI友好搜索引擎",
+    "category": "腾讯产品MCP",
+    "published": "2025-10-13",
+    "tags": [
+      "腾讯产品MCP",
+      "搜索与信息检索",
+      "浏览器自动化"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "元宝搜索团队",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/11764",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/11764.png",
+    "extra": {
+      "views": 14773,
+      "publisher": "元宝搜索团队",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/11149",
+    "kind": "mcp",
+    "title": "Serper多语言搜索",
+    "summary": "通过Serper API，将Google搜索功能集成到启用MCP的应用程序中，提供丰富的搜索结果、可配置的参数和高效的响应处理。",
+    "description": "通过Serper API，将Google搜索功能集成到启用MCP的应用程序中，提供丰富的搜索结果、可配置的参数和高效的响应处理。",
+    "category": "搜索与信息检索",
+    "published": "2025-05-15",
+    "tags": [
+      "搜索与信息检索"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "NightTrek",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/11149",
+      "license": "See source"
+    },
+    "icon": null,
+    "extra": {
+      "views": 12561,
+      "publisher": "NightTrek",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10196",
+    "kind": "mcp",
+    "title": "网页自动化助手",
+    "summary": "这是一个基于模型上下文协议（MCP）的服务器，它利用 Playwright 实现了浏览器自动化功能。",
+    "description": "这是一个基于模型上下文协议（MCP）的服务器，它利用 Playwright 实现了浏览器自动化功能。",
+    "category": "浏览器自动化",
+    "published": "2025-04-22",
+    "tags": [
+      "浏览器自动化"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "Automata-Labs-team",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10196",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/10196.png",
+    "extra": {
+      "views": 11274,
+      "publisher": "Automata-Labs-team",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10007",
+    "kind": "mcp",
+    "title": "百度地图",
+    "summary": "提供逆地理编码、路线规划等10大标准化接口，支持Claude、千帆AppBuilder等智能助手开箱即用，开发者可无缝对接LBS能力构建智能地理应用。",
+    "description": "提供逆地理编码、路线规划等10大标准化接口，支持Claude、千帆AppBuilder等智能助手开箱即用，开发者可无缝对接LBS能力构建智能地理应用。",
+    "category": "位置服务",
+    "published": "2025-05-26",
+    "tags": [
+      "位置服务"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "baidu-maps",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10007",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/10007.png",
+    "extra": {
+      "views": 10755,
+      "publisher": "baidu-maps",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/11555",
+    "kind": "mcp",
+    "title": "ChatGPT微信机器人",
+    "summary": "chatgpt-on-wechat（简称CoW）是一个基于大模型的智能对话机器人项目，支持多种平台接入，包括微信公众号、企业微信、飞书和钉钉。它集成了多种大模型（如GPT-3.5、GPT-4、Claude、Gemini等），能够处理文本、语音和图片，并通过插件扩展功能，如联网搜索、文档总结、图像生成等。项目还支持自定义知识库，可用于打造企业专属的AI助手或智能客服。CoW提供了多端部署方式，支持本地运行、服务器部署、Docker部署等多种形式，适合个人开发者或企业用户快速接入",
+    "description": "chatgpt-on-wechat（简称CoW）是一个基于大模型的智能对话机器人项目，支持多种平台接入，包括微信公众号、企业微信、飞书和钉钉。它集成了多种大模型（如GPT-3.5、GPT-4、Claude、Gemini等），能够处理文本、语音和图片，并通过插件扩展功能，如联网搜索、文档总结、图像生成等。项目还支持自定义知识库，可用于打造企业专属的AI助手或智能客服。CoW提供了多端部署方式，支持本地运行、服务器部署、Docker部署等多种形式，适合个人开发者或企业用户快速接入AI能力。",
+    "category": "社交媒体",
+    "published": "2025-06-10",
+    "tags": [
+      "社交媒体"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "zhayujie",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/11555",
+      "license": "See source"
+    },
+    "icon": null,
+    "extra": {
+      "views": 10746,
+      "publisher": "zhayujie",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10047",
+    "kind": "mcp",
+    "title": "超浏览器AI自动化",
+    "summary": "这是Hyperbrowser的模型上下文协议（MCP）服务器。它提供了各种工具用于抓取、提取结构化数据和爬取网页。它还提供了对通用浏览器代理的便捷访问，如OpenAI的CUA、Anthropic的Claude计算机使用和浏览器使用。",
+    "description": "这是Hyperbrowser的模型上下文协议（MCP）服务器。它提供了各种工具用于抓取、提取结构化数据和爬取网页。它还提供了对通用浏览器代理的便捷访问，如OpenAI的CUA、Anthropic的Claude计算机使用和浏览器使用。",
+    "category": "内容抓取",
+    "published": "2025-04-22",
+    "tags": [
+      "内容抓取"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "hyperbrowserai",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10047",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/10047.png",
+    "extra": {
+      "views": 10664,
+      "publisher": "hyperbrowserai",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10590",
+    "kind": "mcp",
+    "title": "Excel-MCP服务",
+    "summary": "基于模型上下文协议（MCP）的 Excel 文件处理服务器，提供读取、写入和分析 Excel 文件的功能。",
+    "description": "基于模型上下文协议（MCP）的 Excel 文件处理服务器，提供读取、写入和分析 Excel 文件的功能。",
+    "category": "文档工具",
+    "published": "2025-04-22",
+    "tags": [
+      "文档工具"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "zhiwei5576",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10590",
+      "license": "See source"
+    },
+    "icon": null,
+    "extra": {
+      "views": 10203,
+      "publisher": "zhiwei5576",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10175",
+    "kind": "mcp",
+    "title": "AI Word文档助手",
+    "summary": "用于创建、读取和操作微软Word文档MCP服务器，可以让LLMs通过标准化接口处理Word文档，并提供丰富的文档编辑功能。",
+    "description": "用于创建、读取和操作微软Word文档MCP服务器，可以让LLMs通过标准化接口处理Word文档，并提供丰富的文档编辑功能。",
+    "category": "文档工具",
+    "published": "2025-04-22",
+    "tags": [
+      "文档工具"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "gongrzhe",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10175",
+      "license": "See source"
+    },
+    "icon": null,
+    "extra": {
+      "views": 10007,
+      "publisher": "gongrzhe",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10034",
+    "kind": "mcp",
+    "title": "Brave搜索",
+    "summary": "集成了Brave搜索API，具备网络搜索和本地搜索能力。",
+    "description": "集成了Brave搜索API，具备网络搜索和本地搜索能力。",
+    "category": "搜索与信息检索",
+    "published": "2025-04-22",
+    "tags": [
+      "搜索与信息检索"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "modelcontextprotocol",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10034",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/10034.png",
+    "extra": {
+      "views": 9932,
+      "publisher": "modelcontextprotocol",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/11471",
+    "kind": "mcp",
+    "title": "腾讯位置服务",
+    "summary": "腾讯位置服务 MCP Server，基于MCP协议的腾讯位置服务接口。",
+    "description": "腾讯位置服务 MCP Server，基于MCP协议的腾讯位置服务接口。",
+    "category": "腾讯产品MCP",
+    "published": "2025-04-23",
+    "tags": [
+      "腾讯产品MCP",
+      "位置服务"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "腾讯位置服务团队",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/11471",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/11471.png",
+    "extra": {
+      "views": 9264,
+      "publisher": "腾讯位置服务团队",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10208",
+    "kind": "mcp",
+    "title": "IDA自动化反编译工具",
+    "summary": "IDA Pro MCP 服务器，专注自动化逆向工程。借助它，可高效处理逆向任务，简化复杂流程，以自动化方式提升逆向工程效率，为相关工作提供有力支持。",
+    "description": "IDA Pro MCP 服务器，专注自动化逆向工程。借助它，可高效处理逆向任务，简化复杂流程，以自动化方式提升逆向工程效率，为相关工作提供有力支持。",
+    "category": "开发者工具",
+    "published": "2025-05-07",
+    "tags": [
+      "开发者工具"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "mrexodia",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10208",
+      "license": "See source"
+    },
+    "icon": null,
+    "extra": {
+      "views": 8994,
+      "publisher": "mrexodia",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10242",
+    "kind": "mcp",
+    "title": "MySQL智能服务",
+    "summary": "提供MySQL数据库操作。使AI模型能够通过标准化接口与MySQL数据库进行交互。",
+    "description": "提供MySQL数据库操作。使AI模型能够通过标准化接口与MySQL数据库进行交互。",
+    "category": "数据库与文件",
+    "published": "2025-04-22",
+    "tags": [
+      "数据库与文件"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "f4ww4z",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10242",
+      "license": "See source"
+    },
+    "icon": null,
+    "extra": {
+      "views": 8848,
+      "publisher": "f4ww4z",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/11180",
+    "kind": "mcp",
+    "title": "PDF2MD PDF转Markdown工具",
+    "summary": "PDF转Markdown转换工具",
+    "description": "PDF转Markdown转换工具",
+    "category": "文档工具",
+    "published": "2025-05-20",
+    "tags": [
+      "文档工具"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "FutureUnreal",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/11180",
+      "license": "See source"
+    },
+    "icon": null,
+    "extra": {
+      "views": 8833,
+      "publisher": "FutureUnreal",
+      "hosted": 0,
+      "verified": 0
+    }
+  },
+  {
+    "id": "tencent/10019",
+    "kind": "mcp",
+    "title": "MasterGo设计协作工具",
+    "summary": "MasterGo Magic MCP是一个独立的MCP（模型上下文协议）服务，旨在将MasterGo设计工具与AI模型连接起来。它使AI模型能够直接从MasterGo设计文件中检索DSL数据。",
+    "description": "MasterGo Magic MCP是一个独立的MCP（模型上下文协议）服务，旨在将MasterGo设计工具与AI模型连接起来。它使AI模型能够直接从MasterGo设计文件中检索DSL数据。",
+    "category": "设计与创意",
+    "published": "2025-04-22",
+    "tags": [
+      "设计与创意"
+    ],
+    "regions": [
+      "cn"
+    ],
+    "author": {
+      "name": "mastergo-design",
+      "url": "https://cloud.tencent.com/developer/mcp"
+    },
+    "source": {
+      "type": "tencent",
+      "url": "https://cloud.tencent.com/developer/mcp/server/10019",
+      "license": "See source"
+    },
+    "icon": "/assets/icons/tencent/10019.png",
+    "extra": {
+      "views": 8640,
+      "publisher": "mastergo-design",
+      "hosted": 0,
+      "verified": 0
+    }
+  }
+]

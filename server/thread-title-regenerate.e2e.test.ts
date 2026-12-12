@@ -38,7 +38,7 @@ const taskTitle = async (botId: string, threadId: string): Promise<string | unde
 };
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "mb-regenerate-title-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-regenerate-title-"));
   const data = join(home, ".mengbot");
   const staticDir = join(home, "static");
   mkdirSync(data, { recursive: true });

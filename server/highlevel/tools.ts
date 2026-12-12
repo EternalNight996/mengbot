@@ -4,7 +4,7 @@ import type { ValidateFunction } from "ajv";
 
 import { HIGHLEVEL_TOOL_NAMES, type HighLevelToolName } from "../../shared/highlevel.ts";
 import { isReadOnlyAction } from "../../shared/connector-scopes.ts";
-import { compileToolSchema, schemaProblems } from "../mcp-schema-validator.ts";
+import { compileToolSchema, schemaProblems } from "../mcp/mcp-schema-validator.ts";
 import { HighLevelError, PAGE_MAX, PAGE_NUMBER_MAX, type ContactFields, type HighLevelClient } from "./client.ts";
 
 const ID = { type: "string", minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_.-]+$" };

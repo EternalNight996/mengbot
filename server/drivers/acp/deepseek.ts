@@ -24,24 +24,33 @@
 // stay readable; resolveTurnModel turns them into dsh's wire pair just before
 // the core selects the model.
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 
-import type { ModelCatalog } from "../../contracts.ts";
-import { resolveCli } from "../../procs.ts";
+import type { ModelCatalog, ProviderSnapshot } from "../../contracts.ts";
+import { execCli, resolveCli } from "../../procs.ts";
+import { versionFromProbe } from "./version-probe.ts";
 import { DeepSeekAccountAuth } from "../deepseek-account-auth.ts";
 import { deepSeekAccountToken, dshHome, hasDeepSeekAccount } from "../deepseek-credentials.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 export { dshHome };
 
+/**
+ * What the picker shows before anyone asks dsh: dsh's own catalog is only probed on an explicit Refresh (a cold first
+ * boot can take ~120 s), so this list has to cover both ways this machine can pay. `deepseek-account` is the signed-in
+ * subscription — the one that works when there is no DEEPSEEK_API_KEY — and it was missing here, so account users saw
+ * only the official group the first prompt fails on.
+ */
 export const DEEPSEEK_MODELS: ModelCatalog = {
   default: "deepseek-official/deepseek-v4-flash",
   options: [
     { id: "deepseek-official/deepseek-v4-flash", label: "DeepSeek-V4-Flash" },
     { id: "deepseek-official/deepseek-flash", label: "DeepSeek-V4.1-Flash" },
     { id: "deepseek-official/deepseek-v4-pro", label: "DeepSeek-V4-Pro" },
+    { id: "deepseek-account/deepseek-flash", label: "DeepSeek-V4.1-Flash", provider: "DeepSeek Account" },
+    { id: "deepseek-account/deepseek-v4-pro", label: "DeepSeek-V4-Pro", provider: "DeepSeek Account" },
   ],
 };
 
@@ -167,6 +176,135 @@ export function parseDeepSeekCatalog(sessionResult: unknown): ModelCatalog {
   };
 }
 
+export const DSH_LATEST_URL = "https://registry.npmjs.org/@deepseek-ai/dsh/latest";
+export const DSH_UPDATE_COMMAND = "npm install -g @deepseek-ai/dsh@latest";
+
+/** The newest published CLI, cached briefly: a status read must not hit npm on every Settings open. */
+let latestDsh: { at: number; version: string | null } | null = null;
+export async function fetchLatestDshVersion(now = Date.now(), fetcher: typeof fetch = fetch): Promise<string | null> {
+  if (latestDsh && now - latestDsh.at < 10 * 60_000) return latestDsh.version;
+  const remember = (version: string | null) => {
+    latestDsh = { at: now, version };
+    return version;
+  };
+  try {
+    const response = await fetcher(DSH_LATEST_URL, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(4_000) });
+    if (!response.ok) return remember(null);
+    const body = await response.json() as { version?: unknown };
+    const version = typeof body.version === "string" && /^\d+\.\d+\.\d+(?:[-+].*)?$/u.test(body.version) ? body.version : null;
+    return remember(version);
+  } catch {
+    return remember(null);
+  }
+}
+
+/** Semantic ordering enough for npm versions: core numbers, then a release above its own prereleases. */
+export function dshVersionNewer(latest: string, current: string): boolean {
+  const parse = (value: string) => {
+    const [core, pre = ""] = value.split("-", 2);
+    const parts = core.split(".").map((part) => Number.parseInt(part, 10));
+    if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) return null;
+    return { parts, pre };
+  };
+  const a = parse(latest), b = parse(current);
+  if (!a || !b) return false;
+  for (let index = 0; index < 3; index += 1) {
+    if (a.parts[index] !== b.parts[index]) return a.parts[index]! > b.parts[index]!;
+  }
+  if (!a.pre && b.pre) return true;
+  if (a.pre && !b.pre) return false;
+  return a.pre.localeCompare(b.pre, "en", { numeric: true }) > 0;
+}
+
+export function dshUpdateFor(current: string, latest: string | null): ProviderSnapshot["update"] | undefined {
+  if (!latest || !dshVersionNewer(latest, current)) return undefined;
+  return {
+    title: `DeepSeek Harness ${latest} is available`,
+    message: `This computer has ${current}. Update to get the newest models and fixes; your key and settings stay.`,
+    command: DSH_UPDATE_COMMAND,
+  };
+}
+
+/** Models this driver hands images to natively. dsh's DeepSeek catalog declares image input for `deepseek-flash`
+ *  only; `deepseek-v4-flash` / `deepseek-v4-pro` remain text-only. */
+export const DEEPSEEK_NATIVE_IMAGE_MODELS: readonly string[] = [
+  "deepseek-official/deepseek-flash",
+  "deepseek-account/deepseek-flash",
+];
+
+/** First dsh release whose ACP accepts inline images when the route model declares them. */
+export const DSH_NATIVE_IMAGE_FLOOR = "0.2.2-rc.5";
+
+/** `version` is at least `floor` (releases above their own prereleases). */
+export function dshAtLeast(version: string, floor: string): boolean {
+  return !dshVersionNewer(floor, version);
+}
+
+/**
+ * The static ACP route only seeds initialize: dsh resolves `promptCapabilities.image` from this exact provider/model,
+ * while every session may still switch models through `session/set_config_option`. So a bot that reads images
+ * natively must spawn with the route on an image-capable model; the per-turn model gate lives in MengBot.
+ *
+ * Measured 2026-11-26 on 0.2.2-rc.5: the route-only patch makes both providers advertise `image: true`, and the
+ * account provider already declares `deepseek-flash` with image input, so no `modelOverrides` are needed.
+ */
+export function deepseekImagePatchYaml(provider: "deepseek-official" | "deepseek-account"): string {
+  return `- id: acp\n  config:\n    provider: ${provider}\n    model: deepseek-flash\n`;
+}
+
+export function deepseekImagePatchPath(provider: "deepseek-official" | "deepseek-account"): string {
+  return join(tmpdir(), "mengbot-dsh-patches", `acp-${provider}-flash.patch.yml`);
+}
+
+/** Args appended after `--profile acp`; null keeps dsh's default route. Version-gated so an older CLI is never
+ *  handed a flag it cannot read — it simply keeps its declared text-only route and the OCR bridge takes over. */
+export function deepseekNativeImageArgs(pickerId: string | null | undefined, version: string | null): string[] | null {
+  if (!pickerId || !version || !dshAtLeast(version, DSH_NATIVE_IMAGE_FLOOR)) return null;
+  if (!DEEPSEEK_NATIVE_IMAGE_MODELS.includes(pickerId)) return null;
+  const provider = pickerId.slice(0, pickerId.indexOf("/")) as "deepseek-official" | "deepseek-account";
+  if (provider !== "deepseek-official" && provider !== "deepseek-account") return null;
+  return ["--patch", deepseekImagePatchPath(provider)];
+}
+
+/** True for either a picker id or dsh's wire pair; tolerant because core and settings disagree on the shape. */
+export function deepseekReadsImagesNatively(model: string | null | undefined): boolean {
+  if (!model) return false;
+  return DEEPSEEK_NATIVE_IMAGE_MODELS.includes(deepseekPickerId(model) ?? model);
+}
+
+/** Per-CLI version cache: resolveCommand probes once, spawnArgs (sync) reads the answer. */
+const dshVersions = new Map<string, { version: string | null; at: number }>();
+const VERSION_FRESH_MS = 10 * 60_000;
+const VERSION_RETRY_MS = 60_000;
+
+/** Test seam: record a known CLI version without running it. */
+export function rememberDshVersion(cli: string, version: string | null, at = Date.now()): void {
+  dshVersions.set(cli, { version, at });
+}
+
+function cachedDshVersion(cli: string): string | null {
+  return dshVersions.get(cli)?.version ?? null;
+}
+
+function probeDshVersion(cli: string, env: Record<string, string | undefined>): Promise<string | null> {
+  return new Promise((resolve) => {
+    execCli(cli, ["--version"], { timeout: 8_000, env }, (error, stdout, stderr) => {
+      resolve(error ? null : versionFromProbe(stdout, stderr));
+    });
+  });
+}
+
+let imagePatchesWritten = false;
+/** Write the two route patches under the OS temp dir once per process; never touches $DSH_HOME. */
+export function writeDeepseekImagePatches(): void {
+  if (imagePatchesWritten) return;
+  mkdirSync(join(tmpdir(), "mengbot-dsh-patches"), { recursive: true });
+  for (const provider of ["deepseek-official", "deepseek-account"] as const) {
+    writeFileSync(deepseekImagePatchPath(provider), deepseekImagePatchYaml(provider), "utf8");
+  }
+  imagePatchesWritten = true;
+}
+
 export const DEEPSEEK_MODELS_TIMEOUT_ENV = "MENGBOT_DEEPSEEK_MODELS_TIMEOUT_MS";
 /** A warm `dsh --profile acp` answers session/new in ~2 s; the first boot
  * after an install also creates the profile, so leave real headroom. */
@@ -286,6 +424,13 @@ export const deepseekSupport: AcpSupport = {
   models: DEEPSEEK_MODELS,
   defaultCli: "dsh",
   nativeSource: "deepseek.acp",
+  // dsh's ACP initialize only advertises images when the static route model declares image input, so the engine as a
+  // whole is not "images: true". `imageModels` carries the model-level exception: `deepseek-flash` is read natively,
+  // every other model keeps the OCR bridge. The route patch is applied per spawn (see deepseekNativeImageArgs).
+  images: false,
+  imageOcr: true,
+  imageModels: DEEPSEEK_NATIVE_IMAGE_MODELS,
+  imagesForModel: (model) => deepseekReadsImagesNatively(model),
   loginNote: "DeepSeek Harness has no DeepSeek API key — paste one under Settings → Connections → Model providers, or set DEEPSEEK_API_KEY",
 
   install: {
@@ -295,12 +440,26 @@ export const deepseekSupport: AcpSupport = {
       win32: "npm install -g @deepseek-ai/dsh",
     },
     docsUrl: "https://github.com/deepseek-ai/deepseek-harness",
+    npmPackage: "@deepseek-ai/dsh",
     needsNode: true,
     // Keyless is "paste a key in Settings", not a terminal sign-in.
     settings: "connections",
   },
 
-  spawnArgs: () => ["--profile", "acp"],
+  spawnArgs: (config, turn) => {
+    const picker = turn.model ? deepseekPickerId(turn.model) ?? turn.model : null;
+    const patchArgs = deepseekNativeImageArgs(picker, cachedDshVersion(config.cli || "dsh"));
+    return ["--profile", "acp", ...(patchArgs ?? [])];
+  },
+  // Only this hook can await: learn the CLI version before spawnArgs decides whether `--patch` is safe to pass.
+  resolveCommand: async (env, config) => {
+    const cli = config.cli || "dsh";
+    const cached = dshVersions.get(cli);
+    const freshFor = cached?.version ? VERSION_FRESH_MS : VERSION_RETRY_MS;
+    if (!cached || Date.now() - cached.at >= freshFor) rememberDshVersion(cli, await probeDshVersion(cli, env));
+    writeDeepseekImagePatches();
+    return { command: cli };
+  },
   credentialEnv: ["DEEPSEEK_API_KEY"],
   // Model and reasoning effort are session config options (see header).
   selectModel: { configId: "model" },
@@ -312,6 +471,27 @@ export const deepseekSupport: AcpSupport = {
   // Refresh only: a fresh profile boot can take long, and startup must not wait on it.
   resolveModels: (env, config) => fetchDeepSeekCatalog(config.cli || "dsh", env, tmpdir()),
   resolveModelsOnCreate: false,
+
+  // The installed CLI's version plus the newest npm release: an update is a one-click npm install in Settings, with the
+  // terminal command kept as the fallback. A registry that cannot be reached simply leaves no update notice.
+  snapshot: async (env, config): Promise<ProviderSnapshot> => {
+    const cli = config.cli || "dsh";
+    const version = await new Promise<string | null>((resolve) => {
+      execCli(cli, ["--version"], { timeout: 8_000, env }, (error, stdout, stderr) => {
+        resolve(error ? null : versionFromProbe(stdout, stderr));
+      });
+    });
+    if (!version) {
+      return { state: "unavailable", reason: `\`${cli}\` did not answer --version. Install DeepSeek Harness for this computer, or set its CLI, then check again.` };
+    }
+    const update = dshUpdateFor(version, await fetchLatestDshVersion());
+    return {
+      state: "available",
+      version,
+      authenticated: hasDeepSeekKey(env) || hasDeepSeekAccount(env),
+      ...(update ? { update } : {}),
+    };
+  },
 
   // initialize advertises no auth methods; the key rides in the child env or
   // dsh's own credential file, so there is nothing to call authenticate for.

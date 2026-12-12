@@ -73,7 +73,7 @@ describe("permission proxy", () => {
   };
 
   beforeEach(async () => {
-    scratch = mkdtempSync(join(tmpdir(), "mb-perm-proxy-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-perm-proxy-"));
     asks = [];
     conns = [];
     answerWith = () => null;

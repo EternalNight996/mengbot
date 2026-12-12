@@ -7,9 +7,9 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-import { launchVerificationServer, runControlMb, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-mengbot.ts";
 import { CONTROL_WAITED } from "./control-client.ts";
-import { CONSENT_RULE } from "./peer-provenance.ts";
+import { CONSENT_RULE } from "./peer/peer-provenance.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";

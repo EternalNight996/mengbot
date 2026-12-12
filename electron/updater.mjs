@@ -1,6 +1,7 @@
 // macOS auto-update requires a signed app, so this runs only when packaged. electron-updater is vendored
 // because the packaged app ships no node_modules.
 import { app, clipboard, ipcMain } from "electron";
+import { updateFeedUrl } from "./site-domain-main.mjs";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -12,8 +13,8 @@ import {
 } from "./package-install-command.mjs";
 import { canInstallElevated, installPackageElevated } from "./elevated-install.mjs";
 import { releaseSingleInstanceLock } from "./single-instance.mjs";
-import { isStoreBuild } from "./store-data-dir.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
+import { GITHUB_FALLBACK_FEED, withFeedFallback } from "./updater-feed.mjs";
 import { createUpdaterCoordinator } from "./updater-coordinator.mjs";
 import { createQuietInstall, installFailed, launchAfter, LOOK_EVERY_MS, updateSeen } from "./update-when-quiet.mjs";
 
@@ -147,14 +148,6 @@ export function attachUpdaterWindow(mainWindow) {
 
 /** `signals` (quietSignals): what tells a quiet moment; without them a downloaded update installs only on Restart or quit. */
 export function startUpdater(signals = null) {
-  // A Microsoft Store (MSIX) build is updated by the Store alone: an update installed from inside the app would be
-  // published outside the Store, which Store policy 10.2.5 forbids. Staying idle is not the same as being up to date,
-  // so the state says so: `store: true` lets the UI tell "latest" apart from "managed by Microsoft Store".
-  if (isStoreBuild()) {
-    updaterCoordinator = null;
-    setState({ status: "idle", store: true });
-    return;
-  }
   if (!app.isPackaged) {
     updaterCoordinator = null;
     setState({ status: "idle" });
@@ -176,6 +169,12 @@ export function startUpdater(signals = null) {
   // The coordinator starts each download itself, so it owns macOS staging and quiet failures.
   autoUpdater.autoDownload = false;
   autoUpdater.logger = updaterLogger();
+  // Official feed first, GitHub second: a server whose latest/ is empty or mid-upload must not strand installs.
+  withFeedFallback(autoUpdater, {
+    fallback: GITHUB_FALLBACK_FEED,
+    primary: { provider: "generic", url: updateFeedUrl() },
+    log: (line) => autoUpdater.logger?.info?.(line),
+  });
 
   // Broadcast the install flavour before the first check so the banner never offers a restart it cannot deliver.
   const packageType = linuxPackageType({ readMarker: (file) => (existsSync(file) ? readFileSync(file, "utf8") : null) });

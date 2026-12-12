@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>授权 MengBot 桌面端</title>
+<link rel="icon" href="/icon.png">
+<style>
+:root{--ink:#12100e;--muted:#6b655c;--paper:#fbf7ee;--line:#e7dfd0;--accent:#e8512f;--accent-2:#f2b632;--ok:#1f8a4c;--brand:url({{BRAND_ICON}})}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:28px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:
+radial-gradient(900px 500px at 12% 0%,#ffe7c2 0,transparent 60%),
+radial-gradient(700px 500px at 100% 100%,#ffd9cf 0,transparent 55%),
+linear-gradient(180deg,#fdfaf3,#f6efe1)}
+.card{width:100%;max-width:460px;background:#fff;border:1px solid var(--line);border-radius:24px;box-shadow:0 30px 80px rgba(40,25,10,.16);overflow:hidden}
+.head{display:flex;align-items:center;gap:12px;padding:20px 24px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,#fff8ee,#fff)}
+/* The MengBot mark, inlined by the API: /icon.png is not routed to this service on the Cloud host. */
+.head .mark{width:38px;height:38px;border-radius:11px;background:var(--brand) center/cover no-repeat #fff;flex:none}
+.brand{font-weight:700;font-size:15px;letter-spacing:.2px}
+.brand small{display:block;font-size:10px;letter-spacing:.28em;color:var(--muted);font-weight:600}
+.body{padding:26px 24px 22px}
+h1{margin:0 0 8px;font-size:23px;line-height:1.28}
+p{margin:0;color:var(--muted);font-size:14px;line-height:1.7}
+.code{margin:18px 0 6px;padding:16px;text-align:center;border:1px dashed #e4c169;border-radius:14px;background:#fffdf4;font-size:26px;font-weight:800;letter-spacing:4px;font-variant-numeric:tabular-nums}
+.tag{display:inline-flex;align-items:center;gap:6px;margin-bottom:14px;padding:4px 10px;border-radius:999px;background:#fff1ea;color:#c2410c;font-size:12px;font-weight:600}
+.btn{width:100%;margin-top:18px;padding:13px 16px;border:0;border-radius:12px;background:var(--ink);color:#fff;font-size:15px;font-weight:700;cursor:pointer}
+.btn:hover{background:#000}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);margin-top:12px}
+.btn[disabled]{opacity:.55;cursor:default}
+.status{margin-top:12px;font-size:13px;color:var(--muted);min-height:18px}
+.status.err{color:#c2410c}
+.who{display:flex;align-items:center;gap:12px;margin:18px 0 2px;padding:12px;border:1px solid var(--line);border-radius:14px;background:#fdfbf7}
+.avatar{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#ffb27a,#e8512f);color:#fff;font-weight:800;font-size:17px;letter-spacing:.5px;flex:none;overflow:hidden}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.mail{font-size:14px;font-weight:600;word-break:break-all}
+.role{font-size:12px;color:var(--muted);margin-top:2px}
+.foot{padding:14px 24px 20px;border-top:1px solid var(--line);font-size:12px;color:#9a948a;line-height:1.6}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="head"><span class="mark" role="img" aria-label="MengBot"></span><div class="brand">MengBot<small>CLOUD</small></div></div>
+  <div class="body">
+    <span class="tag">桌面端授权</span>
+    <h1>授权这台电脑登录</h1>
+    <p>确认授权码与 MengBot 窗口中显示的一致，登录后点一次授权即可返回应用。</p>
+    <div class="code" id="codeText">—</div>
+    <div id="authBox" class="hidden">
+      <div class="who"><div class="avatar" id="avatar">M</div><div><div class="mail" id="mail">—</div><div class="role">已登录 MengBot 云端</div></div></div>
+      <button class="btn" id="approveBtn" type="button">授权此设备</button>
+    </div>
+    <div id="signInBox" class="hidden">
+      <p>这台浏览器还没有登录 MengBot 云端，正在打开统一登录…</p>
+      <button class="btn ghost" id="signInBtn" type="button">去登录</button>
+    </div>
+    <p class="status" id="status" role="status"></p>
+  </div>
+  <div class="foot">授权后这台电脑获得 30 天登录令牌；不会开通订阅，也不会移动你的本地对话。</div>
+</main>
+<script>
+// One sign-in for the Cloud: this page never runs its own login form. Signed out, the API sends the browser to
+// /account (and back here with ?next=); this script only confirms and approves.
+var TOKEN_KEY='mengbot.account.token';
+function $(id){return document.getElementById(id)}
+function status(text,err){var el=$('status');el.textContent=text||'';el.className='status'+(err?' err':'')}
+var params=new URLSearchParams(location.search);
+var userCode=(params.get('code')||'').toUpperCase();
+$('codeText').textContent=userCode||'请从 MengBot 重新打开';
+/** The app's token, when this browser has one: the cookie set on the same sign-in is the page's own session. */
+function authHeaders(){
+  var token=null;
+  try{token=localStorage.getItem(TOKEN_KEY)}catch(e){}
+  return token?{authorization:'Bearer '+token}:{};
+}
+function loginUrl(){
+  return '/account?next='+encodeURIComponent(location.pathname+location.search);
+}
+function goSignIn(){location.replace(loginUrl())}
+async function me(){
+  var res=await fetch('/api/auth/me',{credentials:'same-origin',headers:authHeaders()});
+  if(!res.ok)return null;
+  var data=await res.json().catch(function(){return {}});
+  return data.user||null;
+}
+function paint(user){
+  if(!user||!user.email){
+    $('authBox').classList.add('hidden');
+    $('signInBox').classList.remove('hidden');
+    $('signInBtn').onclick=goSignIn;
+    var timer=setTimeout(goSignIn,400);
+    $('signInBtn').addEventListener('click',function(){clearTimeout(timer)});
+    status('正在打开统一登录…');
+    return;
+  }
+  $('signInBox').classList.add('hidden');
+  $('authBox').classList.remove('hidden');
+  $('mail').textContent=user.email;
+  if(user.avatarUrl){
+    var safe=String(user.avatarUrl).replace(/["<>]/g,'');
+    $('avatar').innerHTML='<img src="'+safe+'" alt="">';
+  }else{
+    $('avatar').textContent=(user.email[0]||'M').toUpperCase();
+  }
+}
+$('approveBtn').onclick=async function(){
+  if(!userCode)return status('缺少授权码，请回到 MengBot 重新登录',true);
+  $('approveBtn').disabled=true; status('授权中…');
+  try{
+    var res=await fetch('/api/cloud/desktop/approve',{method:'POST',credentials:'same-origin',headers:Object.assign({'content-type':'application/json'},authHeaders()),body:JSON.stringify({userCode:userCode})});
+    var data=await res.json().catch(function(){return {}});
+    if(!res.ok)throw new Error(data.error||'授权失败');
+    $('approveBtn').textContent='已授权';
+    status('已授权，正在返回 MengBot…');
+    setTimeout(function(){location.href='mengbot://cloud';},700);
+    setTimeout(function(){status('如果没有自动跳转，请切回 MengBot 窗口。');},2600);
+  }catch(e){status(e.message,true);$('approveBtn').disabled=false;}
+};
+me().then(paint,function(){paint(null)});
+</script>
+</body>
+</html>

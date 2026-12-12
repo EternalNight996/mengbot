@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>聚合额度 · 钥匙管理</title>
+<style>
+body{font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:#0b0d10;color:#e9eaee}
+main{max-width:1000px;margin:32px auto;padding:0 20px}
+h1{font-size:20px;margin:0 0 12px}
+input,button,select{font:inherit;padding:7px 9px;border-radius:8px;border:1px solid #2c2f36;background:#17191e;color:#e9eaee}
+button{cursor:pointer;background:#2b6cf6;border-color:#2b6cf6}
+table{width:100%;border-collapse:collapse;margin-top:18px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #22252b;font-variant-numeric:tabular-nums}
+code{background:#17191e;padding:1px 5px;border-radius:5px;word-break:break-all}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.muted{color:#9a9ca3}.err{color:#ff6b6b}
+</style>
+<main>
+<h1>聚合额度 · 钥匙管理</h1>
+<p class="muted">独立发钥匙：不经过 MengBot 账号。额度按人民币计，网关按美元记账。</p>
+<div class="row"><input id="token" type="password" placeholder="管理令牌" size="36"><button onclick="save()">保存令牌</button></div>
+<div class="row">
+  <input id="alias" placeholder="别名（a-z0-9-）" size="18">
+  <input id="name" placeholder="客户名" size="14">
+  <input id="email" placeholder="邮箱" size="20">
+  <input id="budget" type="number" placeholder="额度 ¥" value="30" size="8">
+  <input id="days" type="number" placeholder="天数" value="30" size="6">
+  <button onclick="create()">发钥匙</button>
+</div>
+<div id="out" class="muted"></div>
+<table><thead><tr><th>别名</th><th>客户</th><th>已用 ¥</th><th>额度 ¥</th><th>状态</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table>
+<script>
+const BASE = location.pathname.endsWith("/") ? location.pathname : location.pathname + "/";
+const H = () => ({ "content-type": "application/json", "x-admin-token": localStorage.getItem("aggToken") || "" });
+const money = (v) => "¥" + (Math.round(Number(v || 0) * 100) / 100).toFixed(2);
+function save(){ localStorage.setItem("aggToken", document.getElementById("token").value.trim()); load(); }
+async function api(path, body){
+  const r = await fetch(BASE + path, { method: body ? "POST" : "GET", headers: H(), body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || String(r.status));
+  return d;
+}
+async function load(){
+  try {
+    const d = await api("api/keys");
+    const rows = (d.keys || []).map((k) => {
+      const cells = [
+        "<td><code>" + k.alias + "</code></td>",
+        "<td>" + (k.name || "") + " <span class='muted'>" + (k.email || "") + "</span></td>",
+        "<td>" + money(k.spendCny) + "</td>",
+        "<td>" + money(k.budgetCny) + "</td>",
+        "<td>" + (k.revoked ? "已撤销" : "启用") + "</td>",
+        "<td><button onclick=\"topup('" + k.alias + "')\">充值</button> <button onclick=\"revoke('" + k.alias + "')\">撤销</button></td>",
+      ];
+      return "<tr>" + cells.join("") + "</tr>";
+    }).join("");
+    document.getElementById("rows").innerHTML = rows || "<tr><td colspan='6' class='muted'>还没有钥匙</td></tr>";
+    document.getElementById("out").textContent = "";
+  } catch (e) { document.getElementById("out").innerHTML = "<span class='err'>" + e.message + "</span>"; }
+}
+async function create(){
+  try {
+    const d = await api("api/keys", {
+      alias: document.getElementById("alias").value.trim(),
+      name: document.getElementById("name").value.trim(),
+      email: document.getElementById("email").value.trim(),
+      budgetCny: Number(document.getElementById("budget").value || 0),
+      days: Number(document.getElementById("days").value || 30),
+    });
+    document.getElementById("out").innerHTML = "钥匙（只显示这一次）：<code>" + d.key + "</code>";
+    load();
+  } catch (e) { document.getElementById("out").innerHTML = "<span class='err'>" + e.message + "</span>"; }
+}
+async function topup(alias){
+  const cny = Number(prompt("加多少额度（¥）", "30"));
+  if (!cny) return;
+  try { await api("api/keys/" + alias + "/topup", { cny }); load(); } catch (e) { alert(e.message); }
+}
+async function revoke(alias){
+  if (!confirm("撤销 " + alias + "？立即失效")) return;
+  try { await api("api/keys/" + alias + "/revoke", {}); load(); } catch (e) { alert(e.message); }
+}
+if (localStorage.getItem("aggToken")) { document.getElementById("token").value = localStorage.getItem("aggToken"); load(); }
+</script>
+</main>
+</html>

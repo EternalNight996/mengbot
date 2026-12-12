@@ -1,9 +1,9 @@
 // Where this computer's one-time move to My Cloud stands (one-home.mjs), as the Admin keeps it per sign-in: POST
 // /api/cloud/desktop/move-status, sent when it changes and every 15 minutes otherwise, so an operator can see why a move
 // hasn't finished, or never started. Ids and codes only: never a name, a path or anything the person wrote.
-import { teamPlan } from "./cloud-team-plan.mjs";
+import { teamPlan } from "../shared/runtime/cloud-team-plan.mjs";
 import { FAILURE_CODES, FAILURE_PHASES, safeSentence } from "./move-failure.mjs";
-import { awayIn } from "./one-home.mjs";
+import { awayIn } from "../shared/runtime/one-home.mjs";
 
 export const MOVE_STATUS_VERSION = 1;
 /** `none`: no move has started on this computer; the rest are the journal's phases (one-home.mjs). */

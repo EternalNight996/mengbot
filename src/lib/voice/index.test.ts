@@ -506,7 +506,7 @@ describe("stream identification", () => {
 
   it("adopts the completed message id into the snapshot and probe records", async () => {
     const probe: VoiceProbeSample[] = [];
-    vi.stubGlobal("window", { __mbVoiceProbe: probe });
+    vi.stubGlobal("window", { __mengbotVoiceProbe: probe });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: string | URL | Request) =>

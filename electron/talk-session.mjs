@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { TalkServerError } from "./talk-server.mjs";
+import { TalkServerError } from "../shared/runtime/talk-server.mjs";
 
 export const TALK_TIMING = Object.freeze({ replyHideMs: 12_000, noticeHideMs: 4_000, stillWorkingMs: 120_000, hoverRecheckMs: 500, maxListenMs: 60_000 });
 

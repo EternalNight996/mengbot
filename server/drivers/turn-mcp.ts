@@ -2,13 +2,13 @@
 // family and Muse Code so the owner's tool selection applies alike.
 import type { SendTurnInput } from "../contracts.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
-import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
-import { appMountFor, gateServer, mcpStdioServer, type AppMount } from "../mcp-gate-config.ts";
+import { harnessMcpTokenEnv } from "../harness/harness-mcp-token.ts";
+import { appMountFor, gateServer, mcpStdioServer, type AppMount } from "../mcp/mcp-gate-config.ts";
 import { AGENTS_ENV_HEADER, OWN_MCP_HTTP_PATH } from "../routes/own-mcp-http-path.ts";
-import { TOOL_SCHEMA_PROFILE_ENV, toolSchemaProfileFor, type ToolSchemaProfileId } from "../tool-schema-profile.ts";
+import { TOOL_SCHEMA_PROFILE_ENV, toolSchemaProfileFor, type ToolSchemaProfileId } from "../tool/tool-schema-profile.ts";
 import { AGENTS_MCP_ENV } from "./agents-mcp-env.ts";
 import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
-import { shareToolBudget, TOOL_LIMIT_ENV, TOOL_LIMIT_HEADER } from "../tool-count-limit.ts";
+import { shareToolBudget, TOOL_LIMIT_ENV, TOOL_LIMIT_HEADER } from "../tool/tool-count-limit.ts";
 import { agentsToolList } from "./agents-mcp.ts";
 
 export interface TurnStdioMcpServer {

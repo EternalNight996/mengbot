@@ -8,13 +8,13 @@ import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { acquireDataDirLease } from "./data-dir-lease.ts";
+import { acquireDataDirLease } from "./data/data-dir-lease.ts";
 
-const MODULE_URL = pathToFileURL(join(process.cwd(), "server", "data-dir-lease.ts")).href;
+const MODULE_URL = pathToFileURL(join(process.cwd(), "server", "data", "data-dir-lease.ts")).href;
 const dirs: string[] = [];
 
 function tempDataDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "mb-data-dir-lease-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-data-dir-lease-"));
   dirs.push(dir);
   return dir;
 }

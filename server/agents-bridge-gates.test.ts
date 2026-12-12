@@ -16,10 +16,10 @@ import { TOOL_BRIDGE_ENV } from "./drivers/agents-bridge.ts";
 import { mountChatTools, type ChatToolSession } from "./drivers/chat-mcp-tools.ts";
 import { buildMcpServers } from "./drivers/pi-mcp-servers.ts";
 import { turnStdioMcpServers } from "./drivers/turn-mcp.ts";
-import { gateServer } from "./mcp-gate-config.ts";
+import { gateServer } from "./mcp/mcp-gate-config.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 import { waitForExit } from "./testing/cleanup.ts";
-import { childEnv } from "./testing/mb-env.ts";
+import { childEnv } from "./testing/mengbot-env.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 type Server = { command: string; args: string[]; env: Record<string, string> };

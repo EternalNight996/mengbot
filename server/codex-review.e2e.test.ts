@@ -40,7 +40,7 @@ const start = async () => {
 
 beforeAll(async () => {
   chmodSync(fake, 0o755);
-  home = mkdtempSync(join(tmpdir(), "mb-codex-review-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-codex-review-"));
   mkdirSync(join(home, ".mengbot"));
   writeFileSync(join(home, ".mengbot", "config.json"), JSON.stringify({ instances: {
     codex: { driver: "codex", environment: {

@@ -2,12 +2,16 @@ import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useStore, type Bot } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { botUsage, costCaption, formatTokens, formatUsd, hasFiniteCost, headlineTokens, tokensColumnLabel, usageDetail } from "@/lib/usage";
+import { botUsage, costCaption, formatTokens, formatCny, hasFiniteCost, headlineTokens, tokensColumnLabel, usageDetail } from "@/lib/usage";
 
 export function UsageSection({ bot, bare = false }: { bot: Bot; bare?: boolean }) {
   const { state, dispatch } = useStore();
   const usage = botUsage(bot);
   const instance = state.instances.find((i) => i.instanceId === bot.modelSelection.instanceId);
+  // A stored $0 next to a zero token count is not a free turn: it means nothing usable was recorded, so the card says
+  // the figure is missing instead of pricing the bot at zero.
+  const measured = headlineTokens(usage) > 0;
+  const priced = hasFiniteCost(usage.costUsd) && (measured || usage.costUsd > 0);
 
   if (usage.turns === 0) {
     return (
@@ -45,14 +49,14 @@ export function UsageSection({ bot, bare = false }: { bot: Bot; bare?: boolean }
         <div>
           <div className="text-[12px] uppercase tracking-wide text-ink-secondary">{t("usage.colCost")}</div>
           <div className="mt-0.5 tabular-nums text-ink">
-            {hasFiniteCost(usage.costUsd) ? formatUsd(usage.costUsd) : "—"}
+            {priced ? formatCny(usage.costUsd as number) : "—"}
           </div>
         </div>
       </div>
       <div className="mt-2 text-[12px] text-ink-secondary">
-        {hasFiniteCost(usage.costUsd)
+        {priced
           ? t("usage.costLine", { caption: costCaption(instance?.snapshot.billing) })
-          : t("usage.bot.unpriced")}
+          : hasFiniteCost(usage.costUsd) ? t("usage.bot.incomplete") : t("usage.bot.unpriced")}
       </div>
     </div>
   );

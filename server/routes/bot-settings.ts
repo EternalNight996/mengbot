@@ -4,21 +4,21 @@ import type { CommandAllowlistResponse } from "../../shared/command-allowlist.ts
 import type { WireBot } from "../../shared/wire.ts";
 import { deleteAttachment, saveImage } from "../attachments.ts";
 import { avatarGenerationRequestSchema, avatarGenerationStateMatches, generateAvatarImage, snapshotAvatarGenerationState } from "../avatar-image.ts";
-import { parseBotProfilePatch } from "../bot-profile.ts";
+import { parseBotProfilePatch } from "../bot/bot-profile.ts";
 import { commandAllowlistCandidate, type CommandAllowlistStore } from "../command-allowlist.ts";
 import type { AppConfig } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
-import type { createApprovalModeSupport } from "../harness-capabilities.ts";
+import type { createApprovalModeSupport } from "../harness/harness-capabilities.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import type { hostedModelPolicy } from "../hosted-models.ts";
-import { profileSnapshot } from "../profile-revision.ts";
-import { recordProfileChange } from "../profile-versions.ts";
+import type { hostedModelPolicy } from "../hosted/hosted-models.ts";
+import { profileSnapshot } from "../profile/profile-revision.ts";
+import { recordProfileChange } from "../profile/profile-versions.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import type { ModelSelectionCheck } from "./bots-create.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { pinnedClientThreadGuard } from "./pinned-client-thread.ts";
-import { sawThread } from "../thread-presence.ts";
+import { sawThread } from "../thread/thread-presence.ts";
 import { readThreadNotifications } from "./notifications.ts";
 
 export interface BotSettingsRouteDeps {

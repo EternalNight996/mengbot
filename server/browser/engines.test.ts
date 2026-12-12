@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { BrowserLive } from "../browser-live.ts";
-import { attachesToChrome, type BrowserRuntime } from "../browser-runtime.ts";
+import type { BrowserLive } from "./browser-live.ts";
+import { attachesToChrome, type BrowserRuntime } from "./browser-runtime.ts";
 import type { ListenerOwnership } from "./egress/ownership.ts";
 import type { EgressHost } from "./egress/policy.ts";
 import { REDDIT_REFUSAL } from "./egress/reddit.ts";
@@ -61,9 +61,9 @@ describe("which engine runs a session", () => {
   });
 
   it("gives a bot its own profile, a shared profile's bots one profile, and a temporary browser its session's", () => {
-    expect(profileKey("a", "mb-a", { guest: false, partitionId: null })).toBe("bot:a");
-    expect(profileKey("a", "mb-p", { guest: false, partitionId: "p1" })).toBe("shared:p1");
-    expect(profileKey("a", "mb-a-guest-1", { guest: true, partitionId: null })).toBe("temp:mb-a-guest-1");
+    expect(profileKey("a", "mengbot-a", { guest: false, partitionId: null })).toBe("bot:a");
+    expect(profileKey("a", "mengbot-p", { guest: false, partitionId: "p1" })).toBe("shared:p1");
+    expect(profileKey("a", "mengbot-a-guest-1", { guest: true, partitionId: null })).toBe("temp:mengbot-a-guest-1");
   });
 });
 
@@ -243,7 +243,7 @@ describe("the new engine's minute", () => {
   });
 
   function engine() {
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-chrome-engine-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-chrome-engine-"));
     const value = new ChromeEngine({ dataDir, host: "container", env: {}, platform: "linux", egressPort: async () => 0, idleMs: () => 180_000, egressNotice: () => null });
     cleanups.push(async () => { await value.close(); await removeTempDir(dataDir); });
     const closeIdle = vi.spyOn(value.service, "closeIdle").mockResolvedValue([]);

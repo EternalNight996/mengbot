@@ -1,0 +1,239 @@
+{
+  "catalog_version": 1,
+  "generated_at": "2026-11-22T19:25:11.687Z",
+  "vendors": [
+    {
+      "id": "mengbot",
+      "name": "MengBot 聚合",
+      "default": true,
+      "auth": "bearer",
+      "one_key": true,
+      "key_url": "https://pay.mengbot.com.cn/subscribe",
+      "docs_url": "https://mengbot.com.cn/docs/capabilities",
+      "billing": {
+        "plan": {
+          "plans": [],
+          "available": false,
+          "checkout_url": "https://pay.mengbot.com.cn/subscribe",
+          "note": "订阅制未开通：当前按梦币计量计费"
+        },
+        "dreamcoin": {
+          "available": true,
+          "topup_url": "https://apikey.mengbot.com.cn/account",
+          "cny_per_coin": 0.01
+        }
+      },
+      "capabilities": {
+        "chat": {
+          "base_url": "https://apikey.mengbot.com.cn/v1",
+          "model": "mengbot-deepseek-flash",
+          "auth": "bearer",
+          "protocol": "openai-chat",
+          "path": "/chat/completions",
+          "supports": [
+            "stream",
+            "tools",
+            "responses",
+            "web_search"
+          ],
+          "web_search": {
+            "models": [
+              "hy3",
+              "deepseek-v4.1-flash",
+              "deepseek-v4.1-flash-1017",
+              "deepseek-v4-pro-0813"
+            ],
+            "chat_param": "web_search_options.enable",
+            "responses_param": "tools[type=web_search]",
+            "search_source": {
+              "lite": "lite",
+              "standard": null
+            },
+            "usage_field": "usage.tool_usage.web_search_call",
+            "qps": 5,
+            "region": "ap-guangzhou",
+            "verified": "2026-11-22",
+            "billing": "按搜索次数计费（轻量版 / 标准版），由 TokenHub 计入上游成本"
+          },
+          "models": [
+            "deepseek-v4-flash-0731",
+            "deepseek-v4-flash-202605",
+            "deepseek-v4-pro-0813",
+            "deepseek-v4-pro-202606",
+            "deepseek-v4.1-flash",
+            "deepseek-v4.1-flash-1017",
+            "deepseek/deepseek-v4-flash-vision-exp",
+            "glm-5.2",
+            "glm-5.3",
+            "glm-5.3-flash",
+            "glm-5.3-flashx",
+            "glm-5v-turbo",
+            "hunyuan-role-latest",
+            "hunyuan-t1-vision-20250916",
+            "hy-role",
+            "hy-vision-2.0-instruct",
+            "hy3",
+            "hy4-preview",
+            "kimi-k2.6",
+            "kimi-k2.7-code",
+            "kimi-k2.7-code-highspeed",
+            "kimi-k2.8-preview",
+            "kimi-k3",
+            "kimi-k3.1-pro",
+            "kimi-k3.1-pro-highspeed",
+            "mengbot-deepseek-flash",
+            "mengbot-deepseek-pro",
+            "mengbot-hunyuan",
+            "mengbot-hunyuan-flash",
+            "mimo-v2.6-flash",
+            "mimo-v2.6-pro",
+            "minimax-m2.7",
+            "minimax-m3",
+            "minimax-m3.1-flash"
+          ]
+        },
+        "decision": {
+          "base_url": "https://apikey.mengbot.com.cn/v1",
+          "model": "deepseek-v4-flash-0731",
+          "auth": "bearer",
+          "protocol": "openai-chat",
+          "path": "/chat/completions",
+          "supports": [
+            "stream",
+            "tools",
+            "responses"
+          ],
+          "note": "JSON 约束模式；延迟优先",
+          "models": [
+            "deepseek-v4-flash-0731",
+            "deepseek-v4-flash-202605",
+            "deepseek-v4-pro-0813",
+            "deepseek-v4-pro-202606",
+            "deepseek-v4.1-flash",
+            "deepseek-v4.1-flash-1017",
+            "deepseek/deepseek-v4-flash-vision-exp",
+            "glm-5.2",
+            "glm-5.3",
+            "glm-5.3-flash",
+            "glm-5.3-flashx",
+            "glm-5v-turbo",
+            "hunyuan-role-latest",
+            "hunyuan-t1-vision-20250916",
+            "hy-role",
+            "hy-vision-2.0-instruct",
+            "hy3",
+            "hy4-preview",
+            "kimi-k2.6",
+            "kimi-k2.7-code",
+            "kimi-k2.7-code-highspeed",
+            "kimi-k2.8-preview",
+            "kimi-k3",
+            "kimi-k3.1-pro",
+            "kimi-k3.1-pro-highspeed",
+            "mengbot-deepseek-flash",
+            "mengbot-deepseek-pro",
+            "mengbot-hunyuan",
+            "mengbot-hunyuan-flash",
+            "mimo-v2.6-flash",
+            "mimo-v2.6-pro",
+            "minimax-m2.7",
+            "minimax-m3",
+            "minimax-m3.1-flash"
+          ]
+        },
+        "image": {
+          "base_url": "https://apikey.mengbot.com.cn/v1",
+          "model": "seedream-image-v5.0-flash",
+          "auth": "bearer",
+          "protocol": "openai-images",
+          "path": "/images/generations",
+          "price": {
+            "unit": "image",
+            "points": 20,
+            "cny": 0.2,
+            "charged_on": "成功响应",
+            "source": "mengbot-own"
+          },
+          "tiers": [
+            {
+              "id": "economy",
+              "label": "便宜快档",
+              "model": "seedream-image-v5.0-flash",
+              "points": 20,
+              "cny": 0.2
+            },
+            {
+              "id": "quality",
+              "label": "画质档",
+              "model": "hy-image-v3.5-preview",
+              "points": 25,
+              "cny": 0.25
+            }
+          ],
+          "models": [
+            "hidream-image-o1-1.5",
+            "hidream-image-o1-1.5-edit",
+            "hy-3d-polygen-image",
+            "hy-image-v3.5-preview",
+            "kling-image-o1",
+            "kling-image-v3",
+            "kling-image-v3-omni",
+            "minimax-image-h3",
+            "minimax-image-h3-highspeed",
+            "seedream-image-v5.0-flash",
+            "seedream-image-v5.0-lite",
+            "seedream-image-v5.0-pro",
+            "seedream-image-v5.5",
+            "vidu-image-q2",
+            "wand-vega-image-1.5-pro",
+            "wand-vega-image-flash",
+            "wand-vega-image-lite",
+            "wand-vega-image-pro"
+          ]
+        }
+      },
+      "missing": [
+        "video",
+        "tts",
+        "asr",
+        "realtime"
+      ],
+      "capability_status": {
+        "chat": {
+          "status": "ok",
+          "checked_at": "2026-11-22T18:31:24.488Z",
+          "http_status": 200
+        },
+        "decision": {
+          "status": "ok",
+          "checked_at": "2026-11-22T18:31:24.488Z",
+          "http_status": 200
+        },
+        "image": {
+          "status": "ok",
+          "checked_at": "2026-11-22T18:31:33.620Z",
+          "http_status": 200
+        },
+        "video": {
+          "status": "unsupported",
+          "reason": "网关渠道没有该协议的通路"
+        },
+        "tts": {
+          "status": "blocked",
+          "reason": "No free trial quota is available for the service and postpaid billing is not enabled, so the service cannot be accessed. Please go to Console > Online Inference Service to enable postpaid billing. See",
+          "http_status": 402,
+          "checked_at": "2026-11-22T18:31:39.077Z"
+        },
+        "asr": {
+          "status": "unsupported",
+          "reason": "网关渠道没有该协议的通路"
+        },
+        "realtime": {
+          "status": "unsupported",
+          "reason": "网关渠道没有该协议的通路"
+        }
+      },
+      "models_endpoint": "https://apikey.mengbot.com.cn/v1/models"
+    }
+  ]
+}

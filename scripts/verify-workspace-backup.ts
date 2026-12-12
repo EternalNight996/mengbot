@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { launchVerificationServer, runControlMb, type VerificationServer } from "./control-mb.ts";
+import { launchVerificationServer, runControlMb, type VerificationServer } from "./control-mengbot.ts";
 import { waitForExit } from "../server/testing/cleanup.ts";
 import { escapeAttribute } from "../src/lib/composer-attachments.ts";
 
@@ -149,7 +149,7 @@ export async function verifyWorkspaceBackup(report: (event: unknown) => void = (
     const original = before.bots.find((candidate: { id: string }) => candidate.id === bot.id);
     assert.ok(original.messages.some((message: { text?: string }) => message.text?.includes("hello from fake claude")));
     const oldBytes = readFileSync(join(destination.info.dataDir, "bots.json"));
-    const clientState = { "mb-skin": "default", "mb-drafts": JSON.stringify({ [bot.threadId]: "Keep draft" }), "mb-webhook-credentials": "private-source-webhook-url", "unrelated-auth-token": "must-not-transfer" };
+    const clientState = { "mengbot-skin": "default", "mengbot-drafts": JSON.stringify({ [bot.threadId]: "Keep draft" }), "mengbot-webhook-credentials": "private-source-webhook-url", "unrelated-auth-token": "must-not-transfer" };
     const exported = await api(source, "POST", "/api/workspace-backup/export", { password: PASSWORD, clientState });
     assert.equal(exported.status, 200, JSON.stringify(exported.body));
     assert.equal(exported.body.summary.bots, before.bots.length);
@@ -219,7 +219,7 @@ export async function verifyWorkspaceBackup(report: (event: unknown) => void = (
     assert.ok(status.safetyCopyPath.startsWith(join(destination.info.dataDir, ".backups")));
     assert.deepEqual(readFileSync(join(status.safetyCopyPath, "data", "bots.json")), oldBytes);
     const preferences = await api(destination, "POST", "/api/workspace-backup/client-state", { restoreId: preview.body.id });
-    assert.deepEqual(preferences.body.clientState, { "mb-skin": "default", "mb-drafts": clientState["mb-drafts"] });
+    assert.deepEqual(preferences.body.clientState, { "mengbot-skin": "default", "mengbot-drafts": clientState["mengbot-drafts"] });
     await control(destination, "send", "--bot", bot.id, "--text", "Continue this restored conversation. Reply once.");
     assert.equal((await control(destination, "wait", "--bot", bot.id, "--timeout", "30") as { status: string }).status, "settled");
     await control(destination, "messages", "--bot", bot.id, "--limit", "20");

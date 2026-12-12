@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { NOT_A_REF_TEXT, SECRET_FILE_TTL_MS, SECRET_FOLDER, SECRET_REF_TTL_MS, SecretVault } from "./secret-vault.ts";
+import { NOT_A_REF_TEXT, SECRET_FILE_TTL_MS, SECRET_FOLDER, SECRET_REF_TTL_MS, SecretVault } from "./secret/secret-vault.ts";
 
 const ATLAS = { botId: "atlas", threadId: "thread-1" };
 const MCP = (path: readonly string[]) => path.length === 2 && (path[0] === "env" || path[0] === "headers");
@@ -14,7 +14,7 @@ let now = 1_000_000;
 const clock = () => now;
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "mb-secret-vault-"));
+  root = mkdtempSync(join(tmpdir(), "mengbot-secret-vault-"));
   now = 1_000_000;
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));

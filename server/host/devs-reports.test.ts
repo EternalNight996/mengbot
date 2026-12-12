@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import "../server-line-packs.ts";
-import type { DevsReportPayload } from "../devs-report.ts";
-import type { ReportStatusAnswer, ReportStatusQuestion, SendOutcome } from "../devs-report-send.ts";
-import { personKey } from "../person-key.ts";
+import type { DevsReportPayload } from "../devs/devs-report.ts";
+import type { ReportStatusAnswer, ReportStatusQuestion, SendOutcome } from "../devs/devs-report-send.ts";
+import { personKey } from "../person/person-key.ts";
 import type { PublicSession } from "../sessions.ts";
 import type { Message, StoreChange } from "../store.ts";
 import { createDevsReports, DEVS_REPORTS_FILE, fixedLine, LONGEST_WAIT_MS, NO_ANSWER_MS, RETRY_MS, sentLine, STATUS_EVERY_MS, STATUS_FIRST_MS, TRACKED_MS,
@@ -24,7 +24,7 @@ function fixture(options: { dataDir?: string; sections?: string[]; outcomes?: Se
   threads?: Map<string, Message[]>;
   /** The MengBot team's answer to each question about this app's reports; none: no answer (offline). */
   answer?: (question: ReportStatusQuestion) => ReportStatusAnswer | null } = {}) {
-  const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "mb-devs-reports-"));
+  const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "mengbot-devs-reports-"));
   if (!options.dataDir) dirs.push(dataDir);
   const listeners = new Set<(change: StoreChange) => void>();
   const threads = options.threads ?? new Map<string, Message[]>();

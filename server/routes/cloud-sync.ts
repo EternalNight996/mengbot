@@ -1,12 +1,12 @@
 // /api/sync: Files with the owner's desktop, on a Cloud home only. Listed in ROUTES (table.ts): the service is built from
 // the data folder on first use; index.ts only says when a bot's turn ends (`noteSyncBotTurn`).
 import { createReadStream } from "node:fs";
-import { cloudHomeConfigured } from "../cloud-home.ts";
+import { cloudHomeConfigured } from "../cloud/cloud-home.ts";
 import { DATA_DIR } from "../config.ts";
-import { SyncError, createCloudSync, type CloudSync } from "../cloud-sync.ts";
-import { createLentCopies, type LentCopies } from "../lent-copies.ts";
-import { createLentClones, type LentClones } from "../lent-clone.ts";
-import { answerAsleep, cloudPowerNow, type CloudPower } from "../cloud-power.ts";
+import { SyncError, createCloudSync, type CloudSync } from "../cloud/cloud-sync.ts";
+import { createLentCopies, type LentCopies } from "../lent/lent-copies.ts";
+import { createLentClones, type LentClones } from "../lent/lent-clone.ts";
+import { answerAsleep, cloudPowerNow, type CloudPower } from "../cloud/cloud-power.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
@@ -63,7 +63,7 @@ export function createCloudSyncRoutes(options: {
       if (method === "POST" && (m = match(`/api/sync/folders/${FOLDER}/staged/${UPLOAD}`))) { lent.stagedDone(m[1]!, m[2]!, await readBody(req, 10_000)); json(res, 200, { ok: true }); return; }
       if (method === "GET" && (m = match(`/api/sync/folders/${FOLDER}/staged/${UPLOAD}`))) {
         const file = lent.stagedFile(m[1]!, m[2]!);
-        res.writeHead(200, { "content-type": "application/octet-stream", "content-length": String(file.size), "x-mb-sha256": file.sha256,
+        res.writeHead(200, { "content-type": "application/octet-stream", "content-length": String(file.size), "x-mengbot-sha256": file.sha256,
           "x-content-type-options": "nosniff", "content-disposition": "attachment", "content-security-policy": "sandbox" });
         createReadStream(file.file).on("error", () => res.destroy()).pipe(res);
         return;
@@ -106,7 +106,7 @@ export function createCloudSyncRoutes(options: {
         const range = /^bytes=(\d+)-$/.exec(String(req.headers.range ?? ""));
         const start = range ? Math.min(Number(range[1]), file.size) : 0;
         res.writeHead(range ? 206 : 200, {
-          "content-type": "application/octet-stream", "content-length": String(file.size - start), "x-mb-sha256": file.sha256,
+          "content-type": "application/octet-stream", "content-length": String(file.size - start), "x-mengbot-sha256": file.sha256,
           "x-content-type-options": "nosniff", "content-disposition": "attachment", "content-security-policy": "sandbox",
           ...(range ? { "content-range": `bytes ${start}-${Math.max(file.size - 1, start)}/${file.size}` } : {}),
         });

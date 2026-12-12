@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createUsageAttribution } from "./usage-attribution.ts";
-import type { UsageTrigger } from "./usage-ledger.ts";
+import { createUsageAttribution } from "./usage/usage-attribution.ts";
+import type { UsageTrigger } from "./usage/usage-ledger.ts";
 
 const ADA = "ada@acme.test";
 

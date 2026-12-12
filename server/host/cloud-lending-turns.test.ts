@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ONLY_THE_PERSON } from "../cloud-lending.ts";
+import { ONLY_THE_PERSON } from "../cloud/cloud-lending.ts";
 import { createCloudLendingTurns } from "./cloud-lending-turns.ts";
 
 const OWNER = "p_owner";

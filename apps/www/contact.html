@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-CN" class="no-js">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>联系我们 · MengBot</title>
+<meta name="description" content="联系 MengBot：留言表单、客服邮箱、电话、微信与 QQ，工作日 10:00–18:00 回复。企业私有化、API 对接、渠道合作都从这里开始。" />
+<link rel="canonical" href="https://www.mengbot.com.cn/contact.html" />
+<meta name="theme-color" content="#0b0d10" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self' https:;" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="MengBot" />
+<meta property="og:title" content="联系我们 · MengBot" />
+<meta property="og:description" content="留言写清场景与联系方式，工作日内回复；也可直接发邮件或加客服。" />
+<meta property="og:url" content="https://www.mengbot.com.cn/contact.html" />
+<meta property="og:image" content="https://www.mengbot.com.cn/assets/og.svg" />
+<meta property="og:image:alt" content="MengBot —— 中文优先的 AI 机器人团队" />
+<meta property="og:locale" content="zh_CN" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="联系我们 · MengBot" />
+<meta name="twitter:description" content="留言写清场景与联系方式，工作日内回复。" />
+<meta name="twitter:image" content="https://www.mengbot.com.cn/assets/og.svg" />
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="./assets/icon.png" />
+<link rel="stylesheet" href="./styles.css" />
+<script>document.documentElement.className = document.documentElement.className.replace('no-js', 'js');</script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="./index.html">
+      <img src="./assets/logo.svg" alt="" width="26" height="26" />
+      <span>MengBot<small>数字员工团队</small></span>
+    </a>
+    <nav class="nav" aria-label="主导航">
+      <a href="./index.html">首页</a>
+      <a href="https://market.mengbot.com.cn/" target="_blank" rel="noopener">资产中枢</a>
+      <a href="./index.html#capabilities">能做什么</a>
+      <a href="./index.html#pricing">价格</a>
+      <a href="./business.html">商务合作</a>
+      <a href="./contact.html" aria-current="page">联系我们</a>
+    </nav>
+    <div class="topbar-actions">
+      <div id="account-slot">
+        <a class="btn btn-ghost btn-sm" href="https://cloud.mengbot.com.cn/account" rel="noopener">登录</a>
+        <a class="btn btn-primary btn-sm" href="https://app.mengbot.com.cn/download.html" rel="noopener">免费下载</a>
+      </div>
+      <button class="menu-btn" type="button" id="menu-btn" aria-expanded="false" aria-controls="mobile-nav" aria-label="打开菜单">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round" /></svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-nav" id="mobile-nav">
+    <a href="./index.html">首页</a>
+    <a href="https://market.mengbot.com.cn/" target="_blank" rel="noopener">资产中枢</a>
+    <a href="./index.html#capabilities">能做什么</a>
+    <a href="./index.html#pricing">价格</a>
+    <a href="./business.html">商务合作</a>
+    <a href="./contact.html">联系我们</a>
+    <a href="https://app.mengbot.com.cn/download.html" rel="noopener">免费下载</a>
+  </div>
+</header>
+
+<main id="main">
+
+  <div class="wrap">
+    <div class="notice-bar" data-site-notice hidden></div>
+  </div>
+
+  <section class="hero wrap">
+    <p class="eyebrow">联系我们</p>
+    <h1>把想解决的问题<span class="grad">写给我们</span></h1>
+    <p class="hero-lead">
+      一个人看所有留言。写清你现在的做法、卡在哪、想多快落地，回复会具体得多。
+      工作日的留言通常当天回，夜里和周末的会顺延到下一个工作日。
+    </p>
+  </section>
+
+  <section class="section-tight wrap">
+    <div class="contact-grid">
+
+      <form class="form-card" id="lead-form" action="/api/public/leads" method="post" accept-charset="utf-8" novalidate>
+        <h2 style="font-size:19px;margin-bottom:6px">留言表单</h2>
+        <p style="color:var(--ink-3);font-size:13px;margin-bottom:20px">带 <span style="color:var(--brand)">*</span> 的是必填。联系方式请填能加到你本人的那一个。</p>
+
+        <div class="two-col">
+          <div class="field">
+            <label for="name">姓名 / 称呼</label>
+            <input id="name" name="name" type="text" maxlength="40" autocomplete="name" placeholder="怎么称呼你" />
+          </div>
+          <div class="field">
+            <label for="company">公司 / 团队</label>
+            <input id="company" name="company" type="text" maxlength="80" autocomplete="organization" placeholder="不填也可以" />
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="field">
+            <label for="contact">联系方式<span class="req" aria-hidden="true">*</span></label>
+            <input id="contact" name="contact" type="text" required maxlength="120" autocomplete="tel" placeholder="手机号 / 邮箱 / 微信号" aria-describedby="contact-hint" />
+            <span class="hint" id="contact-hint">手机号、邮箱或微信号都行，3–120 个字符。</span>
+          </div>
+          <div class="field">
+            <label for="contactType">联系方式类型</label>
+            <select id="contactType" name="contactType">
+              <option value="phone" selected>电话 / 手机</option>
+              <option value="email">邮箱</option>
+              <option value="wechat">微信</option>
+              <option value="qq">QQ</option>
+              <option value="other">其他</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="field">
+            <label for="role">职位</label>
+            <input id="role" name="role" type="text" maxlength="60" autocomplete="organization-title" placeholder="如：技术负责人 / 运营" />
+          </div>
+          <div class="field">
+            <label for="interest">你的意向</label>
+            <select id="interest" name="interest">
+              <option value="personal" selected>个人使用</option>
+              <option value="team">团队版（按座）</option>
+              <option value="enterprise">企业版 / 私有化</option>
+              <option value="api">API 与插件接入</option>
+              <option value="partner">渠道分销</option>
+              <option value="other">其他</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="message">想解决的问题</label>
+          <textarea id="message" name="message" maxlength="2000" placeholder="例如：客服每天回 200 封邮件，想先让机器人处理常见问题，复杂的人工接手。现有一套自建工单系统。" aria-describedby="message-hint"></textarea>
+          <span class="hint" id="message-hint">最多 2000 字。附上团队人数、现有系统、期望上线时间会更快。</span>
+        </div>
+
+        <input type="hidden" id="page-field" name="page" value="/contact.html" />
+        <input type="hidden" id="source-field" name="source" value="" />
+
+        <!-- 蜜罐：真人看不到，脚本会填。填了后端直接丢弃。 -->
+        <div class="hp-field" aria-hidden="true">
+          <label for="hp">请勿填写此项</label>
+          <input id="hp" name="hp" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" />
+        </div>
+
+        <div class="form-foot">
+          <button class="btn btn-primary" type="submit" id="submit-btn">提交留言</button>
+          <a class="btn btn-ghost" href="mailto:mengbot996@163.com">改用邮件</a>
+        </div>
+
+        <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
+        <p class="form-legal">我们只用这些信息回复你和跟进你的需求，不做群发。需要删除时在留言或邮件里说一声即可。</p>
+      </form>
+
+      <aside class="contact-aside">
+        <div class="contact-block">
+          <h3>直接联系</h3>
+          <ul class="contact-list" id="contact-info">
+            <li><span class="k">客服邮箱</span><span class="v" data-site="email"><a href="mailto:mengbot996@163.com">mengbot996@163.com</a></span></li>
+            <li><span class="k">电话</span><span class="v empty" data-site="phone">暂未公开，留言后我们回电</span></li>
+            <li><span class="k">微信</span><span class="v empty" data-site="wechat">留言后由客服加你</span></li>
+            <li><span class="k">QQ</span><span class="v empty" data-site="qq">留言后由客服加你</span></li>
+            <li><span class="k">工作时间</span><span class="v" data-site="hours">工作日 10:00–18:00（UTC+8）</span></li>
+          </ul>
+        </div>
+
+        <div class="contact-block">
+          <h3>按意向直达</h3>
+          <ul class="contact-list">
+            <li><span class="k">企业 / 私有化</span><span class="v"><a href="./business.html#enterprise">看企业版说明</a></span></li>
+            <li><span class="k">API 与插件</span><span class="v"><a href="./business.html#api">看接入方式</a></span></li>
+            <li><span class="k">渠道分销</span><span class="v"><a href="./business.html#partner">看渠道政策</a></span></li>
+            <li><span class="k">退款与发票</span><span class="v"><a href="./legal.html#refund">退款规则</a> · 发票在留言里写抬头</span></li>
+          </ul>
+        </div>
+
+        <div class="contact-block">
+          <h3>留言之后会发生什么</h3>
+          <ul class="contact-list">
+            <li><span class="k">1</span><span class="v">我们读你的描述，判断该由谁回你。</span></li>
+            <li><span class="k">2</span><span class="v">工作日 10:00–18:00 内联系你，先问清楚再给方案。</span></li>
+            <li><span class="k">3</span><span class="v">需要试的，给你一个能跑的小范围验证，不收费。</span></li>
+          </ul>
+        </div>
+      </aside>
+
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="./index.html">
+          <img src="./assets/logo.svg" alt="" width="26" height="26" />
+          <span>MengBot</span>
+        </a>
+        <p>中文优先的 AI 机器人团队。桌面端 + 自托管服务端，数据留在你自己的机器上。</p>
+      </div>
+      <div class="footer-col">
+        <h4>产品</h4>
+        <a href="https://app.mengbot.com.cn/download.html" rel="noopener">桌面端下载</a>
+        <a href="https://pay.mengbot.com.cn/subscribe" rel="noopener">订阅与 Cloud</a>
+        <a href="https://market.mengbot.com.cn/" rel="noopener">市场</a>
+        <a href="https://prompt.mengbot.com.cn/" rel="noopener">提示词商城</a>
+      </div>
+      <div class="footer-col">
+        <h4>合作</h4>
+        <a href="./business.html">商务与合作</a>
+        <a href="./business.html#enterprise">企业私有化</a>
+        <a href="./business.html#api">API 与插件接入</a>
+        <a href="./business.html#teams">团队版</a>
+      </div>
+      <div class="footer-col">
+        <h4>关于</h4>
+        <a href="./contact.html">联系我们</a>
+        <a href="./legal.html">用户协议</a>
+        <a href="./legal.html#privacy">隐私政策</a>
+        <a href="./legal.html#refund">退款规则</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© 2026 惠州市梦游科技有限公司</span>
+      <span><a href="./legal.html">[[ICP]]</a></span>
+      <span>邮箱：<a href="mailto:mengbot996@163.com">mengbot996@163.com</a></span>
+      <span><a href="./contact.html">客服与工作时间</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="./app.js" defer></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-@import "tailwindcss";
+﻿@import "tailwindcss";
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
@@ -71,7 +71,7 @@
   .mention-editor textarea { color: CanvasText; caret-color: CanvasText; }
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
    SKINS
 
    A skin is nothing but a block of custom properties. `@theme` declares the
@@ -81,8 +81,8 @@
 
    Two consequences worth knowing:
 
-   1. The selector is `[data-skin=…]`, not `:root[data-skin=…]`. That means any
-      element can open a skin context for its subtree — which is how the skin
+   1. The selector is `[data-skin=鈥`, not `:root[data-skin=鈥`. That means any
+      element can open a skin context for its subtree 鈥?which is how the skin
       picker renders a live miniature of each skin instead of a painted mockup.
    2. These blocks sit outside `@layer`, so they win against Tailwind's theme
       layer regardless of specificity.
@@ -91,7 +91,7 @@
    pair in Atelier and Foundry clears WCAG AA (4.5:1), verified by measuring the
    rendered values rather than reading the hex. `scripts/check-skin-contrast.mjs`
    re-runs that check.
-   ───────────────────────────────────────────────────────────────────────── */
+   鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 .table-action {
   display: inline-flex;
   align-items: center;
@@ -171,7 +171,7 @@
   --color-ink-secondary: #f5f5f5a8;
   /* quiet text: timestamps, hints, placeholders, calendar hours. It used to
      be `text-ink-secondary/70`, which fades an ink already tuned close to
-     AA and landed at 2.2–4:1. Each skin sets this to the quietest ink that
+     AA and landed at 2.2鈥?:1. Each skin sets this to the quietest ink that
      still clears 4.5:1 on every text surface, raised-hover included; on the
      light skins that leaves little room below the secondary ink, so there
      size carries the hierarchy. Measured by pnpm check:contrast. */
@@ -203,7 +203,7 @@
   --transition-property-rounded: border-radius;
 }
 
-/* Tokens that no utility generates — declared outside `@theme` so Tailwind
+/* Tokens that no utility generates 鈥?declared outside `@theme` so Tailwind
    can't tree-shake them away, and so a skin can redefine them freely. */
 :root {
   --chat-bubble-max: 35rem;
@@ -245,21 +245,21 @@
   --color-bubble-user-ink: #f5f5f5;
   --color-success-ink: #072114;
   --color-scrollbar: #3d3d3d;
-  /* second speed line of the mascot — contrasts against the app ground */
+  /* second speed line of the mascot 鈥?contrasts against the app ground */
   --color-meng-line: #f5f5f5;
   --shadow-float: 0 0 #0000;
 }
 
-/* ── Midnight ──────────────────────────────────────────────────────────────
+/* 鈹€鈹€ Midnight 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
    The upstream palette, pixel-sampled from the real Grok app. Repeated here
    (rather than relying on the `@theme` defaults) so that a `[data-skin]`
-   subtree can switch *back* to it — the picker needs that.
+   subtree can switch *back* to it 鈥?the picker needs that.
 
    Two upstream contrast gaps are preserved deliberately, because this skin's
    job is to be the original: white on the accent fill measures 3.65:1 and
-   white on the danger fill 3.32:1, both short of AA for the 13–15px labels
+   white on the danger fill 3.32:1, both short of AA for the 13鈥?5px labels
    they carry. Atelier and Foundry fix this via --color-accent-ink.
-   ───────────────────────────────────────────────────────────────────────── */
+   鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 [data-skin="midnight"] {
   --code-color-scheme: dark;
   --color-app: #121212;
@@ -280,6 +280,7 @@
   --color-ink-tertiary: #f5f5f591;
   --color-accent: #1084fe;
   --color-accent-border: #459ffe;
+  --color-focus: #459ffe;
   --color-accent-text: #7fc0ff;
   --color-accent-ink: #ffffff;
   --color-bubble-user: #5a5a5a;
@@ -322,21 +323,21 @@
   --identity-chrome: #B3BAC4;
 }
 
-/* ── Atelier ───────────────────────────────────────────────────────────────
+/* 鈹€鈹€ Atelier 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
    Daylight on paper, and the inverse of Midnight in every axis. Its one
-   structural idea: surfaces get BRIGHTER as they rise — rail, sidebar,
-   content — so the ground closest to the work is the lightest, the opposite
+   structural idea: surfaces get BRIGHTER as they rise 鈥?rail, sidebar,
+   content 鈥?so the ground closest to the work is the lightest, the opposite
    of a dark skin where raised means lighter-grey.
 
    Four tones were darkened from the first draft to clear AA; the original
    value is named next to each, so the drift stays auditable.
-   ───────────────────────────────────────────────────────────────────────── */
+   鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 [data-skin="atelier"] {
   --code-color-scheme: light;
   --frame-shade: 3%;
   --color-app: #f5f1eb;           /* outermost ground */
   --color-panel: #fbf8f2;         /* sidebar */
-  --color-raised: #ffffff;        /* content — raised means lighter here */
+  --color-raised: #ffffff;        /* content 鈥?raised means lighter here */
   --color-raised-hover: #f2e9dc;  /* warm beige doubles as the hover fill */
   --color-composer: #ffffff;    /* = raised: unchanged */
   --color-composer-ring: transparent;
@@ -348,16 +349,16 @@
   --color-control: #ece4d6;       /* raised is white here and so is a card, so
                                      a control needs its own tone: 1.26:1 on a
                                      card, and raised-hover still lifts off it */
-  --color-hairline: #c8bda8;      /* #ece7dd was 1.11:1 on the rail → 1.65:1 */
+  --color-hairline: #c8bda8;      /* #ece7dd was 1.11:1 on the rail 鈫?1.65:1 */
 
   --color-ink: #1a1a18;           /* 17.4:1 on white */
-  --color-ink-secondary: #6b6559; /* #8b8578 was 3.67:1 → 5.78:1 */
+  --color-ink-secondary: #6b6559; /* #8b8578 was 3.67:1 鈫?5.78:1 */
   --color-ink-tertiary: #6d685c;
 
   /* Two accent tones: the fill carries white, the text stands on white. */
-  --color-accent: #a05f25;        /* #b06a2c darkened → 5.05:1 */
+  --color-accent: #a05f25;        /* #b06a2c darkened 鈫?5.05:1 */
   --color-accent-border: #b06a2c; /* the original tone lives on as the border */
-  --color-accent-text: #96551f;   /* for links on a light ground — 5.81:1 */
+  --color-accent-text: #96551f;   /* for links on a light ground 鈥?5.81:1 */
   --color-focus: #96551f;         /* the ring rides the accent, not Grok blue */
   --color-accent-ink: #ffffff;
   --color-bubble-user: #f2e9dc;   /* your own messages in the badge beige */
@@ -367,7 +368,7 @@
   --color-danger: #a33a32;
   --color-danger-ink: #ffffff;
   --color-success-ink: #ffffff;
-  --color-warning: #7a5f31;       /* darkened → 4.98:1 */
+  --color-warning: #7a5f31;       /* darkened 鈫?4.98:1 */
   --color-scrollbar: #c9c0ae;
   --color-meng-line: #6b6559;
 
@@ -393,23 +394,23 @@
   --identity-chrome: #646f80;
 }
 
-/* ── Foundry ───────────────────────────────────────────────────────────────
+/* 鈹€鈹€ Foundry 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
    Night shift. The third corner of the grid: Midnight is dark and cool,
-   Atelier light and warm — this one is dark and warm, which is the register
+   Atelier light and warm 鈥?this one is dark and warm, which is the register
    most of this app's actual use falls into.
 
    Its one structural idea, and the thing that makes it read as metal rather
    than as "Atelier with the lights off": the accent is the brightest thing on
    screen, not a darker patch of it. Brass at #d99a3e glows against the ground
-   at 7.9:1 and carries near-black lettering at 7.4:1 — so filled buttons read
+   at 7.9:1 and carries near-black lettering at 7.4:1 鈥?so filled buttons read
    as lit, not as painted. That inversion is only possible because
    --color-accent-ink exists; with hardcoded white text the accent would have
    to stay dark and the skin would lose its point.
 
-   Surfaces warm up as they rise (#100e0b → #262019), the way material does as
-   it comes closer to the lamp. Corners are tighter than Atelier's — 4px and
-   8px — because sheet metal doesn't round the way paper does.
-   ───────────────────────────────────────────────────────────────────────── */
+   Surfaces warm up as they rise (#100e0b 鈫?#262019), the way material does as
+   it comes closer to the lamp. Corners are tighter than Atelier's 鈥?4px and
+   8px 鈥?because sheet metal doesn't round the way paper does.
+   鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 [data-skin="foundry"] {
   --code-color-scheme: dark;
   --color-app: #100e0b;           /* deepest ground, warm black */
@@ -424,13 +425,13 @@
   --color-menu-active: var(--color-raised);
   --color-inset: #0b0a08;         /* inset sinks below the ground */
   --color-control: #262019;       /* = raised: Foundry is unchanged */
-  --color-hairline: #3d3529;      /* visible on purpose — this UI has edges */
+  --color-hairline: #3d3529;      /* visible on purpose 鈥?this UI has edges */
 
   --color-ink: #f4efe4;           /* warm off-white, never pure #fff */
   --color-ink-secondary: #b0a696; /* 6.7:1 on raised, 5.9:1 on hover */
   --color-ink-tertiary: #9c9384;
 
-  /* Brass. Bright fill, dark lettering — the inversion described above. */
+  /* Brass. Bright fill, dark lettering 鈥?the inversion described above. */
   --color-accent: #d99a3e;
   --color-accent-border: #e8b25e;
   --color-accent-text: #e0a44c;   /* 8.6:1 on the ground, for links */
@@ -468,28 +469,27 @@
   --identity-chrome: #B3BAC4;
 }
 
-/* ── Lagoon ────────────────────────────────────────────────────────────────
-   Cool daylight — the fourth corner, and the one the grid was missing:
+/* 鈹€鈹€ Lagoon 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+   Cool daylight 鈥?the fourth corner, and the one the grid was missing:
    Midnight is dark and cool, Atelier light and warm, Foundry dark and warm.
 
    Where Atelier is paper, this is glazed ceramic. The neutrals carry a green-
    blue cast rather than a cream one (#eef2f2, not #f5f1eb), so the whole
    surface reads cool without a single saturated pixel, and the deep teal
    accent belongs to the ground instead of sitting on top of it. Even the ink
-   is a very dark petrol rather than a neutral black — on a tinted ground a
+   is a very dark petrol rather than a neutral black 鈥?on a tinted ground a
    truly neutral black reads as a foreign object.
 
    Corners are the most generous of the four (8px / 14px): glass and ceramic
    round more than paper does, and far more than sheet metal.
-   ───────────────────────────────────────────────────────────────────────── */
+   鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 [data-skin="lagoon"] {
   --code-color-scheme: light;
   --frame-shade: 4%;
   /* The tint is the point, so it is carried by the surfaces, not by a button:
      the ground sits 13 points of green-blue above its red channel, roughly
      three times Atelier's cream cast, which is what makes the skin read as
-     teal at a glance. Raised surfaces stay pure white as the contrast anchor —
-     tinting those too turns the whole thing to soup. */
+     teal at a glance. Raised surfaces stay pure white as the contrast anchor 鈥?     tinting those too turns the whole thing to soup. */
   --color-app: #dfeceb;
   --color-panel: #ecf4f3;
   --color-raised: #ffffff;
@@ -501,13 +501,12 @@
   --color-menu-hover: color-mix(in srgb, var(--color-raised) 70%, transparent);
   --color-menu-active: var(--color-raised);
   --color-inset: #d5e8e5;
-  --color-control: #c3dcd9;       /* Lagoon's surfaces climb white → panel →
-                                     app → inset → hover in small steps, so a
+  --color-control: #c3dcd9;       /* Lagoon's surfaces climb white 鈫?panel 鈫?                                     app 鈫?inset 鈫?hover in small steps, so a
                                      control has to sit below the lot to clear
                                      every one it can land on: 1.44:1 on a
                                      card, 1.29:1 on the panel, 1.13:1 on an
                                      inset row, 1.09:1 under the hover tone. */
-  --color-hairline: #aebfbd;      /* 1.60:1 — level with the other three */
+  --color-hairline: #aebfbd;      /* 1.60:1 鈥?level with the other three */
 
   --color-ink: #14201f;           /* dark petrol; a neutral black would read
                                      as a foreign object on a tinted ground */
@@ -551,11 +550,11 @@
   --identity-chrome: #5f6a7b;
 }
 
-/* ── Graphite ─────────────────────────────────────────────────────────────
+/* 鈹€鈹€ Graphite 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
    Neutral charcoal for people who want a dark workspace without Midnight's
    near-black contrast or Foundry's warmth. Steel blue stays deliberately
    desaturated: it marks actions and focus without making the chrome glow.
-   ───────────────────────────────────────────────────────────────────────── */
+   鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 [data-skin="graphite"] {
   --code-color-scheme: dark;
   --color-app: #111214;
@@ -613,11 +612,11 @@
   --identity-chrome: #B3BAC4;
 }
 
-/* ── Linen ────────────────────────────────────────────────────────────────
+/* 鈹€鈹€ Linen 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
    A neutral daylight skin: less cream than Atelier and less blue-green than
    Lagoon. Navy is used as ink rather than decoration, keeping the workspace
    crisp and familiar instead of colourful.
-   ───────────────────────────────────────────────────────────────────────── */
+   鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 [data-skin="linen"] {
   --code-color-scheme: light;
   --frame-shade: 3.5%;
@@ -676,10 +675,10 @@
   --identity-chrome: #626d7e;
 }
 
-/* ── Dusk ─────────────────────────────────────────────────────────────────
+/* 鈹€鈹€ Dusk 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
    A restrained plum-dark alternative. The violet lives in the neutrals as
    much as the accent, so the skin feels cohesive rather than neon or themed.
-   ───────────────────────────────────────────────────────────────────────── */
+   鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 [data-skin="dusk"] {
   --code-color-scheme: dark;
   --color-app: #121014;
@@ -737,14 +736,14 @@
   --identity-chrome: #B3BAC4;
 }
 
-/* ── Daylight ─────────────────────────────────────────────────────────────
+/* 鈹€鈹€ Daylight 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
    Midnight's twin in light: near-white chrome, a neutral sidebar, white
    floating surfaces and translucent ink for text and hairlines, so every
    step is the same #1c1c1c ink at a different strength.
 
    Its structural quirk is the user's own bubble: ink on a near-white page,
    the one place a light skin carries inverted ink. That is what
-   --color-bubble-user-ink exists for — see the rule at the bottom of the
+   --color-bubble-user-ink exists for 鈥?see the rule at the bottom of the
    file. The surfaces are a short ladder: page #fcfcfc, sidebar and the
    window's frame #f5f5f5, selected row #e4e4e4, a bot's message #efefef,
    and white for the composer and menus.
@@ -753,7 +752,7 @@
    tertiary ink is stronger than its 56%, and the accent, danger, success
    and warning fills are their deeper tones, so white and their text clear
    4.5:1 (pnpm check:contrast).
-   ───────────────────────────────────────────────────────────────────────── */
+   鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 [data-skin="daylight"] {
   --code-color-scheme: light;
   --frame-shade: 6%;
@@ -819,12 +818,12 @@
   --shadow-float: 0 4px 12px -1px rgb(28 28 28 / 0.08), 0 2px 4px -2px rgb(28 28 28 / 0.06);
 }
 
-/* ── Meadow ───────────────────────────────────────────────────────────────
+/* 鈹€鈹€ Meadow 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
    The MengBot brand look: a white page, a sidebar washed in the faintest
    green, mint for the selected row and a calm green accent. The brand
    green #1f8a52 carries white at only 4.3:1, so the filled accent is one
    step deeper; the brand green stays as the accent border.
-   ───────────────────────────────────────────────────────────────────────── */
+   鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 [data-skin="meadow"] {
   --code-color-scheme: light;
   --frame-shade: 6%;
@@ -883,13 +882,13 @@
   --identity-chrome: #6b778a;
 }
 
-/* ── Pop ──────────────────────────────────────────────────────────────────
+/* 鈹€鈹€ Pop 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
    Cream paper, white cards, ink outlines and hard offset shadows. Light-only,
    with an ink bubble for your own messages, so it takes the same @scope
    treatment as Daylight. The brand grape #8b5cf6 carries white at
    only 4.2:1, so the filled accent is one step deeper; the brand grape stays
    as the accent border. Mint, butter and coral are fills for ink text only.
-   ───────────────────────────────────────────────────────────────────────── */
+   鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 [data-skin="pop"] {
   --code-color-scheme: light;
   --frame-shade: 6%;
@@ -1005,13 +1004,13 @@
   --identity-chrome: #B3BAC4;
 }
 
-/* ── Ukiyo-e ───────────────────────────────────────────────────────────────
+/* 鈹€鈹€ Ukiyo-e 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
    A woodblock print on washi: Prussian blue (the blue Hokusai's Great Wave is
    printed in), warm off-white paper, and sumi ink. It is a light skin, and a
    static one: the grain, the registration offset and the wave are painted
    once, with no motion. Vermillion appears only as the seal and the oni mask,
    the way a print's red stamp signs the sheet.
-   ───────────────────────────────────────────────────────────────────────── */
+   鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 [data-skin="ukiyoe"] {
   --code-color-scheme: light;
   --frame-shade: 8%;
@@ -1156,7 +1155,7 @@
    UI language. `plaintext` resolves direction per line from its own first
    strong character, so a pasted block that mixes an Arabic sentence with an
    English stack trace lays each line out correctly instead of letting the
-   first line decide for all of them — which is what a single dir="auto"
+   first line decide for all of them 鈥?which is what a single dir="auto"
    would do. `start` then follows that per-line direction. */
 .chat-text {
   unicode-bidi: plaintext;
@@ -1257,9 +1256,25 @@ body,
 @media (pointer: coarse) {
   html {
     -webkit-text-size-adjust: 100%;
+    /* A standalone web app that still allows pinch zoom can end up with a page scale whose tap
+       coordinates do not line up with the layout: the page looks fine and every button misses.
+       Pinning the scale is what the reference mobile apps do. */
+    touch-action: manipulation;
   }
   body {
     overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* iOS refuses a click on an element that does not look clickable (and standalone/PWA mode is stricter
+     than Safari), which is why a page can focus a field and still ignore every button. Saying so in CSS
+     is the fix the reports converge on. */
+  button,
+  a[href],
+  [role="button"],
+  [role="menuitem"],
+  summary,
+  label[for] {
+    cursor: pointer;
   }
   /* iOS zooms the page when a focused field is under 16px. */
   input,
@@ -1269,14 +1284,14 @@ body,
   }
 }
 
-/* ────────────────────────────────────────────────────────────────────────
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
    FONTS
    An optional interface-font override, independent of the skin (see
    src/lib/fonts.ts). `:root[data-font]` outranks the skins' `[data-skin]`
    blocks, so the choice holds on every skin. No attribute = the skin's font.
    Poppins is used when installed on the system; otherwise the stack falls
    back to the system UI font.
-   ──────────────────────────────────────────────────────────────────────── */
+   鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 :root[data-font="system"] {
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -1849,7 +1864,7 @@ body {
 }
 ::-webkit-scrollbar-thumb:vertical { min-height: 40px; }
 ::-webkit-scrollbar-thumb:horizontal { min-width: 40px; }
-/* the thumb was inert — it never acknowledged the pointer */
+/* the thumb was inert 鈥?it never acknowledged the pointer */
 ::-webkit-scrollbar-thumb:hover,
 ::-webkit-scrollbar-thumb:active {
   border-width: 1px;
@@ -2059,7 +2074,7 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
 @keyframes progress-fill {
   from { clip-path: inset(0 100% 0 0 round 999px); }
 }
-/* "Thinking…" label sheen while the model reasons. The band crosses the phrase while the brighter copy inside it
+/* "Thinking鈥? label sheen while the model reasons. The band crosses the phrase while the brighter copy inside it
    crosses back, so the letters hold still and only the light moves. It moves by transform, in a dozen steps, and
    rests between sweeps: a smooth sweep (or a background-position one) draws the whole page every display frame for
    as long as a turn runs. */
@@ -2675,16 +2690,16 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   }
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
+/* 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
    Filled accent / danger / success surfaces
 
    Components hardcode `text-white` on these fills (~20 call sites). That works
-   only as long as every skin's accent is dark enough to carry white — which
+   only as long as every skin's accent is dark enough to carry white 鈥?which
    rules out any skin whose accent is meant to glow. Rather than edit twenty
    components, the ink is taken from a token here; `text-white` and this rule
    have equal specificity, and this file is loaded after Tailwind's utilities.
    Midnight sets the token to #ffffff, so its rendering is unchanged.
-   ───────────────────────────────────────────────────────────────────────── */
+   鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 .bg-accent {
   color: var(--color-accent-ink);
 }
@@ -3115,7 +3130,7 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
 /* Disabled buttons.
    Upstream fades them with `disabled:opacity-40`. On a dark ground that holds:
    the button stays darker than the page and the white label survives. On a
-   light ground it inverts — Atelier's #a05f25 at 40% over white lands on
+   light ground it inverts 鈥?Atelier's #a05f25 at 40% over white lands on
    #d9bfa8, where white lettering measures 1.75:1 and effectively disappears.
    So the disabled state gets its own colours instead of transparency. */
 button:disabled.bg-accent,
@@ -3273,7 +3288,7 @@ button:disabled.bg-danger {
   --menu-shadow: 0 10px 20px -3px rgb(28 28 28 / 0.1), 0 4px 6px -4px rgb(28 28 28 / 0.1);
 }
 
-/* ── Phone ─────────────────────────────────────────────────────────────────
+/* 鈹€鈹€ Phone 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
    Below the width where the sidebar stops being inline (SIDEBAR_INLINE in
    src/lib/use-media-query.ts, 768px), Midnight and Meadow take softer ground,
    a firmer outline on the composer and rounder corners. Only tokens move, so
@@ -3463,9 +3478,8 @@ button:disabled.bg-danger {
 
 
 
-/* ---- 手机键盘避让（hooks/use-keyboard-inset.ts 写入 --kb-inset）----
-   iOS 弹键盘只改 visual viewport，应用高度要自己收，输入框才不会被盖住。
-   只在手机宽度 + 键盘真的弹起时生效，桌面与 Android 不受影响。 */
+/* ---- 鎵嬫満閿洏閬胯锛坔ooks/use-keyboard-inset.ts 鍐欏叆 --kb-inset锛?---
+   iOS 寮归敭鐩樺彧鏀?visual viewport锛屽簲鐢ㄩ珮搴﹁鑷繁鏀讹紝杈撳叆妗嗘墠涓嶄細琚洊浣忋€?   鍙湪鎵嬫満瀹藉害 + 閿洏鐪熺殑寮硅捣鏃剁敓鏁堬紝妗岄潰涓?Android 涓嶅彈褰卞搷銆?*/
 @media (max-width: 767.98px) {
   html[data-kb-open] #root {
     height: calc(100dvh - var(--kb-inset, 0px));
@@ -3473,10 +3487,9 @@ button:disabled.bg-danger {
 }
 
 
-/* ---- 手机端审批按钮布局 ----
-   桌面上按钮靠右横排；手机上挤在右下角很难点。
-   这里改成两列网格，主操作（DOM 里最后一个，即"允许"）独占一行，
-   落在拇指最容易够到的位置。触控高度由 AskCard 的 pointer-coarse:min-h-11 保证。 */
+/* ---- 鎵嬫満绔鎵规寜閽竷灞€ ----
+   妗岄潰涓婃寜閽潬鍙虫í鎺掞紱鎵嬫満涓婃尋鍦ㄥ彸涓嬭寰堥毦鐐广€?   杩欓噷鏀规垚涓ゅ垪缃戞牸锛屼富鎿嶄綔锛圖OM 閲屾渶鍚庝竴涓紝鍗?鍏佽"锛夌嫭鍗犱竴琛岋紝
+   钀藉湪鎷囨寚鏈€瀹规槗澶熷埌鐨勪綅缃€傝Е鎺ч珮搴︾敱 AskCard 鐨?pointer-coarse:min-h-11 淇濊瘉銆?*/
 @media (max-width: 767.98px) {
   [data-approval-actions] {
     display: grid;
@@ -3496,9 +3509,728 @@ button:disabled.bg-danger {
 }
 
 
-/* ---- 跳到 @我 时的定位闪光（src/mobile/MentionsJump.tsx）---- */
+/* ---- 璺冲埌 @鎴?鏃剁殑瀹氫綅闂厜锛坰rc/mobile/MentionsJump.tsx锛?--- */
 [data-mention-flash] {
   border-radius: 14px;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 70%, transparent);
   transition: box-shadow .18s ease;
+}
+
+/* 小锟斤拷's layered peach: the agreed motion table, driven by CSS where a frame budget matters.
+   The component picks calm variants itself when prefers-reduced-motion is on, so blink and the
+   speaking mouth survive while float and spin stop. */
+@keyframes meng-peach-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes meng-peach-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes meng-peach-blink { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.06); } }
+@keyframes meng-peach-talk { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.35); } }
+@keyframes meng-peach-talk-calm { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.66); } }
+.meng-peach-float { animation: meng-peach-float 3.2s ease-in-out infinite; }
+.meng-peach-spin { animation: meng-peach-spin 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.meng-peach-blink { animation: meng-peach-blink 0.12s ease-in-out both; }
+.meng-peach-talk { animation: meng-peach-talk 0.42s ease-in-out infinite; }
+.meng-peach-talk-calm { animation: meng-peach-talk-calm 0.42s ease-in-out infinite; }
+.meng-peach-listen img[data-peach-eye] { transform: scaleY(1.08); }
+.meng-peach-think img[data-peach-eye] { translate: 0 -2px; }
+.meng-peach-dots { position: absolute; right: 8%; top: 6%; display: inline-flex; gap: 2px; }
+.meng-peach-dots i { width: 4px; height: 4px; border-radius: 50%; background: rgb(255 255 255 / 72%); animation: meng-peach-dot 1.2s ease-in-out infinite; }
+.meng-peach-dots i:nth-child(2) { animation-delay: 0.15s; }
+.meng-peach-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes meng-peach-dot { 0%, 100% { opacity: 0.28; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) {
+  .meng-peach-float, .meng-peach-spin, .meng-peach-dots i { animation: none; }
+  .meng-peach-think img[data-peach-eye] { translate: none; }
+}
+
+/* Every bot avatar shares the idle float and the spoken mouth; the peach gets the same
+   timing through its own layered component. */
+@keyframes meng-avatar-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.meng-avatar-float { animation: meng-avatar-float 3.2s ease-in-out infinite; }
+@keyframes meng-mouth-talk { 0%, 100% { scale: 1 1; } 50% { scale: 1 0.35; } }
+.meng-mouth-talk { transform-box: fill-box; transform-origin: 50% 0%; animation: meng-mouth-talk 0.42s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .meng-avatar-float { animation: none; }
+  @keyframes meng-mouth-talk { 0%, 100% { scale: 1 1; } 50% { scale: 1 0.66; } }
+}
+
+
+/* 鈹€鈹€ Dreamy 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+   A violet night, soft bodies and starlight. The accent is the palette's
+   lilac, the user's bubble is the deep indigo of the sky, and the only motion
+   in the room is a slow twinkle behind the conversation. Avatars float on
+   their own; both stop under prefers-reduced-motion. */
+[data-skin="bio"] {
+  --code-color-scheme: dark;
+  --color-app: #041018;
+  --color-panel: #071a24;
+  --color-raised: #0c2a38;
+  --color-raised-hover: #113746;
+  --color-composer: #08202c;
+  --color-composer-ring: #1c4a5c;
+  --color-card: #0a2230;
+  --color-menu: #08202c;
+  --color-menu-hover: color-mix(in srgb, var(--color-raised) 70%, transparent);
+  --color-menu-active: var(--color-raised);
+  --color-inset: #061823;
+  --color-control: #0c2a38;
+  --color-hairline: #17414f;
+
+  --color-ink: #eaf6f6;
+  --color-ink-secondary: #a9c9cc;
+  --color-ink-tertiary: #8fb0b4;
+
+  --color-accent: #5fe3d0;
+  --color-accent-border: #8fd3ff;
+  --color-accent-text: #9ff0e4;
+  --color-focus: #8fd3ff;
+  --color-accent-ink: #04201c;
+  --color-bubble-user: #123a46;
+  --color-bubble-user-ink: #eaf6f6;
+
+  --color-success: #7fe0b0;
+  --color-danger: #ff8fa8;
+  --color-danger-ink: #2a0713;
+  --color-success-ink: #06180f;
+  --color-warning: #f7d9a0;
+  --color-scrollbar: #17414f;
+  --color-meng-line: #a9c9cc;
+
+  --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
+
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", system-ui, sans-serif;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-3xl: 16px;
+  --radius-4xl: 18px;
+  --identity-green: #009957;
+  --identity-blue: #377FE6;
+  --identity-red: #D94B52;
+  --identity-orange: #E78531;
+  --identity-purple: #8d69ce;
+  --identity-cyan: #0EA5C6;
+  --identity-pink: #D84F8B;
+  --identity-yellow: #D8A729;
+  --identity-teal: #01A492;
+  --identity-coral: #E5634E;
+  --identity-silver: #A8ADB4;
+  --identity-chrome: #B3BAC4;
+}
+
+/* 鈹€鈹€ Bio: deep sea, bioluminescent, led by the jellyfish 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
+@scope ([data-skin="bio"]:not([data-skin-preview])) to ([data-skin]) {
+  main.bg-app {
+    isolation: isolate;
+    background-image:
+      radial-gradient(90% 60% at 50% -12%, rgb(95 227 208 / 0.14), transparent 62%),
+      radial-gradient(70% 50% at 10% 108%, rgb(155 140 255 / 0.1), transparent 60%),
+      repeating-linear-gradient(102deg, transparent 0 120px, rgb(143 211 255 / 0.03) 120px 122px);
+    background-repeat: no-repeat;
+  }
+  main.bg-app::before {
+    content: "";
+    position: absolute;
+    inset: -20%;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      radial-gradient(circle at 20% 30%, rgb(159 240 228 / 0.5) 0 2px, transparent 3px),
+      radial-gradient(circle at 70% 60%, rgb(159 240 228 / 0.35) 0 1.5px, transparent 2.5px),
+      radial-gradient(circle at 45% 80%, rgb(255 194 209 / 0.3) 0 1.5px, transparent 2.5px);
+    background-size: 260px 260px, 340px 340px, 420px 420px;
+    opacity: 0.55;
+    animation: bio-rise 18s linear infinite;
+  }
+}
+
+@keyframes bio-rise {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(-260px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-skin="bio"] main.bg-app::before { animation: none; }
+}
+
+[data-skin="dreamy"] {
+  --code-color-scheme: dark;
+  --color-app: #0d0a1f;
+  --color-panel: #171233;
+  --color-raised: #241a4a;
+  --color-raised-hover: #2e2360;
+  --color-composer: #1a1438;
+  --color-composer-ring: #4a3d7a;
+  --color-card: #1b1539;
+  --color-menu: #1a1438;
+  --color-menu-hover: color-mix(in srgb, var(--color-raised) 70%, transparent);
+  --color-menu-active: var(--color-raised);
+  --color-inset: #120d28;
+  --color-control: #241a4a;
+  --color-hairline: #3a2f63;
+
+  --color-ink: #f4f0ff;
+  --color-ink-secondary: #c3b8e4;
+  --color-ink-tertiary: #a99ccd;
+
+  --color-accent: #b9a6ff;
+  --color-accent-border: #8fd3ff;
+  --color-accent-text: #cfc2ff;
+  --color-focus: #8fd3ff;
+  --color-accent-ink: #16102e;
+  --color-bubble-user: #2f2460;
+  --color-bubble-user-ink: #f4f0ff;
+
+  --color-success: #7fe0b0;
+  --color-danger: #ff8fa8;
+  --color-danger-ink: #2a0713;
+  --color-success-ink: #06180f;
+  --color-warning: #f7d9a0;
+  --color-scrollbar: #3a2f63;
+  --color-meng-line: #c3b8e4;
+
+  --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
+
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", system-ui, sans-serif;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-3xl: 16px;
+  --radius-4xl: 18px;
+  --identity-green: #009957;
+  --identity-blue: #377FE6;
+  --identity-red: #D94B52;
+  --identity-orange: #E78531;
+  --identity-purple: #8d69ce;
+  --identity-cyan: #0EA5C6;
+  --identity-pink: #D84F8B;
+  --identity-yellow: #D8A729;
+  --identity-teal: #01A492;
+  --identity-coral: #E5634E;
+  --identity-silver: #A8ADB4;
+  --identity-chrome: #B3BAC4;
+}
+
+/* The main pane only, and never the picker miniature: two layers of slow
+   starlight behind the conversation. */
+@scope ([data-skin="dreamy"]:not([data-skin-preview])) to ([data-skin]) {
+  main.bg-app {
+    isolation: isolate;
+    background-image:
+      radial-gradient(70% 55% at 12% -8%, rgb(185 166 255 / 0.14), transparent 62%),
+      radial-gradient(60% 50% at 92% 0%, rgb(143 211 255 / 0.1), transparent 58%),
+      radial-gradient(55% 45% at 50% 108%, rgb(139 123 232 / 0.12), transparent 65%);
+    background-repeat: no-repeat;
+    background-position: 0 0, 0 0, 0 0;
+    background-size: 100% 100%;
+  }
+  main.bg-app::before,
+  main.bg-app::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cg fill='%23f4f0ff'%3E%3Ccircle cx='12' cy='24' r='1' fill-opacity='.7'/%3E%3Ccircle cx='54' cy='12' r='.8' fill-opacity='.45'/%3E%3Ccircle cx='96' cy='38' r='1.3' fill-opacity='.6'/%3E%3Ccircle cx='142' cy='18' r='.7' fill-opacity='.4'/%3E%3Ccircle cx='168' cy='62' r='1' fill-opacity='.55'/%3E%3Ccircle cx='30' cy='78' r='.9' fill-opacity='.5'/%3E%3Ccircle cx='74' cy='96' r='1.1' fill-opacity='.65'/%3E%3Ccircle cx='120' cy='84' r='.8' fill-opacity='.35'/%3E%3Ccircle cx='158' cy='112' r='1.2' fill-opacity='.5'/%3E%3Ccircle cx='18' cy='136' r='.7' fill-opacity='.4'/%3E%3Ccircle cx='62' cy='158' r='1' fill-opacity='.6'/%3E%3Ccircle cx='108' cy='142' r='.9' fill-opacity='.45'/%3E%3Ccircle cx='150' cy='168' r='1.1' fill-opacity='.55'/%3E%3Ccircle cx='86' cy='66' r='.6' fill-opacity='.3'/%3E%3C/g%3E%3C/svg%3E");
+    background-repeat: repeat;
+    background-size: 180px 180px;
+    opacity: 0.55;
+    animation: dreamy-twinkle 6.2s ease-in-out infinite;
+  }
+  main.bg-app::after {
+    background-size: 260px 260px;
+    opacity: 0.32;
+    animation-duration: 8.9s;
+    animation-delay: -3.4s;
+  }
+}
+
+@keyframes dreamy-twinkle {
+  0%, 100% { opacity: 0.28; }
+  50% { opacity: 0.62; }
+}
+
+/* The slow float the prototype gives a body: 3.4 s, 4 px. Only the larger
+   avatars take it, so a 34 px picker tile never drifts under the pointer. */
+@keyframes dreamy-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-6px) scale(1.015); }
+}
+
+[data-skin="dreamy"] .dreamy-float {
+  animation: dreamy-float 4.6s ease-in-out infinite;
+  transform-origin: 50% 55%;
+  filter: drop-shadow(0 8px 22px rgb(185 166 255 / 0.32));
+}
+
+/* The user's bubble keeps its indigo but picks up a soft diagonal sheen, and
+   the accent controls carry a faint halo so the theme reads at a glance. */
+[data-skin="dreamy"] .bg-bubble-user {
+  background-image: linear-gradient(135deg, #3a2b74 0%, #2a2058 100%);
+}
+
+[data-skin="dreamy"] .bg-accent {
+  box-shadow: 0 0 14px rgb(185 166 255 / 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-skin="dreamy"] main.bg-app::before,
+  [data-skin="dreamy"] main.bg-app::after {
+    animation: none;
+  }
+  [data-skin="dreamy"] .dreamy-float {
+    animation: none;
+  }
+}
+
+/* 鈹€鈹€ Stag 楣?鈥?night woodcut, #E3B341 moon 鈹€鈹€ */
+[data-skin="stag"] {
+  --code-color-scheme: dark;
+  --color-app: #0A0918;
+  --color-panel: #121029;
+  --color-raised: #1B1840;
+  --color-raised-hover: #262150;
+  --color-composer: #121029;
+  --color-composer-ring: #3A3370;
+  --color-card: #14122E;
+  --color-menu: #121029;
+  --color-menu-hover: color-mix(in srgb, var(--color-raised) 70%, transparent);
+  --color-menu-active: var(--color-raised);
+  --color-inset: #0C0A1E;
+  --color-control: #1B1840;
+  --color-hairline: #302A5E;
+  --color-frame: #1C1836;
+
+  --color-ink: #F7F4EC;
+  --color-ink-secondary: #D6CFE6;
+  --color-ink-tertiary: #C2BAD6;
+
+  --color-accent: #E3B341;
+  --color-accent-border: #F2D27A;
+  --color-accent-text: #F4D889;
+  --color-focus: #F2D27A;
+  --color-accent-ink: #1A1206;
+  --color-bubble-user: #241F4D;
+  --color-bubble-user-ink: #F7F4EC;
+
+  --color-success: #7FE0B0;
+  --color-danger: #FF8FA8;
+  --color-danger-ink: #2A0713;
+  --color-success-ink: #06180F;
+  --color-warning: #F7D9A0;
+  --color-scrollbar: #302A5E;
+  --color-meng-line: #D6CFE6;
+
+  --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
+
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", system-ui, sans-serif;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-3xl: 16px;
+  --radius-4xl: 18px;
+  --identity-green: #009957;
+  --identity-blue: #377FE6;
+  --identity-red: #D94B52;
+  --identity-orange: #E78531;
+  --identity-purple: #8d69ce;
+  --identity-cyan: #0EA5C6;
+  --identity-pink: #D84F8B;
+  --identity-yellow: #D8A729;
+  --identity-teal: #01A492;
+  --identity-coral: #E5634E;
+  --identity-silver: #A8ADB4;
+  --identity-chrome: #B3BAC4;
+}
+
+@scope ([data-skin="stag"]:not([data-skin-preview])) to ([data-skin]) {
+  main.bg-app {
+    isolation: isolate;
+    background-image:
+      radial-gradient(55% 40% at 84% 6%, rgb(242 210 122 / 0.16), transparent 62%),
+      radial-gradient(85% 60% at 16% 112%, rgb(227 179 65 / 0.10), transparent 60%),
+      repeating-linear-gradient(96deg, transparent 0 140px, rgb(242 210 122 / 0.025) 140px 142px);
+    background-repeat: no-repeat;
+  }
+}
+
+/* 鈹€鈹€ Owl 鐚ご楣?鈥?night woodcut, #D9A24B moon 鈹€鈹€ */
+[data-skin="owl"] {
+  --code-color-scheme: dark;
+  --color-app: #14100B;
+  --color-panel: #1C1710;
+  --color-raised: #2A2116;
+  --color-raised-hover: #35291B;
+  --color-composer: #1C1710;
+  --color-composer-ring: #4A3A22;
+  --color-card: #201A12;
+  --color-menu: #1C1710;
+  --color-menu-hover: color-mix(in srgb, var(--color-raised) 70%, transparent);
+  --color-menu-active: var(--color-raised);
+  --color-inset: #120E09;
+  --color-control: #2A2116;
+  --color-hairline: #463722;
+
+  --color-ink: #F6EEDF;
+  --color-ink-secondary: #E0CFB4;
+  --color-ink-tertiary: #CDB997;
+
+  --color-accent: #D9A24B;
+  --color-accent-border: #EBC77E;
+  --color-accent-text: #F0D49B;
+  --color-focus: #EBC77E;
+  --color-accent-ink: #1B1206;
+  --color-bubble-user: #33271A;
+  --color-bubble-user-ink: #F6EEDF;
+
+  --color-success: #7FE0B0;
+  --color-danger: #FF8FA8;
+  --color-danger-ink: #2A0713;
+  --color-success-ink: #06180F;
+  --color-warning: #F7D9A0;
+  --color-scrollbar: #463722;
+  --color-meng-line: #E0CFB4;
+
+  --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
+
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", system-ui, sans-serif;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-3xl: 16px;
+  --radius-4xl: 18px;
+  --identity-green: #009957;
+  --identity-blue: #377FE6;
+  --identity-red: #D94B52;
+  --identity-orange: #E78531;
+  --identity-purple: #8d69ce;
+  --identity-cyan: #0EA5C6;
+  --identity-pink: #D84F8B;
+  --identity-yellow: #D8A729;
+  --identity-teal: #01A492;
+  --identity-coral: #E5634E;
+  --identity-silver: #A8ADB4;
+  --identity-chrome: #B3BAC4;
+}
+
+@scope ([data-skin="owl"]:not([data-skin-preview])) to ([data-skin]) {
+  main.bg-app {
+    isolation: isolate;
+    background-image:
+      radial-gradient(55% 40% at 84% 6%, rgb(235 199 126 / 0.16), transparent 62%),
+      radial-gradient(85% 60% at 16% 112%, rgb(217 162 75 / 0.10), transparent 60%),
+      repeating-linear-gradient(96deg, transparent 0 140px, rgb(235 199 126 / 0.025) 140px 142px);
+    background-repeat: no-repeat;
+  }
+}
+
+/* 鈹€鈹€ Hummingbird 铚傞笩 鈥?night woodcut, #4FD1A5 moon 鈹€鈹€ */
+[data-skin="hummingbird"] {
+  --code-color-scheme: dark;
+  --color-app: #06140F;
+  --color-panel: #0A1E17;
+  --color-raised: #102A20;
+  --color-raised-hover: #16382B;
+  --color-composer: #0A1E17;
+  --color-composer-ring: #1D4B39;
+  --color-card: #0C2219;
+  --color-menu: #0A1E17;
+  --color-menu-hover: color-mix(in srgb, var(--color-raised) 70%, transparent);
+  --color-menu-active: var(--color-raised);
+  --color-inset: #05110C;
+  --color-control: #102A20;
+  --color-hairline: #1D4B39;
+
+  --color-ink: #EAF7F0;
+  --color-ink-secondary: #CBE7DA;
+  --color-ink-tertiary: #B5D6C6;
+
+  --color-accent: #4FD1A5;
+  --color-accent-border: #8FE7C8;
+  --color-accent-text: #A6F0D6;
+  --color-focus: #8FE7C8;
+  --color-accent-ink: #04150F;
+  --color-bubble-user: #123A2C;
+  --color-bubble-user-ink: #EAF7F0;
+
+  --color-success: #7FE0B0;
+  --color-danger: #FF8FA8;
+  --color-danger-ink: #2A0713;
+  --color-success-ink: #06180F;
+  --color-warning: #F7D9A0;
+  --color-scrollbar: #1D4B39;
+  --color-meng-line: #CBE7DA;
+
+  --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
+
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", system-ui, sans-serif;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-3xl: 16px;
+  --radius-4xl: 18px;
+  --identity-green: #009957;
+  --identity-blue: #377FE6;
+  --identity-red: #D94B52;
+  --identity-orange: #E78531;
+  --identity-purple: #8d69ce;
+  --identity-cyan: #0EA5C6;
+  --identity-pink: #D84F8B;
+  --identity-yellow: #D8A729;
+  --identity-teal: #01A492;
+  --identity-coral: #E5634E;
+  --identity-silver: #A8ADB4;
+  --identity-chrome: #B3BAC4;
+}
+
+@scope ([data-skin="hummingbird"]:not([data-skin-preview])) to ([data-skin]) {
+  main.bg-app {
+    isolation: isolate;
+    background-image:
+      radial-gradient(55% 40% at 84% 6%, rgb(143 231 200 / 0.16), transparent 62%),
+      radial-gradient(85% 60% at 16% 112%, rgb(79 209 165 / 0.10), transparent 60%),
+      repeating-linear-gradient(96deg, transparent 0 140px, rgb(143 231 200 / 0.025) 140px 142px);
+    background-repeat: no-repeat;
+  }
+}
+
+/* 鈹€鈹€ Otter 姘寸嵀 鈥?night woodcut, #7FC7E8 moon 鈹€鈹€ */
+[data-skin="otter"] {
+  --code-color-scheme: dark;
+  --color-app: #061320;
+  --color-panel: #0A1F30;
+  --color-raised: #102A40;
+  --color-raised-hover: #16374F;
+  --color-composer: #0A1F30;
+  --color-composer-ring: #1D4560;
+  --color-card: #0C2336;
+  --color-menu: #0A1F30;
+  --color-menu-hover: color-mix(in srgb, var(--color-raised) 70%, transparent);
+  --color-menu-active: var(--color-raised);
+  --color-inset: #05101A;
+  --color-control: #102A40;
+  --color-hairline: #1D4560;
+
+  --color-ink: #EAF4FA;
+  --color-ink-secondary: #CBE2F0;
+  --color-ink-tertiary: #B2CFE2;
+
+  --color-accent: #7FC7E8;
+  --color-accent-border: #A9DBF2;
+  --color-accent-text: #BFE8FA;
+  --color-focus: #A9DBF2;
+  --color-accent-ink: #04141C;
+  --color-bubble-user: #12374D;
+  --color-bubble-user-ink: #EAF4FA;
+
+  --color-success: #7FE0B0;
+  --color-danger: #FF8FA8;
+  --color-danger-ink: #2A0713;
+  --color-success-ink: #06180F;
+  --color-warning: #F7D9A0;
+  --color-scrollbar: #1D4560;
+  --color-meng-line: #CBE2F0;
+
+  --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
+
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", system-ui, sans-serif;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-3xl: 16px;
+  --radius-4xl: 18px;
+  --identity-green: #009957;
+  --identity-blue: #377FE6;
+  --identity-red: #D94B52;
+  --identity-orange: #E78531;
+  --identity-purple: #8d69ce;
+  --identity-cyan: #0EA5C6;
+  --identity-pink: #D84F8B;
+  --identity-yellow: #D8A729;
+  --identity-teal: #01A492;
+  --identity-coral: #E5634E;
+  --identity-silver: #A8ADB4;
+  --identity-chrome: #B3BAC4;
+}
+
+@scope ([data-skin="otter"]:not([data-skin-preview])) to ([data-skin]) {
+  main.bg-app {
+    isolation: isolate;
+    background-image:
+      radial-gradient(55% 40% at 84% 6%, rgb(169 219 242 / 0.16), transparent 62%),
+      radial-gradient(85% 60% at 16% 112%, rgb(127 199 232 / 0.10), transparent 60%),
+      repeating-linear-gradient(96deg, transparent 0 140px, rgb(169 219 242 / 0.025) 140px 142px);
+    background-repeat: no-repeat;
+  }
+}
+
+/* 鈹€鈹€ Fox 鐙愮嫺 鈥?night woodcut, #F08A4B moon 鈹€鈹€ */
+[data-skin="fox"] {
+  --code-color-scheme: dark;
+  --color-app: #160B08;
+  --color-panel: #21120D;
+  --color-raised: #301A12;
+  --color-raised-hover: #3D2117;
+  --color-composer: #21120D;
+  --color-composer-ring: #5A2E1C;
+  --color-card: #26150E;
+  --color-menu: #21120D;
+  --color-menu-hover: color-mix(in srgb, var(--color-raised) 70%, transparent);
+  --color-menu-active: var(--color-raised);
+  --color-inset: #120907;
+  --color-control: #301A12;
+  --color-hairline: #5C3320;
+
+  --color-ink: #FBEFE6;
+  --color-ink-secondary: #EBD0C1;
+  --color-ink-tertiary: #D8B7A3;
+
+  --color-accent: #F08A4B;
+  --color-accent-border: #F7B183;
+  --color-accent-text: #FBC49E;
+  --color-focus: #F7B183;
+  --color-accent-ink: #1A0A04;
+  --color-bubble-user: #3A2014;
+  --color-bubble-user-ink: #FBEFE6;
+
+  --color-success: #7FE0B0;
+  --color-danger: #FF8FA8;
+  --color-danger-ink: #2A0713;
+  --color-success-ink: #06180F;
+  --color-warning: #F7D9A0;
+  --color-scrollbar: #5C3320;
+  --color-meng-line: #EBD0C1;
+
+  --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
+
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", system-ui, sans-serif;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-3xl: 16px;
+  --radius-4xl: 18px;
+  --identity-green: #009957;
+  --identity-blue: #377FE6;
+  --identity-red: #D94B52;
+  --identity-orange: #E78531;
+  --identity-purple: #8d69ce;
+  --identity-cyan: #0EA5C6;
+  --identity-pink: #D84F8B;
+  --identity-yellow: #D8A729;
+  --identity-teal: #01A492;
+  --identity-coral: #E5634E;
+  --identity-silver: #A8ADB4;
+  --identity-chrome: #B3BAC4;
+}
+
+@scope ([data-skin="fox"]:not([data-skin-preview])) to ([data-skin]) {
+  main.bg-app {
+    isolation: isolate;
+    background-image:
+      radial-gradient(55% 40% at 84% 6%, rgb(247 177 131 / 0.16), transparent 62%),
+      radial-gradient(85% 60% at 16% 112%, rgb(240 138 75 / 0.10), transparent 60%),
+      repeating-linear-gradient(96deg, transparent 0 140px, rgb(247 177 131 / 0.025) 140px 142px);
+    background-repeat: no-repeat;
+  }
+}
+
+/* 鈹€鈹€ Rabbit 鍏斿瓙 鈥?night woodcut, #C9A8F0 moon 鈹€鈹€ */
+[data-skin="rabbit"] {
+  --code-color-scheme: dark;
+  --color-app: #0E0A16;
+  --color-panel: #171124;
+  --color-raised: #221936;
+  --color-raised-hover: #2C2146;
+  --color-composer: #171124;
+  --color-composer-ring: #463670;
+  --color-card: #1A1329;
+  --color-menu: #171124;
+  --color-menu-hover: color-mix(in srgb, var(--color-raised) 70%, transparent);
+  --color-menu-active: var(--color-raised);
+  --color-inset: #0A0711;
+  --color-control: #221936;
+  --color-hairline: #463670;
+  --color-frame: #1B1428;
+
+  --color-ink: #F6F0FB;
+  --color-ink-secondary: #DDD2ED;
+  --color-ink-tertiary: #CBBBDD;
+
+  --color-accent: #C9A8F0;
+  --color-accent-border: #DDC6F7;
+  --color-accent-text: #E7D8FA;
+  --color-focus: #DDC6F7;
+  --color-accent-ink: #140A1E;
+  --color-bubble-user: #2A2044;
+  --color-bubble-user-ink: #F6F0FB;
+
+  --color-success: #7FE0B0;
+  --color-danger: #FF8FA8;
+  --color-danger-ink: #2A0713;
+  --color-success-ink: #06180F;
+  --color-warning: #F7D9A0;
+  --color-scrollbar: #463670;
+  --color-meng-line: #DDD2ED;
+
+  --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
+
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", system-ui, sans-serif;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-3xl: 16px;
+  --radius-4xl: 18px;
+  --identity-green: #009957;
+  --identity-blue: #377FE6;
+  --identity-red: #D94B52;
+  --identity-orange: #E78531;
+  --identity-purple: #8d69ce;
+  --identity-cyan: #0EA5C6;
+  --identity-pink: #D84F8B;
+  --identity-yellow: #D8A729;
+  --identity-teal: #01A492;
+  --identity-coral: #E5634E;
+  --identity-silver: #A8ADB4;
+  --identity-chrome: #B3BAC4;
+}
+
+@scope ([data-skin="rabbit"]:not([data-skin-preview])) to ([data-skin]) {
+  main.bg-app {
+    isolation: isolate;
+    background-image:
+      radial-gradient(55% 40% at 84% 6%, rgb(221 198 247 / 0.16), transparent 62%),
+      radial-gradient(85% 60% at 16% 112%, rgb(201 168 240 / 0.10), transparent 60%),
+      repeating-linear-gradient(96deg, transparent 0 140px, rgb(221 198 247 / 0.025) 140px 142px);
+    background-repeat: no-repeat;
+  }
 }

@@ -1,9 +1,9 @@
 // A bot's browser has one page and one set of refs, so one conversation drives it at a time. Another conversation's call
 // waits for it in plain sight instead of being refused, and a holder that has stopped browsing gives it up to a waiter.
-import { settledWithin } from "../auto-vm-claims.ts";
-import type { ComputerHolder } from "../computer-wait.ts";
+import { settledWithin } from "../auto/auto-vm-claims.ts";
+import type { ComputerHolder } from "../computer/computer-wait.ts";
 import { serverLine } from "../server-lines.ts";
-import type { TurnOwner, TurnResources } from "../turn-resources.ts";
+import type { TurnOwner, TurnResources } from "../turn/turn-resources.ts";
 
 /** Longer than a model usually thinks between two browser calls. A holder quiet for this long, while another conversation
  * waits, gives the browser up; its next call is refused once, so nothing lands on a page it did not open. */

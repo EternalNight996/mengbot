@@ -6,7 +6,7 @@ import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { ownMcpHttpRoutes } from "./own-mcp-http.ts";
 import { AGENTS_ENV_HEADER, OWN_MCP_HTTP_PATH } from "./own-mcp-http-path.ts";
-import { TOOL_LIMIT_ENV, TOOL_LIMIT_HEADER } from "../tool-count-limit.ts";
+import { TOOL_LIMIT_ENV, TOOL_LIMIT_HEADER } from "../tool/tool-count-limit.ts";
 
 /** This server's own internal endpoints, as the stdio proxies reach them: the turn's capability is checked there. */
 const internalCalls: Array<{ path: string; authorization?: string; body?: unknown }> = [];

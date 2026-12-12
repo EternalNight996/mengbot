@@ -8,16 +8,46 @@ import type { LocaleKey } from "@/locales";
 import { Card, SettingRow, Switch } from "./SettingsPrimitives";
 import { Select } from "./Select";
 import { WorkersAiKeyCard } from "./WorkersAiKeyCard";
+import { DECIDER_PRESETS } from "@/components/keys/domestic-presets";
 
 const KEY_URL = { jev: "https://typesafe.ai", lingdt: "https://maas.antdigital.com" } as const;
+/** Ant Digital's DTMaaS API host is maas-api, not the maas portal: the portal answers every POST with 405.
+ * LingDT-Decision answers Jev's System One shape at /v1/systemone, and not chat completions. */
 const LINGDT = {
-  baseUrl: "https://maas.antdigital.com/v1/systemone/lingdt-decision-1.0",
-  model: "lingdt-decision-1.0",
+  baseUrl: "https://maas-api.antdigital.com/v1/systemone",
+  model: "lingdt-decision-1.1-27b",
 } as const;
 
 type Provider = "jev" | "openrouter";
-type Choice = "jev" | "workersai" | "lingdt";
+type Choice = "jev" | "workersai" | "lingdt" | "domestic";
 type TestResult = { ok: true; latencyMs: number } | { ok: false; reason: string; status?: number };
+
+/** The China-hosted gateways the keys page sets up, by the model id the running config names them with. */
+const DOMESTIC_GATEWAYS = new Map(DECIDER_PRESETS.map((preset) => [preset.model, preset]));
+const isLingdt = (model: string | undefined) => /lingdt/i.test(model ?? "");
+
+/** The gateway a config names: LingDT by its name, a China-hosted preset by its vendor, else the model id. */
+export function domesticGatewayFor(model: string | undefined) {
+  if (!model?.trim() || isLingdt(model)) return undefined;
+  return DOMESTIC_GATEWAYS.get(model.trim());
+}
+
+/** How this page names the OpenAI-compatible gateway in use. */
+export function gatewayName(model: string | undefined): string {
+  return gatewayVendor(model) ?? "LingDT-Decision";
+}
+
+/** The same name inside "Decisions: …": a custom gateway says so, beside its vendor or model id. */
+function gatewayStatusName(model: string | undefined): string {
+  const vendor = gatewayVendor(model);
+  return vendor ? t("decider.custom.status", { name: vendor }) : "LingDT-Decision";
+}
+
+function gatewayVendor(model: string | undefined): string | null {
+  const trimmed = model?.trim() ?? "";
+  if (!trimmed || isLingdt(trimmed)) return null;
+  return DOMESTIC_GATEWAYS.get(trimmed)?.name ?? trimmed;
+}
 
 const FAILURES: Record<string, LocaleKey> = {
   rejected: "decider.error.rejected",
@@ -55,6 +85,18 @@ const WORKERS_AI_FAILURES: Record<string, LocaleKey> = {
   malformed: "decider.workersAi.error.malformed",
 };
 
+/** A gateway the person pointed the decision model at: it is neither Jev nor OpenRouter, so it gets its own sentences. */
+const DOMESTIC_FAILURES: Record<string, LocaleKey> = {
+  ...FAILURES,
+  rejected: "decider.custom.error.rejected",
+  unreachable: "decider.custom.error.unreachable",
+  timeout: "decider.custom.error.timeout",
+  rate_limited: "decider.custom.error.rateLimited",
+  overloaded: "decider.custom.error.overloaded",
+  http_error: "decider.custom.error.http",
+  malformed: "decider.custom.error.malformed",
+};
+
 const BY: Record<"jev" | "workersai" | "openrouter", LocaleKey> = {
   jev: "decider.status.byJev", workersai: "decider.status.byWorkersAi", openrouter: "decider.status.byOpenRouter",
 };
@@ -66,15 +108,27 @@ export function helpersStatusLine(config: ConfigStatus | null): string {
   const workersAiOnly = config?.helpers?.own.workersAi === true && config?.helpers?.own.jev !== true;
   const decisions = !decider?.configured ? t("decider.status.notSetUp")
     : decider.included ? t("decider.status.byCloud")
-      : decider.provider === "openrouter" ? "LingDT-Decision"
+      : decider.provider === "openrouter" ? gatewayStatusName(decider.model)
         : workersAiOnly ? t("decider.status.byWorkersAi") : t(BY[decider.provider] ?? BY.jev);
+  // Reading through a gateway the decider names (LingDT-Decision reads in the same route) says that gateway, not OpenRouter.
   const reading = !extraction?.provider ? t("decider.status.notSetUp")
-    : extraction.included ? t("decider.status.byCloud") : t(BY[extraction.provider]);
+    : extraction.included ? t("decider.status.byCloud")
+      : extraction.provider === "openrouter" && decider?.provider === "openrouter" ? gatewayStatusName(decider.model)
+        : t(BY[extraction.provider] ?? BY.jev);
   return t("decider.status.line", { decisions, extraction: reading });
 }
 
 /** A fixed sentence per failure: the vendor's own body never reaches the UI. */
-export function deciderFailureText(result: { reason: string; status?: number }, included = false, provider: Provider | "workersai" = "jev"): string {
+export function deciderFailureText(
+  result: { reason: string; status?: number },
+  included = false,
+  provider: Provider | "workersai" | "domestic" = "jev",
+): string {
+  if (provider === "domestic") {
+    if (result.reason === "http_error") return t("decider.custom.error.http", { status: String(result.status ?? "?") });
+    const key = DOMESTIC_FAILURES[result.reason];
+    return key ? t(key) : t("decider.error.other");
+  }
   if (provider === "workersai") {
     if (result.reason === "http_error") return t("decider.workersAi.error.http", { status: String(result.status ?? "?") });
     const key = WORKERS_AI_FAILURES[result.reason];
@@ -97,8 +151,13 @@ export function DecisionModelSettings() {
   const decider = state.config?.decider;
   const [picked, setPicked] = useState<Choice | null>(null);
   const workersAiOnly = state.config?.helpers?.own.workersAi === true && state.config?.helpers?.own.jev !== true;
-  const choice: Choice = picked ?? (decider?.provider === "openrouter" ? "lingdt" : workersAiOnly ? "workersai" : "jev");
-  const provider: Provider = choice === "lingdt" ? "openrouter" : "jev";
+  const gateway = domesticGatewayFor(decider?.model);
+  const customGateway = decider?.provider === "openrouter" && !isLingdt(decider?.model);
+  const choice: Choice = picked ?? (decider?.provider === "openrouter" ? (customGateway ? "domestic" : "lingdt") : workersAiOnly ? "workersai" : "jev");
+  const provider: Provider = choice === "lingdt" || choice === "domestic" ? "openrouter" : "jev";
+  const showCustomGateway = choice === "domestic";
+  // LingDT is a domestic gateway too: its refusals and timings come from the gateway sentences, not OpenRouter's.
+  const domestic = showCustomGateway || choice === "lingdt";
   const configured = decider?.configured ?? false;
   const included = configured && decider?.included === true;
   const enabled = decider?.enabled ?? false;
@@ -133,7 +192,8 @@ export function DecisionModelSettings() {
     setValue("");
     setVerdict(null);
     setPicked(next);
-    if (next === "workersai") return;
+    // A China-hosted gateway is set up on the keys page; picking it here keeps the address and model it already has.
+    if (next === "workersai" || next === "domestic") return;
     if (next === "jev") void patch({ provider: "jev" });
     else void patch({ provider: "openrouter", openrouterBaseUrl: LINGDT.baseUrl, openrouterModel: LINGDT.model, openrouterApi: "chat" });
   };
@@ -164,9 +224,12 @@ export function DecisionModelSettings() {
     setError(null);
     try {
       const result = await api<TestResult>("/api/decider/test", { method: "POST", body: JSON.stringify(draft ? { key: draft } : {}) });
+      const tested = domestic ? "domestic" : provider;
       setVerdict(result.ok
-        ? { ok: true, text: t(provider === "openrouter" ? "decider.openrouter.test.ok" : "decider.test.ok", { ms: String(result.latencyMs) }) }
-        : { ok: false, text: deciderFailureText(result, included, provider) });
+        ? { ok: true, text: domestic
+            ? t("keys.domestic.testOk", { name: gatewayLabel, ms: String(result.latencyMs) })
+            : t(provider === "openrouter" ? "decider.openrouter.test.ok" : "decider.test.ok", { ms: String(result.latencyMs) }) }
+        : { ok: false, text: deciderFailureText(result, included, tested) });
     } catch (cause) {
       setVerdict({ ok: false, text: cause instanceof Error ? cause.message : String(cause) });
     } finally {
@@ -174,7 +237,10 @@ export function DecisionModelSettings() {
     }
   };
 
-  const keyLabel = provider === "openrouter" ? "LingDT-Decision" : t("decider.key.label");
+  const gatewayLabel = showCustomGateway
+    ? (gateway?.name ?? (decider?.model?.trim() || t("decider.custom.gateway")))
+    : "LingDT-Decision";
+  const keyLabel = provider === "openrouter" ? gatewayLabel : t("decider.key.label");
   const keyPlaceholder = provider === "openrouter" ? "API Key" : t("decider.key.placeholder");
 
   return (
@@ -195,8 +261,15 @@ export function DecisionModelSettings() {
           <option value="jev">Jev</option>
           <option value="workersai">{t("decider.workersAi.title")}</option>
           <option value="lingdt">LingDT-Decision（国内）</option>
+          {customGateway && <option value="domestic">{t("decider.custom.option", { name: gatewayLabel })}</option>}
         </Select>
       </SettingRow>
+
+      {showCustomGateway && (
+        <p data-testid="decider-custom-gateway" className="px-4 text-[12px] leading-4 text-ink-secondary">
+          {t("decider.custom.note", { name: gatewayLabel, model: decider?.model ?? "" })}
+        </p>
+      )}
 
       {choice === "workersai" ? (
         <WorkersAiKeyCard failureText={(result) => deciderFailureText(result, false, "workersai")} />
@@ -246,15 +319,29 @@ export function DecisionModelSettings() {
           </div>
           {error && <p role="alert" className="mt-1 text-[12px] text-danger">{error}</p>}
           {verdict && <p role="status" className={cn("mt-1 text-[12px]", verdict.ok ? "text-success" : "text-danger")}>{verdict.text}</p>}
-          <a
-            href={KEY_URL[provider === "openrouter" ? "lingdt" : "jev"]}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-2 inline-flex cursor-pointer items-center gap-1 text-[12px] text-accent hover:underline"
-          >
-            {provider === "openrouter" ? "maas.antdigital.com" : t("decider.key.getKey")}
-            <ExternalLink size={11} aria-hidden="true" />
-          </a>
+          {showCustomGateway ? (
+            gateway && (
+              <a
+                href={gateway.keyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-flex cursor-pointer items-center gap-1 text-[12px] text-accent hover:underline"
+              >
+                {gateway.name}
+                <ExternalLink size={11} aria-hidden="true" />
+              </a>
+            )
+          ) : (
+            <a
+              href={KEY_URL[provider === "openrouter" ? "lingdt" : "jev"]}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-flex cursor-pointer items-center gap-1 text-[12px] text-accent hover:underline"
+            >
+              {provider === "openrouter" ? "maas.antdigital.com" : t("decider.key.getKey")}
+              <ExternalLink size={11} aria-hidden="true" />
+            </a>
+          )}
         </Card>
       )}
 

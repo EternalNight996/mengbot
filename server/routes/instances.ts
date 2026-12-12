@@ -6,19 +6,19 @@ import {
   createClaudeAccountSchema,
   instanceSettingsSchema,
   newClaudeAccount,
-} from "../claude-accounts.ts";
-import { updateClaudeCli } from "../claude-update.ts";
+} from "../claude/claude-accounts.ts";
+import { updateClaudeCli } from "../claude/claude-update.ts";
 import { persistableInstanceConfigs, saveConfig, withInstanceCli, type AppConfig } from "../config.ts";
 import { addEndpoint, addEndpointSchema, isAddedEndpoint, withEndpointUrls } from "../openai-compat-endpoints.ts";
 import type { InstanceConfigMap, ModelSelection, ProviderInstance } from "../contracts.ts";
 import { removeAntigravityProfile } from "../drivers/antigravity-acp.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
-import { findCliCandidates, resetPathCache } from "../env-path.ts";
+import { findCliCandidates, resetPathCache } from "../env/env-path.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import { checkEngine, type EngineCheck } from "../engine-check.ts";
-import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
-import type { ProviderAuthSessions } from "../provider-auth-sessions.ts";
-import { providerIconPatchSchema, withInstanceIcon } from "../provider-icon.ts";
+import { checkEngine, type EngineCheck } from "../engine/engine-check.ts";
+import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted/hosted-models.ts";
+import type { ProviderAuthSessions } from "../provider/provider-auth-sessions.ts";
+import { providerIconPatchSchema, withInstanceIcon } from "../provider/provider-icon.ts";
 import { isLoopbackHost, isProxied } from "../request-auth.ts";
 import type { SessionRegistry } from "../sessions.ts";
 import type { Store } from "../store.ts";
@@ -26,7 +26,9 @@ import type { BusyFlag, ConfigStatus } from "./config.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface InstanceRouteDeps {
-  store: Pick<Store, "bots" | "tasks">;
+  store: Pick<Store, "bots" | "tasks" | "moveSelections">;
+  /** A model a bot can move to when its provider or model is switched off; "" when there is none. */
+  fallbackSelection?(excludeInstanceId: string): Promise<ModelSelection>;
   cfg: AppConfig;
   registry: Pick<ProviderRegistry, "get" | "refreshModels" | "installRuntime" | "cliTarget" | "forgetSnapshots">;
   sessions: Pick<SessionRegistry, "isLive">;
@@ -338,6 +340,122 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
         if (body.hidden !== undefined) {
           if (body.hidden) entry.hidden = true;
           else delete entry.hidden;
+        }
+        if (body.enabled !== undefined) {
+          // Off is not gone: the key and its settings stay, the provider just stops being offered. A provider in use
+          // moves its bots and defaults to another model only when the caller asked for that (reassign).
+          if (!body.enabled && providerInUse(instanceId)) {
+            const fallback = body.reassign && deps.fallbackSelection ? await deps.fallbackSelection(instanceId) : null;
+            if (!fallback || !fallback.instanceId || !fallback.model) {
+              return json(res, 409, {
+                error: body.reassign
+                  ? "No other model is ready yet. Add and switch on another model provider before switching this one off."
+                  : "Bots or the default model still use this provider. Move them to another model, or switch it off and move them automatically.",
+                inUse: true,
+                canReassign: Boolean(deps.fallbackSelection),
+              });
+            }
+            store.moveSelections((selection) => selection.instanceId === instanceId, fallback);
+            if (cfg.defaultModelSelection?.instanceId === instanceId) cfg.defaultModelSelection = structuredClone(fallback);
+            const recovery = cfg.automaticRecovery;
+            if (recovery && recovery.backup?.instanceId === instanceId) {
+              cfg.automaticRecovery = { enabled: recovery.enabled, backup: structuredClone(fallback) };
+            }
+            const defaults = cfg.newBotDefaults;
+            if (defaults?.profile.modelSelection?.instanceId === instanceId) {
+              cfg.newBotDefaults = { ...defaults, profile: { ...defaults.profile, modelSelection: structuredClone(fallback) } };
+            }
+            saveConfig({
+              ...(cfg.defaultModelSelection ? { defaultModelSelection: cfg.defaultModelSelection } : {}),
+              ...(cfg.automaticRecovery ? { automaticRecovery: cfg.automaticRecovery } : {}),
+              ...(cfg.newBotDefaults ? { newBotDefaults: cfg.newBotDefaults } : {}),
+            });
+          }
+          // An explicit on is kept as written: without one a provider follows whether it has a key or an account.
+          // Turning a vendor on also turns all of its models on; each model can be switched off again afterwards.
+          entry.enabled = body.enabled === true;
+          if (body.enabled) {
+            // A vendor preset names its recommended few (seedModels). Turning a 100-model vendor on must not put all
+            // 100 into every picker: recommend those, list the rest under All models, and keep any explicit choice.
+            const offered = registry.get(instanceId)?.models.options.map((model) => model.id) ?? [];
+            const seeds = (entry.config as { seedModels?: unknown } | undefined)?.seedModels;
+            const recommended = Array.isArray(seeds)
+              ? seeds.filter((id): id is string => typeof id === "string" && offered.includes(id))
+              : [];
+            if (recommended.length && offered.length > recommended.length) {
+              entry.disabledModels = offered.filter((id) => !recommended.includes(id));
+            } else {
+              delete entry.disabledModels;
+            }
+          }
+        }
+        if (body.disabledModels !== undefined) {
+          const target = registry.get(instanceId);
+          // One provider can keep some of its models on. A model switched off here also leaves every bot and default
+          // that named it, moving to a model of the same provider that is still on.
+          const offered = [...new Set([target?.models.default, ...(target?.models.options ?? []).map((model) => model.id)]
+            .filter((id): id is string => Boolean(id?.trim())))];
+          const next = [...new Set(body.disabledModels)];
+          const unknown = next.filter((id) => !offered.includes(id));
+          if (unknown.length) return json(res, 400, { error: `Model "${unknown[0]}" is not offered by this provider.` });
+          if (offered.length && next.length >= offered.length) return json(res, 409, { error: "Keep at least one model switched on for this provider." });
+          const previous = entry.disabledModels ?? [];
+          const newlyOff = next.filter((id) => !previous.includes(id));
+          if (newlyOff.length) {
+            const keep = offered.find((id) => !next.includes(id));
+            if (!keep) return json(res, 409, { error: "Keep at least one model switched on for this provider." });
+            const replacement = { instanceId, model: keep };
+            store.moveSelections((selection) => selection.instanceId === instanceId && newlyOff.includes(selection.model), replacement);
+            // The workspace default, the recovery backup and the new-bot template must not keep naming a model that is
+            // off, or the next employee a Chief creates inherits it.
+            const namesOff = (selection: ModelSelection | undefined) =>
+              Boolean(selection && selection.instanceId === instanceId && newlyOff.includes(selection.model));
+            let moved = false;
+            if (namesOff(cfg.defaultModelSelection)) { cfg.defaultModelSelection = { ...replacement }; moved = true; }
+            if (namesOff(cfg.automaticRecovery?.backup)) {
+              const recovery = cfg.automaticRecovery!;
+              cfg.automaticRecovery = { enabled: recovery.enabled, backup: { ...replacement } };
+              moved = true;
+            }
+            const defaults = cfg.newBotDefaults;
+            if (defaults && namesOff(defaults.profile.modelSelection)) {
+              cfg.newBotDefaults = { ...defaults, profile: { ...defaults.profile, modelSelection: { ...replacement } } } as NonNullable<AppConfig["newBotDefaults"]>;
+              moved = true;
+            }
+            if (moved) saveConfig({
+              ...(cfg.defaultModelSelection ? { defaultModelSelection: cfg.defaultModelSelection } : {}),
+              ...(cfg.automaticRecovery ? { automaticRecovery: cfg.automaticRecovery } : {}),
+              ...(cfg.newBotDefaults ? { newBotDefaults: cfg.newBotDefaults } : {}),
+            });
+          }
+          if (next.length) entry.disabledModels = next; else delete entry.disabledModels;
+        }
+        if (body.extraModels !== undefined) {
+          // Models typed by hand are theirs alone: they belong to no vendor, so a vendor switch never turns them off.
+          const next = [...new Set(body.extraModels.map((id) => id.trim()).filter(Boolean))];
+          const previous = entry.extraModels ?? [];
+          const removed = previous.filter((id) => !next.includes(id));
+          if (removed.length) {
+            const target = registry.get(instanceId);
+            const offered = [...new Set([target?.models.default, ...(target?.models.options ?? []).map((model) => model.id), ...next]
+              .filter((id): id is string => Boolean(id?.trim())))];
+            const keep = offered.find((id) => !removed.includes(id));
+            if (!keep) return json(res, 409, { error: "Keep at least one model for this provider." });
+            store.moveSelections((selection) => selection.instanceId === instanceId && removed.includes(selection.model), { instanceId, model: keep });
+          }
+          if (next.length) entry.extraModels = next; else delete entry.extraModels;
+        }
+        if (body.apiKey !== undefined || body.clearApiKey === true) {
+          if (!isAddedEndpoint(instanceId, entry)) {
+            return json(res, 400, { error: "This provider's key is managed elsewhere." });
+          }
+          if (body.apiKey !== undefined && /^https?:\/\//i.test(body.apiKey)) {
+            return json(res, 400, { error: "That API key looks like a URL. Paste the secret key itself, not a web address." });
+          }
+          const config = { ...(entry.config as Record<string, unknown>) };
+          if (body.clearApiKey === true) delete config.key;
+          else if (body.apiKey !== undefined) config.key = body.apiKey;
+          entry.config = config;
         }
         if (body.tools !== undefined) {
           if (!["openai-compat", "grok", "minimax", "mistral", "cerebras", "groq", "greenference", "meta"].includes(entry.driver)) {

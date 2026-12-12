@@ -1,16 +1,16 @@
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { admit } from "../admission.ts";
-import { memoryStopped } from "../engine-memory.ts";
+import { memoryStopped } from "../engine/engine-memory.ts";
 import { ESCALATIONS_THREAD_TITLE, EscalationLedger, escalationChip, escalationDeliverable, escalationText, type Escalation, type EscalationKind } from "../escalations.ts";
 import {
   AUTO_RETRY_LEAD, chiefForBot, INCIDENTS_THREAD_TITLE, OLD_INCIDENTS_THREAD_TITLE, IncidentLedger, incidentChip, incidentContext, incidentText, RETRY_BLOCKED, RETRY_LEAD,
   type Incident, type IncidentKind, type IncidentRetry,
 } from "../incidents.ts";
 import { buildNotification, type Notification } from "../notify.ts";
-import { quoteInNote } from "../peer-provenance.ts";
-import { peerName } from "../peer-roster.ts";
+import { quoteInNote } from "../peer/peer-provenance.ts";
+import { peerName } from "../peer/peer-roster.ts";
 import { redactSecretsInText } from "../redact.ts";
-import { retriesTeammateThread, type RoutineFailureFacts } from "../routine-recovery.ts";
+import { retriesTeammateThread, type RoutineFailureFacts } from "../routine/routine-recovery.ts";
 import { queueSteeredMessage } from "../steer-queue.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { forgetKey, keyRejected, noteKeyAccepted, noteKeyRejected, onKeyRejectionChange, rejectsKey } from "./key-rejections.ts";
+import { forgetKey, keyRejected, noteKeyAccepted, noteKeyRejected, onKeyRejectionChange, rejectsKey } from "./key/key-rejections.ts";
 
 it.each([
   [401, `{"error":{"message":"Incorrect API key provided","code":"invalid_api_key"}}`, true],

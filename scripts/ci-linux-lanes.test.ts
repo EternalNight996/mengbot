@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 function scratch() {
-  const directory = mkdtempSync(join(tmpdir(), "mb-ci-lanes-"));
+  const directory = mkdtempSync(join(tmpdir(), "mengbot-ci-lanes-"));
   temporaryDirectories.push(directory);
   return directory;
 }

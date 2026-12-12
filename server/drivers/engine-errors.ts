@@ -2,8 +2,8 @@
 // overloaded or failing service, or any other HTTP refusal names the provider and keeps its own short reason. Each
 // sentence keeps the words classifyError (retry.ts) reads, so retries, account switching and health codes are unchanged.
 import { redactSecretsInText } from "../redact.ts";
-import { hostTimeZone } from "../turn-clock.ts";
-import { toolCountLimitFromError } from "../tool-count-limit.ts";
+import { hostTimeZone } from "../turn/turn-clock.ts";
+import { toolCountLimitFromError } from "../tool/tool-count-limit.ts";
 import { USAGE_LIMIT } from "./retry.ts";
 import { usageLimitWait } from "./acp/quiet-status.ts";
 

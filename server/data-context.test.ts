@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DATA_CONTEXT_DRAFT_MAX_BYTES, parseDataContext } from "./data-context.ts";
+import { DATA_CONTEXT_DRAFT_MAX_BYTES, parseDataContext } from "./data/data-context.ts";
 
 const refused = (value: unknown): number | undefined => {
   try {

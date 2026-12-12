@@ -39,8 +39,8 @@ const free: CloudAccountState = { status: "connected", account: { id: "a", email
 const paid = (extra: Partial<CloudAccountState> = {}): CloudAccountState => ({ ...free, entitlement: { plan: "pro", tier: "pro", status: "active", expiresAt: NOW + 30 * DAY, version: 2 }, ...extra });
 const trial = (extra: Partial<CloudTrial> = {}): CloudTrial => ({ state: "active", tier: "pro", endsAt: NOW + 7 * DAY, amount: 4900, chargeAt: NOW + 7 * DAY, holdUntil: null, deleteAt: null, keep: "none", ...extra });
 const credit: CloudCredit = { grantedUsd: 5, remainingUsd: 5, state: "active" };
-const ready = { status: "ready" as const, origin: "https://mb-u-1.fly.dev" };
-const acme = (machine: CloudTeam["machine"] = { status: "ready", origin: "https://mb-t-2.fly.dev" }): CloudTeam => ({ id: "team-acme", name: "Acme", role: "owner", machine });
+const ready = { status: "ready" as const, origin: "https://mengbot-u-1.fly.dev" };
+const acme = (machine: CloudTeam["machine"] = { status: "ready", origin: "https://mengbot-t-2.fly.dev" }): CloudTeam => ({ id: "team-acme", name: "Acme", role: "owner", machine });
 const onTeam = (machine?: CloudTeam["machine"]): CloudAccountState => paid({ entitlement: { plan: "pro", tier: "team", status: "active", expiresAt: NOW + 30 * DAY, version: 2 }, teams: [acme(machine)] });
 
 type Node = ReactElement<Record<string, any>>;
@@ -92,7 +92,7 @@ describe("each screen of the sheet says one thing and offers one next step", () 
       "Card needed, nothing charged until your trial ends. Cancel in the app any time.", "14-day money-back",
       "Every plan includes", "Works while you're away", "Routines, long jobs and replies keep going around the clock.", "Private to you", "Reach it from anywhere",
       "A real browser and desktop", "Bring everything over", "Your bots, chats and memory move across in about a minute.",
-      "Secure checkout in your browser", "Apple Pay", "G Pay", "Card", "Cancel in two clicks", "Already have a plan? Sign in"]);
+      "Secure checkout in the app", "Apple Pay", "G Pay", "Card", "Cancel in two clicks", "Already have a plan? Sign in"]);
     expect(html, "the night card holds the title, the line and Compare plans").toMatch(/<div data-night-card=""><h2 id="cloud-add-title"[^]*Compare plans[^]*<\/div><\/div><section/);
     expect(html.match(/data-plan-row="(hours|storage|voice)"/g), "what sets the cards apart, three rows on each").toHaveLength(9);
     expect(tree.filter(node => node.props.id?.startsWith?.("cloud-plan-details-")).map(node => node.props.hidden), "the rest waits for Compare plans").toEqual([true, true, true]);
@@ -235,17 +235,17 @@ describe("each screen of the sheet says one thing and offers one next step", () 
     expect(text(panel({ kind: "sign-in", phase: { step: "done", intent: true } }).html)).toContain("Signed in. Opening secure checkout…");
   });
 
-  it("the browser approval (single sign-on): the code to check, Reopen browser and Cancel", () => {
+  it("the browser approval (single sign-on): the code to check, Reopen the checkout window and Cancel", () => {
     const { html, tree, handlers } = panel({ kind: "signing-in", code: "ABCDE-FGHJK", checkout: true });
-    expect(text(html)).toContain("Finish in your browser Sign in with your email. Check that your browser shows this code: ABCDE-FGHJK Connect this app, then start your free trial.");
-    button(tree, "Reopen browser")!.props.onClick(); expect(handlers.reopenBrowser).toHaveBeenCalledOnce();
+    expect(text(html)).toContain("Finish in the checkout window Sign in with your email. Check that your browser shows this code: ABCDE-FGHJK Connect this app, then start your free trial.");
+    button(tree, "Reopen the checkout window")!.props.onClick(); expect(handlers.reopenBrowser).toHaveBeenCalledOnce();
     button(tree, "Cancel")!.props.onClick(); expect(handlers.cancelSignIn).toHaveBeenCalledOnce();
   });
 
   it("Pay: the checklist (signed in, waiting for the payment, setup next), Reopen checkout, Copy link and Change plan; late after 30 minutes", () => {
     const waiting: CloudAddView = { kind: "waiting", plan: "pro", browser: "checkout", late: false, link: true, email: EMAIL };
     const { html, tree, handlers } = panel(waiting);
-    inOrder(text(html), ["Finish in your browser", "Checkout opened in your browser. Pay there and this window moves on by itself.",
+    inOrder(text(html), ["Finish in the checkout window", "Checkout opened in its own window. Pay there, and this window moves on by itself.",
       "Signed in", EMAIL, "Waiting for your payment", "Pro · free for 7 days · $0.00 today", "Set up your new Cloud", "About 2 minutes, all automatic",
       "Reopen checkout", "Copy link", "Change plan"]);
     expect(html).toContain('aria-current="step"');
@@ -258,7 +258,7 @@ describe("each screen of the sheet says one thing and offers one next step", () 
     expect(text(panel({ ...waiting, plan: "max" }, { offerShown: PLAIN }).html)).toContain("Max · $99/month + tax");
     const late = text(panel({ ...waiting, late: true }).html);
     inOrder(late, ["We haven't seen a payment yet.", "If you paid, it shows up here within a few minutes.", "Reopen checkout", "Change plan"]);
-    expect(text(panel({ ...waiting, browser: "signin", link: false }).html)).toContain("Your browser shows the next step.");
+    expect(text(panel({ ...waiting, browser: "signin", link: false }).html)).toContain("The next step is in the checkout window. Pay there, and this window moves on by itself.");
   });
 
   it("Setting up: the badge (trial, credit, or paid), the Admin's steps, a name, a colour and the switcher preview; Open waits for ready", () => {
@@ -415,8 +415,8 @@ describe("the sheet", () => {
   it("someone with a Cloud buys another in the same sheet, which sends where they started with its checkout", async () => {
     f.state = { ...f.state, cloudAdd: { source: "app_whats_new_team" } };
     account = { ...free, entitlement: { plan: "pro", tier: "pro", status: "active", expiresAt: NOW + 86_400_000, version: 2 },
-      machine: { status: "ready", origin: "https://mb-c1.fly.dev" } as CloudAccountState["machine"],
-      clouds: [{ id: "c1", name: "My Cloud", color: null, role: "owner", tier: "pro", runsOn: "cloud", status: "ready", origin: "https://mb-c1.fly.dev", teamId: null, primary: true, managed: true }] };
+      machine: { status: "ready", origin: "https://mengbot-c1.fly.dev" } as CloudAccountState["machine"],
+      clouds: [{ id: "c1", name: "My Cloud", color: null, role: "owner", tier: "pro", runsOn: "cloud", status: "ready", origin: "https://mengbot-c1.fly.dev", teamId: null, primary: true, managed: true }] };
     vi.stubGlobal("window", { ogb: { cloudAccount: bridge, cloudAdd: { state: vi.fn(), start: vi.fn() } }, addEventListener: vi.fn(), removeEventListener: vi.fn() });
     await settle();
     expect(render()).toContain('data-add-cloud-flow="app_whats_new_team"');
@@ -471,7 +471,7 @@ describe("the sheet", () => {
     expect(bridge.checkout).toHaveBeenCalledExactlyOnceWith("pro", "app_menu");
     expect(bridge.signInStart).not.toHaveBeenCalled();
     account = { ...free, checkout: { plan: "pro", startedAt: NOW, link: true } };
-    expect(await settle()).toContain("Finish in your browser");
+    expect(await settle()).toContain("Finish in the checkout window");
     await press("Reopen checkout");
     expect(bridge.reopenCheckout).toHaveBeenCalledExactlyOnceWith("pro", "app_menu"); expect(bridge.checkout).toHaveBeenCalledOnce();
     expect(await press("Copy link")).toContain("Link copied");

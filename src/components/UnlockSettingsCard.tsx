@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, Copy, KeyRound, Loader2 } from "lucide-react";
 
 import { t } from "@/lib/i18n";
+import { copyText } from "@/lib/copy-text";
 import { api } from "@/state/api";
 import { openExternalLink } from "@/lib/app-links";
 import { useStore } from "@/state/store";
@@ -51,13 +52,13 @@ export function UnlockSettingsCard() {
   const copyGrants = async () => {
     if (!status) return;
     const text = JSON.stringify({ caps: status.caps, grants: status.grants }, null, 2);
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
+    // copyText falls back to the desktop bridge when Chromium refuses the web write, and never throws.
+    if (await copyText(text) !== "copied") {
       setError(t("settings.unlock.copyFailed"));
+      return;
     }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   return (

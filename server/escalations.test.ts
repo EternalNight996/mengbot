@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
+import { chiefOfStaffSystemPrompt } from "./chief/chief-of-staff.ts";
 import { createChiefNotices } from "./host/chief-notices.ts";
 
 import {

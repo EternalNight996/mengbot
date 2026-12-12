@@ -4,8 +4,8 @@
 // frozen server refuses here, before any other route.
 import { z } from "zod";
 
-import type { MoveFreeze } from "../move-freeze.ts";
-import type { MoveWait } from "../move-waits.ts";
+import type { MoveFreeze } from "../move/move-freeze.ts";
+import type { MoveWait } from "../move/move-waits.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface MoveFreezeRouteDeps {

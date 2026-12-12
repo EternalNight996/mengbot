@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { routineRunFallbackText } from "./routine-run-card.ts";
+import { routineRunFallbackText } from "./routine/routine-run-card.ts";
 import "./server-line-packs.ts";
 
 const card = { runId: "run-1", routineId: "inbox", routineName: "Inbox digest", scheduledFor: 0 };

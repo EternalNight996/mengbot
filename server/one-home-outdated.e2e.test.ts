@@ -4,13 +4,13 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import type { CloudSendNotice } from "../electron/cloud-send.mjs";
+import type { CloudSendNotice } from "../shared/runtime/cloud-send.mjs";
 import { launchCloudSendFixture, type CloudSendFixture } from "../scripts/testing/cloud-send-fixture.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
 let fx: CloudSendFixture;
 beforeAll(async () => {
-  fx = await launchCloudSendFixture({ onePasswordToken: `ops_fake-outdated-${randomBytes(8).toString("hex")}` });
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: `ops_fake-outdated-${randomBytes(8).toString("hex")}` });
 }, hostTimeout(90_000));
 afterAll(async () => { await fx?.close(); });
 

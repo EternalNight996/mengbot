@@ -67,7 +67,7 @@ function place(call: Call, home: () => string) {
 }
 
 beforeAll(async () => {
-  fx = await launchCloudSendFixture({ onePasswordToken: TOKEN, cloudEngine: ENGINE, desktopEngine: ENGINE });
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: TOKEN, cloudEngine: ENGINE, desktopEngine: ENGINE });
   writeFileSync(join(fx.root, "desktop", "room-plan.json"), "{}");
   writeFileSync(join(fx.root, "cloud", "room-plan.json"), "{}");
 }, hostTimeout(180_000));

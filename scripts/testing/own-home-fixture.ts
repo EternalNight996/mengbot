@@ -55,7 +55,7 @@ export interface OwnHomeFixture {
 }
 
 export async function launchOwnHomeFixture({ env = {} }: { env?: NodeJS.ProcessEnv } = {}): Promise<OwnHomeFixture> {
-  const root = mkdtempSync(join(tmpdir(), "mb-own-home-"));
+  const root = mkdtempSync(join(tmpdir(), "mengbot-own-home-"));
   const children = new Set<ChildProcess>();
   let logs = "";
 

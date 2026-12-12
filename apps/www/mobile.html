@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- 已下线（2026-11-21）：边缘把 /mobile.html、/mobile 302 到 https://app.mengbot.com.cn/download.html，
+     首页 iOS / Android 卡片也直接指向下载页。文件保留只为回滚，不要再往这一页加内容。 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>MengBot 移动端安装 · 临时方案</title>
+<meta name="description" content="MengBot iOS / Android 移动端临时安装说明：使用手机浏览器打开 Cloud，并添加到主屏幕。" />
+<meta name="theme-color" content="#0b0d10" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self' https:;" />
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="./assets/icon.png" />
+<link rel="stylesheet" href="./styles.css?v=20261120b" />
+<style>
+.mobile-page{max-width:760px;margin:0 auto;padding:64px 22px 80px}
+.mobile-page .brand{justify-content:center;margin-bottom:36px}
+.mobile-page h1{font-size:clamp(32px,8vw,52px);line-height:1.05;letter-spacing:-1.6px;text-align:center;margin:0 0 14px}
+.mobile-page .lead{text-align:center;color:var(--ink-2);margin:0 auto 34px;max-width:560px}
+.mobile-card{background:linear-gradient(180deg,rgba(20,24,32,.96),rgba(12,15,21,.98));border:1px solid var(--line);border-radius:20px;padding:22px;margin-bottom:14px}
+.mobile-card h2{margin:0 0 8px;font-size:20px}
+.mobile-card p{margin:0 0 14px;color:var(--ink-2);font-size:14px}
+.mobile-card ol{margin:0 0 16px;padding-left:20px;color:var(--ink-2);font-size:14px;line-height:1.9}
+.mobile-card .btn{width:100%}
+.mobile-note{font-size:12px;color:var(--ink-3);text-align:center;margin-top:24px;line-height:1.7}
+@media(max-width:640px){.mobile-page{padding:38px 16px 56px}}
+</style>
+</head>
+<body>
+<main class="mobile-page">
+  <a class="brand" href="./index.html"><img src="./assets/logo.svg" alt="" width="34" height="34" /><span>MengBot<small>移动端</small></span></a>
+  <p class="eyebrow" style="text-align:center">iOS · ANDROID</p>
+  <h1>先在手机上<br/><span class="grad">把 MengBot 装起来。</span></h1>
+  <p class="lead">当前移动端还没有独立域名和正式商店包，先用可安装的网页版过渡。装到主屏幕后，和 App 一样从桌面打开。</p>
+  <section class="mobile-card">
+    <h2>iPhone / iPad</h2>
+    <p>使用 Safari 打开 MengBot Cloud，然后添加到主屏幕。</p>
+    <ol><li>用 Safari 打开 <b>cloud.mengbot.com.cn</b></li><li>点底部「分享」</li><li>选择「添加到主屏幕」</li><li>确认名称 MengBot</li></ol>
+    <a class="btn btn-primary" href="https://cloud.mengbot.com.cn/account" target="_blank" rel="noopener">打开 iPhone 版 →</a>
+  </section>
+  <section class="mobile-card">
+    <h2>Android</h2>
+    <p>使用 Chrome 打开 MengBot Cloud，然后安装到主屏幕。</p>
+    <ol><li>用 Chrome 打开 <b>cloud.mengbot.com.cn</b></li><li>点右上角菜单</li><li>选择「安装应用」或「添加到主屏幕」</li><li>确认安装</li></ol>
+    <a class="btn btn-primary" href="https://cloud.mengbot.com.cn/account" target="_blank" rel="noopener">打开 Android 版 →</a>
+  </section>
+  <p class="mobile-note">这是临时方案：不经过 App Store / Google Play，不需要新域名。正式 iOS / Android 安装包会在域名与商店资质准备好后替换本页。</p>
+</main>
+</body>
+</html>

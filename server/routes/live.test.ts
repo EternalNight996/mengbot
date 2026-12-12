@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LiveCallState, LiveSettings } from "../../shared/wire.ts";
 import { json, readBody } from "../harness/http.ts";
-import { LiveCallBusyError, LiveCallSignedOutError } from "../live-call-controller.ts";
-import { LIVE_NEEDS_KEY, LiveSessionError } from "../live-call.ts";
+import { LiveCallBusyError, LiveCallSignedOutError } from "../live/live-call-controller.ts";
+import { LIVE_NEEDS_KEY, LiveSessionError } from "../live/live-call.ts";
 import { requiredScope } from "../request-auth.ts";
 import { createLiveRoutes, type LiveRouteDeps } from "./live.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -210,6 +210,24 @@ describe("live routes", () => {
       expect((await request(d, "POST", "/api/live/device-revoked", undefined, { "x-mengbot-companion": "1" })).status).toBe(400);
       expect((await request(d, "POST", "/api/live/device-revoked", undefined, fromPhone("a/b"))).status).toBe(400);
       expect(d.calls.deviceRevoked).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("testing a China-hosted provider", () => {
+    const config = { provider: "moss" as const, endpoint: "", model: "", key: "moss-key", voice: "" };
+    it("says which provider answered, and how fast", async () => {
+      const d = deps({ domesticConfig: () => config, probeDomestic: vi.fn(async () => ({ ok: true as const, latencyMs: 42, provider: "MOSS-Live" })) });
+      expect(await request(d, "POST", "/api/live/domestic/test", {})).toEqual({ status: 200, body: { ok: true, latencyMs: 42, provider: "MOSS-Live" } });
+      expect(d.probeDomestic).toHaveBeenCalledWith(config);
+    });
+    it("passes the vendor's own refusal back in words", async () => {
+      const d = deps({ domesticConfig: () => config, probeDomestic: vi.fn(async () => ({ ok: false as const, reason: "invalid api key" })) });
+      expect(await request(d, "POST", "/api/live/domestic/test", {})).toEqual({ status: 200, body: { ok: false, reason: "invalid api key" } });
+    });
+    it("asks for a China-hosted provider before testing one", async () => {
+      const d = deps({ domesticConfig: () => null, probeDomestic: vi.fn() });
+      expect((await request(d, "POST", "/api/live/domestic/test", {})).status).toBe(409);
+      expect(d.probeDomestic).not.toHaveBeenCalled();
     });
   });
 });

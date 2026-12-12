@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
-import { safetyFloorClears } from "../safety-floor-gate.ts";
+import { safetyFloorClears } from "../safety/safety-floor-gate.ts";
 
 /** Approval identity preserves every command byte, including whitespace and
  * newlines. Callers must supply native shell input, never a display preview. */

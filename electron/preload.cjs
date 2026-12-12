@@ -46,7 +46,7 @@ ipcRenderer.on("app:open-settings", (_event, section) => {
 });
 
 // The full bridge goes only to the local server's UI; a remote page gets the safe subset, and main enforces the same rule.
-const localOrigin = process.argv.find((arg) => arg.startsWith("--mb-local-origin="))?.slice("--mb-local-origin=".length) ?? null;
+const localOrigin = process.argv.find((arg) => arg.startsWith("--mengbot-local-origin="))?.slice("--mengbot-local-origin=".length) ?? null;
 const isLocalPage = !localOrigin || location.origin === localOrigin;
 
 // The window's own rail of places stands at its left edge (electron/chrome-rail.mjs): main says how wide, and every page
@@ -105,13 +105,13 @@ const remoteKeys = isLocalPage ? REMOTE_SAFE : new Set([...REMOTE_SAFE, ...(upda
 
 // Keep in parity with shared/workspace-backup-client.ts (a sandboxed preload cannot import it).
 const COMPANY_BACKUP_CLIENT_KEYS = [
-  "mb-drafts", "mb-draft-attachments", "mb-draft-send-ids", "mb-draft-channel-modes",
-  "mb-skin", "mb-show-threads", "mb-show-run-card", "mb-send-key", "mb-color-user-bubbles", "mb-chat-width", "mengbot.sidebarDensity",
+  "mengbot-drafts", "mengbot-draft-attachments", "mengbot-draft-send-ids", "mengbot-draft-channel-modes",
+  "mengbot-skin", "mengbot-show-threads", "mengbot-show-run-card", "mengbot-send-key", "mengbot-color-user-bubbles", "mengbot-chat-width", "mengbot.sidebarDensity",
   "mengbot.sidebarToolsLayout",
   "mengbot.sidebarCollapsedSections.v1", "mengbot.sidebarSectionOrder.v1",
-  "mb-analytics-opt-out", "mengbot.remote-voice.v1",
+  "mengbot-analytics-opt-out", "mengbot.remote-voice.v1",
 ];
-if (isLocalPage && !desktopRemoteClient && process.argv.includes("--mb-company-desktop=1")) {
+if (isLocalPage && !desktopRemoteClient && process.argv.includes("--mengbot-company-desktop=1")) {
   ipcRenderer.on("company-backups:collect-client-state", (_event, request) => {
     if (!request || typeof request.requestId !== "string" || !/^[a-f0-9-]{36}$/.test(request.requestId)) return;
     try {
@@ -131,9 +131,9 @@ if (isLocalPage && !desktopRemoteClient && process.argv.includes("--mb-company-d
 }
 
 // main passes app.getVersion(): a server's page carries that server's version, so About asks this for the app's own.
-const appVersion = (process.argv.find((arg) => arg.startsWith("--mb-app-version="))?.slice("--mb-app-version=".length) ?? "").slice(0, 64);
+const appVersion = (process.argv.find((arg) => arg.startsWith("--mengbot-app-version="))?.slice("--mengbot-app-version=".length) ?? "").slice(0, 64);
 // The name main frames this app's pinned page under (a web panel): its frame may load the page the person pinned.
-const panelFrame = (process.argv.find((arg) => arg.startsWith("--mb-panel-frame="))?.slice("--mb-panel-frame=".length) ?? "").slice(0, 96);
+const panelFrame = (process.argv.find((arg) => arg.startsWith("--mengbot-panel-frame="))?.slice("--mengbot-panel-frame=".length) ?? "").slice(0, 96);
 
 const bridge = {
   platform: process.platform,
@@ -141,6 +141,11 @@ const bridge = {
   app: { version: appVersion, ownPage: isLocalPage },
   /** This app's page only: the frame name a pinned page (a web panel) is framed under, so main lets that frame load. */
   webPanelFrame: panelFrame,
+  /** Which site domain the app talks to (Settings → Experimental features); mirrored to main so the updater and Cloud client follow it. */
+  siteDomain: {
+    get: () => ipcRenderer.invoke("site-domain:get"),
+    set: (value) => ipcRenderer.invoke("site-domain:set", value),
+  },
   // Safe on a cloud page: the person chooses in a native menu, or a circle of the rail main listed (only for this app's
   // page and a hosted Cloud's, never addresses), and only from their click; no saved-list reads, host files or secrets.
   workspaces: {
@@ -251,6 +256,15 @@ const bridge = {
   routines: {
     wakeState: () => ipcRenderer.invoke("routines:wake-state"),
     keepAwake: (enabled) => ipcRenderer.invoke("routines:keep-awake", enabled),
+  },
+  /** Secrets stay in the main process; the renderer sees only status and narrow actions. */
+  companionAccount: {
+    state: () => ipcRenderer.invoke("companion-account:state"),
+    requestCode: (email) => ipcRenderer.invoke("companion-account:request-code", email),
+    verifyCode: (email, code) => ipcRenderer.invoke("companion-account:verify-code", email, code),
+    retry: () => ipcRenderer.invoke("companion-account:retry"),
+    prepare: () => ipcRenderer.invoke("companion-account:prepare"),
+    signOut: () => ipcRenderer.invoke("companion-account:sign-out"),
   },
   /** Full/Custom never go through the loopback API, only the embedded server's private utilityProcess port. */
   approvals: {
@@ -386,6 +400,22 @@ const bridge = {
       ? ipcRenderer.invoke("open-at-login:set", on === true) : Promise.reject(new Error("Turn on the switch to open MengBot at login.")),
   },
   setCredential: (name, value) => ipcRenderer.invoke("credential:set", name, value),
+  // Reading one back needs the person's Cloud password; main checks it and never keeps the answer.
+  revealCredential: (name, password) => ipcRenderer.invoke("credential:reveal", name, password),
+  // The person's MengBot account: main runs the device flow and keeps the token in the OS store. This bridge only
+  // ever carries state, the user_code while waiting, models and 梦币; no token, no device_code.
+  mengbotAccount: {
+    state: () => ipcRenderer.invoke("mengbot-account:state"),
+    connect: () => ipcRenderer.invoke("mengbot-account:connect"),
+    cancel: () => ipcRenderer.invoke("mengbot-account:cancel"),
+    signOut: () => ipcRenderer.invoke("mengbot-account:sign-out"),
+    refresh: () => ipcRenderer.invoke("mengbot-account:refresh"),
+    onState: (cb) => {
+      const handler = (_event, state) => cb(state);
+      ipcRenderer.on("mengbot-account:state-changed", handler);
+      return () => ipcRenderer.removeListener("mengbot-account:state-changed", handler);
+    },
+  },
 
   updater: {
     check: () => ipcRenderer.invoke("update:check"),
@@ -417,7 +447,7 @@ const bridge = {
       return () => ipcRenderer.removeListener("workspaces:open-settings", handler);
     },
   },
-  cloudAccount: process.argv.includes("--mb-company-desktop=1") ? {
+  cloudAccount: process.argv.includes("--mengbot-company-desktop=1") ? {
     state: () => ipcRenderer.invoke("cloud-account:state"),
     begin: () => ipcRenderer.invoke("cloud-account:begin"),
     signInAgain: () => ipcRenderer.invoke("cloud-account:signInAgain"),
@@ -426,8 +456,14 @@ const bridge = {
     refresh: () => ipcRenderer.invoke("cloud-account:refresh"),
     signOut: () => ipcRenderer.invoke("cloud-account:signOut"),
     openDashboard: () => ipcRenderer.invoke("cloud-account:openDashboard"),
+  marketSubmit: () => ipcRenderer.invoke("cloud-account:marketSubmit"),
+  submitMarketItem: payload => ipcRenderer.invoke("cloud-account:submitMarketItem", payload),
+  marketSubmissions: () => ipcRenderer.invoke("cloud-account:marketSubmissions"),
     offer: () => ipcRenderer.invoke("cloud-account:offer"),
     checkout: (plan, source) => ipcRenderer.invoke("cloud-account:checkout", String(plan), String(source)),
+    // 聚合额度：发钥匙 / 查用量；令牌留在 main，这里只拿到结果
+    aggregateKey: () => ipcRenderer.invoke("cloud-account:aggregateKey"),
+    aggregateUsage: () => ipcRenderer.invoke("cloud-account:aggregateUsage"),
     // The buying sheet: plain text in, outcomes out; the attempt, the token and the checkout page stay in main.
     signInStart: email => ipcRenderer.invoke("cloud-account:signInStart", String(email)),
     signInVerify: code => ipcRenderer.invoke("cloud-account:signInVerify", String(code)),
@@ -469,7 +505,7 @@ const bridge = {
     },
   } : undefined,
   // Either page: the one-time move's line.
-  cloudSendPage: process.argv.includes("--mb-company-desktop=1") ? {
+  cloudSendPage: process.argv.includes("--mengbot-company-desktop=1") ? {
     notice: () => ipcRenderer.invoke("cloud-send:notice"),
     dismiss: signature => ipcRenderer.invoke("cloud-send:dismiss", String(signature)),
     moveRetry: () => isLocalPage || navigator.userActivation?.isActive === true
@@ -508,7 +544,7 @@ const bridge = {
     },
   },
   // Who is signed in on this device: this app's own pages only (main checks the sender). No token ever comes through here.
-  accounts: process.argv.includes("--mb-company-desktop=1") ? {
+  accounts: process.argv.includes("--mengbot-company-desktop=1") ? {
     list: () => ipcRenderer.invoke("accounts:list"),
     signOut: id => ipcRenderer.invoke("accounts:sign-out", String(id)),
     addStart: email => ipcRenderer.invoke("accounts:add-start", String(email)),
@@ -531,12 +567,17 @@ const bridge = {
     },
   } : undefined,
   // Any place's page: opens the accounts sheet on the rail's page, from the person's click. The page learns nothing of them.
-  accountSheet: process.argv.includes("--mb-company-desktop=1") ? {
+  accountSheet: process.argv.includes("--mengbot-company-desktop=1") ? {
     offered: () => ipcRenderer.invoke("accounts:offered"),
     open: () => isLocalPage || navigator.userActivation?.isActive === true
       ? ipcRenderer.invoke("accounts:open") : Promise.reject(new Error("Choose your account to open it.")),
   } : undefined,
-  cloudPlan: process.argv.includes("--mb-company-desktop=1") ? {
+  // 站内弹窗：主进程问 pay，这里只转发结果；令牌从不进页面。
+  inbox: {
+    load: () => ipcRenderer.invoke("inbox:load"),
+    read: (ids) => ipcRenderer.invoke("inbox:read", Array.isArray(ids) ? ids.slice(0, 100) : []),
+  },
+  cloudPlan: process.argv.includes("--mengbot-company-desktop=1") ? {
     state: () => ipcRenderer.invoke("cloud-plan:state"),
     manage: () => isLocalPage || navigator.userActivation?.isActive === true
       ? ipcRenderer.invoke("cloud-plan:manage") : Promise.reject(new Error("Choose Manage to open your Plan page.")),
@@ -559,7 +600,7 @@ const bridge = {
     restartNow: () => navigator.userActivation?.isActive === true
       ? ipcRenderer.invoke("cloud-plan:restart-now") : Promise.reject(new Error("Choose Restart now to restart the Cloud.")),
   } : undefined,
-  organization: process.argv.includes("--mb-company-desktop=1") ? {
+  organization: process.argv.includes("--mengbot-company-desktop=1") ? {
     settingsOpened: () => ipcRenderer.invoke("organization:settings-opened"),
     state: () => ipcRenderer.invoke("organization:state"),
     begin: input => ipcRenderer.invoke("organization:begin", input),
@@ -573,7 +614,7 @@ const bridge = {
       return () => ipcRenderer.removeListener("organization:state-changed", handler);
     },
   } : undefined,
-  companyBackups: process.argv.includes("--mb-company-desktop=1") ? {
+  companyBackups: process.argv.includes("--mengbot-company-desktop=1") ? {
     state: () => ipcRenderer.invoke("company-backups:state"),
     list: () => ipcRenderer.invoke("company-backups:list"),
     create: input => ipcRenderer.invoke("company-backups:create", input),
@@ -647,15 +688,7 @@ const bridge = {
       if (analyticsChoice === undefined) analyticsChoice = savedAnalyticsChoice();
       return analyticsChoice;
     },
-    consent: () => {
-      if (!isLocalPage) return "unknown";
-      try { return ipcRenderer.sendSync("desktop-analytics:consent:read") || "unknown"; } catch { return "unknown"; }
-    },
-    ...(isLocalPage ? {
-      set: enabled => { analyticsChoice = enabled === true; return ipcRenderer.invoke("desktop-analytics:set", analyticsChoice); },
-      setConsent: granted => ipcRenderer.invoke("desktop-analytics:consent:set", granted === true),
-      track: (event, props) => ipcRenderer.invoke("desktop-analytics:track", String(event), props && typeof props === "object" ? props : {}),
-    } : {}),
+    ...(isLocalPage ? { set: enabled => { analyticsChoice = enabled === true; return ipcRenderer.invoke("desktop-analytics:set", analyticsChoice); } } : {}),
   },
   desktopLanguage: {
     choice: () => {

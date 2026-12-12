@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { BrowserSitesTarget } from "../browser-sites.ts";
+import type { BrowserSitesTarget } from "../browser/browser-sites.ts";
 import { json, readBody } from "../harness/http.ts";
 import { requiredScope, type RequestAuth } from "../request-auth.ts";
 import { createBrowserSiteRoutes, type BrowserSitesRef } from "./browser-sites.ts";

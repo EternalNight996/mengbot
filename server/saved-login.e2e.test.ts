@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
 
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { FakeLoginPage, LOGIN_FORM } from "./testing/fake-login-page.ts";
 import { freePortBlock } from "./testing/ports.ts";
@@ -53,7 +53,7 @@ async function browserFixture(url: string, cuaRecord?: string) {
   });
   await new Promise<void>((ready) => bridge.listen(port, "127.0.0.1", ready));
 
-  const tools = mkdtempSync(join(tmpdir(), "mb-saved-login-e2e-"));
+  const tools = mkdtempSync(join(tmpdir(), "mengbot-saved-login-e2e-"));
   const binaryPath = join(tools, "agent-browser");
   // The stand-in agent-browser: always running, `close` and `set` do nothing, `mcp` answers get_url and eval from the
   // page, and every other command goes to the bridge.
@@ -206,7 +206,7 @@ it.skipIf(process.platform === "win32")("fills a login saved for example.com on 
 // Auto mounts this computer only on macOS and Windows, and the stand-in browser is a shebang script.
 it.runIf(process.platform === "darwin")("on Auto, signs in in the bot's own browser beside this computer, never on the person's screen", async () => {
   // What the desktop app hands its own server once computer control is ready; the driver itself never runs here.
-  const record = join(mkdtempSync(join(tmpdir(), "mb-saved-login-cua-")), "cua-connection.json");
+  const record = join(mkdtempSync(join(tmpdir(), "mengbot-saved-login-cua-")), "cua-connection.json");
   writeFileSync(record, JSON.stringify({
     mode: "embedded", status: "ready", socketPath: join(dirname(record), "cua.sock"), mcpCommand: "/fixture/cua-driver", mcpArgs: ["mcp"], mcpEnv: {},
   }), { mode: 0o600 });

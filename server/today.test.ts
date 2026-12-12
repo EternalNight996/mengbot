@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { failedTurnTool } from "../shared/failed-turn.ts";
 import type { NeedsYouItem } from "../shared/today.ts";
 import { TRIAL_CREDIT_REFUSED } from "../shared/trial-credit.ts";
-import { SEES_EVERYTHING, VisibleSet, routineVisible } from "./bot-visibility.ts";
+import { SEES_EVERYTHING, VisibleSet, routineVisible } from "./bot/bot-visibility.ts";
 import { DATA_DIR } from "./config.ts";
-import { closeMessageDb } from "./message-db.ts";
+import { closeMessageDb } from "./message/message-db.ts";
 import { Store, type Message } from "./store.ts";
 import { todayReport, type TodaySources, type TodayViewer } from "./today.ts";
 

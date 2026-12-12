@@ -7,10 +7,10 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BrowserLive } from "../../server/browser-live.ts";
-import { BrowserRuntime } from "../../server/browser-runtime.ts";
-import { agentBrowserIntegration, closeBrowserSession, resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
-import { browserRuntimeEnv } from "../../server/browser-runtime.ts";
+import { BrowserLive } from "../../server/browser/browser-live.ts";
+import { BrowserRuntime } from "../../server/browser/browser-runtime.ts";
+import { agentBrowserIntegration, closeBrowserSession, resolveAgentBrowserBinary } from "../../server/browser/browser-engine.ts";
+import { browserRuntimeEnv } from "../../server/browser/browser-runtime.ts";
 import { openGate } from "../../server/browser/egress/gate.ts";
 import { removeTempDir } from "../../server/testing/cleanup.ts";
 import { normalizeV1, runV1Session, startV1Pages } from "../../server/browser/viewers/testing/v1-session.ts";
@@ -18,10 +18,10 @@ import { normalizeV1, runV1Session, startV1Pages } from "../../server/browser/vi
 const binary = process.env.MB_AGENT_BROWSER_PATH ?? resolveAgentBrowserBinary({ env: process.env });
 const chrome = process.env.MB_CHROME_PATH;
 if (!binary || !chrome) throw new Error("Set MB_AGENT_BROWSER_PATH (or install agent-browser) and MB_CHROME_PATH.");
-const sockets = mkdtempSync(join(tmpdir(), "mb-v1-golden-"));
+const sockets = mkdtempSync(join(tmpdir(), "mengbot-v1-golden-"));
 const pages = await startV1Pages();
 const gate = await openGate({ decide: async () => null });
-const session = `mb-v1-golden-${randomBytes(4).toString("hex")}`;
+const session = `mengbot-v1-golden-${randomBytes(4).toString("hex")}`;
 const spec = agentBrowserIntegration({
   binaryPath: binary, session, encryptionKey: randomBytes(32).toString("hex"), persistent: false, egressPort: gate.port,
   env: { ...process.env, AGENT_BROWSER_EXECUTABLE_PATH: chrome, AGENT_BROWSER_SOCKET_DIR: sockets },

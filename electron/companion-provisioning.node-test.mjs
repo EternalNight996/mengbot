@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
 
-import { createControlPlaneClient } from "./control-plane-client.mjs";
+import { createControlPlaneClient } from "../shared/runtime/control-plane-client.mjs";
 import {
   COMPANION_ACCOUNT_EMAIL_FIELD,
   COMPANION_ACCOUNT_TOKEN_FIELD,

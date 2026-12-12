@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { hostedModelPolicy } from "./hosted-models.ts";
+import { hostedModelPolicy } from "./hosted/hosted-models.ts";
 import { ProviderRegistry } from "./harness/registry.ts";
 import { ClaudeDriver } from "./drivers/claude.ts";
 import { CodexDriver } from "./drivers/codex.ts";
@@ -16,7 +16,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   for (const directory of directories.splice(0)) await removeTempDir(directory);
 });
-const directory = () => { const value = mkdtempSync(join(tmpdir(), "mb-hosted-models-")); directories.push(value); return value; };
+const directory = () => { const value = mkdtempSync(join(tmpdir(), "mengbot-hosted-models-")); directories.push(value); return value; };
 const token = `mb_workspace_${"a".repeat(43)}`;
 const env = () => ({ MB_ADMIN_URL: "https://admin.example.test", MB_PUBLIC_URL: "https://fixture.example.test", MB_ADMIN_WORKSPACE: "fixture", MB_ADMIN_MEMBERSHIP: "portal",
   MB_HOSTED_MODEL_TOKEN: token, MB_HOSTED_MODELS: JSON.stringify({ anthropic: ["claude-fixture"], openai: ["gpt-fixture"], openrouter: ["provider/fixture"] }) });
@@ -32,8 +32,8 @@ it("requires an explicit complete hosted policy and leaves normal desktops alone
 it("preserves allowed choices, normalizes legacy routes, and replaces only unassigned choices", () => {
   const policy = hostedModelPolicy(directory(), env())!;
   expect(policy.select({ instanceId: "claude", model: "claude-fixture", effort: "high" })).toEqual({ instanceId: "claude", model: "claude-fixture", effort: "high" });
-  expect(policy.select({ instanceId: "codex", model: "mb-managed-openai::gpt-fixture" })).toEqual({ instanceId: "codex", model: "gpt-fixture" });
-  expect(policy.select({ instanceId: "opencode", model: "mb-managed-openrouter/provider/fixture" })).toEqual({ instanceId: "opencode", model: "provider/fixture" });
+  expect(policy.select({ instanceId: "codex", model: "mengbot-managed-openai::gpt-fixture" })).toEqual({ instanceId: "codex", model: "gpt-fixture" });
+  expect(policy.select({ instanceId: "opencode", model: "mengbot-managed-openrouter/provider/fixture" })).toEqual({ instanceId: "opencode", model: "provider/fixture" });
   expect(policy.select({ instanceId: "codex", model: "removed-model" })).toEqual({ instanceId: "codex", model: "gpt-fixture" });
   expect(policy.select({ instanceId: "other", model: "personal" })).toEqual({ instanceId: "claude", model: "claude-fixture" });
   expect(policy.allows({ instanceId: "codex", model: "personal" })).toBe(false);

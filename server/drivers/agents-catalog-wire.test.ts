@@ -70,43 +70,45 @@ const CHIEF_ONLY_TOOLS = ["create_bot", "list_team_setup", "list_team_library", 
 const CHIEF_TARGET_TOOLS = ["propose_profile", "propose_model"];
 const CHIEF_PROFILE_TARGET = " A Chief of Staff may pass for_bot_id (from list_bots) for a requested change to another bot in its section.";
 const TEAMWORK_TOOLS = ["list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_threads", "close_thread", "start_thread", "post_to_room"];
-const MENGBOT_TOOLS = ["list_unread_notifications", "mark_notifications_read"];
-/** MengBot's tools may make its list at most this much longer than the same Chief's without them. */
-const MENGBOT_ADDS = 0.02;
+const MENGBOT_TOOLS = ["list_unread_notifications", "mark_notifications_read", "market_search", "mall_search"];
+/** MengBot's tools may make its list at most this much longer than the same Chief's without them: the notification
+ * pair, the shop search and the market search are the only four, so the bound still catches a fifth. */
+const MENGBOT_ADDS = 0.05;
 const RESEARCH_TOOLS = ["x_search", "research_search", "research_endpoint", "research_call"];
 /** Only on the person's own Cloud: never on the fullest profile, a Team Cloud's. */
 const OWN_CLOUD_TOOLS = ["ask_for_computer"];
 /** The fullest profile, checked in whole; every other one is pinned by tool names, bytes and sha256. */
 const FULL = "skills+shared+voice+escalations+x+team";
 
+/** Bytes when the budget was last set; a profile may move at most 2% either way (lower it to lock in a win). */
 const BUDGET_BASELINE: Record<string, number> = {
-  "default": 58110,
-  "voice": 58891,
-  "shared": 60375,
-  "shared+voice": 61156,
-  "skills": 60929,
-  "skills+voice": 61710,
-  "skills+shared": 63194,
-  "skills+shared+voice": 63975,
-  "non-chief": 48894,
-  "voice+non-chief": 49675,
-  "shared+non-chief": 51159,
-  "shared+voice+non-chief": 51940,
-  "skills+non-chief": 51713,
-  "skills+voice+non-chief": 52494,
-  "skills+shared+non-chief": 53978,
-  "skills+shared+voice+non-chief": 54759,
-  "skills+shared+voice+cloud-home": 63741,
-  "skills+shared+voice+non-chief+cloud-home": 54525,
-  "default+legacy-switches": 58110,
-  "default+mengbot": 58761,
-  "skills+shared+voice+mengbot": 64626,
-  "skills+shared+voice+escalations": 64805,
-  "skills+shared+voice+escalations+x": 68644,
-  "skills+shared+voice+escalations+x+team": 68644,
-  "default+no-computer-pick": 56906,
-  "default+room": 49816,
-  "non-chief+room": 40600,
+  "default": 59745,
+  "voice": 60526,
+  "shared": 62010,
+  "shared+voice": 62791,
+  "skills": 62564,
+  "skills+voice": 63345,
+  "skills+shared": 64829,
+  "skills+shared+voice": 65610,
+  "non-chief": 49935,
+  "voice+non-chief": 50716,
+  "shared+non-chief": 52200,
+  "shared+voice+non-chief": 52981,
+  "skills+non-chief": 52754,
+  "skills+voice+non-chief": 54129,
+  "skills+shared+non-chief": 55212,
+  "skills+shared+voice+non-chief": 56394,
+  "skills+shared+voice+cloud-home": 64782,
+  "skills+shared+voice+non-chief+cloud-home": 55566,
+  "default+legacy-switches": 59745,
+  "default+mengbot": 61882,
+  "skills+shared+voice+mengbot": 67747,
+  "skills+shared+voice+escalations": 66440,
+  "skills+shared+voice+escalations+x": 70279,
+  "skills+shared+voice+escalations+x+team": 69416,
+  "default+no-computer-pick": 58541,
+  "default+room": 50849,
+  "non-chief+room": 41633,
 };
 
 const RPC_PREFIX = '{"jsonrpc":"2.0","id":1,"result":';
@@ -223,7 +225,7 @@ describe("agents proxy tools/list golden", () => {
       for (const alias of ["delegate_bot", "ask_bot", "send_to_bot", "check_delegation", "wait_delegation"]) expect(tools.has(alias), `${name}: ${alias}`).toBe(false);
       expect(JSON.stringify([...tools.values()])).not.toMatch(/Deprecated alias|works for this release/);
       const coordinate = tools.get("coordinate_bots")!.inputSchema.properties;
-      expect(Object.keys(coordinate)).toEqual(["group_id", "bot_ids", "message", "reason", "rework", "thread", "title", "in_my_folder", "reply", "consult", "done_when", "answers"]);
+      expect(Object.keys(coordinate)).toEqual(["group_id", "bot_ids", "message", "reason", "rework", "thread", "title", "in_my_folder", "reply", "consult", "done_when", "acceptance", "answers"]);
       expect(coordinate.thread).toMatchObject({ type: "string", description: expect.stringContaining("threadId") });
       expect(coordinate.thread!.enum).toBeUndefined();
       expect(coordinate.reply!.enum).toEqual(["resume", "none"]);
@@ -377,7 +379,7 @@ describe("agents proxy tools/list from the packaged bundle", () => {
 
   it("serves the same bytes with no source tree beside it", async () => {
       // Same esbuild options as scripts/bundle-server.mjs: the proxy runs as its own process from one inlined file.
-    directory = realpathSync(mkdtempSync(join(tmpdir(), "mb-agents-proxy-bundle-")));
+    directory = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-agents-proxy-bundle-")));
     await build({
       entryPoints: [PROXY_SOURCE],
       bundle: true,

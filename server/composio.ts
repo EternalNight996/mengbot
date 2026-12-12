@@ -3,8 +3,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 import { managedConnectorUnavailableReason, managedCustomAuthReason } from "../shared/connector-availability.ts";
-import { CN_APPS, appsRegion } from "./apps-cn.ts";
-import { loadMarketApps } from "./market-apps.ts";
+import { CN_APPS, appsRegion } from "./market/apps-cn.ts";
+import { loadMarketApps } from "./market/market-apps.ts";
 import {
   DEFAULT_BACKEND_ORIGIN,
   apiBase,
@@ -15,9 +15,9 @@ import {
   projectHeaders,
   refusedAuthConfigReason,
   responseError,
-} from "./composio-project.ts";
-import { MULTI_ACCOUNT_CONFIG, authConfigRefusal, ensureProjectSession, projectApiKey, sessionForToolkit } from "./composio-session.ts";
-import { authConfigUseLine, noManagedAuthToolkit, withNoManagedAuthNote } from "./connector-auth-config-hint.ts";
+} from "./composio/composio-project.ts";
+import { MULTI_ACCOUNT_CONFIG, authConfigRefusal, ensureProjectSession, projectApiKey, sessionForToolkit } from "./composio/composio-session.ts";
+import { authConfigUseLine, noManagedAuthToolkit, withNoManagedAuthNote } from "./connector/connector-auth-config-hint.ts";
 import { planAccountLink } from "../shared/connector-account-link.ts";
 import type { CuratedConnectorSlug } from "../shared/connector-curated.ts";
 import { CONNECTOR_TOOL_NAME_PATTERN, type ConnectorToolGrant } from "../shared/wire.ts";
@@ -28,12 +28,12 @@ import {
   CONNECTOR_SERVICE_SLUGS_MAX_BYTES,
   serializeConnectorAllowedTools,
   serializeConnectorServiceSlugs,
-} from "./connector-advertisement.ts";
-import { serviceSlugFor, serviceSlugForCandidates } from "./connector-verdict.ts";
-import { parseMcpResponse, withToolsListFallback } from "./connector-tools-list.ts";
-import { brokerAccess, type BrokerAccess } from "./composio-broker-access.ts";
-export { applyManagedBrokerMessage, brokerAccess, setManagedBrokerAccess, type BrokerAccess } from "./composio-broker-access.ts";
-export { prepareProjectSession, trustedSessionMcpUrl } from "./composio-session.ts";
+} from "./connector/connector-advertisement.ts";
+import { serviceSlugFor, serviceSlugForCandidates } from "./connector/connector-verdict.ts";
+import { parseMcpResponse, withToolsListFallback } from "./connector/connector-tools-list.ts";
+import { brokerAccess, type BrokerAccess } from "./composio/composio-broker-access.ts";
+export { applyManagedBrokerMessage, brokerAccess, setManagedBrokerAccess, type BrokerAccess } from "./composio/composio-broker-access.ts";
+export { prepareProjectSession, trustedSessionMcpUrl } from "./composio/composio-session.ts";
 
 function toolkitBase() {
   return (process.env.MB_COMPOSIO_TOOLKITS_API ?? `${DEFAULT_BACKEND_ORIGIN}/api/v3`).replace(/\/$/, "");
@@ -631,7 +631,7 @@ async function collectConnectorTools(cfg: AppConfig): Promise<Record<string, Con
   const candidates = connected ? Object.keys(connected) : [];
   const initialize = await relayMcp(cfg, {
     jsonrpc: "2.0",
-    id: "mb-grants-initialize",
+    id: "mengbot-grants-initialize",
     method: "initialize",
     params: {
       protocolVersion: "2025-03-26",
@@ -653,14 +653,14 @@ async function collectConnectorTools(cfg: AppConfig): Promise<Record<string, Con
   for (let page = 0; page < TOOLS_LIST_PAGES_MAX; page += 1) {
     const list = await relayMcp(cfg, {
       jsonrpc: "2.0",
-      id: "mb-grants-tools",
+      id: "mengbot-grants-tools",
       method: "tools/list",
       params: cursor ? { cursor } : {},
     }, transportSessionId);
     if (list.status !== 200) {
       throw new Error(await responseErrorFromBytes(list.status, list.bytes));
     }
-    const frame = parseMcpResponse(new TextDecoder().decode(list.bytes), "mb-grants-tools");
+    const frame = parseMcpResponse(new TextDecoder().decode(list.bytes), "mengbot-grants-tools");
     const error = frame && typeof frame.error === "object" && frame.error !== null
       ? (frame.error as { message?: unknown }).message
       : undefined;
@@ -859,7 +859,7 @@ export async function authorizeService(cfg: AppConfig, slug: string, requestedAl
   const serviceAccounts = accounts.filter((account) =>
     account.toolkit?.slug !== undefined && canonicalToolkitSlug(account.toolkit.slug) === toolkit
   );
-  const plan = planAccountLink(toolkit, serviceAccounts, alias, MULTI_ACCOUNT_CONFIG.max_accounts_per_toolkit, () => `mb-retry-${randomUUID()}`);
+  const plan = planAccountLink(toolkit, serviceAccounts, alias, MULTI_ACCOUNT_CONFIG.max_accounts_per_toolkit, () => `mengbot-retry-${randomUUID()}`);
   if (!plan.ok) throw inputError(plan.error, plan.status);
   for (const id of plan.replace) await deleteConnectedAccount(apiKey, id);
   const linkRequest: AccountLinkRequest = { toolkit };

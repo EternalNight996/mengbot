@@ -10,7 +10,7 @@ import {
   turnOutcomeLine,
   whenLabel,
   type RecentWorkStore,
-} from "./recent-work.ts";
+} from "./recent/recent-work.ts";
 import type { GroupRecord, TaskRecord } from "./store.ts";
 
 const task = (threadId: string, title: string): TaskRecord => ({ threadId, title, createdAt: 1, resumeCursors: {} } as TaskRecord);

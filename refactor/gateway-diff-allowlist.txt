@@ -1,0 +1,34 @@
+# gateway-diff-allowlist.txt —— ops-switch --verify 的「已知无害差异」清单
+#
+# 生成物与生产 Caddyfile 不可能逐字节相同：片段复用 vs 展开、缩进块、redir 的隐式 matcher。
+# 这里逐条记录为什么等价。任何时候出现**清单外**差异，--verify 就会失败、--apply 会拒绝。
+# 每扩展一次 schema，就应该减少几条；新增 host/路由时才会加条目。
+
+# ── 1. redir 的 matcher 写法：Caddy 的 `redir <to> <code>` 默认 matcher 就是 * ──
+P redir https://market.mengbot.com.cn{uri} permanent
+G redir * https://market.mengbot.com.cn{uri} permanent
+P redir https://app.mengbot.com.cn{uri} 308
+G redir * https://app.mengbot.com.cn{uri} 308
+P handle /unlock* {
+P redir https://pay.mengbot.com.cn{uri} 302
+G redir /unlock* https://pay.mengbot.com.cn{uri} 302
+
+# ── 2. 根路径 302：生产用命名 matcher @cloudRoot，生成物直接写成路径 ──
+P @cloudRoot path /
+P handle @cloudRoot {
+P redir * /account 302
+G redir / /account 302
+
+# ── 3. reverse_proxy 的块形态：生成物统一带 header_up Host，生产在部分位置是裸指令 ──
+P reverse_proxy docs:3000
+G reverse_proxy docs:3000 {
+P reverse_proxy http://180.76.144.48:8060
+G reverse_proxy http://180.76.144.48:8060 {
+
+# ── 4. 片段复用 vs 展开：生产用 (site_host) 给 app 复用，生成物把同样的 6 条路由展开在 app 下 ──
+P (site_host) {
+P import site_host
+
+# ── 5. 生产尚未上线的 host：hosts.yaml 已声明，apply 会新增这一段（respond 421 = 不由本边缘服务）──
+G composio.mengbot.com.cn {
+G respond 421

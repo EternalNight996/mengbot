@@ -1,6 +1,7 @@
 import { Children, isValidElement, type EffectCallback, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState, Bot, Group } from "@/state/store";
+import { closeHireDialog, hireDialogSnapshot } from "@/lib/hire-dialog";
 
 const fixture = vi.hoisted(() => ({
   values: [] as unknown[], index: 0, effects: [] as EffectCallback[], advanced: false,
@@ -83,6 +84,7 @@ const listedBots = (tree: ReactElement<Props>[]) => tree.map((node) => (node.pro
 const labelled = (tree: ReactElement<Props>[], label: string) => tree.some((node) => node.props["aria-label"] === label);
 
 beforeEach(() => {
+  closeHireDialog();
   fixture.values = [];
   fixture.advanced = false;
   fixture.storage = new Map();
@@ -322,13 +324,12 @@ describe("Simple-mode sidebar layout", () => {
     expect(item("New chat"), "a new conversation starts from the bot panel").toBeUndefined();
     expect(item("New bot")).toBeDefined();
     expect(item("New group chat")).toBeDefined();
-    expect(item("Templates")).toBeDefined();
     edge(render().tree)!.onAvatars(false);
     expect(fixture.storage.get(SIDEBAR_DENSITY_KEY)).toBe("comfortable");
     expect(render().tree.some((node) => node.type === SimpleRailFooter)).toBe(false);
   });
 
-  it("New Bot makes a bot at once in both modes, Chief of Staff or not; Advanced keeps Create department and Templates", () => {
+  it("New Bot opens the mall-gated hire dialog in both modes, Chief of Staff or not; Advanced keeps Create department", () => {
     fixture.state = { ...fixture.state, bots: [bot("atlas", { chiefOfStaff: true }), bot("bea")] };
     const openMenu = () => {
       const plus = () => render().tree.find((node) => node.type === "button" && node.props["aria-label"] === "New or share")!;
@@ -337,15 +338,17 @@ describe("Simple-mode sidebar layout", () => {
       return (label: string) => tree.find((node) => node.type === "button" && nodes(node.props.children).concat(node).some((part) => Children.toArray(part.props.children).includes(label)));
     };
     (openMenu()("New bot")!.props.onClick as () => void)();
-    expect(fixture.dispatch.mock.calls.map(([action]) => action)).toEqual([{ type: "newBot" }]);
+    expect(fixture.dispatch, "the quick add must not create a bot past the mall search").not.toHaveBeenCalled();
+    expect(hireDialogSnapshot()).toMatchObject({ open: true });
+    closeHireDialog();
     fixture.dispatch.mockClear();
     fixture.values = [];
     fixture.advanced = true;
     const item = openMenu();
     expect(item("Create department")).toBeDefined();
-    expect(item("Templates")).toBeDefined();
     (item("New Bot")!.props.onClick as () => void)();
-    expect(fixture.dispatch.mock.calls.map(([action]) => action)).toEqual([{ type: "newBot" }]);
+    expect(fixture.dispatch).not.toHaveBeenCalled();
+    expect(hireDialogSnapshot()).toMatchObject({ open: true });
   });
 
   const railSearch = (tree: ReactElement<Props>[]) => tree.find((node) => node.type === "button" && node.props["aria-label"] === "Search bots and messages")!.props.onClick as () => void;
@@ -361,7 +364,7 @@ describe("Simple-mode sidebar layout", () => {
 
   it("opens the command palette instead when a side panel holds the sidebar collapsed", () => {
     const opened = vi.fn();
-    window.addEventListener("mb:open-command-palette", opened);
+    window.addEventListener("mengbot:open-command-palette", opened);
     const search = railSearch(render(true).tree);
     expect(edge(render(true).tree), "no edge to drag while a side panel holds it collapsed").toBeUndefined();
     search();

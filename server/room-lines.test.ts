@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { roomResetNote } from "./room-context.ts";
-import { heldMemberLine, isHeldMemberLine } from "./room-holds.ts";
-import { finishedWithoutSummaryLine } from "./room-reply.ts";
-import { roomTurnTimeoutMessage } from "./room-turn-timeout.ts";
+import { roomResetNote } from "./room/room-context.ts";
+import { heldMemberLine, isHeldMemberLine } from "./room/room-holds.ts";
+import { finishedWithoutSummaryLine } from "./room/room-reply.ts";
+import { roomTurnTimeoutMessage } from "./room/room-turn-timeout.ts";
 import "./server-line-packs.ts";
 import { isServerLine } from "./server-lines.ts";
 import { HARNESS_NOTICE } from "./sentinel/normalize.ts";

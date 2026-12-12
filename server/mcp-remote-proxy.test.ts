@@ -9,16 +9,16 @@ import { createInterface } from "node:readline";
 import { build } from "esbuild";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
-import { CALL_TOOL, DESCRIBE_TOOL, INSTRUCTIONS_CHARS, SEARCH_TOOL, SIGNATURE_CHARS } from "./mcp-directory.ts";
-import { gateServer, mcpStdioServer } from "./mcp-gate-config.ts";
+import { CALL_TOOL, DESCRIBE_TOOL, INSTRUCTIONS_CHARS, SEARCH_TOOL, SIGNATURE_CHARS } from "./mcp/mcp-directory.ts";
+import { gateServer, mcpStdioServer } from "./mcp/mcp-gate-config.ts";
 import { SERVER_ROOT } from "./proxy-paths.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 import { makeTestTls, TEST_TLS_HOST } from "./testing/test-tls.ts";
 import { createPageSchema } from "./testing/oversized-tool-schema.ts";
 import { whopLikeCatalog } from "./testing/whop-like-catalog.ts";
-import { schemaBytes, TOOL_SCHEMA_PROFILE_ENV } from "./tool-schema-profile.ts";
-import { TOOL_LIMIT_ENV } from "./tool-count-limit.ts";
+import { schemaBytes, TOOL_SCHEMA_PROFILE_ENV } from "./tool/tool-schema-profile.ts";
+import { TOOL_LIMIT_ENV } from "./tool/tool-count-limit.ts";
 
 const TOKEN = "disposable-remote-fixture-token";
 type Frame = { id?: string | number; method?: string; params?: Record<string, unknown> };
@@ -214,8 +214,8 @@ describe("scoped remote MCP subprocess", () => {
 
   it("runs the shipped helpers without a TypeScript source tree", async () => {
     fixture = await remoteFixture("http");
-    scratch = mkdtempSync(join(tmpdir(), "mb-remote-bundle-"));
-    await build({ entryPoints: ["mcp-gate.ts", "mcp-remote-proxy.ts"].map((name) => join(SERVER_ROOT, name)), outdir: scratch, bundle: true, platform: "node", format: "esm", logLevel: "silent" });
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-remote-bundle-"));
+    await build({ entryPoints: ["mcp/mcp-gate.ts", "mcp/mcp-remote-proxy.ts"].map((name) => join(SERVER_ROOT, name)), outdir: scratch, bundle: true, platform: "node", format: "esm", logLevel: "silent" });
     const gated = gateServer({ name: "notes", server: fixture.spec, budget: 0, threadId: "fixture", toolScope: { allow: ["mcp:notes:read"] } })!;
     gated.args = [join(scratch, "mcp-gate.js")];
     const upstream = JSON.parse(gated.env.MB_GATE_UPSTREAM);
@@ -511,7 +511,7 @@ describe("remote MCP tool directory", () => {
   const withoutProxies = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(https?_proxy|no_proxy|node_use_env_proxy)$/i.test(name)));
 
   // A throwaway certificate for an https:// fake, trusted by the proxy child via NODE_EXTRA_CA_CERTS; undefined without openssl.
-  const tlsDir = mkdtempSync(join(tmpdir(), "mb-remote-proxy-tls-"));
+  const tlsDir = mkdtempSync(join(tmpdir(), "mengbot-remote-proxy-tls-"));
   const tls = makeTestTls(tlsDir);
   afterAll(() => removeTempDir(tlsDir));
 
@@ -633,9 +633,9 @@ describe("remote MCP tool directory", () => {
 
   it("runs from the shipped bundle, schema checks included", async () => {
     fake = await startFakeHttpMcp({ tools: catalog });
-    const scratch = mkdtempSync(join(tmpdir(), "mb-directory-bundle-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-directory-bundle-"));
     try {
-      await build({ entryPoints: [join(SERVER_ROOT, "mcp-remote-proxy.ts")], outdir: scratch, bundle: true, platform: "node", format: "esm", logLevel: "silent" });
+      await build({ entryPoints: [join(SERVER_ROOT, "mcp/mcp-remote-proxy.ts")], outdir: scratch, bundle: true, platform: "node", format: "esm", logLevel: "silent" });
       const descriptor = mcpStdioServer(spec(fake.url), { directory: { name: "whop" } })!;
       start({ ...descriptor, args: [join(scratch, "mcp-remote-proxy.js")] });
       await initialize();

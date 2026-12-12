@@ -1,21 +1,23 @@
-import { liveSavePatch } from "../live-config.ts";
+import { liveSavePatch } from "../live/live-config.ts";
+import { setMallSearchEnabled } from "../drivers/agents-catalog.ts";
 import * as boat from "../boat.ts";
-import { boatCreateRecoverySnapshot, retireDeletedBoatCreate } from "../boat-create-idempotency.ts";
-import { boatDeletionSnapshot } from "../boat-delete-journal.ts";
-import { browserEngineStatus, browserSessionId } from "../browser-engine.ts";
+import { boatCreateRecoverySnapshot, retireDeletedBoatCreate } from "../boat/boat-create-idempotency.ts";
+import { boatDeletionSnapshot } from "../boat/boat-delete-journal.ts";
+import { browserEngineStatus, browserSessionId } from "../browser/browser-engine.ts";
 import { browserEngineKind } from "../browser/config.ts";
-import type { BrowserCleanupCoordinator, BrowserCleanupRequest } from "../browser-lifecycle-cleanup.ts";
-import { finalizeBrowserCleanupMutation, requireBrowserCleanupAcknowledged } from "../browser-lifecycle-cleanup.ts";
-import type { BrowserLive } from "../browser-live.ts";
-import type { BrowserRuntime } from "../browser-runtime.ts";
-import { boatAccountResourceChangeError, vpsAliasResourceChangeError } from "../cloud-backend.ts";
-import { CLOUD_PERSONAL_REFUSAL } from "../cloud-owner.ts";
+import type { BrowserCleanupCoordinator, BrowserCleanupRequest } from "../browser/browser-lifecycle-cleanup.ts";
+import { finalizeBrowserCleanupMutation, requireBrowserCleanupAcknowledged } from "../browser/browser-lifecycle-cleanup.ts";
+import type { BrowserLive } from "../browser/browser-live.ts";
+import type { BrowserRuntime } from "../browser/browser-runtime.ts";
+import { boatAccountResourceChangeError, vpsAliasResourceChangeError } from "../cloud/cloud-backend.ts";
+import { CLOUD_PERSONAL_REFUSAL } from "../cloud/cloud-owner.ts";
 import * as composio from "../composio.ts";
-import {
+import {mallSearchEnabled,
   browserProfilePartitionTarget,
   browserProfileReplacementConflict,
   builtInBrowserEnabled,
   changedInstanceIds,
+  DATA_DIR,
   engineLaunches,
   loadConfig,
   localVmMode,
@@ -30,19 +32,22 @@ import type { InstanceConfigMap, ModelSelection } from "../contracts.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { DECIDER_KEY_REJECTED, deciderIncludedHere, deciderPatchKey, deciderSavePatch, deciderSharedKeyUsable, type Decider } from "../decider/index.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
-import { forgetKey } from "../key-rejections.ts";
-import type { ComputerIdleTimer } from "../computer-idle.ts";
-import { PROVIDER_KEY_KINDS } from "../provider-key-check.ts";
+import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted/hosted-models.ts";
+import { forgetKey } from "../key/key-rejections.ts";
+import type { ComputerIdleTimer } from "../computer/computer-idle.ts";
+import { PROVIDER_KEY_KINDS } from "../provider/provider-key-check.ts";
 import type { SessionRegistry } from "../sessions.ts";
-import type { SharedComputerControl } from "../shared-computer-control.ts";
-import type { SharedComputers } from "../shared-computers.ts";
+import type { SharedComputerControl } from "../shared/shared-computer-control.ts";
+import type { SharedComputers } from "../shared/shared-computers.ts";
 import { parseSkillMd } from "../skills.ts";
 import type { Store } from "../store.ts";
 import * as tts from "../tts/index.ts";
-import * as vps from "../vps-computer.ts";
+import * as vps from "../vps/vps-computer.ts";
 import type { Postiz } from "../postiz/service.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { aiSettingsView, AI_MIGRATION_VERSION } from "../../shared/ai-settings.ts";
+import { aiRevisionConflict, backupBeforeMigration, migrateAiValue, restoreOldAiConfig } from "../ai-settings.ts";
+import { aggregateUsableCapabilityCount } from "../ai-model-resolver.ts";
 
 export interface BusyFlag {
   get(): boolean;
@@ -117,10 +122,57 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
     if (method === "GET" && path === "/api/config") {
       return json(res, 200, configForAccess(configStatus(), auth));
     }
+    // The old provider/model screens write their picks into `ai` once. The copy is written before
+    // the save, so a failed migration can never leave the file without a way back.
+    if (method === "POST" && path === "/api/ai-settings/migrate") {
+      const alreadyCurrent = cfg.ai?.migrationVersion === AI_MIGRATION_VERSION;
+      const backupFile = alreadyCurrent ? cfg.ai?.backupFile ?? null : backupBeforeMigration(DATA_DIR);
+      const outcome = migrateAiValue(cfg, cfg.ai, backupFile);
+      if (outcome.migrated) {
+        saveConfig({ ai: outcome.ai });
+        Object.assign(cfg, loadConfig());
+        broadcast({ kind: "config", ...configStatus() });
+      }
+      return json(res, 200, {
+        migrated: outcome.migrated,
+        ai: aiSettingsView(cfg.ai, {
+          accountConnected: cfg.mengbotAccount?.connected === true,
+          gatewayKeyConfigured: Boolean(cfg.openaiCompat?.key?.trim()) && Boolean(cfg.openaiCompat?.url?.trim()),
+          aggregateUsableCapabilities: aggregateUsableCapabilityCount(),
+        }),
+        ...(outcome.backupFile ? { backupFile: outcome.backupFile } : {}),
+      });
+    }
+    // Put the old sections back exactly as they were. Only the sections the old AI screens owned
+    // are touched; every unrelated setting stays as it is now.
+    if (method === "POST" && path === "/api/ai-settings/restore") {
+      const outcome = restoreOldAiConfig(DATA_DIR, cfg);
+      if (!outcome.ok) {
+        return outcome.alreadyRestored ? json(res, 409, { error: outcome.error, code: "already_restored" })
+          : json(res, 404, { error: outcome.error });
+      }
+      Object.assign(cfg, loadConfig());
+      broadcast({ kind: "config", ...configStatus() });
+      return json(res, 200, {
+        restored: outcome.restored,
+        backupFile: outcome.backupFile,
+        restoreBackupFile: outcome.restoreBackupFile,
+        ai: aiSettingsView(cfg.ai, {
+          accountConnected: cfg.mengbotAccount?.connected === true,
+          gatewayKeyConfigured: Boolean(cfg.openaiCompat?.key?.trim()) && Boolean(cfg.openaiCompat?.url?.trim()),
+          aggregateUsableCapabilities: aggregateUsableCapabilityCount(),
+        }),
+      });
+    }
     if ((method === "PUT" || method === "PATCH") && path === "/api/config") {
       const body = await readBody(req);
+      if (body.ai && typeof body.ai === "object" && !Array.isArray(body.ai)
+        && aiRevisionConflict(cfg.ai?.revision, (body.ai as { revision?: unknown }).revision)) {
+        return json(res, 409, { error: "AI settings changed in another window. Reload them and try again.", code: "stale_revision" });
+      }
       if (hostedModels && ["instances", "anthropic", "openai", "openrouter", "openaiCompat", "xai", "mistral", "cerebras", "groq", "greenference", "meta", "opencodeGo"].some(key => Object.hasOwn(body, key))) return json(res, 403, { error: HOSTED_PROVIDER_SETTINGS_ERROR });
       const patch = parseConfigPatch(body);
+      if (patch.ai) patch.ai = { ...patch.ai, revision: (cfg.ai?.revision ?? 0) + 1 };
       if (patch.profile && ownProfile) {
         // The address is the verified claim's; a profile names no other.
         const { email: _email, ...own } = patch.profile;
@@ -528,11 +580,16 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           if (persisted.tts?.key !== undefined) persisted.tts.key = "";
           if (persisted.tts?.fishKey !== undefined) persisted.tts.fishKey = "";
           if (persisted.tts?.geminiKey !== undefined) persisted.tts.geminiKey = "";
+          if (persisted.tts?.mossKey !== undefined) persisted.tts.mossKey = "";
+          if (persisted.tts?.compatKey !== undefined) persisted.tts.compatKey = "";
+          if (persisted.transcribe?.key !== undefined) persisted.transcribe.key = "";
           if (persisted.decider?.key !== undefined) persisted.decider.key = "";
           if (persisted.decider?.openrouterKey !== undefined) persisted.decider.openrouterKey = "";
           if (persisted.decider?.workersAiToken !== undefined) persisted.decider.workersAiToken = "";
           if (persisted.imageGen?.key !== undefined) persisted.imageGen.key = "";
           if (persisted.imageGen?.customApiKey !== undefined) persisted.imageGen.customApiKey = "";
+          // The video connection's key lives in the OS vault too: never leave a copy in config.json.
+          if (persisted.videoGen?.apiKey !== undefined) persisted.videoGen.apiKey = "";
           if (persisted.live?.key !== undefined) persisted.live.key = "";
           if (persisted.treg?.key !== undefined) persisted.treg.key = "";
           if (persisted.postiz?.key !== undefined) persisted.postiz.key = "";
@@ -540,12 +597,14 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           configWriteCommitted = true;
           syncCredentialEnv(patch);
           Object.assign(cfg, loadConfig());
+          setMallSearchEnabled(mallSearchEnabled(cfg));
         } else {
           saveConfig(patch);
           configWriteCommitted = true;
           // loadConfig prefers env over the file for credentials, so the env must follow the save.
           syncCredentialEnv(patch);
           Object.assign(cfg, loadConfig());
+          setMallSearchEnabled(mallSearchEnabled(cfg));
         }
       } catch (error) {
         if (configWriteCommitted) {

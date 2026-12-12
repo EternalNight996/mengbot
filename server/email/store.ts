@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { writeFileAtomic } from "../atomic.ts";
-import { decryptBrowserState, encryptBrowserState } from "../browser-sites.ts";
+import { decryptBrowserState, encryptBrowserState } from "../browser/browser-sites.ts";
 
 export const EMAIL_FILE = "email.json.enc";
 export const EMAIL_KEY_FILE = "email-key";

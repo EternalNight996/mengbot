@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import * as files from "./cloud-sync-store.ts";
-import { createCloudSync, type CloudSync } from "./cloud-sync.ts";
+import * as files from "./cloud/cloud-sync-store.ts";
+import { createCloudSync, type CloudSync } from "./cloud/cloud-sync.ts";
 
 const PC = "3f9c2a4e-8b1d-4c6e-9a7f-2d5e8c1b0a93";
 const GB = 1024 ** 3;
@@ -13,7 +13,7 @@ const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 let home: string, sync: CloudSync, folder: files.SyncFolder;
 
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), "mb-sync-concurrent-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-sync-concurrent-"));
   sync = createCloudSync({ dataDir: join(home, "data"), root: join(home, "Synced"), now: () => new Date(2026, 9, 15, 12).getTime(), statfs: () => ({ totalBytes: 10 * GB, freeBytes: 9 * GB }) });
   folder = sync.register({ computerId: PC, computerName: "PC", pcPath: "/project", name: "Project" });
 });

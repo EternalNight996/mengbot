@@ -5,7 +5,7 @@ import { Writable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { describe, expect, it, vi } from "vitest";
 
-import { AppDocs } from "./app-docs.ts";
+import { AppDocs } from "./app/app-docs.ts";
 import { createPageFiles, pageFilePath, PAGE_FILES_PREFIX } from "./page-files.ts";
 import type { PageVideo } from "./pages/bundle.ts";
 
@@ -18,7 +18,7 @@ vi.mock("node:fs/promises", async (original) => {
 const PARQUET = Buffer.from("PAR1\u0000\u0001\u0002\u0003 rows and columns PAR1", "latin1");
 
 function setup() {
-  const docs = new AppDocs(join(mkdtempSync(join(tmpdir(), "mb-page-files-")), "app-docs"));
+  const docs = new AppDocs(join(mkdtempSync(join(tmpdir(), "mengbot-page-files-")), "app-docs"));
   const stored = docs.put({ source: "html", html: "<h1>Sales</h1><script src=\"app.js\"></script>", data: { folder: "/work/dash" },
     files: [{ path: "app.js", data: Buffer.from("draw()") }, { path: "data/sales.parquet", data: PARQUET }, { path: "notes.html", data: Buffer.from("<p>n</p>") }] });
   if (!stored.ok) throw new Error("not stored");
@@ -76,7 +76,7 @@ describe("a folder page's files route", () => {
 
   it("refuses a path that steps out of the folder or isn't one of its files, and a token it didn't give or that went stale", () => {
     const { folder, get, tick } = setup();
-    for (const path of ["../app.js", "data/../app.js", "%2e%2e/app.js", "data%2Fsales.parquet", "data//sales.parquet", "data\\sales.parquet", "./app.js", "app.js%00"]) {
+    for (const path of ["../apps/www/app.js", "data/../app.js", "%2e%2e/app.js", "data%2Fsales.parquet", "data//sales.parquet", "data\\sales.parquet", "../apps/www/app.js", "app.js%00"]) {
       expect(get(`${folder}${path}`).status, path).toBe(400);
     }
     expect(get(`${folder}secret.txt`).status).toBe(404);
@@ -103,7 +103,7 @@ describe("a folder page's video", () => {
     return { file: path, bytes: Number(info.size), dev: String(info.dev), ino: String(info.ino), mtimeNs: String(info.mtimeNs) };
   }
   function setupVideo(videos: (dir: string) => Record<string, PageVideo> = (dir) => ({ "clip.mp4": recorded(join(dir, "clip.mp4")) })) {
-    const dir = mkdtempSync(join(tmpdir(), "mb-page-video-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-page-video-"));
     writeFileSync(join(dir, "clip.mp4"), MOVIE);
     const docs = new AppDocs(join(dir, "app-docs"));
     const stored = docs.put({ source: "html", html: "<video src=\"clip.mp4\">", data: { folder: dir, videos: videos(dir) } });

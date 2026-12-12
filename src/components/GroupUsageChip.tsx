@@ -1,5 +1,5 @@
 import type { GroupThreadUsage } from "../../shared/wire";
-import { formatTokens, formatUsd, hasFiniteCost } from "@/lib/usage";
+import { formatTokens, formatCny, hasFiniteCost } from "@/lib/usage";
 import { t } from "@/lib/i18n";
 
 function breakdown(usage: { input: number; output: number; cachedInput?: number }) {
@@ -14,9 +14,9 @@ export function groupUsageSummary(usage?: GroupThreadUsage | null): { short: str
   const title = [
     t("room.usage.total", { details: breakdown(usage) }),
     usage.lastTurn ? t("room.usage.last", { name: usage.lastSpeaker?.name ?? "", details: breakdown(usage.lastTurn) }) : null,
-    hasFiniteCost(usage.costUsd) ? t("room.usage.cost", { cost: formatUsd(usage.costUsd) }) : null,
+    hasFiniteCost(usage.costUsd) ? t("room.usage.cost", { cost: formatCny(usage.costUsd) }) : null,
   ].filter(Boolean).join("\n");
-  const short = hasFiniteCost(usage.costUsd) ? formatUsd(usage.costUsd)
+  const short = hasFiniteCost(usage.costUsd) ? formatCny(usage.costUsd)
     : hasFiniteCost(usage.cachedInput) ? t("room.usage.uncached", { tokens: formatTokens(Math.max(0, usage.input - usage.cachedInput)) })
       : t("room.usage.input", { tokens: formatTokens(usage.input) });
   return { short, title };

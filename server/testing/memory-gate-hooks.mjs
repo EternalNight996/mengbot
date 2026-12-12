@@ -11,7 +11,7 @@ if (!dataDir || dataDir !== process.env.HOME || process.env.MB_TEST_MEMORY_GATE 
 const file = join(dataDir, 'host-memory.json');
 globalThis.__mbTestHostMemory = () => JSON.parse(readFileSync(file, 'utf8'));
 globalThis.__mbTestStarter = () => existsSync(join(dataDir, 'test-starter'));
-const gate = new URL('../engine-memory.ts', import.meta.url).href;
+const gate = new URL('../engine/engine-memory.ts', import.meta.url).href;
 const plan = new URL('../host/cloud-plan-tier.ts', import.meta.url).href;
 registerHooks({
   load(url, context, nextLoad) {

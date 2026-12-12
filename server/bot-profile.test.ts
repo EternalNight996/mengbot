@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseBotProfilePatch } from "./bot-profile.ts";
+import { parseBotProfilePatch } from "./bot/bot-profile.ts";
 
 describe("parseBotProfilePatch (strict — the paired boundary)", () => {
   it("refuses every privilege-bearing bot field by name", () => {

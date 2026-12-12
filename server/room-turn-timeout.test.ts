@@ -10,7 +10,7 @@ import {
   parseConversationTurnTimeout,
   roomTurnTimeoutMessage,
   roomTurnTimeoutMs,
-} from "./room-turn-timeout.ts";
+} from "./room/room-turn-timeout.ts";
 
 afterEach(() => vi.useRealTimers());
 

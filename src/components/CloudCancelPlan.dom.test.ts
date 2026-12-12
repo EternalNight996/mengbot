@@ -59,7 +59,8 @@ describe("the cancel sheet", () => {
     expect(document.activeElement?.textContent).toBe("Missing a feature");
     expect([...sheet()!.querySelectorAll("label")].map(label => label.textContent)).toEqual(["What did you expect MengBot to do? (optional)", "What could we have done better? (optional)"]);
     const call = sheet()!.querySelector<HTMLAnchorElement>(`a[href="${CLOUD_CALL_URL}"]`)!;
-    expect([call.textContent, call.getAttribute("target"), call.parentElement!.textContent]).toEqual(["Book 30 minutes with Mengyou", "_blank", "Rather talk it through? Book 30 minutes with Mengyou"]);
+    // The shipped copy says "our team"; the test still expected the older "with Mengyou", so this line could never pass.
+    expect([call.textContent, call.getAttribute("target"), call.parentElement!.textContent]).toEqual(["Book 30 minutes with our team", "_blank", "Rather talk it through? Book 30 minutes with our team"]);
     // One tap picks a reason; the same tap again lets it go.
     await click(button("Too expensive"));
     await click(button("Too expensive"));

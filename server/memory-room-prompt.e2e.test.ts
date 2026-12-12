@@ -1,7 +1,7 @@
 // Against the real server: the two prompts are assembled in two places, and only the assembled bytes prove they agree.
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 
 it("gives a room turn the memory_update guidance, not the file-tools one", async () => {
   const fixture = await launchVerificationServer();
@@ -24,7 +24,7 @@ it("gives a room turn the memory_update guidance, not the file-tools one", async
     }
   };
   try {
-    // SAFETY: control-mb returns the created bot record under `bot`
+    // SAFETY: control-mengbot returns the created bot record under `bot`
     const { bot: lead } = await runControlMb(["new-bot", "--name", "Lead"], { env }) as { bot: { id: string } };
     // SAFETY: same shape as above
     const { bot: helper } = await runControlMb(["new-bot", "--name", "Helper"], { env }) as { bot: { id: string } };

@@ -1,7 +1,7 @@
 // Transcript-replay driver for OpenRouter, Groq, Together, llama.cpp, and
 // other endpoints that speak the OpenAI chat-completions contract.
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
-import { isLoopback } from "../provider-key-check.ts";
+import { isLoopback } from "../provider/provider-key-check.ts";
 import { lmStudioV1Catalog } from "./local-inject.ts";
 import { isContextName, isOllama, serveWithWindow } from "./ollama-context.ts";
 import { createOpenAIChatRuntime } from "./openai-chat.ts";
@@ -71,6 +71,17 @@ export function isOpenAIChatModel(id: string): boolean {
   return !/(audio|realtime|tts|transcribe|search|image|embedding|moderation|instruct|codex|computer-use|deep-research|-pro\b)/i.test(id);
 }
 
+/**
+ * Whether a /models row is a chat model, from the labels the gateway itself puts on it. This is the honest answer where
+ * `isOpenAIChatModel` is only a name-shape guess: our gateway lists pictures, clips, speech and judgement beside chat.
+ */
+export function chatCapabilityOf(row: Record<string, unknown>): boolean {
+  const declared = typeof row.x_capability === "string" ? row.x_capability : "";
+  if (declared) return declared === "chat";
+  const list = Array.isArray(row.x_capabilities) ? row.x_capabilities : [];
+  return list.includes("chat");
+}
+
 export interface OpenAICompatConfig {
   tools?: boolean;
   url: string;
@@ -81,6 +92,10 @@ export interface OpenAICompatConfig {
   model?: string;
   provider?: string;
   managedModels?: string[];
+  /** Starting models for a vendor whose /models is slow or restricted; the live list replaces them once it answers. */
+  seedModels?: string[];
+  /** The vendor's documented model-list endpoint when it is not `url` + "/models". */
+  modelsUrl?: string;
   /** How long a turn waits for the next piece of a reply before giving up; unset follows the server's default. */
   replyWaitMinutes?: number;
 }
@@ -127,6 +142,8 @@ function decodeConfig(raw: unknown): OpenAICompatConfig {
   const config = (raw ?? {}) as Record<string, unknown>;
   if (config.tools !== undefined && typeof config.tools !== "boolean") throw new Error("tools must be a boolean");
   if (config.managedModels !== undefined && (!Array.isArray(config.managedModels) || !config.managedModels.length || config.managedModels.some(model => typeof model !== "string" || !model.trim()))) throw new Error("Invalid managed models.");
+  if (config.seedModels !== undefined && (!Array.isArray(config.seedModels) || !config.seedModels.length || config.seedModels.some(model => typeof model !== "string" || !model.trim()))) throw new Error("Invalid seed models.");
+  if (config.modelsUrl !== undefined && (typeof config.modelsUrl !== "string" || !/^https?:\/\/[^\s]+$/i.test(config.modelsUrl))) throw new Error("Invalid model-list address.");
   const ownKey = typeof config.apiKeyEnv === "string" && OWN_KEY_ENVS.has(config.apiKeyEnv);
   if (config.catalog !== undefined && config.catalog !== "openai" && config.catalog !== "lmstudio") throw new Error("catalog must be \"openai\" or \"lmstudio\"");
   if (config.replyWaitMinutes !== undefined && !isReplyWait(config.replyWaitMinutes)) throw new Error(`replyWaitMinutes must be a whole number from 1 to ${MAX_REPLY_WAIT_MINUTES}`);
@@ -134,6 +151,8 @@ function decodeConfig(raw: unknown): OpenAICompatConfig {
   return {
     ...(config.tools !== undefined ? { tools: config.tools as boolean } : {}),
     ...(config.managedModels ? { managedModels: config.managedModels as string[] } : {}),
+    ...(config.seedModels ? { seedModels: config.seedModels as string[] } : {}),
+    ...(typeof config.modelsUrl === "string" ? { modelsUrl: config.modelsUrl } : {}),
     ...(isReplyWait(config.replyWaitMinutes) ? { replyWaitMinutes: config.replyWaitMinutes } : {}),
     url: (typeof config.url === "string" && config.url ? config.url : envUrl || "https://openrouter.ai/api/v1")
       .replace(/\/+$/, ""),
@@ -182,7 +201,9 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     const missingKey = !ownKeyVariable || OWN_KEY_ENVS.has(config.apiKeyEnv)
       ? "No API key — open Settings → API keys."
       : `no API key — set ${config.apiKeyEnv} or add it to the instance config`;
-    const seeded = config.catalog === "openai" ? OPENAI_MODELS : DEFAULT_MODELS;
+    const seeded = config.seedModels?.length
+      ? { default: config.seedModels[0]!, options: config.seedModels.map((id) => ({ id, label: id, custom: true as const })) }
+      : config.catalog === "openai" ? OPENAI_MODELS : DEFAULT_MODELS;
     let catalog: ModelCatalog = config.managedModels
       ? { default: config.managedModels[0], options: config.managedModels.map(id => ({ id, label: id })) }
       : config.model
@@ -232,7 +253,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
             // Native LM Studio catalog unavailable; try OpenAI-compatible /models below.
           }
         }
-        const response = await fetch(`${config.url}/models`, {
+        const response = await fetch(config.modelsUrl ?? `${config.url}/models`, {
           headers: { authorization: `Bearer ${apiKey}` },
           signal: AbortSignal.timeout(8_000),
         });
@@ -245,6 +266,11 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           rows = rows
             .filter((row) => typeof row.id === "string" && isOpenAIChatModel(row.id))
             .sort((a, b) => (typeof b.created === "number" ? b.created : 0) - (typeof a.created === "number" ? a.created : 0));
+        }
+        // A gateway that labels its models (x_capability, as ours does) is believed over any name-shape guess: a row it
+        // says is a picture, speech or realtime model never appears in a chat model list, whatever it is called.
+        if (rows.some((row) => row.x_capability !== undefined || row.x_capabilities !== undefined)) {
+          rows = rows.filter((row) => chatCapabilityOf(row));
         }
         const seen = new Set<string>();
         const options: ModelCatalog["options"] = [];
@@ -283,7 +309,19 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         if (config.model && !ordered.some((model) => model.id === config.model)) {
           ordered.unshift({ id: config.model, label: config.model, custom: true });
         }
-        catalog = { default: config.model ?? freeDefault(freeTools) ?? ordered[0].id, options: ordered };
+        // MengBot's own aggregate is the default path: keep our aliases at the top and pick one as the
+        // suggested model instead of whatever the gateway happens to list first (claude, etc.).
+        const rank = (id: string): number => {
+          const lower = id.toLowerCase();
+          if (lower.startsWith("mengbot-")) return 0;
+          if (lower.startsWith("deepseek")) return 1;
+          if (lower.startsWith("hy") || lower.startsWith("hunyuan")) return 2;
+          if (lower.startsWith("glm")) return 3;
+          if (lower.startsWith("kimi")) return 4;
+          return 5;
+        };
+        const ranked = openRouter ? ordered : [...ordered].sort((a, b) => rank(a.id) - rank(b.id));
+        catalog = { default: config.model ?? freeDefault(freeTools) ?? ranked[0].id, options: ranked };
       } catch {}
     };
     const loading = apiKey ? Promise.all([

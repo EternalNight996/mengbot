@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it } from "vitest";
 
 import { requiredScope } from "../request-auth.ts";
-import { BANNER_MAX_BYTES, type StoredBanner } from "../workspace-banner.ts";
+import { BANNER_MAX_BYTES, type StoredBanner } from "../workspace/workspace-banner.ts";
 import { PASS } from "./table.ts";
 import { BANNER_PATH, bannerSummary, bannerVersion, createWorkspaceBannerRoutes } from "./workspace-banner.ts";
 

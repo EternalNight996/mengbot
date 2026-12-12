@@ -1,0 +1,6 @@
+# MengBot 官网
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://www.mengbot.com.cn/sitemap.xml

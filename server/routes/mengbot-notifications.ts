@@ -4,7 +4,7 @@ import type { ServerResponse } from "node:http";
 
 import type { json as sendJson } from "../harness/http.ts";
 import { listUnread, markRead, type NotificationsHost } from "../mengbot-notifications.ts";
-import { markNotificationLogRead, recentNotificationLog } from "../message-db.ts";
+import { markNotificationLogRead, recentNotificationLog } from "../message/message-db.ts";
 import { PASS } from "./table.ts";
 
 export interface MengBotNotificationsContext {

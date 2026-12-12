@@ -17,9 +17,9 @@ export function signedHeaders(secret: string, method: string, target: string, bo
   const timestamp = String(Math.floor(now / 1000));
   const nonce = randomBytes(18).toString("base64url");
   return {
-    "x-mb-cloud-timestamp": timestamp,
-    "x-mb-cloud-nonce": nonce,
-    "x-mb-cloud-signature": `v1=${cloudRequestSignature(secret, timestamp, nonce, method, target, body)}`,
+    "x-mengbot-cloud-timestamp": timestamp,
+    "x-mengbot-cloud-nonce": nonce,
+    "x-mengbot-cloud-signature": `v1=${cloudRequestSignature(secret, timestamp, nonce, method, target, body)}`,
   };
 }
 

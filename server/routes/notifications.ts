@@ -1,4 +1,4 @@
-import { markNotificationLogRead, markThreadNotificationLogRead, recentNotificationLog } from "../message-db.ts";
+import { markNotificationLogRead, markThreadNotificationLogRead, recentNotificationLog } from "../message/message-db.ts";
 import type { NotificationLogEntry } from "../../shared/notification.ts";
 import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";

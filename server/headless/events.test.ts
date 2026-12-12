@@ -1,4 +1,4 @@
-import "../testing/scrub-ambient-mb-env.ts";
+import "../testing/scrub-ambient-mengbot-env.ts";
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";

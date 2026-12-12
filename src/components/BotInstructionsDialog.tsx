@@ -51,6 +51,14 @@ export function BotInstructionsDialog({ bot, onClose, inline = false }: { bot: B
     };
   }, [close]);
 
+  const promptParts: Array<{ key: string; name: string; text: string }> = [
+    ...(bot.soul?.trim() ? [{ key: "soul", name: t("botIdentity.dialog.soulTitle"), text: bot.soul.trim() }] : []),
+    ...(bot.playbooks ?? []).filter((playbook) => playbook.instructions.trim()).map((playbook) => ({
+      key: playbook.key,
+      name: playbook.name || t("botIdentity.dialog.playbookTitle"),
+      text: playbook.instructions.trim(),
+    })),
+  ];
   const content = (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px] sm:p-6"
@@ -77,7 +85,7 @@ export function BotInstructionsDialog({ bot, onClose, inline = false }: { bot: B
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-accent-text">
                 <BookOpen size={15} />
-                <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">{t("botIdentity.dialog.title")}</span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">{t("botIdentity.dialog.jobPromptTitle")}</span>
               </div>
               <h2 id="bot-instructions-title" className="mt-0.5 truncate text-[20px] font-semibold tracking-[-0.01em] text-ink">
                 {bot.name}
@@ -88,7 +96,7 @@ export function BotInstructionsDialog({ bot, onClose, inline = false }: { bot: B
           <button
             type="button"
             onClick={close}
-            aria-label={t("botIdentity.dialog.close")}
+            aria-label={t("botIdentity.dialog.jobPromptClose")}
             className="flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-raised hover:text-ink"
           >
             <X size={19} />
@@ -96,21 +104,35 @@ export function BotInstructionsDialog({ bot, onClose, inline = false }: { bot: B
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 sm:px-8 sm:py-6">
-          {bot.description.trim() ? (
+          {promptParts.length > 0 ? (
+            <div className="flex flex-col gap-3">
+              <p className="text-[12px] leading-relaxed text-ink-secondary">{t("botIdentity.dialog.fullPromptNote")}</p>
+              {promptParts.map((part) => (
+                <details key={part.key} open className="rounded-xl border border-hairline/50 bg-inset">
+                  <summary className="cursor-pointer list-none px-4 py-2.5 text-[13px] font-medium text-ink [&::-webkit-details-marker]:hidden">
+                    {part.name}
+                  </summary>
+                  <div className="whitespace-pre-wrap break-words border-t border-hairline/40 px-4 py-4 text-[14px] leading-6 text-ink">
+                    {part.text}
+                  </div>
+                </details>
+              ))}
+            </div>
+          ) : bot.description.trim() ? (
             <div className="whitespace-pre-wrap break-words rounded-xl border border-hairline/50 bg-inset px-4 py-4 text-[14px] leading-6 text-ink">
               {bot.description}
             </div>
           ) : (
             <div className="rounded-xl border border-dashed border-hairline bg-inset px-5 py-12 text-center">
               <BookOpen size={22} className="mx-auto text-ink-tertiary" />
-              <p className="mt-3 text-[13px] font-medium text-ink">{t("botIdentity.dialog.empty")}</p>
+              <p className="mt-3 text-[13px] font-medium text-ink">{t("botIdentity.dialog.jobPromptEmpty")}</p>
               <p className="mt-1 text-[12px] text-ink-secondary">{t("botIdentity.dialog.emptyHelp")}</p>
             </div>
           )}
         </div>
 
         <footer className="flex items-center justify-between gap-4 border-t border-hairline/40 px-6 py-4 text-[12px] text-ink-secondary sm:px-8">
-          <span>{t("botIdentity.dialog.contextHelp")}</span>
+          <span>{t("botIdentity.dialog.jobPromptContext")}</span>
           <button type="button" onClick={close} className="rounded-lg bg-control px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-raised-hover">
             {t("common.done")}
           </button>

@@ -7,7 +7,7 @@ import {
   setupModeActive,
   setupSystemPrompt,
   type SetupConnectedApps,
-} from "./setup-mode.ts";
+} from "./setup/setup-mode.ts";
 
 const AVAILABLE: SetupConnectedApps = { state: "available" };
 const EVERY_STATE: Array<[string, SetupConnectedApps]> = [

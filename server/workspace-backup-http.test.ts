@@ -8,15 +8,15 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { WorkspaceBackupSummary } from "../shared/workspace-backup.ts";
 import { resolveRequestAuth } from "./request-auth.ts";
 import { SessionRegistry } from "./sessions.ts";
-import { WorkspaceBackupMaintenance } from "./workspace-backup-maintenance.ts";
+import { WorkspaceBackupMaintenance } from "./workspace/workspace-backup-maintenance.ts";
 
 const archive = vi.hoisted(() => ({ create: vi.fn(), stage: vi.fn(), commit: vi.fn(), remove: vi.fn() }));
-vi.mock("./workspace-backup.ts", async (original) => ({
-  ...await original<typeof import("./workspace-backup.ts")>(),
+vi.mock("./workspace/workspace-backup.ts", async (original) => ({
+  ...await original<typeof import("./workspace/workspace-backup.ts")>(),
   createWorkspaceBackup: archive.create, stageWorkspaceBackup: archive.stage,
   commitPendingWorkspaceRestore: archive.commit, removeWorkspaceBackupJob: archive.remove,
 }));
-import { createWorkspaceBackupRoutes, isWorkspaceBackupSessionControl } from "./workspace-backup-http.ts";
+import { createWorkspaceBackupRoutes, isWorkspaceBackupSessionControl } from "./workspace/workspace-backup-http.ts";
 
 const PASSWORD = "fixture password 123";
 let dataDir: string;
@@ -30,7 +30,7 @@ function fakeArchive() {
   const id = randomUUID();
   const directory = join(dataDir, ".backups", id);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const path = join(directory, "workspace.mbbackup");
+  const path = join(directory, "workspace.mengbotbackup");
   writeFileSync(path, "fixture encrypted bytes", { mode: 0o600 });
   const summary: WorkspaceBackupSummary = { format: "mengbot.workspace-backup", version: 1, id, createdAt: "2026-09-11T00:00:00Z", appVersion: "0.1.71", files: 1, directories: 0, bytes: 23, bots: 0, groups: 0, threads: 0, messages: 0, exclusions: [], warnings: [] };
   return { id, path, summary };
@@ -38,7 +38,7 @@ function fakeArchive() {
 
 beforeEach(async () => {
   vi.resetAllMocks();
-  dataDir = mkdtempSync(join(tmpdir(), "mb-backup-http-"));
+  dataDir = mkdtempSync(join(tmpdir(), "mengbot-backup-http-"));
   maintenance = new WorkspaceBackupMaintenance();
   sessions = new SessionRegistry({ file: join(dataDir, "sessions.json") });
   admin = sessions.issue({ label: "Fixture admin", scopes: ["admin", "client"] });
@@ -151,11 +151,11 @@ it("keeps a validated stage after rejecting a malformed or oversized upload", as
 });
 
 it("accepts drafts between 1 and 2 MiB and enforces the preference cap in UTF-8 bytes", async () => {
-  const clientState = { "mb-drafts": "a".repeat(1536 * 1024) };
+  const clientState = { "mengbot-drafts": "a".repeat(1536 * 1024) };
   expect((await post("/api/workspace-backup/export", { password: PASSWORD, clientState })).status).toBe(200);
   expect(archive.create.mock.calls[0][1].clientState).toEqual(clientState);
   // Fits the request framing allowance but exceeds the preference byte cap; string.length alone would accept it.
-  const tooLarge = { "mb-drafts": "é".repeat(1024 ** 2) };
+  const tooLarge = { "mengbot-drafts": "é".repeat(1024 ** 2) };
   const rejected = await post("/api/workspace-backup/export", { password: PASSWORD, clientState: tooLarge });
   expect(rejected.status).toBe(413);
   expect((await rejected.json() as { error: string }).error).toContain("2 MB backup preference limit");

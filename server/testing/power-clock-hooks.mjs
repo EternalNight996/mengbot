@@ -7,7 +7,7 @@ const dataDir = process.env.MB_DATA_DIR;
 if (!dataDir || dataDir !== process.env.HOME || process.env.MB_TEST_POWER_CLOCK !== '1') {
   throw new Error('The power clock requires an explicitly isolated fixture');
 }
-const power = new URL('../cloud-power.ts', import.meta.url).href;
+const power = new URL('../cloud/cloud-power.ts', import.meta.url).href;
 const seams = [
   ['export const CLOUD_IDLE_ACTIVITY_MS = 10 * 60_000;', 'export const CLOUD_IDLE_ACTIVITY_MS = 250;'],
   ['export const CLOUD_IDLE_WORK_MS = 2 * 60_000;', 'export const CLOUD_IDLE_WORK_MS = 250;'],

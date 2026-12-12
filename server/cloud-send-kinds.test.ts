@@ -2,12 +2,12 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { itemKey } from "../electron/cloud-send-parts.mjs";
+import { itemKey } from "../shared/runtime/cloud-send-parts.mjs";
 import { CalendarCallManager } from "./calendar-calls.ts";
-import { importedSkillHash, kindRecord, moveItems, moveKindsRoute, type MoveKindsDeps } from "./cloud-send-kinds.ts";
+import { importedSkillHash, kindRecord, moveItems, moveKindsRoute, type MoveKindsDeps } from "./cloud/cloud-send-kinds.ts";
 import { readImportedSkills } from "./imported-skills.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
-import { installLibrarySkill, readSkillLibraryIndex } from "./skill-library.ts";
+import { installLibrarySkill, readSkillLibraryIndex } from "./skill/skill-library.ts";
 import { WebhookManager } from "./webhooks.ts";
 
 const HERE = "/Users/amit/.mengbot";
@@ -79,7 +79,7 @@ describe("what a move compares", () => {
 
 describe("My Cloud takes a routine", () => {
   it("under its own id, switched off, with its finished runs, this computer's folder named as its own, and as its owner's", async () => {
-    const cloud = mkdtempSync(join(tmpdir(), "mb-kinds-"));
+    const cloud = mkdtempSync(join(tmpdir(), "mengbot-kinds-"));
     const held = routinesHeld();
     const d = deps(cloud, { routines: () => held });
     const runs = [run("run-1", "completed"), run("run-2", "running"), run("run-3", "failed", { routineId: "r9" })];
@@ -134,7 +134,7 @@ describe("My Cloud takes an app event", () => {
 
 describe("My Cloud takes a webhook and a call", () => {
   it("a webhook gets an address and a secret of its own there and starts off; taken again, it keeps them and its switch", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-kinds-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-kinds-"));
     const here = new WebhookManager({ file: join(dir, "here.json"), botState: () => "ready", enqueue: () => ({ runId: "x" }) } as never);
     const there = new WebhookManager({ file: join(dir, "there.json"), botState: () => "ready", enqueue: () => ({ runId: "x" }) } as never);
     const made = here.create({ name: "Orders", prompt: "File it.", botId: "b1" });
@@ -153,7 +153,7 @@ describe("My Cloud takes a webhook and a call", () => {
   });
 
   it("a scheduled call starts unscheduled until it is switched on there", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-kinds-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-kinds-"));
     const calls = new CalendarCallManager({ file: join(dir, "calls.json"), botExists: (id) => id === "b1" });
     const call = { id: "c1", name: "Sync", description: "", botIds: ["b1"], schedule: { type: "daily" as const, time: "10:00", weekdays: [1] }, durationMinutes: 30,
       attachments: [], nextRunAt: 999, createdAt: 1, updatedAt: 2 };

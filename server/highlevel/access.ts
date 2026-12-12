@@ -3,7 +3,7 @@
 import { HIGHLEVEL_SLUG } from "../../shared/highlevel.ts";
 import { connectorAccessDecision, describeConnectorScopes, type ConnectorScopes } from "../../shared/connector-scopes.ts";
 import type { ConnectorToolGrant } from "../../shared/wire.ts";
-import { connectorRefusalText, connectorScopeRefusalText, evaluateConnectorTools } from "../connector-verdict.ts";
+import { connectorRefusalText, connectorScopeRefusalText, evaluateConnectorTools } from "../connector/connector-verdict.ts";
 import { HIGHLEVEL_PROMPT } from "./instructions.ts";
 
 export interface HighLevelBot {

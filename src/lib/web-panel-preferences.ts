@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 
-import { parseWebPanels, type WebPanel } from "./web-panels";
+import { parseWebPanels, webPanelEntries, type WebPanel } from "./web-panels";
 
-export const WEB_PANELS_KEY = "mb-web-panels";
+export const WEB_PANELS_KEY = "mengbot-web-panels";
 
 // Same shape as thread-preferences: a renderer preference that survives
 // blocked storage for this session and follows other windows' edits.
@@ -69,4 +69,24 @@ export function setWebPanels(panels: readonly WebPanel[]): void {
 
 export function useWebPanels(): WebPanel[] {
   return useSyncExternalStore(subscribe, readPanels, () => NONE);
+}
+
+// The built-in panel is not stored, so the entries a window shows are the stored list behind it. Rebuilt only when
+// the stored snapshot changes, so useSyncExternalStore sees one stable value.
+const BUILT_IN_ONLY = webPanelEntries(NONE);
+let entriesFrom: WebPanel[] | undefined;
+let entriesCache: WebPanel[] = BUILT_IN_ONLY;
+
+function readEntries(): WebPanel[] {
+  const stored = readPanels();
+  if (stored !== entriesFrom) {
+    entriesFrom = stored;
+    entriesCache = webPanelEntries(stored);
+  }
+  return entriesCache;
+}
+
+/** The built-in panel first, then the person's own: what the sidebar lists and WebPanelPage looks a page up in. */
+export function useWebPanelEntries(): WebPanel[] {
+  return useSyncExternalStore(subscribe, readEntries, () => BUILT_IN_ONLY);
 }

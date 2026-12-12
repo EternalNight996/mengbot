@@ -2,8 +2,8 @@
 import { canUseMcpServer, parseToolScope } from "../../shared/tool-scope.ts";
 import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 import type { SendTurnInput } from "../contracts.ts";
-import { appMountFor, customServerGate, gateServer, mcpStdioServer } from "../mcp-gate-config.ts";
-import { remoteMcpSpec } from "../mcp-http.ts";
+import { appMountFor, customServerGate, gateServer, mcpStdioServer } from "../mcp/mcp-gate-config.ts";
+import { remoteMcpSpec } from "../mcp/mcp-http.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 
 const NODE_ENV_FLAG = { ELECTRON_RUN_AS_NODE: "1" };

@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parse as parseYaml } from "yaml";
 
 import type { ModelCatalog } from "../../contracts.ts";
-import { harnessHome, splitCliString } from "../../env-path.ts";
+import { harnessHome, splitCliString } from "../../env/env-path.ts";
 import type { DeviceSignIn } from "../device-auth.ts";
 import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../local-inject.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";

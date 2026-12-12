@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MAX_REMOTE_MCP_BYTES } from "./mcp-http.ts";
-import { probeMcpServer, SIGN_IN_CHECK_TOOL } from "./mcp-probe.ts";
+import { MAX_REMOTE_MCP_BYTES } from "./mcp/mcp-http.ts";
+import { probeMcpServer, SIGN_IN_CHECK_TOOL } from "./mcp/mcp-probe.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startFakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 import { startFakeOAuth } from "./testing/fake-oauth-server.ts";
@@ -71,7 +71,7 @@ describe("custom MCP probe", () => {
     const anyBot = await opts({ asBot: {} });
     expect(anyBot.box).toEqual({ allowEnv: ["OP_SERVICE_ACCOUNT_TOKEN"] });
     expect(anyBot).not.toHaveProperty("cwd");
-    const folder = mkdtempSync(join(tmpdir(), "mb-probe-bot-"));
+    const folder = mkdtempSync(join(tmpdir(), "mengbot-probe-bot-"));
     try {
       expect(await opts({ asBot: { id: "ada", cwd: folder } })).toMatchObject({ cwd: folder, box: { botId: "ada", allowEnv: ["OP_SERVICE_ACCOUNT_TOKEN"] } });
     } finally { await removeTempDir(folder); }
@@ -90,7 +90,7 @@ describe("custom MCP probe", () => {
   });
 
   it("lists a command's Whop-sized catalog and says how many tools it has", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-probe-big-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-probe-big-"));
     try {
       const file = join(dir, "tools.json");
       writeFileSync(file, JSON.stringify(whopSizedCatalog()));

@@ -67,8 +67,10 @@ const row = (id: string) => host.querySelector<HTMLElement>(`[data-key-row="${id
 
 function type(value: string) {
   flushSync(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search(), value);
-    search().dispatchEvent(new Event("input", { bubbles: true }));
+    const input = search();
+    if (!input) throw new Error(`no settings search field; page: ${host.innerHTML.slice(0, 400)}`);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
 
@@ -102,11 +104,18 @@ describe("searching Settings for a key", () => {
     expect(found.textContent).toBe("Fish Audio API key · Voice and calls");
     flushSync(() => found.click());
     expect(search().value).toBe("");
-    expect(fx.section).toBe("connections");
+    expect(fx.section).toBe("ai");
     const input = () => row("fishAudio").querySelector<HTMLInputElement>("[data-key-input]");
     await vi.waitFor(() => expect(document.activeElement).toBe(input()));
     expect(row("fishAudio").hasAttribute("data-key-highlight")).toBe(true);
     expect(row("fishAudio").closest("[hidden]")).toBeNull();
+  });
+
+  it("lands an AI provider key on the one AI page", () => {
+    flushSync(() => root.render(createElement(SettingsModal)));
+    type("openai");
+    flushSync(() => result("openai")!.click());
+    expect(fx.section).toBe("ai");
   });
 
   it("names the OpenAI key twice: once for models, once for live calls", () => {

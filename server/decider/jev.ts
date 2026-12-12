@@ -3,7 +3,7 @@
 import type {
   BackendRequest, BackendResult, ChoiceAnswer, DeciderAnswer, DeciderBackend, DeciderQuestion, ScoreAnswer, YesNoAnswer,
 } from "./types.ts";
-import { isLoopback } from "../provider-key-check.ts";
+import { isLoopback } from "../provider/provider-key-check.ts";
 
 export const JEV_DEFAULT_BASE_URL = "https://api.typesafe.ai";
 export const JEV_MODEL = "jev-latest";
@@ -11,7 +11,7 @@ export const JEV_MAX_OPTIONS = 255;
 export const JEV_MIN_LEVELS = 2;
 export const JEV_MAX_LEVELS = 10;
 /** Sent only with Cloud's included token, to the Admin's relay. */
-export const RELAY_SEAM_HEADER = "x-mb-seam";
+export const RELAY_SEAM_HEADER = "x-mengbot-seam";
 
 /** Null when the key must not be sent there: https anywhere, plain http only to this machine. */
 export function jevEndpoint(baseUrl?: string | null): URL | null {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ComputerControl, type ControlSnapshot } from "./computer-control.ts";
+import { ComputerControl, type ControlSnapshot } from "./computer/computer-control.ts";
 
 function tracked() {
   const changes: Array<{ botId: string; snapshot: ControlSnapshot }> = [];

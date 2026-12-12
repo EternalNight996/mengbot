@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { groupTurnCwd } from "./room-cwd.ts";
+import { groupTurnCwd } from "./room/room-cwd.ts";
 
 describe("groupTurnCwd", () => {
   it("the room's pinned folder overrides the member's own default", () => {

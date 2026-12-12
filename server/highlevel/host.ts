@@ -3,7 +3,7 @@
 // the Cloud health merge.
 import { HIGHLEVEL_MCP_SERVER } from "../../shared/highlevel.ts";
 import { appendDecision } from "../decision-log.ts";
-import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
+import { harnessMcpTokenEnv } from "../harness/harness-mcp-token.ts";
 import { AGENTS_NODE_FLAG, SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { highlevelAccess, highlevelAllowedFor, highlevelSystemPrompt, type HighLevelBot } from "./access.ts";
 import { highlevelRpc, type HighLevelToolsList } from "./rpc.ts";

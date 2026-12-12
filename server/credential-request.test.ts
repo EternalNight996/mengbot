@@ -22,6 +22,8 @@ const MAPPINGS: Array<[ConfigCredentialTargetId, CredentialConfig]> = [
   ["ttsKey", { tts: { key: "secret" } }],
   ["fishAudioKey", { tts: { fishKey: "secret" } }],
   ["geminiTtsKey", { tts: { geminiKey: "secret" } }],
+  ["ttsCompatKey", { tts: { compatKey: "secret" } }],
+  ["transcribeCompatKey", { transcribe: { key: "secret" } }],
   ["openaiImageApiKey", { imageGen: { key: "secret" } }],
   ["composioApiKey", { composio: { apiKey: "secret" } }],
   ["openaiApiKey", { openai: { key: "secret" } }],
@@ -45,7 +47,7 @@ describe("credential request allowlist", () => {
   });
 
   it("maps each id to a fixed config location", () => {
-    expect([...MAPPINGS.map(([id]) => id), "onePasswordToken"].sort()).toEqual(Object.keys(CREDENTIAL_TARGETS).sort());
+    expect(MAPPINGS.map(([id]) => id).sort()).toEqual(Object.keys(CREDENTIAL_TARGETS).sort());
     for (const [id, patch] of MAPPINGS) {
       expect(credentialConfigPatch(id, "secret")).toEqual(patch);
       expect(credentialSaveRequest(id, "secret")).toEqual({ path: "/api/config", method: "PUT", body: patch });
@@ -54,12 +56,11 @@ describe("credential request allowlist", () => {
     }
   });
 
-  // The token goes to Logins, which checks it with 1Password before keeping it; it never lands in the settings file.
-  it("saves a 1Password token through Logins and counts it once Logins holds it", () => {
-    expect(credentialSaveRequest("onePasswordToken", "ops_fake")).toEqual({ path: "/api/logins/1password", method: "POST", body: { token: "ops_fake" } });
-    expect(credentialIsConfigured({ onePassword: { connected: true } }, "onePasswordToken")).toBe(true);
-    expect(credentialIsConfigured({}, "onePasswordToken")).toBe(false);
-    expect(CREDENTIAL_TARGETS.onePasswordToken).toMatchObject({ placeholder: "ops_…", helpUrl: "https://developer.1password.com/docs/service-accounts/get-started/" });
+  // The Bitwarden account itself is connected in Settings → Logins: no one-field card can carry a server, email and
+  // master password, so there is no credential id for it and no route behind a card.
+  it("has no credential id for the Bitwarden account", () => {
+    expect(isCredentialTargetId("onePasswordToken")).toBe(false);
+    expect(isCredentialTargetId("bitwarden")).toBe(false);
   });
 
   it("checks configured state without exposing values", () => {
@@ -67,16 +68,17 @@ describe("credential request allowlist", () => {
     expect(credentialIsConfigured({ tts: { key: "" } }, "ttsKey")).toBe(false);
     expect(credentialIsConfigured({ tts: { fishKey: "secret" } }, "fishAudioKey")).toBe(true);
     expect(credentialIsConfigured({ tts: { fishKey: "" } }, "fishAudioKey")).toBe(false);
-    expect(Object.keys(CREDENTIAL_TARGETS)).toHaveLength(18);
+    expect(credentialIsConfigured({ tts: { compatKey: "secret" } }, "ttsCompatKey")).toBe(true);
+    expect(credentialIsConfigured({ tts: { compatKey: "" } }, "ttsCompatKey")).toBe(false);
+    expect(Object.keys(CREDENTIAL_TARGETS)).toHaveLength(19);
   });
 
   // The desktop's encrypted store has a slot only for these; a provider key goes to the server's config, as Settings does.
-  it("names the desktop slot a key is saved in, and none for a provider key or the 1Password token", () => {
+  it("names the desktop slot a key is saved in, and none for a provider key", () => {
     expect(Object.keys(CREDENTIAL_TARGETS).filter((id) => desktopCredentialSlot(id as never)).sort()).toEqual(
-      ["boxToken", "composioApiKey", "fishAudioKey", "geminiTtsKey", "openaiImageApiKey", "opencodeGoApiKey", "ttsKey", "xaiApiKey"],
+      ["boxToken", "composioApiKey", "fishAudioKey", "geminiTtsKey", "openaiImageApiKey", "opencodeGoApiKey", "transcribeCompatKey", "ttsCompatKey", "ttsKey", "xaiApiKey"],
     );
     expect(desktopCredentialSlot("anthropicApiKey")).toBeNull();
-    expect(desktopCredentialSlot("onePasswordToken")).toBeNull();
   });
 
   it("supersedes a bot's own pending custom secret of the same name only", () => {

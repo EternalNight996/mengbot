@@ -6,14 +6,14 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { createComputerSharing, validSharedOperation } from "./computer-sharing.mjs";
+import { createComputerSharing, validSharedOperation } from "../shared/runtime/computer-sharing.mjs";
 import { executeSharedOperation, LENT_SCREEN_TOOLS } from "./shared-computer-access.mjs";
-import { LENT_SCREEN_ARGUMENTS, lentScreenArguments } from "./lent-screen-tools.mjs";
+import { LENT_SCREEN_ARGUMENTS, lentScreenArguments } from "../shared/runtime/lent-screen-tools.mjs";
 import { createLendingActivity } from "./lending-activity.mjs";
-import { helperMissing, SCREEN_LOCKED } from "./lent-screen-failures.mjs";
+import { helperMissing, SCREEN_LOCKED } from "../shared/runtime/lent-screen-failures.mjs";
 
 async function scratch(t) {
-  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mb-lending-guards-")));
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mengbot-lending-guards-")));
   t.after(() => rm(dir, { recursive: true, force: true }));
   return dir;
 }

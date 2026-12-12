@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { browserSessionId } from "../browser-engine.ts";
+import { browserSessionId } from "./browser-engine.ts";
 import { AudienceBrowsers, audienceBrowserSuffix } from "./audience.ts";
 
 const SOCKET_DIR = "/data/.agent-browser/";
@@ -32,7 +32,7 @@ describe("the name an audience gives a bot's browser", () => {
 });
 
 describe("which audiences have had a browser", () => {
-  const file = () => join(mkdtempSync(join(tmpdir(), "mb-audience-browsers-")), "browser", "audiences.json");
+  const file = () => join(mkdtempSync(join(tmpdir(), "mengbot-audience-browsers-")), "browser", "audiences.json");
 
   it("starts with the team's alone, keeps each new suffix on disk once, and reads it back after a restart", () => {
     const path = file();

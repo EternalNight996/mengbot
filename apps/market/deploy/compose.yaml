@@ -1,0 +1,9 @@
+# Static market: no build at runtime, mount the generated dist.
+services:
+  market:
+    image: nginx:alpine
+    restart: unless-stopped
+    volumes:
+      - ./dist:/usr/share/nginx/html:ro
+    expose:
+      - "80"

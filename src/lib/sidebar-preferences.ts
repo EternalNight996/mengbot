@@ -5,7 +5,7 @@ import { z } from "zod";
 export type SidebarDensity = "comfortable" | "icons";
 export type SidebarToolsLayout = "rows" | "toolbar";
 
-export const SIDEBAR_TOOLS_LAYOUTS: readonly SidebarToolsLayout[] = ["rows", "toolbar"];
+export const SIDEBAR_TOOLS_LAYOUTS: readonly SidebarToolsLayout[] = ["toolbar"];
 
 export const SIDEBAR_DENSITY_KEY = "mengbot.sidebarDensity";
 export const SIDEBAR_TOOLS_LAYOUT_KEY = "mengbot.sidebarToolsLayout";
@@ -13,6 +13,26 @@ export const SIDEBAR_WIDTH_KEY = "mengbot.sidebarWidth";
 export const SIMPLE_SIDEBAR_WIDTH_KEY = "mengbot.sidebarWidth.simple";
 export const SIDEBAR_ATTENTION_PINNED_KEY = "mengbot.sidebarAttentionPinned.v1";
 export const SIDEBAR_COLLAPSED_SECTIONS_KEY = "mengbot.sidebarCollapsedSections.v1";
+/** Whether the person has folded or unfolded the Tools column themselves; absent until they do. */
+export const SIDEBAR_TOOLS_FOLDED_KEY = "mengbot.sidebarToolsFolded.v1";
+
+export function loadToolsFolded(storage?: Pick<Storage, "getItem"> | null): boolean | null {
+  try {
+    const target = storage === undefined ? (globalThis.localStorage ?? null) : storage;
+    const raw = target?.getItem(SIDEBAR_TOOLS_FOLDED_KEY) ?? null;
+    return raw === "1" ? true : raw === "0" ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveToolsFolded(folded: boolean, storage?: Pick<Storage, "setItem"> | null): void {
+  try {
+    const target = storage === undefined ? (globalThis.localStorage ?? null) : storage;
+    target?.setItem(SIDEBAR_TOOLS_FOLDED_KEY, folded ? "1" : "0");
+  } catch {
+  }
+}
 export const SIDEBAR_SECTION_ORDER_KEY = "mengbot.sidebarSectionOrder.v1";
 export const SIMPLE_SIDEBAR_SECTION_ORDER_KEY = "mengbot.sidebarSectionOrder.simple.v1";
 export const PINNED_CIRCLES_KEY = "mengbot.pinnedCircles";
@@ -47,14 +67,13 @@ export function saveSidebarDensity(
   }
 }
 
-export function parseSidebarToolsLayout(value: string | null): SidebarToolsLayout {
-  switch (value) {
-    case "rows":
-    case "toolbar":
-      return value;
-    default:
-      return "rows";
-  }
+/**
+ * 工具只有一种形态：左下角常驻工具栏。
+ * 曾经的 "rows"（侧栏里一行行 + 下拉）已经去掉——它把"一直在"的工具栏藏进了菜单里。
+ * 保留函数签名与存储键，是为了老客户端里的历史值不至于报错。
+ */
+export function parseSidebarToolsLayout(_value: string | null): SidebarToolsLayout {
+  return "toolbar";
 }
 
 export function loadSidebarToolsLayout(storage?: Pick<Storage, "getItem"> | null): SidebarToolsLayout {
@@ -62,7 +81,7 @@ export function loadSidebarToolsLayout(storage?: Pick<Storage, "getItem"> | null
     const target = storage === undefined ? (globalThis.localStorage ?? null) : storage;
     return parseSidebarToolsLayout(target?.getItem(SIDEBAR_TOOLS_LAYOUT_KEY) ?? null);
   } catch {
-    return "rows";
+    return "toolbar";
   }
 }
 
@@ -457,3 +476,4 @@ export function saveSimpleSectionOrder(
 ): void {
   saveStringList(SIMPLE_SIDEBAR_SECTION_ORDER_KEY, ids, storage);
 }
+

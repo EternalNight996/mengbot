@@ -1,4 +1,4 @@
-import { HEADLESS_USAGE } from "../cli-usage.ts";
+import { HEADLESS_USAGE } from "../cli/cli-usage.ts";
 import { EXIT, HeadlessError, MUTATING_VERBS, parseCommand } from "./args.ts";
 import { explain, loadMcp, openClient, type ClientDeps, type HeadlessClient } from "./client.ts";
 import { doctor, edit, interrupt, list, messages, newBot, newChannel, send, setModel } from "./commands.ts";
@@ -84,7 +84,7 @@ export interface HeadlessOptions {
   io?: HeadlessIo;
   callTool?: ClientDeps["callTool"];
   request?: ClientDeps["request"];
-  /** control-mb: never change something on a server it merely found. */
+  /** control-mengbot: never change something on a server it merely found. */
   requireExplicitForMutations?: boolean;
   defaultWaitMs?: number;
   signal?: AbortSignal;

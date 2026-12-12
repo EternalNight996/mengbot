@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { saveChatFollowup } from "./message-db.ts";
+import { saveChatFollowup } from "./message/message-db.ts";
 import { killCliTree } from "./procs.ts";
 import {
   cancelSteeredMessage,
@@ -74,7 +74,7 @@ describe("steer-queue module", () => {
   it("keeps readable citation prompts byte-for-byte through queue, hold, and drain", () => {
     const bot = fakeBot("bot-citation-queue", "thread-citation-queue", true);
     const store = fakeStore([bot]);
-    const prompt = '<!--mb-citation-v1:fixture-->\n> Quoted message:\n> const café = "🐭";\n\nComment:\nExplain this';
+    const prompt = '<!--mengbot-citation-v1:fixture-->\n> Quoted message:\n> const café = "🐭";\n\nComment:\nExplain this';
     const queued = queueSteeredMessage(bot.id, bot.threadId, prompt);
     const held = holdSteeredQueue(bot.id, bot.threadId, queued.id)!;
     expect(held.items[0]).toMatchObject({ text: prompt, prompt });
@@ -733,7 +733,7 @@ describe("steer-queue e2e (fake ACP fleet)", () => {
 
   beforeAll(async () => {
     chmodSync(FAKE_CLI, 0o755);
-    home = mkdtempSync(join(tmpdir(), "mb-steer-test-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-steer-test-"));
     mkdirSync(join(home, ".mengbot"), { recursive: true });
     mkdirSync(join(home, "gates"), { recursive: true });
     drainGate = join(home, "gates", "drain.gate");
@@ -744,7 +744,7 @@ describe("steer-queue e2e (fake ACP fleet)", () => {
     dispatchGate = join(home, "gates", "early-dispatch.gate");
     roomGate = join(home, "gates", "room.gate");
     roomRpcAppend = join(home, "gates", "room.rpc-append");
-    evidencePath = join(tmpdir(), `mb-steer-evidence-${Date.now()}-${process.pid}.json`);
+    evidencePath = join(tmpdir(), `mengbot-steer-evidence-${Date.now()}-${process.pid}.json`);
     // Delay only the adapter's returned acknowledgment, reproducing completion before sendTurn resolves.
     const prelude = join(home, "delayed-dispatch.mjs");
     writeFileSync(prelude, [

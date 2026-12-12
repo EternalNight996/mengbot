@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 import type { HostTurnResult } from "../coordinator.ts";
-import { GROUP_GOAL_WAIT_MAX_MS, runGoalRun, type GoalRunEnd, type GoalStepOutcome, type GoalStepResult } from "../group-goal-run.ts";
-import { OUTSIDE, workOrigin, type WorkOrigin } from "../peer-provenance.ts";
+import { GROUP_GOAL_WAIT_MAX_MS, runGoalRun, type GoalRunEnd, type GoalStepOutcome, type GoalStepResult } from "../group/group-goal-run.ts";
+import { OUTSIDE, workOrigin, type WorkOrigin } from "../peer/peer-provenance.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import type { GoalCards, LiveGoalRun } from "./goal-cards.ts";
 import type { GoalTurns } from "./goal-turns.ts";

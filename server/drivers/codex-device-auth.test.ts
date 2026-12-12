@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { removeTempDir } from "../testing/cleanup.ts";
-import { CodexDeviceAuthController, codexDevicePrompt } from "./codex-device-auth.ts";
+import { CODEX_DEVICE_SIGN_IN, CodexDeviceAuthController, codexDevicePrompt } from "./codex-device-auth.ts";
 
 // Every subprocess is this script in a disposable HOME: no real Codex, network or credentials.
 const FAKE = `#!/usr/bin/env node
@@ -62,6 +62,16 @@ if (args.join(' ') === 'login status') {
 } else process.exit(4);
 `;
 
+describe("Codex login status words", () => {
+  it("treats a zero-exit Not logged in as signed out, not unknown", () => {
+    const read = CODEX_DEVICE_SIGN_IN.status!.read;
+    expect(read(0, "Not logged in\n")).toBe("signed-out");
+    expect(read(1, "Not logged in\n")).toBe("signed-out");
+    expect(read(0, "Logged in using ChatGPT\n")).toBe("signed-in");
+    expect(read(0, "Logged in using an API key - sk-x\n")).toBe("other");
+  });
+});
+
 describe("Codex device prompt extraction", () => {
   it("extracts only complete, bounded code lines at the official device page", () => {
     const prompt = "  \u001b[36mhttps://auth.openai.com/codex/device\u001b[0m\n  0CSG-0IXIM\n";
@@ -92,7 +102,7 @@ describe("Codex server-owned device authentication", () => {
   const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
   beforeEach(() => {
-    home = mkdtempSync(join(tmpdir(), "mb-device-auth-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-device-auth-"));
     cli = join(home, "fake-codex.mjs");
     writeFileSync(cli, FAKE, { mode: 0o700 });
     chmodSync(cli, 0o700);
@@ -124,10 +134,10 @@ describe("Codex server-owned device authentication", () => {
     });
     const start = await controller.start();
     expect(start.userCode).toBe("TEST-12345");
-    expect(existsSync(join(home, ".mb-fake-codex-authenticated"))).toBe(false);
-    writeFileSync(join(home, ".mb-fake-codex-login-approved"), "approve fixture only\n");
+    expect(existsSync(join(home, ".mengbot-fake-codex-authenticated"))).toBe(false);
+    writeFileSync(join(home, ".mengbot-fake-codex-login-approved"), "approve fixture only\n");
     await expect.poll(async () => (await controller.get(start.flowId!)).phase).toBe("succeeded");
-    expect(readFileSync(join(home, ".mb-fake-codex-authenticated"), "utf8")).toContain("not a credential");
+    expect(readFileSync(join(home, ".mengbot-fake-codex-authenticated"), "utf8")).toContain("not a credential");
   });
 
   describe("sign-out", () => {

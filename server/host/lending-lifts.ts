@@ -5,10 +5,10 @@ import { randomUUID } from "node:crypto";
 import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
-import { CARRY_ON_MS } from "../computer-asks.ts";
+import { CARRY_ON_MS } from "../computer/computer-asks.ts";
 import type { DecisionRow } from "../decision-log.ts";
-import { readMemoryJournal } from "../memory-journal.ts";
-import { hashMemoryText } from "../memory-store.ts";
+import { readMemoryJournal } from "../memory/memory-journal.ts";
+import { hashMemoryText } from "../memory/memory-store.ts";
 import { buildNotification, type Notification } from "../notify.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { serverLine } from "../server-lines.ts";

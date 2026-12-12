@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createOneHome } from "./one-home.mjs";
+import { createOneHome } from "../shared/runtime/one-home.mjs";
 import { installOneHome } from "./one-home-main.mjs";
 
-const CLOUD_A = "https://mb-a.fly.dev", CLOUD_B = "https://mb-b.fly.dev";
+const CLOUD_A = "https://mengbot-a.fly.dev", CLOUD_B = "https://mengbot-b.fly.dev";
 const cloudOf = (account, origin) => ({ origin, account, machine: origin, ready: true, moves: true, ended: false, paid: true, verified: true, signIn: `device-${account}` });
 const movedToA = (phase = "done") => ({ v: 1, phase, cloud: { origin: CLOUD_A, account: "a", machine: CLOUD_A }, doneAt: 1, version: "1", lent: true, phoneStopped: true, reported: "device-a", told: false });
 

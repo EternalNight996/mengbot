@@ -94,7 +94,7 @@ export function ToolSelectionCard({ bot, engineKind }: { bot: Bot; engineKind?: 
         className="rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50">
         {t(saving ? "botAccess.tools.saving" : "botAccess.tools.save")}
       </button>
-      <a href="mailto:eternalnightyeah2@yeah.net" target="_blank" rel="noreferrer" className="text-[12px] text-ink-secondary underline">{t("botAccess.tools.examples")}</a>
+      <a href="mailto:mengbot996@163.com" target="_blank" rel="noreferrer" className="text-[12px] text-ink-secondary underline">{t("botAccess.tools.examples")}</a>
     </div>
   </div>;
 }

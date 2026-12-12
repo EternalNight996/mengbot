@@ -1,0 +1,7 @@
+FROM node:24-slim
+WORKDIR /app
+COPY --from=mengbot-pay:latest /app/server/pay/node_modules ./node_modules
+COPY server.mjs .
+ENV NODE_ENV=production
+EXPOSE 3003
+CMD ["node", "server.mjs"]

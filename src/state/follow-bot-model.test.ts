@@ -76,4 +76,19 @@ describe("Switch them too in the store", () => {
     expect(settled).toHaveBeenCalledWith({ busy: 1 });
     expect(seen.bots.find((bot) => bot.id === "bot")?.tasks?.find((task) => task.threadId === "busy")?.followsBotModel).toBe(false);
   });
+
+  it("moves the threads that picked their own model when the default changes", async () => {
+    // The reported state: after switching the default, "1 conversation uses its own model" stayed behind.
+    followed.length = 0;
+    dispatch({ type: "setModel", botId: "bot", threadId: "first", updateBotDefault: true, selection: codex });
+    await settle();
+    expect(followed).toContain("/api/bots/bot/threads/follow-model");
+  });
+
+  it("leaves those threads alone for a this-conversation-only switch", async () => {
+    followed.length = 0;
+    dispatch({ type: "setModel", botId: "bot", threadId: "first", selection: codex });
+    await settle();
+    expect(followed).not.toContain("/api/bots/bot/threads/follow-model");
+  });
 });

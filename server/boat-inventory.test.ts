@@ -46,8 +46,8 @@ describe("MengBot-managed Boat inventory", () => {
   });
   const requests: RequestRecord[] = [];
   let boat: typeof import("./boat.ts");
-  let journal: typeof import("./boat-create-idempotency.ts");
-  let deleteJournal: typeof import("./boat-delete-journal.ts");
+  let journal: typeof import("./boat/boat-create-idempotency.ts");
+  let deleteJournal: typeof import("./boat/boat-delete-journal.ts");
   const cfg = { box: { token: "box_test" } } as any;
 
   beforeAll(async () => {
@@ -123,8 +123,8 @@ describe("MengBot-managed Boat inventory", () => {
     vi.stubEnv("MB_BOAT_API", `http://127.0.0.1:${port}/api/v1`);
     vi.resetModules();
     boat = await import("./boat.ts");
-    journal = await import("./boat-create-idempotency.ts");
-    deleteJournal = await import("./boat-delete-journal.ts");
+    journal = await import("./boat/boat-create-idempotency.ts");
+    deleteJournal = await import("./boat/boat-delete-journal.ts");
   });
 
   beforeEach(() => {
@@ -487,7 +487,7 @@ describe("MengBot-managed Boat inventory", () => {
     const managedName = legacyNameFor(botId);
     boats = [{ id: "bx_3456789a", name: managedName, state: "archived" }];
     const owners = [{ botId, name: "Disposable", inUse: false }];
-    const journal = await import("./boat-create-idempotency.ts");
+    const journal = await import("./boat/boat-create-idempotency.ts");
     const attempt = journal.beginBoatCreate(botId, JSON.stringify({ ttlSeconds: 7_200, noEnv: true }));
     journal.resolveBoatCreate(journal.rememberCreatedBoat(attempt.request, "bx_3456789a"));
 
@@ -717,7 +717,7 @@ describe("MengBot-managed Boat inventory", () => {
     const boxId = "bx_56789abc";
     boats = [{ id: boxId, name: managedName, state: "archived" }];
     const owners = [{ botId, name: "Gone", inUse: false }];
-    const journal = await import("./boat-create-idempotency.ts");
+    const journal = await import("./boat/boat-create-idempotency.ts");
     const attempt = journal.beginBoatCreate(botId, JSON.stringify({ ttlSeconds: 7_200, noEnv: true }));
     journal.resolveBoatCreate(journal.rememberCreatedBoat(attempt.request, boxId));
     deleteStatus = 404;

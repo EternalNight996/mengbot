@@ -6,13 +6,13 @@ import type { QuotaSwitchCardData } from "../shared/wire.ts";
 import { recoveryCapabilityError } from "./automatic-recovery.ts";
 import type { EngineAccess, ModelCatalog, ModelSelection, ProviderAdapter, ProviderSnapshot } from "./contracts.ts";
 import type { Coordinator } from "./coordinator.ts";
-import { readyToRun, selectDefaultModelSelection, type SelectableInstance } from "./default-model-selection.ts";
+import { readyToRun, selectDefaultModelSelection, type SelectableInstance } from "./default/default-model-selection.ts";
 import { classifyError } from "./drivers/retry.ts";
-import { PROBE_TIMEOUT_MS } from "./engine-install.ts";
-import { spokenLineFields } from "./live-call-record.ts";
-import type { WorkOrigin } from "./peer-provenance.ts";
+import { PROBE_TIMEOUT_MS } from "./engine/engine-install.ts";
+import { spokenLineFields } from "./live/live-call-record.ts";
+import type { WorkOrigin } from "./peer/peer-provenance.ts";
 import type { BotRecord, Message, Store, TaskRecord } from "./store.ts";
-import type { TurnStops } from "./turn-outcome.ts";
+import type { TurnStops } from "./turn/turn-outcome.ts";
 import { signedOutStop, type LimitTakeover, type TakeoverScope } from "./host/limit-takeover.ts";
 
 export interface QuotaSwitchEngine {

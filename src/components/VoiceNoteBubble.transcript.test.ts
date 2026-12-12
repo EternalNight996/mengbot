@@ -4,8 +4,9 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
-// The store reaches server-only modules; this test only needs the bubble's own DOM.
-vi.mock("@/state/store", () => ({ api: vi.fn(), ApiError: class ApiError extends Error {}, useStore: () => ({ state: {}, dispatch: vi.fn() }) }));
+// The store reaches server-only modules; this test only needs the bubble's own DOM. There is no provider here, which
+// is what useStoreOrNull answers null for.
+vi.mock("@/state/store", () => ({ api: vi.fn(), ApiError: class ApiError extends Error {}, useStoreOrNull: () => null }));
 import { VoiceNoteBubble } from "./VoiceNoteBubble";
 
 const note = {

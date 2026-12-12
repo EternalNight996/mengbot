@@ -1,5 +1,6 @@
 // The job runtime's public types: one record for every hand-off between bots, one lifecycle, one wake lane.
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
+import type { AcceptanceDefinition } from "../acceptance/types.ts";
 
 /** Where the work ultimately started. Immutable down the whole tree. */
 export type OriginKind = "person" | "routine" | "outside";
@@ -92,6 +93,11 @@ export interface Assignment {
   brief: string;
   /** The requester's own completion criterion, if it gave one. */
   doneWhen?: string;
+  /** How to check the work item is actually done, when the requester gave a machine-checkable one. A declared
+   * acceptance bounds the item to three attempts; without one the older progress guards apply. */
+  acceptance?: AcceptanceDefinition;
+  /** What the last acceptance check said, so the state is visible after the turn that produced it. */
+  acceptanceResult?: AcceptanceRecord;
   /** A root that is one step of a room goal run (the run's id): it neither parks nor continues in
    * place and is not run again after a restart. Never changed after begin. */
   goalRunId?: string;
@@ -209,6 +215,7 @@ export interface EnqueueRequest {
   reply?: Reply;
   brief: string;
   doneWhen?: string;
+  acceptance?: AcceptanceDefinition;
   rework?: boolean;
   /** The requester's own level and, for a Chief lineage, the Chief
    * conversation's level, as the harness knows them. */
@@ -246,20 +253,31 @@ export interface RunInput {
   mode: Mode;
 }
 
+/** What the last acceptance check of a work item said, kept on the assignment so a person (and the next attempt)
+ * can see why it is still running instead of only reading the last note. */
+export interface AcceptanceRecord {
+  ok: boolean;
+  detail: string;
+  at: number;
+  /** A person has to look: neither a pass nor a failure, so it never causes another attempt. */
+  pending?: boolean;
+}
+
 export type RunResult =
   /** statusOnly: nothing in `text` for the requester to do (status-reply.ts). */
-  | { kind: "completed"; text: string; evidence?: TurnEvidence; statusOnly?: boolean }
-  | { kind: "failed"; outcome: Exclude<Outcome, "done" | "needs_input">; text: string; evidence?: TurnEvidence }
-  | { kind: "needs_input"; question: string; cards?: string[]; decide?: { default?: string }; evidence?: TurnEvidence }
+  | { kind: "completed"; text: string; evidence?: TurnEvidence; statusOnly?: boolean; acceptanceResult?: AcceptanceRecord }
+  | { kind: "failed"; outcome: Exclude<Outcome, "done" | "needs_input">; text: string; evidence?: TurnEvidence; acceptanceResult?: AcceptanceRecord }
+  | { kind: "needs_input"; question: string; cards?: string[]; decide?: { default?: string }; evidence?: TurnEvidence; acceptanceResult?: AcceptanceRecord }
   /** The turn stopped short (a step cap, a seat it could not get) and the
    * same node continues in place with its next execution. */
-  | { kind: "continue"; text: string; note: string; handoffPath?: string; evidence?: TurnEvidence };
+  | { kind: "continue"; text: string; note: string; handoffPath?: string; evidence?: TurnEvidence; acceptanceResult?: AcceptanceRecord };
 
 /** How a host-run root turn ended (Runtime.end). */
 export interface EndResult {
   ok: boolean;
   text: string;
   evidence?: TurnEvidence;
+  acceptanceResult?: AcceptanceRecord;
   /** The turn left the person something to act on: it parks until they do. */
   needsInput?: { question: string; cards?: string[] };
   /** The turn stopped short and continues in place. */

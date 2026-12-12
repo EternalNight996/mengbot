@@ -64,7 +64,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve));
   stubBase = `http://127.0.0.1:${(stub.address() as { port: number }).port}`;
 
-  home = mkdtempSync(join(tmpdir(), "mb-boat-included-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-boat-included-"));
   const dataDir = join(home, ".mengbot");
   mkdirSync(dataDir, { recursive: true });
   // One deliberately unknown engine: nothing probes an installed CLI.

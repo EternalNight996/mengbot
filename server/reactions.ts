@@ -5,7 +5,7 @@ import { NO, YES } from "../shared/call-consent.ts";
 import { liveCardKind } from "../shared/live-approval.ts";
 import { reactionAnswer, type Reaction, type ReactionDelivery } from "../shared/reactions.ts";
 import type { OptionCardData } from "../shared/wire.ts";
-import { peerName } from "./peer-roster.ts";
+import { peerName } from "./peer/peer-roster.ts";
 import { personOf, replyExcerpt, type PersonName, type ReplyTarget } from "./replies.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import type { BotRecord, Message, Store } from "./store.ts";

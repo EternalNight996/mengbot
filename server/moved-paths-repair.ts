@@ -5,7 +5,7 @@
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, type Dirent } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { writeFileAtomic } from "./atomic.ts";
-import { INSTRUCTION_FILE, restorePaths } from "./workspace-backup-paths.ts";
+import { INSTRUCTION_FILE, restorePaths } from "./workspace/workspace-backup-paths.ts";
 
 const DEFINITIONS = ["bots.json", "groups.json", "config.json", "routines.json", "calendar-calls.json"];
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

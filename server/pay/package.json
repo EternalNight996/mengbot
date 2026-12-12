@@ -1,0 +1,25 @@
+{
+  "name": "@mengbot/pay-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MengBot payment and admin API",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --experimental-strip-types server.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "casbin": "^5.38.0",
+    "nodemailer": "10.3.1",
+    "oidc-provider": "^9.13.3",
+    "pg": "8.13.1",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -2,11 +2,11 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
+import { resolveAgentBrowserBinary } from "../../server/browser/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
-import { runControlMb } from "../control-mb.ts";
+import { runControlMb } from "../control-mengbot.ts";
 import { request } from "../mcp-server.ts";
-import { UI_TOOLS_DIR } from "./control-mb-ui.ts";
+import { UI_TOOLS_DIR } from "./control-mengbot-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -23,7 +23,7 @@ describe("Share team in the real renderer", () => {
     let stdout = "";
     let stderr = "";
     let info: { ui: string; url: string; botId: string; logPath: string };
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-mb.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-mengbot.ts"), "ui", "launch"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
@@ -78,7 +78,7 @@ describe("Share team in the real renderer", () => {
     for (const line of ["research-brief", "fill-01", "fill-30", "Starter notes are included", "Save file"]) expect(dialog).toContain(line);
     expect(dialog).not.toContain("What's in the file");
     expect(await saveDisabled()).toBe(true);
-    await ui("screenshot", "--out", join(ROOT, ".mb-scratch", "verify-evidence", "share-team-refused.png"));
+    await ui("screenshot", "--out", join(ROOT, ".mengbot-scratch", "verify-evidence", "share-team-refused.png"));
     // Leaving out one long skill is a choice that fits.
     await click("fill-01");
     await expect.poll(snapshot, { timeout: 20_000 }).toContain("What's in the file");
@@ -102,7 +102,7 @@ describe("Share team in the real renderer", () => {
     expect(await snapshot()).not.toContain("Scout has more than 30 skills");
     expect(await saveDisabled()).toBe(false);
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Removed what looked like a key or password from:");
-    await ui("screenshot", "--out", join(ROOT, ".mb-scratch", "verify-evidence", "share-team-dialog.png"));
+    await ui("screenshot", "--out", join(ROOT, ".mengbot-scratch", "verify-evidence", "share-team-dialog.png"));
     await click("Save file");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Saved sales-desk-1.0.0.mengbot.json");
     await evaluate("window.__shareBlob.text().then((text) => { window.__shareText = text; }); true");
@@ -116,7 +116,7 @@ describe("Share team in the real renderer", () => {
     for (const name of ["research-brief", "fill-01", "fill-30"]) expect(savedScout.skills).toContain(name);
     expect(savedScout.skills).not.toContain("fill-02");
     expect(JSON.stringify(saved)).not.toContain("UiFixture-Secret-1");
-    await ui("screenshot", "--out", join(ROOT, ".mb-scratch", "verify-evidence", "share-team-saved.png"));
+    await ui("screenshot", "--out", join(ROOT, ".mengbot-scratch", "verify-evidence", "share-team-saved.png"));
     await click("Done");
 
     // Add the saved file back through Import: the preview names every part.
@@ -128,7 +128,7 @@ describe("Share team in the real renderer", () => {
       expect(preview).toContain(line);
     }
     expect(preview).not.toContain("Connections to finish");
-    await ui("screenshot", "--out", join(ROOT, ".mb-scratch", "verify-evidence", "share-team-import-preview.png"));
+    await ui("screenshot", "--out", join(ROOT, ".mengbot-scratch", "verify-evidence", "share-team-import-preview.png"));
     await click("Add team");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain('button "Sales desk 2"');
     const bots = (await api("/api/bots")).bots.filter((bot: { section?: string }) => bot.section === "Sales desk 2");

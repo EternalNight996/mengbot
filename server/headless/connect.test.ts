@@ -1,4 +1,4 @@
-import "../testing/scrub-ambient-mb-env.ts";
+import "../testing/scrub-ambient-mengbot-env.ts";
 
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -12,7 +12,7 @@ import { writeTokenFile } from "./connect.ts";
 import type { HeadlessIo } from "./output.ts";
 import { runHeadless } from "./main.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "mb-connect-"));
+const dir = mkdtempSync(join(tmpdir(), "mengbot-connect-"));
 let server: Server;
 let origin: string;
 const requests: Array<{ path: string; body: any }> = [];

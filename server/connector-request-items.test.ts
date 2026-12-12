@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { connectorRequestItems } from "./connector-request-items.ts";
+import { connectorRequestItems } from "./connector/connector-request-items.ts";
 
 describe("connector card requests", () => {
   it("keeps a valid auth config id with its toolkit and refuses a malformed one", () => {

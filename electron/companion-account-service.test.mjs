@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ControlPlaneError } from "./control-plane-client.mjs";
+import { ControlPlaneError } from "../shared/runtime/control-plane-client.mjs";
 import {
   COMPANION_ACCOUNT_CLEANUP_PENDING_FIELD,
   COMPANION_ACCOUNT_EMAIL_FIELD,

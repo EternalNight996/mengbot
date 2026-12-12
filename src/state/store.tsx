@@ -14,10 +14,13 @@ import { flushSync } from "react-dom";
 import type { BotMovedTo, BotVisibility, CardAnswerer, CloudBackend, ConnectorToolGrant, EffortLevel, InstalledPackageMetadata, LiveCallState, ServerFrame, GroupThreadUsage, SteerQueueReason, WireBot, WireGroup, WireTask, OptionCardData as WireOptionCard } from "../../shared/wire";
 import { movesThreadToTop } from "../../shared/wire"; import type { DefaultBotFields } from "../../shared/default-bot";
 import { reorderStable } from "../../shared/bot-order";
+import type { ModelPriceView } from "../../shared/model-price";
 import { withOneChief } from "../../shared/bot-owner";
 import { DATA_ROUTES, type DataSheet, type DataTable } from "../../shared/data-surface";
 import type { NotificationLogEntry } from "../../shared/notification";
 import { isNotificationFeedAction, reduceNotificationFeed, type NotificationFeedAction } from "./notification-feed";
+import { readDisabledEngines } from "@/lib/engine-disable";
+import { firstEnabledSelection } from "@/lib/enabled-model";
 import { bumpThreadUpdatedAt, mergeTaskStamps, rewindThreadUpdatedAt } from "./thread-stamps";
 import { botOpensTo, openBot, openThread, visibleNotificationThread } from "./thread-navigation";
 import { patchGroupTask } from "./thread-edits";
@@ -59,6 +62,7 @@ import type { ComputerStart } from "@/lib/computer-start";
 import { parseComputerHelp } from "@/lib/computer-control";
 import { answerResponse, dismissResponse } from "@/lib/card-answer";
 import { forgetLiveTurns, noteRuntimeTurn, sendStop } from "@/lib/stop-turn";
+import { noteDeliveryEvent } from "@/state/delivery";
 import { readLastConversation, rememberConversation } from "@/lib/last-conversation";
 import { readLastBotSection, rememberBotSection } from "@/lib/last-bot-section";
 import { showNotification } from "@/lib/notify";
@@ -116,7 +120,7 @@ export type SecretRequestCardData = Omit<import("../../shared/wire").SecretReque
 
 export type ComputerControlState = { held: boolean; helpReason: string | null; help?: import("../../shared/wire").ComputerHelpRef | null };
 
-export interface Message extends Pick<import("../../shared/wire").WireMessage, "widget" | "app" | "fromApp" | "pointed" | "routedBy" | "quickModel" | "automation" | "sender" | "setupSuggestion" | "helperIntro" | "helperFollowup" | "setupOffer" | "savedSteps" | "setupChoices" | "setupChoicesPending" | "setupChoicesUpdating" | "setupRequest" | "relay" | "inbox" | "sentDirectly" | "doneWhen" | "bugReport"> {
+export interface Message extends Pick<import("../../shared/wire").WireMessage, "widget" | "app" | "fromApp" | "pointed" | "routedBy" | "quickModel" | "automation" | "publishedPage" | "sender" | "setupSuggestion" | "helperIntro" | "helperFollowup" | "setupOffer" | "savedSteps" | "setupChoices" | "setupChoicesPending" | "setupChoicesUpdating" | "setupRequest" | "relay" | "inbox" | "sentDirectly" | "doneWhen" | "bugReport" | "callTranscript"> {
   id: string;
   role: "bot" | "user";
   kind: "text" | "options" | "activity" | "screen" | "connector" | "secret" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "call" | "widget" | "app";
@@ -131,6 +135,8 @@ export interface Message extends Pick<import("../../shared/wire").WireMessage, "
   routineRun?: RoutineRunCardData;
   goalRun?: GroupGoalRunCardData;
   call?: import("../../shared/wire").LiveCallRecord;
+  /** 这通电话里说过的句子（有转写才有）。 */
+  callTranscript?: import("../../shared/wire").WireMessage["callTranscript"];
   channelMode?: "chat" | "goal";
   tool?: { name: string; ok?: boolean; spoken?: string; setup?: boolean; claudeUpdate?: boolean; place?: PlaceRow; limitResetsAt?: number; partial?: boolean; summary?: string; input?: string; output?: string ; itemId?: string; outputPath?: string; fullResult?: boolean; clipped?: boolean; rescue?: import("../../shared/first-reply-rescue").FirstReplyRescue; step?: import("../../shared/turn-progress").LiveStep; whose?: { person: string; app: string }; label?: string };
   steered?: boolean;
@@ -181,6 +187,8 @@ export interface Group extends Pick<WireGroup, "memberContext" | "queue"> {
   cwd?: string;
   pinnedCwd?: string | null;
   pinnedMessageId?: string;
+  /** The bot that leads this project group (组长); absent = no org leader. */
+  leadBotId?: string;
   section?: string;
   setupCompletedAt?: number | null;
   setupSkippedAt?: number | null;
@@ -270,7 +278,7 @@ export interface TaskUsage {
   context?: { tokens: number; window?: number };
 }
 
-export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" | "access" | "yourAccess" | "onlyPeopleAdded"> {
+export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" | "access" | "yourAccess" | "onlyPeopleAdded" | "playbooks" | "modelAssignment"> {
   toolScope?: ToolScope;
   waitingForTeammates?: boolean;
   id: string;
@@ -307,6 +315,7 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" |
   alwaysAllow?: string[];
   speakReplies?: boolean;
   replyStyle?: import("../../shared/wire").WireBot["replyStyle"];
+  gear?: import("../../shared/wire").WireBot["gear"];
   voice?: string;
   voiceNotes?: boolean; xResearch?: boolean;
   memoryEnabled?: boolean;
@@ -410,7 +419,7 @@ export type { BrowserEngineSummary, BrowserProfile, ConfigStatus, ManagedPolicyS
 // A section left out here is wiped from state.config whenever a config frame lands.
 export type ConfigStatusFrame = Pick<
   ConfigStatus,
-  "xai" | "mistral" | "cerebras" | "groq" | "greenference" | "meta" | "deepseek" | "xResearch" | "treg" | "postiz" | "anthropic" | "openai" | "openrouter" | "openaiCompat" | "fleet" | "composio" | "box" | "vps" | "rooms" | "mcp" | "threads" | "automaticRecovery" | "cacheKeepWarm" | "localVm" | "opencodeGo" | "tts" | "decider" | "helpers" | "imageGen" | "live" | "savedKeys" | "profile" | "language" | "features" | "onboarding" | "browserEngine" | "browserProfiles" | "edition" | "budgets" | "billing" | "managedPolicy" | "cloudHome" | "team" | "workspaceBanner"
+  "xai" | "mistral" | "cerebras" | "groq" | "greenference" | "meta" | "deepseek" | "xResearch" | "treg" | "postiz" | "anthropic" | "openai" | "openrouter" | "openaiCompat" | "fleet" | "composio" | "box" | "vps" | "rooms" | "mcp" | "threads" | "automaticRecovery" | "cacheKeepWarm" | "localVm" | "opencodeGo" | "tts" | "decider" | "helpers" | "imageGen" | "live" | "ai" | "savedKeys" | "profile" | "language" | "features" | "onboarding" | "browserEngine" | "browserProfiles" | "edition" | "budgets" | "billing" | "managedPolicy" | "cloudHome" | "team" | "workspaceBanner"
 >;
 
 export function configStatusFromFrame(frame: ConfigStatusFrame): ConfigStatus {
@@ -438,7 +447,7 @@ export function configStatusFromFrame(frame: ConfigStatusFrame): ConfigStatus {
     tts: frame.tts,
     decider: frame.decider, helpers: frame.helpers,
     imageGen: frame.imageGen,
-    live: frame.live, savedKeys: frame.savedKeys,
+    live: frame.live, ai: frame.ai, savedKeys: frame.savedKeys,
     profile: frame.profile,
     language: frame.language,
     features: frame.features,
@@ -461,6 +470,12 @@ export interface InstanceInfo {
   displayName: string;
   icon?: import("../../shared/provider-icon").ProviderIcon;
   readOnly?: boolean;
+  /** Switched off on this computer: kept with its key, never offered to a bot or the default model. */
+  enabled?: boolean;
+  /** Models of this provider switched off in Settings: listed there, never offered to a bot. */
+  disabledModels?: string[];
+  /** The small recommended pool Settings shows first and automatic assignment may use; the rest are long tail. */
+  recommendedModels?: string[];
   trialCredit?: "active" | "used_up" | "ended";
   managed?: { organizationId: string; organizationName: string };
   policy?: { organizationName: string; reason: string; team?: boolean };
@@ -482,7 +497,7 @@ export interface InstanceInfo {
   aiTest?: import("../../shared/ai-ranking").AiTestState;
   /** Why it didn't answer, in plain words, when it said (signed out, a used-up limit…). */
   aiTestError?: string;
-  models: { default: string; options: Array<{ id: string; label: string; custom?: boolean; loaded?: boolean; provider?: string; variants?: ModelVariantOption[]; orgBlocked?: true }> };
+  models: { default: string; options: Array<{ id: string; label: string; custom?: boolean; loaded?: boolean; provider?: string; vendor?: string; unassociated?: true; price?: ModelPriceView; variants?: ModelVariantOption[]; orgBlocked?: true }> };
   capabilities?: {
     computerMcp?: boolean;
     agentsMcp?: boolean;
@@ -491,6 +506,12 @@ export interface InstanceInfo {
     highlevelMcp?: boolean; deviceMcp?: boolean; dataMcp?: boolean;
     browserMcp?: boolean;
     images?: boolean;
+    /** The runtime turns attached images into text for this engine before sending the turn. */
+    imageOcr?: boolean;
+    /** sendTurn consumes `images` as structured input for every model of this engine. */
+    nativeImageInput?: boolean;
+    /** Only these picker ids read images natively, when the engine supports it per model. */
+    nativeImageModels?: readonly string[];
     effortLevels?: readonly EffortLevel[];
     modelVariants?: boolean;
     queueing?: boolean;
@@ -515,6 +536,7 @@ export type AppSettingsSection =
   | "cloudAccount"
   | "appearance"
   | "experimental"
+  | "ai"
   | "connections"
   | "decisionModel"
   | "engines"
@@ -566,7 +588,7 @@ export interface AppState {
   liveCallVersion: number;
   liveCallLookupSeq: number;
   selectedId: string;
-  activeView: "chat" | "team-map" | "routines" | "files" | "web-panel";
+  activeView: "chat" | "cloud-console" | "team-map" | "routines" | "files" | "web-panel";
   /** Folders a finished move left on this computer, for Files to offer sharing. */
   filesSuggest: string[] | null; webPanelId?: string;
   routines: Routine[];
@@ -648,7 +670,7 @@ export type Action =
   | { type: "botsOrdered"; botIds: string[] }
   | { type: "sectionDeleted"; section: string; sections: string[] }
   | { type: "showRoutines"; section?: "schedule" | "logs"; view?: "calendar" | "list"; botId?: string; routineId?: string; runStatus?: RoutineRunStatusFilter }
-  | { type: "showTeamMap" } | { type: "showWebPanel"; id: string }
+  | { type: "showTeamMap" } | { type: "showCloudConsole" } | { type: "showWebPanel"; id: string }
   | { type: "showFiles"; suggest?: string[] }
   | { type: "showChat" }
   | { type: "routinesHydrated"; routines: Routine[]; runs: RoutineRun[]; since?: number }
@@ -678,7 +700,7 @@ export type Action =
       heldAtStart: readonly Message[];
     }
   | { type: "groupDeleted"; groupId: string }
-  | { type: "createGroup"; memberIds: string[]; name?: string; section?: string }
+  | { type: "createGroup"; memberIds: string[]; name?: string; section?: string; cwd?: string; leaderId?: string; onCreated?: (group: Group) => void }
   | {
       type: "sendGroup";
       groupId: string;
@@ -992,6 +1014,11 @@ export function reducer(state: AppState, action: Action): AppState {
       };
     case "showChat":
       return state.activeView === "chat" ? state : { ...state, activeView: "chat" };
+    case "showCloudConsole":
+      return {
+        ...state, activeView: "cloud-console", filesSuggest: null,
+        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false,
+      };
     case "showTeamMap":
     case "showFiles": case "showWebPanel":
       return {
@@ -1393,14 +1420,24 @@ export function reducer(state: AppState, action: Action): AppState {
       }
       return state;
     }
-    case "setModel":
+    case "setModel": {
+      const updateBotDefault = Boolean(action.updateBotDefault);
       if (action.threadId) {
         const picked = reducer(state, { type: "updateTask", botId: action.botId, threadId: action.threadId,
           patch: { modelSelection: action.selection, resetApprovalToAsk: action.resetApprovalToAsk } });
-        return updateBot(picked, action.botId, (bot) => ({ ...bot, tasks: bot.tasks?.map((task) => task.threadId !== action.threadId ? task
-          : { ...task, followsBotModel: Boolean(action.updateBotDefault) || sameModelSelection(action.selection, bot.modelSelection) }) }));
+        const next = updateBot(picked, action.botId, (bot) => ({
+          ...bot,
+          // "对话+机器人默认" must actually move the default too. Before this, a switch from the chat's own picker set
+          // only the thread and marked it as following the bot, so the settings panel kept showing — and every other
+          // thread kept using — the old default, and the switch looked like it had not taken effect.
+          ...(updateBotDefault ? { modelSelection: action.selection } : {}),
+          tasks: bot.tasks?.map((task) => task.threadId !== action.threadId ? task
+            : { ...task, followsBotModel: updateBotDefault || sameModelSelection(action.selection, bot.modelSelection) }),
+        }));
+        return updateBotDefault ? reconcileModelVariantSessions(next) : next;
       }
       return reconcileModelVariantSessions(updateBot(state, action.botId, (b) => ({ ...b, modelSelection: action.selection })));
+    }
     case "updateTask": {
       const patch = taskPatchFields(action.patch);
       return reconcileModelVariantSessions(updateBot(state, action.botId, (bot) => ({
@@ -2087,6 +2124,8 @@ export async function loadSnapshotBoundary<Key extends string>(
 
 export function runtimeFrameAction(event: RuntimeEvent): Action | null {
   noteRuntimeTurn(event);
+  // A spent budget's delivery report becomes the thread's card; the next turn clears it.
+  noteDeliveryEvent(event);
   return event.type === "turn.started" || event.type === "session.model-variants" || event.type === "turn.completed"
     ? { type: "modelVariantRuntime", event }
     : null;
@@ -2215,6 +2254,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             threadId, modelSelection: patch.modelSelection, updateBotDefault: Boolean(patch.updateBotDefault),
           });
           return persistTaskApproval(botId, threadId, patch, desktopApprovalBridge());
+        })
+        .then(async (saved) => {
+          // Switching the default must move the threads that had picked their own model too: leaving them behind is
+          // exactly the "1 conversation uses its own model" state the person tried to get out of. The route skips a
+          // thread with a turn running (and reports it), so nothing changes under a live turn.
+          if (!patch.updateBotDefault) return saved;
+          const followed = await api<{ bot: BotAnnouncement; busy?: number }>(`/api/bots/${botId}/threads/follow-model`, {
+            method: "POST", body: "{}",
+          });
+          return followed.bot ?? saved;
         });
       const execution = Promise.all([previous?.execution, promise]);
       void execution.catch(() => {});
@@ -2259,7 +2308,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
 
     const wrapped: React.Dispatch<Action> = (action) => {
-      if (["select", "newTask", "switchTask", "newGroupTask", "switchGroupTask", "showChat", "showRoutines", "showTeamMap", "showFiles", "showWebPanel"].includes(action.type)) selectionRevision.current++;
+      if (["select", "newTask", "switchTask", "newGroupTask", "switchGroupTask", "showChat", "showRoutines", "showTeamMap", "showCloudConsole", "showFiles", "showWebPanel"].includes(action.type)) selectionRevision.current++;
       // Pin before any await or optimistic state change.
       action = pinBotThreadAction(action, stateRef.current.bots);
       if (action.type === "taskSwitched") action = { ...action, bot: withTaskWrites(action.bot) as Bot };
@@ -2608,7 +2657,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           creatingBot = true;
           rawDispatch({ type: "botCreationPending", on: true });
           void import("@/lib/new-bot")
-            .then(({ makeNewBot }) => makeNewBot(action, stateRef.current.bots, wrapped, showThreadsRef.current))
+            .then(({ makeNewBot }) => {
+              // A provider the person switched off must not become a new bot's default model. The server's own switch
+              // (which includes providers that were never set up) counts alongside this window's instant one.
+              const disabled = new Set([
+                ...readDisabledEngines(),
+                ...stateRef.current.instances.filter((instance) => instance.enabled === false).map((instance) => instance.instanceId),
+              ]);
+              return makeNewBot(action, stateRef.current.bots, wrapped, showThreadsRef.current, undefined, {
+                disabled,
+                fallback: firstEnabledSelection(stateRef.current.instances, disabled),
+              });
+            })
             .catch(showError)
             .finally(() => {
               creatingBot = false;
@@ -2678,14 +2738,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               memberIds: action.memberIds,
               name: action.name,
               section: action.section,
+              ...(action.cwd?.trim() ? { cwd: action.cwd.trim() } : {}),
+              ...(action.leaderId ? { leadBotId: action.leaderId } : {}),
               ...(window.ogb?.remoteClient?.active
                 ? { setup: { bulletin: "", defaultResponder: { kind: "mentions" } } }
                 : {}),
             }),
           })
-            .then(({ group }) => {
+            .then(async ({ group }: { group: Group }) => {
               rawDispatch({ type: "groupPatched", group });
               rawDispatch({ type: "select", id: group.id });
+              action.onCreated?.(group);
             })
             .catch(showError);
           break;
@@ -3345,6 +3408,12 @@ export function useStore() {
   const ctx = useContext(StoreContext);
   if (!ctx) throw new Error("useStore outside provider");
   return ctx;
+}
+
+/** The store, or null where no provider is mounted (a preview, a unit harness). The context's own null default carries
+ * that, so the Hook runs on every render and a component drawn outside the app needs no try/catch around it. */
+export function useStoreOrNull(): ReturnType<typeof useStore> | null {
+  return useContext(StoreContext);
 }
 
 export function BotEditorStore({ value, children }: { value: ReturnType<typeof useStore>; children: ReactNode }) {

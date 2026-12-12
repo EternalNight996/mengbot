@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { CommandRunner } from "./container-computer.ts";
+import type { CommandRunner } from "./container/container-computer.ts";
 import { NOT_ANSWERING_YET, startStoppedPodmanMachine } from "./podman-machine.ts";
 
 type Status = { runtime: "docker" | "podman" | null; daemonUp: boolean; problem: string | null };

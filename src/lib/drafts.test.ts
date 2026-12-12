@@ -13,6 +13,8 @@ import {
   appendComposerDraft,
   appendDraftAttachments,
   changeDraftAttachmentPending,
+  DRAFT_MAX_CHARS,
+  draftOriginalText,
   draftRevision,
   failedComposerSends,
   getDraft,
@@ -21,6 +23,7 @@ import {
   isDraftAttachmentPending,
   markDraftEdited,
   prependComposerDraft,
+  readComposerDraft,
   recoverFailedComposerSend,
   replaceDraftAttachment,
   restoredSendId,
@@ -87,9 +90,9 @@ describe("channel draft delivery mode", () => {
     expect(restoredRequestText(draftId)).toBe(requestText);
     const changedView = 'Fix this\n<attached-file path="/tmp/people.csv" name="people.csv" />';
     expect(restoredRequestText(draftId) ?? changedView).toBe(requestText);
-    const persisted = JSON.parse(store.getItem("mb-draft-send-ids")!)[draftId];
+    const persisted = JSON.parse(store.getItem("mengbot-draft-send-ids")!)[draftId];
     expect(persisted).toEqual({ sendId: sent.sendId, requestText });
-    store.setItem("mb-draft-send-ids", JSON.stringify({ "bot:restarted:task": persisted, "bot:legacy:task": "legacy-id" }));
+    store.setItem("mengbot-draft-send-ids", JSON.stringify({ "bot:restarted:task": persisted, "bot:legacy:task": "legacy-id" }));
     expect(restoredRequestText("bot:restarted:task")).toBe(requestText);
     expect(restoredSendId("bot:legacy:task")).toBe("legacy-id");
     expect(restoredRequestText("bot:legacy:task")).toBeUndefined();
@@ -128,8 +131,8 @@ describe("channel draft delivery mode", () => {
   it("keeps legacy drafts intact and defaults missing or invalid modes to chat", () => {
     const store = memoryStorage();
     const draftId = "group:legacy:task";
-    store.setItem("mb-drafts", JSON.stringify({ [draftId]: "/goal existing typed goal" }));
-    store.setItem("mb-draft-channel-modes", JSON.stringify({ "group:invalid:task": "unexpected" }));
+    store.setItem("mengbot-drafts", JSON.stringify({ [draftId]: "/goal existing typed goal" }));
+    store.setItem("mengbot-draft-channel-modes", JSON.stringify({ "group:invalid:task": "unexpected" }));
     expect(getDraftChannelMode(store, draftId)).toBe("chat");
     expect(getDraftChannelMode(store, "group:invalid:task")).toBe("chat");
     expect(getDraft(store, draftId)).toBe("/goal existing typed goal");
@@ -261,7 +264,7 @@ describe("durable attachment completion", () => {
     ]);
 
     expect(getDraftAttachments(store, draftId)).toHaveLength(2);
-    expect(JSON.parse(store.getItem("mb-draft-attachments") ?? "{}")[draftId]).toEqual([
+    expect(JSON.parse(store.getItem("mengbot-draft-attachments") ?? "{}")[draftId]).toEqual([
       {
         kind: "image",
         id: "ready",
@@ -369,7 +372,7 @@ describe("durable attachment completion", () => {
 });
 
 describe("appendComposerDraft", () => {
-  const prompt = "Create a verification skill from the run below.\n\n✓ doctor — pnpm control:mb doctor\n\n";
+  const prompt = "Create a verification skill from the run below.\n\n✓ doctor — pnpm control:mengbot doctor\n\n";
 
   it("puts the text into an empty draft exactly as given", () => {
     const store = memoryStorage();
@@ -379,7 +382,7 @@ describe("appendComposerDraft", () => {
     appendComposerDraft(draftId, prompt);
     expect(getDraft(store, draftId)).toBe(prompt);
     leavePage();
-    expect(JSON.parse(store.getItem("mb-drafts") ?? "{}")[draftId]).toBe(prompt);
+    expect(store.getItem(`mengbot-draft:${draftId}`)).toBe(prompt);
     expect(draftRevision(draftId)).toBe(revision + 1);
   });
 
@@ -442,13 +445,13 @@ describe("prependComposerDraft", () => {
 describe("saving typed drafts", () => {
   function countedStorage() {
     const store = memoryStorage();
-    const writes: string[] = [];
+    const writes: Array<{ key: string; value: string }> = [];
     const counted: Storage = {
       ...store,
       key: store.key,
       get length() { return store.length; },
       setItem: (key, value) => {
-        if (key === "mb-drafts") writes.push(value);
+        if (key === "mengbot-drafts" || key.startsWith("mengbot-draft:")) writes.push({ key, value });
         store.setItem(key, value);
       },
     };
@@ -495,7 +498,7 @@ describe("saving typed drafts", () => {
 
     vi.advanceTimersByTime(400);
     expect(writes).toHaveLength(1);
-    expect(JSON.parse(writes[0])[draftId]).toBe(text);
+    expect(writes[0]).toEqual({ key: `mengbot-draft:${draftId}`, value: text });
     expect(getDraft(copyStorage(store), draftId)).toBe(text);
     composer.unmount();
   });
@@ -507,7 +510,7 @@ describe("saving typed drafts", () => {
       setDraft(store, draftId, "half a thought");
       page.dispatchEvent(new Event(event));
       expect(writes).toHaveLength(1);
-      expect(JSON.parse(writes[0])[draftId]).toBe("half a thought");
+      expect(writes[0]).toEqual({ key: `mengbot-draft:${draftId}`, value: "half a thought" });
       vi.advanceTimersByTime(1_000);
       page.dispatchEvent(new Event(event));
       expect(writes).toHaveLength(1);
@@ -522,7 +525,7 @@ describe("saving typed drafts", () => {
     expect(writes).toHaveLength(0);
     composer.unmount();
     expect(writes).toHaveLength(1);
-    expect(JSON.parse(writes[0])["bot:switch:thread-a"]).toBe("for thread a");
+    expect(writes[0]).toEqual({ key: "mengbot-draft:bot:switch:thread-a", value: "for thread a" });
   });
 
   it("keeps a draft unsaved after a failed write and saves it on the next try", () => {
@@ -539,16 +542,90 @@ describe("saving typed drafts", () => {
     full = false;
     page.dispatchEvent(new Event("blur"));
     expect(writes).toHaveLength(1);
-    expect(JSON.parse(writes[0])["bot:quota-retry:thread"]).toBe("still on screen");
+    expect(writes[0]).toEqual({ key: "mengbot-draft:bot:quota-retry:thread", value: "still on screen" });
   });
 
   it("keeps drafts another window saved and drops an emptied one", () => {
     const { store, writes } = countedStorage();
-    store.setItem("mb-drafts", JSON.stringify({ "bot:other-window:thread": "theirs", "bot:sent:thread": "old" }));
+    store.setItem("mengbot-drafts", JSON.stringify({ "bot:other-window:thread": "theirs", "bot:sent:thread": "old" }));
     writes.length = 0;
     setDraft(store, "bot:sent:thread", "");
     leavePage();
+    expect(writes).toEqual([
+      { key: "mengbot-draft:bot:sent:thread", value: "" },
+      { key: "mengbot-drafts", value: JSON.stringify({ "bot:other-window:thread": "theirs" }) },
+    ]);
+  });
+
+  it("rejects a write above the ceiling without changing the previous draft", () => {
+    const store = memoryStorage();
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+    const draftId = "bot:oversize:write";
+    setDraft(store, draftId, "small");
+    expect(setDraft(store, draftId, "x".repeat(DRAFT_MAX_CHARS + 1))).toBe(false);
+    expect(getDraft(store, draftId)).toBe("small");
+  });
+
+  it("rejects a single line longer than the line ceiling", () => {
+    const store = memoryStorage();
+    const draftId = "bot:oversize:line";
+    expect(setDraft(store, draftId, "x".repeat(20_001))).toBe(false);
+    expect(getDraft(store, draftId)).toBe("");
+  });
+
+  it("reads an oversized stored draft as a placeholder and keeps the original", () => {
+    const store = memoryStorage();
+    const draftId = "bot:oversize:legacy";
+    const raw = "x".repeat(DRAFT_MAX_CHARS + 1);
+    store.setItem("mengbot-drafts", JSON.stringify({ [draftId]: raw }));
+    const read = readComposerDraft(store, draftId);
+    expect(read.text).toBe("");
+    expect(read.oversize?.chars).toBe(raw.length);
+    expect(getDraft(store, draftId)).toBe(raw);
+  });
+
+  it("renders an oversized draft as empty instead of putting it in the textarea", () => {
+    const store = memoryStorage();
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+    const draftId = "bot:oversize:render";
+    store.setItem("mengbot-drafts", JSON.stringify({ [draftId]: "x".repeat(DRAFT_MAX_CHARS + 1) }));
+    function Draft() {
+      const [text] = useDraft(draftId);
+      return createElement("span", null, text);
+    }
+    expect(renderToStaticMarkup(createElement(Draft))).toBe("<span></span>");
+  });
+
+  it("keeps the oversized original retrievable after a smaller replacement", () => {
+    const store = memoryStorage();
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+    const draftId = "bot:oversize:keep";
+    const raw = "x".repeat(DRAFT_MAX_CHARS + 1);
+    store.setItem("mengbot-drafts", JSON.stringify({ [draftId]: raw }));
+    setDraft(store, draftId, "replacement");
+    leavePage();
+    expect(getDraft(store, draftId)).toBe("replacement");
+    expect(draftOriginalText(draftId)).toBe(raw);
+  });
+
+  it("writes each draft under its own key and leaves the legacy table alone", () => {
+    const store = memoryStorage();
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+    const draftId = "bot:keyed:thread";
+    setDraft(store, draftId, "keyed draft");
+    leavePage();
+    expect(store.getItem(`mengbot-draft:${draftId}`)).toBe("keyed draft");
+    expect(store.getItem("mengbot-drafts")).toBeNull();
+  });
+
+  it("does not write a second time when the same value is set again", () => {
+    const { store, writes } = countedStorage();
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+    setDraft(store, "bot:same:thread", "same");
+    leavePage();
     expect(writes).toHaveLength(1);
-    expect(JSON.parse(writes[0])).toEqual({ "bot:other-window:thread": "theirs" });
+    setDraft(store, "bot:same:thread", "same");
+    leavePage();
+    expect(writes).toHaveLength(1);
   });
 });

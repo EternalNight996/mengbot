@@ -1,7 +1,7 @@
 // Whether this computer's apps and screen can be lent to the person's own Clouds now and, when they can't, why and the
 // one fix. Read from computer control's own state: reading it never starts or asks anything.
 import capabilitiesModule from "./capabilities.cjs";
-import { missingPermissions } from "./lent-screen-failures.mjs";
+import { missingPermissions } from "../shared/runtime/lent-screen-failures.mjs";
 import { sharedCuaConnection } from "./shared-cua-connection.mjs";
 
 const { driverBlocked, localComputerReady } = capabilitiesModule;

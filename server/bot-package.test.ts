@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { parseBotPackage, renderBotPackageMarkdown } from "./bot-package.ts";
-import { memberFromAgent } from "./package-import.ts";
+import { parseBotPackage, renderBotPackageMarkdown } from "./package/bot-package.ts";
+import { memberFromAgent } from "./package/package-import.ts";
 
 const validPackage: any = {
   format: "mengbot.package",

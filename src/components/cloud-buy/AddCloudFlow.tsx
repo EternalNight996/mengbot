@@ -85,8 +85,15 @@ export function AddCloudFlow({ onClose, onFirstCloud, onWide = () => {}, onBack 
   const [stop, setStop] = useState<AddCloudStop | null>(null);
   const [note, setNote] = useState<"copied" | "pay-failed" | "open-failed" | null>(null);
   const [interest, setInterest] = useState<"sent" | "failed" | null>(null);
+  /** The account read said nobody is signed in here: the answer is signing in, not a network retry. */
+  const [signedOut, setSignedOut] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const read = () => bridge?.state().then(setView, () => setView(null)) ?? Promise.resolve(setView(null));
+  const read = () => bridge?.state().then((next) => { setSignedOut(false); setView(next); }, () => {
+    setView(null);
+    void window.ogb?.cloudAccount?.state?.()
+      .then((account) => setSignedOut(account?.status === "signed-out"))
+      .catch(() => {});
+  }) ?? Promise.resolve(setView(null));
   useEffect(() => {
     void read();
     const off = window.ogb?.workspaces?.onChanged?.(() => void read());
@@ -132,14 +139,28 @@ export function AddCloudFlow({ onClose, onFirstCloud, onWide = () => {}, onBack 
         <Heading title={t("cloudAdd.title")} />
         <p role="status" className="flex items-center gap-2 text-[13px] text-ink-secondary"><Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("cloudAdd.checking")}</p>
       </div>;
-      case "unreachable": case "error": return <div data-cloud-add={`extra-${screen.kind}`} className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7">
-        <Heading title={t("cloudAdd.title")} />
-        <p role="alert" className="text-[14px] leading-relaxed text-ink">{t(screen.kind === "error" ? "cloudAdd.failed" : "cloudAdd.unreachable")}</p>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <button type="button" className="ui-button" onClick={onClose}>{t("cloudAdd.close")}</button>
-          <button type="button" data-autofocus className="ui-button ui-button-primary" onClick={() => { setFailed(false); setView(undefined); void read(); }}>{t("cloudAdd.tryAgain")}</button>
-        </div>
-      </div>;
+      case "unreachable": case "error": {
+        // Signed out is not a network problem: say what to do, and do it.
+        if (signedOut) return <div data-cloud-add="extra-signed-out" className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7">
+          <Heading title={t("cloudAdd.title")} />
+          <p role="alert" className="text-[14px] leading-relaxed text-ink">{t("cloudAdd.signInFirst")}</p>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" className="ui-button" onClick={onClose}>{t("cloudAdd.close")}</button>
+            <button type="button" data-autofocus className="ui-button ui-button-primary" onClick={() => void window.ogb?.cloudAccount?.begin?.().catch(() => {})}>{t("cloudAdd.signIn")}</button>
+          </div>
+        </div>;
+        return <div data-cloud-add={`extra-${screen.kind}`} className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7">
+          <Heading title={t("cloudAdd.title")} />
+          {/* No answer means the network (or our own outage); an answer without the catalogue means the service is
+              updating or this deployment doesn't sell plans — never "check your connection" for that. */}
+          <p role="alert" className="text-[14px] leading-relaxed text-ink">{screen.kind === "error" ? t("cloudAdd.failed")
+            : screen.cause === "server" || screen.cause === "unsupported" ? t("cloudAdd.unreachableServer") : t("cloudAdd.unreachable")}</p>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" className="ui-button" onClick={onClose}>{t("cloudAdd.close")}</button>
+            <button type="button" data-autofocus className="ui-button ui-button-primary" onClick={() => { setFailed(false); setView(undefined); void read(); }}>{t("cloudAdd.tryAgain")}</button>
+          </div>
+        </div>;
+      }
       case "stop": return <Stop reason={screen.reason} home={screen.home} busy={busy} interest={interest} onClose={onClose}
         onInterest={() => act(async () => { await bridge?.interest(); setInterest("sent"); }, () => setInterest("failed"))} />;
       case "choose": return <div>

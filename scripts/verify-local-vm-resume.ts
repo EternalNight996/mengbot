@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
-import { launchVerificationServer, runControlMb } from "./control-mb.ts";
+import { launchVerificationServer, runControlMb } from "./control-mengbot.ts";
 import { mountPreview } from "./testing/preview-fixture.ts";
-import { agentBrowser, ensureUiBrowser, sessionEnv } from "./testing/control-mb-ui.ts";
+import { agentBrowser, ensureUiBrowser, sessionEnv } from "./testing/control-mengbot-ui.ts";
 
 const fixture = await launchVerificationServer();
-const home = mkdtempSync(join(tmpdir(), "mb-vmr-")); // Keep macOS browser sockets below their path limit.
+const home = mkdtempSync(join(tmpdir(), "mengbot-vmr-")); // Keep macOS browser sockets below their path limit.
 let preview: Awaited<ReturnType<typeof mountPreview>> | undefined;
 let browser: { binary: string; env: NodeJS.ProcessEnv } | undefined;
 try {

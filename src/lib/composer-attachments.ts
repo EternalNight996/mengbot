@@ -1,5 +1,6 @@
 import { isCitationAttachment, serializeCitation, type CitationAttachment } from "./citations.ts";
 import { randomUuid } from "./random-uuid.ts";
+import { DRAFT_MAX_CHARS } from "./draft-limits.ts";
 export { dataContextFor, type DataContext, type DataViewContext } from "../../shared/data-context.ts";
 
 export type PasteAttachment = {
@@ -368,7 +369,8 @@ export function appendPastedText(text: string, pasted: string): string {
   return `${text}${text.endsWith("\n") ? "" : "\n\n"}${pasted}`;
 }
 
-export const INLINE_DROP_LIMIT = 512 * 1024;
+// Inline text that would exceed the composer ceiling is better attached as a file.
+export const INLINE_DROP_LIMIT = DRAFT_MAX_CHARS;
 
 export type DroppedFile = Pick<File, "name" | "size" | "type" | "text"> &
   Partial<Pick<File, "arrayBuffer">>;

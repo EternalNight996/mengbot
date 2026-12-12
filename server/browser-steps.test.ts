@@ -5,9 +5,9 @@ import { Window } from "happy-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { addHeldSecretScrubber } from "../shared/redact.ts";
-import { BrowserEvidence } from "./browser-evidence.ts";
-import { RelayPorts, captureFrame } from "./browser-relay.ts";
-import { BrowserSteps, GEOMETRY_SCRIPT, RefIndex, markerFor, stepLabel, type Geometry, type StepCall, type StepContext } from "./browser-steps.ts";
+import { BrowserEvidence } from "./browser/browser-evidence.ts";
+import { RelayPorts, captureFrame } from "./browser/browser-relay.ts";
+import { BrowserSteps, GEOMETRY_SCRIPT, RefIndex, markerFor, stepLabel, type Geometry, type StepCall, type StepContext } from "./browser/browser-steps.ts";
 import { FakeRelay } from "./testing/fake-relay.ts";
 
 const cleanup: Array<() => Promise<void> | void> = [];
@@ -133,7 +133,7 @@ describe("the refs a bot holds", () => {
 /** `clock`: time moves only when the steps wait, or when a test moves it. */
 async function setup(options: { record?: boolean; stopped?: () => boolean; clock?: boolean } = {}) {
   const daemon = await new FakeRelay("bot-steps").start();
-  const root = join(mkdtempSync(join(tmpdir(), "mb-steps-")), "evidence");
+  const root = join(mkdtempSync(join(tmpdir(), "mengbot-steps-")), "evidence");
   const evidence = new BrowserEvidence({ root, statfs: async () => ({ bavail: 1e9, bsize: 4096 }) });
   cleanup.push(() => daemon.close(), () => rmSync(join(root, ".."), { recursive: true, force: true }));
   const tick = { time: Date.now() };

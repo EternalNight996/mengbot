@@ -22,7 +22,7 @@ describe("Cline ACP driver", () => {
 
   beforeEach(() => {
     ensureDirs();
-    scratch = mkdtempSync(join(tmpdir(), "mb-cline-contract-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-cline-contract-"));
   });
   afterEach(async () => {
     recorder?.stop();

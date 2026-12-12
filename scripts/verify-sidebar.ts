@@ -1,5 +1,5 @@
 // Actual Sidebar against a disposable fake-engine server; never the live app.
-import { launchVerificationServer, runControlMb } from "./control-mb.ts";
+import { launchVerificationServer, runControlMb } from "./control-mengbot.ts";
 import { fixtureApi, mountPreview, parkUntilSignal, type MountedPreview } from "./testing/preview-fixture.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { holdCauses, shiftHolds } from "./routine-holds.ts";
+import { holdCauses, shiftHolds } from "./routine/routine-holds.ts";
 import { RoutineManager, type RoutineManagerOptions } from "./routines.ts";
 
 const dirs: string[] = [];
@@ -20,7 +20,7 @@ function harness(file?: string) {
   const started: string[] = [];
   const emitted: Array<Record<string, unknown>> = [];
   if (!file) {
-    const dir = mkdtempSync(join(tmpdir(), "mb-routine-holds-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-routine-holds-"));
     dirs.push(dir);
     file = join(dir, "routines.json");
   }

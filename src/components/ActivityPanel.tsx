@@ -67,11 +67,13 @@ export function ActivityPanel({ bot }: { bot: Bot }) {
         const runtime = frame.event;
         if (!threadIds.has(runtime.threadId)) return;
         if (
+          // item.started: a tool shows up as "running" the moment it begins, not only once it finishes.
+          runtime.type === "item.started" ||
+          runtime.type === "item.completed" ||
           runtime.type === "turn.completed" ||
           runtime.type === "runtime.error" ||
           runtime.type === "request.opened" ||
-          runtime.type === "request.resolved" ||
-          runtime.type === "item.completed"
+          runtime.type === "request.resolved"
         ) {
           if (settle) clearTimeout(settle);
           settle = setTimeout(() => void load(), 400);
@@ -83,6 +85,16 @@ export function ActivityPanel({ bot }: { bot: Bot }) {
       if (settle) clearTimeout(settle);
     };
   }, [threadIds, load]);
+
+  // While the bot is working, do not trust the frame list alone: a frame that was coalesced or dropped used to leave
+  // the panel showing an older run until the person switched threads and remounted it. Four seconds is about as long
+  // as a person waits before calling it "not updating".
+  const working = bot.activity === "working";
+  useEffect(() => {
+    if (!working) return;
+    const timer = setInterval(() => void load(), 4_000);
+    return () => clearInterval(timer);
+  }, [working, load]);
 
   const days = useMemo(() => (rows ? groupActivityByDay(rows, new Date()) : []), [rows]);
   const focus = useActivityFocus(bot.id);

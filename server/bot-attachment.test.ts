@@ -5,9 +5,9 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 // attachments.ts reads DATA_DIR at import time.
-const DATA_ROOT = mkdtempSync(join(tmpdir(), "mb-bot-attachment-"));
+const DATA_ROOT = mkdtempSync(join(tmpdir(), "mengbot-bot-attachment-"));
 process.env.MB_DATA_DIR = join(DATA_ROOT, "data");
-const { attachForTurn, deliveredCopy, guestWorkspaceToHost, saveBotAttachment } = await import("./bot-attachment.ts");
+const { attachForTurn, deliveredCopy, guestWorkspaceToHost, saveBotAttachment } = await import("./bot/bot-attachment.ts");
 const { ATTACHMENTS_DIR } = await import("./attachments.ts");
 
 const WORK = join(DATA_ROOT, "work");

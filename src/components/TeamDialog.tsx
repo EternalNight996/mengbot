@@ -4,6 +4,10 @@ import { Plus, X } from "lucide-react";
 import { api, useStore, type Bot } from "@/state/store";
 import { BotPickerList } from "./BotPickerList";
 import { t } from "@/lib/i18n";
+import { MallHireStep } from "./MallHireStep";
+import { mallHireAllowsCreate, type MallHireGate, type MallHireMatch } from "@/lib/mall-hire";
+import { addMallHireExact } from "@/lib/mall-hire-add";
+import { openHireDialog } from "@/lib/hire-dialog";
 
 export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
   section?: string;
@@ -18,6 +22,10 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
   const [picked, setPicked] = useState<Set<string>>(() => new Set(initialMembers.current));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [mallQuery, setMallQuery] = useState("");
+  const [mallTouched, setMallTouched] = useState(false);
+  const [mallGate, setMallGate] = useState<MallHireGate>("idle");
+  const [derivedName, setDerivedName] = useState("");
   const dialog = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -26,6 +34,11 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
     (dialog.current?.querySelector<HTMLElement>("input") ?? dialog.current?.querySelector<HTMLElement>("button"))?.focus();
     return () => { if (opener?.isConnected) opener.focus(); };
   }, []);
+  useEffect(() => {
+    if (mallTouched || managing || rename || section !== undefined) return;
+    const seed = name.trim();
+    if (seed.length >= 2) setMallQuery(seed);
+  }, [name, mallTouched, managing, rename, section]);
   const moving = section !== undefined && !rename;
   const title = rename ? t("team.rename") : managing ? t(initialMembers.current.size ? "team.manageBots" : "team.addBots") : moving ? t("team.moveTo", { name: section || "General" }) : t("team.create");
   const candidates = state.bots.filter((bot) => !bot.hidden && (managing || !moving || (bot.section?.trim() ?? "") !== section));
@@ -34,6 +47,8 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
   const unchanged = managing ? !addBotIds.length && !removeBotIds.length : moving && !picked.size;
   const save = async () => {
     if (saving || (!moving && !name.trim()) || unchanged) return;
+    // Creating a department is behind the same search gate as creating a role; renames, moves and membership edits are not.
+    if (!rename && !managing && !moving && !mallHireAllowsCreate(mallGate)) return;
     if (section === undefined && [...(state.sections ?? []), ...state.bots.map((bot) => bot.section), ...state.groups.map((group) => group.section)].includes(name.trim())) {
       setError(t("team.duplicate"));
       return;
@@ -54,9 +69,26 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
       setSaving(false);
     }
   };
+  const addExactFromMall = async (match: MallHireMatch) => {
+    const sectionName = name.trim() || match.candidate.name;
+    if (!(state.sections ?? []).includes(sectionName)) {
+      const result = await api<{ sections: string[] }>("/api/sidebar-sections", {
+        method: "POST", body: JSON.stringify({ name: sectionName, botIds: [] }),
+      });
+      dispatch({ type: "sections", sections: result.sections });
+    }
+    const added = await addMallHireExact(match, { dispatch, section: sectionName });
+    if (added.warnings.length) setError(added.warnings.join("\n"));
+    onCloseRef.current();
+  };
+  const useApproxFromMall = (match: MallHireMatch) => {
+    setName(match.candidate.name);
+    setDerivedName(match.candidate.name);
+    setMallGate("ready");
+  };
   const createBot = () => {
     setError("");
-    dispatch({ type: "newBot", section, preserveSelection: true, onError: setError, onCreated: (bot) => {
+    openHireDialog({ section, onCreated: (bot) => {
       initialMembers.current.add(bot.id);
       setPicked(previous => new Set([...previous, bot.id]));
     } });
@@ -86,6 +118,14 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
             onKeyDown={(event) => { if (event.key === "Enter") void save(); }}
             className="mt-1 w-full rounded-lg border border-hairline/50 bg-inset px-3 py-2 text-[14px] text-ink" />
         </label>}
+        {!rename && !managing && section === undefined && <div className="mb-3">
+          <MallHireStep compact query={mallQuery} onQueryChange={(value) => { setMallTouched(true); setMallQuery(value); setMallGate("idle"); }}
+            onGate={setMallGate} onExact={addExactFromMall} onApprox={useApproxFromMall}
+            onSelfBuild={() => setMallGate("skipped")} />
+          {derivedName && <p data-mall-derived className="mt-2 rounded-lg bg-raised/70 px-3 py-1.5 text-[12px] text-ink-secondary">
+            {t("mallHire.derived", { name: derivedName })}
+          </p>}
+        </div>}
         {!rename && <>
           <p className="mb-3 text-[13px] leading-relaxed text-ink-secondary">
             {managing ? t("team.manageIntro") : moving ? t("team.moveIntro") : t("team.createIntro")} {t("team.moveWarning")}
@@ -104,9 +144,10 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
           </fieldset>
         </>}
         {error && <p role="alert" className="mt-3 text-[13px] text-danger">{error}</p>}
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-4 flex items-center justify-end gap-2">
+          {!rename && !managing && !moving && !mallHireAllowsCreate(mallGate) && <p className="mr-auto max-w-[55%] text-[11px] leading-[1.35] text-ink-tertiary">{t("mallHire.gateHint")}</p>}
           <button disabled={saving} onClick={onClose} className="rounded-lg px-3 py-2 text-[13px] text-ink-secondary hover:bg-raised">{t("common.cancel")}</button>
-          <button disabled={saving || (!moving && !name.trim()) || unchanged} onClick={() => void save()}
+          <button disabled={saving || (!moving && !name.trim()) || unchanged || (!rename && !managing && !moving && !mallHireAllowsCreate(mallGate))} onClick={() => void save()}
             className="rounded-lg bg-accent px-4 py-2 text-[13px] font-medium text-white disabled:opacity-40">
             {saving ? t("team.saving") : rename ? t("folder.saveName") : managing ? t("common.save") : moving ? picked.size ? t(picked.size === 1 ? "team.moveOne" : "team.moveMany", { count: picked.size }) : t("team.moveSelected") : t("team.create")}
           </button>

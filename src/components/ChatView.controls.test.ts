@@ -119,8 +119,9 @@ describe("the header's right side", () => {
       const stop = markup.match(/<button[^>]*data-composer-stop="slot"[^>]*>/)?.[0] ?? "";
       expect(stop).toContain('aria-label="Stop this turn"');
       expect(markup).not.toContain('data-call-button="composer"');
-      expect(header({ ...busy, waitingForTeammates: true, busy: false, tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy: false, waitingForTeammates: true })) }).markup)
-        .toContain('data-composer-stop="slot"');
+      // Waiting on teammates is not an active turn: the round button stays Send/Call, and Stop does not appear.
+      const waiting = { ...busy, waitingForTeammates: true, busy: false, tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy: false, waitingForTeammates: true })) };
+      expect(header(waiting).markup).not.toContain('data-composer-stop="slot"');
     } finally {
       fixture.advanced = true;
     }

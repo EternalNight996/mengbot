@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 let home: string;
 
 async function freshStore() {
-  home = mkdtempSync(join(tmpdir(), "mb-group-tasks-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-group-tasks-"));
   vi.resetModules();
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
@@ -15,7 +15,7 @@ async function freshStore() {
 }
 
 afterEach(async () => {
-  const { closeMessageDb } = await import("./message-db.ts");
+  const { closeMessageDb } = await import("./message/message-db.ts");
   closeMessageDb();
   vi.unstubAllEnvs();
   rmSync(home, { recursive: true, force: true });

@@ -7,16 +7,21 @@ import type { BotSource } from "./analytics-allowlist";
 import { BotCreationDraft } from "./bot-creation-draft";
 import { isBotLimitRefusal } from "./bot-limit";
 import { createConfiguredBot } from "./create-configured-bot";
+import { keepEnabledSelection } from "./enabled-model";
 import { t } from "./i18n";
 import { botCreated } from "./product-events";
 
 export interface BotDefaultsAnswer { defaults: NewBotDefaults; modelSelection: ModelSelection; suggestedName: string }
 
-/** The saved New bot defaults, with the workspace's default AI when they name none; `named` also gives the bot a name. */
+/** The saved New bot defaults; `named` also gives the bot a name. A template that names no model leaves it to the
+ * server: auto-assign when newBots.autoAssign is on, the workspace's boot model otherwise. */
 export function startingTemplate(answer: BotDefaultsAnswer, named: boolean): NewBotDefaults {
   const template = structuredClone(answer.defaults);
+  // Never write the workspace's boot model in here. It is not the person's choice, and sending it made the server
+  // treat every creation as an explicit pick, so its auto-assign branch never ran (no modelAssignment came back).
+  // Only a model the template itself names (a saved default the person chose) is kept; an empty placeholder is dropped.
   const selection = template.profile.modelSelection;
-  if (!selection || (selection.instanceId === "" && selection.model === "")) template.profile.modelSelection = answer.modelSelection;
+  if (!selection || (selection.instanceId === "" && selection.model === "")) delete template.profile.modelSelection;
   if (named) template.profile.name = template.profile.name?.trim() || answer.suggestedName;
   return template;
 }
@@ -48,12 +53,23 @@ export function announceNewBot(dispatch: (action: Action) => void, bot: Bot, war
 
 /** A paired device may not read the host's New bot defaults: the host applies them to an empty request. Auto on this
  * computer needs the person's own OK, so a bot whose defaults ask for it starts on Ask. */
-async function createNewBot(section: string | undefined, bots: readonly Bot[], team: TeamPeople | null, request: typeof api) {
+/** The providers this window switched off, and the first one still on — so a new bot cannot inherit a dead provider. */
+export interface EnabledModelChoice {
+  disabled: ReadonlySet<string>;
+  fallback: ModelSelection | null;
+}
+
+async function createNewBot(section: string | undefined, bots: readonly Bot[], team: TeamPeople | null, request: typeof api, choice?: EnabledModelChoice) {
   if (typeof window !== "undefined" && window.ogb?.remoteClient?.active) {
     const { bot } = await request<{ bot: Bot }>("/api/bots", { method: "POST", body: JSON.stringify(section === undefined ? {} : { section }) });
     return { bot, warnings: [] as string[], startsOnAsk: false };
   }
   const template = startingTemplate(await request<BotDefaultsAnswer>("/api/bot-defaults"), true);
+  if (choice) {
+    const kept = keepEnabledSelection(template.profile.modelSelection, choice.disabled, choice.fallback);
+    if (kept) template.profile.modelSelection = kept;
+    else delete template.profile.modelSelection;
+  }
   template.profile.name = freeName(template.profile.name!, bots);
   if (section !== undefined) template.profile.section = section;
   const draft = new BotCreationDraft(template, () => {}, request);
@@ -69,11 +85,11 @@ async function createNewBot(section: string | undefined, bots: readonly Bot[], t
 
 /** New bot: a bot made at once from the New bot defaults, with its chat open and ready for the first message. */
 export async function makeNewBot(action: Extract<Action, { type: "newBot" }>, bots: readonly Bot[], dispatch: (action: Action) => void,
-  showThreads: boolean, request: typeof api = api): Promise<void> {
+  showThreads: boolean, request: typeof api = api, choice?: EnabledModelChoice): Promise<void> {
   if (currentTeamPeople()?.admin === false) return;
   let made: Awaited<ReturnType<typeof createNewBot>>;
   try {
-    made = await createNewBot(action.section, bots, currentTeamPeople(), request);
+    made = await createNewBot(action.section, bots, currentTeamPeople(), request, choice);
   } catch (cause) {
     if (isBotLimitRefusal(cause)) return;
     const message = t("newBot.failed", { error: cause instanceof Error ? cause.message : String(cause) });

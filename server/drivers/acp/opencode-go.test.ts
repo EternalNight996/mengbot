@@ -27,10 +27,10 @@ import {
   surveyOpenCodeEfforts,
 } from "./opencode-go.ts";
 import { ATTACHMENTS_DIR } from "../../attachments.ts";
-import { enginesBinDir, serverInstallFor } from "../../engine-install.ts";
-import { registerFallbackPathDir, registerPathDir, resetPathCacheForTests } from "../../env-path.ts";
-import { standaloneAssetFor, standaloneEngineDir } from "../../engine-standalone.ts";
-import { cloudHomeConfigured } from "../../cloud-home.ts";
+import { enginesBinDir, serverInstallFor } from "../../engine/engine-install.ts";
+import { registerFallbackPathDir, registerPathDir, resetPathCacheForTests } from "../../env/env-path.ts";
+import { standaloneAssetFor, standaloneEngineDir } from "../../engine/engine-standalone.ts";
+import { cloudHomeConfigured } from "../../cloud/cloud-home.ts";
 import { DATA_DIR, OPENCODE_PROVIDER_ENV } from "../../config.ts";
 import * as quietStatus from "./quiet-status.ts";
 import { hostedWorkspaceConfigured } from "../../enterprise.ts";
@@ -165,7 +165,7 @@ describe("OpenCode catalog", () => {
   });
 
   it("recognizes an OpenCode Go login stored by the CLI", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-auth-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-auth-"));
     const authDir = join(scratch, "opencode");
     mkdirSync(authDir, { recursive: true });
     writeFileSync(join(authDir, "auth.json"), JSON.stringify({
@@ -189,7 +189,7 @@ describe("OpenCode catalog", () => {
 
   it("finds the CLI's login at ~/.local/share on every platform, macOS included", async () => {
     // No XDG override on purpose: `opencode auth list` on macOS prints ~/.local/share/opencode/auth.json.
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-home-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-home-"));
     const authDir = join(scratch, ".local", "share", "opencode");
     mkdirSync(authDir, { recursive: true });
     writeFileSync(join(authDir, "auth.json"), JSON.stringify({
@@ -212,7 +212,7 @@ describe("OpenCode catalog", () => {
   });
 
   it("recognizes an existing OpenCode Zen login", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-oauth-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-oauth-"));
     const authDir = join(scratch, "opencode");
     mkdirSync(authDir, { recursive: true });
     writeFileSync(join(authDir, "auth.json"), JSON.stringify({
@@ -235,7 +235,7 @@ describe("OpenCode catalog", () => {
   });
 
   it("treats OpenCode's anonymous free catalog as runnable without a saved key", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-free-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-free-"));
     const driver = createOpenCodeDriver(async () => catalog("opencode/big-pickle"));
     const instance = await driver.create({
       instanceId: "opencode-free",
@@ -258,7 +258,7 @@ describe("OpenCode catalog", () => {
   });
 
   it("runs a Zen model through ACP using the exact discovered id", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-zen-only-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-zen-only-"));
     const authDir = join(scratch, "opencode");
     mkdirSync(authDir, { recursive: true });
     writeFileSync(join(authDir, "auth.json"), JSON.stringify({
@@ -369,7 +369,7 @@ describe("OpenCode catalog", () => {
   });
 
   it("passes the person's provider keys through, as the CLI would see them", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-go-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-go-"));
     try {
       const dump = join(scratch, "env.json");
       const driver = createOpenCodeDriver(async () => catalog("opencode-go/minimax-m3"));
@@ -416,21 +416,25 @@ describe("OpenCode catalog", () => {
 
   it("is wired in index.ts before the first catalog probe, with the sign-in list", () => {
     const source = readFileSync(new URL("../../index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    // openCodeKeysAllowed 已随重构搬进 runtime/chat.ts，策略定义在那里；接线与首次加载仍在 index.ts。
+    const chat = readFileSync(new URL("../../runtime/chat.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
     const wired = source.indexOf("setOpenCodeProviderKeyPolicy(openCodeKeysAllowed);");
     const firstLoad = source.indexOf("await registry.load(providerConfigs(), decorateHostedProvider);");
     expect(wired).toBeGreaterThan(0);
     expect(firstLoad).toBeGreaterThan(wired);
     expect(source.match(/setOpenCodeProviderKeyPolicy\(/g)).toHaveLength(1);
-    const policy = source.slice(source.indexOf("const openCodeKeysAllowed = "), wired);
+    const policyAt = chat.indexOf("openCodeKeysAllowed = ");
+    expect(policyAt).toBeGreaterThan(0);
+    const policy = chat.slice(policyAt, policyAt + 400);
     expect(policy).toContain("sharedSignIn: sharedSignIn(signInAllowList())");
     expect(policy).toContain("cloudHome: Boolean(CLOUD_HOME)");
     expect(policy).toContain("hostedWorkspace: HOSTED_WORKSPACE");
-    expect(policy).toContain("organisationManaged: openCodeOrganisationManaged()");
-    expect(source).toContain("openCodeOrganisationManaged = () => managedPolicy.current() !== null || managedDesktop.enrolled();");
+    expect(policy).toContain("organisationManaged: state.openCodeOrganisationManaged()");
+    expect(source).toContain("state.openCodeOrganisationManaged = () => managedPolicy.current() !== null || managedDesktop.enrolled();");
   });
 
   it("keeps the server's own provider keys out on a Cloud home or a managed desktop", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-managed-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-managed-"));
     setOpenCodeProviderKeyPolicy(() => false);
     for (const key of OPENCODE_PROVIDER_ENV) vi.stubEnv(key, `operator-${key}`);
     try {
@@ -456,7 +460,7 @@ describe("OpenCode catalog", () => {
   });
 
   it("lets the owner's saved provider keys through on a Cloud home, and only those", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-own-keys-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-own-keys-"));
     setOpenCodeProviderKeyPolicy(() => false);
     for (const key of OPENCODE_PROVIDER_ENV) vi.stubEnv(key, `operator-${key}`);
     try {
@@ -540,7 +544,7 @@ describe("OpenCode catalog discovery from the ACP session", () => {
   });
 
   it("builds the catalog from ACP and adds OpenCode 1's metadata", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-discover-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-discover-"));
     try {
       const found = await discoverOpenCodeModels({
         ...process.env, HOME: scratch, FAKE_ACP_MODELS: "opencode/big-pickle,opencode-go/minimax-m3",
@@ -553,7 +557,7 @@ describe("OpenCode catalog discovery from the ACP session", () => {
   });
 
   it("reads OpenCode 1's metadata again when a first run in a new home loses the database race", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-discover-race-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-discover-race-"));
     try {
       const found = await discoverOpenCodeModels({
         ...process.env, HOME: scratch, FAKE_ACP_MODELS: "opencode/big-pickle",
@@ -567,7 +571,7 @@ describe("OpenCode catalog discovery from the ACP session", () => {
   });
 
   it("still lists every model on OpenCode 2, where models --verbose fails", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-discover-v2-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-discover-v2-"));
     try {
       const found = await discoverOpenCodeModels({
         ...process.env, HOME: scratch, FAKE_ACP_MODELS_LIST: "v2",
@@ -583,7 +587,7 @@ describe("OpenCode catalog discovery from the ACP session", () => {
   const efforts = (ids: string[]) => ({ currentValue: "default", options: ids.map((value) => ({ value, name: value === "xhigh" ? "Xhigh" : value })) });
 
   it("offers each model's efforts on OpenCode 2, where only its ACP session names them", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-discover-v2-efforts-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-discover-v2-efforts-"));
     try {
       const found = await discoverOpenCodeModels({
         ...process.env, HOME: scratch, FAKE_ACP_MODELS_LIST: "v2",
@@ -607,7 +611,7 @@ describe("OpenCode catalog discovery from the ACP session", () => {
   });
 
   it("keeps the model list when OpenCode stops while its efforts are being read", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-discover-v2-exit-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-discover-v2-exit-"));
     try {
       const found = await discoverOpenCodeModels({
         ...process.env, HOME: scratch, FAKE_ACP_MODELS_LIST: "v2",
@@ -623,7 +627,7 @@ describe("OpenCode catalog discovery from the ACP session", () => {
   });
 
   it("keeps OpenCode 1's metadata beside the efforts its session names", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-discover-v1-efforts-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-discover-v1-efforts-"));
     try {
       const found = await discoverOpenCodeModels({
         ...process.env, HOME: scratch, FAKE_ACP_MODELS: "opencode/big-pickle,github-copilot/gpt-5.3-codex",
@@ -735,7 +739,7 @@ describe("OpenCode turns without a sign-in gate", () => {
     resetOpenCodeModelCache();
   });
   const open = async (instanceId: string, environmentFor: (scratch: string) => Record<string, string>) => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-gate-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-gate-"));
     const environment = environmentFor(scratch);
     const driver = createOpenCodeDriver(async () => ({ default: "", options: [] }));
     const instance = await driver.create({
@@ -873,7 +877,7 @@ describe("OpenCode after a login added since its process started", () => {
     resetOpenCodeModelCache();
   });
   const open = async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-login-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-login-"));
     const modelsFile = join(scratch, "models");
     writeFileSync(modelsFile, "opencode/big-pickle");
     const driver = createOpenCodeDriver(async () => catalog("opencode/big-pickle", added));
@@ -939,7 +943,7 @@ describe("OpenCode catalog probes", () => {
     } catch {
       return;
     }
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-probe-folder-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-probe-folder-"));
     try {
       const rpc = join(scratch, "rpc.jsonl");
       await discoverOpenCodeModels({ ...process.env, HOME: scratch, FAKE_ACP_MODELS: "opencode/big-pickle", FAKE_ACP_RPC_APPEND_FILE: rpc }, FAKE_CLI);
@@ -993,7 +997,7 @@ describe("OpenCode access to folders MengBot owns", () => {
   });
 
   it("keeps the person's single folder rule ahead of MengBot's folders", () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-folder-rule-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-folder-rule-"));
     try {
       const configDir = join(scratch, "config", "opencode");
       mkdirSync(configDir, { recursive: true });
@@ -1017,7 +1021,7 @@ describe("OpenCode access to folders MengBot owns", () => {
   });
 
   it("carries the person's deny into a turn's folder policy", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-deny-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-deny-"));
     const dump = join(scratch, "env.json");
     mkdirSync(join(scratch, "opencode"), { recursive: true });
     writeFileSync(join(scratch, "opencode", "opencode.json"), JSON.stringify({ permission: { external_directory: "deny" } }));
@@ -1048,7 +1052,7 @@ describe("OpenCode access to folders MengBot owns", () => {
   });
 
   it.each([["ask", false], ["full", true]] as const)("sets OpenCode's folder policy for %s turns", async (approvalMode, full) => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-permission-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-permission-"));
     const dump = join(scratch, "env.json");
     const driver = createOpenCodeDriver(async () => catalog("opencode/big-pickle"));
     const instance = await driver.create({
@@ -1096,7 +1100,7 @@ describe("OpenCode session variants", () => {
   ];
   const fixtures: Array<{ scratch: string; instance: ProviderInstance; recorder: EventRecorder }> = [];
   const fixture = async (variants: Record<string, unknown>, environment: Record<string, string> = {}) => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-variants-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-variants-"));
     const dump = join(scratch, "rpc");
     const driver = createOpenCodeDriver(async () => catalog(model, secondModel, plainModel));
     const instance = await driver.create({
@@ -1312,7 +1316,7 @@ describe("OpenCode model choice without a saved model", () => {
   });
 
   it("runs a free model, not OpenCode's own paid default", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-paid-default-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-paid-default-"));
     const dump = join(scratch, "rpc");
     const driver = createOpenCodeDriver(async () => ({ default: "", options: [] }));
     const instance = await driver.create({
@@ -1341,7 +1345,7 @@ describe("OpenCode model choice without a saved model", () => {
 describe("OpenCode ready only through its free models", () => {
   const noKeys = { OPENCODE_API_KEY: "", OPENCODE_AUTH_CONTENT: "", ...Object.fromEntries(OPENCODE_PROVIDER_ENV.map((key) => [key, ""])) };
   async function snapshotWith(models: ModelCatalog, environment: Record<string, string> = {}, login?: Record<string, unknown>) {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-fallback-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-fallback-"));
     if (login) {
       mkdirSync(join(scratch, "data", "opencode"), { recursive: true });
       writeFileSync(join(scratch, "data", "opencode", "auth.json"), JSON.stringify(login));
@@ -1399,7 +1403,7 @@ describe("OpenCode ready only through its free models", () => {
 
 describe("OpenCode one-off calls (connection checks, memory upkeep)", () => {
   it("file their session under MengBot's own OpenCode project, never the global one the person's other folders share", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-oneshot-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-oneshot-"));
     const requests = join(scratch, "requests.jsonl");
     const driver = createOpenCodeDriver(async () => catalog("opencode/big-pickle"));
     const instance = await driver.create({
@@ -1450,7 +1454,7 @@ describe("OpenCode without Node.js", () => {
     ["the app's own copy with OpenCode's self-updater off", true],
     ["a copy the person installed with its updater left alone", false],
   ])("runs %s", async (_label, appCopy) => {
-    const scratch = mkdtempSync(join(tmpdir(), "mb-opencode-autoupdate-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-autoupdate-"));
     const dump = join(scratch, "env.json");
     let cli = FAKE_CLI;
     if (appCopy) {
@@ -1529,7 +1533,7 @@ describe.skipIf(process.platform === "win32")("which OpenCode runs", () => {
   });
 
   it("runs the person's own copy ahead of the one npm put in the app's folder, with its updater left alone", async () => {
-    scratch = mkdtempSync(join(tmpdir(), "mb-opencode-which-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-which-"));
     const log = join(scratch, "runs.log");
     const env = await runTurn(scratch, log, true);
     expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["own"]);
@@ -1538,7 +1542,7 @@ describe.skipIf(process.platform === "win32")("which OpenCode runs", () => {
   });
 
   it("runs the app's own build ahead of the npm copy, with OpenCode's self-updater off", async () => {
-    scratch = mkdtempSync(join(tmpdir(), "mb-opencode-which-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-opencode-which-"));
     const log = join(scratch, "runs.log");
     const env = await runTurn(scratch, log, false);
     expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["standalone"]);

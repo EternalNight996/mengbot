@@ -10,8 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createComputerSharing } from "../electron/computer-sharing.mjs";
-import { itemKey } from "../electron/cloud-send-parts.mjs";
+import { createComputerSharing } from "../shared/runtime/computer-sharing.mjs";
+import { itemKey } from "../shared/runtime/cloud-send-parts.mjs";
 import { launchCloudSendFixture, type CloudSendFixture } from "../scripts/testing/cloud-send-fixture.ts";
 import { startBrokerFake, type BrokerFake } from "./testing/broker-fake.ts";
 import { FAKE_LOCATION_ID, startFakeHighLevel, startFakeRelay, type FakeHighLevel, type FakeRelay } from "./testing/fake-highlevel.ts";
@@ -19,7 +19,7 @@ import { hostTimeout } from "./testing/host-timeout.ts";
 
 // Obvious fakes only.
 const hex = (bytes: number) => randomBytes(bytes).toString("hex");
-const TOKEN = `ops_fake-move-${hex(12)}`;
+const MASTER = `fake-move-master-${hex(12)}`;
 const PASSWORD = `fake-move-Passw0rd-${hex(6)}`;
 const DODO_KEY = `dodo_test_fake_${hex(12)}`;
 const DOCS_TOKEN = `fake-docs-token-${hex(8)}`;
@@ -27,7 +27,7 @@ const CLIENT_SECRET = `fake-client-secret-${hex(8)}`;
 const OPENROUTER_KEY = `sk-or-v1-fake${hex(16)}`;
 const PIT = `pit-fake-move-${hex(8)}`;
 const ACCESS = `fake-access-${hex(8)}`, REFRESH = `fake-refresh-${hex(8)}`;
-const SECRETS = [TOKEN, PASSWORD, DODO_KEY, DOCS_TOKEN, CLIENT_SECRET, OPENROUTER_KEY, PIT, ACCESS, REFRESH];
+const SECRETS = [MASTER, PASSWORD, DODO_KEY, DOCS_TOKEN, CLIENT_SECRET, OPENROUTER_KEY, PIT, ACCESS, REFRESH];
 const LINEAR_URL = "https://mcp.linear.example.test/mcp";
 
 let broker: BrokerFake;
@@ -42,14 +42,14 @@ let release = "";
 const proxies: ChildProcess[] = [];
 
 beforeAll(async () => {
-  scratch = mkdtempSync(join(tmpdir(), "mb-cloud-move-"));
+  scratch = mkdtempSync(join(tmpdir(), "mengbot-cloud-move-"));
   release = join(scratch, "release");
   mkdirSync(join(scratch, "turns"));
   writeFileSync(release, "");
   broker = await startBrokerFake();
   hl = await startFakeHighLevel();
   relay = await startFakeRelay({ onAccessToken: (token) => hl.tokens.add(token) });
-  fx = await launchCloudSendFixture({ onePasswordToken: TOKEN, broker, toolCalls: 36, env: { MB_HIGHLEVEL_RELAY_URL: relay.url, MB_HIGHLEVEL_API_URL: hl.url },
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: MASTER, broker, toolCalls: 36, env: { MB_HIGHLEVEL_RELAY_URL: relay.url, MB_HIGHLEVEL_API_URL: hl.url },
     cloudEngine: `process.env.FAKE_CLAUDE_MODE = "hang"; process.env.FAKE_CLAUDE_RELEASE = ${JSON.stringify(release)};
 if (process.argv[2] !== "--version") { process.env.FAKE_CLAUDE_DUMP = ${JSON.stringify(join(scratch, "turns"))} + "/" + process.pid + ".json"; process.env.FAKE_CLAUDE_TEXT_DUMP = ${JSON.stringify(join(scratch, "one-shot.json"))}; }` });
   signIns = createServer((req, res) => {
@@ -200,20 +200,20 @@ it("a move carries everything, apps and keys first, and its check finds every ro
   await local("PATCH", `/api/bots/${ember.id}`, { soul: "You are Ember." });
   expect((await local("PUT", `/api/bots/${ember.id}/memory/file`, { path: "memory/clients.md", text: "Acme pays on the 5th.\n" })).status).toBe(200);
   expect((await local("POST", "/api/logins", { site: "accounts.example.test", username: "alice", password: PASSWORD, totp: "JBSWY3DPEHPK3PXP", bots: [ember.id] })).status).toBe(201);
-  expect((await local("POST", "/api/logins/1password", { token: TOKEN })).status).toBe(200);
+  expect((await local("POST", "/api/logins/bitwarden", { serverUrl: fx.bitwarden!.serverUrl, email: fx.bitwarden!.email, masterPassword: MASTER })).status).toBe(200);
 
   // Apps and keys: an MCP server's key and another's header token, a sign-in of its own, an AI key, HighLevel by its token,
   // and the connected-apps account.
   for (const server of [
     { name: "dodo", command: "node", args: ["-e", "process.stdin.resume()"], env: { DODO_PAYMENTS_API_KEY: DODO_KEY } },
     { name: "docs", type: "http", url: "https://mcp.docs.example.test/mcp", headers: { Authorization: `Bearer ${DOCS_TOKEN}` } },
-    { name: "linear", type: "http", url: LINEAR_URL, oauth: { clientId: "mb-fixture-client", clientSecret: CLIENT_SECRET } },
+    { name: "linear", type: "http", url: LINEAR_URL, oauth: { clientId: "mengbot-fixture-client", clientSecret: CLIENT_SECRET } },
   ]) {
     expect((await local("POST", "/api/mcp/servers", server)).status).toBe(201);
     expect((await local("PATCH", `/api/mcp/servers/${server.name}`, { enabled: true })).status).toBe(200);
   }
   const desktopSignIns = join(fx.root, "desktop", ".mengbot", "mcp-oauth.json");
-  writeFileSync(desktopSignIns, JSON.stringify({ servers: { linear: { url: LINEAR_URL, state: "signed-in", clientId: "mb-fixture-client", tokenAuth: "client_secret_post",
+  writeFileSync(desktopSignIns, JSON.stringify({ servers: { linear: { url: LINEAR_URL, state: "signed-in", clientId: "mengbot-fixture-client", tokenAuth: "client_secret_post",
     tokenEndpoint, tokens: { access: ACCESS, refresh: REFRESH, expiresAt: Date.now() + 3_600_000 } } } }));
   expect((await local("PATCH", "/api/config", { openrouter: { key: OPENROUTER_KEY } })).status).toBe(200);
   hl.tokens.add(PIT);
@@ -251,7 +251,7 @@ it("a move carries everything, apps and keys first, and its check finds every ro
   expect(report.attachments).toEqual([]);
   expect(report.secrets.differs).toEqual([]);
   expect(report.secrets.missing).toEqual([]);
-  expect(report.secrets.equal).toEqual(expect.arrayContaining([itemKey.login("example.test", "alice"), "1password", "key:openrouter", "mcp:dodo", "mcp:docs", "mcp:linear", "highlevel"]));
+  expect(report.secrets.equal).toEqual(expect.arrayContaining([itemKey.login("example.test", "alice"), "bitwarden", "key:openrouter", "mcp:dodo", "mcp:docs", "mcp:linear", "highlevel"]));
 
   // Read back the way each side's chat view and bot read it.
   const [here, there] = [await history(local, archie.threadId), await history(onCloud, archie.threadId)];
@@ -266,7 +266,7 @@ it("a move run again changes nothing on My Cloud, and its check still finds ever
   const manifest = async () => (await fx.onCloud("GET", "/api/cloud-send/manifest")).body;
   const before = await manifest();
   const again = await fx.move({ final: true });
-  expect(again.result).toMatchObject({ bots: [], updatedBots: [], skills: 0, logins: 0, onePassword: false, settings: [], failed: [], chats: { conversations: 0, messages: 0, left: 0 },
+  expect(again.result).toMatchObject({ bots: [], updatedBots: [], skills: 0, logins: 0, bitwarden: false, settings: [], failed: [], chats: { conversations: 0, messages: 0, left: 0 },
     moved: 0, memory: 0, files: { sent: 0, kept: 0 }, conversationSettings: 0 });
   expect(await manifest()).toEqual(before);
   expect(everythingArrived(await fx.check())).toBe(true);
@@ -289,7 +289,7 @@ async function agentsFor(botId: string, threadId: string, seen: Set<string>) {
 }
 
 it("a moved conversation may use the lent Mac and feeds its bot's memory on My Cloud", async () => {
-  const folderPath = realpathSync(mkdtempSync(join(tmpdir(), "mb-moved-lent-")));
+  const folderPath = realpathSync(mkdtempSync(join(tmpdir(), "mengbot-moved-lent-")));
   writeFileSync(join(folderPath, "plan.md"), "from the Mac");
   const env = { id: "my-cloud", name: "My Cloud", origin: fx.cloudBase };
   const connector = createComputerSharing({

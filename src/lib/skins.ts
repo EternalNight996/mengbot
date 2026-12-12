@@ -1,4 +1,3 @@
-import { hasPriorRun } from "./prior-run";
 
 export const SKIN_IDS = [
   "midnight",
@@ -12,7 +11,15 @@ export const SKIN_IDS = [
   "meadow",
   "pop",
   "halloween",
+  "dreamy",
+  "bio",
   "ukiyoe",
+  "stag",
+  "owl",
+  "hummingbird",
+  "otter",
+  "fox",
+  "rabbit",
 ] as const;
 export type SkinId = (typeof SKIN_IDS)[number];
 
@@ -34,17 +41,52 @@ export const SKINS: readonly Skin[] = [
   { id: "meadow", name: "Meadow", tagline: "Fresh white with a calm green. The MengBot look." },
   { id: "pop", name: "Pop", tagline: "Cream paper, thick ink outlines, hard shadows. Chunky and cheerful." },
   { id: "halloween", name: "Halloween", tagline: "Plum after dark, lit in pumpkin orange. Bats optional." },
+  { id: "dreamy", name: "Dreamy", tagline: "Starlight, soft bodies, and a little gravity." },
+  { id: "bio", name: "Bio", tagline: "Deep-sea light, led by the jellyfish." },
   { id: "ukiyoe", name: "Ukiyo-e", tagline: "Prussian blue on washi, inked outlines, still as a print." },
+  // The animal family: one night scene per animal, each with its own moon.
+  { id: "stag", name: "Stag", tagline: "Indigo night, a gold moon, and antlers against the pines." },
+  { id: "owl", name: "Owl", tagline: "Lamplit pages, an amber moon, and a keeper of books." },
+  { id: "hummingbird", name: "Hummingbird", tagline: "Jade dusk, a quick wing, the last light on the leaves." },
+  { id: "otter", name: "Otter", tagline: "Cold water and moonlight, drifting on your back." },
+  { id: "fox", name: "Fox", tagline: "Ember light at a roadside stall, one ear turned to you." },
+  { id: "rabbit", name: "Rabbit", tagline: "Lilac dark, a gate left open, and somewhere to run." },
 ];
 
 /** "system" follows the OS between the light and dark skins below; anything else pins one skin. */
 export type SkinChoice = SkinId | "system";
 export const THEME_SKINS = { light: "daylight", dark: "midnight" } as const satisfies Record<"light" | "dark", SkinId>;
 
-export const DEFAULT_SKIN_CHOICE: SkinChoice = "system";
+/** First run wears Midnight; the retired themes below are no longer offered. */
+export const DEFAULT_SKIN_CHOICE: SkinChoice = "midnight";
 export const PRIOR_INSTALL_SKIN: SkinId = "midnight";
 
-const KEY = "mb-skin";
+/** Themes removed from the picker: keep their ids/styles for old installs, but never offer them again. */
+export const RETIRED_SKIN_IDS: ReadonlySet<SkinId> = new Set<SkinId>([
+  "graphite", "bio", "stag", "owl", "hummingbird", "otter", "fox", "rabbit",
+]);
+
+/**
+ * The themes the chooser offers, in display order. `SKIN_IDS` keeps the whole
+ * catalog so stored choices and stylesheet blocks stay valid; the retired
+ * family is no longer offered.
+ */
+export const PICKER_SKIN_IDS = [
+  "dreamy",
+  "halloween",
+  "pop",
+  "foundry",
+  "meadow",
+  "daylight",
+  "dusk",
+  "midnight",
+] as const satisfies readonly SkinId[];
+
+export const PICKER_SKINS: readonly Skin[] = PICKER_SKIN_IDS.map(
+  (id) => SKINS.find((skin) => skin.id === id)!,
+);
+
+const KEY = "mengbot-skin";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 function isSkinId(value: unknown): value is SkinId {
@@ -81,10 +123,10 @@ export function readSkinChoice(): SkinChoice {
   try {
     const store = getStore();
     const stored = store?.getItem(KEY);
-    if (isSkinChoice(stored)) return stored;
-    return hasPriorRun(store) ? PRIOR_INSTALL_SKIN : DEFAULT_SKIN_CHOICE;
+    if (isSkinChoice(stored) && stored !== "system" && !RETIRED_SKIN_IDS.has(stored)) return stored;
+    return DEFAULT_SKIN_CHOICE;
   } catch {
-    return PRIOR_INSTALL_SKIN;
+    return DEFAULT_SKIN_CHOICE;
   }
 }
 

@@ -23,7 +23,7 @@ import {
   toolArea,
   type CatalogTool,
   type DirectoryResult,
-} from "./mcp-directory.ts";
+} from "./mcp/mcp-directory.ts";
 import { parameterHeavyCatalog, whopLikeCatalog } from "./testing/whop-like-catalog.ts";
 
 const catalog = whopLikeCatalog(300);

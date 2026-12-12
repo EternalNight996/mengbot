@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 function folder(): string {
-  const made = mkdtempSync(join(tmpdir(), "mb-webhook-routes-"));
+  const made = mkdtempSync(join(tmpdir(), "mengbot-webhook-routes-"));
   folders.push(made);
   return made;
 }

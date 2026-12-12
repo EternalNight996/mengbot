@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>解锁</title>
+<style>
+  html,body{margin:0;background:transparent;font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif}
+  .page{width:760px;height:900px;background:#0b0d14;display:grid;place-items:center}
+  .modal{width:600px;background:#14161d;border:1px solid #262b38;border-radius:18px;padding:24px 26px 20px;color:#f4f6fb;box-shadow:0 40px 120px -40px #000}
+  h2{margin:0 0 6px;font-size:20px}
+  .sub{color:#a7aec2;font-size:13px;margin:0 0 16px;line-height:1.5}
+  .opt{display:flex;gap:12px;align-items:center;border:1px solid #2a2f3c;border-radius:14px;padding:14px 16px;margin-bottom:10px;position:relative}
+  .opt.hot{border-color:#f59e0b;background:linear-gradient(180deg,rgba(245,158,11,.08),transparent)}
+  .opt .radio{flex:none;width:17px;height:17px;border-radius:50%;border:2px solid #3a4152;margin:0}
+  .opt.hot .radio{border-color:#f59e0b;background:#f59e0b;box-shadow:inset 0 0 0 3px #14161d}
+  .body{flex:1;min-width:0}
+  .top{display:grid;grid-template-columns:5.6em 4.4em 3.9em auto;align-items:baseline;column-gap:8px;row-gap:2px;margin-bottom:3px}
+  .t{font-size:15px;font-weight:600;line-height:1.3}
+  .p{font-size:22px;font-weight:700;letter-spacing:-.5px;text-align:left}
+  .old{font-size:12px;color:#7c8497;text-decoration:line-through}
+  .tag{justify-self:start;font-size:10.5px;background:rgba(245,158,11,.16);border:1px solid rgba(245,158,11,.45);color:#f5b44b;padding:1px 7px;border-radius:999px}
+  .d{font-size:12.5px;color:#a7aec2;line-height:1.55}
+  .m{font-size:11.5px;color:#7c8497;margin-top:4px}
+  .pay{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .pay button{border:0;border-radius:11px;padding:12px;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer}
+  .wx{background:#07c160;color:#fff}
+  .ali{background:#1677ff;color:#fff}
+  .ghost{background:transparent;border:1px solid #2c3140 !important;color:#c2c8d6;grid-column:1/-1}
+  .fine{font-size:11.5px;color:#6f7891;line-height:1.6;text-align:center;margin-top:10px}
+  .close{float:right;color:#6f7891;font-size:18px}
+</style></head>
+<body><div class="page">
+  <div class="modal">
+    <span class="close">×</span>
+    <h2>解锁方式</h2>
+    <p class="sub">三档一次付费，永久有效。不订阅也能用，不需要懂技术。</p>
+
+    <div class="opt">
+      <span class="radio"></span>
+      <div class="body">
+        <div class="top"><span class="t">扩展解锁</span><span class="p">¥9</span><span class="old">¥19</span><span class="tag">限时</span></div>
+        <div class="d">订阅账号登录 · 10 个机器人 · 5 个应用 · 基础模板库</div>
+        <div class="m">单设备永久 · 换机可迁移 1 次/年</div>
+      </div>
+    </div>
+
+    <div class="opt">
+      <span class="radio"></span>
+      <div class="body">
+        <div class="top"><span class="t">进阶永久</span><span class="p">¥99</span><span class="old">¥199</span><span class="tag">首发价</span></div>
+        <div class="d">30 个机器人 · 20 个应用 · 全部模板库 · 永久更新</div>
+        <div class="m">3 台设备 · 不含云常驻与额度</div>
+      </div>
+    </div>
+
+    <div class="opt hot">
+      <span class="radio"></span>
+      <div class="body">
+        <div class="top"><span class="t">至尊永久</span><span class="p">¥299</span><span class="old">¥499</span><span class="tag">最划算</span></div>
+        <div class="d"><b>不限设备 · 不限机器人 · 不限应用 · 不限模板</b></div>
+        <div class="m">早鸟前 500 名 ¥199 · 不含云常驻与额度</div>
+      </div>
+    </div>
+
+    <div class="pay">
+      <button class="wx">微信支付</button>
+      <button class="ali">支付宝</button>
+      <button class="ghost">对公转账 / 兑换码</button>
+    </div>
+    <p class="fine">7 天无理由退款 · 进阶与至尊 14 天 · 云与额度需另购</p>
+  </div>
+</div></body></html>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ObservationCoordinator } from "./computer-observation.ts";
+import { ObservationCoordinator } from "./computer/computer-observation.ts";
 
 describe("computer observation coordinator", () => {
   it("captures after actions but sends vision only for changed pixels", () => {

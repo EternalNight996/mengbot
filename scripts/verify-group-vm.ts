@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { launchVerificationServer, runControlMb } from "./control-mb.ts";
+import { launchVerificationServer, runControlMb } from "./control-mengbot.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const podman = process.env.MB_VERIFY_PODMAN;
@@ -100,7 +100,7 @@ try {
   process.removeListener("SIGTERM", cancel);
 }
 if (errors.length) throw new AggregateError(errors, "Fixture verification or cleanup failed; inspect the exact fixture IDs above");
-const evidenceDir = join(ROOT, ".mb-scratch/verification-logs");
+const evidenceDir = join(ROOT, ".mengbot-scratch/verification-logs");
 mkdirSync(evidenceDir, { recursive: true });
 writeFileSync(join(evidenceDir, "group-vm-routing.json"), JSON.stringify(receipt, null, 2));
 console.log(JSON.stringify(receipt));

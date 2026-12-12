@@ -1,6 +1,6 @@
 // Every model- or person-written field passes quoteInNote or escapeEnvelope; the result is also
 // JSON-encoded, so it cannot start a line that reads as the harness or the user.
-import { CONSENT_RULE, escapeNotes, quoteInNote } from "../peer-provenance.ts";
+import { CONSENT_RULE, escapeNotes, quoteInNote } from "../peer/peer-provenance.ts";
 import { AUTHORITY, botWho, fromNote, type Authority } from "../provenance-label.ts";
 import { personOnly, requesterDecides, withDefault } from "./questions.ts";
 import type { Assignment, EnvelopeNames, Level, OriginSource, TurnEvidence } from "./types.ts";
@@ -145,7 +145,7 @@ function outcomeLabel(a: Assignment): string {
   return `${a.status}${a.outcome && a.outcome !== "done" ? ` (${a.outcome})` : ""}${detail}`;
 }
 
-function evidenceLine(evidence: TurnEvidence | undefined): string {
+function evidenceLine(evidence: TurnEvidence | undefined, said?: string): string {
   if (!evidence) return "The harness has no observation of this turn.";
   const parts: string[] = [];
   if (evidence.commands !== undefined) parts.push(count(evidence.commands, "command"));
@@ -163,7 +163,9 @@ function evidenceLine(evidence: TurnEvidence | undefined): string {
     const more = evidence.outward.length > FILES_SHOWN ? `, +${evidence.outward.length - FILES_SHOWN} more` : "";
     if (shown.length) parts.push(`outward actions done (${shown.join(", ")}${more})`);
   }
-  const summary = quote(evidence.summary, QUOTE_MAX);
+  // The bot's own words are quoted right below this line, so a summary that is those same words is never repeated.
+  const raw = evidence.summary?.trim() ?? "";
+  const summary = raw && !(said?.includes(raw)) ? quote(raw, QUOTE_MAX) : "";
   if (!parts.length && !summary) return "The harness observed nothing of this turn.";
   return `Observed by the harness: ${parts.join(", ")}${summary ? `${parts.length ? "; " : ""}${summary}` : ""}.`;
 }
@@ -171,7 +173,7 @@ function evidenceLine(evidence: TurnEvidence | undefined): string {
 export function composeReport(a: Assignment, names: EnvelopeNames): string {
   const assignee = `@${label(names.assignee, a.assignee.botId)}`;
   const id = label(a.id, "unknown");
-  const lines = [fromNote(botWho(label(names.assignee, a.assignee.botId)), `report on assignment ${id}: ${outcomeLabel(a)}`, AUTHORITY.info), evidenceLine(a.evidence)];
+  const lines = [fromNote(botWho(label(names.assignee, a.assignee.botId)), `report on assignment ${id}: ${outcomeLabel(a)}`, AUTHORITY.info), evidenceLine(a.evidence, a.result)];
   if (a.outcome === "needs_input") {
     const question = quote(a.question, QUOTE_MAX);
     lines.push(`It ended on a question the person has not answered${question ? `: "${question}"` : ""}.`);
@@ -258,7 +260,7 @@ export function envelopeNote(envelope: string): string {
 
 export function continuationLine(continuation: { note: string; handoffPath?: string }): string {
   return continuation.note.trim() + (continuation.handoffPath
-    ? ` Every step so far is listed in ${continuation.handoffPath}; read it before going on.` : "");
+    ? ` The work item is in ${continuation.handoffPath}: do only its first Left item, do not re-read finished work, and update Left when done.` : "");
 }
 
 export function composeRootTurn(a: Assignment, input: { turn: "rerun" | "answered" | "continued" | "first"; restartNote: string; answer?: string;

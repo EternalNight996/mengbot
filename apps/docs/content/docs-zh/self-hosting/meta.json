@@ -1,0 +1,10 @@
+{
+  "title": "自托管",
+  "icon": "Server",
+  "pages": [
+    "index",
+    "deploy-vps",
+    "networking",
+    "data-and-backups"
+  ]
+}

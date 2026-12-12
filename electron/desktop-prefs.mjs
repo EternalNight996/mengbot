@@ -3,7 +3,7 @@
 // the person hid the window's rail of places and whether they turned the window's frame off.
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
-import { onboardingHints } from "./onboarding-record.mjs";
+import { onboardingHints } from "../shared/runtime/onboarding-record.mjs";
 import { DEFAULT_TALK_KEY, isTalkKey } from "./talk-keys.mjs";
 import { createUpdatesConsent, parseUpdatesConsent, registerUpdatesConsent } from "./updates-consent.mjs";
 import { accountFullName } from "./system-name.mjs";
@@ -26,7 +26,20 @@ export function jsonFile(file, files = fs) {
     write: value => {
       const temporary = `${file}.${process.pid}.tmp`;
       try {
-        files.writeFileSync(temporary, JSON.stringify(value), { mode: 0o600 });
+        const record = JSON.stringify(value);
+        // fsync before the rename, so a power cut cannot leave the rename pointing at an empty or half-written record.
+        // An injected fs double without the handle calls keeps the plain write.
+        if (typeof files.openSync === "function" && typeof files.fsyncSync === "function" && typeof files.closeSync === "function") {
+          const handle = files.openSync(temporary, "w", 0o600);
+          try {
+            files.writeFileSync(handle, record);
+            files.fsyncSync(handle);
+          } finally {
+            files.closeSync(handle);
+          }
+        } else {
+          files.writeFileSync(temporary, record, { mode: 0o600 });
+        }
         files.renameSync(temporary, file);
       } catch (error) {
         try { files.rmSync(temporary, { force: true }); } catch {}
@@ -47,7 +60,6 @@ function parse(raw) {
     ? Object.fromEntries(Object.entries(record.quickAsks).flatMap(([server, chat]) => { const parsed = parseChat(chat); return parsed ? [[server, parsed]] : []; }))
     : {};
   return { seen, ...(typeof record.analytics === "boolean" ? { analytics: record.analytics } : {}),
-    ...(record.analyticsConsent === "granted" || record.analyticsConsent === "denied" ? { analyticsConsent: record.analyticsConsent } : {}),
     ...(isLanguage(record.language) ? { language: record.language } : {}),
     ...(typeof record.installId === "string" && INSTALL_ID.test(record.installId) ? { installId: record.installId } : {}),
     ...(updatesConsent ? { updatesConsent } : {}),
@@ -77,12 +89,6 @@ export function createDesktopPrefs({ read, write }) {
     /** null until a choice is saved. */
     analytics: () => current().analytics ?? null,
     setAnalytics(enabled) { save({ ...current(), analytics: enabled === true }); },
-    /** unknown until the person answers the first-run prompt; nothing is sent before "granted". */
-    analyticsConsent: () => current().analyticsConsent ?? "unknown",
-    setAnalyticsConsent(granted) {
-      const analyticsConsent = granted === true ? "granted" : "denied";
-      save({ ...current(), analyticsConsent, ...(analyticsConsent === "denied" ? { analytics: false } : {}) });
-    },
     /** null until a language is picked; "" is a pick too: follow the system. */
     language: () => current().language ?? null,
     setLanguage(language) {

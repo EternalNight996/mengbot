@@ -10,16 +10,16 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 import { audienceMember, type Audience } from "../audience.ts";
-import type { CloudTeam, TeamRole } from "../cloud-team.ts";
+import type { CloudTeam, TeamRole } from "../cloud/cloud-team.ts";
 import type * as Composio from "../composio.ts";
 import type { AppConfig } from "../config.ts";
 import type { McpServerSpec } from "../contracts.ts";
-import { serviceSlugFor } from "../connector-verdict.ts";
-import { type McpOAuthManager, type McpSignInPhase, withMcpSignIn, withoutPendingSignIn } from "../mcp-oauth.ts";
-import { isRemoteMcpServer, parseStoredMcpServer } from "../mcp-registry.ts";
+import { serviceSlugFor } from "../connector/connector-verdict.ts";
+import { type McpOAuthManager, type McpSignInPhase, withMcpSignIn, withoutPendingSignIn } from "../mcp/mcp-oauth.ts";
+import { isRemoteMcpServer, parseStoredMcpServer } from "../mcp/mcp-registry.ts";
 import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
-import { appLabel, ConnectionScopes, PeopleConnections, personAppOf, SCOPES_FILE, type BrokerAccess } from "../team-connections.ts";
-import { APP_TOOL_NAMES_ENV, APP_TOOLS_ENV, appToolsFor } from "../connector-app-tools.ts";
+import { appLabel, ConnectionScopes, PeopleConnections, personAppOf, SCOPES_FILE, type BrokerAccess } from "../team/team-connections.ts";
+import { APP_TOOL_NAMES_ENV, APP_TOOLS_ENV, appToolsFor } from "../connector/connector-app-tools.ts";
 import type { ConnectorScopes } from "../../shared/connector-scopes.ts";
 
 type Bot = { id: string; name: string; connectorTools?: Parameters<typeof Composio.mcpIntegration>[1]["connectorTools"]; connectorScopes?: ConnectorScopes };

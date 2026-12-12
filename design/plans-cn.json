@@ -1,0 +1,306 @@
+{
+  "currency": "CNY",
+  "amountUnit": "fen",
+  "intervals": [
+    "month",
+    "year"
+  ],
+  "plans": [
+    {
+      "tier": "free",
+      "label": "免费",
+      "recommended": false,
+      "price": {
+        "currency": "CNY",
+        "interval": "month",
+        "amount": 0
+      },
+      "limits": {
+        "bots": 2,
+        "apps": 3,
+        "scheduledTasks": 5,
+        "devices": 1,
+        "seats": 1,
+        "cloud": false,
+        "creditFen": 0
+      },
+      "support": "community"
+    },
+    {
+      "tier": "personal",
+      "label": "个人版",
+      "recommended": false,
+      "price": {
+        "currency": "CNY",
+        "interval": "month",
+        "amount": 3900
+      },
+      "annual": {
+        "currency": "CNY",
+        "interval": "year",
+        "amount": 35900
+      },
+      "limits": {
+        "bots": 10,
+        "apps": 3,
+        "devices": 3,
+        "seats": 1,
+        "cloud": "addon",
+        "creditFen": 0
+      },
+      "trialDays": 14,
+      "support": "email",
+      "listPrice": {
+        "currency": "CNY",
+        "interval": "month",
+        "amount": 5900
+      },
+      "tag": "首发价"
+    },
+    {
+      "tier": "pro",
+      "label": "个人 Pro",
+      "recommended": true,
+      "price": {
+        "currency": "CNY",
+        "interval": "month",
+        "amount": 7900
+      },
+      "annual": {
+        "currency": "CNY",
+        "interval": "year",
+        "amount": 72900
+      },
+      "limits": {
+        "bots": 10,
+        "apps": 5,
+        "devices": 3,
+        "seats": 1,
+        "cloud": "addon",
+        "cloudDiscountPercent": 10,
+        "creditFen": 3000
+      },
+      "trialDays": 14,
+      "trialCreditFen": 1500,
+      "support": "email-priority",
+      "listPrice": {
+        "currency": "CNY",
+        "interval": "month",
+        "amount": 9900
+      },
+      "tag": "首发价",
+      "giftUnlock": "extend-v1"
+    },
+    {
+      "tier": "max",
+      "label": "Max",
+      "recommended": false,
+      "price": {
+        "currency": "CNY",
+        "interval": "month",
+        "amount": 32900
+      },
+      "annual": {
+        "currency": "CNY",
+        "interval": "year",
+        "amount": 329900
+      },
+      "limits": {
+        "bots": -1,
+        "apps": -1,
+        "seats": 1,
+        "cloud": "dedicated",
+        "cpus": 4,
+        "memoryMb": 8192,
+        "diskGb": 50,
+        "maxDiskGb": 200,
+        "creditFen": 15000
+      },
+      "trialDays": 14,
+      "support": "email-priority",
+      "listPrice": {
+        "currency": "CNY",
+        "interval": "month",
+        "amount": 39900
+      },
+      "tag": "首发价",
+      "giftUnlock": "plus-lifetime"
+    },
+    {
+      "tier": "team",
+      "label": "团队版",
+      "recommended": false,
+      "unit": "seat",
+      "price": {
+        "currency": "CNY",
+        "interval": "month",
+        "amount": 5900
+      },
+      "annual": {
+        "currency": "CNY",
+        "interval": "year",
+        "amount": 59000
+      },
+      "limits": {
+        "botsPerSeat": 3,
+        "seats": 20,
+        "apps": -1,
+        "teamCloudFen": 99900,
+        "creditPoolPerSeatFen": 5000
+      },
+      "trialDays": 14,
+      "support": "group",
+      "listPrice": {
+        "currency": "CNY",
+        "interval": "month",
+        "amount": 7900
+      },
+      "tag": "首发价",
+      "giftUnlock": "extend-v1-per-seat"
+    },
+    {
+      "tier": "enterprise",
+      "label": "企业",
+      "recommended": false,
+      "price": {
+        "currency": "CNY",
+        "interval": "year",
+        "amount": 4980000
+      },
+      "limits": {
+        "seats": 50,
+        "bots": -1,
+        "apps": -1,
+        "cloud": "private",
+        "implementationDays": 5
+      },
+      "support": "csm",
+      "giftUnlock": "supreme-lifetime-per-seat"
+    }
+  ],
+  "addons": [
+    {
+      "sku": "cloud-shared",
+      "label": "共享云常驻",
+      "price": {
+        "currency": "CNY",
+        "interval": "month",
+        "amount": 11900
+      },
+      "costFen": 9000,
+      "rule": "requires 2 tenants per host"
+    },
+    {
+      "sku": "cloud-dedicated",
+      "label": "独享云常驻",
+      "price": {
+        "currency": "CNY",
+        "interval": "month",
+        "amount": 21900
+      },
+      "costFen": 18000
+    },
+    {
+      "sku": "credit-30",
+      "label": "额度 ¥30",
+      "price": {
+        "currency": "CNY",
+        "interval": "one_time",
+        "amount": 3000
+      },
+      "expiresMonths": 12
+    },
+    {
+      "sku": "credit-99",
+      "label": "额度 ¥99",
+      "price": {
+        "currency": "CNY",
+        "interval": "one_time",
+        "amount": 9900
+      },
+      "expiresMonths": 12
+    },
+    {
+      "sku": "credit-299",
+      "label": "额度 ¥299",
+      "price": {
+        "currency": "CNY",
+        "interval": "one_time",
+        "amount": 29900
+      },
+      "expiresMonths": 12
+    }
+  ],
+  "creditRules": {
+    "upstreamMarkupPercent": 20,
+    "minimumChargeFen": 0.1,
+    "prepaidOnly": true,
+    "refundDeductsUsage": true
+  },
+  "unlocks": [
+    {
+      "sku": "extend-v1",
+      "label": "扩展解锁",
+      "listPriceFen": 1900,
+      "priceFen": 900,
+      "tag": "限时",
+      "limits": {
+        "bots": 10,
+        "apps": 5,
+        "scheduledTasks": 20,
+        "devices": 1,
+        "templates": "basic"
+      },
+      "excludes": [
+        "cloud",
+        "credit",
+        "team",
+        "humanSupport"
+      ],
+      "refundDays": 7,
+      "deviceMovesPerYear": 1
+    },
+    {
+      "sku": "plus-lifetime",
+      "label": "进阶永久",
+      "listPriceFen": 19900,
+      "priceFen": 9900,
+      "tag": "首发价",
+      "limits": {
+        "bots": 30,
+        "apps": 20,
+        "scheduledTasks": -1,
+        "devices": 3,
+        "templates": "all"
+      },
+      "excludes": [
+        "cloud",
+        "credit",
+        "team",
+        "humanSupport"
+      ],
+      "refundDays": 14
+    },
+    {
+      "sku": "supreme-lifetime",
+      "label": "至尊永久",
+      "listPriceFen": 49900,
+      "priceFen": 29900,
+      "tag": "早鸟 ¥199 限 500 名",
+      "limits": {
+        "bots": -1,
+        "apps": -1,
+        "scheduledTasks": -1,
+        "devices": -1,
+        "templates": "all"
+      },
+      "excludes": [
+        "cloud",
+        "credit",
+        "team",
+        "humanSupport"
+      ],
+      "refundDays": 14
+    }
+  ]
+}

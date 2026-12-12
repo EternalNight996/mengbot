@@ -58,7 +58,7 @@ describe("a Claude turn in the bot box", () => {
   it.skipIf(process.platform === "win32")("puts the turn's permission socket in the box, so the bot's question reaches the person", async () => {
     ensureDirs();
     chmodSync(FAKE_CLI, 0o755);
-    const scratch = mkdtempSync(join(tmpdir(), "mb-claude-box-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-claude-box-"));
     dirs.push(scratch);
     // A stand-in for bubblewrap: no namespaces, it runs what follows `--`; the plan it was given is what the test reads.
     const fakeBwrap = join(scratch, "fake-bwrap.sh");
@@ -96,7 +96,7 @@ describe("a Claude turn in the bot box", () => {
   it.skipIf(process.platform === "win32")("puts only the conversation's hook token in the box, read-only, so its hooks fire from inside", async () => {
     ensureDirs();
     chmodSync(FAKE_CLI, 0o755);
-    const scratch = mkdtempSync(join(tmpdir(), "mb-claude-box-hooks-"));
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-claude-box-hooks-"));
     dirs.push(scratch);
     const fakeBwrap = join(scratch, "fake-bwrap.sh");
     writeFileSync(fakeBwrap, HIDING_BWRAP);

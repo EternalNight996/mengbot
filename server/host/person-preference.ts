@@ -5,7 +5,7 @@
 // outside app and a bot's own work save no one's preference.
 import type { AboutMe } from "../about-me.ts";
 import { layerId, memberAudience } from "../audience.ts";
-import type { PreferenceTarget } from "../memory-forget.ts";
+import type { PreferenceTarget } from "../memory/memory-forget.ts";
 
 type Turn = { threadId: string; generation: string };
 

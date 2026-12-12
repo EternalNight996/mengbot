@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { automaticGrant } from "./computer-sharing.mjs";
+import { automaticGrant } from "../shared/runtime/computer-sharing.mjs";
 import { createLendingIndicator, indicatorText } from "./lending-indicator.mjs";
 import { screenStatus } from "./screen-status.mjs";
 import { askPromptWords, screenFixLabel, screenLine } from "./screen-words.mjs";

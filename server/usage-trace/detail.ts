@@ -69,8 +69,43 @@ export function pageTitle(output: unknown): string | undefined {
   return match ? clip(match[1]!, 60) : undefined;
 }
 
+/** 从 JSON 形态的错误里挖出那句人话：ACP/引擎常把整个 rpc 错误对象塞进 output。 */
+function messageOfJson(output: string): string | undefined {
+  const trimmed = output.trim();
+  if (!/^[[{]/.test(trimmed)) return undefined;
+  const parsed = (() => {
+    try { return JSON.parse(trimmed) as unknown; } catch { return undefined; }
+  })();
+  if (parsed === undefined) return undefined;
+  // 广度优先找第一个像消息的字符串，别把整棵对象拼进一行。
+  const queue: unknown[] = [parsed];
+  for (let guard = 0; queue.length && guard < 40; guard += 1) {
+    const node = queue.shift();
+    if (typeof node === "string") {
+      const line = node.replace(/\s+/g, " ").trim();
+      if (line && /[A-Za-z\u4e00-\u9fa5]/.test(line)) return line;
+      continue;
+    }
+    if (Array.isArray(node)) { queue.push(...node.slice(0, 20)); continue; }
+    if (node && typeof node === "object") {
+      const record = node as Record<string, unknown>;
+      for (const key of ["message", "error", "detail", "reason", "text"]) {
+        if (record[key] !== undefined) queue.unshift(record[key]);
+      }
+      queue.push(...Object.values(record).slice(0, 20));
+    }
+  }
+  return undefined;
+}
+
 export function errorLine(output: unknown): string | undefined {
   if (typeof output !== "string") return undefined;
-  const first = output.split("\n").find((line) => line.trim());
-  return first ? clip(first, ERROR_MAX) : undefined;
+  const lines = output.split("\n").map((line) => line.trim()).filter(Boolean);
+  const first = lines[0];
+  if (!first) return undefined;
+  // 只见一行「[」对读日志的人毫无用处：能解析出消息就用消息，否则跳到第一句像话的文字。
+  const fromJson = messageOfJson(output);
+  if (fromJson) return clip(fromJson, ERROR_MAX);
+  const sentence = lines.find((line) => /[A-Za-z\u4e00-\u9fa5]/.test(line));
+  return clip(sentence ?? first, ERROR_MAX);
 }

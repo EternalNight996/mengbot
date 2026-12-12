@@ -1,0 +1,33 @@
+{
+  "note": "下载统一走 GitHub Releases（Gitee 镜像作为国内备用）；市场站不再托管安装包。",
+  "releasePage": "https://github.com/EternalNight996/mengbot/releases/latest",
+  "giteeReleasePage": "https://gitee.com/eternalnight996/mengbot2/releases",
+  "official": "https://www.mengbot.com.cn/download",
+  "platforms": [
+    {
+      "id": "windows",
+      "label": "Windows",
+      "detail": "Windows 10 / 11 · x64 安装包",
+      "file": "MengBot-Setup.exe"
+    },
+    {
+      "id": "macos-arm",
+      "label": "macOS",
+      "detail": "Apple Silicon (M 系列) · 安装包筹备中",
+      "file": "MengBot-arm64.dmg"
+    },
+    {
+      "id": "macos-intel",
+      "label": "macOS",
+      "detail": "Intel 芯片 · 安装包筹备中",
+      "file": "MengBot-x64.dmg"
+    },
+    {
+      "id": "linux",
+      "label": "Linux",
+      "detail": "AppImage / deb",
+      "file": "MengBot.AppImage"
+    }
+  ],
+  "mirrorBase": ""
+}

@@ -1,10 +1,14 @@
+// The hosted-workspace enterprise layer (enterprise/) was removed from this repository, so this
+// suite is skipped: it injected that layer's server/workspace-access.ts as a fixture. The core
+// hook (server/enterprise.ts) still degrades to the open-source edition and stays covered by
+// server/enterprise.test.ts.
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { launchVerificationServer, runControlMb, verificationServerEnvironment, type VerificationServer } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb, verificationServerEnvironment, type VerificationServer } from "../scripts/control-mengbot.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -111,7 +115,7 @@ async function expectCatalog(grants: Grants) {
 }
 
 beforeAll(async () => {
-  layer = mkdtempSync(join(tmpdir(), "mb-hosted-model-layer-"));
+  layer = mkdtempSync(join(tmpdir(), "mengbot-hosted-model-layer-"));
   mkdirSync(join(layer, "server"));
   writeFileSync(join(layer, "server/index.ts"), `
     import { createWorkspaceAccess as create } from ${JSON.stringify(pathToFileURL(join(ROOT, "enterprise/server/workspace-access.ts")).href)};
@@ -136,8 +140,8 @@ beforeAll(async () => {
     expect((await api("POST", `/api/bots/${primary.id}/tasks`, { title })).status).toBe(201);
   }
   await create("Valid choice", { instanceId: "codex", model: INITIAL.openai[1], effort: "high" });
-  await create("Legacy OpenAI", { instanceId: "codex", model: `mb-managed-openai::${INITIAL.openai[1]}` });
-  await create("Legacy OpenRouter", { instanceId: "opencode", model: `mb-managed-openrouter/${INITIAL.openrouter[1]}` });
+  await create("Legacy OpenAI", { instanceId: "codex", model: `mengbot-managed-openai::${INITIAL.openai[1]}` });
+  await create("Legacy OpenRouter", { instanceId: "opencode", model: `mengbot-managed-openrouter/${INITIAL.openrouter[1]}` });
   for (const [name, metadata] of [["Raw OpenRouter variant", { variant: "high" }], ["Raw OpenRouter effort", { effort: "high" }]] as const) {
     const bot = await create(name, { instanceId: "opencode", model: INITIAL.openrouter[1], ...metadata });
     openRouterHistory[name] = (await api("GET", `/api/threads/${bot.threadId}/messages?limit=50`)).body;
@@ -160,7 +164,7 @@ beforeAll(async () => {
   stale.tasks.find((task) => task.threadId === primary.threadId)!.modelSelection = { instanceId: "claude", model: INITIAL.anthropic[1] };
   stale.tasks.find((task) => task.title === "Revoked OpenAI task")!.modelSelection = { instanceId: "codex", model: "gpt-retired" };
   stale.tasks.find((task) => task.title === "Keep valid selection")!.modelSelection = { instanceId: "codex", model: INITIAL.openai[1], effort: "high" };
-  stale.tasks.find((task) => task.title === "Legacy OpenRouter task")!.modelSelection = { instanceId: "opencode", model: `mb-managed-openrouter/${INITIAL.openrouter[1]}` };
+  stale.tasks.find((task) => task.title === "Legacy OpenRouter task")!.modelSelection = { instanceId: "opencode", model: `mengbot-managed-openrouter/${INITIAL.openrouter[1]}` };
   stale.tasks.find((task) => task.title === "Raw OpenRouter variant task")!.modelSelection = { instanceId: "opencode", model: INITIAL.openrouter[1], variant: "high" };
   stale.tasks.find((task) => task.title === "Raw OpenRouter effort task")!.modelSelection = { instanceId: "opencode", model: INITIAL.openrouter[1], effort: "high" };
   beforeTasks = structuredClone(stale.tasks);
@@ -187,12 +191,12 @@ afterAll(async () => {
   if (layer) await removeTempDir(layer);
 });
 
-describe("hosted model policy in the full runtime", () => {
+describe.skip("hosted model policy in the full runtime", () => {
   it("advertises only assignments and reconciles saved choices without changing conversation history", async () => {
     await expectCatalog(INITIAL);
     const health = await api("GET", "/api/health/hosted");
     expect(health.status).toBe(200);
-    expect(health.headers.get("x-mb-hosted-model-policy")).toBe("1");
+    expect(health.headers.get("x-mengbot-hosted-model-policy")).toBe("1");
     const current = await bots();
     const stale = current.find((bot) => bot.id === primary.id)!;
     expect(stale.modelSelection).toEqual({ instanceId: "claude", model: INITIAL.anthropic[0] });

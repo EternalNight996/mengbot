@@ -12,11 +12,16 @@ const StoreContext = vi.hoisted(() => ({ current: null as null | import("react")
 vi.mock("@/state/store", async () => {
   const { createContext, useContext } = await import("react");
   StoreContext.current = createContext<unknown>(null);
-  return { api: f.api, useStore: () => {
-    const value = useContext(StoreContext.current!);
-    if (!value) throw new Error("useStore outside provider");
-    return value;
-  } };
+  const read = () => useContext(StoreContext.current!);
+  return {
+    api: f.api,
+    useStoreOrNull: read,
+    useStore: () => {
+      const value = read();
+      if (!value) throw new Error("useStore outside provider");
+      return value;
+    },
+  };
 });
 const { CardHint } = await import("./CardHint");
 

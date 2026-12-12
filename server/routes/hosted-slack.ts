@@ -1,5 +1,5 @@
 // A deep link only: this server holds no Slack logic, contacts nobody, and the link carries identifiers, never a credential.
-import { hostedSlackManagement } from "../hosted-slack.ts";
+import { hostedSlackManagement } from "../hosted/hosted-slack.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface HostedSlackRouteDeps {

@@ -114,7 +114,7 @@ describe("cloud computer provisioning cleanup", () => {
   });
 
   beforeEach(async () => {
-    const deletionJournal = await import("./boat-delete-journal.ts");
+    const deletionJournal = await import("./boat/boat-delete-journal.ts");
     for (const record of deletionJournal.boatDeletionSnapshot()) {
       deletionJournal.retireBoatDeletion(record.boxId);
     }
@@ -160,7 +160,7 @@ describe("cloud computer provisioning cleanup", () => {
       /cloud computer's desktop link could not be created.*accepted deletion.*still pending.*recovery record was kept/i,
     );
 
-    const journal = await import("./boat-create-idempotency.ts");
+    const journal = await import("./boat/boat-create-idempotency.ts");
     expect(journal.boatCreateRecoverySnapshot()).toContainEqual({
       botId,
       boxId: "bx_3456789a",
@@ -185,7 +185,7 @@ describe("cloud computer provisioning cleanup", () => {
 
     expect(requests.filter((request) => request.method === "GET" && request.path === "/api/v1/sandboxes/bx_3456789a")).toHaveLength(2);
     expect(requests.some((request) => request.method === "DELETE")).toBe(false);
-    const journal = await import("./boat-create-idempotency.ts");
+    const journal = await import("./boat/boat-create-idempotency.ts");
     expect(journal.boatCreateRecoverySnapshot().some((entry) => entry.botId === botId)).toBe(false);
   });
 
@@ -198,7 +198,7 @@ describe("cloud computer provisioning cleanup", () => {
       /naming the cloud computer failed: rename rejected/,
     );
 
-    const journal = await import("./boat-create-idempotency.ts");
+    const journal = await import("./boat/boat-create-idempotency.ts");
     expect(journal.boatCreateRecoverySnapshot().some((entry) => entry.botId === botId)).toBe(false);
   });
 

@@ -36,7 +36,10 @@ async function binaryVersion(candidate) {
   if (!candidate || !existsSync(candidate)) return null;
   try {
     const { stdout } = await run(candidate, ["--version"], { timeout: 5000, windowsHide: true });
-    return stdout.match(/cua-driver\s+([\d.]+)/)?.[1] ?? null;
+    // Some Windows shells wrap the version line in ANSI color codes and some builds spell it "version 0.28.2".
+    // oxlint-disable-next-line no-control-regex -- the ESC byte is what strips ANSI color codes
+    const clean = String(stdout).replace(/\x1b\[[0-9;]*m/g, "");
+    return clean.match(/cua-driver\s+(?:version\s+)?([\d.]+)/i)?.[1] ?? null;
   } catch {
     return null;
   }

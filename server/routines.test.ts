@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { GroupGoalRunStatus } from "../shared/group-goal-run.ts";
 import { isRoutineProblemRun } from "../shared/routines.ts";
-import { ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED } from "./routine-execution.ts";
+import { ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED } from "./routine/routine-execution.ts";
 import {
   nextOccurrence,
   RoutineManager,
@@ -21,7 +21,7 @@ const routineTurn = (id: string, name: string, text: string, trigger: "schedule"
   `[${trigger === "schedule" ? "Scheduled routine" : "Routine"} ${JSON.stringify(name)} — do this now:]\nTrigger id: ${id}\n${text}`;
 
 function tempFile() {
-  const dir = mkdtempSync(join(tmpdir(), "mb-routines-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-routines-"));
   dirs.push(dir);
   return join(dir, "routines.json");
 }

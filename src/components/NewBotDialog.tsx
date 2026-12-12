@@ -32,6 +32,10 @@ import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";
 import { SharePresetDialog } from "./SharePresetDialog";
 import { SettingRow } from "./SettingsPrimitives";
 import { Select } from "./Select";
+import { MallHireStep } from "./MallHireStep";
+import { mallHireAllowsCreate, derivedFromFor, type MallHireGate, type MallHireMatch } from "@/lib/mall-hire";
+import { addMallHireExact, applyMallDerived, mallDerivedForMatch, stampBotDerivedFrom } from "@/lib/mall-hire-add";
+import type { BotDerivedFrom } from "../../shared/wire";
 
 const SECTIONS = ["Identity", "Soul", "Skills", "Memory", "Routines", "Access", "Model", "Permissions", "Voice & alerts"] as const;
 type Section = typeof SECTIONS[number];
@@ -43,10 +47,14 @@ const SECTION_KEYS: Record<Section, LocaleKey> = {
 
 /** The bot editor over the New bot defaults: saving them (`defaultsMode`), or a ready-made bot from Templates to review
  * before it is created. */
-export function NewBotDialog({ defaultsMode = false, onClose, onCreated, readyBotId }: {
+export function NewBotDialog({ defaultsMode = false, onClose, onCreated, readyBotId, initialMallQuery, initialSection }: {
   defaultsMode?: boolean; onClose: () => void; onCreated?: (bot: Bot) => void | Promise<void>;
   /** A ready-made bot from the Templates gallery, filled in over the person's New bot defaults. */
   readyBotId?: string;
+  /** Opened from a marketplace search result: start the mall search with these words. */
+  initialMallQuery?: string;
+  /** Opened from a department: the new role starts in it. */
+  initialSection?: string;
 }) {
   const parent = useStore();
   const [, render] = useState(0);
@@ -59,6 +67,10 @@ export function NewBotDialog({ defaultsMode = false, onClose, onCreated, readyBo
   const alive = useRef(true);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState<"local" | null>(null);
+  const [mallQuery, setMallQuery] = useState(initialMallQuery ?? "");
+  const [mallTouched, setMallTouched] = useState(Boolean(initialMallQuery && !readyBotId));
+  const [mallGate, setMallGate] = useState<MallHireGate>("idle");
+  const [derivedFrom, setDerivedFrom] = useState<BotDerivedFrom | null>(null);
   const [audience, setAudience] = useState<VisibilityMode>("everyone");
   const [people, setPeople] = useState("");
   const team = useTeamPeople();
@@ -80,13 +92,24 @@ export function NewBotDialog({ defaultsMode = false, onClose, onCreated, readyBo
         const rawReady = defaultsMode || !readyBotId ? undefined : readyBot(readyBotId);
         const ready = rawReady ? localizedReadyBot(rawReady) : undefined;
         const next = new BotCreationDraft(ready ? readyBotTemplate(defaults, ready) : defaults, () => render(value => value + 1));
+        if (!defaultsMode && initialSection) next.template.profile.section = initialSection;
         if (ready) next.role = ready.id;
+        if (ready && !defaultsMode) {
+          setDerivedFrom({ source: "builtin", id: ready.id, name: ready.name, kind: "employee", state: "exact", modified: false, at: Date.now() });
+        }
         setDraft(next);
         setReady(true);
       }).catch(cause => { if (!cancelled) setError(String(cause)); });
     return () => { cancelled = true; };
-  }, [defaultsMode, readyBotId]);
+  }, [defaultsMode, readyBotId, initialSection]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  // Until the person types in the mall field themselves, it follows the role name: opening from a template searches
+  // that template's name at once, and typing a new role name keeps the search about the role being made.
+  useEffect(() => {
+    if (defaultsMode || mallTouched) return;
+    const seed = (draft.bot.name || draft.bot.title || "").trim();
+    if (seed.length >= 2) setMallQuery(seed);
+  }, [defaultsMode, mallTouched, draft.bot.name, draft.bot.title]);
   useEffect(() => () => draft.dispose(), [draft]);
   // Disabling the focused Create button drops focus to the page in Chromium.
   useEffect(() => { if (saving) dialog.current?.focus(); }, [saving]);
@@ -112,6 +135,9 @@ export function NewBotDialog({ defaultsMode = false, onClose, onCreated, readyBo
   }, []);
   const save = async () => {
     if (!ready || savingRef.current || parent.state.botCreationPending) return;
+    // The hard gate is enforced here too, not only on the button: a click that slips past the disabled state still cannot
+    // create a bot before the mall search finished (or "nothing fits" was chosen).
+    if (!defaultsMode && !mallHireAllowsCreate(mallGate)) return;
     if (!defaultsMode && draft.bot.approvalMode === "auto" && draft.bot.computer === "local" && !draft.consent.acknowledgeLocalAuto) { setWarning("local"); return; }
     const visibility = choosesVisibility ? visibilityFromForm(audience, people) : null;
     if (visibility && !visibility.ok) { setError(t("botSettings.visibility.needPeople")); return; }
@@ -122,6 +148,10 @@ export function NewBotDialog({ defaultsMode = false, onClose, onCreated, readyBo
       else {
         const { bot, warnings } = await createConfiguredBot(draft, undefined, undefined, undefined, visibility?.ok ? visibility.visibility : undefined,
           team ? reportsToFor(chosenOwner, draft.bot.section, parent.state.bots, team) ?? undefined : undefined);
+        if (derivedFrom) {
+          const failure = await stampBotDerivedFrom(bot.id, derivedFrom);
+          if (failure) warnings.push(t("mallHire.stampFailed", { name: bot.name, reason: failure }));
+        }
         announceNewBot(parent.dispatch, bot, warnings, { showThreads, source: draft.preset ? "preset" : draft.role ? "template" : "blank", role: draft.role });
         try { await onCreated?.(bot); }
         catch (cause) { parent.dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }); }
@@ -133,6 +163,28 @@ export function NewBotDialog({ defaultsMode = false, onClose, onCreated, readyBo
       parent.dispatch({ type: "botCreationPending", on: false });
       if (alive.current) setSaving(false);
     }
+  };
+  const addExactFromMall = async (match: MallHireMatch) => {
+    const chosenVisibility = choosesVisibility ? visibilityFromForm(audience, people) : null;
+    const added = await addMallHireExact(match, {
+      dispatch: parent.dispatch,
+      section: draft.bot.section,
+      visibility: chosenVisibility?.ok ? chosenVisibility.visibility : undefined,
+      reportsTo: team ? reportsToFor(chosenOwner, draft.bot.section, parent.state.bots, team) ?? undefined : undefined,
+    });
+    if (added.warnings.length) parent.dispatch({ type: "error", message: added.warnings.join("\n") });
+    const first = added.bots.find((candidate) => !candidate.hidden);
+    if (first) {
+      try { await onCreated?.(first); }
+      catch (cause) { parent.dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }); }
+    }
+    closeRef.current();
+  };
+  const useApproxFromMall = async (match: MallHireMatch) => {
+    const derived = await mallDerivedForMatch(match);
+    applyMallDerived(draft, derived);
+    setDerivedFrom(derivedFromFor(match.candidate, "approx", true));
+    setMallGate("ready");
   };
   const bot = draft.bot;
   const scopedStore: ReturnType<typeof useStore> = {
@@ -191,6 +243,14 @@ export function NewBotDialog({ defaultsMode = false, onClose, onCreated, readyBo
             className={cn("shrink-0 rounded-lg px-3 py-2 text-left text-[13px]", active === label ? "bg-control text-ink" : "text-ink-secondary hover:bg-control/50")}>{t(SECTION_KEYS[label])}</button>)}
         </nav>
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-5">
+          {!defaultsMode && <div className="mb-4">
+            <MallHireStep compact query={mallQuery} onQueryChange={(value) => { setMallTouched(true); setMallQuery(value); setMallGate("idle"); }}
+              onGate={setMallGate} onExact={addExactFromMall} onApprox={useApproxFromMall}
+              onSelfBuild={() => setMallGate("skipped")} />
+            {derivedFrom && <p data-mall-derived className="mt-2 rounded-lg bg-raised/70 px-3 py-1.5 text-[12px] text-ink-secondary">
+              {t(derivedFrom.state === "approx" ? "mallHire.derived" : "mallHire.derivedExact", { name: derivedFrom.name })}
+            </p>}
+          </div>}
           {!ready && !error && <div role="status" className="flex items-center gap-2 text-[13px] text-ink-secondary"><Loader2 size={16} className="animate-spin" />{t("newBot.loading")}</div>}
           {ready && <fieldset disabled={saving} className="min-w-0">
             <BotEditorStore value={scopedStore}><BotEditorContext.Provider value={{ request: draft.request, draft: true, uploadAvatar: draft.uploadAvatar }}>
@@ -201,9 +261,10 @@ export function NewBotDialog({ defaultsMode = false, onClose, onCreated, readyBo
         </div>
       </div>
       {error && <p role="alert" className="max-h-24 overflow-y-auto border-t border-hairline/40 px-5 py-3 text-[13px] text-danger">{error}</p>}
-      <div className="flex shrink-0 justify-end gap-2 border-t border-hairline/40 px-5 py-3">
+      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-hairline/40 px-5 py-3">
+        {!defaultsMode && !mallHireAllowsCreate(mallGate) && <p className="mr-auto max-w-[60%] text-[12px] leading-[1.35] text-ink-tertiary">{t("mallHire.gateHint")}</p>}
         <button type="button" onClick={() => closeRef.current()} className="rounded-lg px-4 py-2 text-[13px] text-ink-secondary hover:bg-control">{t("common.cancel")}</button>
-        <button type="button" disabled={!ready || saving || (!defaultsMode && !bot.name.trim())} onClick={() => void save()}
+        <button type="button" disabled={!ready || saving || (!defaultsMode && (!bot.name.trim() || !mallHireAllowsCreate(mallGate)))} onClick={() => void save()}
           className="ui-button-primary flex items-center gap-2 rounded-lg bg-accent px-5 py-2 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-40">
           {saving && <Loader2 size={15} className="animate-spin" />}{t(defaultsMode ? "newBot.saveDefaults" : "newBot.create")}
         </button>

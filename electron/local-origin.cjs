@@ -27,7 +27,13 @@ function senderOrigin(event) {
 
 function isLocalSender(event) {
   // Until the local origin is known nothing is local: fail closed.
-  return localOrigin !== null && senderOrigin(event) === localOrigin;
+  if (localOrigin === null) return false;
+  // A child frame never inherits the main frame's local privileges, even when it is same-origin (a web panel or an
+  // injected iframe could otherwise call every desktop IPC). Electron may omit the frame objects in old versions.
+  const frame = event?.senderFrame;
+  const main = event?.sender?.mainFrame;
+  if (frame && main && frame !== main) return false;
+  return senderOrigin(event) === localOrigin;
 }
 
 function localOnly(channel, handler) {

@@ -3,10 +3,10 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 import type { WireBot } from "../shared/wire.ts";
 import { splitLaunchNote } from "./testing/launch-note.ts";
-import { turnClockLine } from "./turn-clock.ts";
+import { turnClockLine } from "./turn/turn-clock.ts";
 
 const ZONE = "Asia/Kolkata";
 // ICU may report the zone by its older alias (Asia/Calcutta), so the test asks the same runtime.
@@ -16,7 +16,7 @@ const CLOCK = new RegExp(`^Current time when this message was sent: \\w+day, (\\
 const minute = (at: number) => /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.exec(turnClockLine(at, REPORTED))![0];
 
 it("stamps every direct and room turn with the time it was sent", async () => {
-  const scratch = mkdtempSync(join(tmpdir(), "mb-turn-clock-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-turn-clock-"));
   const prompts = join(scratch, "prompts.jsonl");
   const fixture = await launchVerificationServer({ ...process.env, TZ: ZONE, FAKE_CLAUDE_PROMPTS: prompts });
   const control = (...args: string[]) => runControlMb([...args, "--url", fixture.info.url]);

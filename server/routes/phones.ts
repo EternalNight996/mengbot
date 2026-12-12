@@ -3,7 +3,7 @@
 import { phoneJobOutcome, type PhoneJobs } from "../phones/jobs.ts";
 import { phoneRegistration, type PhoneRegistry } from "../phones/registry.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { responseGone } from "../shared-computers.ts";
+import { responseGone } from "../shared/shared-computers.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 const SELF_ONLY = "Only a paired phone can register its apps, and only for itself.";

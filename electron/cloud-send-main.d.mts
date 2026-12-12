@@ -1,4 +1,4 @@
-import type { CloudMoveCheck, CloudSendOutcome, CloudSendSession, CloudSendSnapshot } from "./cloud-send.mjs";
+import type { CloudMoveCheck, CloudSendOutcome, CloudSendSession, CloudSendSnapshot } from "../shared/runtime/cloud-send.mjs";
 
 interface CloudTarget { origin: string; grant(): Promise<{ origin: string; code: string }> }
 

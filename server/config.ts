@@ -5,11 +5,12 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { normalizeImageGenerationUrl, type ImageGenerationConfig } from "../shared/image-generation.ts";
+import type { WrittenPrice } from "./prices.ts";
 import { botAvatarUrlSchema } from "../shared/bot-avatar.ts";
 import { writeFileAtomic } from "./atomic.ts";
-import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "./bot-thread-limits.ts";
+import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "./bot/bot-thread-limits.ts";
 import { anthropicKeyEnv } from "./anthropic-key-env.ts";
-import { withoutComputerEngine } from "./computer-engine-removal.ts";
+import { withoutComputerEngine } from "./computer/computer-engine-removal.ts";
 import { newBotDefaultsSchema, type NewBotDefaults } from "./new-bot-defaults.ts";
 import { replaySettings } from "./replay-settings.ts";
 import { EFFORT_LEVELS, type EffortLevel } from "../shared/wire.ts";
@@ -22,14 +23,15 @@ import { helperStoredShape, type HelperConfig } from "./side-jobs.ts";
 import { loopGuardConfigSchema, type LoopGuardConfig } from "./host/loop-guard.ts";
 import { migrateLegacyFeatureFlags } from "./legacy-feature-flags.ts";
 import { settledFileCache, settledFileStamp } from "./settled-file.ts";
-import { isRemoteMcpServer, mcpServerServes, parseStoredMcpServer } from "./mcp-registry.ts"; import { postizKeyHeaders } from "./postiz/connection.ts";
+import { isRemoteMcpServer, mcpServerServes, parseStoredMcpServer } from "./mcp/mcp-registry.ts"; import { postizKeyHeaders } from "./postiz/connection.ts";
 import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "./schema.ts";
 import { deciderConfigSchema, type DeciderConfig } from "./decider/config.ts";
-import { liveConfigSchema, liveConfigWithEnv, liveSettingEnv, type LiveConfig } from "./live-config.ts";
+import { liveConfigSchema, liveConfigWithEnv, liveSettingEnv, type LiveConfig } from "./live/live-config.ts";
 import { browserEngineConfigSchema, isValidCdpTarget, type BrowserEngineConfig } from "./browser/config.ts";
-import { roomContextSettings } from "./room-context-settings.ts";
-import { MAX_LOCAL_VM_IDLE_TIMEOUT_MINUTES, MAX_LOCAL_VM_MAX_INSTANCES, MIN_LOCAL_VM_IDLE_TIMEOUT_MINUTES, MIN_LOCAL_VM_MAX_INSTANCES } from "./local-vm-settings.ts";
-export * from "./local-vm-settings.ts";
+import { roomContextSettings } from "./room/room-context-settings.ts";
+import { aiSettingsSchema, type AiSettings } from "../shared/ai-settings.ts";
+import { MAX_LOCAL_VM_IDLE_TIMEOUT_MINUTES, MAX_LOCAL_VM_MAX_INSTANCES, MIN_LOCAL_VM_IDLE_TIMEOUT_MINUTES, MIN_LOCAL_VM_MAX_INSTANCES } from "./local/local-vm-settings.ts";
+export * from "./local/local-vm-settings.ts";
 
 const optionalText = z.string().optional();
 const SSH_ALIAS = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
@@ -238,6 +240,9 @@ const featureConfigSchema = z.object({
   skillReviewSteps: z.number().int().min(3).max(100).optional(),
   /** Show each tool run in the transcript. Off unless explicitly enabled. */
   showToolCalls: z.boolean().optional(),
+  /** Experimental: book the tokens an engine never reported, estimated from the prompt MengBot measured.
+   * On unless false; the usage page marks those rows as estimates. */
+  usageAccounting: z.boolean().optional(),
   /** Built-in browser. On unless false; each bot also has its own switch. */
   browser: z.boolean().optional(),
   /** Computer sharing. Off unless true, set by hand: there is no Settings toggle. */
@@ -279,6 +284,8 @@ const instanceConfigSchema = z.object({
   ]).optional(),
   environment: z.record(z.string(), z.string()).optional(),
   enabled: z.boolean().optional(), hidden: z.boolean().optional(),
+  disabledModels: z.array(z.string().trim().min(1).max(200)).max(500).optional(),
+  extraModels: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
   access: z.enum(["subscription", "custom", "api"]).optional(),
   config: z.json().optional(),
 });
@@ -310,25 +317,50 @@ const threadsConfigSchema = z.object({
 const newBotsConfigSchema = z.object({
   /** Effort for a new bot whose model selection names none. */
   effort: z.enum(EFFORT_LEVELS).optional(),
+  /** Spread new employees across the recommended models of enabled providers instead of one workspace default. */
+  autoAssign: z.boolean().optional(),
 }).strict();
 const newBotsPatchSchema = z.object({
   effort: newBotsConfigSchema.shape.effort.nullable(),
+  autoAssign: newBotsConfigSchema.shape.autoAssign.nullable(),
 }).strict();
 const threadsPatchSchema = threadsConfigSchema.extend({
   maxConcurrentPerBot: threadsConfigSchema.shape.maxConcurrentPerBot.optional(),
   eventLogMaxBytes: threadsConfigSchema.shape.eventLogMaxBytes.nullable(),
   eventLogRetentionDays: threadsConfigSchema.shape.eventLogRetentionDays.nullable(),
 });
+/** A model API base URL: HTTPS, or HTTP for a local server, without passwords, query parameters or fragments.
+ * The image and video sections share it, so neither screen can save an address the other would refuse. */
+const mediaBaseUrlSchema = z.string().trim().max(2048).transform((value, ctx) => {
+  if (!value) return "";
+  try { return normalizeImageGenerationUrl(value); } catch (error) {
+    ctx.addIssue({ code: "custom", message: (error as Error).message });
+    return z.NEVER;
+  }
+}).optional();
+/** A model id exactly as the provider spells it. */
+const mediaModelSchema = z.string().trim().max(200).refine(
+  (value) => !["\r", "\n", "\0"].some((character) => value.includes(character)),
+  "Use a model ID without control characters",
+).optional();
 const appConfigSchema = z.object({
   /** Set only by the verified domain endpoint, never by a config patch. */
   customDomain: z.string().optional(),
   /** Who may sign in with an emailed code: addresses or `@domain` entries; admins get every scope, members chat only. */
-  signIn: z.object({ admins: z.array(z.string().max(320)).max(500).optional(), members: z.array(z.string().max(320)).max(5000).optional() }).optional(),
+  signIn: z.object({
+    admins: z.array(z.string().max(320)).max(500).optional(),
+    members: z.array(z.string().max(320)).max(5000).optional(),
+    /** Empty means any address; otherwise only these exact addresses or CIDR blocks may sign in. */
+    ips: z.array(z.string().max(128)).max(500).optional(),
+  }).optional(),
   defaultModelSelection: defaultModelSelectionSchema.optional(),
   automaticRecovery: automaticRecoverySchema.optional(),
   cacheKeepWarm: cacheKeepWarmSchema.optional(),
   newBotDefaults: newBotDefaultsSchema.optional(),
   newBots: newBotsConfigSchema.optional(),
+  /** The unified AI screen's own choices: takeover, per-capability overrides and advanced call
+   * parameters. The old provider sections stay authoritative for credentials. */
+  ai: aiSettingsSchema.optional(),
   /** CLI launch preferences; never enables remote access implicitly. */
   cliStartup: z.object({
     access: z.enum(["local", "tunnel", "tailscale", "public-url"]),
@@ -362,11 +394,19 @@ const appConfigSchema = z.object({
       prices: z
         .record(
           z.string().min(1).max(160),
-          z.object({
-            inputPerMillion: z.number().min(0).max(1_000_000),
-            outputPerMillion: z.number().min(0).max(1_000_000),
-            cachedInputPerMillion: z.number().min(0).max(1_000_000).optional(),
-          }),
+          // 两种口径，二选一：按百万 token 的对话模型，或按单位（秒/字符/张/分钟）的语音、图片、视频。
+          z.union([
+            z.object({
+              unit: z.literal("token").optional(),
+              inputPerMillion: z.number().min(0).max(1_000_000),
+              outputPerMillion: z.number().min(0).max(1_000_000),
+              cachedInputPerMillion: z.number().min(0).max(1_000_000).optional(),
+            }),
+            z.object({
+              unit: z.enum(["second", "character", "image", "minute"]),
+              unitPrice: z.number().min(0).max(1_000_000),
+            }),
+          ]),
         )
         .optional(),
     })
@@ -375,19 +415,36 @@ const appConfigSchema = z.object({
   openaiCompat: z
     .object({ key: optionalText, url: optionalText, model: optionalText, provider: optionalText })
     .optional(),
+  /** The person's MengBot account (apikey.mengbot.com.cn), written by the desktop's device flow. `token` is accepted only
+   * so the running server can move it into MB_ACCOUNT_TOKEN; saveConfig never writes it to config.json. */
+  mengbotAccount: z
+    .object({
+      connected: z.boolean().optional(),
+      userId: optionalText,
+      email: optionalText,
+      baseUrl: optionalText,
+      connectedAt: z.number().optional(),
+      defaultModel: optionalText,
+      token: optionalText,
+    })
+    .optional(),
   /** Composio project key; `userId`/`sessionId` reuse one Composio Session. */
   composio: z.object({ apiKey: optionalText, userId: optionalText, sessionId: optionalText }).optional(),
   box: z.object({ token: optionalText }).optional(),
   vps: vpsConfigSchema.optional(),
   /** OpenCode key, plus `providerKeys` for its other providers by the env name OpenCode reads; both write-only and only for its child. */
   opencodeGo: z.object({ apiKey: optionalText, providerKeys: z.record(z.string(), z.string()).optional() }).optional(),
-  /** `provider`: "elevenlabs" (default, `key`), "fish" (`fishKey`, `fishModel`), "system", "xai" (`xai.key`), "gemini" (`geminiKey`, `model`) or "chatterbox" (local; `baseUrl`, `model`). */
+  /** `provider`: "elevenlabs" (default, `key`), "fish" (`fishKey`, `fishModel`), "system", "xai" (`xai.key`), "gemini" (`geminiKey`, `model`) or "chatterbox" (an OpenAI-compatible `/audio/speech` endpoint: `baseUrl`, `model`, and `compatKey` when the endpoint wants a bearer key). */
   tts: z.object({
     key: optionalText,
     fishKey: optionalText,
     geminiKey: optionalText,
+    /** MOSS speech: the same vendor's key that runs realtime calls, kept in its own slot so switching providers never borrows one. */
+    mossKey: optionalText,
+    /** A bearer key for the OpenAI-compatible speech endpoint in `baseUrl`; never sent to any other provider. */
+    compatKey: optionalText,
     voice: optionalText,
-    provider: z.enum(["elevenlabs", "fish", "system", "chatterbox", "xai", "gemini"]).optional(),
+    provider: z.enum(["elevenlabs", "fish", "system", "chatterbox", "xai", "gemini", "moss", "deepseek"]).optional(),
     baseUrl: z
       .string()
       .trim()
@@ -397,24 +454,40 @@ const appConfigSchema = z.object({
     model: optionalText,
     fishModel: z.enum(FISH_TTS_MODELS).optional(),
   }).optional(),
+  /** 语音转写：地址 + 钥匙走 OpenAI 兼容的 /audio/transcriptions；provider 省略时谁有钥匙用谁。 */
+  transcribe: z.object({
+    provider: z.enum(["openai-compatible", "moss", "deepseek"]).optional(),
+    baseUrl: z
+      .string()
+      .trim()
+      .max(2048)
+      .refine((value) => !value || /^https?:\/\//i.test(value), "the transcription address must start with http:// or https://")
+      .optional(),
+    model: optionalText,
+    key: optionalText,
+  }).optional(),
   decider: deciderConfigSchema.optional(),
   live: liveConfigSchema.optional(),
-  /** Avatar provider credentials stay separate; choosing a router never reuses a cloud key. */
+  /** Avatar provider credentials stay separate; choosing a router never reuses a cloud key.
+   * `enabled` is the whole picture capability's switch; `chat` additionally allows making pictures in a conversation. */
   imageGen: z.object({
     provider: z.enum(["openai", "xai", "custom"]).optional(),
+    enabled: z.boolean().optional(),
+    chat: z.boolean().optional(),
     key: optionalText,
     customApiKey: optionalText,
-    customUrl: z.string().trim().max(2048).transform((value, ctx) => {
-      if (!value) return "";
-      try { return normalizeImageGenerationUrl(value); } catch (error) {
-        ctx.addIssue({ code: "custom", message: (error as Error).message });
-        return z.NEVER;
-      }
-    }).optional(),
-    customModel: z.string().trim().max(200).refine(
-      (value) => !["\r", "\n", "\0"].some((character) => value.includes(character)),
-      "Use a model ID without control characters",
-    ).optional(),
+    customUrl: mediaBaseUrlSchema,
+    customModel: mediaModelSchema,
+  }).optional(),
+  /** An external video model: either the Ark task API (create → poll → download) or, with `protocol`, the OpenAI
+   * Videos API (`POST /videos`, `GET /videos/{id}`, `GET /videos/{id}/content`). Off and unconfigured until the person
+   * turns it on, so a workspace with no video plan never lists the tool or reaches a network. */
+  videoGen: z.object({
+    enabled: z.boolean().optional(),
+    protocol: z.enum(["ark-task", "openai-video"]).optional(),
+    apiKey: optionalText,
+    baseUrl: mediaBaseUrlSchema,
+    model: mediaModelSchema,
   }).optional(),
   /** Non-secret profile details; aboutMe is shared with every bot. */
   profile: z.object({ name: optionalText, email: optionalText, aboutMe: z.string().max(24_000).optional(), avatarUrl: z.union([z.literal(""), botAvatarUrlSchema]).optional() }).optional(),
@@ -461,9 +534,30 @@ const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers:
   .extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional() });
 const jsonObjectSchema = z.record(z.string(), z.json());
 
+/** The picture switches on top of the stored provider credentials: the whole capability, and pictures in a chat. */
+export interface ImageChatConfig extends ImageGenerationConfig {
+  enabled?: boolean;
+  chat?: boolean;
+}
+/** How a video endpoint takes work: Ark's task API (the default, kept for every configuration written before the
+ * protocol field existed) or OpenAI's Videos API. */
+export type VideoProtocol = "ark-task" | "openai-video";
+
+/** An external video model; every field optional, and nothing is reached until the address and model are set. */
+export interface VideoGenerationConfig {
+  enabled?: boolean;
+  /** Absent means "ark-task": the shape this setting had before the choice existed. */
+  protocol?: VideoProtocol;
+  /** The API base URL, such as https://ark.cn-beijing.volces.com/api/v3 or https://apikey.mengbot.com.cn/v1. */
+  baseUrl?: string;
+  /** The model or endpoint id the provider expects, such as a Seedance model id. */
+  model?: string;
+  apiKey?: string;
+}
+
 export interface AppConfig extends HelperConfig {
   customDomain?: string;
-  signIn?: { admins?: string[]; members?: string[] };
+  signIn?: { admins?: string[]; members?: string[]; ips?: string[] };
   /** Preferred selection for newly created bots; existing bots keep theirs. */
   defaultModelSelection?: ModelSelection;
   /** Off by default; one backup attempt only before any work starts. */
@@ -471,7 +565,8 @@ export interface AppConfig extends HelperConfig {
   cacheKeepWarm?: { enabled: boolean; windowMinutes?: number };
   /** UI creation template. Saving it never mutates a bot or grants access. */
   newBotDefaults?: NewBotDefaults;
-  newBots?: { effort?: EffortLevel };
+  newBots?: { effort?: EffortLevel; autoAssign?: boolean };
+  ai?: AiSettings;
   cliStartup?: {
     access: "local" | "tunnel" | "tailscale" | "public-url";
     publicUrl?: string;
@@ -495,17 +590,26 @@ export interface AppConfig extends HelperConfig {
   decisions?: { retentionDays?: number };
   loopGuard?: LoopGuardConfig;
   safetyFloor?: { enabled?: boolean };
-  billing?: { currency?: string; prices?: Record<string, { inputPerMillion: number; outputPerMillion: number; cachedInputPerMillion?: number }> };
+  billing?: {
+    currency?: string;
+    /** 两种口径：按百万 token，或按单位（秒/字符/张/分钟）——后者用于语音、图片、视频。 */
+    prices?: Record<string, WrittenPrice>;
+  };
   openaiCompat?: { key?: string; url?: string; model?: string; provider?: string };
+  /** The person's MengBot account; `token` reaches this process from env or a transient patch, never from config.json. */
+  mengbotAccount?: { connected?: boolean; userId?: string; email?: string; baseUrl?: string; connectedAt?: number; defaultModel?: string; token?: string };
   composio?: { apiKey?: string; userId?: string; sessionId?: string };
   /** Boat token (ascii.dev renamed Box to Boat); config key "box", env BOX_TOKEN. */
   box?: { token?: string };
   /** A named host from the user's SSH config. Authentication stays with SSH. */
   vps?: { sshAlias?: string };
   opencodeGo?: { apiKey?: string; providerKeys?: Record<string, string> };
-  tts?: { key?: string; fishKey?: string; geminiKey?: string; voice?: string; provider?: "elevenlabs" | "fish" | "system" | "chatterbox" | "xai" | "gemini"; baseUrl?: string; model?: string; fishModel?: FishTtsModel };
+  tts?: { key?: string; fishKey?: string; geminiKey?: string; mossKey?: string; compatKey?: string; voice?: string; provider?: "elevenlabs" | "fish" | "system" | "chatterbox" | "xai" | "gemini" | "moss" | "deepseek"; baseUrl?: string; model?: string; fishModel?: FishTtsModel };
+  /** 语音转写：OpenAI 兼容的 {baseUrl}/audio/transcriptions、MOSS 的私有接口（`tts.mossKey`），或 DeepSeek 的 ASR（同一把 DeepSeek 钥匙）。 */
+  transcribe?: { provider?: "openai-compatible" | "moss" | "deepseek"; baseUrl?: string; model?: string; key?: string };
   decider?: DeciderConfig;
-  imageGen?: ImageGenerationConfig;
+  imageGen?: ImageChatConfig;
+  videoGen?: VideoGenerationConfig;
   live?: LiveConfig;
   profile?: { name?: string; email?: string; aboutMe?: string; avatarUrl?: string };
   rooms?: { turnTimeoutMinutes: number };
@@ -514,7 +618,7 @@ export interface AppConfig extends HelperConfig {
   context?: { rebuildBytes?: number; compactAt?: number; autoCompact?: boolean; roomCompactAt?: number; roomSessions?: boolean; replayToolHistory?: boolean };
   memory?: { captureQuietMs?: number; tidyHour?: number };
   localVm?: { mode?: "shared" | "per-bot" | "pool"; maxInstances?: number; idleTimeoutMinutes?: number; preserveInstalledApps?: boolean };
-  features?: { skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; smartSetupChoices?: boolean; autoRecall?: boolean; skillsLibrary?: boolean; shareLearnedSkills?: "off" | "ask" | "auto"; roomMemoryCapture?: boolean; parallelRoomJobs?: boolean; chiefEscalations?: boolean; acpPlanLines?: boolean; agentsToolBridge?: boolean; savedSteps?: boolean };
+  features?: { mallSearch?: boolean; skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; usageAccounting?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; smartSetupChoices?: boolean; autoRecall?: boolean; skillsLibrary?: boolean; shareLearnedSkills?: "off" | "ask" | "auto"; roomMemoryCapture?: boolean; parallelRoomJobs?: boolean; chiefEscalations?: boolean; acpPlanLines?: boolean; agentsToolBridge?: boolean; savedSteps?: boolean };
   onboarding?: { completedAt?: string; version?: number; reelSeen?: boolean; hintsSeen?: string[]; firstTurnAt?: string };
   browserProfiles?: BrowserProfile[];
   browserEngine?: BrowserEngineConfig;
@@ -643,6 +747,11 @@ export function threadEventLogRetentionDays(cfg: AppConfig): number | null {
   return cfg.threads?.eventLogRetentionDays ?? null;
 }
 
+/** The shop search an agent gets; on unless the person switched it off in Experimental. Off removes the tool itself. */
+export function mallSearchEnabled(cfg: AppConfig): boolean {
+  return cfg.features?.mallSearch !== false;
+}
+
 export function skillAuthoringEnabled(cfg: AppConfig): boolean {
   return cfg.features?.skillAuthoring !== false;
 }
@@ -705,13 +814,17 @@ export function engineLaunches(configs: InstanceConfigMap, env: Record<string, s
 
 function fallbackEnv(entry: InstanceConfigMap[string]): string[] {
   const config = typeof entry.config === "object" && entry.config !== null && !Array.isArray(entry.config)
-    ? entry.config as { apiKeyEnv?: unknown } : {};
+    ? entry.config as { apiKeyEnv?: unknown; exclusiveKeyEnv?: unknown } : {};
   const named = typeof config.apiKeyEnv === "string" && config.apiKeyEnv ? config.apiKeyEnv : undefined;
+  const exclusive = config.exclusiveKeyEnv === true;
   switch (entry.driver) {
     case "mistral": return ["MISTRAL_API_KEY"];
     case "cerebras": return ["CEREBRAS_API_KEY"];
     case "grok": return [named ?? "XAI_API_KEY"];
     case "openai-compat":
+      // A credential slot that names its own variable (the MengBot account) must never borrow the shared workspace
+      // key: an account instance with a missing token has no key, not the person's manual gateway key.
+      if (exclusive && named) return [named];
       return named && Object.values(API_KEY_FLEET).some((own) => (own.config as { apiKeyEnv?: string } | undefined)?.apiKeyEnv === named)
         ? [named]
         : [...new Set([named ?? "OPENAI_COMPAT_API_KEY", "OPENAI_COMPAT_API_KEY", "OPENAI_COMPAT_URL", "OPENAI_COMPAT_MODEL", "OPENAI_COMPAT_PROVIDER"])];
@@ -779,6 +892,30 @@ export function loadConfig(): AppConfig {
   if (process.env.OPENAI_COMPAT_URL !== undefined) cfg.openaiCompat.url = process.env.OPENAI_COMPAT_URL;
   if (process.env.OPENAI_COMPAT_MODEL !== undefined) cfg.openaiCompat.model = process.env.OPENAI_COMPAT_MODEL;
   if (process.env.OPENAI_COMPAT_PROVIDER !== undefined) cfg.openaiCompat.provider = process.env.OPENAI_COMPAT_PROVIDER;
+  // The desktop's OS-stored account token arrives as an env var on spawn, and as a transient config patch while the
+  // server already runs. It is never part of config.json (saveConfig strips it).
+  if (cfg.mengbotAccount || process.env.MB_ACCOUNT_TOKEN !== undefined) {
+    cfg.mengbotAccount = { ...cfg.mengbotAccount };
+    if (process.env.MB_ACCOUNT_TOKEN !== undefined) cfg.mengbotAccount.token = process.env.MB_ACCOUNT_TOKEN;
+  }
+  // Older workspaces stored the account without its engine instance. The account is the gateway
+  // credential, so synthesize the instance in memory; the settings page also persists it.
+  if (cfg.mengbotAccount?.connected === true && !cfg.instances?.mengbotAccount) {
+    cfg.instances = {
+      ...cfg.instances,
+      mengbotAccount: {
+        driver: "openai-compat",
+        displayName: "MengBot 账号",
+        access: "api",
+        enabled: true,
+        config: {
+          url: cfg.mengbotAccount.baseUrl?.trim() || "https://apikey.mengbot.com.cn/v1",
+          apiKeyEnv: "MB_ACCOUNT_TOKEN",
+          exclusiveKeyEnv: true,
+        },
+      },
+    };
+  }
   cfg.composio = { ...cfg.composio };
   if (process.env.COMPOSIO_API_KEY !== undefined) cfg.composio.apiKey = process.env.COMPOSIO_API_KEY;
   cfg.box = { ...cfg.box };
@@ -791,6 +928,12 @@ export function loadConfig(): AppConfig {
   if (presetVoice && !cfg.tts.voice?.trim() && (cfg.tts.provider ?? "elevenlabs") === "elevenlabs") cfg.tts.voice = presetVoice;
   if (process.env.MB_FISH_AUDIO_API_KEY !== undefined) cfg.tts.fishKey = process.env.MB_FISH_AUDIO_API_KEY;
   if (process.env.MB_GEMINI_API_KEY !== undefined) cfg.tts.geminiKey = process.env.MB_GEMINI_API_KEY;
+  if (process.env.MB_MOSS_TTS_KEY !== undefined) cfg.tts.mossKey = process.env.MB_MOSS_TTS_KEY;
+  if (process.env.MB_TTS_COMPAT_KEY !== undefined) cfg.tts.compatKey = process.env.MB_TTS_COMPAT_KEY;
+  cfg.transcribe = { ...cfg.transcribe };
+  if (process.env.MB_TRANSCRIBE_URL !== undefined) cfg.transcribe.baseUrl = process.env.MB_TRANSCRIBE_URL;
+  if (process.env.MB_TRANSCRIBE_KEY !== undefined) cfg.transcribe.key = process.env.MB_TRANSCRIBE_KEY;
+  if (process.env.MB_TRANSCRIBE_MODEL !== undefined) cfg.transcribe.model = process.env.MB_TRANSCRIBE_MODEL;
   cfg.decider = { ...cfg.decider };
   if (process.env.MB_JEV_API_KEY !== undefined) cfg.decider.key = process.env.MB_JEV_API_KEY;
   if (process.env.MB_OPENROUTER_DECIDER_KEY !== undefined) cfg.decider.openrouterKey = process.env.MB_OPENROUTER_DECIDER_KEY; if (process.env.MB_WORKERS_AI_TOKEN !== undefined) cfg.decider.workersAiToken = process.env.MB_WORKERS_AI_TOKEN;
@@ -798,11 +941,13 @@ export function loadConfig(): AppConfig {
   cfg.imageGen = { ...cfg.imageGen };
   if (process.env.MB_OPENAI_IMAGE_KEY !== undefined) cfg.imageGen.key = process.env.MB_OPENAI_IMAGE_KEY;
   if (process.env.MB_CUSTOM_IMAGE_KEY !== undefined) cfg.imageGen.customApiKey = process.env.MB_CUSTOM_IMAGE_KEY;
+  if (process.env.MB_VIDEO_API_KEY !== undefined) cfg.videoGen = { ...cfg.videoGen, apiKey: process.env.MB_VIDEO_API_KEY };
   const splitEmails = (value: string) => value.split(/[,\s]+/).map((entry) => entry.trim().toLowerCase()).filter(Boolean);
-  if (process.env.MB_SIGNIN_EMAILS !== undefined || process.env.MB_SIGNIN_MEMBER_EMAILS !== undefined) {
+  if (process.env.MB_SIGNIN_EMAILS !== undefined || process.env.MB_SIGNIN_MEMBER_EMAILS !== undefined || process.env.MB_SIGNIN_IPS !== undefined) {
     cfg.signIn = { ...cfg.signIn };
     if (process.env.MB_SIGNIN_EMAILS !== undefined) cfg.signIn.admins = splitEmails(process.env.MB_SIGNIN_EMAILS);
     if (process.env.MB_SIGNIN_MEMBER_EMAILS !== undefined) cfg.signIn.members = splitEmails(process.env.MB_SIGNIN_MEMBER_EMAILS);
+    if (process.env.MB_SIGNIN_IPS !== undefined) cfg.signIn.ips = splitEmails(process.env.MB_SIGNIN_IPS);
   }
   return cfg;
 }
@@ -831,6 +976,7 @@ export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "ne
     [patch.deepseek?.key, "MB_DEEPSEEK_API_KEY"],
     [patch.anthropic?.key, "MB_ANTHROPIC_API_KEY"],
     [patch.openaiCompat?.key, "OPENAI_COMPAT_API_KEY"],
+    [patch.mengbotAccount?.token, "MB_ACCOUNT_TOKEN"],
     [patch.openai?.key, "MB_OPENAI_API_KEY"],
     [patch.openrouter?.key, "MB_OPENROUTER_API_KEY"],
     [patch.composio?.apiKey, "COMPOSIO_API_KEY"],
@@ -839,10 +985,12 @@ export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "ne
     [patch.tts?.key, "MB_TTS_KEY"],
     [patch.tts?.fishKey, "MB_FISH_AUDIO_API_KEY"],
     [patch.tts?.geminiKey, "MB_GEMINI_API_KEY"],
+    [patch.tts?.mossKey, "MB_MOSS_TTS_KEY"],
     [patch.decider?.key, "MB_JEV_API_KEY"],
     [patch.decider?.openrouterKey, "MB_OPENROUTER_DECIDER_KEY"], [patch.decider?.workersAiToken, "MB_WORKERS_AI_TOKEN"],
     [patch.imageGen?.key, "MB_OPENAI_IMAGE_KEY"],
     [patch.imageGen?.customApiKey, "MB_CUSTOM_IMAGE_KEY"],
+    [patch.videoGen?.apiKey, "MB_VIDEO_API_KEY"],
     [patch.live?.key, "MB_OPENAI_LIVE_KEY"],
   ];
   for (const [value, name] of secrets) {
@@ -940,13 +1088,15 @@ export function saveConfig(
   const before = configSaveListeners.size ? structuredClone(disk) : disk;
   const storedProfiles = storedBrowserProfilesSchema.safeParse(disk.browserProfiles);
   if (storedProfiles.success) disk.browserProfiles = storedProfiles.data;
-  for (const key of ["xai", "anthropic", "mistral", "cerebras", "treg", "postiz", "groq", "greenference", "meta", "deepseek", "openai", "openrouter", "openaiCompat", "composio", "box", "opencodeGo", "tts", "decider", "imageGen", "live", "profile", "rooms", "mcp", "threads", "context", "memory", "localVm", "features", "budgets", "billing", "decisions", "loopGuard", "onboarding", "browserEngine", "newBots", "safetyFloor"] as const) {
+  for (const key of ["xai", "anthropic", "mistral", "cerebras", "treg", "postiz", "groq", "greenference", "meta", "deepseek", "openai", "openrouter", "openaiCompat", "mengbotAccount", "composio", "box", "opencodeGo", "tts", "decider", "imageGen", "videoGen", "live", "ai", "profile", "rooms", "mcp", "threads", "context", "memory", "localVm", "features", "budgets", "billing", "decisions", "loopGuard", "onboarding", "browserEngine", "newBots", "safetyFloor"] as const) {
     const section = checkedPatch[key];
     if (!section) continue;
     const current = jsonObjectSchema.safeParse(disk[key]);
     const merged: JsonObject = current.success ? { ...current.data } : {};
     if (key === "threads" && !current.success) merged.maxConcurrentPerBot = defaultBotThreads();
     Object.assign(merged, section, key === "browserEngine" && checkedPatch.browserEngine?.egress ? { egress: { ...jsonObjectSchema.safeParse(merged.egress).data, ...checkedPatch.browserEngine.egress } } : {}); // a partial egress patch keeps the stored allow-list
+    // The account token is a live credential, never a stored field: the OS store and the spawned env hold it.
+    if (key === "mengbotAccount") delete merged.token;
     for (const [sectionKey, sectionValue] of Object.entries(section as Record<string, unknown>)) {
       if (sectionValue === null) delete merged[sectionKey];
     }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { NotificationLogEntry, NotifyKind } from "../shared/notification.ts";
-import { readTeamRolesWith } from "./chief-level.ts";
+import { readTeamRolesWith } from "./chief/chief-level.ts";
 import { MENGBOT_TOOL_DEFINITIONS, MENGBOT_TOOL_NAMES } from "./drivers/agents-mengbot-tools.ts";
 import { listUnread, markRead, type NotificationsHost } from "./mengbot-notifications.ts";
 import { createMengBotNotificationRoutes } from "./routes/mengbot-notifications.ts";

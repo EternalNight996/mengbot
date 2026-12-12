@@ -4,8 +4,10 @@ import { AudioLines, Check, Minus, X } from "lucide-react";
 
 import { formatCallDuration } from "../../shared/live-call";
 import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard";
+import { cn } from "@/lib/cn";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { callConversation, type CallConversationEntry, type CallRecordLine } from "@/lib/call-record";
+import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { activityStepLabel } from "@/lib/live-activity";
 import type { Message } from "@/state/store";
@@ -97,6 +99,8 @@ export function CallSheet({ message, transcript, botName, threadId, busy, partia
   const call = message.call;
   const callId = call?.callId;
   const blocks = useMemo(() => (callId === undefined ? [] : blocksOf(callConversation(transcript, callId))), [transcript, callId]);
+  // 气泡里只显示最近几句，这里给全部：说话的人和内容都在，长通话也能回看。
+  const spoken = message.callTranscript?.lines ?? [];
   if (!call) return null;
   const title = call.title?.trim() || t("chat.callRecord.title", { name: botName });
   const when = new Date(call.startedAt || call.endedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -141,6 +145,40 @@ export function CallSheet({ message, transcript, botName, threadId, busy, partia
             <div className="flex flex-col gap-2.5">
               {blocks.map((block) => <SheetBlock key={block.id} block={block} busy={busy} threadId={threadId} />)}
             </div>
+          )}
+          {spoken.length > 0 && (
+            <section data-testid="call-sheet-transcript" className="mt-4 border-t border-hairline/40 pt-3">
+              <div className="mb-2 flex items-baseline justify-between gap-3">
+                <h3 className="text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-tertiary">
+                  {t("chat.callSheet.transcript", { count: spoken.length })}
+                </h3>
+                <button
+                  type="button"
+                  data-testid="call-sheet-copy"
+                  onClick={() => {
+                    // 一整段纯文本：谁说的用「我 / 对方」起头，行与行之间换行，贴到哪儿都能读。
+                    const whole = spoken.map((line) => `${t(line.role === "user" ? "chat.callRecord.said" : "chat.callRecord.answered")} ${line.text}`).join("\n");
+                    void copyText(whole);
+                  }}
+                  className="text-[12px] text-ink-secondary transition-colors hover:text-ink"
+                >
+                  {t("chat.callSheet.copyTranscript")}
+                </button>
+              </div>
+              <ol className="flex flex-col gap-1.5 text-[13px] leading-relaxed">
+                {spoken.map((line, index) => (
+                  <li key={index} className="flex gap-2">
+                    <span className={cn("shrink-0 text-[12px]", line.role === "user" ? "text-ink-tertiary" : "text-accent-text")}>
+                      {t(line.role === "user" ? "chat.callRecord.said" : "chat.callRecord.answered")}
+                    </span>
+                    <span className="min-w-0 text-ink-secondary">{line.text}</span>
+                  </li>
+                ))}
+              </ol>
+              {message.callTranscript?.truncated && (
+                <p className="mt-2 text-[12px] text-ink-tertiary">{t("chat.callRecord.transcriptCapped")}</p>
+              )}
+            </section>
           )}
         </div>
         <footer className="border-t border-hairline/40 px-5 py-3 text-[12px] text-ink-tertiary">

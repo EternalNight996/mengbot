@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DATA_DIR } from "../config.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import { flushDecisionLog, readDecisions } from "../decision-log.ts";
-import { bindSafetyFloor } from "../safety-floor-gate.ts";
+import { bindSafetyFloor } from "../safety/safety-floor-gate.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
 import { createChatToolApproval } from "./chat-tool-approval.ts";
@@ -66,7 +66,7 @@ function sse(response: ServerResponse, delta: unknown, finishReason: string) {
 /** A chat-completions provider that asks for one `shell_exec` call per
  * command, in order, then answers; and the fixture MCP server it calls. */
 async function fixture(commands: string[]) {
-  const directory = mkdtempSync(join(tmpdir(), "mb-chat-floor-"));
+  const directory = mkdtempSync(join(tmpdir(), "mengbot-chat-floor-"));
   const requests: ChatRequest[] = [];
   const server = createServer(async (request, response) => {
     if (request.url === "/v1/models") {

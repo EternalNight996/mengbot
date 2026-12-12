@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { withoutMentionedLines } from "./about-me.ts";
-import { passageMatcher } from "./memory-entries.ts";
-import { ownersOwnAsk, withoutMentions } from "./memory-forget.ts";
+import { passageMatcher } from "./memory/memory-entries.ts";
+import { ownersOwnAsk, withoutMentions } from "./memory/memory-forget.ts";
 
 const mentions = (passage: string) => passageMatcher(passage)!;
 

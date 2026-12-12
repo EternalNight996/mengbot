@@ -10,7 +10,7 @@ import {
   autoVerdict,
   deliverFullAccessApproval,
   delegatedApprovalMode,
-} from "./auto-approve.ts";
+} from "./auto/auto-approve.ts";
 
 describe("Full access delivery", () => {
   it.each(["allowed-once", "rejected", "unavailable"] as const)("preserves %s without interrupting or inventing an approval", async outcome => {

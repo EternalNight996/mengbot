@@ -7,10 +7,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { readBotActivity } from "./activity.ts";
-import { CATALOG_TOOL_NAMES, bridgedCallName } from "./agents-bridge-names.ts";
+import { CATALOG_TOOL_NAMES, bridgedCallName } from "./agents/agents-bridge-names.ts";
 import { FIND_TOOL, USE_TOOL } from "./drivers/agents-bridge.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
-import { toolDetailPreview } from "./tool-summary.ts";
+import { toolDetailPreview } from "./tool/tool-summary.ts";
 
 describe("the catalog's names", () => {
   it("are every tool a turn could be given, whoever may call it, and neither of the bridge's own", () => {
@@ -46,7 +46,7 @@ describe("the bot's Activity log", () => {
   let dataDir: string;
   let eventsDir: string;
   beforeEach(() => {
-    dataDir = mkdtempSync(join(tmpdir(), "mb-bridge-activity-"));
+    dataDir = mkdtempSync(join(tmpdir(), "mengbot-bridge-activity-"));
     eventsDir = join(dataDir, "events");
     mkdirSync(eventsDir);
   });

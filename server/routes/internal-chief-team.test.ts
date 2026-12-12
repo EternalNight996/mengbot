@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
-import type { LibraryTeamRoles } from "../team-library.ts";
+import type { LibraryTeamRoles } from "../team/team-library.ts";
 import { createInternalChiefTeamRoutes } from "./internal-chief-team.ts";
 import { dispatchRoutes } from "./table.ts";
 

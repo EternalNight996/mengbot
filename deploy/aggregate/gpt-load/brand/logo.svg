@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="MengBot">
+  <title>MengBot</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3d2456"/><stop offset="1" stop-color="#221331"/>
+    </linearGradient>
+    <linearGradient id="peach" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#ffc08c"/><stop offset="0.55" stop-color="#ff9a62"/><stop offset="1" stop-color="#ff6a3d"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.35" r="0.6">
+      <stop offset="0" stop-color="#ff9a62" stop-opacity="0.35"/><stop offset="1" stop-color="#ff9a62" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#tile)"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+  <circle cx="256" cy="256" r="152" fill="none" stroke="url(#peach)" stroke-width="26"/>
+  <rect x="178" y="198" width="156" height="128" rx="36" fill="#fff4e6"/>
+  <rect x="178" y="198" width="156" height="34" rx="20" fill="#ffffff" opacity="0.55"/>
+  <circle cx="229" cy="255" r="14" fill="#2b1a3d"/>
+  <circle cx="283" cy="255" r="14" fill="#2b1a3d"/>
+  <circle cx="233" cy="250" r="4.5" fill="#ffffff" opacity="0.85"/>
+  <circle cx="287" cy="250" r="4.5" fill="#ffffff" opacity="0.85"/>
+  <path d="M234 291 q22 18 44 0" fill="none" stroke="#2b1a3d" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="204" cy="286" r="10" fill="#ff9a62" opacity="0.35"/>
+  <circle cx="308" cy="286" r="10" fill="#ff9a62" opacity="0.35"/>
+</svg>

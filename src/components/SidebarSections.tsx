@@ -13,7 +13,9 @@ import {
   userSectionId,
   type SectionDropPlace,
 } from "@/lib/sidebar-layout";
+import { TOOLS_SECTION_ID } from "@/lib/sidebar-layout";
 import {
+  SIDEBAR_COLLAPSED_SECTIONS_KEY,
   loadCollapsedSections,
   loadSectionOrder,
   loadSimpleSectionOrder,
@@ -36,7 +38,18 @@ export function useSidebarSections({ simple, rail, density, query, label, sideba
   label: (id: string) => string;
   sidebarRef: RefObject<HTMLElement | null>;
 }) {
-  const [collapsedIds, setCollapsedIds] = useState<string[]>(() => loadCollapsedSections());
+  // A device that never answered starts with the Tools column folded in Simple mode and open in Advanced mode; once
+  // the person folds or unfolds anything, that list is theirs and the mode stops deciding.
+  const [collapsedIds, setCollapsedIds] = useState<string[]>(() => {
+    try {
+      if (globalThis.localStorage?.getItem(SIDEBAR_COLLAPSED_SECTIONS_KEY) === null) {
+        return simple ? [TOOLS_SECTION_ID] : [];
+      }
+    } catch {
+      // Storage blocked: fall back to the saved list below.
+    }
+    return loadCollapsedSections();
+  });
   const [savedOrder, setSavedOrder] = useState<string[]>(() => loadSectionOrder());
   const [simpleOrder, setSimpleOrder] = useState<string[]>(() => loadSimpleSectionOrder());
   const [draggingId, setDraggingId] = useState<string | null>(null);

@@ -2,7 +2,7 @@
 // The prompts contain goals only, never tool names or execution advice.
 import { copyFileSync, mkdirSync, writeFileSync, unlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { launchVerificationServer, runControlMb } from "./control-mb.ts";
+import { launchVerificationServer, runControlMb } from "./control-mengbot.ts";
 import { fixtureApi } from "./testing/preview-fixture.ts";
 
 const cli = process.env.MB_VERIFY_CODEX_CLI;

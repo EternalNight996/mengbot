@@ -88,6 +88,9 @@ describe("usePresence", () => {
     const dispatch = vi.fn();
     render(loading, dispatch);
     expect(fixture.api).not.toHaveBeenCalled();
+    // An explicit choice: with none, the language follows the system, so a zh machine posts "zh" and a hard-coded
+    // "en" below only held on English computers.
+    fixture.choice = "en";
     render(loaded, dispatch);
     await flush();
     expect(fixture.api).toHaveBeenCalledWith("/api/presence/active", { method: "POST", body: JSON.stringify({ source: "desktop", timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, language: "en", threadId: "chief-main" }) });

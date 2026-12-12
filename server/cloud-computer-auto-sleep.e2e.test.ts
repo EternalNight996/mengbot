@@ -152,7 +152,7 @@ describe("a cloud computer goes to sleep after use and wakes on the next", () =>
     });
     await new Promise<void>(resolve => relay.listen(0, "127.0.0.1", resolve));
 
-    home = mkdtempSync(join(tmpdir(), "mb-cloud-sleep-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-cloud-sleep-"));
     data = join(home, "data");
     gate = join(home, "finish");
     usesGate = join(home, "finish-uses");

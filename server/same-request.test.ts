@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sameRequest } from "./same-request.ts";
+import { sameRequest } from "./same/same-request.ts";
 
 describe("whether two requests to one bot ask the same thing", () => {
   it("reads a question passed on twice, in other case, punctuation or spacing, as one", () => {

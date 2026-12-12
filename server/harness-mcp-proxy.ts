@@ -1,11 +1,11 @@
-// Only a turn-scoped capability crosses into the agent process; engine commands, session names and provider credentials stay in MB.
+// Only a turn-scoped capability crosses into the agent process; engine commands, session names and provider credentials stay in MengBot.
 import { pathToFileURL } from "node:url";
 
-import { failure, harnessMcpRequest, MAX_INPUT_BYTES, MAX_OUTPUT_BYTES, parseHarnessMcpKind, type HarnessMcpKind, type RpcId } from "./harness-mcp-request.ts";
-import { harnessMcpTokenEnv } from "./harness-mcp-token.ts";
-import { toolLimitFromEnv } from "./tool-count-limit.ts";
+import { failure, harnessMcpRequest, MAX_INPUT_BYTES, MAX_OUTPUT_BYTES, parseHarnessMcpKind, type HarnessMcpKind, type RpcId } from "./harness/harness-mcp-request.ts";
+import { harnessMcpTokenEnv } from "./harness/harness-mcp-token.ts";
+import { toolLimitFromEnv } from "./tool/tool-count-limit.ts";
 
-export { harnessMcpRequest } from "./harness-mcp-request.ts";
+export { harnessMcpRequest } from "./harness/harness-mcp-request.ts";
 
 const MAX_PENDING = 16;
 

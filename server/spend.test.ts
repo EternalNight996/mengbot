@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { billableFor, priceFor, type PriceList } from "./prices.ts";
 import { assertWithinBudget, monthToDateSpend, noteSpend, resetSpendAlertsForTests, resetSpendCacheForTests, spendAlertText, spendState, takeSpendAlert, type SpendState } from "./spend.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
-import { appendUsage, flushUsageLedger } from "./usage-ledger.ts";
+import { appendUsage, flushUsageLedger } from "./usage/usage-ledger.ts";
 
 const yes = () => true;
 const no = () => false;
@@ -32,7 +32,7 @@ describe("prices", () => {
 describe("spend against a monthly cap", () => {
   let dataDir: string;
   const now = new Date("2026-09-15T12:00:00Z");
-  beforeEach(() => { dataDir = mkdtempSync(join(tmpdir(), "mb-spend-")); resetSpendCacheForTests(); resetSpendAlertsForTests(); });
+  beforeEach(() => { dataDir = mkdtempSync(join(tmpdir(), "mengbot-spend-")); resetSpendCacheForTests(); resetSpendAlertsForTests(); });
   afterEach(async () => { await removeTempDir(dataDir); });
 
   const row = (at: string, costUsd: number | null) => ({
@@ -121,7 +121,7 @@ describe("spend against a monthly cap", () => {
 
 describe("spend notices", () => {
   let dataDir: string;
-  beforeEach(() => { dataDir = mkdtempSync(join(tmpdir(), "mb-spend-alerts-")); resetSpendAlertsForTests(); });
+  beforeEach(() => { dataDir = mkdtempSync(join(tmpdir(), "mengbot-spend-alerts-")); resetSpendAlertsForTests(); });
   afterEach(async () => { await removeTempDir(dataDir); });
 
   const state = (over: Partial<SpendState>): SpendState => ({

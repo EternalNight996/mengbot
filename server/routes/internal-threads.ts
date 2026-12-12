@@ -1,6 +1,6 @@
-import { chiefTidies } from "../chief-of-staff.ts";
+import { chiefTidies } from "../chief/chief-of-staff.ts";
 import type { Coordinator, HandoffView } from "../coordinator.ts";
-import { reachablePeers } from "../peer-roster.ts";
+import { reachablePeers } from "../peer/peer-roster.ts";
 import type { BotRecord, Store, TaskRecord } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";

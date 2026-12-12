@@ -6,7 +6,7 @@ import { createCloudAccountClient } from "./cloud-account.mjs";
 
 const accessToken = `omc_${"T".repeat(43)}`;
 const NOW = 1_800_000_000_000;
-const HOME = "https://mb-u-1a2b3c4d5e6f.fly.dev", CLIENT_A = "https://mb-c-a.fly.dev", TEAM = "https://mb-t-acme.fly.dev";
+const HOME = "https://mengbot-u-1a2b3c4d5e6f.fly.dev", CLIENT_A = "https://mengbot-c-a.fly.dev", TEAM = "https://mengbot-t-acme.fly.dev";
 const CHECKOUT = "https://test.checkout.dodopayments.com/session/cks_new";
 const entry = (over = {}) => ({ id: "c-a", name: "Client A", color: "green", role: "owner", tier: "pro", runsOn: "cloud", status: "ready", origin: CLIENT_A,
   teamId: null, seats: null, renewsAt: null, cancelAtPeriodEnd: false, primary: false, ...over });
@@ -23,16 +23,9 @@ async function admin(t) {
     hide: () => [404, { error: "Not found." }], movedTo: () => [404, { error: "not_found" }] };
   const server = createServer(async (req, res) => {
     let body = ""; for await (const chunk of req) body += chunk;
-    // The issuer sends form bodies; the Admin sends JSON.
-    let parsed; try { parsed = body ? JSON.parse(body) : undefined; } catch { parsed = body; }
+    const parsed = body ? JSON.parse(body) : undefined;
     f.requests.push({ route: req.url, method: req.method, body: parsed });
     const send = ([status, data]) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
-    if (req.url === "/device/auth" && req.method === "POST") return send([200, { device_code: "D".repeat(43), user_code: "ABCDE-FGHJK",
-      verification_uri: `${f.origin}/device`, verification_uri_complete: `${f.origin}/device?user_code=ABCDE-FGHJK`, expires_in: 600, interval: 5 }]);
-    if (req.url === "/device-ready" && req.method === "POST") return send([200, { ok: true }]);
-    if (req.url === "/token" && req.method === "POST") return send([200, { access_token: accessToken, token_type: "Bearer" }]);
-    if (req.url === "/api/cloud/desktop/oidc/exchange" && req.method === "POST") return send([200, { cloudContractVersion: 1, expiresAt: NOW + 86400_000,
-      device: { id: "device-1" }, account: { id: "acct-1", email: "person@example.test" }, accessToken }]);
     if (req.headers.authorization !== `Bearer ${accessToken}`) return send([401, { error: "invalid_token" }]);
     if (req.url === "/api/cloud/desktop/session") return send([200, { cloudContractVersion: 1, expiresAt: NOW + 86400_000, device: { id: "device-1" },
       account: { id: "acct-1", email: "person@example.test" }, entitlement: paid, ...f.session }]);
@@ -48,7 +41,7 @@ async function admin(t) {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   f.origin = `http://127.0.0.1:${server.address().port}`;
   const saved = { origin: f.origin, token: accessToken, expiresAt: NOW + 86400_000, device: { id: "device-1" }, account: { id: "acct-1", email: "person@example.test" } };
-  f.client = createCloudAccountClient({ origin: f.origin, oidcIssuer: f.origin, payOrigin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.fixture", now: () => NOW,
+  f.client = createCloudAccountClient({ origin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.fixture", now: () => NOW,
     store: { read: async () => saved, write: async () => {} }, openBrowser: async url => { f.browsers.push(url); },
     setTimer: (callback, delay) => { f.timer = callback; f.delay = delay; return 1; }, clearTimer: () => { f.timer = null; f.delay = null; } });
   t.after(async () => { f.client.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
@@ -101,11 +94,11 @@ test("the session's Clouds: each other own Cloud pairs with its id, and only a g
 test("the Admin's word on each of the person's Clouds by its address: My Cloud's `cloud.power`, another's from the Clouds list", async t => {
   const f = await admin(t);
   f.session = { cloud: { state: "ready", origin: HOME, pairingAvailable: true, power: { state: "awake", since: 5, sleeps: true } },
-    clouds: [PRIMARY, entry({ power: { state: "asleep", since: 7, sleeps: true } }), entry({ id: "c-b", name: "Client B", origin: "https://mb-c-b.fly.dev" })] };
+    clouds: [PRIMARY, entry({ power: { state: "asleep", since: 7, sleeps: true } }), entry({ id: "c-b", name: "Client B", origin: "https://mengbot-c-b.fly.dev" })] };
   await f.client.start();
   assert.deepEqual(f.client.powerOf(HOME), { state: "awake", since: 5, sleeps: true });
   assert.deepEqual(f.client.powerOf(CLIENT_A), { state: "asleep", since: 7, sleeps: true });
-  assert.equal(f.client.powerOf("https://mb-c-b.fly.dev"), null, "a Cloud whose plan never sleeps");
+  assert.equal(f.client.powerOf("https://mengbot-c-b.fly.dev"), null, "a Cloud whose plan never sleeps");
   assert.equal(f.client.powerOf(TEAM), null, "nothing the session lists");
   assert.equal(f.client.powerOf(""), null);
 });
@@ -235,7 +228,7 @@ test("a Cloud's colour is the Admin's: PATCH with the swatch, then the session r
 
 test("Remove from list: only a Cloud the session says is removable is asked about, by its id, then the session is read again; the Admin's no, a Cloud gone and an older Admin are said plainly", async t => {
   const f = await admin(t);
-  const ENDED = entry({ id: "c-old", name: "Old Cloud", status: "ended", origin: "https://mb-c-old.fly.dev", deleteAfter: NOW + 2 * 86400_000, removable: true });
+  const ENDED = entry({ id: "c-old", name: "Old Cloud", status: "ended", origin: "https://mengbot-c-old.fly.dev", deleteAfter: NOW + 2 * 86400_000, removable: true });
   f.session = { ...f.session, clouds: [PRIMARY, entry(), ENDED, entry({ id: "c-team", name: "Acme", teamId: "team-acme", role: "owner", origin: TEAM, status: "ended", removable: true })] };
   const state = await f.client.start();
   assert.deepEqual(state.clouds.map(cloud => [cloud.id, cloud.removable ?? false, cloud.deleteAfter ?? null]),
@@ -303,7 +296,7 @@ test("the Admin's word on a new organization: the name is taken, the plan has as
 });
 
 test("the Admin's word on a Cloud this computer moved to: only a word it knows, none signed out or from an Admin that can't say", async t => {
-  const f = await admin(t), gone = "https://mb-trial-1.fly.dev";
+  const f = await admin(t), gone = "https://mengbot-trial-1.fly.dev";
   assert.equal(await f.client.movedTo(gone), null, "not verified yet: nothing is asked");
   assert.equal(f.requests.some(row => row.route === "/api/cloud/desktop/moved-to"), false);
   await f.client.start();
@@ -325,5 +318,5 @@ test("starting a sign-in over a good one is refused, and goes once that one has 
   await assert.rejects(f.client.begin(), /Sign out before/);
   await f.client.signOut();
   await f.client.begin();
-  assert.equal(f.requests.some(row => row.route === "/device/auth"), true, "the sign-in goes through the issuer");
+  assert.equal(f.requests.some(row => row.route === "/api/cloud/desktop/authorize"), true);
 });

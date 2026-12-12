@@ -1,7 +1,7 @@
 // What the engine card offers when a newer stable Codex CLI is out: the update command for the configured executable.
 import { existsSync } from "node:fs";
 import type { ProviderSnapshot } from "../contracts.ts";
-import { splitCliString } from "../env-path.ts";
+import { splitCliString } from "../env/env-path.ts";
 import { codexVersionBehind, readLatestCodexRelease } from "./codex-release.ts";
 
 /** Ask the configured executable to update itself, so a non-PATH Codex is the one updated. */

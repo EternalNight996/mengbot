@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { OpenAICompatDriver, advertisedContextWindow } from "./openai-compat.ts";
 import { recordEvents } from "../testing/events.ts";
-import { compactBudget, contextWindowFor } from "../context-budget.ts";
+import { compactBudget, contextWindowFor } from "../context/context-budget.ts";
 
 const KEY = "fixture-key";
 const MODEL = "local-qwen";

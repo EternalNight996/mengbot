@@ -8,18 +8,20 @@ import type {
   SendTurnInput,
   TextGenerationOptions,
 } from "../contracts.ts";
+import type { DeliveryReport } from "../../shared/runtime-events.ts";
 import { newEventId, newId } from "../contracts.ts";
 import { ASK_USER_TOOL, ASK_USER_TOOL_DEFINITION, askQuestionSummary, parseAskQuestions, questionChoices } from "../../shared/ask-question.ts";
 import { allowsTool, parseToolScope } from "../../shared/tool-scope.ts";
 import { redactSecretsInText } from "../redact.ts";
-import { toolDetailPreview } from "../tool-summary.ts";
+import { toolDetailPreview } from "../tool/tool-summary.ts";
 import { ChatToolSessionError, chatToolNotices, mountChatTools, type ChatToolDefinition, type ChatToolSession, type ChatToolResult } from "./chat-mcp-tools.ts";
-import { noteToolBudget } from "../tool-budgets.ts";
+import { noteToolBudget } from "../tool/tool-budgets.ts";
 import { assertImageTransport, chatImageBudget, chatToolImages, chatUserContent, type ChatContentPart } from "./chat-images.ts";
 import { promptHalves, volatileContextNote, withContextNote } from "./prompt-split.ts";
 import { createChatToolApproval, refusal } from "./chat-tool-approval.ts";
 import { ChatProtocolError, ChatReasoningDetails, ChatToolCalls, object, type ChatToolCall } from "./openai-chat-protocol.ts";
 import { completionError, httpErrorDetail, refusedToolCall, refusedToolCallFailure, rejectsReasoningReplay, rejectsToolsParameter, RejectedToolCallError, UnsupportedChatToolsError, UnsupportedReasoningReplayError, type ProviderBody } from "./openai-chat-refusals.ts";
+import { classifyOwnGatewayCode } from "../gateway-error.ts";
 import { ChatRepeatGuard } from "./chat-repeat-guard.ts";
 import { TextCallHoldback, textToolCalls } from "./chat-text-tool-calls.ts";
 import { createModelRoutes, ModelRouteRefused, noRouteLeft, readResponsesStream, responsesRequest, routeRefusal, type ModelRoute, type ResponseItem } from "./openai-responses.ts";
@@ -28,9 +30,9 @@ import { classifyError, computeBackoff, interruptibleDelay, RETRY_MAX_ATTEMPTS }
 import { plainFailureMessage } from "./engine-errors.ts"; import { toolFailureMessage } from "./tool-failure.ts";
 import { refusesRequestSize, RequestTooLargeError, sizeChange, smallerResend } from "./chat-size-limit.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
-import { toolSchemaProfileFor } from "../tool-schema-profile.ts";
-import { classifyContinuable, writeTurnHandoff } from "../turn-continuation.ts";
-import { KEY_REJECTED_REASON, keyRejected, noteKeyAccepted, noteKeyRejected, rejectsKey } from "../key-rejections.ts";
+import { toolSchemaProfileFor } from "../tool/tool-schema-profile.ts";
+import { classifyContinuable, writeTurnHandoff } from "../turn/turn-continuation.ts";
+import { KEY_REJECTED_REASON, keyRejected, noteKeyAccepted, noteKeyRejected, rejectsKey } from "../key/key-rejections.ts";
 import type { Agent } from "undici";
 
 export interface OpenAIChatMessage {
@@ -136,14 +138,33 @@ const usageFrom = (usage: CompletionJson["usage"]): Usage | null =>
 
 const completionUsage = (json: CompletionJson) => json.usage ?? json.x_groq?.usage;
 
+/** 错误路径上读 body：解析不了就当 null，绝不让它再抛。 */
+const jsonOrNull = (body: string): unknown => {
+  try { return JSON.parse(body); } catch { return null; }
+};
+
 const asError = (value: unknown): Error =>
   value instanceof Error ? value : new Error(String(value));
 
-const MAX_CHAT_ROUNDS = 64;
+/** One attempt of a work item gets this many tool calls. A turn never dies on a round count: it closes out at
+ * 80% of this budget and is asked to deliver at 95%, so the same work finishes in one turn instead of a handoff. */
 const MAX_TURN_TOOL_CALLS = 200;
+const CLOSING_SHARE = 0.8;
+const DELIVER_SHARE = 0.95;
 const MAX_ANNOUNCEMENT_NUDGES = 3;
-const stoppedAfter = (count: string) =>
-  `Stopped after ${count} without a final answer. The steps so far already ran, so ask only for what's left.`;
+/** How many times the model may answer the deliver-now note with more tool calls before the turn ends on its text. */
+const MAX_DELIVERY_ATTEMPTS = 2;
+const CLOSING_NOTE = "You are at 80% of this task's tool budget. Stop exploring. Deliver what is finished now, then list what is left in at most 5 lines.";
+const DELIVER_NOW_NOTE = "Deliver now. No more tool calls. Output exactly: 1) what is done and where (file/URL/command), 2) what is not done, 3) how to verify what is done, 4) the next 3 actions.";
+const DELIVER_REFUSAL = "The tool budget for this turn is spent; this call did not run. Deliver now, in text, without calling another tool.";
+
+/** Which note the next request needs, from the calls already made: "deliver" once 95% of the budget is spent,
+ * "close" once 80% is, null before that. Pure so the gate can be tested without running 160 tool calls. */
+export function budgetGate(used: number, budget = MAX_TURN_TOOL_CALLS): "close" | "deliver" | null {
+  if (used >= budget * DELIVER_SHARE) return "deliver";
+  if (used >= budget * CLOSING_SHARE) return "close";
+  return null;
+}
 
 interface DeliveredUserMessage {
   text: string;
@@ -206,6 +227,51 @@ export function announcesAction(text: string): boolean {
 
 const UNREADABLE_CALL = "[MengBot: your last tool call could not be read, so nothing ran. Call the tool again using only the tools you were given, with valid JSON arguments.]";
 const LOCAL_CORRECTIVE_ROUNDS = 2;
+
+/** Read a deliver-now answer into the four sections the note asks for. The model may ignore the shape; then the
+ * whole answer is the "done" line, because a person still needs to see what it said. Every entry is bounded. */
+export function parseDelivery(text: string): DeliveryReport {
+  const bound = (value: string) => value.trim().replace(/^[-*\u2022]\s*/, "").slice(0, 2_000);
+  const report: DeliveryReport = { done: [], left: [], verify: [], next: [] };
+  const section = (key: string): string[] | null => {
+    switch (key.toLowerCase()) {
+      case "1": case "done": case "what is done": case "已完成": return report.done;
+      case "2": case "not done": case "what is not done": case "left": case "未完成": return report.left;
+      case "3": case "how to verify": case "verify": case "验证": return report.verify;
+      case "4": case "next": case "下一步": return report.next;
+      default: return null;
+    }
+  };
+  let current: string[] | null = null;
+  for (const raw of text.split("\n")) {
+    const entry = raw.trim();
+    if (!entry) continue;
+    // "1) …" / "1. …": the marker may carry its own line of content.
+    const numbered = /^(\d)\s*[).、]\s*(.*)$/.exec(entry);
+    // "Verify: …" only counts with a colon, so a sentence that merely starts with "Next" stays in its section.
+    const named = /^(done|what is done|not done|what is not done|left|how to verify|verify|next|已完成|未完成|验证|下一步)\s*[:：]\s*(.*)$/i.exec(entry);
+    if (numbered) {
+      current = section(numbered[1]!);
+      const rest = bound(numbered[2]!);
+      if (current && rest) current.push(rest);
+      continue;
+    }
+    if (named) {
+      current = section(named[1]!);
+      const rest = bound(named[2]!);
+      if (current && rest) current.push(rest);
+      continue;
+    }
+    const item = bound(entry);
+    if (item) (current ?? report.done).push(item);
+  }
+  if (!report.done.length && !report.left.length && !report.verify.length && !report.next.length) report.done.push(bound(text));
+  report.done = report.done.slice(0, 10);
+  report.left = report.left.slice(0, 10);
+  report.verify = report.verify.slice(0, 10);
+  report.next = report.next.slice(0, 3);
+  return report;
+}
 
 const TEXT_ONLY_ATTACHMENT_NOTE = "[The person attached image(s), but this model cannot see images. Say so if the request depends on them.]";
 const TEXT_ONLY_SCREENSHOT_NOTE = "[Screenshot not shown: this model cannot see images. Read the page with a snapshot or a text tool instead.]";
@@ -307,6 +373,11 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         signal: activeSignal,
       });
       const failure = (status: number, body: string): Error => {
+        // 只有我们自己网关的固定 code 才翻译成人话；别家厂商的 402/401 原样保留（Cloud 试用额度要读原始行）。
+        const own = classifyOwnGatewayCode(status, jsonOrNull(body));
+        if (own) {
+          return Object.assign(new Error(`${options.httpErrorLabel} HTTP ${status}: ${own.message}`), { failure: own });
+        }
         const message = `${options.httpErrorLabel} HTTP ${status}${body ? `: ${httpErrorDetail(body)}` : ""}`;
         const refused = tools.length ? routeRefusal(route, status, body) : null;
         if (refused) return new ModelRouteRefused(refused, message);
@@ -604,6 +675,11 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       let nudges = 0;
       let unread: string[] = [];
       let callsAtNudge = -1;
+      // Budget gates for this work item: the turn closes out rather than dying on a round count.
+      let closingSent = false;
+      let deliverOnly = false;
+      let deliveryAttempts = 0;
+      let delivery: DeliveryReport | undefined;
       const repeats = options.localModel ? new ChatRepeatGuard() : undefined;
       let unreadable = false, askedAgain = false;
       try {
@@ -620,12 +696,13 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         if (questionAllowed && !tools.definitions.some((definition) => definition.function.name === ASK_USER_TOOL)) {
           tools.definitions.push(ASK_USER_TOOL_DEFINITION);
         }
-        for (let round = 0; round < MAX_CHAT_ROUNDS; round++) {
+        for (let round = 0; ; round++) {
           abort.signal.throwIfAborted();
             // Between rounds, never inside a tool batch.
           unread = turnEntry.asides.splice(0);
           if (unread.length) messages.push({ role: "user", content: unread.join("\n\n") });
-          turnEntry.ending = round === MAX_CHAT_ROUNDS - 1;
+          // A turn ends when it delivers, not when it has used up a round count; only the delivery gate ends it early.
+          turnEntry.ending = deliverOnly;
           native("out", options.nativeLog.outgoing(turn, messages, model, tools.definitions));
           let attempt = 0;
           let resized = false;
@@ -754,9 +831,16 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
               throw new ChatProtocolError(toolFailureMessage(failedCalls, denials.filter((name) => name !== ASK_USER_TOOL)));
             }
             if (options.nudgeAnnouncedAction && tools.definitions.length && announcesAction(completion.text)) {
-              if (nudges >= MAX_ANNOUNCEMENT_NUDGES || turnEntry.ending) {
+              if (deliverOnly) {
+                // The budget is spent: any final text counts as the delivery, even a sentence that promises more.
+                delivery = parseDelivery(reply);
+                stopReason = "delivery";
+                ok = true;
+                break;
+              }
+              if (nudges >= MAX_ANNOUNCEMENT_NUDGES) {
                 stopReason = "incomplete_action";
-                throw new ChatProtocolError(`Stopped after ${turnEntry.ending ? `${MAX_CHAT_ROUNDS} steps` : `${MAX_ANNOUNCEMENT_NUDGES} announcement nudges`} without a verified final answer. Earlier operations may have taken effect; inspect their state and continue only the remaining work.`);
+                throw new ChatProtocolError(`Stopped after ${MAX_ANNOUNCEMENT_NUDGES} announcement nudges without a verified final answer. Earlier operations may have taken effect; inspect their state and continue only the remaining work.`);
               }
               if (callsAtNudge === seenCalls.size) {
                 stopReason = "incomplete_action";
@@ -771,6 +855,11 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
               messages.push(assistantReply(model, completion, reply));
               continue;
             }
+            if (deliverOnly) {
+              // The delivery note was answered with text: that text is the delivery, whatever shape it took.
+              delivery = parseDelivery(reply);
+              stopReason = "delivery";
+            }
             ok = true;
             break;
           }
@@ -780,7 +869,29 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             if (seenCalls.has(call.id)) throw new ChatProtocolError("provider reused a tool-call ID; refusing to repeat an operation");
             seenCalls.add(call.id);
           }
-          if (seenCalls.size > MAX_TURN_TOOL_CALLS) throw new ChatProtocolError(stoppedAfter(`${MAX_TURN_TOOL_CALLS} tool calls`));
+          if (seenCalls.size > MAX_TURN_TOOL_CALLS) {
+            // The budget is spent mid-turn. Failing here is what used to turn one slow task into a handoff and another
+            // attempt; instead refuse this batch and ask for the delivery the note describes. The assistant + tool
+            // pair is still pushed so the transcript stays valid for the next request.
+            deliverOnly = true;
+            turnEntry.ending = true;
+            messages.push(assistantReply(model, completion, completion.text || null, completion.toolCalls));
+            for (const call of completion.toolCalls) messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: true, result: DELIVER_REFUSAL }) });
+            messages.push({ role: "user", content: DELIVER_NOW_NOTE });
+            deliveryAttempts += 1;
+            if (deliveryAttempts > MAX_DELIVERY_ATTEMPTS) {
+              if (reply.trim()) {
+                delivery = parseDelivery(reply);
+                stopReason = "delivery";
+                ok = true;
+                break;
+              }
+              // The delivery round failed too: nothing was said, so there is no report to hand the person. This is the
+              // one case that still ends as a spent budget (handoff + cap.exhausted) instead of a delivery.
+              throw new ChatProtocolError(`Stopped after ${MAX_TURN_TOOL_CALLS} tool calls without a final answer. Earlier operations may have taken effect; inspect their state and continue only the remaining work.`);
+            }
+            continue;
+          }
           messages.push(assistantReply(model, completion, completion.text || null, completion.toolCalls));
           // A failure stays pending only until the bot runs tools again: one that went on to use more tools has read the error
           // and reacted (a wrong guess, a bad query, then the right call), so its turn is not failed for it, on any model. The
@@ -873,14 +984,28 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             if (repeats?.stopped) { stopReason = "incomplete_action"; throw new ChatProtocolError(repeats.stopped); }
           }
           if (screenshotParts.length) messages.push({ role: "user", content: screenshotParts });
+          // Budget gates for the next request: close out at 80% spent, deliver only at 95%. Both notes go in once.
+          if (!deliverOnly) {
+            const gate = budgetGate(seenCalls.size);
+            if (gate === "deliver") {
+              deliverOnly = true;
+              turnEntry.ending = true;
+              messages.push({ role: "user", content: DELIVER_NOW_NOTE });
+            } else if (gate === "close" && !closingSent) {
+              closingSent = true;
+              messages.push({ role: "user", content: CLOSING_NOTE });
+            }
+          }
         }
-        if (!ok) throw new ChatProtocolError(stoppedAfter(`${MAX_CHAT_ROUNDS} steps`));
       } catch (value) {
         stopReason = abort.signal.aborted ? "interrupted" : stopReason ?? "error";
         failure = safeText(asError(value).message).slice(0, 2_000);
       } finally {
         turnEntry.ending = true;
         approval.close();
+        // A delivery is the turn's outcome, not an error: it lands before turn.completed so the client can show the
+        // report and still see the turn finish normally.
+        if (delivery) emit({ ...base(turn.threadId, turnId), type: "turn.delivery", report: delivery });
         let cleanupFailed = false;
         try { await tools?.close(); }
         catch {
@@ -952,10 +1077,19 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         guestTurns: "confined" },
       sendTurn,
       interruptTurn: async (threadId, turnId) => {
-        const turn = active.get(threadId);
-        if (!turn || (turnId && turn.turnId !== turnId)) return;
+        // A Stop must name the turn it means: the thread's own running turn wins, otherwise an exact turnId match is
+        // honoured (a caller may name the bot's default thread while the turn runs under a task id). It never borrows
+        // "the only turn running" — that read as convenience but let one stray press cancel another thread's work.
+        const turn = active.get(threadId)
+          ?? (turnId ? [...active.values()].find((candidate) => candidate.turnId === turnId) : undefined);
+        console.log(`[interrupt] asked threadId=${threadId} turnId=${turnId ?? "(none)"} | hit=${Boolean(turn)} running=[${[...active.keys()].join(",") || "empty"}]`);
+        if (!turn || (turnId && turn.turnId !== turnId)) {
+          console.log("[interrupt] nothing matched this stop");
+          return;
+        }
         turn.abort.abort();
         await turn.done;
+        console.log("[interrupt] aborted");
       },
       respondToRequest: async (threadId, requestId, decision) =>
         active.get(threadId)?.approval.answer(requestId, decision.behavior, decision.message, decision.always) ?? "unavailable",

@@ -1,0 +1,7 @@
+[Unit]
+Description=Renew the Baidu API proxy certificate
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/mengbot/scripts/renew-cert.sh

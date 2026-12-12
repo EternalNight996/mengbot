@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { callTool, type ToolCallContext } from "./drivers/agents-call.ts";
-import { LimitResetClock } from "./limit-resets.ts";
-import { RoutineRequestService, type RoutineRequestMessage, type RoutineRequestOptionCard, type RoutineRequestStore } from "./routine-requests.ts";
+import { LimitResetClock } from "./limit/limit-resets.ts";
+import { RoutineRequestService, type RoutineRequestMessage, type RoutineRequestOptionCard, type RoutineRequestStore } from "./routine/routine-requests.ts";
 import { RoutineManager } from "./routines.ts";
 import { continueInstructions, createLimitResetRoutes } from "./routes/limit-resets.ts";
 import { PASS, type RouteContext } from "./routes/table.ts";
@@ -34,7 +34,7 @@ class MemoryStore implements RoutineRequestStore {
 }
 
 function harness(reset: number | null = NOW + 2 * HOUR) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-limit-requests-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-limit-requests-"));
   dirs.push(dir);
   const clock = new LimitResetClock({ accounts: () => [], now: () => NOW });
   if (reset !== null) clock.noteRefusal("claude", reset);

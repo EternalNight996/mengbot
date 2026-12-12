@@ -1,6 +1,6 @@
 // The "Page reported after this action" line from what the driver saw without the Runtime domain: the site's own
 // failed documents, APIs and scripts, Chrome's own error lines (network, CORS, blocked requests) and human checks.
-import { collapsePath, healthLine, sanitizePageText, type FailedRequest, type HealthDelta } from "../browser-page-health.ts";
+import { collapsePath, healthLine, sanitizePageText, type FailedRequest, type HealthDelta } from "./browser-page-health.ts";
 import type { HealthReport } from "./cdp/health.ts";
 
 const SHOWN_TYPES = new Set(["document", "fetch", "xhr", "script"]);

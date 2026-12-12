@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   capToolListResult, forgetToolCountLimits, learnedToolCountLimit, learnToolCountLimit, mcpToolBudget, shareToolBudget, toolCountLimitFromError,
-} from "./tool-count-limit.ts";
+} from "./tool/tool-count-limit.ts";
 
 afterEach(() => forgetToolCountLimits());
 

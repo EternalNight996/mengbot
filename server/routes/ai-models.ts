@@ -1,0 +1,162 @@
+// The aggregate's real model list for the five AI settings capabilities. The settings screen no
+// longer carries a hand-written catalogue: it asks this route, which reads the gateway's own
+// /v1/catalog (through model-catalog/bundles-remote). A static answer is labelled as offline.
+import { PASS, type RouteHandler } from "./table.ts";
+import { aggregateEntries, aiCatalogSnapshot, gatewayCredential, recentAiSelections, warmAiCatalog } from "../ai-model-resolver.ts";
+import { loadConfig } from "../config.ts";
+
+function money(value: unknown): number | null {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function priceText(entry: Record<string, unknown>): string | undefined {
+  const pricing = entry.pricing as Record<string, unknown> | undefined;
+  if (!pricing) return undefined;
+  const current = pricing.current as Record<string, unknown> | undefined;
+  if (!current) return undefined;
+  const perUnit = money(current.per_unit);
+  if (perUnit !== null) return `¥${perUnit.toFixed(2)}/${pricing.unit === "image" ? "张" : "次"}`;
+  const input = money(current.input_cache_miss);
+  const output = money(current.output);
+  if (input !== null && output !== null) return `¥${input.toFixed(2)}/M · ¥${output.toFixed(2)}/M`;
+  return undefined;
+}
+
+/** Human price from the offers table, which is the same source the pricing page reads. */
+function offerPrice(item: Record<string, unknown>): string | undefined {
+  const price = item.price as Record<string, unknown> | undefined;
+  if (!price || price.priced !== true) return undefined;
+  const cny = price.retailCny as Record<string, unknown> | undefined;
+  const input = money(cny?.input);
+  const output = money(cny?.output);
+  if (input !== null && output !== null) return `¥${input.toFixed(2)}/M · ¥${output.toFixed(2)}/M`;
+  const unitCny = money(price.cny);
+  if (unitCny !== null) {
+    const unit = price.unit === "image" ? "张" : price.unit === "1k_chars" ? "千字" : "次";
+    return `¥${unitCny.toFixed(2)}/${unit}`;
+  }
+  return undefined;
+}
+
+const OFFER_CAPABILITY: Record<string, "chat" | "image" | "video" | "call" | "voice" | "judge"> = {
+  chat: "chat", image: "image", video: "video", realtime: "call", tts: "voice", asr: "voice", decision: "judge",
+};
+
+/** The same offers table the pricing page renders; this is what makes the client count match it. */
+async function loadOffers(): Promise<Record<string, unknown>[] | null> {
+  const cfg = loadConfig();
+  const base = gatewayCredential(cfg)?.baseUrl ?? "https://apikey.mengbot.com.cn/v1";
+  let origin = "https://apikey.mengbot.com.cn";
+  try { origin = new URL(base).origin; } catch { /* keep the public host */ }
+  const candidates = [...new Set([`${origin}/api/mb/offers`, "https://apikey.mengbot.com.cn/api/mb/offers"])];
+  for (const url of candidates) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+      if (!response.ok) continue;
+      const body = await response.json() as { items?: unknown };
+      if (Array.isArray(body.items) && body.items.length) return body.items as Record<string, unknown>[];
+    } catch {
+      // try the next origin; a slow public endpoint must not empty the client's model list
+    }
+  }
+  return null;
+}
+
+/** The gateway's public model list already carries CNY prices; map them onto the catalog rows. */
+async function loadPrices(): Promise<Record<string, string>> {
+  const cfg = loadConfig();
+  const credential = gatewayCredential(cfg);
+  if (!credential) return {};
+  try {
+    const response = await fetch(`${credential.baseUrl.replace(/\/+$/, "")}/models`, {
+      headers: { authorization: `Bearer ${credential.token}` },
+      signal: AbortSignal.timeout(2_500),
+    });
+    if (!response.ok) return {};
+    const body = await response.json() as { data?: Array<Record<string, unknown>> };
+    const out: Record<string, string> = {};
+    for (const item of body.data ?? []) {
+      const id = typeof item.id === "string" ? item.id : "";
+      const label = priceText(item);
+      if (id && label) out[id] = label;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function createAiModelRoutes(): RouteHandler {
+  return async ({ res, path, method, json }) => {
+    if (method !== "GET" || path !== "/api/ai-models") return PASS;
+    await warmAiCatalog();
+    const offered = await loadOffers();
+    if (offered) {
+      const groups: Record<string, Array<Record<string, unknown>>> = { chat: [], image: [], video: [], call: [], judge: [], tts: [], asr: [] };
+      for (const item of offered) {
+        if (item.listed === false) continue;
+        // `available` is an upstream probe cache; a stale "上游未开通" flag must not
+        // hide every listed model from the client. Only seller listing is authoritative.
+        const model = typeof item.modelId === "string" ? item.modelId : "";
+        const capability = typeof item.capability === "string" ? item.capability : "";
+        if (!model || !capability) continue;
+        const target = OFFER_CAPABILITY[capability];
+        if (!target) continue;
+        const bucket = target === "voice" ? (capability === "asr" ? "asr" : "tts") : target;
+        const operation = target === "voice" ? (capability === "asr" ? "asr" : "tts") : target;
+        const price = offerPrice(item);
+        groups[bucket]?.push({
+          id: `mb:${model}`,
+          model,
+          label: typeof item.displayName === "string" && item.displayName ? item.displayName : model,
+          provider: "MengBot 聚合",
+          operation,
+          ...(price ? { price } : {}),
+          sortWeight: Number(item.sortWeight ?? 0),
+        });
+      }
+      for (const list of Object.values(groups)) list.sort((a, b) => Number(b.sortWeight ?? 0) - Number(a.sortWeight ?? 0));
+      const withoutWeight = (list: Array<Record<string, unknown>>) => list.map(({ sortWeight: _weight, ...entry }) => entry);
+      const response = {
+        origin: "aggregate" as const,
+        capabilities: {
+          chat: withoutWeight(groups.chat),
+          image: withoutWeight(groups.image),
+          video: withoutWeight(groups.video),
+          call: withoutWeight(groups.call),
+          voice: { tts: withoutWeight(groups.tts), asr: withoutWeight(groups.asr) },
+          judge: withoutWeight(groups.judge),
+        },
+        recent: recentAiSelections(3),
+      };
+      res.setHeader("cache-control", "no-store");
+      return json(res, 200, response);
+    }
+    const prices = await loadPrices();
+    const { origin } = aiCatalogSnapshot();
+    const list = (operation: "chat" | "image" | "video" | "call" | "tts" | "asr" | "judge") =>
+      aggregateEntries(operation).map((entry) => ({
+        id: entry.id,
+        model: entry.model,
+        label: entry.label,
+        provider: "MengBot 聚合",
+        operation,
+        ...(entry.priceLabel || prices[entry.model] ? { price: entry.priceLabel ?? prices[entry.model] } : {}),
+        ...(entry.protocol ? { protocol: entry.protocol } : {}),
+      }));
+    res.setHeader("cache-control", "no-store");
+    return json(res, 200, {
+      origin,
+      capabilities: {
+        chat: list("chat"),
+        image: list("image"),
+        video: list("video"),
+        call: list("call"),
+        voice: { tts: list("tts"), asr: list("asr") },
+        judge: list("judge"),
+      },
+      recent: recentAiSelections(3),
+    });
+  };
+}

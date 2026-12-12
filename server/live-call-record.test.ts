@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import type { LiveCallRecord } from "../shared/wire.ts";
-import { recordLiveCall, spokenLineFields, titleLiveCall, type LiveCallRecordDeps, type LiveCallTitleDeps } from "./live-call-record.ts";
+import { recordLiveCall, spokenLineFields, titleLiveCall, type LiveCallRecordDeps, type LiveCallTitleDeps } from "./live/live-call-record.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { Message } from "./store.ts";
-import { callTitleExcerpt } from "./thread-title.ts";
+import { callTitleExcerpt } from "./thread/thread-title.ts";
 
 const record = (extra: Partial<LiveCallRecord> = {}): LiveCallRecord => ({
   callId: "call-1", botId: "bot1", client: "ios", startedAt: 1_000, endedAt: 103_000, seconds: 102, endReason: "hung-up", ...extra,
@@ -155,8 +155,10 @@ describe("titleLiveCall", () => {
 describe("live-call-record.ts", () => {
   // server/steer-queue.ts imports this module at runtime.
   it("imports nothing but a pure shared leaf at runtime", () => {
-    const source = readFileSync(new URL("./live-call-record.ts", import.meta.url), "utf8");
+    const source = readFileSync(new URL("./live/live-call-record.ts", import.meta.url), "utf8");
     const runtimeImports = [...source.matchAll(/^import\s+(?!type\b)(?:[^;"]*?\sfrom\s+)?"([^"]+)"/gm)].map((match) => match[1]);
-    expect(runtimeImports).toEqual(["../shared/live-call.ts"]);
+    // live-call's row helper moved to the shared leaf, so this module now imports "../../shared/live-call.ts".
+    // That is still a pure leaf with no server imports, which is what keeps steer-queue.ts light.
+    expect(runtimeImports).toEqual(["../../shared/live-call.ts"]);
   });
 });

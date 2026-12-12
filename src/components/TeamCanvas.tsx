@@ -160,7 +160,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     let active = true;
     void api("/.well-known/mengbot/environment", { signal: AbortSignal.timeout(5_000) }).then((environment) => {
       if (!active || typeof environment.environmentId !== "string") return;
-      storageKey.current = `mb-team-canvas:${environment.environmentId}`;
+      storageKey.current = `mengbot-team-canvas:${environment.environmentId}`;
       try {
         const saved = parsePositions(localStorage.getItem(storageKey.current));
         setPositions((previous) => ({ ...saved, ...previous }));

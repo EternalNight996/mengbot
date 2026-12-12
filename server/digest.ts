@@ -1,6 +1,6 @@
 // `hookCoverage`: "full" when a hook or protocol delivered untruncated results, "preview" when only the driver's bounded
 // preview, "none" when the turn showed no tool activity.
-import type { MemoryJournalEntry } from "./memory-journal.ts";
+import type { MemoryJournalEntry } from "./memory/memory-journal.ts";
 import type { Message } from "./store.ts";
 
 import type { DigestFiles, DigestTool, HookCoverage, TurnDigest } from "../shared/digest.ts";

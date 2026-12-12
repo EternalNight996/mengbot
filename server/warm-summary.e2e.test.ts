@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 import { request } from "../scripts/mcp-server.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
@@ -18,7 +18,7 @@ async function fixture(env: NodeJS.ProcessEnv, test: (f: Awaited<ReturnType<type
 }
 
 async function setup(extra: NodeJS.ProcessEnv) {
-  const scratch = mkdtempSync(join(tmpdir(), "mb-warm-summary-e2e-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-warm-summary-e2e-"));
   const prompts = join(scratch, "prompts.jsonl");
   writeFileSync(prompts, "");
   const env = {

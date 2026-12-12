@@ -7,7 +7,7 @@ import {
   createCompanionOriginGateway,
   MANAGED_COMPANION_ORIGIN_PORT,
   validCompanionOriginTarget,
-} from "./companion-origin-gateway.mjs";
+} from "../shared/runtime/companion-origin-gateway.mjs";
 
 const copyEnvironmentValue = (source, target, names) => {
   const entries = Object.entries(source);

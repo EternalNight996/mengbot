@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { StdioMcpSpec } from "./contracts.ts";
-import { RECHECK_FAILED_MS, createMcpHealth, offNotice, type McpHealthDeps } from "./mcp-health.ts";
+import { RECHECK_FAILED_MS, createMcpHealth, offNotice, type McpHealthDeps } from "./mcp/mcp-health.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -14,7 +14,7 @@ const blender: StdioMcpSpec & { bot?: string } = { command: "/usr/bin/python3", 
 const notes: StdioMcpSpec = { command: "npx", args: ["-y", "@x/notes-mcp"], env: {} };
 
 function fixture(options: { startsFor?: (name: string, botId: string) => boolean; servers?: Record<string, StdioMcpSpec & { bot?: string }> } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-mcp-health-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-mcp-health-"));
   dirs.push(dir);
   let now = 1_000_000;
   const starts: string[] = [];

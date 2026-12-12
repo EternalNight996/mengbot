@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>7×24 云端管理 · MengBot Cloud（设计稿）</title>
+<link rel="icon" href="app-icon.svg" />
+<link rel="stylesheet" href="styles.css" />
+<style>
+  .app{max-width:1280px;margin:0 auto;padding:22px 22px 50px;display:grid;grid-template-columns:72px minmax(0,1fr);gap:18px}
+  .rail{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 0;position:sticky;top:22px;height:fit-content}
+  .rail button{width:42px;height:42px;border:1px solid transparent;border-radius:12px;background:transparent;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:16px}
+  .rail button[aria-current="true"]{background:var(--green-soft);border-color:#cfe7dc;color:var(--green)}
+  .rail .logo{width:38px;height:38px;border-radius:11px;margin-bottom:6px}
+  .page-head{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+  .page-head h1{font-size:26px}
+  .page-head .sub{margin-top:4px}
+  .page-head .spacer{flex:1}
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .kpi{padding:15px;border-radius:14px}
+  .kpi b{display:block;font-size:12px;color:var(--soft);font-weight:500}
+  .kpi strong{display:block;font-size:22px;margin-top:6px;letter-spacing:-.4px}
+  .kpi span{display:block;margin-top:4px;font-size:11px;color:var(--muted)}
+  .cols{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;margin-top:16px}
+  .card-block{padding:18px}
+  .head-row{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .head-row .spacer{flex:1}
+  .bot{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #f0ebdf}
+  .bot:first-of-type{border-top:0}
+  .bot .dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px var(--green-soft);flex:none}
+  .bot .dot.idle{background:var(--gold);box-shadow:0 0 0 4px var(--gold-soft)}
+  .bot .dot.wait{background:var(--orange);box-shadow:0 0 0 4px var(--orange-soft)}
+  .bot .name{min-width:0;flex:1}
+  .bot .name b{display:block;font-size:13px}
+  .bot .name span{display:block;font-size:11px;color:var(--soft);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bot .act{display:flex;gap:6px}
+  .timeline{display:flex;flex-direction:column;gap:0}
+  .event{display:flex;gap:12px;padding:10px 0;border-top:1px solid #f0ebdf}
+  .event:first-child{border-top:0}
+  .event time{width:52px;flex:none;font-size:11px;color:var(--soft);padding-top:2px}
+  .event div{font-size:12px;line-height:1.6;color:var(--muted)}
+  .event b{color:var(--ink);font-weight:600}
+  .plan-card{padding:18px;background:linear-gradient(180deg,#fffdf8,#f9f6ec)}
+  .plan-card .price{font-size:24px;font-weight:700;margin-top:4px}
+  .meter{height:7px;border-radius:999px;background:#efe9db;overflow:hidden;margin-top:8px}
+  .meter > i{display:block;height:100%;border-radius:999px;background:var(--green)}
+  .usage-row{display:flex;justify-content:space-between;font-size:12px;margin-top:12px;color:var(--muted)}
+  .usage-row b{color:var(--ink);font-weight:600}
+  .quick{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+  .quick .btn{justify-content:center}
+  @media(max-width:980px){.kpis{grid-template-columns:1fr 1fr}.cols{grid-template-columns:1fr}.app{grid-template-columns:1fr}.rail{flex-direction:row;position:static;border-bottom:1px solid var(--line);padding-bottom:10px}.rail .logo{margin:0 6px 0 0}}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="云端导航">
+    <img class="logo" src="app-icon.svg" alt="MengBot Cloud" />
+    <button aria-current="true" title="7×24 管理">⌂</button>
+    <button title="机器人" data-toast="机器人列表（示例）">◎</button>
+    <button title="定时任务" data-toast="定时任务（示例）">◷</button>
+    <button title="活动" data-toast="活动记录（示例）">≡</button>
+    <button title="账户" data-toast="账户与订单（示例）">☺</button>
+  </nav>
+
+  <main>
+    <header class="page-head">
+      <div>
+        <h1>7×24 云端管理</h1>
+        <div class="sub">我的 Cloud · 运行中 · 最近心跳 12 秒前</div>
+      </div>
+      <div class="spacer"></div>
+      <span class="badge ok">● 运行中</span>
+      <button class="btn" data-toast="已打开活动记录">活动记录</button>
+      <button class="btn primary" data-toast="正在打开云端桌面…">打开云端桌面</button>
+    </header>
+
+    <section class="kpis">
+      <div class="card kpi"><b>运行中的机器人</b><strong>3</strong><span>共 10 个 · 2 个待你处理</span></div>
+      <div class="card kpi"><b>今日任务</b><strong>18</strong><span>完成 15 · 失败 1</span></div>
+      <div class="card kpi"><b>待你处理</b><strong>2</strong><span>1 个权限 · 1 个付款确认</span></div>
+      <div class="card kpi"><b>本月云端时长</b><strong>32%</strong><span>剩余 68% · 12 月 1 日重置</span></div>
+    </section>
+
+    <div class="cols">
+      <div>
+        <section class="card card-block">
+          <div class="head-row"><h2>正在运行</h2><div class="spacer"></div><button class="btn ghost" data-toast="打开全部机器人">全部</button></div>
+          <div class="bot"><span class="dot"></span><div class="name"><b>SEO 增长团队</b><span>正在抓取 14 个关键词 · 12 分钟前开始</span></div><div class="act"><button class="btn ghost" data-toast="已暂停（示例）">暂停</button><button class="btn ghost" data-toast="已打开对话">查看</button></div></div>
+          <div class="bot"><span class="dot"></span><div class="name"><b>内容流水线</b><span>写第 3 篇草稿 · 4 分钟前开始</span></div><div class="act"><button class="btn ghost" data-toast="已暂停（示例）">暂停</button><button class="btn ghost" data-toast="已打开对话">查看</button></div></div>
+          <div class="bot"><span class="dot idle"></span><div class="name"><b>数据管道审查</b><span>等待 09:00 的定时任务 · 上次成功 07:42</span></div><div class="act"><button class="btn ghost" data-toast="已立即运行（示例）">立即运行</button><button class="btn ghost" data-toast="已打开对话">查看</button></div></div>
+          <div class="bot"><span class="dot wait"></span><div class="name"><b>CEO 组织架构协作</b><span>需要你确认一个权限请求</span></div><div class="act"><button class="btn ghost" data-toast="打开权限请求">处理</button></div></div>
+        </section>
+
+        <section class="card card-block" style="margin-top:16px">
+          <div class="head-row"><h2>今日活动</h2><div class="spacer"></div><span class="sub">全部时间</span></div>
+          <div class="timeline">
+            <div class="event"><time>09:42</time><div><b>内容流水线</b> 完成草稿《AI 产品周报》，等待你审核</div></div>
+            <div class="event"><time>09:18</time><div><b>SEO 增长团队</b> 生成关键词机会图，发现 6 个新机会</div></div>
+            <div class="event"><time>08:55</time><div><b>数据管道审查</b> 检查完成：0 个阻断问题，2 个建议</div></div>
+            <div class="event"><time>07:42</time><div><b>CEO 组织架构协作</b> 请求访问「市场部 OKR」文件夹</div></div>
+          </div>
+        </section>
+      </div>
+
+      <aside>
+        <section class="card plan-card">
+          <div class="badge ok">Personal · 使用中</div>
+          <div class="price">¥39<span class="sub" style="font-size:12px;font-weight:400"> / 月</span></div>
+          <p style="margin-top:6px">下次续费 2026-12-12 · 微信支付</p>
+          <div class="quick">
+            <button class="btn primary" data-toast="打开方案管理">管理订阅</button>
+            <button class="btn" data-toast="打开账户与订单">账户与订单</button>
+          </div>
+        </section>
+
+        <section class="card card-block" style="margin-top:16px">
+          <div class="head-row"><h2>本月额度</h2></div>
+          <div class="usage-row"><span>云端电脑时长</span><b>32 / 100 小时</b></div>
+          <div class="meter"><i style="width:32%"></i></div>
+          <div class="usage-row"><span>语音字符</span><b>1.2k / 20k</b></div>
+          <div class="meter"><i style="width:6%"></i></div>
+          <div class="usage-row"><span>决策调用</span><b>18 / 200</b></div>
+          <div class="meter"><i style="width:9%"></i></div>
+          <p class="sub" style="margin-top:12px">额度 12 月 1 日重置</p>
+        </section>
+
+        <section class="card card-block" style="margin-top:16px">
+          <div class="head-row"><h2>机器</h2></div>
+          <p>4C / 8GB · 磁盘 42 / 120 GB · 每日备份保留 14 天</p>
+          <div class="quick"><button class="btn" data-toast="打开机器详情">机器详情</button></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+  const toast = document.getElementById('toast');
+  let timer;
+  document.addEventListener('click', (event) => {
+    const target = event.target.closest('[data-toast]');
+    if (!target) return;
+    toast.textContent = target.dataset.toast;
+    toast.classList.add('on');
+    clearTimeout(timer);
+    timer = setTimeout(() => toast.classList.remove('on'), 2200);
+  });
+</script>
+</body>
+</html>

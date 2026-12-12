@@ -7,10 +7,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { failedTurnTool } from "../shared/failed-turn.ts";
 import type { PlaceRow } from "../shared/place-view.ts";
 import { TRIAL_CREDIT_REFUSED } from "../shared/trial-credit.ts";
-import { CLOUD_HEALTH_PATH, CLOUD_PAIRING_PATH, CLOUD_PAIRING_SKEW_S, cloudPairingSignature, cloudRequestSignature } from "./cloud-home.ts";
-import { CLOUD_HEALTH_MAX_BYTES, HEALTH_BUCKET_CAP, createCloudHealth, createCloudHealthLedger, type CloudHealthDeps } from "./cloud-health.ts";
+import { CLOUD_HEALTH_PATH, CLOUD_PAIRING_PATH, CLOUD_PAIRING_SKEW_S, cloudPairingSignature, cloudRequestSignature } from "./cloud/cloud-home.ts";
+import { CLOUD_HEALTH_MAX_BYTES, HEALTH_BUCKET_CAP, createCloudHealth, createCloudHealthLedger, type CloudHealthDeps } from "./cloud/cloud-health.ts";
 import { DATA_DIR, EVENTS_DIR } from "./config.ts";
-import { memoryStallText, memoryStopText } from "./engine-memory.ts";
+import { memoryStallText, memoryStopText } from "./engine/engine-memory.ts";
 import type { RuntimeEvent } from "./contracts.ts";
 import { toolFailureMessage } from "./drivers/tool-failure.ts";
 import { createCloudSignedRoutes } from "./routes/cloud-signed.ts";
@@ -33,7 +33,7 @@ function world(overrides: Partial<CloudHealthDeps> = {}) {
   const listeners = new Set<(event: RuntimeEvent) => void>();
   const bus = { subscribe: (listener: (event: RuntimeEvent) => void) => { listeners.add(listener); return () => listeners.delete(listener); } };
   const health = createCloudHealth({
-    store, bus, dataDir: DATA_DIR, eventsDir: EVENTS_DIR, version: "0.1.120", image: `registry.fly.io/mb-cloud-home@sha256:${"b".repeat(64)}`,
+    store, bus, dataDir: DATA_DIR, eventsDir: EVENTS_DIR, version: "0.1.120", image: `registry.fly.io/mengbot-cloud-home@sha256:${"b".repeat(64)}`,
     engines: () => [{ instanceId: "claude", driverKind: "claudeAgent", snapshot: { state: "available", authenticated: true, version: "2.1.300" } }],
     connectors: () => null, browser: () => ({ available: true, installing: false, interrupted: 0 }), now, ...overrides,
   });
@@ -279,8 +279,8 @@ function routes(w: ReturnType<typeof world>) {
   let counter = 0;
   const sign = (target: string, options: { method?: string; key?: string; at?: number; nonce?: string; body?: string } = {}) => {
     const timestamp = String(Math.floor((options.at ?? w.now()) / 1000)), nonce = options.nonce ?? `nonce-${String(++counter).padStart(12, "0")}`;
-    return { "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce,
-      "x-mb-cloud-signature": `v1=${cloudRequestSignature(options.key ?? secret, timestamp, nonce, options.method ?? "GET", target, options.body ?? "")}` };
+    return { "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce,
+      "x-mengbot-cloud-signature": `v1=${cloudRequestSignature(options.key ?? secret, timestamp, nonce, options.method ?? "GET", target, options.body ?? "")}` };
   };
   const send = async (method: string, target: string, headers: Record<string, string>, body = "") => {
     const req = Object.assign(new PassThrough(), { method, url: target, headers, socket: { remoteAddress: "127.0.0.1" } }) as unknown as IncomingMessage;
@@ -334,8 +334,8 @@ describe("GET /api/cloud/health", () => {
     const healthSigned = sign(target);
     expect((await send("POST", CLOUD_PAIRING_PATH, { ...healthSigned, "content-type": "application/json" }, body)).status).toBe(401);
     const timestamp = String(Math.floor(w.now() / 1000)), nonce = "nonce-pairing-000001";
-    const paired = await send("POST", CLOUD_PAIRING_PATH, { "content-type": "application/json", "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce,
-      "x-mb-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}` }, body);
+    const paired = await send("POST", CLOUD_PAIRING_PATH, { "content-type": "application/json", "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce,
+      "x-mengbot-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}` }, body);
     expect(paired.status).toBe(200);
     expect(paired.body.code).toMatch(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
   });

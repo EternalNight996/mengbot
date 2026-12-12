@@ -94,10 +94,12 @@ describe("the bot limit popup", () => {
     expect(botLimitShown()).toBe(true);
   });
 
-  it("says the upgrade is going through in the minute before this Cloud hears of it", async () => {
+  it("still names the limit while the upgrade is going through, and offers the next upgrade from here", async () => {
     await open(bridge({ status: "paid", tier: "pro", usage: { ...STARTER, tier: "pro", upgrades: [{ tier: "max", amount: 9900 }] } }));
-    expect(dialog()!.querySelector("h2")?.textContent).toBe("Your upgrade is going through. This can take a minute.");
-    expect(buttons()).toEqual(["Got it", "Close"]);
+    expect(dialog()!.querySelector("h2")?.textContent).toBe("This Cloud still allows 5 bots");
+    expect(dialog()!.querySelector("p")?.textContent).toBe("To create more, upgrade this Cloud. Every bot you have stays as it is.");
+    expect(dialog()!.querySelector("[data-bot-limit-pending]")?.textContent).toBe("Your upgrade was submitted. Its new allowances arrive within a minute, and every bot you have stays as it is.");
+    expect(buttons()).toEqual(["Upgrade to Max · $99/month", "Not now", "Close"]);
   });
 
   it("a template too big for the room left says so, and doesn't claim the limit is reached", async () => {

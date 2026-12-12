@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { EMPTY, itemKey } from "./cloud-send-parts.mjs";
-import { createCloudSend } from "./cloud-send.mjs";
+import { EMPTY, itemKey } from "../shared/runtime/cloud-send-parts.mjs";
+import { createCloudSend } from "../shared/runtime/cloud-send.mjs";
 
-const TEAM = "https://mb-u-acme.fly.dev";
+const TEAM = "https://mengbot-u-acme.fly.dev";
 const OWNER = "p_mycloudownerkeyxxxxxxx";
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
 const reply = (status, body) => ({ status, ok: status < 400, body });

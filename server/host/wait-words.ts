@@ -1,5 +1,5 @@
 import type { HandoffView } from "../coordinator.ts";
-import type { EngineWaits } from "../engine-memory.ts";
+import type { EngineWaits } from "../engine/engine-memory.ts";
 import { serverLine } from "../server-lines.ts";
 import type { SteerQueueReason } from "../../shared/wire.ts";
 import type { QueuedReasonDeps } from "./queued-reason.ts";

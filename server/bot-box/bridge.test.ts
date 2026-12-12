@@ -19,8 +19,8 @@ linuxBox("the in-box bridge command", () => {
     expect(command).toBe("/bin/sh");
     expect(args[0]).toBe("-c");
     const script = args[1]!;
-    expect(script).toContain("'/usr/bin/socat' TCP4-LISTEN:3128,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:'/run/mb/egress.sock' </dev/null >/dev/null 2>&1 &");
-    expect(script).toContain("'/usr/bin/socat' TCP4-LISTEN:8799,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:'/run/mb/harness.sock' </dev/null >/dev/null 2>&1 &");
+    expect(script).toContain("'/usr/bin/socat' TCP4-LISTEN:3128,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:'/run/mengbot/egress.sock' </dev/null >/dev/null 2>&1 &");
+    expect(script).toContain("'/usr/bin/socat' TCP4-LISTEN:8799,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:'/run/mengbot/harness.sock' </dev/null >/dev/null 2>&1 &");
     expect(script).toContain("TCP4:127.0.0.1:3128,connect-timeout=0.2");
     expect(script.trimEnd().endsWith('exec "$0" "$@"')).toBe(true);
     expect(args.slice(2)).toEqual(["/usr/local/bin/claude", "-p", "it's", "--x=1"]);
@@ -29,8 +29,8 @@ linuxBox("the in-box bridge command", () => {
   it("without socat: the bundled Node bridge, then the engine after --", () => {
     const { command, args } = bridgedCommand({ socat: null, bridgeScript: "/app/box-bridge.js", node: "/usr/bin/node" }, bridges, "claude", ["-p"]);
     expect(command).toBe("/usr/bin/node");
-    expect(args).toEqual(["/app/box-bridge.js", "--bridge=3128=/run/mb/egress.sock", "--bridge=8799=/run/mb/harness.sock", "--", "claude", "-p"]);
-    expect(parseBridgeArgs(args.slice(1))).toEqual({ bridges: [{ port: 3128, socket: "/run/mb/egress.sock" }, { port: 8799, socket: "/run/mb/harness.sock" }], command: ["claude", "-p"] });
+    expect(args).toEqual(["/app/box-bridge.js", "--bridge=3128=/run/mengbot/egress.sock", "--bridge=8799=/run/mengbot/harness.sock", "--", "claude", "-p"]);
+    expect(parseBridgeArgs(args.slice(1))).toEqual({ bridges: [{ port: 3128, socket: "/run/mengbot/egress.sock" }, { port: 8799, socket: "/run/mengbot/harness.sock" }], command: ["claude", "-p"] });
   });
 
   it("no bridges (a shared-network box): the engine as is", () => {
@@ -47,7 +47,7 @@ linuxBox("the Node bridge", () => {
   afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
   it("pipes a loopback connection to the unix socket and back", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-bridge-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-bridge-"));
     dirs.push(dir);
     const socketPath = join(dir, "u.sock");
     const echo = createServer((socket) => socket.on("data", (data) => socket.write(`echo:${data}`)));

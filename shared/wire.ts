@@ -9,6 +9,7 @@ import type { TurnDigest } from "./digest.ts";
 import type { BotAvatarCrop, MascotFaceColor } from "./bot-avatar.ts";
 import type { BotBodyId } from "./bot-body.ts";
 import type { ReplyStyle } from "./reply-style.ts";
+import type { BotGear } from "./gear.ts";
 import type { CredentialTargetId, CUSTOM_SECRET_TARGET, SecretDelivery } from "./credential-request.ts";
 import type { TeamSetupRequest } from "./team-setup.ts"; import type { DefaultBotFields, HelperIntroField } from "./default-bot.ts";
 import type { SetupCardFields } from "./setup-card.ts"; import type { BugReportField } from "./devs-report-status.ts"; import type { AccessRequestCardField, BotAccessFields } from "./bot-access.ts";
@@ -29,12 +30,14 @@ import type { RuntimeEvent } from "./runtime-events.ts";
 import type { NotificationLogEntry } from "./notification.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
 import type { WebhookAttempt, WebhookTrigger } from "./webhooks.ts";
+import type { PublishedPageCard } from "./published-page.ts";
 import type { InboxItem, InboxTask } from "./inbox.ts";
 import type { LiveCallRecord, LiveCallState } from "./live-call-wire.ts";
+import type { ModelAssignment } from "./auto-assign.ts";
 /** What a team bot's main chat is called, beside each person's own chats. */
 export const SHARED_CHAT_TITLE = "Shared chat";
 
-export type { LiveCallRecord, LiveCallState, LiveCallStatus, LiveClient, LiveEndReason, LiveKeySource, LiveProvider, LiveSettings } from "./live-call-wire.ts";
+export type { LiveCallRecord, LiveCallState, LiveCallStatus, LiveClient, LiveEndReason, LiveKeySource, LiveProvider, LiveProviderChoice, LiveSettings } from "./live-call-wire.ts";
 
 /** Reasoning-effort levels, ascending: a union of what any engine accepts;
  * each driver declares the subset its CLI will take. */
@@ -270,6 +273,27 @@ export const CONNECTOR_TOOL_NAME_PATTERN = /^[A-Z][A-Z0-9_]{0,127}$/;
 /** Fails closed: only an absent switch or a strict true allows the helper model; a hand-edited "false" or 0 reads as never. */
 export const helperModelAllowed = (bot: { helperModel?: unknown }): boolean => bot.helperModel === undefined || bot.helperModel === true;
 
+/** A marketplace template a bot was started from. Written once at creation and kept with the bot, so "where did this
+ * role come from" survives renames, edits and exports. */
+export interface BotDerivedFrom {
+  /** Which shop the material came from: this build's own templates, or the market. */
+  source: "builtin" | "market";
+  /** The template's stable id. */
+  id: string;
+  /** The name the template had when it was applied. */
+  name: string;
+  /** The market library the template came from, e.g. "staff" or "teams". */
+  kind: string;
+  /** exact: added as-is. approx: only useful fields were taken, so the bot is an edited derivation. */
+  state: "exact" | "approx";
+  /** true when the person or the draft changed anything after it was taken. */
+  modified: boolean;
+  /** The template's own page, when the shop has one. */
+  detailUrl?: string;
+  /** Epoch ms. */
+  at: number;
+}
+
 /** A bot as a client may see it. avatarUrl is always present (null when the
  * bot has none). */
 export interface WireBot extends DefaultBotFields, BotAccessFields {
@@ -314,6 +338,8 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   /** The bot's model: every thread without a model of its own runs on it
    * and moves with it. Navigating tasks never changes this value. */
   modelSelection: ModelSelection;
+  /** 自动分配的解释（候选清单 + 每项得分 + 排除原因 + assignmentReason）；仅自动分配产生，模板/手动指定时缺省。 */
+  modelAssignment?: ModelAssignment;
   /** where the bot works ("Works on"). Unset = auto. */
   computer?: Surface | "off";
   /** Which cloud computer backs computer: "cloud"; absent means Boat. */
@@ -400,12 +426,18 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   helperModel?: boolean;
   /** Which of the app-wide MCP servers this bot mounts, by name. */
   mcpServers?: string[];
+  /** 装备模式: the staged playbook this bot works from (shared/gear.ts), "" for none. Absent reads as none, so
+   * an older bots.json needs no migration; the person's choice is written to bots.json and shapes the system
+   * prompt's gear section. */
+  gear?: BotGear;
   /** Owner-selected original tool identities. An empty allowlist permits none. */
   toolScope?: ToolScope;
   /** Id of a named browser profile; absent = the bot's own private session. */
   browserProfile?: string;
   playbooks?: InstalledPlaybook[];
   installedPackage?: InstalledPackageMetadata;
+  /** The mall template this bot was started from, when it was not built from nothing. Traceable, never executed. */
+  derivedFrom?: BotDerivedFrom;
   /** Aggregate of task and room activity; transient, reset on load. */
   busy?: boolean;
   /** What the bot is doing right now; transient like busy. */
@@ -501,6 +533,8 @@ export interface WireMessage extends HelperIntroField, SetupCardFields, WaitLine
   goalRun?: GroupGoalRunCardData;
   /** call rows (kind "call"): the finished Live call this row records. */
   call?: LiveCallRecord;
+  /** call rows: what was actually said on the call, in order. Absent when the provider gave no transcript. */
+  callTranscript?: import("./live-call-wire.ts").LiveCallTranscript;
   /** activity messages: tool name + outcome. */
   tool?: {
     name: string; ok?: boolean; spoken?: string; setup?: boolean; terminal?: boolean; summary?: string; input?: string; output?: string; clipped?: boolean;
@@ -612,6 +646,8 @@ export interface WireMessage extends HelperIntroField, SetupCardFields, WaitLine
   /** A "Sent to" row for work addressed into a room the bot `name` isn't in, so it went to the bot directly. `room`
    * names that room when this row is not in it. Clients say it in their own words; `tool.name` is the English. */
   sentDirectly?: { name: string; room?: string };
+  /** A page the bot published to a public link (publish_page), or why it couldn't. `text` carries the link too. */
+  publishedPage?: PublishedPageCard;
   /** A published Data result, linked to its bot's main viewer. */
   dataResult?: { botId: string; cardId: string; title: string; kind: "table" | "chart" | "text"; sql?: string };
   /** user messages: the Data result the person was viewing when they sent
@@ -876,6 +912,9 @@ export interface WireGroup {
   pinnedMessageId?: string;
   /** sidebar section heading this room is filed under. */
   section?: string;
+  /** The bot that leads this project group (组长). Members of a led room may only reach their own group's lead and
+   * members; the lead talks to other leads and its department head. Absent: the room has no org leader. */
+  leadBotId?: string;
   /** New user-created rooms start with setup pending. */
   setupCompletedAt?: number | null;
   setupSkippedAt?: number | null;

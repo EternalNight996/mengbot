@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { RepeatDetector, callKey, toolItemKey } from "./repeat-detector.ts";
+import { RepeatDetector, callKey, toolItemKey } from "./repeat/repeat-detector.ts";
 
 describe("callKey", () => {
   it("keys on tool plus arguments, normalizing whitespace, and ignores a bare tool name", () => {

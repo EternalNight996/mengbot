@@ -1,7 +1,7 @@
 // OpenCode expands `{env:NAME}` and `{file:path}` anywhere in its config text, and escaping the brace in JSON does not
 // stop it (verified on OpenCode 1.18.27): any provider or model with a brace in any string or key is dropped here.
 // The trimmed shape keeps models.dev's field names, so trimming is idempotent.
-import { normalizeApiUrl } from "../cli-api-setup.ts";
+import { normalizeApiUrl } from "../cli/cli-api-setup.ts";
 
 export const MODEL_CATALOG_SCHEMA = 1;
 

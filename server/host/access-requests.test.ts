@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { BotAccessLevel } from "../../shared/bot-access.ts";
 import type { Message } from "../store.ts";
-import type { VisibleSet } from "../bot-visibility.ts";
+import type { VisibleSet } from "../bot/bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { RouteContext } from "../routes/table.ts";
 import type { BotRecord } from "../store.ts";
-import { personKey } from "../person-key.ts";
+import { personKey } from "../person/person-key.ts";
 import { createAccessRequests } from "./access-requests.ts";
 import type { Delivery } from "./person-inbox.ts";
 

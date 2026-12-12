@@ -7,8 +7,8 @@ import readline from "node:readline";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createPageSchema } from "./testing/oversized-tool-schema.ts";
-import { schemaBytes, TOOL_SCHEMA_PROFILE_ENV } from "./tool-schema-profile.ts";
-import { TOOL_LIMIT_ENV } from "./tool-count-limit.ts";
+import { schemaBytes, TOOL_SCHEMA_PROFILE_ENV } from "./tool/tool-schema-profile.ts";
+import { TOOL_LIMIT_ENV } from "./tool/tool-count-limit.ts";
 
 const ENTRY = join(dirname(fileURLToPath(import.meta.url)), "connector-proxy.ts");
 let child: ChildProcessWithoutNullStreams | null = null;

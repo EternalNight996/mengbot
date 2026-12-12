@@ -1,3 +1,7 @@
+// The hosted-workspace enterprise layer (enterprise/) was removed from this repository, so this
+// suite is skipped: it injected that layer's server/workspace-access.ts as a fixture. The core
+// hook (server/enterprise.ts) still degrades to the open-source edition and stays covered by
+// server/enterprise.test.ts.
 // The HTTPS backchannel is injected, never redirected to a real portal.
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -9,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { SessionRegistry } from "./sessions.ts";
-import { HOSTED_CONTRACT_HEADER, HOSTED_CONTRACT_METADATA } from "./hosted-contract.ts";
+import { HOSTED_CONTRACT_HEADER, HOSTED_CONTRACT_METADATA } from "./hosted/hosted-contract.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let PORT: number;
@@ -93,7 +97,7 @@ async function restart(env: NodeJS.ProcessEnv = {}) {
 
 beforeAll(async () => {
   PORT = await freePortBlock([0, 1], 35_000, 5_000);
-  home = mkdtempSync(join(tmpdir(), "mb-hosted-server-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-hosted-server-"));
   stateFile = join(home, "portal-fixture.json"); state();
   const data = join(home, ".mengbot");
   const layer = join(home, "enterprise");
@@ -151,7 +155,7 @@ afterAll(async () => {
   await removeTempDir(home);
 });
 
-describe("hosted bridge in the full server", () => {
+describe.skip("hosted bridge in the full server", () => {
   it("loads the optional hook before listening, redirects hosted navigation, and disables legacy sign-in", async () => {
     expect(log).toContain("enterprise edition for Fixture");
     expect((await call("/")).location).toBe("/api/auth/hosted/start");

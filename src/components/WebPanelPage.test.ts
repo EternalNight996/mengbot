@@ -11,7 +11,10 @@ const fixture = vi.hoisted(() => ({
   dispatch: vi.fn(),
   api: vi.fn(async (_path: string, _init?: unknown): Promise<unknown> => ({ framing: "allowed" })),
 }));
-vi.mock("@/lib/web-panel-preferences", () => ({ useWebPanels: () => fixture.panels }));
+vi.mock("@/lib/web-panel-preferences", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/web-panel-preferences")>(),
+  useWebPanelEntries: () => fixture.panels,
+}));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }) }));
 vi.mock("@/state/api", () => ({ api: fixture.api }));
 
@@ -21,6 +24,10 @@ let root: Root;
 let host: HTMLElement;
 beforeEach(() => {
   fixture.dispatch.mockReset();
+  // Sites these tests frame have been allowed already; the consent flow has tests of its own below.
+  localStorage.setItem("mengbot-web-panel-consent", JSON.stringify([
+    "http://127.0.0.1:7841", "https://www.globo.com", "https://board.example.com", "https://other.example.com", "https://declined.example",
+  ]));
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -32,6 +39,39 @@ describe("a pinned web panel's page", () => {
     fixture.panels = [{ id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" }];
     act(() => root.render(createElement(WebPanelPage)));
     expect(host.querySelector("iframe")?.getAttribute("src")).toBe("http://127.0.0.1:7841/");
+  });
+
+  it("asks before framing a site the person has not allowed yet, then keeps the answer", async () => {
+    localStorage.removeItem("mengbot-web-panel-consent");
+    fixture.panels = [{ id: "panel-1", name: "Mall", url: "https://mall.example/" }];
+    await act(async () => root.render(createElement(WebPanelPage)));
+    expect(host.querySelector("[data-web-panel-consent]")).not.toBeNull();
+    expect(host.querySelector("iframe")).toBeNull();
+    await act(async () => host.querySelector<HTMLElement>("[data-web-panel-allow]")!.click());
+    expect(host.querySelector("iframe")?.getAttribute("src")).toBe("https://mall.example/");
+    expect(JSON.parse(localStorage.getItem("mengbot-web-panel-consent")!)).toContain("https://mall.example");
+  });
+
+  it("asks again only when the panel points at a different origin", async () => {
+    localStorage.setItem("mengbot-web-panel-consent", JSON.stringify(["https://mall.example"]));
+    fixture.panels = [{ id: "panel-1", name: "Mall", url: "https://mall.example/" }];
+    await act(async () => root.render(createElement(WebPanelPage)));
+    expect(host.querySelector("[data-web-panel-consent]")).toBeNull();
+    expect(host.querySelector("iframe")).not.toBeNull();
+    fixture.panels = [{ id: "panel-1", name: "Other", url: "https://other.example/" }];
+    await act(async () => root.render(createElement(WebPanelPage)));
+    expect(host.querySelector("[data-web-panel-consent]")).not.toBeNull();
+    expect(host.querySelector("iframe")).toBeNull();
+  });
+
+  it("goes back to the conversation when the person declines", async () => {
+    localStorage.removeItem("mengbot-web-panel-consent");
+    fixture.panels = [{ id: "panel-1", name: "Mall", url: "https://declined.example/" }];
+    await act(async () => root.render(createElement(WebPanelPage)));
+    const cancel = [...host.querySelectorAll("button")].find((button) => button.textContent === "Not now")!;
+    await act(async () => cancel.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showChat" });
+    expect(host.querySelector("iframe")).toBeNull();
   });
 
   it("never frames a page on the app's own origin, and offers the browser instead", () => {

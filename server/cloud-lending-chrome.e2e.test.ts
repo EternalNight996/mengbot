@@ -19,16 +19,16 @@ import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
-import { createComputerSharing } from "../electron/computer-sharing.mjs";
+import { createComputerSharing } from "../shared/runtime/computer-sharing.mjs";
 import { credentialStoreFlags } from "./browser/egress/gate.ts";
-import { cloudPairingSignature } from "./cloud-home.ts";
+import { cloudPairingSignature } from "./cloud/cloud-home.ts";
 import { chromeLaunchEnv, findChrome } from "./testing/chrome-pipe.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
-const HOST = "mb-t-0123456789ab.fly.dev";
+const HOST = "mengbot-t-0123456789ab.fly.dev";
 const edge = { host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", origin: `https://${HOST}` };
 const SOMEONE_ELSE = "Someone else wrote in this conversation, so it can't use your Chrome. Start a new conversation to use it.";
 const PROFILE = "mine";
@@ -62,7 +62,7 @@ async function adminPairing(cloud: Cloud): Promise<string> {
   const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
   const response = await fetch(`${cloud.base}/api/cloud/pairing`, { method: "POST", signal: AbortSignal.timeout(20_000), headers: {
     ...edge, "content-type": "application/json",
-    "x-mb-cloud-timestamp": timestamp, "x-mb-cloud-nonce": nonce, "x-mb-cloud-signature": `v1=${cloudPairingSignature(cloud.secret, timestamp, nonce, body)}`,
+    "x-mengbot-cloud-timestamp": timestamp, "x-mengbot-cloud-nonce": nonce, "x-mengbot-cloud-signature": `v1=${cloudPairingSignature(cloud.secret, timestamp, nonce, body)}`,
   }, body });
   const granted = await response.json() as { code: string };
   const paired = await api(cloud, "POST", "/api/auth/pair", { code: granted.code });
@@ -278,7 +278,7 @@ describe.skipIf(process.platform === "win32")("My Chrome on My Cloud, with stand
   const doorUrl = () => engineEvents().find((entry) => entry.event === "mcp")?.cdp ?? "";
 
   beforeAll(async () => {
-    home = mkdtempSync(join(tmpdir(), "mb-my-chrome-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-my-chrome-"));
     // Chrome 155 answers 404 to a browser path that is not its own.
     const seen: Array<{ url?: string; host?: string; origin?: string }> = [];
     const live = new Set<WebSocket>();
@@ -496,11 +496,11 @@ describe.skipIf(!full)("My Chrome on My Cloud, with the real agent-browser and a
     .filter((target) => target.type === "page").map((target) => target.url);
 
   beforeAll(async () => {
-    home = mkdtempSync(join(tmpdir(), "mb-my-chrome-real-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-my-chrome-real-"));
     // agent-browser's sockets live here: macOS limits a socket path to 104 bytes.
-    runtime = mkdtempSync("/tmp/mb-ab-");
+    runtime = mkdtempSync("/tmp/mengbot-ab-");
     // With remote debugging on, Chrome writes DevToolsActivePort into its own data folder.
-    profile = mkdtempSync(join(tmpdir(), "mb-person-chrome-"));
+    profile = mkdtempSync(join(tmpdir(), "mengbot-person-chrome-"));
     chrome = spawn(realChrome!, [
       "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
       "--disable-background-networking", "--disable-component-update", "--disable-sync", ...credentialStoreFlags(),

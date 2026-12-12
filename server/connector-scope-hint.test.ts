@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { scopeHint, withScopeHint } from "./connector-scope-hint.ts";
+import { scopeHint, withScopeHint } from "./connector/connector-scope-hint.ts";
 
 const encode = (value: unknown) => new TextEncoder().encode(typeof value === "string" ? value : JSON.stringify(value));
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);

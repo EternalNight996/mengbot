@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { collectConnections, sendConnections, type ConnectionsLocal, type ConnectionsTarget } from "../electron/cloud-connections.mjs";
+import { collectConnections, sendConnections, type ConnectionsLocal, type ConnectionsTarget } from "../shared/runtime/cloud-connections.mjs";
 import { launchCloudSendFixture, type CloudSendFixture } from "../scripts/testing/cloud-send-fixture.ts";
 import { startBrokerFake, type BrokerFake } from "./testing/broker-fake.ts";
 import { FAKE_LOCATION_ID, startFakeHighLevel, startFakeRelay, type FakeHighLevel, type FakeRelay } from "./testing/fake-highlevel.ts";
@@ -56,7 +56,7 @@ beforeAll(async () => {
   broker = await startBrokerFake();
   hl = await startFakeHighLevel();
   relay = await startFakeRelay({ onAccessToken: (token) => hl.tokens.add(token) });
-  fx = await launchCloudSendFixture({ onePasswordToken: TOKEN, broker, env: { MB_HIGHLEVEL_RELAY_URL: relay.url, MB_HIGHLEVEL_API_URL: hl.url } });
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: TOKEN, broker, env: { MB_HIGHLEVEL_RELAY_URL: relay.url, MB_HIGHLEVEL_API_URL: hl.url } });
   signIns = createServer((req, res) => {
     let body = "";
     req.on("data", (chunk) => { body += chunk; });
@@ -98,7 +98,7 @@ it("moves the MCP servers with their secrets and sign-ins, the keys and the conn
   for (const server of [
     { name: "dodo", command: "node", args: ["-e", DODO_SERVER], env: { DODO_PAYMENTS_API_KEY: DODO_KEY, DODO_PAYMENTS_ENVIRONMENT: "test_mode" } },
     { name: "docs", type: "http", url: "https://mcp.docs.example.test/mcp", headers: { Authorization: `Bearer ${DOCS_TOKEN}` } },
-    { name: "linear", type: "http", url: LINEAR_URL, oauth: { clientId: "mb-fixture-client", clientSecret: CLIENT_SECRET } },
+    { name: "linear", type: "http", url: LINEAR_URL, oauth: { clientId: "mengbot-fixture-client", clientSecret: CLIENT_SECRET } },
     { name: "notes", type: "http", url: "http://127.0.0.1:9/mcp" },
     { name: "easy", command: "uvx", args: ["mcp-email-server", "stdio"] },
   ]) {
@@ -107,7 +107,7 @@ it("moves the MCP servers with their secrets and sign-ins, the keys and the conn
   }
   // Signed in to linear with its own account here, its access token already expired: My Cloud must refresh it itself.
   const desktopSignIns = join(fx.root, "desktop", ".mengbot", "mcp-oauth.json");
-  writeFileSync(desktopSignIns, JSON.stringify({ servers: { linear: { url: LINEAR_URL, state: "signed-in", clientId: "mb-fixture-client", tokenAuth: "client_secret_post",
+  writeFileSync(desktopSignIns, JSON.stringify({ servers: { linear: { url: LINEAR_URL, state: "signed-in", clientId: "mengbot-fixture-client", tokenAuth: "client_secret_post",
     tokenEndpoint, tokens: { access: ACCESS, refresh: REFRESH, expiresAt: Date.now() - 60_000 } } } }));
   expect((await local("PATCH", "/api/config", { openrouter: { key: OPENROUTER_KEY } })).status).toBe(200);
   // HighLevel, signed in here through its relay: its refresh token rotates, so only one side may ever spend it.
@@ -137,7 +137,7 @@ it("moves the MCP servers with their secrets and sign-ins, the keys and the conn
   expect(servers.map((server) => server.name).sort()).toEqual(["docs", "dodo", "easy", "linear", "notes"]);
   expect(servers.find((server) => server.name === "dodo")).toMatchObject({ enabled: true, envKeys: ["DODO_PAYMENTS_API_KEY", "DODO_PAYMENTS_ENVIRONMENT"] });
   expect(servers.find((server) => server.name === "docs")).toMatchObject({ enabled: true, headerKeys: ["Authorization"] });
-  expect(servers.find((server) => server.name === "linear")).toMatchObject({ auth: "signed-in", oauth: { clientId: "mb-fixture-client", clientSecretConfigured: true } });
+  expect(servers.find((server) => server.name === "linear")).toMatchObject({ auth: "signed-in", oauth: { clientId: "mengbot-fixture-client", clientSecretConfigured: true } });
   expect((await onCloud("POST", "/api/mcp/servers/dodo/test")).body).toMatchObject({ ok: true, tools: [expect.objectContaining({ name: "list_payments" })] });
 
   // The server that needs this computer is kept there, marked as running here, and never started there.
@@ -148,7 +148,7 @@ it("moves the MCP servers with their secrets and sign-ins, the keys and the conn
 
   // The sign-in moved: My Cloud refreshes it with the refresh token and the app's secret that came over...
   await onCloud("POST", "/api/mcp/servers/linear/test");
-  expect(refreshes).toEqual([{ refresh: REFRESH, client: "mb-fixture-client", secret: CLIENT_SECRET }]);
+  expect(refreshes).toEqual([{ refresh: REFRESH, client: "mengbot-fixture-client", secret: CLIENT_SECRET }]);
   expect((await onCloud("GET", "/api/mcp/servers")).body.servers.find((server: { name: string }) => server.name === "linear")).toMatchObject({ auth: "signed-in" });
   // ...and this computer let go of its own copy, without signing it out, so it never spends that refresh token too.
   expect(JSON.parse(readFileSync(desktopSignIns, "utf8")).servers.linear).toBeUndefined();
@@ -186,7 +186,7 @@ it("moves the MCP servers with their secrets and sign-ins, the keys and the conn
 }, hostTimeout(120_000));
 
 it("a My Cloud with connected apps of its own keeps them, and a bot there is told which of its apps to connect once", async () => {
-  const fresh = await launchCloudSendFixture({ onePasswordToken: TOKEN, broker });
+  const fresh = await launchCloudSendFixture({ bitwardenMasterPassword: TOKEN, broker });
   try {
     const cloudInstallation = await cloudInstallationOf([fresh.desktopInstallation!.id, fx.desktopInstallation!.id]);
     const ownSlack = broker.account(broker.userFor(cloudInstallation), "slack");

@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BotApiManager } from "./bot-api.ts";
-import { BOT_API_DEFAULT_WAIT_MS, createBotApiHost, type BotApiHostDeps, type BotApiTurnOptions } from "./bot-api-host.ts";
+import { BotApiManager } from "./bot/bot-api.ts";
+import { BOT_API_DEFAULT_WAIT_MS, createBotApiHost, type BotApiHostDeps, type BotApiTurnOptions } from "./bot/bot-api-host.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import type { Message } from "./store.ts";
-import { createWebhookIngressHandler } from "./webhook-ingress.ts";
+import { createWebhookIngressHandler } from "./webhook/webhook-ingress.ts";
 import type { WebhookManager } from "./webhooks.ts";
 
 const dirs: string[] = [];
@@ -66,7 +66,7 @@ const replies = (text: string): Script => (fake, _botId, _prompt, opts) => {
 };
 
 async function harness(script: Script, options: { waitMs?: number; full?: boolean; included?: () => boolean; noConfine?: boolean } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "mb-bot-api-host-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-bot-api-host-"));
   dirs.push(dir);
   const fake = fakeStore();
   const turns: Array<{ botId: string; prompt: string; opts: BotApiTurnOptions }> = [];
@@ -288,7 +288,7 @@ describe("the Bot API door on the webhook receiver", () => {
     let held = 0, refuse = false;
     const release = { count: 0 };
     const fake = fakeStore();
-    const dir = mkdtempSync(join(tmpdir(), "mb-bot-api-claim-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-bot-api-claim-"));
     dirs.push(dir);
     const host = createBotApiHost({
       store: fake.store, manager: new BotApiManager({ file: join(dir, "bot-api.json") }), waitMs: 5_000,
@@ -386,7 +386,7 @@ describe("the Bot API door on the webhook receiver", () => {
   });
 
   it("answers an unexpected error in fixed words, keeps its text for the person, and removes the thread when the turn never started", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-bot-api-raw-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-bot-api-raw-"));
     dirs.push(dir);
     const fake = fakeStore();
     const manager = new BotApiManager({ file: join(dir, "bot-api.json") });

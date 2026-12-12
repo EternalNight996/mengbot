@@ -23,7 +23,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
   }),
 }));
 
-const { ModelPicker } = await import("./ModelPicker");
+const { ModelPicker, resetAutoCatalogAsks, shouldAskCatalog } = await import("./ModelPicker");
 const { resetAiSwitch, requestAiSwitch } = await import("@/lib/ai-switch");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,6 +49,7 @@ const buttonNamed = (name: string) => Array.from(document.querySelectorAll<HTMLB
   .find((button) => button.getAttribute("aria-label") === name || button.textContent?.includes(name));
 
 beforeEach(() => {
+  resetAutoCatalogAsks();
   fixture.advanced = true;
   api.mockReset();
   api.mockResolvedValue({ ok: true });
@@ -118,6 +119,15 @@ describe("the header model chip and Switch AI", () => {
     expect(setModels()).toEqual([]);
     act(() => buttonNamed("Switch with Ask")!.click());
     expect(setModels()).toEqual([[expect.objectContaining({ threadId: "thread-1", resetApprovalToAsk: true })]]);
+  });
+
+  it("asks an engine for its catalog once per app run, so reopening shows the cached list", () => {
+    // The reported annoyance: opening the picker again asked the engine again and spun while it waited. One ask per
+    // engine per app run; the refresh button (or restarting the app) is how it asks again.
+    expect(shouldAskCatalog("opencodeGo")).toBe(true);
+    expect(shouldAskCatalog("opencodeGo")).toBe(false);
+    expect(shouldAskCatalog("codex")).toBe(true);
+    expect(shouldAskCatalog(undefined)).toBe(false);
   });
 
   it("ignores an intent for another place", () => {

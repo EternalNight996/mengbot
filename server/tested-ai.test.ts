@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ModelSelection, ProviderSnapshot } from "./contracts.ts";
-import { selectDefaultModelSelection, type SelectableInstance } from "./default-model-selection.ts";
-import type { CheckableEngine } from "./engine-check.ts";
+import { selectDefaultModelSelection, type SelectableInstance } from "./default/default-model-selection.ts";
+import type { CheckableEngine } from "./engine/engine-check.ts";
 import { backgroundAiChecks, configIdentity, createTestedAi, type TestedAiDeps } from "./tested-ai.ts";
 
 type Message = { role: string };
@@ -136,7 +136,7 @@ describe("testing an AI with one tiny message before a new bot's default trusts 
     clock = 1_000_000;
     timers = [];
     company = () => false;
-    data = mkdtempSync(join(tmpdir(), "mb-tested-ai-"));
+    data = mkdtempSync(join(tmpdir(), "mengbot-tested-ai-"));
     store = new FakeStore(() => pick);
     tested = make();
   });

@@ -19,8 +19,8 @@ import {
   createCompanionOriginEndpoint,
   MANAGED_COMPANION_ORIGIN_PORT,
   type CompanionOriginEndpoint,
-} from "../electron/companion-origin-gateway.mjs";
-import { ControlPlaneError, createControlPlaneClient } from "../electron/control-plane-client.mjs";
+} from "../shared/runtime/companion-origin-gateway.mjs";
+import { ControlPlaneError, createControlPlaneClient } from "../shared/runtime/control-plane-client.mjs";
 import {
   createManagedCompanionTunnel,
   managedCompanionTunnelAccess,

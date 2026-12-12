@@ -107,7 +107,7 @@ async function withPhoneProxy<T>(spec: any, run: (call: (name: string) => Promis
 }
 
 beforeAll(async () => {
-  fixtureHome = mkdtempSync(join(tmpdir(), "mb-phone-claim-"));
+  fixtureHome = mkdtempSync(join(tmpdir(), "mengbot-phone-claim-"));
   writeFileSync(join(fixtureHome, "devices"), 'process.stdout.write("List of devices attached\\n");');
   dumpFile = join(fixtureHome, "dump.json");
   finishFile = join(fixtureHome, "finish");

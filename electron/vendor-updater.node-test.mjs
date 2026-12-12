@@ -17,7 +17,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { patchAppImageUpdater } from "../scripts/patch-appimage-updater.mjs";
-import { acquireDataDirLease } from "./data-dir-lease.mjs";
+import { acquireDataDirLease } from "../shared/runtime/data-dir-lease.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const bundle = readFileSync(join(root, "electron/vendor/electron-updater.cjs"), "utf8");
@@ -88,10 +88,7 @@ test("the patch fails closed when upstream's shape moves", () => {
   }
 });
 
-
-// The AppImage install path shells out to `mv`, which only exists on Linux.
-const appImage = process.platform === "linux" ? {} : { skip: "AppImage install is Linux-only" };
-test("the shipped installer replaces the AppImage and queues its original path for relaunch", appImage, (t) => {
+test("the shipped installer replaces the AppImage and queues its original path for relaunch", (t) => {
   let relaunched = null;
   let relaunchEnvironment = null;
   const electron = { app: { relaunch(options) {
@@ -106,7 +103,7 @@ test("the shipped installer replaces the AppImage and queues its original path f
   });
 
   const { AppImageUpdater } = createRequire(import.meta.url)("./vendor/electron-updater.cjs");
-  const workspace = mkdtempSync(join(tmpdir(), "mb-appimage-install-"));
+  const workspace = mkdtempSync(join(tmpdir(), "mengbot-appimage-install-"));
   const lease = acquireDataDirLease(join(workspace, "data"));
   t.after(() => { lease.release(); rmSync(workspace, { recursive: true, force: true }); });
 
@@ -147,13 +144,13 @@ test("the shipped installer replaces the AppImage and queues its original path f
   assert.deepEqual(renames, [], "no filename change means no appimage-filename-updated event");
 });
 
-test("a rejected AppImage relaunch is reported without quitting the desktop", appImage, (t) => {
+test("a rejected AppImage relaunch is reported without quitting the desktop", (t) => {
   const electron = { app: { relaunch: () => false }, autoUpdater: new EventEmitter() };
   const load = Module._load;
   Module._load = (request, ...rest) => request === "electron" ? electron : load(request, ...rest);
   t.after(() => { Module._load = load; });
   const { AppImageUpdater, BaseUpdater } = createRequire(import.meta.url)("./vendor/electron-updater.cjs");
-  const workspace = mkdtempSync(join(tmpdir(), "mb-appimage-relaunch-failed-"));
+  const workspace = mkdtempSync(join(tmpdir(), "mengbot-appimage-relaunch-failed-"));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
   const launched = join(workspace, "MengBot.AppImage");
   const staged = join(workspace, "pending.AppImage");
@@ -196,7 +193,7 @@ test("the running AppImage is never removed before its replacement is in place",
   });
 
   const { AppImageUpdater } = createRequire(import.meta.url)("./vendor/electron-updater.cjs");
-  const workspace = mkdtempSync(join(tmpdir(), "mb-appimage-failed-"));
+  const workspace = mkdtempSync(join(tmpdir(), "mengbot-appimage-failed-"));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
 
   const launched = join(workspace, "MengBot-0.1.43-x86_64.AppImage");
@@ -244,14 +241,14 @@ test("Electron relaunch waits for deferred cleanup and the replacement acquires 
       : false,
   timeout: 45_000,
 }, async (t) => {
-  const workspace = mkdtempSync(join(tmpdir(), "mb-appimage-relaunch-"));
+  const workspace = mkdtempSync(join(tmpdir(), "mengbot-appimage-relaunch-"));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
   const launched = join(workspace, "MengBot-1.0.0.AppImage");
   const staged = join(workspace, "MengBot-2.0.0.AppImage");
   const receipt = join(workspace, "restarted.json");
   const fixture = join(workspace, "main.cjs");
   mkdirSync(join(workspace, "user-data"));
-  const leaseModule = new URL("./data-dir-lease.mjs", import.meta.url).href;
+  const leaseModule = new URL("../shared/runtime/data-dir-lease.mjs", import.meta.url).href;
   const replacement = `
     const { writeFileSync } = require("node:fs");
     (async () => {

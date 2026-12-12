@@ -1,0 +1,137 @@
+# LiteLLM 网关配置（MengBot 聚合数据面）
+# 用法：cp config.example.yaml config.yaml，填好 .env 里的上游 Key，再 docker compose up -d。
+# 文档：https://docs.litellm.ai/docs/proxy/configs
+#
+# 命名约定：
+#   model_name = MengBot 下拉框里看到的别名，统一 `mengbot-*`（对外稳定，不随上游改名而变）
+#   model      = 上游真实模型 id，openai/ 前缀表示"OpenAI 兼容协议"
+#   api_base   = 上游 /v1 根地址
+#   api_key    = os.environ/变量名；密钥只放 .env，不进仓库
+#   *_cost_per_token = 网关记账单价（USD/token），与 server/prices.ts 同源：
+#                      别名是自定义名，LiteLLM 查不到内置价表，必须显式写，
+#                      否则 /key/info 的 spend 恒为 0，每用户预算就形同虚设。
+#
+# 首期已开三家：
+#   DeepSeek = 默认快模型 / 低成本：mengbot-deepseek-flash（默认），mengbot-deepseek-pro（更难的活儿）
+#   千问     = 中文备用 + 长文本 / 工具调用兜底：mengbot-qwen-plus（兜底），mengbot-qwen-max（可选）
+#   腾讯 TokenHub = 2026-11-21 接入：mengbot-hunyuan（hy4，已开通；hy4-flash 需在控制台单独开通在线推理服务）
+#   其余两家（Kimi / 小米 MiMo）等内测有需要再开，配置见文件末尾的注释块。
+#
+# 模型名核对日期：2026-11-20（各家官方文档）
+#   DeepSeek  deepseek-flash / deepseek-v4-pro
+#   千问      qwen3.7-plus / qwen4-max（旧的 qwen-plus、qwen-max 已随百炼批量下线）
+
+# 书写顺序就是优先级与界面顺序：DeepSeek 在前，千问在后。
+model_list:
+  # ══════════ 默认：DeepSeek 快模型（低成本）══════════
+  - model_name: mengbot-deepseek-flash
+    litellm_params:
+      model: openai/deepseek-flash
+      api_base: https://api.deepseek.com/v1
+      api_key: os.environ/DEEPSEEK_API_KEY
+      input_cost_per_token: 2.8e-7
+      cache_read_input_token_cost: 2.8e-8
+      output_cost_per_token: 4.2e-7
+      rpm: 2400
+      timeout: 120
+
+  # 更难的推理/写代码时切这一档（成本更高，不设为默认）
+  - model_name: mengbot-deepseek-pro
+    litellm_params:
+      model: openai/deepseek-v4-pro
+      api_base: https://api.deepseek.com/v1
+      api_key: os.environ/DEEPSEEK_API_KEY
+      input_cost_per_token: 5.6e-7
+      cache_read_input_token_cost: 5.6e-8
+      output_cost_per_token: 1.68e-6
+      rpm: 480
+      timeout: 180
+
+  # ══════════ 兜底：千问（中文 / 长文本 / 工具调用）══════════
+  - model_name: mengbot-qwen-plus
+    litellm_params:
+      model: openai/qwen3.7-plus
+      api_base: https://dashscope.aliyuncs.com/compatible-mode/v1
+      api_key: os.environ/DASHSCOPE_API_KEY
+      input_cost_per_token: 2.817e-7
+      cache_read_input_token_cost: 5.63e-8
+      output_cost_per_token: 1.1268e-6
+      rpm: 600
+      timeout: 120
+
+  # 可选：长上下文（>256K）场景再开；平时不用它兜底，贵
+  - model_name: mengbot-qwen-max
+    litellm_params:
+      model: openai/qwen4-max
+      api_base: https://dashscope.aliyuncs.com/compatible-mode/v1
+      api_key: os.environ/DASHSCOPE_API_KEY
+      input_cost_per_token: 1.4085e-6
+      cache_read_input_token_cost: 7.04e-8
+      output_cost_per_token: 4.2254e-6
+      rpm: 300
+      timeout: 180
+
+  # ══════════ 腾讯 TokenHub（2026-11-21 接入）══════════
+  # base 是 TokenHub，不是已停服的混元原平台；hy4 旗舰、hy4-flash 便宜档
+  - model_name: mengbot-hunyuan
+    litellm_params:
+      model: openai/hy4
+      api_base: https://tokenhub.tencentmaas.com/v1
+      api_key: os.environ/TOKENHUB_API_KEY
+      # Hy4 默认深度思考；客户端可用 "thinking":{"type":"disabled"} 关掉，所以要放行这个参数
+      allowed_openai_params: ["thinking"]
+      input_cost_per_token: 8.451e-7
+      cache_read_input_token_cost: 4.23e-8
+      output_cost_per_token: 2.5352e-6
+      rpm: 300
+      timeout: 180
+
+litellm_settings:
+  drop_params: true
+  num_retries: 2
+  request_timeout: 180
+  # 降级只在国内两家之间走：DeepSeek 挂了切千问，千问再挂就把错误如实返回（不跨到未开通的厂商）
+  fallbacks:
+    - mengbot-deepseek-flash: ["mengbot-qwen-plus"]
+    - mengbot-deepseek-pro: ["mengbot-deepseek-flash", "mengbot-qwen-plus"]
+    - mengbot-qwen-plus: ["mengbot-deepseek-flash"]
+    - mengbot-qwen-max: ["mengbot-qwen-plus"]
+    - mengbot-hunyuan: ["mengbot-qwen-plus", "mengbot-deepseek-flash"]
+
+router_settings:
+  routing_strategy: simple-shuffle
+  allowed_fails: 2
+  cooldown_time: 30
+
+general_settings:
+  # 客户端（MengBot）用虚拟钥匙进门；master key 只给云端发钥匙用，不下发
+  master_key: os.environ/LITELLM_MASTER_KEY
+  # B 模式：钥匙、预算、用量落 Postgres（compose 里的 postgres 服务）
+  database_url: os.environ/DATABASE_URL
+  store_model_in_db: true
+
+# ════════════════════════════════════════════════════════════════════
+# 备用厂商：内测有需要再开。取消注释后把对应 Key 填进 .env 即可，
+# 同时把 server/pay/aggregate-keys.ts 的 AGGREGATE_MODELS 补上别名。
+# ════════════════════════════════════════════════════════════════════
+#  - model_name: mengbot-kimi
+#    litellm_params:
+#      model: openai/kimi-k3.1-pro
+#      api_base: https://api.moonshot.cn/v1
+#      api_key: os.environ/MOONSHOT_API_KEY
+#      input_cost_per_token: 6e-7
+#      cache_read_input_token_cost: 1.5e-7
+#      output_cost_per_token: 2.5e-6
+#      rpm: 300
+#      timeout: 180
+#
+#  - model_name: mengbot-mimo-flash
+#    litellm_params:
+#      model: openai/mimo-v2.6-flash
+#      api_base: https://api.xiaomimimo.com/v1
+#      api_key: os.environ/MIMO_API_KEY
+#      input_cost_per_token: 1.408e-7
+#      cache_read_input_token_cost: 2.8e-9
+#      output_cost_per_token: 2.817e-7
+#      rpm: 100
+#      timeout: 120

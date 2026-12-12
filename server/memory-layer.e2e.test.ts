@@ -3,13 +3,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
 import type { WireBot } from "../shared/wire.ts";
-import { CAPTURE_MARKER } from "./memory-capture.ts";
-import { TIDY_MARKER } from "./memory-tidy.ts";
+import { CAPTURE_MARKER } from "./memory/memory-capture.ts";
+import { TIDY_MARKER } from "./memory/memory-tidy.ts";
 
 it("recalls, captures, suggests, forgets and tidies a bot's memory", async () => {
-  const scratch = mkdtempSync(join(tmpdir(), "mb-memory-layer-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-memory-layer-"));
   const routes = join(scratch, "routes.json");
   const prompts = join(scratch, "prompts.jsonl");
   const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);

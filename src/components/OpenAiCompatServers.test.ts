@@ -2,7 +2,7 @@ import { Children, createElement, isValidElement, type ReactElement, type ReactN
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as store from "@/state/store";
-import { BuiltInReplyWait, modelIds, OtherOpenAiCompatServers, LmStudioServer, lmStudioBaseUrl } from "./OpenAiCompatServers";
+import { BuiltInReplyWait, DOMESTIC_PRESETS, modelIds, OtherOpenAiCompatServers, LmStudioServer, lmStudioBaseUrl, presetHint } from "./OpenAiCompatServers";
 
 const fixture = vi.hoisted(() => ({ counting: false, values: [] as unknown[], index: 0, api: vi.fn(), track: vi.fn() }));
 vi.mock("react", async (original) => {
@@ -21,6 +21,55 @@ vi.mock("@/state/store", async (original) => ({ ...await original<typeof import(
 vi.mock("@/lib/analytics", () => ({ track: fixture.track }));
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe("domestic vendor presets", () => {
+  it("offers Tencent TokenHub with its documented model-list endpoint", () => {
+    expect(DOMESTIC_PRESETS.find((preset) => preset.name === "腾讯 TokenHub（Tencent TokenHub）")).toMatchObject({
+      url: "https://tokenhub.tencentmaas.com/v1",
+      modelsUrl: "https://tokenhub.tencentmaas.com/v1/models",
+    });
+  });
+
+  it("wires Token Plan as an opt-in personal subscription, never as a bot backend", () => {
+    expect(DOMESTIC_PRESETS.find((preset) => preset.name.includes("Token Plan"))).toMatchObject({
+      url: "https://tokenhub.tencentmaas.com/plan/v3",
+      modelsUrl: "https://tokenhub.tencentmaas.com/plan/v3/models",
+      plan: true,
+    });
+  });
+
+  it("seeds only the three Volcengine Ark models the account has opened (2026-11-25)", () => {
+    const ark = DOMESTIC_PRESETS.find((preset) => preset.url === "https://ark.cn-beijing.volces.com/api/v3");
+    expect(ark?.models.split(",")).toEqual([
+      "deepseek-v4-1-flash-261017",
+      "deepseek-v4-1-flash-economy-261017",
+      "deepseek-v4-1-flash-260910",
+    ]);
+    // Unopened chat models answer 404 ModelNotOpen, so they are only listed, never seeded.
+    expect(ark?.alsoOffers?.split(",")).toEqual([
+      "deepseek-v4-flash-ga-260731",
+      "deepseek-v4-pro-ga-260813",
+      "doubao-seed-2-1-pro-260915",
+      "doubao-seed-2-1-turbo-260628",
+      "doubao-smart-router-250928",
+      "doubao-seedream-5-0-260128",
+      "doubao-seedream-5-0-pro-260628",
+      "doubao-seedream-5-0-flash-260915",
+      "doubao-seedream-5-5-261028",
+      "doubao-seedance-2-5-260628",
+      "doubao-seedance-2-5-flash-261115",
+    ]);
+    // Pictures and clips are shown in the hint, never seeded as chat model choices.
+    expect(ark?.models).not.toMatch(/seedream|seedance|smart-router/);
+    expect(presetHint(ark!)).toContain("同账号另有：deepseek-v4-flash-ga-260731");
+    // The vision model is labelled for what it is, and the smart router waits for a 200 probe: neither is selectable.
+    expect(ark?.alsoOffersNote).toContain("视觉理解");
+    expect(ark?.alsoOffersNote).toContain("doubao-smart-router-250928");
+    expect(presetHint(ark!)).toContain("视觉理解");
+    expect(ark?.pricingUrl).toBe("https://docs.volcengine.com/docs/ark/model-pricing?lang=zh");
+    expect(ark?.verified).toBe("2026-11-25");
+  });
+});
 
 const instance = (instanceId: string, displayName: string, extra: Record<string, unknown> = {}) => ({
   instanceId, driverKind: "openai-compat", displayName,
@@ -66,7 +115,11 @@ describe("other OpenAI-compatible servers", () => {
 
 describe("adding another OpenAI-compatible server", () => {
   const KEY = "sk-ZZtestSECRET0123456789";
-  type Props = { children?: ReactNode; servers?: unknown; onChange?: (event: { target: { value: string } }) => void; onClick?: () => void; "aria-label"?: string };
+  type Props = {
+    children?: ReactNode; servers?: unknown; onClick?: () => void; "aria-label"?: string;
+    onChange?: (event: { target: { value?: string; checked?: boolean } }) => void;
+    disabled?: boolean; type?: string; checked?: boolean;
+  };
   const nodes = (tree: ReactNode): Array<ReactElement<Props>> =>
     Children.toArray(tree).flatMap((child) => isValidElement<Props>(child) ? [child, ...nodes(child.props.children)] : []);
   const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
@@ -104,6 +157,27 @@ describe("adding another OpenAI-compatible server", () => {
     expect(fixture.api).toHaveBeenCalledExactlyOnceWith("/api/instances/openai-compat", expect.objectContaining({ method: "POST" }));
     expect(fixture.track.mock.calls).toEqual([["api_key_saved", { provider: "custom_endpoint", via: "settings", result }]]);
     expect(JSON.stringify(fixture.track.mock.calls)).not.toMatch(/ada|example|ZZtest|SECRET/);
+  });
+
+  it("keeps the personal Token Plan off until its terms are acknowledged", async () => {
+    fixture.values = [];
+    fixture.api.mockReset();
+    fixture.api.mockResolvedValueOnce({ instances: [] });
+    const button = (text: string) => form().find((node) => node.type === "button" && JSON.stringify(node.props.children ?? "").includes(text))!;
+    const addButton = () => form().find((node) => node.type === "button" && JSON.stringify(node.props.children ?? "").includes("Add server"))!;
+    button("腾讯 Token Plan").props.onClick!();
+    expect(JSON.stringify(form().map((node) => node.props.children ?? ""))).toContain("personal subscription plan");
+    expect(addButton().props.disabled).toBe(true);
+    form().find((node) => node.props["aria-label"] === "API key")!.props.onChange!({ target: { value: KEY } });
+    expect(addButton().props.disabled).toBe(true);
+    form().find((node) => node.type === "input" && node.props.type === "checkbox")!.props.onChange!({ target: { checked: true } });
+    expect(addButton().props.disabled).toBe(false);
+    addButton().props.onClick!();
+    await flush();
+    expect(JSON.parse(fixture.api.mock.calls[0]![1].body)).toMatchObject({
+      displayName: "腾讯 Token Plan 个人订阅（Tencent Token Plan）",
+      url: "https://tokenhub.tencentmaas.com/plan/v3",
+    });
   });
 
   it("fills in Google Gemini, so only the AI Studio key is left to paste", async () => {

@@ -5,6 +5,8 @@ import { ChevronRight, Pause, Play } from "lucide-react";
 import { attachmentAudioUrl } from "@/lib/composer-attachments";
 import { t } from "@/lib/i18n";
 import { isLiveCallRunning, useLiveMedia } from "@/lib/live-call-media";
+import { cloudDictationAvailable, transcribeAudio } from "@/lib/cloud-dictation";
+import { useStoreOrNull } from "@/state/store";
 import { speaker } from "@/lib/voice";
 import { cn } from "@/lib/cn";
 
@@ -41,7 +43,14 @@ export function VoiceNoteBubble({
   );
   const [time, setTime] = useState(0);
   const [transcriptOpen, setTranscriptOpen] = useState(false);
-  const transcript = attachment.text?.trim() ?? "";
+  // 没有随附文字的语音条（例如上传的音频）：按需转写一次，结果只留在这条气泡里。
+  const [heard, setHeard] = useState("");
+  const [hearing, setHearing] = useState(false);
+  const [hearError, setHearError] = useState("");
+  const transcript = (attachment.text?.trim() || heard).trim();
+  // A note is also drawn where there is no store (a preview, a unit harness); useStoreOrNull says so with null.
+  const store = useStoreOrNull();
+  const canTranscribe = !attachment.text?.trim() && cloudDictationAvailable(store?.state.config);
   const onLiveCall = isLiveCallRunning(useLiveMedia().phase);
 
   useEffect(() => () => releaseRef.current?.(), []);
@@ -131,6 +140,32 @@ export function VoiceNoteBubble({
           {clock(time)} / {duration === null ? "--:--" : clock(duration)}
         </span>
       </div>
+      {!transcript && canTranscribe && (
+        <button
+          type="button"
+          data-test-voice-note-hear=""
+          disabled={hearing}
+          onClick={() => {
+            if (hearing) return;
+            setHearing(true);
+            setHearError("");
+            void fetch(attachmentAudioUrl(attachment.path) ?? attachment.path)
+              .then((response) => (response.ok ? response.blob() : Promise.reject(new Error("audio"))))
+              .then((blob) => transcribeAudio(blob))
+              .then((spoken) => {
+                if (spoken) { setHeard(spoken); setTranscriptOpen(true); }
+                else setHearError(t("chat.voiceNote.hearEmpty"));
+              })
+              .catch(() => setHearError(t("chat.voiceNote.hearFailed")))
+              .finally(() => setHearing(false));
+          }}
+          className="mt-1 flex items-center gap-0.5 self-start text-[12px] text-ink-secondary transition-colors hover:text-ink disabled:opacity-50"
+        >
+          <ChevronRight size={12} aria-hidden="true" />
+          {t(hearing ? "chat.voiceNote.hearing" : "chat.voiceNote.hear")}
+        </button>
+      )}
+      {hearError && <p className="mt-1 text-[12px] text-danger">{hearError}</p>}
       {transcript && (
         <>
           <button

@@ -1,0 +1,12 @@
+# 示例：任意 Caddy 前置的站点都能用这套声明（与 mengbot 无关）
+edge:
+  host: 10.0.0.1
+  hosts:
+    - host: example.com
+      routes:
+        - { match: "*", to: { kind: redirect, target: "https://www.example.com{uri}", code: 308 } }
+    - host: www.example.com
+      unit: sites/site
+      routes:
+        - { match: "/api/*", to: { kind: proxy, target: "api:8080" } }
+        - { match: "*", to: { kind: static, root: "/srv/www" }, fallback: true }

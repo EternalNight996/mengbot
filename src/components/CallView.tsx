@@ -12,6 +12,7 @@ import { currentCall, deferCallCleanup, endCall, startCall, useOnCall } from "@/
 import { CALL_MODES, callModeHint, effectiveCallMode, setCallMode, useCallMode, type CallMode } from "@/lib/call-mode";
 import { NO, YES } from "../../shared/call-consent";
 import { dismissStartPrompt, hangUpLiveCall, isLiveCallRunning, startLiveCall, useLiveMedia } from "@/lib/live-call-media";
+import { domesticLiveProvider } from "../../shared/live-providers";
 import { t } from "@/lib/i18n";
 import { speaker } from "@/lib/voice";
 import { localSystemVoiceActive } from "@/lib/local-voice";
@@ -178,7 +179,7 @@ export function CallTargetButton({
     setMenuOpen(false);
     if (next === "live" && liveThreadId !== undefined) {
       onStart("live");
-      void startLiveCall({ botId: targetId, threadId: liveThreadId });
+      void startLiveCall({ botId: targetId, threadId: liveThreadId }, { domestic: domesticLiveProvider(state.config?.live?.provider)?.id });
       return;
     }
     if (!turnsReady) {
@@ -783,7 +784,7 @@ function Call({ bot }: { bot: Bot }) {
         <X size={18} />
       </button>
 
-      <BotAvatar bot={bot} state={mascotState} size={220} animated trackPointer />
+      <BotAvatar bot={bot} state={mascotState} size={220} animated trackPointer speaking={phase === "speaking"} />
 
       <div className="flex flex-col items-center gap-1.5 text-center">
         <div className="text-[20px] font-medium text-ink">{bot.name}</div>

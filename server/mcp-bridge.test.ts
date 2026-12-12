@@ -11,7 +11,7 @@ import {
   createMcpBridgeInterceptor,
   createReplyQueue,
   runLivenessProbe,
-} from "./mcp-bridge.ts";
+} from "./mcp/mcp-bridge.ts";
 
 function scriptedProbe(answers: boolean[]) {
   const calls: Array<(alive: boolean) => void> = [];
@@ -333,15 +333,15 @@ describe("createChildCalls", () => {
     const typed = children.forCall(meta).call("type_text", { text: "a" });
     const plain = children.forCall(undefined).call("list_windows", {});
     expect(written).toEqual([
-      { jsonrpc: "2.0", id: "mb-bridge-1", method: "tools/call", params: { name: "type_text", arguments: { text: "a" }, _meta: meta } },
-      { jsonrpc: "2.0", id: "mb-bridge-2", method: "tools/call", params: { name: "list_windows", arguments: {} } },
+      { jsonrpc: "2.0", id: "mengbot-bridge-1", method: "tools/call", params: { name: "type_text", arguments: { text: "a" }, _meta: meta } },
+      { jsonrpc: "2.0", id: "mengbot-bridge-2", method: "tools/call", params: { name: "list_windows", arguments: {} } },
     ]);
     expect(children.take(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [] } }))).toBe(false);
-    expect(children.take(JSON.stringify({ jsonrpc: "2.0", id: "mb-bridge-1", result: { content: [{ type: "text", text: "typed" }] } }))).toBe(true);
-    expect(children.take(JSON.stringify({ jsonrpc: "2.0", id: "mb-bridge-2", error: { code: -32602, message: "Missing required per-request MCP metadata" } }))).toBe(true);
+    expect(children.take(JSON.stringify({ jsonrpc: "2.0", id: "mengbot-bridge-1", result: { content: [{ type: "text", text: "typed" }] } }))).toBe(true);
+    expect(children.take(JSON.stringify({ jsonrpc: "2.0", id: "mengbot-bridge-2", error: { code: -32602, message: "Missing required per-request MCP metadata" } }))).toBe(true);
     await expect(typed).resolves.toEqual({ content: [{ type: "text", text: "typed" }] });
     await expect(plain).resolves.toEqual({ content: [{ type: "text", text: "Missing required per-request MCP metadata" }], isError: true });
-    expect(children.take(JSON.stringify({ jsonrpc: "2.0", id: "mb-bridge-1", result: {} }))).toBe(false);
+    expect(children.take(JSON.stringify({ jsonrpc: "2.0", id: "mengbot-bridge-1", result: {} }))).toBe(false);
   });
 
   it("learns the driver's version from its initialize answer or its per-request metadata", () => {

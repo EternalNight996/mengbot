@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createScreenFrameSource, latestTurnFrame, rememberTurnFrame, type ScreenCapture } from "./screen-frame-source.ts";
+import { createScreenFrameSource, latestTurnFrame, rememberTurnFrame, type ScreenCapture } from "./screen/screen-frame-source.ts";
 
 afterEach(() => vi.restoreAllMocks());
 

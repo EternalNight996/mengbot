@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CLOUD_CREDIT_INSTANCE, CloudCreditProvider, cloudCreditInstanceConfig, parseCreditModels } from "./cloud-credit-provider.ts";
+import { CLOUD_CREDIT_INSTANCE, CloudCreditProvider, cloudCreditInstanceConfig, parseCreditModels } from "./cloud/cloud-credit-provider.ts";
 import type { InstanceConfigMap, ProviderInstance, RuntimeEvent } from "./contracts.ts";
 import { OpenAICompatDriver } from "./drivers/openai-compat.ts";
 import { ProviderRegistry } from "./harness/registry.ts";
@@ -85,7 +85,7 @@ describe("the credit's engine on a Cloud home", () => {
     providers.push(provider);
     return provider;
   };
-  beforeEach(() => { data = mkdtempSync(join(tmpdir(), "mb-trial-credit-")); });
+  beforeEach(() => { data = mkdtempSync(join(tmpdir(), "mengbot-trial-credit-")); });
   afterEach(() => {
     for (const provider of providers.splice(0)) provider.close();
     vi.useRealTimers(); vi.unstubAllGlobals();

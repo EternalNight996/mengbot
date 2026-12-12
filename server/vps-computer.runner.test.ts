@@ -14,8 +14,8 @@ vi.mock("./procs.ts", async () => ({
   killCliTree: stopMock,
 }));
 
-import { defaultRunner } from "./vps-computer.ts";
-import { resolveCliSpawn } from "./env-path.ts";
+import { defaultRunner } from "./vps/vps-computer.ts";
+import { resolveCliSpawn } from "./env/env-path.ts";
 
 type FakeChild = EventEmitter & {
   stdin: Writable;

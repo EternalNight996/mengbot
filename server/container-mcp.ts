@@ -1,7 +1,7 @@
 // A stdio bridge into Cua Driver's MCP server in the Local VM. It defines no tools; the shared bridge only answers ping,
 // makes tool schemas provider-safe and keeps error results text-only.
-import { cuaExecArgs } from "./container-computer.ts";
-import { runMcpBridge } from "./mcp-bridge.ts";
+import { cuaExecArgs } from "./container/container-computer.ts";
+import { runMcpBridge } from "./mcp/mcp-bridge.ts";
 
 const [runtime, container, socket] = process.argv.slice(2);
 if (!runtime || !["docker", "podman", "container"].includes(runtime)) {

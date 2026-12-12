@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { BeginTurnRequest, ComposedTurn, CoordinatorHost, HandoffOpener, HandoffOptions, HandoffView, HostTurnResult } from "./coordinator.ts";
 import type { RoomAddress } from "./coordinator.ts";
 import { needsInputQuestion, RuntimeCoordinator, view } from "./runtime-coordinator.ts";
-import { ENVELOPE_MARK } from "./runtime/envelope.ts";
+import { ENVELOPE_MARK, continuationLine } from "./runtime/envelope.ts";
 import type { Assignment, Level, Limits } from "./runtime/types.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
@@ -1153,6 +1153,20 @@ describe("RuntimeCoordinator: modes and openers", () => {
     expect(w.coordinator.status("nope")).toBeUndefined();
   });
 
+  it("keeps an acceptance declared with the request, and treats a different acceptance as different work", () => {
+    const w = world();
+    begun(w, chief, "gen-1");
+    const first = w.coordinator.enqueue(chief, "gen-1", undefined, builder, "How many days?", { acceptance: { kind: "file", spec: "report.md" } });
+    expect(w.coordinator.status(first.node.id)!.assignment.acceptance).toEqual({ kind: "file", spec: "report.md" });
+    // The same words with the same check is one request; a different check must not be joined to the earlier row,
+    // or that check would never run.
+    const same = w.coordinator.enqueue(chief, "gen-1", undefined, builder, "How many days?", { acceptance: { kind: "file", spec: "report.md" } });
+    expect(same.duplicate).toBe(true);
+    const other = w.coordinator.enqueue(chief, "gen-1", undefined, builder, "How many days?", { acceptance: { kind: "command", spec: "pnpm typecheck" } });
+    expect(other.duplicate).toBe(false);
+    expect(other.node.id).not.toBe(first.node.id);
+  });
+
   it("routine opener: the root keeps the run as its requester, the child's envelope has the routine lineage, done_when reaches row and envelope", async () => {
     const w = world();
     const opener: HandoffOpener = { requester: { kind: "routine_run", runId: "run-42" }, origin: { kind: "routine", source: "routine", ref: "routine-1" } };
@@ -1302,8 +1316,10 @@ describe("RuntimeCoordinator: every turn a root (beginTurn, endTurn, answerRoot,
     const first = w.host.runs[0]!;
     expect(first.node).toMatchObject({ id: "gen-1", status: "running", executions: 2 });
     expect(first.resumed).toBe(false);
-    expect(first.composed).toEqual({ text: "The step cap was reached. Every step so far is listed in /handoffs/1.md; read it before going on.",
-      note: "The step cap was reached. Every step so far is listed in /handoffs/1.md; read it before going on.", restartNote: "", turn: "continued" });
+    // P1 of MENGBOT-FIX-PLAN: the continuation points at a small work item and does one thing, not a re-read of
+    // everything. The exact wording lives in continuationLine, so the test reads it from there.
+    expect(first.composed).toEqual({ text: continuationLine({ note: "The step cap was reached.", handoffPath: "/handoffs/1.md" }),
+      note: continuationLine({ note: "The step cap was reached.", handoffPath: "/handoffs/1.md" }), restartNote: "", turn: "continued" });
     expect(first.text).not.toContain("· assignment ");
     await flush();
     expect(w.coordinator.node("gen-1")).toMatchObject({ status: "queued", result: "more", executions: 2 });
@@ -1311,7 +1327,7 @@ describe("RuntimeCoordinator: every turn a root (beginTurn, endTurn, answerRoot,
     w.coordinator.tick();
     const second = w.host.runs[1]!;
     expect(second.composed.turn).toBe("continued");
-    expect(second.text).toBe("The step cap was reached again. Every step so far is listed in /handoffs/2.md; read it before going on.");
+    expect(second.text).toBe(continuationLine({ note: "The step cap was reached again.", handoffPath: "/handoffs/2.md" }));
     await flush();
     expect(w.coordinator.node("gen-1")).toMatchObject({ status: "completed", result: "chief done", executions: 3 });
     expect(w.host.reports).toEqual([]);
@@ -1411,7 +1427,7 @@ describe("RuntimeCoordinator: every turn a root (beginTurn, endTurn, answerRoot,
     expect(second.resumed).toBe(false);
     expect(second.composed.turn).toBe("continued");
     expect(second.composed.restartNote).toBe("");
-    expect(second.text.startsWith(`Step cap: 64 rounds. Every step so far is listed in /handoffs/builder-1.md; read it before going on.\n[From @chief (bot) · assignment ${node.id} for Mengyou · on their behalf at your level]`)).toBe(true);
+    expect(second.text.startsWith(`${continuationLine({ note: "Step cap: 64 rounds.", handoffPath: "/handoffs/builder-1.md" })}\n[From @chief (bot) · assignment ${node.id} for Mengyou · on their behalf at your level]`)).toBe(true);
     expect(second.text.endsWith("Brief from @chief:\nBuild it")).toBe(true);
     expect(second.composed.note.startsWith("Step cap: 64 rounds.")).toBe(true);
     expect(second.composed.note).not.toContain("Brief from");

@@ -1,0 +1,21 @@
+# Single host: CN at /, international at /intl.
+# Deploy: mount ./dist as /srv/market (cn -> /srv/market/cn, intl -> /srv/market/global).
+market.mengbot.com.cn {
+	encode zstd gzip
+	redir /download /download/ 301
+
+	handle_path /intl/* {
+		root * /srv/market/global
+		file_server
+	}
+
+	handle {
+		root * /srv/market/cn
+		file_server
+	}
+
+	header {
+		Cache-Control "public, max-age=300"
+		X-Content-Type-Options nosniff
+	}
+}

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SKINS, SKIN_IDS, DEFAULT_SKIN_CHOICE, PRIOR_INSTALL_SKIN, THEME_SKINS, resolveSkin } from "./skins";
+import { SKINS, SKIN_IDS, PICKER_SKIN_IDS, PICKER_SKINS, DEFAULT_SKIN_CHOICE, PRIOR_INSTALL_SKIN, THEME_SKINS, resolveSkin } from "./skins";
 
 const css = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "../styles.css"),
@@ -63,8 +63,15 @@ describe("skins", () => {
     expect(PRIOR_INSTALL_SKIN).toBe("midnight");
   });
 
-  it("follows the computer between Daylight and Midnight by default", () => {
-    expect(DEFAULT_SKIN_CHOICE).toBe("system");
+  it("offers only the remaining themes", () => {
+    expect(PICKER_SKIN_IDS).toEqual([
+      "dreamy", "halloween", "pop", "foundry", "meadow", "daylight", "dusk", "midnight",
+    ]);
+    expect(PICKER_SKINS.map((skin) => skin.id)).toEqual([...PICKER_SKIN_IDS]);
+  });
+
+  it("defaults to Midnight and still resolves the system choice", () => {
+    expect(DEFAULT_SKIN_CHOICE).toBe("midnight");
     expect(THEME_SKINS).toEqual({ light: "daylight", dark: "midnight" });
     expect(resolveSkin("system", false)).toBe("daylight");
     expect(resolveSkin("system", true)).toBe("midnight");
@@ -92,8 +99,17 @@ describe("skins", () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\[data-skin="halloween"\] main\.bg-app::before/);
   });
 
-  it("adds Ukiyo-e last: a light, static print, its furniture kept off the picker miniature", () => {
-    expect(SKIN_IDS.at(-1)).toBe("ukiyoe");
+  it("appends the animal family after Ukiyo-e: six night scenes, each its own moon", () => {
+    expect(SKIN_IDS.indexOf("ukiyoe")).toBe(13);
+    expect(SKIN_IDS.slice(-6)).toEqual(["stag", "owl", "hummingbird", "otter", "fox", "rabbit"]);
+    for (const id of SKIN_IDS.slice(-6)) {
+      expect(css).toMatch(new RegExp(`@scope \\(\\[data-skin="${id}"\\]:not\\(\\[data-skin-preview\\]\\)\\) to \\(\\[data-skin\\]\\)\\s*\\{\\s*main\\.bg-app\\s*\\{`));
+    }
+    expect(css).toMatch(/\[data-skin="stag"\] \{[^}]*--color-accent: #E3B341;/);
+  });
+
+  it("adds Ukiyo-e before the animal family: a light, static print, its furniture kept off the picker miniature", () => {
+    expect(SKIN_IDS.indexOf("ukiyoe")).toBe(13);
     expect(SKINS.find((s) => s.id === "ukiyoe")?.name).toBe("Ukiyo-e");
     expect(css).toMatch(/\[data-skin="ukiyoe"\] \{[^}]*--code-color-scheme: light;[^}]*--color-bubble-user-ink: #f7f0e1;/);
     expect(css).toMatch(/@scope \(\[data-skin="ukiyoe"\]\) to \(\[data-skin\]\)\s*\{\s*\.bg-bubble-user\s*\{/);
@@ -102,6 +118,16 @@ describe("skins", () => {
     const print = css.match(/@scope \(\[data-skin="ukiyoe"\]:not\(\[data-skin-preview\]\)\) to \(\[data-skin\]\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
     expect(print).toContain("feTurbulence");
     expect(print).not.toContain("animation");
+  });
+
+  it("adds Dreamy before Ukiyo-e: dark, with its starlight kept off the picker miniature", () => {
+    expect(SKIN_IDS).toContain("dreamy");
+    expect(SKINS.find((s) => s.id === "dreamy")?.name).toBe("Dreamy");
+    expect(SKIN_IDS.indexOf("dreamy")).toBeLessThan(SKIN_IDS.indexOf("ukiyoe"));
+    expect(css).toMatch(/@scope \(\[data-skin="dreamy"\]:not\(\[data-skin-preview\]\)\) to \(\[data-skin\]\)\s*\{\s*main\.bg-app\s*\{/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\[data-skin="dreamy"\] main\.bg-app::before/);
+    expect(css).toMatch(/\[data-skin="dreamy"\] \.dreamy-float\s*\{[^}]*animation:/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*\[data-skin="dreamy"\] \.dreamy-float\s*\{\s*animation: none;/);
   });
 
   it("describes each skin exactly once", () => {

@@ -56,7 +56,7 @@ const STAR = "Enjoying MengBot?";
 const signedOut: CloudAccountState = { status: "signed-out" };
 const free: CloudAccountState = { status: "connected", account: { id: "a", email: "person@example.test" }, entitlement: { plan: "free", status: "inactive", expiresAt: null, version: 1 } };
 const paid = (extra: Partial<CloudAccountState> = {}): CloudAccountState => ({ ...free, entitlement: { plan: "pro", tier: "pro", status: "active", expiresAt: NOW + 30 * DAY, version: 2 }, ...extra });
-const ready = { status: "ready" as const, origin: "https://mb-u-1.fly.dev" };
+const ready = { status: "ready" as const, origin: "https://mengbot-u-1.fly.dev" };
 const trial = (state: CloudTrial["state"], extra: Partial<CloudTrial> = {}): CloudTrial =>
   ({ state, tier: "pro", endsAt: NOW + DAY, amount: 4900, chargeAt: NOW + DAY, holdUntil: null, deleteAt: null, keep: "none", ...extra });
 
@@ -70,7 +70,7 @@ let accountListeners: Set<(next: CloudAccountState) => void>;
 let now: number;
 
 const PRELOAD = readFileSync(join(process.cwd(), "electron", "preload.cjs"), "utf8").replace(/\r\n/g, "\n");
-const LOCAL_ORIGIN = "http://127.0.0.1:8799", MY_CLOUD = "https://mb-u-1.fly.dev", VPS = "https://bots.example.test";
+const LOCAL_ORIGIN = "http://127.0.0.1:8799", MY_CLOUD = "https://mengbot-u-1.fly.dev", VPS = "https://bots.example.test";
 type Page = "local" | "cloud" | "server";
 type Handler = (event: { page: Page; returnValue?: unknown }, ...args: unknown[]) => unknown;
 interface Desktop {
@@ -97,7 +97,7 @@ function windowOn(origin: string, { click = true } = {}) {
   const page: Page = origin === LOCAL_ORIGIN ? "local" : origin === MY_CLOUD ? "cloud" : "server";
   let ogb: Record<string, unknown> = {};
   vm.runInNewContext(PRELOAD, {
-    process: { platform: "darwin", argv: [`--mb-local-origin=${LOCAL_ORIGIN}`, "--mb-company-desktop=1"] },
+    process: { platform: "darwin", argv: [`--mengbot-local-origin=${LOCAL_ORIGIN}`, "--mengbot-company-desktop=1"] },
     location: { origin }, navigator: { userActivation: { isActive: click } }, TextEncoder,
     require: () => ({ webUtils: {}, contextBridge: { exposeInMainWorld: (_name: string, value: Record<string, unknown>) => { ogb = value; } },
       ipcRenderer: { on() {}, removeListener() {}, send() {},
@@ -510,7 +510,7 @@ describe("the MengBot website offer", () => {
     press(CLAIM); await flush();
     expect(window.ogb?.openExternal).toHaveBeenCalledWith(boatClaimMailto());
     const draft = new URL(vi.mocked(window.ogb!.openExternal!).mock.calls[0]![0]);
-    expect(`${draft.protocol}${draft.pathname}`).toBe("mailto:eternalnightyeah2@yeah.net");
+    expect(`${draft.protocol}${draft.pathname}`).toBe("mailto:mengbot996@163.com");
     expect(draft.searchParams.get("subject")).toBe("MengBot website enquiry");
     expect(draft.searchParams.get("body")!.replace(/\r\n/g, "\n")).toBe("Hi MengBot team,\n\nI am using MengBot and would like to ask about ___.\n\nThanks!");
     expect(vi.mocked(api).mock.calls.map(([path]) => path), "only the dismissal is saved").toEqual(["/api/config"]);
@@ -523,7 +523,7 @@ describe("the MengBot website offer", () => {
     vi.mocked(window.ogb!.openExternal!).mockRejectedValueOnce(new Error("no mail app"));
     press(CLAIM); await flush();
     const after = render();
-    expect(after).toContain(html("Couldn't open your email app. Write to eternalnightyeah2@yeah.net instead."));
+    expect(after).toContain(html("Couldn't open your email app. Write to mengbot996@163.com instead."));
     expect(after).toContain(html(TITLE)); expect(storage.get(BOAT_OFFER_NOTICE)).toBeUndefined();
   });
 

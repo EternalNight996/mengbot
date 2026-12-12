@@ -5,7 +5,7 @@ import { siteOf } from "../shared/site.ts";
 import {
   PageHealthReader, collapsePath, healthLine, newEntries, reduceRequest, sanitizePageText, unansweredWorthSaying,
   type FailedRequest, type HealthDelta, type RelayRead,
-} from "./browser-page-health.ts";
+} from "./browser/browser-page-health.ts";
 
 const key = (entry: { text: string }) => entry.text;
 const entries = (...texts: string[]) => texts.map((text) => ({ text }));

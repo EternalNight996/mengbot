@@ -3,15 +3,15 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
-import { CaptureBuffer, capturePrompt, newCandidates, parseCandidates, topicFileName, type CaptureTurn } from "./memory-capture.ts";
-import { passageMatcher } from "./memory-entries.ts";
-import { mergeTopicText, parseTopicHeader } from "./memory-topics.ts";
-import { applyMoves, MAX_MOVES, organizeCandidates, ORGANIZE_MARKER, parseMoves } from "./memory-organize.ts";
-import { flushMemoryJournal, readMemoryJournal } from "./memory-journal.ts";
-import { applyTidy, contradictionBudget, contradictionCandidates, parseContradictions, planTidy } from "./memory-tidy.ts";
-import { createMemoryUpkeep, MAX_PENDING_THREADS, NO_TEXT_ENGINE, type UpkeepBot, type UpkeepEngine } from "./memory-upkeep.ts";
-import { closeMessageDb } from "./message-db.ts";
-import { aboutMeLine, appendAboutMe, clearForgotten, commitLearned, listLearnedFacts, planLearned, rememberForgotten, removeLearned } from "./profile-learned.ts";
+import { CaptureBuffer, capturePrompt, newCandidates, parseCandidates, topicFileName, type CaptureTurn } from "./memory/memory-capture.ts";
+import { passageMatcher } from "./memory/memory-entries.ts";
+import { mergeTopicText, parseTopicHeader } from "./memory/memory-topics.ts";
+import { applyMoves, MAX_MOVES, organizeCandidates, ORGANIZE_MARKER, parseMoves } from "./memory/memory-organize.ts";
+import { flushMemoryJournal, readMemoryJournal } from "./memory/memory-journal.ts";
+import { applyTidy, contradictionBudget, contradictionCandidates, parseContradictions, planTidy } from "./memory/memory-tidy.ts";
+import { createMemoryUpkeep, MAX_PENDING_THREADS, NO_TEXT_ENGINE, type UpkeepBot, type UpkeepEngine } from "./memory/memory-upkeep.ts";
+import { closeMessageDb } from "./message/message-db.ts";
+import { aboutMeLine, appendAboutMe, clearForgotten, commitLearned, listLearnedFacts, planLearned, rememberForgotten, removeLearned } from "./profile/profile-learned.ts";
 import { ensureWorkspace, readMemoryTopic, workspaceDir, writeMemoryFile, writeMemoryTopic, WORKSPACES_DIR } from "./workspace.ts";
 
 const TODAY = "2026-09-25";

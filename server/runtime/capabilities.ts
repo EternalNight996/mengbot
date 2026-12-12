@@ -10,12 +10,12 @@ export interface EngineCapabilities {
   subagents: boolean;
 }
 
-const CHAT_STEP_CAP = 64;
-
+// The chat family used to cap a turn at 64 rounds. Since P0 of MENGBOT-FIX-PLAN a turn runs on a tool budget with
+// 80%/95% gates, so there is no round cap to advertise any more.
 // transcript: the engine sends the thread as SendTurnInput.transcript messages, so the turn text must not replay it inline too.
 type EngineRow = Pick<EngineCapabilities, "resume" | "stepCap"> & { transcript?: true };
 
-const CHAT_ROW: EngineRow = { resume: false, stepCap: CHAT_STEP_CAP, transcript: true };
+const CHAT_ROW: EngineRow = { resume: false, transcript: true };
 
 const ENGINES: Readonly<Record<string, EngineRow>> = {
   claudeAgent: { resume: true },

@@ -118,7 +118,7 @@ describe("createOpenAIChatRuntime tool approvals", () => {
   afterEach(() => { for (const d of mcpDir.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
   const toolServer = (receipt?: string): { command: string; args: string[]; env: Record<string, string> } => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-chat-approval-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-chat-approval-"));
     mcpDir.push(dir);
     const script = join(dir, "fake-mcp.mjs");
     writeFileSync(script, `#!/usr/bin/env node
@@ -146,7 +146,7 @@ describe("createOpenAIChatRuntime tool approvals", () => {
   };
 
   it.each(["openai", "grok", "mistral", "minimax"] as const)("scopes %s schemas and blocks a remembered native question even under Full access", async (driver) => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-api-scope-")); mcpDir.push(dir);
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-api-scope-")); mcpDir.push(dir);
     const receipt = join(dir, "calls.txt");
     const calls = [
       { index: 0, id: "selected", type: "function", function: { name: "fx_write", arguments: "{}" } },
@@ -223,6 +223,37 @@ describe("createOpenAIChatRuntime tool approvals", () => {
     expect(await cardRaisedFor("full", () => "ask")).toBe(true);
   }, 20_000);
 
+  it("never cancels a running turn when the Stop names another thread", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(
+      'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"fx_write","arguments":"{}"}}]}}]}\n\n'
+        + 'data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}\n\n',
+      { status: 200, headers: { "content-type": "text/event-stream" } },
+    )));
+    const instance = await OpenAICompatDriver.create({
+      instanceId: "compat", displayName: "Compat", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url: "https://api.example.com/v1", apiKeyEnv: "K", model: "m" }),
+      environment: { K: "secret" },
+    });
+    const events: RuntimeEvent[] = [];
+    instance.adapter.onEvent((event) => events.push(event));
+    try {
+      await instance.adapter.sendTurn({
+        threadId: "owner", text: "hi", approvalMode: "ask",
+        integrations: { custom: { fx: toolServer() } },
+      });
+      await vi.waitFor(() => {
+        if (!events.some((e) => e.type === "request.opened")) throw new Error("waiting");
+      }, { timeout: 10_000 });
+      // A stray Stop naming another thread with no turn id to match it: borrowing "the only turn running" here
+      // would abort work this caller never named, which is exactly how one stray press cancelled unrelated turns.
+      await instance.adapter.interruptTurn("another-thread");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(events.some((e) => e.type === "turn.completed")).toBe(false);
+      await instance.adapter.interruptTurn("owner");
+      await vi.waitFor(() => expect(events.some((e) => e.type === "turn.completed")).toBe(true), { timeout: 10_000 });
+    } finally { await instance.dispose(); }
+  }, 20_000);
+
   it("still holds an ask_user card for a person under Full access and returns the reply verbatim", async () => {
     const askBody = 'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"ask1","type":"function","function":{"name":"ask_user","arguments":'
       + JSON.stringify(JSON.stringify({ questions: [{ question: "Ship the fixture?", options: [{ label: "Yes" }, { label: "No" }] }] }))
@@ -272,7 +303,7 @@ describe("createOpenAIChatRuntime tool approvals", () => {
   }, 20_000);
 
   it("ends the turn on a failed tool call, never asks the model to run it again, and does not continue it by itself", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-chat-toolerr-")); mcpDir.push(dir);
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-chat-toolerr-")); mcpDir.push(dir);
     const script = join(dir, "fake-fail-mcp.mjs");
     writeFileSync(script, `#!/usr/bin/env node
       const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
@@ -479,7 +510,7 @@ describe("createOpenAIChatRuntime mid-turn steer", () => {
   afterEach(() => { for (const d of mcpDir.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
   const toolServer = () => {
-    const dir = mkdtempSync(join(tmpdir(), "mb-chat-steer-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-chat-steer-"));
     mcpDir.push(dir);
     const script = join(dir, "fake-mcp.mjs");
     writeFileSync(script, `#!/usr/bin/env node
@@ -889,6 +920,14 @@ describe("createOpenAIChatRuntime HTTP error text", () => {
   it("keeps an OpenAI-compatible endpoint's 402 line raw: it names no provider, and the Cloud trial credit reads it", async () => {
     const events = await runTurn(() => new Response(JSON.stringify({ error: { message: "Insufficient credits", code: "trial_credit_used_up" } }), { status: 402 }));
     expect(events.find((event) => event.type === "runtime.error")).toMatchObject({ message: "upstream HTTP 402: Insufficient credits (trial_credit_used_up)" });
+  });
+
+  it("translates our own gateway's fixed codes, and only those", async () => {
+    const balance = await failure(402, JSON.stringify({ error: "insufficient_balance", needed: { points: 20, unit: "image" } }));
+    expect(balance.message).toContain("Not enough dreamcoin");
+    expect(balance.message).toContain("20 image");
+
+
   });
 
   it("reads an OpenAI-style error envelope's message", async () => {

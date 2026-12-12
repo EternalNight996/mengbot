@@ -227,7 +227,7 @@ test("repeated quit requests join the exact same child cleanup", async (t) => {
 
 const LOCAL_FIXTURE = { id: "l1", kind: "local", name: "Work", dataDir: "/Users/me/.mengbot-work", missing: false };
 
-function runForget(state) {
+function runForget(state, { dialogResponse = 0 } = {}) {
   const start = MAIN_SOURCE.indexOf("async function forgetEnvironment(");
   const end = MAIN_SOURCE.indexOf("function showContextMenu(", start);
   assert.ok(start > 0 && end > start, "the forget helper exists");
@@ -237,7 +237,7 @@ function runForget(state) {
     environmentsState: state,
     localSwitchInFlight: false,
     runningDataDir: null,
-    dialog: { showMessageBox: async (options) => { calls.dialogs.push(options); return { response: 0 }; } },
+    dialog: { showMessageBox: async (options) => { calls.dialogs.push(options); return { response: dialogResponse }; } },
     sharingController: () => ({ forget: (entry) => calls.shares.push(entry.id) }),
     persistEnvironments: (next) => { calls.persisted.push(next); context.environmentsState = next; },
     withoutEnvironment: env.withoutEnvironment,
@@ -265,11 +265,11 @@ test("forgetting the ACTIVE local environment is refused with {error:active} and
   assert.deepEqual(calls, { dialogs: [], shares: [], persisted: [], navigated: [], rm: [] });
 });
 
-test("forgetting a local environment asks nothing of the user, and a failed purge keeps the entry with {error:purge}", async () => {
+test("a failed purge keeps the entry with {error:purge} once the delete is agreed to", async () => {
   const { calls, context } = runForget({ environments: [LOCAL_FIXTURE], activeId: "local" });
   context.__rmThrows = true;
-  assert.deepEqual(plain(await context.forgetEnvironment("l1", true)), { ok: false, error: "purge" });
-  assert.equal(calls.dialogs.length, 0, "no remote-worded confirmation for a local entry");
+  assert.deepEqual(plain(await context.forgetEnvironment("l1", true, true)), { ok: false, error: "purge" });
+  assert.equal(calls.dialogs.length, 0, "an agreed delete asks nothing more");
   assert.deepEqual(calls.persisted, [], "a failed purge must not remove the entry from the registry");
 });
 
@@ -279,13 +279,24 @@ test("forgetting a local environment with files kept or purged removes it and an
   assert.deepEqual(keep.calls.shares, ["l1"]);
   assert.deepEqual(keep.calls.rm, []);
   assert.deepEqual(plain(keep.calls.persisted[0].environments), []);
-  assert.equal(keep.calls.dialogs.length, 0);
+  assert.equal(keep.calls.dialogs.length, 0, "forgetting the entry and keeping its files asks nothing");
   const purged = runForget({ environments: [LOCAL_FIXTURE], activeId: "local" });
-  assert.deepEqual(plain(await purged.context.forgetEnvironment("l1", true)), { ok: true });
+  assert.deepEqual(plain(await purged.context.forgetEnvironment("l1", true, true)), { ok: true });
   // forgetEnvironment hands rm the path.resolve()d dir — drive-prefixed on Windows.
   assert.deepEqual(purged.calls.rm, [path.resolve(LOCAL_FIXTURE.dataDir)]);
   assert.deepEqual(plain(purged.calls.persisted[0].environments), []);
   assert.equal(purged.calls.dialogs.length, 0);
+});
+
+test("deleting a local workspace's folder is asked first, and a refusal deletes nothing", async () => {
+  const { calls, context } = runForget({ environments: [LOCAL_FIXTURE], activeId: "local" }, { dialogResponse: 1 });
+  assert.deepEqual(plain(await context.forgetEnvironment("l1", true)), { ok: false, error: "cancelled" });
+  assert.equal(calls.dialogs.length, 1, "one confirmation before an irreversible delete");
+  assert.match(calls.dialogs[0].message, /Delete .* and its files/);
+  assert.match(calls.dialogs[0].detail, /cannot be undone/);
+  assert.deepEqual(calls.rm, [], "nothing is deleted");
+  assert.deepEqual(calls.persisted, [], "the entry stays in the registry");
+  assert.deepEqual(calls.shares, [], "sharing stops only after the delete");
 });
 
 test("forgetting a remote environment keeps its sign-out confirmation and answers {ok:true}", async () => {
@@ -302,7 +313,7 @@ test("forgetting a local environment whose folder the server child uses is refus
   const { calls, context } = runForget({ environments: [LOCAL_FIXTURE], activeId: "r-remote" });
   // Resolved like the guard resolves the entry's dir, so the comparison holds on Windows too.
   context.runningDataDir = path.resolve(LOCAL_FIXTURE.dataDir);
-  assert.deepEqual(plain(await context.forgetEnvironment("l1", true)), { ok: false, error: "active" });
+  assert.deepEqual(plain(await context.forgetEnvironment("l1", true, true)), { ok: false, error: "active" });
   assert.deepEqual(calls.rm, []);
   assert.deepEqual(calls.persisted, [], "the live entry stays in the registry");
 });
@@ -310,19 +321,19 @@ test("forgetting a local environment whose folder the server child uses is refus
 test("forgetting a local environment while a switch is in flight is refused with {error:busy}", async () => {
   const { calls, context } = runForget({ environments: [LOCAL_FIXTURE], activeId: "local" });
   context.localSwitchInFlight = true;
-  assert.deepEqual(plain(await context.forgetEnvironment("l1", true)), { ok: false, error: "busy" });
+  assert.deepEqual(plain(await context.forgetEnvironment("l1", true, true)), { ok: false, error: "busy" });
   assert.deepEqual(calls.rm, []);
 });
 
 test("a purge of a missing folder still removes the entry (rm runs with force)", async () => {
   const { calls, context, rmOptions } = runForget({ environments: [LOCAL_FIXTURE], activeId: "local" });
-  assert.deepEqual(plain(await context.forgetEnvironment("l1", true)), { ok: true });
+  assert.deepEqual(plain(await context.forgetEnvironment("l1", true, true)), { ok: true });
   assert.deepEqual(calls.rm, [path.resolve(LOCAL_FIXTURE.dataDir)]);
   assert.deepEqual(plain(rmOptions), [{ recursive: true, force: true }]);
 });
 
 function switchFixture(t, { startResults = [], releaseLeaseThrows = false, stopUtilityServer = async () => true } = {}) {
-  const targetDir = mkdtempSync(join(tmpdir(), "mb-switch-fixture-"));
+  const targetDir = mkdtempSync(join(tmpdir(), "mengbot-switch-fixture-"));
   t.after(() => rmSync(targetDir, { recursive: true, force: true }));
   const forks = [];
   let forkIndex = 0;

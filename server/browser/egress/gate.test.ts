@@ -6,7 +6,7 @@ import * as NodeOS from "node:os";
 import type { NetworkInterfaceInfo } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { LinkOpened } from "../../../electron/device-link-protocol.mjs";
+import type { LinkOpened } from "../../../shared/runtime/device-link-protocol.mjs";
 import { gateChromeFlags, openGate, resolveTarget, type EgressGate, type GateTarget } from "./gate.ts";
 import { ownAddresses, refusalFor, type EgressRules, type Refusal } from "./policy.ts";
 
@@ -14,7 +14,7 @@ import { ownAddresses, refusalFor, type EgressRules, type Refusal } from "./poli
 const OWN_PUBLIC_IPV4 = "198.51.100.7";
 const interfaces = (): NodeJS.Dict<NetworkInterfaceInfo[]> => ({
   ...NodeOS.networkInterfaces(),
-  "mb-test": [{ address: OWN_PUBLIC_IPV4, netmask: "255.255.255.0", family: "IPv4", mac: "00:00:00:00:00:00", internal: false, cidr: `${OWN_PUBLIC_IPV4}/24` }],
+  "mengbot-test": [{ address: OWN_PUBLIC_IPV4, netmask: "255.255.255.0", family: "IPv4", mac: "00:00:00:00:00:00", internal: false, cidr: `${OWN_PUBLIC_IPV4}/24` }],
 });
 
 const serverRules: EgressRules = { host: "server", ownPort: () => false, botPort: async () => false, localNetwork: false, allowed: () => false };
@@ -314,7 +314,7 @@ describe("egress gate with the person's own computer as the way out", () => {
       expect(code).toBe(2);
     }
     expect(way.asked, "nothing private is ever asked of the person's computer").toEqual([]);
-    expect(refusals.map(([, reason]) => reason)).toEqual(["mb", "mb", "local-network", "metadata", "local-network", "local-network", "this-computer"]);
+    expect(refusals.map(([, reason]) => reason)).toEqual(["mengbot", "mengbot", "local-network", "metadata", "local-network", "local-network", "this-computer"]);
   });
 
   it("refuses Reddit before anything else, and never asks the person's computer for it", async () => {

@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 
-import { browserRestoreKey } from "./browser-engine.ts";
-import { connectCdp, decryptBrowserState, encryptBrowserState, listSignedInSites, signOutOfSites, signedInSites, type BrowserSitesTarget, type CdpEvent } from "./browser-sites.ts";
+import { browserRestoreKey } from "./browser/browser-engine.ts";
+import { connectCdp, decryptBrowserState, encryptBrowserState, listSignedInSites, signOutOfSites, signedInSites, type BrowserSitesTarget, type CdpEvent } from "./browser/browser-sites.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const KEY = "a".repeat(64);
@@ -37,7 +37,7 @@ afterEach(async () => {
 });
 
 function profile(session = "work") {
-  const home = mkdtempSync(join(tmpdir(), "mb-browser-sites-"));
+  const home = mkdtempSync(join(tmpdir(), "mengbot-browser-sites-"));
   scratch.push(home);
   const directory = join(home, ".agent-browser", "sessions");
   mkdirSync(directory, { recursive: true });

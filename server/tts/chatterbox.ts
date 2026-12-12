@@ -1,7 +1,15 @@
 // The server address and model id are settings, not secrets (the server is the user's own machine): shown in full.
+// A key is optional: a local Chatterbox server has none, while an aggregated `/audio/speech` endpoint wants a bearer
+// key. When one is saved it goes to this address only, never to another voice provider.
 import type { Audio, Voice } from "./elevenlabs.ts";
 
 export const DEFAULT_MODEL = "chatterbox-turbo";
+
+/** The headers every request to the configured speech endpoint carries. */
+function headersFor(extra: Record<string, string>, apiKey?: string): Record<string, string> {
+  const key = apiKey?.trim();
+  return { ...extra, ...(key ? { authorization: "Bearer " + key } : {}) };
+}
 
 /** Most Chatterbox servers speak with one built-in voice unless told otherwise. */
 export const FALLBACK_VOICES: Voice[] = [
@@ -41,46 +49,61 @@ async function request(url: string, init: RequestInit, what: string, baseUrl: st
   }
 }
 
-export async function listChatterboxVoices(baseUrl: string): Promise<Voice[]> {
+/**
+ * Voices of an OpenAI-compatible speech endpoint.
+ *
+ * `/audio/voices` first: it is the endpoint that means "these are voices". `/models` second, because some
+ * Chatterbox servers only publish there — but a general gateway (ours included) lists *models* there, and showing
+ * `mengbot-deepseek-flash` in a voice picker is worse than showing the built-in fallback.
+ */
+export async function listChatterboxVoices(baseUrl: string, apiKey?: string): Promise<Voice[]> {
+  const fromVoicesEndpoint = await voicesFromPath(baseUrl, apiKey);
+  if (fromVoicesEndpoint.length) return fromVoicesEndpoint;
+  const fromModels = await voicesFromModels(baseUrl, apiKey);
+  if (fromModels.length) return fromModels;
+  return FALLBACK_VOICES;
+}
+
+async function voicesFromPath(baseUrl: string, apiKey?: string): Promise<Voice[]> {
   try {
-    try {
-      const res = await request(
-        `${apiRoot(baseUrl)}/models`,
-        { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10_000) },
-        "listing voices",
-        baseUrl,
-      );
-      if (res.ok) {
-        const body = await safeJson(res);
-        const voices = (body?.data ?? [])
-          .map((m: any): Voice => ({ id: String(m?.id ?? ""), label: String(m?.id ?? "") }))
-          .filter((v: Voice) => v.id);
-        if (voices.length) return voices;
-      }
-    } catch {
-    }
-    // Some servers (Chatterbox-TTS-Server) list voices here instead.
-    const voicesRes = await request(
+    const res = await request(
       `${apiRoot(baseUrl)}/audio/voices`,
-      { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10_000) },
+      { headers: headersFor({ accept: "application/json" }, apiKey), signal: AbortSignal.timeout(10_000) },
       "listing voices",
       baseUrl,
     );
-    if (voicesRes.ok) {
-      const body = await safeJson(voicesRes);
-      const voices = (body?.voices ?? [])
-        .map((entry: any): Voice => {
-          // Chatterbox-TTS-Server returns filename strings; its docs describe { filename, display_name } objects.
-          if (typeof entry === "string") return { id: entry, label: entry };
-          const id = String(entry?.filename ?? entry?.id ?? "");
-          return { id, label: String(entry?.display_name ?? entry?.name ?? id) };
-        })
-        .filter((v: Voice) => v.id);
-      if (voices.length) return voices;
-    }
+    if (!res.ok) return [];
+    const body = await safeJson(res);
+    return (body?.voices ?? [])
+      .map((entry: any): Voice => {
+        // Chatterbox-TTS-Server returns filename strings; its docs describe { filename, display_name } objects.
+        if (typeof entry === "string") return { id: entry, label: entry };
+        const id = String(entry?.filename ?? entry?.id ?? "");
+        // `label` is what our own gateway sends ("女声·少女"); display_name/name are the other servers' spellings.
+        return { id, label: String(entry?.label ?? entry?.display_name ?? entry?.name ?? id) };
+      })
+      .filter((v: Voice) => v.id);
   } catch {
+    return [];
   }
-  return FALLBACK_VOICES;
+}
+
+async function voicesFromModels(baseUrl: string, apiKey?: string): Promise<Voice[]> {
+  try {
+    const res = await request(
+      `${apiRoot(baseUrl)}/models`,
+      { headers: headersFor({ accept: "application/json" }, apiKey), signal: AbortSignal.timeout(10_000) },
+      "listing voices",
+      baseUrl,
+    );
+    if (!res.ok) return [];
+    const body = await safeJson(res);
+    return (body?.data ?? [])
+      .map((m: any): Voice => ({ id: String(m?.id ?? ""), label: String(m?.label ?? m?.name ?? m?.id ?? "") }))
+      .filter((v: Voice) => v.id);
+  } catch {
+    return [];
+  }
 }
 
 /** wav: every browser plays it and every compatible server makes it. The server's own content-type wins. */
@@ -89,12 +112,13 @@ export async function synthesizeChatterbox(
   voiceId: string,
   baseUrl: string,
   model?: string,
+  apiKey?: string,
 ): Promise<Audio> {
   const res = await request(
     `${apiRoot(baseUrl)}/audio/speech`,
     {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "audio/wav" },
+      headers: headersFor({ "content-type": "application/json", accept: "audio/wav" }, apiKey),
       body: JSON.stringify({ model: model?.trim() || DEFAULT_MODEL, input: text, voice: voiceId, response_format: "wav" }),
       signal: AbortSignal.timeout(60_000),
     },

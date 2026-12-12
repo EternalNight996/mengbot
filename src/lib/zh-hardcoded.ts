@@ -1,7 +1,8 @@
 // Localizes hardcoded English strings that components still render directly.
 // This is a stopgap: new strings should use t(), and this map shrinks over time.
+// The Chinese pack is fetched as its own chunk and only for a Chinese session, so the launch bundle stays English-only
+// (see src/components/lazy-screens.test.ts).
 import en from "@/locales/en.json";
-import zh from "@/locales/zh.json";
 import { activeLocale } from "@/lib/i18n";
 
 const manual: Record<string, string> = {
@@ -80,18 +81,28 @@ const manual: Record<string, string> = {
   "Too many calls: this key takes 10 a minute": "调用过于频繁：该密钥每分钟限 10 次",
 };
 
-const fromLocales: Record<string, string> = {};
-for (const [key, value] of Object.entries(en)) {
-  const translated = (zh as Record<string, string>)[key];
-  // A name that reads the same in both languages ("Cloud", "ChatGPT") is no translation: writing it back unchanged
-  // would fire the observer again for the same text, and the page would never stop translating it (see rewrite()).
-  if (typeof value === "string" && typeof translated === "string" && value.trim() && !value.includes("{")
-    && translated !== value && !(value in manual)) {
-    fromLocales[value] = translated;
+/** The English a page shows → the Chinese to show instead, from the pack plus the overrides above. */
+export function dictionaryFrom(zh: Record<string, string>): Record<string, string> {
+  const fromLocales: Record<string, string> = {};
+  for (const [key, value] of Object.entries(en)) {
+    const translated = zh[key];
+    // A name that reads the same in both languages ("Cloud", "ChatGPT") is no translation: writing it back unchanged
+    // would fire the observer again for the same text, and the page would never stop translating it (see rewrite()).
+    if (typeof value === "string" && typeof translated === "string" && value.trim() && !value.includes("{")
+      && translated !== value && !(value in manual)) {
+      fromLocales[value] = translated;
+    }
   }
+  return { ...fromLocales, ...manual };
 }
 
-const dictionary: Record<string, string> = { ...fromLocales, ...manual };
+let tables: Record<string, string> | null = null;
+
+/** The mapping, loading the Chinese pack once. An English session never asks, so it never downloads the pack. */
+export async function hardcodedDictionary(): Promise<Record<string, string>> {
+  if (!tables) tables = dictionaryFrom((await import("@/locales/zh.json")).default as Record<string, string>);
+  return tables;
+}
 
 const SKIP_TAGS = new Set(["CODE", "PRE", "TEXTAREA", "INPUT", "SCRIPT", "STYLE", "KBD", "SAMP"]);
 
@@ -104,10 +115,10 @@ function rewrite(value: string, trimmed: string, replacement: string): string | 
 }
 
 /** The Chinese for an English string this page shows as is, or null when there is nothing to change. */
-export function localize(value: string): string | null {
+export function localize(value: string, table: Record<string, string>): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
-  const direct = dictionary[trimmed];
+  const direct = table[trimmed];
   if (direct) return rewrite(value, trimmed, direct);
   const worked = trimmed.match(/^Worked for (\d+)s$/);
   if (worked) return rewrite(value, trimmed, "用时 " + worked[1] + " 秒");
@@ -121,18 +132,18 @@ function skipped(el: Element | null): boolean {
   return false;
 }
 
-function translateText(node: Text): void {
+function translateText(node: Text, table: Record<string, string>): void {
   if (skipped(node.parentElement)) return;
-  const next = localize(node.nodeValue ?? "");
+  const next = localize(node.nodeValue ?? "", table);
   if (next !== null) node.nodeValue = next;
 }
 
-function translateAttributes(el: Element): void {
+function translateAttributes(el: Element, table: Record<string, string>): void {
   if (skipped(el)) return;
   for (const name of ["placeholder", "title", "aria-label"]) {
     const value = el.getAttribute(name);
     if (!value) continue;
-    const next = localize(value);
+    const next = localize(value, table);
     if (next !== null) el.setAttribute(name, next);
   }
 }
@@ -140,19 +151,19 @@ function translateAttributes(el: Element): void {
 // Re-entrancy guard: our own writes trigger the observer again.
 let busy = false;
 
-function translateTree(root: Node): void {
+function translateTree(root: Node, table: Record<string, string>): void {
   if (!activeLocale().startsWith("zh")) return;
   if (busy) return;
   busy = true;
   try {
-    if (root.nodeType === Node.TEXT_NODE) translateText(root as Text);
+    if (root.nodeType === Node.TEXT_NODE) translateText(root as Text, table);
     else if (root.nodeType === Node.ELEMENT_NODE) {
-      translateAttributes(root as Element);
+      translateAttributes(root as Element, table);
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
       let current = walker.nextNode();
       while (current) {
-        if (current.nodeType === Node.TEXT_NODE) translateText(current as Text);
-        else translateAttributes(current as Element);
+        if (current.nodeType === Node.TEXT_NODE) translateText(current as Text, table);
+        else translateAttributes(current as Element, table);
         current = walker.nextNode();
       }
     }
@@ -161,15 +172,24 @@ function translateTree(root: Node): void {
   }
 }
 
-export function startHardcodedZh(): void {
+/** Start translating, once the page is drawn. Resolves without fetching anything in an English session. */
+export async function startHardcodedZh(): Promise<void> {
   if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
-  translateTree(document.body);
+  if (!activeLocale().startsWith("zh")) return;
+  let table: Record<string, string>;
+  try {
+    table = await hardcodedDictionary();
+  } catch {
+    // The pack chunk failed to load: the page stays English rather than half-translated.
+    return;
+  }
+  translateTree(document.body, table);
   const observer = new MutationObserver((records) => {
     if (busy || !activeLocale().startsWith("zh")) return;
     for (const record of records) {
-      if (record.type === "childList") record.addedNodes.forEach((node) => translateTree(node));
-      else if (record.type === "characterData" && record.target.nodeType === Node.TEXT_NODE) translateText(record.target as Text);
-      else if (record.type === "attributes" && record.target.nodeType === Node.ELEMENT_NODE) translateAttributes(record.target as Element);
+      if (record.type === "childList") record.addedNodes.forEach((node) => translateTree(node, table));
+      else if (record.type === "characterData" && record.target.nodeType === Node.TEXT_NODE) translateText(record.target as Text, table);
+      else if (record.type === "attributes" && record.target.nodeType === Node.ELEMENT_NODE) translateAttributes(record.target as Element, table);
     }
   });
   observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["placeholder", "title", "aria-label"] });

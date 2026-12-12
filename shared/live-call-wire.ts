@@ -1,6 +1,8 @@
 /** A Live call as the wire carries it: its state, the record a finished call
  * leaves, and the non-secret Live settings. Types only; `wire.ts` re-exports them. */
 
+import type { DomesticLiveProviderId } from "./live-providers.ts";
+
 /** Which app holds the microphone of a Live call: the desktop app (its own
  * page or a server's page in it), a web browser, or a phone. Self-declared;
  * for display and logs only. The phone apps show a value they do not know as
@@ -45,8 +47,21 @@ export interface LiveCallRecord {
   title?: string;
 }
 
+/**
+ * 一通真语音通话里说出来的话，按顺序存下来：谁说的、说了什么。
+ * 与 {@link LiveCallRecord} 分开：那个结构是「绝不含语音内容」的元数据，这份是内容本身，挂在那条通话消息上。
+ */
+export interface LiveCallTranscript {
+  lines: Array<{ role: "user" | "assistant"; text: string }>;
+  /** 说得太多时只留前 N 行，界面据此提示「只保留了一部分」。 */
+  truncated?: boolean;
+}
+
 /** Who runs a Live call's GPT-Live session: OpenAI itself, or a GPT-Live deployment on the user's own Azure OpenAI / Foundry resource. */
-export type LiveProvider = "openai" | "azure" | "moss" | "doubao" | "qwen";
+export type LiveProvider = "openai" | "azure";
+
+/** Everything a person can choose for a call: the two GPT-Live hosts, or a China-hosted realtime model that speaks its own WebSocket protocol. */
+export type LiveProviderChoice = LiveProvider | DomesticLiveProviderId;
 
 /** `live`: the key saved for Live calls only; `openai`: the OpenAI API key from Settings → API keys, used when there is no `live` key. */
 export type LiveKeySource = "live" | "openai";
@@ -57,11 +72,15 @@ export interface LiveSettings {
   configured: boolean;
   keySource?: LiveKeySource;
   /** Absent means "openai". With "azure" only the `live` key is used, never the OpenAI API key. */
-  provider?: LiveProvider;
+  provider?: LiveProviderChoice;
   /** The Azure resource endpoint as saved, e.g. `https://my-resource.openai.azure.com`. Not a secret. */
   azureEndpoint?: string;
   /** The Azure deployment of gpt-live-1; empty means "gpt-live-1". */
   azureDeployment?: string;
+  /** A China-hosted provider's own WebSocket address, as saved; empty means the vendor's published default. Not a secret. */
+  liveEndpoint?: string;
+  /** A China-hosted provider's model id, as saved; empty means the vendor's published default. */
+  liveModel?: string;
   voice: string;
   readTypedReplies: boolean;
   idleMinutes: number;

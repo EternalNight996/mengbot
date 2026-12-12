@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { parseTeamManifest } from "./team-manifest.ts";
+import { parseTeamManifest } from "./team/team-manifest.ts";
 import { scoutProject, suggestTeam, type ProjectProfile } from "./project-scout.ts";
 
 let dirs: string[] = [];
 
 function project(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "mb-scout-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-scout-"));
   dirs.push(dir);
   for (const [path, content] of Object.entries(files)) {
     const full = join(dir, path);

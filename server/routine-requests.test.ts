@@ -14,10 +14,10 @@ import {
   type RoutineRequestOptionCard,
   type RoutineRequestStore,
   type RoutineToolDefinitionInput,
-} from "./routine-requests.ts";
+} from "./routine/routine-requests.ts";
 import { RoutineManager, type RoutineInput } from "./routines.ts";
 import type { JsonValue } from "./schema.ts";
-import { directApply, type DirectApplyCheck } from "./direct-apply.ts";
+import { directApply, type DirectApplyCheck } from "./direct/direct-apply.ts";
 
 class MemoryStore implements RoutineRequestStore {
   readonly threads = new Map<string, RoutineRequestMessage[]>();
@@ -66,7 +66,7 @@ function harness(
   autoApply?: DirectApplyCheck,
 ) {
   const clock = { now: start };
-  const dir = mkdtempSync(join(tmpdir(), "mb-routine-request-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-routine-request-"));
   tempDirs.push(dir);
   const routines = new RoutineManager({
     file: join(dir, "routines.json"),
@@ -1666,7 +1666,7 @@ describe("RoutineRequestService", () => {
 describe("cross-bot routine targeting", () => {
   function targetedHarness(validateTarget?: (proposerBotId: string, target: { botId: string; name: string }) => string | null) {
     const clock = { now: Date.parse("2026-08-28T10:00:00Z") };
-    const dir = mkdtempSync(join(tmpdir(), "mb-routine-target-"));
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-routine-target-"));
     tempDirs.push(dir);
     const routines = new RoutineManager({
       file: join(dir, "routines.json"),

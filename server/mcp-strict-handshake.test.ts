@@ -6,8 +6,8 @@ import type { AddressInfo } from "node:net";
 import { createInterface } from "node:readline";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { mcpStdioServer, type StdioServer } from "./mcp-gate-config.ts";
-import { RemoteMcpClient } from "./mcp-http.ts";
+import { mcpStdioServer, type StdioServer } from "./mcp/mcp-gate-config.ts";
+import { RemoteMcpClient } from "./mcp/mcp-http.ts";
 import { startFakeHttpMcp, unrecognizedField, STRICT_INITIALIZE_SCHEMAS, type FakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 
 /** codex-cli 0.160.1 (also 0.144.4, 0.149.0) mounting a URL server natively */
@@ -93,7 +93,7 @@ describe("strict initialize fixture", () => {
     expect(fake.initializes).toEqual([SCHEMA_VALIDATION, CODEX]);
   });
 
-  it("accepts MB's own client, which sends the minimal handshake", async () => {
+  it("accepts MengBot's own client, which sends the minimal handshake", async () => {
     fake = await startFakeHttpMcp({ strictInitialize: "http-400", tools: TOOLS });
     const client = new RemoteMcpClient({ type: "http", url: fake.url, headers: {} });
     await client.initialize("MengBot", AbortSignal.timeout(5_000));
@@ -108,7 +108,7 @@ describe("strict initialize fixture", () => {
     ["Claude Code", CLAUDE],
     ["Grok", GROK],
     ["schemaValidation", SCHEMA_VALIDATION],
-  ])("serves %s's handshake through MB's stdio proxy, forwarding none of its fields", async (_name, handshake) => {
+  ])("serves %s's handshake through MengBot's stdio proxy, forwarding none of its fields", async (_name, handshake) => {
     fake = await startFakeHttpMcp({ strictInitialize: "http-400", tools: TOOLS });
     const descriptor = mcpStdioServer({ type: "http", url: fake.url, headers: {} })!;
     child = spawn(descriptor.command, ["--experimental-strip-types", "--no-warnings", ...descriptor.args!], { stdio: "pipe", env: { ...process.env, ...descriptor.env } });

@@ -8,11 +8,11 @@ import {
   TOOL_LINE_MAX_CHARS,
   type ReplayEntry,
   type ReplayToolCall,
-} from "./context-rebuild.ts";
+} from "./context/context-rebuild.ts";
 import { isContextMessage } from "./delta-context.ts";
 import { transcriptText } from "./replies.ts";
 import type { Message } from "./store.ts";
-import { toolDetailPreview } from "./tool-summary.ts";
+import { toolDetailPreview } from "./tool/tool-summary.ts";
 
 const entries = (texts: string[]): ReplayEntry[] => texts.map((text, i) => ({ id: String(i), role: i % 2 ? "assistant" : "user", text }));
 const size = (result: ReturnType<typeof selectReplay>) => result.transcript.reduce((n, entry) => n + Buffer.byteLength(entry.text) + 16, 0);
@@ -158,7 +158,7 @@ describe("tool history in a rebuilt session", () => {
 
     it("leaves a bracket that opens no note alone", () => {
       expect(toolReplayLine({ name: "Read", ok: true, input: toolDetailPreview({ file_path: "app/[id]/page.tsx" })! })).toBe("[ran: Read: app/[id]/page.tsx — ok]");
-      expect(toolReplayLine({ name: "Bash", summary: "[ -f .env ] && echo [MB-2470] found", ok: true })).toBe("[ran: Bash: [ -f .env ] && echo [MB-2470] found — ok]");
+      expect(toolReplayLine({ name: "Bash", summary: "[ -f .env ] && echo [MengBot-2470] found", ok: true })).toBe("[ran: Bash: [ -f .env ] && echo [MengBot-2470] found — ok]");
     });
 
     it("carries no tool result, and nothing of the input preview but its target", () => {

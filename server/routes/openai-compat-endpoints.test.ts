@@ -89,6 +89,14 @@ describe("added OpenAI-compatible servers", () => {
     expect(listed.body.instances.find((row: any) => row.instanceId === "openaiCompat")).not.toHaveProperty("url");
   });
 
+  it("keeps the vendor's documented model-list address, and refuses one that is not an http URL", async () => {
+    const { cfg, call } = await serve();
+    const created = await call("POST", "/api/instances/openai-compat", { ...add, modelsUrl: "https://open.bigmodel.cn/api/paas/v4/models/" });
+    expect(created.status, created.text).toBe(201);
+    expect(cfg.instances?.[created.body.instanceId].config).toMatchObject({ modelsUrl: "https://open.bigmodel.cn/api/paas/v4/models" });
+    expect((await call("POST", "/api/instances/openai-compat", { ...add, modelsUrl: "open.bigmodel.cn/models" })).status).toBe(400);
+  });
+
   it("refuses base URLs carrying credentials or query strings, and keys that are URLs", async () => {
     const { cfg, call } = await serve();
     for (const url of ["https://user:pass@example.com/v1", "https://example.com/v1?api-key=secret", "ftp://example.com/v1", "example.com/v1"]) {

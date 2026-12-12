@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { UpdaterState } from "@/lib/updater";
 
 const fixture = vi.hoisted(() => ({ state: null as UpdaterState | null }));
-vi.mock("@/lib/updater", () => ({ useUpdaterState: () => fixture.state }));
+vi.mock("@/lib/updater", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/updater")>(), useUpdaterState: () => fixture.state }));
 import { useUpdateItem } from "./SidebarProfileMenu";
 
 afterEach(() => vi.unstubAllGlobals());

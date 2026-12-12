@@ -2,7 +2,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { launchVerificationServer, runControlMb } from "./control-mb.ts";
+import { launchVerificationServer, runControlMb } from "./control-mengbot.ts";
 import { fixtureApi, mountPreview, parkUntilSignal, type MountedPreview } from "./testing/preview-fixture.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -41,7 +41,7 @@ try {
   }
   rmSync(join(workspace, "missing.txt"));
   ui = await mountPreview(fixture, {
-    entry: "/scripts/testing/computer-files-preview.tsx", route: "/__computer-files.html", title: "Isolated MB files",
+    entry: "/scripts/testing/computer-files-preview.tsx", route: "/__computer-files.html", title: "Isolated MengBot files",
     extraRoutes: [{ path: "/__computer-files-fixture", handler: async (_req, res) => {
       const current = await api("GET", "/api/bots");
       const shown = current.bots.find((item: { id: string }) => item.id === bot.id);

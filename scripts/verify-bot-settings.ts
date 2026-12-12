@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { launchVerificationServer, runControlMb } from "./control-mb.ts";
+import { launchVerificationServer, runControlMb } from "./control-mengbot.ts";
 import { mountPreview, parkUntilSignal, REPO_ROOT, type MountedPreview } from "./testing/preview-fixture.ts";
 
 const fixture = await launchVerificationServer();
@@ -22,7 +22,7 @@ try {
   const atlas = bots.find((bot) => bot.name === "Settings Atlas")!;
   // The installer writes only to this launcher's disposable data directory.
   execFileSync(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", `
-    import { installSkill, setSkillEnabled } from './server/skills.ts';
+    import { installSkill, setSkillEnabled } from '../server/runtime/skills.ts';
     const result = installSkill(${JSON.stringify(atlas.id)}, 'fixture:settings', [{path:'SKILL.md',content:'---\\nname: fixture-check\\ndescription: Check fixture settings reliably\\n---\\nRead the fixture state and summarize it.\\n'}]);
     if ('error' in result) throw new Error(result.error);
     setSkillEnabled(${JSON.stringify(atlas.id)}, 'fixture-check', true);

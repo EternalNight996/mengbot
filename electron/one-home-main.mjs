@@ -13,8 +13,8 @@ import { installCloudSend, openOwnerSession } from "./cloud-send-main.mjs";
 import { createMoveSession } from "./move-session.mjs";
 import { createMoveStatusReport, moveStatus } from "./move-status.mjs";
 import { createHomeAgain } from "./one-home-again.mjs";
-import { awayIn, createOneHome, parseJournal, underWay } from "./one-home.mjs";
-import { teamPlan } from "./cloud-team-plan.mjs";
+import { awayIn, createOneHome, parseJournal, underWay } from "../shared/runtime/one-home.mjs";
+import { teamPlan } from "../shared/runtime/cloud-team-plan.mjs";
 import { installTeamMove } from "./team-move-main.mjs";
 
 const MOVE_LABEL = "Move to My Cloud";

@@ -80,19 +80,19 @@ describe("where a bot gets made", () => {
   // A new caller here decides what a plan's limit means for it, and adds itself to the gated or exempt list in this test.
   it("is only the paths the limit has an answer for", () => {
     expect(calling(/\.createBot\(/)).toEqual([
-      "default-bot.ts", // a place's MengBot: never counted
-      "package-import.ts", // gated before its first record: file imports, templates, the move importer, the org library
+      "default/default-bot.ts", // a place's MengBot: never counted
+      "package/package-import.ts", // gated before its first record: file imports, templates, the move importer, the org library
       "routes/bots-create.ts", // gated, unless the bot arrives with its own id: a move
       "store.ts", // the store's own seed on an empty place
-      "team-backup.ts", // a restore: never refused
+      "team/team-backup.ts", // a restore: never refused
     ]);
-    expect(calling(/\.applyTeamSetup\(/)).toEqual(["team-setup-requests.ts"]);
+    expect(calling(/\.applyTeamSetup\(/)).toEqual(["team/team-setup-requests.ts"]);
   });
 
   it("gates each of them with the one check", () => {
     const read = (file: string) => readFileSync(join(SERVER, file), "utf8");
     expect(read("routes/bots-create.ts")).toContain("kept.id ? null : deps.botLimit.refusal()");
-    expect(read("package-import.ts")).toContain("deps.botLimit?.refusal(members.length)");
-    expect(read("team-setup-requests.ts")).toContain("this.options.botLimit?.refusal(creating,");
+    expect(read("package/package-import.ts")).toContain("deps.botLimit?.refusal(members.length)");
+    expect(read("team/team-setup-requests.ts")).toContain("this.options.botLimit?.refusal(creating,");
   });
 });

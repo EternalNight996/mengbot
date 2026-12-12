@@ -3,7 +3,7 @@
 // (this computer's /api/cloud-send/chats/ids against My Cloud's /chats/verify), the attachments the rows name, and each
 // credential's fingerprint under a fresh nonce (this computer's private port against My Cloud's /verify-secrets).
 import { randomBytes } from "node:crypto";
-import { EMPTY } from "./cloud-send-parts.mjs";
+import { EMPTY } from "../shared/runtime/cloud-send-parts.mjs";
 import { fileArrived } from "./cloud-send-kinds.mjs";
 
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -53,8 +53,8 @@ export function manifestGaps(here, there, { sent = {}, removed = new Set(), skip
     if (item.kind === "bot") bots.add(item.id);
     const on = theirs.get(item.key);
     if (!on) { gaps.items.push({ key: item.key, kind: item.kind, label: item.label }); continue; }
-    // Logins and 1Password are compared by their secrets' fingerprints, never by when they changed.
-    if (item.kind === "login" || item.kind === "1password") continue;
+    // Logins and the Bitwarden account are compared by their secrets' fingerprints, never by when they changed.
+    if (item.kind === "login" || item.kind === "bitwarden") continue;
     const differs = Object.entries(item.parts ?? {}).filter(([part, hash]) => {
       const cloud = on.parts?.[part] ?? EMPTY;
       const pair = sent[item.key]?.[part];

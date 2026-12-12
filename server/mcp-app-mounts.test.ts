@@ -7,8 +7,8 @@ import type { SendTurnInput } from "./contracts.ts";
 import { mountChatTools, type ChatToolSession } from "./drivers/chat-mcp-tools.ts";
 import { buildMcpServers } from "./drivers/pi-mcp-servers.ts";
 import { turnStdioMcpServers } from "./drivers/turn-mcp.ts";
-import { appMountFor, gateServer, mcpStdioServer } from "./mcp-gate-config.ts";
-import type { McpAppReport } from "./mcp-app-observer.ts";
+import { appMountFor, gateServer, mcpStdioServer } from "./mcp/mcp-gate-config.ts";
+import type { McpAppReport } from "./mcp/mcp-app-observer.ts";
 
 const FAKE_APP = fileURLToPath(new URL("./testing/fake-stdio-app-server.ts", import.meta.url));
 const HARNESS = "http://127.0.0.1:8799";

@@ -4,8 +4,8 @@ import { z } from "zod";
 
 import type { AppPointedRef } from "../shared/app.ts";
 import { POINT_LIMITS, pointedLabel } from "../shared/app-frame/point.ts";
-import { appRow } from "./chat-apps.ts";
-import type { AgentCardStore } from "./chat-widgets.ts";
+import { appRow } from "./chat/chat-apps.ts";
+import type { AgentCardStore } from "./chat/chat-widgets.ts";
 import { clean, recordsBlock } from "./records-block.ts";
 
 const part = z.object({

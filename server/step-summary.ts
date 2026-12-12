@@ -3,7 +3,7 @@
 // detail masks their values.
 import { progressFile, type LiveStep } from "../shared/turn-progress.ts";
 import { redactSecretsInText } from "./redact.ts";
-import { COMMAND_SUMMARY_MAX } from "./tool-summary.ts";
+import { COMMAND_SUMMARY_MAX } from "./tool/tool-summary.ts";
 
 export const STEP_TARGET_MAX = 60;
 const ARG_MAX = 40;

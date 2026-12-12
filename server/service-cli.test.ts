@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { runServiceCommand, serviceServeArgs } from "./service-cli.ts";
+import { runServiceCommand, serviceServeArgs } from "./service/service-cli.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 describe("mengbot service", () => {
@@ -12,7 +12,7 @@ describe("mengbot service", () => {
   const err: string[] = [];
   const io = { log: (l: string) => out.push(l), error: (l: string) => err.push(l) };
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "mb-service-"));
+    dir = mkdtempSync(join(tmpdir(), "mengbot-service-"));
     out.length = 0;
     err.length = 0;
   });

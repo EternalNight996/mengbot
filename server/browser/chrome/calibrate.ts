@@ -86,7 +86,7 @@ export interface CalibrateOptions {
  */
 export async function calibrateIdentity(options: CalibrateOptions): Promise<CalibratedIdentity> {
   const fingerprint = chromeFingerprint(options.executablePath);
-  const userDataDir = mkdtempSync(join(options.tmpRoot ?? tmpdir(), "mb-calibrate-"));
+  const userDataDir = mkdtempSync(join(options.tmpRoot ?? tmpdir(), "mengbot-calibrate-"));
   const page = await loopbackPage();
   const chrome = await launchChrome({
     executablePath: options.executablePath,

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-process.env.MB_DATA_DIR = mkdtempSync(join(tmpdir(), "mb-skill-share-manifest-"));
+process.env.MB_DATA_DIR = mkdtempSync(join(tmpdir(), "mengbot-skill-share-manifest-"));
 
 vi.mock("./skills.ts", async (original) => ({
   ...await original<typeof import("./skills.ts")>(),
@@ -11,15 +11,15 @@ vi.mock("./skills.ts", async (original) => ({
 }));
 
 const skills = await import("./skills.ts");
-const share = await import("./skill-share.ts");
-const library = await import("./skill-library.ts");
-const { learnSource } = await import("./skill-learn.ts");
+const share = await import("./skill/skill-share.ts");
+const library = await import("./skill/skill-library.ts");
+const { learnSource } = await import("./skill/skill-learn.ts");
 
 const SKILL = "---\nname: rough-cut\ndescription: Cuts a rough edit.\n---\n\n# rough-cut\n";
 
 describe("sharing when the private manifest changed meanwhile", () => {
   it("completes the share and assigns the team", () => {
-    const root = mkdtempSync(join(tmpdir(), "mb-skill-share-manifest-lib-"));
+    const root = mkdtempSync(join(tmpdir(), "mengbot-skill-share-manifest-lib-"));
     const author = { id: "author-m", name: "Cutter", section: "Editing", assignedSkills: [] as string[] };
     const mate = { id: "mate-m", name: "Colorist", section: "Editing", assignedSkills: [] as string[] };
     const bots = [author, mate];

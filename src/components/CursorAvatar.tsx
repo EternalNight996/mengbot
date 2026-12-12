@@ -682,8 +682,8 @@ const BLINK = {
   sleeping: null,
   waking: null,
   idle: [
-    6000,
-    14000
+    4000,
+    6000
   ],
   listening: [
     3000,
@@ -906,6 +906,8 @@ export interface CursorAvatarProps {
   eyeScale?: number
   showMouth?: boolean
   mouthStroke?: number
+  /** A spoken reply is playing: the mouth opens and closes on the agreed 0.42s cycle. */
+  speaking?: boolean
   motion?: number
   effects?: boolean
   glyphs?: boolean
@@ -943,6 +945,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
       eyeScale = 1,
       showMouth = true,
       mouthStroke = MOUTH_STROKE,
+      speaking = false,
       motion,
       effects = true,
       glyphs = true,
@@ -1044,7 +1047,6 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
       ref,
       () => ({
         blink: () => {
-          if (engine.current.props.reduced) return
           engine.current.blinkStart = performance.now()
           wake()
         },
@@ -1085,7 +1087,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
 
     useEffect(() => {
       const cadence = BLINK[state]
-      if (!autoBlink || !cadence || paused || reduced) return
+      if (!autoBlink || !cadence || paused) return
       let timer: ReturnType<typeof setTimeout>
       const tick = () => {
         timer = setTimeout(() => {
@@ -1219,10 +1221,16 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
         const dt = Math.min(Math.max(now - e.last, 0) / 1000, 0.05)
         const f = p.spring ?? 7
         e.last = now
-        if (p.paused || p.reduced) {
+        if (p.paused) {
           e.morph = 1
           e.velocity = 0
           e.blinkStart = null
+          e.spinStart = null
+        } else if (p.reduced) {
+          // Reduced motion keeps the two cues the person still asked for: the blink and the
+          // speaking mouth. Body motion and the spin are the only things switched off.
+          e.morph = 1
+          e.velocity = 0
           e.spinStart = null
         } else {
           e.velocity += (-2 * f * e.velocity - f * f * (e.morph - 1)) * dt
@@ -1318,6 +1326,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
               {showMouth && (
                 <path
                   ref={mouth}
+                  className={speaking ? "meng-mouth-talk" : undefined}
                   fill="none"
                   stroke={eyeColor}
                   strokeWidth={mouthStroke}

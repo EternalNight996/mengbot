@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { roomTurnEnd } from "./room-turn-end.ts";
+import { roomTurnEnd } from "./room/room-turn-end.ts";
 
 describe("how a room member's turn ends", () => {
   const ok = { ok: true };

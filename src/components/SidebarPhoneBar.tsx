@@ -1,21 +1,54 @@
-import { FolderOpen, LayoutGrid, Puzzle, Search, UsersRound, X, Zap } from "lucide-react";
+import { Cloud, FolderOpen, Globe, LayoutGrid, Puzzle, Search, Store, UsersRound, X, Zap } from "lucide-react";
+import { openMarketHub } from "@/lib/market-hub";
+import { MALL_WEB_PANEL } from "@/lib/web-panels";
+import { useWebPanels } from "@/lib/web-panel-preferences";
 
 import { useCloudFilesReady } from "@/lib/cloud-files";
 import { t } from "@/lib/i18n";
 import { useStore } from "@/state/store";
+import { botUnreadCount } from "@/lib/bot-unread";
 
 import { CloudRoomCard } from "./CloudRoomCard";
+import { MobileTabBar, type MobileTab } from "@/mobile/MobileTabBar";
 import { CloudUsageCard } from "./CloudUsageMeter";
 import { useAutomationsNeedYou } from "./SidebarFooterNav";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { UpdateIndicator } from "./UpdateIndicator";
 
 /** The phone's bottom bar: a round button for the tools that are rows in the desktop sidebar, and a search pill. */
-export function SidebarPhoneBar({ query, onQuery }: { query: string; onQuery: (query: string) => void }) {
+export function SidebarPhoneBar({ query, onQuery, onClose }: {
+  query: string;
+  onQuery: (query: string) => void;
+  /** 点底部 tab 切换一级页时收起抽屉。 */
+  onClose?: () => void;
+}) {
   const { state, dispatch } = useStore();
+  const unread =
+    state.bots.filter((bot) => !bot.hidden).reduce((sum, bot) => sum + botUnreadCount(bot), 0) +
+    state.groups.filter((group) => group.unread).length;
+  const waiting = state.bots.filter((bot) => !bot.hidden && bot.activity === "waiting-on-you").length;
+  const tab: MobileTab = state.appSettingsOpen ? "me" : state.activityOpen ? "activity" : "chats";
+  const selectTab = (next: MobileTab) => {
+    if (next === tab) {
+      onClose?.();
+      return;
+    }
+    onClose?.();
+    if (next === "activity") dispatch({ type: "toggleActivity", open: true });
+    else if (next === "me") dispatch({ type: "toggleAppSettings", open: true });
+  };
   const automationsNeedYou = useAutomationsNeedYou();
   const filesReady = useCloudFilesReady();
+  const webPanels = useWebPanels();
+  const cloudConsole = Boolean(window.ogb?.cloudAccount) && window.ogb?.remoteClient?.active !== true;
   const items: SidebarMenuItem[] = [
+    {
+      key: "mall",
+      label: MALL_WEB_PANEL.name,
+      icon: <Store size={18} />,
+      active: state.activeView === "web-panel" && state.webPanelId === MALL_WEB_PANEL.id,
+      onSelect: () => dispatch({ type: "showWebPanel", id: MALL_WEB_PANEL.id }),
+    },
     {
       key: "automations",
       label: t("sidebar.nav.automations"),
@@ -45,9 +78,30 @@ export function SidebarPhoneBar({ query, onQuery }: { query: string; onQuery: (q
       active: state.pluginsOpen,
       onSelect: () => dispatch({ type: "togglePlugins", open: true }),
     },
+    {
+      key: "market",
+      label: t("sidebar.nav.market"),
+      icon: <Store size={18} />,
+      active: false,
+      onSelect: () => openMarketHub("templates"),
+    },
+    ...webPanels.map((panel) => ({
+      key: "web-panel-" + panel.id,
+      label: panel.name,
+      icon: <Globe size={18} />,
+      active: state.activeView === "web-panel" && state.webPanelId === panel.id,
+      onSelect: () => dispatch({ type: "showWebPanel", id: panel.id }),
+    })),
+    ...(cloudConsole ? [{
+      key: "cloud-console",
+      label: t("sidebar.nav.cloudConsole"),
+      icon: <Cloud size={18} />,
+      active: state.activeView === "cloud-console",
+      onSelect: () => dispatch({ type: "showCloudConsole" }),
+    }] : []),
   ];
   return (
-    <div data-sidebar-phone-bar className="px-3 pb-3 pt-1">
+    <div data-sidebar-phone-bar className="px-3 pt-1">
       <CloudRoomCard />
       <CloudUsageCard />
       <div className="flex items-center gap-2 not-first:mt-2">
@@ -86,7 +140,8 @@ export function SidebarPhoneBar({ query, onQuery }: { query: string; onQuery: (q
           )}
           <UpdateIndicator />
         </div>
-      </div>
+        </div>
+      <MobileTabBar className="-mx-3" active={tab} unread={unread} waiting={waiting} onSelect={selectTab} />
     </div>
   );
 }

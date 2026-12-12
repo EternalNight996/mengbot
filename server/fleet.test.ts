@@ -49,7 +49,7 @@ describe("fleet naming", () => {
 describe("rendered files", () => {
   it("renders one template unit for every workspace, hardened and parameterised by slug", () => {
     const unit = templateUnit({ node: "/usr/bin/node", script: "/usr/lib/node_modules/mengbot/cli.js", layout });
-    expect(unit).toContain("User=mb-%i");
+    expect(unit).toContain("User=mengbot-%i");
     expect(unit).toContain("EnvironmentFile=/etc/mengbot/instances/%i.env");
     expect(unit).toContain("ExecStart=/usr/bin/node /usr/lib/node_modules/mengbot/cli.js serve --port ${MB_PORT} --data-dir ${MB_DATA_DIR} --public-url ${MB_PUBLIC_URL} --label %i --no-pair");
     for (const line of ["PrivateTmp=yes", "NoNewPrivileges=yes", "ProtectSystem=strict", "ReadWritePaths=/var/lib/mengbot/%i"]) expect(unit).toContain(line);
@@ -72,14 +72,14 @@ describe("rendered files", () => {
       { slug: "acme", host: "acme.x", port: 8810, webhookPort: 8811, status: "running", createdAt: "" },
     ]);
     expect(rules).toContain("add table inet mengbot\nflush table inet mengbot");
-    expect(rules.indexOf("mb-acme")).toBeLessThan(rules.indexOf("mb-globex"));
-    expect(rules).toContain("oif lo tcp dport { 8810, 8811 } meta skuid != { mb-acme, caddy, root } reject");
+    expect(rules.indexOf("mengbot-acme")).toBeLessThan(rules.indexOf("mengbot-globex"));
+    expect(rules).toContain("oif lo tcp dport { 8810, 8811 } meta skuid != { mengbot-acme, caddy, root } reject");
     expect(fenceRules([])).not.toContain("reject");
     const incomplete: FleetWorkspace = { slug: "pending", host: "pending.x", port: 8830, webhookPort: 8831, status: "provisioning", createdAt: "" };
-    expect(fenceRules([incomplete])).not.toContain("mb-pending");
-    expect(fenceRules([{ ...incomplete, accountCreated: true }])).toContain("mb-pending");
-    expect(fenceRules([{ ...incomplete, status: "error", accountCreated: true }])).toContain("mb-pending");
-    expect(fenceRules([{ ...incomplete, status: "retained" }])).toContain("mb-pending");
+    expect(fenceRules([incomplete])).not.toContain("mengbot-pending");
+    expect(fenceRules([{ ...incomplete, accountCreated: true }])).toContain("mengbot-pending");
+    expect(fenceRules([{ ...incomplete, status: "error", accountCreated: true }])).toContain("mengbot-pending");
+    expect(fenceRules([{ ...incomplete, status: "retained" }])).toContain("mengbot-pending");
   });
 
   it("serves a running workspace and answers 503 for a suspended one", () => {
@@ -124,7 +124,7 @@ describe("plans", () => {
     const { steps, registry } = initPlan({ domain: "AgentAda.cc", node: "/usr/bin/node", script: "/usr/lib/node_modules/mengbot/cli.js", layout });
     expect(registry).toEqual({ version: 1, domain: "agentada.cc", nextPort: 8810, workspaces: {} });
     expect(writesOf(steps)).toEqual(["/etc/mengbot/fleet.json", "/etc/systemd/system/mengbot@.service", "/etc/mengbot/fence.nft", "/etc/systemd/system/mengbot-fence.service"]);
-    expect(steps.find((step) => step.kind === "append-once")).toEqual({ kind: "append-once", path: "/etc/caddy/Caddyfile", line: "import /etc/caddy/mb.d/*.caddy" });
+    expect(steps.find((step) => step.kind === "append-once")).toEqual({ kind: "append-once", path: "/etc/caddy/Caddyfile", line: "import /etc/caddy/mengbot.d/*.caddy" });
     expect(argvOf(steps)).toEqual(["systemctl daemon-reload", "systemctl enable --now mengbot-fence.service", "systemctl reload caddy"]);
     expect(() => initPlan({ domain: "not a domain", node: "n", script: "s", layout })).toThrow("domain name");
     const withAgent = initPlan({ domain: "agentada.cc", node: "/usr/bin/node", script: "/usr/lib/node_modules/mengbot/cli.js", operator: "meng", layout });
@@ -152,14 +152,14 @@ describe("plans", () => {
     expect(plan.steps[2]).toMatchObject({ kind: "write", path: layout.registryFile });
     expect(checkpoints.every((checkpoint) => checkpoint.nextPort === 8820)).toBe(true);
     expect(argvOf(plan.steps)).toEqual([
-      "useradd --system --create-home --home-dir /var/lib/mengbot/acme --shell /usr/sbin/nologin --user-group mb-acme",
+      "useradd --system --create-home --home-dir /var/lib/mengbot/acme --shell /usr/sbin/nologin --user-group mengbot-acme",
       "nft -f /etc/mengbot/fence.nft",
       "systemctl daemon-reload",
       "systemctl enable --now mengbot@acme.service",
       "systemctl reload caddy",
     ]);
     const config = plan.steps.find((step) => step.kind === "write" && step.path.endsWith("/acme/.mengbot/config.json"));
-    expect(config).toMatchObject({ mode: 0o600, owner: "mb-acme" });
+    expect(config).toMatchObject({ mode: 0o600, owner: "mengbot-acme" });
     const env = plan.steps.find((step) => step.kind === "write" && step.path === "/etc/mengbot/instances/acme.env");
     expect(env).toMatchObject({ mode: 0o600 });
     // root keeps the environment file: it carries the licence key
@@ -186,10 +186,10 @@ describe("plans", () => {
     const kept = deletePlan({ registry: resumed.registry, slug: "acme", keepData: true, layout });
     expect(kept.registry.workspaces.acme).toMatchObject({ status: "retained", port: 8810 });
     expect(argvOf(kept.steps).some((argv) => argv.startsWith("userdel"))).toBe(false);
-    expect(argvOf(deletePlan({ registry: resumed.registry, slug: "acme", keepData: false, layout }).steps)).toContain("userdel --remove mb-acme");
+    expect(argvOf(deletePlan({ registry: resumed.registry, slug: "acme", keepData: false, layout }).steps)).toContain("userdel --remove mengbot-acme");
     expect(() => deletePlan({ registry: kept.registry, slug: "acme", keepData: true, layout })).toThrow("operator recovery");
     expect(() => createPlan({ registry: kept.registry, slug: "acme", seed: { admins: ["a@b.test"], members: [] }, layout })).toThrow("already exists");
-    expect(fenceRules(Object.values(kept.registry.workspaces))).toContain("mb-acme");
+    expect(fenceRules(Object.values(kept.registry.workspaces))).toContain("mengbot-acme");
     for (const status of ["provisioning", "error", "retained"] as const) {
       const incomplete = { ...created.registry, workspaces: { acme: { ...created.workspace, status } } };
       expect(() => resumePlan({ registry: incomplete, slug: "acme", layout })).toThrow("operator recovery");
@@ -208,7 +208,7 @@ describe("plans", () => {
     expect(env).toMatchObject({ mode: 0o600, content: expect.stringContaining("MB_ADMIN_URL=https://admin.example.test\nMB_ADMIN_WORKSPACE=acme") });
     expect(env).not.toHaveProperty("owner");
     const config = plan.steps.find((step) => step.kind === "write" && step.path.endsWith("/config.json"));
-    expect(config).toMatchObject({ owner: "mb-acme", content: expect.stringContaining('"url": "https://admin.example.test/api/gateway/acme/anthropic"') });
+    expect(config).toMatchObject({ owner: "mengbot-acme", content: expect.stringContaining('"url": "https://admin.example.test/api/gateway/acme/anthropic"') });
     for (const portalUrl of ["http://admin.example.test", "https://admin.example.test/", "https://user:secret@admin.example.test", "https://admin.example.test/path"]) {
       expect(() => createPlan({ registry, slug: "acme", seed: { ...seed, portalUrl }, layout })).toThrow("HTTPS origin");
     }
@@ -219,22 +219,22 @@ describe("plans", () => {
 
   it("renders privileged steps but never recommends root writes through tenant paths", () => {
     const lines = describeSteps([
-      { kind: "mkdir", path: "/var/lib/mengbot/acme/.mengbot", mode: 0o700, owner: "mb-acme" },
-      { kind: "write", path: "/var/lib/mengbot/acme/.mengbot/config.json", content: "secret", mode: 0o600, owner: "mb-acme" },
+      { kind: "mkdir", path: "/var/lib/mengbot/acme/.mengbot", mode: 0o700, owner: "mengbot-acme" },
+      { kind: "write", path: "/var/lib/mengbot/acme/.mengbot/config.json", content: "secret", mode: 0o600, owner: "mengbot-acme" },
       { kind: "write", path: "/etc/mengbot/instances/acme.env", content: "MB_PORT=8810\n", mode: 0o600 },
-      { kind: "run", argv: ["useradd", "--comment", "Acme Inc", "mb-acme"], why: "the account" },
-      { kind: "append-once", path: "/etc/caddy/Caddyfile", line: "import /etc/caddy/mb.d/*.caddy" },
+      { kind: "run", argv: ["useradd", "--comment", "Acme Inc", "mengbot-acme"], why: "the account" },
+      { kind: "append-once", path: "/etc/caddy/Caddyfile", line: "import /etc/caddy/mengbot.d/*.caddy" },
       { kind: "note", text: "done" },
     ]);
     expect(lines).toEqual([
-      "# Create /var/lib/mengbot/acme/.mengbot mode 700 as mb-acme (use fleet --yes; never root chown on tenant paths)",
-      "# Write /var/lib/mengbot/acme/.mengbot/config.json mode 600 as mb-acme (use fleet --yes; tenant content omitted)",
+      "# Create /var/lib/mengbot/acme/.mengbot mode 700 as mengbot-acme (use fleet --yes; never root chown on tenant paths)",
+      "# Write /var/lib/mengbot/acme/.mengbot/config.json mode 600 as mengbot-acme (use fleet --yes; tenant content omitted)",
       "cat > /etc/mengbot/instances/acme.env <<'MB_EOF'",
       "MB_PORT=8810",
       "MB_EOF",
       "chmod 600 /etc/mengbot/instances/acme.env",
-      "useradd --comment 'Acme Inc' mb-acme   # the account",
-      "grep -qxF 'import /etc/caddy/mb.d/*.caddy' /etc/caddy/Caddyfile || printf '\\n%s\\n' 'import /etc/caddy/mb.d/*.caddy' >> /etc/caddy/Caddyfile",
+      "useradd --comment 'Acme Inc' mengbot-acme   # the account",
+      "grep -qxF 'import /etc/caddy/mengbot.d/*.caddy' /etc/caddy/Caddyfile || printf '\\n%s\\n' 'import /etc/caddy/mengbot.d/*.caddy' >> /etc/caddy/Caddyfile",
       "# done",
     ]);
   });
@@ -244,14 +244,14 @@ describe("plans", () => {
     const registry = emptyRegistry("example.test");
     const plan = createPlan({ registry, slug: "acme", seed, layout });
     const config = plan.steps.find((step) => step.kind === "write" && step.path.endsWith("/opencode.json"));
-    expect(config).toMatchObject({ owner: "mb-acme", mode: 0o600 });
+    expect(config).toMatchObject({ owner: "mengbot-acme", mode: 0o600 });
     expect(config?.kind === "write" && JSON.parse(config.content)).toEqual({ provider: { [MANAGED_OPENROUTER]: {
       npm: "@ai-sdk/openai-compatible", name: "Managed OpenRouter",
       options: { baseURL: seed.openrouterUrl, apiKey: seed.openrouterKey }, models: { "anthropic/claude-sonnet-4": { name: "anthropic/claude-sonnet-4" } },
     } } });
     expect(plan.steps.filter((step) => step.kind === "mkdir" && step.path.includes("/.config"))).toEqual([
-      { kind: "mkdir", path: "/var/lib/mengbot/acme/.config", mode: 0o700, owner: "mb-acme" },
-      { kind: "mkdir", path: "/var/lib/mengbot/acme/.config/opencode", mode: 0o700, owner: "mb-acme" },
+      { kind: "mkdir", path: "/var/lib/mengbot/acme/.config", mode: 0o700, owner: "mengbot-acme" },
+      { kind: "mkdir", path: "/var/lib/mengbot/acme/.config/opencode", mode: 0o700, owner: "mengbot-acme" },
     ]);
     expect(JSON.parse(initialConfig(seed)).defaultModelSelection).toEqual({ instanceId: "opencodeGo", model: `${MANAGED_OPENROUTER}/anthropic/claude-sonnet-4` });
     expect(JSON.parse(initialConfig({ ...seed, openrouterDefault: false, anthropicKey: "other-scoped-token" }))).not.toHaveProperty("defaultModelSelection");

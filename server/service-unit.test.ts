@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkSentinelInstall, launchdPlist, sentinelCommand, sentinelLaunchdPlist, sentinelServicePlan, sentinelSystemdService, sentinelSystemdTimer,
   sentinelUnitCommand, serviceCommand, servicePlan, shippedSentinelCli, systemdUnit, unstableInstallWarning, type ServiceSpec,
-} from "./service-unit.ts";
+} from "./service/service-unit.ts";
 
 const spec: ServiceSpec = {
   node: "/usr/bin/node",
@@ -113,12 +113,12 @@ describe("service units", () => {
   });
 
   it("keeps every path one quoted value in the systemd unit, and refuses one no unit can hold", () => {
-    const spec = { node: "/usr/bin/node", script: "/srv/mb/cli.js", dataDir: "/home/meng/100% $HOME\\", home: "/home/my meng", out: "/home/my meng/.local/state/mengbot-sentinel" };
+    const spec = { node: "/usr/bin/node", script: "/srv/mengbot/cli.js", dataDir: "/home/meng/100% $HOME\\", home: "/home/my meng", out: "/home/my meng/.local/state/mengbot-sentinel" };
     const unit = sentinelSystemdService(spec);
     expect(unit).toContain('Environment="HOME=/home/my meng"');
     // % is no specifier, $ no variable, and the trailing backslash no continuation
     expect(unit).toContain('"/home/meng/100%% $$HOME\\\\"');
-    expect(sentinelUnitCommand(unit)).toEqual({ node: "/usr/bin/node", script: "/srv/mb/cli.js" });
+    expect(sentinelUnitCommand(unit)).toEqual({ node: "/usr/bin/node", script: "/srv/mengbot/cli.js" });
     expect(sentinelUnitCommand(sentinelSystemdService({ ...spec, script: "/srv/100% $x/cli.js" }))?.script).toBe("/srv/100% $x/cli.js");
     for (const bad of ["/home/meng\n[Service]\nExecStartPre=/bin/true", "/home/meng\r", "/home/\0meng"]) {
       expect(() => sentinelSystemdService({ ...spec, home: bad })).toThrow(/line break or NUL/);
@@ -127,9 +127,9 @@ describe("service units", () => {
   });
 
   it("reads back what an installed unit runs, and calls it stale when either path is gone", () => {
-    const spec = { node: "/opt/node & co/bin/node", script: "/srv/mb/cli.js", dataDir: "/home/meng/My Data", home: "/home/meng", out: "/home/meng/.local/state/mengbot-sentinel" };
-    expect(sentinelUnitCommand(sentinelLaunchdPlist(spec))).toEqual({ node: "/opt/node & co/bin/node", script: "/srv/mb/cli.js" });
-    expect(sentinelUnitCommand(sentinelSystemdService(spec))).toEqual({ node: "/opt/node & co/bin/node", script: "/srv/mb/cli.js" });
+    const spec = { node: "/opt/node & co/bin/node", script: "/srv/mengbot/cli.js", dataDir: "/home/meng/My Data", home: "/home/meng", out: "/home/meng/.local/state/mengbot-sentinel" };
+    expect(sentinelUnitCommand(sentinelLaunchdPlist(spec))).toEqual({ node: "/opt/node & co/bin/node", script: "/srv/mengbot/cli.js" });
+    expect(sentinelUnitCommand(sentinelSystemdService(spec))).toEqual({ node: "/opt/node & co/bin/node", script: "/srv/mengbot/cli.js" });
     expect(sentinelUnitCommand("[Service]\nType=oneshot\n")).toBeNull();
 
     const unit = "/home/meng/.config/systemd/user/mengbot-sentinel.service";
@@ -137,7 +137,7 @@ describe("service units", () => {
     const files = new Map([[unit, sentinelSystemdService(spec)]]);
     const fs = (present: string[]) => ({ exists: (path: string) => files.has(path) || present.includes(path), read: (path: string) => files.get(path)! });
     expect(checkSentinelInstall("linux", "/home/meng", fs([spec.node, spec.script, timer]))).toMatchObject({ status: "ok", unit });
-    expect(checkSentinelInstall("linux", "/home/meng", fs([spec.node, timer]))).toMatchObject({ status: "stale", missing: ["/srv/mb/cli.js"] });
+    expect(checkSentinelInstall("linux", "/home/meng", fs([spec.node, timer]))).toMatchObject({ status: "stale", missing: ["/srv/mengbot/cli.js"] });
     // the service without its timer never runs
     expect(checkSentinelInstall("linux", "/home/meng", fs([spec.node, spec.script]))).toMatchObject({ status: "stale", missing: [timer] });
     expect(checkSentinelInstall("darwin", "/Users/meng", fs([]))).toEqual({ status: "not_installed", unit: "/Users/meng/Library/LaunchAgents/com.mengbot.sentinel.plist" });

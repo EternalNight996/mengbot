@@ -1,15 +1,15 @@
 import { EventEmitter } from "node:events";
 import type { ServerResponse } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BrowserRuntime } from "./browser-runtime.ts";
+import { BrowserRuntime } from "./browser/browser-runtime.ts";
 import { HOLD_LIMITS } from "./browser/hold.ts";
-import { BrowserActionFailedError, BrowserLive, browserRestartRefusal, browserStreamPort, normalizeBrowserLiveMessage, parseBrowserLiveAction } from "./browser-live.ts";
-import type { Cdp, CdpListeners } from "./browser-sites.ts";
+import { BrowserActionFailedError, BrowserLive, browserRestartRefusal, browserStreamPort, normalizeBrowserLiveMessage, parseBrowserLiveAction } from "./browser/browser-live.ts";
+import type { Cdp, CdpListeners } from "./browser/browser-sites.ts";
 
 const execute = vi.hoisted(() => vi.fn());
 const nativeClose = vi.hoisted(() => vi.fn());
 const nativeInput = vi.fn();
-vi.mock("./browser-engine.ts", () => ({ closeBrowserSession: nativeClose }));
+vi.mock("./browser/browser-engine.ts", () => ({ closeBrowserSession: nativeClose }));
 vi.mock("node:child_process", async (original) => {
   const actual = await original<typeof import("node:child_process")>();
   const { promisify } = await import("node:util");

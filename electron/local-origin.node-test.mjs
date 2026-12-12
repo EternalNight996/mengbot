@@ -46,6 +46,17 @@ test("an empty child frame never inherits the native main frame's local origin",
   assert.equal(lo.isLocalSender(event), false);
 });
 
+test("a same-origin child frame still does not get local IPC", () => {
+  lo.setLocalOrigin("http://127.0.0.1:8799");
+  const mainFrame = { url: "http://127.0.0.1:8799/" };
+  const event = {
+    senderFrame: { url: "http://127.0.0.1:8799/panel" },
+    sender: { mainFrame, getURL: () => mainFrame.url },
+  };
+  assert.equal(lo.senderOrigin(event), "http://127.0.0.1:8799");
+  assert.equal(lo.isLocalSender(event), false);
+});
+
 test("localOnly answers the local page and refuses a remote one by name", async () => {
   lo.setLocalOrigin("http://127.0.0.1:8799");
   const handler = lo.localOnly("screen:frame", async (_event, x) => `frame:${x}`);

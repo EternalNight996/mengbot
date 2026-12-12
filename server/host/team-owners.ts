@@ -3,13 +3,13 @@
 import { botOwner } from "../../shared/bot-owner.ts";
 import { createAskRouting, type AskViewer } from "../ask-routing.ts";
 import type { Audience } from "../audience.ts";
-import { setCreatedBy } from "../bot-owners.ts";
-import type { CloudTeam } from "../cloud-team.ts";
-import { personKey } from "../person-key.ts";
+import { setCreatedBy } from "../bot/bot-owners.ts";
+import type { CloudTeam } from "../cloud/cloud-team.ts";
+import { personKey } from "../person/person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { SessionRegistry } from "../sessions.ts";
 import type { BotRecord, Store } from "../store.ts";
-import { createTeamPeople } from "../team-people.ts";
+import { createTeamPeople } from "../team/team-people.ts";
 
 export type { AskViewer } from "../ask-routing.ts";
 

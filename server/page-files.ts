@@ -15,7 +15,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname } from "node:path";
 import { pipeline } from "node:stream";
 
-import type { AppDocs } from "./app-docs.ts";
+import type { AppDocs } from "./app/app-docs.ts";
 import type { PageVideo } from "./pages/bundle.ts";
 
 export const PAGE_FILES_PREFIX = "/api/page-files/";

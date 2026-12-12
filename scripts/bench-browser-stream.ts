@@ -88,7 +88,7 @@ const route = createBrowserViewerRoutes({
     answerFileChooser: async () => false,
     download: () => undefined,
   },
-  browser: async (botId) => ({ botId, session: target.session, spec: { command: "mb-cdp", args: [target.key], env: {} } }),
+  browser: async (botId) => ({ botId, session: target.session, spec: { command: "mengbot-cdp", args: [target.key], env: {} } }),
   authorize: async () => null,
   current: () => true,
   restartRefusal: () => null,

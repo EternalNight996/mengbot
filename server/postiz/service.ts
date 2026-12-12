@@ -4,10 +4,10 @@
 // key or a token.
 import { POSTIZ_SERVER, type PostizStatus } from "../../shared/postiz.ts";
 import type { AppConfig } from "../config.ts";
-import { keyRejected, noteKeyAccepted, noteKeyRejected } from "../key-rejections.ts";
-import { withMcpSignIn, type McpOAuthManager } from "../mcp-oauth.ts";
-import { probeMcpServer, type McpProbeResult } from "../mcp-probe.ts";
-import { isRemoteMcpServer, parseStoredMcpServer, type StoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
+import { keyRejected, noteKeyAccepted, noteKeyRejected } from "../key/key-rejections.ts";
+import { withMcpSignIn, type McpOAuthManager } from "../mcp/mcp-oauth.ts";
+import { probeMcpServer, type McpProbeResult } from "../mcp/mcp-probe.ts";
+import { isRemoteMcpServer, parseStoredMcpServer, type StoredMcpServer, type StoredRemoteMcpServer } from "../mcp/mcp-registry.ts";
 import { postizAddress, postizCloud, postizEntryMethod, postizKeyUrl, postizSignInUrl, savedPostizAddress } from "./connection.ts";
 
 export type PostizProblem = "address" | "unreachable" | "key_rejected" | "not_postiz" | "taken" | "busy" | "managed_policy";

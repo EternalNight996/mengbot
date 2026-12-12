@@ -1,31 +1,25 @@
 import { createManagedDesktopStore, retryDelay, unreadableRecord } from "./managed-desktop.mjs";
+import { siteUrl } from "./site-domain-main.mjs";
 import { CLOUD_MACHINE_CONNECTABLE, cloudUnreachableText, parseCloudCredit, parseCloudOffer, parseCloudPurchase, parseCloudSummary, parseCloudTeams, parseCloudRoom, parseCloudTrial, parseCloudUsage, parsePairingGrant, parsePublicOffer, withoutTrial } from "./cloud-home.mjs";
 import { CLOUD_ID, CLOUD_SWATCHES, cleanCloudListName, ORGANIZATION_BLOCKS, otherOwnClouds, ownCloud, parseCloudList, parseCloudRenewal, parseOrganizations, releaseVersion } from "./cloud-list.mjs";
-import { planTeam, teamPlan } from "./cloud-team-plan.mjs";
+import { planTeam, teamPlan } from "../shared/runtime/cloud-team-plan.mjs";
 import { cleanCode, cleanEmail, parseSignInStart, SIGN_IN_START, SIGN_IN_TRIES, SIGN_IN_VERIFY, signInIdentity, startFailure, verifyFailure } from "./cloud-signin.mjs";
 
-export const CLOUD_ORIGIN = "https://cloud.mengbot.com.cn";
-/** The staging Admin (Dodo test mode, real test Clouds): no fixed address of its own. MB_CLOUD_STAGING_ORIGIN names it
- * (https, no credentials, no path), and it is on only with MB_CLOUD_STAGING=1. Empty means staging is unavailable. */
-export function stagingCloudOrigin(env = process.env) {
-  const raw = String(env?.MB_CLOUD_STAGING_ORIGIN ?? "").trim();
-  if (!raw) return "";
-  try {
-    const url = new URL(raw);
-    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return "";
-    if (url.pathname !== "" && url.pathname !== "/") return "";
-    return url.origin;
-  } catch { return ""; }
-}
+/** The Cloud origin: the domain in use (Settings → Experimental features), overridable for a mirror.
+ *  Read at module scope, so a domain switch applies on the next launch (or the next `siteUrl("cloud")` read). */
+export const CLOUD_ORIGIN = process.env.MB_CLOUD_ORIGIN || siteUrl("cloud");
+/** The staging Admin (Dodo test mode, real test Clouds): a fixed address, on only with MB_CLOUD_STAGING=1. */
+export const STAGING_CLOUD_ORIGIN = "https://mengbot-cloud-staging.fly.dev";
 /** Which Admin this app signs in to, and the files that depend on it (the sign-in, saved servers with the Cloud's
  * entry, Files' state, the Cloud's chosen name): staging never reads or writes production's. */
 export function cloudTarget(env = process.env) {
-  const staging = env?.MB_CLOUD_STAGING === "1" ? stagingCloudOrigin(env) : "";
-  return staging
-    ? { origin: staging, staging: true, file: "cloud-account-staging.bin", saved: "cloud-accounts-staging.bin", places: "account-places-staging.json", environments: "environments-staging.json", sync: "cloud-sync-staging", look: "cloud-home-look-staging.json" }
+  return env?.MB_CLOUD_STAGING === "1"
+    ? { origin: STAGING_CLOUD_ORIGIN, staging: true, file: "cloud-account-staging.bin", saved: "cloud-accounts-staging.bin", places: "account-places-staging.json", environments: "environments-staging.json", sync: "cloud-sync-staging", look: "cloud-home-look-staging.json" }
     : { origin: CLOUD_ORIGIN, staging: false, file: "cloud-account.bin", saved: "cloud-accounts.bin", places: "account-places.json", environments: "environments.json", sync: "cloud-sync", look: "cloud-home-look.json" };
 }
 const TOKEN = /^omc_[A-Za-z0-9_-]{43}$/;
+const CODE = /^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/;
+const PRIVATE_CODE = /^[A-Za-z0-9_-]{43}$/;
 /** What the Admin says of a Cloud of this account's a computer moved to (POST moved-to). */
 const MOVED_TO = Object.freeze(["deleted", "ended", "live", "unknown"]);
 const TIER = /^[a-z][a-z0-9-]{0,23}$/;
@@ -40,6 +34,14 @@ const WATCH_REFRESH_MS = 3_000;
 const CHECKING_AFTER = 2;
 const MAX_ENROLL_SECONDS = 1800;
 const OFFER_MS = 10 * 60_000, OFFER_RETRY_MS = 30_000;
+/** Why the plan catalogue produced nothing, in the sheet's three cases: no answer at all, a route this Cloud does not
+ * serve (404/405/501), or a server that answered with a failure (5xx and anything else). */
+export function offerFailure(error) {
+  if (error?.code === "not_found") return { reason: "unsupported" };
+  if (!error?.status) return { reason: "network" };
+  if ([404, 405, 501].includes(error.status)) return { reason: "unsupported" };
+  return { reason: "server", status: error.status };
+}
 const CHECKOUT_WATCH_MS = 30 * 60_000, CHECKOUT_KEPT_MS = 24 * 3600_000;
 export const CHECKOUT_SOURCES = Object.freeze(["app_card", "app_howto", "app_menu", "app_settings", "app_routines", "app_pages", "app_whats_new_pro", "app_whats_new_team", "app_onboarding"]);
 export const UPGRADE_SOURCES = Object.freeze(["app_usage", "app_settings", "app_room"]);
@@ -78,7 +80,7 @@ export function checkoutDestination(value, { fixture = false, staging = false } 
 // Never accept an address from the renderer.
 export function cloudOrigin(value = CLOUD_ORIGIN, fixture = false) {
   const url = new URL(value);
-  if (value !== url.origin || (![CLOUD_ORIGIN, stagingCloudOrigin()].filter(Boolean).includes(value) && !(fixture && url.protocol === "http:" && ["127.0.0.1", "[::1]"].includes(url.hostname)))) {
+  if (value !== url.origin || (![CLOUD_ORIGIN, STAGING_CLOUD_ORIGIN].includes(value) && !(fixture && url.protocol === "http:" && ["127.0.0.1", "[::1]"].includes(url.hostname)))) {
     throw new Error("Invalid Cloud address.");
   }
   return value;
@@ -103,18 +105,17 @@ function addOffer(result) {
 }
 
 export function createCloudAccountClient({ store, openBrowser, openCheckoutPage = openBrowser, platform, deviceName, appVersion,
-  origin = CLOUD_ORIGIN, oidcIssuer = process.env.MB_OIDC_ISSUER || "https://accounts.mengbot.com.cn", payOrigin = process.env.MB_PAY_API_ORIGIN || "https://api.mengbot.com.cn",
-  fixture = false, fetch: fetcher = globalThis.fetch, now = Date.now, onState = () => {},
+  origin = CLOUD_ORIGIN, fixture = false, fetch: fetcher = globalThis.fetch, now = Date.now, onState = () => {},
   setTimer = setTimeout, clearTimer = clearTimeout, warn = message => console.warn(message), awaitingWake = () => false }) {
   origin = cloudOrigin(origin, fixture);
-  const stagingOrigin = stagingCloudOrigin(), staging = stagingOrigin !== "" && origin === stagingOrigin;
+  const staging = origin === STAGING_CLOUD_ORIGIN;
   let grant = null, issued = null, cleanup = null, pending = null, cleanupNeeded = false;
   let value = { status: "signed-out", message: "restoring" }, generation = 0, timer = null, closed = false, clearing = null, refreshing = null;
   let verifiedUntil = 0, restoring = false, controller = new AbortController(), failures = 0;
   let plan = null, savedHint = null;
   /** The plan's own Cloud that Cancel and Keep act on, as the last verified session names it. */
   let renewalCloud = null;
-  let offerCache = null, offerPending = null, waking = false;
+  let offerCache = null, offerPending = null, offerProblem = null, waking = false;
   /** The checkout this app opened, its address kept here for Reopen and Copy link: never published, never asked for again. */
   let opened = null;
   /** Another Cloud this app is buying (POST clouds): its id, name, colour and plan, and its checkout page, kept like `opened`'s. */
@@ -183,34 +184,11 @@ export function createCloudAccountClient({ store, openBrowser, openCheckoutPage 
       ...(typeof data?.checkoutUrl === "string" ? { checkoutUrl: data.checkoutUrl } : {}) });
     return data;
   }
-  async function oidcForm(path, fields, timeoutMs = 15_000) {
-    const response = await fetcher(oidcIssuer.replace(/\/+$/, "") + path, {
-      method: "POST", redirect: "error", credentials: "omit", cache: "no-store",
-      headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams(fields), signal: AbortSignal.timeout(timeoutMs),
-    });
-    let data;
-    try { data = await response.json(); } catch { throw Object.assign(new Error("OIDC request failed."), { status: response.status, opaque: true }); }
-    if (!response.ok) throw Object.assign(new Error("OIDC request failed."), { status: response.status, code: data?.error, interval: data?.interval });
-    return data;
-  }
-  async function exchangeOidc(accessToken) {
-    const response = await fetcher(payOrigin.replace(/\/+$/, "") + "/api/cloud/desktop/oidc/exchange", {
-      method: "POST", redirect: "error", credentials: "omit", cache: "no-store",
-      headers: { accept: "application/json", "content-type": "application/json", authorization: "Bearer " + accessToken, ...versionHeader },
-      body: JSON.stringify({ deviceName, platform }), signal: AbortSignal.timeout(20_000),
-    });
-    const data = await response.json().catch(() => null);
-    if (!response.ok || !data) throw Object.assign(new Error("Cloud exchange failed."), { status: response.status, code: data?.error });
-    return data;
-  }
-  async function exchangeOidcReady(state, userCode) {
-    const response = await fetcher(oidcIssuer.replace(/\/+$/, "") + "/device-ready", {
-      method: "POST", redirect: "error", credentials: "omit", cache: "no-store",
-      headers: { accept: "application/json", "content-type": "application/json" },
-      body: JSON.stringify({ state, user_code: userCode }), signal: AbortSignal.timeout(10_000),
-    });
-    return response.ok;
+  /** 聚合额度：用当前账号的 omc_ 令牌换虚拟钥匙 / 查用量；令牌只在本进程里。 */
+  async function aggregateCall(route, method) {
+    const signedIn = grant;
+    if (!signedIn) throw Object.assign(new Error("Sign in to your MengBot account first."), { status: 401 });
+    return request(`aggregate/${route}`, { method, token: signedIn.token });
   }
   function identity(result) {
     if (result?.cloudContractVersion !== 1 || !timestamp(result.expiresAt) || !text(result.device?.id, 128) ||
@@ -399,9 +377,7 @@ export function createCloudAccountClient({ store, openBrowser, openCheckoutPage 
     if (!attempt || !current(stamp)) return state();
     if (now() >= attempt.expiresAt) { pending = null; opened = null; return publish({ status: "signed-out", message: "enrollment-expired" }); }
     try {
-      const result = attempt.oidc
-        ? await exchangeOidc((await oidcForm("/token", { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: attempt.deviceCode, client_id: "desktop" })).access_token)
-        : await request("token", { method: "POST", body: { deviceCode: attempt.deviceCode } });
+      const result = await request("token", { method: "POST", body: { deviceCode: attempt.deviceCode } });
       if (!(await adopt(result, stamp))) return state();
       const intent = opened;
       const signedIn = await refresh();
@@ -427,30 +403,15 @@ export function createCloudAccountClient({ store, openBrowser, openCheckoutPage 
     publish({ status: "connecting" });
     try {
       if (!text(deviceName, 100) || !["darwin", "win32", "linux"].includes(platform)) throw new Error("Invalid desktop.");
-      const prepareState = globalThis.crypto?.randomUUID?.() ?? String(now()) + Math.random().toString(36).slice(2);
-      const prepareUri = oidcIssuer.replace(/\/+$/, "") + "/device/prepare?state=" + encodeURIComponent(prepareState);
-      await openBrowser(prepareUri).catch(() => {});
-      const result = await oidcForm("/device/auth", { client_id: "desktop", scope: "openid profile email", prompt: "consent" });
+      const result = await request("authorize", { method: "POST", body: { deviceName, platform, ...(text(appVersion, 40) ? { appVersion } : {}) } });
       if (!current(stamp)) return state();
-      const interval = Number.isSafeInteger(result.interval) ? result.interval : 5;
-      const baseUri = text(result.verification_uri, 2048) ? result.verification_uri : oidcIssuer.replace(/\/+$/, "") + "/device";
-      const complete = text(result.verification_uri_complete, 2048) ? result.verification_uri_complete : baseUri;
-      const verificationUri = complete.includes("user_code=")
-        ? complete
-        : complete + (complete.includes("?") ? "&" : "?") + "user_code=" + encodeURIComponent(result.user_code);
-      // Only the issuer's own page is ever handed to the OS: a link another host
-      // named is refused, exactly as an untrusted Admin link was before the OIDC
-      // move. Loopback over http stays a fixture-only exception.
-      const issuerOrigin = (() => { try { return new URL(oidcIssuer).origin; } catch { return ""; } })();
-      const trustedPage = (uri) => { try { const url = new URL(uri);
-        return url.origin === issuerOrigin && (url.protocol === "https:" || (fixture && url.protocol === "http:")); } catch { return false; } };
-      if (!text(result.device_code, 512) || !text(result.user_code, 64) || !text(verificationUri, 2048) || !trustedPage(verificationUri) ||
-        !Number.isSafeInteger(result.expires_in) || result.expires_in < 1 || result.expires_in > MAX_ENROLL_SECONDS ||
-        interval < 5 || interval > 60) throw new Error("Invalid Cloud authorization.");
-      pending = { oidc: true, deviceCode: result.device_code, verificationUri, expiresAt: now() + result.expires_in * 1000, interval: interval * 1000 };
-      publish({ status: "connecting", enrollment: { userCode: result.user_code, expiresAt: pending.expiresAt } });
-      const handedOff = await exchangeOidcReady(prepareState, result.user_code).catch(() => false);
-      if (!handedOff) await openBrowser(pending.verificationUri);
+      if (result.cloudContractVersion !== 1 || !PRIVATE_CODE.test(result.deviceCode) || !CODE.test(result.userCode) ||
+        result.verificationUriComplete !== `${origin}/cloud/desktop?code=${result.userCode}` || !Number.isSafeInteger(result.expiresIn) || result.expiresIn < 1 || result.expiresIn > MAX_ENROLL_SECONDS ||
+        !Number.isSafeInteger(result.interval) || result.interval < 5 || result.interval > 60) throw new Error("Invalid Cloud authorization.");
+      const next = intent ? `&${new URLSearchParams({ next: "checkout", plan: intent.plan, src: intent.source })}` : "";
+      pending = { deviceCode: result.deviceCode, verificationUri: `${result.verificationUriComplete}${next}`, expiresAt: now() + result.expiresIn * 1000, interval: result.interval * 1000 };
+      publish({ status: "connecting", enrollment: { userCode: result.userCode, expiresAt: pending.expiresAt } });
+      await openBrowser(pending.verificationUri);
       if (current(stamp)) schedule(poll, pending.interval);
     } catch { if (current(stamp)) { pending = null; opened = null; publish({ status: "signed-out", message: "signin-failed" }); } }
     return state();
@@ -570,6 +531,9 @@ export function createCloudAccountClient({ store, openBrowser, openCheckoutPage 
     emailStart, emailVerify,
     emailCancel() { emailed = null; },
     checkout: openCheckout,
+    /** 聚合额度：发钥匙 / 查用量（人民币），令牌与网关地址都留在 main。 */
+    aggregateKey: () => aggregateCall("key", "POST"),
+    aggregateUsage: () => aggregateCall("usage", "GET"),
     reopenCheckout,
     /** For main's clipboard only: the kept checkout page, while it is the one being waited on. */
     checkoutLink: () => (opened?.url && now() - opened.startedAt < CHECKOUT_KEPT_MS ? opened.url : null),
@@ -589,7 +553,73 @@ export function createCloudAccountClient({ store, openBrowser, openCheckoutPage 
     },
     cancel: () => { if (!pending && value.status !== "connecting") return Promise.resolve(state()); opened = null; return signOut(); },
     refresh, signOut,
-    async openDashboard() { await openBrowser(`${origin}/cloud`); return state(); },
+    async openDashboard() { await openBrowser(`${origin}/account`); return state(); },
+    /** The market's submit page, signed in as this Cloud account: main exchanges its token for a one-time consent
+     * ticket; the browser approves once and the market's HttpOnly cookie follows. Never puts the token in a URL. */
+    async marketSubmit() {
+      const signedIn = grant;
+      if (!signedIn || state().status !== "connected") return { outcome: "signed-out" };
+      const market = (process.env.MB_MARKET_ORIGIN || "https://market.mengbot.com.cn").replace(/\/+$/, "");
+      try {
+        const response = await fetch(market + "/api/market/desktop-handoff", {
+          method: "POST",
+          headers: { authorization: `Bearer ${signedIn.token}`, "content-type": "application/json", accept: "application/json" },
+          body: "{}",
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!response.ok) return { outcome: "failed" };
+        const body = await response.json();
+        const target = typeof body?.url === "string" ? body.url : "";
+        if (!target.startsWith(market + "/api/market/desktop-login?ticket=")) return { outcome: "failed" };
+        await openBrowser(target);
+        return { outcome: "opened" };
+      } catch {
+        return { outcome: "failed" };
+      }
+    },
+    /** Submit one market item from inside the app: the Cloud token stays in main, the renderer gets only the result. */
+    async submitMarketItem(payload) {
+      const signedIn = grant;
+      if (!signedIn || state().status !== "connected") return { outcome: "signed-out" };
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) return { outcome: "failed", message: "投稿内容不合法" };
+      const body = JSON.stringify(payload);
+      if (Buffer.byteLength(body) > 12 * 1024 * 1024) return { outcome: "failed", message: "投稿内容过大" };
+      const market = (process.env.MB_MARKET_ORIGIN || "https://market.mengbot.com.cn").replace(/\/+$/, "");
+      try {
+        const response = await fetch(market + "/api/market/submit", {
+          method: "POST",
+          headers: { authorization: `Bearer ${signedIn.token}`, "content-type": "application/json", accept: "application/json" },
+          body,
+          signal: AbortSignal.timeout(20_000),
+        });
+        let answer = null;
+        try { answer = await response.json(); } catch { answer = null; }
+        if (response.status === 401) return { outcome: "signed-out" };
+        if (response.status === 409) return { outcome: "duplicate", message: String(answer?.error || "标题已存在") };
+        if (!response.ok) return { outcome: "failed", message: String(answer?.error || "投稿失败") };
+        return { outcome: "submitted", id: typeof answer?.id === "string" ? answer.id : "" };
+      } catch {
+        return { outcome: "failed", message: "网络错误，投稿没有送达" };
+      }
+    },
+    /** This account's own market submissions, read with the Cloud token in main. */
+    async marketSubmissions() {
+      const signedIn = grant;
+      if (!signedIn || state().status !== "connected") return { outcome: "signed-out" };
+      const market = (process.env.MB_MARKET_ORIGIN || "https://market.mengbot.com.cn").replace(/\/+$/, "");
+      try {
+        const response = await fetch(market + "/api/market/my-submissions", {
+          headers: { authorization: `Bearer ${signedIn.token}`, accept: "application/json" },
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (response.status === 401) return { outcome: "signed-out" };
+        if (!response.ok) return { outcome: "failed" };
+        const body = await response.json();
+        return { outcome: "ok", submissions: Array.isArray(body?.submissions) ? body.submissions : [] };
+      } catch {
+        return { outcome: "failed" };
+      }
+    },
     async upgradePreview(plan, source) {
       if (!UPGRADE_TIERS.includes(plan) || !UPGRADE_SOURCES.includes(source)) throw new Error("Invalid Cloud upgrade.");
       const signedIn = grant;
@@ -654,13 +684,21 @@ export function createCloudAccountClient({ store, openBrowser, openCheckoutPage 
       if (current.status === "connected" && current.offer) return current.offer;
       if (!offerCache || now() >= offerCache.until) {
         offerPending ??= request(null, { path: "/api/public/config", signal: AbortSignal.timeout(10_000) }).then(
-          config => { const offer = parsePublicOffer(config); offerCache = { value: offer, until: now() + (offer ? OFFER_MS : OFFER_RETRY_MS) }; return offer; },
-          () => { offerCache = { value: null, until: now() + OFFER_RETRY_MS }; return null; },
+          config => {
+            const offer = parsePublicOffer(config);
+            // A catalogue with no plans is the Cloud not selling here, not a network problem.
+            offerProblem = offer ? null : { reason: "unsupported" };
+            offerCache = { value: offer, until: now() + (offer ? OFFER_MS : OFFER_RETRY_MS) };
+            return offer;
+          },
+          error => { offerProblem = offerFailure(error); offerCache = { value: null, until: now() + OFFER_RETRY_MS }; return null; },
         ).finally(() => { offerPending = null; });
         await offerPending;
       }
       return current.status === "connected" ? withoutTrial(offerCache.value) : offerCache.value;
     },
+    /** Why the last offer request produced nothing: no answer, an answer this Cloud doesn't serve, or a failure. */
+    offerProblem: () => offerProblem,
     /** Not now on the room card: the Admin offers this Cloud nothing more for two weeks. The Cloud is the session's own. */
     async roomNotNow(id) {
       const signedIn = grant;
@@ -998,6 +1036,29 @@ export function createCloudAccountClient({ store, openBrowser, openCheckoutPage 
       const result = await request("updates-consent", { method: "POST", body: { status, textVersion }, token: current.token, signal: AbortSignal.timeout(10_000) });
       if (result?.cloudContractVersion !== 1 || result.consent?.status !== status) throw new Error("Invalid Cloud consent response.");
     },
+    /**
+     * 站内弹窗：问的是我们自己的 pay 服务，用的是这次登录的 Cloud 访问令牌。
+     * 令牌只在这一条 HTTPS 请求里出现，不返回调用方、不落盘；没有登录时回 { signedOut: true }。
+     */
+    async inbox(path, options = {}) {
+      const current = grant;
+      if (!current || state().status !== "connected") return { signedOut: true };
+      const base = String(process.env.MB_INBOX_URL || process.env.MB_PAY_ORIGIN || siteUrl("pay")).replace(/\/+$/, "");
+      const response = await fetch(base + path, {
+        method: options.method || "GET",
+        headers: {
+          accept: "application/json",
+          authorization: "Bearer " + current.token,
+          ...(options.body ? { "content-type": "application/json" } : {}),
+        },
+        ...(options.body ? { body: options.body } : {}),
+        signal: AbortSignal.timeout(10_000),
+      }).catch(() => null);
+      if (!response) return { unreachable: true };
+      if (response.status === 401 || response.status === 403) return { signedOut: true };
+      if (!response.ok) return { unreachable: true };
+      return (await response.json().catch(() => ({}))) ?? {};
+    },
     /** No sign-in: an email typed in the app (POST /api/updates-consent). Returns the receipt that can withdraw it. */
     async updatesConsentByEmail({ email, installId, textVersion }) {
       const result = await request(null, { method: "POST", path: "/api/updates-consent", body: { status: "opted_in", email, installId, textVersion }, signal: AbortSignal.timeout(10_000) });
@@ -1014,7 +1075,7 @@ export function createCloudAccountClient({ store, openBrowser, openCheckoutPage 
     reload() {
       quiet = false;
       reset();
-      grant = null; issued = null; cleanup = null; cleanupNeeded = false; plan = null; savedHint = null; opened = null; adding = null; renewalCloud = null; offerCache = null; waking = false;
+      grant = null; issued = null; cleanup = null; cleanupNeeded = false; plan = null; savedHint = null; opened = null; adding = null; renewalCloud = null; offerCache = null; offerProblem = null; waking = false;
       confirmations.clear();
       value = { status: "signed-out", message: "restoring" };
       return start();

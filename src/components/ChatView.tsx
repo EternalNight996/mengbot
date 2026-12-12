@@ -3,7 +3,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { ThreadLinkContext } from "@/components/ThreadLinkMenu";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { AlertTriangle, ChevronLeft, ChevronRight, Copy, Monitor, RefreshCw, Reply, Square, Webhook } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Copy, LockKeyhole, Monitor, RefreshCw, Reply, Square, Webhook } from "lucide-react";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { ACTION_ICON, ChatBusyContext, CopyButton, MESSAGE_ROW, MessageActions, messageActionClass, ReplyAction, type MessageMenuItem } from "@/components/MessageActions";
 import { copyText } from "@/lib/copy-text";
@@ -42,8 +42,12 @@ import { plainErrorLine } from "@/lib/plain-error";
 import { openPlaceAction, placeRowViewFor, usePlaceSeat, worksOnSimpleLabel } from "@/lib/place-view";
 import type { PlaceRow } from "../../shared/place-view";
 import { trialCreditKind, type TrialCreditRefusal } from "../../shared/trial-credit";
+import { gatewayFailureKind, GATEWAY_TOPUP_URL, type GatewayFailureKind } from "../../shared/gateway-failure";
+import { openExternalLink } from "@/lib/app-links";
 import { TrialCreditNotice } from "./TrialCreditNotice";
 import { PartlyDoneRow } from "./PartlyDoneRow";
+import { DeliveryCard } from "./DeliveryCard";
+import { dismissDelivery, useThreadDelivery } from "@/state/delivery";
 import { isPureLeakedSystemHarnessMessage, stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
 import { ConversationalReply, QuickModelNote, isConversational, useReplySegments, useThreadOpenedAt } from "./ConversationalReply";
 import type { LocaleKey } from "@/locales";
@@ -72,7 +76,7 @@ import { useShowRunCard } from "@/lib/run-card-preferences";
 import { useColorUserBubbles } from "@/lib/user-bubble-preference";
 import { userBubbleStyle } from "@/lib/user-bubble-tone";
 import { ToolActivity } from "./ToolActivity";
-import { DataResultChip } from "./DataResultChip";
+import { DataResultChip } from "./DataResultChip"; import { PublishedPageCard } from "./PublishedPageCard";
 import { ThreadRefText } from "./ThreadRefs";
 import { optionsCardRow } from "./OptionsCardRow";
 import { MessageBoundary } from "./MessageBoundary";
@@ -95,6 +99,7 @@ import { RenameTitle } from "./RenameTitle"; import { ChatHeadRole, chiefOfStaff
 import { BotActivityPicker } from "./TaskPicker"; import { ChatHeadPill } from "./ChatHeadPill"; import { useStoreRef } from "@/state/store-ref";
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
 import { ModelPicker } from "./ModelPicker";
+import { CapabilityModelsMenu } from "./CapabilityModelsMenu";
 import { ChatHeaderMenu, ChatMoreMenu } from "./ChatMoreMenu"; import { TeamOwnHelperHeader, TeamPrivateFirstLine, TeamPrivateHeader, TeamSharedHeader } from "./TeamPrivateChatsLine";
 import { useChatFindRequests } from "@/lib/chat-find";
 import { CitationSelectionToolbar, SentCitations } from "./CitationUI";
@@ -125,6 +130,7 @@ import { appendComposerDraft, appendDraftAttachments, useReplyDraft } from "@/li
 import { localDay, transcriptLookups, type TranscriptLookups } from "@/lib/transcript-derivations"; import { DaySeparator } from "./DaySeparator";
 import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
 import { EmptyChat } from "./ChatEmptyState";
+import { AutoAssignExplanation } from "./AutoAssignExplanation";
 import { PinnedBanner } from "./ChatPinnedBanner";
 import { highlightCitationSource } from "@/lib/citations-dom";
 import { useCanWriteIn, useReactor } from "@/lib/cloud-guest";
@@ -132,6 +138,7 @@ import { formattedReplyWidth, isFormattedReply, splitReplyBlocks } from "@/lib/f
 import { otherSpeaker } from "@/lib/own-profile";
 import { latestFailure, latestReply, type TranscriptSnapshot } from "@/lib/transcript-announcer";
 import { pendingApprovals } from "./PendingApproval";
+import { useApprovalJump } from "@/lib/approval-jump";
 import { TranscriptAnnouncer } from "./TranscriptAnnouncer";
 import { JumpToLatestButton } from "./JumpToLatestButton";
 import { isBotTextRow, joinedCorners, needsStamp, quietRow, simpleRowLayout, SIMPLE_BOT_BUBBLE, SIMPLE_BUBBLE_MAX, SIMPLE_BUBBLE_TEXT, SIMPLE_STACKED, SIMPLE_USER_BUBBLE, type BubbleJoin } from "./chat-bubble";
@@ -266,6 +273,35 @@ function PlaceFailedRow({ place, botId, threadId, onRetry }: {
 }
 
 const TRIAL_CREDIT_LINE: Record<"paused" | "too_low", LocaleKey> = { paused: "engines.trialCreditPaused", too_low: "engines.trialCreditTooLow" };
+
+/** 网关的三种失败各给一个能点的动作：充值 / 打开设置 / 换厂商，而不是只丢一句话。 */
+function GatewayFailedRow({ kind, onRetry }: { kind: GatewayFailureKind; onRetry?: () => void }) {
+  const { dispatch } = useStore();
+  const openSettings = () => dispatch({ type: "toggleAppSettings", open: true, section: "engines" });
+  if (kind === "insufficient_balance") {
+    return (
+      <ErrorRow
+        message={t("chat.error.gatewayBalance")}
+        action={{ label: t("chat.error.gatewayBalanceAction"), onClick: () => { void openExternalLink(GATEWAY_TOPUP_URL); } }}
+      />
+    );
+  }
+  if (kind === "invalid_key") {
+    return (
+      <ErrorRow
+        message={t("chat.error.gatewayKey")}
+        action={{ label: t("chat.error.gatewayKeyAction"), onClick: openSettings }}
+      />
+    );
+  }
+  return (
+    <ErrorRow
+      message={t("chat.error.gatewayCapability")}
+      onRetry={onRetry}
+      action={{ label: t("chat.error.gatewayCapabilityAction"), onClick: openSettings }}
+    />
+  );
+}
 function TrialCreditFailedRow({ kind, onRetry }: { kind: TrialCreditRefusal; onRetry?: () => void }) {
   const { dispatch } = useStore();
   if (kind === "used_up" || kind === "ended") return <TrialCreditNotice kind={kind} />;
@@ -284,6 +320,9 @@ export function FailedTurnRow({ tool, engine, onRetry, botId, threadId }: {
   if (tool.place && botId) return <PlaceFailedRow place={tool.place} botId={botId} threadId={threadId} onRetry={onRetry} />;
   const credit = trialCreditKind(failedTurnCause(tool.name) ?? "");
   if (credit) return <TrialCreditFailedRow kind={credit} onRetry={onRetry} />;
+  // 聚合网关的 402/403/503：识别得到就给对应的动作，识别不到照旧走通用展示。
+  const gateway = gatewayFailureKind(failedTurnCause(tool.name));
+  if (gateway) return <GatewayFailedRow kind={gateway} onRetry={onRetry} />;
   const cause = failedTurnCause(tool.name) ?? tool.name;
   if (tool.partial) return <PartlyDoneRow cause={cause} onRetry={onRetry} />;
   const signedOut = signedOutEngine(tool, engine);
@@ -433,7 +472,7 @@ const Bubble = memo(function Bubble({
   );
 
   return (
-    <div {...{ [MESSAGE_ROW]: "" }} className={cn("group flex w-full flex-col", user ? "animate-msg-in items-end" : "items-start", simple && join?.above && SIMPLE_STACKED)}>
+    <div {...{ [MESSAGE_ROW]: "", "data-message-id": message.id }} className={cn("group flex w-full flex-col", user ? "animate-msg-in items-end" : "items-start", simple && join?.above && SIMPLE_STACKED)}>
       {message.relay ? <RelayLabel message={message} /> : peer && <PeerLabel peer={peer} />}
       {speaker && <div className="mb-0.5 px-1 text-[12px] font-medium text-ink-secondary">{speaker}</div>}
       <div className={cn("flex w-full items-center gap-1.5", user ? "justify-end" : "justify-start")}>
@@ -771,6 +810,7 @@ const MessagesList = memo(function MessagesList({
             case "screen":
               return <ScreenFrame threadId={threadId} message={m} />;
             default: {
+              if (m.publishedPage) return <PublishedPageCard message={m} />;
               const peer = peerLine(m) ?? peerRequest(m, botId);
               const user = m.role === "user" && !peer;
               if (!user && isPureLeakedSystemHarnessMessage(m.text) && !m.attachments?.length) return null;
@@ -814,6 +854,8 @@ const CHATHEAD_PILL = `flex min-w-0 items-center gap-2 rounded-full py-0.5 pl-1.
 
 export function ChatView({ bot: profile }: { bot: Bot }) {
   const bot = useMemo(() => currentTaskBot(profile), [profile]);
+  const speech = useSpeech();
+  const speaking = speech.status === "speaking" && speech.botId === bot.id;
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
   const remoteClient = window.ogb?.remoteClient?.active === true;
@@ -849,6 +891,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
 
   const { messages: allMessages, activeLeafId } = bot;
   const messages = useMemo(() => visibleMessages({ messages: allMessages, activeLeafId }), [allMessages, activeLeafId]);
+  const showNewAssignment = Boolean(bot.modelAssignment) && !bot.busy && !messages.some((message) => message.role === "user");
   const lookups = useMemo(() => transcriptLookups(allMessages, messages), [allMessages, messages]);
   const liveTools = useLiveToolIds(messages, bot);
   const recordedRun = useMemo(() => runSteps(messages, liveTools), [messages, liveTools]);
@@ -957,6 +1000,17 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
   useEffect(() => {
     wasWaiting.current = waiting;
   }, [waiting]);
+  // "Take me to the decision": the monitoring board asks this conversation to bring its pending approval into view.
+  const approvalJump = useApprovalJump();
+  useEffect(() => {
+    if (!approvalJump || approvalJump.threadId !== bot.threadId) return;
+    const row = scrollRef.current?.querySelector<HTMLElement>('[data-approval-row="pending"]');
+    if (!row) return;
+    row.scrollIntoView({ block: "center", behavior: "smooth" });
+    row.setAttribute("data-approval-jump", "1");
+    const timer = setTimeout(() => row.removeAttribute("data-approval-jump"), 1600);
+    return () => clearTimeout(timer);
+  }, [approvalJump?.nonce, bot.threadId]);
   useLayoutEffect(() => {
     if (lastMessage?.role !== "bot" || lastMessage.kind !== "text" || !wasWaiting.current) return;
     const messageId = lastMessage.id;
@@ -968,6 +1022,8 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
     }, 520);
   }, [lastMessage?.id, lastMessage?.role, lastMessage?.kind]);
   const teammatesWorking = !advanced && !bot.busy && Boolean(bot.waitingForTeammates);
+  // P0's delivery report for this thread: what a spent tool budget actually got done, shown after the reply.
+  const delivery = useThreadDelivery(bot.threadId);
   const presenceVisible = waiting || popping !== null || teammatesWorking;
   const lastShownRow = windowedMessages.findLast((message) => !quietRow(message, showToolCalls));
   const presenceUnderBubble = Boolean(lastShownRow && isBotTextRow(lastShownRow, bot.id));
@@ -1042,6 +1098,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
                   motion={mascotMotion?.kind ?? "none"}
                   motionKey={mascotMotion?.nonce ?? 0}
                   animated={headerAnimated}
+                  speaking={speaking}
                 />
               </button>
               <RenameTitle
@@ -1073,7 +1130,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
               className={cn("group flex h-9 min-w-0 items-center gap-2.5 rounded-full py-0.5 pl-2 pr-3.5 text-ink", ELEVATED_FLOAT, ELEVATED_HOVER)}
             >
               <BotAvatar bot={bot} state={stateForBot({ ...bot, messages })} size={24}
-                motion={mascotMotion?.kind ?? "none"} motionKey={mascotMotion?.nonce ?? 0} animated={headerAnimated} />
+                motion={mascotMotion?.kind ?? "none"} motionKey={mascotMotion?.nonce ?? 0} animated={headerAnimated} speaking={speaking} />
               <span className="min-w-0 truncate text-[14px] font-medium text-ink">{bot.name}</span>
               {chiefOfStaffBadge(bot)}
               <ChevronRight size={14} aria-hidden="true" className="-ml-2.5 w-0 shrink-0 text-ink-secondary opacity-0 transition-[width,margin,opacity] duration-150 group-hover:ml-0 group-hover:w-3.5 group-hover:opacity-100 group-focus-visible:ml-0 group-focus-visible:w-3.5 group-focus-visible:opacity-100" />
@@ -1096,7 +1153,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
           data-chathead-controls
           className={cn("flex shrink-0 items-center gap-2", !phone && "@max-[30rem]/chathead:ml-auto @max-[30rem]/chathead:flex-wrap @max-[30rem]/chathead:justify-end @min-[30rem]/chathead:col-start-3 @min-[30rem]/chathead:justify-self-end")}
         >
-          {!simpleHead && (bot.busy || bot.waitingForTeammates) && (
+          {!simpleHead && bot.busy && (
             <button
               onClick={() => dispatch({ type: "interrupt", botId: bot.id, threadId: bot.threadId })}
               className={cn(
@@ -1112,7 +1169,20 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
           <ThreadContextWarning bot={bot} messages={messages} />
           {phone && <UsageAlert engine={bot.modelSelection?.instanceId} />}
           {/* The model and the bot's computer stay in view in both modes; Simple mode moves only ⋯ into the bot panel. */}
-          {!phone && <ModelPicker key={bot.threadId} bot={bot} threadId={bot.threadId} />}
+          {!phone && (state.config?.ai?.takeover && state.config.ai.forceTakeover
+            ? (() => {
+                const assigned = state.config?.ai?.caps?.chat;
+                const label = assigned?.mode === "fixed" && assigned.modelId
+                  ? assigned.modelId.replace(/^mb:/, "")
+                  : state.config?.ai?.assigned?.chat?.replace(/^mb:/, "") ?? state.config?.mengbotAccount?.defaultModel ?? "";
+                return (
+                  <span data-model-forced className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-2.5 text-[12px] text-accent-text" title={t("settings.ai.forceTakeoverDesc")}>
+                    <LockKeyhole size={13} aria-hidden="true" />{t("chat.forceTakeoverModel")}{label ? ` · ${label}` : ""}
+                  </span>
+                );
+              })()
+            : <ModelPicker key={bot.threadId} bot={bot} threadId={bot.threadId} />)}
+          {!phone && <CapabilityModelsMenu />}
           <LiveCallChip currentBotId={bot.id} onOpen={(botId, threadId) => openThread(dispatch, { botId, threadId }, state, showThreads)} />
           {!phoneMenu && <button
             data-tour="computer"
@@ -1207,6 +1277,11 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
               onReply={selectReply}
             />
           </ChatBusyContext></LiveToolsContext></ChatRowsContext.Provider>
+          {showNewAssignment && (
+            <div className="mx-auto w-full max-w-[640px] px-1">
+              <AutoAssignExplanation bot={bot} />
+            </div>
+          )}
           {stopNoticeDue(messages, stoppedAt, busy) && <CancelledTurnRow name={PERSON_STOPPED_TURN_NAME} />}
           {laterCount > 0 && (
             <div className="flex justify-center">
@@ -1224,6 +1299,11 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
                 <WorkingDots size={3.5} />
                 {computerStarting}
               </div>
+            </div>
+          )}
+          {delivery && (
+            <div className="flex justify-start">
+              <DeliveryCard delivery={delivery} onDismiss={() => { if (bot.threadId) dismissDelivery(bot.threadId); }} />
             </div>
           )}
           <TurnPresence

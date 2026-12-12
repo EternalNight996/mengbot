@@ -4,8 +4,8 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, realpathSync, rmSyn
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { launchVerificationServer, type VerificationServer } from "../scripts/control-mb.ts";
-import { createComputerSharing, type SharedFolder } from "../electron/computer-sharing.mjs";
+import { launchVerificationServer, type VerificationServer } from "../scripts/control-mengbot.ts";
+import { createComputerSharing, type SharedFolder } from "../shared/runtime/computer-sharing.mjs";
 import { sessionCookieName } from "./request-auth.ts";
 
 let fixture: VerificationServer;
@@ -151,13 +151,13 @@ it("explicit edits and terminal work; old credentials and other sessions cannot 
   const grant = storedGrant();
   const auth = { authorization: `Bearer ${pairing.token}` };
   expect((await api("POST", `/api/shared-computers/${grant.id}/lease`, {}, auth)).status).toBe(403);
-  expect((await api("POST", `/api/shared-computers/${old.id}/lease`, {}, { ...auth, "x-mb-computer-secret": old.secret })).status).toBe(403);
+  expect((await api("POST", `/api/shared-computers/${old.id}/lease`, {}, { ...auth, "x-mengbot-computer-secret": old.secret })).status).toBe(403);
   const second = await api("POST", "/api/auth/pairing", { label: "Other desktop" });
   const other = (await api("POST", "/api/auth/pair", { code: second.body.code })).body;
-  expect((await api("POST", `/api/shared-computers/${grant.id}/lease`, {}, { authorization: `Bearer ${other.token}`, "x-mb-computer-secret": grant.secret })).status).toBe(403);
+  expect((await api("POST", `/api/shared-computers/${grant.id}/lease`, {}, { authorization: `Bearer ${other.token}`, "x-mengbot-computer-secret": grant.secret })).status).toBe(403);
   expect((await api("POST", "/api/desktop/shared-computer-control", { id: randomUUID(), action: "acquire" }, { authorization: `Bearer ${other.token}` })).status).toBe(403);
   const cookie = `${sessionCookieName(Number(new URL(env.origin).port), grant.environmentId)}=${pairing.token}`;
-  expect((await api("POST", `/api/shared-computers/${grant.id}/lease`, {}, { cookie, origin: "https://evil.invalid", "x-mb-computer-secret": grant.secret })).status).toBe(403);
+  expect((await api("POST", `/api/shared-computers/${grant.id}/lease`, {}, { cookie, origin: "https://evil.invalid", "x-mengbot-computer-secret": grant.secret })).status).toBe(403);
   evidence.push("explicit hash-guarded edit and real terminal; cross-session, stale-secret, CSRF, local-control gate refusals");
 }, 60_000);
 

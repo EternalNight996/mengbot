@@ -8,12 +8,12 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { createCloudPowerGate } from "./cloud-power.mjs";
-import { createComputerSharing, saidNo } from "./computer-sharing.mjs";
-import { createLendingTarget } from "./lending-target.mjs";
+import { createComputerSharing, saidNo } from "../shared/runtime/computer-sharing.mjs";
+import { createLendingTarget } from "../shared/runtime/lending-target.mjs";
 import { autostartEntry, createOpenAtLogin, HIDDEN_ARG } from "./open-at-login.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
 
-const ORIGIN = "https://mb-u-fixture.fly.dev";
+const ORIGIN = "https://mengbot-u-fixture.fly.dev";
 const env = { id: "my-cloud", name: "My Cloud", origin: ORIGIN };
 
 const until = async (check, what, ms = 5000) => {
@@ -70,7 +70,7 @@ const SIGNED_IN = Object.freeze({ status: "connected", accountId: "acct_1", orig
  * it lends itself to it by itself (its home folder doesn't exist here, so no folder). `signIn`: the verified Cloud sign-in
  * it starts with. */
 async function fixture(t, { link = true, chrome = false, adminWord = null, myCloud = false, signIn = SIGNED_IN } = {}) {
-  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mb-use-my-mac-")));
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mengbot-use-my-mac-")));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const home = cloudHome({ link, chrome });
   const sockets = fakeSockets((url) => home.registered.has(new URL(url).pathname.split("/")[3]));
@@ -105,10 +105,10 @@ test("the internet connection alone is lent: it registers with My Cloud and open
   assert.equal(home.connects.length, 1);
   assert.deepEqual({ folders: home.connects[0].folders, computer: home.connects[0].computer, internet: home.connects[0].internet }, { folders: [], computer: false, internet: true });
   const [socket] = sockets.made;
-  assert.equal(socket.url, `wss://mb-u-fixture.fly.dev/api/shared-computers/${home.connects[0].id}/link`);
+  assert.equal(socket.url, `wss://mengbot-u-fixture.fly.dev/api/shared-computers/${home.connects[0].id}/link`);
   assert.equal(socket.headers.cookie, "mb_session_fixture=token");
-  assert.match(socket.headers["x-mb-computer-secret"], /^[a-f0-9]{64}$/);
-  assert.equal(socket.headers["x-mb-background"], "1", "the link never counts as the person using My Cloud");
+  assert.match(socket.headers["x-mengbot-computer-secret"], /^[a-f0-9]{64}$/);
+  assert.equal(socket.headers["x-mengbot-background"], "1", "the link never counts as the person using My Cloud");
   assert.equal(socket.headers.origin, ORIGIN);
   assert.deepEqual({ internet: sharing.cloudState(env).internet, link: sharing.cloudState(env).link }, { internet: true, link: "on" });
 });
@@ -222,7 +222,7 @@ test("Pause survives a restart: nothing is lent or dialled until Resume, which l
   assert.equal(JSON.parse(await readFile(file, "utf8")).automatic.paused, false);
 });
 test("lending on opens the app at login, out of sight; off removes only the login item this app added", async (t) => {
-  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mb-login-item-")));
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mengbot-login-item-")));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const calls = [];
   const fakeApp = (settings = { openAtLogin: false, wasOpenedAtLogin: false }) => ({
@@ -255,7 +255,7 @@ test("lending on opens the app at login, out of sight; off removes only the logi
   linux.follow(true);
   const entry = path.join(config, "autostart", "mengbot.desktop");
   assert.equal(await readFile(entry, "utf8"), autostartEntry("/home/me/Apps/Open Meng$Bot.AppImage"));
-  assert.match(await readFile(entry, "utf8"), /^Exec="\/home\/me\/Apps\/Open Meng\\\$Bot\.AppImage" --mb-hidden$/m);
+  assert.match(await readFile(entry, "utf8"), /^Exec="\/home\/me\/Apps\/Open Meng\\\$Bot\.AppImage" --mengbot-hidden$/m);
   linux.follow(false);
   await assert.rejects(readFile(entry, "utf8"), { code: "ENOENT" });
   await mkdir(path.dirname(entry), { recursive: true });
@@ -348,13 +348,13 @@ test("a desktop signed in to its own Cloud lends itself by itself: the internet 
   again.start();
   await until(() => home.connects.length === 2 && sockets.open().length === 1 && again.cloudState(env).link === "on", "the same grant to come back after the app restarts");
   assert.equal(home.connects[1].id, lent.id);
-  assert.equal(sockets.made.at(-1).headers["x-mb-computer-secret"], sockets.made[0].headers["x-mb-computer-secret"]);
+  assert.equal(sockets.made.at(-1).headers["x-mengbot-computer-secret"], sockets.made[0].headers["x-mengbot-computer-secret"]);
 });
 test("nothing is lent until this app is signed in to My Cloud itself, and only to My Cloud", async (t) => {
   const state = await fixture(t, { myCloud: true, signIn: { status: "restoring", accountId: null, origin: null } });
   state.sharing.start();
   for (const signIn of [{ status: "signed-out", accountId: null, origin: null }, { status: "reauth-required", accountId: "acct_1", origin: null },
-    { status: "connected", accountId: null, origin: ORIGIN }, { status: "connected", accountId: "acct_1", origin: "https://mb-u-other.fly.dev" }]) state.signIn(signIn);
+    { status: "connected", accountId: null, origin: ORIGIN }, { status: "connected", accountId: "acct_1", origin: "https://mengbot-u-other.fly.dev" }]) state.signIn(signIn);
   await delay(150);
   assert.deepEqual(state.home.calls, [], "nothing called My Cloud");
   await assert.rejects(readFile(state.file, "utf8"), { code: "ENOENT" }, "and nothing was kept");
@@ -448,9 +448,9 @@ test("when My Cloud restarts and forgets this computer, lending registers again 
 });
 
 test("a person whose only Cloud is a Team Cloud lends nothing: lending is personal", async (t) => {
-  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mb-team-cloud-")));
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mengbot-team-cloud-")));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const team = { id: "team-cloud", name: "Acme", origin: "https://mb-t-acme.fly.dev" };
+  const team = { id: "team-cloud", name: "Acme", origin: "https://mengbot-t-acme.fly.dev" };
   const account = { status: "connected", account: { id: "acct_1" }, teams: [{ id: "team-acme", name: "Acme", role: "member", machine: { status: "ready", origin: team.origin } }] };
   const target = createLendingTarget({ account: () => ({ state: () => account }), environments: () => [team] });
   const calls = [];
@@ -470,9 +470,9 @@ test("a person whose only Cloud is a Team Cloud lends nothing: lending is person
 });
 
 test("another Cloud of the person's own going to sleep holds only its own link: My Cloud's keeps lending, and the sleeping one isn't dialled again at once", async (t) => {
-  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mb-use-my-mac-")));
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mengbot-use-my-mac-")));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const OTHER = "https://mb-c-a.fly.dev";
+  const OTHER = "https://mengbot-c-a.fly.dev";
   const mine = env, other = { id: "client-a", name: "Client A", origin: OTHER, cloud: { id: "c-a", role: "owner" } };
   const homes = { [ORIGIN]: cloudHome(), [OTHER]: cloudHome() };
   const sockets = fakeSockets((url) => { const at = new URL(url.replace(/^wss:/, "https:")); return homes[at.origin].registered.has(at.pathname.split("/")[3]); });
@@ -495,9 +495,9 @@ test("another Cloud of the person's own going to sleep holds only its own link: 
 });
 
 test("another Cloud of the person's own that the Admin says is asleep is never dialled, even after its own hold ends, and lends once the Admin says it is awake", async (t) => {
-  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mb-use-my-mac-")));
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mengbot-use-my-mac-")));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const OTHER = "https://mb-c-b.fly.dev";
+  const OTHER = "https://mengbot-c-b.fly.dev";
   const mine = env, other = { id: "client-b", name: "Client B", origin: OTHER, cloud: { id: "c-b", role: "owner" } };
   const homes = { [ORIGIN]: cloudHome(), [OTHER]: cloudHome() };
   const sockets = fakeSockets((url) => { const at = new URL(url.replace(/^wss:/, "https:")); return homes[at.origin].registered.has(at.pathname.split("/")[3]); });

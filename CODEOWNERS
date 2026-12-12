@@ -1,0 +1,50 @@
+# 三端 AI 团队归属 + 四仓拆分逻辑边界。
+# ⚠ 顺序规则：**最后匹配的生效**，所以必须「从宽到窄」写，`*` 放最前做 fallback。
+#    （2026-11-17 修正：上一版把 `*` 放最后，导致整张表被它覆盖，全部归 maintainers。）
+
+*                             @mengbot-maintainers
+
+# ============================================================
+# 共享层：只读。任何改动都必须经主管（契约变更单）
+# ============================================================
+/shared/                      @mengbot-lead
+/packages/contracts/          @mengbot-contracts @mengbot-lead
+/refactor/                    @mengbot-lead
+/relay/                       @mengbot-lead
+/CODEOWNERS                   @mengbot-lead
+/pnpm-workspace.yaml          @mengbot-lead
+
+# ============================================================
+# 客户端
+# ============================================================
+/src/                         @mengbot-client
+/electron/                    @mengbot-client
+/companion/                   @mengbot-client
+/connector/                   @mengbot-client
+/build/                       @mengbot-client
+
+# ============================================================
+# Web 前端：apps/* 四站点
+# ============================================================
+/apps/www/                    @mengbot-web
+/apps/docs/                   @mengbot-web
+/apps/market/                 @mengbot-market
+/apps/prompt-mall/            @mengbot-prompt-mall
+
+# ============================================================
+# 服务端：先宽后窄（pay 的页面规则必须写在 /server/ 之后）
+# ============================================================
+/server/                      @mengbot-cloud
+/cloudflare/                  @mengbot-cloud
+/deploy/                      @mengbot-cloud
+
+# 共享层里的 server 子目录要盖回主管（写在 /server/ 之后才有效）
+/server/testing/              @mengbot-lead
+/scripts/                     @mengbot-lead
+
+# pay 的 Web 资产：比 /server/ 更具体，必须放最后
+/server/pay/                  @mengbot-cloud
+/server/pay/*.html            @mengbot-web
+/server/pay/*-admin.js        @mengbot-web
+/server/pay/oidc-pages.ts     @mengbot-web
+/server/pay/brand-icon.ts     @mengbot-web

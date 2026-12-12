@@ -1047,6 +1047,14 @@ describe("tree.ts: the outward wording and the loop guard", () => {
     expect(loopStop({ stale: 3, errors: [] }, "x")?.detail).toBe("Stopped after 3 continuations without progress: x");
     expect(loopStop({ stale: 0, errors: ["E", "E", "E"] }, "x")).toEqual({ reason: "the same error 3 times", detail: "Stopped after 3 identical errors: E" });
     expect(loopStop({ stale: 2, errors: ["E", "E", "E"] }, "x")?.reason).toBe("2 continuations without a successful tool call");
+    // P1 of MENGBOT-FIX-PLAN: the attempt ceiling applies only to a work item that declared an acceptance.
+    expect(loopStop({ stale: 0, errors: [] }, "x", { attempts: 3 })).toBeUndefined();
+    expect(loopStop({ stale: 0, errors: [] }, "x", { attempts: 2, acceptance: true })).toBeUndefined();
+    expect(loopStop({ stale: 0, errors: [] }, "x", { attempts: 3, acceptance: true })).toEqual({
+      reason: "3 attempts without finishing",
+      detail: "Stopped after 3 attempts without passing the acceptance check: x",
+    });
+    expect(loopStop({ stale: 5, errors: [] }, "x", { attempts: 3, acceptance: true })?.reason).toBe("3 attempts without finishing");
   });
 });
 

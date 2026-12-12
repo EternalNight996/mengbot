@@ -6,7 +6,7 @@ import path from "node:path";
 import { createCloudFilesService } from "./cloud-sync.mjs";
 import { createDownloadMarker } from "./cloud-sync-mark.mjs";
 import { cloudPlanDisk } from "./cloud-home.mjs";
-import { lendingForFiles } from "./lent-folders.mjs";
+import { lendingForFiles } from "../shared/runtime/lent-folders.mjs";
 
 const TOKEN_MS = 30 * 60_000;
 

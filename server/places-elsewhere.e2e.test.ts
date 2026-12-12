@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { installTwoPlacesMain } from "../electron/two-places-main.mjs";
+import { installTwoPlacesMain } from "../shared/runtime/two-places-main.mjs";
 import { launchOwnHomeFixture, type OwnHomeFixture, type OwnServer } from "../scripts/testing/own-home-fixture.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { ONE_PLACE } from "./places-elsewhere.ts";

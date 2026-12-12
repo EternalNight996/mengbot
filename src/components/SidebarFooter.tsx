@@ -3,13 +3,11 @@ import { useRef } from "react";
 import { cn } from "@/lib/cn";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { useStore } from "@/state/store";
-import { useAccounts } from "./AccountMenu";
 
 import { AccountMoveStatus, useAccountMoveLine } from "./AccountMove";
 import { CloudRoomCard } from "./CloudRoomCard";
 import { CloudUsageCard } from "./CloudUsageMeter";
 import { endCloudHowTo, useWorkspacePlace, type WorkspacePlace } from "./DesktopWorkspaceSwitcher";
-import { SidebarConnectApps } from "./SidebarConnectApps";
 import { SidebarBottomButtons, SidebarFooterNav } from "./SidebarFooterNav";
 import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
@@ -26,9 +24,14 @@ export function SidebarPlaceStatus({ place, className }: { place: WorkspacePlace
   return null;
 }
 
-function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archived?: ArchivedBots }) {
+function SimpleSidebarFooter({ owner, archived, density, toolsCollapsed, onToggleTools }: {
+  owner: string | null;
+  archived?: ArchivedBots;
+  density: SidebarDensity;
+  toolsCollapsed: boolean;
+  onToggleTools?: () => void;
+}) {
   const { state } = useStore();
-  const signedIn = Boolean(useAccounts().view?.active);
   const place = useSimplePlace();
   const account = useSimpleAccount(place, owner, archived);
   const move = useAccountMoveLine(state.config?.cloudHome === true);
@@ -37,24 +40,16 @@ function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archiv
   const openAccount = () => footer.current?.querySelector("[data-sidebar-account]")?.closest("button")?.click();
   return (
     <div ref={footer} data-sidebar-footer="simple" className="px-4 pb-4 pt-2">
+      {/* Simple mode keeps the Tools column too; it merely starts folded (useSidebarSections). */}
+      <SidebarFooterNav density={density} collapsed={toolsCollapsed} onToggleCollapsed={onToggleTools} />
       <CloudRoomCard />
       <CloudUsageCard />
       <SidebarPlaceStatus place={place} className="mb-2 px-1" />
       <AccountMoveStatus kind={move.kind} place={move.place} retry={move.retry} onOpen={openAccount} className="ps-1" />
+      {/* One row: who you are, and whether an update is waiting. The app market lives in the + menu. */}
       <div className="flex items-center gap-2 not-first:mt-2">
-        {signedIn ? (
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <div className="min-w-0 flex-1"><SidebarProfileMenu /></div>
-            <SidebarConnectApps />
-            <UpdateIndicator className="size-9" />
-          </div>
-        ) : (
-          <div className="ml-auto flex items-center gap-2">
-            <SidebarProfileMenu simple={account} />
-            <SidebarConnectApps />
-            <UpdateIndicator className="size-9" />
-          </div>
-        )}
+        <div className="min-w-0 flex-1"><SidebarProfileMenu simple={account} /></div>
+        <UpdateIndicator className="size-9" />
       </div>
     </div>
   );
@@ -69,8 +64,7 @@ export function SidebarFooter({ density, simple = false, owner = null, archived,
   onToggleTools?: () => void;
 }) {
   const { dispatch } = useStore();
-  const signedIn = Boolean(useAccounts().view?.active);
-  if (simple) return <SimpleSidebarFooter owner={owner} archived={archived} />;
+  if (simple) return <SimpleSidebarFooter owner={owner} archived={archived} density={density} toolsCollapsed={toolsCollapsed} onToggleTools={onToggleTools} />;
   return (
     <div className={cn("pb-3 pt-2", density === "icons" ? "flex flex-col items-center gap-1 px-2" : "px-3")}>
       <SidebarFooterNav density={density} collapsed={toolsCollapsed} onToggleCollapsed={onToggleTools} />
@@ -87,17 +81,10 @@ export function SidebarFooter({ density, simple = false, owner = null, archived,
           <CloudRoomCard />
           <CloudUsageCard />
           <div className="flex items-center gap-1 not-first:mt-3">
-            {signedIn ? (
-              <div className="flex min-w-0 flex-1 items-center gap-1">
-                <div className="min-w-0 flex-1"><SidebarProfileMenu /></div>
-                <SidebarBottomButtons />
-              </div>
-            ) : (
-              <div className="ml-auto flex items-center gap-1">
-                <SidebarProfileMenu iconOnly />
-                <SidebarBottomButtons />
-              </div>
-            )}
+            <div className="min-w-0 flex-1">
+              <SidebarProfileMenu />
+            </div>
+            <SidebarBottomButtons />
           </div>
         </>
       )}

@@ -1,7 +1,7 @@
 // One sanitiser for text the server hands a model from outside: mail and invites in records blocks, connected-app
 // events, webhook payloads, and connected-app results inside an unattended run. It cannot make a model ignore what the
 // text says; it only keeps the text from passing for our own markers.
-import { escapeNotes } from "./peer-provenance.ts";
+import { escapeNotes } from "./peer/peer-provenance.ts";
 
 export const RECORDS_END = "[end of records]";
 // Characters with no width: dropped, so a marker split by one is whole again before it is checked.

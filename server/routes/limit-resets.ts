@@ -5,8 +5,8 @@
 //   POST /api/limit-resets/after-reset  {routineId, engine}: move only that automation's next run past the reset
 import { AFTER_RESET_MS, type LimitResetSchedule } from "../../shared/limit-reset.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { LimitResetClock } from "../limit-resets.ts";
-import type { RoutineRequestService } from "../routine-requests.ts";
+import type { LimitResetClock } from "../limit/limit-resets.ts";
+import type { RoutineRequestService } from "../routine/routine-requests.ts";
 import type { Routine, RoutineManager } from "../routines.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 

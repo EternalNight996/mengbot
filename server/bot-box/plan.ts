@@ -83,8 +83,8 @@ export interface BoxPlan {
   botId: string | null;
 }
 
-export const IN_BOX_SOCKET_DIR = "/run/mb";
-export const BOX_HOSTNAME = "mb-box";
+export const IN_BOX_SOCKET_DIR = "/run/mengbot";
+export const BOX_HOSTNAME = "mengbot-box";
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 /** `child` is `parent` or below it. */

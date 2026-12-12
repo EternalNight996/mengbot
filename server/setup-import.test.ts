@@ -11,7 +11,7 @@ import { removeTempDir } from "./testing/cleanup.ts";
 import {
   applySetupImport, detectSetup, secretName, setupPaths, SKILL_COPY_LIMITS, thisMachine, topLevelJsonMember, withoutJsonComments,
   type SetupFs, type SetupHost, type SetupMachine,
-} from "./setup-import.ts";
+} from "./setup/setup-import.ts";
 import { installSkill, listSkills } from "./skills.ts";
 import { workspaceDir } from "./workspace.ts";
 
@@ -26,7 +26,7 @@ afterEach(async () => {
 });
 
 function fixtureHome(): string {
-  const home = mkdtempSync(join(tmpdir(), "mb-setup-import-home-"));
+  const home = mkdtempSync(join(tmpdir(), "mengbot-setup-import-home-"));
   homes.push(home);
   return home;
 }

@@ -113,7 +113,7 @@ describe("CursorAvatar on the shared clock", () => {
     run(3000);
     expect(mascotClock().pending()).toBe(0);
     frameRequests = 0;
-    run(2000);
+    run(900);
     expect(frameRequests).toBe(0);
     act(() => ref.current!.blink());
     run(500);
@@ -163,7 +163,7 @@ describe("CursorAvatar on the shared clock", () => {
     expect(frameRequests).toBeGreaterThan(5);
   });
 
-  it("holds still under reduced motion: no body motion, blinks or spins", () => {
+  it("keeps blinking but never spins under reduced motion", () => {
     reducedMotion = true;
     const ref = createRef<MengAvatarHandle>();
     render([{ state: "celebrate", size: 220, ref }]);
@@ -171,8 +171,13 @@ describe("CursorAvatar on the shared clock", () => {
     const svg = host.querySelector("svg")!;
     expect(svg.querySelector("g > g:nth-child(2)")!.getAttribute("transform")).toBeNull();
     frameRequests = 0;
-    act(() => { ref.current!.blink(); ref.current!.spin(); });
-    run(2000);
+    act(() => ref.current!.blink());
+    run(500);
+    expect(frameRequests).toBeGreaterThan(5);
+    expect(mascotClock().pending()).toBe(0);
+    frameRequests = 0;
+    act(() => ref.current!.spin());
+    run(700);
     expect(frameRequests).toBe(0);
     expect(mascotClock().pending()).toBe(0);
   });

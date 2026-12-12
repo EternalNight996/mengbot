@@ -8,10 +8,10 @@ import { connect, type Socket } from "node:net";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
-import { launchVerificationServer, runControlMb, type VerificationServer } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb, type VerificationServer } from "../scripts/control-mengbot.ts";
 import { botApiCurl } from "../shared/bot-api.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
-import { BOT_API_REFUSAL } from "./bot-api-fence.ts";
+import { BOT_API_REFUSAL } from "./bot/bot-api-fence.ts";
 import { INCIDENTS_THREAD_TITLE } from "./incidents.ts";
 
 let fixture: VerificationServer | undefined;

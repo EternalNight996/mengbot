@@ -5,7 +5,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Parser } from "tar";
 
-import { BrowserEvidence, EVIDENCE_LIMITS, imageFileName, type StepRecord } from "./browser-evidence.ts";
+import { BrowserEvidence, EVIDENCE_LIMITS, imageFileName, type StepRecord } from "./browser/browser-evidence.ts";
 
 const fileOfSize = (path: string, bytes: number) => { writeFileSync(path, ""); truncateSync(path, bytes); };
 
@@ -16,7 +16,7 @@ const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 function store(options: { free?: number; now?: () => number; freeFloor?: number } = {}) {
-  const root = join(mkdtempSync(join(tmpdir(), "mb-evidence-")), "evidence");
+  const root = join(mkdtempSync(join(tmpdir(), "mengbot-evidence-")), "evidence");
   roots.push(join(root, ".."));
   const free = options.free ?? 100 * 1024 ** 3;
   return new BrowserEvidence({

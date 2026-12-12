@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 let home: string;
 
 async function freshStore() {
-  home = mkdtempSync(join(tmpdir(), "mb-tasks-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-tasks-"));
   vi.resetModules();
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
@@ -16,7 +16,7 @@ async function freshStore() {
 
 afterEach(async () => {
   // freshStore resets the module graph, so this closes the same SQLite module instance the fresh Store used.
-  const { closeMessageDb } = await import("./message-db.ts");
+  const { closeMessageDb } = await import("./message/message-db.ts");
   closeMessageDb();
   vi.unstubAllEnvs();
   rmSync(home, { recursive: true, force: true });

@@ -4,16 +4,16 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { prepareVpsSsh as prepare, vpsSshConfigText } from "./vps-ssh.ts";
+import { prepareVpsSsh as prepare, vpsSshConfigText } from "./vps/vps-ssh.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
-const scratch = () => { const dir = mkdtempSync(join(tmpdir(), "mb-vps-ssh-")); dirs.push(dir); return dir; };
+const scratch = () => { const dir = mkdtempSync(join(tmpdir(), "mengbot-vps-ssh-")); dirs.push(dir); return dir; };
 function prepareVpsSsh(...args: Parameters<typeof prepare>) {
   const result = prepare(...args);
   if (result.configPath) {
     const dir = dirname(JSON.parse(readFileSync(result.configPath, "utf8").match(/^  ControlPath (.+)$/m)![1]!));
-    if (dir.startsWith("/tmp/mb-ssh-") && !dirs.includes(dir)) dirs.push(dir);
+    if (dir.startsWith("/tmp/mengbot-ssh-") && !dirs.includes(dir)) dirs.push(dir);
   }
   return result;
 }
@@ -94,7 +94,7 @@ describe.skipIf(process.platform === "win32")("VPS SSH connection sharing on POS
   it("does not follow a pre-existing symlink for the short control directory", () => {
     const data = join(scratch(), "long-data-path-".repeat(10));
     const id = createHash("sha256").update(resolve(data, "ssh")).digest("hex").slice(0, 12);
-    const controlDir = `/tmp/mb-ssh-${process.getuid!()}-${id}`;
+    const controlDir = `/tmp/mengbot-ssh-${process.getuid!()}-${id}`;
     dirs.push(controlDir);
     const target = scratch();
     symlinkSync(target, controlDir);

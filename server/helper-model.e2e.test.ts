@@ -6,9 +6,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { CAPTURE_MARKER } from "./memory-capture.ts";
-import { NO_TEXT_ENGINE } from "./memory-upkeep.ts";
-import { SKILL_REVIEW_MARKER } from "./skill-review.ts";
+import { CAPTURE_MARKER } from "./memory/memory-capture.ts";
+import { NO_TEXT_ENGINE } from "./memory/memory-upkeep.ts";
+import { SKILL_REVIEW_MARKER } from "./skill/skill-review.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { workerPort } from "./testing/worker-port.ts";
 
@@ -43,7 +43,7 @@ async function boot(extraConfig: Record<string, unknown>) {
   for (const name of FAKES) chmodSync(fake(name), 0o755);
   const port = workerPort(18800, 10_000);
   const base = `http://127.0.0.1:${port}`;
-  const home = mkdtempSync(join(tmpdir(), "mb-helper-model-"));
+  const home = mkdtempSync(join(tmpdir(), "mengbot-helper-model-"));
   mkdirSync(join(home, ".mengbot"), { recursive: true });
   const routes = join(home, "one-shot-routes.json");
   writeFileSync(routes, JSON.stringify({

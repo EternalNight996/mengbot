@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>解锁 · MengBot</title>
+<style>
+  :root{
+    --page:#0a0b10; --panel:#14161d; --panel-2:#171a22; --line:#232733;
+    --ink:#f4f6fb; --ink-2:#c2c8d6; --ink-3:#7c8497; --accent:#3b82f6; --bad:#ff8f8f;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--page);color:var(--ink);font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif}
+  body{padding:36px 44px 52px}
+  a{color:inherit}
+  .wrap{max-width:1180px;margin:0 auto;border-radius:20px;background:#0c0e14;border:1px solid #1a1d26;overflow:hidden}
+  .banner{position:relative;height:150px;background:radial-gradient(120% 160% at 12% 0%,#243056 0%,#1a2140 45%,#141a30 100%);padding:26px 30px;overflow:hidden}
+  .banner h1{margin:0 0 8px;font-size:18px;font-weight:600;letter-spacing:.2px}
+  .banner p{margin:0;font-size:14px;line-height:1.55;color:#cdd5ea;max-width:560px}
+  .banner a{color:#9ec1ff;text-decoration:none;border-bottom:1px solid rgba(158,193,255,.5)}
+  .acct{position:absolute;right:26px;top:22px;display:flex;align-items:center;gap:10px;font-size:12.5px;z-index:2}
+  .acct a{border:1px solid #3a4a72;background:#1b2236;color:#cfd9f5;border-radius:999px;padding:6px 13px;text-decoration:none}
+  .acct button{border:1px solid #3a4a72;background:#1b2236;color:#cfd9f5;border-radius:999px;padding:6px 13px;font:inherit;cursor:pointer;text-decoration:none}
+  .acct button:hover{background:#243052}
+  .acct .who{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#aab6d6}
+  .art{position:absolute;right:26px;bottom:8px;width:300px;height:120px;opacity:.95}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:26px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 18px 18px;display:flex;flex-direction:column;position:relative}
+  .card.hot{border-color:#3a4a72}
+  .badge{position:absolute;top:-10px;right:14px;background:#2b3550;color:#cfd9f5;font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid #3a4a72}
+  .name{font-size:15px;font-weight:600}
+  .price{display:flex;align-items:baseline;gap:3px;margin:12px 0 8px}
+  .cur{font-size:16px;color:var(--ink-2)}
+  .num{font-size:34px;font-weight:700;letter-spacing:-.5px}
+  .per{font-size:12px;color:var(--ink-3)}
+  .desc{font-size:13px;line-height:1.5;color:var(--ink-2);min-height:42px}
+  ul{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:11px}
+  li{display:flex;gap:9px;font-size:13px;line-height:1.45;color:var(--ink-2)}
+  li svg{flex:none;margin-top:1px;color:#8e97ab}
+  .cta{display:flex;align-items:center;justify-content:center;margin-top:18px;border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:600;text-align:center;border:1px solid #2c3140;background:#1b1f29;color:var(--ink);cursor:pointer;font-family:inherit}
+  .cta.primary{background:#f7f8fb;color:#0a0b10;border-color:#f7f8fb}
+  .cta:disabled{opacity:.55;cursor:default}
+  .fine{font-size:11px;color:var(--ink-3);text-align:center;margin-top:9px;line-height:1.45;min-height:32px}
+  .note{font-size:12.5px;color:#aeb6c8;line-height:1.6;margin:0 0 12px}
+  .note:empty{display:none}
+  .pay{display:flex;align-items:center;gap:14px;padding:14px 30px;border-top:1px solid var(--line);font-size:12px;color:#98a0b3;flex-wrap:wrap}
+  .pill{border:1px solid #2b303c;background:#161922;border-radius:6px;padding:4px 10px;color:#c7cddb}
+  .right{margin-left:auto;color:#c7cddb}
+  .faq{padding:8px 30px 30px}
+  .faq h2{font-size:14px;margin:22px 0 10px;color:var(--ink)}
+  .faq details{border-bottom:1px solid var(--line);padding:12px 0}
+  .faq details:last-child{border-bottom:0}
+  .faq summary{cursor:pointer;font-size:13px;color:var(--ink-2)}
+  .faq details p{margin:8px 0 0;font-size:12.5px;line-height:1.7;color:var(--ink-3)}
+  /* dialogs */
+  .modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(3,4,8,.72);z-index:50;backdrop-filter:blur(3px)}
+  .modal.open{display:flex}
+  .sheet{width:100%;max-width:430px;background:#14161d;border:1px solid #2a2f3d;border-radius:16px;padding:24px;box-shadow:0 24px 60px rgba(0,0,0,.55);max-height:92vh;overflow:auto}
+  .sheet h2{margin:0 0 6px;font-size:18px}
+  .sheet .sub{margin:0 0 18px;font-size:12.5px;color:var(--ink-3);line-height:1.6}
+  .field{display:block;font-size:12px;color:var(--ink-3);margin:0 0 6px}
+  .field input{display:block;width:100%;margin-top:6px;padding:11px 12px;font-size:14px;font-family:inherit;color:var(--ink);background:#0e1016;border:1px solid #2c3140;border-radius:10px;outline:none}
+  .field input:focus{border-color:#3b82f6}
+  .field.invalid input{border-color:#d92d20;background:#1c1214}
+  .field.invalid input:focus{box-shadow:0 0 0 3px rgba(217,45,32,.18);border-color:#d92d20}
+  .err{min-height:18px;font-size:12.5px;color:var(--bad);margin:4px 0 0}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #2c3140;background:#1b1f29;color:var(--ink);border-radius:10px;padding:11px 14px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+  .btn.primary{background:#f7f8fb;color:#0a0b10;border-color:#f7f8fb}
+  .btn:disabled{opacity:.5;cursor:default}
+  .actions{display:flex;gap:10px;margin-top:16px}
+  .actions .btn{flex:1}
+  .row2{display:flex;gap:10px}
+  .row2 > *{flex:1}
+  .btn.link{background:none;border:0;color:#7dd3fc;padding:0;font-weight:500}
+  .modes{margin-top:14px;display:flex;justify-content:space-between;gap:10px;font-size:12.5px}
+  .qr-amount{font-size:13px;color:var(--ink-2);margin:0 0 14px}
+  .qr-amount b{font-size:24px;color:var(--ink);margin-left:6px}
+  .qrs{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+  .qrbox{flex:1 1 160px;max-width:190px;background:#fff;border-radius:12px;padding:9px;text-align:center}
+  .qrbox img{width:100%;height:auto;display:block;border-radius:6px}
+  .qrbox span{display:inline-block;margin-top:7px;font-size:11px;font-weight:700;color:#0a0b10}
+  .qrmeta{font-size:12px;color:var(--ink-3);line-height:1.7;margin:14px 0 0}
+  .qrmeta code{color:#cfd9f5;font-family:ui-monospace,Menlo,monospace}
+  .state{font-size:12.5px;color:var(--ink-2);margin:14px 0 0;min-height:20px;line-height:1.6}
+  .state.good{color:#7ee2b8}
+  .code{margin:14px 0 0;padding:14px;border-radius:12px;background:#0e1016;border:1px solid #2c3140;text-align:center;word-break:break-all;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:#cfd9f5;line-height:1.7}
+  .spin{width:14px;height:14px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite;display:inline-block}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .hidden{display:none !important}
+  @media (max-width:960px){ .cards{grid-template-columns:repeat(2,1fr)} body{padding:20px 16px 40px} }
+  @media (max-width:560px){ .cards{grid-template-columns:1fr} .banner{height:auto;padding-bottom:120px} .acct{position:static;margin-bottom:12px;justify-content:flex-end} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="banner">
+    <div class="acct">
+      <a href="/subscribe">按月订阅 →</a>
+      <span class="who" id="who"></span>
+      <button type="button" id="loginBtn">登录</button>
+      <button type="button" id="logoutBtn" class="hidden">退出</button>
+    </div>
+    <h1>MengBot 解锁</h1>
+    <p>一次性买断，永久有效：更多机器人、更多应用、更多并发任务。付款后当场发放解锁码，回到应用「设置 → 用量与账单」粘贴即可。</p>
+    <svg class="art" viewBox="0 0 300 120" fill="none">
+      <circle cx="252" cy="26" r="18" fill="#e8e2c8" opacity=".9"/>
+      <path d="M60 88c0-14 12-25 27-25 6-14 20-23 36-23 19 0 35 11 40 27 15 1 27 12 27 26H60Z" fill="#efe6cf"/>
+      <rect x="92" y="52" width="20" height="24" rx="6" fill="#d97757"/><circle cx="99" cy="60" r="2.4" fill="#2a1d18"/><circle cx="106" cy="60" r="2.4" fill="#2a1d18"/>
+      <rect x="118" y="46" width="22" height="26" rx="6" fill="#7b6fd6"/><circle cx="125" cy="55" r="2.4" fill="#201d2e"/><circle cx="133" cy="55" r="2.4" fill="#201d2e"/>
+      <rect x="146" y="52" width="20" height="24" rx="6" fill="#5aa66f"/><circle cx="153" cy="60" r="2.4" fill="#1c2a20"/><circle cx="160" cy="60" r="2.4" fill="#1c2a20"/>
+    </svg>
+  </div>
+
+  <div class="cards" id="cards"></div>
+
+  <div class="pay">
+    <span class="pill">微信支付</span>
+    <span class="pill">支付宝</span>
+    <span class="pill">付款后自动发码</span>
+    <span class="right" id="contactLine">遇到问题请联系客服</span>
+  </div>
+
+  <div class="faq">
+    <h2>怎么使用</h2>
+    <details open><summary>解锁码怎么用？</summary><p>付款确认后本页显示解锁码，复制后回到 MengBot：设置 → 用量与账单 → 粘贴解锁码。</p></details>
+    <details><summary>买断和按月订阅有什么区别？</summary><p>买断一次付款、永久有效；按月订阅按 30 天计费，到期不续费自动回到免费档。可以先用 <a href="/subscribe">订阅</a> 试一段时间，再决定是否买断。</p></details>
+    <details><summary>换电脑还能用吗？</summary><p>可以。解锁码跟账号或设备额度绑定，换电脑后重新粘贴即可，具体以套餐内的设备数为准。</p></details>
+    <details><summary>可以退款吗？</summary><p>解锁码未使用时可以联系客服协商退款；已激活的解锁码不支持退款。</p></details>
+  </div>
+</div>
+
+<div class="modal" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+  <div class="sheet">
+    <h2 id="loginTitle">登录后购买</h2>
+    <p class="sub" id="loginNote">解锁码会记到这个账号上；之后在客户端用同一个账号登录就能看到权益。</p>
+    <label class="field">邮箱
+      <input id="loginEmail" type="email" autocomplete="email" placeholder="you@example.com" />
+    </label>
+    <div id="codeMode">
+      <label class="field">邮箱验证码
+        <input id="loginCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="8 位数字" />
+      </label>
+      <div class="row2">
+        <button class="btn" type="button" id="sendLoginCode">发送验证码</button>
+        <button class="btn primary" type="button" id="verifyLoginCode">登录</button>
+      </div>
+    </div>
+    <div id="passwordMode" class="hidden">
+      <label class="field">密码
+        <input id="loginPassword" type="password" autocomplete="current-password" placeholder="账号密码" />
+      </label>
+      <button class="btn primary" type="button" id="loginByPassword" style="width:100%">登录</button>
+    </div>
+    <div class="modes">
+      <button class="btn link" type="button" id="toggleMode">用密码登录</button>
+      <a class="btn link" href="/account?reset=1" target="_blank" rel="noreferrer">忘记密码？</a>
+      <button class="btn link" type="button" id="closeLogin">关闭</button>
+    </div>
+    <p class="err" id="loginErr" role="alert"></p>
+  </div>
+</div>
+
+<div class="modal" id="payModal" role="dialog" aria-modal="true" aria-labelledby="payTitle">
+  <div class="sheet">
+    <h2 id="payTitle">确认下单</h2>
+    <p class="sub" id="paySub"></p>
+
+    <div id="stepContact">
+      <p class="note">留一句备注（选填）：付款备注、账号邮箱或想要的档位，卖家核对时更快；不填也能下单。</p>
+      <label class="field" id="contactField"><span>备注（选填，最多 120 字）</span>
+        <input id="contact" type="text" maxlength="120" autocomplete="off" placeholder="例如：账号 buyer@example.com，升级进阶档" />
+      </label>
+      <p class="err" id="contactErr" role="alert"></p>
+      <div class="actions">
+        <button class="btn primary" type="button" id="continueBtn">去支付</button>
+        <button class="btn" type="button" id="cancelContact">取消</button>
+      </div>
+    </div>
+
+    <div id="stepPay" class="hidden">
+      <p class="qr-amount" id="payAmount"></p>
+      <div id="payBody"></div>
+      <p class="qrmeta" id="payMeta"></p>
+      <p class="state" id="payState" role="status"></p>
+      <div id="codeBox" class="code hidden"></div>
+      <p class="state" id="codeHint" style="display:none">解锁码同时记在 <a href="/account" style="color:#7dd3fc">我的账号 → 订单</a>，之后可以再复制。</p>
+      <div class="actions">
+        <button class="btn primary" type="button" id="paidBtn">我已完成支付</button>
+        <button class="btn" type="button" id="copyBtn" style="display:none">复制解锁码</button>
+        <button class="btn" type="button" id="closePay">关闭</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var CONTACT_KEY = 'mengbot.unlock.note';
+  var TOKEN_KEY = 'mengbot.account.token';
+  var RESEND_PREFIX = 'mengbot.resend.';
+  var SKUS = [
+    { sku:'extend-v1', name:'扩展解锁', desc:'在免费版基础上扩一档，适合先撑一撑日常用量。', price:9,
+      feats:['10 个机器人','5 个应用连接','20 个并发任务','1 台设备'],
+      fine:'一次性付款 · 永久有效' },
+    { sku:'plus-lifetime', name:'进阶永久', desc:'最常见的买断档，机器人和任务都不太会碰天花板。', price:99, hot:true,
+      feats:['30 个机器人','20 个应用连接','不限并发任务','3 台设备'],
+      fine:'一次性付款 · 永久有效' },
+    { sku:'supreme-lifetime', name:'至尊永久', desc:'重度使用与团队共用，额度不再设上限。', price:299,
+      feats:['不限机器人','不限应用连接','不限并发任务','设备额度另议'],
+      fine:'一次性付款 · 永久有效' }
+  ];
+  var byS = {};
+  SKUS.forEach(function(p){ byS[p.sku] = p; });
+  var currentSku = null, order = null, pollTimer = null, note = '';
+  var token = '', user = null, pendingSku = null, loginMode = 'code', countdownTimer = null;
+
+  function $(id){ return document.getElementById(id); }
+  function openModal(id){ $(id || 'payModal').classList.add('open'); }
+  function closeModal(id){ $(id || 'payModal').classList.remove('open'); }
+  function setErr(text){ $('contactErr').textContent = text || ''; $('contactField').classList.toggle('invalid', Boolean(text)); }
+  function loginErr(text){ $('loginErr').textContent = text || ''; }
+
+  function setToken(value){
+    token = value || '';
+    try { if (token) localStorage.setItem(TOKEN_KEY, token); else localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+  }
+  async function api(path, options){
+    options = options || {};
+    var headers = Object.assign({}, options.headers || {});
+    if (token) headers.authorization = 'Bearer ' + token;
+    if (options.body) headers['content-type'] = 'application/json';
+    var response = await fetch(path, { method: options.method || 'GET', headers: headers, credentials: 'same-origin', body: options.body });
+    var data = await response.json().catch(function(){ return {}; });
+    if (!response.ok) {
+      var failure = new Error(data.error || ('请求失败（' + response.status + '）'));
+      failure.status = response.status;
+      failure.retryAfter = Number(data.retryAfter) || 0;
+      throw failure;
+    }
+    return data;
+  }
+
+  function renderAccount(){
+    $('who').textContent = user ? user.email : '';
+    $('loginBtn').classList.toggle('hidden', Boolean(user));
+    $('logoutBtn').classList.toggle('hidden', !user);
+  }
+
+  function renderCards(){
+    $('cards').innerHTML = SKUS.map(function(p){
+      return '<div class="card' + (p.hot ? ' hot' : '') + '">'
+        + (p.hot ? '<span class="badge">最多人选</span>' : '')
+        + '<div class="name">' + p.name + '</div>'
+        + '<div class="price"><span class="cur">¥</span><span class="num">' + p.price + '</span><span class="per">/ 一次</span></div>'
+        + '<div class="desc">' + p.desc + '</div>'
+        + '<ul>' + p.feats.map(function(f){
+            return '<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg><span>' + f + '</span></li>';
+          }).join('') + '</ul>'
+        + '<button class="cta' + (p.hot ? ' primary' : '') + '" type="button" data-sku="' + p.sku + '">选择' + p.name + '</button>'
+        + '<div class="fine">' + p.fine + '</div>'
+        + '</div>';
+    }).join('');
+    document.querySelectorAll('[data-sku]').forEach(function(button){
+      button.addEventListener('click', function(){ start(button.getAttribute('data-sku')); });
+    });
+  }
+
+  // 价格与名称以服务端目录为准，页面不会和实际扣款额漂移。
+  async function loadPrices(){
+    try {
+      var res = await fetch('/api/v1/market/plans', { headers: { accept: 'application/json' } });
+      if (!res.ok) return;
+      var data = await res.json();
+      (data.unlocks || []).forEach(function(entry){
+        var local = byS[entry.sku];
+        if (!local) return;
+        if (typeof entry.priceFen === 'number') local.price = Math.round(entry.priceFen) / 100;
+        if (entry.name) local.name = entry.name;
+      });
+      renderCards();
+    } catch (e) { /* 目录拿不到就用内置价，不影响下单 */ }
+  }
+
+  function start(sku){
+    var plan = byS[sku];
+    if (!plan) return;
+    // 买解锁码也要先登录：订单和权益都记在账号上，没有「不登录直接买」这条路。
+    if (!user) { pendingSku = sku; openLogin('登录后直接进入「' + plan.name + '」的扫码支付。'); return; }
+    pendingSku = null;
+    currentSku = sku;
+    order = null;
+    clearInterval(pollTimer); pollTimer = null;
+    $('payTitle').textContent = plan.name + ' · ￥' + plan.price;
+    $('paySub').textContent = '一次性买断，付款后立刻发放解锁码。';
+    $('stepContact').classList.remove('hidden');
+    $('stepPay').classList.add('hidden');
+    $('codeBox').classList.add('hidden');
+    $('codeHint').style.display = 'none';
+    $('copyBtn').style.display = 'none';
+    setErr('');
+    if (!note) { try { note = localStorage.getItem(CONTACT_KEY) || ''; } catch (e) {} }
+    $('contact').value = note;
+    openModal();
+    setTimeout(function(){ $('contact').focus(); }, 40);
+  }
+
+  function submitNote(){
+    note = ($('contact').value || '').trim().slice(0, 120);
+    setErr('');
+    try { localStorage.setItem(CONTACT_KEY, note); } catch (e) {}
+    createOrder();
+  }
+
+  async function createOrder(){
+    var plan = byS[currentSku];
+    $('continueBtn').disabled = true; $('continueBtn').textContent = '创建订单…';
+    try {
+      var data = await api('/api/order', {
+        method:'POST',
+        body: JSON.stringify(Object.assign(
+          { sku: currentSku, kind: 'unlock', note: note },
+          (function () {
+            var params = new URLSearchParams(location.search);
+            var m = (params.get('merchant') || '').trim();
+            // 来源：带 ?source= 的接入方按它记，否则记买断页 unlock —— 管理台的「来源」列不能是空的。
+            var src = (params.get('source') || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 40);
+            // 没带 ?source= 时交给服务端记 web.unlock；带了就照实记（client / mall / memory-eternal …）。
+            return Object.assign(src ? { source: src } : {}, m ? { merchant: m } : {});
+          })()
+        ))
+      });
+      order = data;
+      renderPay(plan);
+      startPolling(data.id);
+    } catch (e) {
+      if (e.status === 401) {
+        setToken('');
+        user = null;
+        renderAccount();
+        pendingSku = currentSku;
+        closeModal('payModal');
+        openLogin('登录状态已失效，请重新登录后再付款。');
+        return;
+      }
+      setErr(e.message || '网络异常，请重试。');
+    } finally {
+      $('continueBtn').disabled = false; $('continueBtn').textContent = '去支付';
+    }
+  }
+
+  function renderPay(plan){
+    $('stepContact').classList.add('hidden');
+    $('stepPay').classList.remove('hidden');
+    $('payAmount').innerHTML = '应付金额 <b>¥' + (order.priceFen ? order.priceFen / 100 : plan.price) + '</b>';
+    var html = '';
+    if (order.qrImage) html = '<div class="qrs"><div class="qrbox"><img alt="支付二维码" src="' + order.qrImage + '"><span>扫码支付</span></div></div>';
+    else {
+      if (order.qrWechat) html += '<div class="qrs"><div class="qrbox"><img alt="微信收款码" src="' + order.qrWechat + '"><span>微信扫码</span></div>';
+      if (order.qrAlipay) html += '<div class="qrbox"><img alt="支付宝收款码" src="' + order.qrAlipay + '"><span>支付宝扫码</span></div>';
+      if (html) html += '</div>';
+    }
+    $('payBody').innerHTML = html || '<p class="state">暂时没有可用的收款码，请联系客服。</p>';
+    $('payMeta').innerHTML = '订单号 <code>' + order.id + '</code>' + (order.remark ? ' · 付款备注 <code>' + order.remark + '</code>' : '');
+    $('payState').className = 'state';
+    $('payState').textContent = order.qrImage
+      ? '扫码付款后会自动确认，这个窗口会变成解锁码。'
+      : '扫码付款后点「我已完成支付」，卖家确认后这里显示解锁码。';
+    $('paidBtn').disabled = false;
+  }
+
+  async function claim(){
+    if (!order) return;
+    $('paidBtn').disabled = true;
+    $('payState').textContent = '已提交，正在确认…';
+    try { await fetch('/api/order/' + order.id + '/paid', { method:'POST' }); } catch (e) {}
+  }
+
+  function startPolling(id){
+    clearInterval(pollTimer);
+    pollTimer = setInterval(async function(){
+      try {
+        var latest = await (await fetch('/api/order/' + id)).json();
+        if (latest.status === 'paid') {
+          clearInterval(pollTimer); pollTimer = null;
+          $('payState').className = 'state good';
+          $('payState').textContent = '支付成功，解锁码已生成。';
+          $('codeBox').classList.remove('hidden');
+          $('codeBox').textContent = latest.code || '';
+          $('copyBtn').style.display = '';
+          $('codeHint').style.display = '';
+          $('paidBtn').disabled = true;
+        } else if (latest.status === 'review') {
+          $('payState').textContent = '已收到你的支付确认，正在核对…';
+        }
+      } catch (e) { /* 继续轮询 */ }
+    }, 2000);
+  }
+
+  function copyCode(){
+    var text = $('codeBox').textContent || '';
+    if (!text) return;
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(function(){
+      $('payState').textContent = '已复制，回到 MengBot：设置 → 用量与账单 → 粘贴解锁码。';
+    });
+  }
+
+  // ---------- 登录（与订阅页同一套接口和冷却） ----------
+  function openLogin(message){
+    loginErr('');
+    $('loginNote').textContent = message || '';
+    $('loginEmail').value = $('loginEmail').value || (user ? user.email : '');
+    openModal('loginModal');
+    restoreResend();
+    setTimeout(function(){ $('loginEmail').focus(); }, 40);
+  }
+
+  function setLoginMode(next){
+    loginMode = next;
+    $('codeMode').classList.toggle('hidden', loginMode !== 'code');
+    $('passwordMode').classList.toggle('hidden', loginMode !== 'password');
+    $('toggleMode').textContent = loginMode === 'code' ? '用密码登录' : '用邮箱验证码登录';
+  }
+
+  function resendKey(email){ return RESEND_PREFIX + email; }
+  function resendUntil(email){
+    try { var value = Number(localStorage.getItem(resendKey(email)) || 0); return isFinite(value) ? value : 0; } catch (e) { return 0; }
+  }
+  function saveResend(email, seconds){
+    var until = Date.now() + Math.max(1, seconds) * 1000;
+    try { localStorage.setItem(resendKey(email), String(until)); } catch (e) {}
+    return until;
+  }
+  function resetSendButton(){
+    clearInterval(countdownTimer); countdownTimer = null;
+    $('sendLoginCode').disabled = false;
+    $('sendLoginCode').textContent = '发送验证码';
+  }
+  function startCountdownUntil(until){
+    clearInterval(countdownTimer);
+    var tick = function(){
+      var left = Math.ceil((until - Date.now()) / 1000);
+      if (left <= 0) { resetSendButton(); return; }
+      $('sendLoginCode').disabled = true;
+      $('sendLoginCode').textContent = left + ' 秒后重发';
+    };
+    tick();
+    countdownTimer = setInterval(tick, 250);
+  }
+  function restoreResend(){
+    var email = ($('loginEmail').value || '').trim().toLowerCase();
+    var until = email ? resendUntil(email) : 0;
+    if (until > Date.now()) startCountdownUntil(until); else resetSendButton();
+  }
+
+  async function sendLoginCode(){
+    var email = ($('loginEmail').value || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return loginErr('请填写有效的邮箱地址。');
+    var waiting = resendUntil(email);
+    if (waiting > Date.now()) { startCountdownUntil(waiting); return loginErr('验证码已发送，请稍后再试。'); }
+    loginErr('');
+    startCountdownUntil(saveResend(email, 60));
+    try {
+      var data = await api('/api/auth/email/start', { method: 'POST', body: JSON.stringify({ email: email }) });
+      var wait = Number(data && data.resendAfter) || 60;
+      startCountdownUntil(saveResend(email, wait));
+      $('loginCode').focus();
+    } catch (e) {
+      var retry = Number(e.retryAfter) || 0;
+      if (retry > 0) startCountdownUntil(saveResend(email, retry));
+      else { try { localStorage.removeItem(resendKey(email)); } catch (ignored) {} resetSendButton(); }
+      loginErr(e.message);
+    }
+  }
+
+  function acceptLogin(data){
+    setToken(data.token);
+    user = data.user;
+    renderAccount();
+    closeModal('loginModal');
+    var sku = pendingSku || currentSku;
+    pendingSku = null;
+    if (sku && byS[sku]) start(sku);
+  }
+
+  async function verifyLoginCode(){
+    var email = ($('loginEmail').value || '').trim().toLowerCase();
+    var code = ($('loginCode').value || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return loginErr('请填写有效的邮箱地址。');
+    if (!/^\d{8}$/.test(code)) return loginErr('请输入 8 位邮箱验证码。');
+    loginErr('');
+    try { acceptLogin(await api('/api/auth/email/verify', { method: 'POST', body: JSON.stringify({ email: email, code: code }) })); }
+    catch (e) { loginErr(e.message); }
+  }
+
+  async function loginByPassword(){
+    var email = ($('loginEmail').value || '').trim().toLowerCase();
+    var password = $('loginPassword').value || '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return loginErr('请填写有效的邮箱地址。');
+    if (!password) return loginErr('请输入密码。');
+    loginErr('');
+    try { acceptLogin(await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: email, password: password }) })); }
+    catch (e) { loginErr(e.message); }
+  }
+
+  async function signOut(){
+    try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {}
+    setToken('');
+    user = null;
+    renderAccount();
+  }
+
+  $('continueBtn').addEventListener('click', submitNote);
+  $('contact').addEventListener('keydown', function(event){ if (event.key === 'Enter') { event.preventDefault(); submitNote(); } });
+  $('contact').addEventListener('input', function(){ setErr(''); });
+  $('cancelContact').addEventListener('click', function(){ closeModal('payModal'); });
+  $('closePay').addEventListener('click', function(){ clearInterval(pollTimer); pollTimer = null; closeModal('payModal'); });
+  $('paidBtn').addEventListener('click', claim);
+  $('copyBtn').addEventListener('click', copyCode);
+  $('payModal').addEventListener('click', function(event){ if (event.target === $('payModal')) closeModal('payModal'); });
+  $('loginBtn').addEventListener('click', function(){ openLogin('登录后直接进入扫码支付。'); });
+  $('logoutBtn').addEventListener('click', signOut);
+  $('sendLoginCode').addEventListener('click', sendLoginCode);
+  $('verifyLoginCode').addEventListener('click', verifyLoginCode);
+  $('loginByPassword').addEventListener('click', loginByPassword);
+  $('toggleMode').addEventListener('click', function(){ setLoginMode(loginMode === 'code' ? 'password' : 'code'); });
+  $('closeLogin').addEventListener('click', function(){ closeModal('loginModal'); });
+  $('loginModal').addEventListener('click', function(event){ if (event.target === $('loginModal')) closeModal('loginModal'); });
+  $('loginEmail').addEventListener('change', restoreResend);
+
+  (async function boot(){
+    try {
+      var cfg = await (await fetch('/api/config')).json();
+      if (cfg.contact) $('contactLine').innerHTML = '遇到问题请联系：<b>' + cfg.contact + '</b>';
+    } catch (e) {}
+    try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
+    if (token) {
+      try { var me = await api('/api/auth/me'); user = me.user; } catch (e) { setToken(''); }
+    }
+    renderAccount();
+    setLoginMode('code');
+    var params = new URLSearchParams(location.search);
+    var product = params.get('product');
+    if (product === 'subscription' || product === 'subscribe') {
+      var deep = params.get('sku');
+      location.replace('/subscribe' + (deep ? '?sku=' + encodeURIComponent(deep) : ''));
+      return;
+    }
+    renderCards();
+    loadPrices();
+    var sku = params.get('sku');
+    if (sku && byS[sku]) start(sku);
+  })();
+})();
+</script>
+</body>
+</html>

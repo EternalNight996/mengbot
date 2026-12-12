@@ -17,7 +17,7 @@ describe("api error copy", () => {
 
   it("translates the login form's own refusals", () => {
     expect(apiErrorCopy("Enter the password.")).toBe(t("api.error.loginPassword"));
-    expect(apiErrorCopy("This login is in 1Password. Change or remove it there.")).toBe(t("api.error.loginReadOnly"));
+    expect(apiErrorCopy("This login is in Bitwarden. Change or remove it there.")).toBe(t("api.error.loginReadOnly"));
   });
 
   it("keeps an unknown message as the server wrote it", () => {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { createToolListNormalizer, fitToolList, fitToolListResult, providerSafeInputSchema, shortenedToolNote } from "./mcp-tool-schema.ts";
+import { createToolListNormalizer, fitToolList, fitToolListResult, providerSafeInputSchema, shortenedToolNote } from "./mcp/mcp-tool-schema.ts";
 import { createPageSchema, wideSchema } from "./testing/oversized-tool-schema.ts";
-import { schemaBytes, toolSchemaProfile } from "./tool-schema-profile.ts";
+import { schemaBytes, toolSchemaProfile } from "./tool/tool-schema-profile.ts";
 
 const MOONSHOT = toolSchemaProfile("moonshot")!;
 

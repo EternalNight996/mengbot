@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createComputerFrames } from "../computer-frames.ts";
+import { createComputerFrames } from "../computer/computer-frames.ts";
 import { createComputerFramesRoutes, frameForCaller, mapComputers, parseHave } from "./computer-frames.ts";
 import { PASS } from "./table.ts";
 

@@ -1,12 +1,14 @@
 // Works because styles.css keys skins on [data-skin], not :root[data-skin], so any element opens a skin context for its
 // subtree.
 import { Check } from "lucide-react";
-import { SKINS, applySkin, resolveSkin, type SkinId } from "@/lib/skins";
+import { PICKER_SKINS, applySkin, resolveSkin, type SkinId } from "@/lib/skins";
 import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { setDressUp, useDressUp } from "@/lib/halloween-dress";
-import type { HalloweenBodyId } from "../../shared/halloween-bodies";
+import { setDreamyDressUp, useDreamyDressUp } from "@/lib/dreamy-dress";
+import type { BotBodyId } from "../../shared/bot-body";
+import type { MengColor } from "@/lib/mascot";
 import { MengAvatar } from "./Avatar";
 import { Switch } from "./SettingsPrimitives";
 import { useSkinChoice } from "./ThemeRow";
@@ -23,7 +25,15 @@ const SKIN_COPY: Record<SkinId, { name: LocaleKey; tagline: LocaleKey }> = {
   meadow: { name: "settings.skin.meadow.name", tagline: "settings.skin.meadow.tagline" },
   pop: { name: "settings.skin.pop.name", tagline: "settings.skin.pop.tagline" },
   halloween: { name: "settings.skin.halloween.name", tagline: "settings.skin.halloween.tagline" },
+  dreamy: { name: "settings.skin.dreamy.name", tagline: "settings.skin.dreamy.tagline" },
+  bio: { name: "settings.skin.bio.name", tagline: "settings.skin.bio.tagline" },
   ukiyoe: { name: "settings.skin.ukiyoe.name", tagline: "settings.skin.ukiyoe.tagline" },
+  stag: { name: "settings.skin.stag.name", tagline: "settings.skin.stag.tagline" },
+  owl: { name: "settings.skin.owl.name", tagline: "settings.skin.owl.tagline" },
+  hummingbird: { name: "settings.skin.hummingbird.name", tagline: "settings.skin.hummingbird.tagline" },
+  otter: { name: "settings.skin.otter.name", tagline: "settings.skin.otter.tagline" },
+  fox: { name: "settings.skin.fox.name", tagline: "settings.skin.fox.tagline" },
+  rabbit: { name: "settings.skin.rabbit.name", tagline: "settings.skin.rabbit.tagline" },
 };
 
 function Miniature({ skin }: { skin: SkinId }) {
@@ -69,29 +79,67 @@ function Miniature({ skin }: { skin: SkinId }) {
   );
 }
 
-const DRESS_UP_PREVIEW: ReadonlyArray<[HalloweenBodyId, "orange" | "purple" | "teal" | "red"]> = [
+const HALLOWEEN_PREVIEW: ReadonlyArray<[BotBodyId, MengColor]> = [
   ["pumpkin", "orange"],
   ["ghost", "purple"],
   ["witch", "teal"],
   ["bat", "red"],
 ];
 
-export function DressUpRow() {
-  const dressed = useDressUp();
+const DREAMY_PREVIEW: ReadonlyArray<[BotBodyId, MengColor]> = [
+  ["cloud", "purple"],
+  ["star", "yellow"],
+  ["blossom", "green"],
+  ["blackhole", "purple"],
+];
+
+function DressUpRow({ attr, subtitle, preview, dressed, onChange }: {
+  attr: string;
+  subtitle: LocaleKey;
+  preview: ReadonlyArray<[BotBodyId, MengColor]>;
+  dressed: boolean;
+  onChange: (enabled: boolean) => void;
+}) {
   const title = t("settings.skin.dressUp.title");
   return (
-    <div data-dress-up className="mt-4 flex items-center gap-4 rounded-xl border border-accent-border/40 bg-accent/[0.06] p-3">
+    <div data-dress-up={attr} className="mt-4 flex items-center gap-4 rounded-xl border border-accent-border/40 bg-accent/[0.06] p-3">
       <div className="flex shrink-0 -space-x-1.5" aria-hidden="true">
-        {DRESS_UP_PREVIEW.map(([body, color]) => (
+        {preview.map(([body, color]) => (
           <MengAvatar key={body} color={color} bodyId={body} size={30} animated={false} trackPointer={false} />
         ))}
       </div>
       <div className="min-w-0 flex-1">
         <div className="text-[14px] font-medium text-ink">{title}</div>
-        <div className="mt-1 text-[12px] leading-relaxed text-ink-secondary">{t("settings.skin.dressUp.subtitle")}</div>
+        <div className="mt-1 text-[12px] leading-relaxed text-ink-secondary">{t(subtitle)}</div>
       </div>
-      <Switch checked={dressed} aria-label={title} onClick={() => setDressUp(!dressed)} />
+      <Switch checked={dressed} aria-label={title} onClick={() => onChange(!dressed)} />
     </div>
+  );
+}
+
+export function HalloweenDressUpRow() {
+  const dressed = useDressUp();
+  return (
+    <DressUpRow
+      attr="halloween"
+      subtitle="settings.skin.dressUp.subtitle"
+      preview={HALLOWEEN_PREVIEW}
+      dressed={dressed}
+      onChange={setDressUp}
+    />
+  );
+}
+
+export function DreamyDressUpRow() {
+  const dressed = useDreamyDressUp();
+  return (
+    <DressUpRow
+      attr="dreamy"
+      subtitle="settings.skin.dreamyDressUp.subtitle"
+      preview={DREAMY_PREVIEW}
+      dressed={dressed}
+      onChange={setDreamyDressUp}
+    />
   );
 }
 
@@ -101,7 +149,7 @@ export function SkinPicker() {
   return (
     <>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {SKINS.map((skin) => {
+        {PICKER_SKINS.map((skin) => {
           const selected = skin.id === active;
           return (
             <button
@@ -132,7 +180,8 @@ export function SkinPicker() {
           );
         })}
       </div>
-      {active === "halloween" && <DressUpRow />}
+      {active === "halloween" && <HalloweenDressUpRow />}
+      {active === "dreamy" && <DreamyDressUpRow />}
     </>
   );
 }

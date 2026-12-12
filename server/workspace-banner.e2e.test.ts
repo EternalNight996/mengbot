@@ -23,7 +23,7 @@ const banner = (token?: string) => fetch(`${team.base}${BANNER}`, { headers: { .
 const put = (token: string, bytes: Buffer, type = "image/png") => team.as(token, "PUT", BANNER, new Uint8Array(bytes), { "content-type": type });
 
 beforeAll(async () => {
-  fx = await launchCloudSendFixture({ onePasswordToken: `ops_fake-team-banner-${randomBytes(8).toString("hex")}`, team: { id: "team-acme-2", name: "Acme" } });
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: `ops_fake-team-banner-${randomBytes(8).toString("hex")}`, team: { id: "team-acme-2", name: "Acme" } });
   team = fx.team!;
   ada = (await team.pair(ADA)).token!;
   bob = (await team.pair(BOB)).token!;

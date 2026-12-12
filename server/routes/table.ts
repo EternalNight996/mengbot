@@ -23,7 +23,13 @@ export interface RouteContext {
 export type RouteHandler = (ctx: RouteContext) => Promise<typeof PASS | void>;
 
 /** Modules with no wiring from index.ts are listed here; index.ts pushes the rest. */
-export const ROUTES: RouteHandler[] = [cloudSyncRoutes, ownMcpHttpRoutes, webPanelRoutes];
+// 用箭头包一层：这三个模块与本文件存在循环 import，直接在模块求值时引用会命中 TDZ。
+// 包成闭包后绑定推迟到调用时解析，行为不变。
+export const ROUTES: RouteHandler[] = [
+  (ctx) => cloudSyncRoutes(ctx),
+  (ctx) => ownMcpHttpRoutes(ctx),
+  (ctx) => webPanelRoutes(ctx),
+];
 
 /** True means stop routing. A handler that wrote a response but returned PASS still counts as answered. */
 export async function dispatchRoutes(routes: readonly RouteHandler[], ctx: RouteContext): Promise<boolean> {

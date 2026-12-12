@@ -71,7 +71,7 @@ posixOnly("usage attribution e2e", () => {
 
   beforeAll(async () => {
     for (const fake of [FAKE_CLAUDE, FAKE_ACP, FAKE_CODEX]) chmodSync(fake, 0o755);
-    home = mkdtempSync(join(tmpdir(), "mb-attribution-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-attribution-"));
     mkdirSync(join(home, ".mengbot"), { recursive: true });
     finishGate = join(home, "finish-steered-turn.gate");
     codexSteerGate = join(home, "codex-steer-refused.gate");

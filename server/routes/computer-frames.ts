@@ -1,11 +1,11 @@
 import * as boat from "../boat.ts";
-import type { ComputerControl } from "../computer-control.ts";
+import type { ComputerControl } from "../computer/computer-control.ts";
 import type { MapComputer, MapComputersPayload } from "../../shared/map-computer.ts";
-import { createComputerFrames, mapComputerState, type ComputerFrames, type FrameMachine } from "../computer-frames.ts";
+import { createComputerFrames, mapComputerState, type ComputerFrames, type FrameMachine } from "../computer/computer-frames.ts";
 import type { AppConfig } from "../config.ts";
-import { latestTurnFrame } from "../screen-frame-source.ts";
+import { latestTurnFrame } from "../screen/screen-frame-source.ts";
 import { sectionKey, type BotRecord, type Store } from "../store.ts";
-import { teamComputerOwner, type TeamComputerRecord, type TeamComputers } from "../team-computers.ts";
+import { teamComputerOwner, type TeamComputerRecord, type TeamComputers } from "../team/team-computers.ts";
 import type { RemoteComputerProvider } from "./config.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 

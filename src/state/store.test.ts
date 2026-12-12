@@ -171,6 +171,16 @@ describe("independent bot threads", () => {
     expect(updated.bots[0]?.tasks?.[1]).toEqual(bot.tasks?.[1]);
   });
 
+  it("moves the bot default too when the thread switch says it should", () => {
+    // "对话+机器人默认" from the chat's own picker: before, only the thread moved, the default stayed put, so the
+    // settings panel showed the old model and every other thread kept using it.
+    const selection = { instanceId: "codex", model: "new-model" };
+    const updated = reducer(start(), { type: "setModel", botId: bot.id, threadId: "first", updateBotDefault: true, selection });
+    expect(updated.bots[0]?.modelSelection).toEqual(selection);
+    expect(updated.bots[0]?.tasks?.[0]).toMatchObject({ modelSelection: selection, followsBotModel: true });
+    expect(updated.bots[0]?.tasks?.[1]).toEqual(bot.tasks?.[1]);
+  });
+
   it("does not persist request-only model scope on a task", () => {
     const updated = reducer(start(), { type: "updateTask", botId: bot.id, threadId: "first", patch: { modelSelection: bot.modelSelection, updateBotDefault: true } });
     expect(updated.bots[0]?.tasks?.[0]).not.toHaveProperty("updateBotDefault");
@@ -2573,7 +2583,7 @@ describe("live config frames", () => {
     expect(configStatusFromFrame(baseFrame)).not.toHaveProperty("team");
   });
 
-  it("keeps an MB Cloud home's flag through live config refreshes, and adds none elsewhere", () => {
+  it("keeps a MengBot Cloud home's flag through live config refreshes, and adds none elsewhere", () => {
     expect(configStatusFromFrame({ ...baseFrame, cloudHome: true }).cloudHome).toBe(true);
     expect(configStatusFromFrame(baseFrame)).not.toHaveProperty("cloudHome");
   });

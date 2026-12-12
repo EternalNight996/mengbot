@@ -10,17 +10,17 @@ import {
   browserIdleMs,
   finalizeBrowserCleanupMutation,
   requireBrowserCleanupAcknowledged,
-} from "./browser-lifecycle-cleanup.ts";
-import { closeBrowserSession, runningBrowserSessionNames } from "./browser-engine.ts";
-import { orphanedBrowsers, stopBrowserProcesses, type BrowserProcessTree } from "./browser-processes.ts";
+} from "./browser/browser-lifecycle-cleanup.ts";
+import { closeBrowserSession, runningBrowserSessionNames } from "./browser/browser-engine.ts";
+import { orphanedBrowsers, stopBrowserProcesses, type BrowserProcessTree } from "./browser/browser-processes.ts";
 
-vi.mock("./browser-engine.ts", async (original) => ({
-  ...await original<typeof import("./browser-engine.ts")>(),
+vi.mock("./browser/browser-engine.ts", async (original) => ({
+  ...await original<typeof import("./browser/browser-engine.ts")>(),
   closeBrowserSession: vi.fn(async () => true),
   runningBrowserSessionNames: vi.fn(async () => []),
 }));
-vi.mock("./browser-processes.ts", async (original) => ({
-  ...await original<typeof import("./browser-processes.ts")>(),
+vi.mock("./browser/browser-processes.ts", async (original) => ({
+  ...await original<typeof import("./browser/browser-processes.ts")>(),
   orphanedBrowsers: vi.fn(async () => []),
   stopBrowserProcesses: vi.fn(async () => true),
 }));

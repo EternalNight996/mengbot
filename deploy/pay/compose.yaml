@@ -1,0 +1,26 @@
+# The unified API on the Baidu host: one container, its settings in pay.env, and the market data it reads.
+# Managed by compose so a rebuild cannot silently lose a mount again.
+name: mengbot-pay
+
+services:
+  pay:
+    image: ${PAY_IMAGE:-mengbot-pay:latest}
+    container_name: mengbot-pay
+    restart: unless-stopped
+    env_file:
+      - ./pay.env
+    ports:
+      - "127.0.0.1:18788:8788"
+    volumes:
+      - /opt/mengbot/pay/qr-wechat.jpg:/qr/wechat.jpg:ro
+      - /opt/mengbot/pay/qr-alipay.jpg:/qr/alipay.jpg:ro
+      - /opt/mengbot/pay/unlock-key.pem:/run/secrets/unlock-key.pem:ro
+      - /opt/mengbot/pay-data:/data
+      # The catalog endpoints read the storefront's data files; without this the API answers an empty market.
+      - /opt/mengbot/market-data:/data/market:ro
+    networks:
+      - mengbot-net
+
+networks:
+  mengbot-net:
+    external: true

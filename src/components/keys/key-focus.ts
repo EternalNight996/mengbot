@@ -2,11 +2,16 @@ import { useSyncExternalStore } from "react";
 import type { Action } from "@/state/store";
 import type { KeyId } from "./key-catalog";
 
+type OpenKeys = Extract<Action, { type: "toggleAppSettings" }>;
+
+/** Every provider and key now lives behind the one AI page. */
+function sectionFor(_row: KeyId | undefined): "ai" {
+  return "ai";
+}
+
 /** A named open of the keys page: `row` is where it lands, the key's own row or a row in another section that uses it.
  * Every request is a new object, so following the same link again lands there again. */
 export interface KeyFocusRequest { id?: KeyId; row?: KeyId; nonce: number }
-
-const OPEN_KEYS = { type: "toggleAppSettings", open: true, section: "connections" } as const satisfies Action;
 
 let latest: KeyFocusRequest | null = null;
 let nonce = 0;
@@ -20,10 +25,10 @@ function publish(next: KeyFocusRequest | null) {
 /** The action that opens Settings on the keys page, at the row for `id` (or, with `purpose`, the row of that name that
  * uses the key): its section opens, the row scrolls into view, its field takes focus and the row lights up briefly.
  * With no key it opens the page at its first section. */
-export function openKeySettings(id?: KeyId, purpose?: KeyId): typeof OPEN_KEYS {
+export function openKeySettings(id?: KeyId, purpose?: KeyId): OpenKeys {
   nonce += 1;
   publish(id ? { id, row: purpose ?? id, nonce } : { nonce });
-  return OPEN_KEYS;
+  return { type: "toggleAppSettings", open: true, section: sectionFor(purpose ?? id) };
 }
 
 export function finishKeyFocus(request: KeyFocusRequest) {

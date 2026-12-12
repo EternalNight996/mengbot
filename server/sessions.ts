@@ -4,7 +4,7 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, un
 import { dirname } from "node:path";
 import { z } from "zod";
 import { writeFileAtomic } from "./atomic.ts";
-import { teamSessionExpiresAt, type TeamMember, type TeamRole } from "./cloud-team.ts";
+import { teamSessionExpiresAt, type TeamMember, type TeamRole } from "./cloud/cloud-team.ts";
 
 export type Scope = "admin" | "client";
 export const SCOPES: readonly Scope[] = ["admin", "client"];
@@ -47,6 +47,21 @@ const sessionSchema = z.object({
   expiresAt: z.number(),
   userId: z.string().max(256).optional(),
   email: z.string().max(320).optional(),
+  /** The account service's display name and picture for this person, when it sent them. */
+  name: z.string().max(120).optional(),
+  avatarUrl: z.string().max(2048).optional(),
+  /** Display-only plan snapshot from the sign-in; refreshed on the next sign-in. */
+  plan: z.object({
+    label: z.string().max(80),
+    endsAt: z.string().max(40).optional(),
+    daysLeft: z.number().int().nonnegative().optional(),
+    caps: z.object({
+      bots: z.number().int().nonnegative().nullable().optional(),
+      apps: z.number().int().nonnegative().nullable().optional(),
+      tasks: z.number().int().nonnegative().nullable().optional(),
+      devices: z.number().int().nonnegative().nullable().optional(),
+    }).optional(),
+  }).optional(),
   /** `portal`: set only by the internal verified-portal issuance path. `team`: the Admin's signed member claim on a
    * Team Cloud. Never by email or pairing input. */
   membershipAuthority: z.enum(["portal", "team"]).optional(),
@@ -75,6 +90,9 @@ export interface PublicSession {
   lastSeenAt: number;
   expiresAt: number;
   email?: string;
+  name?: string;
+  avatarUrl?: string;
+  plan?: { label: string; endsAt?: string; daysLeft?: number; caps?: { bots?: number | null; apps?: number | null; tasks?: number | null; devices?: number | null } };
   owner?: string;
   teamRole?: TeamRole;
 }
@@ -168,6 +186,9 @@ function publicSession(record: SessionRecord): PublicSession {
     expiresAt: record.expiresAt,
   };
   if (record.email) view.email = record.email;
+  if (record.name) view.name = record.name;
+  if (record.avatarUrl) view.avatarUrl = record.avatarUrl;
+  if (record.plan) view.plan = record.plan;
   if (record.owner) view.owner = record.owner;
   if (record.teamRole) view.teamRole = record.teamRole;
   return view;
@@ -437,7 +458,7 @@ export class SessionRegistry {
     }
   }
 
-  issue(input: { label: string; scopes: Scope[]; userId?: string; email?: string }): { token: string; session: PublicSession } {
+  issue(input: { label: string; scopes: Scope[]; userId?: string; email?: string; name?: string; avatarUrl?: string; plan?: { label: string; endsAt?: string; daysLeft?: number; caps?: { bots?: number | null; apps?: number | null; tasks?: number | null; devices?: number | null } } }): { token: string; session: PublicSession } {
     return this.issueAccount(input);
   }
 
@@ -475,7 +496,7 @@ export class SessionRegistry {
     return this.issueAccount({ label: "Hosted workspace", email: input.email, userId: `portal:${input.grant}`, scopes: input.scopes }, "portal");
   }
 
-  private issueAccount(input: { label: string; scopes: Scope[]; userId?: string; email?: string }, membershipAuthority?: "portal"): { token: string; session: PublicSession } {
+  private issueAccount(input: { label: string; scopes: Scope[]; userId?: string; email?: string; name?: string; avatarUrl?: string; plan?: { label: string; endsAt?: string; daysLeft?: number; caps?: { bots?: number | null; apps?: number | null; tasks?: number | null; devices?: number | null } } }, membershipAuthority?: "portal"): { token: string; session: PublicSession } {
     this.refusePersonal(input.scopes);
     this.prune();
     const now = this.now();
@@ -491,6 +512,9 @@ export class SessionRegistry {
     };
     if (input.userId) record.userId = input.userId;
     if (input.email) record.email = input.email;
+    if (input.name) record.name = input.name;
+    if (input.avatarUrl) record.avatarUrl = input.avatarUrl;
+    if (input.plan) record.plan = input.plan;
     if (membershipAuthority) record.membershipAuthority = membershipAuthority;
     this.sessions.push(record);
     this.lastSeenWrites.set(record.id, now);

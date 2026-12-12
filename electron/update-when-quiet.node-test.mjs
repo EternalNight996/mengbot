@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 
-import { createOneHome, QUIET_MS } from "./one-home.mjs";
+import { createOneHome, QUIET_MS } from "../shared/runtime/one-home.mjs";
 import { createUpdaterCoordinator } from "./updater-coordinator.mjs";
 import { AWAY_MS, awayNow, createQuietInstall, installFailed, launchAfter, OUT_OF_SIGHT_MS, QUIET_TRIES, REOPEN_MS, updateSeen } from "./update-when-quiet.mjs";
 import { quietSignals } from "./update-when-quiet-main.mjs";
 
-const CLOUD = "https://mb-t-1.fly.dev";
+const CLOUD = "https://mengbot-t-1.fly.dev";
 
 /** A file the record lives in, kept across "relaunches". */
 function file(initial = null) {
@@ -126,7 +126,7 @@ test("never while a Live call runs here or on the Cloud the window shows, and My
     window: () => null, lastInput: () => 0, busy: () => null,
     local: (route) => { asked.push(route); return route === "/api/move/freeze" ? reply({ frozen: false }) : reply({ call: here }); },
     place: () => CLOUD, asleep: () => asleep,
-    cloudFetch: (url, init) => { asked.push(url); assert.equal(init.headers["x-mb-background"], "1"); return reply({ call: there }); },
+    cloudFetch: (url, init) => { asked.push(url); assert.equal(init.headers["x-mengbot-background"], "1"); return reply({ call: there }); },
   });
   assert.equal(await signals.work(), null);
   here = { id: "call-1", botId: "b1" };

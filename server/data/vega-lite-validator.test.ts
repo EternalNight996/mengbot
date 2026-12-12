@@ -64,6 +64,15 @@ describe("validateVegaLite", () => {
     }
   });
 
+  it("refuses javascript/data/field-driven links but keeps a literal https link", async () => {
+    for (const href of ["javascript:alert(1)", "data:text/html,x", "/relative", "//evil.example", { field: "url" }, { signal: "url" }]) {
+      const error = await refused({ ...bar, mark: { type: "bar", href } });
+      expect(error.error.message).toContain("href must be a literal https:// URL");
+    }
+    expect((await validateVegaLite({ ...bar, mark: { type: "bar", href: "https://example.com/item/1" } })).mark).toEqual({ type: "bar", href: "https://example.com/item/1" });
+    expect((await refused({ ...bar, encoding: { ...bar.encoding, href: { field: "url" } } })).error.message).toContain("href");
+  });
+
   it("refuses datasets and a dataset by any other name", async () => {
     expect((await refused({ ...bar, datasets: { rows: [] } })).error.message).toContain("datasets");
     expect((await refused({ ...bar, data: { name: "rows" } })).error.message).toBe('data: data must be {name: "table"}');

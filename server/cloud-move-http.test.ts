@@ -1,6 +1,6 @@
 import type { ServerResponse } from "node:http";
 import { expect, it } from "vitest";
-import { COPY_REFUSAL, createCloudMoveRoutes } from "./cloud-move-http.ts";
+import { COPY_REFUSAL, createCloudMoveRoutes } from "./cloud/cloud-move-http.ts";
 
 function answer() {
   const sent: { status?: number; body?: unknown } = {};

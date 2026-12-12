@@ -2,12 +2,16 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { CarvedAvatar, REST_POSE, carvedFills, carvedGeometry } from "./CarvedAvatar";
+import { CarvedAvatar, REST_POSE, carvedFills, carvedGeometry, dreamyFills } from "./CarvedAvatar";
 import { MengAvatar } from "./Avatar";
 import { HALLOWEEN_BODIES, HALLOWEEN_BODY_IDS } from "../../shared/halloween-bodies";
+import { DREAMY_BODIES, DREAMY_BODY_IDS } from "../../shared/dreamy-bodies";
 import { MENG_COLORS } from "@/lib/mascot";
 
 const render = (body: (typeof HALLOWEEN_BODY_IDS)[number], color: "orange" | "purple" = "orange") =>
+  renderToStaticMarkup(createElement(CarvedAvatar, { body, color, animated: false, label: body }));
+
+const renderDreamy = (body: (typeof DREAMY_BODY_IDS)[number], color: "orange" | "purple" = "purple") =>
   renderToStaticMarkup(createElement(CarvedAvatar, { body, color, animated: false, label: body }));
 
 describe("CarvedAvatar", () => {
@@ -54,5 +58,38 @@ describe("CarvedAvatar", () => {
     const rest = carvedGeometry(body, REST_POSE);
     expect(left.eyes[0].x).toBeLessThan(rest.eyes[0].x);
     expect(left.body).toContain("rotate(9)");
+  });
+
+  it("draws every Dreamy body from its clip, with a ramp and two eyes", () => {
+    for (const id of DREAMY_BODY_IDS) {
+      const markup = renderDreamy(id);
+      const body = DREAMY_BODIES[id];
+      expect(markup, id).toContain(`data-dreamy-body="${id}"`);
+      expect(markup, id).toContain("linearGradient");
+      expect(markup.match(/<rect /g)?.length, id).toBe(2);
+      expect(markup.match(/<path /g)?.length, id).toBe(2 + body.parts.length + (body.eyes.mouth ? 1 : 0));
+      expect(markup.includes("<ellipse"), id).toBe(body.eyes.mouth);
+    }
+  });
+
+  it("keeps the black hole pure black with a soft halo and a light face", () => {
+    const markup = renderDreamy("blackhole");
+    expect(markup).toContain('fill="#000000"');
+    expect(markup).not.toContain('stroke="#FFFFFF"');
+    expect(markup).toContain('opacity="0.055"');
+    expect(markup).toContain('fill="#f8f5ff"');
+    expect(markup).not.toContain('fill="#241b3f"');
+  });
+
+  it("applies the body opacity and each part's own opacity", () => {
+    expect(renderDreamy("fog")).toContain('fill-opacity="0.72"');
+    expect(renderDreamy("water")).toContain('fill-opacity="0.86"');
+    expect(renderDreamy("fog")).toContain('opacity="0.07"');
+  });
+
+  it("lets a pinned tint override the bot colour, and uses the bot colour otherwise", () => {
+    expect(dreamyFills(DREAMY_BODIES.water, "purple").base).toBe("#6FC4EC");
+    expect(dreamyFills(DREAMY_BODIES.blackhole, "orange").base).toBe("#000000");
+    expect(dreamyFills(DREAMY_BODIES.cloud, "purple").base).toBe(MENG_COLORS.purple);
   });
 });

@@ -130,7 +130,7 @@ describe("canonical thread links", () => {
       `mengbot://thread/${uuid}/extra?bot=scout`,
       `mengbot://thread/${uuid}?bot=scout&x=1`,
       `mengbot://thread/${uuid}?bot=`,
-      `mb://thread/${uuid}?bot=scout`,
+      `mengbot://thread/${uuid}?bot=scout`,
       "https://thread/" + uuid,
     ]) {
       expect(parseThreadRefUrl(miss)).toBeNull();

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchCloudSendFixture, type CloudSendFixture, type CloudTeamFixture } from "../scripts/testing/cloud-send-fixture.ts";
-import { TEAM_POLICY_ADMIN_PATH, TEAM_POLICY_FILE, teamPolicyFingerprint } from "./cloud-team-policy.ts";
+import { TEAM_POLICY_ADMIN_PATH, TEAM_POLICY_FILE, teamPolicyFingerprint } from "./cloud/cloud-team-policy.ts";
 import { startBrokerFake, type BrokerFake } from "./testing/broker-fake.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
@@ -88,7 +88,7 @@ beforeAll(async () => {
       const body = Buffer.concat(chunks).toString("utf8");
       expect(req.url).toBe(TEAM_POLICY_ADMIN_PATH);
       const headers = req.headers as Record<string, string>;
-      admin.signed.push(/^v1=[\w-]{43}$/.test(headers["x-mb-cloud-signature"] ?? "") && Boolean(headers["x-mb-cloud-machine"]) && createHash("sha256").update(body).digest().length === 32);
+      admin.signed.push(/^v1=[\w-]{43}$/.test(headers["x-mengbot-cloud-signature"] ?? "") && Boolean(headers["x-mengbot-cloud-machine"]) && createHash("sha256").update(body).digest().length === 32);
       admin.reports.push(JSON.parse(body));
       res.writeHead(admin.answer.status, { "content-type": admin.answer.type });
       res.end(typeof admin.answer.body === "string" ? admin.answer.body : JSON.stringify(admin.answer.body));
@@ -100,7 +100,7 @@ beforeAll(async () => {
   gateway = await startFakeHttpMcp({ tools: [{ name: "lookup_order", inputSchema: { type: "object", properties: {} } }], callResult: () => ({ content: [{ type: "text", text: "ok" }] }) });
   broker = await startBrokerFake();
   const relayBase = `http://127.0.0.1:${(relay.address() as AddressInfo).port}`;
-  fx = await launchCloudSendFixture({ onePasswordToken: "ops_fake-rules", broker, team: { id: "team-acme-1", name: "Acme", engine: ENGINE, env: {
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: "ops_fake-rules", broker, team: { id: "team-acme-1", name: "Acme", engine: ENGINE, env: {
     MB_BOT_BOX: "0", FIXTURE_ADMIN_STAND_IN: `http://127.0.0.1:${(adminServer.address() as AddressInfo).port}`,
     MB_CLOUD_BOAT_URL: `${relayBase}/relay/api/box/v1`, MB_CLOUD_BOAT_TOKEN: "box_mb_rules",
   } } });

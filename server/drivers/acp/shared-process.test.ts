@@ -54,7 +54,7 @@ beforeEach(() => {
 });
 
 async function fixture(support: Partial<AcpSupport> = {}, environment: Record<string, string> = {}): Promise<Fixture> {
-  const scratch = mkdtempSync(join(tmpdir(), "mb-acp-shared-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-acp-shared-"));
   scratches.push(scratch);
   const spawned: ChildProcess[] = [];
   started.set(scratch, spawned);
@@ -117,7 +117,7 @@ describe("ACP threads sharing one agent process", () => {
 
   it("on a Team Cloud never shares a process between two audiences, whose engines have homes of their own", async () => {
     const f = await fixture();
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-acp-homes-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-acp-homes-"));
     scratches.push(dataDir);
     engineHomes.start({ dataDir, serverHome: dataDir, audienceOf: (threadId) => (threadId === "thread-c" ? "member:p_cleo" : "member:p_ada"), threads: () => [], log: () => {} });
     try {

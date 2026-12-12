@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { CN_APPS, appsRegion } from "./apps-cn.ts";
+import { CN_APPS, appsRegion } from "./market/apps-cn.ts";
 import { listToolkits } from "./composio.ts";
-import { setMarketAppsForTests } from "./market-apps.ts";
+import { setMarketAppsForTests } from "./market/market-apps.ts";
 
 const withChinaRegion = async <T>(run: () => Promise<T>): Promise<T> => {
   const previous = process.env.MB_APPS_REGION;

@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+// Without this React 19 warns "not configured to support act(...)" on every render and drowns the real failures.
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

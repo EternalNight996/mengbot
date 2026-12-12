@@ -5,12 +5,12 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { APP_LIMITS, APP_MIME, type AppPayload } from "../shared/app.ts";
-import { createChatApps, type ChatApps } from "./chat-apps.ts";
-import { APP_WRITE_DECLINED, createChatAppsMcp, type ChatAppsMcp, type ChatAppsMcpOAuth, type ChatAppsMcpStore } from "./chat-apps-mcp.ts";
-import { createAgentCard } from "./chat-widgets.ts";
+import { createChatApps, type ChatApps } from "./chat/chat-apps.ts";
+import { APP_WRITE_DECLINED, createChatAppsMcp, type ChatAppsMcp, type ChatAppsMcpOAuth, type ChatAppsMcpStore } from "./chat/chat-apps-mcp.ts";
+import { createAgentCard } from "./chat/chat-widgets.ts";
 import type { McpServerSpec } from "./contracts.ts";
-import { McpOAuthManager, withMcpSignIn } from "./mcp-oauth.ts";
-import { probeMcpServer, SIGN_IN_CHECK_TOOL } from "./mcp-probe.ts";
+import { McpOAuthManager, withMcpSignIn } from "./mcp/mcp-oauth.ts";
+import { probeMcpServer, SIGN_IN_CHECK_TOOL } from "./mcp/mcp-probe.ts";
 import type { McpRpcRequest } from "./routes/chat-apps.ts";
 import type { BotRecord, Message } from "./store.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
@@ -36,7 +36,7 @@ const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => { for (const step of cleanup.splice(0).reverse()) await step(); });
 
 function setup(options: { servers?: Record<string, Record<string, unknown>>; scope?: BotRecord["toolScope"]; approval?: "ask" | "full"; needsSignIn?: string[]; probe?: typeof probeMcpServer; oauth?: ChatAppsMcpOAuth; startupProbes?: boolean } = {}) {
-  const dataDir = mkdtempSync(join(tmpdir(), "mb-chat-apps-mcp-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "mengbot-chat-apps-mcp-"));
   cleanup.push(() => removeTempDir(dataDir));
   const threads = new Map<string, Message[]>();
   const rows = (threadId: string) => threads.get(threadId) ?? threads.set(threadId, []).get(threadId)!;
@@ -345,7 +345,7 @@ describe("a server that lists tools before anyone signs in", () => {
   async function startupProbe(servers: Record<string, Record<string, unknown>>) {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     cleanup.push(() => { vi.useRealTimers(); });
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-mcp-oauth-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-mcp-oauth-"));
     cleanup.push(() => removeTempDir(dataDir));
     const oauth = new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") });
     cleanup.push(() => oauth.dispose());
@@ -373,7 +373,7 @@ describe("a server that lists tools before anyone signs in", () => {
     const issuer = await startFakeOAuth();
     const fake = await startFakeHttpMcp({ guard: "every-request", acceptBearer: () => false, wwwAuthenticate: issuer.challenge, tools: [buy] });
     cleanup.push(() => fake.close(), () => issuer.close());
-    const dataDir = mkdtempSync(join(tmpdir(), "mb-mcp-oauth-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "mengbot-mcp-oauth-"));
     cleanup.push(() => removeTempDir(dataDir));
     const oauth = new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") });
     cleanup.push(() => oauth.dispose());

@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { ATTACHMENTS_DIR } from "../attachments.ts";
-import { personKey } from "../person-key.ts";
+import { personKey } from "../person/person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { SessionRecord } from "../sessions.ts";
 import type { BotRecord } from "../store.ts";
-import { createTeamPeople } from "../team-people.ts";
+import { createTeamPeople } from "../team/team-people.ts";
 import { PASS } from "./table.ts";
 import { createTeamOwnerRoutes, TEAM_PEOPLE_PATH } from "./team-owners.ts";
 
@@ -28,7 +28,7 @@ function world() {
   mkdirSync(ATTACHMENTS_DIR, { recursive: true });
   writeFileSync(join(ATTACHMENTS_DIR, "ada-1.png"), PNG);
   writeFileSync(join(ATTACHMENTS_DIR, "ada-2.png"), Buffer.concat([PNG, Buffer.from([0])]));
-  const people = createTeamPeople(mkdtempSync(join(tmpdir(), "mb-team-pictures-")));
+  const people = createTeamPeople(mkdtempSync(join(tmpdir(), "mengbot-team-pictures-")));
   people.seen(ADA, "owner");
   people.seen(BOB, "member");
   const profiles: Record<string, { name?: string; avatarUrl?: string; aboutMe?: string }> = {
@@ -116,7 +116,7 @@ describe("teammates' pictures on a Team Cloud", () => {
 
 describe("who a bot reports to, in Settings → Activity", () => {
   it("records each owner change with who made it, before and after, and nothing when it stays the same", async () => {
-    const people = createTeamPeople(mkdtempSync(join(tmpdir(), "mb-team-owner-audit-")));
+    const people = createTeamPeople(mkdtempSync(join(tmpdir(), "mengbot-team-owner-audit-")));
     people.seen(ADA, "owner");
     people.seen(BOB, "member");
     const bots = [{ id: "ledger", name: "Ledger", reportsTo: ADA }, { id: "payroll", name: "Payroll", reportsTo: ADA }] as unknown as BotRecord[];

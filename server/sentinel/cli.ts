@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { checkSentinelInstall, type SentinelInstallCheck } from "../service-unit.ts";
+import { checkSentinelInstall, type SentinelInstallCheck } from "../service/service-unit.ts";
 import { defaultSentinelOut, outRefusal } from "./paths.ts";
 import { runScan, type ScanSummary } from "./scan.ts";
 

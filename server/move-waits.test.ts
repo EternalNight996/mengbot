@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { createCoordinator, type Coordinator, type CoordinatorHost, type HandoffView } from "./coordinator.ts";
-import { createMoveFreeze } from "./move-freeze.ts";
-import { createMoveWaits, WAIT_CEILING_MS } from "./move-waits.ts";
+import { createMoveFreeze } from "./move/move-freeze.ts";
+import { createMoveWaits, WAIT_CEILING_MS } from "./move/move-waits.ts";
 import { createMoveFreezeRoutes } from "./routes/move-freeze.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
@@ -208,7 +208,7 @@ describe("POST /api/move/freeze with the move's own rule", () => {
     let answered: { status: number; body: unknown } | undefined;
     await route({ path: "/api/move/freeze", method: "POST", url: new URL("http://127.0.0.1/api/move/freeze"), req: {} as never, res: {} as never,
       auth: { kind: "loopback", scopes: ["admin"] } as never, json: (_res: unknown, status: number, value: unknown) => { answered = { status, body: value }; },
-      readBody: async () => ({ cloud: "https://mb-t-1.fly.dev" }) } as never);
+      readBody: async () => ({ cloud: "https://mengbot-t-1.fly.dev" }) } as never);
     return answered!;
   };
 

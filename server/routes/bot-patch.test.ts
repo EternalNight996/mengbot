@@ -5,18 +5,18 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { WireBot } from "../../shared/wire.ts";
-import { VPS_BOT_ALIAS_CHANGE_ERROR, VPS_BOT_ALIAS_LIFECYCLE_ERROR, VPS_BOT_ALIAS_RESOURCES_ERROR } from "../cloud-backend.ts";
+import { VPS_BOT_ALIAS_CHANGE_ERROR, VPS_BOT_ALIAS_LIFECYCLE_ERROR, VPS_BOT_ALIAS_RESOURCES_ERROR } from "../cloud/cloud-backend.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { Store, type BotRecord } from "../store.ts";
-import * as vps from "../vps-computer.ts";
-import type { ManagedVpsInventory } from "../vps-computer.ts";
+import * as vps from "../vps/vps-computer.ts";
+import type { ManagedVpsInventory } from "../vps/vps-computer.ts";
 import { createBotPatchRoutes, type BotPatchRouteDeps } from "./bot-patch.ts";
 import { PASS, type RouteContext } from "./table.ts";
 
-vi.mock("../vps-computer.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../vps-computer.ts")>();
+vi.mock("../vps/vps-computer.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../vps/vps-computer.ts")>();
   return { ...actual, listManagedVpsComputers: vi.fn(), vpsLifecycleBusy: vi.fn() };
 });
 
@@ -373,5 +373,25 @@ describe("PATCH /api/bots/:id mainThreadChoice", () => {
     expect(client.status).toBe(403);
     expect(paired.status).toBe(403);
     expect(store.bot(bot.id)?.mainThreadChoice).toBeUndefined();
+  });
+});
+
+describe("PATCH /api/bots/:id derivedFrom", () => {
+  it("keeps a mall template origin on the bot", async () => {
+    const { store, bot, patch } = fixture();
+    const origin = {
+      source: "market", id: "data-analyst", name: "Data Analyst", kind: "staff",
+      state: "approx", modified: true, detailUrl: "https://market.mengbot.com.cn/staff/data-analyst/", at: Date.now(),
+    };
+    const answer = await patch(bot.id, { derivedFrom: origin });
+    expect(answer.status).toBe(200);
+    expect(store.bot(bot.id)?.derivedFrom).toMatchObject({ source: "market", id: "data-analyst", state: "approx", modified: true });
+  });
+
+  it("refuses an origin without the fields that make it traceable", async () => {
+    const { store, bot, patch } = fixture();
+    const answer = await patch(bot.id, { derivedFrom: { source: "market", id: "data-analyst" } });
+    expect(answer.status).toBe(400);
+    expect(store.bot(bot.id)?.derivedFrom).toBeUndefined();
   });
 });

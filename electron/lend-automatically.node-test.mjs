@@ -10,13 +10,13 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { ownCloud } from "./cloud-list.mjs";
-import { automaticGrant, createComputerSharing, lendsAsWanted } from "./computer-sharing.mjs";
+import { automaticGrant, createComputerSharing, lendsAsWanted } from "../shared/runtime/computer-sharing.mjs";
 import { activityPage, createActivityWindow } from "./lending-activity-window.mjs";
 import { createLendingIndicator, indicatorText } from "./lending-indicator.mjs";
-import { createLendingTarget } from "./lending-target.mjs";
+import { createLendingTarget } from "../shared/runtime/lending-target.mjs";
 import { WORDS } from "./lending-words.mjs";
 
-const HOME = "https://mb-u-fixture.fly.dev", OTHER = "https://mb-c-client-a.fly.dev", TEAM = "https://mb-t-acme.fly.dev";
+const HOME = "https://mengbot-u-fixture.fly.dev", OTHER = "https://mengbot-c-client-a.fly.dev", TEAM = "https://mengbot-t-acme.fly.dev";
 const myCloud = { id: "my-cloud", name: "My Cloud", origin: HOME, home: true };
 const clientA = { id: "client-a", name: "Client A", origin: OTHER, cloud: { id: "c-a", role: "owner" } };
 const acme = { id: "acme", name: "Acme team", origin: TEAM, team: { id: "t-acme", role: "owner" } };
@@ -28,7 +28,7 @@ const until = async (check, what, ms = 5000) => {
 };
 
 async function scratch(t) {
-  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mb-lend-automatically-")));
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "mengbot-lend-automatically-")));
   t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   return dir;
 }

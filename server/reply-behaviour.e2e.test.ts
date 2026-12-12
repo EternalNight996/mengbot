@@ -4,16 +4,16 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlMb } from "../scripts/control-mb.ts";
-import { CAPTURE_MARKER } from "./memory-capture.ts";
-import { TIDY_MARKER } from "./memory-tidy.ts";
+import { launchVerificationServer, runControlMb } from "../scripts/control-mengbot.ts";
+import { CAPTURE_MARKER } from "./memory/memory-capture.ts";
+import { TIDY_MARKER } from "./memory/memory-tidy.ts";
 import { REPLY_HABITS_PROMPT } from "./reply-habits.ts";
 import { REMEMBER_AND_FORGET } from "./workspace.ts";
 
 type Step = { tool: string; arguments: Record<string, unknown> };
 
 it("remembers at once, learns only what the person said, forgets everywhere, and words a routine plainly", async () => {
-  const scratch = mkdtempSync(join(tmpdir(), "mb-reply-behaviour-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mengbot-reply-behaviour-"));
   const routes = join(scratch, "routes.json");
   const learnerLog = join(scratch, "learner.jsonl");
   writeFileSync(routes, JSON.stringify({

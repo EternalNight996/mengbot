@@ -7,13 +7,13 @@ import { DatabaseSync } from "node:sqlite";
 import { performance, monitorEventLoopDelay } from "node:perf_hooks";
 import { setTimeout as delay, setImmediate } from "node:timers/promises";
 
-const directory = mkdtempSync(join(tmpdir(), "mb-maintenance-probe-"));
+const directory = mkdtempSync(join(tmpdir(), "mengbot-maintenance-probe-"));
 const previousDataDir = process.env.MB_DATA_DIR;
 process.env.MB_DATA_DIR = directory;
-const db = await import("../server/message-db.ts");
+const db = await import("../server/message/message-db.ts");
 const { Store } = await import("../server/store.ts");
 const memory = await import("../server/workspace.ts");
-const backups = await import("../server/workspace-backup.ts");
+const backups = await import("../server/workspace/workspace-backup.ts");
 const inline = process.argv.includes("--in-process");
 console.log(JSON.stringify({ node: process.version, platform: process.platform, arch: process.arch, inline,
   scope: "Synthetic file-backed method pressure, not HTTP throughput or production capacity." }));

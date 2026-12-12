@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { compactBudget, compactionReading, contextWindowFor, shouldCompact, DEFAULT_CONTEXT_WINDOW } from "./context-budget.ts";
+import { compactBudget, compactionReading, contextWindowFor, shouldCompact, DEFAULT_CONTEXT_WINDOW } from "./context/context-budget.ts";
 
 it("keeps compaction reachable below small model windows", () => {
   expect(compactBudget(8_000)).toBe(6_400);
@@ -33,16 +33,19 @@ it("does not let the regrowth floor outrun a known native compaction threshold",
   expect(shouldCompact({ contextTokens: 179_999, estimatedBytes: 0, budget, floor: 175_000, window, nativeCompactAt })).toBe(false);
 });
 
-it("times compaction from a driver's reading unless the driver reports it for the meter only", () => {
+it("times compaction from a driver's reading, and from a meter reading that names its window", () => {
   const reading = { tokens: 190_000, window: 200_000 };
   // Claude and Codex: the reading is what compaction acts on.
   expect(compactionReading({}, reading)).toBe(reading);
   expect(compactionReading(undefined, reading)).toBe(reading);
-  // ACP agents: shown on the meter only.
-  expect(compactionReading({ contextReading: "meter" }, reading)).toBeUndefined();
+  // ACP agents: used-with-window is the agent's own context size, so compaction may act on it…
+  expect(compactionReading({ contextReading: "meter" }, reading)).toBe(reading);
   expect(compactionReading({ contextReading: "meter" }, undefined)).toBeUndefined();
+  // …while a bare `used` (summed input across tool rounds) stays display-only, because it is not a context size.
+  expect(compactionReading({ contextReading: "meter" }, { tokens: 190_000 } as { tokens: number; window?: number })).toBeUndefined();
   const window = contextWindowFor("unknown-model", undefined, compactionReading({ contextReading: "meter" }, reading)?.window);
-  expect(window).toBe(DEFAULT_CONTEXT_WINDOW);
+  expect(window).toBe(200_000);
+  // 190k of a 200k window is past the 80% budget: the meter reading now makes compaction reachable before the cap.
   expect(shouldCompact({ contextTokens: compactionReading({ contextReading: "meter" }, reading)?.tokens, estimatedBytes: 4_000,
-    budget: compactBudget(window), window })).toBe(false);
+    budget: compactBudget(window), window })).toBe(true);
 });

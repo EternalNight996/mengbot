@@ -2,15 +2,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { SyncPathError, insideFolder, syncRoot } from "./cloud-sync-paths.ts";
-import { CloudSyncStore, syncedFolders } from "./cloud-sync-store.ts";
+import { SyncPathError, insideFolder, syncRoot } from "./cloud/cloud-sync-paths.ts";
+import { CloudSyncStore, syncedFolders } from "./cloud/cloud-sync-store.ts";
 
 const PC = "3f9c2a4e-8b1d-4c6e-9a7f-2d5e8c1b0a93";
 const OTHER = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 const scratch: string[] = [];
 const stores: CloudSyncStore[] = [];
 function setup() {
-  const home = mkdtempSync(join(tmpdir(), "mb-sync-store-"));
+  const home = mkdtempSync(join(tmpdir(), "mengbot-sync-store-"));
   scratch.push(home);
   const dataDir = join(home, ".mengbot");
   mkdirSync(dataDir);
@@ -102,7 +102,7 @@ it("lists a folder with hashes, hashing again only what changed", async () => {
 
 it("keeps a removed file in the trash for 30 days", async () => {
   let now = 1_000;
-  const home = mkdtempSync(join(tmpdir(), "mb-sync-trash-"));
+  const home = mkdtempSync(join(tmpdir(), "mengbot-sync-trash-"));
   scratch.push(home);
   const store = new CloudSyncStore({ dataDir: join(home, ".mengbot"), now: () => now });
   stores.push(store);

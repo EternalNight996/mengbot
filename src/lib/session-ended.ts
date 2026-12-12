@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { readSessionState } from "./session";
 
 export const SESSION_ENDED_REASON = "Your session ended. Pair this device again to keep using it.";
-const ENDED_KEY = "mb.session-ended";
+const ENDED_KEY = "mengbot.session-ended";
 
 let ended = false;
 let checking: Promise<void> | null = null;

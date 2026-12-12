@@ -12,7 +12,7 @@ const input = {
   runOn: "meng" as const, deliveryId: "delivery", receivedAt: Date.now(),
 };
 function harness() {
-  const dir = mkdtempSync(join(tmpdir(), "mb-webhook-commit-"));
+  const dir = mkdtempSync(join(tmpdir(), "mengbot-webhook-commit-"));
   dirs.push(dir);
   let now = Date.now();
   const options = {

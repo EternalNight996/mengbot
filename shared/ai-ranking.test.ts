@@ -18,8 +18,13 @@ const openCodeFree = row("opencodeGo", "opencodeGo", { freeFallback: true });
 const openCode = row("opencodeGo", "opencodeGo");
 const xai = row("xai", "grok");
 const gemini = row("gemini", "geminiAgent");
+const deepseek = row("deepseek", "deepseekAgent");
 
 describe("one ranking of the AIs a new person has", () => {
+  it("puts DeepSeek Harness first, the build's default vendor", () => {
+    expect(ids(rankAis([kimi, deepseek, claude, codex]))).toEqual(["deepseek", "claude", "codex", "kimi"]);
+  });
+
   it("puts a Claude account first, then a ChatGPT plan, then Gemini, then Grok, then the rest in config order", () => {
     expect(ids(rankAis([grok, kimi, droid, claude, codex, chatgpt, antigravity, openCodeFree])))
       .toEqual(["claude", "codex", "chatgpt", "antigravity", "grok", "kimi", "droid", "opencodeGo"]);

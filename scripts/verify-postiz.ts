@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { launchVerificationServer } from "./control-mb.ts";
+import { launchVerificationServer } from "./control-mengbot.ts";
 import { fixtureApi, mountPreview, type MountedPreview } from "./testing/preview-fixture.ts";
 import { FAKE_POSTIZ_KEY, startFakePostiz } from "../server/testing/fake-postiz.ts";
 
@@ -53,7 +53,7 @@ try {
   await page.goto(ui.previewUrl);
   assert.equal(await page.evaluate(async (code: string) => (await fetch("/api/auth/pair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, cookie: true, label: "Postiz fixture" }) })).status, pairing.code), 200);
   await page.reload();
-  const output = process.env.MB_UI_EVIDENCE_DIR || "/tmp/mb-postiz-evidence";
+  const output = process.env.MB_UI_EVIDENCE_DIR || "/tmp/mengbot-postiz-evidence";
   mkdirSync(output, { recursive: true });
   // Pills and buttons fade between colours: a shot waits for them to settle.
   const shot = async (name: string) => { await page.waitForTimeout(400); await page.screenshot({ path: join(output, `${name}.png`) }); };

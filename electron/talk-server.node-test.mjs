@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createReplyTracker, createTalkServer, findMengBot, readFrames } from "./talk-server.mjs";
+import { createReplyTracker, createTalkServer, findMengBot, readFrames } from "../shared/runtime/talk-server.mjs";
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const turn = turnId => (turnId ? { turnId } : {});

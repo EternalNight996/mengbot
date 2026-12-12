@@ -81,13 +81,15 @@ describe("Settings → Engines → Grok", () => {
     const html = renderGrok(false);
     expect(html).toContain('data-device-sign-in="grok"');
     expect(html).toContain("Sign in to Grok");
-    expect(html).not.toContain("ChatGPT");
+    expect(html).not.toContain('data-engine-card="chatgpt"');
+    expect(html).not.toContain("Sign in to ChatGPT");
   });
 
   it("says Grok is connected once it is, in Grok's words", () => {
     const html = renderGrok(true);
     expect(html).toContain("Grok connected");
-    expect(html).not.toContain("ChatGPT");
+    expect(html).not.toContain('data-engine-card="chatgpt"');
+    expect(html).not.toContain("Sign in to ChatGPT");
     expect(html).not.toContain("Sign in to Grok");
   });
 });
@@ -278,12 +280,39 @@ describe("Settings → Engines → setup cards", () => {
     vi.stubGlobal("window", { ogb: { remoteClient: { active: true } } });
     const remote = renderToStaticMarkup(createElement(EnginesSettings));
     expect(remote).toContain("open Settings → API keys on the computer running MengBot");
-    expect(remote).not.toContain("data-key-row");
 
     vi.stubGlobal("window", {});
     fixture.instances = [{ ...openai({ state: "available", authenticated: true, version: null }), managed: { organizationId: "org", organizationName: "Acme" } }];
-    expect(renderToStaticMarkup(createElement(EnginesSettings))).not.toContain("data-key-row");
+    // A Company provider is read-only here: no setup panel for its key.
+    expect(renderToStaticMarkup(createElement(EnginesSettings))).not.toContain("OpenAI needs an API key");
     fixture.config = undefined;
+  });
+});
+
+describe("Settings → Engines → provider order and domestic vendors", () => {
+  const engine = (instanceId: string, driverKind: string, displayName: string): InstanceInfo => ({
+    instanceId, driverKind, displayName, cliDefault: instanceId,
+    snapshot: { state: "available", authenticated: true }, models: { default: "m", options: [] },
+  });
+
+  it("shows DeepSeek Harness first, whatever order the engines arrived in", () => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("navigator", { userAgent: "Linux" });
+    fixture.bots = [];
+    fixture.instances = [engine("grok", "grokAgent", "Grok"), engine("deepseek", "deepseekAgent", "DeepSeek Harness")];
+    const html = renderToStaticMarkup(createElement(EnginesSettings));
+    expect(html.indexOf('data-engine-card="deepseek"')).toBeLessThan(html.indexOf('data-engine-card="grok"'));
+  });
+
+  it("lists the domestic vendor accounts on the same page, named in Chinese and English", () => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("navigator", { userAgent: "Linux" });
+    fixture.bots = [];
+    fixture.instances = [engine("deepseek", "deepseekAgent", "DeepSeek Harness")];
+    const html = renderToStaticMarkup(createElement(EnginesSettings));
+    expect(html).toContain("深度求索（DeepSeek）");
+    expect(html).toContain("腾讯 TokenHub（Tencent TokenHub）");
+    expect(html).toContain("字节火山方舟（ByteDance Doubao）");
   });
 });
 

@@ -47,7 +47,7 @@ describe("server update check", () => {
       latest: "0.1.93",
       available: true,
       releaseUrl: "https://github.com/EternalNight996/mengbot/releases/tag/v0.1.93",
-      command: "docker compose pull mb && docker compose up -d",
+      command: "docker compose pull mengbot && docker compose up -d",
       restart: false,
     });
     expect(fetch).toHaveBeenCalledWith(LATEST_RELEASE_URL, expect.anything());

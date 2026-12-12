@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { vpsAliasesInPlay, vpsConfigForBot, vpsSshAliasForBot } from "./vps-hosts.ts";
+import { vpsAliasesInPlay, vpsConfigForBot, vpsSshAliasForBot } from "./vps/vps-hosts.ts";
 
 describe("which VPS host a bot uses", () => {
   it("lets a bot's own alias win, falls back to the default for an invalid or missing one, and invents nothing", () => {

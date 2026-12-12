@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { replayToolCalls, selectReplay, type ReplayEntry } from "./context-rebuild.ts";
+import { replayToolCalls, selectReplay, type ReplayEntry } from "./context/context-rebuild.ts";
 import { isContextMessage } from "./delta-context.ts";
 import type { Message } from "./store.ts";
-import { toolDetailPreview } from "./tool-summary.ts";
+import { toolDetailPreview } from "./tool/tool-summary.ts";
 
-import { buildTurnContext, engineIsFresh, buildRecoveryText } from "./turn-context.ts";
+import { buildTurnContext, engineIsFresh, buildRecoveryText } from "./turn/turn-context.ts";
 
 const transcript = [
   { role: "user" as const, text: "my dog is named Biscuit" },

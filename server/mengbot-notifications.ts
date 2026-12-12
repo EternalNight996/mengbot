@@ -1,5 +1,5 @@
 import type { NotificationLogEntry, NotifyKind } from "../shared/notification.ts";
-import { holdsMengBotTools } from "./chief-level.ts";
+import { holdsMengBotTools } from "./chief/chief-level.ts";
 import type { BotRecord } from "./store.ts";
 
 export interface NotificationsHost {

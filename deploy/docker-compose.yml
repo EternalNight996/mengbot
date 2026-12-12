@@ -1,0 +1,66 @@
+# One MengBot tenant: the harness server plus Caddy for TLS + login.
+#
+# Caddy runs in the server's network namespace, so it reaches the server on
+# 127.0.0.1 — the server never binds a public interface. Ports are therefore
+# declared on the `mengbot` service (the namespace owner).
+#
+#   cp .env.example .env   # set DOMAIN
+#   docker compose pull mengbot && docker compose up -d     # prebuilt image
+#   docker compose up -d --build                        # or build from source
+services:
+  mengbot:
+    build:
+      context: ..
+      args:
+        ENGINES: ${ENGINES:-}
+        # 1 = 用发行版的 chromium，避免从 storage.googleapis.com 下载 Chrome
+        # （中国大陆 / 部分香港机房拉不到，构建会卡在 5% 然后失败）
+        USE_DISTRO_CHROMIUM: ${USE_DISTRO_CHROMIUM:-0}
+    # prebuilt on every main push; `docker compose up --build` builds from source instead
+    image: mengbot:latest
+    restart: unless-stopped
+    # The bots' browsers (docs/browser-packaging.md, "Process hygiene"): an
+    # init collects the browser processes whose parents exit, and Chrome
+    # gets the shared memory MengBot's desktop containers give it.
+    init: true
+    shm_size: 512m
+    volumes:
+      - data:/data
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      MB_PORT: "8799"
+      MB_WEBHOOK_PORT: "8800"
+      # what the app prints as hook URLs — Caddy passes /hooks/* straight through
+      MB_WEBHOOK_PUBLIC_URL: https://${DOMAIN}
+      # pairing links for remote clients point here (docs/self-hosting.md)
+      MB_PUBLIC_URL: https://${DOMAIN}
+      # Who may sign in with an emailed code at /pair (docs/self-hosting.md,
+      # "Sign in with your email"). Empty means pairing codes only.
+      MB_SIGNIN_EMAILS: ${MB_SIGNIN_EMAILS:-}
+      MB_SIGNIN_MEMBER_EMAILS: ${MB_SIGNIN_MEMBER_EMAILS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -q mengbot"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    network_mode: "service:mengbot"
+    depends_on:
+      mengbot:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  data:
+  caddy_data:
+  caddy_config:

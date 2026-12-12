@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { peerDeliveryReceipt, renderPeerDeliveryReceipts, type PeerDeliveryReceipt } from "./peer-delivery.ts";
+import { peerDeliveryReceipt, renderPeerDeliveryReceipts, type PeerDeliveryReceipt } from "./peer/peer-delivery.ts";
 
 describe("peerDeliveryReceipt", () => {
   it("keeps the ids and tickets and clips a hostile detail onto one line", () => {

@@ -6,18 +6,18 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import type { OneHomeView } from "../electron/one-home.mjs";
+import type { OneHomeView } from "../shared/runtime/one-home.mjs";
 import { launchCloudSendFixture, type CloudSendFixture } from "../scripts/testing/cloud-send-fixture.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
-import { MOVED_REFUSAL } from "./move-freeze.ts";
-import { webhookMovedLine } from "./cloud-send-arrived.ts";
+import { MOVED_REFUSAL } from "./move/move-freeze.ts";
+import { webhookMovedLine } from "./cloud/cloud-send-arrived.ts";
 
 const TOKEN = `ops_fake-one-home-${randomBytes(8).toString("hex")}`;
 const COMPUTER = "MacBook Air";
 let fx: CloudSendFixture;
 
 beforeAll(async () => {
-  fx = await launchCloudSendFixture({ onePasswordToken: TOKEN, env: { MB_ENVIRONMENT_LABEL: COMPUTER } });
+  fx = await launchCloudSendFixture({ bitwardenMasterPassword: TOKEN, env: { MB_ENVIRONMENT_LABEL: COMPUTER } });
 }, hostTimeout(90_000));
 afterAll(async () => { await fx?.close(); });
 

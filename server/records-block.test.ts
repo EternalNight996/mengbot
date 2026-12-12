@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { eventBlock } from "./app-events.ts";
+import { eventBlock } from "./app/app-events.ts";
 import { cardRecords, clean, defuse, recordsBlock, recordsText, RECORDS_END } from "./records-block.ts";
 
 const ZERO_WIDTH = String.fromCharCode(0x200b);

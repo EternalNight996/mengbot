@@ -24,8 +24,8 @@ import {
   standalonePlatformKey,
   standaloneRunEnv,
   type CodesignRunner,
-} from "./engine-standalone.ts";
-import { augmentedPath, findCliCandidates, resetPathCache, resetPathCacheForTests } from "./env-path.ts";
+} from "./engine/engine-standalone.ts";
+import { augmentedPath, findCliCandidates, resetPathCache, resetPathCacheForTests } from "./env/env-path.ts";
 import { INSTALL_TIMEOUT_MS } from "./headless/engine.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { buildZip } from "./testing/zip-fixture.ts";
@@ -190,7 +190,7 @@ describe.skipIf(process.platform === "win32")("installing a standalone engine", 
   let originalPath: string | undefined;
 
   beforeEach(() => {
-    scratch = mkdtempSync(join(tmpdir(), "mb-standalone-"));
+    scratch = mkdtempSync(join(tmpdir(), "mengbot-standalone-"));
     base = join(scratch, "data");
     log = join(scratch, "runs.log");
     failFlag = join(scratch, "fail-for-this-machine");

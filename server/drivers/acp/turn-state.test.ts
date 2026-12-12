@@ -36,4 +36,11 @@ describe("endTurn on a reply that is a provider's error body", () => {
     expect(endTurn(current, true, null, "omp")).toEqual({ ok: true, stopReason: null });
     expect(replies).toEqual(["Let me check the deploy.", ERROR_BODY]);
   });
+
+  it("a turn stopped for its context says context_limit, not that someone pressed Stop", () => {
+    const { current } = turnWith("half an answer", { stopped: true });
+    // The cap stops a turn through the same interrupt a person's Stop uses; the reason must not be lost in "cancelled".
+    current.state.contextLimited = true;
+    expect(endTurn(current, true, null, "omp")).toMatchObject({ ok: false, stopReason: "context_limit" });
+  });
 });

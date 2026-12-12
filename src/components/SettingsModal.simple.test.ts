@@ -128,17 +128,17 @@ const placement = (html: string, needle: string): "shown" | "folded" | "missing"
 const open = (section: AppSettingsSection) => { fixture.section = section; return render(); };
 
 describe("Settings in Simple mode", () => {
-  it("draws five pages on the desktop, General, AI, Computer, Usage & billing and Updates, and none of the Advanced-only ones", () => {
+  it("draws seven pages on the desktop, General, AI, Computer, Usage, Cloud and Updates, and none of the Advanced-only ones", () => {
     const html = render();
-    expect(pages(html)).toEqual(["general", "ai", "computer", "billing", "updates"]);
-    expect(SIMPLE_PAGES.map((page) => page.id)).toEqual(["general", "botAccess", "ai", "computer", "billing", "updates"]);
-    expect(html).toMatch(/General<\/span>[\s\S]*AI<\/span>[\s\S]*Computer<\/span>[\s\S]*Usage &amp; billing<\/span>[\s\S]*Updates<\/span>/);
+    expect(pages(html)).toEqual(["general", "ai", "computer", "usage", "cloud", "updates"]);
+    expect(SIMPLE_PAGES.map((page) => page.id)).toEqual(["general", "botAccess", "ai", "computer", "usage", "cloud", "updates"]);
+    expect(html).toMatch(/General<\/span>[\s\S]*AI<\/span>[\s\S]*Computer<\/span>[\s\S]*Usage<\/span>[\s\S]*Cloud<\/span>[\s\S]*Updates<\/span>/);
     expect(html).not.toContain("data-settings-group=");
     expect(html).not.toContain("data-settings-section=");
     expect(html).not.toMatch(/class="(?:[^"]*\s)?uppercase(?:\s[^"]*)?"/);
     for (const hidden of ["backups", "experimental", "workspaces", "skills"]) expect(html).not.toContain(`value="${hidden}"`);
     const picker = html.match(/<select aria-label="Settings"[\s\S]*?<\/select>/)![0];
-    expect([...picker.matchAll(/<option value="([^"]+)"/g)].map((match) => match[1])).toEqual(["general", "ai", "computer", "billing", "updates"]);
+    expect([...picker.matchAll(/<option value="([^"]+)"/g)].map((match) => match[1])).toEqual(["general", "ai", "computer", "usage", "cloud", "updates"]);
     expect(html).toContain('data-settings-look="simple"');
   });
 
@@ -159,7 +159,7 @@ describe("Settings in Simple mode", () => {
     const placed = SIMPLE_PAGES.flatMap((page) => page.sections);
     expect(new Set(placed).size).toBe(placed.length);
     const hidden = SECTIONS.map((entry) => entry.id).filter((id) => !placed.includes(id));
-    expect(hidden).toEqual(["decisionModel", "skills", "backups", "workspaces", "experimental"]);
+    expect(hidden).toEqual(["skills", "backups", "workspaces", "experimental"]);
     for (const id of hidden) expect(SIMPLE_HIDDEN_SECTIONS).toContain(id);
   });
 
@@ -171,8 +171,9 @@ describe("Settings in Simple mode", () => {
     expect([...html.matchAll(/<button[^>]*role="switch"[^>]*>/g)].at(-1)?.[0]).toContain('aria-label="Advanced mode"');
     expect(html).toContain("Show every control, including tools for builders. Nothing is deleted either way.");
     expect(html).not.toContain("border-accent-border/40");
-    expect(html).toContain("Add your name");
-    expect(html).toMatch(/aria-expanded="false" aria-controls="[^"]+"[^>]*>Add<\/button>/);
+    // Personal info moved to Cloud: General now only carries the account group's people row.
+    expect(html).not.toContain("Add your name");
+    expect(html).not.toMatch(/aria-expanded="false" aria-controls="[^"]+"[^>]*>Add<\/button>/);
   });
 
   it("puts the sidebar's colour and picture right under Theme in General, the switch for the window's rail beside them, and only the skins behind More looks", () => {
@@ -237,23 +238,28 @@ describe("Settings in Simple mode", () => {
     expect(placement(html, "Check for updates")).toBe("shown");
   });
 
-  it("opens the fold that holds a linked setting: API keys, Servers or this app as a client", () => {
-    expect(placement(open("connections"), "MARKER:apiKey;")).toBe("shown");
-    expect(placement(open("engines"), "MARKER:apiKey;")).toBe("folded");
+  it("opens the fold that holds a linked setting: Servers or this app as a client", () => {
+    expect(currentPage(open("connections"))).toBe("ai");
+    expect(currentPage(open("engines"))).toBe("ai");
     expect(placement(open("desktopWorkspaces"), "MARKER:desktopWorkspaces;")).toBe("shown");
     expect(placement(open("remote"), "MARKER:companion;")).toBe("shown");
     expect(placement(open("companion"), "MARKER:companion;")).toBe("folded");
-    expect(SIMPLE_FOLDED).toEqual({ connections: "ai-keys", remote: "computer-elsewhere", desktopWorkspaces: "computer-elsewhere" });
+    expect(SIMPLE_FOLDED).toEqual({ remote: "computer-elsewhere", desktopWorkspaces: "computer-elsewhere" });
   });
 
-  it("shows the AI page as Your AI, then API keys", () => {
+  it("keeps one AI page: sources, the five capabilities, extensions, and no second key page", () => {
     fixture.section = "engines";
     const html = render();
     expect(currentPage(html)).toBe("ai");
-    expect(blocks(html)).toEqual(["engines", "connections"]);
-    expect(markers(html).filter((name) => name === "engines" || name === "decisionModel")).toEqual(["engines"]);
-    expect(html).toMatch(/aria-expanded="false"[^>]*>[\s\S]*?>API keys</);
-    expect(html).not.toContain("API keys and connections");
+    expect(blocks(html)).toEqual(["ai-sources", "ai-capabilities", "ai-extensions"]);
+    expect(html).toContain("MengBot models");
+    expect(html).toContain("Your own models");
+    expect(markers(html).filter((name) => name === "engines")).toEqual([]);
+    fixture.section = "connections";
+    const keys = render();
+    expect(currentPage(keys)).toBe("ai");
+    expect(blocks(keys)).toEqual(["ai-sources", "ai-capabilities", "ai-extensions"]);
+    expect(keys).not.toContain("MARKER:apiKey;");
   });
 
   it("orders Computer as your bots' computers, your devices, the browser, logins, then Connect from elsewhere", () => {
@@ -265,14 +271,36 @@ describe("Settings in Simple mode", () => {
     expect(html).toContain('aria-label="Enable the built-in browser"');
   });
 
-  it("leads Usage & billing with one usage block, folds the limits, then shows the plan", () => {
+  it("lets Usage and Cloud each be found by the words people use for them", () => {
+    const words = (id: string) => {
+      const page = SIMPLE_PAGES.find((candidate) => candidate.id === id)!;
+      return [t(page.labelKey), ...page.keywords ?? []].map((part) => part.toLowerCase());
+    };
+    for (const word of ["usage", "billing", "limits", "upgrade"]) expect(words("usage"), word).toContain(word);
+    for (const word of ["cloud", "account", "plan", "unlock", "sign in"]) expect(words("cloud"), word).toContain(word);
+  });
+
+  it("leads Usage with one usage block and folds the limit detail", () => {
+    fixture.section = "usage";
+    const html = render();
+    expect(currentPage(html)).toBe("usage");
+    expect(blocks(html)).toEqual(["usage"]);
+    expect(placement(html, "See all limits")).toBe("shown");
+    expect(placement(html, "MARKER:usage;")).toBe("folded");
+  });
+
+  it("leads Cloud with the plan and the account, and keeps the unlock card there rather than under Usage", () => {
     fixture.section = "cloudAccount";
     const html = render();
-    expect(currentPage(html)).toBe("billing");
-    expect(blocks(html)).toEqual(["usage", "cloudAccount"]);
-    expect(html.indexOf("See all limits")).toBeLessThan(html.indexOf("MARKER:cloudAccount;"));
-    expect(placement(html, "MARKER:usage;")).toBe("folded");
+    expect(currentPage(html)).toBe("cloud");
+    expect(blocks(html)).toEqual(["cloudAccount"]);
+    expect(placement(html, "MARKER:cloudAccount;")).toBe("shown");
     expect(groupLabels(html)).toContain("Plan");
+    // The person's own info lives with the Cloud account now, not in General.
+    expect(html).toContain("Add your name");
+    expect(html).toMatch(/aria-expanded="false" aria-controls="[^"]+"[^>]*>Add<\/button>/);
+    fixture.section = "usage";
+    expect(render()).not.toContain("MARKER:cloudAccount;");
   });
 
   it("shows a hosted workspace's admins People in Account and Activity as its own group", () => {
@@ -280,7 +308,8 @@ describe("Settings in Simple mode", () => {
     fixture.ownerOrAdmin = true;
     fixture.section = "people";
     const html = render();
-    expect(pages(html)).toEqual(["general", "ai", "computer", "billing", "updates"]);
+    // A window without Cloud services has no Cloud page to show.
+    expect(pages(html)).toEqual(["general", "ai", "computer", "usage", "updates"]);
     expect(currentPage(html)).toBe("general");
     expect(placement(html, "MARKER:people;")).toBe("shown");
     expect(placement(html, "MARKER:activity;")).toBe("shown");
@@ -315,25 +344,23 @@ describe("Settings in Simple mode", () => {
     ["desktopWorkspaces", "computer"],
     ["computer", "computer"],
     ["logins", "computer"],
-    ["usage", "billing"],
-    ["cloudAccount", "billing"],
+    ["usage", "usage"],
+    ["cloudAccount", "cloud"],
     ["updates", "updates"],
   ])("lands a deep link to %s on %s", (section, page) => {
     fixture.section = section;
     const html = render();
     expect(currentPage(html)).toBe(page);
-    expect(blocks(html)).toContain(section === "remote" ? "remote" : section);
+    expect(blocks(html)).toContain(section === "remote" ? "remote" : section === "engines" || section === "connections" ? "ai-sources" : section);
   });
 
   it.each<[AppSettingsSection, string]>([
     ["backups", "backups"],
     ["experimental", "skillAuthoring"],
-    // The add-a-key suggestion's Add key opens it straight away.
-    ["decisionModel", "decisionModel"],
   ])("opens a hidden page (%s) for as long as it is the open one", (section, content) => {
     fixture.section = section;
     const html = render();
-    expect(pages(html)).toEqual(["general", "ai", "computer", "billing", "updates", section]);
+    expect(pages(html)).toEqual(["general", "ai", "computer", "usage", "cloud", "updates", section]);
     expect(currentPage(html)).toBe(section);
     if (content === "skillAuthoring") expect(html).toContain("Bots may write their own skills");
     else expect(markers(html)).toContain(content);

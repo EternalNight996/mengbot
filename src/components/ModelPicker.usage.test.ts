@@ -82,8 +82,12 @@ describe("the model button's usage bars", () => {
       render();
       const parts = [...chip().querySelectorAll("[data-usage-bars], svg.lucide-chevron-down")];
       expect(parts.map((part) => part.hasAttribute("data-usage-bars") ? "bars" : "chevron")).toEqual(["bars", "chevron"]);
-      expect(chip().textContent).toContain("Claude Sonnet 5");
-      expect(chip().textContent?.indexOf("Claude Sonnet 5")).toBeLessThan(chip().textContent!.indexOf("Claude: 38% used, resets 3:40 PM"));
+      // Built from the app's own line and clock: the words are English, but the reset time follows the machine's
+      // locale and time zone, so hard-coding "3:40 PM" made this fail on any non-English computer.
+      const heard = limits.limitLine(usage(38), NOW, ", ");
+      expect(heard).toContain("38% used");
+      expect(chip().textContent).toContain(heard);
+      expect(chip().textContent!.indexOf("Claude Sonnet 5")).toBeLessThan(chip().textContent!.indexOf(heard));
     });
   }
 

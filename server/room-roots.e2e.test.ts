@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
 
-import { launchVerificationServer, runControlMb, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-mb.ts";
+import { launchVerificationServer, runControlMb, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-mengbot.ts";
 import { createControlClient } from "./control-client.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
@@ -287,7 +287,7 @@ it("R4 Stop in the room cancels the parked root and stops the card; providing af
 const itHost = process.platform === "linux" ? it.skip : it;
 itHost("R5 queues a member's root on the computer seat at the wait ceiling, FIFO with a direct root, and continues it when the seat frees", async () => {
   const CEILING_MS = 1_500;
-  const home = mkdtempSync(join(tmpdir(), "mb-room-roots-seat-"));
+  const home = mkdtempSync(join(tmpdir(), "mengbot-room-roots-seat-"));
   const data = join(home, "data");
   const ui = join(home, "static");
   const stateFile = join(home, "vm.json");
@@ -458,7 +458,7 @@ it("R6 reruns a member's cut turn once after a restart, in place, with the resta
 }), hostTimeout(90_000));
 
 it("R6 does not rerun a member's cut turn that already pushed: the root ends with what it did, said once in the room", async () => {
-  const home = mkdtempSync(join(tmpdir(), "mb-room-roots-outward-"));
+  const home = mkdtempSync(join(tmpdir(), "mengbot-room-roots-outward-"));
   try {
     await scenario(async (f) => {
       const room = await f.room("Engineering", [f.clive.id], { kind: "member", botId: f.clive.id });

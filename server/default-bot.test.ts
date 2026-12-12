@@ -1,14 +1,14 @@
-import { canManage, canReach } from "./peer-roster.ts";
+import { canManage, canReach } from "./peer/peer-roster.ts";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { MOVE_BOT_FIELDS, moveKindsRoute, type MoveKindsDeps } from "./cloud-send-kinds.ts";
-import { chiefLevel, readTeamRolesWith } from "./chief-level.ts";
+import { MOVE_BOT_FIELDS, moveKindsRoute, type MoveKindsDeps } from "./cloud/cloud-send-kinds.ts";
+import { chiefLevel, readTeamRolesWith } from "./chief/chief-level.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
-import { defaultBotPatchRefusal, ensureDefaultBot } from "./default-bot.ts";
-import * as mdb from "./message-db.ts";
+import { defaultBotPatchRefusal, ensureDefaultBot } from "./default/default-bot.ts";
+import * as mdb from "./message/message-db.ts";
 import { Store, type BotRecord } from "./store.ts";
 import { availableTools, catalogProfileFromEnv } from "./drivers/agents-catalog.ts";
 import { createBrief } from "./host/brief.ts";

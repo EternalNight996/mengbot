@@ -132,6 +132,14 @@ export function externalLinkUrl(rawUrl) {
   return typeof rawUrl === "string" && /^\s*mailto:/i.test(rawUrl) ? emailDraftUrl(rawUrl) : externalWebUrl(rawUrl);
 }
 
+/** What the page is told when the operating system refuses to open a link. A draft needs a mail app that can write one;
+ * a computer whose mailto: association is a browser (or nothing) has none, and the page then offers the clipboard. */
+export function externalLinkFailureMessage(rawUrl) {
+  return typeof rawUrl === "string" && /^\s*mailto:/i.test(rawUrl)
+    ? "This computer has no mail app that can write the draft"
+    : "The address could not be opened";
+}
+
 export function externalWebUrl(rawUrl) {
   if (typeof rawUrl !== "string") throw new Error("A web address is required");
   let url;

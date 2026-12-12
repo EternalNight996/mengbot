@@ -37,7 +37,7 @@ export function gatedLocalComputer(
     args: ["--experimental-strip-types", SPAWNED_PROXIES.localComputer],
     env: {
       ...connection.env,
-      // Packaged, execPath is Electron: without this the MCP client relaunches MB instead of the headless gate.
+      // Packaged, execPath is Electron: without this the MCP client relaunches MengBot instead of the headless gate.
       ELECTRON_RUN_AS_NODE: "1",
       MB_CUA_COMMAND: connection.command,
       MB_CUA_ARGS: JSON.stringify(connection.args),

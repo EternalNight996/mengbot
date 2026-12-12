@@ -3,8 +3,8 @@ import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
 import type { EngineAccess, ModelCatalog, ModelSelection, ProviderSnapshot } from "./contracts.ts";
-import { readyToRun, selectDefaultModelSelection, withInstanceConfig, withNewBotEffort, type SelectableInstance } from "./default-model-selection.ts";
-import { ManagedDesktopPolicy } from "./managed-policy.ts";
+import { readyToRun, selectDefaultModelSelection, withInstanceConfig, withNewBotEffort, type SelectableInstance } from "./default/default-model-selection.ts";
+import { ManagedDesktopPolicy } from "./managed/managed-policy.ts";
 
 const codex = {
   instanceId: "codex",
@@ -244,13 +244,15 @@ describe("new bot default model selection while enrolled in an organisation", ()
 // and policyModelRefusal against a synthetic registry, enrolment and policy.
 describe("new bot default model selection wiring in index.ts", () => {
   // Windows checkouts may use CRLF; match on normalised line endings.
-  const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  // 这三个函数已随重构搬进 runtime/chat.ts，且现在带 `export` 前缀；把两个文件拼起来再切片。
+  const source = [readFileSync(new URL("./index.ts", import.meta.url), "utf8"), readFileSync(new URL("./runtime/chat.ts", import.meta.url), "utf8")].map((s) => s.replace(/\r\n/g, "\n")).join("\n");
   const extract = (signature: string, close = "\n}\n") => {
-    const start = source.indexOf(`\n${signature}`), end = source.indexOf(close, start);
+    const start = Math.max(source.indexOf(`\n${signature}`), source.indexOf(`\nexport ${signature}`));
+    const end = source.indexOf(close, start);
     expect(start).toBeGreaterThan(0); expect(end).toBeGreaterThan(start);
-    return source.slice(start + 1, end + close.length - 1);
+    return source.slice(start + 1, end + close.length - 1).replace(/^export /, "");
   };
-  const code = ts.transpileModule(`${extract("function policyModelRefusal(")}\n${extract("function selectableInstances<")}\n${extract("async function defaultSelection(")}\n${extract("const selectionContext = {", "\n};\n")}`,
+  const code = ts.transpileModule([extract("function policyModelRefusal("), extract("function selectableInstances<"), extract("async function defaultSelection("), extract("const selectionContext = ", "\n};\n")].join("\n"),
     { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText;
   const companyRouter = {
     instanceId: "company.fixture.openrouter", driverKind: "openai-compat",
@@ -308,7 +310,8 @@ describe("new bot default model selection wiring in index.ts", () => {
     const notEnrolled = server([signedOut, companyClaude]);
     await expect(notEnrolled.defaultSelection()).resolves.toEqual({ instanceId: "company.fixture.anthropic", model: "company-claude" });
     const nothingReady = server([signedOut]);
-    await expect(nothingReady.defaultSelection()).resolves.toEqual({ instanceId: "claude", model: "claude-default" });
+    // A provider with no account is off until it is set up: a new bot goes to setup, never to a signed-out engine.
+    await expect(nothingReady.defaultSelection()).resolves.toEqual({ instanceId: "", model: "" });
     const enrolled = server([signedOut, companyClaude], { enrolled: true });
     await expect(enrolled.defaultSelection()).resolves.toEqual({ instanceId: "company.fixture.anthropic", model: "company-claude" });
   });

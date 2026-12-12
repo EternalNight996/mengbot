@@ -6,8 +6,8 @@ import { ensureDirs, EVENTS_DIR, NATIVE_DIR } from "./config.ts";
 import type { RuntimeEvent } from "./contracts.ts";
 import { appendNative, flushNativeLog } from "./drivers/native.ts";
 import { EventBus } from "./harness/bus.ts";
-import { bindThreadLogCapProvider, capThreadLog, currentThreadLogCap } from "./thread-log-rotation.ts";
-import { readThreadEvents } from "./thread-events.ts";
+import { bindThreadLogCapProvider, capThreadLog, currentThreadLogCap } from "./thread/thread-log-rotation.ts";
+import { readThreadEvents } from "./thread/thread-events.ts";
 
 const THREAD = "t-rotate";
 const stamp = (i: number) => `2026-01-01T00:00:${String(i).padStart(4, "0")}.000Z`;

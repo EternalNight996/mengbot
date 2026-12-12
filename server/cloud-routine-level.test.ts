@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { approvalShape, createdShape as shapeOfCard, ownerSpokeOnly, ownersRoutinesMadeInChat, routinesKeptAtSharing, type OwnersRoutinesInput } from "./cloud-routine-level.ts";
-import { asSchedule } from "./routine-requests.ts";
+import { approvalShape, createdShape as shapeOfCard, ownerSpokeOnly, ownersRoutinesMadeInChat, routinesKeptAtSharing, type OwnersRoutinesInput } from "./cloud/cloud-routine-level.ts";
+import { asSchedule } from "./routine/routine-requests.ts";
 
 const createdShape = (line: Parameters<typeof shapeOfCard>[0]) => shapeOfCard(line, asSchedule);
 

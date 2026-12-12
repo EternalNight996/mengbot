@@ -28,7 +28,7 @@ describe("Codex account identity", () => {
   };
 
   beforeEach(() => {
-    home = mkdtempSync(join(tmpdir(), "mb-codex-identity-"));
+    home = mkdtempSync(join(tmpdir(), "mengbot-codex-identity-"));
     mkdirSync(join(home, ".codex"));
     chmodSync(FAKE_CLI, 0o755);
   });

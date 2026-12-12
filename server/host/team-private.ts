@@ -3,7 +3,7 @@
 // is where a request meets it besides the path (pathSubject): a conversation named in the query or the JSON body, and
 // the bot's selected conversation, the one a route falls back to when the body names none.
 import type { IncomingMessage } from "node:http";
-import { bodyThreadIds, requestThreadIds, type VisibleSet } from "../bot-visibility.ts";
+import { bodyThreadIds, requestThreadIds, type VisibleSet } from "../bot/bot-visibility.ts";
 import { onParsedBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { cloudSyncRoutes } from "../routes/cloud-sync.ts";

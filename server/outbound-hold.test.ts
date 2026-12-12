@@ -6,9 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Notification } from "../shared/notification.ts";
 import { flushDecisionLog, readDecisions } from "./decision-log.ts";
-import { OutboundCounts } from "./outbound-counts.ts";
-import { createOutboundHold, type OutboundHold, type OutboundHoldDeps } from "./outbound-hold.ts";
-import { OutboundRequestService } from "./outbound-requests.ts";
+import { OutboundCounts } from "./outbound/outbound-counts.ts";
+import { createOutboundHold, type OutboundHold, type OutboundHoldDeps } from "./outbound/outbound-hold.ts";
+import { OutboundRequestService } from "./outbound/outbound-requests.ts";
 
 type HoldBot = Parameters<OutboundHold["hold"]>[0]["bot"];
 

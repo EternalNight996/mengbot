@@ -9,7 +9,7 @@ import {
   memoryOverview,
   openMemoryLocation,
   readMemoryDoc,
-} from "../memory-store.ts";
+} from "../memory/memory-store.ts";
 import {
   flushMemoryJournal,
   journalMemoryDelete,
@@ -17,9 +17,9 @@ import {
   readMemoryJournal,
   revertMemoryChange,
   type MemoryJournalEntry,
-} from "../memory-journal.ts";
-import { upkeepEnabled, type MemoryUpkeep } from "../memory-upkeep.ts";
-import { listLearnedFacts, removeLearned } from "../profile-learned.ts";
+} from "../memory/memory-journal.ts";
+import { upkeepEnabled, type MemoryUpkeep } from "../memory/memory-upkeep.ts";
+import { listLearnedFacts, removeLearned } from "../profile/profile-learned.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 

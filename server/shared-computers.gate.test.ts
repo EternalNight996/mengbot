@@ -65,7 +65,7 @@ beforeAll(async () => {
   PORT = base;
   WEBHOOK_PORT = base + 1;
   BASE = `http://127.0.0.1:${PORT}`;
-  home = mkdtempSync(join(tmpdir(), "mb-shared-computer-gate-"));
+  home = mkdtempSync(join(tmpdir(), "mengbot-shared-computer-gate-"));
   mkdirSync(join(home, ".mengbot"), { recursive: true });
   // No `features` block at all: the shipped default.
   writeFileSync(join(home, ".mengbot", "config.json"), JSON.stringify({

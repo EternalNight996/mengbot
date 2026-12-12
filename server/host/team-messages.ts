@@ -3,7 +3,7 @@
 // message_person ("tell Bob that…"), which passes one message, whose answer comes back to the conversation that asked.
 // Only the message travels: a turn still reads only its own audience (audience.ts). Off a team there is one person, and
 // place-inbox.ts is their inbox.
-import { escapeNotes } from "../peer-provenance.ts";
+import { escapeNotes } from "../peer/peer-provenance.ts";
 import { SAY_LONG_WAIT, waitedLong, waitedWords, waitNow } from "./long-waits.ts";
 import type { ServerResponse } from "node:http";
 import { z } from "zod";
@@ -15,14 +15,14 @@ import type { InboxView } from "../../shared/inbox.ts";
 import type { NeedsYouItem } from "../../shared/today.ts";
 import type { ResolvedSender } from "../../shared/wire.ts";
 import { audienceMember, type Audience } from "../audience.ts";
-import type { CloudTeam, TeamRole } from "../cloud-team.ts";
+import type { CloudTeam, TeamRole } from "../cloud/cloud-team.ts";
 import type { json as sendJson } from "../harness/http.ts";
-import { personKey } from "../person-key.ts";
+import { personKey } from "../person/person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS } from "../routes/table.ts";
 import type { PresenceAnswer } from "./brief.ts";
 import type { BotRecord, GroupRecord, Message, Store, StoreChange } from "../store.ts";
-import type { TeamPeople } from "../team-people.ts";
+import type { TeamPeople } from "../team/team-people.ts";
 import { currentTimeZone } from "../time-zone.ts";
 import { loadMemory } from "../workspace.ts";
 import { OUTSIDE_REFUSAL } from "./outside-fence.ts";

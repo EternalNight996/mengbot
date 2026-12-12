@@ -1,16 +1,22 @@
 // The provider key is never read or written here; without one a start answers 409 `needsKey`. A phone can never send device-revoked.
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
-import type { LiveProvider, LiveSettings } from "../../shared/wire.ts";
-import { azureLiveDeployment, azureOpenAiRoot, LiveSessionError, MAX_SDP_BYTES } from "../live-call.ts";
-import { LiveCallBusyError, type LiveCallController } from "../live-call-controller.ts";
+import type { LiveProviderChoice, LiveSettings } from "../../shared/wire.ts";
+import { DOMESTIC_LIVE_PROVIDERS } from "../../shared/live-providers.ts";
+import type { DomesticSessionConfig } from "../live/live-domestic.ts";
+import { azureLiveDeployment, azureOpenAiRoot, LiveSessionError, MAX_SDP_BYTES } from "../live/live-call.ts";
+import { LiveCallBusyError, type LiveCallController } from "../live/live-call-controller.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface LiveRouteDeps {
   calls: Pick<LiveCallController, "start" | "end" | "current" | "deviceRevoked">;
+  /** The China-hosted provider to test, when one is chosen: its saved address, model and key. */
+  domesticConfig?: () => DomesticSessionConfig | null;
+  /** Opens one session to see whether the address, model and key work, and closes it again. */
+  probeDomestic?: (config: DomesticSessionConfig) => Promise<{ ok: true; latencyMs: number; provider: string } | { ok: false; reason: string }>;
   resolveTarget(botId: string, threadId: string | undefined): { botId: string; botName: string; threadId: string } | null;
   settings(): LiveSettings;
-  saveSettings(patch: { provider?: LiveProvider; azureEndpoint?: string; azureDeployment?: string; voice?: string; readTypedReplies?: boolean; idleMinutes?: number }): Promise<LiveSettings>;
+  saveSettings(patch: { provider?: LiveProviderChoice; azureEndpoint?: string; azureDeployment?: string; liveEndpoint?: string; liveModel?: string; voice?: string; readTypedReplies?: boolean; idleMinutes?: number }): Promise<LiveSettings>;
 }
 
 const id = z.string().regex(/^[\w-]{1,120}$/);
@@ -23,12 +29,19 @@ const sessionBody = z.object({
 }).strict();
 const endBody = z.object({ callId: z.string().min(1).max(120) }).strict();
 // Strict, so `key` is refused rather than ignored: the key is saved only through the credential store or PUT /api/config.
+const PROVIDERS = ["openai", "azure", ...DOMESTIC_LIVE_PROVIDERS.map((provider) => provider.id)] as const;
+// A China-hosted provider's address, checked the same way: the key is sent there, so it must be secure
+// WebSocket (or a loopback one for a local test server).
+const liveSocketAddress = (url: string): boolean => url === "" || /^wss:\/\/\S+$/i.test(url) || /^ws:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?(\/|$)/i.test(url);
 const settingsBody = z.object({
-  provider: z.enum(["openai", "azure"]).optional(),
+  provider: z.enum(PROVIDERS).optional(),
   // "" clears the field. Anything else must be an https Azure OpenAI host, since the key is sent there.
   azureEndpoint: z.string().trim().max(300).refine((url) => url === "" || azureOpenAiRoot(url) !== null).optional(),
   azureDeployment: z.string().trim().max(64).refine((name) => name === "" || azureLiveDeployment(name) === name).optional(),
-  voice: z.string().trim().max(40).regex(/^[a-z]*$/).optional(),
+  liveEndpoint: z.string().trim().max(300).refine(liveSocketAddress).optional(),
+  liveModel: z.string().trim().max(80).regex(/^[\w.:/-]*$/).optional(),
+  // A China-hosted provider names its own voices, so this takes its ids as well as OpenAI's word voices.
+  voice: z.string().trim().max(80).regex(/^[\w.-]*$/).optional(),
   readTypedReplies: z.boolean().optional(),
   idleMinutes: z.number().int().min(1).max(60).optional(),
 }).strict();
@@ -81,6 +94,16 @@ export function createLiveRoutes(deps: LiveRouteDeps): RouteHandler {
 
     if (method === "GET" && path === "/api/live/call") return json(res, 200, { call: deps.calls.current() });
 
+    // A real connection to the chosen provider: the settings button says whether the key, address
+    // and model actually work, instead of the person finding out when a call fails.
+    if (method === "POST" && path === "/api/live/domestic/test") {
+      const config = deps.domesticConfig?.();
+      if (!config) return json(res, 409, { error: "Choose a China-hosted provider in Settings → API keys → Voice and calls first." });
+      if (!deps.probeDomestic) return json(res, 501, { error: "This build cannot test provider connections." });
+      const result = await deps.probeDomestic(config);
+      return json(res, 200, result);
+    }
+
     if (method === "POST" && path === "/api/live/device-revoked") {
       if (req.headers["x-mengbot-companion"] !== "1") return json(res, 403, { error: "Only the phone companion can report an unpaired phone." });
       const device = companionDevice(req);
@@ -94,6 +117,9 @@ export function createLiveRoutes(deps: LiveRouteDeps): RouteHandler {
         const field = parsed.error.issues[0]?.path[0];
         if (field === "azureEndpoint") return json(res, 400, { error: "The Azure endpoint must be the https address of an Azure OpenAI resource, like https://my-resource.openai.azure.com." });
         if (field === "azureDeployment") return json(res, 400, { error: "The Azure deployment name may use letters, digits, '-', '_' and '.', up to 64 characters." });
+        if (field === "liveEndpoint") return json(res, 400, { error: "The provider's address must start with wss:// (or ws://127.0.0.1 for a local test server)." });
+        if (field === "liveModel") return json(res, 400, { error: "The model id may use letters, digits, '.', '_', ':', '/' and '-', up to 80 characters." });
+        if (field === "voice") return json(res, 400, { error: "The voice id may use letters, digits, '.', '_' and '-'." });
         return json(res, 400, { error: "Those Live settings are not valid." });
       }
       if (!Object.keys(parsed.data).length) return json(res, 400, { error: "nothing to save" });
