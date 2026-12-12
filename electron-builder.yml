@@ -266,8 +266,8 @@ appx:
   #   publisherDisplayName: ${env.MB_STORE_PUBLISHER_DISPLAY}
   publisherDisplayName: 惠州市梦游科技有限公司
   displayName: MengBot
-  # 沿用 package.json 的 description 语义：中文优先的 AI 机器人团队聊天应用
-  description: MengBot：中文优先的 AI 机器人团队聊天应用。
+  # 26.15.3 的 appx schema 里没有 description 键（写进去整段 appx 会校验失败、退化成 null，
+  # 连 nsis 构建都起不来）。AppxManifest 的描述沿用 electron-builder 的默认值。
   # 与 Store 提交时勾选的语言一致；第一项是 manifest 的默认语言
   languages:
     - zh-CN

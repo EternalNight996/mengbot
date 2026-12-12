@@ -43,11 +43,12 @@ const RELEASES = new Map<string, AgentBrowserReleaseAsset>([
     "win32-x64",
     {
       // Upstream 0.37.0 still lacks vercel-labs/agent-browser#1781's Windows cold-start fix.
-      // Retain the native-verified revision until its replacement is tested.
-      target: "win32-x64", version: "0.36.0-mb.1",
-      asset: "agent-browser-win32-x64-0.36.0-mb.1.exe",
-      url: "https://github.com/EternalNight996/mengbot/releases/download/browser-engine-v0.36.0-mb.1/agent-browser-win32-x64-0.36.0-mb.1.exe",
-      sha256: "33bee834f6a6072ec8688b0914726e0262874d758f69f27e8baf7eaac6b5ed15", bytes: 13806080,
+      // The mb.2 candidate adds the CREATE_NO_WINDOW flag and the native console
+      // regression test; its bytes come from the reviewed Linux cross-build.
+      target: "win32-x64", version: "0.36.0-mb.2",
+      asset: "agent-browser-win32-x64-0.36.0-mb.2.exe",
+      url: "https://github.com/EternalNight996/mengbot/releases/download/browser-engine-v0.36.0-mb.2/agent-browser-win32-x64-0.36.0-mb.2.exe",
+      sha256: "e5baa0b536e14165b95a874cc323886edeab322daa95b0acfa03230d8b462c7b", bytes: 13829632,
     },
   ],
 ]);
