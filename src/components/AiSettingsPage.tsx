@@ -14,6 +14,7 @@ import {
   CAPABILITY_DESCRIPTION_KEY, CAPABILITY_LABEL_KEY, CAPABILITY_ORDER, capabilityModels, choiceForMode,
   resolveAiSelection, type AiCatalogResponse, type ModelAvailability, type ResolvedAiSelection,
 } from "@/lib/ai-capabilities";
+import { displayedCapabilityModel } from "@/lib/ai-capability-display";
 import { EnginesSettings } from "./EnginesSettings";
 import { ImageModelSettings } from "./ImageModelSettings";
 import { VideoModelSettings } from "./VideoModelSettings";
@@ -201,6 +202,10 @@ export function AiSettingsPage() {
     ? {
       ...config.ai,
       caps: config.ai.caps ?? {},
+      // A server older than these fields omits them; every row reads them, so they are never left undefined.
+      capsBeforeForce: config.ai.capsBeforeForce ?? {},
+      assigned: config.ai.assigned ?? {},
+      disabled: config.ai.disabled ?? [],
       advanced: config.ai.advanced ?? { reasoning: "auto", fallbackOrder: ["mengbot", "own", "error"] },
       revision: config.ai.revision ?? 0,
     }
@@ -542,9 +547,13 @@ export function AiSettingsPage() {
           )}
           <div className="flex flex-wrap gap-1.5 px-4 pb-3">
             {CAPABILITY_ORDER.map((capability) => {
-              const { selection } = modelFor(capability);
-              const state = selection.status === "unavailable" || selection.status === "none" ? t("settings.ai.noModel") : selection.status === "fixed" ? t("settings.ai.fixed") : t("settings.ai.auto");
-              const price = selection.model?.priceLabel;
+              const { models, selection } = modelFor(capability);
+              const shown = displayedCapabilityModel({ selection, models, takeover: ai.takeover, assignedId: ai.assigned[capability] });
+              // Same rules as the capability cards below: no name without a model, and an assignment reads
+              // as automatic. The price belongs to the model that would answer, never to a stub.
+              const state = !shown.model ? t("settings.ai.noModel")
+                : shown.assigned || selection.status !== "fixed" ? t("settings.ai.auto") : t("settings.ai.fixed");
+              const price = shown.model?.priceLabel;
               return (
                 <span key={capability} className="rounded-full border border-hairline/50 bg-raised px-2 py-0.5 text-[11.5px] text-ink-secondary">
                   <b className="font-semibold text-ink">{t(CAPABILITY_LABEL_KEY[capability])}</b>{" "}{state}
@@ -575,15 +584,24 @@ export function AiSettingsPage() {
       <SettingsGroup label={t("settings.ai.capabilities")} block="ai-capabilities">
         <div className="flex flex-col gap-2">
           {CAPABILITY_ORDER.map((capability) => {
-            const { selection } = modelFor(capability);
-            const fixed = ai.caps[capability]?.mode === "fixed";
+            const { models, selection } = modelFor(capability);
+            // A model that cannot answer is never named; under takeover the assigned aggregate model is
+            // the one shown, and it reads as automatic because the app picked it.
+            const shown = displayedCapabilityModel({ selection, models, takeover: ai.takeover, assignedId: ai.assigned[capability] });
+            const fixed = !shown.assigned && ai.caps[capability]?.mode === "fixed";
             return (
               <AiCard
                 key={capability}
                 icon={<CapabilityIcon capability={capability} />}
                 title={t(CAPABILITY_LABEL_KEY[capability])}
-                subtitle={`${t(CAPABILITY_DESCRIPTION_KEY[capability])} · ${selection.model ? `${nameOf(selection.model)} (${sourceOf(selection.model)})` : t("settings.ai.noModel")}`}
-                right={<Badge tone={selection.status === "unavailable" || selection.status === "none" ? "warn" : fixed ? "fixed" : "auto"}>{selection.status === "unavailable" || selection.status === "none" ? t("settings.ai.noModel") : fixed ? t("settings.ai.fixed") : t("settings.ai.auto")}</Badge>}
+                subtitle={
+                  <>
+                    {t(CAPABILITY_DESCRIPTION_KEY[capability])}{" · "}
+                    {shown.model ? `${nameOf(shown.model)} (${sourceOf(shown.model)})` : t("settings.ai.noModel")}
+                    {shown.pinnedUnavailable && <span className="text-ink-tertiary">{" · "}{t("settings.ai.modelUnavailable")}</span>}
+                  </>
+                }
+                right={<Badge tone={!shown.model ? "warn" : fixed ? "fixed" : "auto"}>{!shown.model ? t("settings.ai.noModel") : fixed ? t("settings.ai.fixed") : t("settings.ai.auto")}</Badge>}
                 onClick={() => setView({ capability })}
               />
             );
@@ -661,11 +679,12 @@ export function AiSettingsPage() {
         {ai.takeover && usableCaps === 0 && <p role="alert" className="mt-3 flex items-start gap-2 text-[12px] leading-4 text-danger"><CircleAlert size={13} className="mt-0.5 shrink-0" />{t("settings.ai.takeoverZero")}</p>}
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
           {CAPABILITY_ORDER.map((capability) => {
-            const { selection } = modelFor(capability);
+            const { models, selection } = modelFor(capability);
+            const shown = displayedCapabilityModel({ selection, models, takeover: ai.takeover, assignedId: ai.assigned[capability] });
             const choice = ai.caps[capability];
-            const fixed = choice?.mode === "fixed";
+            const fixed = !shown.assigned && choice?.mode === "fixed";
             const enabled = !ai.disabled.includes(capability);
-            const options = modelFor(capability).models.filter((model) => model.connected);
+            const options = models.filter((model) => model.connected);
             const pick = (value: string) => {
               if (value === "auto") {
                 void updateCap(capability, choiceForMode(capability, "auto"), t("settings.ai.auto"));
@@ -681,10 +700,10 @@ export function AiSettingsPage() {
                   <span className="flex items-center gap-2">
                     <Switch checked={enabled} disabled={busy !== null} aria-label={t("settings.ai.capabilityEnabled")}
                       onClick={() => void toggleCapability(capability)} />
-                    <Badge tone={!enabled ? "warn" : selection.status === "unavailable" || selection.status === "none" ? "warn" : "auto"}>{!enabled ? t("settings.ai.capabilityDisabled") : selection.status === "unavailable" || selection.status === "none" ? t("settings.ai.noModel") : fixed ? t("settings.ai.fixed") : t("settings.ai.auto")}</Badge>
+                    <Badge tone={!enabled || !shown.model ? "warn" : "auto"}>{!enabled ? t("settings.ai.capabilityDisabled") : !shown.model ? t("settings.ai.noModel") : fixed ? t("settings.ai.fixed") : t("settings.ai.auto")}</Badge>
                   </span>
                 </div>
-                <div className="mt-0.5 truncate text-[11.5px] text-ink-secondary">{nameOf(selection.model)}</div>
+                <div className="mt-0.5 truncate text-[11.5px] text-ink-secondary">{shown.model ? nameOf(shown.model) : t("settings.ai.noModel")}</div>
                 {enabled ? (
                   <ModelSelect
                     capability={capability}
@@ -740,6 +759,7 @@ export function AiSettingsPage() {
 
   const capabilityDetail = (capability: AiCapabilityId) => {
     const { models, selection } = modelFor(capability);
+    const shown = displayedCapabilityModel({ selection, models, takeover: ai.takeover, assignedId: ai.assigned[capability] });
     const choice = ai.caps[capability];
     const fixed = choice?.mode === "fixed";
     const connected = models.filter((model) => model.connected);
@@ -836,8 +856,8 @@ export function AiSettingsPage() {
             : <Check size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-success" />}
           <div className="min-w-0 flex-1">
             <div className="text-[13px] font-semibold text-ink">{t("settings.ai.current", {
-              model: nameOf(selection.model),
-              source: sourceOf(selection.model) || "-",
+              model: shown.model ? nameOf(shown.model) : t("settings.ai.noModel"),
+              source: sourceOf(shown.model) || "-",
               reason,
             })}</div>
             {selection.status === "unavailable" && (

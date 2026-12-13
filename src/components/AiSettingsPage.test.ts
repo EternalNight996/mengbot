@@ -1,4 +1,4 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -135,11 +135,30 @@ describe("the AI settings page", () => {
     expect((fx.writes[0]!.caps as Record<string, { mode: string }>).video).toBeUndefined();
   });
 
+  it("never prints a pinned model that cannot answer beside the words \u201cNo model available\u201d", async () => {
+    render(baseConfig({ ai: { takeover: false, migrationVersion: 1, revision: 3, caps: { image: { mode: "fixed", modelId: "own:gpt-image-2" } } } }));
+    await vi.waitFor(() => expect(text()).toContain("MengBot aggregate models"));
+    await vi.waitFor(() => expect(text()).toContain("No model available"));
+    // The pin is still listed, but it is not what the next picture would use: naming it beside
+    // "no model available" was the contradiction the person saw.
+    expect(text()).not.toContain("GPT Image 2");
+    expect(text()).toContain("That fixed model is not available right now.");
+  });
+
+  it("shows the aggregate model takeover assigned, as the app's own pick", async () => {
+    render(baseConfig({ ai: { takeover: true, migrationVersion: 1, revision: 3, caps: {}, assigned: { image: "mb:image-fast" } } }));
+    await vi.waitFor(() => expect(text()).toContain("Fast Image (MengBot aggregate)"));
+    // The pill above the cards says the same thing: this row is automatic, not pinned.
+    expect(text()).toContain("Pictures Automatic (recommended)");
+  });
+
   it("shows a fixed unavailable model as an error and returns to automatic", async () => {
     render(baseConfig({ ai: { takeover: false, migrationVersion: 1, revision: 3, caps: { image: { mode: "fixed", modelId: "own:gpt-image-2" } } } }));
     await vi.waitFor(() => expect(text()).toContain("MengBot aggregate models"));
     flushSync(() => button("Pictures")!.click());
     await vi.waitFor(() => expect(text()).toContain("The pinned model is unavailable"));
+    // The effective line names no model either: nothing is in effect for this capability.
+    expect(text()).toContain("Current: No model available");
     flushSync(() => button("Back to automatic")!.click());
     await vi.waitFor(() => expect(fx.writes.length).toBe(1));
     expect((fx.writes[0]!.caps as Record<string, { mode: string }>).image).toEqual({ mode: "auto" });

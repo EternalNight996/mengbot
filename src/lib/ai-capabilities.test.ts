@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ConfigStatus } from "@/state/store";
 import type { AggregateUsage } from "@/lib/aggregate-quota";
 import {
-  allCapabilitiesAutomatic, capabilityModels, choiceForMode, modelForId, resolveAiSelection,
+  allCapabilitiesAutomatic, CAPABILITY_ORDER, capabilityModels, choiceForMode, modelForId, resolveAiSelection,
 } from "./ai-capabilities";
 
 const config = {
@@ -71,7 +71,8 @@ describe("AI capability resolution", () => {
     const next = allCapabilitiesAutomatic(settings);
     expect(next.caps.image).toEqual({ mode: "auto" });
     expect(next.caps.judge).toEqual({ mode: "auto" });
-    expect(Object.keys(next.caps)).toHaveLength(5);
+    // One entry per capability in CAPABILITY_ORDER: chat, image, video, voice, call, judge.
+    expect(Object.keys(next.caps).sort()).toEqual([...CAPABILITY_ORDER].sort());
   });
 
   it("clicking fixed without a model id stays automatic", () => {
