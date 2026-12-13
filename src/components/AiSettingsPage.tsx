@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Image as ImageIcon, KeyRound, LockKeyhole,
   MessageSquare, Mic, Monitor, Phone, RefreshCw, ScanSearch, Settings2, ShieldCheck, Sparkles, Video,
@@ -160,7 +160,14 @@ function ModelSelect({ capability, value, options, onChange }: {
             {value === "auto" && <Check size={13} aria-hidden="true" />}
           </button>
           {options.map((model, index) => (
-            <button key={model.id} type="button" role="option" aria-selected={value === model.id}
+            <Fragment key={model.id}>
+            {/* Two groups, told apart by who runs them: the aggregate, and the person's own instances. */}
+            {model.source === "own" && options[index - 1]?.source !== "own" && (
+              <div className="mt-1 border-t border-hairline/40 px-2.5 pt-1.5 pb-0.5 text-[10.5px] font-medium text-ink-tertiary">
+                {t("settings.ai.own")}
+              </div>
+            )}
+            <button type="button" role="option" aria-selected={value === model.id}
               onClick={() => { onChange(model.id); setOpen(false); }}
               className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-raised", value === model.id && "bg-accent/10")}>
               <span className="grid size-6 shrink-0 place-items-center rounded-md bg-raised text-ink-secondary"><CapabilityIcon capability={capability} size={13} /></span>
@@ -175,6 +182,7 @@ function ModelSelect({ capability, value, options, onChange }: {
               </span>
               {value === model.id && <Check size={13} aria-hidden="true" className="shrink-0 text-accent-text" />}
             </button>
+            </Fragment>
           ))}
           {options.length === 0 && <p className="px-3 py-2 text-[11.5px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
         </div>
