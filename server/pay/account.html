@@ -436,8 +436,12 @@ function tokenHeaders(){ var token = null; try { token = localStorage.getItem(TO
 //   3) 没带 next 时按来源页回跳 —— 官网那种静态页只会链到 /account，不带 next，
 //      以前登录完就卡在控制台，用户以为「登录不了」。
 function nextTarget(){
+  var params = null;
+  try { params = new URLSearchParams(location.search); } catch (e) { params = null; }
+  // 契约参数是 ?next=；?redirect= 是早期 Cloud 链接用的名字（.../account?redirect=https%3A%2F%2Fcloud.mengbot.com.cn%2Faccount），
+  // 两者都过下面同一份白名单，免得旧链接登录完「什么也没发生」。
   var raw = "";
-  try { raw = new URLSearchParams(location.search).get("next") || ""; } catch (e) { raw = ""; }
+  try { raw = (params && (params.get("next") || params.get("redirect"))) || ""; } catch (e) { raw = ""; }
   if (/^\/(?![\/\\])/.test(raw)) return raw;
   if (/^https:\/\/[a-z0-9.-]+\.mengbot\.com\.cn(?:[/?#]|$)/i.test(raw)) return raw;
   try {

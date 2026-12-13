@@ -20,6 +20,13 @@ describe("the Cloud account page", () => {
     expect((html.match(/data-login-mode=/g) || []).length).toBe(2);
   });
 
+  it("returns to the page the link asked for, under either parameter name", () => {
+    // ?next= 是契约；?redirect= 是早期 Cloud 链接用的名字（cloud.mengbot.com.cn 的 /account）。
+    // 只改名不改白名单：两者都必须过同一份 *.mengbot.com.cn 校验，才不会有开放重定向。
+    expect(html).toContain('params.get("next") || params.get("redirect")');
+    expect(html).toContain("mengbot\\.com\\.cn");
+  });
+
   it("renders API data as text, not as interpolated HTML", () => {
     expect(html).not.toContain("innerHTML");
   });
