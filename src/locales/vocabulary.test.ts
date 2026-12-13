@@ -8,6 +8,12 @@ import { describe, expect, it } from "vitest";
 import en from "./en.json";
 import { locales } from "./index";
 
+// "MB" is also the megabyte unit ("up to 25 MB", "{count} MB", "{mb} MB Download"),
+// so unit occurrences are screened out before the retired words are matched. What
+// remains — "restart MB", "MB Cloud" — is the product name the guard is about.
+const MB_AS_UNIT = /(?:\d|\{[\w.]+\}\s?)\s?MB\b|^\s*MB(?=$|[^A-Za-z]|\s+[a-z])/gi;
+const withoutMbUnits = (text: string) => text.replace(MB_AS_UNIT, "");
+
 const RETIRED: ReadonlyArray<readonly [string, RegExp, string]> = [
   ["MB Cloud", /MB Cloud/i, "MengBot Cloud"],
   ["MengBot Pro", /MengBot Pro\b/, "MengBot Cloud"],
@@ -31,7 +37,8 @@ const OWN_KEY = /Boat (?:API key|account|key|token|plan|provider|credentials|set
 const BOAT = /\bBoats?\b/;
 
 function retiredIn(text: string, boat: RegExp = BOAT): string[] {
-  const found = RETIRED.filter(([, pattern]) => pattern.test(text)).map(([word, , use]) => `"${word}" (say ${use})`);
+  const screened = withoutMbUnits(text);
+  const found = RETIRED.filter(([, pattern]) => pattern.test(screened)).map(([word, , use]) => `"${word}" (say ${use})`);
   if (boat.test(text.replace(OWN_KEY, ""))) found.push(`"Boat" (say cloud desktop; Boat only names a person's own key)`);
   return found;
 }
@@ -109,7 +116,7 @@ describe("one name per thing", () => {
     const offending = Object.entries(locales).filter(([code]) => code !== "en").flatMap(([code, pack]) =>
       Object.entries(pack)
         .filter(([key]) => !PENDING_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)))
-        .filter(([key, value]) => /\bMB\b|\bT3\b/.test(value!) || productNames.some(([, pattern]) => pattern.test(value!))
+        .filter(([key, value]) => /\bMB\b/.test(withoutMbUnits(value!)) || /\bT3\b/.test(value!) || productNames.some(([, pattern]) => pattern.test(value!))
           || (/MengBot Cloud/.test((en as Record<string, string>)[key]!) && !/MengBot Cloud/.test(value!))
           || (/boat/i.test(value!) && !/\bboats?\b/i.test((en as Record<string, string>)[key]!)))
         .map(([key]) => `${code}: ${key}`));

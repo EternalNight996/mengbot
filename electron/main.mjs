@@ -582,7 +582,7 @@ export async function updateSecureCredentialDocument(derive, afterPersist) {
   }
 }
 
-/** The local workspace's config.json, read for the account's non-secret metadata. Never the token. */
+/** The installation's config.json, read for the account's non-secret metadata. Never the token. */
 function readDesktopConfig() {
   try {
     const value = JSON.parse(fs.readFileSync(path.join(runningDataDir ?? desktopDataDir(), "config.json"), "utf8"));

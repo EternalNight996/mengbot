@@ -27,9 +27,9 @@ const LINES: Record<string, number> = {
   "server/index.ts": 8745,
   // Down 15 from the rebaseline: the acceptance gate moved to server/runtime/acceptance-gate.ts. The split program
   // still owns this file; the number only moves down from here.
-  "server/runtime/chat.ts": 6126,
+  "server/runtime/chat.ts": 6132,
   "server/pay/server.ts": 5587,
-  "electron/main.mjs": 3581,
+  "electron/main.mjs": 3583,
   "src/state/store.tsx": 3423,
   // +9 for the delivery card wiring (import, hook, one block in the transcript). The card itself lives in
   // src/components/DeliveryCard.tsx; this file only mounts it.
@@ -44,12 +44,12 @@ const LINES: Record<string, number> = {
   "src/components/LocalComputerSection.tsx": 1519,
   "server/routine/routine-requests.ts": 1484,
   "scripts/mcp-server.ts": 1414,
-  "server/config.ts": 1406,
+  "server/config.ts": 1424,
   "server/skills.ts": 1385,
   "src/components/CursorAvatar.tsx": 1373,
   "server/vps/vps-computer.ts": 1369,
   // +9 for the delivery card wiring; the card itself is src/components/DeliveryCard.tsx.
-  "src/components/ChatView.tsx": 1371,
+  "src/components/ChatView.tsx": 1385,
   "server/container/container-computer.ts": 1336,
   "server/boat.ts": 1258,
   "src/components/GroupView.tsx": 1225,

@@ -62,7 +62,7 @@
   "settings.ai.skipped": "Using MengBot for the available capabilities; skipped: {list}",
   "settings.ai.allDefaultDone": "All five capabilities use MengBot by default; single-capability overrides remain.",
   "settings.ai.restoreDone": "Old configuration restored.",
-  "settings.ai.restoreAlready": "This workspace has already been restored once.",
+  "settings.ai.restoreAlready": "This installation has already been restored once.",
   "settings.ai.reason.auto.mengbot": "MengBot aggregate is available and has priority",
   "settings.ai.reason.auto.own": "Your own model is available and has priority",
   "settings.ai.reason.fixed": "Pinned by hand; no automatic switching",
