@@ -13,11 +13,11 @@ import type { LiveSettings } from "../../shared/wire";
 /**
  * Whether this build can run a call on a model the person pinned to their own instance.
  *
- * Not yet: server/live opens sessions only against OpenAI's or Azure's realtime endpoint with a
- * key saved for it, so a pinned instance model has nothing to dial. The card checks this flag so it
- * never names a model the call could not reach; flip it when the server learns to dial an instance.
+ * The server dials a pinned instance now (server/live/live-settings.ts: pinnedCallTarget reads the
+ * instance's own address and key), so the card may name that model. If that support is ever removed,
+ * set this back to false rather than let the card promise a call nothing can place.
  */
-export const OWN_CALL_MODELS_SUPPORTED = false;
+export const OWN_CALL_MODELS_SUPPORTED = true;
 
 /** Whether this build can open a Live session on MengBot's own realtime relay. */
 export function mengbotLiveTransportOpen(): boolean {

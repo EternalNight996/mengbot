@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AppConfig } from "./config.ts";
 import { nestedKeyStatus } from "./key/key-hint.ts";
 import { LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY } from "./live/live-call.ts";
@@ -12,7 +12,7 @@ const aggregateWithRealtime = (): VendorBundle[] => [{
   id: "mengbot", name: "MengBot", keyUrl: "", docsUrl: "",
   capabilities: { realtime: { baseUrl: "wss://gw.example/v1/realtime", model: "live-one", auth: "bearer" } },
 }, ...VENDOR_BUNDLES];
-import { LIVE_IDLE_MINUTES_DEFAULT, liveCallEndpoint, liveCallKey, liveCallSettings, liveSettingsFor, liveSettingsForClient, liveSetupProblem } from "./live/live-settings.ts";
+import { LIVE_IDLE_MINUTES_DEFAULT, liveCallEndpoint, liveCallKey, liveCallSettings, liveSettingsFor, liveSettingsForClient, liveSetupProblem, pinnedCallTarget } from "./live/live-settings.ts";
 
 describe("live settings", () => {
   it("defaults to a 5 minute idle hang-up and reading typed replies, with no key", () => {
@@ -253,5 +253,48 @@ describe("a call the aggregate answers", () => {
     expect(liveSetupProblem(cfg)).toBe(refused);
     expect(liveSetupProblem(cfg)).toBe(domesticLiveProvider("mengbot")?.unavailable ?? null);
     afterAll(() => setAiCatalogForTesting(VENDOR_BUNDLES, "static"));
+  });
+});
+
+describe("a call pinned to one of the person's own instances", () => {
+  const pinned = (over: Record<string, unknown> = {}) => {
+    const { enabled = true, ...config } = over as { enabled?: boolean } & Record<string, unknown>;
+    return {
+      mengbotAccount: { connected: true, token: "mb-test", baseUrl: "https://gw.example/v1" },
+      ai: { takeover: true, forceTakeover: true, caps: { call: { mode: "fixed" as const, modelId: "own:mine/qwen3-omni-realtime" } } },
+      instances: {
+        mine: {
+          driver: "openai-compat", access: "api", enabled, displayName: "我的 vLLM",
+          config: { url: "https://rt.example", apiKeyEnv: "MINE_RT_KEY", ...config },
+        },
+      },
+    } as unknown as AppConfig;
+  };
+  const env = { MINE_RT_KEY: "sk-mine" };
+  // liveSetupProblem / liveCallKey read the process environment, as the server does at run time.
+  beforeEach(() => { process.env.MINE_RT_KEY = "sk-mine"; });
+  afterEach(() => { delete process.env.MINE_RT_KEY; });
+
+  it("dials that instance with its own key and model", () => {
+    expect(pinnedCallTarget(pinned(), env)).toEqual({
+      instanceId: "mine", baseUrl: "https://rt.example/v1", key: "sk-mine", model: "qwen3-omni-realtime",
+    });
+    expect(liveCallKey(pinned()) && pinnedCallTarget(pinned(), env)?.key).toBe("sk-mine");
+    expect(liveCallEndpoint(pinned(), env)).toEqual({ provider: "openai", apiBase: "https://rt.example/v1", model: "qwen3-omni-realtime" });
+    expect(liveSetupProblem(pinned())).toBeNull();
+  });
+
+  it("keeps one /v1 and takes a stored key over the environment", () => {
+    expect(pinnedCallTarget(pinned({ url: "https://rt.example/v1", key: "sk-stored" }), { MINE_RT_KEY: "sk-env" })).toMatchObject({
+      baseUrl: "https://rt.example/v1", key: "sk-stored",
+    });
+  });
+
+  it("says the instance is unavailable when it is off, has no address, or has no key", () => {
+    for (const broken of [{ enabled: false }, { url: "" }, { apiKeyEnv: "MISSING" }]) {
+      const cfg = pinned(broken);
+      expect(pinnedCallTarget(cfg, env), JSON.stringify(broken)).toBeNull();
+      expect(liveSetupProblem(cfg), JSON.stringify(broken)).toContain("实例不可用");
+    }
   });
 });

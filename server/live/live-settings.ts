@@ -9,8 +9,53 @@ export const LIVE_IDLE_MINUTES_DEFAULT = 5;
 
 type LiveConfig = Pick<AppConfig, "live" | "openai">;
 
+/** A call the person pinned to one of their own API instances: where to dial, with what, on which model. */
+export interface PinnedCallTarget {
+  instanceId: string;
+  /** The instance's API root, as typed (a trailing /v1 is kept, one /v1 is added when missing). */
+  baseUrl: string;
+  key: string;
+  model: string;
+}
+
+/** The instance's root as an OpenAI-style API base: `https://host/v1`. */
+function apiBaseOf(root: string): string {
+  const trimmed = root.replace(/\/+$/, "");
+  return /\/v1$/.test(trimmed) ? trimmed : `${trimmed}/v1`;
+}
+
+/**
+ * Where a pinned own call model dials, or null when this build cannot dial it.
+ *
+ * The pin is `own:<instanceId>/<model>` in `ai.caps.call`, the same shape chat uses. The key is the
+ * instance's own: the stored one, else whatever its `apiKeyEnv` names in the environment — this function
+ * never reads a credentials file, so a key that is not in either place means "not configured".
+ */
+export function pinnedCallTarget(cfg: AppConfig, env: NodeJS.ProcessEnv = process.env): PinnedCallTarget | null {
+  const choice = cfg.ai?.caps?.call;
+  if (choice?.mode !== "fixed" || !choice.modelId?.startsWith("own:")) return null;
+  const rest = choice.modelId.slice("own:".length);
+  const cut = rest.indexOf("/");
+  if (cut <= 0 || cut >= rest.length - 1) return null;
+  const instanceId = rest.slice(0, cut);
+  const model = rest.slice(cut + 1);
+  const instance = cfg.instances?.[instanceId];
+  if (!instance || instance.enabled === false || instance.hidden === true) return null;
+  const conf = (instance.config ?? {}) as { url?: unknown; baseUrl?: unknown; key?: unknown; apiKeyEnv?: unknown };
+  const root = [conf.url, conf.baseUrl].find((value): value is string => typeof value === "string" && value.trim() !== "");
+  if (!root) return null;
+  const stored = typeof conf.key === "string" ? conf.key.trim() : "";
+  const named = typeof conf.apiKeyEnv === "string" && conf.apiKeyEnv.trim() ? (env[conf.apiKeyEnv.trim()] ?? "").trim() : "";
+  const key = stored || named;
+  if (!key) return null;
+  return { instanceId, baseUrl: apiBaseOf(root.trim()), key, model };
+}
+
 /** A saved Live key goes only to the provider and host it was saved for (`usableLiveKey`), and the OpenAI API key only ever to OpenAI. */
 export function liveCallKey(cfg: LiveConfig): { key: string; source: LiveKeySource } | null {
+  // A pinned own call model dials its instance with that instance's key, not the OpenAI one.
+  const pinned = pinnedCallTarget(cfg as AppConfig);
+  if (pinned) return { key: pinned.key, source: "live" };
   const resolved = resolveAiModel(cfg as AppConfig, "call", "call");
   if (resolved.ok && resolved.source === "mb" && resolved.gateway) return { key: resolved.gateway.token, source: "live" };
   const live = usableLiveKey(cfg.live);
@@ -23,6 +68,8 @@ export function liveCallKey(cfg: LiveConfig): { key: string; source: LiveKeySour
 
 /** null when Azure is chosen but its endpoint or deployment is missing or not valid. */
 export function liveCallEndpoint(cfg: LiveConfig, env: NodeJS.ProcessEnv = process.env): LiveEndpoint | null {
+  const pinned = pinnedCallTarget(cfg as AppConfig, env);
+  if (pinned) return { provider: "openai", apiBase: pinned.baseUrl, model: pinned.model };
   // A China-hosted provider runs over its own WebSocket protocol, so there is no
   // OpenAI-style endpoint to build here.
   if (isDomesticLiveProvider(cfg.live?.provider)) return null;
@@ -54,8 +101,18 @@ export function liveDomesticSettings(cfg: AppConfig): { provider: DomesticLivePr
 }
 
 export function liveSetupProblem(cfg: LiveConfig): string | null {
+  // A pinned own instance never touches the gateway, so it is answered before the aggregate is consulted.
+  if ((cfg as AppConfig).ai?.caps?.call?.mode === "fixed" && (cfg as AppConfig).ai?.caps?.call?.modelId?.startsWith("own:")) {
+    return pinnedCallTarget(cfg as AppConfig) ? null : "固定的通话模型所在的实例不可用（实例被关闭、地址缺失或没有密钥）。";
+  }
   const resolved = resolveAiModel(cfg as AppConfig, "call", "call");
   if ((cfg as AppConfig).ai?.caps?.call?.mode === "fixed" && !resolved.ok) {
+    // A pin to one of the person's own instances resolves here instead of the aggregate: it needs its
+    // instance to still exist, name an address, and carry a key.
+    if (pinnedCallTarget(cfg as AppConfig)) return null;
+    if ((cfg as AppConfig).ai?.caps?.call?.modelId?.startsWith("own:")) {
+      return "固定的通话模型所在的实例不可用（实例被关闭、地址缺失或没有密钥）。";
+    }
     return "固定的通话模型当前不可用；请换一个模型或改回自动适配。";
   }
   if (resolved.ok && resolved.source === "mb") {
