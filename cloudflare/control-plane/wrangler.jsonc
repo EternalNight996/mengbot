@@ -16,9 +16,23 @@
     "EMAIL_FROM": "noreply@mengbot.com.cn",
     "ALLOWED_ORIGINS": "",
     "COMPANION_HOST_SUFFIX": "mengbot.com.cn",
+    // Declared here (not only in .dev.vars) because wrangler reads a dev-vars
+    // name only when this file declares it, and because the generated Env must
+    // carry the names the code and its tests read. Deployments override them.
+    "CLOUDFLARE_ACCOUNT_ID": "00000000000000000000000000000000",
+    "CLOUDFLARE_ZONE_ID": "00000000000000000000000000000000",
+    "CLOUDFLARE_ENDPOINT_ACCOUNTS": "[]",
+    "HIGHLEVEL_CLIENT_ID": "",
+    "HIGHLEVEL_REDIRECT_URL": "",
+    "HIGHLEVEL_SCOPES": "",
+    "MB_TUNNEL_LIMIT": "1000",
+    "MB_DNS_RECORD_LIMIT": "3500",
+    "MB_TUNNEL_OFFLINE_RECLAIM_DAYS": "21",
+    "MB_CLEANUP_SWEEP_LIMIT": "20",
+    "MB_TUNNEL_RECLAIM": "observe",
   },
   "secrets": {
-    "required": ["BETTER_AUTH_SECRET", "CLOUDFLARE_API_TOKEN"]
+    "required": ["BETTER_AUTH_SECRET", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_API_TOKEN_MENGBOT_SI"]
   },
   "d1_databases": [
     {
