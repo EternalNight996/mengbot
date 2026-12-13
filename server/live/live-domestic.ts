@@ -330,11 +330,11 @@ export async function openDomesticSession(
   // A refused handshake arrives as an HTTP response rather than an open socket: today that is the gateway's
   // 429 for a second concurrent call, which the person has to read as such rather than as "could not reach".
   let refusal: { status: number; retryAfter?: number } | null = null;
-  (socket as unknown as { on: (event: string, listener: (...args: unknown[]) => void) => void })
-    .on("unexpected-response", (_request: unknown, response: { statusCode?: number; headers?: Record<string, string | string[] | undefined> }) => {
-      const header = response.headers?.["retry-after"];
-      refusal = { status: response.statusCode ?? 0, retryAfter: parseRetryAfter(Array.isArray(header) ? header[0] : header) };
-    });
+  const onRefusal = (_request: unknown, response: { statusCode?: number; headers?: Record<string, string | string[] | undefined> }): void => {
+    const header = response.headers?.["retry-after"];
+    refusal = { status: response.statusCode ?? 0, retryAfter: parseRetryAfter(Array.isArray(header) ? header[0] : header) };
+  };
+  (socket as unknown as { on: (event: string, listener: typeof onRefusal) => void }).on("unexpected-response", onRefusal);
   const opened = await waitForOpen(socket, DEFAULT_TIMEOUT_MS);
   if (!opened.ok) {
     try { socket.close(1000, "connect timeout"); } catch { /* already gone */ }

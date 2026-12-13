@@ -4,11 +4,11 @@ import { nestedKeyStatus } from "./key/key-hint.ts";
 import { LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY } from "./live/live-call.ts";
 import { LIVE_KEY_NEEDS_ENDPOINT, liveConfigWithEnv, liveKeyTarget, liveSavePatch, usableLiveKey, type LiveConfig } from "./live/live-config.ts";
 import { setAiCatalogForTesting } from "./ai-model-resolver.ts";
-import { VENDOR_BUNDLES } from "./model-catalog/capability-bundles.ts";
+import { VENDOR_BUNDLES, type VendorBundle } from "./model-catalog/capability-bundles.ts";
 import { domesticLiveProvider } from "../shared/live-providers.ts";
 import { domesticAddressProblem } from "./live/live-domestic.ts";
 
-const aggregateWithRealtime = () => [{
+const aggregateWithRealtime = (): VendorBundle[] => [{
   id: "mengbot", name: "MengBot", keyUrl: "", docsUrl: "",
   capabilities: { realtime: { baseUrl: "wss://gw.example/v1/realtime", model: "live-one", auth: "bearer" } },
 }, ...VENDOR_BUNDLES];
