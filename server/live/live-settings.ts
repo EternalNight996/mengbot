@@ -58,7 +58,11 @@ export function liveSetupProblem(cfg: LiveConfig): string | null {
   if ((cfg as AppConfig).ai?.caps?.call?.mode === "fixed" && !resolved.ok) {
     return "固定的通话模型当前不可用；请换一个模型或改回自动适配。";
   }
-  if (resolved.ok && resolved.source === "mb") return null;
+  if (resolved.ok && resolved.source === "mb") {
+    // The gateway's relay counts as set up only when its provider entry says so. live-domestic refuses the same
+    // session on the same flag, so this screen never reports "configured" for a call that would fail at the first frame.
+    return domesticLiveProvider("mengbot")?.unavailable ?? null;
+  }
   const domestic = domesticLiveProvider(cfg.live?.provider);
   if (domestic) {
     if (!liveCallKey(cfg)) return liveDomesticNeedsKey(domestic.name);

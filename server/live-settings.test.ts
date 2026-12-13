@@ -1,8 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import type { AppConfig } from "./config.ts";
 import { nestedKeyStatus } from "./key/key-hint.ts";
 import { LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY } from "./live/live-call.ts";
 import { LIVE_KEY_NEEDS_ENDPOINT, liveConfigWithEnv, liveKeyTarget, liveSavePatch, usableLiveKey, type LiveConfig } from "./live/live-config.ts";
+import { setAiCatalogForTesting } from "./ai-model-resolver.ts";
+import { VENDOR_BUNDLES } from "./model-catalog/capability-bundles.ts";
+import { domesticLiveProvider } from "../shared/live-providers.ts";
+import { domesticAddressProblem } from "./live/live-domestic.ts";
+
+const aggregateWithRealtime = () => [{
+  id: "mengbot", name: "MengBot", keyUrl: "", docsUrl: "",
+  capabilities: { realtime: { baseUrl: "wss://gw.example/v1/realtime", model: "live-one", auth: "bearer" } },
+}, ...VENDOR_BUNDLES];
 import { LIVE_IDLE_MINUTES_DEFAULT, liveCallEndpoint, liveCallKey, liveCallSettings, liveSettingsFor, liveSettingsForClient, liveSetupProblem } from "./live/live-settings.ts";
 
 describe("live settings", () => {
@@ -228,5 +237,21 @@ describe("a saved Live key", () => {
       expect(usable(undefined, { MB_OPENAI_LIVE_KEY: "sk-env" })).toBe("sk-env");
       expect(usable({ voice: "cedar" }, { MB_OPENAI_LIVE_KEY: "sk-env", MB_LIVE_PROVIDER: "openai" })).toBe("sk-env");
     });
+  });
+});
+
+describe("a call the aggregate answers", () => {
+  // The gateway's relay is one switch: shared/live-providers.ts marks it unavailable until the upstream confirms
+  // the transport, and live-domestic refuses the session on that same flag. The settings screen must not disagree.
+  it("reports set-up exactly when the relay would open, and otherwise gives the relay's own reason", () => {
+    setAiCatalogForTesting(aggregateWithRealtime(), "aggregate");
+    const cfg = {
+      mengbotAccount: { connected: true, token: "mb-test", baseUrl: "https://gw.example/v1" },
+      ai: { takeover: true, caps: {} },
+    } as unknown as AppConfig;
+    const refused = domesticAddressProblem({ provider: "mengbot", endpoint: "wss://gw.example/v1/realtime", model: "live-one", key: "mb-test" });
+    expect(liveSetupProblem(cfg)).toBe(refused);
+    expect(liveSetupProblem(cfg)).toBe(domesticLiveProvider("mengbot")?.unavailable ?? null);
+    afterAll(() => setAiCatalogForTesting(VENDOR_BUNDLES, "static"));
   });
 });
