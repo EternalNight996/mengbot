@@ -80,3 +80,40 @@ describe("AI capability resolution", () => {
     expect(choiceForMode("image", "fixed", "own:gpt-image-2")).toMatchObject({ mode: "fixed", modelId: "own:gpt-image-2" });
   });
 });
+
+describe("a chat model the server listed from a configured instance", () => {
+  const catalog = {
+    origin: "aggregate" as const,
+    capabilities: {
+      chat: [
+        { id: "mb:deepseek-v4-pro", model: "deepseek-v4-pro", label: "deepseek-v4-pro", provider: "MengBot 聚合", operation: "chat" as const },
+        { id: "own:mine/qwen3-32b", model: "qwen3-32b", label: "我的 vLLM · qwen3-32b", provider: "mine", operation: "chat" as const, source: "own" as const, connected: true },
+      ],
+      image: [], video: [], call: [], voice: { tts: [], asr: [] }, judge: [],
+    },
+  };
+
+  it("is listed as an own model under the instance's own name", () => {
+    const models = capabilityModels("chat", config, usage, catalog);
+    expect(models.find((model) => model.id === "own:mine/qwen3-32b")).toMatchObject({
+      source: "own", provider: "mine", label: "我的 vLLM · qwen3-32b", connected: true,
+    });
+  });
+
+  it("never wins by itself: automatic stays on MengBot even when the own model is connected", () => {
+    const models = capabilityModels("chat", config, usage, catalog);
+    const selection = resolveAiSelection("chat", { mode: "auto" }, models);
+    expect(selection.status).toBe("auto");
+    expect(selection.model?.id).toBe("mb:deepseek-v4-pro");
+  });
+
+  it("wins only when the person pinned it, and stays unavailable when the instance is offline", () => {
+    const models = capabilityModels("chat", config, usage, catalog);
+    expect(resolveAiSelection("chat", { mode: "fixed", modelId: "own:mine/qwen3-32b" }, models)).toMatchObject({
+      status: "fixed", model: { id: "own:mine/qwen3-32b" },
+    });
+    const offline = { ...catalog, capabilities: { ...catalog.capabilities, chat: [catalog.capabilities.chat[0]!, { ...catalog.capabilities.chat[1]!, connected: false }] } };
+    const down = capabilityModels("chat", config, usage, offline);
+    expect(resolveAiSelection("chat", { mode: "fixed", modelId: "own:mine/qwen3-32b" }, down).status).toBe("unavailable");
+  });
+});

@@ -2,8 +2,26 @@
 // longer carries a hand-written catalogue: it asks this route, which reads the gateway's own
 // /v1/catalog (through model-catalog/bundles-remote). A static answer is labelled as offline.
 import { PASS, type RouteHandler } from "./table.ts";
-import { aggregateEntries, aiCatalogSnapshot, gatewayCredential, recentAiSelections, warmAiCatalog } from "../ai-model-resolver.ts";
+import { aggregateEntries, aiCatalogSnapshot, gatewayCredential, ownChatModels, recentAiSelections, warmAiCatalog } from "../ai-model-resolver.ts";
 import { loadConfig } from "../config.ts";
+
+/** The chat models the person configured themselves, listed only when they asked for one by name. */
+function ownChatRows(): Array<Record<string, unknown>> {
+  try {
+    return ownChatModels(loadConfig()).map((entry) => ({
+      id: entry.id,
+      model: entry.model,
+      label: entry.label,
+      provider: entry.instanceId,
+      operation: "chat" as const,
+      source: "own" as const,
+      connected: true,
+    }));
+  } catch {
+    // A config that cannot be read is not a reason to empty the aggregate's own list.
+    return [];
+  }
+}
 
 function money(value: unknown): number | null {
   const n = Number(value);
@@ -121,7 +139,7 @@ export function createAiModelRoutes(): RouteHandler {
       const response = {
         origin: "aggregate" as const,
         capabilities: {
-          chat: withoutWeight(groups.chat),
+          chat: [...withoutWeight(groups.chat), ...ownChatRows()],
           image: withoutWeight(groups.image),
           video: withoutWeight(groups.video),
           call: withoutWeight(groups.call),
@@ -149,7 +167,7 @@ export function createAiModelRoutes(): RouteHandler {
     return json(res, 200, {
       origin,
       capabilities: {
-        chat: list("chat"),
+        chat: [...list("chat"), ...ownChatRows()],
         image: list("image"),
         video: list("video"),
         call: list("call"),

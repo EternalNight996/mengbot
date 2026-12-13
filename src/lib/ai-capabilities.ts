@@ -27,6 +27,8 @@ export interface AiModel {
   /** The vendor in words; the source prefix never replaces this. */
   provider: string;
   priority: number;
+  /** Only for entries the server listed from a configured instance: whether that instance may run it now. */
+  connected?: boolean;
   /** Short per-unit price from the gateway, e.g. "¥0.20/张". */
   priceLabel?: string;
   /** Where “去配置” lands when this model is not connected. */
@@ -46,6 +48,10 @@ export interface AiCatalogModel {
   operation: "chat" | "image" | "video" | "call" | "tts" | "asr" | "judge";
   protocol?: string;
   price?: string;
+  /** Absent on the gateway's own rows; "own" marks a model the server found on a configured instance. */
+  source?: "mengbot" | "own";
+  /** Whether that instance may run it now, decided by the server that can see the instances. */
+  connected?: boolean;
 }
 
 export interface AiCatalogResponse {
@@ -198,6 +204,11 @@ function ownModelConnected(model: AiModel, config: ConfigStatus | null | undefin
 }
 
 function modelAvailability(model: AiModel, config: ConfigStatus | null | undefined, usage: AggregateUsage | null | undefined): ModelAvailability {
+  // A model the server listed from a configured instance: only that server can see the instance, so its
+  // answer is final. The local switch below only knows the built-in providers.
+  if (model.source === "own" && typeof model.connected === "boolean") {
+    return { ...model, connected: model.connected, ...(model.connected ? {} : { note: "not-configured" as const }) };
+  }
   if (model.source === "mengbot") {
     if (!aggregateReady(usage)) {
       return { ...model, connected: false, note: usage?.failure ? "balance" : "not-connected" };
@@ -229,14 +240,16 @@ function catalogModels(catalog: AiCatalogResponse, capability: AiCapabilityId): 
     : catalog.capabilities[capability]) ?? [];
   return groups.map((entry, index) => {
     const kind = kindOf(entry.operation);
+    const source = entry.source === "own" ? "own" as const : "mengbot" as const;
     return {
       id: entry.id,
       capability,
       label: entry.label || entry.model,
-      source: "mengbot" as const,
+      source,
       kind: kind.kind,
       kindKey: kind.kindKey,
-      provider: "MengBot",
+      provider: entry.provider || (source === "mengbot" ? "MengBot" : ""),
+      ...(typeof entry.connected === "boolean" ? { connected: entry.connected } : {}),
       priority: index,
       operation: entry.operation,
       ...(entry.price ? { priceLabel: entry.price } : {}),
