@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BadgeCheck, Coins, ExternalLink, Loader2, LogIn, LogOut, RefreshCw, ShieldAlert } from "lucide-react";
 import { openExternalLink } from "@/lib/app-links";
+import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { useStore } from "@/state/store";
 import { GATEWAY_TOPUP_URL } from "../../../shared/gateway-failure";
@@ -73,10 +74,11 @@ export function MengBotAccountCard() {
   const copyCode = () => {
     const code = state?.userCode;
     if (!code) return;
-    void navigator.clipboard?.writeText(code).then(() => {
+    void copyText(code).then((result) => {
+      if (result !== "copied") return;
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2_000);
-    }).catch(() => {});
+    });
   };
 
   // In a browser tab (no desktop bridge) the card still says what the account is, without pretending it can sign in.

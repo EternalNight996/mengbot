@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { formatCny } from "@/lib/usage";
 import { Card } from "./SettingsPrimitives";
+import { Select } from "./Select";
 
 export interface BudgetState {
   month: string;
@@ -210,18 +211,20 @@ export function PricesCard() {
         {rows.map((row, index) => (
           <div key={index} className="contents">
             <input value={row.key} onChange={(e) => update(index, { key: e.target.value })} placeholder={t("usage.prices.modelPlaceholder")} aria-label={t("usage.prices.colModel")} disabled={saving} className={cell} />
-            <select
+            <Select
               value={row.unit}
               onChange={(e) => update(index, { unit: e.target.value as PriceUnit })}
               aria-label={t("usage.prices.colUnit")}
               data-price-unit={row.key}
               disabled={saving}
-              className={cell}
+              variant="field"
+              size="md"
+              className="w-full"
             >
               {PRICE_UNITS.map((unit) => (
                 <option key={unit} value={unit}>{t(UNIT_LABEL[unit])}</option>
               ))}
-            </select>
+            </Select>
             {row.unit === "token" ? (
               <>
                 <input value={row.input} onChange={(e) => update(index, { input: e.target.value })} inputMode="decimal" aria-label={t("usage.prices.colInput")} disabled={saving} className={cell} />

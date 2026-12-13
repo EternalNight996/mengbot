@@ -2,6 +2,7 @@ import { useMemo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, Blocks, Check, Loader2, Plus, RefreshCw, Search, Server, Sparkles, UserRound, Users, Workflow, X } from "lucide-react";
 import { MarketIcon } from "./MarketIcon";
+import { Select } from "./Select";
 import { MarketTemplateCard } from "./MarketTemplateCard";
 import { MarketEntryDialog } from "./MarketEntryDialog";
 import { MarketSubmitDialog } from "./MarketSubmitDialog";
@@ -430,12 +431,11 @@ export function MarketHubPanel() {
                 </div>
                 <label className="flex shrink-0 items-center gap-1.5 text-[12px] text-ink-secondary">
                   {t("marketHub.sortLabel")}
-                  <select value={templateSort} onChange={(event) => setTemplateSort(event.target.value === "name" ? "name" : "newest")}
-                    data-hub-template-sort aria-label={t("marketHub.sortAria")}
-                    className="rounded-lg bg-raised/70 px-2 py-1 text-[12px] text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                  <Select value={templateSort} onChange={(event) => setTemplateSort(event.target.value === "name" ? "name" : "newest")}
+                    data-hub-template-sort aria-label={t("marketHub.sortAria")} variant="quiet" size="sm">
                     <option value="newest">{t("marketHub.sort.newest")}</option>
                     <option value="name">{t("marketHub.sort.name")}</option>
-                  </select>
+                  </Select>
                 </label>
               </div>
             )}
