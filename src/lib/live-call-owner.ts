@@ -10,6 +10,15 @@ import { aiModelName } from "../../shared/ai-settings";
 import { domesticLiveProvider } from "../../shared/live-providers";
 import type { LiveSettings } from "../../shared/wire";
 
+/**
+ * Whether this build can run a call on a model the person pinned to their own instance.
+ *
+ * Not yet: server/live opens sessions only against OpenAI's or Azure's realtime endpoint with a
+ * key saved for it, so a pinned instance model has nothing to dial. The card checks this flag so it
+ * never names a model the call could not reach; flip it when the server learns to dial an instance.
+ */
+export const OWN_CALL_MODELS_SUPPORTED = false;
+
 /** Whether this build can open a Live session on MengBot's own realtime relay. */
 export function mengbotLiveTransportOpen(): boolean {
   return domesticLiveProvider("mengbot")?.unavailable === undefined;
