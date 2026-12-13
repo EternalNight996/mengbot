@@ -151,10 +151,57 @@ export function aggregateEntries(operation: AiOperation): CatalogEntry[] {
   });
 }
 
+/** One chat model a person configured on their own instance, as the settings screen lists it. */
+export interface OwnChatModel {
+  /** `own:<instanceId>/<model>`, the id a pinned `ai.caps.chat` choice stores. */
+  id: string;
+  model: string;
+  label: string;
+  instanceId: string;
+}
+
+/**
+ * The chat models a person brought themselves: every enabled API instance that names a model.
+ * Pinning one of these keeps that conversation off the gateway, which is what the pin is for.
+ */
+export function ownChatModels(cfg: AppConfig): OwnChatModel[] {
+  const out: OwnChatModel[] = [];
+  for (const [instanceId, instance] of Object.entries(cfg.instances ?? {})) {
+    if (!instance || instance.enabled === false || instance.hidden === true) continue;
+    if (instance.access !== "api") continue;
+    const configured = (instance.config ?? {}) as { model?: unknown };
+    const model = typeof configured.model === "string" ? configured.model.trim() : "";
+    if (!model) continue;
+    out.push({ id: `own:${instanceId}/${model}`, model, label: `${instance.displayName?.trim() || instanceId} · ${model}`, instanceId });
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** The instance and model a pinned own chat choice names, when that instance may still run it. */
+export function pinnedOwnChatSelection(cfg: AppConfig): ModelSelection | null {
+  const choice = cfg.ai?.caps?.chat;
+  if (choice?.mode !== "fixed" || !choice.modelId?.startsWith("own:")) return null;
+  const rest = choice.modelId.slice("own:".length);
+  const cut = rest.indexOf("/");
+  if (cut <= 0 || cut >= rest.length - 1) return null;
+  const instanceId = rest.slice(0, cut);
+  const model = rest.slice(cut + 1);
+  const instance = cfg.instances?.[instanceId];
+  if (!instance || instance.enabled === false || instance.hidden === true) return null;
+  const configured = (instance.config ?? {}) as { model?: unknown };
+  // The pin names a model this instance no longer offers: fall back rather than send it a stranger.
+  if (typeof configured.model === "string" && configured.model.trim() && configured.model.trim() !== model) return null;
+  return { instanceId, model };
+}
+
 /** A forced chat selection for the bot-level main conversation, or null when force takeover is off. */
 export function forcedChatSelection(cfg: AppConfig): ModelSelection | null {
   if (cfg.ai?.takeover !== true || cfg.ai?.forceTakeover !== true) return null;
   if (cfg.ai?.disabled?.includes("chat")) return null;
+  // A model pinned to the person's own instance runs there even under forced takeover — and keeps running
+  // when the gateway is down, so the pin is checked before the aggregate is required to exist.
+  const pinned = pinnedOwnChatSelection(cfg);
+  if (pinned) return pinned;
   if (!gatewayCredential(cfg)) return null;
   if (!cfg.instances?.mengbotAccount) return null;
   const entries = aggregateEntries("chat");

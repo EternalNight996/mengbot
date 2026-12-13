@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { AppConfig } from "./config.ts";
-import { aggregateUsableCapabilityCount, recentAiSelections, resolveAiModel, setAiCatalogForTesting } from "./ai-model-resolver.ts";
+import { aggregateUsableCapabilityCount, forcedChatSelection, ownChatModels, recentAiSelections, resolveAiModel, setAiCatalogForTesting } from "./ai-model-resolver.ts";
 import { VENDOR_BUNDLES, type VendorBundle } from "./model-catalog/capability-bundles.ts";
 
 function aggregateCatalog(): VendorBundle[] {
@@ -87,5 +87,52 @@ describe("the one AI model resolver", () => {
     setAiCatalogForTesting(aggregateCatalog(), "aggregate");
     const result = resolveAiModel({ ...cfg, ai: { takeover: false, caps: { voice: { mode: "fixed", modelId: "own:elevenlabs" } } } } as AppConfig, "voice", "asr");
     expect(result).toMatchObject({ ok: true, source: "own", provider: "openai-compatible" });
+  });
+});
+
+describe("a chat model pinned to the person's own instance", () => {
+  const ownInstance = (over: Record<string, unknown> = {}) => ({
+    driver: "openai-compat", access: "api", enabled: true, displayName: "我的 vLLM",
+    config: { baseUrl: "http://127.0.0.1:8000/v1", model: "qwen3-32b" },
+    ...over,
+  });
+  const withOwn = (over: Record<string, unknown> = {}, choice?: { mode: "fixed"; modelId: string }) => ({
+    ...cfg,
+    instances: {
+      ...(cfg as unknown as { instances?: Record<string, unknown> }).instances,
+      mengbotAccount: { driver: "openai-compat", access: "api", enabled: true, displayName: "MengBot 账号", config: { baseUrl: "https://gw.example/v1" } },
+      mine: ownInstance(over),
+    },
+    ai: { ...cfg.ai, forceTakeover: true, caps: choice ? { chat: choice } : {} },
+  }) as unknown as AppConfig;
+
+  afterEach(() => setAiCatalogForTesting(VENDOR_BUNDLES, "static"));
+
+  it("is listed with the instance's own name, and only when the instance may run it", () => {
+    const list = ownChatModels(withOwn());
+    expect(list).toEqual([{ id: "own:mine/qwen3-32b", model: "qwen3-32b", label: "我的 vLLM · qwen3-32b", instanceId: "mine" }]);
+    expect(ownChatModels(withOwn({ enabled: false }))).toEqual([]);
+    expect(ownChatModels(withOwn({ hidden: true }))).toEqual([]);
+    expect(ownChatModels(withOwn({ access: "cli" }))).toEqual([]);
+    expect(ownChatModels(withOwn({ config: { baseUrl: "http://127.0.0.1:8000/v1" } }))).toEqual([]);
+  });
+
+  it("wins over the aggregate while forced takeover is on, so that turn never reaches the gateway", () => {
+    setAiCatalogForTesting(aggregateCatalog(), "aggregate");
+    const pinned = withOwn({}, { mode: "fixed", modelId: "own:mine/qwen3-32b" });
+    expect(forcedChatSelection(pinned)).toEqual({ instanceId: "mine", model: "qwen3-32b" });
+    // The same config without the pin still takes the aggregate model.
+    expect(forcedChatSelection(withOwn())).toMatchObject({ instanceId: "mengbotAccount" });
+  });
+
+  it("falls back to the aggregate when the pinned instance is gone, off, or no longer offers that model", () => {
+    setAiCatalogForTesting(aggregateCatalog(), "aggregate");
+    const pin = { mode: "fixed" as const, modelId: "own:mine/qwen3-32b" };
+    for (const broken of [withOwn({ enabled: false }, pin), withOwn({ config: { model: "other-model" } }, pin)]) {
+      expect(forcedChatSelection(broken)).toMatchObject({ instanceId: "mengbotAccount" });
+    }
+    const base = withOwn({}, pin) as unknown as { instances: Record<string, unknown> } & AppConfig;
+    const { mine: _dropped, ...rest } = base.instances;
+    expect(forcedChatSelection({ ...base, instances: rest } as unknown as AppConfig)).toMatchObject({ instanceId: "mengbotAccount" });
   });
 });
