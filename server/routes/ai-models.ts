@@ -171,7 +171,7 @@ export function createAiModelRoutes(): RouteHandler {
         operation,
         ...(entry.priceLabel || prices[entry.model] ? { price: entry.priceLabel ?? prices[entry.model] } : {}),
         ...(entry.protocol ? { protocol: entry.protocol } : {}),
-        ...(entry.available === false ? { available: false } : {}),
+        ...((entry as { available?: boolean }).available === false ? { available: false } : {}),
       }));
     res.setHeader("cache-control", "no-store");
     return json(res, 200, {
