@@ -28,13 +28,22 @@ function money(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** The word after the slash in a price. One table, so /v1/models and the offers list never disagree. */
+export function priceUnitLabel(unit: unknown): string {
+  if (unit === "image") return "张";
+  if (unit === "1k_chars") return "千字";
+  if (unit === "minute") return "分钟";
+  if (unit === "second") return "秒";
+  return "次";
+}
+
 function priceText(entry: Record<string, unknown>): string | undefined {
   const pricing = entry.pricing as Record<string, unknown> | undefined;
   if (!pricing) return undefined;
   const current = pricing.current as Record<string, unknown> | undefined;
   if (!current) return undefined;
   const perUnit = money(current.per_unit);
-  if (perUnit !== null) return `¥${perUnit.toFixed(2)}/${pricing.unit === "image" ? "张" : "次"}`;
+  if (perUnit !== null) return `¥${perUnit.toFixed(2)}/${priceUnitLabel(pricing.unit)}`;
   const input = money(current.input_cache_miss);
   const output = money(current.output);
   if (input !== null && output !== null) return `¥${input.toFixed(2)}/M · ¥${output.toFixed(2)}/M`;
@@ -50,10 +59,7 @@ function offerPrice(item: Record<string, unknown>): string | undefined {
   const output = money(cny?.output);
   if (input !== null && output !== null) return `¥${input.toFixed(2)}/M · ¥${output.toFixed(2)}/M`;
   const unitCny = money(price.cny);
-  if (unitCny !== null) {
-    const unit = price.unit === "image" ? "张" : price.unit === "1k_chars" ? "千字" : "次";
-    return `¥${unitCny.toFixed(2)}/${unit}`;
-  }
+  if (unitCny !== null) return `¥${unitCny.toFixed(2)}/${priceUnitLabel(price.unit)}`;
   return undefined;
 }
 
