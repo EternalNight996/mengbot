@@ -29,6 +29,10 @@ export interface AiModel {
   priority: number;
   /** Only for entries the server listed from a configured instance: whether that instance may run it now. */
   connected?: boolean;
+  /** The gateway listed the model but its upstream channel is not open yet. */
+  upstreamOff?: boolean;
+  /** That channel's reason, in the gateway's words. */
+  upstreamReason?: string;
   /** Short per-unit price from the gateway, e.g. "¥0.20/张". */
   priceLabel?: string;
   /** Where “去配置” lands when this model is not connected. */
@@ -52,6 +56,10 @@ export interface AiCatalogModel {
   source?: "mengbot" | "own";
   /** Whether that instance may run it now, decided by the server that can see the instances. */
   connected?: boolean;
+  /** The gateway's own probe: false means the upstream channel is not open yet. */
+  available?: boolean;
+  /** Why that channel is closed, in the gateway's words ("上游未开通"). */
+  reason?: string;
 }
 
 export interface AiCatalogResponse {
@@ -168,7 +176,7 @@ export function modelForId(id: string, capability: AiCapabilityId): AiModel {
 export interface ModelAvailability extends AiModel {
   connected: boolean;
   /** A code when disconnected, or when the aggregate has not opened this capability. */
-  note?: "balance" | "not-connected" | "plan-off" | "not-configured" | "unknown-fixed";
+  note?: "balance" | "not-connected" | "plan-off" | "not-configured" | "unknown-fixed" | "upstream-off";
 }
 
 function aggregateReady(usage: AggregateUsage | null | undefined): boolean {
@@ -213,10 +221,13 @@ function modelAvailability(model: AiModel, config: ConfigStatus | null | undefin
     if (!aggregateReady(usage)) {
       return { ...model, connected: false, note: usage?.failure ? "balance" : "not-connected" };
     }
+    // The gateway shelved it but its upstream channel is closed: list it, grey it, say why.
+    if (model.upstreamOff) return { ...model, connected: false, note: "upstream-off" };
     const capability = model.operation === "asr" ? "asr" : AGGREGATE_CAPABILITY[model.capability];
-    if (usage?.caps?.[capability] !== true) {
-      return { ...model, connected: false, note: "plan-off" };
-    }
+    if (usage?.caps?.[capability] === true) return { ...model, connected: true };
+    // A plan that does not mention the capability says nothing about it; a catalogue row that the
+    // gateway listed and priced is callable. Only an explicit false hides it.
+    if (usage?.caps && Object.hasOwn(usage.caps, capability)) return { ...model, connected: false, note: "plan-off" };
     return { ...model, connected: true };
   }
   const connected = ownModelConnected(model, config);
@@ -238,7 +249,10 @@ function catalogModels(catalog: AiCatalogResponse, capability: AiCapabilityId): 
   const groups: AiCatalogModel[] = (capability === "voice"
     ? [...(catalog.capabilities.voice?.tts ?? []), ...(catalog.capabilities.voice?.asr ?? [])]
     : catalog.capabilities[capability]) ?? [];
-  return groups.map((entry, index) => {
+  // Judgement is a chat model asked a yes/no question: when the shelf has no decision rows of its own,
+  // the conversation models are what would answer it, so offer them rather than an empty list.
+  const fallback = capability === "judge" && groups.length === 0 ? catalog.capabilities.chat ?? [] : null;
+  return (fallback ?? groups).map((entry, index) => {
     const kind = kindOf(entry.operation);
     const source = entry.source === "own" ? "own" as const : "mengbot" as const;
     return {
@@ -249,7 +263,11 @@ function catalogModels(catalog: AiCatalogResponse, capability: AiCapabilityId): 
       kind: kind.kind,
       kindKey: kind.kindKey,
       provider: entry.provider || (source === "mengbot" ? "MengBot" : ""),
+      // A judge row borrowed from chat still runs as a chat model.
+      ...(fallback ? { operation: "chat" as const } : {}),
       ...(typeof entry.connected === "boolean" ? { connected: entry.connected } : {}),
+      ...(entry.available === false ? { upstreamOff: true } : {}),
+      ...(entry.reason ? { upstreamReason: entry.reason } : {}),
       priority: index,
       operation: entry.operation,
       ...(entry.price ? { priceLabel: entry.price } : {}),

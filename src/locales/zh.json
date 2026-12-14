@@ -58,6 +58,7 @@
   "settings.ai.modelUnavailable": "这个固定模型当前不可用。",
   "settings.ai.modelNotWired": "这个固定模型还没接入调用。",
   "settings.ai.noAggregate": "没有可用的 MengBot 聚合模型",
+    "settings.ai.upstreamOff": "上游尚未开通",
   "settings.ai.zeroDefault": "当前没有可用的 MengBot 模型；先连接或充值，或到自配模型里配置一个供应商。",
   "settings.ai.skipped": "已把可用项设为 MengBot 默认；跳过了当前套餐未开通的：{list}",
   "settings.ai.allDefaultDone": "5 类模型能力已设为 MengBot 默认，单类覆盖仍保留",

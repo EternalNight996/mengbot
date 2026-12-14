@@ -58,6 +58,7 @@
   "settings.ai.modelUnavailable": "That fixed model is not available right now.",
   "settings.ai.modelNotWired": "That fixed model is not wired into this app yet.",
   "settings.ai.noAggregate": "No usable MengBot aggregate model",
+    "settings.ai.upstreamOff": "Not open upstream yet",
   "settings.ai.zeroDefault": "Connect MengBot or top up before using MengBot for all five.",
   "settings.ai.skipped": "Using MengBot for the available capabilities; skipped: {list}",
   "settings.ai.allDefaultDone": "All five capabilities use MengBot by default; single-capability overrides remain.",

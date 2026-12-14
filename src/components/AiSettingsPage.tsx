@@ -91,6 +91,7 @@ function reasonOf(selection: ResolvedAiSelection): string {
 }
 
 function noteOf(model: ModelAvailability): string {
+  if (model.note === "upstream-off") return model.upstreamReason?.trim() || t("settings.ai.upstreamOff");
   if (model.note === "plan-off") return t("settings.ai.planOff");
   if (model.note === "balance") return t("settings.ai.balanceUnknown");
   if (model.note === "not-connected") return t("settings.ai.notConnected");

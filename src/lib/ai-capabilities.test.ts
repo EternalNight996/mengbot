@@ -117,3 +117,40 @@ describe("a chat model the server listed from a configured instance", () => {
     expect(resolveAiSelection("chat", { mode: "fixed", modelId: "own:mine/qwen3-32b" }, down).status).toBe("unavailable");
   });
 });
+
+describe("a shelf that lists more than the plan names", () => {
+  const shelf = {
+    origin: "aggregate" as const,
+    capabilities: {
+      chat: [
+        { id: "mb:deepseek-v4-pro", model: "deepseek-v4-pro", label: "deepseek-v4-pro", provider: "MengBot 聚合", operation: "chat" as const },
+        { id: "mb:kimi-k3", model: "kimi-k3", label: "kimi-k3", provider: "MengBot 聚合", operation: "chat" as const },
+      ],
+      image: [], video: [
+        { id: "mb:doubao-seedance-2-5", model: "doubao-seedance-2-5", label: "seedance 2.5", provider: "MengBot 聚合", operation: "video" as const, available: false, reason: "上游未开通" },
+      ],
+      call: [], voice: { tts: [], asr: [] }, judge: [],
+    },
+  };
+
+  it("keeps a model whose upstream is closed, and says why instead of hiding it", () => {
+    const models = capabilityModels("video", { ...config, ai: undefined } as unknown as ConfigStatus, { ...usage, caps: { video: true } }, shelf);
+    const row = models.find((model) => model.id === "mb:doubao-seedance-2-5");
+    expect(row).toMatchObject({ connected: false, note: "upstream-off", upstreamReason: "上游未开通" });
+  });
+
+  it("treats a capability the plan never mentions as usable when the shelf lists it", () => {
+    const quiet = { ...usage, caps: {} };
+    const models = capabilityModels("chat", config, quiet, shelf);
+    expect(models.filter((model) => model.source === "mengbot").every((model) => model.connected)).toBe(true);
+    expect(resolveAiSelection("chat", { mode: "auto" }, models).status).toBe("auto");
+  });
+
+  it("lets judgement borrow the conversation models when the shelf has no decision rows", () => {
+    const models = capabilityModels("judge", config, usage, shelf);
+    // The borrowed conversation models come first; the catalogue's own judge rows still follow them.
+    expect(models.slice(0, 2).map((model) => model.id)).toEqual(["mb:deepseek-v4-pro", "mb:kimi-k3"]);
+    expect(models[0]).toMatchObject({ capability: "judge", operation: "chat" });
+    expect(resolveAiSelection("judge", { mode: "auto" }, models).status).toBe("auto");
+  });
+});

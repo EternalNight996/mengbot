@@ -137,6 +137,9 @@ export function createAiModelRoutes(): RouteHandler {
           provider: "MengBot 聚合",
           operation,
           ...(price ? { price } : {}),
+          // The gateway's own probe: false means the upstream channel is not open yet, and the reason
+          // says so. The client shows such a row greyed with that reason instead of pretending it is absent.
+          ...(item.available === false ? { available: false, ...(typeof item.availabilityReason === "string" && item.availabilityReason ? { reason: item.availabilityReason } : {}) } : {}),
           sortWeight: Number(item.sortWeight ?? 0),
         });
       }
@@ -168,6 +171,7 @@ export function createAiModelRoutes(): RouteHandler {
         operation,
         ...(entry.priceLabel || prices[entry.model] ? { price: entry.priceLabel ?? prices[entry.model] } : {}),
         ...(entry.protocol ? { protocol: entry.protocol } : {}),
+        ...(entry.available === false ? { available: false } : {}),
       }));
     res.setHeader("cache-control", "no-store");
     return json(res, 200, {
