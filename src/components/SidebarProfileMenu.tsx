@@ -23,7 +23,8 @@ import {
   Zap,
 } from "lucide-react";
 
-import { accountMenuItems, AccountsSheet, cloudRowLabel, cloudSignIn, useAccounts } from "./AccountMenu";
+import { accountMenuItems, AccountsSheet, cloudRowLabel, cloudSignIn, mengbotAccountMenuItem, mengbotCloudSignInItem, useAccounts } from "./AccountMenu";
+import { useMengBotApiIdentity } from "@/hooks/use-mengbot-identity";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { AccountMoveStatus, useAccountMove, type AccountMoveKind } from "./AccountMove";
 import { InitialsAvatar } from "./Avatar";
@@ -647,11 +648,19 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const openCloudAccount = () => dispatch({ type: "toggleAppSettings", open: true, section: "cloudAccount" });
   const move = useAccountMove(state.config?.cloudHome === true, { onOpen: openCloudAccount, onPairPhone: () => dispatch(phonePairingSettingsAction()) });
   const accounts = useAccounts();
+  // A connected MengBot API account is the person's identity here while no Cloud device account is active. It is read
+  // only from the state bridge; the Cloud list stays the sole source for Cloud sign-in, switching and sign-out.
+  const api = useMengBotApiIdentity();
+  const apiPrimary = api !== null && accounts.loaded && accounts.view?.active == null;
   // Signed out, the You menu's row reads Sign in: it jumps to the Cloud's sign-in instead of opening Settings to find it.
   const accountRow = accounts.view && !accounts.view.active
     ? () => void cloudSignIn({ begin: window.ogb?.cloudAccount?.begin, openExternal: openExternalLink })
     : openCloudAccount;
 
+  const apiMenu = api ? mengbotAccountMenuItem(api, openCloudAccount) : null;
+  const authItems = apiPrimary && cloudAccount && apiMenu
+    ? [apiMenu, mengbotCloudSignInItem(accountRow)]
+    : accountMenuItems({ ...accounts, mengbot: api, onMengbot: openCloudAccount });
   const items = profileMenuItems({
     phone: simple
       ? simplePhoneItems({ connected: phone.kind === "connected", onGetApp: () => setPhoneAppOpen(true) })
@@ -666,8 +675,8 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     update: update?.item ?? null,
     updateTop: simple ? simpleUpdateTop(update) : null,
     move: move.items,
-    account: cloudAccount ? cloudRowLabel(accounts.view) : null,
-    accounts: accountMenuItems(accounts),
+    account: apiPrimary ? null : cloudAccount ? cloudRowLabel(accounts.view) : null,
+    accounts: authItems,
     ...(account ? { simple: {
       tools: toolMenuItems({
         activeView: state.activeView,
@@ -693,9 +702,14 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   // A check in flight is not news: the row says "Checking…" where it is open, and the dot is for a result to act on.
   const noteworthy = update && updateNoteworthy(update.phase) && !updateHasButton(update.phase);
   const needsYou = account?.automationsNeedYou === true;
-  const initials = profileInitials(profile);
+  // The API account has its own email and no Cloud profile picture: use the email's initial rather than borrowing a
+  // local or previous Cloud person's name/avatar. Once Cloud is active, or API disconnects, the old display returns.
+  const showingApi = api !== null && apiPrimary;
+  const displayName = showingApi ? (api.email ?? t("mengbotAccount.title")) : name;
+  const avatarUrl = showingApi ? undefined : profile?.avatarUrl;
+  const initials = profileInitials(showingApi ? (api.email ? { email: api.email } : { name: t("mengbotAccount.title") }) : profile);
   const nameless = simple && initials === "?" ? <UserRound size={18} strokeWidth={1.75} aria-hidden /> : undefined;
-  const label = accountLabel(name, { automationsNeedYou: needsYou, update: simple && noteworthy && update ? update.label : null, move: move.kind });
+  const label = accountLabel(showingApi ? `${displayName} · ${t("accounts.mengbotConnected")}` : name, { automationsNeedYou: needsYou, update: simple && noteworthy && update ? update.label : null, move: move.kind });
   const dot = accountDot({ automationsNeedYou: needsYou, update: noteworthy ? (update.phase === "error" ? "failed" : "news") : null, move: move.kind });
   // Advanced's full row has its own update badge: its avatar's dot is the move's alone.
   const moveDot = accountDot({ automationsNeedYou: false, update: null, move: move.kind });
@@ -704,7 +718,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     <>
       <SidebarPopoverMenu
         items={items}
-        ariaLabel={name}
+        ariaLabel={showingApi ? label : name}
         onOpenChange={simple ? setMenuOpen : undefined}
         triggerClassName={iconOnly ? cn("shrink-0", circle ? "rounded-full" : "rounded-xl") : "w-full"}
         triggerTitle={iconOnly || simple ? label : undefined}
@@ -715,20 +729,29 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
           <span
             ref={triggerRef}
             data-sidebar-account=""
+            data-account-identity={showingApi ? "mengbot-api" : "default"}
             className={cn(
               "flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 text-left transition-colors",
               open ? "bg-raised" : "hover:bg-raised/50",
             )}
           >
             <span className="relative flex shrink-0 items-center justify-center">
-              <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={30} fallback={nameless} fontSize={13} className="ring-1 ring-inset ring-ink/[0.04]" />
+              <InitialsAvatar initials={initials} avatarUrl={avatarUrl} size={30} fallback={nameless} fontSize={13} className="ring-1 ring-inset ring-ink/[0.04]" />
               {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute -right-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-panel", DOT_COLOR[dot])} />}
             </span>
-            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{name}</span>
+            {showingApi ? (
+              <span className="flex min-w-0 flex-1 flex-col text-left">
+                <span className="truncate text-[13px] font-medium leading-[18px] text-ink">{displayName}</span>
+                <span data-account-status="mengbot-api" className="truncate text-[11px] leading-4 text-success">{t("accounts.mengbotConnected")}</span>
+              </span>
+            ) : (
+              <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{name}</span>
+            )}
           </span>
         ) : iconOnly ? (
           <span
             ref={triggerRef}
+            data-account-identity={showingApi ? "mengbot-api" : "default"}
             className={cn(
               "relative flex items-center justify-center rounded-xl transition-colors",
               rail ? "size-10" : "size-[46px]",
@@ -736,23 +759,26 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
               open ? "bg-raised" : "hover:bg-raised/50",
             )}
           >
-            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={rail ? 30 : circle ? 26 : 28} />
+            <InitialsAvatar initials={initials} avatarUrl={avatarUrl} size={rail ? 30 : circle ? 26 : 28} />
+            {showingApi && <span aria-hidden="true" data-account-status="mengbot-api" className="absolute -bottom-0.5 -end-0.5 grid size-3.5 place-items-center rounded-full bg-success text-app ring-2 ring-app"><Check size={9} strokeWidth={3} /></span>}
             {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute end-1 top-1 size-2.5 rounded-full ring-2 ring-app", DOT_COLOR[dot])} />}
           </span>
         ) : (
           <span
             ref={triggerRef}
+            data-account-identity={showingApi ? "mengbot-api" : "default"}
             className={cn(
               "flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors",
               open ? "bg-raised" : "hover:bg-raised/50",
             )}
           >
             <span className="relative flex shrink-0">
-              <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={28} />
+              <InitialsAvatar initials={initials} avatarUrl={avatarUrl} size={28} />
               {moveDot && <span aria-hidden data-account-dot={moveDot} className={cn("absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-app", DOT_COLOR[moveDot])} />}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[14px] font-medium leading-5 text-ink">{name}</span>
+              <span className="truncate text-[14px] font-medium leading-5 text-ink">{displayName}</span>
+              {showingApi && <span data-account-status="mengbot-api" className="truncate text-[12px] leading-4 text-success">{t("accounts.mengbotConnected")}</span>}
               <AccountMoveStatus kind={move.kind} place={move.place} />
             </span>
             {noteworthy && (

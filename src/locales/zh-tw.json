@@ -1,4 +1,7 @@
 {
+  "accounts.signInCloud": "登入 MengBot Cloud（雲端電腦 / 雲端服務）",
+  "accounts.cloudHeading": "MengBot Cloud 帳號",
+  "accounts.mengbotConnected": "已連線 · API 已開通",
   "settings.ai.fallback.customImage": "自訂圖片模型",
   "settings.ai.fallback.customVideo": "自訂影片模型",
   "settings.ai.fallback.systemVoice": "系統語音",
@@ -2199,6 +2202,8 @@
   "onboarding.meet.aggregate.signIn": "使用 MengBot 帳號登入",
   "onboarding.meet.aggregate.connected": "MengBot 聚合已連線",
   "onboarding.meet.aggregate.chooseAi": "使用 AI 帳號訂閱線路（推薦，免費）",
+  "mengbotAccount.title": "MengBot 帳號",
+  "mengbotAccount.connected": "API 已開通",
   "mengbotAccount.waiting": "等待核准",
   "mengbotAccount.waitingBody": "在開啟的頁面輸入這個代碼；頁面關了可以再開啟。",
   "mengbotAccount.copy": "複製代碼",

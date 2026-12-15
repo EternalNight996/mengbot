@@ -664,7 +664,12 @@ const mengbotAccountClient = createMengbotAccount({
   deviceName: `MengBot desktop · ${os.hostname().slice(0, 60)}`,
   apiBase: process.env.MB_ACCOUNT_API_BASE || undefined,
   allowLoopback: process.env.MB_ACCOUNT_ALLOW_LOOPBACK === "1" || /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/.test(process.env.MB_ACCOUNT_API_BASE ?? ""),
-  emit: (state) => sendToPage(mainWindow, "mengbot-account:state-changed", state),
+  // The main page owns the bottom account entry; the native rail also draws the account sheet, so it follows the same
+  // non-secret snapshot (never a token). The rail may not exist yet during startup: chromeRail.send ignores that.
+  emit: (state) => {
+    sendToPage(mainWindow, "mengbot-account:state-changed", state);
+    chromeRail.send("mengbot-account:state-changed", state);
+  },
   log: (line) => slog(`account: ${line}`),
 });
 

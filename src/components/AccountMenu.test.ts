@@ -33,6 +33,29 @@ it("no rows on a page that isn't offered the sheet, or while nobody is signed in
   expect(accountMenuItems({ view: null, openSheet: null, noRail: true, ...actions })).toEqual([]);
 });
 
+it("a connected MengBot API account has its own status row without pretending to be a Cloud device account", () => {
+  const openMengbot = vi.fn();
+  const onlyApi = accountMenuItems({ view: { active: null }, openSheet: null, noRail: false, ...actions, mengbot: { email: "api-owner@example.test" }, onMengbot: openMengbot });
+  expect(onlyApi.map((item) => item.key)).toEqual(["mengbot-account"]);
+  expect(onlyApi[0]).toMatchObject({ heading: "MengBot account", label: "api-owner@example.test", title: "api-owner@example.test", subtitle: "API enabled" });
+  expect(onlyApi[0]!.checked).toBeUndefined();
+  onlyApi[0]!.onSelect();
+  expect(openMengbot).toHaveBeenCalledOnce();
+  expect(actions.signOut).not.toHaveBeenCalled();
+});
+
+it("with Cloud active, the Cloud account stays first and the API account keeps its separate heading before Sign out", () => {
+  const items = accountMenuItems({ view: { active: a }, openSheet: null, noRail: true, ...actions, mengbot: { email: "api-owner@example.test" }, onMengbot: vi.fn() });
+  expect(items.map((item) => item.key)).toEqual(["accounts-active", "mengbot-account", "accounts-add", "accounts-sign-out"]);
+  expect(items[0]).toMatchObject({ heading: "MengBot Cloud account", label: a.email, checked: true });
+  expect(items[1]).toMatchObject({ heading: "MengBot account", label: "api-owner@example.test", subtitle: "API enabled" });
+});
+
+it("without an API identity, Cloud's rows and heading are exactly as before", () => {
+  const items = accountMenuItems({ view: { active: a }, openSheet: null, noRail: false, ...actions });
+  expect(items).toMatchObject([{ key: "accounts-active", heading: "Signed in as" }, { key: "accounts-sign-out" }]);
+});
+
 it("another place's page shows no address, only the row that asks main for the sheet", () => {
   const openSheet = vi.fn();
   const items = accountMenuItems({ view: null, openSheet, noRail: false, ...actions });

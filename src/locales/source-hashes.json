@@ -74429,7 +74429,12 @@
       "mengbotAccount.reauth": "51fbe1dc8a7319b7974fb540f157a3ea3edaa985b8f1d970cec9406a20122dc2",
       "mengbotAccount.errorBody": "ea33e8b5e7f263643efba99f82ab185a0a2fc46d2a9e59165da2cf68e9a3dfe7",
       "mengbotAccount.keyring": "09243f994c97ebe58fba60539d629e3ce69bf372e956c101133ab128782221aa",
-      "mengbotAccount.retry": "d8b8392e2c542950ca64867168e4ef87d4ad606882d5898f826b51c6d553988f"
+      "mengbotAccount.retry": "d8b8392e2c542950ca64867168e4ef87d4ad606882d5898f826b51c6d553988f",
+      "accounts.signInCloud": "050cf601d0596dd89e27b3b04dd76f95cd9ecbadf3e7a737595e71b8b40455e8",
+      "accounts.cloudHeading": "d5ca2f245345c3000fa472adcdb82ff18b614c211141d0db856a0340c10c0a9b",
+      "accounts.mengbotConnected": "46eff93aed64261774bf2e0cab72b0e462363d5df731ea903e6b8c0636a6784c",
+      "mengbotAccount.title": "0c1f944e5b2b4989b5c7c0b22ae9701c552b3ef019ced864ab92862c7de470bf",
+      "mengbotAccount.connected": "8e3afb2a0b92993d71dbd420b0668f5c3d6fb37059316f50b16295c856e01bb9"
     },
     "zh": {
       "settings.ai.fallback.customImage": "d6fe82764b4ebaec8bdbf2db2dcf4736c6abc95f55e7df2a13eec47e80181013",
@@ -83312,7 +83317,10 @@
       "onboarding.meet.aggregate.body": "769238eada8231b29480cb4bef383147247a737f11bb41449760224e0d9e772d",
       "onboarding.meet.aggregate.signIn": "cc79097b2b31ca64ff00578a142f0ddaf04a9080d16132345288ce70ffa57430",
       "onboarding.meet.aggregate.connected": "b82e0dbc20f89c68ef2033359af6d7acca9e0752a64a937b0d38a6618bdb0b2b",
-      "onboarding.meet.aggregate.chooseAi": "a78fbaa3fa6f2520ffd45ed400ba04e4093eff10a66d47fe582a3c58be27eca4"
+      "onboarding.meet.aggregate.chooseAi": "a78fbaa3fa6f2520ffd45ed400ba04e4093eff10a66d47fe582a3c58be27eca4",
+      "accounts.signInCloud": "050cf601d0596dd89e27b3b04dd76f95cd9ecbadf3e7a737595e71b8b40455e8",
+      "accounts.cloudHeading": "d5ca2f245345c3000fa472adcdb82ff18b614c211141d0db856a0340c10c0a9b",
+      "accounts.mengbotConnected": "46eff93aed64261774bf2e0cab72b0e462363d5df731ea903e6b8c0636a6784c"
     }
   }
 }

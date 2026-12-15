@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Check, LogOut, Plus, UserRound, X } from "lucide-react";
+import { BadgeCheck, Check, Cloud, LogOut, Plus, UserRound, X } from "lucide-react";
 import type { AccountsView, AccountSwitchResult, RailOpenResult } from "../../electron/cloud-account.mjs";
+import { useMengBotApiIdentity, type MengBotApiIdentity } from "@/hooks/use-mengbot-identity";
 import { cn } from "@/lib/cn";
 import type { CloudSignInPhase } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";
@@ -35,6 +36,8 @@ export function switchNote(result: Pick<RailOpenResult | AccountSwitchResult, "o
 
 /** Who is signed in on this device, on this app's own page; on any other page, only whether main offers the sheet. */
 export function useAccounts(): AccountsAccess & {
+  /** Whether this app page has read the Cloud account list once. Other pages have no list to read. */
+  loaded: boolean;
   sheet: { email: string | null; note: string | null } | null;
   closeSheet(): void;
   /** A sign-out clicked, waiting for the person to say yes in the dialog the page renders. */
@@ -47,14 +50,18 @@ export function useAccounts(): AccountsAccess & {
   const own = window.ogb?.app?.ownPage === true && Boolean(bridge);
   const places = usePlaces();
   const [view, setView] = useState<AccountsView | null>(null);
+  const [loaded, setLoaded] = useState(!own);
   const [offered, setOffered] = useState(false);
   const [sheet, setSheet] = useState<{ email: string | null; note: string | null } | null>(null);
   const [pendingSignOut, setPendingSignOut] = useState<{ id: string; email: string } | null>(null);
   useEffect(() => {
-    if (!own) return;
-    const read = () => { void bridge!.list().then(setView).catch(() => {}); };
+    if (!own) { setLoaded(true); return; }
+    let alive = true;
+    setLoaded(false);
+    const read = () => { void bridge!.list().then((next) => { if (alive) { setView(next); setLoaded(true); } }).catch(() => { if (alive) setLoaded(true); }); };
     read();
-    return bridge!.onChanged(read);
+    const off = bridge!.onChanged(read);
+    return () => { alive = false; if (typeof off === "function") off(); };
   }, [own, bridge]);
   useEffect(() => {
     if (own || !remote) return;
@@ -76,6 +83,7 @@ export function useAccounts(): AccountsAccess & {
   };
   return {
     view: own ? view : null,
+    loaded: own ? loaded : true,
     openSheet: !own && offered && remote ? () => { void remote.open().catch(() => {}); } : null,
     noRail: !places.beside && !places.places.length,
     // Signing out asks first: the menu and the sheet only record the click, and the dialog the page renders decides.
@@ -93,6 +101,25 @@ export function useAccounts(): AccountsAccess & {
  * told to sign in finds the words. Any other page knows nothing of who is signed in. */
 export function cloudRowLabel(view: AccountsView | null): string {
   return t(view && !view.active ? "accounts.signIn" : "settings.section.cloudAccount");
+}
+
+/** The connected MengBot API account's own row: a different grant from the Cloud device accounts. A tap opens where it can be managed. */
+export function mengbotAccountMenuItem(api: MengBotApiIdentity, onSelect: () => void): SidebarMenuItem {
+  const email = api.email ?? t("mengbotAccount.title");
+  return {
+    key: "mengbot-account",
+    heading: t("mengbotAccount.title"),
+    label: email,
+    ...(api.email ? { title: api.email } : {}),
+    subtitle: t("mengbotAccount.connected"),
+    icon: <BadgeCheck size={18} />,
+    onSelect,
+  };
+}
+
+/** The Cloud's own sign-in, named in full while a MengBot API account is already connected so the two grants are not confused. */
+export function mengbotCloudSignInItem(onSelect: () => void): SidebarMenuItem {
+  return { key: "account", label: t("accounts.signInCloud"), icon: <Cloud size={18} />, wrap: true, onSelect };
 }
 
 /** The You menu's Sign in row goes straight to the Cloud's sign-in in the browser, not Settings → Cloud: Settings only
@@ -118,12 +145,18 @@ export async function cloudSignIn({ begin, openExternal }: {
 /** The You menu's last rows: who is signed in here and Sign out. The other accounts are on the rail, and so is Add another account,
  * in its ＋; with no rail beside this page (nothing to list but This computer, or the person hid it) it is here. On another page,
  * one row that opens the sheet, with no address. Signed out: nothing, as Settings has the sign-in. */
-export function accountMenuItems({ view, openSheet, noRail, signOut, add }: AccountsAccess): SidebarMenuItem[] {
+export function accountMenuItems({ view, openSheet, noRail, signOut, add, mengbot = null, onMengbot }: AccountsAccess & {
+  /** The connected MengBot API account, when known. It never stands in for an active Cloud device account. */
+  mengbot?: MengBotApiIdentity | null;
+  onMengbot?: () => void;
+}): SidebarMenuItem[] {
   if (openSheet) return [{ key: "accounts-sheet", label: t("accounts.manage"), icon: <UserRound size={18} />, onSelect: openSheet }];
   const active = view?.active;
-  if (!active) return [];
+  const api = mengbot ? mengbotAccountMenuItem(mengbot, onMengbot ?? (() => {})) : null;
+  if (!active) return api ? [api] : [];
   return [
-    { key: "accounts-active", heading: t("accounts.heading"), label: active.email, title: active.email, checked: true, icon: <Check size={18} />, disabled: !active.signIn, ...(active.signIn ? { subtitle: t("accounts.needsSignIn") } : {}), onSelect: () => { if (active.signIn) add(active.email); } },
+    { key: "accounts-active", heading: api ? t("accounts.cloudHeading") : t("accounts.heading"), label: active.email, title: active.email, checked: true, icon: <Check size={18} />, disabled: !active.signIn, ...(active.signIn ? { subtitle: t("accounts.needsSignIn") } : {}), onSelect: () => { if (active.signIn) add(active.email); } },
+    ...(api ? [api] : []),
     ...(noRail ? [{ key: "accounts-add", label: t("accounts.add"), icon: <Plus size={18} />, onSelect: () => add() }] : []),
     { key: "accounts-sign-out", label: t("accounts.signOut"), icon: <LogOut size={18} />, onSelect: () => signOut(active.id) },
   ];
@@ -190,6 +223,7 @@ function AddAccount({ start, onDone, onBack }: { start: string; onDone: (note: s
  * (`note`). `adding`: the sign-in, for this address when it has one: Add another account, or a saved account whose sign-in ended. */
 export function AccountsSheet({ onClose, adding = null, note: given = null }: { onClose: () => void; adding?: string | null; note?: string | null }) {
   const bridge = window.ogb?.accounts;
+  const mengbot = useMengBotApiIdentity();
   const [view, setView] = useState<AccountsView | null>(null);
   const [note, setNote] = useState<string | null>(given);
   const [add, setAdd] = useState<string | null>(adding);
@@ -218,6 +252,10 @@ export function AccountsSheet({ onClose, adding = null, note: given = null }: { 
         : <div className={SCREEN}>
           <Heading title={t("accounts.title")} />
           {active && !given && <p data-accounts-active className="truncate text-[14px] text-ink" title={active.email}>{t("accounts.heading")} {active.email}</p>}
+          {mengbot && !given && <div data-accounts-mengbot className="rounded-lg border border-hairline/40 bg-raised px-3 py-2">
+            <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink"><BadgeCheck size={14} aria-hidden="true" className="shrink-0 text-success" />{t("mengbotAccount.title")}<span className="font-normal text-success">{t("mengbotAccount.connected")}</span></p>
+            {mengbot.email && <p className="truncate text-[13px] text-ink-secondary" title={mengbot.email}>{mengbot.email}</p>}
+          </div>}
           {note && <p role="status" data-accounts-note className="text-[13px] leading-5 text-ink-secondary">{note}</p>}
           {active && !given && <button type="button" data-accounts-sign-out className={PRIMARY} onClick={() => setConfirming(true)}>{t("accounts.signOut")}</button>}
         </div>}
