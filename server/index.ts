@@ -49,6 +49,7 @@ import { providerMcpTool, providerToolAllowKey } from "./provider/provider-tool-
 import type { CommandAllowlistResponse } from "../shared/command-allowlist.ts";
 import { claudeAccountInfo } from "./claude/claude-accounts.ts";
 import { BrowserCleanupCoordinator, requireBrowserCleanupAcknowledged } from "./browser/browser-lifecycle-cleanup.ts";
+import { DESKTOP_PRIVATE_PHONE_KEY_KIND, DESKTOP_PRIVATE_PHONE_KEY_MESSAGE, DESKTOP_PRIVATE_TOKEN_KIND, desktopPrivateSyncAckMessage, desktopPrivateSyncRequestMessage } from "../shared/runtime/desktop-private-sync.mjs";
 
 import { commandReceipt } from "./commands.ts";
 import { digestPromptLine } from "./digest.ts";
@@ -807,7 +808,20 @@ function applyDesktopMutationTokenMessage(raw: unknown): boolean {
   if (typeof message.companionToken === "string" && /^[A-Za-z0-9_-]{43}$/.test(message.companionToken)) {
     state.companionMutationToken = message.companionToken;
   }
+  // Only after both capabilities are stored: the parent stops retrying when this exact request is acknowledged.
+  acknowledgeDesktopPrivateMessage(message, DESKTOP_PRIVATE_TOKEN_KIND);
   return true;
+}
+/** Confirms over the same private parent port that one requested private-state part was applied; carries no secret. */
+function acknowledgeDesktopPrivateMessage(message: unknown, kind: string): void {
+  if (!message || typeof message !== "object" || Array.isArray(message)) return;
+  const ack = desktopPrivateSyncAckMessage(kind, (message as Record<string, unknown>).requestId);
+  if (!ack) return;
+  try {
+    utilityParentPort?.postMessage(ack);
+  } catch (error) {
+    console.warn(`[desktop-sync] could not acknowledge private state: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 const browserCleanup: BrowserCleanupCoordinator = new BrowserCleanupCoordinator({
   file: join(DATA_DIR, "browser-cleanups.json"),
@@ -827,16 +841,33 @@ const browserCleanup: BrowserCleanupCoordinator = new BrowserCleanupCoordinator(
 utilityParentPort?.on("message", (event) => {
   const message = event?.data;
   try {
-    if (applyDesktopMutationTokenMessage(message) || desktopComputer.receive(message)) return;
+    if (applyDesktopMutationTokenMessage(message)) return;
+    if (desktopComputer.receive(message)) return;
     if (handleDesktopTrustedApprovalMessage(message)) return;
     if (browserCleanup.receive(message)) return;
-    if (phoneSecrets.receive(message) || botLogins.receiveHandoff(message, postDesktopPrivateMessage, (what) => cloudConnections.handoff(what))) return;
+    if (phoneSecrets.receive(message)) {
+      if (message && typeof message === "object" && (message as Record<string, unknown>).type === DESKTOP_PRIVATE_PHONE_KEY_MESSAGE) {
+        acknowledgeDesktopPrivateMessage(message, DESKTOP_PRIVATE_PHONE_KEY_KIND);
+      }
+      return;
+    }
+    if (botLogins.receiveHandoff(message, postDesktopPrivateMessage, (what) => cloudConnections.handoff(what))) return;
     if (applyIncludedPagesMessage(message)) return; if (applyIncludedXMessage(message)) return void broadcast({ kind: "config", ...configStatus() });
     composio.applyManagedBrokerMessage(message);
   } catch (error) {
     console.error(`[desktop-sync] rejected private parent message: ${error instanceof Error ? error.message : String(error)}`);
   }
 });
+// This receiver exists now, but messages Electron queued at spawn may already have been delivered to an earlier
+// listener (server modules such as the browser egress registry attach while importing). Ask the parent to send the
+// spawn-only private state again; the parent retries until the acknowledgements above confirm it was applied.
+if (utilityParentPort) {
+  try {
+    utilityParentPort.postMessage(desktopPrivateSyncRequestMessage());
+  } catch (error) {
+    console.warn(`[desktop-sync] could not request private state: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
 
 bus.attach(registry.instances()); bus.subscribe((event) => savedSteps.observe(event));
 onKeyRejectionChange(() => { registry.forgetSnapshots(); broadcast({ kind: "config", ...configStatus() }); });

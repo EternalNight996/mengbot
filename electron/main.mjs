@@ -125,6 +125,7 @@ import { createOrgLibrary } from "./org-library.mjs";
 import { createCompanyBackups } from "./company-backups.mjs";
 import { createCompanyBackupSchedule } from "./company-backup-schedule.mjs";
 import { installServerSessions, reportOwnListeners } from "./server-session.mjs";
+import { createDesktopPrivateSync, isDesktopPrivateSyncRequest } from "../shared/runtime/desktop-private-sync.mjs";
 
 const { desktopCapabilities, nativeDesktopActions } = capabilitiesModule;
 const nativeActions = nativeDesktopActions(process.platform);
@@ -335,6 +336,9 @@ const serverSupervisor = createServerSupervisor({
     serverReady = true;
     serverStartConflictOnly = false;
     slog(`server ready pid=${proc.pid} port=${SERVER_PORT}`);
+    // Whatever was posted at spawn raced the child's receiver; once it serves, hand the private state over again
+    // with acknowledgement and retries until this exact child confirms it applied the current tokens.
+    resyncDesktopPrivateState(proc);
     void readCloudOfferBrand();
     syncManagedComposioCredentials(); includedX.serverStarted(); includedPages.serverStarted(); railChanged();
     reportOwnListeners(proc);
@@ -365,6 +369,20 @@ const serverSupervisor = createServerSupervisor({
     );
   },
   log: slog,
+});
+const desktopPrivateSync = createDesktopPrivateSync({
+  isCurrent: (proc) => serverSupervisor.isCurrent(proc),
+  post: (proc, message) => proc.postMessage(message),
+  messages: () => {
+    const parts = [{
+      kind: "desktop-token",
+      message: { type: "mengbot:desktop-mutation-token", token: desktopMutationToken, companionToken: companionMutationToken },
+    }];
+    const phoneKey = phoneSecretPrivateKeyMessage(phoneSecretIdentity);
+    if (phoneKey) parts.push({ kind: "phone-secret-key", message: phoneKey });
+    return parts;
+  },
+  log: (line) => slog(line),
 });
 
 function desktopDataDir() {
@@ -914,16 +932,6 @@ async function gatherDiagnostics() {
 
 let serverStartConflictOnly = false;
 
-function syncPhoneSecretKey(proc) {
-  const message = phoneSecretPrivateKeyMessage(phoneSecretIdentity);
-  if (!message) return;
-  try {
-    proc.postMessage(message);
-  } catch (error) {
-    slog(`phone credential key sync failed: ${error?.message ?? error}`);
-  }
-}
-
 const cloudEncryption = { available: async () => (await safeStorage.isAsyncEncryptionAvailable()) && (process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text"), encrypt: value => safeStorage.encryptStringAsync(value), decrypt: value => safeStorage.decryptStringAsync(value) }; let activeSignIn = null; const cloudAccountStore = () => (activeSignIn ??= createCloudAccountStore({ file: path.join(app.getPath("userData"), cloudTarget(process.env).file), encryption: cloudEncryption }));
 /** The local server enforces plan caps; it reads this file, so the desktop never needs to pass caps per request. */
 function publishCloudEntitlement(state) {
@@ -1225,15 +1233,16 @@ async function runCompanyBackup(kind, input, scheduled = null) {
 }
 
 function syncDesktopMutationToken(proc) {
-  try {
-    proc.postMessage({
-      type: "mengbot:desktop-mutation-token",
-      token: desktopMutationToken,
-      companionToken: companionMutationToken,
-    });
-  } catch (error) {
-    slog(`desktop mutation capability sync failed: ${error?.message ?? error}`);
-  }
+  desktopPrivateSync.sync(proc);
+}
+
+/** The private desktop state a server child needs from its first request on: the owner capability (and companion
+ * capability) plus the phone credential key, acknowledged and retried, and the local computer grant. Safe to call
+ * on spawn, when the child's own receiver asks, and when the supervisor confirms readiness; a stale child is skipped. */
+function resyncDesktopPrivateState(proc) {
+  if (!serverSupervisor.isCurrent(proc)) return;
+  syncDesktopMutationToken(proc);
+  grantLocalComputer(proc, (child) => serverSupervisor.isCurrent(child));
 }
 
 const savePhoneSecretOnce = createPhoneSecretSaveCoordinator((target, value) =>
@@ -1302,6 +1311,11 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   proc.on("message", (message) => {
     if (!serverSupervisor.isCurrent(proc)) return;
     try {
+      if (desktopPrivateSync.receive(proc, message)) return;
+      if (isDesktopPrivateSyncRequest(message)) {
+        resyncDesktopPrivateState(proc);
+        return;
+      }
       if (trustedApprovalMode.receive(proc, message)) return;
       if (managedDesktopRelay.receive(proc, message)) return;
       if (orgLibrary?.receive(message)) return;
@@ -1313,8 +1327,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   proc.once("spawn", () => {
     slog(`spawned pid=${proc.pid}`);
     if (!serverSupervisor.isCurrent(proc)) return;
-    syncDesktopMutationToken(proc);
-    syncPhoneSecretKey(proc); grantLocalComputer(proc, (child) => serverSupervisor.isCurrent(child));
+    resyncDesktopPrivateState(proc);
   });
   let exited = false;
   proc.once("exit", (code) => {
