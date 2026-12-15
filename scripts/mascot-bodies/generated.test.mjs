@@ -6,9 +6,11 @@ import { describe, expect, it } from "vitest";
 import { BODY_DEFS } from "./builders.ts";
 import { maskFromPolylines } from "./raster.ts";
 import { applyFit, boundsOf, fitTransform, flatten } from "./geometry.ts";
-import { fieldFromMask } from "./sdf.ts";
+import { fieldFromMask, sampleSdf } from "./sdf.ts";
 import { buildClouds, report } from "./solve.ts";
 import { MASCOT_BODIES, MASCOT_BODY_IDS } from "../../shared/mascot-bodies.ts";
+import { FACE_CENTRE, MOUTH_STROKE } from "../../src/components/cursor-face-data.ts";
+import { DEER_FACES, deerFaceFrame } from "../../src/components/deer-face.ts";
 import { DEER_SILHOUETTE } from "../../src/components/deer-silhouette.ts";
 
 // fileURLToPath, not `.pathname`: on Windows the latter yields "/C:/…" with a
@@ -123,5 +125,41 @@ describe("every baked anchor", () => {
       const result = report(buildClouds(0, undefined, aim), sdf, DEER_SILHOUETTE.anchor);
       expect(result.clipping, `deer clips looking (${aim.x}, ${aim.y})`).toEqual([]);
     }
+  }, 120_000);
+
+  it("keeps the designed deer eye ink, soft lids and stroked mouths inside the hand-drawn head clip", () => {
+    const clipPath = /^<path d="([^"]+)"\/>$/.exec(DEER_SILHOUETTE.clip.trim());
+    const fit = /^translate\(0 0\) scale\(([0-9.]+)\)$/.exec(DEER_SILHOUETTE.fit);
+    const sdf = fieldFromMask(maskFromPolylines(applyFit(flatten(clipPath[1]), { scale: Number(fit[1]), tx: 0, ty: 0 }), 256), 256);
+    const anchor = DEER_SILHOUETTE.anchor;
+    const toView = (x, y) => [anchor.x + (x - FACE_CENTRE[0]) * anchor.scale, anchor.y + (y - FACE_CENTRE[1]) * anchor.scale];
+    const PAD = 2;
+    let tightest = Infinity;
+    DEER_FACES.forEach((_, index) => {
+      const frame = deerFaceFrame(index, index, 1);
+      frame.rings.forEach((ring, eye) => {
+        expect(ring, `face ${index} eye ${eye}`).toHaveLength(48);
+        for (const [x, y] of ring) {
+          const margin = sampleSdf(sdf, ...toView(x, y));
+          tightest = Math.min(tightest, margin);
+          expect(margin, `face ${index} eye ${eye} at (${x.toFixed(1)}, ${y.toFixed(1)})`).toBeGreaterThanOrEqual(PAD);
+        }
+      });
+      const mouth = frame.mouth;
+      const radians = (mouth.angle * Math.PI) / 180;
+      const strokeReach = (MOUTH_STROKE / 2) * anchor.scale;
+      for (let step = 0; step <= 20; step++) {
+        const t = step / 20;
+        const lx = (1 - t) * (1 - t) * -mouth.halfWidth + t * t * mouth.halfWidth;
+        const ly = 2 * (1 - t) * t * mouth.bow;
+        const x = mouth.x + lx * Math.cos(radians) - ly * Math.sin(radians);
+        const y = mouth.y + lx * Math.sin(radians) + ly * Math.cos(radians);
+        const margin = sampleSdf(sdf, ...toView(x, y)) - strokeReach;
+        tightest = Math.min(tightest, margin);
+        expect(margin, `face ${index} mouth step ${step}`).toBeGreaterThanOrEqual(PAD);
+      }
+    });
+    // The old cursor shapes only cleared the clip by ~1 unit; the fawn's own rounded ink sits comfortably inside.
+    expect(tightest).toBeGreaterThan(20);
   }, 120_000);
 });

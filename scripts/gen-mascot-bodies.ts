@@ -10,12 +10,13 @@
 import { writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
-import { MOUTH_STROKE } from "../src/components/cursor-face-data.ts"
+import { FACE_CENTRE, MOUTH_STROKE } from "../src/components/cursor-face-data.ts"
+import { DEER_FACES, deerFaceFrame } from "../src/components/deer-face.ts"
 import { DEER_SILHOUETTE } from "../src/components/deer-silhouette.ts"
 import { BODY_DEFS, type BodyDef } from "./mascot-bodies/builders.ts"
 import { applyFit, boundsOf, fitTransform, flatten } from "./mascot-bodies/geometry.ts"
 import { maskFromPolylines } from "./mascot-bodies/raster.ts"
-import { fieldFromMask, largestInscribedCircle, type Sdf } from "./mascot-bodies/sdf.ts"
+import { fieldFromMask, largestInscribedCircle, sampleSdf, type Sdf } from "./mascot-bodies/sdf.ts"
 import { buildClouds, maxScaleAt, report } from "./mascot-bodies/solve.ts"
 
 // The fork ships the square body as the mascot (the icon is a triangle no longer).
@@ -464,7 +465,7 @@ ${entries}
 
 
 /** The deer keeps the shared face size and must clear its own head clip across every expression and aim, like every solved body. */
-function validateDeer(shared: number): number {
+function validateDeer(shared: number): { raw: number; ink: number } {
   if (DEER_SILHOUETTE.anchor.scale !== shared) {
     throw new Error(`the deer face scale ${DEER_SILHOUETTE.anchor.scale} must equal the shared face scale ${shared}`)
   }
@@ -483,7 +484,44 @@ function validateDeer(shared: number): number {
   if (clipped.length) {
     throw new Error(`the deer face clips at ${clipped.length} aim(s):\n  ${clipped.join("\n  ")}\nWiden the head clip or adjust the anchor; never relax this check.`)
   }
-  return clearance
+
+  // The fawn actually draws its own rounded eyes, soft lids and little mouths (src/components/deer-face.ts), so
+  // check that ink too: every eye outline and every stroked mouth sample must sit inside the head clip with PAD to spare.
+  const PAD = 2
+  const anchor = DEER_SILHOUETTE.anchor
+  const toView = (x: number, y: number): [number, number] => [
+    anchor.x + (x - FACE_CENTRE[0]) * anchor.scale,
+    anchor.y + (y - FACE_CENTRE[1]) * anchor.scale,
+  ]
+  let ink = Infinity
+  const spills: string[] = []
+  DEER_FACES.forEach((_, index) => {
+    const frame = deerFaceFrame(index, index, 1)
+    frame.rings.forEach((ring, eye) => {
+      for (const [x, y] of ring) {
+        const margin = sampleSdf(sdf, ...toView(x, y))
+        ink = Math.min(ink, margin)
+        if (margin < PAD) { spills.push(`face ${index} eye ${eye} at (${x.toFixed(1)}, ${y.toFixed(1)}): ${margin.toFixed(2)}`); break }
+      }
+    })
+    const mouth = frame.mouth
+    const radians = (mouth.angle * Math.PI) / 180
+    const strokeReach = (MOUTH_STROKE / 2) * anchor.scale
+    for (let step = 0; step <= 20; step++) {
+      const t = step / 20
+      const lx = (1 - t) * (1 - t) * -mouth.halfWidth + t * t * mouth.halfWidth
+      const ly = 2 * (1 - t) * t * mouth.bow
+      const x = mouth.x + lx * Math.cos(radians) - ly * Math.sin(radians)
+      const y = mouth.y + lx * Math.sin(radians) + ly * Math.cos(radians)
+      const margin = sampleSdf(sdf, ...toView(x, y)) - strokeReach
+      ink = Math.min(ink, margin)
+      if (margin < PAD) { spills.push(`face ${index} mouth at (${x.toFixed(1)}, ${y.toFixed(1)}): ${margin.toFixed(2)}`); break }
+    }
+  })
+  if (spills.length > 0) {
+    throw new Error(`the deer's drawn eyes or mouth leave the head clip:\n  ${spills.join("\n  ")}\nSoften the face shapes; never relax this check.`)
+  }
+  return { raw: clearance, ink }
 }
 
 function main(): void {
@@ -513,7 +551,7 @@ function main(): void {
   }
 
   const deerClearance = validateDeer(shared)
-  console.log(`deer (own outline) face scale ${DEER_SILHOUETTE.anchor.scale}, clearance ${deerClearance.toFixed(1)}`)
+  console.log(`deer (own outline) face scale ${DEER_SILHOUETTE.anchor.scale}, cursor-shape clearance ${deerClearance.raw.toFixed(1)}, designed-face ink clearance ${deerClearance.ink.toFixed(1)}`)
 
   const baked: Baked[] = []
   const clipped: string[] = []

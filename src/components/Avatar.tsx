@@ -20,6 +20,7 @@ import { CarvedAvatar } from "./CarvedAvatar";
 import { usePrefersReducedMotion } from "./mascot-clock";
 import { steelBodyImage } from "@/lib/steel-body";
 import { DEER_EYE_INK } from "./deer-silhouette";
+import { deerExpressionForState } from "./deer-face";
 import { DEFAULT_BOT_BODY, effectiveBotColor } from "../../shared/default-bot";
 
 export const EYE_SCALE = 1.12;
@@ -217,12 +218,14 @@ function GradientAvatarComponent(
       <CursorAvatar
         ref={inner}
         state={motionState ?? state}
-        expression={expression}
+        // The deer wears its own designed face for every state; other mascots keep the shared expression pools.
+        expression={deer ? (expression ?? deerExpressionForState(motionState ?? state)) : expression}
         size={size}
         silhouette={silhouette}
         gradient={gradient ?? gradientFor(color)}
         picture={chrome && !faceInk ? steelBodyImage(silhouette.id, size, globalThis.devicePixelRatio ?? 1) : null}
         cuteFace={(silhouette as { id: string }).id === "peach"}
+        deerFace={deer}
         eyeColor={faceInk ?? (deer ? DEER_EYE_INK : chrome ? CHROME_EYES : undefined)}
         title={label ?? null}
         lookAround={lookAround ?? (forward ? 0 : 1)}

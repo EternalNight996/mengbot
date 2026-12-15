@@ -14,6 +14,7 @@ import {
   mouthFrame,
   type Ring,
 } from "./cursor-face-data"
+import { deerCatchlightGlow, deerFaceFrame } from "./deer-face"
 import { GLYPH_EASE_MS, MOTION, VIEW_SPAN, bodyTransform, faceTravelUnits, frameFloorMs, morphUnitsPerMs, nextFrameAt, nextMascotFrame, type BodyMotion } from "./mascot-motion"
 import { mascotClock, usePrefersReducedMotion, type MascotTicket } from "./mascot-clock"
 
@@ -920,6 +921,8 @@ export interface CursorAvatarProps {
   eyeColor?: string
   /** Round, softened eyes: the default bot's peach reads friendly rather than stern. */
   cuteFace?: boolean
+  /** Deer mascot only: rounded eyes, soft lids and warm catchlights from the isolated deer face table. */
+  deerFace?: boolean
   title?: string | null
   className?: string
   style?: React.CSSProperties
@@ -956,6 +959,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
       gradient = DEFAULT_GRADIENT, picture,
       eyeColor = "#ffffff",
       cuteFace = false,
+      deerFace = false,
       title,
       className,
       style,
@@ -970,6 +974,10 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
     const mouth = useRef<SVGPathElement | null>(null)
     const glint0 = useRef<SVGCircleElement | null>(null)
     const glint1 = useRef<SVGCircleElement | null>(null)
+    const deerGlintMain0 = useRef<SVGCircleElement | null>(null)
+    const deerGlintMain1 = useRef<SVGCircleElement | null>(null)
+    const deerGlintDot0 = useRef<SVGCircleElement | null>(null)
+    const deerGlintDot1 = useRef<SVGCircleElement | null>(null)
     const bodyGroup = useRef<SVGGElement | null>(null)
     const bodyContent = useRef<SVGGElement | null>(null)
     const trailLayer = useRef<SVGGElement | null>(null)
@@ -996,6 +1004,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
       glyphs,
       paint,
       cuteFace,
+      deerFace,
       sizePx: typeof size === 'number' ? size : 160,
     }
 
@@ -1007,6 +1016,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
       currentGaze: [...GAZE[0]],
       targetGaze: [...GAZE[0]],
       expression: 0,
+      fromExpression: 0,
       morph: 1,
       velocity: 0,
       travel: 0,
@@ -1032,6 +1042,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
       e.current = from.rings
       e.currentMouth = from.mouth
       e.currentGaze = from.gaze
+      e.fromExpression = e.expression
       e.target = EXPRESSIONS[i]
       e.targetMouth = MOUTHS[i]
       e.targetGaze = GAZE[i]
@@ -1113,7 +1124,9 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
         const ox = g[0] * look
         const oy = g[1] * look
         const shown = displayed(e)
-        const shaped = p.cuteFace ? shown.map(roundEyeRing) : shown
+        // Deer opt in to their own rounded eyes and soft lids; every other mascot keeps the cursor shapes untouched.
+        const deer = p.deerFace ? deerFaceFrame(e.fromExpression, e.expression, e.morph) : null
+        const shaped = deer ? deer.rings : p.cuteFace ? shown.map(roundEyeRing) : shown
         const rings = shaped.map(ring =>
           ring.map((pt): [number, number] => [pt[0] + ox, pt[1] + oy])
         )
@@ -1144,11 +1157,38 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
           )
           el.style.opacity = depth > 0.02 ? '1' : '0'
           const glint = index === 0 ? glint0.current : glint1.current
-          if (glint) {
+          if (glint && !deer) {
             glint.setAttribute('cx', (c[0] - 6).toFixed(2))
             glint.setAttribute('cy', (c[1] - 7).toFixed(2))
             glint.setAttribute('transform', el.getAttribute('transform') ?? '')
             glint.style.opacity = depth > 0.02 ? '0.85' : '0'
+          }
+          if (deer) {
+            // Catchlights live in the eye's own transformed space, so they follow gaze, turn, spin and perspective.
+            // They fade out as the lids close (blink) and never appear on a closed-lid expression.
+            const main = index === 0 ? deerGlintMain0.current : deerGlintMain1.current
+            const dot = index === 0 ? deerGlintDot0.current : deerGlintDot1.current
+            const glow = deerCatchlightGlow(deer.open[index]!, deer.sparkle[index]!, blink) * (depth > 0.02 ? 1 : 0)
+            if (main && dot) {
+              let halfWidth = 0
+              let halfHeight = 0
+              for (const point of ring) {
+                halfWidth = Math.max(halfWidth, Math.abs(point[0] - c[0]))
+                halfHeight = Math.max(halfHeight, Math.abs(point[1] - c[1]))
+              }
+              const radius = Math.min(halfWidth, halfHeight) * 0.3
+              const transform = el.getAttribute('transform') ?? ''
+              for (const [circle, dx, dy, r, opacity] of [
+                [main, -halfWidth * 0.29, -halfHeight * 0.3, radius, 0.96],
+                [dot, halfWidth * 0.3, halfHeight * 0.3, radius * 0.42, 0.62],
+              ] as const) {
+                circle.setAttribute('cx', (c[0] + dx).toFixed(2))
+                circle.setAttribute('cy', (c[1] + dy).toFixed(2))
+                circle.setAttribute('r', r.toFixed(2))
+                circle.setAttribute('transform', transform)
+                circle.style.opacity = (glow * opacity).toFixed(3)
+              }
+            }
           }
         })
 
@@ -1161,6 +1201,23 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
           mouthEl.setAttribute('d', `M${(mcx - 11).toFixed(2)} ${mcy.toFixed(2)} Q${mcx.toFixed(2)} ${(mcy + 7).toFixed(2)} ${(mcx + 11).toFixed(2)} ${mcy.toFixed(2)}`)
           mouthEl.removeAttribute('transform')
           mouthEl.style.opacity = '1'
+        } else if (mouthEl && deer) {
+          const frameGeom = { x: deer.mouth.x, y: deer.mouth.y, angle: (deer.mouth.angle * Math.PI) / 180 }
+          const spec = [deer.mouth.halfWidth, deer.mouth.bow, 0, 0]
+          const baseLongitude = Math.asin(clamp((frameGeom.x - SPHERE_C) / SPHERE_R, -1, 1))
+          const longitude = baseLongitude + radians
+          const depth = Math.cos(longitude)
+          const perspective = Math.max(depth, 0.02) / Math.max(Math.cos(baseLongitude), 0.02)
+          mouthEl.setAttribute('d', mouthPath(frameGeom, spec))
+          mouthEl.setAttribute(
+            'transform',
+            `translate(${(SPHERE_C + SPHERE_R * Math.sin(longitude) + gx).toFixed(2)} ${(
+              frameGeom.y + gy
+            ).toFixed(2)}) scale(${clamp(perspective, 0.02, 2.4).toFixed(4)} 1) translate(${(
+              -frameGeom.x
+            ).toFixed(2)} ${(-frameGeom.y).toFixed(2)})`
+          )
+          mouthEl.style.opacity = depth > 0.02 ? '1' : '0'
         } else if (mouthEl) {
           const spec = displayedMouth(e)
           const frameGeom = mouthFrame(rings, spec)
@@ -1321,6 +1378,14 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
                 <>
                   <circle ref={glint0} fill="#ffffff" opacity="0.85" r="4.6" />
                   <circle ref={glint1} fill="#ffffff" opacity="0.85" r="4.6" />
+                </>
+              )}
+              {deerFace && (
+                <>
+                  <circle ref={deerGlintMain0} fill="#FFFDF6" opacity="0" />
+                  <circle ref={deerGlintMain1} fill="#FFFDF6" opacity="0" />
+                  <circle ref={deerGlintDot0} fill="#FFFDF6" opacity="0" />
+                  <circle ref={deerGlintDot1} fill="#FFFDF6" opacity="0" />
                 </>
               )}
               {showMouth && (

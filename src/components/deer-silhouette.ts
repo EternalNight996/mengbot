@@ -4,8 +4,11 @@ import type { MascotBody } from "../../shared/mascot-bodies";
  * MengBot's own mascot: a chibi fawn drawn from scratch as pure vector art, inspired by the
  * official deer mark (branching antlers, leaf ears, a soft face tapering to a muzzle) rather
  * than the mark itself. It is a regular gradient body: the coat, ears and antlers all take
- * the bot's gradient through {{GRADIENT}}, while the shared expression engine draws the eyes
- * and mouth on top, so every expression, blink, lip-sync and reduced-motion rule applies.
+ * the bot's gradient through {{GRADIENT}}, while the shared expression engine draws the face
+ * on top. The deer opts into its own rounded eyes, soft curved lids, catchlights and little
+ * mouths (see deer-face.ts), so every expression, blink, lip-sync and reduced-motion rule
+ * still applies while the look stays warm and fawn-like rather than borrowing the sharp
+ * cursor-eye polygons.
  *
  * Coordinates are in the 200 x 200 body space, scaled into the view box by fit exactly like
  * the squircle. The face anchor is in final view-box coordinates.
@@ -44,6 +47,7 @@ const BODY = `
     <ellipse cx="82" cy="75" rx="15" ry="5.5" fill="#FFFFFF" opacity="0.16" transform="rotate(-24 82 75)"/>
   `;
 
+/** Warm espresso-cocoa ink: softer than black, still deep enough for the white catchlights and every coat colour. */
 export const DEER_EYE_INK = "#45271A";
 
 export const DEER_SILHOUETTE = {
