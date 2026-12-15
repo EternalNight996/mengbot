@@ -33,22 +33,41 @@ it("no rows on a page that isn't offered the sheet, or while nobody is signed in
   expect(accountMenuItems({ view: null, openSheet: null, noRail: true, ...actions })).toEqual([]);
 });
 
-it("a connected MengBot API account has its own status row without pretending to be a Cloud device account", () => {
+it("a connected MengBot API account is one identity row with one explicit Sign out, never a second Cloud login", () => {
   const openMengbot = vi.fn();
-  const onlyApi = accountMenuItems({ view: { active: null }, openSheet: null, noRail: false, ...actions, mengbot: { email: "api-owner@example.test" }, onMengbot: openMengbot });
-  expect(onlyApi.map((item) => item.key)).toEqual(["mengbot-account"]);
+  const signOutMengbot = vi.fn();
+  const onlyApi = accountMenuItems({ view: { active: null }, openSheet: null, noRail: false, ...actions, mengbot: { email: "api-owner@example.test" }, onMengbot: openMengbot, onSignOutMengbot: signOutMengbot });
+  expect(onlyApi.map((item) => item.key)).toEqual(["mengbot-account", "accounts-sign-out"]);
+  expect(onlyApi.map((item) => item.label)).toEqual(["api-owner@example.test", "Sign out"]);
   expect(onlyApi[0]).toMatchObject({ heading: "MengBot account", label: "api-owner@example.test", title: "api-owner@example.test", subtitle: "API enabled" });
   expect(onlyApi[0]!.checked).toBeUndefined();
   onlyApi[0]!.onSelect();
   expect(openMengbot).toHaveBeenCalledOnce();
   expect(actions.signOut).not.toHaveBeenCalled();
+  onlyApi[1]!.onSelect();
+  expect(signOutMengbot).toHaveBeenCalledOnce();
+  expect(actions.signOut).not.toHaveBeenCalled();
 });
 
-it("with Cloud active, the Cloud account stays first and the API account keeps its separate heading before Sign out", () => {
-  const items = accountMenuItems({ view: { active: a }, openSheet: null, noRail: true, ...actions, mengbot: { email: "api-owner@example.test" }, onMengbot: vi.fn() });
-  expect(items.map((item) => item.key)).toEqual(["accounts-active", "mengbot-account", "accounts-add", "accounts-sign-out"]);
-  expect(items[0]).toMatchObject({ heading: "MengBot Cloud account", label: a.email, checked: true });
-  expect(items[1]).toMatchObject({ heading: "MengBot account", label: "api-owner@example.test", subtitle: "API enabled" });
+it("with Cloud and API active, Cloud's email is the one identity row and API stays only a secondary status before Sign out", () => {
+  const signOutMengbot = vi.fn();
+  const items = accountMenuItems({ view: { active: a }, openSheet: null, noRail: true, ...actions, mengbot: { email: "api-owner@example.test" }, onMengbot: vi.fn(), onSignOutMengbot: signOutMengbot });
+  expect(items.map((item) => item.key)).toEqual(["accounts-active", "accounts-add", "accounts-sign-out"]);
+  expect(items[0]).toMatchObject({ heading: "MengBot account", label: a.email, checked: true, note: "Connected · API enabled" });
+  expect(items[0]!.subtitle).toBeUndefined();
+  expect(JSON.stringify(items)).not.toContain("api-owner@example.test");
+  items[2]!.onSelect();
+  expect(signOutMengbot).toHaveBeenCalledOnce();
+  expect(actions.signOut).not.toHaveBeenCalled();
+});
+
+it("a Cloud-only account with the unified sign-out callback still uses it for the Sign out row", () => {
+  const signOutMengbot = vi.fn();
+  const items = accountMenuItems({ view: { active: a }, openSheet: null, noRail: false, ...actions, onSignOutMengbot: signOutMengbot });
+  expect(items).toMatchObject([{ key: "accounts-active", heading: "Signed in as" }, { key: "accounts-sign-out" }]);
+  items[1]!.onSelect();
+  expect(signOutMengbot).toHaveBeenCalledOnce();
+  expect(actions.signOut).not.toHaveBeenCalled();
 });
 
 it("without an API identity, Cloud's rows and heading are exactly as before", () => {

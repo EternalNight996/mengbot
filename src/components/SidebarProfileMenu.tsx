@@ -23,8 +23,9 @@ import {
   Zap,
 } from "lucide-react";
 
-import { accountMenuItems, AccountsSheet, cloudRowLabel, cloudSignIn, mengbotAccountMenuItem, mengbotCloudSignInItem, useAccounts } from "./AccountMenu";
-import { useMengBotApiIdentity } from "@/hooks/use-mengbot-identity";
+import { accountMenuItems, AccountsSheet, cloudRowLabel, cloudSignIn, signOutProblem, signOutSuccessToast, useAccounts } from "./AccountMenu";
+import { useMengBotIdentityState } from "@/hooks/use-mengbot-identity";
+import { signOutMengBotAccount } from "@/lib/mengbot-signout";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { AccountMoveStatus, useAccountMove, type AccountMoveKind } from "./AccountMove";
 import { InitialsAvatar } from "./Avatar";
@@ -53,6 +54,7 @@ import { cn } from "@/lib/cn";
 import { meterPercent, resetLine } from "@/lib/usage-meter";
 import type { CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
 import { activeLocale, t } from "@/lib/i18n";
+import { showToast } from "@/lib/toast";
 import { HELP_CENTER_URL, PHONE_APP_LINKS_AVAILABLE, appVersion, openExternalLink } from "@/lib/app-links";
 import { pinyin } from "pinyin-pro";
 import { useOtherServerName } from "@/lib/other-server";
@@ -592,6 +594,11 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const [aboutOpen, setAboutOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [phoneAppOpen, setPhoneAppOpen] = useState(false);
+  const [mengbotSignOutOpen, setMengbotSignOutOpen] = useState(false);
+  const [mengbotSigningOut, setMengbotSigningOut] = useState(false);
+  const [mengbotSignOutError, setMengbotSignOutError] = useState<string | null>(null);
+  // Frozen when the confirmation opens: main may publish signed-out while the last revocation is still in flight.
+  const [mengbotSignOutCopy, setMengbotSignOutCopy] = useState({ unified: false, email: "" });
   const [session, setSession] = useState<SessionState | null>(null);
   const triggerRef = useRef<HTMLSpanElement>(null);
 
@@ -648,19 +655,68 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const openCloudAccount = () => dispatch({ type: "toggleAppSettings", open: true, section: "cloudAccount" });
   const move = useAccountMove(state.config?.cloudHome === true, { onOpen: openCloudAccount, onPairPhone: () => dispatch(phonePairingSettingsAction()) });
   const accounts = useAccounts();
-  // A connected MengBot API account is the person's identity here while no Cloud device account is active. It is read
-  // only from the state bridge; the Cloud list stays the sole source for Cloud sign-in, switching and sign-out.
-  const api = useMengBotApiIdentity();
-  const apiPrimary = api !== null && accounts.loaded && accounts.view?.active == null;
-  // Signed out, the You menu's row reads Sign in: it jumps to the Cloud's sign-in instead of opening Settings to find it.
+  // One visible MengBot account: the API authorization is the person's identity unless a Cloud device account is active.
+  // Cloud's list stays the only source for Cloud switching; the API state stays the only source for API identity.
+  const mengbotState = useMengBotIdentityState();
+  const unifiedAccount = !remote && mengbotState.available && window.ogb?.app?.ownPage !== false;
+  // Any other place's page or older environment keeps the original Cloud-only presentation even if a bridge exists.
+  const api = unifiedAccount ? mengbotState.identity : null;
+  const cloudActive = accounts.view?.active ?? null;
+  const apiPrimary = api !== null && accounts.loaded && cloudActive === null;
+  // Signed out on a local page that has the MengBot account bridge, the one main login starts MengBot authorization.
+  const canonicalLogin = unifiedAccount && api === null && mengbotState.confirmed && accounts.loaded && cloudActive === null;
+  const loginChecking = unifiedAccount && api === null && !mengbotState.loaded && accounts.loaded && cloudActive === null;
+  // Older environments without that bridge keep the original Cloud row: Cloud's direct sign-in while signed out, else settings.
   const accountRow = accounts.view && !accounts.view.active
     ? () => void cloudSignIn({ begin: window.ogb?.cloudAccount?.begin, openExternal: openExternalLink })
     : openCloudAccount;
-
-  const apiMenu = api ? mengbotAccountMenuItem(api, openCloudAccount) : null;
-  const authItems = apiPrimary && cloudAccount && apiMenu
-    ? [apiMenu, mengbotCloudSignInItem(accountRow)]
-    : accountMenuItems({ ...accounts, mengbot: api, onMengbot: openCloudAccount });
+  const startMengbotSignIn = () => {
+    const bridge = window.ogb?.mengbotAccount;
+    if (!unifiedAccount || typeof bridge?.connect !== "function") return;
+    void Promise.resolve().then(() => bridge.connect()).then((result) => {
+      if (result?.status !== "error") return;
+      const said = result.code === "keyring_unavailable" ? t("mengbotAccount.keyring") : result.message || t("mengbotAccount.errorBody");
+      showToast(said, { tone: "info" });
+    }).catch(() => showToast(t("accounts.failed"), { tone: "info" }));
+  };
+  const requestMengbotSignOut = () => {
+    setMengbotSignOutCopy({ unified: api !== null, email: cloudActive?.email ?? "" });
+    setMengbotSignOutError(null);
+    setMengbotSignOutOpen(true);
+  };
+  const cancelMengbotSignOut = () => { if (!mengbotSigningOut) { setMengbotSignOutOpen(false); setMengbotSignOutError(null); } };
+  // Both grants are asked to sign out independently: a Cloud refusal/rejection cannot skip the API sign-out, and a
+  // rejected API sign-out keeps the failure visible instead of closing as if it succeeded.
+  const confirmMengbotSignOut = async () => {
+    if (mengbotSigningOut) return;
+    setMengbotSigningOut(true);
+    setMengbotSignOutError(null);
+    const activeId = accounts.view?.active?.id;
+    const cloudBridge = window.ogb?.accounts;
+    const outcome = await signOutMengBotAccount({
+      api: window.ogb?.mengbotAccount,
+      ...(activeId && cloudBridge ? { cloud: () => cloudBridge.signOut(activeId) } : {}),
+    });
+    setMengbotSigningOut(false);
+    if (outcome.cloud.result) accounts.syncView(outcome.cloud.result.view);
+    const problem = signOutProblem(outcome);
+    if (problem) { setMengbotSignOutError(problem); return; }
+    setMengbotSignOutOpen(false);
+    showToast(signOutSuccessToast(outcome));
+  };
+  const authItems = accountMenuItems({
+    ...accounts,
+    mengbot: api,
+    onMengbot: openCloudAccount,
+    ...(unifiedAccount ? { onSignOutMengbot: requestMengbotSignOut } : {}),
+  });
+  // A connected API account never shows a second Cloud sign-in. Without it, a canonical local login is named for
+  // MengBot; while its bridge is still being read no login row is shown rather than falling back to the Cloud browser.
+  const accountEntry = canonicalLogin
+    ? t("mengbotAccount.signIn")
+    : apiPrimary || loginChecking || (api !== null && !accounts.loaded)
+      ? null
+      : cloudAccount ? cloudRowLabel(accounts.view) : null;
   const items = profileMenuItems({
     phone: simple
       ? simplePhoneItems({ connected: phone.kind === "connected", onGetApp: () => setPhoneAppOpen(true) })
@@ -675,7 +731,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     update: update?.item ?? null,
     updateTop: simple ? simpleUpdateTop(update) : null,
     move: move.items,
-    account: apiPrimary ? null : cloudAccount ? cloudRowLabel(accounts.view) : null,
+    account: accountEntry,
     accounts: authItems,
     ...(account ? { simple: {
       tools: toolMenuItems({
@@ -697,7 +753,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     onAbout: () => setAboutOpen(true),
     onHelp: () => void openExternalLink(HELP_CENTER_URL),
     onFeedback: () => setFeedbackOpen(true),
-    onAccount: accountRow,
+    onAccount: canonicalLogin ? startMengbotSignIn : accountRow,
   });
   // A check in flight is not news: the row says "Checking…" where it is open, and the dot is for a result to act on.
   const noteworthy = update && updateNoteworthy(update.phase) && !updateHasButton(update.phase);
@@ -807,6 +863,19 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
         cancelLabel={t("common.cancel")}
         onCancel={accounts.cancelSignOut}
         onConfirm={accounts.confirmSignOut}
+      />
+      <ConfirmDialog
+        open={mengbotSignOutOpen}
+        title={mengbotSignOutCopy.unified ? t("accounts.signOutMengbotTitle") : t("accounts.signOutTitle", { name: mengbotSignOutCopy.email })}
+        body={<>
+          {mengbotSignOutCopy.unified ? t("accounts.signOutMengbotBody") : t("accounts.signOutBody", { email: mengbotSignOutCopy.email })}
+          {mengbotSignOutError && <span role="alert" data-account-signout-error className="mt-2 block font-medium text-danger">{mengbotSignOutError}</span>}
+        </>}
+        confirmLabel={t("accounts.signOutConfirm")}
+        cancelLabel={t("common.cancel")}
+        pending={mengbotSigningOut}
+        onCancel={cancelMengbotSignOut}
+        onConfirm={() => void confirmMengbotSignOut()}
       />
       {phoneAppOpen && <PhoneAppDialog
         open

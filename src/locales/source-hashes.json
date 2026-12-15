@@ -74430,11 +74430,23 @@
       "mengbotAccount.errorBody": "ea33e8b5e7f263643efba99f82ab185a0a2fc46d2a9e59165da2cf68e9a3dfe7",
       "mengbotAccount.keyring": "09243f994c97ebe58fba60539d629e3ce69bf372e956c101133ab128782221aa",
       "mengbotAccount.retry": "d8b8392e2c542950ca64867168e4ef87d4ad606882d5898f826b51c6d553988f",
-      "accounts.signInCloud": "050cf601d0596dd89e27b3b04dd76f95cd9ecbadf3e7a737595e71b8b40455e8",
-      "accounts.cloudHeading": "d5ca2f245345c3000fa472adcdb82ff18b614c211141d0db856a0340c10c0a9b",
       "accounts.mengbotConnected": "46eff93aed64261774bf2e0cab72b0e462363d5df731ea903e6b8c0636a6784c",
       "mengbotAccount.title": "0c1f944e5b2b4989b5c7c0b22ae9701c552b3ef019ced864ab92862c7de470bf",
-      "mengbotAccount.connected": "8e3afb2a0b92993d71dbd420b0668f5c3d6fb37059316f50b16295c856e01bb9"
+      "mengbotAccount.connected": "8e3afb2a0b92993d71dbd420b0668f5c3d6fb37059316f50b16295c856e01bb9",
+      "accounts.heading": "abc50e334be41488670a47356c2a5e8c364b4bc94d7ff3cd3f5d0b0afee560ec",
+      "accounts.needsSignIn": "51fbe1dc8a7319b7974fb540f157a3ea3edaa985b8f1d970cec9406a20122dc2",
+      "accounts.signOut": "48f0d3d397d49f135f116d947a805b49f084f637154a8e9913e7233a11dc16a0",
+      "accounts.signedOut": "c99a647715b4d444682dea0624d0323e01b13205a8403d6033492f50411faf6f",
+      "accounts.signOutTitle": "bb7963fb18fe6aefc2c02f652435a50ccf485c65a1168491f6f6794d8bf7bf2e",
+      "accounts.signOutBody": "def8ed95adfd1105721e8f6a25580ac808c417f3034968bca98220efa18a8bec",
+      "accounts.signOutConfirm": "48f0d3d397d49f135f116d947a805b49f084f637154a8e9913e7233a11dc16a0",
+      "accounts.signOutMengbotTitle": "d35e2756cd96739bf3e66d186b546200ab57fbc0ed7240e3c1e6be41763a307e",
+      "accounts.signOutMengbotBody": "1a28309003f39cd2a184386a3f7c3bb28a5532015400e04ec042feecd0e9f183",
+      "accounts.signOutFailed": "2a03884f20cc07b71ecc392fda5d12acad76c7c3067ad034c955672945ae7aba",
+      "accounts.failed": "eaabdae7501a97bffb6edc4d169c0ed1001cacf054a540b800269b5a5dc71d9f",
+      "accounts.signIn": "bfd402b2f6f3812529b55596136d3a11c51616317e3b1cd999928e2d4eae7d3f",
+      "mengbotAccount.signIn": "4c0fdbc280ca2092189bf29178262718ecda0a783116a141bc311afe37e717a0",
+      "mengbotAccount.revokeWarning": "23b29300c9be54b020936d2fc61ffe489f98f1a219c662e2f9119631f90adc8b"
     },
     "zh": {
       "settings.ai.fallback.customImage": "d6fe82764b4ebaec8bdbf2db2dcf4736c6abc95f55e7df2a13eec47e80181013",
@@ -83318,9 +83330,10 @@
       "onboarding.meet.aggregate.signIn": "cc79097b2b31ca64ff00578a142f0ddaf04a9080d16132345288ce70ffa57430",
       "onboarding.meet.aggregate.connected": "b82e0dbc20f89c68ef2033359af6d7acca9e0752a64a937b0d38a6618bdb0b2b",
       "onboarding.meet.aggregate.chooseAi": "a78fbaa3fa6f2520ffd45ed400ba04e4093eff10a66d47fe582a3c58be27eca4",
-      "accounts.signInCloud": "050cf601d0596dd89e27b3b04dd76f95cd9ecbadf3e7a737595e71b8b40455e8",
-      "accounts.cloudHeading": "d5ca2f245345c3000fa472adcdb82ff18b614c211141d0db856a0340c10c0a9b",
-      "accounts.mengbotConnected": "46eff93aed64261774bf2e0cab72b0e462363d5df731ea903e6b8c0636a6784c"
+      "accounts.mengbotConnected": "46eff93aed64261774bf2e0cab72b0e462363d5df731ea903e6b8c0636a6784c",
+      "accounts.signOutMengbotTitle": "d35e2756cd96739bf3e66d186b546200ab57fbc0ed7240e3c1e6be41763a307e",
+      "accounts.signOutMengbotBody": "1a28309003f39cd2a184386a3f7c3bb28a5532015400e04ec042feecd0e9f183",
+      "accounts.signOutFailed": "2a03884f20cc07b71ecc392fda5d12acad76c7c3067ad034c955672945ae7aba"
     }
   }
 }

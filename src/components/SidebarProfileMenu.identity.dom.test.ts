@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// The bottom account entry and the rail's account sheet must tell the truth about two separate grants:
-// the MengBot API account (mengbotAccount) and MengBot Cloud device accounts (accounts.list). These tests render the
-// real components with bridge-shaped fakes and no network.
+// One visible MengBot account: API authorization (mengbotAccount) is unified with Cloud device accounts in the entry,
+// the menu and the native rail sheet, while main still owns two separate grants/tokens. These tests render the real
+// components with push-capable bridge fakes and never touch a real account or network.
 import { createElement, type ComponentProps, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -12,6 +12,7 @@ const fx = vi.hoisted(() => ({
   config: {} as Record<string, unknown>,
   dispatch: vi.fn(),
   api: vi.fn(async () => ({ providers: [] })),
+  toast: vi.fn(),
 }));
 
 vi.mock("@/state/store", async (original) => {
@@ -22,14 +23,15 @@ vi.mock("@/state/store", async (original) => {
     useStore: () => ({ state: { ...actual.initialState, config: fx.config }, dispatch: fx.dispatch }),
   };
 });
-// Keep the account entry real; stub only unrelated, network-heavy siblings of its footer menu.
+vi.mock("@/lib/toast", () => ({ showToast: (...args: unknown[]) => fx.toast(...args) }));
+// Keep the account entry and account sheet real; stub only unrelated, network-heavy siblings of the footer menu.
 vi.mock("./AccountMove", () => ({ AccountMoveStatus: () => null, useAccountMove: () => ({ kind: null, items: [] }) }));
 vi.mock("./SidebarFooterNav", () => ({ useAutomationsNeedYou: () => false }));
 vi.mock("./SidebarPhoneButton", () => ({ useSidebarPhoneStatus: () => ({ kind: "unavailable", label: "", pairedCount: 0, connectedCount: 0 }) }));
 vi.mock("./CloudUsageMeter", () => ({ usageBridge: () => undefined }));
 vi.mock("./CloudTrialNotice", () => ({ useCloudPlanSnapshot: () => null }));
 vi.mock("@/lib/cloud-files", () => ({ useCloudFilesReady: () => false }));
-// The local owner's own profile (not a Cloud sign-in) is what the original entry shows when no API account outranks it.
+// The local owner's own profile is what the original entry shows when no API account outranks it.
 vi.mock("@/lib/session", async (original) => ({
   ...await original<typeof import("@/lib/session")>(),
   readSessionState: async () => ({ kind: "loopback" as const }),
@@ -52,9 +54,15 @@ type ApiSnapshot = {
   dreamcoin?: number | null;
   models?: string[];
   plan?: string | null;
+  warning?: string;
+  code?: string;
+  message?: string;
 };
 type CloudRow = { id: string; email: string; signIn?: true };
 type CloudView = { active: CloudRow | null };
+type CloudSignOutResult = { outcome: "signed-out" | "switched" | "moving" | "gone" | "failed"; email?: string; view: CloudView };
+type ApiOptions = { signOut?: () => Promise<ApiSnapshot> | ApiSnapshot; connect?: () => Promise<ApiSnapshot> | ApiSnapshot };
+type AccountsOptions = { signOut?: (id: string) => Promise<CloudSignOutResult> | CloudSignOutResult };
 
 const connected = (email = "mengbot996@163.com"): ApiSnapshot => ({
   status: "connected",
@@ -64,43 +72,53 @@ const connected = (email = "mengbot996@163.com"): ApiSnapshot => ({
   models: ["mengbot-deepseek-flash", "mengbot-deepseek-pro"],
 });
 
-/** A push-capable stand-in for the non-secret mengbotAccount bridge. No refresh/connect/signOut is offered on purpose. */
-function apiBridge(initial: ApiSnapshot) {
+/** Push-capable stand-in for the non-secret mengbotAccount bridge. Default signOut/connect mirror main's state push. */
+function apiBridge(initial: ApiSnapshot, options: ApiOptions = {}) {
   let current = initial;
-  let listener: ((next: ApiSnapshot) => void) | undefined;
+  const listeners = new Set<(next: ApiSnapshot) => void>();
+  const publish = (next: ApiSnapshot) => { current = next; for (const listener of [...listeners]) listener(next); };
   const state = vi.fn(async () => current);
   const onState = vi.fn((callback: (next: ApiSnapshot) => void) => {
-    listener = callback;
-    return () => { if (listener === callback) listener = undefined; };
+    listeners.add(callback);
+    return () => { listeners.delete(callback); };
+  });
+  const connect = vi.fn(async () => {
+    const next = options.connect ? await options.connect() : { status: "waiting" as const };
+    if (next?.status) publish(next);
+    return next;
+  });
+  const signOut = vi.fn(async () => {
+    const next = options.signOut ? await options.signOut() : { status: "signed-out" as const, email: current.email };
+    if (next?.status) publish(next);
+    return next;
   });
   return {
-    bridge: { state, onState },
-    state,
-    onState,
-    push(next: ApiSnapshot) {
-      current = next;
-      listener?.(next);
-    },
+    bridge: { state, onState, connect, signOut, cancel: vi.fn(async () => current), refresh: vi.fn(async () => current) },
+    state, onState, connect, signOut,
+    push: publish,
   };
 }
 
-/** A push-capable stand-in for the Cloud device-account list. Only accounts.list can say Cloud is signed in or out. */
-function accountsBridge(initial: CloudView) {
+/** Push-capable stand-in for Cloud's separate device-account list; only accounts.list can say Cloud is active. */
+function accountsBridge(initial: CloudView, options: AccountsOptions = {}) {
   let current = initial;
   const listeners = new Set<() => void>();
+  const notify = () => { for (const callback of [...listeners]) callback(); };
   const list = vi.fn(async () => current);
   const onChanged = vi.fn((callback: () => void) => {
     listeners.add(callback);
     return () => { listeners.delete(callback); };
   });
+  const signOut = vi.fn(async (id: string): Promise<CloudSignOutResult> => {
+    if (options.signOut) return options.signOut(id);
+    current = { active: null };
+    notify();
+    return { outcome: "signed-out", view: current };
+  });
   return {
-    bridge: { list, onChanged, signOut: vi.fn(async () => ({ outcome: "signed-out", view: current })) },
-    list,
-    onChanged,
-    push(next: CloudView) {
-      current = next;
-      for (const callback of [...listeners]) callback();
-    },
+    bridge: { list, onChanged, signOut },
+    list, onChanged, signOut,
+    push(next: CloudView) { current = next; notify(); },
   };
 }
 
@@ -111,16 +129,14 @@ function cloudBridge() {
   return { state, begin, onState };
 }
 
-function installOgb({ api, accounts, cloud = true }: { api?: ReturnType<typeof apiBridge>; accounts?: ReturnType<typeof accountsBridge>; cloud?: boolean } = {}) {
+function installOgb({ api, accounts, cloud = true, ownPage = true }: { api?: ReturnType<typeof apiBridge>; accounts?: ReturnType<typeof accountsBridge>; cloud?: boolean; ownPage?: boolean } = {}) {
   const cloudAccount = cloud ? cloudBridge() : undefined;
-  const workspaces = undefined;
   const ogb = {
     platform: "win32",
-    app: { version: "0.1.35-beta.20", ownPage: true },
+    app: { version: "0.1.35-beta.21", ownPage },
     ...(api ? { mengbotAccount: api.bridge } : {}),
     ...(accounts ? { accounts: accounts.bridge } : {}),
     ...(cloudAccount ? { cloudAccount } : {}),
-    workspaces,
   };
   (window as unknown as { ogb?: unknown }).ogb = ogb;
   return { cloudAccount };
@@ -141,9 +157,18 @@ const trigger = () => host.querySelector<HTMLButtonElement>('button[aria-haspopu
 const status = () => trigger().querySelector<HTMLElement>('[data-account-status="mengbot-api"]');
 const menu = () => document.body.querySelector<HTMLElement>('[data-sidebar-popover-menu]');
 const row = (key: string) => document.body.querySelector<HTMLButtonElement>(`[data-sidebar-popover-menu] [data-menu-key="${key}"]`);
-function openMenu() {
+const dialog = () => document.body.querySelector<HTMLElement>('[role="alertdialog"]');
+const dialogButton = (label: string) => [...(dialog()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((button) => button.textContent?.trim() === label);
+async function openMenu() {
   flushSync(() => trigger().click());
   return vi.waitFor(() => { expect(menu()).not.toBeNull(); expect(row("settings")).not.toBeNull(); });
+}
+async function clickLogoutAndConfirm({ confirm = "Sign out" } = {}, cancel = false) {
+  await openMenu();
+  flushSync(() => row("accounts-sign-out")!.click());
+  expect(dialog()).not.toBeNull();
+  if (cancel) { flushSync(() => dialogButton("Cancel")!.click()); return; }
+  flushSync(() => dialogButton(confirm)!.click());
 }
 
 beforeEach(() => {
@@ -151,6 +176,7 @@ beforeEach(() => {
   fx.config = {};
   fx.dispatch.mockReset();
   fx.api.mockClear();
+  fx.toast.mockReset();
   // Popover closing is instant with reduced motion; opening still renders synchronously through the portal.
   document.documentElement.dataset.reducedMotion = "true";
   host = document.createElement("div");
@@ -167,8 +193,8 @@ afterEach(() => {
   setLocale("en");
 });
 
-describe("bottom account entry: MengBot API identity", () => {
-  it("shows the connected API email and status instead of generic You, and names the Cloud sign-in separately (zh)", async () => {
+describe("bottom account entry: one unified MengBot account", () => {
+  it("API-only shows one MengBot identity and Log out, with no second Cloud login row (zh)", async () => {
     setLocale("zh");
     const api = apiBridge(connected());
     const accounts = accountsBridge({ active: null });
@@ -179,58 +205,95 @@ describe("bottom account entry: MengBot API identity", () => {
     expect(trigger().textContent).not.toContain("你");
     expect(trigger().querySelector("[data-account-identity]")?.getAttribute("data-account-identity")).toBe("mengbot-api");
     expect(status()?.textContent).toBe("已连接 · API 已开通");
-    expect(trigger().getAttribute("aria-label")).toContain("mengbot996@163.com");
-    expect(accounts.list).toHaveBeenCalled();
-    expect(api.state).toHaveBeenCalled();
 
     await openMenu();
     const apiRow = row("mengbot-account")!;
-    const cloudRow = row("account")!;
+    const logout = row("accounts-sign-out")!;
     expect(apiRow.textContent).toContain("mengbot996@163.com");
     expect(apiRow.textContent).toContain("已开通");
     expect(apiRow.parentElement?.textContent).toContain("MengBot 账号");
-    expect(cloudRow.textContent).toBe("登录 MengBot Cloud（云电脑 / 云服务）");
-    expect(apiRow.compareDocumentPosition(cloudRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const labels = [...document.body.querySelectorAll<HTMLButtonElement>("[data-sidebar-popover-menu] [data-menu-key]")].map((item) => item.textContent?.trim());
-    expect(labels).not.toContain("登录");
-    expect(JSON.stringify(labels)).not.toContain("mb_acct_");
+    expect(logout.textContent).toBe("退出登录");
+    expect(logout.querySelector("svg")?.classList.contains("lucide-log-out")).toBe(true);
+    // The account section is exactly the identity row followed by Log out; no Cloud sign-in entry exists.
+    const accountRows = [...document.body.querySelectorAll<HTMLElement>("[data-sidebar-popover-menu] [data-menu-key]")]
+      .map((item) => item.getAttribute("data-menu-key"))
+      .filter((key) => ["account", "mengbot-account", "accounts-active", "accounts-sign-out"].includes(key ?? ""));
+    expect(accountRows).toEqual(["mengbot-account", "accounts-sign-out"]);
+    expect(apiRow.compareDocumentPosition(logout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(menu()?.textContent).not.toContain("登录 MengBot Cloud");
+    expect(menu()?.textContent).not.toContain("云电脑 / 云服务");
+    expect(cloudAccount!.begin).not.toHaveBeenCalled();
+    expect(api.signOut).not.toHaveBeenCalled();
 
     fx.dispatch.mockClear();
     flushSync(() => apiRow.click());
     expect(fx.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "cloudAccount" });
-
-    // The Cloud row is still the real Cloud device sign-in, not a second MengBot API action.
-    await openMenu();
-    flushSync(() => row("account")!.click());
-    await vi.waitFor(() => expect(cloudAccount!.begin).toHaveBeenCalledOnce());
   });
 
-  it("returns to generic You and Cloud's bare Sign in after the API account disconnects", async () => {
-    const api = apiBridge(connected("api-owner@example.test"));
+  it("API-only Log out asks first: Cancel does nothing; confirm signs out main's API account and returns to signed-out (zh)", async () => {
+    setLocale("zh");
+    const api = apiBridge(connected());
     const accounts = accountsBridge({ active: null });
-    installOgb({ api, accounts });
+    const { cloudAccount } = installOgb({ api, accounts });
     mount();
-    await vi.waitFor(() => expect(trigger().textContent).toContain("api-owner@example.test"));
-    expect(trigger().textContent).toContain("Connected · API enabled");
+    await vi.waitFor(() => expect(trigger().textContent).toContain("mengbot996@163.com"));
 
-    flushSync(() => api.push({ status: "signed-out", email: "api-owner@example.test" }));
-    expect(trigger().textContent).toContain("You");
-    expect(trigger().textContent).not.toContain("api-owner@example.test");
+    await openMenu();
+    flushSync(() => row("accounts-sign-out")!.click());
+    expect(dialog()).not.toBeNull();
+    expect(dialog()?.textContent).toContain("退出 MengBot 账号？");
+    expect(dialog()?.textContent).toContain("撤销本机授权");
+    expect(dialog()?.textContent).toContain("正在运行的任务不会被取消");
+    expect(dialog()?.textContent).not.toContain("Cloud 登录");
+    expect(api.signOut).not.toHaveBeenCalled();
+    flushSync(() => dialogButton("取消")!.click());
+    expect(dialog()).toBeNull();
+    expect(api.signOut).not.toHaveBeenCalled();
+    expect(trigger().textContent).toContain("mengbot996@163.com");
+    expect(status()).not.toBeNull();
+    expect(fx.toast).not.toHaveBeenCalled();
+
+    await clickLogoutAndConfirm({ confirm: "退出登录" });
+    await vi.waitFor(() => expect(api.signOut).toHaveBeenCalledExactlyOnceWith());
+    await vi.waitFor(() => expect(trigger().textContent).toContain("你"));
+    expect(trigger().textContent).not.toContain("mengbot996@163.com");
     expect(status()).toBeNull();
     expect(trigger().querySelector("[data-account-identity]")?.getAttribute("data-account-identity")).toBe("default");
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(accounts.bridge.signOut).not.toHaveBeenCalled();
+    expect(cloudAccount!.begin).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(fx.toast).toHaveBeenCalledExactlyOnceWith("已退出登录。"));
+    // Signed out still on this local page: the main login is now the MengBot account authorization.
     await openMenu();
+    expect(row("account")?.textContent).toBe("登录 MengBot 账号");
     expect(row("mengbot-account")).toBeNull();
-    expect(row("account")?.textContent).toBe("Sign in");
+    expect(row("accounts-sign-out")).toBeNull();
   });
 
-  it("keeps Cloud active as the main identity and lists the connected API account separately", async () => {
+  it("API-only sign-out rejection is shown in the dialog and keeps the connected identity", async () => {
+    const api = apiBridge(connected("api-owner@example.test"), { signOut: async () => { throw new Error("keychain locked"); } });
+    const accounts = accountsBridge({ active: null });
+    const { cloudAccount } = installOgb({ api, accounts });
+    mount();
+    await vi.waitFor(() => expect(trigger().textContent).toContain("api-owner@example.test"));
+    await clickLogoutAndConfirm();
+    await vi.waitFor(() => expect(api.signOut).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(document.body.querySelector("[data-account-signout-error]")?.textContent).toBe("Couldn't sign out of your MengBot account. Try again in a moment."));
+    expect(dialog()).not.toBeNull();
+    expect(trigger().textContent).toContain("api-owner@example.test");
+    expect(trigger().textContent).toContain("Connected · API enabled");
+    expect(status()).not.toBeNull();
+    expect(accounts.bridge.signOut).not.toHaveBeenCalled();
+    expect(cloudAccount!.begin).not.toHaveBeenCalled();
+    expect(fx.toast).not.toHaveBeenCalled();
+  });
+
+  it("Cloud active stays the main identity, API is only a secondary status, and one confirm signs out both", async () => {
     fx.config = { profile: { name: "Local Owner", email: "local-owner@example.test" } };
     const api = apiBridge(connected("api-owner@example.test"));
     const accounts = accountsBridge({ active: { id: "cloud-a", email: "cloud-owner@example.test" } });
-    installOgb({ api, accounts });
+    const { cloudAccount } = installOgb({ api, accounts });
     mount();
-    await vi.waitFor(() => expect(api.state).toHaveBeenCalled());
-    await vi.waitFor(() => expect(accounts.list).toHaveBeenCalled());
     await vi.waitFor(() => expect(trigger().textContent).toContain("Local Owner"));
     expect(trigger().textContent).not.toContain("api-owner@example.test");
     expect(trigger().querySelector("[data-account-identity]")?.getAttribute("data-account-identity")).toBe("default");
@@ -239,18 +302,91 @@ describe("bottom account entry: MengBot API identity", () => {
     await openMenu();
     expect(row("account")?.textContent).toBe("Cloud");
     const cloudActive = row("accounts-active")!;
-    const apiRow = row("mengbot-account")!;
+    expect(row("mengbot-account")).toBeNull();
     expect(cloudActive.textContent).toContain("cloud-owner@example.test");
-    expect(cloudActive.parentElement?.textContent).toContain("MengBot Cloud account");
-    expect(apiRow.textContent).toContain("api-owner@example.test");
-    expect(apiRow.textContent).toContain("API enabled");
-    expect(apiRow.parentElement?.textContent).toContain("MengBot account");
-    expect(row("accounts-sign-out")).not.toBeUndefined();
-    expect(cloudActive.compareDocumentPosition(apiRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(apiRow.compareDocumentPosition(row("accounts-sign-out")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cloudActive.textContent).toContain("Connected · API enabled");
+    expect(cloudActive.parentElement?.textContent).toContain("MengBot account");
+    expect(cloudActive.getAttribute("role")).toBe("menuitemradio");
+    expect(menu()?.textContent).not.toContain("api-owner@example.test");
+    expect(row("accounts-sign-out")).not.toBeNull();
+
+    flushSync(() => row("accounts-sign-out")!.click());
+    expect(dialog()?.textContent).toContain("Sign out of your MengBot account?");
+    expect(dialog()?.textContent).toContain("revokes its authorization");
+    flushSync(() => dialogButton("Sign out")!.click());
+    await vi.waitFor(() => expect(api.signOut).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(accounts.bridge.signOut).toHaveBeenCalledExactlyOnceWith("cloud-a"));
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    // The local profile the original signed-out entry names is still this computer's owner, not the API email.
+    expect(trigger().textContent).toContain("Local Owner");
+    expect(trigger().textContent).not.toContain("api-owner@example.test");
+    expect(status()).toBeNull();
+    expect(fx.toast).toHaveBeenCalledExactlyOnceWith("Signed out.");
+    expect(cloudAccount!.begin).not.toHaveBeenCalled();
+    await openMenu();
+    expect(row("accounts-active")).toBeNull();
+    expect(row("mengbot-account")).toBeNull();
+    expect(row("accounts-sign-out")).toBeNull();
+    expect(row("account")?.textContent).toBe("Sign in to MengBot");
   });
 
-  it("keeps the email/status in the simple row and the collapsed rail's accessible name", async () => {
+  it("both active: a Cloud refusal still runs the API sign-out and reports the partial failure honestly", async () => {
+    fx.config = { profile: { name: "Local Owner" } };
+    const api = apiBridge(connected("api-owner@example.test"));
+    const accounts = accountsBridge({ active: { id: "cloud-a", email: "cloud-owner@example.test" } }, { signOut: async () => { throw new Error("Cloud offline"); } });
+    installOgb({ api, accounts });
+    mount();
+    await vi.waitFor(() => expect(trigger().textContent).toContain("Local Owner"));
+    await clickLogoutAndConfirm();
+    await vi.waitFor(() => expect(api.signOut).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(accounts.bridge.signOut).toHaveBeenCalledExactlyOnceWith("cloud-a"));
+    await vi.waitFor(() => expect(document.body.querySelector("[data-account-signout-error]")?.textContent).toBe("That didn't work. Try again in a moment."));
+    expect(dialog()).not.toBeNull();
+    expect(fx.toast).not.toHaveBeenCalled();
+    // The API grant is really gone, while Cloud stays the active identity because its cleanup did not confirm.
+    expect(trigger().textContent).toContain("Local Owner");
+    expect(status()).toBeNull();
+  });
+
+  it("signed out on this local page: the one login starts MengBot authorization, not the Cloud browser flow", async () => {
+    const api = apiBridge({ status: "signed-out" });
+    const accounts = accountsBridge({ active: null });
+    const { cloudAccount } = installOgb({ api, accounts });
+    mount();
+    await vi.waitFor(() => expect(api.state).toHaveBeenCalled());
+    await vi.waitFor(() => expect(accounts.list).toHaveBeenCalled());
+    expect(trigger().textContent).toContain("You");
+    expect(status()).toBeNull();
+    await openMenu();
+    expect(row("mengbot-account")).toBeNull();
+    expect(row("accounts-sign-out")).toBeNull();
+    const login = row("account")!;
+    expect(login.textContent).toBe("Sign in to MengBot");
+    flushSync(() => login.click());
+    await vi.waitFor(() => expect(api.connect).toHaveBeenCalledExactlyOnceWith());
+    expect(cloudAccount!.begin).not.toHaveBeenCalled();
+    expect(accounts.bridge.signOut).not.toHaveBeenCalled();
+    expect(fx.toast).not.toHaveBeenCalled();
+    expect(trigger().textContent).toContain("You");
+  });
+
+  it("MengBot sign-in rejection gives feedback and leaves the entry ready to retry", async () => {
+    const api = apiBridge({ status: "signed-out" }, { connect: async () => { throw new Error("offline"); } });
+    const accounts = accountsBridge({ active: null });
+    const { cloudAccount } = installOgb({ api, accounts });
+    mount();
+    await vi.waitFor(() => expect(api.state).toHaveBeenCalled());
+    await vi.waitFor(() => expect(accounts.list).toHaveBeenCalled());
+    await openMenu();
+    flushSync(() => row("account")!.click());
+    await vi.waitFor(() => expect(api.connect).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(fx.toast).toHaveBeenCalledExactlyOnceWith("That didn't work. Try again in a moment.", { tone: "info" }));
+    expect(cloudAccount!.begin).not.toHaveBeenCalled();
+    expect(trigger().textContent).toContain("You");
+    expect(status()).toBeNull();
+  });
+
+  it("keeps the email/status and unified account rows in the simple footer and collapsed rail", async () => {
     const api = apiBridge(connected());
     const accounts = accountsBridge({ active: null });
     installOgb({ api, accounts });
@@ -270,7 +406,9 @@ describe("bottom account entry: MengBot API identity", () => {
     expect(trigger().getAttribute("title")).toContain("Connected · API enabled");
     await openMenu();
     expect(row("mengbot-account")?.textContent).toContain("mengbot996@163.com");
-    expect(row("account")?.textContent).toBe("Sign in to MengBot Cloud (cloud computers and services)");
+    expect(row("accounts-sign-out")?.textContent).toBe("Sign out");
+    expect(row("account")).toBeNull();
+    expect(menu()?.textContent).not.toContain("MengBot Cloud");
 
     flushSync(() => mount({ iconOnly: true, rail: true }));
     await vi.waitFor(() => expect(trigger().getAttribute("aria-label")).toContain("mengbot996@163.com"));
@@ -279,47 +417,67 @@ describe("bottom account entry: MengBot API identity", () => {
     expect(status()).not.toBeNull();
   });
 
-  it("is safe without a renderer bridge and keeps the original You / bare Sign in when the API bridge is absent", async () => {
-    // Browser: no window.ogb at all.
+  it("is safe in a browser and keeps the old Cloud sign-in when the environment has no MengBot bridge", async () => {
     mount();
     await vi.waitFor(() => expect(trigger().textContent).toContain("You"));
     expect(status()).toBeNull();
-    expect(trigger().querySelector("[data-account-identity]")?.getAttribute("data-account-identity")).toBe("default");
     await openMenu();
     expect(row("mengbot-account")).toBeNull();
+    expect(row("accounts-sign-out")).toBeNull();
     expect(row("account")).toBeNull();
     flushSync(() => root.unmount());
     root = createRoot(host);
 
-    // Older desktop preload with Cloud accounts but no mengbotAccount bridge: fall back to the original Cloud-only UI.
     const accounts = accountsBridge({ active: null });
-    installOgb({ accounts });
+    const { cloudAccount } = installOgb({ accounts });
     mount();
     await vi.waitFor(() => expect(accounts.list).toHaveBeenCalled());
     await openMenu();
     expect(trigger().textContent).toContain("You");
     expect(status()).toBeNull();
     expect(row("mengbot-account")).toBeNull();
-    expect(row("account")?.textContent).toBe("Sign in");
+    expect(row("accounts-sign-out")).toBeNull();
+    const login = row("account")!;
+    expect(login.textContent).toBe("Sign in");
+    flushSync(() => login.click());
+    await vi.waitFor(() => expect(cloudAccount!.begin).toHaveBeenCalledExactlyOnceWith());
+    expect(fx.toast).not.toHaveBeenCalled();
   });
 
-  it("stays on the original Cloud-only entry when reading the API bridge fails", async () => {
+  it("keeps the original Cloud fallback on another place's page even if a bridge object exists", async () => {
+    const api = apiBridge(connected("api-owner@example.test"));
+    const accounts = accountsBridge({ active: null });
+    installOgb({ api, accounts, ownPage: false });
+    mount();
+    await vi.waitFor(() => expect(trigger().textContent).toContain("You"));
+    expect(status()).toBeNull();
+    expect(trigger().textContent).not.toContain("api-owner@example.test");
+    await openMenu();
+    expect(row("mengbot-account")).toBeNull();
+    expect(row("accounts-sign-out")).toBeNull();
+    expect(row("account")?.textContent).toBe("Cloud");
+  });
+
+  it("when reading the API bridge fails, keeps the original Cloud-only row instead of claiming signed-out or connected", async () => {
     const accounts = accountsBridge({ active: null });
     const state = vi.fn(async () => { throw new Error("not the local page"); });
     const onState = vi.fn(() => () => {});
+    const cloudAccount = cloudBridge();
     (window as unknown as { ogb?: unknown }).ogb = {
-      platform: "win32", app: { version: "0.1.35-beta.20", ownPage: true }, accounts: accounts.bridge, cloudAccount: cloudBridge(),
+      platform: "win32", app: { version: "0.1.35-beta.21", ownPage: true }, accounts: accounts.bridge, cloudAccount,
       mengbotAccount: { state, onState },
     };
     mount();
     await vi.waitFor(() => expect(accounts.list).toHaveBeenCalled());
     await vi.waitFor(() => expect(state).toHaveBeenCalled());
-    await Promise.resolve();
     expect(trigger().textContent).toContain("You");
     expect(status()).toBeNull();
     await openMenu();
     expect(row("mengbot-account")).toBeNull();
+    expect(row("accounts-sign-out")).toBeNull();
     expect(row("account")?.textContent).toBe("Sign in");
+    flushSync(() => row("account")!.click());
+    await vi.waitFor(() => expect(cloudAccount.begin).toHaveBeenCalledOnce());
   });
 
   it("still reads state() when an older subscription throws synchronously", async () => {
@@ -327,8 +485,8 @@ describe("bottom account entry: MengBot API identity", () => {
     const state = vi.fn(async () => connected("api-owner@example.test"));
     const onState = vi.fn(() => { throw new Error("no subscription"); });
     (window as unknown as { ogb?: unknown }).ogb = {
-      platform: "win32", app: { version: "0.1.35-beta.20", ownPage: true }, accounts: accounts.bridge, cloudAccount: cloudBridge(),
-      mengbotAccount: { state, onState },
+      platform: "win32", app: { version: "0.1.35-beta.21", ownPage: true }, accounts: accounts.bridge, cloudAccount: cloudBridge(),
+      mengbotAccount: { state, onState, signOut: vi.fn(async () => ({ status: "signed-out" })) },
     };
     mount();
     await vi.waitFor(() => expect(trigger().textContent).toContain("api-owner@example.test"));
@@ -338,37 +496,94 @@ describe("bottom account entry: MengBot API identity", () => {
   });
 });
 
-describe("account sheet on the native rail or main page", () => {
-  function mountSheet() {
-    flushSync(() => root.render(createElement(AccountsSheet, { onClose: vi.fn() })));
+describe("AccountsSheet on the native rail or main page", () => {
+  function mountSheet(onClose = vi.fn()) {
+    flushSync(() => root.render(createElement(AccountsSheet, { onClose })));
+    return onClose;
   }
+  const sheetButton = () => host.querySelector<HTMLButtonElement>("[data-accounts-sign-out]");
 
-  it("shows a connected API account even while Cloud's accounts.list has no active account", async () => {
+  it("API-only shows the connected account and an actionable Log out with confirm, cancel, failure and signed-out push", async () => {
     const api = apiBridge(connected());
+    // First reject: keep the real API identity and report the failure in the sheet.
+    api.signOut.mockRejectedValueOnce(new Error("main refused"));
     const accounts = accountsBridge({ active: null });
-    installOgb({ api, accounts });
-    mountSheet();
+    const { cloudAccount } = installOgb({ api, accounts });
+    const onClose = mountSheet();
     await vi.waitFor(() => expect(host.querySelector("[data-accounts-mengbot]")?.textContent).toContain("mengbot996@163.com"));
-    const block = host.querySelector("[data-accounts-mengbot]")!;
-    expect(block.textContent).toContain("MengBot account");
-    expect(block.textContent).toContain("API enabled");
+    expect(host.querySelector("[data-accounts-mengbot]")?.textContent).toContain("MengBot account");
+    expect(host.querySelector("[data-accounts-mengbot]")?.textContent).toContain("API enabled");
     expect(host.querySelector("[data-accounts-active]")).toBeNull();
-    expect(host.querySelector("[data-accounts-sign-out]")).toBeNull();
+    expect(sheetButton()?.textContent).toBe("Sign out");
 
-    // Disconnecting the API account removes only this block; no Cloud account was invented.
-    flushSync(() => api.push({ status: "signed-out" }));
-    expect(host.querySelector("[data-accounts-mengbot]")).toBeNull();
-    expect(host.querySelector("[data-accounts-active]")).toBeNull();
+    flushSync(() => sheetButton()!.click());
+    expect(dialog()?.textContent).toContain("Sign out of your MengBot account?");
+    expect(api.signOut).not.toHaveBeenCalled();
+    flushSync(() => dialogButton("Cancel")!.click());
+    expect(dialog()).toBeNull();
+    expect(api.signOut).not.toHaveBeenCalled();
+    expect(host.querySelector("[data-accounts-mengbot]")).not.toBeNull();
+
+    flushSync(() => sheetButton()!.click());
+    flushSync(() => dialogButton("Sign out")!.click());
+    await vi.waitFor(() => expect(api.signOut).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(host.querySelector("[data-accounts-signout-error]")?.textContent).toBe("Couldn't sign out of your MengBot account. Try again in a moment."));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(fx.toast).not.toHaveBeenCalled();
+    expect(host.querySelector("[data-accounts-mengbot]")?.textContent).toContain("mengbot996@163.com");
+    expect(sheetButton()).not.toBeNull();
+
+    // The next confirm is confirmed by main (the fake pushes signed-out like electron/mengbot-account.mjs).
+    flushSync(() => sheetButton()!.click());
+    flushSync(() => dialogButton("Sign out")!.click());
+    await vi.waitFor(() => expect(api.signOut).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(host.querySelector("[data-accounts-mengbot]")).toBeNull());
+    expect(host.querySelector("[data-accounts-signout-error]")).toBeNull();
+    expect(sheetButton()).toBeNull();
+    expect(accounts.bridge.signOut).not.toHaveBeenCalled();
+    expect(cloudAccount!.begin).not.toHaveBeenCalled();
+    expect(fx.toast).toHaveBeenCalledExactlyOnceWith("Signed out.");
+    expect(host.textContent).not.toContain("mb_acct_");
   });
 
-  it("lists both grants when Cloud is active as well, without a token or fake Cloud session", async () => {
+  it("Cloud and API both active: one Cloud-primary summary with API as secondary status; confirm signs out both", async () => {
     const api = apiBridge(connected("api-owner@example.test"));
     const accounts = accountsBridge({ active: { id: "cloud-a", email: "cloud-owner@example.test" } });
     installOgb({ api, accounts });
-    mountSheet();
-    await vi.waitFor(() => expect(host.querySelector("[data-accounts-mengbot]")?.textContent).toContain("api-owner@example.test"));
+    const onClose = mountSheet();
     await vi.waitFor(() => expect(host.querySelector("[data-accounts-active]")?.textContent).toContain("cloud-owner@example.test"));
+    await vi.waitFor(() => expect(host.querySelector("[data-accounts-mengbot-status]")?.textContent).toBe("Connected · API enabled"));
+    // Only the Cloud identity is primary; the connected API grant is secondary status, never a second account card or email.
+    expect(host.querySelector("[data-accounts-mengbot]")).toBeNull();
+    expect(host.textContent).not.toContain("api-owner@example.test");
     expect(host.querySelector("[data-accounts-sign-out]")).not.toBeNull();
+
+    flushSync(() => sheetButton()!.click());
+    expect(dialog()?.textContent).toContain("Sign out of your MengBot account?");
+    flushSync(() => dialogButton("Sign out")!.click());
+    await vi.waitFor(() => expect(api.signOut).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(accounts.bridge.signOut).toHaveBeenCalledExactlyOnceWith("cloud-a"));
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(host.querySelector("[data-accounts-mengbot-status]")).toBeNull());
+    expect(host.querySelector("[data-accounts-active]")).toBeNull();
+    expect(host.querySelector("[data-accounts-sign-out]")).toBeNull();
+    expect(fx.toast).toHaveBeenCalledExactlyOnceWith("Signed out.");
     expect(host.textContent).not.toContain("mb_acct_");
+  });
+
+  it("keeps the legacy Cloud-only sheet path when there is no MengBot bridge", async () => {
+    const accounts = accountsBridge({ active: { id: "cloud-a", email: "cloud-owner@example.test" } });
+    installOgb({ accounts });
+    const onClose = mountSheet();
+    await vi.waitFor(() => expect(host.querySelector("[data-accounts-active]")?.textContent).toContain("cloud-owner@example.test"));
+    expect(host.querySelector("[data-accounts-mengbot-status]")).toBeNull();
+    expect(sheetButton()).not.toBeNull();
+    flushSync(() => sheetButton()!.click());
+    expect(dialog()?.textContent).toContain("Sign out of cloud-owner@example.test?");
+    flushSync(() => dialogButton("Sign out")!.click());
+    await vi.waitFor(() => expect(accounts.bridge.signOut).toHaveBeenCalledExactlyOnceWith("cloud-a"));
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(fx.toast).toHaveBeenCalledExactlyOnceWith("Signed out.");
   });
 });

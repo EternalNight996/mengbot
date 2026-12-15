@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { BadgeCheck, Check, Cloud, LogOut, Plus, UserRound, X } from "lucide-react";
+import { BadgeCheck, Check, LogOut, Plus, UserRound, X } from "lucide-react";
 import type { AccountsView, AccountSwitchResult, RailOpenResult } from "../../electron/cloud-account.mjs";
 import { useMengBotApiIdentity, type MengBotApiIdentity } from "@/hooks/use-mengbot-identity";
+import { signOutMengBotAccount, type UnifiedSignOutOutcome } from "@/lib/mengbot-signout";
 import { cn } from "@/lib/cn";
 import type { CloudSignInPhase } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";
@@ -34,6 +35,20 @@ export function switchNote(result: Pick<RailOpenResult | AccountSwitchResult, "o
   }
 }
 
+/** Why a unified sign-out did not finish, or null only when every requested grant confirmed signed-out. */
+export function signOutProblem(outcome: UnifiedSignOutOutcome): string | null {
+  if (outcome.api.attempted && !outcome.api.ok) return t("accounts.signOutFailed");
+  if (outcome.cloud.attempted && !outcome.cloud.ok) {
+    return outcome.cloud.result ? switchNote(outcome.cloud.result) ?? t("accounts.signOutFailed") : t("accounts.failed");
+  }
+  return null;
+}
+
+/** The one message after a confirmed sign-out; a best-effort server revocation warning is never hidden. */
+export function signOutSuccessToast(outcome: UnifiedSignOutOutcome): string {
+  return outcome.api.warning === "revoke_failed" ? t("mengbotAccount.revokeWarning") : t("accounts.signedOut");
+}
+
 /** Who is signed in on this device, on this app's own page; on any other page, only whether main offers the sheet. */
 export function useAccounts(): AccountsAccess & {
   /** Whether this app page has read the Cloud account list once. Other pages have no list to read. */
@@ -44,6 +59,8 @@ export function useAccounts(): AccountsAccess & {
   pendingSignOut: { id: string; email: string } | null;
   confirmSignOut(): void;
   cancelSignOut(): void;
+  /** Applies the view returned by accounts.signOut right away, before main's change event reaches this page. */
+  syncView(view: AccountsView): void;
 } {
   const bridge = window.ogb?.remoteClient?.active ? undefined : window.ogb?.accounts;
   const remote = window.ogb?.accountSheet;
@@ -94,6 +111,7 @@ export function useAccounts(): AccountsAccess & {
     pendingSignOut,
     confirmSignOut: () => { const pending = pendingSignOut; setPendingSignOut(null); if (pending) performSignOut(pending.id); },
     cancelSignOut: () => setPendingSignOut(null),
+    syncView: (next) => setView(next),
   };
 }
 
@@ -103,7 +121,7 @@ export function cloudRowLabel(view: AccountsView | null): string {
   return t(view && !view.active ? "accounts.signIn" : "settings.section.cloudAccount");
 }
 
-/** The connected MengBot API account's own row: a different grant from the Cloud device accounts. A tap opens where it can be managed. */
+/** The connected MengBot account's identity row. A tap opens where its API authorization can be managed. */
 export function mengbotAccountMenuItem(api: MengBotApiIdentity, onSelect: () => void): SidebarMenuItem {
   const email = api.email ?? t("mengbotAccount.title");
   return {
@@ -115,11 +133,6 @@ export function mengbotAccountMenuItem(api: MengBotApiIdentity, onSelect: () => 
     icon: <BadgeCheck size={18} />,
     onSelect,
   };
-}
-
-/** The Cloud's own sign-in, named in full while a MengBot API account is already connected so the two grants are not confused. */
-export function mengbotCloudSignInItem(onSelect: () => void): SidebarMenuItem {
-  return { key: "account", label: t("accounts.signInCloud"), icon: <Cloud size={18} />, wrap: true, onSelect };
 }
 
 /** The You menu's Sign in row goes straight to the Cloud's sign-in in the browser, not Settings → Cloud: Settings only
@@ -142,23 +155,31 @@ export async function cloudSignIn({ begin, openExternal }: {
   await openExternal(cloudAccountUrl());
 }
 
-/** The You menu's last rows: who is signed in here and Sign out. The other accounts are on the rail, and so is Add another account,
- * in its ＋; with no rail beside this page (nothing to list but This computer, or the person hid it) it is here. On another page,
- * one row that opens the sheet, with no address. Signed out: nothing, as Settings has the sign-in. */
-export function accountMenuItems({ view, openSheet, noRail, signOut, add, mengbot = null, onMengbot }: AccountsAccess & {
-  /** The connected MengBot API account, when known. It never stands in for an active Cloud device account. */
+/**
+ * The You menu's account section: one MengBot account identity, optional Cloud multi-account controls, and Sign out.
+ * With an API account the rows are one identity + Sign out; while Cloud is also active its current email is the primary
+ * label and the API connection is only a secondary note. Without an API account, Cloud's original rows are unchanged.
+ * `onSignOutMengbot` is the unified sign-out (both grants); without it the old Cloud-only callback is used.
+ */
+export function accountMenuItems({ view, openSheet, noRail, signOut, add, mengbot = null, onMengbot, onSignOutMengbot }: AccountsAccess & {
   mengbot?: MengBotApiIdentity | null;
   onMengbot?: () => void;
+  onSignOutMengbot?: () => void;
 }): SidebarMenuItem[] {
   if (openSheet) return [{ key: "accounts-sheet", label: t("accounts.manage"), icon: <UserRound size={18} />, onSelect: openSheet }];
   const active = view?.active;
   const api = mengbot ? mengbotAccountMenuItem(mengbot, onMengbot ?? (() => {})) : null;
-  if (!active) return api ? [api] : [];
+  const logout: SidebarMenuItem = {
+    key: "accounts-sign-out",
+    label: t("accounts.signOut"),
+    icon: <LogOut size={18} />,
+    onSelect: () => { if (onSignOutMengbot) onSignOutMengbot(); else if (active) signOut(active.id); },
+  };
+  if (!active) return api ? [api, logout] : [];
   return [
-    { key: "accounts-active", heading: api ? t("accounts.cloudHeading") : t("accounts.heading"), label: active.email, title: active.email, checked: true, icon: <Check size={18} />, disabled: !active.signIn, ...(active.signIn ? { subtitle: t("accounts.needsSignIn") } : {}), onSelect: () => { if (active.signIn) add(active.email); } },
-    ...(api ? [api] : []),
+    { key: "accounts-active", heading: api ? t("mengbotAccount.title") : t("accounts.heading"), label: active.email, title: active.email, checked: true, icon: <Check size={18} />, disabled: !active.signIn, ...(active.signIn ? { subtitle: t("accounts.needsSignIn") } : {}), ...(api ? { note: t("accounts.mengbotConnected") } : {}), onSelect: () => { if (active.signIn) add(active.email); } },
     ...(noRail ? [{ key: "accounts-add", label: t("accounts.add"), icon: <Plus size={18} />, onSelect: () => add() }] : []),
-    { key: "accounts-sign-out", label: t("accounts.signOut"), icon: <LogOut size={18} />, onSelect: () => signOut(active.id) },
+    logout,
   ];
 }
 
@@ -223,11 +244,16 @@ function AddAccount({ start, onDone, onBack }: { start: string; onDone: (note: s
  * (`note`). `adding`: the sign-in, for this address when it has one: Add another account, or a saved account whose sign-in ended. */
 export function AccountsSheet({ onClose, adding = null, note: given = null }: { onClose: () => void; adding?: string | null; note?: string | null }) {
   const bridge = window.ogb?.accounts;
+  const apiBridge = window.ogb?.mengbotAccount;
   const mengbot = useMengBotApiIdentity();
   const [view, setView] = useState<AccountsView | null>(null);
   const [note, setNote] = useState<string | null>(given);
   const [add, setAdd] = useState<string | null>(adding);
   const [confirming, setConfirming] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+  // Frozen at the click: the API identity may clear before the Cloud revocation/result settles.
+  const [signOutCopy, setSignOutCopy] = useState({ unified: false, email: "" });
   useEffect(() => {
     if (!bridge) return;
     const read = () => { void bridge.list().then(setView).catch(() => setNote(t("accounts.failed"))); };
@@ -244,6 +270,28 @@ export function AccountsSheet({ onClose, adding = null, note: given = null }: { 
     }, () => setNote(t("accounts.failed")));
   };
   const active = view?.active ?? null;
+  const canSignOut = active !== null || mengbot !== null;
+  // With the MengBot account bridge present one confirmation signs out every grant this computer holds: the active
+  // Cloud device account (through the existing accounts bridge, keeping its cleanup) and the API account. A legacy
+  // preload without that bridge keeps the original Cloud-only path.
+  const signOutWithMengbot = async () => {
+    if (signingOut || !canSignOut) return;
+    setSigningOut(true);
+    setNote(null);
+    setSignOutError(null);
+    const activeId = active?.id;
+    const outcome = await signOutMengBotAccount({
+      api: apiBridge,
+      ...(activeId && bridge ? { cloud: () => bridge.signOut(activeId) } : {}),
+    });
+    setSigningOut(false);
+    setConfirming(false);
+    if (outcome.cloud.result) setView(outcome.cloud.result.view);
+    const problem = signOutProblem(outcome);
+    if (problem) { setSignOutError(problem); return; }
+    onClose();
+    showToast(signOutSuccessToast(outcome));
+  };
   return <div className="ui-scrim fixed inset-0 z-[60] flex items-center justify-center p-4" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
     <div role="dialog" aria-modal="true" aria-labelledby="cloud-add-title" data-accounts-sheet className={cn(SHEET, "relative w-full max-w-[420px]")}>
       <button type="button" onClick={onClose} aria-label={t("accounts.close")} className={cn(CLOSE, "absolute end-4 top-4 z-10")}><X size={16} /></button>
@@ -252,22 +300,29 @@ export function AccountsSheet({ onClose, adding = null, note: given = null }: { 
         : <div className={SCREEN}>
           <Heading title={t("accounts.title")} />
           {active && !given && <p data-accounts-active className="truncate text-[14px] text-ink" title={active.email}>{t("accounts.heading")} {active.email}</p>}
-          {mengbot && !given && <div data-accounts-mengbot className="rounded-lg border border-hairline/40 bg-raised px-3 py-2">
+          {active && mengbot && !given && <p data-accounts-mengbot-status className="inline-flex items-center gap-1.5 text-[13px] text-success"><BadgeCheck size={14} aria-hidden="true" className="shrink-0" />{t("accounts.mengbotConnected")}</p>}
+          {!active && mengbot && !given && <div data-accounts-mengbot className="rounded-lg border border-hairline/40 bg-raised px-3 py-2">
             <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink"><BadgeCheck size={14} aria-hidden="true" className="shrink-0 text-success" />{t("mengbotAccount.title")}<span className="font-normal text-success">{t("mengbotAccount.connected")}</span></p>
             {mengbot.email && <p className="truncate text-[13px] text-ink-secondary" title={mengbot.email}>{mengbot.email}</p>}
           </div>}
           {note && <p role="status" data-accounts-note className="text-[13px] leading-5 text-ink-secondary">{note}</p>}
-          {active && !given && <button type="button" data-accounts-sign-out className={PRIMARY} onClick={() => setConfirming(true)}>{t("accounts.signOut")}</button>}
+          {signOutError && <p role="alert" data-accounts-signout-error className="text-[13px] leading-5 text-danger">{signOutError}</p>}
+          {canSignOut && !given && <button type="button" data-accounts-sign-out disabled={signingOut} className={PRIMARY} onClick={() => { setNote(null); setSignOutError(null); setSignOutCopy({ unified: mengbot !== null, email: active?.email ?? "" }); setConfirming(true); }}>{t("accounts.signOut")}</button>}
         </div>}
     </div>
     <ConfirmDialog
-      open={confirming && active !== null}
-      title={t("accounts.signOutTitle")}
-      body={t("accounts.signOutBody", { email: active?.email ?? "" })}
+      open={confirming}
+      title={signOutCopy.unified ? t("accounts.signOutMengbotTitle") : t("accounts.signOutTitle", { name: signOutCopy.email })}
+      body={signOutCopy.unified ? t("accounts.signOutMengbotBody") : t("accounts.signOutBody", { email: signOutCopy.email })}
       confirmLabel={t("accounts.signOutConfirm")}
       cancelLabel={t("common.cancel")}
-      onCancel={() => setConfirming(false)}
-      onConfirm={() => { setConfirming(false); if (active) signOut(active.id); }}
+      pending={signingOut}
+      onCancel={() => { if (!signingOut) setConfirming(false); }}
+      onConfirm={() => {
+        if (signingOut) return;
+        if (!apiBridge) { setConfirming(false); if (active) signOut(active.id); return; }
+        void signOutWithMengbot();
+      }}
     />
   </div>;
 }
