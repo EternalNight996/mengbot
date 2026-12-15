@@ -13,8 +13,9 @@ import { isDreamyBody, isHalloweenBody, type BotBodyId } from "../../../shared/b
 import { useHalloweenDressed, wornBody } from "@/lib/halloween-dress";
 import { useDreamyDressed, wornDreamyBody } from "@/lib/dreamy-dress";
 import { MengAvatar } from "../Avatar";
+import { MengDeerAvatar, wearsOfficialDeerMark } from "../MengDeerAvatar";
 import { AvatarImageGenerator } from "../AvatarImageGenerator";
-import { AvatarFraming, OrganizationAvatarIcons, RESET_MASCOT_PATCH, useAvatarImage, type AvatarPatch } from "../avatar-editing";
+import { AvatarFraming, OrganizationAvatarIcons, resetMascotPatch, useAvatarImage, type AvatarPatch } from "../avatar-editing";
 import { Segmented } from "./rows";
 import { MascotFaceColorPicker } from "../MascotFaceColorPicker";
 
@@ -71,6 +72,11 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
   const dressed = useHalloweenDressed();
   const dreamyDressed = useDreamyDressed();
   const costume = dreamyDressed ? wornDreamyBody(bot.mascotBody, bot.color, true) : wornBody(bot.mascotBody, bot.color, dressed);
+  // MengBot's own look in this popover is the shipped official deer mark, not an editable mascot body.
+  const officialDeer = wearsOfficialDeerMark(bot, dressed || dreamyDressed);
+  // Recolouring or re-inking the official mark means the person wants an editable mascot again: choose the cursor
+  // body in the same patch so their choice shows at once instead of being saved invisibly behind the logo.
+  const customizeOfficialMark = (patch: AvatarPatch): AvatarPatch => officialDeer ? { ...patch, mascotBody: "cursor" } : patch;
   const [moreLooks, setMoreLooks] = useState(() =>
     dressed || dreamyDressed || isHalloweenBody(body) || isDreamyBody(body) || Boolean(bot.mascotExpression && bot.mascotExpression !== "idle"));
   const dressedAs = costume !== body
@@ -92,7 +98,9 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
         !showsImage && body === id ? "bg-ink/[0.08] ring-[1.5px] ring-inset ring-ink/25" : "hover:bg-ink/[0.05]",
       )}
     >
-      <MengAvatar color={bot.color} faceColor={bot.mascotFaceColor} bodyId={id} size={40} animated={false} trackPointer={false} />
+      {id === "cursor" && officialDeer
+        ? <MengDeerAvatar size={40} animated={false} label={bot.name || "MengBot"} />
+        : <MengAvatar color={bot.color} faceColor={bot.mascotFaceColor} bodyId={id} size={40} animated={false} trackPointer={false} />}
     </button>
   );
 
@@ -132,7 +140,7 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
           type="button"
           data-avatar-reset
           disabled={busy}
-          onClick={() => onPatch(RESET_MASCOT_PATCH)}
+          onClick={() => onPatch(resetMascotPatch(bot))}
           className="ml-auto rounded-lg px-[11px] py-[5px] text-[13px] text-ink-secondary hover:text-ink disabled:opacity-50"
         >
           {t("botPanel.avatar.reset")}
@@ -154,7 +162,7 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
                   aria-pressed={bot.color === color}
                   aria-label={`Use ${color} mascot color`}
                   title={t(MENG_COLOR_LABEL[color])}
-                  onClick={() => pickMascot({ color })}
+                  onClick={() => pickMascot(customizeOfficialMark({ color }))}
                   className={cn(
                     "size-6 rounded-full disabled:opacity-50",
                     bot.color === color && "ring-2 ring-ink/80 ring-offset-2 ring-offset-menu",
@@ -163,7 +171,7 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
                 />
               ))}
             </div>
-            <MascotFaceColorPicker bot={bot} disabled={busy} onPatch={pickMascot} />
+            <MascotFaceColorPicker bot={bot} disabled={busy} onPatch={(patch) => pickMascot(customizeOfficialMark(patch))} />
             <button
               type="button"
               data-avatar-more

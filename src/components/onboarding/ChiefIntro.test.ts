@@ -9,8 +9,7 @@ import type { Bot } from "@/state/store";
 
 const f = vi.hoisted(() => ({ state: {} as { bots: Bot[]; instances: unknown[] }, dispatch: vi.fn(), landed: vi.fn(), onDone: vi.fn(), onLeave: vi.fn(), reduced: true }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: f.state, dispatch: f.dispatch }) }));
-vi.mock("@/components/Avatar", () => ({ BotAvatar: () => null, MengAvatar: () => null }));
-vi.mock("@/components/mascot-clock", () => ({ usePrefersReducedMotion: () => f.reduced }));
+vi.mock("@/components/mascot-clock", async (original) => ({ ...(await original<typeof import("@/components/mascot-clock")>()), usePrefersReducedMotion: () => f.reduced }));
 vi.mock("@/lib/default-bot", async (original) => ({ ...(await original<typeof import("@/lib/default-bot")>()), useViewerEmail: () => null }));
 vi.mock("@/lib/mengbot-landing", () => ({ FLIGHT_MS: 700, landInSidebar: (input: { botId: string; commit: () => void }) => { f.landed(input.botId); input.commit(); } }));
 const { CHIEF_FADE_MS, CHIEF_GUARD_MS, ChiefIntro } = await import("./ChiefIntro");
@@ -191,5 +190,17 @@ describe("the introduction", () => {
     expect(f.onDone).not.toHaveBeenCalled();
     expect(text()).toContain("Introducing your Chief of Staff");
     expect(welcoming).toBe("meng");
+  });
+
+  it("introduces MengBot with the official deer mark, never the legacy peach mascot", async () => {
+    await show();
+    const mark = host.querySelector<HTMLElement>("[data-meng-deer-avatar]");
+    expect(mark).not.toBeNull();
+    const image = mark!.querySelector("img")!;
+    expect(image.getAttribute("src")).toBe("/app-icon.svg");
+    expect(image.getAttribute("alt")).toBe("MengBot");
+    expect(image.getAttribute("width")).toBe(mark!.style.width.replace("px", ""));
+    expect(host.innerHTML).not.toContain("data-meng-peach");
+    expect(host.innerHTML).not.toContain("mascot-base");
   });
 });

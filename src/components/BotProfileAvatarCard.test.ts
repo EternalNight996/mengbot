@@ -104,3 +104,36 @@ describe("BotProfileAvatarCard body picker", () => {
     }
   });
 });
+
+describe("BotProfileAvatarCard for the built-in MengBot", () => {
+  it("shows the official deer mark in the large preview and the selected first cell, with no legacy peach", () => {
+    const markup = renderCard(makeBot({ defaultBot: {}, color: "chrome" }));
+    expect(markup.match(/data-meng-deer-avatar/g)).toHaveLength(2);
+    expect(markup).toContain('src="/app-icon.svg"');
+    expect(markup).toContain(`aria-pressed="true" aria-label="Use the ${MASCOT_BODIES.cursor.name} body"`);
+    expect(markup).not.toContain("data-meng-peach");
+    expect(markup).not.toContain("mascot-base");
+  });
+
+  it("keeps the deer mark when only the colour changed, and still presses the first cell", () => {
+    const markup = renderCard(makeBot({ defaultBot: {}, color: "blue" }));
+    expect(markup.match(/data-meng-deer-avatar/g)).toHaveLength(2);
+    expect(markup).toContain(`aria-pressed="true" aria-label="Use the ${MASCOT_BODIES.cursor.name} body"`);
+    expect(markup).not.toContain("data-meng-peach");
+  });
+
+  it("shows a chosen mascot body again and presses its own cell instead of the deer", () => {
+    const markup = renderCard(makeBot({ defaultBot: {}, color: "blue", mascotBody: "hexagon" }));
+    expect(markup).not.toContain("data-meng-deer-avatar");
+    expect(markup).not.toContain("data-meng-peach");
+    expect(markup).toContain(MASCOT_BODIES.hexagon.fit);
+    expect(markup).toContain(`aria-pressed="true" aria-label="Use the ${MASCOT_BODIES.hexagon.name} body"`);
+    expect(markup).toContain(`aria-pressed="false" aria-label="Use the ${MASCOT_BODIES.cursor.name} body"`);
+  });
+
+  it("still shows an uploaded picture with a flat crop instead of the deer", () => {
+    const markup = renderCard(makeBot({ defaultBot: {}, color: "chrome", avatarUrl: "/api/attachments/cat.webp", avatarCrop: "circle" }));
+    expect(markup).toContain('src="/api/attachments/cat.webp"');
+    expect(markup).not.toContain("data-meng-deer-avatar");
+  });
+});

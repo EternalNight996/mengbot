@@ -25,8 +25,9 @@ describe("MengAvatar body", () => {
   });
 
   it("wears the body it is given", () => {
-    const markup = render({ bodyId: "star" });
-    expect(markup).toContain(MASCOT_BODIES.star.fit);
+    // hexagon is only a classic mascot body: "star" also names a Dreamy carved body, which MengAvatar resolves first.
+    const markup = render({ bodyId: "hexagon" });
+    expect(markup).toContain(MASCOT_BODIES.hexagon.fit);
   });
 
   it("falls back to the shipped body for an unknown body", () => {
@@ -109,6 +110,79 @@ describe("BotAvatar's two avatar outcomes", () => {
     const markup = renderBot({ avatarUrl: undefined, avatarCrop: "circle" });
     expect(markup).not.toContain("<img");
     expect(markup).toContain("<svg");
+  });
+});
+
+describe("BotAvatar for the built-in MengBot", () => {
+  const renderMeng = (bot: Partial<BotAvatarProps["bot"]> = {}) => renderBot({ defaultBot: {}, color: "chrome", ...bot });
+
+  it("wears the shipped official deer mark instead of the legacy peach artwork", () => {
+    const markup = renderMeng();
+    expect(markup).toContain('data-meng-deer-avatar=""');
+    expect(markup).toMatch(/<img[^>]*src="\/app-icon\.svg"/);
+    expect(markup).toContain('alt="MengBot"');
+    expect(markup).toContain('width="44"');
+    expect(markup).toContain('height="44"');
+    expect(markup).not.toContain("data-meng-peach");
+    expect(markup).not.toContain("mascot-base");
+    expect(markup).not.toContain("<svg");
+    expect(markup).not.toContain("<image");
+  });
+
+  it("uses the requested size and accessible label", () => {
+    const markup = renderToStaticMarkup(createElement(BotAvatar, { bot: { defaultBot: {}, color: "chrome", name: "参谋长" }, size: 64 }));
+    expect(markup).toContain('width="64"');
+    expect(markup).toContain('height="64"');
+    expect(markup).toContain('alt="参谋长"');
+    expect(markup).toContain('role="button"');
+  });
+
+  it("keeps the deer mark while an uploaded picture exists but the mascot crop is active", () => {
+    const markup = renderMeng({ avatarUrl: "/api/attachments/cat.webp", avatarCrop: "mascot" });
+    expect(markup).toContain("data-meng-deer-avatar");
+    expect(markup).not.toContain("/api/attachments/cat.webp");
+    expect(markup).not.toContain("data-meng-peach");
+  });
+
+  it("still shows a flat-cropped uploaded picture instead of the mark", () => {
+    for (const avatarCrop of ["circle", "rounded", "square"] as const) {
+      const markup = renderMeng({ avatarUrl: "/api/attachments/cat.webp", avatarCrop });
+      expect(markup).toContain('src="/api/attachments/cat.webp"');
+      expect(markup).not.toContain("data-meng-deer-avatar");
+      expect(markup).not.toContain("<svg");
+    }
+  });
+
+  it("keeps the mark when only colour, expression or face ink changed, never falling back to the peach", () => {
+    for (const bot of [
+      { color: "blue" as const },
+      { color: "green" as const, mascotExpression: "proud" as const },
+      { color: "chrome" as const, mascotFaceColor: "white" as const },
+    ]) {
+      const markup = renderMeng(bot);
+      expect(markup).toContain("data-meng-deer-avatar");
+      expect(markup).toContain('src="/app-icon.svg"');
+      expect(markup).not.toContain("data-meng-peach");
+    }
+  });
+
+  it("lets MengBot wear a mascot body its person chose", () => {
+    const markup = renderMeng({ color: "blue", mascotBody: "hexagon" });
+    expect(markup).not.toContain("data-meng-deer-avatar");
+    expect(markup).not.toContain("data-meng-peach");
+    expect(markup).toContain(MASCOT_BODIES.hexagon.fit);
+  });
+
+  it("leaves ordinary bots on the mascot path, including the picture-backed chrome cursor", () => {
+    const ordinary = renderBot({ color: "blue", mascotBody: "hexagon" });
+    expect(ordinary).not.toContain("data-meng-deer-avatar");
+    expect(ordinary).toContain(MASCOT_BODIES.hexagon.fit);
+
+    const chromeCursor = renderBot({ color: "chrome", mascotBody: "cursor" });
+    expect(chromeCursor).not.toContain("data-meng-deer-avatar");
+    expect(chromeCursor).toContain("<svg");
+    expect(chromeCursor).toContain("<image");
+    expect(chromeCursor).toMatch(/href="[^"]*cursor-\d+\.webp"/);
   });
 });
 

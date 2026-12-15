@@ -3545,10 +3545,13 @@ button:disabled.bg-danger {
    timing through its own layered component. */
 @keyframes meng-avatar-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 .meng-avatar-float { animation: meng-avatar-float 3.2s ease-in-out infinite; }
+/* The built-in MengBot's official deer mark turns once on click, calm under reduced motion. */
+@keyframes meng-deer-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.meng-deer-spin { animation: meng-deer-spin 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes meng-mouth-talk { 0%, 100% { scale: 1 1; } 50% { scale: 1 0.35; } }
 .meng-mouth-talk { transform-box: fill-box; transform-origin: 50% 0%; animation: meng-mouth-talk 0.42s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .meng-avatar-float { animation: none; }
+  .meng-avatar-float, .meng-deer-spin { animation: none; }
   @keyframes meng-mouth-talk { 0%, 100% { scale: 1 1; } 50% { scale: 1 0.66; } }
 }
 

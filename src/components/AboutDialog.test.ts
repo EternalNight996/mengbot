@@ -29,6 +29,15 @@ describe("About", () => {
     expect(html).toContain(`>Connected to bots.example.test · version ${appVersion()}</p>`);
   });
 
+  it("shows the official deer app mark instead of the legacy peach mascot", () => {
+    const html = about({ ogb: { platform: "darwin", app: { version: "0.1.127", ownPage: true } }, location: { host: "127.0.0.1:8799" } });
+    expect(html).toContain("data-meng-deer-avatar");
+    expect(html).toContain('src="/app-icon.svg"');
+    expect(html).toContain('alt="MengBot"');
+    expect(html).not.toContain("data-meng-peach");
+    expect(html).not.toContain("mascot-base");
+  });
+
   it("in a browser, keeps the page's version on one line", () => {
     const html = about({ location: { host: "bots.example.test" } });
     expect(html).toContain(`>Version ${appVersion()}</p>`);

@@ -550,6 +550,35 @@ describe("the avatar editor", () => {
     expect(patch).toHaveBeenLastCalledWith({ avatarCrop: "mascot", color: "green", mascotExpression: null, mascotBody: "cursor", mascotFaceColor: null });
   });
 
+  it("shows the built-in MengBot's official deer mark as the selected first look, never the legacy peach", () => {
+    const rendered = editor(makeBot({ defaultBot: {}, color: "chrome" }));
+    expect(find(rendered, "aria-label", "Use the Cursor body").props["aria-pressed"]).toBe(true);
+    expect(find(rendered, "aria-label", "Use the Star body").props["aria-pressed"]).toBe(false);
+    expect(rendered.html.match(/data-meng-deer-avatar/g)).toHaveLength(1);
+    expect(rendered.html).toContain('src="/app-icon.svg"');
+    expect(rendered.html).not.toContain("data-meng-peach");
+    expect(rendered.html).not.toContain("mascot-base");
+  });
+
+  it("resets the built-in MengBot to chrome and the official deer mark", () => {
+    const rendered = editor(makeBot({ defaultBot: {}, color: "blue", mascotBody: "star", mascotExpression: "proud", mascotFaceColor: "black", avatarUrl: "/api/attachments/cat.webp", avatarCrop: "mascot" }));
+    expect(rendered.html.match(/data-meng-deer-avatar/g)).toBeNull();
+    click(find(rendered, "data-avatar-reset"));
+    expect(patch).toHaveBeenLastCalledWith({ avatarCrop: "mascot", color: "chrome", mascotExpression: null, mascotBody: null, mascotFaceColor: null });
+  });
+
+  it("turns a colour pick on the official mark into a visible custom cursor mascot, and lets a chosen body win", () => {
+    const deer = editor(makeBot({ defaultBot: {}, color: "chrome" }));
+    click(find(deer, "aria-label", "Use blue mascot color"));
+    expect(patch).toHaveBeenLastCalledWith({ color: "blue", mascotBody: "cursor" });
+
+    const chosen = editor(makeBot({ defaultBot: {}, color: "blue", mascotBody: "star" }));
+    expect(find(chosen, "aria-label", "Use the Star body").props["aria-pressed"]).toBe(true);
+    expect(find(chosen, "aria-label", "Use the Cursor body").props["aria-pressed"]).toBe(false);
+    expect(chosen.html).not.toContain("data-meng-deer-avatar");
+    expect(chosen.html).not.toContain("data-meng-peach");
+  });
+
   it("edits facial feature color without changing body color or expression", () => {
     const props = ofType(editor(makeBot({ mascotFaceColor: "black" })), MascotFaceColorPicker)!.props;
     const choices = segment(capture(() => MascotFaceColorPicker(props as Parameters<typeof MascotFaceColorPicker>[0])), "data-avatar-face-color");

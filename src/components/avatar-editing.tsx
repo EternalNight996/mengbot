@@ -2,6 +2,7 @@ import { t } from "@/lib/i18n";
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 
 import { useStore, type Bot } from "@/state/store";
+import { DEFAULT_BOT_COLOR } from "../../shared/default-bot";
 import { imageAttachmentFromFile } from "@/lib/composer-attachments";
 import { useOrganizationBranding } from "@/lib/use-organization-branding";
 import {
@@ -21,6 +22,16 @@ export type AvatarPatch = Partial<
 >;
 
 export const RESET_MASCOT_PATCH: AvatarPatch = { avatarCrop: "mascot", color: "green", mascotExpression: null, mascotBody: "cursor", mascotFaceColor: null };
+
+/** The built-in MengBot's reset: back to its chrome colour and official deer mark, with no chosen mascot body, expression or
+ * face ink. mascotBody is explicitly null so the patch clears a custom body over JSON as well as in local state. The
+ * uploaded picture is kept but ignored while avatarCrop is mascot, exactly like the ordinary reset. */
+export const RESET_DEFAULT_BOT_MASCOT_PATCH: AvatarPatch = { avatarCrop: "mascot", color: DEFAULT_BOT_COLOR, mascotExpression: null, mascotBody: null, mascotFaceColor: null };
+
+/** Every bot's reset button uses this: MengBot returns to its official deer mark, other bots to the green cursor mascot. */
+export function resetMascotPatch(bot: { defaultBot?: unknown }): AvatarPatch {
+  return bot.defaultBot ? RESET_DEFAULT_BOT_MASCOT_PATCH : RESET_MASCOT_PATCH;
+}
 
 export const CROP_LABEL = {
   mascot: "Mascot",

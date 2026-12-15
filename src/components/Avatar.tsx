@@ -17,9 +17,8 @@ import { isDreamyBody, isHalloweenBody, type BotBodyId } from "../../shared/bot-
 import { useHalloweenDressed, wornBody } from "@/lib/halloween-dress";
 import { useDreamyDressed, wornDreamyBody } from "@/lib/dreamy-dress";
 import { CarvedAvatar } from "./CarvedAvatar";
-import { MengPeachAvatar } from "./MengPeachAvatar";
+import { MengDeerAvatar, wearsOfficialDeerMark } from "./MengDeerAvatar";
 import { usePrefersReducedMotion } from "./mascot-clock";
-import { PEACH_SILHOUETTE } from "./peach-silhouette";
 import { steelBodyImage } from "@/lib/steel-body";
 
 export const EYE_SCALE = 1.12;
@@ -294,33 +293,30 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
       : bot.mascotBody;
 
   if (outcome !== "flatImage") {
-    // MengBot wears the peach until its person picks another body: the fruit-theme icon as a
-    // drawable body, so the face keeps blinking and showing expressions.
-    const peach = Boolean(bot.defaultBot) && !bot.mascotBody && !profile.avatarUrl && !dressedHalloween && !dressedDreamy;
-    if (peach) {
-      const peachState = mascotProps.speaking ? "speaking"
-        : mascotProps.state === "listening" ? "listening"
-          : mascotProps.state === "thinking" || mascotProps.state === "working" || mascotProps.state === "searching" ? "thinking"
-            : "idle";
+    // MengBot wears the shipped official deer mark until its person picks another body. An uploaded
+    // picture is ignored while the mascot crop is active; flat crops and seasonal costumes keep
+    // their existing paths below.
+    if (wearsOfficialDeerMark(bot, dressedHalloween || dressedDreamy)) {
+      const animated = mascotProps.animated !== false;
       return (
-        <MengPeachAvatar
+        <MengDeerAvatar
           size={size}
-          state={peachState}
-          speaking={mascotProps.speaking}
-          interactive={mascotProps.animated !== false && size >= 24}
-          animated={mascotProps.animated !== false}
+          state={mascotProps.state}
+          motion={mascotProps.motion}
+          motionKey={mascotProps.motionKey}
+          interactive={animated && size >= 24}
+          animated={animated}
           label={label ?? bot.name ?? "MengBot"}
         />
       );
     }
     return (
       <MengAvatar
-        bodyId={peach ? undefined : (worn ?? undefined)}
+        bodyId={worn ?? undefined}
         {...mascotProps}
         color={bot.color}
         faceColor={bot.mascotFaceColor}
         gradient={readable ? roomAvatarGradient(bot.color) : undefined}
-        silhouette={peach ? PEACH_SILHOUETTE : undefined}
         size={size}
         label={label ?? bot.name}
       />
