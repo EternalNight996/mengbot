@@ -74376,7 +74376,25 @@
       "autoAssign.exclude.circuitOpen": "1e27be658ebce9151c2b96d318999d33c15701d5d13e81dcaac0bea246ccc54c",
       "autoAssign.exclude.capabilityBelowFloor": "1ff3eb4a1c41919c32e7609444ed1a98a34700d091a8c375068643363901d6c0",
       "autoAssign.exclude.subscriptionQuotaExhausted": "371fd19ffaf4e8d9d56831d4253416bcbffdb72e52b2639942c09c19d1f5ca68",
-      "autoAssign.exclude.freeQuotaExhausted": "d3f242b92bd9a69abf665c4aa15be6825d8ff29dba84b637fdd5e5a8f3b0d555"
+      "autoAssign.exclude.freeQuotaExhausted": "d3f242b92bd9a69abf665c4aa15be6825d8ff29dba84b637fdd5e5a8f3b0d555",
+      "engineError.signedOut": "9ca716dc48014492e2c0f31c7ecf1ab1bb7082943f0bb178794311468437dccf",
+      "engineError.timeout": "41d3d970f3e00c5e71a3b045537c74508a857358f8c68acff4e9afe6f8ff8a21",
+      "engineError.timeoutUnknown": "60aa47de2349e28dfcbddd62e3408e1dd5f004d9b5aba8dc316a2d73106c76e0",
+      "engineError.empty": "39f9c1250ce0efbe6065da3ba4dff70a03ab142b2e86bc1994d6753e84d1f5f4",
+      "engineError.noReply": "07d2d455c37a633b754685afd0151537dadf833bfbb55f4cac2ecf806ac40165",
+      "engineError.credits": "133899b92f7de5bec64a5d41b73eb58c3504fd1c0085b713a87057adbca716ea",
+      "engineError.usageLimit": "5daa80d5b764c0ed6d97e7cc0a937df4944b4978fe464168399f23d1af9ac368",
+      "engineError.rateLimit": "b19117eeee8326633c3b326c27c441b024930cbeba13ec358c97aa7c22e53b31",
+      "engineError.overloaded": "374594424ccdbdd1b18a720e4e881d4759fbecf8840b9ccf361c5820f3c80180",
+      "engineError.server": "33ff46b048faa866f27d6d45d3bd5885874f1557b18026e8502bcf5552dc8e0f",
+      "engineError.toolSchema": "3a9297e4109691811f2210de3b7dd7e35e0eed2c24e84415b6d02861f9b30139",
+      "engineError.toolCount": "ab6a744f30af4e413f790ef0a847ea1c192218cdccc2d176457c3416b50729d4",
+      "engineError.refused": "bda95817406c850004965a697789dd949f0f6fc817b7c8a4e0ddad8aa5a00a8e",
+      "engineError.requestRefused": "b4a178de5855c0c3e275d4213e3043a92f792db24da7269a17e107ddcfaa06f7",
+      "engineError.missingApiKey": "aa68716643dccae6211e44c8553d12828c0829b4204a1b210655f6de44c61c9a",
+      "engineError.invalidApiKey": "e42a2633e2244c8b8e3ba3dfad12fbe37c46f9b8e4a22733456a30d7e72e5a87",
+      "engineError.network": "76a5ba83ba4fcb1c5342c5850224da5405170c1851fcc3f45ca75c56653f1676",
+      "engineError.unknown": "ad55088a8e60e219ea5499784c5e0cdd13169c153595b58570694e3ceadf673a"
     },
     "zh": {
       "settings.ai.fallback.customImage": "d6fe82764b4ebaec8bdbf2db2dcf4736c6abc95f55e7df2a13eec47e80181013",
@@ -83236,7 +83254,25 @@
       "autoAssign.exclude.circuitOpen": "1e27be658ebce9151c2b96d318999d33c15701d5d13e81dcaac0bea246ccc54c",
       "autoAssign.exclude.capabilityBelowFloor": "1ff3eb4a1c41919c32e7609444ed1a98a34700d091a8c375068643363901d6c0",
       "autoAssign.exclude.subscriptionQuotaExhausted": "371fd19ffaf4e8d9d56831d4253416bcbffdb72e52b2639942c09c19d1f5ca68",
-      "autoAssign.exclude.freeQuotaExhausted": "d3f242b92bd9a69abf665c4aa15be6825d8ff29dba84b637fdd5e5a8f3b0d555"
+      "autoAssign.exclude.freeQuotaExhausted": "d3f242b92bd9a69abf665c4aa15be6825d8ff29dba84b637fdd5e5a8f3b0d555",
+      "engineError.signedOut": "9ca716dc48014492e2c0f31c7ecf1ab1bb7082943f0bb178794311468437dccf",
+      "engineError.timeout": "41d3d970f3e00c5e71a3b045537c74508a857358f8c68acff4e9afe6f8ff8a21",
+      "engineError.timeoutUnknown": "60aa47de2349e28dfcbddd62e3408e1dd5f004d9b5aba8dc316a2d73106c76e0",
+      "engineError.empty": "39f9c1250ce0efbe6065da3ba4dff70a03ab142b2e86bc1994d6753e84d1f5f4",
+      "engineError.noReply": "07d2d455c37a633b754685afd0151537dadf833bfbb55f4cac2ecf806ac40165",
+      "engineError.credits": "133899b92f7de5bec64a5d41b73eb58c3504fd1c0085b713a87057adbca716ea",
+      "engineError.usageLimit": "5daa80d5b764c0ed6d97e7cc0a937df4944b4978fe464168399f23d1af9ac368",
+      "engineError.rateLimit": "b19117eeee8326633c3b326c27c441b024930cbeba13ec358c97aa7c22e53b31",
+      "engineError.overloaded": "374594424ccdbdd1b18a720e4e881d4759fbecf8840b9ccf361c5820f3c80180",
+      "engineError.server": "33ff46b048faa866f27d6d45d3bd5885874f1557b18026e8502bcf5552dc8e0f",
+      "engineError.toolSchema": "3a9297e4109691811f2210de3b7dd7e35e0eed2c24e84415b6d02861f9b30139",
+      "engineError.toolCount": "ab6a744f30af4e413f790ef0a847ea1c192218cdccc2d176457c3416b50729d4",
+      "engineError.refused": "bda95817406c850004965a697789dd949f0f6fc817b7c8a4e0ddad8aa5a00a8e",
+      "engineError.requestRefused": "b4a178de5855c0c3e275d4213e3043a92f792db24da7269a17e107ddcfaa06f7",
+      "engineError.missingApiKey": "aa68716643dccae6211e44c8553d12828c0829b4204a1b210655f6de44c61c9a",
+      "engineError.invalidApiKey": "e42a2633e2244c8b8e3ba3dfad12fbe37c46f9b8e4a22733456a30d7e72e5a87",
+      "engineError.network": "76a5ba83ba4fcb1c5342c5850224da5405170c1851fcc3f45ca75c56653f1676",
+      "engineError.unknown": "ad55088a8e60e219ea5499784c5e0cdd13169c153595b58570694e3ceadf673a"
     }
   }
 }

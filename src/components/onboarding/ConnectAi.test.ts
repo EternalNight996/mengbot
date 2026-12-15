@@ -41,6 +41,14 @@ const engine = (instanceId: string, driverKind: string, displayName: string, rea
   instanceId, driverKind, displayName, install: { docsUrl: "https://example.test" },
   snapshot: { state: ready ? "available" : "unavailable", authenticated: ready }, models: { default: "m", options: [] },
 });
+const deepseek = (ready: boolean, aiTest?: InstanceInfo["aiTest"]): InstanceInfo => ({
+  instanceId: "deepseek", driverKind: "deepseekAgent", displayName: "DeepSeek Harness", access: "subscription",
+  install: { docsUrl: "https://example.test", server: { package: "deepseek-harness" } },
+  snapshot: { state: ready ? "available" : "unavailable", authenticated: ready }, models: { default: "m", options: [] }, ...(aiTest ? { aiTest } : {}),
+});
+/** The check failure from the first-screen screenshot: DeepSeek Harness is ready but its route has no key. */
+const DSH_MISSING_KEY = "DeepSeek Harness couldn't answer: DeepSeek Harness background Internal error: turn failed: llm-deepseek: no API key for provider route \"deepseek-official\"; store DEEPSEEK_API_KEY through the credentials service (the web models page writes it), or export DEEPSEEK_API_KEY in the environment.";
+const DSH_CHINESE_MISSING_KEY = "DeepSeek Harness 缺少可用的 API Key，请先配置密钥，或换用其他 AI。";
 const bridge = { onState: vi.fn(), state: vi.fn() } as unknown as ManagedDesktopBridge;
 let host: HTMLDivElement, root: Root;
 const text = () => host.textContent ?? "";
@@ -187,6 +195,31 @@ describe("connecting an AI on the first screen", () => {
     expect(host.querySelector("[data-ai-checking]")?.textContent).toBe("Checking that Claude answers…");
     await act(async () => { answer({ ok: true }); });
     expect(host.querySelector("[data-ai-connected]")?.textContent).toBe("Connected · Claude");
+  });
+
+  it("recommends DeepSeek Harness first whenever it can be installed, even while another AI is listed before it", async () => {
+    f.instances = [engine("claude", "claudeAgent", "Claude", false), engine("codex", "codex", "Codex", false), deepseek(false)];
+    await show();
+    await otherWays();
+    expect(host.querySelector("[data-ai-recommended]")?.getAttribute("data-ai-recommended")).toBe("deepseek");
+    expect([...host.querySelectorAll("[data-engine-setup]")].map((node) => node.getAttribute("data-engine-setup"))).toEqual(["deepseek"]);
+    expect([...host.querySelectorAll("button[aria-expanded]")].map((node) => node.textContent)).toEqual(["Claude", "Codex"]);
+    expect(f.checks).toEqual([]);
+  });
+
+  it("keeps recommending a ready DeepSeek Harness whose test failed, and explains the failure in Chinese on a Chinese screen", async () => {
+    setLocale("zh");
+    f.check = () => Promise.resolve({ ok: false, error: DSH_MISSING_KEY });
+    f.instances = [deepseek(true), engine("claude", "claudeAgent", "Claude", false), engine("codex", "codex", "Codex", false), engine("grok", "grokAgent", "Grok", false)];
+    await show();
+    await otherWays();
+    expect(f.checks).toEqual(["/api/instances/deepseek/check"]);
+    expect(host.querySelector("[data-ai-connected]")).toBeNull();
+    expect(host.querySelector("[data-ai-silent] [data-ai-reason]")?.textContent).toBe(DSH_CHINESE_MISSING_KEY);
+    expect(text()).not.toMatch(/no api key|DEEPSEEK_API_KEY|Internal error|provider route/i);
+    expect(host.querySelector("[data-ai-recommended]")?.getAttribute("data-ai-recommended")).toBe("deepseek");
+    expect([...host.querySelectorAll("[data-engine-setup]")].map((node) => node.getAttribute("data-engine-setup"))).toEqual(["deepseek"]);
+    expect([...host.querySelectorAll("button[aria-expanded]")].map((node) => node.textContent)).toEqual(["Claude", "Codex", "Grok"]);
   });
 
   it("shows what the server's own test found, without sending another", async () => {

@@ -160,12 +160,33 @@ interface AiChoice {
   snapshot?: { freeFallback?: boolean };
 }
 
-/** The one way the welcome recommends to connect an AI, in the new-bot default's own order (shared/ai-ranking.ts: a Claude
- * account first, then a ChatGPT plan), and every other way. */
+interface OfferableAi extends AiChoice {
+  install?: unknown;
+}
+
+/** The one way the welcome recommends among `instances`, in the shared ranking's order (shared/ai-ranking.ts: DeepSeek
+ * Harness, this build's default vendor, then a Claude account, then a ChatGPT plan…), and every other way. */
 export function aiChoices<Instance extends AiChoice>(instances: readonly Instance[]): { recommended?: Instance; others: Instance[] } {
   const plan = (instance: Instance) => !instance.readOnly && instance.access !== "api" && instance.access !== "custom";
   const recommended = rankAis(instances.filter(plan))[0] ?? instances.find((instance) => !instance.readOnly);
   return { recommended, others: instances.filter((instance) => instance !== recommended) };
+}
+
+/** What the welcome offers to install or connect, and the one it recommends first. Only AIs this computer can set up
+ * itself (`install`) and that are not an organization's read-only model take part. DeepSeek Harness, the build's default
+ * vendor, is the recommendation whenever such an instance exists — whether or not it is already installed and signed in,
+ * since its test message can fail while the first screen still offers it again. Only with no DeepSeek Harness to offer
+ * does the shared ranking pick among the ones not ready yet (a Claude account, then a ChatGPT plan, and so on). */
+export function welcomeAiChoices<Instance extends OfferableAi>(
+  instances: readonly Instance[],
+  ready: (instance: Instance) => boolean,
+): { recommended?: Instance; others: Instance[] } {
+  const installable = instances.filter((instance) => Boolean(instance.install) && !instance.readOnly);
+  const deepseek = installable.find((instance) => instance.driverKind === "deepseekAgent");
+  if (deepseek) {
+    return { recommended: deepseek, others: installable.filter((instance) => instance !== deepseek && !ready(instance)) };
+  }
+  return aiChoices(installable.filter((instance) => !ready(instance)));
 }
 
 /** The AI the welcome's Connect an AI step stands on: the best ready AI (the same ranking) that isn't OpenCode's free

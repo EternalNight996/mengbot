@@ -5,6 +5,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { introStaged, stageIntro, useChiefStepOpen } from "@/lib/default-bot";
+import { applyBrand, DEFAULT_BRAND } from "@/lib/brand";
 import { setLocale } from "@/lib/i18n";
 import { WHATS_NEW_NOTICE } from "@/lib/notices";
 import { EMPTY_ONBOARDING, MET_CHIEF_HINT, WELCOME_VERSION } from "@/lib/onboarding";
@@ -12,10 +13,14 @@ import { saveWelcomeDraft } from "@/lib/welcome-draft";
 import type { InstanceInfo } from "@/state/store";
 
 const f = vi.hoisted(() => ({ state: {} as Record<string, unknown>, dispatch: vi.fn(), api: vi.fn(), landed: vi.fn(), onDone: vi.fn(),
-  checks: [] as string[] }));
-vi.mock("@/state/store", () => ({ useStore: () => ({ state: f.state, dispatch: f.dispatch }), api: f.api }));
+  checks: [] as string[], refreshInstances: vi.fn(async () => {}), refreshModels: vi.fn(async () => {}) }));
+vi.mock("@/state/store", () => ({ useStore: () => ({ state: f.state, dispatch: f.dispatch, refreshInstances: f.refreshInstances, refreshModels: f.refreshModels }), api: f.api }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn(), setEmailGateDone: vi.fn() }));
-vi.mock("@/components/Avatar", () => ({ BotAvatar: () => null, MengAvatar: () => null }));
+// Markers in place of the bot mascots, so the test can tell if the first screen ever falls back to one.
+vi.mock("@/components/Avatar", async () => {
+  const { createElement: h } = await import("react");
+  return { BotAvatar: () => h("span", { "data-old-mascot": "bot" }), MengAvatar: () => h("span", { "data-old-mascot": "meng" }) };
+});
 vi.mock("@/components/mascot-clock", () => ({ usePrefersReducedMotion: () => true }));
 vi.mock("@/components/EngineSetup", async (original) => {
   const { createElement: h } = await import("react");
@@ -32,6 +37,15 @@ const claude = (ready: boolean, aiTest?: InstanceInfo["aiTest"]): InstanceInfo =
   instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", install: { docsUrl: "https://example.test" },
   snapshot: { state: ready ? "available" : "unavailable", authenticated: ready }, models: { default: "m", options: [] }, ...(aiTest ? { aiTest } : {}),
 });
+const deepseek = (ready: boolean, aiTest: InstanceInfo["aiTest"], aiTestError?: string): InstanceInfo => ({
+  instanceId: "deepseek", driverKind: "deepseekAgent", displayName: "DeepSeek Harness", access: "subscription",
+  install: { docsUrl: "https://example.test", server: { package: "deepseek-harness" } },
+  snapshot: { state: ready ? "available" : "unavailable", authenticated: ready }, models: { default: "m", options: [] },
+  aiTest, ...(aiTestError ? { aiTestError } : {}),
+});
+/** The ready-but-no-key DeepSeek Harness failure from the first-screen screenshot. */
+const DSH_MISSING_KEY = "DeepSeek Harness couldn't answer: DeepSeek Harness background Internal error: turn failed: llm-deepseek: no API key for provider route \"deepseek-official\"; store DEEPSEEK_API_KEY through the credentials service (the web models page writes it), or export DEEPSEEK_API_KEY in the environment.";
+const DSH_CHINESE_MISSING_KEY = "DeepSeek Harness 缺少可用的 API Key，请先配置密钥，或换用其他 AI。";
 const freeOpenCode: InstanceInfo = {
   instanceId: "opencodeGo", driverKind: "opencodeGo", displayName: "OpenCode", install: { docsUrl: "https://example.test" },
   snapshot: { state: "available", authenticated: true, freeFallback: true }, models: { default: "opencode/big-pickle", options: [] }, aiTest: "passed",
@@ -79,6 +93,8 @@ beforeEach(() => {
   f.landed.mockReset();
   f.onDone.mockReset();
   f.api.mockReset();
+  f.refreshInstances.mockReset();
+  f.refreshModels.mockReset();
   f.checks = [];
   f.api.mockImplementation(async (path: string, init?: { body?: string }) => {
     if (path.endsWith("/check")) { f.checks.push(path); return { ok: true }; }
@@ -98,6 +114,25 @@ afterEach(async () => {
 });
 
 describe("a new install's first run", () => {
+  it("shows the app's product icon at the top, never the old mascot", async () => {
+    await show();
+    const logo = host.querySelector("[data-meet-logo] img");
+    expect(logo?.getAttribute("src")).toBe("/app-icon.svg");
+    expect(logo?.getAttribute("width")).toBe("72");
+    expect(host.querySelector("[data-old-mascot]")).toBeNull();
+  });
+
+  it("still shows a white-label brand's own logo instead of the product icon when one is set", async () => {
+    applyBrand({ brand: { name: "Acme Bots", logo: "/acme-logo.png" }, source: "file", file: "/brand.json" });
+    try {
+      await show();
+      expect(host.querySelector("[data-meet-logo] img")?.getAttribute("src")).toBe("/acme-logo.png");
+      expect(host.querySelector("[data-old-mascot]")).toBeNull();
+    } finally {
+      applyBrand({ brand: DEFAULT_BRAND, source: "default", file: "" });
+    }
+  });
+
   it("is two screens with an AI already working: Next, then Create, and it lands in the Chief's chat", async () => {
     await show();
     expect(host.querySelector("h1")?.textContent).toBe("Meet MengBot");
@@ -180,6 +215,33 @@ describe("What's new", () => {
 });
 
 describe("with no AI working yet", () => {
+  it("recommends installing DeepSeek Harness when its ready check failed, and keeps the English reason on an English screen", async () => {
+    f.state = { ...f.state, instances: [deepseek(true, "failed", DSH_MISSING_KEY), claude(false)] };
+    await show();
+    await act(async () => {});
+    expect(host.querySelector('[data-sign-in="install"]')?.textContent).toBe("Install DeepSeek Harness");
+    expect(button("Install Claude")).toBeUndefined();
+    expect(host.querySelector("[role=alert]")?.textContent).toBe(DSH_MISSING_KEY);
+    expect(f.checks).toEqual([]);
+  });
+
+  it("recommends installing DeepSeek Harness on a Chinese screen, says why in Chinese, and the pill still starts its install", async () => {
+    setLocale("zh");
+    f.state = { ...f.state, instances: [deepseek(true, "failed", DSH_MISSING_KEY), claude(false)] };
+    await show();
+    await act(async () => {});
+    const install = host.querySelector<HTMLButtonElement>('[data-sign-in="install"]');
+    expect(install?.textContent).toBe("安装 DeepSeek Harness");
+    expect(button("安装 Claude")).toBeUndefined();
+    expect(text()).not.toContain("安装 Claude");
+    expect(host.querySelector("[role=alert]")?.textContent).toBe(DSH_CHINESE_MISSING_KEY);
+    expect(text()).not.toMatch(/no api key|DEEPSEEK_API_KEY|Internal error|provider route|credentials service/i);
+    expect(f.checks).toEqual([]);
+    await act(async () => { install!.click(); });
+    expect(f.api).toHaveBeenCalledWith("/api/instances/deepseek/install", { method: "POST" });
+    expect(f.refreshInstances).toHaveBeenCalledOnce();
+  });
+
   it("keeps the screen's shape: the pill signs in, and the line under it offers other ways or later", async () => {
     f.state = { ...f.state, instances: [signIn()] };
     await show();

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, CircleAlert, LoaderCircle, RefreshCw } from "lucide-react";
 import { engineReady } from "@/components/EngineLibrary";
+import { engineErrorText } from "@/lib/engine-error-text";
 import { t } from "@/lib/i18n";
 import { api, type InstanceInfo } from "@/state/store";
 
@@ -43,7 +44,7 @@ export function EngineCheckLine({ name, check, onRetry }: { name: string; check:
   return <div role="alert" data-engine-check="failed" className="mt-3 rounded-xl bg-warning/10 px-3.5 py-3 text-[13px] leading-relaxed text-ink">
     <p className="flex items-start gap-2">
       <CircleAlert size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-warning" />
-      <span><span className="font-medium">{t("engineCheck.failed", { name })}</span> {check.error}</span>
+      <span><span className="font-medium">{t("engineCheck.failed", { name })}</span> {engineErrorText(check.error, name)}</span>
     </p>
     <button type="button" onClick={onRetry} className="mt-2 flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium text-ink transition-colors hover:bg-raised">
       <RefreshCw size={12} aria-hidden="true" />{t("engineCheck.retry")}

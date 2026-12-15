@@ -4,8 +4,9 @@ import { EngineSetup } from "@/components/EngineSetup";
 import { engineReady } from "@/components/EngineLibrary";
 import { InstanceProviderMark } from "@/components/ProviderIcons";
 import { cn } from "@/lib/cn";
+import { engineErrorText } from "@/lib/engine-error-text";
 import { t } from "@/lib/i18n";
-import { aiChoices, aiWorks, organisationSignIn, plainSignIn } from "@/lib/onboarding";
+import { aiWorks, organisationSignIn, plainSignIn, welcomeAiChoices } from "@/lib/onboarding";
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { freeFallback } from "../../../shared/ai-ranking";
 import { OrganisationRow } from "./beats/OrganisationRow";
@@ -75,7 +76,7 @@ export function ConnectAi({ hosted = false, tested }: { hosted?: boolean; tested
 
   const connected = tested && aiWorks(tested) ? tested.instance : undefined;
   const backup = state.instances.find((instance) => engineReady(instance) && freeFallback(instance));
-  const { recommended, others } = aiChoices(state.instances.filter((instance) => instance.install && !engineReady(instance)));
+  const { recommended, others } = welcomeAiChoices(state.instances, engineReady);
 
   return (
     <div className="flex w-full flex-col">
@@ -95,7 +96,7 @@ export function ConnectAi({ hosted = false, tested }: { hosted?: boolean; tested
           {tested?.state === "failed" && (
             <div role="alert" data-ai-silent className="animate-rise mb-3 w-full rounded-2xl bg-warning/10 px-4 py-3 text-left text-[13px] leading-relaxed text-ink">
               {/* The check's own plain reason (signed out, a used-up limit…) when it gave one. */}
-              <p data-ai-reason>{tested.error ?? t("onboarding.engines.noAnswer", { name: tested.instance.displayName })}</p>
+              <p data-ai-reason>{tested.error ? engineErrorText(tested.error, tested.instance.displayName) : t("onboarding.engines.noAnswer", { name: tested.instance.displayName })}</p>
               {tested.error && <p className="mt-1 text-ink-secondary">{t("onboarding.engines.orAnother")}</p>}
               <button
                 type="button"

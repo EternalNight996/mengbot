@@ -21,6 +21,7 @@ import {
   showWelcome,
   welcomeOnScreen,
   welcomeAi,
+  welcomeAiChoices,
   welcomeDue,
   welcomeViewer,
   WELCOME_VERSION,
@@ -155,7 +156,7 @@ describe("connecting an AI in the welcome", () => {
   type Row = { id: string; driverKind: string; access?: string; readOnly?: boolean };
   const row = (id: string, driverKind: string, extra: Partial<Row> = {}): Row => ({ id, driverKind, ...extra });
 
-  it("recommends a Claude account first, then a ChatGPT plan, and folds every other way under it", () => {
+  it("without DeepSeek Harness, recommends a Claude account first, then a ChatGPT plan, and folds every other way under it", () => {
     const grok = row("grok", "grokAgent");
     const codex = row("codex", "codex");
     const claudeKey = row("claude-api", "claudeAgent", { access: "api" });
@@ -167,13 +168,66 @@ describe("connecting an AI in the welcome", () => {
     expect(aiChoices([])).toEqual({ recommended: undefined, others: [] });
   });
 
-  it("recommends in the same order the new-bot default uses: then Gemini, then Grok, then the rest as listed", () => {
+  it("without DeepSeek Harness, follows the shared ranking: then Gemini, then Grok, then the rest as listed", () => {
     const kimi = row("kimi", "kimiAgent");
     const grok = row("grok", "grokAgent");
     const antigravity = row("antigravity", "antigravityAgent");
     expect(aiChoices([kimi, grok, antigravity]).recommended).toBe(antigravity);
     expect(aiChoices([kimi, grok])).toEqual({ recommended: grok, others: [kimi] });
     expect(aiChoices([kimi, row("droid", "droidAgent")]).recommended).toBe(kimi);
+  });
+});
+
+describe("what the welcome offers first", () => {
+  type Offer = { id: string; driverKind: string; access?: string; readOnly?: boolean; install?: unknown; ready?: boolean; aiTest?: "testing" | "passed" | "failed" | "untestable" };
+  const offer = (id: string, driverKind: string, extra: Partial<Offer> = {}): Offer => ({ id, driverKind, install: { docsUrl: "https://example.test" }, ready: false, ...extra });
+  const ready = (instance: Offer) => instance.ready === true;
+
+  it("recommends DeepSeek Harness whenever it can be installed, even when it is already ready and its test failed", () => {
+    const deepseek = offer("deepseek", "deepseekAgent", { access: "subscription", ready: true, aiTest: "failed" });
+    const claude = offer("claude", "claudeAgent");
+    const codex = offer("codex", "codex");
+    const grok = offer("grok", "grokAgent");
+    const found = welcomeAiChoices([grok, claude, codex, deepseek], ready);
+    expect(found.recommended).toBe(deepseek);
+    expect(found.others).toEqual([grok, claude, codex]);
+  });
+
+  it("still recommends DeepSeek Harness when it is unavailable or signed out, with no ready AI needed", () => {
+    const unavailable = offer("deepseek", "deepseekAgent", { access: "subscription" });
+    const signedOut = offer("deepseek", "deepseekAgent", { access: "subscription", ready: false });
+    expect(welcomeAiChoices([offer("claude", "claudeAgent"), unavailable], ready).recommended).toBe(unavailable);
+    expect(welcomeAiChoices([offer("grok", "grokAgent"), offer("claude", "claudeAgent"), signedOut], ready).recommended).toBe(signedOut);
+  });
+
+  it("falls back to the original order only without an installable DeepSeek Harness: Claude, Codex, Gemini, Grok, then the rest", () => {
+    const claude = offer("claude", "claudeAgent");
+    const codex = offer("codex", "codex");
+    const gemini = offer("gemini", "geminiAgent");
+    const grok = offer("grok", "grokAgent");
+    const kimi = offer("kimi", "kimiAgent");
+    expect(welcomeAiChoices([grok, gemini, codex, kimi, claude], ready).recommended).toBe(claude);
+    expect(welcomeAiChoices([grok, gemini, codex, kimi], ready).recommended).toBe(codex);
+    expect(welcomeAiChoices([grok, gemini, kimi], ready).recommended).toBe(gemini);
+    expect(welcomeAiChoices([grok, kimi], ready).recommended).toBe(grok);
+    expect(welcomeAiChoices([kimi, offer("droid", "droidAgent")], ready).recommended).toBe(kimi);
+  });
+
+  it("never recommends an organization's read-only instance or a DeepSeek Harness the app cannot install", () => {
+    const organization = offer("org-deepseek", "deepseekAgent", { readOnly: true, ready: true });
+    const claude = offer("claude", "claudeAgent");
+    const grok = offer("grok", "grokAgent");
+    expect(welcomeAiChoices([organization, grok, claude], ready)).toEqual({ recommended: claude, others: [grok] });
+    const notInstallable = { ...offer("deepseek", "deepseekAgent"), install: undefined };
+    expect(welcomeAiChoices([notInstallable, grok, claude], ready)).toEqual({ recommended: claude, others: [grok] });
+    expect(welcomeAiChoices([organization, notInstallable], ready)).toEqual({ recommended: undefined, others: [] });
+  });
+
+  it("lists under DeepSeek Harness only the other AIs that still need connecting", () => {
+    const deepseek = offer("deepseek", "deepseekAgent", { access: "subscription", ready: true, aiTest: "failed" });
+    const connectedClaude = offer("claude", "claudeAgent", { ready: true, aiTest: "passed" });
+    const codex = offer("codex", "codex");
+    expect(welcomeAiChoices([connectedClaude, deepseek, codex], ready)).toEqual({ recommended: deepseek, others: [codex] });
   });
 });
 
