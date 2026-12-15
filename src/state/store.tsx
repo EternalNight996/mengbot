@@ -3144,6 +3144,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Hydrate only after the stream's hello; queue frames during the REST snapshot and apply them on top.
     let hydrated = false;
     let hydrationPromise: Promise<boolean> | null = null;
+    let hydrationRetry: ReturnType<typeof setTimeout> | undefined;
     let rehydrateRequested = false;
     const pendingFrames: ServerFrame[] = [];
     let handleFrame: (frame: ServerFrame) => void;
@@ -3159,7 +3160,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           rehydrateRequested = false;
           loaded = await loadAll();
         } while (alive && rehydrateRequested);
-        if (!alive || !loaded) return false;
+        if (!alive || !loaded) {
+          // A snapshot that could not be read (the server still starting after a reset, one request refused)
+          // must not leave the window on "connecting to your bot" for good: try again until it lands.
+          if (alive) {
+            clearTimeout(hydrationRetry);
+            hydrationRetry = setTimeout(() => { if (alive) void hydrate(); }, 1_500);
+          }
+          return false;
+        }
+        clearTimeout(hydrationRetry);
         hydrated = true;
         for (const frame of pendingFrames.splice(0)) handleFrame(frame);
         return true;
@@ -3349,6 +3359,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
       clearTimeout(hydrationFallback);
+      clearTimeout(hydrationRetry);
       for (const refresh of peripheralRefresh.values()) {
         if (refresh.timer) clearTimeout(refresh.timer);
       }
