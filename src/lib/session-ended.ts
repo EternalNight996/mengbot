@@ -8,9 +8,17 @@ let ended = false;
 let checking: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
+/** The desktop app is not a paired device: its local server trusts the owner, so a refused request
+ * there is an ordinary error, not a session that ended. Swapping the window for the pairing page on
+ * one refused request is what made a factory reset look like "this computer must pair". */
+function inDesktopApp(): boolean {
+  if (typeof window === "undefined") return false;
+  return Boolean((window as { ogb?: { workspaces?: unknown } }).ogb?.workspaces);
+}
+
 /** A request was refused (401/403): asks the server once whether this device is still signed in. */
 export function noteRefusedRequest(): void {
-  if (ended || checking) return;
+  if (ended || checking || inDesktopApp()) return;
   checking = readSessionState().then((state) => {
     if (state.kind !== "unauthenticated") return;
     ended = true;
