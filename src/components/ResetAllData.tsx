@@ -20,6 +20,30 @@ async function signedInEmail(): Promise<string | null> {
   }
 }
 
+/** The desktop main process kept the reset pending after stopping its server (cleanup failed): the next launch
+ * finishes it from the durable marker, so the person needs a way to restart right from the error state. */
+class ResetNeedsRestartError extends Error {}
+
+/** Erases this computer's data. The desktop shell does it in its main process: the server child must exit (releasing
+ * its SQLite handles on Windows) before the folder can go, and a failed cleanup comes back as an error to show. A
+ * standalone server or browser keeps using the server route, which now refuses as well when files stay behind. */
+async function eraseAllData(): Promise<void> {
+  const factoryReset = window.ogb?.factoryReset;
+  if (typeof factoryReset === "function") {
+    const result = await factoryReset(CONFIRMATION);
+    if (!result?.ok) {
+      const message = result?.error || t("reset.failed");
+      throw result?.pending ? new ResetNeedsRestartError(message) : new Error(message);
+    }
+    return;
+  }
+  await api("/api/data/reset", {
+    method: "POST",
+    body: JSON.stringify({ confirmation: CONFIRMATION }),
+    timeoutMs: 60_000,
+  });
+}
+
 async function restartApp(): Promise<void> {
   try {
     const relaunched = await window.ogb?.relaunch?.();
@@ -192,6 +216,7 @@ export function ResetAllDataCard() {
   const [error, setError] = useState("");
   const [step, setStep] = useState(0);
   const [restarting, setRestarting] = useState(false);
+  const [needsRestart, setNeedsRestart] = useState(false);
   const timer = useRef<number | null>(null);
 
   const stopTimer = () => {
@@ -202,6 +227,7 @@ export function ResetAllDataCard() {
 
   const open = async () => {
     setError("");
+    setNeedsRestart(false);
     const address = await signedInEmail();
     setEmail(address);
     setPhase("confirm");
@@ -210,15 +236,12 @@ export function ResetAllDataCard() {
   const run = async () => {
     setPhase("running");
     setError("");
+    setNeedsRestart(false);
     setStep(0);
     setRestarting(false);
     timer.current = window.setInterval(() => setStep((current) => Math.min(2, current + 1)), 1200);
     try {
-      await api("/api/data/reset", {
-        method: "POST",
-        body: JSON.stringify({ confirmation: CONFIRMATION }),
-        timeoutMs: 60_000,
-      });
+      await eraseAllData();
       stopTimer();
       setStep(3);
       setRestarting(true);
@@ -228,6 +251,7 @@ export function ResetAllDataCard() {
       setPhase("idle");
       setStep(0);
       setError(cause instanceof Error ? cause.message : t("reset.failed"));
+      setNeedsRestart(cause instanceof ResetNeedsRestartError);
     }
   };
 
@@ -248,6 +272,11 @@ export function ResetAllDataCard() {
           </button>
         </div>
         {error ? <p role="alert" className="mt-2 text-[12px] leading-5 text-danger">{error}</p> : null}
+        {needsRestart ? (
+          <button type="button" data-reset-recover onClick={() => void restartApp()} className="ui-button mt-2 text-danger">
+            {t("reset.restart")}
+          </button>
+        ) : null}
       </div>
       {phase === "confirm" ? (
         <ResetDialog

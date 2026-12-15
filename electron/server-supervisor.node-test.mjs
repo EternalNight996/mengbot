@@ -225,6 +225,51 @@ test("repeated quit requests join the exact same child cleanup", async (t) => {
   assert.equal(f.children.length, 1);
 });
 
+test("current names the owned child from boot through ready, and shutdown retries waiting on that exact child after a timeout", async (t) => {
+  const stops = [], releases = [];
+  const f = fixture(t, { stop: (proc) => { stops.push(proc); return new Promise((resolve) => { releases.push(resolve); }); } });
+  const proc = f.spawn();
+  assert.equal(f.supervisor.current(), proc, "a child still in its boot probe is owned and visible");
+  f.supervisor.ready(proc);
+  assert.equal(f.supervisor.current(), proc);
+  const first = f.supervisor.shutdown();
+  assert.equal(f.supervisor.current(), null, "a stopped supervisor owns no new child");
+  assert.deepEqual(stops, [proc]);
+  releases.shift()(false);
+  assert.equal(await first, false, "the first stop attempt timed out while the child lived on");
+  const second = f.supervisor.shutdown();
+  assert.deepEqual(stops, [proc, proc], "the retry waits again on the very child this supervisor owned");
+  const third = f.supervisor.shutdown();
+  assert.equal(third, second, "a concurrent retry joins the pending wait");
+  assert.equal(stops.length, 2);
+  releases.shift()(true);
+  assert.equal(await second, true);
+  assert.equal(await third, true);
+  assert.equal(await f.supervisor.shutdown(), true);
+  assert.deepEqual(stops, [proc, proc], "once stopped, shutdown is idempotent and stops nothing else");
+});
+
+test("shutdown waits on a recovery child whose boot probe is still pending, not on the previous ready child", async (t) => {
+  let replacement;
+  let finishBoot;
+  const f = fixture(t, {
+    restart: () => {
+      replacement = f.spawn();
+      return new Promise((resolve) => { finishBoot = resolve; });
+    },
+  });
+  const first = f.spawn();
+  f.supervisor.ready(first);
+  first.emit("exit", 1);
+  await f.tick(10);
+  assert.equal(f.supervisor.current(), replacement, "the replacement is owned before its probe finishes");
+  await f.supervisor.shutdown();
+  assert.deepEqual(f.events.filter(([event]) => event === "stop").map(([, proc]) => proc), [replacement]);
+  finishBoot({ proc: replacement });
+  await f.tick(1000);
+  assert.equal(f.children.length, 2);
+});
+
 const LOCAL_FIXTURE = { id: "l1", kind: "local", name: "Work", dataDir: "/Users/me/.mengbot-work", missing: false };
 
 function runForget(state, { dialogResponse = 0 } = {}) {

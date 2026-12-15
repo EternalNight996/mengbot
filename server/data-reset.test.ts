@@ -50,4 +50,30 @@ describe("factory reset", () => {
     expect(resettableDataDir(join(tmpdir(), "shared"))).toBe(false);
     expect(resettableDataDir("/")).toBe(false);
   });
+
+  it("reports files that stay behind as an incomplete reset, never as success", async () => {
+    const dir = dataDir();
+    writeFileSync(join(dir, "messages.db"), "locked");
+    const lines: string[] = [];
+    const result = await createDataReset({
+      dataDir: dir,
+      log: (line) => lines.push(line),
+      empty: () => ({ removed: 1, stayed: [{ name: "messages.db", error: "EPERM: permission denied" }] }),
+    }).reset();
+    expect(result).toEqual({ ok: false, reason: "incomplete", stayed: ["messages.db"] });
+    expect(lines).toEqual(["data reset: messages.db stayed: EPERM: permission denied"]);
+    expect(existsSync(join(dir, "messages.db"))).toBe(true);
+  });
+
+  it("turns a folder listing failure into an incomplete answer instead of rejecting", async () => {
+    const dir = dataDir();
+    const lines: string[] = [];
+    const result = await createDataReset({
+      dataDir: dir,
+      log: (line) => lines.push(line),
+      empty: () => { throw new Error("EBUSY: resource busy"); },
+    }).reset();
+    expect(result).toEqual({ ok: false, reason: "incomplete", stayed: [] });
+    expect(lines).toEqual(["data reset: data folder stayed: EBUSY: resource busy"]);
+  });
 });

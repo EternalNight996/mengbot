@@ -19,6 +19,9 @@ export function createDataResetRoutes(deps: DataResetRouteDeps): RouteHandler {
     if (body?.confirmation !== DATA_RESET_CONFIRMATION) return json(res, 400, { error: "Factory reset needs its confirmation." });
     const result = await deps.reset.reset();
     res.setHeader("cache-control", "no-store");
+    if (!result.ok && result.reason === "incomplete") {
+      return json(res, 409, { error: "Some MengBot data is still in use and could not be removed. Quit MengBot completely, then try again.", stayed: result.stayed ?? [] });
+    }
     if (!result.ok) return json(res, 409, { error: result.reason });
     return json(res, 200, { ok: true, removed: result.removed });
   };

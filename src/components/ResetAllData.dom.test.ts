@@ -105,4 +105,39 @@ describe("Factory reset", () => {
     expect(document.querySelector("[data-reset-progress]")).toBeNull();
     expect(relaunch).not.toHaveBeenCalled();
   });
+
+  it("uses the desktop main-process reset when the shell offers it, then shows progress and restarts", async () => {
+    const factoryReset = vi.fn(async () => ({ ok: true, removed: 5 }));
+    (window as unknown as { ogb?: unknown }).ogb = { factoryReset, relaunch };
+    render();
+    await open();
+    flushSync(() => document.querySelector<HTMLInputElement>("[data-reset-ack]")!.click());
+    flushSync(() => confirmButton().click());
+    await vi.waitFor(() => expect(factoryReset).toHaveBeenCalledWith("initialize-all-data"));
+    expect(fx.api).not.toHaveBeenCalled();
+    const progress = document.querySelector("[data-reset-progress]")!;
+    expect(progress.textContent).toContain("Resetting to factory settings…");
+    await vi.waitFor(() => expect(progress.textContent).toContain("Factory reset complete"));
+    await vi.waitFor(() => expect(relaunch).toHaveBeenCalled(), { timeout: 4000 });
+  });
+
+  it("shows the desktop cleanup failure without completion, and offers an explicit restart to finish the pending reset", async () => {
+    const factoryReset = vi.fn(async () => ({ ok: false, pending: true, error: "Some MengBot data could not be removed: messages.db: EPERM" }));
+    (window as unknown as { ogb?: unknown }).ogb = { factoryReset, relaunch };
+    render();
+    await open();
+    flushSync(() => document.querySelector<HTMLInputElement>("[data-reset-ack]")!.click());
+    flushSync(() => confirmButton().click());
+    await vi.waitFor(() => expect(host.textContent).toContain("messages.db: EPERM"));
+    expect(host.querySelector("[role=alert]")?.textContent).toContain("messages.db: EPERM");
+    expect(document.querySelector("[data-reset-progress]")).toBeNull();
+    expect(host.textContent).not.toContain("Factory reset complete");
+    expect(fx.api).not.toHaveBeenCalled();
+    expect(relaunch).not.toHaveBeenCalled();
+    const recover = host.querySelector<HTMLButtonElement>("[data-reset-recover]");
+    expect(recover).not.toBeNull();
+    expect(recover!.textContent).toContain("Restart now");
+    flushSync(() => recover!.click());
+    await vi.waitFor(() => expect(relaunch).toHaveBeenCalledTimes(1));
+  });
 });

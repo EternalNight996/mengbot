@@ -370,6 +370,11 @@ const __APP_VERSION__: string;
       permOpenSettings(pane: "mic" | "screen" | "speech" | "accessibility"): Promise<void>;
       /** Relaunch the local desktop app through its normal shutdown cleanup. */
       relaunch?(): Promise<boolean>;
+      /** Desktop only (absent in a browser or older shell): factory reset on the local computer. The main process
+       * records the intent, stops the server child so its SQLite handles close, erases the data folder and this
+       * window's saved state, then restarts. `confirmation` must be "initialize-all-data". Resolves `{ ok: false,
+       * error }` when cleanup failed (nothing is reported as complete; the pending reset is retried on next start). */
+      factoryReset?(confirmation: string): Promise<{ ok: boolean; error?: string; pending?: boolean; removed?: number }>;
       /** Copies an engine install command and opens a blank terminal. False
        * when no terminal could be launched; the clipboard still has it. */
       openInstallTerminal?(command: string): Promise<boolean>;

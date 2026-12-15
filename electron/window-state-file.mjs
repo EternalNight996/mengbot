@@ -8,6 +8,9 @@ const { parseWindowState } = require("./window-state.cjs");
 
 /** `file()`: where it is kept; `log`: main's log line. */
 export function createWindowStateFile({ file, log = () => {} }) {
+  // Factory reset (or a reset still pending recovery) must not let a closing window write the old placement back after
+  // the reset erased it. Suspending is idempotent and lasts for the rest of this process; the relaunched app saves anew.
+  let suspended = false;
   function read() {
     try {
       return parseWindowState(fs.readFileSync(file(), "utf8"));
@@ -16,7 +19,7 @@ export function createWindowStateFile({ file, log = () => {} }) {
     }
   }
   function write(win) {
-    if (!win || win.isDestroyed()) return;
+    if (suspended || !win || win.isDestroyed()) return;
     const target = file();
     const temporary = `${target}.${process.pid}.tmp`;
     try {
@@ -54,5 +57,8 @@ export function createWindowStateFile({ file, log = () => {} }) {
     win.on("unmaximize", schedule);
     win.on("close", flush);
   }
-  return { read, write, install };
+  function suspend() {
+    suspended = true;
+  }
+  return { read, write, install, suspend };
 }

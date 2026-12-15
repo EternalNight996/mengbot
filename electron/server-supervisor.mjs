@@ -17,6 +17,8 @@ export function createServerSupervisor({
   let attempts = 0;
   let timer = null;
   let shutdownPromise = null;
+  let shutdownChild = null;
+  let shutdownResult = null;
 
   const isCurrent = (proc) => !stopped && current === proc;
 
@@ -81,18 +83,32 @@ export function createServerSupervisor({
     paused = false;
   }
 
-  function shutdown() {
-    if (shutdownPromise) return shutdownPromise;
-    stopped = true;
-    clearTimeout(timer);
-    timer = null;
-    const proc = current;
-    current = null;
-    readySince = null;
-    onUnavailable();
-    shutdownPromise = Promise.resolve(stop(proc));
+  /** One stop attempt on an owned child; a throw or rejection counts as "not stopped yet" so a retry stays possible. */
+  function attemptStop(proc) {
+    shutdownResult = null;
+    let stopping;
+    try { stopping = Promise.resolve(stop(proc)); } catch { stopping = Promise.resolve(false); }
+    shutdownPromise = stopping.then((ok) => ok === true, () => false).then((ok) => { shutdownResult = ok; return ok; });
     return shutdownPromise;
   }
 
-  return { watch, ready, isCurrent, pause, resume, shutdown };
+  function shutdown() {
+    if (!stopped) {
+      stopped = true;
+      clearTimeout(timer);
+      timer = null;
+      shutdownChild = current;
+      current = null;
+      readySince = null;
+      onUnavailable();
+      return attemptStop(shutdownChild);
+    }
+    if (!shutdownPromise) return Promise.resolve(true);
+    // The first attempt may still be running (every caller waits on it), or may have timed out. In the latter case
+    // wait again on the very child this supervisor owned, never on a caller-supplied stale process.
+    if (shutdownResult === null || shutdownResult) return shutdownPromise;
+    return attemptStop(shutdownChild);
+  }
+
+  return { watch, ready, isCurrent, current: () => current, pause, resume, shutdown };
 }

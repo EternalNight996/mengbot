@@ -25,6 +25,7 @@ import {
 import { migrateWorkspaceCredentials, workspaceCredentialEnv } from "./workspace-credentials.mjs";
 import { createMengbotAccount } from "./mengbot-account.mjs";
 import { evictStartupCacheOnce } from "./startup-cache-eviction.mjs";
+import { installDesktopFactoryReset } from "./factory-reset.mjs";
 import { activateExistingWindow, releaseSingleInstanceLock } from "./single-instance.mjs";
 import { bootFailureMessage, listeningSignal, pollServerIdentity, SERVER_BOOT_TIMEOUT_MS, SERVER_LISTENING_GRACE_MS } from "./server-boot-probe.mjs";
 import { createServerSupervisor } from "./server-supervisor.mjs";
@@ -299,6 +300,9 @@ let desktopDataDirLease = null;
 let runningDataDir = null;
 let localSwitchInFlight = false;
 let managedDesktop = null;
+// Files (cloud-sync-main.mjs) opens userData/cloud-sync*/state.db in installCloudFiles. It stays null until startup
+// recovery of a pending factory reset has finished, so resume never races a SQLite handle this process just opened.
+let cloudSync = null;
 let cloudAccount = null, updatesConsent = null, desktopPrefs = null, ownHome = null, twoPlaces = null, windowFrameMade = null;
 let cloudAccountStarted = Promise.resolve();
 let cloudAccountRestoring = false;
@@ -950,7 +954,7 @@ function ensureCloudAccount() {
     openBrowser: url => shell.openExternal(url), openCheckoutPage: url => openCheckoutWindow(url), awaitingWake: () => cloudPower.awaiting(),
     onState: state => {
       publishCloudEntitlement(state);
-      cloudSync.accountChanged(state.account?.id ?? null); rememberCloudHome(state);
+      cloudSync?.accountChanged(state.account?.id ?? null); rememberCloudHome(state);
       rememberedHome = rememberedCloudHome(rememberedHome, state);
       sendUpdaterState();
       cloudPower.changed(); computerSharing?.cloudChanged(); try { void oneHome.kick(); void homeWindow.changed(); announceAddedCloud(state); railChanged(); } catch {}
@@ -2738,6 +2742,15 @@ function publicDesktopRemoteState() {
     : { active: false };
 }
 
+/** Factory reset is requested through its own IPC; only that flow erases the data folder and this window's saved state
+ * (electron/factory-reset.mjs). An ordinary relaunch below never does. */
+const desktopFactoryReset = installDesktopFactoryReset({
+  ipcMain, localOnly, requireMainWindowSender, app, session, path, dialog, log: slog, relaunch: relaunchAfterDesktopRemoteChange,
+  getDataDir: () => runningDataDir ?? desktopDataDir(), supervisor: serverSupervisor,
+  onResetIntent: () => windowStateFile.suspend(),
+  releaseUserState: () => { cloudSync?.close(); cloudSync = null; },
+});
+
 function requireMainWindowSender(event) {
   const sender = BrowserWindow.fromWebContents(event.sender);
   if (!sender || sender !== mainWindow || sender.isDestroyed() ||
@@ -2746,35 +2759,9 @@ function requireMainWindowSender(event) {
   }
 }
 
-/** The factory reset empties the data folder while the app keeps running; everything this window stored
- * for the old installation has to go with it, or the next start still looks like the previous one. */
-async function wipeRendererStateAfterReset() {
-  try {
-    if (fs.readdirSync(desktopDataDir()).length > 0) return;   // not a reset: the data folder still has content
-  } catch {
-    return;
-  }
-  const userData = app.getPath("userData");
-  for (const name of ["credentials.bin", "cua-connection.json", "last-run-version.json", "window-state.json", "cloud-sync"]) {
-    try { fs.rmSync(path.join(userData, name), { recursive: true, force: true }); } catch { /* already gone */ }
-  }
-  // An older per-user install keeps its own resources under Programs\mengbot. It is not the copy now running
-  // (that one lives elsewhere), so its leftovers go too; a locked file stays and is simply skipped.
-  const legacyInstall = path.join(app.getPath("appData").replace(/[^\\]+$/, ""), "Programs", "mengbot");
-  if (path.resolve(legacyInstall) !== path.resolve(path.dirname(process.execPath))) {
-    try { fs.rmSync(legacyInstall, { recursive: true, force: true }); } catch { /* locked or absent */ }
-  }
-  try {
-    await session.defaultSession.clearStorageData();
-    await session.defaultSession.clearCache();
-    await session.defaultSession.clearAuthCache();
-  } catch { /* the window is closing; nothing left to clear against */ }
-}
-
 function relaunchAfterDesktopRemoteChange() {
   if (desktopShutdownStarted) return;
   desktopShutdownStarted = true;
-  void wipeRendererStateAfterReset();
   const timer = setTimeout(() => {
     // Electron's default relaunch reuses the native argv, which still holds the consumed one-shot action.
     app.relaunch({ args: process.argv.slice(1) });
@@ -3035,12 +3022,17 @@ ipcMain.handle("sharing:save", localWorkspaceOnly("sharing:save", async (_event,
   return sharingController().save(env, grant, info);
 }));
 
-const cloudSync = installCloudFiles({
-  app, ipcMain, dialog, shell, powerMonitor, localWorkspaceOnly, localDataDir: desktopDataDir(),
-  fetch: (...args) => session.defaultSession.fetch(...args),
-  send: (channel, value) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, value); },
-  cloudOrigin: () => myCloud(), cloudAccount: () => ensureCloudAccount(), stateDir: cloudTarget(process.env).sync, power: cloudPower, lending: { environment: lendingTarget.environment, sharing: sharingController, validate: validateSharedFolders },
-});
+/** Opens Files and its SQLite state. Called from whenReady only after pending reset recovery, never at module load. */
+function installDesktopCloudFiles() {
+  if (cloudSync) return cloudSync;
+  cloudSync = installCloudFiles({
+    app, ipcMain, dialog, shell, powerMonitor, localWorkspaceOnly, localDataDir: desktopDataDir(),
+    fetch: (...args) => session.defaultSession.fetch(...args),
+    send: (channel, value) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, value); },
+    cloudOrigin: () => myCloud(), cloudAccount: () => ensureCloudAccount(), stateDir: cloudTarget(process.env).sync, power: cloudPower, lending: { environment: lendingTarget.environment, sharing: sharingController, validate: validateSharedFolders },
+  });
+  return cloudSync;
+}
 
 // window.confirm() has no parent window, so (tiling) window managers cannot center it over the app.
 ipcMain.handle("dialog:confirm", localWorkspaceOnly("dialog:confirm", async (_event, message) => {
@@ -3250,6 +3242,9 @@ app.whenReady().then(async () => {
     clearCache: () => session.defaultSession.clearCache(),
     log: slog,
   });
+  // A factory reset interrupted after its marker was written finishes here, before the lease and the server exist.
+  if (!(await desktopFactoryReset.resumePendingOnStartup())) return;
+  installDesktopCloudFiles();
   if (process.platform === "win32") {
     try {
       desktopTray = createSystemTray({
@@ -3491,7 +3486,7 @@ registerSiteDomainIpc(ipcMain);
   // Maintainer grants never start while computer sharing is off; Cloud lending waits for a verified sign-in.
   void refreshSharedComputersAllowed().then((allowed) => {
     sharingController().start({ maintainer: allowed });
-    cloudSync.start();
+    cloudSync?.start();
     void cloudAccountStarted.then(() => computerSharing?.cloudChanged());
   });
   let restoredOrganizationEntry = false;
@@ -3561,7 +3556,7 @@ app.on("before-quit", (e) => {
   accountRing.close(); cloudAccount?.close(); oneHome.close(); ownHome?.close(); twoPlaces?.close(); homeWindow.close();
   companyBackupController?.abort();
   computerSharing?.close();
-  cloudSync.close();
+  cloudSync?.close();
   lendingTray?.destroy();
   if (cuaCleanedUp) return;
   e.preventDefault();

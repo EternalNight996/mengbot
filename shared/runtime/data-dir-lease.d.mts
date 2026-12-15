@@ -1,3 +1,6 @@
+/** File name of the data-directory lease record inside a data folder. */
+export declare const DATA_DIR_LEASE_NAME: "mengbot-server.lease";
+
 export interface DataDirLease {
   readonly ownerPid: number;
   readonly delegated: boolean;

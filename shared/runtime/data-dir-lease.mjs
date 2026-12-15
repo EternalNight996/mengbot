@@ -4,7 +4,9 @@ import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, readlinkSyn
 import { hostname, uptime } from "node:os";
 import { join } from "node:path";
 
-const LEASE_NAME = "mengbot-server.lease";
+// Exported so the desktop factory reset keeps the main process's own live lease record while erasing everything else.
+export const DATA_DIR_LEASE_NAME = "mengbot-server.lease";
+const LEASE_NAME = DATA_DIR_LEASE_NAME;
 const DELEGATED_CHILD_DIR = ".mengbot-server-child";
 // Internal parent-to-child capability, obtained only from utilityServerLeaseEnvironment(); never public configuration.
 const CHILD_LEASE_ENV = "MENGBOT_INTERNAL_DATA_DIR_LEASE";

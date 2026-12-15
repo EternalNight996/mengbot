@@ -45,4 +45,17 @@ describe("POST /api/data/reset (factory reset)", () => {
     expect(await route(context as never)).toBe(PASS);
     expect(reset).not.toHaveBeenCalled();
   });
+
+  it("answers 409 with the files that stayed when the wipe was incomplete", async () => {
+    const reset = vi.fn(async () => ({ ok: false as const, reason: "incomplete" as const, stayed: ["messages.db"] }));
+    const route = createDataResetRoutes({ reset: { reset }, allowed: () => true });
+    const res = { setHeader: vi.fn() };
+    const answer = await route({
+      req: {}, res, url: new URL("http://127.0.0.1:1/api/data/reset"), path: "/api/data/reset", method: "POST", auth: {},
+      json: (_res: unknown, status: number, body: unknown) => ({ status, body }),
+      readBody: async () => ({ confirmation: DATA_RESET_CONFIRMATION }),
+    } as never);
+    expect(answer).toEqual({ status: 409, body: { error: expect.stringContaining("still in use"), stayed: ["messages.db"] } });
+    expect(res.setHeader).toHaveBeenCalledWith("cache-control", "no-store");
+  });
 });
