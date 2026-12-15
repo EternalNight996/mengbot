@@ -7735,6 +7735,7 @@
   "common.tryAgain": "Try again",
   "app.loading.noBots": "No bots yet",
   "app.loading.connecting": "Connecting to your bots…",
+    "app.loading.starting": "Starting this computer's service…",
   "app.loading.updating": "Updating My Cloud…",
   "app.loading.startServer": "Start it with",
   "history.loading": "Loading…",

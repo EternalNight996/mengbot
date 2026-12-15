@@ -7575,6 +7575,7 @@
   "common.tryAgain": "重试",
   "app.loading.noBots": "还没有机器人",
   "app.loading.connecting": "正在连接你的机器人…",
+    "app.loading.starting": "正在启动本机服务…",
   "app.loading.updating": "正在更新 My Cloud…",
   "app.loading.startServer": "用它启动",
   "history.loading": "正在加载…",

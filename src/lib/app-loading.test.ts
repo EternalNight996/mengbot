@@ -42,3 +42,9 @@ it("the app's main area says what loadingLine says, and the command only when it
   expect(app).toMatch(/\{loading\.command && \(\s*<div[^]*?pnpm dev:server/u);
   expect(app).not.toContain("app.loading.noBots");
 });
+
+it("tells the desktop it is starting its own service, not connecting to bots", () => {
+  vi.stubGlobal("window", { ogb: { workspaces: {} } });
+  expect(loadingLine({ connected: false, hydrated: false, developer: false })).toEqual({ text: "app.loading.starting", busy: true, command: false });
+  expect(loadingLine({ connected: true, hydrated: true, developer: false }).text).toBe("app.loading.noBots");
+});
