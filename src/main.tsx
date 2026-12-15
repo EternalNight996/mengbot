@@ -46,7 +46,11 @@ async function chooseRoot(): Promise<React.ReactNode> {
     return <PairPage initialCode={takePairingCodeFromLocation()} initialEmail={takeInvitedEmailFromLocation()} />;
   }
   const session = await readSessionState();
-  if (session.kind === "unauthenticated") {
+  // The desktop app is not a paired device: its local server trusts the owner, so a probe that comes back
+  // unauthenticated there means "not signed in to Cloud", never "this computer must pair". Rendering the
+  // pairing page here is what made a factory reset open on "enter the pairing code".
+  const desktopShell = Boolean(window.ogb?.workspaces);
+  if (session.kind === "unauthenticated" && !desktopShell) {
     const pair = <PairPage initialCode={null} reason={endedBeforeReload() ? SESSION_ENDED_REASON : session.error} />;
     return home ? <SignedOutAtHome bridge={home} fallback={pair} /> : pair;
   }
