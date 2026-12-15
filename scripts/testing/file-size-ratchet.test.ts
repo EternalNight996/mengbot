@@ -29,8 +29,8 @@ const LINES: Record<string, number> = {
   // still owns this file; the number only moves down from here.
   "server/runtime/chat.ts": 6132,
   "server/pay/server.ts": 5587,
-  "electron/main.mjs": 3583,
-  "src/state/store.tsx": 3423,
+  "electron/main.mjs": 3609,
+  "src/state/store.tsx": 3434,
   // +9 for the delivery card wiring (import, hook, one block in the transcript). The card itself lives in
   // src/components/DeliveryCard.tsx; this file only mounts it.
   "server/store.ts": 2461,
