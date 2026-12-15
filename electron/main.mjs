@@ -2758,6 +2758,12 @@ async function wipeRendererStateAfterReset() {
   for (const name of ["credentials.bin", "cua-connection.json", "last-run-version.json", "window-state.json", "cloud-sync"]) {
     try { fs.rmSync(path.join(userData, name), { recursive: true, force: true }); } catch { /* already gone */ }
   }
+  // An older per-user install keeps its own resources under Programs\mengbot. It is not the copy now running
+  // (that one lives elsewhere), so its leftovers go too; a locked file stays and is simply skipped.
+  const legacyInstall = path.join(app.getPath("appData").replace(/[^\\]+$/, ""), "Programs", "mengbot");
+  if (path.resolve(legacyInstall) !== path.resolve(path.dirname(process.execPath))) {
+    try { fs.rmSync(legacyInstall, { recursive: true, force: true }); } catch { /* locked or absent */ }
+  }
   try {
     await session.defaultSession.clearStorageData();
     await session.defaultSession.clearCache();
