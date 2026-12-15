@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ModelSelection, ProviderSnapshot } from "./contracts.ts";
 import { selectDefaultModelSelection, type SelectableInstance } from "./default/default-model-selection.ts";
 import type { CheckableEngine } from "./engine/engine-check.ts";
-import { backgroundAiChecks, configIdentity, createTestedAi, type TestedAiDeps } from "./tested-ai.ts";
+import { aiSignInKey } from "../shared/ai-ranking.ts";
+import { backgroundAiChecks, CHECK_REVISION, configIdentity, createTestedAi, type TestedAiDeps } from "./tested-ai.ts";
 
 type Message = { role: string };
 type Task = { threadId: string; modelSelection?: ModelSelection };
@@ -311,6 +312,33 @@ describe("testing an AI with one tiny message before a new bot's default trusts 
     refresh();
     await settled();
     expect(sent("claude")).toBe(1);
+  });
+
+  it("ignores a failure cached by an earlier check revision, tests live, then reuses this revision's pass across a restart", async () => {
+    const snapshot = instances[1]!.snapshot;
+    const oldKey = `${aiSignInKey(snapshot)}|`;
+    // What the previous beta left on disk: a failed DeepSeek-style result with its next retry still in the future.
+    writeFileSync(join(data, "ai-checks.json"), JSON.stringify({ results: { claude: {
+      key: oldKey, state: "failed", misses: 4, at: clock - 6 * MINUTE, error: "old failure", retryAt: clock + 54 * MINUTE,
+    } } }));
+    answers.claude = async () => "OK";
+    tested = make();
+    refresh();
+    await settled();
+    expect(sent("claude"), "the old failure is not this revision's result").toBe(1);
+    expect(tested.state(instances[1]!)).toBe("passed");
+    expect(tested.info(instances[1]!)).toEqual({ aiTest: "passed" });
+    const saved = JSON.parse(readFileSync(join(data, "ai-checks.json"), "utf8")) as { results: Record<string, { key: string; state: string; misses: number }> };
+    expect(saved.results.claude).toMatchObject({ state: "passed", misses: 0 });
+    expect(saved.results.claude!.key).not.toBe(oldKey);
+    expect(saved.results.claude!.key.endsWith(`|${CHECK_REVISION}`)).toBe(true);
+
+    engines = new Map();
+    tested = make();
+    refresh();
+    await settled();
+    expect(sent("claude"), "a pass from this revision is still reused").toBe(0);
+    expect(tested.state(instances[1]!)).toBe("passed");
   });
 
   it("tests again when the engine's own settings change, as a new key would", async () => {

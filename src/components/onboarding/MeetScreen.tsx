@@ -67,7 +67,11 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
     if (!hosted && known && !ready && tested?.state !== "testing") setAsking(true);
   }, [hosted, known, ready, tested?.state]);
   const { recommended } = welcomeAiChoices(state.instances, engineReady);
-  const pill = useSignInPill(recommended);
+  // Installing used to leave the pre-install failure on screen: once the refreshed list is in, test the AI again.
+  const recheckInstalled = () => {
+    if (tested?.state === "failed") tested.retry();
+  };
+  const pill = useSignInPill(recommended, recheckInstalled);
   const [dialog, setDialog] = useState(false);
 
   const logo = brand().logo || PRODUCT_LOGO_SRC;

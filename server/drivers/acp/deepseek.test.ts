@@ -1,12 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ProviderInstance } from "../../contracts.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { recordEvents } from "../../testing/events.ts";
+import { saveDeepSeekAccountGrant } from "../deepseek-credentials.ts";
 import {
   DEEPSEEK_MODELS,
   DEEPSEEK_MODELS_DEFAULT_TIMEOUT_MS,
@@ -502,5 +503,261 @@ describe("DeepSeek Harness when a turn's tools change", () => {
     const agentsServer = JSON.stringify(servers.find((server) => server.name === "agents"));
     expect(agentsServer).toContain("MB_COMMS_TOKEN");
     expect(agentsServer).toContain("token-two");
+  });
+});
+
+const wireModel = (provider: string, model: string) => JSON.stringify([provider, model]);
+const DSH_OFFICIAL = wireModel("deepseek-official", "deepseek-v4-flash");
+const DSH_ACCOUNT_FLASH = wireModel("deepseek-account", "deepseek-flash");
+const DSH_ACCOUNT_PRO = wireModel("deepseek-account", "deepseek-v4-pro");
+const DSH_MODEL_GROUPS = {
+  "deepseek-official": ["deepseek-v4-flash", "deepseek-flash"],
+  "deepseek-account": ["deepseek-flash", "deepseek-v4-pro"],
+};
+function dshSessionOptions(current: string, groups: Record<string, string[]> = DSH_MODEL_GROUPS) {
+  return [{
+    id: "model", name: "Model", category: "model", type: "select", currentValue: current,
+    options: Object.entries(groups).map(([group, models]) => ({ group, options: models.map((model) => ({ value: wireModel(group, model), name: model })) })),
+  }, { id: "reasoning_effort", category: "thought_level", type: "select", currentValue: "high", options: [{ value: "off" }, { value: "high" }] }];
+}
+
+describe("DeepSeek Harness one-shot model routing", () => {
+  const dirs: string[] = [];
+  afterEach(async () => {
+    for (const dir of dirs.splice(0)) await removeTempDir(dir);
+  });
+  const home = (credential: "grant" | "none" = "none") => {
+    const dir = mkdtempSync(join(tmpdir(), "mengbot-dsh-route-"));
+    dirs.push(dir);
+    // A made-up grant: the same version-1 record layout dsh reads, never a real token.
+    if (credential === "grant") saveDeepSeekAccountGrant({ DSH_HOME: dir }, "fixture-account-grant", "https://example.test");
+    return dir;
+  };
+  async function configure(
+    env: Record<string, string | undefined>,
+    input: { model?: string; configOptions?: unknown[]; reply?: (params: any) => unknown } = {},
+  ) {
+    const calls: Array<{ method: string; params: any }> = [];
+    const configOptions = input.configOptions ?? dshSessionOptions(DSH_OFFICIAL);
+    const request = vi.fn(async (method: string, params: any) => {
+      calls.push({ method, params });
+      if (input.reply) return input.reply(params);
+      return { configOptions: dshSessionOptions(params.value) };
+    });
+    const notice = vi.fn();
+    const result = await deepseekSupport.configureSession!({
+      request: request as never, sessionId: "s1", env, config: { cli: "dsh", fullAuto: false },
+      turn: { threadId: "t1", text: "check", approvalMode: "ask", cwd: dirs[0] ?? ".", ...(input.model ? { model: input.model } : {}) } as never,
+      sessionModels: [], currentModelId: undefined, configOptions: configOptions as never, notice,
+    });
+    return { calls, result, notice };
+  }
+
+  it("follows dsh's own deepseek-account/deepseek-flash route when only an account grant exists", async () => {
+    const { calls, result } = await configure({ DSH_HOME: home("grant") });
+    expect(calls).toEqual([{ method: "session/set_config_option", params: { sessionId: "s1", configId: "model", value: DSH_ACCOUNT_FLASH } }]);
+    expect(result).toBe("deepseek-account/deepseek-flash");
+  });
+
+  it("picks deepseek-flash from the account group even when it is not listed first, and falls back to the first account model", async () => {
+    const reordered = dshSessionOptions(DSH_OFFICIAL, { "deepseek-official": ["deepseek-v4-flash"], "deepseek-account": ["deepseek-v4-pro", "deepseek-flash"] });
+    const flash = await configure({ DSH_HOME: home("grant") }, { configOptions: reordered });
+    expect(flash.calls.map((call) => call.params.value)).toEqual([DSH_ACCOUNT_FLASH]);
+    const withoutFlash = dshSessionOptions(DSH_OFFICIAL, { "deepseek-official": ["deepseek-v4-flash"], "deepseek-account": ["deepseek-v4-pro", "deepseek-reasoner"] });
+    const pro = await configure({ DSH_HOME: home("grant") }, { configOptions: withoutFlash });
+    expect(pro.calls.map((call) => call.params.value)).toEqual([DSH_ACCOUNT_PRO]);
+    expect(pro.result).toBe("deepseek-account/deepseek-v4-pro");
+  });
+
+  it("keeps the official default without any request when only an API key is present", async () => {
+    for (const env of [{ DSH_HOME: home(), DEEPSEEK_API_KEY: "sk-fixture" }, { DSH_HOME: home("grant"), DEEPSEEK_API_KEY: "sk-fixture" }]) {
+      const { calls, result } = await configure(env);
+      expect(calls).toEqual([]);
+      expect(result).toBe("deepseek-official/deepseek-v4-flash");
+    }
+  });
+
+  it("leaves the default alone when neither a key nor an account grant exists, so dsh's own failure stands", async () => {
+    const { calls, result } = await configure({ DSH_HOME: home() });
+    expect(calls).toEqual([]);
+    expect(result).toBe("deepseek-official/deepseek-v4-flash");
+  });
+
+  it("does nothing when a grant exists but dsh advertises no account model", async () => {
+    const officialOnly = dshSessionOptions(DSH_OFFICIAL, { "deepseek-official": ["deepseek-v4-flash"] });
+    const { calls, result } = await configure({ DSH_HOME: home("grant") }, { configOptions: officialOnly });
+    expect(calls).toEqual([]);
+    expect(result).toBeUndefined();
+  });
+
+  it("honours an explicit model choice and does not repeat a request when that model is already current", async () => {
+    const explicit = await configure({ DSH_HOME: home(), DEEPSEEK_API_KEY: "sk-fixture" }, { model: "deepseek-account/deepseek-v4-pro" });
+    expect(explicit.calls).toEqual([{ method: "session/set_config_option", params: { sessionId: "s1", configId: "model", value: DSH_ACCOUNT_PRO } }]);
+    expect(explicit.result).toBe("deepseek-account/deepseek-v4-pro");
+    const already = await configure({ DSH_HOME: home("grant") }, { model: DSH_ACCOUNT_FLASH, configOptions: dshSessionOptions(DSH_ACCOUNT_FLASH) });
+    expect(already.calls).toEqual([]);
+    expect(already.result).toBe("deepseek-account/deepseek-flash");
+    const defaultCurrent = await configure({ DSH_HOME: home(), DEEPSEEK_API_KEY: "sk-fixture" }, { model: "deepseek-official/deepseek-v4-flash" });
+    expect(defaultCurrent.calls).toEqual([]);
+  });
+
+  it("refuses an explicit model the session does not offer", async () => {
+    await expect(configure({ DSH_HOME: home(), DEEPSEEK_API_KEY: "sk-fixture" }, { model: "deepseek-account/retired" })).rejects.toThrow(/does not offer model deepseek-account\/retired/);
+  });
+
+  it("fails loudly when dsh rejects the model switch", async () => {
+    await expect(configure({ DSH_HOME: home("grant") }, { reply: () => { throw new Error("Invalid params: model not allowed"); } }))
+      .rejects.toThrow(/could not switch to deepseek-account\/deepseek-flash: Invalid params: model not allowed/);
+  });
+
+  it.each([
+    ["still the old model", dshSessionOptions(DSH_OFFICIAL)],
+    ["no config options", {}],
+  ])("fails loudly when dsh does not confirm the switch (%s)", async (_label, reply) => {
+    await expect(configure({ DSH_HOME: home("grant") }, { reply: () => reply })).rejects.toThrow(/did not confirm the switch to deepseek-account\/deepseek-flash/);
+  });
+});
+
+describe("DeepSeek Harness one-shot through the ACP core", () => {
+  const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "testing", "fake-acp-cli.ts");
+  const dirs: string[] = [];
+  const engines: ProviderInstance[] = [];
+  afterEach(async () => {
+    for (const engine of engines.splice(0)) await engine.dispose();
+    for (const dir of dirs.splice(0)) await removeTempDir(dir);
+  });
+  async function open(options: { grant?: boolean; key?: string; accountModels?: string[] }) {
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-deepseek-oneshot-"));
+    dirs.push(scratch);
+    const dsh = join(scratch, "dsh");
+    if (options.grant) saveDeepSeekAccountGrant({ DSH_HOME: dsh }, "fixture-account-grant", "https://example.test");
+    const modelsFile = join(scratch, "models.txt");
+    const account = (options.accountModels ?? ["deepseek-flash", "deepseek-v4-pro"]).map((model) => wireModel("deepseek-account", model));
+    writeFileSync(modelsFile, [DSH_OFFICIAL, ...account].join("\n") + "\n");
+    const dump = join(scratch, "dump");
+    const instance = await DeepSeekAgentDriver.create({
+      instanceId: "deepseek-one-shot", displayName: "DeepSeek Harness", enabled: true,
+      config: { cli: FAKE_CLI, fullAuto: false, workspace: scratch },
+      environment: {
+        HOME: scratch, USERPROFILE: scratch, DSH_HOME: dsh, PATH: process.env.PATH ?? "",
+        ...(options.key ? { DEEPSEEK_API_KEY: options.key } : {}),
+        FAKE_ACP_MODELS_FILE: modelsFile, FAKE_ACP_TEXT_REPLY: "OK", FAKE_ACP_DUMP: dump,
+      },
+    });
+    engines.push(instance);
+    const configCalls = () => existsSync(dump + ".config.json") ? JSON.parse(readFileSync(dump + ".config.json", "utf8")) as Array<{ method: string; params: any }> : [];
+    const prompts = () => existsSync(dump + ".prompts.jsonl") ? readFileSync(dump + ".prompts.jsonl", "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as { model: string }) : [];
+    return { instance, configCalls, prompts };
+  }
+
+  it("switches an account-only connection check to the offered account model before prompting", async () => {
+    const f = await open({ grant: true });
+    const usage: Array<{ model: string }> = [];
+    await expect(f.instance.generateMemoryText!("This is a connection check. Reply OK.", { onUsage: (row) => usage.push(row) })).resolves.toBe("OK");
+    expect(f.configCalls()).toEqual([{ method: "session/set_config_option", params: { sessionId: "fake-acp-session", configId: "model", value: DSH_ACCOUNT_FLASH } }]);
+    expect(f.prompts().at(-1)?.model).toBe(DSH_ACCOUNT_FLASH);
+    expect(usage).toEqual([expect.objectContaining({ model: "deepseek-account/deepseek-flash", input: 12, output: 4 })]);
+  });
+
+  it("leaves a keyed machine on the official default with no config request", async () => {
+    const f = await open({ key: "sk-fixture" });
+    await expect(f.instance.generateMemoryText!("This is a connection check. Reply OK.")).resolves.toBe("OK");
+    expect(f.configCalls()).toEqual([]);
+    expect(f.prompts().at(-1)?.model).toBe(DSH_OFFICIAL);
+  });
+
+  it("keeps the official default when the machine has both a key and an account grant", async () => {
+    const f = await open({ key: "sk-fixture", grant: true });
+    await expect(f.instance.generateMemoryText!("check")).resolves.toBe("OK");
+    expect(f.configCalls()).toEqual([]);
+    expect(f.prompts().at(-1)?.model).toBe(DSH_OFFICIAL);
+  });
+
+  it("sends dsh's own error rather than pretending to work when there is no credential at all", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-deepseek-nokey-"));
+    dirs.push(scratch);
+    const cli = join(scratch, "dsh-no-credentials.cjs");
+    // A tiny dsh-shaped CLI that behaves like dsh 0.3 when nothing can pay: session/new defaults to the official route and prompt refuses it.
+    writeFileSync(cli, [
+      "#!/usr/bin/env node",
+      "if (process.argv.includes(\"--version\")) { process.stdout.write(\"0.3.0-rc.2\\n\"); process.exit(0); }",
+      "const fs = require(\"node:fs\");",
+      "const calls = [];",
+      "let buf = \"\";",
+      "const reply = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: \"2.0\", id, result }) + \"\\n\");",
+      "const fail = (id, message) => process.stdout.write(JSON.stringify({ jsonrpc: \"2.0\", id, error: { code: -32603, message } }) + \"\\n\");",
+      "const OFFICIAL = JSON.stringify([\"deepseek-official\",\"deepseek-v4-flash\"]);",
+      "const ACCOUNT = JSON.stringify([\"deepseek-account\",\"deepseek-flash\"]);",
+      "let current = OFFICIAL;",
+      "const configOptions = () => [{ id: \"model\", category: \"model\", type: \"select\", currentValue: current, options: [{ group: \"deepseek-official\", options: [{ value: OFFICIAL }] }, { group: \"deepseek-account\", options: [{ value: ACCOUNT }] }] }];",
+      "process.stdin.on(\"data\", (chunk) => {",
+      "  buf += String(chunk); let nl;",
+      "  while ((nl = buf.indexOf(\"\\n\")) >= 0) {",
+      "    const line = buf.slice(0, nl); buf = buf.slice(nl + 1); let msg;",
+      "    try { msg = JSON.parse(line); } catch { continue; }",
+      "    calls.push({ method: msg.method, params: msg.params });",
+      "    if (process.env.FAKE_DSH_DUMP) fs.writeFileSync(process.env.FAKE_DSH_DUMP, JSON.stringify(calls));",
+      "    if (msg.method === \"initialize\") reply(msg.id, { protocolVersion: 1, authMethods: [], agentCapabilities: { promptCapabilities: { image: false } } });",
+      "    else if (msg.method === \"session/new\") reply(msg.id, { sessionId: \"no-key-session\", configOptions: configOptions() });",
+      "    else if (msg.method === \"session/set_config_option\") { current = msg.params.value; reply(msg.id, { configOptions: configOptions() }); }",
+      "    else if (msg.method === \"session/prompt\") fail(msg.id, \"Internal error: turn failed: llm-deepseek: no API key for provider route \\\"deepseek-official\\\"; store DEEPSEEK_API_KEY\");",
+      "  }",
+      "});",
+    ].join("\n"), { mode: 0o755 });
+    const dump = join(scratch, "calls.json");
+    const instance = await DeepSeekAgentDriver.create({
+      instanceId: "deepseek-no-credentials", displayName: "DeepSeek Harness", enabled: true,
+      config: { cli, fullAuto: false, workspace: scratch },
+      environment: { HOME: scratch, USERPROFILE: scratch, DSH_HOME: join(scratch, "dsh"), FAKE_DSH_DUMP: dump },
+    });
+    engines.push(instance);
+    await expect(instance.generateMemoryText!("This is a connection check. Reply OK.")).rejects.toThrow(/no API key for provider route/);
+    const calls = JSON.parse(readFileSync(dump, "utf8")) as Array<{ method: string }>;
+    expect(calls.map((call) => call.method)).not.toContain("session/set_config_option");
+  });
+
+  it("honours options.model on a one-shot call and switches to the account route it names", async () => {
+    const f = await open({ key: "sk-fixture" });
+    const usage: Array<{ model: string }> = [];
+    await expect(f.instance.generateMemoryText!("write a summary", { model: "deepseek-account/deepseek-v4-pro", onUsage: (row) => usage.push(row) })).resolves.toBe("OK");
+    expect(f.configCalls()).toEqual([{ method: "session/set_config_option", params: { sessionId: "fake-acp-session", configId: "model", value: DSH_ACCOUNT_PRO } }]);
+    expect(f.prompts().at(-1)?.model).toBe(DSH_ACCOUNT_PRO);
+    expect(usage).toEqual([expect.objectContaining({ model: "deepseek-account/deepseek-v4-pro" })]);
+  });
+
+  it("does not send a config request when options.model is already the session's current model", async () => {
+    const f = await open({ key: "sk-fixture" });
+    await expect(f.instance.generateMemoryText!("write a summary", { model: "deepseek-official/deepseek-v4-flash" })).resolves.toBe("OK");
+    expect(f.configCalls()).toEqual([]);
+    expect(f.prompts().at(-1)?.model).toBe(DSH_OFFICIAL);
+  });
+
+  it("sets the chosen account model only once on an ordinary chat turn", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "mengbot-deepseek-chat-turn-"));
+    dirs.push(scratch);
+    const modelsFile = join(scratch, "models.txt");
+    writeFileSync(modelsFile, [DSH_OFFICIAL, DSH_ACCOUNT_FLASH, DSH_ACCOUNT_PRO].join("\n") + "\n");
+    const dump = join(scratch, "dump");
+    const instance = await DeepSeekAgentDriver.create({
+      instanceId: "deepseek-chat-turn", displayName: "DeepSeek Harness", enabled: true,
+      config: { cli: FAKE_CLI, fullAuto: false, workspace: scratch },
+      environment: {
+        HOME: scratch, USERPROFILE: scratch, DSH_HOME: join(scratch, "dsh"), PATH: process.env.PATH ?? "", DEEPSEEK_API_KEY: "sk-fixture",
+        FAKE_ACP_MODELS_FILE: modelsFile, FAKE_ACP_DUMP: dump,
+      },
+    });
+    engines.push(instance);
+    const recorder = recordEvents(instance.adapter);
+    try {
+      const { turnId } = await instance.adapter.sendTurn({ threadId: "t-chat", text: "hello", model: "deepseek-account/deepseek-flash" });
+      const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      expect(done).toMatchObject({ ok: true });
+    } finally {
+      recorder.stop();
+    }
+    const calls = JSON.parse(readFileSync(dump + ".config.json", "utf8")) as Array<{ method: string; params: any }>;
+    expect(calls.filter((call) => call.method === "session/set_config_option")).toEqual([{ method: "session/set_config_option", params: { sessionId: "fake-acp-session", configId: "model", value: DSH_ACCOUNT_FLASH } }]);
+    const prompts = readFileSync(dump + ".prompts.jsonl", "utf8").trim().split("\n").map((line) => JSON.parse(line) as { model: string });
+    expect(prompts.at(-1)?.model).toBe(DSH_ACCOUNT_FLASH);
   });
 });

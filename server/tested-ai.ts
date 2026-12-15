@@ -56,6 +56,10 @@ const SLOW_RETRY_MS = 60 * 60_000;
 /** Two misses in a row: the AI didn't answer. */
 const MISSES_TO_FAIL = 2;
 const RESULT_TTL_MS = 24 * 60 * 60_000;
+/** Bumped when a cached check result no longer describes what the same sign-in and settings would answer now. Results
+ *  are matched by key, so an older revision's entries are ignored on the next start and the AI is tested live again.
+ *  Revision 2: DeepSeek Harness one-shot calls follow the account route dsh offers when only an account grant exists. */
+export const CHECK_REVISION = "2";
 
 /** On unless MB_AI_CHECKS=0. Under vitest or a sealed test fixture (env-path.ts) only with MB_AI_CHECKS=1, as
  * local-inject's probe: a fake engine's turn log then holds only the turns a test sends. */
@@ -124,7 +128,7 @@ export function createTestedAi(deps: TestedAiDeps) {
 
   const fixed = () => deps.hosted?.() === true || deps.saved().some((selection) => !empty(selection));
   const warn = (what: string, error: unknown) => console.warn(`[engines] ${what}: ${error instanceof Error ? error.message : String(error)}`);
-  const keyOf = (subject: Subject) => `${aiSignInKey(subject.snapshot)}|${deps.identity?.(subject.instanceId) ?? ""}`;
+  const keyOf = (subject: Subject) => `${aiSignInKey(subject.snapshot)}|${deps.identity?.(subject.instanceId) ?? ""}|${CHECK_REVISION}`;
 
   const save = () => {
     if (!deps.file) return;

@@ -90,3 +90,23 @@ it("says plainly when the engine now runs the copy the app installed", async () 
   expect(host.textContent).toContain("Another copy of OpenCode on this computer doesn't start, so OpenCode now uses the copy MengBot installed.");
   expect(host.textContent).toContain("Installation verified");
 });
+
+it("tells the welcome screen after a verified install and its model refresh finish", async () => {
+  const installed = { ...engine, snapshot: { state: "available", authenticated: false } };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ instances: [installed] }))));
+  const order: string[] = [];
+  refreshModels.mockImplementation(async () => { order.push("refreshModels"); });
+  const onInstalled = vi.fn(() => { order.push("onInstalled"); });
+  mount(createElement(EngineSetup, { instance: engine, onInstalled }));
+  await act(async () => button("Install Kimi here").click());
+  expect(onInstalled).toHaveBeenCalledTimes(1);
+  expect(order).toEqual(["refreshModels", "onInstalled"]);
+});
+
+it("does not tell the welcome screen to retest when the installer ended unusable", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ instances: [engine] }))));
+  const onInstalled = vi.fn();
+  mount(createElement(EngineSetup, { instance: engine, onInstalled }));
+  await act(async () => button("Install Kimi here").click());
+  expect(onInstalled).not.toHaveBeenCalled();
+});

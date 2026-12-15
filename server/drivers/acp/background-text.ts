@@ -22,7 +22,8 @@ export interface AcpOneShotInput {
   authRequired: boolean | "if-requested";
   loginNote: string;
   clientCapabilitiesMeta?: Record<string, unknown>;
-  configure?: (ctx: { request: (method: string, params: unknown, timeoutMs?: number) => Promise<any>; sessionId: string; session: any }) => Promise<void>;
+  /** Runs between session/new and the prompt. A returned model id is the one usage is booked to. */
+  configure?: (ctx: { request: (method: string, params: unknown, timeoutMs?: number) => Promise<any>; sessionId: string; session: any }) => Promise<string | void>;
   options?: TextGenerationOptions;
   timeoutMs?: number;
 }
@@ -166,7 +167,8 @@ export function runAcpOneShot(input: AcpOneShotInput): Promise<string> {
       sessionId = session.sessionId;
       model = typeof session?.models?.currentModelId === "string" ? session.models.currentModelId
         : typeof init?._meta?.modelState?.currentModelId === "string" ? init._meta.modelState.currentModelId : undefined;
-      await input.configure?.({ request: (method, params) => request(method, params), sessionId: session.sessionId, session });
+      const configuredModel = await input.configure?.({ request: (method, params) => request(method, params), sessionId: session.sessionId, session });
+      if (typeof configuredModel === "string" && configuredModel) model = configuredModel;
       const result = await request("session/prompt", { sessionId, prompt: [{ type: "text", text: input.prompt }] });
       const reported = result?.usage ?? result?._meta ?? {};
       const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);

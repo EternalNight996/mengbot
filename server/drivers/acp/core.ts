@@ -296,7 +296,7 @@ export interface AcpSupport {
     configOptions: Array<{ id?: unknown; currentValue?: unknown }>;
     /** Tell the person the session runs another model than the one picked. */
     notice: (message: string) => void;
-  }): Promise<void>;
+  }): Promise<string | void>;
 }
 
 const envOr = (key: string, fallback: number): number => Number(process.env[key] ?? fallback);
@@ -1803,8 +1803,13 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         }
         const cwd = mkdtempSync(join(await support.oneShotFolder?.() ?? tmpdir(), "mengbot-acp-memory-"));
         try {
-          const turn = { threadId: `memory-text-${newId()}`, text: prompt, approvalMode: "ask", cwd } as SendTurnInput;
-          support.applyTurnEnv?.(env, { fullAuto: false, cwd, threadId: turn.threadId, mcpServers: [] });
+          // An explicit model choice (helper model, setup card) rides the same wire path as a chat turn.
+          const resolvedModel = options.model ? support.resolveTurnModel?.(options.model, env) ?? options.model : undefined;
+          const turn = { threadId: `memory-text-${newId()}`, text: prompt, approvalMode: "ask", cwd, ...(resolvedModel !== undefined ? { model: resolvedModel } : {}) } as SendTurnInput;
+          support.applyTurnEnv?.(env, {
+            ...(resolvedModel !== undefined ? { model: resolvedModel, requestedModel: options.model } : {}),
+            fullAuto: false, cwd, threadId: turn.threadId, mcpServers: [],
+          });
           const launch = support.resolveCommand ? await support.resolveCommand(env, turnConfig, instanceId) : { command: turnConfig.cli };
           const spawnEnv = launch.env ?? env;
           return await runAcpOneShot({
@@ -1816,7 +1821,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             env: spawnEnv,
             cwd,
             prompt,
-            defaultModel: catalog.models.default,
+            defaultModel: options.model ?? catalog.models.default,
             pickAuthMethod: (methods) => support.pickAuthMethod(methods, spawnEnv),
             authRequired: support.authFailure === "fail-request" ? "if-requested" : support.authFailure === "fail",
             loginNote: support.loginNote,

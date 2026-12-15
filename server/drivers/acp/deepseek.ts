@@ -143,6 +143,22 @@ function offeredWireValues(sessionConfig: unknown, configId: string): { values: 
   return { values, current: typeof option?.currentValue === "string" ? option.currentValue : null };
 }
 
+/** A picker id for either dsh's wire pair or an already-readable id. */
+const deepseekModelName = (value: string): string => deepseekPickerId(value) ?? value;
+
+/** An offered session value for `wanted` (a picker id or wire pair), or null when dsh does not offer it. */
+function offeredModelValue(wanted: string, values: readonly string[], current: string | null): string | null {
+  if (values.includes(wanted) || wanted === current) return wanted;
+  const picker = wanted.includes("/") && !wanted.startsWith("[") ? wanted : deepseekPickerId(wanted) ?? wanted;
+  return values.find((value) => deepseekModelName(value) === picker) ?? null;
+}
+
+/** The account route dsh actually advertises: deepseek-flash first, else whatever account model comes first. */
+function offeredAccountValue(values: readonly string[]): string | null {
+  const accounts = values.filter((value) => deepseekModelName(value).startsWith("deepseek-account/"));
+  return accounts.find((value) => deepseekModelName(value) === "deepseek-account/deepseek-flash") ?? accounts[0] ?? null;
+}
+
 /** The `model` config option of a session/new answer, as a picker catalog.
  * Groups carry dsh's provider display name, kept as the option's provider
  * badge so a gateway's copy of a model stays distinguishable. */
@@ -506,6 +522,40 @@ export const deepseekSupport: AcpSupport = {
     if (wanted && values.includes(wanted)) return wanted;
     if (current && values.includes(current)) return current;
     return null;
+  },
+
+  /** Model and reasoning are session config options (see header). Chat turns select through SessionModelControls first
+   *  and land here with the selected wire pair already current. One-shot calls (connection checks, memory upkeep, side
+   *  jobs) have no turn model: an account-only machine has no official API key, so follow the route dsh itself offers
+   *  for its DeepSeek Account grant instead of letting session/new's official default fail. A machine with an API key
+   *  keeps the official default; no credential at all leaves the default to fail with dsh's own reason. Returns the
+   *  picker id the session runs so one-shot usage is booked to the model that answered. */
+  async configureSession({ request, sessionId, env, turn, configOptions }) {
+    const { values, current } = offeredWireValues({ configOptions }, "model");
+    if (!values.length) return;
+    let target: string | null;
+    if (turn.model) {
+      target = offeredModelValue(turn.model, values, current);
+      if (!target) throw new Error(`${deepseekSupport.displayName} does not offer model ${deepseekModelName(turn.model)}`);
+    } else if (hasDeepSeekAccount(env) && !hasDeepSeekKey(env)) {
+      target = offeredAccountValue(values);
+      // A grant without an advertised account model cannot be routed here; let dsh's own default failure stand.
+      if (!target) return;
+    } else {
+      return current ? deepseekModelName(current) : undefined;
+    }
+    if (target === current) return deepseekModelName(target);
+    let response: any;
+    try {
+      response = await request("session/set_config_option", { sessionId, configId: "model", value: target });
+    } catch (error) {
+      throw new Error(`${deepseekSupport.displayName} could not switch to ${deepseekModelName(target)}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const confirmed = offeredWireValues({ configOptions: response?.configOptions }, "model").current;
+    if (confirmed !== target) {
+      throw new Error(`${deepseekSupport.displayName} did not confirm the switch to ${deepseekModelName(target)} (still ${confirmed ? deepseekModelName(confirmed) : "unknown"})`);
+    }
+    return deepseekModelName(target);
   },
 
   // House convention for ACP harnesses: the persona rides in the prompt text.

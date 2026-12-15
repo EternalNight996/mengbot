@@ -242,6 +242,62 @@ describe("with no AI working yet", () => {
     expect(f.refreshInstances).toHaveBeenCalledOnce();
   });
 
+  it("tests DeepSeek Harness again once the pill's install and refresh finish, then moves on to Next", async () => {
+    f.state = { ...f.state, instances: [deepseek(true, "failed", DSH_MISSING_KEY), claude(false)] };
+    await show();
+    await act(async () => {});
+    expect(host.querySelector('[data-sign-in="install"]')?.textContent).toBe("Install DeepSeek Harness");
+    expect(host.querySelector("[role=alert]")?.textContent).toBe(DSH_MISSING_KEY);
+    expect(button("Next")).toBeUndefined();
+    expect(f.checks).toEqual([]);
+
+    const order: string[] = [];
+    let installResolved = false;
+    f.refreshInstances.mockImplementation(async () => {
+      order.push(installResolved ? "refresh" : "refresh-before-install-resolved");
+      // The server snapshot still carries the failure from before the install until the new check runs.
+      f.state = { ...f.state, instances: [deepseek(true, "failed", DSH_MISSING_KEY), claude(false)] };
+    });
+    f.api.mockImplementation(async (path: string, init?: { body?: string }) => {
+      if (path === "/api/instances/deepseek/install") { order.push("install"); installResolved = true; return { instances: f.state.instances }; }
+      if (path.endsWith("/check")) { order.push(path); f.checks.push(path); return { ok: true }; }
+      return path === "/api/instances" ? { instances: f.state.instances } : JSON.parse(init?.body ?? "{}");
+    });
+
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-sign-in="install"]')!.click(); });
+    for (let index = 0; index < 4; index += 1) await act(async () => { await Promise.resolve(); });
+
+    expect(order).toEqual(["install", "refresh", "/api/instances/deepseek/check"]);
+    expect(f.checks).toEqual(["/api/instances/deepseek/check"]);
+    expect(host.querySelector("[role=alert]")).toBeNull();
+    expect(host.querySelector('[data-sign-in="install"]')).toBeNull();
+    expect(button("Next")?.disabled).toBe(false);
+    expect(text()).toContain("Connected to DeepSeek Harness");
+  });
+
+  it("shows the new reason and no Next when the test after installing still fails", async () => {
+    f.state = { ...f.state, instances: [deepseek(true, "failed", DSH_MISSING_KEY), claude(false)] };
+    await show();
+    await act(async () => {});
+    const latest = "DeepSeek Harness didn't answer within 90 seconds.";
+    let installResolved = false;
+    f.refreshInstances.mockImplementation(async () => { installResolved = true; });
+    f.api.mockImplementation(async (path: string, init?: { body?: string }) => {
+      if (path === "/api/instances/deepseek/install") return { instances: f.state.instances };
+      if (path.endsWith("/check")) { expect(installResolved).toBe(true); f.checks.push(path); return { ok: false, error: latest }; }
+      return path === "/api/instances" ? { instances: f.state.instances } : JSON.parse(init?.body ?? "{}");
+    });
+
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-sign-in="install"]')!.click(); });
+    for (let index = 0; index < 4; index += 1) await act(async () => { await Promise.resolve(); });
+
+    expect(f.checks).toEqual(["/api/instances/deepseek/check"]);
+    expect(host.querySelector("[role=alert]")?.textContent).toBe(latest);
+    expect(text()).not.toContain(DSH_MISSING_KEY);
+    expect(button("Next")).toBeUndefined();
+    expect(host.querySelector('[data-sign-in="install"]')?.textContent).toBe("Install DeepSeek Harness");
+  });
+
   it("keeps the screen's shape: the pill signs in, and the line under it offers other ways or later", async () => {
     f.state = { ...f.state, instances: [signIn()] };
     await show();

@@ -9,6 +9,7 @@ import type { InstanceInfo } from "@/state/store";
 const f = vi.hoisted(() => ({
   instances: [] as InstanceInfo[], dispatch: vi.fn(), row: null as null | { bridge: unknown; onOpenSettings: () => void },
   check: (): Promise<object> => Promise.resolve({ ok: true }), checks: [] as string[], fail: false,
+  onInstalled: null as null | (() => void),
 }));
 vi.mock("@/state/store", () => ({
   api: async (path: string) => {
@@ -21,8 +22,10 @@ vi.mock("@/state/store", () => ({
 }));
 vi.mock("@/components/EngineSetup", async () => {
   const { createElement: h } = await import("react");
-  return { EngineSetup: ({ instance, intent, description }: { instance: InstanceInfo; intent: string; description?: string }) =>
-    h("div", { "data-engine-setup": instance.instanceId, "data-intent": intent, "data-description": description }) };
+  return { EngineSetup: ({ instance, intent, description, onInstalled }: { instance: InstanceInfo; intent: string; description?: string; onInstalled?: () => void }) => {
+    if (instance.instanceId === "deepseek") f.onInstalled = onInstalled ?? null;
+    return h("div", { "data-engine-setup": instance.instanceId, "data-intent": intent, "data-description": description });
+  } };
 });
 // The row has its own tests; here only whether the first screen offers it.
 vi.mock("./beats/OrganisationRow", () => ({ OrganisationRow: (props: NonNullable<typeof f.row>) => { f.row = props; return null; } }));
@@ -68,6 +71,7 @@ beforeEach(() => {
   f.dispatch.mockReset();
   f.row = null;
   f.fail = false;
+  f.onInstalled = null;
   vi.stubGlobal("ogb", undefined);
   host = document.createElement("div");
   document.body.append(host);
@@ -220,6 +224,22 @@ describe("connecting an AI on the first screen", () => {
     expect(host.querySelector("[data-ai-recommended]")?.getAttribute("data-ai-recommended")).toBe("deepseek");
     expect([...host.querySelectorAll("[data-engine-setup]")].map((node) => node.getAttribute("data-engine-setup"))).toEqual(["deepseek"]);
     expect([...host.querySelectorAll("button[aria-expanded]")].map((node) => node.textContent)).toEqual(["Claude", "Codex", "Grok"]);
+  });
+
+  it("tests DeepSeek Harness again after an install offered in the dialog finishes", async () => {
+    f.check = () => Promise.resolve({ ok: false, error: DSH_MISSING_KEY });
+    f.instances = [deepseek(true), engine("claude", "claudeAgent", "Claude", false), engine("codex", "codex", "Codex", false)];
+    await show();
+    await otherWays();
+    expect(f.checks).toEqual(["/api/instances/deepseek/check"]);
+    expect(host.querySelector("[data-ai-silent] [data-ai-reason]")?.textContent).toBe(DSH_MISSING_KEY);
+    expect(f.onInstalled).toBeTypeOf("function");
+    f.check = () => Promise.resolve({ ok: true });
+    await act(async () => { f.onInstalled!(); });
+    for (let index = 0; index < 4; index += 1) await act(async () => { await Promise.resolve(); });
+    expect(f.checks).toEqual(["/api/instances/deepseek/check", "/api/instances/deepseek/check"]);
+    expect(host.querySelector("[data-ai-silent]")).toBeNull();
+    expect(host.querySelector("[data-ai-connected]")?.textContent).toContain("DeepSeek Harness");
   });
 
   it("shows what the server's own test found, without sending another", async () => {

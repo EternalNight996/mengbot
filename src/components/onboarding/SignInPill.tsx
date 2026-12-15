@@ -30,17 +30,26 @@ export function pillWay(instance: InstanceInfo | undefined): "install" | "sign-i
 
 /** One AI connected from the first screen's pill: installed (when the app installs it), signed in on the provider's
  * page, and the code pasted or shown in the same place. A finished sign-in refreshes the AIs, where the welcome's test
- * message takes over. */
-export function useSignInPill(instance: InstanceInfo | undefined) {
+ * message takes over. A finished install refreshes them too, then calls `onInstalled` so the welcome can test the newly
+ * installed AI again instead of keeping the failure from before it existed. */
+export function useSignInPill(instance: InstanceInfo | undefined, onInstalled?: () => void) {
   const { refreshInstances, refreshModels } = useStore();
   const [slot, setSlot] = useState<Slot>({ kind: "start" });
   const [error, setError] = useState<string | null>(null);
+  const [installed, setInstalled] = useState(0);
+  const onInstalledRef = useRef(onInstalled);
+  onInstalledRef.current = onInstalled;
   const id = instance?.instanceId ?? "";
   const method = instance?.authentication?.method;
   const provider = deviceSignInProvider(instance?.driverKind ?? "");
   const base = `/api/instances/${encodeURIComponent(id)}`;
   const live = useRef(true);
   useEffect(() => () => { live.current = false; }, []);
+  // After the render that saw the refreshed AI list and the pill back in its resting slot, so the callback closes over
+  // the welcome's latest test state rather than the failure that was on screen when Install was pressed.
+  useEffect(() => {
+    if (installed > 0) onInstalledRef.current?.();
+  }, [installed]);
 
   const done = useCallback(async () => {
     engineSignedIn(method === "paste-code" ? "claude" : provider,
@@ -62,7 +71,10 @@ export function useSignInPill(instance: InstanceInfo | undefined) {
     try {
       await api(`${base}/install`, { method: "POST" });
       try { await refreshInstances(); } catch {}
-      if (live.current) setSlot({ kind: "start" });
+      if (live.current) {
+        setSlot({ kind: "start" });
+        setInstalled((count) => count + 1);
+      }
     } catch (cause) { fail(cause); }
   };
 

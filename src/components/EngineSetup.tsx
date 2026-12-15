@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Copy, Download, ExternalLink, KeyRound, Loader2, LogIn, TerminalSquare, X } from "lucide-react";
 import { api, type InstanceInfo, useStore } from "@/state/store";
 import { cn } from "@/lib/cn";
@@ -151,11 +151,19 @@ export function CommandRow({
   );
 }
 
-function ServerEngineInstall({ instance, mode, command, quiet = false }: { instance: InstanceInfo; mode: "install" | "update"; command: string | null; quiet?: boolean }) {
+function ServerEngineInstall({ instance, mode, command, quiet = false, onInstalled }: { instance: InstanceInfo; mode: "install" | "update"; command: string | null; quiet?: boolean; onInstalled?: () => void }) {
   const { state, dispatch, refreshModels } = useStore();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [installed, setInstalled] = useState(0);
+  const onInstalledRef = useRef(onInstalled);
+  onInstalledRef.current = onInstalled;
+  // After the render that saw the refreshed instances/models, so the welcome rechecks its latest state, not the failure
+  // that was on screen when Install was pressed.
+  useEffect(() => {
+    if (installed > 0) onInstalledRef.current?.();
+  }, [installed]);
   const standalone = instance.install?.server?.standalone;
   // The app installs its own build without npm; the npm command only helps when the server has npm.
   const terminalCommand = standalone && !instance.install?.server?.package ? null : command;
@@ -175,6 +183,7 @@ function ServerEngineInstall({ instance, mode, command, quiet = false }: { insta
       }
       setDone(true);
       await refreshModels(instance.instanceId).catch(() => {});
+      setInstalled((count) => count + 1);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -269,10 +278,13 @@ export function EngineWarningNotice({
   );
 }
 
-function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; signInOnly: boolean }) {
+function ManagedEngineSetup({ instance, signInOnly, onInstalled }: { instance: InstanceInfo; signInOnly: boolean; onInstalled?: () => void }) {
   const { refreshInstances, refreshModels } = useStore();
   const [busy, setBusy] = useState<"install" | "signin" | "complete" | "check" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [installed, setInstalled] = useState(0);
+  const onInstalledRef = useRef(onInstalled);
+  onInstalledRef.current = onInstalled;
   const [flow, setFlow] = useState<{ flowId: string; authorizationUrl: string } | null>(null);
   const [callbackUrl, setCallbackUrl] = useState("");
   const managed = instance.install!.managed!;
@@ -282,6 +294,10 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
     const timer = window.setInterval(() => void refreshInstances(), 2_000);
     return () => window.clearInterval(timer);
   }, [flow, instance.snapshot.authenticated, refreshInstances]);
+
+  useEffect(() => {
+    if (installed > 0) onInstalledRef.current?.();
+  }, [installed]);
 
   const run = async (kind: NonNullable<typeof busy>, action: () => Promise<void>) => {
     setBusy(kind);
@@ -297,6 +313,7 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
     } finally {
       await refreshInstances().catch(() => {});
     }
+    setInstalled((count) => count + 1);
   });
 
   const signIn = () => run("signin", async () => {
@@ -560,6 +577,7 @@ export function EngineSetup({
   description: descriptionOverride,
   quiet = false,
   onHost = false,
+  onInstalled,
 }: {
   instance: InstanceInfo;
   className?: string;
@@ -569,6 +587,8 @@ export function EngineSetup({
   quiet?: boolean;
   /** A paired desktop: sign-in and setup happen on the host, whose AIs it uses. */
   onHost?: boolean;
+  /** A setup this app ran to completion (an installed CLI or managed engine); the first screen tests the AI again. */
+  onInstalled?: () => void;
 }) {
   const { state } = useStore();
   const cloudHome = state.config?.cloudHome === true;
@@ -684,9 +704,9 @@ export function EngineSetup({
       ) : pasteSignIn ? (
         <ClaudeSignIn key={instance.instanceId} instanceId={instance.instanceId} />
       ) : install.server && !signInOnly ? (
-        <ServerEngineInstall instance={instance} mode="install" command={installCommand} />
+        <ServerEngineInstall instance={instance} mode="install" command={installCommand} onInstalled={onInstalled} />
       ) : install.managed ? (
-        <ManagedEngineSetup instance={instance} signInOnly={signInOnly} />
+        <ManagedEngineSetup instance={instance} signInOnly={signInOnly} onInstalled={onInstalled} />
       ) : command ? (
         <CommandRow
           command={command}

@@ -21,7 +21,7 @@ function setupFor(instance: InstanceInfo) {
     : { intent: "cloud" as const };
 }
 
-function OtherWay({ instance, open, onToggle }: { instance: InstanceInfo; open: boolean; onToggle: () => void }) {
+function OtherWay({ instance, open, onToggle, onInstalled }: { instance: InstanceInfo; open: boolean; onToggle: () => void; onInstalled?: () => void }) {
   return (
     <div>
       <button
@@ -36,7 +36,7 @@ function OtherWay({ instance, open, onToggle }: { instance: InstanceInfo; open: 
         <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{instance.displayName}</span>
         <ChevronDown size={14} className={cn("shrink-0 text-ink-secondary transition-transform duration-200", open && "rotate-180")} />
       </button>
-      {open && <EngineSetup instance={instance} {...setupFor(instance)} className="mx-4 mb-3.5 border-0 bg-inset" />}
+      {open && <EngineSetup instance={instance} {...setupFor(instance)} className="mx-4 mb-3.5 border-0 bg-inset" onInstalled={onInstalled} />}
     </div>
   );
 }
@@ -77,6 +77,10 @@ export function ConnectAi({ hosted = false, tested }: { hosted?: boolean; tested
   const connected = tested && aiWorks(tested) ? tested.instance : undefined;
   const backup = state.instances.find((instance) => engineReady(instance) && freeFallback(instance));
   const { recommended, others } = welcomeAiChoices(state.instances, engineReady);
+  // An install done in the dialog must clear the failure from before it, just as the first screen's pill does.
+  const recheckInstalled = () => {
+    if (tested?.state === "failed") tested.retry();
+  };
 
   return (
     <div className="flex w-full flex-col">
@@ -115,7 +119,7 @@ export function ConnectAi({ hosted = false, tested }: { hosted?: boolean; tested
           )}
           {recommended ? (
             <div data-ai-recommended={recommended.instanceId} className="animate-rise w-full rounded-2xl bg-card p-4 text-left">
-              <EngineSetup instance={recommended} {...setupFor(recommended)} className="border-0 bg-transparent p-0" />
+              <EngineSetup instance={recommended} {...setupFor(recommended)} className="border-0 bg-transparent p-0" onInstalled={recheckInstalled} />
             </div>
           ) : !tested && !backup && !failed ? (
             <p className="text-[13px] text-ink-secondary" aria-live="polite">{t("common.checking")}</p>
@@ -135,7 +139,7 @@ export function ConnectAi({ hosted = false, tested }: { hosted?: boolean; tested
           )}
           {others.map((instance) => (
             <OtherWay key={instance.instanceId} instance={instance} open={open === instance.instanceId}
-              onToggle={() => setOpen(open === instance.instanceId ? null : instance.instanceId)} />
+              onToggle={() => setOpen(open === instance.instanceId ? null : instance.instanceId)} onInstalled={recheckInstalled} />
           ))}
           <button
             type="button"
