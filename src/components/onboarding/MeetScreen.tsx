@@ -9,6 +9,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import { aiWorks, welcomeAiChoices } from "@/lib/onboarding";
 import { useStore } from "@/state/store";
 import { ConnectAiDialog } from "./ConnectAi";
+import { MeetAggregate } from "./MeetAggregate";
 import { PILL, SignInPill, useSignInPill } from "./SignInPill";
 import { useWelcomeAi } from "./welcome-ai";
 
@@ -53,19 +54,30 @@ function DemoComposer({ reduced }: { reduced: boolean }) {
   );
 }
 
-/** The first run's first screen: the app's name, its product logo and a composer typing one sentence, then one pill. With
- * no AI working yet the pill is the sign-in, and Next comes once the AI has answered its test message. */
+/** The first run's first screen: the app's name, its product logo and a composer typing one sentence, then one pill. On
+ * this computer's own desktop with the account bridge, MengBot aggregate comes first: the person signs in with their
+ * MengBot account (or sees it is already connected), and an AI account subscription is the clear second choice under
+ * it. Once they pick that choice (or where there is no bridge: a browser, a hosted place, another server) the screen is
+ * the AI welcome as before: with no AI working yet the pill is the sign-in, and Next comes once it has answered its
+ * test message. */
 export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => void }) {
   const { state } = useStore();
   const reduced = usePrefersReducedMotion();
+  // Only this computer's own desktop page gets the account bridge; a browser, a remote page, a hosted place or a
+  // remote server's page has none, and keeps the AI-only welcome with no sign-in button that cannot work.
+  const bridge = !hosted && window.ogb?.remoteClient?.active !== true ? window.ogb?.mengbotAccount : undefined;
+  const [view, setView] = useState<"aggregate" | "ai">(() => bridge ? "aggregate" : "ai");
+  const showingAggregate = Boolean(bridge) && view === "aggregate";
+  // An AI already passed must not skip the aggregate first step: its test only runs once the AI route is chosen.
+  const testingAi = !hosted && !showingAggregate;
   // An AI counts once it answered a test message (or cannot be sent one); OpenCode's free model never does.
-  const tested = useWelcomeAi(state.instances, !hosted);
+  const tested = useWelcomeAi(state.instances, testingAi);
   const ready = aiWorks(tested);
   const known = state.instances.length > 0;
   const [asking, setAsking] = useState(false);
   useEffect(() => {
-    if (!hosted && known && !ready && tested?.state !== "testing") setAsking(true);
-  }, [hosted, known, ready, tested?.state]);
+    if (testingAi && known && !ready && tested?.state !== "testing") setAsking(true);
+  }, [testingAi, known, ready, tested?.state]);
   const { recommended } = welcomeAiChoices(state.instances, engineReady);
   // Installing used to leave the pre-install failure on screen: once the refreshed list is in, test the AI again.
   const recheckInstalled = () => {
@@ -95,6 +107,9 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
           {t("onboarding.hosted.intro")}
         </p>
       )}
+      {showingAggregate && bridge ? (
+        <MeetAggregate bridge={bridge} configAccount={state.config?.mengbotAccount} onNext={onNext} onChooseAi={() => setView("ai")} />
+      ) : (
       <div className="absolute left-1/2 top-[calc(50%+200px)] flex w-[320px] max-w-[calc(100%-32px)] -translate-x-1/2 flex-col items-center">
         {asking && ready && tested && (
           <p role="status" data-ai-connected="" className="absolute -top-8 flex items-center gap-1.5 whitespace-nowrap text-[13px] leading-[18px] text-success">
@@ -117,7 +132,8 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
         )}
         {signingIn && failure && <p role="alert" className="mt-2 text-[13px] leading-[18px] text-danger">{failure}</p>}
       </div>
-      {dialog && <ConnectAiDialog hosted={hosted} tested={tested} onClose={() => setDialog(false)} />}
+      )}
+      {!showingAggregate && dialog && <ConnectAiDialog hosted={hosted} tested={tested} onClose={() => setDialog(false)} />}
     </div>
   );
 }

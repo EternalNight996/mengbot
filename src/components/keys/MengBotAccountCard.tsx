@@ -1,15 +1,12 @@
 // The person's MengBot account (apikey.mengbot.com.cn): sign in once here and every bot can use the account instance
 // without a pasted key. This card only ever sees the state main chooses to publish: email, plan, models, 梦币 and the
 // short user_code while a device grant waits. It never sees a token, and it has no way to ask for one.
-import { useCallback, useEffect, useRef, useState } from "react";
 import { BadgeCheck, Coins, ExternalLink, Loader2, LogIn, LogOut, RefreshCw, ShieldAlert } from "lucide-react";
+import { useMengBotAccount } from "@/hooks/use-mengbot-account";
 import { openExternalLink } from "@/lib/app-links";
-import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { useStore } from "@/state/store";
 import { GATEWAY_TOPUP_URL } from "../../../shared/gateway-failure";
-
-type AccountState = NonNullable<Awaited<ReturnType<NonNullable<NonNullable<Window["ogb"]>["mengbotAccount"]>["state"]>>>;
 
 const BUTTON = "ui-button";
 const PRIMARY = "ui-button ui-button-primary";
@@ -18,75 +15,14 @@ function formatCode(code: string | undefined): string {
   return code ?? "";
 }
 
-function expiryLabel(expiresAt: string | undefined, now: number): string | null {
-  if (!expiresAt) return null;
-  const at = Date.parse(expiresAt);
-  if (!Number.isFinite(at)) return null;
-  const minutes = Math.max(0, Math.ceil((at - now) / 60_000));
-  return t("mengbotAccount.expires", { minutes });
-}
-
 export function MengBotAccountCard() {
   const { state: appState } = useStore();
   const bridge = window.ogb?.mengbotAccount;
-  const [state, setState] = useState<AccountState | null>(null);
-  const [busy, setBusy] = useState<"connect" | "cancel" | "refresh" | "signOut" | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-  const mounted = useRef(true);
   const configAccount = appState.config?.mengbotAccount;
-
-  const apply = useCallback((next: AccountState | null | undefined) => {
-    if (!mounted.current || !next) return;
-    setState(next);
-  }, []);
-
-  useEffect(() => {
-    mounted.current = true;
-    if (!bridge) return;
-    const off = bridge.onState(apply);
-    void bridge.state().then((next) => {
-      apply(next);
-      // A saved token is proven again on open; main throttles this, so opening Settings twice is not two calls.
-      if (next?.status === "connected") void bridge.refresh().then(apply).catch(() => {});
-    }).catch(() => {});
-    return () => { mounted.current = false; off(); };
-  }, [apply, bridge]);
-
-  useEffect(() => {
-    if (state?.status !== "waiting") return;
-    const timer = window.setInterval(() => setNow(Date.now()), 15_000);
-    return () => window.clearInterval(timer);
-  }, [state?.status]);
-
-  const call = (what: "connect" | "cancel" | "refresh" | "signOut") => {
-    if (!bridge || busy) return;
-    setBusy(what);
-    setError(null);
-    const action = what === "signOut" ? bridge.signOut() : what === "cancel" ? bridge.cancel() : what === "refresh" ? bridge.refresh() : bridge.connect();
-    void action.then(apply).catch((reason: unknown) => {
-      if (!mounted.current) return;
-      setError(reason instanceof Error ? reason.message : String(reason));
-    }).finally(() => { if (mounted.current) setBusy(null); });
-  };
-
-  const copyCode = () => {
-    const code = state?.userCode;
-    if (!code) return;
-    void copyText(code).then((result) => {
-      if (result !== "copied") return;
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2_000);
-    });
-  };
+  const { state, busy, error, copied, expiry, email, dreamcoin, models, call, copyCode } = useMengBotAccount(bridge, configAccount);
 
   // In a browser tab (no desktop bridge) the card still says what the account is, without pretending it can sign in.
   const status = state?.status ?? (configAccount?.connected ? "reauth-required" : "signed-out");
-  const email = state?.email ?? configAccount?.email ?? null;
-  const dreamcoin = state?.dreamcoin;
-  const models = state?.models?.length ?? 0;
-  const expiry = expiryLabel(state?.expiresAt, now);
 
   return (
     <section data-mengbot-account={status} aria-label={t("mengbotAccount.title")}
