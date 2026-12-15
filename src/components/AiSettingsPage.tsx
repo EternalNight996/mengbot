@@ -15,6 +15,7 @@ import {
   resolveAiSelection, type AiCatalogResponse, type ModelAvailability, type ResolvedAiSelection,
 } from "@/lib/ai-capabilities";
 import { displayedCapabilityModel } from "@/lib/ai-capability-display";
+import { ClaudeMark, CodexMark, DeepSeekMark, GrokMark, KimiMark, QwenMark } from "./ProviderIcons";
 import { EnginesSettings } from "./EnginesSettings";
 import { ImageModelSettings } from "./ImageModelSettings";
 import { VideoModelSettings } from "./VideoModelSettings";
@@ -113,6 +114,18 @@ function serverReason(reason: string): string {
   return t((map[reason] ?? "settings.ai.reason.none") as never);
 }
 
+/** The vendor's own mark when we have one, the capability's icon otherwise: a row names its maker. */
+export function VendorMark({ vendor, size = 13, fallback }: { vendor?: string; size?: number; fallback: ReactNode }) {
+  const name = (vendor ?? "").toLowerCase();
+  if (name.includes("deepseek")) return <DeepSeekMark size={size} />;
+  if (name.includes("moonshot") || name.includes("kimi")) return <KimiMark size={size} />;
+  if (name.includes("qwen") || name.includes("alibaba")) return <QwenMark size={size} />;
+  if (name.includes("anthropic") || name.includes("claude")) return <ClaudeMark size={size} />;
+  if (name.includes("openai")) return <CodexMark size={size} />;
+  if (name.includes("xai") || name.includes("grok")) return <GrokMark size={size} />;
+  return <>{fallback}</>;
+}
+
 function ModelSelect({ capability, value, options, onChange }: {
   capability: AiCapabilityId;
   value: string;
@@ -168,17 +181,22 @@ function ModelSelect({ capability, value, options, onChange }: {
                 {t("settings.ai.own")}
               </div>
             )}
-            <button type="button" role="option" aria-selected={value === model.id}
+            <button type="button" role="option" aria-selected={value === model.id} aria-disabled={!model.connected || undefined}
+              disabled={!model.connected}
               onClick={() => { onChange(model.id); setOpen(false); }}
-              className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-raised", value === model.id && "bg-accent/10")}>
-              <span className="grid size-6 shrink-0 place-items-center rounded-md bg-raised text-ink-secondary"><CapabilityIcon capability={capability} size={13} /></span>
+              className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-raised disabled:cursor-default disabled:opacity-55 disabled:hover:bg-transparent", value === model.id && "bg-accent/10")}>
+              <span className="grid size-6 shrink-0 place-items-center rounded-md bg-raised text-ink-secondary">
+                <VendorMark vendor={model.vendor} size={13} fallback={<CapabilityIcon capability={capability} size={13} />} />
+              </span>
               <span className="shrink-0 font-mono text-[10px] tabular-nums text-ink-tertiary">{String(index + 1).padStart(2, "0")}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12px] text-ink">{nameOf(model)}</span>
                 <span className="mt-0.5 flex items-center gap-1.5 overflow-hidden">
                   <span className="shrink-0 text-[10.5px] text-ink-tertiary">{sourceOf(model)}</span>
                   {index === 0 && <span className="shrink-0 rounded-full bg-accent/10 px-1.5 py-0 text-[10px] text-accent-text">推荐👍</span>}
-                  <span className="truncate text-[10.5px] text-ink-tertiary">{model.priceLabel ?? t("settings.ai.priceByUse")}</span>
+                  <span className="truncate text-[10.5px] text-ink-tertiary">
+                    {model.connected ? (model.priceLabel ?? t("settings.ai.priceByUse")) : noteOf(model)}
+                  </span>
                 </span>
               </span>
               {value === model.id && <Check size={13} aria-hidden="true" className="shrink-0 text-accent-text" />}
@@ -693,7 +711,9 @@ export function AiSettingsPage() {
             const choice = ai.caps[capability];
             const fixed = !shown.assigned && choice?.mode === "fixed";
             const enabled = !ai.disabled.includes(capability);
-            const options = models.filter((model) => model.connected);
+            // Every row the shelf listed, so an upstream that is closed still shows its models greyed
+            // instead of an empty picker that reads "no model".
+            const options = models;
             const pick = (value: string) => {
               if (value === "auto") {
                 void updateCap(capability, choiceForMode(capability, "auto"), t("settings.ai.auto"));

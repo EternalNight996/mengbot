@@ -33,6 +33,8 @@ export interface AiModel {
   upstreamOff?: boolean;
   /** That channel's reason, in the gateway's words. */
   upstreamReason?: string;
+  /** The vendor, for the row's icon. */
+  vendor?: string;
   /** Short per-unit price from the gateway, e.g. "¥0.20/张". */
   priceLabel?: string;
   /** Where “去配置” lands when this model is not connected. */
@@ -60,6 +62,8 @@ export interface AiCatalogModel {
   available?: boolean;
   /** Why that channel is closed, in the gateway's words ("上游未开通"). */
   reason?: string;
+  /** The vendor the gateway attributes the model to, for its icon ("deepseek", "bytedance"). */
+  vendor?: string;
 }
 
 export interface AiCatalogResponse {
@@ -266,6 +270,7 @@ function catalogModels(catalog: AiCatalogResponse, capability: AiCapabilityId): 
       // A judge row borrowed from chat still runs as a chat model.
       ...(fallback ? { operation: "chat" as const } : {}),
       ...(typeof entry.connected === "boolean" ? { connected: entry.connected } : {}),
+      ...(entry.vendor ? { vendor: entry.vendor } : {}),
       ...(entry.available === false ? { upstreamOff: true } : {}),
       ...(entry.reason ? { upstreamReason: entry.reason } : {}),
       priority: index,

@@ -135,6 +135,7 @@ export function createAiModelRoutes(): RouteHandler {
           model,
           label: typeof item.displayName === "string" && item.displayName ? item.displayName : model,
           provider: "MengBot 聚合",
+          ...(typeof item.vendor === "string" && item.vendor ? { vendor: item.vendor } : {}),
           operation,
           ...(price ? { price } : {}),
           // The gateway's own probe: false means the upstream channel is not open yet, and the reason

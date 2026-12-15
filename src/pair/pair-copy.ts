@@ -113,6 +113,12 @@ const en: PairCopy = {
   switchTo: "中文",
 };
 
+/** A browser on the machine that runs the server: it is not a second device, and a factory reset lands here. */
+function onThisComputer(): boolean {
+  if (typeof location === "undefined") return false;
+  return /^(127\\.0\\.0\\.1|localhost|\\[::1\\])$/i.test(location.hostname);
+}
+
 const zh: PairCopy = {
   openingCloud: "正在打开云端…",
   connectingTo: (label) => `正在连接 ${label}…`,
@@ -123,6 +129,7 @@ const zh: PairCopy = {
     if (mode === "password") return "输入你的 MengBot 账号邮箱和密码。";
     if (mode === "email") return sent ? `我们已向 ${email} 发送了 8 位验证码。它只能使用一次，十分钟内有效。` : "输入你的邮箱，我们会给你发一个一次性验证码。";
     if (cloudHome) return `要打开云端，请在电脑上的 ${productName()} 应用中选择“打开云端”（设置 → 云端），或在方案页点“在浏览器中使用”。已有配对码？在下面输入。`;
+    if (onThisComputer()) return `你正在这台电脑上打开：直接打开 ${productName()} 桌面应用就能用，不需要配对码。配对是给手机和别的电脑用的。`;
     return "请输入服务器上显示的配对码。配对码只能使用一次，五分钟后失效。";
   },
   versionOn: (version, platform) => `版本 ${version}，运行于 ${platform}。`,
