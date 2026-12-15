@@ -10,12 +10,12 @@ import { MASCOT_BODIES, MASCOT_BODY_IDS } from "../../../shared/mascot-bodies";
 import { HALLOWEEN_BODIES, HALLOWEEN_BODY_IDS } from "../../../shared/halloween-bodies";
 import { DREAMY_BODIES, DREAMY_BODY_IDS } from "../../../shared/dreamy-bodies";
 import { isDreamyBody, isHalloweenBody, type BotBodyId } from "../../../shared/bot-body";
+import { DEFAULT_BOT_BODY, effectiveBotColor } from "../../../shared/default-bot";
 import { useHalloweenDressed, wornBody } from "@/lib/halloween-dress";
 import { useDreamyDressed, wornDreamyBody } from "@/lib/dreamy-dress";
 import { MengAvatar } from "../Avatar";
-import { MengDeerAvatar, wearsOfficialDeerMark } from "../MengDeerAvatar";
 import { AvatarImageGenerator } from "../AvatarImageGenerator";
-import { AvatarFraming, OrganizationAvatarIcons, resetMascotPatch, useAvatarImage, type AvatarPatch } from "../avatar-editing";
+import { AvatarFraming, OrganizationAvatarIcons, mascotBodyPatch, mascotColorPatch, resetMascotPatch, useAvatarImage, type AvatarPatch } from "../avatar-editing";
 import { Segmented } from "./rows";
 import { MascotFaceColorPicker } from "../MascotFaceColorPicker";
 
@@ -68,15 +68,13 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
     tabsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   }, []);
   const pickMascot = (patch: AvatarPatch) => onPatch(crop === "mascot" ? patch : { ...patch, avatarCrop: "mascot" });
-  const body = bot.mascotBody ?? "cursor";
+  // What the previews and pressed states show: the built-in helper with no body recorded wears its deer mascot, and an
+  // old helper record stored as chrome reads as orange. Custom bodies, expression, ink and colour all stay editable.
+  const shownColor = effectiveBotColor(bot);
+  const body: BotBodyId = bot.mascotBody ?? (bot.defaultBot ? DEFAULT_BOT_BODY : "cursor");
   const dressed = useHalloweenDressed();
   const dreamyDressed = useDreamyDressed();
-  const costume = dreamyDressed ? wornDreamyBody(bot.mascotBody, bot.color, true) : wornBody(bot.mascotBody, bot.color, dressed);
-  // MengBot's own look in this popover is the shipped official deer mark, not an editable mascot body.
-  const officialDeer = wearsOfficialDeerMark(bot, dressed || dreamyDressed);
-  // Recolouring or re-inking the official mark means the person wants an editable mascot again: choose the cursor
-  // body in the same patch so their choice shows at once instead of being saved invisibly behind the logo.
-  const customizeOfficialMark = (patch: AvatarPatch): AvatarPatch => officialDeer ? { ...patch, mascotBody: "cursor" } : patch;
+  const costume = dreamyDressed ? wornDreamyBody(bot.mascotBody, shownColor, true) : wornBody(bot.mascotBody, shownColor, dressed);
   const [moreLooks, setMoreLooks] = useState(() =>
     dressed || dreamyDressed || isHalloweenBody(body) || isDreamyBody(body) || Boolean(bot.mascotExpression && bot.mascotExpression !== "idle"));
   const dressedAs = costume !== body
@@ -92,15 +90,13 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
       aria-pressed={!showsImage && body === id}
       aria-label={`Use the ${name} body`}
       title={name}
-      onClick={() => pickMascot({ mascotBody: id })}
+      onClick={() => pickMascot(mascotBodyPatch(bot, id))}
       className={cn(
         "flex h-[58px] items-center justify-center rounded-xl disabled:opacity-50",
         !showsImage && body === id ? "bg-ink/[0.08] ring-[1.5px] ring-inset ring-ink/25" : "hover:bg-ink/[0.05]",
       )}
     >
-      {id === "cursor" && officialDeer
-        ? <MengDeerAvatar size={40} animated={false} label={bot.name || "MengBot"} />
-        : <MengAvatar color={bot.color} faceColor={bot.mascotFaceColor} bodyId={id} size={40} animated={false} trackPointer={false} />}
+      <MengAvatar color={shownColor} faceColor={bot.mascotFaceColor} bodyId={id} size={40} animated={false} trackPointer={false} />
     </button>
   );
 
@@ -150,28 +146,29 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
       <div className="p-3">
         {tab === "bot" && (
           <>
-            <div className="grid grid-cols-5 gap-1.5">
+            {/* Eleven bodies: six columns read as 6 + 5 rather than leaving a lone tile on a third row. */}
+            <div className="grid grid-cols-6 gap-1.5">
               {MASCOT_BODY_IDS.map((id) => bodyButton(id, MASCOT_BODIES[id].name))}
             </div>
             <div className="flex flex-wrap justify-center gap-2 px-1 pb-1 pt-3.5">
-              {MENG_COLOR_NAMES.map((color) => (
+              {MENG_COLOR_NAMES.map((candidate) => (
                 <button
-                  key={color}
+                  key={candidate}
                   type="button"
                   disabled={busy}
-                  aria-pressed={bot.color === color}
-                  aria-label={`Use ${color} mascot color`}
-                  title={t(MENG_COLOR_LABEL[color])}
-                  onClick={() => pickMascot(customizeOfficialMark({ color }))}
+                  aria-pressed={shownColor === candidate}
+                  aria-label={`Use ${candidate} mascot color`}
+                  title={t(MENG_COLOR_LABEL[candidate])}
+                  onClick={() => pickMascot(mascotColorPatch(bot, candidate))}
                   className={cn(
                     "size-6 rounded-full disabled:opacity-50",
-                    bot.color === color && "ring-2 ring-ink/80 ring-offset-2 ring-offset-menu",
+                    shownColor === candidate && "ring-2 ring-ink/80 ring-offset-2 ring-offset-menu",
                   )}
-                  style={{ background: colorSwatch(color) }}
+                  style={{ background: colorSwatch(candidate) }}
                 />
               ))}
             </div>
-            <MascotFaceColorPicker bot={bot} disabled={busy} onPatch={(patch) => pickMascot(customizeOfficialMark(patch))} />
+            <MascotFaceColorPicker bot={bot} disabled={busy} onPatch={(patch) => pickMascot(patch)} />
             <button
               type="button"
               data-avatar-more

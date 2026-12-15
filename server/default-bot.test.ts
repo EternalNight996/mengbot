@@ -32,7 +32,7 @@ describe("MengBot, every person's helper", () => {
   beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
   afterEach(() => readTeamRolesWith(() => null));
 
-  it("gives a fresh install one MengBot, its Chief, in chrome, introduced once", () => {
+  it("gives a fresh install one MengBot, its Chief, in orange wearing its deer mascot, introduced once", () => {
     const store = new Store(selection);
     store.seedIfEmpty();
     boot(store);
@@ -42,7 +42,8 @@ describe("MengBot, every person's helper", () => {
     boot(again);
     expect(again.bots).toHaveLength(1);
     const meng = placeMengBots(again)[0]!;
-    expect(meng).toMatchObject({ name: "小梦", color: "chrome", chiefOfStaff: true, defaultBot: {} });
+    expect(["小梦", "MengBot"]).toContain(meng.name);
+    expect(meng).toMatchObject({ color: "orange", mascotBody: "deer", chiefOfStaff: true, defaultBot: {} });
     expect(intros(again, meng)).toHaveLength(1);
   });
 
@@ -63,7 +64,7 @@ describe("MengBot, every person's helper", () => {
     store.createBot({ name: "Writer", title: "Writer", soul: "Write." });
     const before = structuredClone(store.bot(chief.id));
     const meng = boot(store)!;
-    expect(meng).toMatchObject({ name: "小梦", color: "chrome", defaultBot: {} });
+    expect(meng).toMatchObject({ name: "小梦", color: "orange", mascotBody: "deer", defaultBot: {} });
     expect(meng.chiefOfStaff).toBeFalsy();
     expect(chiefLevel(meng)).toBe(true);
     expect(store.bot(chief.id)).toEqual(before);
@@ -85,7 +86,7 @@ describe("MengBot, every person's helper", () => {
     store.createBot({ name: "Writer" });
     const adopted = boot(store)!;
     expect(adopted.id).toBe(seeded.id);
-    expect(adopted).toMatchObject({ name: "Jarvis", color: "chrome", chiefOfStaff: true, defaultBot: {} });
+    expect(adopted).toMatchObject({ name: "Jarvis", color: "orange", mascotBody: "deer", chiefOfStaff: true, defaultBot: {} });
     expect(store.bots).toHaveLength(2);
     expect(history).toHaveLength(2);
     expect(store.messagesFor(first).map((message) => message.id)).toEqual(history);
@@ -93,6 +94,34 @@ describe("MengBot, every person's helper", () => {
     expect(store.messagesFor(adopted.threadId).map((message) => message.helperIntro)).toEqual([true]);
     boot(new Store(selection));
     expect(intros(new Store(selection), new Store(selection).bot(seeded.id)!)).toHaveLength(1);
+  });
+
+  it("upgrades a beta.18 helper stored as chrome with no body chosen to the orange deer default, once and persisted", () => {
+    const store = new Store(selection);
+    const legacy = store.createBot({ name: "小梦", color: "chrome" }, { seedMessages: false, body: "none" });
+    store.patchBot(legacy.id, { defaultBot: {} });
+    expect(legacy.mascotBody).toBeUndefined();
+    const migrated = boot(store)!;
+    expect(migrated).toMatchObject({ id: legacy.id, color: "orange", defaultBot: {} });
+    expect(migrated.mascotBody == null).toBe(true);
+    expect(new Store(selection).bot(legacy.id)).toMatchObject({ color: "orange", defaultBot: {} });
+    expect(boot(store)?.color).toBe("orange");
+  });
+
+  it("never turns a deliberately chosen chrome helper back to orange, whether it is a chrome deer or another body", () => {
+    const store = new Store(selection);
+    const meng = boot(store)!;
+    // Choosing chrome on the official deer records the deer body explicitly (as the avatar editor sends it).
+    store.patchBot(meng.id, { color: "chrome", mascotBody: "deer" });
+    expect(boot(new Store(selection))).toMatchObject({ id: meng.id, color: "chrome", mascotBody: "deer" });
+    // Choosing chrome after picking another body keeps that body and chrome.
+    store.patchBot(meng.id, { color: "chrome", mascotBody: "star" });
+    expect(boot(new Store(selection))).toMatchObject({ id: meng.id, color: "chrome", mascotBody: "star" });
+    // An ordinary bot stored as chrome is never a default helper to migrate.
+    const ordinary = store.createBot({ name: "Chrome Bot", color: "chrome" }, { body: "none" });
+    boot(store);
+    expect(new Store(selection).bot(ordinary.id)).toMatchObject({ color: "chrome" });
+    expect(new Store(selection).bot(ordinary.id)?.defaultBot).toBeUndefined();
   });
 
   it("keeps the colour the person gave an adopted MengBot", () => {
@@ -191,7 +220,7 @@ describe("MengBot, every person's helper", () => {
     expect(() => store.deleteBot(meng.id)).toThrow(/小梦 can't be deleted or archived/);
     expect(store.bot(meng.id)).toBeTruthy();
     expect(defaultBotPatchRefusal(meng, { hidden: true })).toMatch(/Show 小梦 in the sidebar/);
-    expect(defaultBotPatchRefusal(other, { sidebarHidden: true })).toMatch(/Only 小梦/);
+    expect(defaultBotPatchRefusal(other, { sidebarHidden: true })).toMatch(/Only the default bot/);
     expect(defaultBotPatchRefusal(meng, { sidebarHidden: "yes" })).toBe("sidebarHidden must be true or false");
     expect(defaultBotPatchRefusal(meng, { sidebarHidden: true })).toBeNull();
     store.patchBot(meng.id, { sidebarHidden: true });

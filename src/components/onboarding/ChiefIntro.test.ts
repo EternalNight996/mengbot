@@ -192,14 +192,19 @@ describe("the introduction", () => {
     expect(welcoming).toBe("meng");
   });
 
-  it("introduces MengBot with the official deer mark, never the legacy peach mascot", async () => {
+  it("introduces MengBot with the new orange deer mascot, never a static logo or the legacy peach", async () => {
     await show();
-    const mark = host.querySelector<HTMLElement>("[data-meng-deer-avatar]");
-    expect(mark).not.toBeNull();
-    const image = mark!.querySelector("img")!;
-    expect(image.getAttribute("src")).toBe("/app-icon.svg");
-    expect(image.getAttribute("alt")).toBe("MengBot");
-    expect(image.getAttribute("width")).toBe(mark!.style.width.replace("px", ""));
+    const mascot = host.querySelector<HTMLElement>('[data-meng-mascot="deer"]');
+    expect(mascot).not.toBeNull();
+    const svg = mascot!.querySelector("svg")!;
+    expect(svg).not.toBeNull();
+    expect(svg.getAttribute("aria-label")).toBe("MengBot");
+    expect(svg.getAttribute("width")).toBe("64px");
+    expect(svg.getAttribute("height")).toBe("64px");
+    expect(host.innerHTML.toLowerCase()).toContain("#e78531");
+    expect(host.innerHTML).not.toContain("<img");
+    expect(host.innerHTML).not.toContain("app-icon.svg");
+    expect(host.innerHTML).not.toContain("data-meng-deer-avatar");
     expect(host.innerHTML).not.toContain("data-meng-peach");
     expect(host.innerHTML).not.toContain("mascot-base");
   });

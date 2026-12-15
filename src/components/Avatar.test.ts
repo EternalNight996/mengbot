@@ -49,7 +49,7 @@ describe("MengAvatar body", () => {
 describe("mascot facial feature colors", () => {
   it.each(["white", "black"] as const)("uses %s for both eyes and mouth on every body type", (mascotFaceColor) => {
     const ink = mascotFaceColor === "white" ? "#ffffff" : "#000000";
-    for (const mascotBody of ["cursor", "star", "pumpkin", "vampire"] as const) {
+    for (const mascotBody of ["deer", "cursor", "star", "pumpkin", "vampire"] as const) {
       for (const color of ["green", "chrome"] as const) {
         const markup = renderBot({ color, mascotBody, mascotFaceColor });
         expect(markup).toContain(`fill="${ink}"`);
@@ -115,74 +115,123 @@ describe("BotAvatar's two avatar outcomes", () => {
 
 describe("BotAvatar for the built-in MengBot", () => {
   const renderMeng = (bot: Partial<BotAvatarProps["bot"]> = {}) => renderBot({ defaultBot: {}, color: "chrome", ...bot });
+  const stops = (markup: string) => [...markup.matchAll(/stop-color="([^"]+)"/g)].map((match) => match[1]!.toLowerCase());
+  const ORANGE = ["#f4c8a2", "#e78531", "#864d1c"];
 
-  it("wears the shipped official deer mark instead of the legacy peach artwork", () => {
+  it("draws the new orange deer mascot as a live gradient SVG, never the official logo image or the legacy peach", () => {
     const markup = renderMeng();
-    expect(markup).toContain('data-meng-deer-avatar=""');
-    expect(markup).toMatch(/<img[^>]*src="\/app-icon\.svg"/);
-    expect(markup).toContain('alt="MengBot"');
-    expect(markup).toContain('width="44"');
-    expect(markup).toContain('height="44"');
+    expect(markup).toContain('data-meng-mascot="deer"');
+    expect(markup).toContain("<svg");
+    expect(stops(markup)).toEqual(ORANGE);
+    // Antlers/ears/coat come from the deer silhouette, painted with this instance's gradient.
+    expect(markup).toMatch(/stroke="url\(#[^)]+-grad\)"/);
+    expect(markup).toContain(MASCOT_BODIES.deer.clip);
+    expect(markup).not.toContain("{{GRADIENT}}");
+    expect(markup).not.toContain("<img");
+    expect(markup).not.toContain("app-icon.svg");
+    expect(markup).not.toContain("<image");
+    expect(markup).not.toContain("data-meng-deer-avatar");
     expect(markup).not.toContain("data-meng-peach");
     expect(markup).not.toContain("mascot-base");
-    expect(markup).not.toContain("<svg");
-    expect(markup).not.toContain("<image");
   });
 
   it("uses the requested size and accessible label", () => {
-    const markup = renderToStaticMarkup(createElement(BotAvatar, { bot: { defaultBot: {}, color: "chrome", name: "参谋长" }, size: 64 }));
-    expect(markup).toContain('width="64"');
-    expect(markup).toContain('height="64"');
-    expect(markup).toContain('alt="参谋长"');
-    expect(markup).toContain('role="button"');
+    const markup = renderToStaticMarkup(createElement(BotAvatar, { bot: { defaultBot: {}, color: "orange", mascotBody: "deer", name: "参谋长" }, size: 64 }));
+    expect(markup).toContain('width="64px"');
+    expect(markup).toContain('height="64px"');
+    expect(markup).toContain('aria-label="参谋长"');
+    expect(markup).toContain('data-meng-mascot="deer"');
+    expect(markup).toContain("meng-avatar-float");
+    expect(markup).not.toContain("app-icon.svg");
   });
 
-  it("keeps the deer mark while an uploaded picture exists but the mascot crop is active", () => {
-    const markup = renderMeng({ avatarUrl: "/api/attachments/cat.webp", avatarCrop: "mascot" });
-    expect(markup).toContain("data-meng-deer-avatar");
+  it("keeps the deer mascot while an uploaded picture exists but the mascot crop is active", () => {
+    const markup = renderMeng({ name: "MengBot", avatarUrl: "/api/attachments/cat.webp", avatarCrop: "mascot" });
+    expect(markup).toContain('data-meng-mascot="deer"');
     expect(markup).not.toContain("/api/attachments/cat.webp");
+    expect(markup).not.toContain("app-icon.svg");
     expect(markup).not.toContain("data-meng-peach");
+    expect(markup).not.toContain("mascot-base");
   });
 
-  it("still shows a flat-cropped uploaded picture instead of the mark", () => {
+  it("still shows a flat-cropped uploaded picture instead of the mascot", () => {
     for (const avatarCrop of ["circle", "rounded", "square"] as const) {
       const markup = renderMeng({ avatarUrl: "/api/attachments/cat.webp", avatarCrop });
       expect(markup).toContain('src="/api/attachments/cat.webp"');
-      expect(markup).not.toContain("data-meng-deer-avatar");
+      expect(markup).not.toContain("data-meng-mascot");
       expect(markup).not.toContain("<svg");
+      expect(markup).not.toContain("app-icon.svg");
     }
   });
 
-  it("keeps the mark when only colour, expression or face ink changed, never falling back to the peach", () => {
-    for (const bot of [
-      { color: "blue" as const },
-      { color: "green" as const, mascotExpression: "proud" as const },
-      { color: "chrome" as const, mascotFaceColor: "white" as const },
-    ]) {
-      const markup = renderMeng(bot);
-      expect(markup).toContain("data-meng-deer-avatar");
-      expect(markup).toContain('src="/app-icon.svg"');
-      expect(markup).not.toContain("data-meng-peach");
+  it("recolours the same deer for every chosen colour instead of staying fixed orange or falling back to the logo", () => {
+    const cases = [
+      { color: "blue" as const, middle: "#377fe6" },
+      { color: "pink" as const, middle: "#d84f8b" },
+      { color: "green" as const, middle: "#009957" },
+      { color: "purple" as const, middle: "#8057c8" },
+    ];
+    const seen = new Set<string>();
+    for (const { color, middle } of cases) {
+      const markup = renderMeng({ name: "MengBot", color });
+      expect(markup, color).toContain('data-meng-mascot="deer"');
+      const gradient = stops(markup);
+      expect(gradient, color).toHaveLength(3);
+      expect(gradient[1], color).toBe(middle);
+      seen.add(gradient.join("|"));
+      for (const banned of ["app-icon.svg", "<img", "<image", "data-meng-peach", "mascot-base", "data-meng-deer-avatar"]) expect(markup, color).not.toContain(banned);
     }
+    expect(seen.size).toBe(cases.length);
+    expect(seen.has(ORANGE.join("|"))).toBe(false);
+    // An explicitly stored new default is the same orange deer.
+    expect(stops(renderMeng({ color: "orange", mascotBody: "deer" }))).toEqual(ORANGE);
   });
 
-  it("lets MengBot wear a mascot body its person chose", () => {
+  it("keeps chrome as an explicit choice: a chosen chrome deer draws in chrome, not the legacy orange", () => {
+    const chromeDeer = renderMeng({ name: "MengBot", color: "chrome", mascotBody: "deer" });
+    expect(chromeDeer).toContain('data-meng-mascot="deer"');
+    expect(stops(chromeDeer)).toEqual(["#f1f4f7", "#aeb8c3", "#66717e"]);
+    expect(chromeDeer).not.toContain("app-icon.svg");
+  });
+
+  it("passes expression state and explicit face ink straight through to the deer engine", () => {
+    const markup = renderToStaticMarkup(createElement(BotAvatar, { bot: { name: "MengBot", defaultBot: {}, color: "orange", mascotBody: "deer", mascotFaceColor: "black" }, state: "proud", animated: false }));
+    expect(markup).toContain('data-meng-mascot="deer"');
+    expect(markup).toContain('fill="#000000"');
+    expect(markup).toContain('stroke="#000000"');
+    expect(markup).not.toContain("app-icon.svg");
+    expect(markup).not.toContain("data-meng-peach");
+  });
+
+  it("lets MengBot wear a mascot body its person chose, in their colour", () => {
     const markup = renderMeng({ color: "blue", mascotBody: "hexagon" });
-    expect(markup).not.toContain("data-meng-deer-avatar");
+    expect(markup).not.toContain('data-meng-mascot="deer"');
+    expect(markup).toContain('data-meng-mascot="hexagon"');
+    expect(markup).not.toContain("app-icon.svg");
     expect(markup).not.toContain("data-meng-peach");
     expect(markup).toContain(MASCOT_BODIES.hexagon.fit);
+    expect(stops(markup)[1]).toBe("#377fe6");
   });
 
-  it("leaves ordinary bots on the mascot path, including the picture-backed chrome cursor", () => {
+  it("leaves ordinary bots on the vector mascot path, including a chrome cursor with no stale logo portrait", () => {
     const ordinary = renderBot({ color: "blue", mascotBody: "hexagon" });
-    expect(ordinary).not.toContain("data-meng-deer-avatar");
+    expect(ordinary).not.toContain('data-meng-mascot="deer"');
     expect(ordinary).toContain(MASCOT_BODIES.hexagon.fit);
 
     const chromeCursor = renderBot({ color: "chrome", mascotBody: "cursor" });
-    expect(chromeCursor).not.toContain("data-meng-deer-avatar");
+    expect(chromeCursor).not.toContain('data-meng-mascot="deer"');
+    expect(chromeCursor).toContain('data-meng-mascot="cursor"');
     expect(chromeCursor).toContain("<svg");
-    expect(chromeCursor).toContain("<image");
-    expect(chromeCursor).toMatch(/href="[^"]*cursor-\d+\.webp"/);
+    expect(chromeCursor).not.toContain("<image");
+    expect(chromeCursor).not.toContain("<img");
+    expect(chromeCursor).not.toContain("app-icon.svg");
+    expect(stops(chromeCursor)).toEqual(["#f1f4f7", "#aeb8c3", "#66717e"]);
+    expect(chromeCursor).toContain('stroke="#1E2833"');
+
+    // The deer is a regular body any bot may choose too.
+    const pinkDeer = renderBot({ color: "pink", mascotBody: "deer" });
+    expect(pinkDeer).toContain('data-meng-mascot="deer"');
+    expect(stops(pinkDeer)[1]).toBe("#d84f8b");
   });
 });
 

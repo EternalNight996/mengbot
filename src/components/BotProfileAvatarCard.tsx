@@ -12,16 +12,15 @@ import {
 } from "@/lib/mascot";
 import { BOT_AVATAR_CROPS } from "../../shared/bot-avatar";
 import { MASCOT_BODIES, MASCOT_BODY_IDS } from "../../shared/mascot-bodies";
+import { DEFAULT_BOT_BODY, effectiveBotColor } from "../../shared/default-bot";
 import { HALLOWEEN_BODIES, HALLOWEEN_BODY_IDS } from "../../shared/halloween-bodies";
 import { DREAMY_BODIES, DREAMY_BODY_IDS } from "../../shared/dreamy-bodies";
 import type { BotBodyId } from "../../shared/bot-body";
+import type { MengColor } from "../../shared/wire";
 import { BotAvatar, MengAvatar } from "./Avatar";
-import { MengDeerAvatar, wearsOfficialDeerMark } from "./MengDeerAvatar";
 import { AvatarImageGenerator } from "./AvatarImageGenerator";
-import { AvatarFraming, OrganizationAvatarIcons, resetMascotPatch, useAvatarImage, type AvatarPatch } from "./avatar-editing";
+import { AvatarFraming, OrganizationAvatarIcons, mascotBodyPatch, mascotColorPatch, resetMascotPatch, useAvatarImage, type AvatarPatch } from "./avatar-editing";
 import { t } from "@/lib/i18n";
-import { useHalloweenDressed } from "@/lib/halloween-dress";
-import { useDreamyDressed } from "@/lib/dreamy-dress";
 import { MascotFaceColorPicker } from "./MascotFaceColorPicker";
 
 export function BotProfileAvatarCard({
@@ -36,12 +35,10 @@ export function BotProfileAvatarCard({
   onPatch: (patch: AvatarPatch) => void;
 }) {
   const { fileRef, crop, uploading, generating, setSavingConnection, busy, error, upload, removeImage, generate } = useAvatarImage(bot, onPatch);
-  const dressed = useHalloweenDressed();
-  const dreamyDressed = useDreamyDressed();
-  // The built-in MengBot's default look is the shipped official deer mark; the preview, the pressed body tile and
-  // the colour/ink customisation all agree on it.
-  const officialDeer = wearsOfficialDeerMark(bot, dressed || dreamyDressed);
-  const customizeOfficialMark = (patch: AvatarPatch): AvatarPatch => officialDeer ? { ...patch, mascotBody: "cursor" } : patch;
+  // The preview, every expression tile, the pressed colour and the pressed body tile all agree on the look actually
+  // drawn: the built-in helper's unset body is its orange deer mascot; an old chrome record reads orange.
+  const shownColor = effectiveBotColor(bot);
+  const shownBody: BotBodyId = bot.mascotBody ?? (bot.defaultBot ? DEFAULT_BOT_BODY : "cursor");
 
   return (
     <div className="overflow-hidden rounded-xl border border-hairline/40 bg-card">
@@ -128,7 +125,7 @@ export function BotProfileAvatarCard({
 
         {crop === "mascot" && (
           <>
-            <MascotFaceColorPicker bot={bot} disabled={busy} onPatch={(patch) => onPatch(customizeOfficialMark(patch))} />
+            <MascotFaceColorPicker bot={bot} disabled={busy} onPatch={onPatch} />
             <div className="mb-2 mt-4 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
               {t("botIdentity.expression")}
             </div>
@@ -147,7 +144,7 @@ export function BotProfileAvatarCard({
                   title={expression}
                   aria-label={`Use ${expression} expression`}
                 >
-                  <MengAvatar color={bot.color} faceColor={bot.mascotFaceColor} bodyId={bot.mascotBody ?? undefined} state={expression} size={42} animated={false} />
+                  <MengAvatar color={shownColor} faceColor={bot.mascotFaceColor} bodyId={shownBody} state={expression} size={42} animated={false} />
                 </button>
               ))}
             </div>
@@ -156,20 +153,20 @@ export function BotProfileAvatarCard({
               {t("botIdentity.color")}
             </div>
             <div className="flex flex-wrap gap-2.5">
-              {MENG_COLOR_NAMES.map((color) => (
+              {MENG_COLOR_NAMES.map((candidate) => (
                 <button
-                  key={color}
+                  key={candidate}
                   type="button"
                   disabled={busy}
-                  aria-pressed={bot.color === color}
-                  onClick={() => onPatch(customizeOfficialMark({ color }))}
+                  aria-pressed={shownColor === candidate}
+                  onClick={() => onPatch(mascotColorPatch(bot, candidate))}
                   className={cn(
                     "size-10 rounded-full border-2 border-transparent transition-transform hover:scale-110 disabled:opacity-50",
-                    bot.color === color && "ring-2 ring-accent-border ring-offset-2 ring-offset-card",
+                    shownColor === candidate && "ring-2 ring-accent-border ring-offset-2 ring-offset-card",
                   )}
-                  style={{ background: colorSwatch(color) }}
-                  title={t(MENG_COLOR_LABEL[color])}
-                  aria-label={`Use ${color} mascot color`}
+                  style={{ background: colorSwatch(candidate) }}
+                  title={t(MENG_COLOR_LABEL[candidate])}
+                  aria-label={`Use ${candidate} mascot color`}
                 />
               ))}
             </div>
@@ -177,9 +174,10 @@ export function BotProfileAvatarCard({
             <div className="mb-2 mt-4 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
               {t("botIdentity.body")}
             </div>
-            <div className="grid grid-cols-5 gap-1.5">
+            {/* Eleven bodies: six columns read as 6 + 5 rather than leaving a lone tile on a third row. */}
+            <div className="grid grid-cols-6 gap-1.5">
               {MASCOT_BODY_IDS.map((id) => (
-                <BodyButton key={id} id={id} name={MASCOT_BODIES[id].name} bot={bot} busy={busy} onPatch={onPatch} deer={officialDeer && id === "cursor"} />
+                <BodyButton key={id} id={id} name={MASCOT_BODIES[id].name} bot={bot} color={shownColor} active={shownBody === id} busy={busy} onPatch={onPatch} />
               ))}
             </div>
             <div className="mb-2 mt-4 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
@@ -187,7 +185,7 @@ export function BotProfileAvatarCard({
             </div>
             <div className="grid grid-cols-5 gap-1.5" data-halloween-bodies>
               {HALLOWEEN_BODY_IDS.map((id) => (
-                <BodyButton key={id} id={id} name={HALLOWEEN_BODIES[id].name} bot={bot} busy={busy} onPatch={onPatch} />
+                <BodyButton key={id} id={id} name={HALLOWEEN_BODIES[id].name} bot={bot} color={shownColor} active={shownBody === id} busy={busy} onPatch={onPatch} />
               ))}
             </div>
             <div className="mb-2 mt-4 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
@@ -195,7 +193,7 @@ export function BotProfileAvatarCard({
             </div>
             <div className="grid grid-cols-5 gap-1.5" data-dreamy-bodies>
               {DREAMY_BODY_IDS.map((id) => (
-                <BodyButton key={id} id={id} name={DREAMY_BODIES[id].name} bot={bot} busy={busy} onPatch={onPatch} />
+                <BodyButton key={id} id={id} name={DREAMY_BODIES[id].name} bot={bot} color={shownColor} active={shownBody === id} busy={busy} onPatch={onPatch} />
               ))}
             </div>
           </>
@@ -215,30 +213,28 @@ export function BotProfileAvatarCard({
   );
 }
 
-function BodyButton({ id, name, bot, busy, onPatch, deer = false }: {
+function BodyButton({ id, name, bot, color, active, busy, onPatch }: {
   id: BotBodyId;
   name: string;
   bot: Bot;
+  color: MengColor;
+  active: boolean;
   busy: boolean;
   onPatch: (patch: AvatarPatch) => void;
-  deer?: boolean;
 }) {
-  const selected = (bot.mascotBody ?? "cursor") === id;
   return (
     <button
       type="button"
       disabled={busy}
-      aria-pressed={selected}
+      aria-pressed={active}
       aria-label={`Use the ${name} body`}
-      onClick={() => onPatch({ mascotBody: id })}
+      onClick={() => onPatch(mascotBodyPatch(bot, id))}
       className={cn(
         "flex items-center justify-center rounded-lg py-1.5 disabled:opacity-50",
-        selected ? "bg-control text-ink" : "text-ink-secondary hover:bg-control/60",
+        active ? "bg-control text-ink" : "text-ink-secondary hover:bg-control/60",
       )}
     >
-      {deer
-        ? <MengDeerAvatar size={34} animated={false} label={bot.name || "MengBot"} />
-        : <MengAvatar color={bot.color} faceColor={bot.mascotFaceColor} bodyId={id} size={34} animated={false} trackPointer={false} />}
+      <MengAvatar color={color} faceColor={bot.mascotFaceColor} bodyId={id} size={34} animated={false} trackPointer={false} />
     </button>
   );
 }

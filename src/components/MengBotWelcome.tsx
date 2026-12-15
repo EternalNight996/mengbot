@@ -6,7 +6,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { emailGateDone } from "@/lib/analytics";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { DEFAULT_BOT_NAME, myDefaultBot, setWelcomingBot, useViewerEmail } from "@/lib/default-bot";
+import { myDefaultBot, setWelcomingBot, useViewerEmail } from "@/lib/default-bot";
+import { DEFAULT_BOT_BODY, DEFAULT_BOT_NAME, effectiveBotColor, isLegacyDefaultBotChrome } from "../../shared/default-bot";
 import { landInSidebar } from "@/lib/mengbot-landing";
 import { firstReplyPending } from "@/lib/corner-popup";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
@@ -26,7 +27,9 @@ const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 export const welcomeName = (name: string): string => name.trim().slice(0, BOT_PROFILE_LIMITS.name) || DEFAULT_BOT_NAME;
 
 export function draftOf(bot: Bot): WelcomeDraft {
-  return { name: bot.name, color: bot.color, mascotBody: bot.mascotBody ?? "cursor", avatarUrl: bot.avatarUrl ?? null,
+  // Start from the look actually drawn: the helper's unset body is its orange deer mascot (old chrome records read orange),
+  // every other bot keeps its colour and the cursor default.
+  return { name: bot.name, color: effectiveBotColor(bot), mascotBody: bot.mascotBody ?? (bot.defaultBot ? DEFAULT_BOT_BODY : "cursor"), avatarUrl: bot.avatarUrl ?? null,
     avatarCrop: bot.avatarCrop ?? "mascot", avatarZoom: bot.avatarZoom, avatarFocusX: bot.avatarFocusX, avatarFocusY: bot.avatarFocusY };
 }
 
@@ -36,7 +39,14 @@ export function welcomePatch(bot: Bot, draft: WelcomeDraft, add: boolean): Parti
   const was = draftOf(bot);
   const now: WelcomeDraft = { ...draft, name: welcomeName(draft.name) };
   const changed = Object.fromEntries(LOOK.filter((key) => now[key] !== was[key]).map((key) => [key, now[key]]));
-  return { ...changed, welcomed: true, sidebarHidden: !add, ...(add ? { pinned: true } : {}) };
+  const patch: Partial<Bot> = { ...changed, welcomed: true, sidebarHidden: !add, ...(add ? { pinned: true } : {}) };
+  // Drafts start from what an old helper record reads as (orange deer). If the person changes that into something the
+  // legacy rule would read differently, record the shown look explicitly so their choice sticks.
+  if (isLegacyDefaultBotChrome(bot)) {
+    if (now.color === "chrome" && now.mascotBody === DEFAULT_BOT_BODY) patch.mascotBody = DEFAULT_BOT_BODY;
+    else if (now.mascotBody !== DEFAULT_BOT_BODY && !("color" in changed)) patch.color = now.color;
+  }
+  return patch;
 }
 
 /** Once per person and place, never over the first-run welcome or its tour. */

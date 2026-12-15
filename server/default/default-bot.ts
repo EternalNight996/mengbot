@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
-import { DEFAULT_BOT_COLOR, DEFAULT_BOT_NAME, DEFAULT_BOT_NAME_EN, defaultBotName, defaultBotPerson } from "../../shared/default-bot.ts";
+import { DEFAULT_BOT_BODY, DEFAULT_BOT_COLOR, DEFAULT_BOT_NAME, DEFAULT_BOT_NAME_EN, LEGACY_DEFAULT_BOT_COLOR, defaultBotName, defaultBotPerson } from "../../shared/default-bot.ts";
 import { takeImportName } from "../../shared/import-name.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 
@@ -12,7 +12,8 @@ export type DefaultBotStore = Pick<Store, "bots" | "bot" | "createBot" | "patchB
  * gone is never made twice. */
 const LEDGER = "default-bot.json";
 
-/** The colour a new install gave its MengBot before Chrome, which an adopted MengBot trades for Chrome. */
+/** The colour a new install gave its MengBot before the helper had its own look; an adopted MengBot trades it for the
+ * default orange deer mascot. */
 const STARTER_COLOR = "silver";
 
 export const HELPER_ASKS = ["What are my bots up to?", "Set up a bot for my inbox", "Make me a morning routine", "How do I connect my email?"];
@@ -99,6 +100,7 @@ export function createDefaultBot(store: DefaultBotStore, options: { person?: str
   const created = store.createBot({
     name: takeImportName(defaultBotName(options.language), taken),
     color: DEFAULT_BOT_COLOR,
+    mascotBody: DEFAULT_BOT_BODY,
     ...(person ? { visibility: { people: [person] } } : {}),
   }, { seedMessages: false, body: "none" });
   options.chief?.(created.id);
@@ -117,15 +119,22 @@ export function ensureDefaultBot(store: DefaultBotStore, options: { dataDir: str
     .sort((a, b) => a.createdAt - b.createdAt);
   for (const extra of marked.slice(1)) store.patchBot(extra.id, { defaultBot: undefined, sidebarHidden: undefined });
   if (marked[0]) {
-    remember(options.dataDir, person, marked[0].id);
-    return marked[0];
+    // Older releases stored the helper as chrome with no body chosen. That was the default finish, not a choice: move
+    // the stored colour to orange once. A person who picks chrome in the avatar editor also records a body explicitly,
+    // so their own chrome look is never mistaken for this legacy default again.
+    const current = marked[0];
+    const migrated = current.color === LEGACY_DEFAULT_BOT_COLOR && current.mascotBody == null
+      ? store.patchBot(current.id, { color: DEFAULT_BOT_COLOR }) ?? current
+      : current;
+    remember(options.dataDir, person, migrated.id);
+    return migrated;
   }
   if (Object.hasOwn(ledger(options.dataDir), person)) return null;
   const adoptable = person ? undefined : seededMengBot(store.bots);
   const chief = !person && !store.bots.some((bot) => bot.chiefOfStaff && !bot.hidden) ? (id: string) => store.setChiefOfStaff(id) : undefined;
   let bot: BotRecord;
   if (adoptable) {
-    bot = store.patchBot(adoptable.id, { defaultBot: {}, ...(adoptable.color === STARTER_COLOR ? { color: DEFAULT_BOT_COLOR } : {}) }) ?? adoptable;
+    bot = store.patchBot(adoptable.id, { defaultBot: {}, ...(adoptable.color === STARTER_COLOR ? { color: DEFAULT_BOT_COLOR, mascotBody: DEFAULT_BOT_BODY } : {}) }) ?? adoptable;
     chief?.(bot.id);
     introduce(store, bot, options.team);
   } else {

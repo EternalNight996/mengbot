@@ -38,7 +38,7 @@ function fixture(url: string, ai: boolean, bots: number): unknown {
   const path = new URL(url, location.href).pathname;
   if (path === "/api/bots") {
     return { bots: [
-      bot("meng", "MengBot", "chrome", { defaultBot: {}, chiefOfStaff: true }),
+      bot("meng", "MengBot", "orange", { defaultBot: {}, mascotBody: "deer", chiefOfStaff: true }),
       ...Array.from({ length: bots }, (_, i) => bot(`bot-${i}`, NAMES[i % NAMES.length]!, COLORS[i % COLORS.length]!, { title: i % 3 === 0 ? "Finds and summarises" : "" })),
     ], groups: [], sections: [] };
   }

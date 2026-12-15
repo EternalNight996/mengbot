@@ -61,7 +61,7 @@ export function MengBotCustomize({ preview, name, nameRef, image, onName, onPatc
       </div>
       <div>
         <span className={LABEL}>{t("mengbotWelcome.look")}</span>
-        <div className="mt-1.5 grid grid-cols-5 gap-1">
+        <div className="mt-1.5 grid grid-cols-6 gap-1">
           {MASCOT_BODY_IDS.map((id) => (
             <button
               key={id}

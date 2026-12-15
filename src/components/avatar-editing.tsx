@@ -2,7 +2,9 @@ import { t } from "@/lib/i18n";
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 
 import { useStore, type Bot } from "@/state/store";
-import { DEFAULT_BOT_COLOR } from "../../shared/default-bot";
+import { DEFAULT_BOT_BODY, DEFAULT_BOT_COLOR, isLegacyDefaultBotChrome } from "../../shared/default-bot";
+import type { MengColor } from "../../shared/wire";
+import type { BotBodyId } from "../../shared/bot-body";
 import { imageAttachmentFromFile } from "@/lib/composer-attachments";
 import { useOrganizationBranding } from "@/lib/use-organization-branding";
 import {
@@ -23,14 +25,33 @@ export type AvatarPatch = Partial<
 
 export const RESET_MASCOT_PATCH: AvatarPatch = { avatarCrop: "mascot", color: "green", mascotExpression: null, mascotBody: "cursor", mascotFaceColor: null };
 
-/** The built-in MengBot's reset: back to its chrome colour and official deer mark, with no chosen mascot body, expression or
- * face ink. mascotBody is explicitly null so the patch clears a custom body over JSON as well as in local state. The
+/** The built-in MengBot's reset: back to its default orange and the deer mascot, with no chosen expression or face ink.
+ * mascotBody is explicitly "deer" (over JSON as well as local state), so the reset also clears any custom body. The
  * uploaded picture is kept but ignored while avatarCrop is mascot, exactly like the ordinary reset. */
-export const RESET_DEFAULT_BOT_MASCOT_PATCH: AvatarPatch = { avatarCrop: "mascot", color: DEFAULT_BOT_COLOR, mascotExpression: null, mascotBody: null, mascotFaceColor: null };
+export const RESET_DEFAULT_BOT_MASCOT_PATCH: AvatarPatch = { avatarCrop: "mascot", color: DEFAULT_BOT_COLOR, mascotExpression: null, mascotBody: DEFAULT_BOT_BODY, mascotFaceColor: null };
 
-/** Every bot's reset button uses this: MengBot returns to its official deer mark, other bots to the green cursor mascot. */
+/** Every bot's reset button uses this: MengBot returns to orange and its deer mascot, other bots to the green cursor. */
 export function resetMascotPatch(bot: { defaultBot?: unknown }): AvatarPatch {
   return bot.defaultBot ? RESET_DEFAULT_BOT_MASCOT_PATCH : RESET_MASCOT_PATCH;
+}
+
+/** A colour click from the avatar editor. Chrome is also the legacy record of an unmodified old helper, so choosing it
+ * on a helper with no recorded body writes the deer body explicitly: their chrome deer stays chrome instead of reading
+ * as the old default again. Ordinary bots and helpers that already chose a body just change colour. */
+export function mascotColorPatch(
+  bot: { defaultBot?: unknown; color?: MengColor; mascotBody?: BotBodyId | null },
+  color: MengColor,
+): AvatarPatch {
+  return color === "chrome" && bot.defaultBot && bot.mascotBody == null ? { color, mascotBody: DEFAULT_BOT_BODY } : { color };
+}
+
+/** A body-tile click from the avatar editor. An unmodified old helper (stored chrome, no body chosen) is shown orange;
+ * materialise that orange in the same patch when a body is recorded so the chosen shape keeps the colour they saw. */
+export function mascotBodyPatch(
+  bot: { defaultBot?: unknown; color?: MengColor; mascotBody?: BotBodyId | null },
+  mascotBody: BotBodyId,
+): AvatarPatch {
+  return isLegacyDefaultBotChrome(bot) ? { mascotBody, color: DEFAULT_BOT_COLOR } : { mascotBody };
 }
 
 export const CROP_LABEL = {

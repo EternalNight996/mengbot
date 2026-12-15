@@ -17,7 +17,7 @@
 import { z } from "zod";
 
 /** Every selectable body id, in the order the picker shows them. */
-export const MASCOT_BODY_IDS = ["cursor", "blob", "circle", "squircle", "capsule", "drop", "shield", "hexagon", "diamond", "star"] as const;
+export const MASCOT_BODY_IDS = ["deer", "cursor", "blob", "circle", "squircle", "capsule", "drop", "shield", "hexagon", "diamond", "star"] as const;
 
 export type MascotBodyId = (typeof MASCOT_BODY_IDS)[number];
 
@@ -41,6 +41,14 @@ export interface MascotBody {
 export const DEFAULT_MASCOT_BODY: MascotBodyId = "squircle";
 
 export const MASCOT_BODIES: Record<MascotBodyId, MascotBody> = {
+  deer: {
+    id: "deer",
+    name: "Deer",
+    fit: "translate(0 0) scale(1.142705)",
+    body: "\n    <path d=\"M79 76 C70 66 60 56 53 43 C47 31 44 20 47 9 M68 66 C62 53 64 40 74 26 M55 46 C46 42 37 35 29 23\" fill=\"none\" stroke=\"{{GRADIENT}}\" stroke-width=\"8.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n    <path d=\"M121 76 C130 66 140 56 147 43 C153 31 156 20 153 9 M132 66 C138 53 136 40 126 26 M145 46 C154 42 163 35 171 23\" fill=\"none\" stroke=\"{{GRADIENT}}\" stroke-width=\"8.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n    <path fill=\"{{GRADIENT}}\" d=\"M100 57 C72 57 46 65 31 84 C16 102 17 126 29 145 C43 167 71 184 100 197 C129 184 157 167 171 145 C183 126 184 102 169 84 C154 65 128 57 100 57 Z\"/>\n    <path fill=\"{{GRADIENT}}\" d=\"M68 86 C58 68 38 54 9 50 C9 72 20 96 48 110 C56 104 63 96 68 86 Z\"/>\n    <path fill=\"{{GRADIENT}}\" d=\"M132 86 C142 68 162 54 191 50 C191 72 180 96 152 110 C144 104 137 96 132 86 Z\"/>\n    <path fill=\"#FFFFFF\" opacity=\"0.46\" d=\"M61 90 C53 76 38 65 19 60 C20 77 29 92 49 102 C54 98 58 94 61 90 Z\"/>\n    <path fill=\"#FFFFFF\" opacity=\"0.46\" d=\"M139 90 C147 76 162 65 181 60 C180 77 171 92 151 102 C146 98 142 94 139 90 Z\"/>\n    <ellipse cx=\"100\" cy=\"154\" rx=\"40\" ry=\"31\" fill=\"#FFF6EC\" opacity=\"0.6\"/>\n    <ellipse cx=\"45\" cy=\"146\" rx=\"13\" ry=\"7.5\" fill=\"#FFD2DC\" opacity=\"0.5\" transform=\"rotate(-14 45 146)\"/>\n    <ellipse cx=\"155\" cy=\"146\" rx=\"13\" ry=\"7.5\" fill=\"#FFD2DC\" opacity=\"0.5\" transform=\"rotate(14 155 146)\"/>\n    <ellipse cx=\"82\" cy=\"75\" rx=\"15\" ry=\"5.5\" fill=\"#FFFFFF\" opacity=\"0.16\" transform=\"rotate(-24 82 75)\"/>\n  ",
+    clip: "<path d=\"M100 57 C72 57 46 65 31 84 C16 102 17 126 29 145 C43 167 71 184 100 197 C129 184 157 167 171 145 C183 126 184 102 169 84 C154 65 128 57 100 57 Z\"/>",
+    anchor: { x: 114.27, y: 146.3, scale: 0.791 },
+  },
   cursor: {
     id: "cursor",
     name: "Cursor",

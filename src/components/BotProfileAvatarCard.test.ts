@@ -106,34 +106,57 @@ describe("BotProfileAvatarCard body picker", () => {
 });
 
 describe("BotProfileAvatarCard for the built-in MengBot", () => {
-  it("shows the official deer mark in the large preview and the selected first cell, with no legacy peach", () => {
+  const stops = (markup: string) => [...markup.matchAll(/stop-color="([^"]+)"/g)].map((match) => match[1]!.toLowerCase());
+  const deerMarks = (markup: string) => markup.match(/data-meng-mascot="deer"/g) ?? [];
+  const pressed = (id: keyof typeof MASCOT_BODIES) => `aria-pressed="true" aria-label="Use the ${MASCOT_BODIES[id].name} body"`;
+  const unpressed = (id: keyof typeof MASCOT_BODIES) => `aria-pressed="false" aria-label="Use the ${MASCOT_BODIES[id].name} body"`;
+
+  it("puts Deer first and presses it for the helper's default look: the large preview, ten expression previews and the deer tile are all the new orange deer", () => {
     const markup = renderCard(makeBot({ defaultBot: {}, color: "chrome" }));
-    expect(markup.match(/data-meng-deer-avatar/g)).toHaveLength(2);
-    expect(markup).toContain('src="/app-icon.svg"');
-    expect(markup).toContain(`aria-pressed="true" aria-label="Use the ${MASCOT_BODIES.cursor.name} body"`);
+    expect(MASCOT_BODY_IDS[0]).toBe("deer");
+    // one big preview + ten expression previews + the first body tile
+    expect(deerMarks(markup)).toHaveLength(12);
+    expect(markup).toContain(pressed("deer"));
+    expect(markup).toContain(unpressed("cursor"));
+    expect(markup).toContain('aria-label="Use the Deer body"');
+    expect(stops(markup)).toContain("#e78531");
+    expect(markup).not.toContain("app-icon.svg");
+    expect(markup).not.toContain("<img");
+    expect(markup).not.toContain("data-meng-deer-avatar");
     expect(markup).not.toContain("data-meng-peach");
     expect(markup).not.toContain("mascot-base");
   });
 
-  it("keeps the deer mark when only the colour changed, and still presses the first cell", () => {
+  it("recolors the large preview, all expression previews and the deer tile together when only the colour changed", () => {
     const markup = renderCard(makeBot({ defaultBot: {}, color: "blue" }));
-    expect(markup.match(/data-meng-deer-avatar/g)).toHaveLength(2);
-    expect(markup).toContain(`aria-pressed="true" aria-label="Use the ${MASCOT_BODIES.cursor.name} body"`);
+    expect(deerMarks(markup)).toHaveLength(12);
+    expect(markup).toContain(pressed("deer"));
+    expect(markup).toContain(unpressed("cursor"));
+    const colors = new Set(stops(markup));
+    expect(colors.has("#377fe6")).toBe(true);
+    expect(colors.has("#e78531")).toBe(false);
+    expect(markup).not.toContain("app-icon.svg");
     expect(markup).not.toContain("data-meng-peach");
   });
 
-  it("shows a chosen mascot body again and presses its own cell instead of the deer", () => {
+  it("presses the chosen body instead of the deer, still keeping Deer as an available first option", () => {
     const markup = renderCard(makeBot({ defaultBot: {}, color: "blue", mascotBody: "hexagon" }));
+    expect(markup).not.toContain("app-icon.svg");
     expect(markup).not.toContain("data-meng-deer-avatar");
     expect(markup).not.toContain("data-meng-peach");
     expect(markup).toContain(MASCOT_BODIES.hexagon.fit);
-    expect(markup).toContain(`aria-pressed="true" aria-label="Use the ${MASCOT_BODIES.hexagon.name} body"`);
-    expect(markup).toContain(`aria-pressed="false" aria-label="Use the ${MASCOT_BODIES.cursor.name} body"`);
+    expect(markup).toContain(pressed("hexagon"));
+    expect(markup).toContain(unpressed("deer"));
+    expect(markup).toContain(unpressed("cursor"));
+    // Only the unpressed Deer tile still shows what choosing it would bring back.
+    expect(deerMarks(markup)).toHaveLength(1);
   });
 
   it("still shows an uploaded picture with a flat crop instead of the deer", () => {
     const markup = renderCard(makeBot({ defaultBot: {}, color: "chrome", avatarUrl: "/api/attachments/cat.webp", avatarCrop: "circle" }));
     expect(markup).toContain('src="/api/attachments/cat.webp"');
+    expect(markup).not.toContain("data-meng-mascot");
+    expect(markup).not.toContain("app-icon.svg");
     expect(markup).not.toContain("data-meng-deer-avatar");
   });
 });

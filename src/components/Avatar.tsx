@@ -17,9 +17,10 @@ import { isDreamyBody, isHalloweenBody, type BotBodyId } from "../../shared/bot-
 import { useHalloweenDressed, wornBody } from "@/lib/halloween-dress";
 import { useDreamyDressed, wornDreamyBody } from "@/lib/dreamy-dress";
 import { CarvedAvatar } from "./CarvedAvatar";
-import { MengDeerAvatar, wearsOfficialDeerMark } from "./MengDeerAvatar";
 import { usePrefersReducedMotion } from "./mascot-clock";
 import { steelBodyImage } from "@/lib/steel-body";
+import { DEER_EYE_INK } from "./deer-silhouette";
+import { DEFAULT_BOT_BODY, effectiveBotColor } from "../../shared/default-bot";
 
 export const EYE_SCALE = 1.12;
 export const MOUTH_WEIGHT = 11;
@@ -161,6 +162,7 @@ function GradientAvatarComponent(
   const silhouette = silhouetteOverride ?? MASCOT_BODIES[botMascotBody(bodyId)];
   const chrome = color === "chrome";
   const faceInk = mascotFaceInk(faceColor);
+  const deer = (silhouette as { id?: string }).id === "deer";
   const inner = useRef<CursorAvatarHandle>(null);
   useImperativeHandle(ref, () => ({
     blink: () => inner.current?.blink(),
@@ -206,6 +208,7 @@ function GradientAvatarComponent(
 
   return (
     <span
+      data-meng-mascot={(silhouette as { id?: string }).id}
       className={cn("inline-flex shrink-0", animated && !reduced && (motionState ?? state) === "idle" && "meng-avatar-float")}
       onClick={spinOnClick}
       onPointerMove={trackPointer && animated ? onPointerMove : undefined}
@@ -220,7 +223,7 @@ function GradientAvatarComponent(
         gradient={gradient ?? gradientFor(color)}
         picture={chrome && !faceInk ? steelBodyImage(silhouette.id, size, globalThis.devicePixelRatio ?? 1) : null}
         cuteFace={(silhouette as { id: string }).id === "peach"}
-        eyeColor={faceInk ?? (chrome ? CHROME_EYES : undefined)}
+        eyeColor={faceInk ?? (deer ? DEER_EYE_INK : chrome ? CHROME_EYES : undefined)}
         title={label ?? null}
         lookAround={lookAround ?? (forward ? 0 : 1)}
         gaze={{ x: (gaze?.x ?? 0) + pointer.x, y: (gaze?.y ?? 0) + pointer.y }}
@@ -276,6 +279,9 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
   const dressedHalloween = useHalloweenDressed();
   const dressedDreamy = useDreamyDressed();
   const [imageFailed, setImageFailed] = useState(false);
+  // The built-in helper's legacy chrome record (no body chosen) is its old default finish, not a colour choice: it is
+  // drawn orange. Seasonal costumes use the same effective colour as every other orange bot.
+  const color = effectiveBotColor(bot);
 
   useEffect(() => setImageFailed(false), [profile.avatarUrl]);
 
@@ -287,36 +293,23 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
 
   // Only the active skin dresses the bots; the other skin's switch is ignored.
   const worn = dressedHalloween
-    ? wornBody(bot.mascotBody, bot.color, true)
+    ? wornBody(bot.mascotBody, color, true)
     : dressedDreamy
-      ? wornDreamyBody(bot.mascotBody, bot.color, true)
+      ? wornDreamyBody(bot.mascotBody, color, true)
       : bot.mascotBody;
 
   if (outcome !== "flatImage") {
-    // MengBot wears the shipped official deer mark until its person picks another body. An uploaded
-    // picture is ignored while the mascot crop is active; flat crops and seasonal costumes keep
-    // their existing paths below.
-    if (wearsOfficialDeerMark(bot, dressedHalloween || dressedDreamy)) {
-      const animated = mascotProps.animated !== false;
-      return (
-        <MengDeerAvatar
-          size={size}
-          state={mascotProps.state}
-          motion={mascotProps.motion}
-          motionKey={mascotProps.motionKey}
-          interactive={animated && size >= 24}
-          animated={animated}
-          label={label ?? bot.name ?? "MengBot"}
-        />
-      );
-    }
+    // The built-in helper wears the vector deer mascot until its person picks another body: body null/undefined (records
+    // from before the deer was a body) and the explicit "deer" body both draw it, with every expression, blink, colour
+    // and seasonal costume going through the same gradient engine as every other bot. Flat crops keep their picture.
+    const bodyId = worn ?? (bot.defaultBot ? DEFAULT_BOT_BODY : undefined);
     return (
       <MengAvatar
-        bodyId={worn ?? undefined}
+        bodyId={bodyId}
         {...mascotProps}
-        color={bot.color}
+        color={color}
         faceColor={bot.mascotFaceColor}
-        gradient={readable ? roomAvatarGradient(bot.color) : undefined}
+        gradient={readable ? roomAvatarGradient(color) : undefined}
         size={size}
         label={label ?? bot.name}
       />

@@ -7,6 +7,7 @@ import { chiefChoices, chiefFor, createChiefPatch, DEFAULT_BOT_NAME, myDefaultBo
 import { t } from "@/lib/i18n";
 import { FLIGHT_MS, landInSidebar } from "@/lib/mengbot-landing";
 import { useStore, type Bot } from "@/state/store";
+import { DEFAULT_BOT_BODY, DEFAULT_BOT_COLOR } from "../../../shared/default-bot";
 
 /** Clicks, Enter and Space wait this long after the dialog opens, so a double click on Next never presses Create. */
 export const CHIEF_GUARD_MS = 300;
@@ -173,7 +174,7 @@ export function ChiefIntro({ replay, onDone, onLeave }: { replay: boolean; onDon
         <>
           <div className="flex flex-col items-center gap-4 px-6 pb-4 pt-6 text-center">
             <span ref={avatar} className="relative flex">
-              {meng ? <BotAvatar bot={meng} size={AVATAR_SIZE} motion="arrive" /> : <MengAvatar color="chrome" size={AVATAR_SIZE} label={DEFAULT_BOT_NAME} />}
+              {meng ? <BotAvatar bot={meng} size={AVATAR_SIZE} motion="arrive" /> : <MengAvatar color={DEFAULT_BOT_COLOR} bodyId={DEFAULT_BOT_BODY} size={AVATAR_SIZE} label={DEFAULT_BOT_NAME} />}
               <ChiefBadge />
             </span>
             <div className="flex flex-col gap-2">

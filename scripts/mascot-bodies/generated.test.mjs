@@ -9,6 +9,7 @@ import { applyFit, boundsOf, fitTransform, flatten } from "./geometry.ts";
 import { fieldFromMask } from "./sdf.ts";
 import { buildClouds, report } from "./solve.ts";
 import { MASCOT_BODIES, MASCOT_BODY_IDS } from "../../shared/mascot-bodies.ts";
+import { DEER_SILHOUETTE } from "../../src/components/deer-silhouette.ts";
 
 // fileURLToPath, not `.pathname`: on Windows the latter yields "/C:/…" with a
 // leading slash, which is not a usable cwd — spawnSync then fails ENOENT.
@@ -94,7 +95,9 @@ describe("every baked anchor", () => {
 
   it("clears the silhouette across every expression and every gaze", () => {
     for (const id of MASCOT_BODY_IDS) {
+      // The deer is hand-drawn vector art, not one solved outline; its own clip is checked below.
       const def = BODY_DEFS.find(s => s.id === id);
+      if (!def) continue;
       const polylines = flatten(def.d);
       const fit = fitTransform(boundsOf(polylines));
       const sdf = fieldFromMask(maskFromPolylines(applyFit(polylines, fit), 256), 256);
@@ -103,6 +106,22 @@ describe("every baked anchor", () => {
         const result = report(buildClouds(0, undefined, aim), sdf, MASCOT_BODIES[id].anchor);
         expect(result.clipping, `${id} clips looking (${aim.x}, ${aim.y})`).toEqual([]);
       }
+    }
+  }, 120_000);
+
+  it("keeps every deer expression inside the hand-drawn head clip at every gaze", () => {
+    expect(MASCOT_BODIES.deer.body).toBe(DEER_SILHOUETTE.body);
+    expect(MASCOT_BODIES.deer.clip).toBe(DEER_SILHOUETTE.clip);
+    expect(MASCOT_BODIES.deer.anchor).toEqual(DEER_SILHOUETTE.anchor);
+    const clipPath = /^<path d="([^"]+)"\/>$/.exec(DEER_SILHOUETTE.clip.trim());
+    const fit = /^translate\(0 0\) scale\(([0-9.]+)\)$/.exec(DEER_SILHOUETTE.fit);
+    expect(clipPath).not.toBeNull();
+    expect(fit).not.toBeNull();
+    const polylines = flatten(clipPath[1]);
+    const sdf = fieldFromMask(maskFromPolylines(applyFit(polylines, { scale: Number(fit[1]), tx: 0, ty: 0 }), 256), 256);
+    for (const aim of AIMS) {
+      const result = report(buildClouds(0, undefined, aim), sdf, DEER_SILHOUETTE.anchor);
+      expect(result.clipping, `deer clips looking (${aim.x}, ${aim.y})`).toEqual([]);
     }
   }, 120_000);
 });

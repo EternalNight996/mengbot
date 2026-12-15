@@ -11,6 +11,7 @@ import { writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
 import { MOUTH_STROKE } from "../src/components/cursor-face-data.ts"
+import { DEER_SILHOUETTE } from "../src/components/deer-silhouette.ts"
 import { BODY_DEFS, type BodyDef } from "./mascot-bodies/builders.ts"
 import { applyFit, boundsOf, fitTransform, flatten } from "./mascot-bodies/geometry.ts"
 import { maskFromPolylines } from "./mascot-bodies/raster.ts"
@@ -176,18 +177,48 @@ interface Baked {
   bounds: { minX: number; minY: number; maxX: number; maxY: number }
 }
 
+interface CatalogEntry {
+  id: string
+  name: string
+  fit: string
+  body: string
+  clip: string
+  anchor: Anchor
+}
+
+/** The deer is hand-drawn, multi-part vector art rather than one solved outline; it rides in the same catalog. */
+const DEER_ENTRY: CatalogEntry = {
+  id: DEER_SILHOUETTE.id,
+  name: DEER_SILHOUETTE.name,
+  fit: DEER_SILHOUETTE.fit,
+  body: DEER_SILHOUETTE.body,
+  clip: DEER_SILHOUETTE.clip,
+  anchor: DEER_SILHOUETTE.anchor,
+}
+
 function emit(bodies: Baked[]): string {
-  const ids = bodies.map(s => quote(s.id)).join(", ")
-  const entries = bodies
-    .map(body =>
+  const entriesInOrder: CatalogEntry[] = [
+    DEER_ENTRY,
+    ...bodies.map(body => ({
+      id: body.id,
+      name: body.name,
+      fit: body.fit.transform,
+      body: `<path fill="{{GRADIENT}}" d="${body.d}"/>`,
+      clip: `<path d="${body.d}"/>`,
+      anchor: body.anchor,
+    })),
+  ]
+  const ids = entriesInOrder.map(entry => quote(entry.id)).join(", ")
+  const entries = entriesInOrder
+    .map(entry =>
       [
-        `  ${body.id}: {`,
-        `    id: ${quote(body.id)},`,
-        `    name: ${quote(body.name)},`,
-        `    fit: ${quote(body.fit.transform)},`,
-        `    body: ${quote(`<path fill="{{GRADIENT}}" d="${body.d}"/>`)},`,
-        `    clip: ${quote(`<path d="${body.d}"/>`)},`,
-        `    anchor: { x: ${body.anchor.x}, y: ${body.anchor.y}, scale: ${body.anchor.scale} },`,
+        `  ${entry.id}: {`,
+        `    id: ${quote(entry.id)},`,
+        `    name: ${quote(entry.name)},`,
+        `    fit: ${quote(entry.fit)},`,
+        `    body: ${quote(entry.body)},`,
+        `    clip: ${quote(entry.clip)},`,
+        `    anchor: { x: ${entry.anchor.x}, y: ${entry.anchor.y}, scale: ${entry.anchor.scale} },`,
         `  },`,
       ].join("\n")
     )
@@ -432,6 +463,29 @@ ${entries}
 }
 
 
+/** The deer keeps the shared face size and must clear its own head clip across every expression and aim, like every solved body. */
+function validateDeer(shared: number): number {
+  if (DEER_SILHOUETTE.anchor.scale !== shared) {
+    throw new Error(`the deer face scale ${DEER_SILHOUETTE.anchor.scale} must equal the shared face scale ${shared}`)
+  }
+  const clipPath = /^<path d="([^"]+)"\/>$/.exec(DEER_SILHOUETTE.clip.trim())
+  const fit = /^translate\(0 0\) scale\(([0-9.]+)\)$/.exec(DEER_SILHOUETTE.fit)
+  if (!clipPath || !fit) throw new Error("the deer silhouette must carry one plain <path> clip and a translate(0 0) scale(s) fit")
+  const mask = maskFromPolylines(applyFit(flatten(clipPath[1]!), { scale: Number(fit[1]), tx: 0, ty: 0 }), RASTER_SIZE)
+  const sdf = fieldFromMask(mask, RASTER_SIZE)
+  let clearance = Infinity
+  const clipped: string[] = []
+  CLOUD_SETS.forEach((clouds, i) => {
+    const result = report(clouds, sdf, DEER_SILHOUETTE.anchor)
+    clearance = Math.min(clearance, result.clearance)
+    if (result.clipping.length) clipped.push(`aim (${AIMS[i]!.x}, ${AIMS[i]!.y}): expressions ${result.clipping.join(", ")}`)
+  })
+  if (clipped.length) {
+    throw new Error(`the deer face clips at ${clipped.length} aim(s):\n  ${clipped.join("\n  ")}\nWiden the head clip or adjust the anchor; never relax this check.`)
+  }
+  return clearance
+}
+
 function main(): void {
   const solved = BODY_DEFS.map(solveBody)
 
@@ -457,6 +511,9 @@ function main(): void {
         `the mascot everyone already has. Widen those outlines rather than lowering the floor.`
     )
   }
+
+  const deerClearance = validateDeer(shared)
+  console.log(`deer (own outline) face scale ${DEER_SILHOUETTE.anchor.scale}, clearance ${deerClearance.toFixed(1)}`)
 
   const baked: Baked[] = []
   const clipped: string[] = []

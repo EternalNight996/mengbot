@@ -1,4 +1,5 @@
 import type { HelperFollowupField } from "./helper-followup.ts";
+import type { MascotBodyId } from "./mascot-bodies.ts";
 import type { MengColor } from "./wire.ts";
 
 /** MengBot: every person's built-in helper. A new install's first bot (its Chief of Staff too); an existing place or
@@ -11,7 +12,28 @@ export function defaultBotName(language?: string): string {
   if (!language?.trim()) return DEFAULT_BOT_NAME;
   return /^zh(?:-|$)/i.test(language.trim()) ? DEFAULT_BOT_NAME : DEFAULT_BOT_NAME_EN;
 }
-export const DEFAULT_BOT_COLOR: MengColor = "chrome";
+/** The built-in helper's own look: a warm orange deer mascot, never the chrome test finish or the brand logo. */
+export const DEFAULT_BOT_COLOR: MengColor = "orange";
+/** The body the built-in helper wears by default: MengBot's own chibi deer mascot. */
+export const DEFAULT_BOT_BODY: MascotBodyId = "deer";
+/** Releases up to beta.18 stored the helper as chrome with no mascot body chosen; that is the old default, not a choice. */
+export const LEGACY_DEFAULT_BOT_COLOR: MengColor = "chrome";
+
+/** True while the helper still wears its official look: a record from before body ids (unset) or the deer body itself. */
+export function isOfficialDefaultBotLook(bot: { defaultBot?: unknown; mascotBody?: unknown }): boolean {
+  return Boolean(bot.defaultBot) && (bot.mascotBody == null || bot.mascotBody === DEFAULT_BOT_BODY);
+}
+
+/** An older record whose chrome only ever meant "the default helper look": no mascot body was chosen over it. Once a
+ * body is chosen, or another colour is picked, the stored colour is the person's own and is never second-guessed. */
+export function isLegacyDefaultBotChrome(bot: { defaultBot?: unknown; color?: unknown; mascotBody?: unknown }): boolean {
+  return Boolean(bot.defaultBot) && bot.color === LEGACY_DEFAULT_BOT_COLOR && bot.mascotBody == null;
+}
+
+/** The colour a bot should be drawn in: legacy unmodified helpers read as orange, everyone else keeps their colour. */
+export function effectiveBotColor<T extends { color: MengColor }>(bot: T & { defaultBot?: unknown; mascotBody?: unknown }): MengColor {
+  return isLegacyDefaultBotChrome(bot) ? DEFAULT_BOT_COLOR : bot.color;
+}
 
 export interface DefaultBotMark {
   /** Team Cloud only: the lowercased email of the member this MengBot belongs to. Absent: the place's own. */
