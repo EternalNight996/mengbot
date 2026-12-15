@@ -5,10 +5,10 @@
 // consumed only after everything succeeded: a failure is reported to the page, stays pending, and a later start
 // finishes the cleanup before the server is forked again. Only this flow clears renderer state; an ordinary relaunch
 // never does.
-import { existsSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DATA_DIR_LEASE_NAME } from "../shared/runtime/data-dir-lease.mjs";
-import { emptyDataFolder, resettableDataDir } from "../shared/runtime/factory-reset.mjs";
+import { emptyDataFolder, removeWithRetry, resettableDataDir } from "../shared/runtime/factory-reset.mjs";
 import { CLOUD_SYNC_STATE_DIRS } from "../shared/runtime/cloud-files-dirs.mjs";
 
 /** The word the page must send; the same one POST /api/data/reset requires. */
@@ -23,10 +23,6 @@ const RESTART_TO_RECOVER = "Quit and reopen MengBot to finish the reset.";
 
 function errorText(error) {
   return error instanceof Error ? error.message : String(error);
-}
-
-function defaultRemove(target) {
-  rmSync(target, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 }
 
 export function pendingResetPath(userData) {
@@ -88,9 +84,10 @@ function consumePendingReset(userData) {
  * @param {() => Promise<void>} [deps.clearSession] Clears cookies/localStorage/IndexedDB/cache of the default session.
  * @param {() => void} [deps.relaunch] Restarts the app after a successful wipe.
  * @param {(line: string) => void} [deps.log]
- * @param {(target: string) => void} [deps.remove] Test seam for a file system removal that can fail.
+ * @param {(target: string) => void} [deps.remove] Test seam for a file system removal that can fail; defaults to the
+ *   shared runtime's bounded-retry removal (one policy for main, startup recovery and the standalone server).
  */
-export function createDesktopFactoryReset({ userData, appData = null, executableDir = "", platform = process.platform, dataDir, stopServer, onResetIntent = () => {}, releaseUserState = () => {}, clearSession = async () => {}, relaunch = () => {}, log = () => {}, remove = defaultRemove }) {
+export function createDesktopFactoryReset({ userData, appData = null, executableDir = "", platform = process.platform, dataDir, stopServer, onResetIntent = () => {}, releaseUserState = () => {}, clearSession = async () => {}, relaunch = () => {}, log = () => {}, remove = removeWithRetry }) {
   const home = resolve(userData);
   let inflight = null;
 
