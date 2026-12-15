@@ -2746,9 +2746,29 @@ function requireMainWindowSender(event) {
   }
 }
 
+/** The factory reset empties the data folder while the app keeps running; everything this window stored
+ * for the old installation has to go with it, or the next start still looks like the previous one. */
+async function wipeRendererStateAfterReset() {
+  try {
+    if (fs.readdirSync(desktopDataDir()).length > 0) return;   // not a reset: the data folder still has content
+  } catch {
+    return;
+  }
+  const userData = app.getPath("userData");
+  for (const name of ["credentials.bin", "cua-connection.json", "last-run-version.json", "window-state.json", "cloud-sync"]) {
+    try { fs.rmSync(path.join(userData, name), { recursive: true, force: true }); } catch { /* already gone */ }
+  }
+  try {
+    await session.defaultSession.clearStorageData();
+    await session.defaultSession.clearCache();
+    await session.defaultSession.clearAuthCache();
+  } catch { /* the window is closing; nothing left to clear against */ }
+}
+
 function relaunchAfterDesktopRemoteChange() {
   if (desktopShutdownStarted) return;
   desktopShutdownStarted = true;
+  void wipeRendererStateAfterReset();
   const timer = setTimeout(() => {
     // Electron's default relaunch reuses the native argv, which still holds the consumed one-shot action.
     app.relaunch({ args: process.argv.slice(1) });
