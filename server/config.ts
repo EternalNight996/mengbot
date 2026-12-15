@@ -29,7 +29,7 @@ import { deciderConfigSchema, type DeciderConfig } from "./decider/config.ts";
 import { liveConfigSchema, liveConfigWithEnv, liveSettingEnv, type LiveConfig } from "./live/live-config.ts";
 import { browserEngineConfigSchema, isValidCdpTarget, type BrowserEngineConfig } from "./browser/config.ts";
 import { roomContextSettings } from "./room/room-context-settings.ts";
-import { aiSettingsSchema, type AiSettings } from "../shared/ai-settings.ts";
+import { aiSettingsSchema, canonicalAiSettings, type AiSettings } from "../shared/ai-settings.ts";
 import { MAX_LOCAL_VM_IDLE_TIMEOUT_MINUTES, MAX_LOCAL_VM_MAX_INSTANCES, MIN_LOCAL_VM_IDLE_TIMEOUT_MINUTES, MIN_LOCAL_VM_MAX_INSTANCES } from "./local/local-vm-settings.ts";
 export * from "./local/local-vm-settings.ts";
 
@@ -1092,13 +1092,23 @@ export function saveConfig(
     const section = checkedPatch[key];
     if (!section) continue;
     const current = jsonObjectSchema.safeParse(disk[key]);
-    const merged: JsonObject = current.success ? { ...current.data } : {};
+    // A stored AI section from an older build may already contradict itself; clean it before the
+    // patch is laid over it, so a later "takeover on" cannot silently revive a stale force flag.
+    const storedAi = key === "ai" && current.success ? canonicalAiSettings(current.data) : undefined;
+    const merged: JsonObject = storedAi ? storedAi as unknown as JsonObject : current.success ? { ...current.data } : {};
     if (key === "threads" && !current.success) merged.maxConcurrentPerBot = defaultBotThreads();
     Object.assign(merged, section, key === "browserEngine" && checkedPatch.browserEngine?.egress ? { egress: { ...jsonObjectSchema.safeParse(merged.egress).data, ...checkedPatch.browserEngine.egress } } : {}); // a partial egress patch keeps the stored allow-list
     // The account token is a live credential, never a stored field: the OS store and the spawned env hold it.
     if (key === "mengbotAccount") delete merged.token;
     for (const [sectionKey, sectionValue] of Object.entries(section as Record<string, unknown>)) {
       if (sectionValue === null) delete merged[sectionKey];
+    }
+    // AI settings have one consistent shape: force takeover only lives inside takeover. A patch that
+    // turns takeover (or force) off must not leave forceTakeover/capsBeforeForce/assigned behind,
+    // even when the stored file already held that leftover from an older build.
+    if (key === "ai") {
+      disk[key] = (canonicalAiSettings(merged) ?? merged) as JsonObject;
+      continue;
     }
     disk[key] = merged;
   }

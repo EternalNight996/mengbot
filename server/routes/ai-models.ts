@@ -6,9 +6,13 @@ import { aggregateEntries, aiCatalogSnapshot, gatewayCredential, ownChatModels, 
 import { loadConfig } from "../config.ts";
 
 /** The chat models the person configured themselves, listed only when they asked for one by name. */
-function ownChatRows(): Array<Record<string, unknown>> {
+function ownChatRows(options: { includeAccountInstance?: boolean } = {}): Array<Record<string, unknown>> {
   try {
-    return ownChatModels(loadConfig()).map((entry) => ({
+    return ownChatModels(loadConfig())
+      // The app-managed account instance is not one of the person's own providers: it only exists
+      // while a MengBot credential does, so a signed-out workspace never lists it as an own model.
+      .filter((entry) => options.includeAccountInstance !== false || entry.instanceId !== "mengbotAccount")
+      .map((entry) => ({
       id: entry.id,
       model: entry.model,
       label: entry.label,
@@ -114,6 +118,25 @@ async function loadPrices(): Promise<Record<string, string>> {
 export function createAiModelRoutes(): RouteHandler {
   return async ({ res, path, method, json }) => {
     if (method !== "GET" || path !== "/api/ai-models") return PASS;
+    // Without a gateway credential (no connected MengBot account and no manual aggregate key) the
+    // aggregate shelf is not this workspace's to show. Returning the public/cached offers here made
+    // a signed-out settings page look like it still had the account's models cached. Only the
+    // person's own chat instances survive; built-in own providers are added by the client itself.
+    if (!gatewayCredential(loadConfig())) {
+      res.setHeader("cache-control", "no-store");
+      return json(res, 200, {
+        origin: "aggregate" as const,
+        capabilities: {
+          chat: ownChatRows({ includeAccountInstance: false }),
+          image: [],
+          video: [],
+          call: [],
+          voice: { tts: [], asr: [] },
+          judge: [],
+        },
+        recent: [],
+      });
+    }
     await warmAiCatalog();
     const offered = await loadOffers();
     if (offered) {

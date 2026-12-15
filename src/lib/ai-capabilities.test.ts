@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { ConfigStatus } from "@/state/store";
 import type { AggregateUsage } from "@/lib/aggregate-quota";
 import {
-  allCapabilitiesAutomatic, CAPABILITY_ORDER, capabilityModels, choiceForMode, modelForId, resolveAiSelection,
+  aggregateCanTakeover, aggregateUsableCapabilities, allCapabilitiesAutomatic, CAPABILITY_ORDER, capabilityModels, choiceForMode, modelForId, resolveAiSelection,
+  takeoverOffPatch,
 } from "./ai-capabilities";
 
 const config = {
@@ -152,5 +153,32 @@ describe("a shelf that lists more than the plan names", () => {
     expect(models.slice(0, 2).map((model) => model.id)).toEqual(["mb:deepseek-v4-pro", "mb:kimi-k3"]);
     expect(models[0]).toMatchObject({ capability: "judge", operation: "chat" });
     expect(resolveAiSelection("judge", { mode: "auto" }, models).status).toBe("auto");
+  });
+});
+
+describe("takeover eligibility and consistent off state", () => {
+  it("counts only explicit true capabilities of a configured, reachable gateway", () => {
+    expect(aggregateUsableCapabilities(usage)).toEqual(["chat", "image", "video", "voice", "judge"]);
+    expect(aggregateCanTakeover(usage)).toBe(true);
+    expect(aggregateUsableCapabilities({ ...usage, caps: { ...usage.caps, realtime: true, decision: true, chat: true } })).toEqual(["chat", "image", "video", "call", "voice", "judge"]);
+    expect(aggregateUsableCapabilities({ ...usage, caps: { chat: false, image: false, video: false, realtime: false, tts: false, asr: false, decision: false } })).toEqual([]);
+    expect(aggregateUsableCapabilities({ ...usage, caps: {} })).toEqual([]);
+    expect(aggregateUsableCapabilities({ ...usage, failure: "unauthorized", caps: { chat: true } })).toEqual([]);
+    expect(aggregateUsableCapabilities({ ...usage, configured: false, caps: { chat: true } })).toEqual([]);
+    expect(aggregateUsableCapabilities(null)).toEqual([]);
+    for (const blocked of [undefined, null, { ...usage, caps: { chat: false } }, { ...usage, failure: "gateway_error" as const }]) {
+      expect(aggregateCanTakeover(blocked)).toBe(false);
+    }
+  });
+
+  it("builds the same off patch for both the takeover switch and stale-flag repair", () => {
+    const snapshot = { image: { mode: "fixed" as const, modelId: "own:gpt-image-2" } };
+    expect(takeoverOffPatch({ forceTakeover: true, capsBeforeForce: snapshot })).toEqual({
+      takeover: false, forceTakeover: false, caps: snapshot, capsBeforeForce: {}, assigned: {},
+    });
+    // Plain takeover off keeps the person's current capability choices.
+    const plain = takeoverOffPatch({ forceTakeover: false, capsBeforeForce: snapshot });
+    expect(plain).toEqual({ takeover: false, forceTakeover: false, capsBeforeForce: {}, assigned: {} });
+    expect(plain).not.toHaveProperty("caps");
   });
 });

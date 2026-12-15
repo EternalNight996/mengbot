@@ -150,6 +150,34 @@ export function normalizeAiSettings(value: unknown): AiSettings | undefined {
   return { ...parsed.data, caps: next };
 }
 
+/**
+ * The stored form and the settings screen must never contradict each other: force takeover only
+ * exists inside takeover. Reading a legacy/broken value back drops the force flag and its
+ * artefacts; a force flag left on an already-off takeover also restores the pre-force choices,
+ * exactly like turning force off would have. Normal takeover (force off) is left untouched.
+ */
+export function canonicalAiSettings(value: unknown): AiSettings | undefined {
+  const normalized = normalizeAiSettings(value);
+  if (!normalized) return undefined;
+  if (normalized.forceTakeover === true) {
+    if (normalized.takeover === true) return normalized;
+    return {
+      ...normalized,
+      takeover: false,
+      forceTakeover: false,
+      ...(normalized.capsBeforeForce !== undefined ? { caps: normalized.capsBeforeForce } : {}),
+      capsBeforeForce: {},
+      assigned: {},
+    };
+  }
+  return {
+    ...normalized,
+    ...(normalized.forceTakeover === false ? { forceTakeover: false } : {}),
+    capsBeforeForce: {},
+    assigned: {},
+  };
+}
+
 /** A compact, non-secret view for the settings screen. */
 export interface AiSettingsView {
   takeover: boolean;
@@ -171,7 +199,7 @@ export function aiSettingsView(
   value: AiSettings | undefined,
   _defaults: { accountConnected?: boolean; gatewayKeyConfigured?: boolean; aggregateUsableCapabilities?: number } = {},
 ): AiSettingsView {
-  const normalized = normalizeAiSettings(value) ?? {};
+  const normalized = canonicalAiSettings(value) ?? {};
   return {
     takeover: normalized.takeover ?? false,
     forceTakeover: normalized.forceTakeover === true,

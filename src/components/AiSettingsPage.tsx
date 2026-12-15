@@ -11,8 +11,9 @@ import type { AggregateUsage } from "@/lib/aggregate-quota";
 import { remainingCny } from "@/lib/aggregate-quota";
 import type { AiCapabilityChoice, AiCapabilityId, AiSettingsView } from "../../shared/ai-settings";
 import {
-  CAPABILITY_DESCRIPTION_KEY, CAPABILITY_LABEL_KEY, CAPABILITY_ORDER, capabilityModels, choiceForMode,
-  resolveAiSelection, type AiCatalogResponse, type ModelAvailability, type ResolvedAiSelection,
+  CAPABILITY_DESCRIPTION_KEY, CAPABILITY_LABEL_KEY, CAPABILITY_ORDER, aggregateUsableCapabilities, aggregateCanTakeover,
+  capabilityModels, choiceForMode, resolveAiSelection, takeoverOffPatch,
+  type AiCatalogModel, type AiCatalogResponse, type ModelAvailability, type ResolvedAiSelection,
 } from "@/lib/ai-capabilities";
 import { displayedCapabilityModel } from "@/lib/ai-capability-display";
 import { ClaudeMark, CodexMark, DeepSeekMark, GrokMark, KimiMark, QwenMark } from "./ProviderIcons";
@@ -27,10 +28,41 @@ import { MengBotAccountCard } from "./keys/MengBotAccountCard";
 import { KEY_CATALOG, savedState } from "./keys/key-catalog";
 import { openKeySettings, useKeyFocus } from "./keys/key-focus";
 import { SettingsGroup, Switch } from "./SettingsPrimitives";
+import { useMengBotAccount } from "@/hooks/use-mengbot-account";
 
 type AiView = "home" | "mengbot" | "own" | { capability: AiCapabilityId };
 
 const CARD = "rounded-xl bg-card max-md:rounded-2xl in-data-[settings-look=simple]:rounded-[12px] in-data-[settings-look=simple]:border-[0.5px] in-data-[settings-look=simple]:border-(--settings-edge) in-data-[settings-look=simple]:bg-menu";
+
+/** No aggregate shelf at all; used while signed out instead of the compiled fallback list. */
+const EMPTY_CATALOG: AiCatalogResponse = {
+  origin: "aggregate",
+  capabilities: { chat: [], image: [], video: [], call: [], voice: { tts: [], asr: [] }, judge: [] },
+  recent: [],
+};
+
+/**
+ * Drop every aggregate row from a catalogue already on screen, keeping only the person's own
+ * providers (and never the app-managed MengBot account instance, which is account data too).
+ * Used the moment the account leaves "connected" and whenever the gateway refuses the credential.
+ */
+function ownOnlyCatalog(catalog: AiCatalogResponse | null | undefined): AiCatalogResponse {
+  if (!catalog) return EMPTY_CATALOG;
+  const own = (list: readonly AiCatalogModel[] | undefined) => (list ?? []).filter((entry) =>
+    entry.source === "own" && entry.provider !== "mengbotAccount" && !entry.id.startsWith("own:mengbotAccount/"));
+  return {
+    origin: catalog.origin,
+    capabilities: {
+      chat: own(catalog.capabilities.chat),
+      image: own(catalog.capabilities.image),
+      video: own(catalog.capabilities.video),
+      call: own(catalog.capabilities.call),
+      voice: { tts: own(catalog.capabilities.voice?.tts), asr: own(catalog.capabilities.voice?.asr) },
+      judge: own(catalog.capabilities.judge),
+    },
+    recent: [],
+  };
+}
 
 function CapabilityIcon({ capability, size = 18 }: { capability: AiCapabilityId; size?: number }) {
   const Icon = capability === "chat" ? MessageSquare : capability === "image" ? ImageIcon : capability === "video" ? Video : capability === "call" ? Phone
@@ -224,6 +256,18 @@ export function AiSettingsPage() {
   const accountInstanceRepair = useRef(false);
   const migrationStarted = useRef(false);
   const keyFocus = useKeyFocus();
+  // One live view of the desktop account bridge. Besides drawing the card, this is how the page
+  // hears connect / signOut / refresh / main-pushed state changes even while the card is not mounted.
+  const account = useMengBotAccount(typeof window === "undefined" ? undefined : window.ogb?.mengbotAccount, config?.mengbotAccount);
+  // Every aggregate request belongs to a generation. Signing out (or any account transition) opens a
+  // new one, so a slow answer from the previous session can never write the old models/balance back.
+  const generation = useRef(0);
+  const usageRef = useRef<AggregateUsage | null>(null);
+  // Bumped whenever a usage answer is applied; lets the zero-repair effect retry after a resync
+  // invalidated its save, without retrying a failed save against the same answer.
+  const usageEpoch = useRef(0);
+  const accountSnapshotSeen = useRef<unknown>(undefined);
+  const configAccountSeen = useRef<boolean | null>(null);
 
   const ai: AiSettingsView = config?.ai
     ? {
@@ -240,8 +284,33 @@ export function AiSettingsPage() {
       takeover: false, forceTakeover: false, caps: {}, capsBeforeForce: {}, assigned: {}, disabled: [], advanced: { reasoning: "auto", fallbackOrder: ["mengbot", "own", "error"] }, migrationVersion: 0, revision: 0,
     };
 
+  const configAccountConnected = config?.mengbotAccount?.connected === true;
+  const accountStatus = account.state?.status ?? null;
+  // The bridge knows the live state first (a revoked token can still sit in an old config status).
+  // Without a desktop bridge the server's said-connected flag is all there is.
+  const accountConnected = accountStatus !== null ? accountStatus === "connected" : configAccountConnected;
+  const manualUsage = usage?.source === "manual";
+  // Account-sourced numbers are only believable while the account is connected. A manually saved
+  // gateway key is its own credential and stays usable with the MengBot account signed out.
+  const trustedUsage = usage && (accountConnected || manualUsage) ? usage : null;
+  const usableCapabilities = useMemo(() => aggregateUsableCapabilities(trustedUsage), [trustedUsage]);
+  const usableCaps = usableCapabilities.length;
+  const aggregateHealthy = usableCaps > 0;
+  const aggregateConnected = trustedUsage?.configured === true || accountConnected;
+  // Never fall back to the compiled aggregate list while the account/gateway is not proving a shelf.
+  const catalogAllowed = trustedUsage ? trustedUsage.configured === true && trustedUsage.failure === null : accountConnected;
+  const visibleCatalog = useMemo(
+    () => (catalogAllowed ? catalog : catalog ? ownOnlyCatalog(catalog) : EMPTY_CATALOG),
+    [catalog, catalogAllowed],
+  );
+  // Only what the live gateway can really answer may light up as taken over.
+  const takeoverActive = ai.takeover && aggregateHealthy;
+  const forceActive = takeoverActive && ai.forceTakeover;
+
   const reloadConfig = useCallback(async () => {
+    const issued = generation.current;
     const next = await Promise.resolve(api<ConfigStatus>("/api/config"));
+    if (issued !== generation.current) return undefined;
     if (next) dispatch({ type: "configStatus", config: next });
     return next;
   }, [dispatch]);
@@ -278,34 +347,65 @@ export function AiSettingsPage() {
   }, [config?.mengbotAccount, reloadConfig]);
 
   const loadUsage = useCallback(async () => {
+    const issued = generation.current;
     setUsageUnreachable(false);
     try {
       const next = await Promise.resolve(api<AggregateUsage>("/api/aggregate/usage"));
-      if (next) setUsage(next);
-      return next;
+      if (issued !== generation.current) return null;
+      if (next) {
+        usageRef.current = next;
+        usageEpoch.current += 1;
+        setUsage(next);
+      }
+      return next ?? null;
     } catch {
-      setUsageUnreachable(true);
+      if (issued === generation.current) setUsageUnreachable(true);
       return null;
     }
   }, []);
 
   const loadCatalog = useCallback(async () => {
+    const issued = generation.current;
     try {
       const next = await Promise.resolve(api<AiCatalogResponse>("/api/ai-models"));
+      if (issued !== generation.current) return null;
       if (next) setCatalog(next);
-      return next;
+      return next ?? null;
     } catch {
       return null;
     }
   }, []);
 
+  /**
+   * Account state changed: open a new request generation, drop account-derived state at once when
+   * the account is no longer connected (a still-valid manual gateway key keeps its data), then ask
+   * usage, models and config again. Every answer from an older generation is ignored by the loaders.
+   */
+  const resyncAggregate = useCallback((dropAccountData: boolean) => {
+    generation.current += 1;
+    if (dropAccountData) {
+      if (usageRef.current?.source !== "manual") {
+        usageRef.current = null;
+        setUsage(null);
+        setUsageUnreachable(false);
+        setCatalog((current) => ownOnlyCatalog(current));
+      }
+      setForceConfirm(false);
+    }
+    void loadUsage();
+    void loadCatalog();
+    void reloadConfig().catch(() => {});
+  }, [loadCatalog, loadUsage, reloadConfig]);
+
   const refreshModels = useCallback(async () => {
     setBusy("models");
+    const issued = generation.current;
     try {
       await loadCatalog();
       await loadUsage();
+      if (issued !== generation.current) return;
       await reloadConfig();
-      setNote(t("settings.ai.modelsFetched"));
+      if (issued === generation.current) setNote(t("settings.ai.modelsFetched"));
     } finally {
       setBusy(null);
     }
@@ -313,9 +413,27 @@ export function AiSettingsPage() {
 
   useEffect(() => { void loadUsage(); void loadCatalog(); }, [loadUsage, loadCatalog]);
 
+  // Bridge pushes cover the card's own connect / signOut / refresh as well as changes made from
+  // elsewhere. A new snapshot always resyncs; leaving "connected" clears before anything refetches.
+  useEffect(() => {
+    const snapshot = account.state;
+    if (!snapshot || snapshot === accountSnapshotSeen.current) return;
+    accountSnapshotSeen.current = snapshot;
+    resyncAggregate(snapshot.status !== "connected");
+  }, [account.state, resyncAggregate]);
+
+  // Browser tab / plain config reload path: if the server-reported connection flips without a bridge
+  // snapshot, treat it as the same transition. Initial mount is already covered above.
+  useEffect(() => {
+    const previous = configAccountSeen.current;
+    configAccountSeen.current = configAccountConnected;
+    if (previous === null || previous === configAccountConnected) return;
+    resyncAggregate(!configAccountConnected);
+  }, [configAccountConnected, resyncAggregate]);
+
   // Older accounts connected before the aggregate instance existed need it before force takeover
-  // can point chat at MengBot.
-  useEffect(() => { if (ai.forceTakeover) void ensureAccountInstance(); }, [ai.forceTakeover, ensureAccountInstance]);
+  // can point chat at MengBot. A stale force flag on a zero-capability gateway must not run this.
+  useEffect(() => { if (forceActive) void ensureAccountInstance(); }, [forceActive, ensureAccountInstance]);
 
   // The first open on an older workspace migrates the old picks into `ai` once. The server writes
   // config.json.ai-migration-*.bak before touching the file, and the call is a no-op after that.
@@ -345,12 +463,16 @@ export function AiSettingsPage() {
   }, [note]);
 
   const saveAi = useCallback(async (patch: Partial<AiSettingsView>, message?: string) => {
+    const issued = generation.current;
     setBusy("save");
     try {
       const next = await Promise.resolve(api<ConfigStatus>("/api/config", {
         method: "PUT",
         body: JSON.stringify({ ai: { ...patch, revision: ai.revision } }),
       }));
+      // A response that was already on the wire when the account signed out describes the old
+      // session; the resync that followed owns the screen now.
+      if (issued !== generation.current) return undefined;
       if (next) dispatch({ type: "configStatus", config: next });
       if (message) setNote(message);
       return next;
@@ -365,7 +487,9 @@ export function AiSettingsPage() {
   }, [ai.revision, dispatch, reloadConfig]);
 
   const updateCap = useCallback(async (capability: AiCapabilityId, choice: AiCapabilityChoice, message: string) => {
-    await saveAi({ takeover: ai.takeover, caps: { ...ai.caps, [capability]: choice } }, message);
+    // Only a takeover the live gateway can actually serve is persisted as on; a stale flag is not
+    // carried forward by an unrelated capability edit.
+    await saveAi({ takeover: takeoverActive, caps: { ...ai.caps, [capability]: choice } }, message);
     // Language model: a fixed choice also becomes the chat default, so "pin it here" is visible in the
     // model switcher and in new turns instead of staying a settings-only flag.
     if (capability !== "chat" || choice.mode !== "fixed" || !choice.modelId) return;
@@ -375,23 +499,35 @@ export function AiSettingsPage() {
     if (bot && target) {
       dispatch({ type: "setModel", botId: bot.id, selection: { instanceId: target.instanceId, model: choice.modelId }, updateBotDefault: true });
     }
-  }, [ai.caps, ai.takeover, saveAi, state, dispatch]);
+  }, [ai.caps, saveAi, state, dispatch, takeoverActive]);
 
   const toggleForceTakeover = useCallback(async (enabled: boolean) => {
     if (enabled) {
+      // Ask the gateway now, not the catalogue on screen: zero usable capabilities must never reach
+      // the confirmation dialog (and confirmForceTakeover checks again for a stale dialog).
+      const liveUsage = await loadUsage();
+      if (!aggregateCanTakeover(liveUsage)) {
+        setForceConfirm(false);
+        setNote(t("settings.ai.zeroDefault"));
+        return;
+      }
       setForceConfirm(true);
       return;
     }
+    // Switching force off is always allowed, even when the gateway is unreachable: restoring the
+    // person's own choices is the safe direction.
     await saveAi({
       forceTakeover: false,
       caps: ai.capsBeforeForce,
       capsBeforeForce: {},
       assigned: {},
     }, t("settings.ai.forceOff"));
-  }, [ai.capsBeforeForce, saveAi]);
+  }, [ai.capsBeforeForce, loadUsage, saveAi]);
 
   const assignedModels = useCallback((fresh: AiCatalogResponse | null, liveUsage: AggregateUsage | null) => {
     const assigned: NonNullable<AiSettingsView["assigned"]> = {};
+    // A failed or empty gateway has nothing to assign; never build force products for it.
+    if (!aggregateCanTakeover(liveUsage)) return assigned;
     for (const capability of CAPABILITY_ORDER) {
       // Disabled or not-entitled capabilities are never assigned; fixed choices stay untouched.
       if (ai.disabled.includes(capability) || ai.caps[capability]?.mode === "fixed") continue;
@@ -408,8 +544,15 @@ export function AiSettingsPage() {
 
   const confirmForceTakeover = useCallback(async () => {
     setForceConfirm(false);
+    // Live usage decides, not the maybe-cached numbers the screen opened with. Zero means: leave
+    // whatever state was already stored alone (the zero-repair effect turns a stale force off),
+    // close the dialog and say why.
+    const [liveUsage, fresh] = await Promise.all([loadUsage(), catalog ?? loadCatalog()]);
+    if (!aggregateCanTakeover(liveUsage)) {
+      setNote(t("settings.ai.zeroDefault"));
+      return;
+    }
     await ensureAccountInstance();
-    const [fresh, liveUsage] = await Promise.all([catalog ?? loadCatalog(), loadUsage()]);
     await saveAi({
       takeover: true,
       forceTakeover: true,
@@ -423,7 +566,11 @@ export function AiSettingsPage() {
     if (busy !== null) return;
     setBusy("models");
     try {
-      const [fresh, liveUsage] = await Promise.all([catalog ?? loadCatalog(), loadUsage()]);
+      const [liveUsage, fresh] = await Promise.all([loadUsage(), catalog ?? loadCatalog()]);
+      if (!aggregateCanTakeover(liveUsage)) {
+        setNote(t("settings.ai.zeroDefault"));
+        return;
+      }
       await saveAi({ takeover: true, forceTakeover: true, caps: ai.caps, assigned: assignedModels(fresh, liveUsage) }, t("settings.ai.reassigned"));
     } finally {
       setBusy(null);
@@ -434,23 +581,28 @@ export function AiSettingsPage() {
     const disabled = ai.disabled.includes(capability)
       ? ai.disabled.filter((entry) => entry !== capability)
       : [...ai.disabled, capability];
-    await saveAi({ takeover: ai.takeover, disabled });
-  }, [ai.disabled, ai.takeover, saveAi]);
+    await saveAi({ takeover: takeoverActive, disabled });
+  }, [ai.disabled, saveAi, takeoverActive]);
 
   const toggleTakeover = useCallback(async () => {
-    if (ai.takeover) {
-      await saveAi({
-        takeover: false,
-        forceTakeover: false,
-        ...(ai.forceTakeover ? { caps: ai.capsBeforeForce, capsBeforeForce: {}, assigned: {} } : {}),
-      }, t("settings.ai.takeoverOff"));
+    // Follow what the switch shows: a stale flag on a zero-capability gateway is not "on".
+    if (takeoverActive) {
+      await saveAi(takeoverOffPatch(ai), t("settings.ai.takeoverOff"));
       return;
     }
-    await saveAi({ takeover: true }, t("settings.ai.takeoverOn"));
-  }, [ai.capsBeforeForce, ai.forceTakeover, ai.takeover, saveAi]);
+    // Turning takeover on is only allowed after the gateway itself confirms a usable capability.
+    const liveUsage = await loadUsage();
+    if (!aggregateCanTakeover(liveUsage)) {
+      setForceConfirm(false);
+      setNote(t("settings.ai.zeroDefault"));
+      return;
+    }
+    await saveAi({ takeover: true, forceTakeover: false }, t("settings.ai.takeoverOn"));
+  }, [ai, loadUsage, saveAi, takeoverActive]);
 
   const allDefault = useCallback(async () => {
-    const usable = CAPABILITY_ORDER.filter((capability) => usage?.caps?.[capability === "call" ? "realtime" : capability === "voice" ? "tts" : capability === "judge" ? "decision" : capability] === true);
+    // `usableCapabilities` is the same healthy, entitled list the switches are drawn from.
+    const usable = usableCapabilities;
     if (usable.length === 0) {
       setNote(t("settings.ai.zeroDefault"));
       return;
@@ -462,7 +614,7 @@ export function AiSettingsPage() {
       { takeover: true, caps },
       skipped.length ? t("settings.ai.skipped", { list: skipped.map((capability) => t(CAPABILITY_LABEL_KEY[capability])).join(", ") }) : t("settings.ai.allDefaultDone"),
     );
-  }, [ai.caps, saveAi, usage]);
+  }, [ai.caps, saveAi, usableCapabilities]);
 
   const restore = useCallback(async () => {
     setBusy("restore");
@@ -488,41 +640,56 @@ export function AiSettingsPage() {
     return { connected, total: KEY_CATALOG.filter((entry) => entry.kind !== "uses").length };
   }, [config]);
 
+  // Count only the shelf that is actually this session's: filtered-out account rows never inflate it.
   const catalogCount = useMemo(() => {
-    if (!catalog) return 0;
+    if (!visibleCatalog) return 0;
     const ids = new Set<string>();
-    for (const list of [catalog.capabilities.chat, catalog.capabilities.image, catalog.capabilities.video, catalog.capabilities.call, catalog.capabilities.judge]) {
+    for (const list of [visibleCatalog.capabilities.chat, visibleCatalog.capabilities.image, visibleCatalog.capabilities.video, visibleCatalog.capabilities.call, visibleCatalog.capabilities.judge]) {
       for (const entry of list ?? []) ids.add(entry.id);
     }
-    for (const entry of [...(catalog.capabilities.voice?.tts ?? []), ...(catalog.capabilities.voice?.asr ?? [])]) ids.add(entry.id);
+    for (const entry of [...(visibleCatalog.capabilities.voice?.tts ?? []), ...(visibleCatalog.capabilities.voice?.asr ?? [])]) ids.add(entry.id);
     return ids.size;
-  }, [catalog]);
+  }, [visibleCatalog]);
 
-  const aggregateHealthy = usage?.configured === true && usage.failure === null && CAPABILITY_ORDER.some((capability) => usage.caps?.[{
-    chat: "chat", image: "image", video: "video", call: "realtime", voice: "tts", judge: "decision",
-  }[capability]] === true);
-  const aggregateConnected = usage?.configured === true || config?.mengbotAccount?.connected === true;
-  const usableCapabilities = usage ? CAPABILITY_ORDER.filter((capability) => usage.caps?.[{
-    chat: "chat", image: "image", video: "video", call: "realtime", voice: "tts", judge: "decision",
-  }[capability]] === true) : [];
-  const usableCaps = usableCapabilities.length;
-  const zeroChecked = useRef(false);
+  // Stale-takeover repair: once a usage answer is in and the gateway really offers nothing, any
+  // takeover/force flag still in config is rewritten to the same consistent off state the switches
+  // write (force flag cleared, pre-force choices restored, assignments dropped). One attempt per
+  // config revision, so a failing save cannot loop; success bumps the revision and clears the flags.
+  const staleTakeover = ai.takeover || ai.forceTakeover;
+  // Force without takeover is never a valid state, even while the gateway is healthy; stale
+  // takeover flags on a zero-capability gateway are the other case. Both go to the same off state.
+  const takeoverContradiction = ai.forceTakeover === true && ai.takeover !== true;
+  const zeroRepairKey = useRef<string | null>(null);
   useEffect(() => {
-    if (!usage || zeroChecked.current) return;
-    zeroChecked.current = true;
-    if (usableCaps === 0 && ai.takeover) void saveAi({ takeover: false }, t("settings.ai.takeoverZero"));
-  }, [ai.takeover, saveAi, usage, usableCaps]);
-  const balance = usage?.period ? remainingCny(usage.period) : null;
-  const balanceReadable = usage?.dreamcoin !== null && usage?.dreamcoin !== undefined;
+    if (!staleTakeover || (aggregateHealthy && !takeoverContradiction)) {
+      zeroRepairKey.current = null;
+      return;
+    }
+    if (!usage || busy !== null) return;
+    const key = `${ai.revision}:${ai.takeover}:${ai.forceTakeover}:${usageEpoch.current}`;
+    if (zeroRepairKey.current === key) return;
+    zeroRepairKey.current = key;
+    void saveAi(takeoverOffPatch(ai), t("settings.ai.takeoverZero"));
+  }, [aggregateHealthy, ai, busy, saveAi, staleTakeover, takeoverContradiction, usage]);
+
+  const balance = trustedUsage?.period ? remainingCny(trustedUsage.period) : null;
+  const balanceReadable = trustedUsage?.dreamcoin !== null && trustedUsage?.dreamcoin !== undefined;
   const accountLine = aggregateHealthy
     ? t("settings.ai.connected")
-    : aggregateConnected ? (usableCaps === 0 ? t("settings.ai.noAggregate") : t("settings.ai.connectionTrouble")) : t("settings.ai.notConnected");
+    : aggregateConnected
+      ? (trustedUsage?.failure ? t("settings.ai.connectionTrouble") : usableCaps === 0 ? t("settings.ai.noAggregate") : t("settings.ai.connectionTrouble"))
+      : t("settings.ai.notConnected");
   const balanceLine = balanceReadable
-    ? `${t("settings.ai.balance", { points: String(usage!.dreamcoin) })}${balance !== null ? ` · ¥${balance.toFixed(2)}` : ""}`
+    ? `${t("settings.ai.balance", { points: String(trustedUsage!.dreamcoin) })}${balance !== null ? ` · ¥${balance.toFixed(2)}` : ""}`
     : t("settings.ai.balanceUnknown");
+  const aggregateBadge = aggregateHealthy
+    ? t("settings.ai.connected")
+    : aggregateConnected
+      ? (trustedUsage?.failure || usableCaps > 0 ? t("settings.ai.connectionTrouble") : t("settings.ai.noAggregate"))
+      : t("settings.ai.connect");
 
   const modelFor = (capability: AiCapabilityId) => {
-    const models = capabilityModels(capability, config, usage, catalog);
+    const models = capabilityModels(capability, config, trustedUsage, visibleCatalog);
     return { models, selection: resolveAiSelection(capability, ai.caps[capability], models) };
   };
 
@@ -537,16 +704,16 @@ export function AiSettingsPage() {
         <AiCard
           icon={<Sparkles size={18} />}
           title={<>{t("settings.ai.mengbot")} {aggregateHealthy && <span aria-hidden="true" className="size-1.5 rounded-full bg-success shadow-[0_0_8px_var(--color-success)]" />}</>}
-          subtitle={usage ? `${accountLine} · ${balanceLine} · ${t("settings.ai.supports", { count: String(usableCaps) })}` : accountLine}
-          right={<Badge tone={aggregateHealthy ? "fixed" : aggregateConnected ? "warn" : "plain"}>{aggregateHealthy ? t("settings.ai.connected") : aggregateConnected ? t("settings.ai.connectionTrouble") : t("settings.ai.connect")}</Badge>}
+          subtitle={trustedUsage ? `${accountLine} · ${balanceLine} · ${t("settings.ai.supports", { count: String(usableCaps) })}` : accountLine}
+          right={<Badge tone={aggregateHealthy ? "fixed" : aggregateConnected ? "warn" : "plain"}>{aggregateBadge}</Badge>}
           onClick={() => setView("mengbot")}
         >
           <div className="flex flex-wrap items-center gap-3 border-t border-hairline/40 px-4 py-3">
-            <Switch checked={ai.takeover} disabled={busy !== null} aria-label={t("settings.ai.takeover")} data-ai-takeover
+            <Switch checked={takeoverActive} disabled={busy !== null} aria-label={t("settings.ai.takeover")} data-ai-takeover
               onClick={() => void toggleTakeover()} />
             <div className="min-w-0 flex-1">
               <div className="text-[13px] font-medium text-ink">{t("settings.ai.takeover")}</div>
-              <div className="text-[12px] leading-4 text-ink-secondary">{ai.forceTakeover ? t("settings.ai.forceActiveNote") : ai.takeover ? t("settings.ai.takeoverOn") : t("settings.ai.takeoverOff")}</div>
+              <div className="text-[12px] leading-4 text-ink-secondary">{forceActive ? t("settings.ai.forceActiveNote") : takeoverActive ? t("settings.ai.takeoverOn") : t("settings.ai.takeoverOff")}</div>
             </div>
             <button type="button" className="ui-button shrink-0" data-ai-fetch-models disabled={busy !== null} onClick={() => void refreshModels()}>
               <RefreshCw size={13} aria-hidden="true" />{busy === "models" ? t("settings.ai.fetchingModels") : t("settings.ai.fetchModels")}
@@ -554,10 +721,10 @@ export function AiSettingsPage() {
             <span data-ai-catalog-count className="shrink-0 text-[12px] text-ink-tertiary">{t("settings.ai.catalogCount", { count: String(catalogCount) })}</span>
             <button type="button" className="ui-button shrink-0" data-ai-all-default disabled={busy !== null} onClick={() => void allDefault()}>{t("settings.ai.allDefault")}</button>
           </div>
-          {ai.takeover && (
+          {takeoverActive && (
             <div className="flex flex-wrap items-center gap-3 border-t border-hairline/40 px-4 py-2.5" data-ai-force-takeover>
-              <Switch checked={ai.forceTakeover} disabled={busy !== null} aria-label={t("settings.ai.forceTakeover")}
-                onClick={() => void toggleForceTakeover(!ai.forceTakeover)} />
+              <Switch checked={forceActive} disabled={busy !== null} aria-label={t("settings.ai.forceTakeover")}
+                onClick={() => void toggleForceTakeover(!forceActive)} />
               <div className="min-w-0 flex-1">
                 <div className="text-[13px] font-medium text-ink">{t("settings.ai.forceTakeover")}</div>
                 <div className="text-[12px] leading-4 text-ink-secondary">{t("settings.ai.forceTakeoverDesc")}</div>
@@ -567,7 +734,7 @@ export function AiSettingsPage() {
               </button>
             </div>
           )}
-          {ai.takeover && usableCaps === 0 && (
+          {(ai.takeover || ai.forceTakeover) && usableCaps === 0 && (
             <p role="alert" data-ai-zero className="flex items-start gap-2 border-t border-danger/30 bg-danger/5 px-4 py-2.5 text-[12px] leading-4 text-danger">
               <CircleAlert size={13} aria-hidden="true" className="mt-0.5 shrink-0" />{t("settings.ai.takeoverZero")}
             </p>
@@ -575,7 +742,7 @@ export function AiSettingsPage() {
           <div className="flex flex-wrap gap-1.5 px-4 pb-3">
             {CAPABILITY_ORDER.map((capability) => {
               const { models, selection } = modelFor(capability);
-              const shown = displayedCapabilityModel({ selection, models, takeover: ai.takeover, assignedId: ai.assigned[capability] });
+              const shown = displayedCapabilityModel({ selection, models, takeover: takeoverActive, assignedId: ai.assigned[capability] });
               // Same rules as the capability cards below: no name without a model, and an assignment reads
               // as automatic. The price belongs to the model that would answer, never to a stub.
               const state = !shown.model ? t("settings.ai.noModel")
@@ -595,11 +762,11 @@ export function AiSettingsPage() {
           icon={<KeyRound size={18} />}
           title={t("settings.ai.own")}
           subtitle={t("settings.ai.ownDesc", { connected: String(vendorCounts.connected), unconnected: String(Math.max(0, vendorCounts.total - vendorCounts.connected)) })}
-          locked={ai.takeover}
-          right={<Badge tone={ai.takeover ? "warn" : "plain"}>{ai.takeover ? t("settings.ai.takenOver") : t("settings.ai.configurable")}</Badge>}
+          locked={takeoverActive}
+          right={<Badge tone={takeoverActive ? "warn" : "plain"}>{takeoverActive ? t("settings.ai.takenOver") : t("settings.ai.configurable")}</Badge>}
           onClick={() => setView("own")}
         >
-          {ai.takeover && (
+          {takeoverActive && (
             <div className="flex items-center gap-2 border-t border-hairline/40 px-4 py-2.5 text-[12px] leading-4 text-warning">
               <LockKeyhole size={13} aria-hidden="true" />
               {t("settings.ai.locked")}
@@ -614,7 +781,7 @@ export function AiSettingsPage() {
             const { models, selection } = modelFor(capability);
             // A model that cannot answer is never named; under takeover the assigned aggregate model is
             // the one shown, and it reads as automatic because the app picked it.
-            const shown = displayedCapabilityModel({ selection, models, takeover: ai.takeover, assignedId: ai.assigned[capability] });
+            const shown = displayedCapabilityModel({ selection, models, takeover: takeoverActive, assignedId: ai.assigned[capability] });
             const fixed = !shown.assigned && ai.caps[capability]?.mode === "fixed";
             return (
               <AiCard
@@ -655,10 +822,10 @@ export function AiSettingsPage() {
         </div>
       </SettingsGroup>
 
-      {catalog?.recent && catalog.recent.some((entry) => entry.fallbackFrom) && (
+      {visibleCatalog?.recent && visibleCatalog.recent.some((entry) => entry.fallbackFrom) && (
         <SettingsGroup label={t("settings.ai.recent")} block="ai-recent">
           <div className={cn(CARD, "flex flex-col gap-1.5 px-4 py-3 text-[12px] leading-4 text-ink-secondary")}>
-            {catalog.recent.filter((entry) => entry.fallbackFrom).slice(0, 3).map((entry, index) => (
+            {visibleCatalog.recent.filter((entry) => entry.fallbackFrom).slice(0, 3).map((entry, index) => (
               <p key={`${entry.at}-${index}`}>{t("settings.ai.recentLine", { from: entry.fallbackFrom!, to: entry.model, reason: serverReason(entry.reason) })}</p>
             ))}
           </div>
@@ -682,18 +849,18 @@ export function AiSettingsPage() {
       <AggregateQuotaCard />
       <div className={cn(CARD, "p-4")}>
         <div className="flex flex-wrap items-center gap-3">
-          <Switch checked={ai.takeover} disabled={busy !== null} aria-label={t("settings.ai.takeover")}
+          <Switch checked={takeoverActive} disabled={busy !== null} aria-label={t("settings.ai.takeover")}
             onClick={() => void toggleTakeover()} />
           <div className="min-w-0 flex-1">
             <div className="text-[14px] font-medium text-ink">{t("settings.ai.takeover")}</div>
-            <div className="mt-0.5 text-[12px] leading-4 text-ink-secondary">{ai.forceTakeover ? t("settings.ai.forceActiveNote") : ai.takeover ? t("settings.ai.takeoverOn") : t("settings.ai.takeoverOff")}</div>
+            <div className="mt-0.5 text-[12px] leading-4 text-ink-secondary">{forceActive ? t("settings.ai.forceActiveNote") : takeoverActive ? t("settings.ai.takeoverOn") : t("settings.ai.takeoverOff")}</div>
           </div>
           <button type="button" className="ui-button shrink-0" disabled={busy !== null} onClick={() => void allDefault()}>{t("settings.ai.allDefault")}</button>
         </div>
-        {ai.takeover && (
+        {takeoverActive && (
           <div className="mt-3 flex items-center gap-3 rounded-lg border border-hairline/40 bg-raised px-3 py-2.5" data-ai-force-takeover>
-            <Switch checked={ai.forceTakeover} disabled={busy !== null} aria-label={t("settings.ai.forceTakeover")}
-              onClick={() => void toggleForceTakeover(!ai.forceTakeover)} />
+            <Switch checked={forceActive} disabled={busy !== null} aria-label={t("settings.ai.forceTakeover")}
+              onClick={() => void toggleForceTakeover(!forceActive)} />
             <div className="min-w-0 flex-1">
               <div className="text-[13px] font-medium text-ink">{t("settings.ai.forceTakeover")}</div>
               <div className="text-[12px] leading-4 text-ink-secondary">{t("settings.ai.forceTakeoverDesc")}</div>
@@ -703,14 +870,17 @@ export function AiSettingsPage() {
             </button>
           </div>
         )}
-        {ai.takeover && usableCaps === 0 && <p role="alert" className="mt-3 flex items-start gap-2 text-[12px] leading-4 text-danger"><CircleAlert size={13} className="mt-0.5 shrink-0" />{t("settings.ai.takeoverZero")}</p>}
+        {(ai.takeover || ai.forceTakeover) && usableCaps === 0 && <p role="alert" className="mt-3 flex items-start gap-2 text-[12px] leading-4 text-danger"><CircleAlert size={13} className="mt-0.5 shrink-0" />{t("settings.ai.takeoverZero")}</p>}
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
           {CAPABILITY_ORDER.map((capability) => {
             const { models, selection } = modelFor(capability);
-            const shown = displayedCapabilityModel({ selection, models, takeover: ai.takeover, assignedId: ai.assigned[capability] });
+            const shown = displayedCapabilityModel({ selection, models, takeover: takeoverActive, assignedId: ai.assigned[capability] });
             const choice = ai.caps[capability];
             const fixed = !shown.assigned && choice?.mode === "fixed";
-            const enabled = !ai.disabled.includes(capability);
+            const included = !ai.disabled.includes(capability);
+            // A take-over switch may only look on while the gateway really answers something. With
+            // zero usable capabilities every row is off and disabled instead of a blue "enabled" switch.
+            const available = aggregateHealthy && included;
             // Every row the shelf listed, so an upstream that is closed still shows its models greyed
             // instead of an empty picker that reads "no model".
             const options = models;
@@ -727,21 +897,21 @@ export function AiSettingsPage() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[12.5px] font-medium text-ink">{t(CAPABILITY_LABEL_KEY[capability])}</span>
                   <span className="flex items-center gap-2">
-                    <Switch checked={enabled} disabled={busy !== null} aria-label={t("settings.ai.capabilityEnabled")}
+                    <Switch checked={available} disabled={busy !== null || !aggregateHealthy} aria-label={t("settings.ai.capabilityEnabled")}
                       onClick={() => void toggleCapability(capability)} />
-                    <Badge tone={!enabled || !shown.model ? "warn" : "auto"}>{!enabled ? t("settings.ai.capabilityDisabled") : !shown.model ? t("settings.ai.noModel") : fixed ? t("settings.ai.fixed") : t("settings.ai.auto")}</Badge>
+                    <Badge tone={!included || !shown.model ? "warn" : "auto"}>{!included ? t("settings.ai.capabilityDisabled") : !shown.model ? t("settings.ai.noModel") : fixed ? t("settings.ai.fixed") : t("settings.ai.auto")}</Badge>
                   </span>
                 </div>
                 <div className="mt-0.5 truncate text-[11.5px] text-ink-secondary">{shown.model ? nameOf(shown.model) : t("settings.ai.noModel")}</div>
-                {enabled ? (
+                {available ? (
                   <ModelSelect
                     capability={capability}
                     value={fixed ? (choice?.modelId ?? "") : "auto"}
                     options={options}
                     onChange={pick}
                   />
-                ) : <p className="mt-1.5 rounded-lg border border-hairline/40 bg-card px-2.5 py-1.5 text-[11px] text-ink-tertiary">{t("settings.ai.capabilityDisabledHint")}</p>}
-                {options.length === 0 && <p className="mt-1 text-[11px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
+                ) : <p className="mt-1.5 rounded-lg border border-hairline/40 bg-card px-2.5 py-1.5 text-[11px] text-ink-tertiary">{aggregateHealthy ? t("settings.ai.capabilityDisabledHint") : t("settings.ai.noAggregate")}</p>}
+                {available && options.length === 0 && <p className="mt-1 text-[11px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
               </div>
             );
           })}
@@ -788,7 +958,7 @@ export function AiSettingsPage() {
 
   const capabilityDetail = (capability: AiCapabilityId) => {
     const { models, selection } = modelFor(capability);
-    const shown = displayedCapabilityModel({ selection, models, takeover: ai.takeover, assignedId: ai.assigned[capability] });
+    const shown = displayedCapabilityModel({ selection, models, takeover: takeoverActive, assignedId: ai.assigned[capability] });
     const choice = ai.caps[capability];
     const fixed = choice?.mode === "fixed";
     const connected = models.filter((model) => model.connected);

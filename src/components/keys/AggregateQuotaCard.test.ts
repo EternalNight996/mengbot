@@ -43,9 +43,30 @@ beforeEach(() => {
 afterEach(() => {
   flushSync(() => root.unmount());
   host.remove();
+  delete (window as unknown as { ogb?: unknown }).ogb;
 });
 
 const mount = () => flushSync(() => root.render(createElement(AggregateQuotaCard)));
+const flush = async () => { await Promise.resolve(); await Promise.resolve(); await new Promise((resolve) => setTimeout(resolve, 0)); flushSync(() => {}); };
+
+type Snapshot = { status: string; [key: string]: unknown };
+function installBridge(initial: Snapshot) {
+  let current = initial;
+  const listeners = new Set<(state: Snapshot) => void>();
+  const emit = (next: Snapshot) => { current = next; for (const listener of [...listeners]) listener(next); };
+  const bridge = {
+    state: vi.fn(async () => current),
+    onState: vi.fn((listener: (state: Snapshot) => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; }),
+    refresh: vi.fn(async () => current),
+  };
+  (window as unknown as { ogb?: unknown }).ogb = { mengbotAccount: bridge };
+  return { bridge, emit };
+}
+
+const signedOutUsage: AggregateUsage = {
+  ...base, configured: false, source: null, gateway: null, model: null, plan: null,
+  caps: {}, unavailable: [], dreamcoin: null, cny: null, period: null, failure: "not_configured",
+};
 
 describe("aggregate quota formatting", () => {
   it("names what the account may use, in a fixed order", () => {
@@ -105,4 +126,100 @@ describe("the aggregate balance card", () => {
     expect(line).not.toContain("¥");
   });
 
+});
+
+describe("the aggregate balance card follows the MengBot API account", () => {
+  const accountBase: AggregateUsage = { ...base, source: "account" };
+  const text = () => host.textContent ?? "";
+  const balance = () => host.querySelector("[data-aggregate-balance]")?.textContent ?? "";
+  const refresh = () => [...host.querySelectorAll("button")].find((element) => element.textContent?.trim() === "Refresh")!;
+
+  it("clears at once on sign-out, ignores the late old response, and reloads itself on reconnect", async () => {
+    const pending: Array<(value: AggregateUsage) => void> = [];
+    let hold = false;
+    fx.api.mockImplementation(() => {
+      if (!hold) return Promise.resolve(accountBase);
+      return new Promise<AggregateUsage>((resolve) => { pending.push(resolve); });
+    });
+    const { emit } = installBridge({ status: "connected", email: "owner@example.test" });
+    mount();
+    await vi.waitFor(() => expect(balance()).toContain("1860"));
+    expect(text()).toContain("MengBot account balance");
+
+    // A refresh issued while connected is still in flight when the account signs out.
+    hold = true;
+    flushSync(() => refresh().click());
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+
+    flushSync(() => emit({ status: "signed-out", email: "owner@example.test" }));
+    // Cleared immediately, before the new request answers; the old balance is already gone.
+    await vi.waitFor(() => expect(host.querySelector("[data-aggregate-balance]")).toBeNull());
+    expect(text()).not.toContain("1860");
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
+    expect(host.querySelector("[data-aggregate-balance]")).toBeNull();
+
+    pending[1]!(signedOutUsage);
+    await vi.waitFor(() => expect(text()).toContain("Pick MengBot Aggregate"));
+    expect(host.querySelector("[data-aggregate-balance]")).toBeNull();
+
+    // The old connected-session answer lands late: its generation is stale and must not paint 1860 back.
+    pending[0]!(accountBase);
+    await flush();
+    await flush();
+    expect(text()).not.toContain("1860");
+    expect(host.querySelector("[data-aggregate-usage]")).toBeNull();
+    expect(text()).toContain("Pick MengBot Aggregate");
+
+    // Reconnecting reloads without anyone pressing Refresh.
+    flushSync(() => emit({ status: "connected", email: "owner@example.test" }));
+    await vi.waitFor(() => expect(pending).toHaveLength(3));
+    pending[2]!({ ...accountBase, dreamcoin: 777, cny: 7.77 });
+    await vi.waitFor(() => expect(balance()).toContain("777"));
+    expect(balance()).not.toContain("1860");
+    expect(text()).toContain("MengBot account balance");
+  });
+
+  it.each(["reauth-required", "signed-out"])("hides an already displayed balance immediately on %s", async (status) => {
+    fx.api.mockResolvedValueOnce(accountBase);
+    const never = new Promise<AggregateUsage>(() => {});
+    fx.api.mockImplementationOnce(() => never);
+    const { emit } = installBridge({ status: "connected", email: "owner@example.test" });
+    mount();
+    await vi.waitFor(() => expect(balance()).toContain("1860"));
+    flushSync(() => emit({ status }));
+    // No wait for the refetch: the render after the status push already hides the account's old numbers.
+    expect(host.querySelector("[data-aggregate-balance]")).toBeNull();
+    expect(text()).not.toContain("1860");
+    expect(text()).not.toContain("MengBot account balance");
+  });
+
+  it("does not let a refused account response keep the old balance on screen", async () => {
+    fx.api.mockResolvedValueOnce(accountBase);
+    fx.api.mockResolvedValue({
+      ...accountBase, caps: {}, unavailable: [], dreamcoin: null, cny: null, period: null, failure: "unauthorized",
+    });
+    installBridge({ status: "connected", email: "owner@example.test" });
+    mount();
+    await vi.waitFor(() => expect(balance()).toContain("1860"));
+    flushSync(() => refresh().click());
+    await vi.waitFor(() => expect(text()).toContain("That key was refused by the gateway."));
+    expect(host.querySelector("[data-aggregate-balance]")).toBeNull();
+    expect(text()).not.toContain("1860");
+  });
+
+  it("keeps a manually saved gateway key's balance when the MengBot account signs out", async () => {
+    const manual: AggregateUsage = { ...base, source: "manual" };
+    fx.api.mockResolvedValue(manual);
+    const { emit } = installBridge({ status: "signed-out", email: "owner@example.test" });
+    mount();
+    await vi.waitFor(() => expect(balance()).toContain("1860"));
+    // The signed-out snapshot triggers a reload, not a clear: the manual credential still backs these numbers.
+    await flush();
+    flushSync(() => emit({ status: "signed-out" }));
+    await flush();
+    expect(balance()).toContain("1860");
+    expect(text()).toContain("Aggregate balance");
+    expect(text()).not.toContain("MengBot account balance");
+    expect(fx.api.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
 });

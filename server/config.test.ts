@@ -2346,3 +2346,63 @@ describe("the MengBot account section", () => {
     expect((launched.mengbotAccount as { fallbackEnv: Record<string, string> }).fallbackEnv).toEqual({ MB_ACCOUNT_TOKEN: "mb_acct_account" });
   });
 });
+
+describe("AI settings persistence never keeps a contradictory force takeover", () => {
+  const aiPath = () => join(DATA_DIR, "config.json");
+  const readAi = () => JSON.parse(readFileSync(aiPath(), "utf8")).ai;
+  const writeAi = (ai: Record<string, unknown>) => {
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(aiPath(), JSON.stringify({ ai }));
+  };
+
+  it("drops force takeover and its artifacts when a save turns takeover off, restoring the pre-force choices", () => {
+    writeAi({
+      takeover: true, forceTakeover: true, revision: 3, migrationVersion: 1,
+      capsBeforeForce: { chat: { mode: "fixed", modelId: "own:local-chat" } },
+      caps: { chat: { mode: "auto" } },
+      assigned: { image: "mb:image-fast" },
+    });
+    try {
+      saveConfig({ ai: { takeover: false } });
+      expect(readAi()).toMatchObject({
+        takeover: false, forceTakeover: false, revision: 3, migrationVersion: 1,
+        caps: { chat: { mode: "fixed", modelId: "own:local-chat" } },
+        capsBeforeForce: {}, assigned: {},
+      });
+    } finally {
+      rmSync(aiPath(), { force: true });
+    }
+  });
+
+  it("cleans a stored force flag left on an off takeover before merging a later takeover-on patch", () => {
+    writeAi({
+      takeover: false, forceTakeover: true, revision: 4,
+      capsBeforeForce: {}, assigned: { image: "mb:old-assignment" },
+      caps: { image: { mode: "fixed", modelId: "own:gpt-image-2" } },
+    });
+    try {
+      // The stale force flag must not be revived as a valid forced takeover by the new plain takeover.
+      saveConfig({ ai: { takeover: true } });
+      expect(readAi()).toMatchObject({ takeover: true, forceTakeover: false, capsBeforeForce: {}, assigned: {}, caps: {} });
+
+      // An explicit healthy force-on is still persisted normally.
+      saveConfig({ ai: { forceTakeover: true, capsBeforeForce: { chat: { mode: "auto" } }, caps: { chat: { mode: "auto" } }, assigned: { chat: "mb:chat-one" } } });
+      expect(readAi()).toMatchObject({
+        takeover: true, forceTakeover: true,
+        caps: { chat: { mode: "auto" } }, capsBeforeForce: { chat: { mode: "auto" } }, assigned: { chat: "mb:chat-one" },
+      });
+    } finally {
+      rmSync(aiPath(), { force: true });
+    }
+  });
+
+  it("sanitizes a patch that asks for force takeover while takeover is off", () => {
+    writeAi({ takeover: false, revision: 1 });
+    try {
+      saveConfig({ ai: { forceTakeover: true, capsBeforeForce: {}, assigned: { image: "mb:image-fast" } } });
+      expect(readAi()).toMatchObject({ takeover: false, forceTakeover: false, capsBeforeForce: {}, assigned: {}, revision: 1 });
+    } finally {
+      rmSync(aiPath(), { force: true });
+    }
+  });
+});

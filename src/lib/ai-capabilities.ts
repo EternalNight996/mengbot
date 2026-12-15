@@ -119,6 +119,39 @@ export const AGGREGATE_CAPABILITY: Record<AiCapabilityId, string> = {
   judge: "decision",
 };
 
+/**
+ * The capabilities the aggregate can answer right now: a reachable, entitled gateway whose
+ * entitlement explicitly says true. A failed or unconfigured gateway enables nothing, and a cap
+ * that is absent or false is never inferred to be usable.
+ */
+export function aggregateUsableCapabilities(usage: AggregateUsage | null | undefined): AiCapabilityId[] {
+  if (usage?.configured !== true || usage.failure !== null) return [];
+  return CAPABILITY_ORDER.filter((capability) => usage.caps?.[AGGREGATE_CAPABILITY[capability]] === true);
+}
+
+/** Takeover (plain or forced) may only be switched on while at least one aggregate capability answers. */
+export function aggregateCanTakeover(usage: AggregateUsage | null | undefined): boolean {
+  return aggregateUsableCapabilities(usage).length > 0;
+}
+
+/**
+ * The one shape of "turn takeover off": force takeover is always cleared, and when force was on
+ * the choices snapshotted before it are put back and the force assignments are dropped. Shared by
+ * the takeover switch and the automatic zero-capability repair so both write the same thing.
+ */
+export function takeoverOffPatch(
+  ai: Pick<AiSettingsView, "forceTakeover" | "capsBeforeForce">,
+): Partial<AiSettingsView> {
+  const restoring = ai.forceTakeover === true;
+  return {
+    takeover: false,
+    forceTakeover: false,
+    ...(restoring ? { caps: ai.capsBeforeForce ?? {} } : {}),
+    capsBeforeForce: {},
+    assigned: {},
+  };
+}
+
 export const AI_MODEL_CATALOG: readonly AiModel[] = [
   // Language / chat: the four stable MengBot aliases. The live catalogue replaces this list.
   { id: "mb:mengbot-deepseek-flash", capability: "chat", label: "mengbot-deepseek-flash", kind: "对话", source: "mengbot", provider: "MengBot 聚合", priority: 0, operation: "chat" },
