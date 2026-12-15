@@ -1,7 +1,7 @@
 // Factory-reset primitives shared by the local server (npm/node) and the Electron main process. Plain ESM so both
 // decide "is this MengBot's data folder?", how long a transiently locked file is waited for, and "what could not be
 // removed?" the same way.
-import { readdirSync, rmSync } from "node:fs";
+import { chmodSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { basename, join, resolve, sep } from "node:path";
 
 /** Bounded wait for handles that outlive the server child by a moment on Windows (provider discovery, an open
@@ -24,6 +24,39 @@ function sleepSync(ms) {
   if (ms > 0) Atomics.wait(sleepCell, 0, 0, ms);
 }
 
+/**
+ * Gives every real file and directory under `target` its owner write bit back, without following symbolic links or
+ * junctions/reparse points. Electron 43's bundled Node 24 rmSync(recursive, force) refuses read-only files (git objects
+ * in providers/opencode/discovery/.git/objects are 0444), so clearing the attribute is what lets the delete succeed.
+ * Entries that vanished meanwhile are ignored; any real chmod/listing failure propagates to the bounded retry loop.
+ */
+export function makeTreeWritable(target) {
+  let stats;
+  try { stats = lstatSync(target); } catch (error) { if (error?.code === "ENOENT") return; throw error; }
+  if (stats.isSymbolicLink()) return;
+  const mode = stats.mode & 0o7777;
+  if (stats.isDirectory()) {
+    // Owner write alone is not enough to list a read-only directory on POSIX; the owner needs rwx to descend.
+    if ((mode & 0o700) !== 0o700) chmodSync(target, mode | 0o700);
+    for (const name of readdirSync(target)) makeTreeWritable(join(target, name));
+    return;
+  }
+  if ((mode & 0o200) === 0) chmodSync(target, mode | 0o200);
+}
+
+/** One removal attempt: plain rmSync first; if a retryable failure leaves a tree behind, clear its read-only bits and
+ * try rmSync once more. A still-failing second call throws into removeWithRetry's bounded wait (never swallowed). */
+function removeTree(target) {
+  try {
+    rmSync(target, { recursive: true, force: true });
+    return;
+  } catch (error) {
+    if (!isRetryableRemoveError(error)) throw error;
+    makeTreeWritable(target);
+    rmSync(target, { recursive: true, force: true });
+  }
+}
+
 /** A folder the wipe may empty: never a filesystem root, and named like this app's own data folder (MB_DATA_DIR may
  * point anywhere, so the name is what the guard has). */
 export function resettableDataDir(dataDir) {
@@ -41,7 +74,7 @@ export function resettableDataDir(dataDir) {
  */
 export function removeWithRetry(target, options = {}) {
   const policy = { ...FACTORY_RESET_REMOVE_POLICY, ...(options.policy ?? {}) };
-  const attemptRemove = options.attemptRemove ?? ((value) => rmSync(value, { recursive: true, force: true }));
+  const attemptRemove = options.attemptRemove ?? removeTree;
   const sleep = options.sleep ?? sleepSync;
   const now = options.now ?? (() => Date.now());
   const startedAt = now();

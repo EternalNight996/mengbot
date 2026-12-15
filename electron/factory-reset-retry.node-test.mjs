@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -10,6 +10,7 @@ import {
   FACTORY_RESET_REMOVE_POLICY,
   RETRYABLE_REMOVE_ERROR_CODES,
   isRetryableRemoveError,
+  makeTreeWritable,
   removeWithRetry,
 } from "../shared/runtime/factory-reset.mjs";
 import {
@@ -250,4 +251,82 @@ test("on Windows the real rmSync path retries a real DatabaseSync lock with the 
   closed = true;
   assert.deepEqual(removeWithRetry(dir), { attempts: 1 });
   assert.equal(existsSync(dir), false);
+});
+
+function testTree(t, prefix) {
+  const base = mkdtempSync(join(tmpdir(), prefix));
+  t.after(() => {
+    try { removeWithRetry(base); } catch { try { rmSync(base, { recursive: true, force: true }); } catch {} }
+  });
+  return base;
+}
+
+test("the default removeWithRetry deletes a real nested read-only providers tree like opencode discovery's hidden .git objects", (t) => {
+  const base = testTree(t, "mengbot-readonly-rm-");
+  const providers = join(base, "providers");
+  const git = join(providers, "opencode", "discovery", ".git");
+  const objects = join(git, "objects");
+  const firstDir = join(objects, "4b");
+  const secondDir = join(objects, "ef");
+  mkdirSync(firstDir, { recursive: true });
+  mkdirSync(secondDir, { recursive: true });
+  const firstObject = join(firstDir, "4b825dc642cb6eb9a060e54bf8d69288fbee4904");
+  const secondObject = join(secondDir, "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391");
+  writeFileSync(firstObject, "git object one");
+  writeFileSync(secondObject, "git object two");
+  chmodSync(firstObject, 0o444);
+  chmodSync(secondObject, 0o444);
+  const lockedDir = join(providers, "opencode", "discovery", "readonly-cache");
+  mkdirSync(lockedDir, { recursive: true });
+  const lockedChild = join(lockedDir, "packed.tmp");
+  writeFileSync(lockedChild, "read only cache");
+  chmodSync(lockedChild, 0o444);
+  chmodSync(lockedDir, 0o555);
+  writeFileSync(join(providers, "opencode", "discovery", ".mengbot-project"), "marker");
+  assert.equal(lstatSync(firstObject).mode & 0o200, 0, "fixture object really is read-only");
+  assert.equal(lstatSync(lockedDir).mode & 0o200, 0, "fixture directory really is read-only");
+  const started = Date.now();
+  const result = removeWithRetry(providers);
+  assert.deepEqual(result, { attempts: 1 });
+  assert.equal(existsSync(providers), false);
+  assert.equal(existsSync(base), true, "only the target tree is removed");
+  assert.ok(Date.now() - started < 2_000, "read-only attributes are cleared inside the first bounded attempt, not by spinning the 8s retry window");
+});
+
+test("makeTreeWritable restores the owner write bit on real files and directories without following symbolic links", (t) => {
+  const base = testTree(t, "mengbot-writable-tree-");
+  const tree = join(base, "tree");
+  const objectDir = join(tree, ".git", "objects", "ab");
+  mkdirSync(objectDir, { recursive: true });
+  const object = join(objectDir, "deadbeef");
+  writeFileSync(object, "object");
+  chmodSync(object, 0o444);
+  const readOnlyDir = join(tree, "readonly-dir");
+  mkdirSync(readOnlyDir);
+  const nested = join(readOnlyDir, "nested.txt");
+  writeFileSync(nested, "nested");
+  chmodSync(nested, 0o444);
+  chmodSync(readOnlyDir, 0o555);
+  const outsideDir = join(base, "outside");
+  mkdirSync(outsideDir);
+  const outside = join(outsideDir, "keep.txt");
+  writeFileSync(outside, "outside the reset tree");
+  chmodSync(outside, 0o444);
+  let linked = true;
+  try { symlinkSync(outside, join(tree, "link-to-outside.txt"), "file"); } catch { linked = false; }
+  assert.equal(lstatSync(object).mode & 0o200, 0, "file starts read-only");
+  assert.equal(lstatSync(readOnlyDir).mode & 0o200, 0, "directory starts read-only");
+  makeTreeWritable(tree);
+  assert.notEqual(lstatSync(object).mode & 0o200, 0, "file write bit restored");
+  assert.notEqual(lstatSync(nested).mode & 0o200, 0, "nested file write bit restored");
+  assert.notEqual(lstatSync(readOnlyDir).mode & 0o200, 0, "directory write bit restored");
+  if (linked) {
+    assert.equal(lstatSync(join(tree, "link-to-outside.txt")).isSymbolicLink(), true);
+    assert.equal(lstatSync(outside).mode & 0o200, 0, "the symlink target outside the tree was not chmodded");
+    assert.equal(readFileSync(outside, "utf8"), "outside the reset tree");
+  }
+  assert.deepEqual(removeWithRetry(tree), { attempts: 1 });
+  assert.equal(existsSync(tree), false);
+  assert.equal(existsSync(outsideDir), true, "an external symlink target is not deleted");
+  assert.equal(existsSync(outside), true);
 });

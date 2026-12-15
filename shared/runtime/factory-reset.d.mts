@@ -9,6 +9,8 @@ export declare const FACTORY_RESET_REMOVE_POLICY: Readonly<FactoryResetRemovePol
 export declare const RETRYABLE_REMOVE_ERROR_CODES: readonly string[];
 
 export declare function isRetryableRemoveError(error: unknown): boolean;
+/** Restores the owner write bit on real files/directories under target; never follows symlinks or reparse points. */
+export declare function makeTreeWritable(target: string): void;
 export declare function removeWithRetry(
   target: string,
   options?: {
