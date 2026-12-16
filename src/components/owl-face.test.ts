@@ -12,7 +12,9 @@ import {
   owlExpressionForState,
   owlFaceFrame,
   owlFacePalette,
+  owlFaceSet,
 } from "./owl-face";
+import { OWL_LOOK, OWL_LOOKS } from "./owl-look";
 
 /** Everything the owl draws in one expression: both eye outlines plus the smile (or none). */
 const signature = (index: number) => {
@@ -87,17 +89,70 @@ describe("the owl's materials", () => {
     }
   });
 
-  it("draws the face discs on the eyes and the beak inside them, as the export does", () => {
+  it("draws the face discs on the eyes and the beak between them, as the export does", () => {
     const eyes = owlFaceFrame(0, 0, 1).rings.map((ring) => [ring.reduce((sum, p) => sum + p[0], 0) / ring.length, ring.reduce((sum, p) => sum + p[1], 0) / ring.length] as const);
     for (const [index, disc] of OWL_FACE_DISCS.entries()) {
       expect(Math.abs(disc.cx - eyes[index]![0])).toBeLessThan(1);
-      expect(Math.abs(disc.cy - eyes[index]![1])).toBeLessThan(1);
+      // The export draws the pupils two units above the disc centre, so the disc is centred on the eye to that lift.
+      expect(Math.abs(disc.cy - eyes[index]![1])).toBeLessThan(OWL_LOOK.eyeLift + 1);
       // A facial disc: wider than the biggest eye it holds.
       expect(disc.r).toBeGreaterThan(20);
+      expect(disc.r).toBeGreaterThan(OWL_LOOK.eyeRx * 1.5);
     }
+    // The beak sits in the seam between the two discs, inside the pair's own span — never floating off the face.
+    const left = OWL_FACE_DISCS[0]!;
+    const right = OWL_FACE_DISCS[1]!;
+    const minX = left.cx - left.r;
+    const maxX = right.cx + right.r;
+    const minY = Math.min(left.cy - left.r, right.cy - right.r);
+    const maxY = Math.max(left.cy + left.r, right.cy + right.r);
     for (const [x, y] of [OWL_BEAK.apex, OWL_BEAK.left, OWL_BEAK.right]) {
-      const inside = OWL_FACE_DISCS.some((disc) => Math.hypot(x - disc.cx, y - disc.cy) <= disc.r);
-      expect(inside, `beak (${x}, ${y}) sits on a face disc`).toBe(true);
+      expect(x, `beak (${x}, ${y}) stays inside the disc pair`).toBeGreaterThan(minX);
+      expect(x).toBeLessThan(maxX);
+      expect(y).toBeGreaterThan(minY);
+      expect(y).toBeLessThan(maxY);
+    }
+    // Centred on the seam, and no wider than the seam plus the lip it overlaps on each disc.
+    expect(OWL_BEAK.apex[0]).toBe(120);
+    expect(OWL_BEAK.right[0] - OWL_BEAK.left[0]).toBeLessThan(right.cx - left.cx);
+  });
+});
+
+describe("the owl's look, as numbers", () => {
+  it("fills the head with the two discs: the 守夜 candidate meets in a narrow seam", () => {
+    const [left, right] = OWL_FACE_DISCS;
+    const seam = right!.cx - right!.r - (left!.cx + left!.r);
+    // The reference crop: two discs almost touching, one narrow slit between them.
+    expect(seam).toBeGreaterThan(0);
+    expect(seam).toBeLessThan(OWL_LOOK.discRadius * 0.4);
+    // And the pair is what fills the head: two diameters plus the seam.
+    expect(right!.cx - left!.cx + OWL_LOOK.discRadius * 2).toBeGreaterThan(190);
+  });
+
+  it("keeps every candidate drawable: both eyes inside their disc, the beak inside the pair", () => {
+    for (const look of Object.values(OWL_LOOKS)) {
+      const { discs, beak, faces } = owlFaceSet(look);
+      expect(faces, look.id).toHaveLength(25);
+      const [calm] = faces;
+      for (const [index, disc] of discs.entries()) {
+        const ring = index === 0 ? calm!.left : calm!.right;
+        if (ring.kind !== "open") throw new Error("the resting owl face is an open eye");
+        const reach = Math.max(ring.rx, ring.ry) + Math.hypot(ring.cx - disc.cx, ring.cy - disc.cy);
+        expect(reach, `${look.id} eye ${index} inside its disc`).toBeLessThanOrEqual(disc.r);
+      }
+      expect(beak.apex[1], `${look.id} beak below the eyes`).toBeGreaterThan(discs[0]!.cy);
+      expect(beak.left[1]).toBeLessThan(discs[0]!.cy + discs[0]!.r);
+    }
+  });
+
+  it("keeps the eyes round, with room for the catchlights the engine draws on them", () => {
+    for (const look of Object.values(OWL_LOOKS)) {
+      const [calm] = owlFaceSet(look).faces;
+      if (calm!.left.kind !== "open" || calm!.right.kind !== "open") throw new Error("the resting owl face is an open eye");
+      // Round, not slitted: the two radii within a fifth of each other.
+      expect(Math.abs(calm!.left.rx - calm!.left.ry) / calm!.left.rx).toBeLessThan(0.2);
+      // The engine draws the main catchlight at 0.3 of the eye's own half-width, so it stays a highlight, not a pupil.
+      expect(calm!.left.sparkle).toBe(1);
     }
   });
 });

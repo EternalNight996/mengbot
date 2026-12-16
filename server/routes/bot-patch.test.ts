@@ -83,6 +83,41 @@ function fixture() {
   return { store, bot, activeVpsThreads, privateThreads, patch };
 }
 
+describe("PATCH /api/bots/:id mascotBody", () => {
+  it("saves 守夜 (owl) — the body the avatar editor offers first — instead of refusing it", async () => {
+    const { store, bot, patch } = fixture();
+
+    const saved = await patch(bot.id, { mascotBody: "owl" });
+
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body.bot.mascotBody).toBe("owl");
+    expect(store.bot(bot.id)?.mascotBody).toBe("owl");
+    // It survives the round trip the app reads back: the stored record is the one the picker will show selected.
+    expect(store.bots.find((candidate) => candidate.id === bot.id)?.mascotBody).toBe("owl");
+  });
+
+  it("names 守夜 among the bodies when it refuses one that does not exist", async () => {
+    const { bot, patch } = fixture();
+
+    const refused = await patch(bot.id, { mascotBody: "hexagram" });
+
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toMatch(/^mascotBody must be /);
+    expect(refused.body.error).toContain("owl");
+  });
+
+  it("keeps a record that stored the deer on the official look", async () => {
+    const { store, bot, patch } = fixture();
+    // An install from before 守夜 had a body of its own: the deer is the official look, not a custom body.
+    store.patchBot(bot.id, { mascotBody: "deer" });
+
+    const untouched = await patch(bot.id, { mascotFaceColor: "white" });
+
+    expect(untouched.status).toBe(200);
+    expect(store.bot(bot.id)?.mascotBody).toBe("deer");
+  });
+});
+
 describe("PATCH /api/bots/:id vpsAlias relocation guard", () => {
   it("skips the guard when pinning a bot to the host it already uses", async () => {
     const { bot, patch } = fixture();

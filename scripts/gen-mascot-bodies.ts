@@ -13,8 +13,10 @@ import { fileURLToPath } from "node:url"
 import { FACE_CENTRE, MOUTH_STROKE } from "../src/components/cursor-face-data.ts"
 import { DEER_FACES, deerFaceFrame } from "../src/components/deer-face.ts"
 import { DEER_SILHOUETTE } from "../src/components/deer-silhouette.ts"
-import { OWL_BEAK, OWL_FACE_DISCS, OWL_FACES, owlFaceFrame } from "../src/components/owl-face.ts"
-import { OWL_SILHOUETTE } from "../src/components/owl-silhouette.ts"
+import { authoredFaceFrame, faceRings } from "../src/components/face-geometry.ts"
+import { owlFaceSet } from "../src/components/owl-face.ts"
+import { OWL_LOOK, OWL_LOOK_CANDIDATES, type OwlLook } from "../src/components/owl-look.ts"
+import { owlSilhouette, OWL_SILHOUETTE } from "../src/components/owl-silhouette.ts"
 import { BODY_DEFS, type BodyDef } from "./mascot-bodies/builders.ts"
 import { applyFit, boundsOf, fitTransform, flatten } from "./mascot-bodies/geometry.ts"
 import { maskFromPolylines } from "./mascot-bodies/raster.ts"
@@ -540,32 +542,36 @@ function validateDeer(shared: number): { raw: number; ink: number } {
 
 
 /** 守夜 keeps the shared face size like every other body, and its own face art must clear its head clip across every
- * expression and aim, exactly as the fawn's does. */
-function validateOwl(shared: number): { raw: number; ink: number } {
-  if (OWL_SILHOUETTE.anchor.scale !== shared) {
-    throw new Error(`the 守夜 owl face scale ${OWL_SILHOUETTE.anchor.scale} must equal the shared face scale ${shared}`)
+ * expression and aim, exactly as the fawn's does. Every candidate look is checked, not only the one that ships, so a look
+ * the person picks later can never be the one that clips. */
+function validateOwl(shared: number, look: OwlLook): { raw: number; ink: number } {
+  const silhouette = owlSilhouette(look)
+  const { discs, beak, faces } = owlFaceSet(look)
+  const rings = faceRings(faces)
+  if (silhouette.anchor.scale !== shared) {
+    throw new Error(`the 守夜 owl face scale ${silhouette.anchor.scale} (${look.id}) must equal the shared face scale ${shared}`)
   }
-  const clipPath = /^<path d="([^"]+)"\/>$/.exec(OWL_SILHOUETTE.clip.trim())
-  const fit = /^translate\(0 0\) scale\(([0-9.]+)\)$/.exec(OWL_SILHOUETTE.fit)
+  const clipPath = /^<path d="([^"]+)"\/>$/.exec(silhouette.clip.trim())
+  const fit = /^translate\(0 0\) scale\(([0-9.]+)\)$/.exec(silhouette.fit)
   if (!clipPath || !fit) throw new Error("the owl silhouette must carry one plain <path> clip and a translate(0 0) scale(s) fit")
   const sdf = fieldFromMask(maskFromPolylines(applyFit(flatten(clipPath[1]!), { scale: Number(fit[1]), tx: 0, ty: 0 }), RASTER_SIZE), RASTER_SIZE)
 
   let clearance = Infinity
   const clipped: string[] = []
   CLOUD_SETS.forEach((clouds, i) => {
-    const result = report(clouds, sdf, OWL_SILHOUETTE.anchor)
+    const result = report(clouds, sdf, silhouette.anchor)
     clearance = Math.min(clearance, result.clearance)
     if (result.clipping.length) clipped.push(`aim (${AIMS[i]!.x}, ${AIMS[i]!.y}): expressions ${result.clipping.join(", ")}`)
   })
   if (clipped.length) {
-    throw new Error(`the owl face clips at ${clipped.length} aim(s):\n  ${clipped.join("\n  ")}\nWiden the head clip or adjust the anchor; never relax this check.`)
+    throw new Error(`the owl face (${look.id}) clips at ${clipped.length} aim(s):\n  ${clipped.join("\n  ")}\nWiden the head clip or adjust the anchor; never relax this check.`)
   }
 
   // The owl draws its own face discs, its beak (owl-face.ts) and the engine draws its eyes and smiles in face space, so
   // check that ink too: every disc rim, every beak edge, every eye outline and every stroked mouth sample must sit
   // inside the head clip with PAD to spare.
   const PAD = 2
-  const anchor = OWL_SILHOUETTE.anchor
+  const anchor = silhouette.anchor
   const toView = (x: number, y: number): [number, number] => [
     anchor.x + (x - FACE_CENTRE[0]) * anchor.scale,
     anchor.y + (y - FACE_CENTRE[1]) * anchor.scale,
@@ -578,25 +584,25 @@ function validateOwl(shared: number): { raw: number; ink: number } {
     if (margin < PAD && spills.length < 12) spills.push(`${label} at (${x.toFixed(1)}, ${y.toFixed(1)}): ${margin.toFixed(2)}`)
   }
 
-  OWL_FACE_DISCS.forEach((disc, index) => {
+  discs.forEach((disc, index) => {
     for (let step = 0; step < DISC_SAMPLES; step++) {
       const angle = (step / DISC_SAMPLES) * Math.PI * 2
       sample(disc.cx + Math.cos(angle) * disc.r, disc.cy + Math.sin(angle) * disc.r, `face disc ${index} rim`)
     }
   })
 
-  const beak = [OWL_BEAK.apex, OWL_BEAK.right, OWL_BEAK.left]
-  for (let edge = 0; edge < beak.length; edge++) {
-    const [ax, ay] = beak[edge]!
-    const [bx, by] = beak[(edge + 1) % beak.length]!
+  const beakPoints = [beak.apex, beak.right, beak.left]
+  for (let edge = 0; edge < beakPoints.length; edge++) {
+    const [ax, ay] = beakPoints[edge]!
+    const [bx, by] = beakPoints[(edge + 1) % beakPoints.length]!
     for (let step = 0; step <= DISC_SAMPLES; step++) {
       const t = step / DISC_SAMPLES
       sample(ax + (bx - ax) * t, ay + (by - ay) * t, `beak edge ${edge}`)
     }
   }
 
-  OWL_FACES.forEach((_, index) => {
-    const frame = owlFaceFrame(index, index, 1)
+  faces.forEach((_, index) => {
+    const frame = authoredFaceFrame(faces, rings, index, index, 1)
     frame.rings.forEach((ring, eye) => {
       for (const [x, y] of ring) sample(x, y, `face ${index} eye ${eye}`)
     })
@@ -617,7 +623,7 @@ function validateOwl(shared: number): { raw: number; ink: number } {
   })
 
   if (spills.length > 0) {
-    throw new Error(`the owl's face discs, beak, eyes or smiles leave the head clip:\n  ${spills.join("\n  ")}\nSoften the face shapes or widen the head; never relax this check.`)
+    throw new Error(`the owl's (${look.id}) face discs, beak, eyes or smiles leave the head clip:\n  ${spills.join("\n  ")}\nSoften the face shapes or widen the head; never relax this check.`)
   }
   return { raw: clearance, ink }
 }
@@ -651,8 +657,11 @@ function main(): void {
     )
   }
 
-  const owlClearance = validateOwl(shared)
-  console.log(`守夜 owl (own outline) face scale ${OWL_SILHOUETTE.anchor.scale}, cursor-shape clearance ${owlClearance.raw.toFixed(1)}, designed-face ink clearance ${owlClearance.ink.toFixed(1)}`)
+  for (const look of OWL_LOOK_CANDIDATES) {
+    const owlClearance = validateOwl(shared, look)
+    const shipped = look.id === OWL_LOOK.id ? " (ships)" : ""
+    console.log(`守夜 owl ${look.id}${shipped} face scale ${OWL_SILHOUETTE.anchor.scale}, cursor-shape clearance ${owlClearance.raw.toFixed(1)}, designed-face ink clearance ${owlClearance.ink.toFixed(1)}`)
+  }
 
   const deerClearance = validateDeer(shared)
   console.log(`deer (own outline) face scale ${DEER_SILHOUETTE.anchor.scale}, cursor-shape clearance ${deerClearance.raw.toFixed(1)}, designed-face ink clearance ${deerClearance.ink.toFixed(1)}`)
