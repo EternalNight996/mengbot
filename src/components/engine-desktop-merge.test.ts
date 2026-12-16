@@ -123,7 +123,7 @@ describe("as the settings page draws it", () => {
     vi.stubGlobal("navigator", { userAgent: "Linux" });
     // Both rows carry an executable, which is what makes them rows the settings page lists at all.
     const rows = [subscription({ cliDefault: "dsh.cmd" }), desktop({ cliDefault: "C:\\Apps\\dsh.cmd" })];
-    fx.state = { config: { ai: { clientHosted: false } }, instances: rows, bots: [], selectedId: null };
+    fx.state = { config: { ai: { clientHosted: false } }, instances: rows };
     const html = renderToStaticMarkup(createElement(EnginesSettings));
     vi.unstubAllGlobals();
     expect(html.match(/data-engine-card=/gu)).toHaveLength(1);
