@@ -41,10 +41,11 @@ function renderHeroAndEditor(bot: Bot): string {
 const stops = (html: string) => [...html.matchAll(/stop-color="([^"]+)"/g)].map((match) => match[1]!.toLowerCase());
 
 describe("compact avatar editor for the built-in MengBot", () => {
-  it("shows the new orange deer mascot in the hero preview and the selected first Deer tile, never a static logo", () => {
+  it("shows the owl mark in the hero preview and the selected first Deer tile as the deer, never a static logo", () => {
     const html = renderHeroAndEditor(makeBot({ defaultBot: {} }));
-    // Hero preview + the first body tile are the vector deer; the other tiles preview their own bodies.
-    expect(html.match(/data-meng-mascot="deer"/g)).toHaveLength(2);
+    // The hero is the bot's own avatar (the helper's owl mark); the first body tile still previews the deer it offers.
+    expect(html.match(/data-default-mascot="owl"/g)).toHaveLength(1);
+    expect(html.match(/data-meng-mascot="deer"/g)).toHaveLength(1);
     expect(html).toContain('aria-label="Edit avatar"');
     expect(html).toContain('aria-pressed="true" aria-label="Use the Deer body"');
     expect(html).toContain('aria-pressed="false" aria-label="Use the Cursor body"');
@@ -55,9 +56,10 @@ describe("compact avatar editor for the built-in MengBot", () => {
     expect(html).not.toContain("mascot-base");
   });
 
-  it("draws a recoloured default helper as a blue deer, pressing Deer and never the old Cursor cell", () => {
+  it("draws a recoloured default helper's hero as the owl and its Deer tile in blue, pressing Deer and never the old Cursor cell", () => {
     const html = renderHeroAndEditor(makeBot({ defaultBot: {}, color: "blue" }));
-    expect(html.match(/data-meng-mascot="deer"/g)).toHaveLength(2);
+    expect(html.match(/data-default-mascot="owl"/g)).toHaveLength(1);
+    expect(html.match(/data-meng-mascot="deer"/g)).toHaveLength(1);
     expect(html).toContain('aria-pressed="true" aria-label="Use the Deer body"');
     expect(html).toContain('aria-pressed="false" aria-label="Use the Cursor body"');
     expect(stops(html)).toContain("#377fe6");

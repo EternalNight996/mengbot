@@ -21,10 +21,13 @@ import { usePrefersReducedMotion } from "./mascot-clock";
 import { steelBodyImage } from "@/lib/steel-body";
 import { DEER_EYE_INK } from "./deer-silhouette";
 import { deerExpressionForState } from "./deer-face";
-import { DEFAULT_BOT_BODY, effectiveBotColor } from "../../shared/default-bot";
+import { DEFAULT_BOT_BODY, effectiveBotColor, isOfficialDefaultBotLook } from "../../shared/default-bot";
+import { MengBotMascotAvatar } from "./MengBotMascot";
 
 export const EYE_SCALE = 1.12;
 export const MOUTH_WEIGHT = 11;
+/** The size an avatar slot starts from; the owl mark has no default of its own and reuses this one. */
+const DEFAULT_AVATAR_SIZE = 44;
 
 const POINTER_GAZE = { forward: 1, authored: 0.25 };
 
@@ -105,10 +108,22 @@ export type MengAvatarProps = {
   faceColor?: MascotFaceColor | null;
   /** Draw this silhouette instead of the bot's worn body, e.g. the peach the default bot wears. */
   silhouette?: MascotBody | null;
+  /** Draw the 守夜 (C2) night-watch mark instead of a mascot body: the built-in helper's own look, until its person picks a
+   * body of their own. Slots that preview a body rather than a bot (the body pickers, the skin picker) leave it off. */
+  defaultMascot?: boolean;
 };
 
 function MengAvatarComponent(props: MengAvatarProps, ref: React.Ref<MengAvatarHandle>) {
-  const { bodyId, color, size, state, motion, motionKey, gaze, trackPointer, animated, label } = props;
+  const { bodyId, color, size, state, motion, motionKey, gaze, trackPointer, animated, label, defaultMascot } = props;
+  // The built-in helper's own look is the owl mark, not a mascot body: one drawing for every state, in the design's own
+  // flat colours on either skin. It keeps the slot's size and its label, so every call site swaps in place.
+  if (defaultMascot) {
+    return (
+      <span data-default-mascot="owl" className="inline-flex shrink-0">
+        <MengBotMascotAvatar size={size ?? DEFAULT_AVATAR_SIZE} label={label} />
+      </span>
+    );
+  }
   // Dreamy bodies are worn in every theme, like the Halloween ones: the skin
   // decides the window's colours, not which bodies a bot may keep.
   const resolvedBody = bodyId;
@@ -138,7 +153,7 @@ function GradientAvatarComponent(
     color,
     state = "idle",
     expression,
-    size = 44,
+    size = DEFAULT_AVATAR_SIZE,
     label,
     motion = "none",
     motionKey = 0,
@@ -302,14 +317,16 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
       : bot.mascotBody;
 
   if (outcome !== "flatImage") {
-    // The built-in helper wears the vector deer mascot until its person picks another body: body null/undefined (records
-    // from before the deer was a body) and the explicit "deer" body both draw it, with every expression, blink, colour
-    // and seasonal costume going through the same gradient engine as every other bot. Flat crops keep their picture.
+    // The built-in helper's untouched look is the 守夜 (C2) owl mark: no body of its own (records from before bodies
+    // existed) and the deer body it shipped with are both the official look, and the same official-look rule every other
+    // surface reads decides it here. A body its person picked — and any seasonal costume it is dressed in, which is not
+    // that body — still draws through the gradient engine, exactly as any other bot's does. Flat crops keep their picture.
     const bodyId = worn ?? (bot.defaultBot ? DEFAULT_BOT_BODY : undefined);
     return (
       <MengAvatar
         bodyId={bodyId}
         {...mascotProps}
+        defaultMascot={isOfficialDefaultBotLook({ defaultBot: bot.defaultBot, mascotBody: bodyId })}
         color={color}
         faceColor={bot.mascotFaceColor}
         gradient={readable ? roomAvatarGradient(color) : undefined}

@@ -108,14 +108,17 @@ describe("BotProfileAvatarCard body picker", () => {
 describe("BotProfileAvatarCard for the built-in MengBot", () => {
   const stops = (markup: string) => [...markup.matchAll(/stop-color="([^"]+)"/g)].map((match) => match[1]!.toLowerCase());
   const deerMarks = (markup: string) => markup.match(/data-meng-mascot="deer"/g) ?? [];
+  const owlMarks = (markup: string) => markup.match(/data-default-mascot="owl"/g) ?? [];
   const pressed = (id: keyof typeof MASCOT_BODIES) => `aria-pressed="true" aria-label="Use the ${MASCOT_BODIES[id].name} body"`;
   const unpressed = (id: keyof typeof MASCOT_BODIES) => `aria-pressed="false" aria-label="Use the ${MASCOT_BODIES[id].name} body"`;
 
-  it("puts Deer first and presses it for the helper's default look: the large preview, ten expression previews and the deer tile are all the new orange deer", () => {
+  it("puts Deer first and presses it for the helper's default look: the large preview is the owl mark, the ten expression previews and the deer tile are the deer", () => {
     const markup = renderCard(makeBot({ defaultBot: {}, color: "chrome" }));
     expect(MASCOT_BODY_IDS[0]).toBe("deer");
-    // one big preview + ten expression previews + the first body tile
-    expect(deerMarks(markup)).toHaveLength(12);
+    // The large preview is the bot's own avatar, and the helper's own look is the owl mark; the body tiles and the ten
+    // expression previews below still draw the body they preview.
+    expect(owlMarks(markup)).toHaveLength(1);
+    expect(deerMarks(markup)).toHaveLength(11);
     expect(markup).toContain(pressed("deer"));
     expect(markup).toContain(unpressed("cursor"));
     expect(markup).toContain('aria-label="Use the Deer body"');
@@ -127,9 +130,10 @@ describe("BotProfileAvatarCard for the built-in MengBot", () => {
     expect(markup).not.toContain("mascot-base");
   });
 
-  it("recolors the large preview, all expression previews and the deer tile together when only the colour changed", () => {
+  it("recolors the expression previews and the deer tile when only the colour changed, while the owl mark keeps its brand hexes", () => {
     const markup = renderCard(makeBot({ defaultBot: {}, color: "blue" }));
-    expect(deerMarks(markup)).toHaveLength(12);
+    expect(owlMarks(markup)).toHaveLength(1);
+    expect(deerMarks(markup)).toHaveLength(11);
     expect(markup).toContain(pressed("deer"));
     expect(markup).toContain(unpressed("cursor"));
     const colors = new Set(stops(markup));

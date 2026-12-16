@@ -61,7 +61,7 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
         aria-labelledby="about-dialog-title"
         className="w-full max-w-[360px] rounded-2xl border border-hairline/50 bg-panel p-6 text-center shadow-2xl"
       >
-        <MengAvatar color={DEFAULT_BOT_COLOR} bodyId={DEFAULT_BOT_BODY} size={76} label="MengBot" />
+        <MengAvatar color={DEFAULT_BOT_COLOR} bodyId={DEFAULT_BOT_BODY} size={76} label="MengBot" defaultMascot />
         <h2 id="about-dialog-title" className="mt-3 text-[17px] font-semibold text-ink">
           {productName()}
         </h2>

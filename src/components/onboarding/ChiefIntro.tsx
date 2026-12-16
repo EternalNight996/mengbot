@@ -174,7 +174,7 @@ export function ChiefIntro({ replay, onDone, onLeave }: { replay: boolean; onDon
         <>
           <div className="flex flex-col items-center gap-4 px-6 pb-4 pt-6 text-center">
             <span ref={avatar} className="relative flex">
-              {meng ? <BotAvatar bot={meng} size={AVATAR_SIZE} motion="arrive" /> : <MengAvatar color={DEFAULT_BOT_COLOR} bodyId={DEFAULT_BOT_BODY} size={AVATAR_SIZE} label={DEFAULT_BOT_NAME} />}
+              {meng ? <BotAvatar bot={meng} size={AVATAR_SIZE} motion="arrive" /> : <MengAvatar color={DEFAULT_BOT_COLOR} bodyId={DEFAULT_BOT_BODY} size={AVATAR_SIZE} label={DEFAULT_BOT_NAME} defaultMascot />}
               <ChiefBadge />
             </span>
             <div className="flex flex-col gap-2">

@@ -63,9 +63,10 @@ const signature = (svg: SVGSVGElement) => {
   ].join("|");
 };
 
-describe("the default MengBot deer paints real expressions with the shared engine", () => {
-  it("draws the orange deer in the legacy chrome-default shape with dark eyes and a mouth, no logo image", async () => {
-    const view = await mount(createElement(BotAvatar, { bot: { defaultBot: {}, color: "chrome", name: "MengBot" }, state: "curious", animated: false }));
+describe("the deer body paints real expressions with the shared engine", () => {
+  it("draws the orange deer with dark eyes and a mouth, no logo image", async () => {
+    // The helper's own look is the owl mark (see Avatar.test.ts); the deer engine is reached by a bot that chose the deer.
+    const view = await mount(createElement(BotAvatar, { bot: { color: "orange", mascotBody: "deer", name: "MengBot" }, state: "curious", animated: false }));
     expect(view.querySelector("img")).toBeNull();
     const wrap = view.querySelector('[data-meng-mascot="deer"]');
     expect(wrap).not.toBeNull();
@@ -88,7 +89,7 @@ describe("the default MengBot deer paints real expressions with the shared engin
     for (const state of states) expect(PICKABLE_STATES).toContain(state);
     const signatures = new Map<string, string>();
     for (const state of states) {
-      const view = await mount(createElement(BotAvatar, { bot: { defaultBot: {}, color: "orange", mascotBody: "deer" }, state, animated: false }));
+      const view = await mount(createElement(BotAvatar, { bot: { color: "orange", mascotBody: "deer" }, state, animated: false }));
       const svg = view.querySelector('[data-meng-mascot="deer"] svg') as SVGSVGElement;
       const { eyes, mouth } = face(svg);
       expect(eyes, state).toHaveLength(2);
