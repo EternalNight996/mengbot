@@ -1,6 +1,8 @@
+> 说明：本文中 `<hk-edge-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # pay 服务在香港主机上的原生部署（2026-11-21 实测）
 
-> 生产 `pay.mengbot.com.cn` / `cloud.mengbot.com.cn/account` 实际跑在**香港主机 `177.4.34.100`** 上，
+> 生产 `pay.mengbot.com.cn` / `cloud.mengbot.com.cn/account` 实际跑在**香港主机 `<hk-edge-ip>`** 上，
 > 不是 Docker 容器。`deploy/release-pay.sh` 与 `deploy/pay/compose.yaml` 描述的是百度云/自托管那条线，
 > 在 HK 上不要用它们。
 
@@ -22,7 +24,7 @@
 ### 1. 备份当前目录
 
 ```bash
-ssh root@177.4.34.100 'rm -rf /opt/mengbot/pay-ts.prev && cp -a /opt/mengbot/pay-ts /opt/mengbot/pay-ts.prev'
+ssh root@<hk-edge-ip> 'rm -rf /opt/mengbot/pay-ts.prev && cp -a /opt/mengbot/pay-ts /opt/mengbot/pay-ts.prev'
 ```
 
 ### 2. 同步源码
@@ -31,10 +33,10 @@ ssh root@177.4.34.100 'rm -rf /opt/mengbot/pay-ts.prev && cp -a /opt/mengbot/pay
 
 ```bash
 RSYNC="rsync -a --delete"
-$RSYNC server/pay/            root@177.4.34.100:/opt/mengbot/pay-ts/server/pay/
-$RSYNC server/runtime/        root@177.4.34.100:/opt/mengbot/pay-ts/server/runtime/
-$RSYNC packages/contracts/    root@177.4.34.100:/opt/mengbot/pay-ts/packages/contracts/
-$RSYNC shared/                root@177.4.34.100:/opt/mengbot/pay-ts/shared/
+$RSYNC server/pay/            root@<hk-edge-ip>:/opt/mengbot/pay-ts/server/pay/
+$RSYNC server/runtime/        root@<hk-edge-ip>:/opt/mengbot/pay-ts/server/runtime/
+$RSYNC packages/contracts/    root@<hk-edge-ip>:/opt/mengbot/pay-ts/packages/contracts/
+$RSYNC shared/                root@<hk-edge-ip>:/opt/mengbot/pay-ts/shared/
 ```
 
 没有 rsync 时用 `scp -r`，但要注意不要覆盖 `/opt/mengbot/pay-ts/.env` 和根目录的 `node_modules` 软链。
@@ -42,8 +44,8 @@ $RSYNC shared/                root@177.4.34.100:/opt/mengbot/pay-ts/shared/
 ### 3. 重启（先确认只有一个实例）
 
 ```bash
-ssh root@177.4.34.100 'ss -lntp | grep -E ":8788|:8789"'
-ssh root@177.4.34.100 '
+ssh root@<hk-edge-ip> 'ss -lntp | grep -E ":8788|:8789"'
+ssh root@<hk-edge-ip> '
   cd /opt/mengbot/pay-ts
   pkill -TERM -f "node --env-file=.env --experimental-strip-types server/pay/server.ts" || true
   sleep 1
@@ -62,7 +64,7 @@ ssh root@177.4.34.100 '
 ### 4. 验收
 
 ```bash
-ssh root@177.4.34.100 '
+ssh root@<hk-edge-ip> '
   curl -s -o /dev/null -w "site=%{http_code}\n"     http://127.0.0.1:8788/api/public/site
   curl -s -o /dev/null -w "account=%{http_code}\n"  http://127.0.0.1:8788/account
   curl -s -o /dev/null -w "password=%{http_code}\n" http://127.0.0.1:8788/api/auth/password
@@ -82,7 +84,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://cloud.mengbot.com.cn/api/auth/p
 ### 5. 回滚
 
 ```bash
-ssh root@177.4.34.100 '
+ssh root@<hk-edge-ip> '
   rm -rf /opt/mengbot/pay-ts.bad && mv /opt/mengbot/pay-ts /opt/mengbot/pay-ts.bad
   mv /opt/mengbot/pay-ts.prev /opt/mengbot/pay-ts
   cd /opt/mengbot/pay-ts
@@ -127,7 +129,7 @@ Cookie 本来就是对的：pay 的 `.env` 里有 `MB_SESSION_COOKIE_DOMAIN=.men
 **发布与验收**：
 
 ```bash
-ssh root@177.4.34.100 '
+ssh root@<hk-edge-ip> '
   cp -a /opt/mengbot/deploy/edge/Caddyfile /opt/mengbot/deploy/edge/Caddyfile.bak-$(date +%Y%m%d-%H%M)
   # 编辑 (site_local) 片段后：
   docker exec -w /etc/caddy mengbot-edge-edge-1 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile

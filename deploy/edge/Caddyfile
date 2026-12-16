@@ -1,3 +1,6 @@
+# 反代目标不在仓库里：DEPLOY_HOST = 源站地址（实际地址见私有运维手册，值放 deploy/edge/.env）。
+# 未设置时回源指向保留域名 origin-not-set.invalid（必然解析失败），不会把流量发到错误主机。
+# mem.* 以前用 SITE_BACKEND 的默认值，那默认值就是源站地址，已并入 DEPLOY_HOST（compose 一直没把这个变量送进容器）。
 # One TLS edge for all MengBot hosts.
 {$TEAMS_HOST} {
 	redir https://market.mengbot.com.cn{uri} permanent
@@ -11,7 +14,7 @@
 {$CLOUD_HOST} {
 	encode zstd gzip
 	handle /account* {
-		reverse_proxy https://180.76.144.48:18088 {
+		reverse_proxy https://{$DEPLOY_HOST:origin-not-set.invalid}:18088 {
 			header_up Host {http.request.host}
 			transport http {
 				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
@@ -19,7 +22,7 @@
 		}
 	}
 	handle /api/auth/* {
-		reverse_proxy https://180.76.144.48:18088 {
+		reverse_proxy https://{$DEPLOY_HOST:origin-not-set.invalid}:18088 {
 			header_up Host {http.request.host}
 			transport http {
 				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
@@ -27,7 +30,7 @@
 		}
 	}
 	handle /cloud/desktop* {
-		reverse_proxy https://180.76.144.48:18088 {
+		reverse_proxy https://{$DEPLOY_HOST:origin-not-set.invalid}:18088 {
 			header_up Host {http.request.host}
 			transport http {
 				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
@@ -35,7 +38,7 @@
 		}
 	}
 	handle /api/cloud/desktop/* {
-		reverse_proxy https://180.76.144.48:18088 {
+		reverse_proxy https://{$DEPLOY_HOST:origin-not-set.invalid}:18088 {
 			header_up Host {http.request.host}
 			transport http {
 				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
@@ -45,7 +48,7 @@
 	# favicon 与设备登录页也属于 pay：留在 catch-all 会落到网页壳，/icon.png 返回的是 951 字节 HTML，
 	# 浏览器里表现为「图标永远加载不出来」。
 	handle /icon.png {
-		reverse_proxy https://180.76.144.48:18088 {
+		reverse_proxy https://{$DEPLOY_HOST:origin-not-set.invalid}:18088 {
 			header_up Host {http.request.host}
 			transport http {
 				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
@@ -53,7 +56,7 @@
 		}
 	}
 	handle /device* {
-		reverse_proxy https://180.76.144.48:18088 {
+		reverse_proxy https://{$DEPLOY_HOST:origin-not-set.invalid}:18088 {
 			header_up Host {http.request.host}
 			transport http {
 				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
@@ -64,7 +67,7 @@
 	# 落到 catch-all 的网页壳会得到「正在连接你的机器人…」——那要本地运行时，浏览器里永远连不上。
 	# 定价页是 pay 的页面（要读 /api/subscribe/views 与下单接口），不能落到网页壳
 	handle /pricing* {
-		reverse_proxy https://180.76.144.48:18088 {
+		reverse_proxy https://{$DEPLOY_HOST:origin-not-set.invalid}:18088 {
 			header_up Host {http.request.host}
 			transport http {
 				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
@@ -72,7 +75,7 @@
 		}
 	}
 	handle /cloud* {
-		reverse_proxy https://180.76.144.48:18088 {
+		reverse_proxy https://{$DEPLOY_HOST:origin-not-set.invalid}:18088 {
 			header_up Host {http.request.host}
 			transport http {
 				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
@@ -82,7 +85,7 @@
 	# Sign-up and sign-in are the payment service's own pages too: the web client would answer them with its shell,
 	# which needs a bot connection and never shows a form.
 	handle /register* {
-		reverse_proxy https://180.76.144.48:18088 {
+		reverse_proxy https://{$DEPLOY_HOST:origin-not-set.invalid}:18088 {
 			header_up Host {http.request.host}
 			transport http {
 				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
@@ -93,7 +96,7 @@
 	# web client's shell, which would ask for a bot connection.
 	handle /login* {
 		rewrite * /account
-		reverse_proxy https://180.76.144.48:18088 {
+		reverse_proxy https://{$DEPLOY_HOST:origin-not-set.invalid}:18088 {
 			header_up Host {http.request.host}
 			transport http {
 				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
@@ -103,7 +106,7 @@
 	# The subscription pages are the payment service's own pages, not the web client's routes: they render from
 	# /api/subscribe/views and create orders on /api/order, so those two calls must reach the same service as the pages.
 	handle /subscribe* {
-		reverse_proxy https://180.76.144.48:18088 {
+		reverse_proxy https://{$DEPLOY_HOST:origin-not-set.invalid}:18088 {
 			header_up Host {http.request.host}
 			transport http {
 				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
@@ -111,7 +114,7 @@
 		}
 	}
 	handle /api/subscribe/* {
-		reverse_proxy https://180.76.144.48:18088 {
+		reverse_proxy https://{$DEPLOY_HOST:origin-not-set.invalid}:18088 {
 			header_up Host {http.request.host}
 			transport http {
 				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
@@ -119,7 +122,7 @@
 		}
 	}
 	handle /api/order* {
-		reverse_proxy https://180.76.144.48:18088 {
+		reverse_proxy https://{$DEPLOY_HOST:origin-not-set.invalid}:18088 {
 			header_up Host {http.request.host}
 			transport http {
 				tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
@@ -148,7 +151,7 @@
 # The unified API on Baidu (self-signed TLS on 18088, checked against its private CA): pay, the console and the API
 # clients call all reach the same service, each on its own hostname.
 (baidu_api) {
-	reverse_proxy https://180.76.144.48:18088 {
+	reverse_proxy https://{$DEPLOY_HOST:origin-not-set.invalid}:18088 {
 		header_up Host {http.request.host}
 		transport http {
 			tls_trust_pool file /etc/caddy/certs/baidu-ca.pem
@@ -221,14 +224,14 @@ market.mengbot.com.cn {
 
 analytics.mengbot.com.cn {
 	encode zstd gzip
-	reverse_proxy http://180.76.144.48:8060
+	reverse_proxy http://{$DEPLOY_HOST:origin-not-set.invalid}:8060
 }
 
 prompt.mengbot.com.cn {
 	encode zstd gzip
 	# 静态页面与前台资源全部回源到百度云源站（nginx 已按 Host 分流到 prompt-mall）
 	# SSE（审核推送）需要 flush_interval -1，否则事件会攒着不发
-	reverse_proxy http://180.76.144.48:80 {
+	reverse_proxy http://{$DEPLOY_HOST:origin-not-set.invalid}:80 {
 		header_up Host {http.request.host}
 		header_up X-Forwarded-Proto https
 		flush_interval -1
@@ -256,7 +259,7 @@ mem.mengbot.com.cn {
 	header @page Cache-Control "no-cache"
 
 	handle /api/admin/* {
-		reverse_proxy {$SITE_BACKEND:http://180.76.144.48} {
+		reverse_proxy http://{$DEPLOY_HOST:origin-not-set.invalid} {
 			header_up Host {http.request.host}
 			header_up X-Forwarded-Proto https
 		}
@@ -271,13 +274,13 @@ mem.mengbot.com.cn {
 		import baidu_api
 	}
 	handle /api/* {
-		reverse_proxy {$SITE_BACKEND:http://180.76.144.48} {
+		reverse_proxy http://{$DEPLOY_HOST:origin-not-set.invalid} {
 			header_up Host {http.request.host}
 			header_up X-Forwarded-Proto https
 		}
 	}
 	handle {
-		reverse_proxy {$SITE_BACKEND:http://180.76.144.48} {
+		reverse_proxy http://{$DEPLOY_HOST:origin-not-set.invalid} {
 			header_up Host {http.request.host}
 			header_up X-Forwarded-Proto https
 		}

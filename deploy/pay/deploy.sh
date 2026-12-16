@@ -1,9 +1,11 @@
 #!/bin/sh
 # Rebuild and restart the unified API on the Baidu host.
 #
+# 示例里的 <origin-ip> 是占位符，实际地址见私有运维手册。
+#
 #   tar -czf /tmp/pay-src.tgz -C <staging> server packages
-#   scp /tmp/pay-src.tgz root@180.76.144.48:/tmp/
-#   ssh root@180.76.144.48 'sh /opt/mengbot/deploy/pay/deploy.sh'
+#   scp /tmp/pay-src.tgz root@<origin-ip>:/tmp/
+#   ssh root@<origin-ip> 'sh /opt/mengbot/deploy/pay/deploy.sh'
 #
 # The container is compose-managed (/opt/mengbot/deploy/pay/compose.yaml): settings in pay.env, the market data mount
 # and the port live in the file, so a rebuild can no longer lose one. The old image stays tagged :previous and a failed

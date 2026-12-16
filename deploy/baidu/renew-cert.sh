@@ -1,5 +1,6 @@
 #!/bin/sh
 # Renew the Baidu API proxy certificate, signed by the local private CA.
+# 证书里的 IP 不在仓库里：跑之前 export DEPLOY_HOST=<origin-ip>（实际地址见私有运维手册）。
 set -eu
 DIR=/opt/mengbot/api-proxy/certs
 cd "$DIR"
@@ -14,8 +15,8 @@ if [ -f cert.pem ] && openssl x509 -checkend 2592000 -noout -in cert.pem >/dev/n
   exit 0
 fi
 openssl req -newkey rsa:2048 -nodes -keyout key.pem -out server.csr \
-  -subj "/CN=180.76.144.48" >/dev/null 2>&1
-printf "subjectAltName=IP:180.76.144.48\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n" > server.ext
+  -subj "/CN=${DEPLOY_HOST:?set DEPLOY_HOST}" >/dev/null 2>&1
+printf "subjectAltName=IP:${DEPLOY_HOST:?set DEPLOY_HOST}\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n" > server.ext
 openssl x509 -req -in server.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out cert.pem -days 825 -extfile server.ext >/dev/null 2>&1
 chmod 600 key.pem
 chmod 644 cert.pem

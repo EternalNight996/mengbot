@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Publish the built official site (apps/www/dist) to the edge host's /opt/mengbot/www.
+# 示例里的 <hk-edge-ip> 是占位符，实际地址见私有运维手册。
 #
 #   cd apps/www && node scripts/build.mjs
 #   tar -czf /tmp/www.tgz -C apps/www/dist .
-#   scp /tmp/www.tgz root@177.4.34.100:/tmp/
-#   ssh root@177.4.34.100 'mkdir -p /tmp/www-dist && tar -xzf /tmp/www.tgz -C /tmp/www-dist \
+#   scp /tmp/www.tgz root@<hk-edge-ip>:/tmp/
+#   ssh root@<hk-edge-ip> 'mkdir -p /tmp/www-dist && tar -xzf /tmp/www.tgz -C /tmp/www-dist \
 #     && WWW_SRC=/tmp/www-dist bash /opt/mengbot/deploy/edge/publish-www.sh'
 #
 # No Caddy reload on purpose. The edge mounts this directory read-only (root * /srv/www <- /opt/mengbot/www) and

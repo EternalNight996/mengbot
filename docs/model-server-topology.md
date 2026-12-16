@@ -1,3 +1,5 @@
+> 说明：本文中 `<hk-edge-ip>` / `<model-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # 客户端 ↔ 自有模型服务器：现状拓扑与改善路线
 
 > 口径先对齐。本文的「模型服务器」有四种含义，客户端对它们的接法完全不同：
@@ -24,13 +26,13 @@ flowchart TB
     UI -.IPC.-> MAIN
   end
 
-  subgraph EDGE["香港边缘 177.4.34.100"]
+  subgraph EDGE["香港边缘 <hk-edge-ip>"]
     CADDY["Caddy 443<br/>证书 + 全路径转发"]
     APY["mengbot-apikey :18080（单进程）<br/>会话/角色 · 梦币账本 · 网关管理面 · 品牌改写"]
     CADDY --> APY
   end
 
-  subgraph CN["腾讯云 43.128.20.128"]
+  subgraph CN["腾讯云 <model-ip>"]
     TUN["SSH 隧道 :14000"]
     GL["gpt-load 2.x<br/>127.0.0.1:3001<br/>/v1/* 数据面 · /api/* 管理面"]
     LITE["LiteLLM 栈 /opt/aggregate/litellm<br/>（保留回滚，不接流量）"]
@@ -99,11 +101,11 @@ ASCII 兜底（同一张图的文字版）：
 
 | 主机 | 进程/容器 | 端口 | 职责 | 暴露面 |
 |---|---|---|---|---|
-| 香港 177.4.34.100 | Caddy | 443 | 证书终止 + 全路径转发 | 公网 |
-| 香港 177.4.34.100 | `mengbot-apikey`（原 brand-proxy+account+admin 三合一） | 18080 | 登录/角色、梦币账本、网关管理面、品牌改写 | 仅回环/内网 |
-| 腾讯 43.128.20.128 | SSH 隧道 | 14000 | 跨境到 gpt-load | 仅内网 |
-| 腾讯 43.128.20.128 | `gpt-load-gpt-load-1` | 127.0.0.1:3001 | 数据面 `/v1/*` + 管理面 `/api/*` | **只监听回环** |
-| 腾讯 43.128.20.128 | LiteLLM 栈 | — | 回滚备用，不接流量 | 已下线 |
+| 香港 <hk-edge-ip> | Caddy | 443 | 证书终止 + 全路径转发 | 公网 |
+| 香港 <hk-edge-ip> | `mengbot-apikey`（原 brand-proxy+account+admin 三合一） | 18080 | 登录/角色、梦币账本、网关管理面、品牌改写 | 仅回环/内网 |
+| 腾讯 <model-ip> | SSH 隧道 | 14000 | 跨境到 gpt-load | 仅内网 |
+| 腾讯 <model-ip> | `gpt-load-gpt-load-1` | 127.0.0.1:3001 | 数据面 `/v1/*` + 管理面 `/api/*` | **只监听回环** |
+| 腾讯 <model-ip> | LiteLLM 栈 | — | 回滚备用，不接流量 | 已下线 |
 | 客户端本机 | 本地 server | 8080 | 机器人/引擎、驱动、配置 | 回环 |
 | 客户端本机 | bot-box 桥 | 8799 / 3128 | 容器内 harness / 出网 | 容器内 |
 

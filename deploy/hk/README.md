@@ -1,6 +1,8 @@
+> 说明：本文中 `<hk-edge-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # 香港服务器：现状、发版与排障
 
-> 最后一次更新：2026-11-08。当前生产：`177.4.34.100`（华纳云香港 CN2，2 核 4G / 50G / 5M）。
+> 最后一次更新：2026-11-08。当前生产：`<hk-edge-ip>`（华纳云香港 CN2，2 核 4G / 50G / 5M）。
 > 三个站点共用一个 edge Caddy，按 Host 分流；对外只开 22 / 80 / 443。
 
 ## 1. 线上是什么
@@ -80,3 +82,14 @@ docker compose exec cloud node dist-server/pair-cli.js   # 新配对码
 - `mengbot.com.cn` / `www`：等备案（百度云接入），通过后官网可上；
 - `accounts` / `composio`：需要 Cloudflare zone，暂缓；
 - 多租户：需共享 Caddy + 每租户容器 + 泛解析子域，4G 大约再加 5–6 个租户。
+
+## 环境变量（地址不入库）
+
+`deploy/backup.sh` 从源站拉 dump 并回传，源站地址取 `DEPLOY_HOST`：
+
+```sh
+export DEPLOY_HOST=<origin-ip>   # 实际地址见私有运维手册
+sh /opt/mengbot/deploy/backup.sh
+```
+
+反方向的 `deploy/ops/pg-backup.sh`（源站推备份到本机）要 `BACKUP_HOST=<hk-edge-ip>`。

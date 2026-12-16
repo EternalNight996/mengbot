@@ -1,6 +1,8 @@
+> 说明：本文中 `<origin-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # 百度云内测环境（IP 直连）
 
-服务器：180.76.144.48（Ubuntu 24.04，3.3G 内存，40G 磁盘，Docker 29.1.3）
+服务器：<origin-ip>（Ubuntu 24.04，3.3G 内存，40G 磁盘，Docker 29.1.3）
 用途：备案期间的内测环境，不绑定域名，通过 IP + 高位端口访问。
 
 ## 已部署
@@ -15,9 +17,9 @@
 
 ## 访问
 
-    http://180.76.144.48:18088/health
-    http://180.76.144.48:18088/      支付页
-    http://180.76.144.48:18089/      管理后台
+    http://<origin-ip>:18088/health
+    http://<origin-ip>:18088/      支付页
+    http://<origin-ip>:18089/      管理后台
 
 管理密码与线上一致：PAY_ADMIN_PASSWORD。
 
@@ -37,3 +39,14 @@
 
 - 安全组放行后，把管理端指向百度云做联调
 - 备案通过后切换域名与 HTTPS，百度云转正式入口
+
+## 环境变量（地址不入库）
+
+`renew-cert.sh` 签发证书时 CN 与 IP SAN 取环境变量，仓库里不再写死地址：
+
+```sh
+export DEPLOY_HOST=<origin-ip>   # 本机公网地址，实际地址见私有运维手册
+sh /opt/mengbot/deploy/baidu/renew-cert.sh
+```
+
+没设时脚本以 `set DEPLOY_HOST` 报错退出（不会签出写错 IP 的证书）。

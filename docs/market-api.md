@@ -1,3 +1,5 @@
+> 说明：本文中 `<origin-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # 应用商城 / 模板商城：静态站不动，数据与交互走 api.mengbot.com.cn
 
 > 目标（2026-11-09 定）：**市场网页依旧是静态站**；客户端与第三方通过 `api.mengbot.com.cn` 拿目录数据和
@@ -13,7 +15,7 @@
 | 客户端·模板 | `market.mengbot.com.cn/files/catalog.json`（`server/team-library.ts`） |
 | 交互 | 边缘 `stats` 容器的 JSON 文件（`stats.json`），数据库里没有 |
 | admin | pay 服务 `/api/admin/market/*`：读写 `kv.market_overrides`；改完要点"重建静态站" |
-| 统一 API | `api.mengbot.com.cn` → 180.76.144.48:18088，仅放行 `/api/v1/*` 与 `/health` |
+| 统一 API | `api.mengbot.com.cn` → <origin-ip>:18088，仅放行 `/api/v1/*` 与 `/health` |
 
 ## 目标（与本仓库已实现的部分）
 

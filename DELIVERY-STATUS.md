@@ -1,3 +1,5 @@
+> 说明：本文中 `<hk-edge-ip>` / `<origin-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # MengBot 交付状态（2026-11-09）
 
 ## 线上服务
@@ -6,7 +8,7 @@
 |---|---|---|---|
 | 支付 | pay.mengbot.com.cn | 百度 mengbot-pay | 统一 API + 购买页，直连本地 PostgreSQL |
 | 管理 | admin.mengbot.com.cn | 百度 mengbot-pay | 后台页面与接口，同一 API 进程 |
-| 百度反向代理 | 180.76.144.48:18088 | mengbot-api-proxy | nginx HTTPS 自签，转发到 127.0.0.1:18788 |
+| 百度反向代理 | <origin-ip>:18088 | mengbot-api-proxy | nginx HTTPS 自签，转发到 127.0.0.1:18788 |
 | 市场 | market.mengbot.com.cn | Caddy 静态 | cn / intl / uploads / files |
 | 文档 | docs.mengbot.com.cn | mengbot-edge-docs-1 | 中英双语 |
 | 云 | cloud.mengbot.com.cn | mengbot-edge-cloud-1 | 托管运行时 |
@@ -74,14 +76,14 @@
 
 ## 2026-11-09 架构调整
 
-- 统一 API 与 PostgreSQL 都放在百度云 180.76.144.48
+- 统一 API 与 PostgreSQL 都放在百度云 <origin-ip>
 - 百度加 nginx HTTPS 反向代理（18088），API 只监听 127.0.0.1:18788
-- 香港 Caddy 回源 https://180.76.144.48:18088，TLS 终止在百度
+- 香港 Caddy 回源 https://<origin-ip>:18088，TLS 终止在百度
 - 证书自签，systemd timer 每月检查、剩余 30 天自动续期
 - 香港 pay/admin 容器停止，compose 中标记 profiles: legacy
 
 ## SSH 访问
 
-- 香港 177.4.34.100：仅密钥登录，私钥 `~/.ssh/mengbot_hk`
-- 百度 180.76.144.48：密钥 `~/.ssh/baidu.pem`
+- 香港 <hk-edge-ip>：仅密钥登录，私钥 `~/.ssh/mengbot_hk`
+- 百度 <origin-ip>：密钥 `~/.ssh/baidu.pem`
 - 如密钥丢失，用云控制台 VNC 登录恢复

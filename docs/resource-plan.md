@@ -1,3 +1,5 @@
+> 说明：本文中 `<hk-edge-ip>` / `<origin-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # MengBot 资源与成本：分阶段最优解
 
 > 基线：2026-11-13 · 内测阶段 · 备案未下
@@ -6,8 +8,8 @@
 
 | 资产 | 位置 | 体积 | 备注 |
 | --- | --- | --- | --- |
-| 边缘（TLS + 静态 + 反代） | 香港轻量 `177.4.34.100` | — | 2C4G / 70G / **30 Mbps / 2 TB 月流量**，90 元/月 |
-| 源站（nginx + Node + Docker） | 百度云 `180.76.144.48` | — | 40G 盘，**已用 84%（剩 6.4G）** |
+| 边缘（TLS + 静态 + 反代） | 香港轻量 `<hk-edge-ip>` | — | 2C4G / 70G / **30 Mbps / 2 TB 月流量**，90 元/月 |
+| 源站（nginx + Node + Docker） | 百度云 `<origin-ip>` | — | 40G 盘，**已用 84%（剩 6.4G）** |
 | 站点 | market / prompt / pay / admin / api / accounts / analytics | — | 均由港机 Caddy 终止 TLS 后回源 |
 | 安装包 | 港机 `/opt/mengbot/market/teams-files/releases` | **1.43 GB / 9 文件** | GitHub Releases 为主渠道 |
 | 静态资源 | 港机磁盘 + COS 冷备 | 8.7 MB | market-assets 7.95 MB、prompt-mall 0.72 MB |
@@ -46,7 +48,7 @@
 
 1. ✅ 安装包进 COS 冷备（本轮完成）
 2. ✅ prompt-mall 每日 03:30 备份（数据 + 配置，7 份）
-3. ⬜ CAM 给 `mengbot-uploader` 的 IP 条件加 `180.76.144.48` → 备份自动上 COS
+3. ⬜ CAM 给 `mengbot-uploader` 的 IP 条件加 `<origin-ip>` → 备份自动上 COS
 4. ⬜ 百度云磁盘清理（84% → 目标 <70%）：`/opt/meng-you` 4.3G、`/opt/mengbot` 3.6G 里挑过期的 build/pgdata 清
 5. ⬜ 财务告警：COS 存储 >5 GB / 日下行 >10 GB 通知；轻量流量 >1.5 TB 通知
 6. ⬜ 把港机 `market-*.tgz` 的手动备份纳入 cron（与 data 备份同频）

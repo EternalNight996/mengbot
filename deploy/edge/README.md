@@ -1,3 +1,5 @@
+> 说明：本文中 `<hk-edge-ip>` / `<origin-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # 单文件边缘部署（edge）
 
 一个 Caddy 在 80/443 上按域名分流三套站点，适合从本地测试平滑迁到真实服务器。
@@ -19,7 +21,7 @@
 
 其余路径才落到 `cloud:80` 的静态网页壳（`/` 会 302 到 `/account`）。**不要把这些前缀改回 `cloud:80`**：网页壳对 `/api/*` 回 403 或 HTML，客户端会把“套餐接口 404/403”误报成“无法连接 Cloud”。
 
-另有三个域名不走本机容器，直接回源百度云统一 API（`https://180.76.144.48:18088`，自签 TLS，按私有 CA 校验）：
+另有三个域名不走本机容器，直接回源百度云统一 API（`https://<origin-ip>:18088`，自签 TLS，按私有 CA 校验）：
 
 | Host | 用途 |
 |---|---|
@@ -55,8 +57,8 @@ cd apps/market && node scripts/sync-client-files.mjs && node scripts/build.mjs
 tar -czf /tmp/market.tgz -C dist cn global
 
 # 上传并发布（页面 + 客户端可拉的 /files）
-scp /tmp/market.tgz root@177.4.34.100:/tmp/
-ssh root@177.4.34.100 'sh /opt/mengbot/deploy/edge/publish-market.sh'
+scp /tmp/market.tgz root@<hk-edge-ip>:/tmp/
+ssh root@<hk-edge-ip> 'sh /opt/mengbot/deploy/edge/publish-market.sh'
 ```
 
 页面 HTML 以 `Cache-Control: no-cache` 下发（CSS/JS/图片带版本号，按一年缓存）。不这么设，浏览器会按
@@ -73,8 +75,8 @@ ssh root@177.4.34.100 'sh /opt/mengbot/deploy/edge/publish-market.sh'
 ```sh
 # 本地：electron-builder 产物在 release/
 scp release/MengBot-<ver>-setup.exe release/MengBot-<ver>-setup.exe.blockmap release/latest.yml \
-    root@177.4.34.100:/tmp/
-ssh root@177.4.34.100
+    root@<hk-edge-ip>:/tmp/
+ssh root@<hk-edge-ip>
 # 线上：版本目录 + latest（MengBot-Setup.exe 用硬链接指向同一个文件，省一半磁盘）
 R=/opt/mengbot/market/teams-files/releases
 mkdir -p "$R/<ver>" && cp /tmp/MengBot-<ver>-setup.exe* /tmp/latest.yml "$R/<ver>/"
@@ -86,13 +88,13 @@ ln -f "$R/latest/MengBot-<ver>-setup.exe.blockmap" "$R/latest/MengBot-Setup.exe.
 
 验证：`latest.yml` 的 version 是新版本，`MengBot-Setup.exe` 的 Content-Length 与安装包一致，旧版本 URL 变 404。
 百度云镜像由 `/usr/local/bin/mengbot-market-sync.sh` 每 5 分钟 rsync 一次，但**没有 --delete**：线上删掉的旧文件
-要在 180.76.144.48 上手动删一次，否则 analytics 主机仍能拉到旧包。macOS 目前没有产物，下载页对应平台显示
+要在 <origin-ip> 上手动删一次，否则 analytics 主机仍能拉到旧包。macOS 目前没有产物，下载页对应平台显示
 「安装包筹备中」，出了安装包再把 mirror 填回 `apps/market/data/downloads.json`。
 
 ## 官网（今天挂在 app.mengbot.com.cn，后续切 www）
 
 **现在的 www 是 Next.js 站**（`F:\MyApp\eternal\meng-you\web`），edge 用 `reverse_proxy` 转发到站点的源站
-（`SITE_BACKEND`，默认 `http://180.76.144.48:3000`）。
+（`DEPLOY_HOST`；改动前用的是 `SITE_BACKEND` 的默认值 `http://<origin-ip>`，见下面「环境变量」一节）。
 
 **当前入口是 `app.mengbot.com.cn`**；`www` 的站点块已经在 Caddyfile 里写好但被注释着，切换当天只有两步：
 注掉 `app` 块、放开 `www` 块，然后 reload。apex（`mengbot.com.cn`）的 308 现在指向 `app`，切换时把那一行目标改成
@@ -127,21 +129,35 @@ ADMIN_TOKEN=…                                 # 网关转发时附的 Bearer�
 ### DNS 与备案
 
 - `app.mengbot.com.cn`（以及后续的 `www.mengbot.com.cn`）和 apex `mengbot.com.cn` 的 A/AAAA 记录都指到边缘机
-  （香港 `177.4.34.100`）；apex 直接给 A 记录，
+  （香港 `<hk-edge-ip>`）；apex 直接给 A 记录，
   不要只留 CNAME，否则 `mengbot.com.cn → www` 的 308 会先被 DNS 层带走；
 - 80/443 必须可达：Caddy 用 HTTP-01/TLS-ALPN 自动签证书，套 CDN 时不要关掉这两个端口或强制回源到 80；
 - 大陆访问需要 ICP 备案，备案主体、备案号要和首页底部写的一致；备案下来之前别在大陆渠道推广这个域名。
 
+### 环境变量（仓库不再写真实地址）
+
+Caddyfile 的反代目标只写 `{$DEPLOY_HOST}`；真实地址放仓库外的 `deploy/edge/.env`（`.env.example` 里的占位符照填）：
+
+```sh
+export DEPLOY_HOST=<origin-ip>     # 源站地址：Caddyfile 反代目标、check-app-tls.sh 第 6 段、market-rebuild.sh 默认 API
+export BACKUP_HOST=<hk-edge-ip>    # 异地备份目的机：deploy/ops/pg-backup.sh
+```
+
+- `DEPLOY_HOST` 没设时 `compose.yaml` 直接报错（`set DEPLOY_HOST`）；没设时 Caddy 的回源指向保留域名 `origin-not-set.invalid`，解析必然失败，不会打到错误主机。
+- `mem.*` 以前用 `SITE_BACKEND`（它的默认值就是源站地址）。compose 从来没把这个变量送进容器，真正生效的只有 Caddyfile 里的默认值；这次默认值并入 `DEPLOY_HOST`，`.env` 里的 `SITE_BACKEND` 不再影响反代。
+- `market-rebuild.sh` 由 systemd 定时跑：单元里要加 `Environment=DEPLOY_HOST=<origin-ip>`，或直接设 `MARKET_SITE_API`。
+- 备份脚本：`deploy/ops/pg-backup.sh` 要 `BACKUP_HOST`（推给边缘），`deploy/backup.sh` 要 `DEPLOY_HOST`（拉源站 dump）。
+
 ### 首次部署
 
 ```sh
-# 1) 站点源站（180.76.144.48）：拉代码、构建、起服务
+# 1) 站点源站（<origin-ip>）：拉代码、构建、起服务
 cd /srv/meng-you/web && npm ci && npm run build && npm run start   # 或交给它自己的 systemd/pm2
 
 # 2) 边缘：确认 SITE_BACKEND 指向源站，然后重载
-grep SITE_BACKEND deploy/edge/.env
-scp deploy/edge/Caddyfile root@177.4.34.100:/tmp/Caddyfile.next
-ssh root@177.4.34.100 'sh /opt/mengbot/deploy/edge/reload-edge.sh'
+grep DEPLOY_HOST deploy/edge/.env
+scp deploy/edge/Caddyfile root@<hk-edge-ip>:/tmp/Caddyfile.next
+ssh root@<hk-edge-ip> 'sh /opt/mengbot/deploy/edge/reload-edge.sh'
 ```
 
 `publish-www.sh` 只对旧的静态产物有效，Next.js 站不使用它（`next build` 的产物由站点进程自己读）。
@@ -161,8 +177,8 @@ curl -sI https://www.mengbot.com.cn/styles.css | grep -i cache-control      # �
 ## 改边缘配置
 
 ```sh
-scp deploy/edge/Caddyfile root@177.4.34.100:/tmp/Caddyfile.next
-ssh root@177.4.34.100 'sh /opt/mengbot/deploy/edge/reload-edge.sh'
+scp deploy/edge/Caddyfile root@<hk-edge-ip>:/tmp/Caddyfile.next
+ssh root@<hk-edge-ip> 'sh /opt/mengbot/deploy/edge/reload-edge.sh'
 ```
 
 `reload-edge.sh` 先备份、再用**线上同一套证书与 env** 在临时 Caddy 容器里校验，校验不过自动还原，通过后重启 `edge`。
@@ -182,7 +198,7 @@ ssh root@177.4.34.100 'sh /opt/mengbot/deploy/edge/reload-edge.sh'
 
 所以：
 
-1. **改之前先拉线上版**：`scp root@177.4.34.100:/opt/mengbot/deploy/edge/Caddyfile deploy/edge/Caddyfile`
+1. **改之前先拉线上版**：`scp root@<hk-edge-ip>:/opt/mengbot/deploy/edge/Caddyfile deploy/edge/Caddyfile`
 2. **只做增量**：在拉下来的文件上追加/修改目标段，别拿仓库旧副本覆盖线上。
 3. **推之前先 diff**：`diff <(ssh root@… 'cat /opt/mengbot/deploy/edge/Caddyfile') deploy/edge/Caddyfile` —— 只允许出现你本来要改的那几行。
 4. **reload 前必须 validate**：`docker exec mengbot-edge-edge-1 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`，

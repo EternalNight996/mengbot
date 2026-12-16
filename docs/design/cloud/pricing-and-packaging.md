@@ -1,3 +1,5 @@
+> 说明：本文中 `<hk-edge-ip>` / `<origin-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # 云 Bot 定价与订阅重构（结合 MengBot 汇聚 API）
 
 > 目标：把「卖软件订阅」改成「卖云端工作时间」。
@@ -396,12 +398,12 @@ FAQ（六条）：
 | 项 | 做法 | 验证 |
 | --- | --- | --- |
 | PG 端口收敛 | `/usr/local/bin/pg-port-guard.sh` + `pg-port-guard.service`：iptables 只允许回环访问 15432 | `iptables -S INPUT` 有 DROP 规则；systemd active |
-| 源站 TLS 收敛 | `/opt/mengbot/api-proxy/conf/nginx.conf` 加 `allow 177.4.34.100 / 127.0.0.1 / 180.76.144.48; deny all;` | 直连 `https://180.76.144.48:18088/health` → **403**；经边缘 → 200 |
-| 敏感动作告警 | `notify.ts` 抽出 `sendNotifyText`；`server.ts` 的 `opsAlert()` 挂在「支付/通知配置变更」与「点数调整」 | 点数调整触发推送；飞书返回 **19022 Ip Not Allowed**（需把 180.76.144.48 加进飞书机器人白名单），邮件渠道正常 |
+| 源站 TLS 收敛 | `/opt/mengbot/api-proxy/conf/nginx.conf` 加 `allow <hk-edge-ip> / 127.0.0.1 / <origin-ip>; deny all;` | 直连 `https://<origin-ip>:18088/health` → **403**；经边缘 → 200 |
+| 敏感动作告警 | `notify.ts` 抽出 `sendNotifyText`；`server.ts` 的 `opsAlert()` 挂在「支付/通知配置变更」与「点数调整」 | 点数调整触发推送；飞书返回 **19022 Ip Not Allowed**（需把 <origin-ip> 加进飞书机器人白名单），邮件渠道正常 |
 | 每日对账 | `/opt/mengbot/ops/daily-reconcile.sh` + `mengbot-reconcile.timer`（每天 09:10，Persistent） | 正常退出 0；注入「已付未发点」订单后退出 1 并写明差异 |
 
 红线备忘：
-- 飞书机器人 **必须**把源站出口 IP `180.76.144.48` 加入白名单，否则告警只走邮件；
+- 飞书机器人 **必须**把源站出口 IP `<origin-ip>` 加入白名单，否则告警只走邮件；
 - 对账脚本里访问 PG 用 `docker exec mengbot-pg psql`（**不要加 -i**，会吃掉上层 stdin，导致通过 `bash -s` 执行时脚本被截断）。
 
 

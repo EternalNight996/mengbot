@@ -1,3 +1,5 @@
+> 说明：本文中 `<origin-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # WEB-BUILD-PLAN — 四站点构建统一 + pay UI 边界（T5 / task-6）
 
 > 只读调研。本次唯一写入是本文件（`refactor/` 不在 git 仓库内，git 根 = `mengbot/`）；`apps/` 与 `server/pay/` 未改一行。
@@ -16,7 +18,7 @@
 | `sites/www`（L22） | `apps/www` 零依赖 Node 脚本静态站 | `node apps/www/scripts/build.mjs` | `apps/www/dist/`（14 文件，含 `data/plans.json`） | `deploy/release-www.sh:13` TARGET 默认 `/srv/www/www.mengbot.com.cn`；`deploy/edge/publish-www.sh` 同步到宿主 `/opt/mengbot/www` → edge 只读挂 `/srv/www`（`deploy/edge/compose.yaml:22`） |
 | `sites/market`（L32） | `apps/market` 零依赖静态生成器 | `cd apps/market && pnpm build`（= sync-client-files → extract → build） | `apps/market/dist/cn`+`/global`（`scripts/build.mjs:12,510`） | 宿主 systemd 跑 `deploy/market-rebuild.sh` → `/opt/mengbot/market` → edge `/srv/market/{cn,global,uploads,teams-files}`（`deploy/edge/Caddyfile:194-220`） |
 | `sites/docs`（L40） | `apps/docs` Next 16 + fumadocs | `pnpm --filter @mengbot/docs build`（根 `docs:build`；`prebuild` 先 `assets:sync`） | `apps/docs/.next/`，镜像用 `.next/standalone`（`Dockerfile:16,21`，`next.config.mjs:8`） | docker service `docs` → `docs:3000`（`deploy/edge/compose.yaml:30-38`）；CI 仅 `.github/workflows/docs.yml` |
-| `sites/prompt`（L92） | `apps/prompt-mall` 无构建 | 无 build；`pnpm check` = `node --check web/market.js && node --check server/server.mjs` | 无产物，源码即产物（`web/` + `server/data/`） | 百度云源站 nginx 同域（`apps/prompt-mall/server/deploy/nginx.conf`，/api 反代 127.0.0.1:8790）；edge 回源 `http://180.76.144.48:80`（`Caddyfile:227-236`） |
+| `sites/prompt`（L92） | `apps/prompt-mall` 无构建 | 无 build；`pnpm check` = `node --check web/market.js && node --check server/server.mjs` | 无产物，源码即产物（`web/` + `server/data/`） | 百度云源站 nginx 同域（`apps/prompt-mall/server/deploy/nginx.conf`，/api 反代 127.0.0.1:8790）；edge 回源 `http://<origin-ip>:80`（`Caddyfile:227-236`） |
 
 ### 1.1 实测与需要留意的不一致
 

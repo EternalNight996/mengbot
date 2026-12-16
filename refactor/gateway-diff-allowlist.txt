@@ -22,8 +22,8 @@ G redir / /account 302
 # ── 3. reverse_proxy 的块形态：生成物统一带 header_up Host，生产在部分位置是裸指令 ──
 P reverse_proxy docs:3000
 G reverse_proxy docs:3000 {
-P reverse_proxy http://180.76.144.48:8060
-G reverse_proxy http://180.76.144.48:8060 {
+P reverse_proxy http://{$DEPLOY_HOST:origin-not-set.invalid}:8060
+G reverse_proxy http://{$DEPLOY_HOST:origin-not-set.invalid}:8060 {
 
 # ── 4. 片段复用 vs 展开：生产用 (site_host) 给 app 复用，生成物把同样的 6 条路由展开在 app 下 ──
 P (site_host) {

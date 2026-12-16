@@ -1,3 +1,5 @@
+> 说明：本文中 `<hk-edge-ip>` / `<origin-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # 提示词商城 · 部署记录（prompt.mengbot.com.cn）
 
 - 状态：**已上线（HTTPS）** · 2026-11-13
@@ -6,16 +8,16 @@
 ## 线上拓扑
 
 ```
-用户 → prompt.mengbot.com.cn (177.4.34.100，香港边缘)
+用户 → prompt.mengbot.com.cn (<hk-edge-ip>，香港边缘)
         Caddy（自动 HTTPS，容器 mengbot-edge-edge-1）
-          → http://180.76.144.48:80（百度云源站，nginx 按 Host 分流）
+          → http://<origin-ip>:80（百度云源站，nginx 按 Host 分流）
             → /            /opt/prompt-mall/web（静态前台）
             → /api/* /uploads/* → 127.0.0.1:8790（prompt-mall.service，Node 20）
 ```
 
 与 `market.mengbot.com.cn` 同一边缘，但后端完全是独立进程与独立目录，互不影响。
 
-## 源站（百度云 180.76.144.48）
+## 源站（百度云 <origin-ip>）
 
 | 项 | 值 |
 | --- | --- |
@@ -27,14 +29,14 @@
 | nginx | `/etc/nginx/conf.d/prompt-mall.conf`：`server_name prompt.mengbot.com.cn` + `listen 8792`（内网预览） |
 | 日志 | `journalctl -u prompt-mall -f`；nginx：`/var/log/nginx/prompt-mall.*.log` |
 
-## 边缘（香港 177.4.34.100）
+## 边缘（香港 <hk-edge-ip>）
 
 `/opt/mengbot/deploy/edge/Caddyfile` 追加了：
 
 ```caddyfile
 prompt.mengbot.com.cn {
 	encode zstd gzip
-	reverse_proxy http://180.76.144.48:80 {
+	reverse_proxy http://<origin-ip>:80 {
 		header_up Host {http.request.host}
 		header_up X-Forwarded-Proto https
 		flush_interval -1        # SSE 审核推送必须
@@ -49,7 +51,7 @@ HK 机没有 Node，也不需要：这里只做 TLS 与回源。若后续要把�
 
 ## 验证记录（2026-11-16 发版：MengBot 登录 + 投稿重投 + 管理端对齐）
 
-商城（源站 180.76.144.48）：
+商城（源站 <origin-ip>）：
 
 ```
 09:37  tar（web/ + server/，排除 server/data）→ /tmp/prompt-mall.tar.gz → /opt/prompt-mall
@@ -105,7 +107,7 @@ http://prompt.mengbot.com.cn/                308 → https
 # 本地打包（运行源码目录）
 cd F:\MyApp\eternal\mengbot\prompt-mall
 tar -czf prompt-mall.tar.gz --exclude server/data --exclude .git web server package.json README.md
-scp prompt-mall.tar.gz root@180.76.144.48:/tmp/
+scp prompt-mall.tar.gz root@<origin-ip>:/tmp/
 
 # 服务器
 cd /opt/prompt-mall && tar -xzf /tmp/prompt-mall.tar.gz && chown -R mall:mall /opt/prompt-mall
@@ -140,9 +142,9 @@ curl -s -H "Host: prompt.mengbot.com.cn" http://127.0.0.1/api/health
 
 ```bash
 # 1) 改源码，而不是产物
-scp apps/market/scripts/build.mjs root@177.4.34.100:/opt/mengbot/market-src/scripts/build.mjs
+scp apps/market/scripts/build.mjs root@<hk-edge-ip>:/opt/mengbot/market-src/scripts/build.mjs
 # 2) 清掉指纹，触发一次重建（否则 overrides 没变会跳过）
-ssh root@177.4.34.100 "rm -f /opt/mengbot/market-src/.published-overrides.md5 && systemctl start market-sync.service"
+ssh root@<hk-edge-ip> "rm -f /opt/mengbot/market-src/.published-overrides.md5 && systemctl start market-sync.service"
 # 3) 验证
 curl -s https://market.mengbot.com.cn/ | grep -c prompt.mengbot.com.cn
 ```

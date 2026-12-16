@@ -1,6 +1,8 @@
+> 说明：本文中 `<origin-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # 统一 API（百度云）发布
 
-主机 `180.76.144.48`；容器 `mengbot-pay`（compose 项目 `mengbot-pay`，`127.0.0.1:18788`）。
+主机 `<origin-ip>`；容器 `mengbot-pay`（compose 项目 `mengbot-pay`，`127.0.0.1:18788`）。
 
 ```
 /opt/mengbot/deploy/pay/
@@ -15,8 +17,8 @@
 # apps/market/data 与 apps/market/dist/cn/files 必须一起打包：Dockerfile 会把它们复制进镜像
 #（缺了会在 COPY 步骤失败）。先跑一次 apps/market 的 build 再打包。
 tar -czf /tmp/pay-src.tgz -C <staging> server packages apps/market/data apps/market/dist/cn/files
-scp /tmp/pay-src.tgz root@180.76.144.48:/tmp/
-ssh root@180.76.144.48 'sh /opt/mengbot/deploy/pay/deploy.sh'
+scp /tmp/pay-src.tgz root@<origin-ip>:/tmp/
+ssh root@<origin-ip> 'sh /opt/mengbot/deploy/pay/deploy.sh'
 ```
 
 `deploy.sh` 的步骤：解压到 `/opt/mengbot/pay-build` → 把当前镜像打成 `mengbot-pay:previous` →
@@ -44,15 +46,15 @@ pay 服务现在同时是官网的数据后端：`/api/public/site`（客服联�
 -e MB_SESSION_COOKIE_DOMAIN=.mengbot.com.cn   # 让 app.mengbot.com.cn 能看到 mengbot_session
 ```
 
-线上更新流程（源站 180.76.144.48，构建上下文 `/opt/mengbot/pay-build`）：
+线上更新流程（源站 <origin-ip>，构建上下文 `/opt/mengbot/pay-build`）：
 
 ```sh
 # 1) 同步 server/pay 下的改动（leads.ts / site.ts / server.ts / permissions.ts / admin.html / site-admin.js）
 tar -czf pay-update.tgz server/pay/{leads.ts,site.ts,server.ts,permissions.ts,admin.html,site-admin.js}
-scp pay-update.tgz root@180.76.144.48:/tmp/ && ssh root@180.76.144.48 'tar -xzf /tmp/pay-update.tgz -C /opt/mengbot/pay-build'
+scp pay-update.tgz root@<origin-ip>:/tmp/ && ssh root@<origin-ip> 'tar -xzf /tmp/pay-update.tgz -C /opt/mengbot/pay-build'
 
 # 2) 重建镜像并切换（redeploy 里带全部 -e，容器名 mengbot-pay）
-ssh root@180.76.144.48 'cd /opt/mengbot/pay-build && docker build -f server/pay/Dockerfile -t mengbot-pay:cloud . && bash /opt/mengbot/redeploy-pay.sh'
+ssh root@<origin-ip> 'cd /opt/mengbot/pay-build && docker build -f server/pay/Dockerfile -t mengbot-pay:cloud . && bash /opt/mengbot/redeploy-pay.sh'
 
 # 3) 验收
 curl -s https://pay.mengbot.com.cn/api/public/site | head -c 120
@@ -106,3 +108,7 @@ curl -s https://admin.mengbot.com.cn/ | grep -c 'id="adminEmail"'             # 
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://admin.mengbot.com.cn/api/admin/login -d '{}' -H 'content-type: application/json'   # 403
 curl -s -o /dev/null -w '%{http_code}\n' https://admin.mengbot.com.cn/auth/cloud/start   # 302 → accounts.mengbot.com.cn/auth
 ```
+
+## 环境变量（地址不入库）
+
+上面 scp / ssh 示例里的 `<origin-ip>` 是占位符，实际地址见私有运维手册。`deploy.sh` 在主机本机执行，不需要额外环境变量。

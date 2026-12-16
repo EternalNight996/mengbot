@@ -1,9 +1,11 @@
 #!/bin/sh
 # Publish a built storefront on the Hong Kong edge host.
 #
+# 示例里的 <hk-edge-ip> 是占位符，实际地址见私有运维手册。
+#
 #   tar -czf /tmp/market.tgz -C apps/market/dist cn global
-#   scp /tmp/market.tgz root@177.4.34.100:/tmp/
-#   ssh root@177.4.34.100 'sh /opt/mengbot/deploy/edge/publish-market.sh'
+#   scp /tmp/market.tgz root@<hk-edge-ip>:/tmp/
+#   ssh root@<hk-edge-ip> 'sh /opt/mengbot/deploy/edge/publish-market.sh'
 #
 # /files/* is served from teams-files, not from cn/global: the client pulls catalog.json, packages and team folders
 # from there, so those are refreshed from the tarball. `releases/` (the desktop installers and latest.yml that the

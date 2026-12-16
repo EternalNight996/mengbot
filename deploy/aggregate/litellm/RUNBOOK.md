@@ -1,3 +1,5 @@
+> 说明：本文中 `<hk-edge-ip>` / `<gateway-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # RUNBOOK：国内优先部署（P1 内测）
 
 > 目标：在一台国内云主机上把 LiteLLM 网关跑起来，MengBot 走网关访问 DeepSeek / Kimi / 千问 / 腾讯 TokenHub / 小米 MiMo。
@@ -161,7 +163,7 @@ docker compose -p litellm-b down
 
 ## 9. 香港节点（apikey.mengbot.com.cn，2026-11-20 起）
 
-按业主决定部署到香港 `177.4.34.100`（华纳云 2C/4G/5M），公网域名 `apikey.mengbot.com.cn`，由该机既有的 edge Caddy 按 Host 分流。
+按业主决定部署到香港 `<hk-edge-ip>`（华纳云 2C/4G/5M），公网域名 `apikey.mengbot.com.cn`，由该机既有的 edge Caddy 按 Host 分流。
 
 已就位：
 
@@ -189,7 +191,7 @@ apikey.mengbot.com.cn {
 
 | 条件 | 现状 | 怎么解 |
 |---|---|---|
-| DNS | `apikey.mengbot.com.cn` 无 A 记录；`mengbot.com.cn` NS 在 myhostadmin | 在域名控制台加 A 记录 → `177.4.34.100`，TTL 300 |
+| DNS | `apikey.mengbot.com.cn` 无 A 记录；`mengbot.com.cn` NS 在 myhostadmin | 在域名控制台加 A 记录 → `<hk-edge-ip>`，TTL 300 |
 | 出网带宽 | 该机实测下行 ~20KB/s、上行 ~0.16MB/s，拉 1.9GB 的 LiteLLM 镜像不现实 | 找华纳云恢复/升级带宽（5M 正常应 ≥600KB/s），再用 `docker compose up -d` |
 
 带宽正常后一条命令收尾：
@@ -201,7 +203,7 @@ curl -s http://172.17.0.1:4000/health/liveliness
 
 **合规提示**：国内模型经香港节点往返属数据出境，内测可接受；对外公开前应迁回境内节点（见第 1 节的选机器口径）。
 
-## 10. 生产节点（106.55.231.201，2026-11-21 落地）
+## 10. 生产节点（<gateway-ip>，2026-11-21 落地）
 
 腾讯云 Ubuntu 24.04，2C/3.7G/69G，登录用户 `ubuntu`（密码登录；root 禁止密码登录）。
 
@@ -209,7 +211,7 @@ curl -s http://172.17.0.1:4000/health/liveliness
 |---|---|
 | 部署目录 | `/opt/aggregate/litellm`（compose + config.yaml + Caddyfile + .env） |
 | 服务 | `mengbot-aggregate-{postgres,litellm,caddy}-1`；网关只监听 `127.0.0.1:4000` |
-| 域名 | `apikey.mengbot.com.cn` → 106.55.231.201（已解析） |
+| 域名 | `apikey.mengbot.com.cn` → <gateway-ip>（已解析） |
 | 证书 | Let's Encrypt 已通过 **HTTP-01** 签发（80 端口通即可，443 不需要参与签发） |
 | 公网验收（2026-11-21） | 安全组放行 443 后：`/health/liveliness` → 200 "I'm alive!"；`/v1/models` 未带钥匙 → 401，带 master key → 4 个模型；发/删虚拟钥匙均正常 |
 | 运维硬化 | 三个服务 `restart: unless-stopped`、Docker 开机自启、日志 `json-file` 20MB×3 滚动（compose 里 `x-logging` 锚点） |
@@ -243,15 +245,15 @@ sudo docker compose logs --tail 50 litellm
 上线前还差的**云控制台**动作（代码侧已就绪）：
 
 1. **安全组放行 443**（80 已通；443 当前被挡，HTTPS 连不上）；
-2. 若要云端直连管理端口：安全组只放行 pay 服务器出口 IP 到 `4000`，再把 `AGGREGATE_ADMIN_URL=http://106.55.231.201:4000` 配到 pay；同机部署则用 `127.0.0.1`。
+2. 若要云端直连管理端口：安全组只放行 pay 服务器出口 IP 到 `4000`，再把 `AGGREGATE_ADMIN_URL=http://<gateway-ip>:4000` 配到 pay；同机部署则用 `127.0.0.1`。
 
 ## 11. 云端发钥匙：香港 pay → 腾讯网关（2026-11-21 联调结论）
 
-香港边缘机（177.4.34.100）上的 pay 进程要调网关管理接口，但**香港直连 106.55.231.201:443 被重置**（TCP 能连、TLS 读 0 字节；同一台机器连 80 正常、连腾讯云镜像的 443 正常）。所以走 SSH 隧道，别把 4000 暴露到公网：
+香港边缘机（<hk-edge-ip>）上的 pay 进程要调网关管理接口，但**香港直连 <gateway-ip>:443 被重置**（TCP 能连、TLS 读 0 字节；同一台机器连 80 正常、连腾讯云镜像的 443 正常）。所以走 SSH 隧道，别把 4000 暴露到公网：
 
 ```bash
 # 香港机上：/usr/local/bin/agg-tunnel.sh（带重连循环），systemd 单元 agg-tunnel.service
-ssh -i /root/.ssh/agg_tunnel -N -L 127.0.0.1:14000:127.0.0.1:4000 ubuntu@106.55.231.201
+ssh -i /root/.ssh/agg_tunnel -N -L 127.0.0.1:14000:127.0.0.1:4000 ubuntu@<gateway-ip>
 # pay 侧环境：AGGREGATE_ADMIN_URL=http://127.0.0.1:14000
 systemctl is-active agg-tunnel.service && curl -s http://127.0.0.1:14000/health/liveliness
 ```
@@ -274,7 +276,7 @@ PAY_PORT=8789 node --env-file=.env --experimental-strip-types server/pay/server.
 改法（已配好，等 DNS 切换）：
 
 ```
-客户端 → 177.4.34.100:443（香港 edge Caddy，Let's Encrypt 证书）
+客户端 → <hk-edge-ip>:443（香港 edge Caddy，Let's Encrypt 证书）
         ├─ /admin*  → 127.0.0.1:14001 ═ SSH 隧道 ═ 腾讯 172.17.0.1:4100（发钥匙后台）
         └─ 其余     → 127.0.0.1:14000 ═ SSH 隧道 ═ 腾讯 127.0.0.1:4000（LiteLLM 网关）
 ```
@@ -296,7 +298,7 @@ HK edge :80（Host: apikey.mengbot.com.cn）
 另外 `caddy reload` 在这台机上偶尔不生效（live 配置还是旧 upstream），改完用
 `docker compose restart edge` 才稳（约 2 秒闪断）。
 
-**要做的一步**：把 `apikey.mengbot.com.cn` 的 A 记录指回 **177.4.34.100**（香港）。DNS 生效后香港 Caddy 自动签证书，`https://apikey.mengbot.com.cn` 与 `/admin/` 同时可用；腾讯那台只做算力，不再直接对外。
+**要做的一步**：把 `apikey.mengbot.com.cn` 的 A 记录指回 **<hk-edge-ip>**（香港）。DNS 生效后香港 Caddy 自动签证书，`https://apikey.mengbot.com.cn` 与 `/admin/` 同时可用；腾讯那台只做算力，不再直接对外。
 
 要长期走腾讯直连，就得给该域名办 **ICP 备案**（周期以管局为准），否则 443 会一直被拦。
 

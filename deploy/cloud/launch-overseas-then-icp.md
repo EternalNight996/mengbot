@@ -1,3 +1,5 @@
+> 说明：本文中 `<origin-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # 备案未下来时的上线路线（境外源站 → 备案后回切国内）
 
 > 触发场景：mengbot.com.cn 备案还在审核，本周必须发布，云端功能不能砍。
@@ -11,7 +13,7 @@
 | mengbot.com.cn NS | ns1.bdydns.cn / ns2.bdydns.cn（百度云） | deploy/cloud/README.md 第 0 步「zone 已接入 Cloudflare」**尚未满足**，Workers 控制面暂时起不来 |
 | cloud.mengbot.com.cn | 无 A/CNAME，不解析 | 客户端正式版无 HTTPS 端点 |
 | accounts. / www. | 均不解析 | 同上 |
-| 国内 BCC 180.76.144.48:8060 | 存活，/api/health → {"app":"mengbot"} | 只能裸 IP + 非标端口跑，不能作为发布形态 |
+| 国内 BCC <origin-ip>:8060 | 存活，/api/health → {"app":"mengbot"} | 只能裸 IP + 非标端口跑，不能作为发布形态 |
 
 > 注意：.com.cn 必须完成**域名实名**，否则会被 serverHold（解析全停）。这是唯一比备案更硬的前置。
 
@@ -52,7 +54,7 @@
    - 迁移窗口选上线后低峰，NS 生效通常几小时内；迁完按 deploy/cloud/README.md 第 2–3 步继续。
 
 ### 备案通过后（回切国内）
-9. 只改 DNS：cloud 的 A 记录改回 180.76.144.48，Caddy 重签证书。
+9. 只改 DNS：cloud 的 A 记录改回 <origin-ip>，Caddy 重签证书。
 10. 客户端零发版（域名不变）。
 11. 香港源站保留为海外用户 / 故障回源（后续可做分线路解析或双活）。
 

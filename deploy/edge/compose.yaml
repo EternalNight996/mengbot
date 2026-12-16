@@ -16,6 +16,7 @@ services:
       TEAMS_HOST: ${TEAMS_HOST:?set TEAMS_HOST}
       DOCS_HOST: ${DOCS_HOST:?set DOCS_HOST}
       CLOUD_HOST: ${CLOUD_HOST:?set CLOUD_HOST}
+      DEPLOY_HOST: ${DEPLOY_HOST:?set DEPLOY_HOST}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - /opt/mengbot/market:/srv/market:ro

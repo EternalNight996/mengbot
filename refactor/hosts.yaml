@@ -1,13 +1,14 @@
 # hosts.yaml —— 网关与部署的唯一声明源（单元化部署的输入）
 # 改域名/改路由只改这里；Caddyfile 与契约矩阵都由它生成。
 # target 语义：static=本地静态目录 | proxy=反向代理 | redirect=跳转 | external=不在本边缘 | reject=显式 404
+# 地址类字段用环境变量：{$DEPLOY_HOST:...} 由 Caddy 渲染时替换（实际地址见私有运维手册）。
 edge:
-  host: 177.4.34.100
+  host: <hk-edge-ip>          # 占位符：实际地址见私有运维手册
   tls: caddy-managed
   # 可复用的上游片段（Caddy snippet），名字即路由 target 的别名
   snippets:
     baidu_api:
-      proxy: "https://180.76.144.48:18088"
+      proxy: "https://{$DEPLOY_HOST:origin-not-set.invalid}:18088"
       tls_trust_pool: "/etc/caddy/certs/baidu-ca.pem"
   # 必须有声明的 host（缺一个就报错）；这是项目策略，不是工具假设
   require:
@@ -22,12 +23,12 @@ edge:
       unit: sites/www          # 官网（Next.js 站点，SITE_BACKEND）
       cache: { page_except: "/api/*" }
       routes:
-        - { match: "/api/admin/*",  headers: ["X-Forwarded-Proto https"], to: { kind: proxy, target: "{$SITE_BACKEND:http://180.76.144.48}" } }
+        - { match: "/api/admin/*",  headers: ["X-Forwarded-Proto https"], to: { kind: proxy, target: "http://{$DEPLOY_HOST:origin-not-set.invalid}" } }
         - { match: "/api/auth/*",   to: { kind: proxy, target: "baidu_api" } }
         - { match: "/api/v1/*",     to: { kind: proxy, target: "baidu_api" } }
         - { match: "/api/public/*", to: { kind: proxy, target: "baidu_api" } }
-        - { match: "/api/*",        headers: ["X-Forwarded-Proto https"], to: { kind: proxy, target: "{$SITE_BACKEND:http://180.76.144.48}" } }
-        - { match: "*",             headers: ["X-Forwarded-Proto https"], to: { kind: proxy, target: "{$SITE_BACKEND:http://180.76.144.48}" }, fallback: true }
+        - { match: "/api/*",        headers: ["X-Forwarded-Proto https"], to: { kind: proxy, target: "http://{$DEPLOY_HOST:origin-not-set.invalid}" } }
+        - { match: "*",             headers: ["X-Forwarded-Proto https"], to: { kind: proxy, target: "http://{$DEPLOY_HOST:origin-not-set.invalid}" }, fallback: true }
 
     - host: market.mengbot.com.cn
       unit: sites/market
@@ -92,12 +93,12 @@ edge:
 
     - host: analytics.mengbot.com.cn
       unit: ops/analytics
-      routes: [ { match: "*", to: { kind: proxy, target: "http://180.76.144.48:8060" }, fallback: true } ]
+      routes: [ { match: "*", to: { kind: proxy, target: "http://{$DEPLOY_HOST:origin-not-set.invalid}:8060" }, fallback: true } ]
 
     - host: prompt.mengbot.com.cn
       unit: sites/prompt
       routes:
-        - { match: "*", to: { kind: proxy, target: "http://180.76.144.48:80", flush: true }, fallback: true }
+        - { match: "*", to: { kind: proxy, target: "http://{$DEPLOY_HOST:origin-not-set.invalid}:80", flush: true }, fallback: true }
 
     - host: mem.mengbot.com.cn
       unit: ops/memory

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# 边缘机（香港 177.4.34.100）上的一条命令：确认 app 站点块在不在、证书卡在哪、必要时清掉失败缓存重试。
+# 边缘机（香港 <hk-edge-ip>）上的一条命令：确认 app 站点块在不在、证书卡在哪、必要时清掉失败缓存重试。
 #
-#   scp deploy/edge/check-app-tls.sh root@177.4.34.100:/tmp/ && ssh root@177.4.34.100 'bash /tmp/check-app-tls.sh'
+#   scp deploy/edge/check-app-tls.sh root@<hk-edge-ip>:/tmp/ && ssh root@<hk-edge-ip> 'bash /tmp/check-app-tls.sh'
+# 第 6 段探测源站，需要源站地址：export DEPLOY_HOST=<origin-ip>（实际地址见私有运维手册）。
 set -uo pipefail
 HOST="${HOST:-app.mengbot.com.cn}"
 EDGE="${EDGE:-mengbot-edge-edge-1}"
@@ -27,5 +28,5 @@ echo "   docker exec $EDGE rm -rf /data/caddy/certificates/acme-v02.api.letsencr
 echo "   docker restart $EDGE && sleep 20 && curl -sI https://$HOST/ | head -1"
 
 echo "== 6) 边缘到源站通不通（SITE_BACKEND）"
-docker exec "$EDGE" env | grep -i SITE_BACKEND || echo "   SITE_BACKEND 没设 → 用 Caddyfile 里的默认值 http://180.76.144.48:3000"
-docker exec "$EDGE" sh -c "curl -sS -o /dev/null -m 8 -w \"backend: %{http_code}\n\" http://180.76.144.48:3000/ 2>&1 | tail -1" || true
+docker exec "$EDGE" env | grep -i SITE_BACKEND || echo "   SITE_BACKEND 没设 → 走 Caddyfile 默认（origin-not-set.invalid），先在 deploy/edge/.env 里配好"
+docker exec "$EDGE" sh -c "curl -sS -o /dev/null -m 8 -w \"backend: %{http_code}\n\" http://${DEPLOY_HOST:?set DEPLOY_HOST}:3000/ 2>&1 | tail -1" || true

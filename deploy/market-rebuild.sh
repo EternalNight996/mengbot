@@ -10,11 +10,12 @@
 # /opt/mengbot/market-src (the apps/market sources: scripts, data, assets, packages).
 #
 # fetch the publish state from the API -> build the static site -> sync pages and client files -> report back.
+# 源站地址不在仓库里：systemd 单元里设 Environment=DEPLOY_HOST=<origin-ip>（实际地址见私有运维手册），或直接给 MARKET_SITE_API。
 set -u
 # The timer and a manual run must not build into the same directories: the second one waits for the first.
 exec 9>/var/lock/mengbot-market.lock
 flock -n 9 || { echo "a publish is already running"; exit 0; }
-API=${MARKET_SITE_API:-https://180.76.144.48:18088}
+API=${MARKET_SITE_API:-https://${DEPLOY_HOST:?set DEPLOY_HOST}:18088}
 SRC=/opt/mengbot/market-src
 TOKEN_FILE=/opt/mengbot/market-publish-token
 STAMP_FILE=$SRC/.published-overrides.md5

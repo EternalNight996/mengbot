@@ -1,3 +1,5 @@
+> 说明：本文中 `<gateway-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # apikey 账号与余额（国内版）
 
 点数余额：**1 点 = ¥0.01**，内部一律按「微点」整数存（1 点 = 10 000 微点），避免浮点误差。
@@ -150,7 +152,7 @@ GET /sso/logout    → 清会话
 
 | 项 | 值 |
 |---|---|
-| 主机 | 106.55.231.201（与 gpt-load 同机） |
+| 主机 | <gateway-ip>（与 gpt-load 同机） |
 | 数据库 | 复用容器 `mengbot-pg`，库名 `apikey`（127.0.0.1:5432） |
 | 服务 | systemd `apikey-account`，`172.17.0.1:17900`，代码在 `/opt/aggregate/account` |
 | 密钥 | `/opt/aggregate/account/.env`（600）：`ACCOUNT_ADMIN_TOKEN`、`PAY_WEBHOOK_SECRET` |

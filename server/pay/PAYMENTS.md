@@ -1,3 +1,5 @@
+> 说明：本文中 `<hk-edge-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # 支付方案与切换计划
 
 > 决策时间：2026-11-08
@@ -17,7 +19,7 @@
 - 订单：`/opt/mengbot/pay/data/orders.json`
 - 管理后台：`https://admin.mengbot.com.cn`（密码登录，密码只存在服务器环境变量 PAY_ADMIN_PASSWORD）
 - 支付域名的 /admin 已屏蔽（404），管理面与收款页分离
-- **待办：`pay.mengbot.com.cn` 的 A 记录指向 177.4.34.100**，之后 Caddy 自动签发证书
+- **待办：`pay.mengbot.com.cn` 的 A 记录指向 <hk-edge-ip>**，之后 Caddy 自动签发证书
 
 ## 招行聚合支付：备案后要准备的材料
 

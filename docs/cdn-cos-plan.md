@@ -1,3 +1,5 @@
+> 说明：本文中 `<hk-edge-ip>` / `<origin-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # COS 资源与 CDN 接入（market / prompt）
 
 > 更新：2026-11-13 · 桶 `mengbot-market-1465666662`（ap-guangzhou，私有读）
@@ -58,7 +60,7 @@ static.mengbot.com.cn  CNAME  <CDN 返回的 Cname，形如 xxx.cdn.dnsv1.com>
 - `apps/prompt-mall/web/data/projects.js` 里 `cover` 改成 `https://static.mengbot.com.cn/prompt-mall/assets/covers/xxx.svg`
 - `apps/prompt-mall/web/index.html` 的 `<img>` 由相对路径改 CDN 绝对地址（或加一个 `ASSET_BASE` 变量统一拼）
 
-**B. 整站静态走 CDN**：`prompt.mengbot.com.cn` 的 CNAME 直接指向 CDN（回源 COS），`/api`、`/uploads` 用 CDN 的「规则引擎」回源到百度云 `180.76.144.48:80`。
+**B. 整站静态走 CDN**：`prompt.mengbot.com.cn` 的 CNAME 直接指向 CDN（回源 COS），`/api`、`/uploads` 用 CDN 的「规则引擎」回源到百度云 `<origin-ip>:80`。
 
 - 收益最大，但要改解析，且 `/uploads`（用户投稿）仍必须在源站，规则要配细
 - 回滚成本高，建议等 A 稳定一周再做
@@ -111,7 +113,7 @@ curl -s  https://static.mengbot.com.cn/market-assets/catalog.json | wc -c       
 
 | 项 | 值 |
 | --- | --- |
-| 源 | `177.4.34.100:/opt/mengbot/market/teams-files/releases` |
+| 源 | `<hk-edge-ip>:/opt/mengbot/market/teams-files/releases` |
 | 目标 | `market-assets/releases/<相对路径>`（与站内 `/files/releases/*` 一一对应，便于将来 CDN 规则 `/files/* → /market-assets/*`） |
 | 方式 | 港机 `pip install cos-python-sdk-v5`，`upload_file(PartSize=8, MAXThread=1, 重试 3)`，HEAD 比大小跳过已传 |
 | 实测速率 | 约 **0.5 MB/s**（跨境家宽同级链路的 5–8 倍），预计 **45–60 分钟** |
@@ -121,7 +123,7 @@ curl -s  https://static.mengbot.com.cn/market-assets/catalog.json | wc -c       
 # 进度：正在传的对象与已传字节
 python -c "from qcloud_cos import *; ..."   # 见 tmp 脚本 list_multipart_uploads/list_parts
 # 完成判定：日志出现 DONE ok=.. skip=.. fail=0
-tail -3 /tmp/up_releases.log    # 在 177.4.34.100 上
+tail -3 /tmp/up_releases.log    # 在 <hk-edge-ip> 上
 ```
 
 完成后要做的两件事：

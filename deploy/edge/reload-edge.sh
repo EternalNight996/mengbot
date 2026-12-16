@@ -2,8 +2,10 @@
 # Validate and reload the edge: copy the repo's Caddyfile over the deployed one, prove it parses with the same
 # certificates and environment, then restart only the edge container.
 #
-#   scp deploy/edge/Caddyfile root@177.4.34.100:/tmp/Caddyfile.next
-#   ssh root@177.4.34.100 'sh /opt/mengbot/deploy/edge/reload-edge.sh'
+# 示例里的 <hk-edge-ip> 是占位符，实际地址见私有运维手册。
+#
+#   scp deploy/edge/Caddyfile root@<hk-edge-ip>:/tmp/Caddyfile.next
+#   ssh root@<hk-edge-ip> 'sh /opt/mengbot/deploy/edge/reload-edge.sh'
 set -u
 DIR=/opt/mengbot/deploy/edge
 NEXT=/tmp/Caddyfile.next

@@ -1,6 +1,8 @@
+> 说明：本文中 `<hk-edge-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # 发布链路事故复盘（2026-11-21）
 
-> 范围：私有仓 `mengbot-internal`、公共发布仓 `EternalNight996/mengbot`、Edge（177.4.34.100）上的 app/www/market 服务，以及本机的 `server/dev-server.ts` + `out/dist-lan` 通道。
+> 范围：私有仓 `mengbot-internal`、公共发布仓 `EternalNight996/mengbot`、Edge（<hk-edge-ip>）上的 app/www/market 服务，以及本机的 `server/dev-server.ts` + `out/dist-lan` 通道。
 > 结论先行：**标签、产物、线上服务三者没有共同的事实源**。同一个版本号可以对应三份不同代码；反之同一份代码也可能顶着三个版本号发布。
 
 ## 一、证据：三层身份全部脱钩

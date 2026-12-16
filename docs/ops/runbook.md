@@ -1,13 +1,15 @@
+> 说明：本文中 `<hk-edge-ip>` / `<origin-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # MengBot 运维手册（发布 / 回滚 / 备份 / 排障）
 
-> 最后更新：2026-11-16。命令默认在**源站** `root@180.76.144.48` 执行；边缘是 `root@177.4.34.100`。
+> 最后更新：2026-11-16。命令默认在**源站** `root@<origin-ip>` 执行；边缘是 `root@<hk-edge-ip>`。
 
 ## 1. 拓扑与端口
 
 | 位置 | 组件 | 端口 | 说明 |
 | --- | --- | --- | --- |
 | 边缘（香港） | Caddy | 443 | 唯一对外入口，按 Host 分流 |
-| 源站（百度） | api-proxy（nginx alpine，host 网络） | **18088** TLS | 只允许边缘 IP（177.4.34.100）与本机，其余 403 |
+| 源站（百度） | api-proxy（nginx alpine，host 网络） | **18088** TLS | 只允许边缘 IP（<hk-edge-ip>）与本机，其余 403 |
 | 源站 | mengbot-pay（容器） | 127.0.0.1:**18788** → 8788 | 只绑回环 |
 | 源站 | mengbot-pg（容器） | 0.0.0.0:15432 | iptables 只允许回环（`pg-port-guard.service`） |
 | 源站 | nginx（系统） | 80 | 老站点 |
@@ -60,7 +62,7 @@ curl -fsS http://127.0.0.1:18788/health
 | 项 | 命令 / 位置 |
 | --- | --- |
 | 每日备份 | `mengbot-backup.timer` 03:30 → `/opt/mengbot/backups/pg/pg-*.dump`（保留 14 天） |
-| 异地 | 同步到边缘 `177.4.34.100:/opt/mengbot/backups/pg`（源站公钥已授权） |
+| 异地 | 同步到边缘 `<hk-edge-ip>:/opt/mengbot/backups/pg`（源站公钥已授权） |
 | 手工备份 | `/opt/mengbot/ops/pg-backup.sh` |
 | 恢复演练 | `mengbot-restore-verify.timer` 每周日 04:30 → 导入临时库比对行数，失败推飞书告警 |
 | 真恢复 | `docker exec mengbot-pg sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean /tmp/x.dump'`（先停 pay 写入） |
@@ -70,7 +72,7 @@ curl -fsS http://127.0.0.1:18788/health
 | 项 | 值 |
 | --- | --- |
 | PG 端口 | iptables 只允许回环（`pg-port-guard.service`） |
-| 源站 TLS | nginx `allow 177.4.34.100 / 127.0.0.1 / 180.76.144.48; deny all;` |
+| 源站 TLS | nginx `allow <hk-edge-ip> / 127.0.0.1 / <origin-ip>; deny all;` |
 | 接口限速 | 下单 10/min、验证码发送 5/10min、验证码校验 10/10min、后台登录 10/10min、扣点 120/min、告警 30/min |
 | 管理台二次验证 | TOTP（`admin_users.totp_secret`），007/超管/管理员强制；逃生开关 `PAY_ADMIN_TOTP=off` |
 | 告警 | 配置变更 / 点数调整 / 对账异常 / 恢复演练失败 → 飞书（签名校验）+ 邮件 |
@@ -114,3 +116,9 @@ curl -fsS http://127.0.0.1:18788/health
 | 演示 | `mock`（默认） | 只用于联调，不要在生产给用户看到"已开通" |
 
 切模式只需改 `pay.env` 后 `bash /opt/mengbot/redeploy-pay.sh`，已有实例不受影响。
+
+## 备份与边缘配置要的环境变量（地址不入库）
+
+- `deploy/ops/pg-backup.sh`（源站推异地）：`export BACKUP_HOST=<hk-edge-ip>`；没设会以 `set BACKUP_HOST` 报错退出。
+- `deploy/backup.sh`（拉源站 dump）：`export DEPLOY_HOST=<origin-ip>`。
+- 边缘 `Caddyfile` 的反代目标用 `{$DEPLOY_HOST}`：`deploy/edge/.env` 里必须有它，否则 `compose` 直接报错。

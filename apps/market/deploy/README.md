@@ -1,8 +1,10 @@
+> 说明：本文中 `<hk-edge-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # market 部署（香港 edge）
 
 ## 站点
 
-- 域名：`market.mengbot.com.cn` → 香港 177.4.34.100
+- 域名：`market.mengbot.com.cn` → 香港 <hk-edge-ip>
 - 文件：`/opt/mengbot/market/{cn,global}`，intl 复制为 `cn/intl`
 - Caddy：`/opt/mengbot/deploy/edge/Caddyfile` 中 `market.mengbot.com.cn` 块
   - `handle /api/*` → `stats:8080`
@@ -21,8 +23,8 @@
 cd apps/market
 npm run publish
 tar -czf /tmp/market.tgz -C dist cn global
-scp /tmp/market.tgz root@177.4.34.100:/tmp/
-ssh root@177.4.34.100 'sh /opt/mengbot/deploy/edge/publish-market.sh'
+scp /tmp/market.tgz root@<hk-edge-ip>:/tmp/
+ssh root@<hk-edge-ip> 'sh /opt/mengbot/deploy/edge/publish-market.sh'
 ```
 
 脚本会备份 `cn`/`global` 与 `teams-files` 的 catalog/packages/skills/teams，重建页面，再刷新 `/files` 镜像；

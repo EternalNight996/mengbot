@@ -1,3 +1,5 @@
+> 说明：本文中 `<hk-edge-ip>` 为地址占位符，实际地址见私有运维手册。
+
 # 多 AI 并行分工：边界、对接点、主管审批清单
 
 > 2026-11-17 · 基于实测的跨域 import 矩阵（5,858 个代码文件，2,497 对跨域依赖）
@@ -76,7 +78,7 @@
 | 1 | **契约变更** | 改 `shared/`、`contracts.ts`、`packages/contracts` 的**已有**成员 | 影响 1,572 / 320 个引用点，跨所有 AI |
 | 2 | **状态字段新增/删除** | `server/runtime/state.ts` | `arch-guard` 断言 + 全局可变状态是所有分支的共享内存 |
 | 3 | **跨域搬迁/重命名** | 移动文件到别的目录、改模块名 | 先例：82 个文件搬迁需 229 处引用重写 + 3 处硬编码清单，**必须原子提交** |
-| 4 | **线上部署** | `ops-switch --apply`、`deploy/**` 生效 | 改真实边缘节点（HK `177.4.34.100`） |
+| 4 | **线上部署** | `ops-switch --apply`、`deploy/**` 生效 | 改真实边缘节点（HK `<hk-edge-ip>`） |
 | 5 | **依赖增删** | `package.json` / `pnpm-workspace.yaml` | 会改 lockfile，且 `allowBuilds: electron` 会触发下载 |
 | 6 | **测试基线放宽** | 提高 `verify-all` 里“允许既有失败 ≤N” | 等于降低质量门 |
 
