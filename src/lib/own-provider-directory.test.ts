@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  API_VENDORS, DIRECT_LOGIN_SEATS, RESTRICTED_PRESETS, isApiVendorConnected, isSeatSignedIn, providerLayer, seatInstances, summarizeOwnProviders, subscriptionSeatForVendor,
+  API_VENDORS, DIRECT_LOGIN_SEATS, RESTRICTED_PRESETS, fallbackSeatInstances, isApiVendorConnected, isSeatSignedIn, providerLayer, seatInstances, summarizeOwnProviders, subscriptionSeatForVendor,
 } from "./own-provider-directory";
 import type { ConfigStatus, InstanceInfo } from "@/state/store";
 
@@ -68,6 +68,27 @@ describe("self-configured provider directory model", () => {
     expect(isSeatSignedIn(claude, seatInstances([instance("claudeAgent", { instanceId: "claude" })], claude))).toBe(true);
     expect(isSeatSignedIn(claude, seatInstances([instance("claudeAgent", { instanceId: "claude", snapshot: { authenticated: false } })], claude))).toBe(false);
     expect(isSeatSignedIn(claude, seatInstances([instance("claudeAgent", { instanceId: "claudeApi", access: "api" })], claude))).toBe(false);
+  });
+
+  it("gives every direct-login seat real installable setup metadata when the live instance list has no row yet", () => {
+    for (const seat of DIRECT_LOGIN_SEATS) {
+      const rows = fallbackSeatInstances(seat);
+      expect(rows.length, seat.id).toBeGreaterThan(0);
+      expect(rows.every((row) => row.driverKind === seat.driverKind), seat.id).toBe(true);
+      expect(rows.every((row) => row.access === "subscription" && row.snapshot.state === "unavailable"), seat.id).toBe(true);
+      expect(rows.some((row) => row.install && (row.install.command || row.install.managed || row.install.docsUrl)), seat.id).toBe(true);
+      expect(isSeatSignedIn(seat, rows), seat.id).toBe(false);
+    }
+    const byId = (id: string) => fallbackSeatInstances(DIRECT_LOGIN_SEATS.find((seat) => seat.id === id)!);
+    expect(byId("claude")[0]).toMatchObject({ instanceId: "claude", cliDefault: "claude", authentication: { method: "paste-code" }, install: { signInCommand: "claude" } });
+    expect(byId("claude")[0]!.install!.command?.win32).toContain("@anthropic-ai/claude-code");
+    // ChatGPT keeps both previously shown accounts (Codex device sign-in + ChatGPT plan browser sign-in).
+    expect(byId("chatgpt").map((row) => row.instanceId)).toEqual(["codex", "chatgpt"]);
+    expect(byId("chatgpt")[0]!.install!.command?.linux).toContain("@openai/codex");
+    expect(byId("grok")[0]!.install!.signInCommand).toBe("grok login");
+    expect(byId("kimi")[0]!.install!.command?.win32).toContain("kimi-code");
+    expect(byId("google")[0]!.install!.managed?.downloadBytes).toBeGreaterThan(0);
+    expect(byId("deepseek")[0]!.install!.command?.linux).toContain("@deepseek-ai/dsh");
   });
 
   it("derives connected API vendors once per brand from both key slots and added preset endpoints", () => {

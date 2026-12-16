@@ -179,14 +179,16 @@ function ModelSelect({ capability, value, options, onChange }: {
   // Closed by default: a model whose upstream is not open yet is findable, never a silent choice.
   const [showClosed, setShowClosed] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const current = options.find((model) => model.id === value);
+  // A fixed choice that cannot answer is not shown as selected: the control reads Automatic
+  // (recommended) until the stale pin is repaired, never as an unavailable legacy model name.
+  const current = options.find((model) => model.id === value && model.connected);
   const label = current ? nameOf(current) : t("settings.ai.auto");
-  // Only rows that can really answer are choices. The aggregate and the person's own providers stay
-  // two groups, so a long own list never hides which side a model comes from.
+  // Only rows that can really answer are choices. Own providers and the MengBot aggregate are two
+  // labelled sections, with own models first so a long aggregate catalogue never buries them.
   const { selectable, upstreamClosed } = pickerOptions(options);
   const aggregateRows = selectable.filter((model) => model.source === "mengbot");
   const ownRows = selectable.filter((model) => model.source === "own");
-  const option = (model: ModelAvailability, index: number) => (
+  const option = (model: ModelAvailability, index: number, recommended: boolean) => (
     <button key={model.id} type="button" role="option" aria-selected={value === model.id} data-ai-option={model.id}
       onClick={() => { onChange(model.id); setOpen(false); }}
       className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-raised", value === model.id && "bg-accent/10")}>
@@ -198,7 +200,7 @@ function ModelSelect({ capability, value, options, onChange }: {
         <span className="block truncate text-[12px] text-ink">{nameOf(model)}</span>
         <span className="mt-0.5 flex items-center gap-1.5 overflow-hidden">
           <span className="shrink-0 text-[10.5px] text-ink-tertiary">{sourceOf(model)}</span>
-          {index === 0 && <span className="shrink-0 rounded-full bg-accent/10 px-1.5 py-0 text-[10px] text-accent-text">推荐👍</span>}
+          {recommended && <span className="shrink-0 rounded-full bg-accent/10 px-1.5 py-0 text-[10px] text-accent-text">推荐👍</span>}
           <span className="truncate text-[10.5px] text-ink-tertiary">{model.priceLabel ?? t("settings.ai.priceByUse")}</span>
         </span>
       </span>
@@ -242,13 +244,22 @@ function ModelSelect({ capability, value, options, onChange }: {
             <span className="min-w-0 flex-1 truncate">{t("settings.ai.auto")}</span>
             {value === "auto" && <Check size={13} aria-hidden="true" />}
           </button>
-          {aggregateRows.map((model, index) => option(model, index))}
           {ownRows.length > 0 && (
-            <div className="mt-1 border-t border-hairline/40 px-2.5 pt-1.5 pb-0.5 text-[10.5px] font-medium text-ink-tertiary">
-              {t("settings.ai.own")}
+            <div data-ai-option-section="own" className="mt-1 border-t border-hairline/40 pt-1">
+              <div className="flex items-center justify-between px-2.5 pb-0.5 pt-1 text-[10.5px] font-medium text-ink-tertiary">
+                <span>{t("settings.ai.own")}</span><span className="tabular-nums">{ownRows.length}</span>
+              </div>
+              {ownRows.map((model, index) => option(model, index, index === 0))}
             </div>
           )}
-          {ownRows.map((model, index) => option(model, aggregateRows.length + index))}
+          {aggregateRows.length > 0 && (
+            <div data-ai-option-section="mengbot" className={cn("mt-1 border-t border-hairline/40 pt-1", ownRows.length === 0 && "mt-0")}>
+              <div className="flex items-center justify-between px-2.5 pb-0.5 pt-1 text-[10.5px] font-medium text-ink-tertiary">
+                <span>{t("settings.ai.mengbot")}</span><span className="tabular-nums">{aggregateRows.length}</span>
+              </div>
+              {aggregateRows.map((model, index) => option(model, ownRows.length + index, index === 0))}
+            </div>
+          )}
           {selectable.length === 0 && <p className="px-3 py-2 text-[11.5px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
           {upstreamClosed.length > 0 && (
             <div className="mt-1 border-t border-hairline/40 pt-1">
@@ -527,6 +538,32 @@ export function AiSettingsPage() {
   // Own chat models this computer can really run right now. They are listed next to the MengBot
   // aggregate in every capability picker, not only on the own-model page.
   const ownChatModels = useMemo(() => ownChatModelOptions(state.instances), [state.instances]);
+  const modelFor = useCallback((capability: AiCapabilityId) => {
+    // The own providers this computer can run join the aggregate shelf, so a capability can be pinned
+    // to one of them even while MengBot handles the rest.
+    const models = capabilityModels(capability, config, trustedUsage, visibleCatalog, ownChatModels);
+    return { models, selection: resolveAiSelection(capability, ai.caps[capability], models) };
+  }, [config, trustedUsage, visibleCatalog, ownChatModels, ai.caps]);
+  // A stale fixed choice whose model cannot answer must not win the row. When the capability has a usable
+  // automatic model (for example the aggregate picture models), rewrite that one capability to automatic.
+  // The row then reads Automatic (recommended) and really runs that choice; a capability with nothing usable
+  // stays untouched so its unavailable warning remains honest.
+  const stalePinnedRepair = useMemo(() => {
+    // Before both live answers land every aggregate row looks offline; never rewrite a pin from that half-loaded view.
+    if (usage === null || catalog === null) return null;
+    let caps: AiSettingsView["caps"] | null = null;
+    const stale: string[] = [];
+    for (const capability of CAPABILITY_ORDER) {
+      const choice = ai.caps[capability];
+      if (choice?.mode !== "fixed" || !choice.modelId) continue;
+      const { models, selection } = modelFor(capability);
+      if (selection.status !== "unavailable" || !models.some((model) => model.connected)) continue;
+      caps = caps ?? { ...ai.caps };
+      caps[capability] = choiceForMode(capability, "auto");
+      stale.push(`${capability}:${choice.modelId}`);
+    }
+    return caps ? { caps, signature: stale.join("|") } : null;
+  }, [ai.caps, catalog, modelFor, usage]);
   // “Apply to every bot” works on the language model, the one capability a bot's own model selection
   // is about. The plan names the engine selection and the bots that would really change.
   const globalApply = useMemo(() => planGlobalApply({
@@ -739,6 +776,7 @@ export function AiSettingsPage() {
   // takeover flags on a zero-capability gateway are the other case. Both go to the same off state.
   const takeoverContradiction = ai.forceTakeover === true && ai.takeover !== true;
   const zeroRepairKey = useRef<string | null>(null);
+  const pinnedRepairKey = useRef<string | null>(null);
   useEffect(() => {
     if (!staleTakeover || (aggregateHealthy && !takeoverContradiction)) {
       zeroRepairKey.current = null;
@@ -750,6 +788,16 @@ export function AiSettingsPage() {
     zeroRepairKey.current = key;
     void saveAi(takeoverOffPatch(ai), t("settings.ai.takeoverZero"));
   }, [aggregateHealthy, ai, busy, saveAi, staleTakeover, takeoverContradiction, usage]);
+
+  // Repair an unavailable fixed capability to automatic once per config revision. If the save fails the same
+  // signature is not retried in a loop; a later revision or a different stale choice may try again.
+  useEffect(() => {
+    if (!stalePinnedRepair || busy !== null) return;
+    const key = `${ai.revision}:${stalePinnedRepair.signature}`;
+    if (pinnedRepairKey.current === key) return;
+    pinnedRepairKey.current = key;
+    void saveAi({ takeover: takeoverActive, caps: stalePinnedRepair.caps }, t("settings.ai.resetAuto"));
+  }, [ai.revision, busy, saveAi, stalePinnedRepair, takeoverActive]);
 
   const balance = trustedUsage?.period ? remainingCny(trustedUsage.period) : null;
   const balanceReadable = trustedUsage?.dreamcoin !== null && trustedUsage?.dreamcoin !== undefined;
@@ -766,13 +814,6 @@ export function AiSettingsPage() {
     : aggregateConnected
       ? (trustedUsage?.failure || usableCaps > 0 ? t("settings.ai.connectionTrouble") : t("settings.ai.noAggregate"))
       : t("settings.ai.connect");
-
-  const modelFor = (capability: AiCapabilityId) => {
-    // The own providers this computer can run join the aggregate shelf, so a capability can be pinned
-    // to one of them even while MengBot handles the rest.
-    const models = capabilityModels(capability, config, trustedUsage, visibleCatalog, ownChatModels);
-    return { models, selection: resolveAiSelection(capability, ai.caps[capability], models) };
-  };
 
   const openKey = (keyId: Parameters<typeof openKeySettings>[0]) => {
     setView("own");

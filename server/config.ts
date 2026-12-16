@@ -1166,7 +1166,13 @@ export function saveConfig(
   }
   if (checkedPatch.instances) {
     const currentInstances = jsonObjectSchema.safeParse(disk.instances);
-    const storedInstances: JsonObject = currentInstances.success ? currentInstances.data : {};
+    // A partial instances patch (the MengBot account login writes only its own slot) must add to the fleet the
+    // workspace already runs, not replace an implicit default fleet that was never written to disk. An older
+    // build could persist an account-only map; seed the defaults underneath that too and heal the file on save.
+    const defaultInstances = structuredClone(DEFAULT_FLEET) as unknown as JsonObject;
+    const storedInstances: JsonObject = currentInstances.success
+      ? (isMengbotAccountOnlyInstances(currentInstances.data) ? { ...defaultInstances, ...currentInstances.data } : currentInstances.data)
+      : defaultInstances;
     const diskInstances: JsonObject = options.replaceInstances ? {} : storedInstances;
     for (const [instanceId, entry] of Object.entries(checkedPatch.instances)) {
       const current = jsonObjectSchema.safeParse(storedInstances[instanceId]);
@@ -1341,7 +1347,11 @@ function injectedEnvironment(cfg: AppConfig, instanceId: string, driver: string)
 
 export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
   const configured = cfg.instances && Object.keys(cfg.instances).length ? cfg.instances : null;
-  const map: InstanceConfigMap = withoutComputerEngine(configured ? { ...configured } : { ...DEFAULT_FLEET });
+  // A workspace that never persisted its engines starts from DEFAULT_FLEET. Signing in to the MengBot account
+  // writes only its own instance entry; an older build saved that entry alone and hid every default engine.
+  // Treat an account-only map as the damaged shape it is and rebuild the default engines underneath it.
+  const accountOnly = isMengbotAccountOnlyInstances(configured);
+  const map: InstanceConfigMap = withoutComputerEngine(configured ? { ...(accountOnly ? DEFAULT_FLEET : {}), ...configured } : { ...DEFAULT_FLEET });
   if (
     configured &&
     (Object.hasOwn(configured, "claude") || Object.hasOwn(configured, "grok") || Object.hasOwn(configured, "codex"))
@@ -1401,6 +1411,12 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
     }
   }
   return map;
+}
+
+function isMengbotAccountOnlyInstances(instances: Record<string, unknown> | null | undefined): boolean {
+  if (!instances) return false;
+  const keys = Object.keys(instances);
+  return keys.length === 1 && keys[0] === "mengbotAccount";
 }
 
 // config.json: { "mcpServers": { "notes": { "command": "npx", "args": ["-y", "@x/notes-mcp"], "env": { "NOTES_TOKEN": "…" } },

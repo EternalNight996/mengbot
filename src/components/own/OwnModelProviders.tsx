@@ -14,7 +14,7 @@ import { addedServers } from "@/lib/openai-compat-endpoints";
 import { useStore, type InstanceInfo } from "@/state/store";
 import { t } from "@/lib/i18n";
 import {
-  API_VENDORS, DIRECT_LOGIN_SEATS, RESTRICTED_PRESETS, instancesInLayer, isSeatSignedIn, normalizeVendorUrl,
+  API_VENDORS, DIRECT_LOGIN_SEATS, RESTRICTED_PRESETS, fallbackSeatInstances, instancesInLayer, isSeatSignedIn, normalizeVendorUrl,
   seatInstances, type DirectLoginSeat,
 } from "@/lib/own-provider-directory";
 
@@ -48,18 +48,9 @@ function SeatRows({ rows }: { rows: InstanceInfo[] }) {
   );
 }
 
-function SeatCard({ seat, rows, signedIn }: { seat: DirectLoginSeat; rows: InstanceInfo[]; signedIn: boolean }) {
-  if (rows.length === 0) {
-    return (
-      <div data-subscription-seat={seat.id} data-subscription-seat-state="notFound" className="rounded-2xl border border-dashed border-hairline/60 bg-card/50 p-4">
-        <div className="text-[15px] font-semibold tracking-[-0.015em] text-ink">{seat.name}</div>
-        <div className="mt-1 text-[12px] text-ink-secondary">{t("own.subscription.notFound")}</div>
-        <p className="mt-3 text-[12px] leading-[18px] text-ink-tertiary">{t("own.subscription.notFoundHint")}</p>
-      </div>
-    );
-  }
+function SeatCard({ seat, rows, signedIn, fallback }: { seat: DirectLoginSeat; rows: InstanceInfo[]; signedIn: boolean; fallback: boolean }) {
   return (
-    <div data-subscription-seat={seat.id} data-subscription-seat-state={signedIn ? "signedIn" : "signedOut"} className="contents">
+    <div data-subscription-seat={seat.id} data-subscription-seat-state={signedIn ? "signedIn" : "signedOut"} data-subscription-seat-fallback={fallback ? "true" : undefined} className="contents">
       <SeatRows rows={rows} />
     </div>
   );
@@ -70,8 +61,10 @@ function SubscriptionAccountsLayer() {
   const { state } = useStore();
   const headingId = useId();
   const seats = useMemo(() => DIRECT_LOGIN_SEATS.map((seat) => {
-    const rows = seatInstances(state.instances, seat);
-    return { seat, rows, signedIn: isSeatSignedIn(seat, rows) };
+    const live = seatInstances(state.instances, seat);
+    // A seat the live registry has not reported yet still renders its real setup card (Install / Sign in), never
+    // an inert placeholder. Live rows, once present, always win and the fallback disappears.
+    return { seat, rows: live.length > 0 ? live : fallbackSeatInstances(seat), signedIn: isSeatSignedIn(seat, live), fallback: live.length === 0 };
   }), [state.instances]);
   const signedIn = seats.filter((entry) => entry.signedIn).length;
   return (
@@ -87,7 +80,7 @@ function SubscriptionAccountsLayer() {
         </div>
       </div>
       <div data-subscription-seats className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] items-start gap-3 px-4">
-        {seats.map(({ seat, rows, signedIn: online }) => <SeatCard key={seat.id} seat={seat} rows={rows} signedIn={online} />)}
+        {seats.map(({ seat, rows, signedIn: online, fallback }) => <SeatCard key={seat.id} seat={seat} rows={rows} signedIn={online} fallback={fallback} />)}
       </div>
     </section>
   );

@@ -56,6 +56,8 @@ function addedEndpoint(instanceId: string, displayName: string, url: string): In
 
 beforeEach(() => {
   setLocale("en");
+  // Mimic the desktop shell so Grok shows its installer path instead of the browser-only xAI key shortcut.
+  (window as unknown as { ogb?: Record<string, unknown> }).ogb = { openInstallTerminal: vi.fn(async () => true), platform: "win32" };
   fx.api.mockReset();
   fx.api.mockResolvedValue({});
   fx.dispatch.mockReset();
@@ -69,6 +71,7 @@ beforeEach(() => {
 afterEach(() => {
   flushSync(() => root.unmount());
   host.remove();
+  delete (window as unknown as { ogb?: unknown }).ogb;
 });
 
 describe("self-configured models page layers", () => {
@@ -84,13 +87,27 @@ describe("self-configured models page layers", () => {
     expect(text()).toContain("Custom and local access (advanced)");
   });
 
-  it("keeps six fixed direct-login seats, with honest placeholders when an app is not detected", () => {
+  it("keeps six fixed direct-login seats and renders their real install/login setup cards even before live rows arrive", () => {
     render();
     const seats = $$("[data-subscription-seat]");
     expect(seats.map((element) => element.dataset.subscriptionSeat)).toEqual(["claude", "chatgpt", "grok", "kimi", "google", "deepseek"]);
-    expect(seats.every((element) => element.dataset.subscriptionSeatState === "notFound")).toBe(true);
+    expect(seats.every((element) => element.dataset.subscriptionSeatState === "signedOut")).toBe(true);
+    expect(seats.every((element) => element.dataset.subscriptionSeatFallback === "true")).toBe(true);
     expect(host.querySelector("[data-own-subscription-count]")?.textContent).toBe("0 / 6 signed in");
-    // None of the API-key catalog rows or domestic presets hide inside the subscription layer.
+    // No inert "not detected" placeholders: every seat is the same engine card setup UI as before.
+    expect(text()).not.toContain("No matching app detected");
+    expect(host.querySelector("[data-subscription-seat=claude] [data-engine-card=claude]")).not.toBeNull();
+    expect(host.querySelector("[data-subscription-seat=chatgpt] [data-engine-card=codex]")).not.toBeNull();
+    expect(host.querySelector("[data-subscription-seat=grok] [data-engine-card=grok]")).not.toBeNull();
+    expect(host.querySelector("[data-subscription-seat=kimi] [data-engine-card=kimi]")).not.toBeNull();
+    expect(host.querySelector("[data-subscription-seat=google] [data-engine-card=antigravity]")).not.toBeNull();
+    expect(host.querySelector("[data-subscription-seat=deepseek] [data-engine-card=deepseek]")).not.toBeNull();
+    // The setup panels carry the real install commands / sign-in entry points, not dead text.
+    expect(host.querySelector("[data-subscription-seat=claude]")?.textContent).toContain("npm install -g @anthropic-ai/claude-code");
+    expect(host.querySelector("[data-subscription-seat=chatgpt]")?.textContent).toContain("2 accounts");
+    expect(host.querySelector("[data-subscription-seat=kimi]")?.textContent).toContain("irm https://code.kimi.com/kimi-code/install.ps1");
+    expect(host.querySelector("[data-subscription-seat=deepseek]")?.textContent).toContain("npm install -g @deepseek-ai/dsh");
+    // The API-key catalog rows and domestic presets stay out of the subscription layer.
     expect(host.querySelector("[data-own-layer=subscription] [data-key-row]")).toBeNull();
     expect(host.querySelector("[data-own-layer=subscription] input[type=password]")).toBeNull();
   });

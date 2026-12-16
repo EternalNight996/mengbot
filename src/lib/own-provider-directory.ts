@@ -54,6 +54,99 @@ export function isSeatSignedIn(seat: DirectLoginSeat, rows: readonly InstanceInf
   });
 }
 
+function fallbackPlatform(): "darwin" | "win32" | "linux" {
+  if (typeof window !== "undefined") {
+    const platform = window.ogb?.platform;
+    if (platform === "darwin" || platform === "win32" || platform === "linux") return platform;
+  }
+  if (typeof navigator !== "undefined") {
+    if (navigator.userAgent.includes("Mac")) return "darwin";
+    if (navigator.userAgent.includes("Win")) return "win32";
+  }
+  return "linux";
+}
+
+function fallbackInstance(seat: DirectLoginSeat, patch: Partial<InstanceInfo>): InstanceInfo {
+  return {
+    instanceId: seat.id, driverKind: seat.driverKind, displayName: seat.name, access: "subscription", enabled: true,
+    models: { default: "", options: [] }, snapshot: { state: "unavailable" },
+    ...patch,
+  } as InstanceInfo;
+}
+
+/**
+ * The six subscription agents are part of the product before any of them is installed or returned by the server.
+ * These are the same default instances the engine registry would describe, with the install and sign-in metadata
+ * the setup cards need. They are used only when the live instance list has no row for a seat (for example a stale
+ * server that still reports only the MengBot account), so the layer keeps offering Install / Sign in instead of
+ * collapsing into an inert "not detected" placeholder. Once the live rows arrive they are always preferred.
+ */
+export function fallbackSeatInstances(seat: DirectLoginSeat): InstanceInfo[] {
+  switch (seat.id) {
+    case "claude":
+      return [fallbackInstance(seat, {
+        instanceId: "claude", displayName: "Claude", cliDefault: "claude",
+        authentication: { method: "paste-code", signOut: false },
+        claudeAccount: { configDir: "", signInCommand: "claude auth login", signInShell: "sh", isDefault: true },
+        install: {
+          command: { darwin: "npm install -g @anthropic-ai/claude-code", linux: "npm install -g @anthropic-ai/claude-code", win32: "npm install -g @anthropic-ai/claude-code" },
+          needsNode: true, docsUrl: "https://claude.com/claude-code", signInCommand: "claude",
+        },
+      })];
+    case "chatgpt":
+      return [
+        fallbackInstance(seat, {
+          instanceId: "codex", displayName: "Codex", cliDefault: "codex",
+          authentication: { method: "device-code", signOut: false },
+          install: {
+            command: { darwin: "npm install -g @openai/codex", linux: "npm install -g @openai/codex", win32: "npm install -g @openai/codex" },
+            needsNode: true, docsUrl: "https://github.com/openai/codex", signInCommand: "codex login",
+          },
+        }),
+        fallbackInstance(seat, {
+          instanceId: "chatgpt", displayName: "ChatGPT plan", snapshot: { state: "unavailable", chatgptPlan: true },
+          authentication: { method: "browser-pkce", signOut: false },
+        }),
+      ];
+    case "grok":
+      return [fallbackInstance(seat, {
+        instanceId: "grok", cliDefault: "grok", authentication: { method: "device-code", signOut: false },
+        install: {
+          command: { darwin: "curl -fsSL https://x.ai/cli/install.sh | bash", linux: "curl -fsSL https://x.ai/cli/install.sh | bash" },
+          docsUrl: "https://x.ai/cli", signInCommand: "grok login",
+        },
+      })];
+    case "kimi":
+      return [fallbackInstance(seat, {
+        instanceId: "kimi", cliDefault: "kimi", authentication: { method: "device-code", signOut: false },
+        install: {
+          command: {
+            darwin: "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash", linux: "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash",
+            win32: "irm https://code.kimi.com/kimi-code/install.ps1 | iex",
+          },
+          docsUrl: "https://moonshotai.github.io/kimi-code/en/guides/getting-started.html", signInCommand: "kimi login",
+        },
+      })];
+    case "google": {
+      const size = fallbackPlatform() === "darwin" ? 114_147_623 : fallbackPlatform() === "win32" ? 131_267_135 : 336_846_435;
+      return [fallbackInstance(seat, {
+        instanceId: "antigravity", displayName: "Google Gemini (Antigravity)", cliDefault: "agy",
+        authentication: { method: "browser", signOut: false },
+        install: { docsUrl: "https://github.com/agentclientprotocol/registry/tree/main/antigravity-acp", managed: { label: "Install official Antigravity", downloadBytes: size } },
+      })];
+    }
+    case "deepseek":
+      return [fallbackInstance(seat, {
+        instanceId: "deepseek", displayName: "DeepSeek Harness", cliDefault: "dsh",
+        authentication: { method: "paste-code", signOut: false },
+        install: {
+          command: { darwin: "npm install -g @deepseek-ai/dsh", linux: "npm install -g @deepseek-ai/dsh", win32: "npm install -g @deepseek-ai/dsh" },
+          needsNode: true, docsUrl: "https://github.com/deepseek-ai/deepseek-harness", settings: "connections",
+        },
+      })];
+  }
+}
+
 export type ApiVendorCategory = "model" | "cloud" | "aggregator" | "tool";
 
 export interface ApiVendor {

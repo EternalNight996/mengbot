@@ -73,7 +73,14 @@ vi.mock("@/state/store", async (original) => {
   return {
     ...actual,
     api: (...args: unknown[]) => fx.api(...args),
-    useStore: () => ({ state: fx.state, dispatch: fx.dispatch, flushBotPatches: fx.flush }),
+    useStore: () => ({
+      state: fx.state,
+      dispatch: (action: { type?: string; config?: Record<string, unknown> }) => {
+        fx.dispatch(action);
+        if (action?.type === "configStatus" && action.config) fx.state = { ...fx.state, config: action.config };
+      },
+      flushBotPatches: fx.flush,
+    }),
   };
 });
 vi.mock("./own/OwnModelProviders", () => ({ OwnModelProviders: () => "OWN MODEL PROVIDERS" }));
@@ -161,7 +168,7 @@ afterEach(() => {
 });
 
 describe("a capability picker under takeover", () => {
-  it("lists the own models this computer runs next to the MengBot ones", async () => {
+  it("separates own models and MengBot aggregate models into labelled sections, with own models first", async () => {
     render();
     await ready();
     await openMengbotDetail();
@@ -170,6 +177,16 @@ describe("a capability picker under takeover", () => {
     expect(option("mb:mengbot-deepseek-flash")).toBeTruthy();
     expect(option("own:deepseek/deepseek-v4")).toBeTruthy();
     expect(picker.textContent).toContain("Your own models");
+    expect(picker.textContent).toContain("MengBot aggregate models");
+    // Both groups are always labelled, and the self-configured section comes first so the long live
+    // aggregate catalogue can never bury the models this computer runs.
+    const sections = [...picker.querySelectorAll<HTMLElement>("[data-ai-option-section]")];
+    expect(sections.map((section) => section.dataset.aiOptionSection)).toEqual(["own", "mengbot"]);
+    expect(sections[0]!.textContent).toContain("Your own models");
+    expect(sections[1]!.textContent).toContain("MengBot aggregate models");
+    expect(sections[0]!.contains(option("own:deepseek/deepseek-v4")!)).toBe(true);
+    expect(sections[1]!.contains(option("mb:mengbot-deepseek-flash")!)).toBe(true);
+    expect(option("own:deepseek/deepseek-v4")!.compareDocumentPosition(option("mb:mengbot-deepseek-flash")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("runs the capability on the own model and leaves the other capabilities alone", async () => {
@@ -190,14 +207,21 @@ describe("a capability picker under takeover", () => {
 });
 
 describe("a capability whose pinned model is off", () => {
-  it("says the pin is unavailable while the usable MengBot models stay offered", async () => {
+  it("repairs the stale picture pin to Automatic (recommended) with a usable aggregate model", async () => {
     render(baseConfig({ ai: aiPatch({ revision: 5, caps: { image: { mode: "fixed", modelId: "own:gpt-image-2" } } }) }));
     await ready();
-    expect(text()).toContain("The model you picked is unavailable");
+    // The old pinned GPT Image 2 is not usable, while three aggregate picture models are: the row must
+    // fall back to Automatic (recommended) instead of showing the dead pin as the selected model.
+    await vi.waitFor(() => expect(fx.writes.length).toBe(1));
+    expect(fx.writes[0]).toMatchObject({ takeover: true, caps: { image: { mode: "auto" } } });
+    await vi.waitFor(() => expect(text()).toContain("Pictures Automatic (recommended)"));
+    expect(text()).not.toContain("The model you picked is unavailable");
+    expect(text()).not.toContain("GPT Image 2");
+    // The chosen automatic model is one of the usable aggregate picture models, and the warning/undo
+    // affordance for a stale pin is gone.
+    expect(text()).toContain("Seedream 5.5 (MengBot aggregate)");
     await openCapability("Pictures");
-    // Three usable MengBot picture models: the capability is not empty, the pin is simply off.
-    expect(host.querySelectorAll("[data-ai-picker] [data-ai-model]").length).toBeGreaterThanOrEqual(3);
-    expect(host.querySelector("[data-ai-switch-model]")?.textContent).toContain("Pick another model");
+    expect(host.querySelector("[data-ai-switch-model]")).toBeNull();
   });
 
   it("still says no model available when the capability has nothing at all", async () => {

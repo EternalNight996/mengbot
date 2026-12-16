@@ -2345,6 +2345,59 @@ describe("the MengBot account section", () => {
     const launched = engineLaunches(map, { OPENAI_COMPAT_API_KEY: "sk-gl-manual", MB_ACCOUNT_TOKEN: "mb_acct_account" });
     expect((launched.mengbotAccount as { fallbackEnv: Record<string, string> }).fallbackEnv).toEqual({ MB_ACCOUNT_TOKEN: "mb_acct_account" });
   });
+
+  const accountInstance = {
+    driver: "openai-compat", displayName: "MengBot 账号", access: "api" as const, enabled: true,
+    config: { url: "https://apikey.mengbot.com.cn/v1", apiKeyEnv: "MB_ACCOUNT_TOKEN", exclusiveKeyEnv: true },
+  };
+
+  it("keeps every default engine when the first saved instances patch only adds the MengBot account", () => {
+    const path = join(DATA_DIR, "config.json");
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(path, JSON.stringify({}));
+    try {
+      const before = instanceConfigs(loadConfig());
+      expect(before).toMatchObject({ claude: { driver: "claudeAgent" }, codex: { driver: "codex" }, kimi: { driver: "kimiAgent" }, deepseek: { driver: "deepseekAgent" } });
+      // What the desktop account login sends: only its own instance, never the whole fleet.
+      saveConfig({ instances: { mengbotAccount: accountInstance } });
+      const disk = JSON.parse(readFileSync(path, "utf8"));
+      expect(disk.instances.mengbotAccount).toMatchObject({ driver: "openai-compat", enabled: true });
+      expect(disk.instances.claude).toMatchObject({ driver: "claudeAgent" });
+      expect(disk.instances.codex).toMatchObject({ driver: "codex" });
+      expect(disk.instances.grok).toMatchObject({ driver: "grokAgent" });
+      expect(disk.instances.kimi).toMatchObject({ driver: "kimiAgent" });
+      expect(disk.instances.deepseek).toMatchObject({ driver: "deepseekAgent" });
+      // Saving the account again (refresh, second login) must not drop or overwrite another engine.
+      saveConfig({ instances: { mengbotAccount: { ...accountInstance, enabled: false } } });
+      const again = JSON.parse(readFileSync(path, "utf8"));
+      expect(again.instances.mengbotAccount).toMatchObject({ driver: "openai-compat", enabled: false });
+      expect(again.instances.claude).toMatchObject({ driver: "claudeAgent" });
+      expect(again.instances.deepseek).toMatchObject({ driver: "deepseekAgent" });
+    } finally {
+      rmSync(path, { force: true });
+    }
+  });
+
+  it("repairs an account-only config left behind by an earlier login without replacing its customizations", () => {
+    const path = join(DATA_DIR, "config.json");
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(path, JSON.stringify({ instances: { mengbotAccount: { ...accountInstance, enabled: false } } }));
+    try {
+      const repaired = instanceConfigs(loadConfig());
+      expect(repaired.mengbotAccount).toMatchObject({ driver: "openai-compat", enabled: false });
+      for (const id of ["claude", "codex", "grok", "kimi", "antigravity", "deepseek"]) expect(repaired, id).toHaveProperty(id);
+      expect(repaired.claude.driver).toBe("claudeAgent");
+      expect(repaired.deepseek.driver).toBe("deepseekAgent");
+      // A later partial save writes the healed fleet, not just the account slot again.
+      saveConfig({ instances: { mengbotAccount: { ...accountInstance, enabled: true } } });
+      const disk = JSON.parse(readFileSync(path, "utf8"));
+      expect(disk.instances.mengbotAccount.enabled).toBe(true);
+      expect(disk.instances.claude.driver).toBe("claudeAgent");
+      expect(disk.instances.grok.driver).toBe("grokAgent");
+    } finally {
+      rmSync(path, { force: true });
+    }
+  });
 });
 
 describe("AI settings persistence never keeps a contradictory force takeover", () => {

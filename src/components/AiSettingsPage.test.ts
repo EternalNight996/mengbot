@@ -18,7 +18,14 @@ vi.mock("@/state/store", async (original) => {
   return {
     ...actual,
     api: (...args: unknown[]) => fx.api(...args),
-    useStore: () => ({ state: { config: fx.config, instances: [], bots: [], selectedId: "" }, dispatch: fx.dispatch, flushBotPatches: async () => null }),
+    useStore: () => ({
+      state: { config: fx.config, instances: [], bots: [], selectedId: "" },
+      dispatch: (action: { type?: string; config?: Record<string, unknown> }) => {
+        fx.dispatch(action);
+        if (action?.type === "configStatus" && action.config) fx.config = action.config;
+      },
+      flushBotPatches: async () => null,
+    }),
   };
 });
 vi.mock("./own/OwnModelProviders", () => ({ OwnModelProviders: () => "OWN MODEL PROVIDERS" }));
@@ -135,14 +142,13 @@ describe("the AI settings page", () => {
     expect((fx.writes[0]!.caps as Record<string, { mode: string }>).video).toBeUndefined();
   });
 
-  it("never prints a pinned model that cannot answer beside the words \u201cNo model available\u201d", async () => {
+  it("never prints an unavailable pinned model name: it repairs that capability to Automatic", async () => {
     render(baseConfig({ ai: { takeover: false, migrationVersion: 1, revision: 3, caps: { image: { mode: "fixed", modelId: "own:gpt-image-2" } } } }));
-    await vi.waitFor(() => expect(text()).toContain("MengBot aggregate models"));
-    await vi.waitFor(() => expect(text()).toContain("The model you picked is unavailable"));
-    // The pin is still listed, but it is not what the next picture would use: naming it was the
-    // contradiction the person saw. The row names the pin as the problem, not the capability.
+    await vi.waitFor(() => expect(text()).toContain("Pictures Automatic (recommended)"));
+    expect(text()).toContain("Fast Image (MengBot aggregate)");
     expect(text()).not.toContain("GPT Image 2");
-    expect(text()).toContain("That fixed model is not available right now.");
+    expect(text()).not.toContain("The model you picked is unavailable");
+    expect(text()).not.toContain("That fixed model is not available right now.");
   });
 
   it("shows the aggregate model takeover assigned, as the app's own pick", async () => {
@@ -152,16 +158,19 @@ describe("the AI settings page", () => {
     expect(text()).toContain("Pictures Automatic (recommended)");
   });
 
-  it("shows a fixed unavailable model as an error and returns to automatic", async () => {
+  it("shows an unavailable fixed model as Automatic (recommended) again by repairing the stale pin", async () => {
     render(baseConfig({ ai: { takeover: false, migrationVersion: 1, revision: 3, caps: { image: { mode: "fixed", modelId: "own:gpt-image-2" } } } }));
-    await vi.waitFor(() => expect(text()).toContain("MengBot aggregate models"));
-    flushSync(() => button("Pictures")!.click());
-    await vi.waitFor(() => expect(text()).toContain("The pinned model is unavailable"));
-    // The effective line names no model either: nothing is in effect for this capability.
-    expect(text()).toContain("Current: No model available");
-    flushSync(() => button("Back to automatic")!.click());
     await vi.waitFor(() => expect(fx.writes.length).toBe(1));
     expect((fx.writes[0]!.caps as Record<string, { mode: string }>).image).toEqual({ mode: "auto" });
+    // Once the repair lands the picture row is automatic and names the usable aggregate model, never GPT Image 2.
+    await vi.waitFor(() => expect(text()).toContain("Pictures Automatic (recommended)"));
+    expect(text()).not.toContain("The pinned model is unavailable");
+    expect(text()).not.toContain("GPT Image 2");
+    // Opening the picture picker shows the recommended automatic choice, not the dead pin.
+    flushSync(() => button("Pictures")!.click());
+    await vi.waitFor(() => expect(text()).toContain("Fast Image"));
+    expect(host.querySelector('[role="listbox"]')).toBeNull();
+    expect(text()).not.toContain("The pinned model is unavailable");
   });
 
   it("explains a second restore instead of pretending it worked", async () => {
