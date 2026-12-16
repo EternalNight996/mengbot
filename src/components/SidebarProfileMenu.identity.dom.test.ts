@@ -211,6 +211,9 @@ describe("bottom account entry: one unified MengBot account", () => {
     const logout = row("accounts-sign-out")!;
     expect(apiRow.textContent).toContain("mengbot996@163.com");
     expect(apiRow.textContent).toContain("已开通");
+    // The identity row wears the mark at 18px: 16px lost the antler fork, and the row has no room for a bigger slot.
+    expect(apiRow.querySelector("[data-mengbot-mark]")).not.toBeNull();
+    expect(apiRow.querySelector("[data-mengbot-avatar]")?.getAttribute("data-mengbot-avatar")).toBe("18");
     expect(apiRow.parentElement?.textContent).toContain("MengBot 账号");
     expect(logout.textContent).toBe("退出登录");
     expect(logout.querySelector("svg")?.classList.contains("lucide-log-out")).toBe(true);
@@ -417,6 +420,33 @@ describe("bottom account entry: one unified MengBot account", () => {
     expect(status()).not.toBeNull();
   });
 
+  it("wears the MengBot mark in the account entry, and a real Cloud photo still wins over it", async () => {
+    const api = apiBridge(connected());
+    const accounts = accountsBridge({ active: null });
+    installOgb({ api, accounts });
+    mount();
+    await vi.waitFor(() => expect(trigger().textContent).toContain("mengbot996@163.com"));
+    // The API identity has no picture of its own, so the mark stands in — an initial never did.
+    expect(trigger().querySelector("[data-mengbot-mark]")).not.toBeNull();
+    expect(trigger().querySelector("[data-mengbot-deer]")).not.toBeNull();
+    expect(trigger().querySelector("[data-mengbot-mark]")?.getAttribute("aria-hidden")).toBe("true");
+
+    // The collapsed rail draws the same mark at its own size.
+    flushSync(() => mount({ iconOnly: true, rail: true }));
+    await vi.waitFor(() => expect(trigger().getAttribute("aria-label")).toContain("mengbot996@163.com"));
+    expect(trigger().querySelector("[data-mengbot-mark]")).not.toBeNull();
+
+    // Someone with a real Cloud photo keeps it: the mark only stands in for a missing picture.
+    flushSync(() => root.unmount());
+    root = createRoot(host);
+    delete (window as unknown as { ogb?: unknown }).ogb;
+    fx.config = { profile: { name: "Local Owner", email: "local-owner@example.test", avatarUrl: "/owner.png" } };
+    mount();
+    await vi.waitFor(() => expect(trigger().textContent).toContain("Local Owner"));
+    expect(trigger().querySelector("[data-mengbot-mark]")).toBeNull();
+    expect(trigger().querySelector('img[src="/owner.png"]')).not.toBeNull();
+  });
+
   it("is safe in a browser and keeps the old Cloud sign-in when the environment has no MengBot bridge", async () => {
     mount();
     await vi.waitFor(() => expect(trigger().textContent).toContain("You"));
@@ -512,6 +542,8 @@ describe("AccountsSheet on the native rail or main page", () => {
     const onClose = mountSheet();
     await vi.waitFor(() => expect(host.querySelector("[data-accounts-mengbot]")?.textContent).toContain("mengbot996@163.com"));
     expect(host.querySelector("[data-accounts-mengbot]")?.textContent).toContain("MengBot account");
+    // The sheet's MengBot card wears the mark, next to the same words.
+    expect(host.querySelector("[data-accounts-mengbot] [data-mengbot-mark]")).not.toBeNull();
     expect(host.querySelector("[data-accounts-mengbot]")?.textContent).toContain("API enabled");
     expect(host.querySelector("[data-accounts-active]")).toBeNull();
     expect(sheetButton()?.textContent).toBe("Sign out");

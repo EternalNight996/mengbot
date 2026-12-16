@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Archive,
   ArrowDownToLine,
@@ -29,6 +29,7 @@ import { signOutMengBotAccount } from "@/lib/mengbot-signout";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { AccountMoveStatus, useAccountMove, type AccountMoveKind } from "./AccountMove";
 import { InitialsAvatar } from "./Avatar";
+import { MengBotAvatar } from "./MengBotAvatar";
 import { cloudAvatarUrl } from "@/lib/cloud-avatar";
 import { DiscordIcon } from "./DiscordIcon";
 import { AboutDialog } from "./AboutDialog";
@@ -101,6 +102,30 @@ export function profileInitials(profile?: { name?: string; email?: string }): st
 
 export function profileLabel(profile?: { name?: string; email?: string }): string {
   return profile?.name?.trim() || profile?.email?.trim() || t("sidebar.profile.you");
+}
+
+/**
+ * The account entry's own avatar. A real Cloud photo always wins; with no photo the MengBot mark stands in, because
+ * initials were only ever standing in for a missing picture — and someone with neither a name nor an address ("?") has
+ * no identity for a mark to stand for either.
+ */
+function AccountEntryAvatar({
+  size,
+  initials,
+  avatarUrl,
+  fallback,
+  fontSize,
+  className,
+}: {
+  size: number;
+  initials: string;
+  avatarUrl?: string;
+  fallback?: ReactNode;
+  fontSize?: number;
+  className?: string;
+}) {
+  if (!avatarUrl && initials !== "?") return <MengBotAvatar size={size} />;
+  return <InitialsAvatar initials={initials} avatarUrl={avatarUrl} size={size} fallback={fallback} fontSize={fontSize} className={className} />;
 }
 
 export type UpdatePhase =
@@ -792,7 +817,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
             )}
           >
             <span className="relative flex shrink-0 items-center justify-center">
-              <InitialsAvatar initials={initials} avatarUrl={avatarUrl} size={30} fallback={nameless} fontSize={13} className="ring-1 ring-inset ring-ink/[0.04]" />
+              <AccountEntryAvatar initials={initials} avatarUrl={avatarUrl} size={30} fallback={nameless} fontSize={13} className="ring-1 ring-inset ring-ink/[0.04]" />
               {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute -right-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-panel", DOT_COLOR[dot])} />}
             </span>
             {showingApi ? (
@@ -815,7 +840,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
               open ? "bg-raised" : "hover:bg-raised/50",
             )}
           >
-            <InitialsAvatar initials={initials} avatarUrl={avatarUrl} size={rail ? 30 : circle ? 26 : 28} />
+            <AccountEntryAvatar initials={initials} avatarUrl={avatarUrl} size={rail ? 30 : circle ? 26 : 28} />
             {showingApi && <span aria-hidden="true" data-account-status="mengbot-api" className="absolute -bottom-0.5 -end-0.5 grid size-3.5 place-items-center rounded-full bg-success text-app ring-2 ring-app"><Check size={9} strokeWidth={3} /></span>}
             {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute end-1 top-1 size-2.5 rounded-full ring-2 ring-app", DOT_COLOR[dot])} />}
           </span>
@@ -829,7 +854,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
             )}
           >
             <span className="relative flex shrink-0">
-              <InitialsAvatar initials={initials} avatarUrl={avatarUrl} size={28} />
+              <AccountEntryAvatar initials={initials} avatarUrl={avatarUrl} size={28} />
               {moveDot && <span aria-hidden data-account-dot={moveDot} className={cn("absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-app", DOT_COLOR[moveDot])} />}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">

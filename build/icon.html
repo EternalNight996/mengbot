@@ -1,1 +1,23 @@
-<!doctype html><style>html,body{margin:0;background:transparent}</style><img src="icon.svg" width="1024" height="1024">
+<!doctype html>
+<!--
+  MengBot app + installer icon: the 1024 preview harness.
+
+  The icon is generated, never hand-edited. Run "node scripts/generate-app-icons.mjs"
+  (or "node scripts/generate-app-icons.mjs --verify" to check what is on disk), and it
+  rewrites build/icon.svg, public/app-icon.svg, build/icon-1024.png, the size ladder in
+  build/app-icons/, build/icon.iconset/, build/icon.ico, build/icon.icns and the
+  runtime/PWA PNGs from ONE source: the official deer <path> in public/app-icon.svg.
+
+  Palette (owner-approved "B 紫夜"): plate #2B1B56, deer #F7F4EC, ring #6C4CFF.
+  Plate: squircle rx 232 on the 1024 grid, the official geometry.
+  Deer: the official path verbatim, no scale, no translate, no extra features.
+  Ring: 2px at a 96px icon = 21.3333 units on the 1024 grid, drawn concentric with the
+  plate corner (inset = stroke/2, rx = 232 - stroke/2), floored at one device pixel
+  below 32px so the silhouette separates from a black taskbar.
+  Small sizes: 16/20/24px add a same-colour deer stroke (64/48/36 units) so thin tines
+  survive the downscale; 28px and up draws the bare path.
+
+  Open this file in a browser to eyeball the master on the page background. It is a
+  preview, not a build input.
+-->
+<style>html,body{margin:0;background:transparent}</style><img src="icon.svg" width="1024" height="1024" alt="MengBot icon, 1024px">

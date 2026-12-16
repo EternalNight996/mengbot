@@ -110,6 +110,9 @@ describe("the MengBot account card", () => {
     bridge(connected());
     render();
     await vi.waitFor(() => expect(text()).toContain("1200 dreamcoin"));
+    // The card wears the account's own mark instead of an "MB" placeholder.
+    expect(host.querySelector("[data-mengbot-mark]")).not.toBeNull();
+    expect(host.querySelector("[data-mengbot-deer]")).not.toBeNull();
     expect(text()).toContain("owner@example.test");
     expect(text()).toContain("2 models");
     expect(host.querySelector("[data-mengbot-account]")?.getAttribute("data-mengbot-account")).toBe("connected");
