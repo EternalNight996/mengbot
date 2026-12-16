@@ -17,7 +17,7 @@ import {
 } from "@/lib/ai-capabilities";
 import { displayedCapabilityModel } from "@/lib/ai-capability-display";
 import { ClaudeMark, CodexMark, DeepSeekMark, GrokMark, KimiMark, QwenMark } from "./ProviderIcons";
-import { EnginesSettings } from "./EnginesSettings";
+import { OwnModelProviders } from "./own/OwnModelProviders";
 import { ImageModelSettings } from "./ImageModelSettings";
 import { VideoModelSettings } from "./VideoModelSettings";
 import { DecisionModelSettings } from "./DecisionModelSettings";
@@ -25,10 +25,10 @@ import { LiveProviderSettings } from "./LiveProviderSettings";
 import { KeysPage } from "./keys/KeysPage";
 import { AggregateQuotaCard } from "./keys/AggregateQuotaCard";
 import { MengBotAccountCard } from "./keys/MengBotAccountCard";
-import { KEY_CATALOG, savedState } from "./keys/key-catalog";
 import { openKeySettings, useKeyFocus } from "./keys/key-focus";
 import { SettingsGroup, Switch } from "./SettingsPrimitives";
 import { useMengBotAccount } from "@/hooks/use-mengbot-account";
+import { summarizeOwnProviders } from "@/lib/own-provider-directory";
 
 type AiView = "home" | "mengbot" | "own" | { capability: AiCapabilityId };
 
@@ -631,14 +631,14 @@ export function AiSettingsPage() {
     }
   }, [reloadConfig]);
 
-  const vendorCounts = useMemo(() => {
-    let connected = 0;
-    for (const entry of KEY_CATALOG) {
-      if (entry.kind === "uses") continue;
-      if (savedState(entry, config).configured) connected += 1;
-    }
-    return { connected, total: KEY_CATALOG.filter((entry) => entry.kind !== "uses").length };
-  }, [config]);
+  // Counts for the self-configured models card use the same records as the layered page itself:
+  // direct-login seats that are really signed in, and deduplicated API vendors that are configured.
+  // Legacy key slots from voice/apps/pictures never inflate this number again.
+  const ownSummary = useMemo(() => summarizeOwnProviders(state.instances, config), [state.instances, config]);
+  const ownSummaryText = t("settings.ai.ownSummary", {
+    signedIn: String(ownSummary.subscriptionSignedIn), seats: String(ownSummary.subscriptionSeats),
+    apiConfigured: String(ownSummary.apiConfigured), apiTotal: String(ownSummary.apiTotal),
+  });
 
   // Count only the shelf that is actually this session's: filtered-out account rows never inflate it.
   const catalogCount = useMemo(() => {
@@ -761,7 +761,7 @@ export function AiSettingsPage() {
         <AiCard
           icon={<KeyRound size={18} />}
           title={t("settings.ai.own")}
-          subtitle={t("settings.ai.ownDesc", { connected: String(vendorCounts.connected), unconnected: String(Math.max(0, vendorCounts.total - vendorCounts.connected)) })}
+          subtitle={ownSummaryText}
           locked={takeoverActive}
           right={<Badge tone={takeoverActive ? "warn" : "plain"}>{takeoverActive ? t("settings.ai.takenOver") : t("settings.ai.configurable")}</Badge>}
           onClick={() => setView("own")}
@@ -936,7 +936,7 @@ export function AiSettingsPage() {
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-raised text-ink-secondary"><KeyRound size={20} /></span>
         <div className="min-w-0">
           <h2 className="text-[20px] font-semibold tracking-tight text-ink">{t("settings.ai.own")}</h2>
-          <p className="mt-1 text-[13px] leading-[18px] text-ink-secondary">{t("settings.ai.ownDesc", { connected: String(vendorCounts.connected), unconnected: String(Math.max(0, vendorCounts.total - vendorCounts.connected)) })}</p>
+          <p className="mt-1 text-[13px] leading-[18px] text-ink-secondary">{ownSummaryText}</p>
         </div>
       </div>
       {ai.migrationVersion > 0 && (
@@ -948,7 +948,7 @@ export function AiSettingsPage() {
           <button type="button" className="ui-button shrink-0" disabled={busy !== null || !ai.backupFile || Boolean(ai.restoredAt)} onClick={() => void restore()}>{t("settings.ai.restore")}</button>
         </div>
       )}
-      <EnginesSettings bare />
+      <OwnModelProviders />
       <details open={otherKeysOpen} onToggle={(event) => setOtherKeysOpen(event.currentTarget.open)} className="rounded-xl border border-hairline/40 bg-card" data-ai-other-keys>
         <summary className="cursor-pointer list-none px-4 py-3 text-[13px] font-medium text-ink-secondary [&::-webkit-details-marker]:hidden">{t("settings.ai.otherKeys")}</summary>
         <div className="border-t border-hairline/40 p-3"><KeysPage /></div>

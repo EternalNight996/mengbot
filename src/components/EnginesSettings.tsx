@@ -188,7 +188,7 @@ function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
 }
 
 /** The executable behind an engine: its path, Claude's self-update, and a reset to the default. */
-function EngineAdvanced({ instance }: { instance: InstanceInfo }) {
+export function EngineAdvanced({ instance }: { instance: InstanceInfo }) {
   const { refreshInstances } = useStore();
   const [open, setOpen] = useState(false);
   const cliMotion = useMenuMotion(open);
@@ -464,7 +464,7 @@ function EngineSignOutButton({ instance }: { instance: InstanceInfo }) {
   </div>;
 }
 
-function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: boolean }) {
+export function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: boolean }) {
   const policyNote = instance.policy && <p className="mb-2 text-[12px] leading-relaxed text-ink-secondary">
     <span className="font-medium text-ink">{t("policy.managedBy", { organization: instance.policy.organizationName })}</span> · {instance.policy.reason}
   </p>;

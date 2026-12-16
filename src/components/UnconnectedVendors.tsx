@@ -17,7 +17,7 @@ const VENDOR_ICONS: Readonly<Record<string, ProviderIconPreset>> = {
 
 const PRESETS_BY_NAME = new Map(DOMESTIC_PRESETS.map((preset) => [preset.name, preset]));
 
-function VendorMark({ name }: { name: string }) {
+export function VendorMark({ name }: { name: string }) {
   const preset = PRESETS_BY_NAME.get(name);
   // MengBot's own gateway wears the product mark; a borrowed brand tile would read as a third party.
   if (preset?.kind === "aggregator") return <MengBotMark size={18} />;
@@ -115,7 +115,7 @@ export function UnconnectedVendors() {
   );
 }
 
-function VendorConnectForm({ vendor, onDone, refresh, dispatch }: {
+export function VendorConnectForm({ vendor, onDone, refresh, dispatch }: {
   vendor: DomesticPreset;
   onDone: () => void;
   refresh: () => Promise<void>;

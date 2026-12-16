@@ -176,7 +176,11 @@ export function OtherOpenAiCompatServers() {
   return <AddedServers servers={addedServers(state.instances)} />;
 }
 
-function AddedServers({ servers }: { servers: Array<InstanceInfo & { url?: string }> }) {
+export function CustomOpenAiCompatServers({ servers, list = true }: { servers: Array<InstanceInfo & { url?: string }>; list?: boolean }) {
+  return <AddedServers servers={servers} presets={false} list={list} />;
+}
+
+function AddedServers({ servers, presets = true, list = true }: { servers: Array<InstanceInfo & { url?: string }>; presets?: boolean; list?: boolean }) {
   const { dispatch, refreshInstances } = useStore();
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
@@ -223,6 +227,7 @@ function AddedServers({ servers }: { servers: Array<InstanceInfo & { url?: strin
 
   return (
     <div data-api-keys-other>
+      {list && <>
       <div className="mb-0.5 text-[13px] leading-[18px] text-ink">{t("apiInstances.vendorsTitle")}</div>
       <p className="mb-2 text-[12px] leading-4 text-ink-secondary">{t("apiInstances.subtitle")}</p>
       {servers.length === 0 && <p className="text-[12px] leading-4 text-ink-secondary">{t("apiInstances.empty")}</p>}
@@ -259,7 +264,9 @@ function AddedServers({ servers }: { servers: Array<InstanceInfo & { url?: strin
           </button>
         </div>
       ))}
+      </>}
       <div className="mt-2 flex flex-col gap-1.5">
+        {presets && <>
         <div data-preset-filter className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -303,6 +310,7 @@ function AddedServers({ servers }: { servers: Array<InstanceInfo & { url?: strin
           {t("apiInstances.geminiPreset")}
         </button>
         {url.trim() === GEMINI_PRESET.url && <p className="text-[12px] leading-4 text-ink-secondary">{t("apiInstances.geminiKeyHint")}</p>}
+        </>}
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("apiInstances.name")} aria-label={t("apiInstances.name")}
           spellCheck={false} disabled={busy !== null} className={INPUT} />
         <input type="url" value={url} onChange={(e) => { setUrl(e.target.value); setPlanAck(false); }} placeholder="https://api.example.com/v1" aria-label={t("apiInstances.url")}

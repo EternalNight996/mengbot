@@ -23,7 +23,7 @@ vi.mock("@/state/store", async (original) => {
     useStore: () => ({ state: { config: fx.config, instances: [], bots: [] }, dispatch: fx.dispatch }),
   };
 });
-vi.mock("./EnginesSettings", () => ({ EnginesSettings: () => "OWN ENGINES" }));
+vi.mock("./own/OwnModelProviders", () => ({ OwnModelProviders: () => "OWN MODEL PROVIDERS" }));
 vi.mock("./keys/KeysPage", () => ({ KeysPage: () => "OTHER KEYS" }));
 vi.mock("./keys/AggregateQuotaCard", () => ({ AggregateQuotaCard: () => "QUOTA CARD" }));
 vi.mock("./ImageModelSettings", () => ({ ImageModelSettings: () => "IMAGE CONFIG" }));

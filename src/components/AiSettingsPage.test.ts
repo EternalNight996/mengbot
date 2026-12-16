@@ -21,7 +21,7 @@ vi.mock("@/state/store", async (original) => {
     useStore: () => ({ state: { config: fx.config, instances: [], bots: [] }, dispatch: fx.dispatch }),
   };
 });
-vi.mock("./EnginesSettings", () => ({ EnginesSettings: () => "OWN ENGINES" }));
+vi.mock("./own/OwnModelProviders", () => ({ OwnModelProviders: () => "OWN MODEL PROVIDERS" }));
 vi.mock("./keys/KeysPage", () => ({ KeysPage: () => "OTHER KEYS" }));
 vi.mock("./keys/MengBotAccountCard", () => ({ MengBotAccountCard: () => "ACCOUNT CARD" }));
 vi.mock("./keys/AggregateQuotaCard", () => ({ AggregateQuotaCard: () => "QUOTA CARD" }));
@@ -177,4 +177,3 @@ describe("the AI settings page", () => {
     await vi.waitFor(() => expect(text()).toContain("already been restored once"));
   });
 });
-
