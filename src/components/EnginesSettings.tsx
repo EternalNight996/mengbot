@@ -5,7 +5,7 @@ import { api, useStore, type InstanceInfo } from "@/state/store";
 import { EngineCard, EngineSections, RefreshEngines, engineReady } from "./EngineLibrary";
 import { DshDesktopEngine } from "./EngineDesktopApp";
 import { MergedDeepSeekCard } from "./EngineDesktopMerge";
-import { deepseekHarnessPair, isMergedRow, mergedEngineRows } from "@/lib/engine-merge";
+import { deepseekHarnessPair, isMergedRow, mergedEngineRows, type DeepSeekHarnessPair } from "@/lib/engine-merge";
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
 import { t } from "@/lib/i18n";
@@ -530,6 +530,20 @@ export function EngineRow({ instance, instances = [], bare = false }: { instance
   );
 }
 
+/** One row for two records: the subscription's card, with the desktop app's own panel and switch inside it. Both
+ *  pages that list engines draw this row, so the app is never a second card on one page and a merged block on another. */
+export function MergedEngineRow({ pair, instances, bare = false }: {
+  pair: DeepSeekHarnessPair;
+  instances: readonly InstanceInfo[];
+  bare?: boolean;
+}) {
+  return (
+    <MergedDeepSeekCard pair={pair} instances={instances} bare={bare}>
+      <EngineRowBody instance={pair.subscription} instances={instances} />
+    </MergedDeepSeekCard>
+  );
+}
+
 function simpleStatus(instance: InstanceInfo, ready: boolean): string {
   if (ready) return instance.snapshot.authenticated === true && instance.snapshot.account?.email ? instance.snapshot.account.email : t("onboarding.engines.ready");
   return instance.snapshot.state === "available" && instance.snapshot.authenticated === false ? t("model.signInRequired") : t("onboarding.engines.needsSetup");
@@ -663,11 +677,7 @@ export function EnginesSettings({ simple = false, more, bare = false }: { simple
   };
   const renderEngine = (instance: InstanceInfo, bare = false) => {
     const group = groupOf(instance);
-    if (pair && isMergedRow(instance, pair)) {
-      return <MergedDeepSeekCard pair={pair} instances={state.instances} bare={bare}>
-        <EngineRowBody instance={pair.subscription} instances={state.instances} />
-      </MergedDeepSeekCard>;
-    }
+    if (pair && isMergedRow(instance, pair)) return <MergedEngineRow pair={pair} instances={state.instances} bare={bare} />;
     return group
       ? <AccountsCard group={group} accounts={groups.get(group)!} advanced={<><ModelSwitches instance={instance} /><EngineAdvanced instance={instance} /></>} bare={bare} />
       : <EngineRow instance={instance} instances={state.instances} bare={bare} />;

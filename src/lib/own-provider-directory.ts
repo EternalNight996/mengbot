@@ -1,5 +1,6 @@
 import { DOMESTIC_PRESETS, type DomesticPreset } from "@/components/OpenAiCompatServers";
 import { engineReady } from "@/components/EngineLibrary";
+import { deepseekHarnessPair, type DeepSeekHarnessPair } from "@/lib/engine-merge";
 import { KEY_CATALOG, savedState, type KeyEntry } from "@/components/keys/key-catalog";
 import type { ConfigStatus, InstanceInfo } from "@/state/store";
 
@@ -39,6 +40,17 @@ export function providerLayer(instance: InstanceInfo): ProviderLayer {
 
 export function instancesInLayer(instances: readonly InstanceInfo[], layer: ProviderLayer): InstanceInfo[] {
   return instances.filter((instance) => providerLayer(instance) === layer);
+}
+
+/**
+ * The subscription/app pair as the self-configured page can draw it: the subscription must be a live row of layer ②
+ * and the app a live row of layer ④, which is where the two of them sit on that page. When only one half is live the
+ * pair is null, so no row is ever dropped for a merge this page cannot show.
+ */
+export function seatMergePair(instances: readonly InstanceInfo[]): DeepSeekHarnessPair | null {
+  const pair = deepseekHarnessPair(instances);
+  if (!pair) return null;
+  return providerLayer(pair.subscription) === "subscription" && providerLayer(pair.desktop) === "local" ? pair : null;
 }
 
 export function seatInstances(instances: readonly InstanceInfo[], seat: DirectLoginSeat): InstanceInfo[] {

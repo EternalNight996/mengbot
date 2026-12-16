@@ -1,7 +1,7 @@
 import { useId, useMemo } from "react";
 import { ChevronDown, Settings2 } from "lucide-react";
 import { CacheKeepWarmSettings } from "../CacheKeepWarmSettings";
-import { EngineAdvanced, EngineRow, HiddenEngines } from "../EnginesSettings";
+import { EngineAdvanced, EngineRow, HiddenEngines, MergedEngineRow } from "../EnginesSettings";
 import { AccountsCard, accountGroupOf, type AccountGroup } from "../EngineAccounts";
 import { RefreshEngines } from "../EngineLibrary";
 import { ModelSwitches } from "../ModelSwitches";
@@ -11,18 +11,20 @@ import { KEY_CATALOG } from "../keys/key-catalog";
 import { MengBotAccountCard } from "../keys/MengBotAccountCard";
 import { AddedEndpointCard, ApiVendorDirectory, RestrictedPlanVendors } from "./OwnApiVendorDirectory";
 import { addedServers } from "@/lib/openai-compat-endpoints";
+import { isMergedRow, mergedEngineRows, type DeepSeekHarnessPair } from "@/lib/engine-merge";
 import { useStore, type InstanceInfo } from "@/state/store";
 import { t } from "@/lib/i18n";
 import {
   API_VENDORS, DIRECT_LOGIN_SEATS, RESTRICTED_PRESETS, fallbackSeatInstances, instancesInLayer, isSeatSignedIn, normalizeVendorUrl,
-  seatInstances, type DirectLoginSeat,
+  seatInstances, seatMergePair, type DirectLoginSeat,
 } from "@/lib/own-provider-directory";
 
 const CUSTOM_KEY_ENTRY = KEY_CATALOG.find((entry) => entry.id === "openaiCompat");
 const TOOL_KEY_ENTRY = KEY_CATALOG.find((entry) => entry.id === "opencodeProviders");
 
-/** Renders one seat of the direct-login layer. Multiple accounts of Claude or ChatGPT stay on their shared card. */
-function SeatRows({ rows }: { rows: InstanceInfo[] }) {
+/** Renders one seat of the direct-login layer. Multiple accounts of Claude or ChatGPT stay on their shared card, and
+ *  the DeepSeek seat draws the subscription and the desktop app as the one card they are. */
+function SeatRows({ rows, pair, instances }: { rows: InstanceInfo[]; pair: DeepSeekHarnessPair | null; instances: readonly InstanceInfo[] }) {
   const groups = new Map<AccountGroup, InstanceInfo[]>();
   for (const instance of rows) {
     const group = accountGroupOf(instance);
@@ -34,24 +36,28 @@ function SeatRows({ rows }: { rows: InstanceInfo[] }) {
   };
   return (
     <>
-      {rows.filter((instance) => !accountGroupOf(instance) || groupOf(instance)).map((instance) => {
+      {mergedEngineRows(rows, pair).filter((instance) => !accountGroupOf(instance) || groupOf(instance)).map((instance) => {
         const group = groupOf(instance);
+        if (pair && isMergedRow(instance, pair)) return <MergedEngineRow key={instance.instanceId} pair={pair} instances={instances} />;
         if (group) {
           return (
             <AccountsCard key={`${group}-${instance.instanceId}`} group={group} accounts={groups.get(group)!}
               advanced={<><ModelSwitches instance={instance} /><EngineAdvanced instance={instance} /></>} />
           );
         }
-        return <EngineRow key={instance.instanceId} instance={instance} />;
+        return <EngineRow key={instance.instanceId} instance={instance} instances={instances} />;
       })}
     </>
   );
 }
 
-function SeatCard({ seat, rows, signedIn, fallback }: { seat: DirectLoginSeat; rows: InstanceInfo[]; signedIn: boolean; fallback: boolean }) {
+function SeatCard({ seat, rows, signedIn, fallback, pair, instances }: {
+  seat: DirectLoginSeat; rows: InstanceInfo[]; signedIn: boolean; fallback: boolean;
+  pair: DeepSeekHarnessPair | null; instances: readonly InstanceInfo[];
+}) {
   return (
     <div data-subscription-seat={seat.id} data-subscription-seat-state={signedIn ? "signedIn" : "signedOut"} data-subscription-seat-fallback={fallback ? "true" : undefined} className="contents">
-      <SeatRows rows={rows} />
+      <SeatRows rows={rows} pair={pair} instances={instances} />
     </div>
   );
 }
@@ -60,6 +66,8 @@ function SeatCard({ seat, rows, signedIn, fallback }: { seat: DirectLoginSeat; r
 function SubscriptionAccountsLayer() {
   const { state } = useStore();
   const headingId = useId();
+  // The subscription and the desktop app are one card here too: same records, same merged row the Engines page draws.
+  const pair = useMemo(() => seatMergePair(state.instances), [state.instances]);
   const seats = useMemo(() => DIRECT_LOGIN_SEATS.map((seat) => {
     const live = seatInstances(state.instances, seat);
     // A seat the live registry has not reported yet still renders its real setup card (Install / Sign in), never
@@ -80,7 +88,9 @@ function SubscriptionAccountsLayer() {
         </div>
       </div>
       <div data-subscription-seats className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] items-start gap-3 px-4">
-        {seats.map(({ seat, rows, signedIn: online, fallback }) => <SeatCard key={seat.id} seat={seat} rows={rows} signedIn={online} fallback={fallback} />)}
+        {seats.map(({ seat, rows, signedIn: online, fallback }) => (
+          <SeatCard key={seat.id} seat={seat} rows={rows} signedIn={online} fallback={fallback} pair={pair} instances={state.instances} />
+        ))}
       </div>
     </section>
   );
@@ -90,7 +100,12 @@ function SubscriptionAccountsLayer() {
 function AdvancedAccessLayer() {
   const { state } = useStore();
   const headingId = useId();
-  const local = useMemo(() => instancesInLayer(state.instances, "local"), [state.instances]);
+  // The subscription seat already draws the desktop app when both halves are live: its own row here would be the same
+  // program a second time, so the merged pair removes it. With only one half live, nothing is removed.
+  const local = useMemo(
+    () => mergedEngineRows(instancesInLayer(state.instances, "local"), seatMergePair(state.instances)),
+    [state.instances],
+  );
   const managedUrls = useMemo(() => new Set([
     ...API_VENDORS.flatMap((vendor) => vendor.preset ? [normalizeVendorUrl(vendor.preset.url)] : []),
     ...RESTRICTED_PRESETS.map((preset) => normalizeVendorUrl(preset.url)),

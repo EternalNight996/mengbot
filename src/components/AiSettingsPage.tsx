@@ -188,7 +188,8 @@ function priceOf(model: ModelAvailability): string {
   return model.source === "own" ? t("settings.ai.priceByUse") : "";
 }
 
-function ModelSelect({ capability, value, options, onChange, client }: {
+/** The model dropdown of one capability: exported so a test can drive it without the whole page. */
+export function ModelSelect({ capability, value, options, onChange, client }: {
   capability: AiCapabilityId;
   value: string;
   options: ModelAvailability[];
