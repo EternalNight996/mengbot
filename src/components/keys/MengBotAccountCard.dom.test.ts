@@ -110,9 +110,14 @@ describe("the MengBot account card", () => {
     bridge(connected());
     render();
     await vi.waitFor(() => expect(text()).toContain("1200 dreamcoin"));
-    // The card wears the account's own mark instead of an "MB" placeholder.
-    expect(host.querySelector("[data-mengbot-mark]")).not.toBeNull();
-    expect(host.querySelector("[data-mengbot-deer]")).not.toBeNull();
+    // The card wears the account's own mascot instead of an "MB" placeholder: the 28px slot draws the simplified crop.
+    const mascot = host.querySelector("[data-mengbot-mascot]");
+    expect(mascot).not.toBeNull();
+    expect(mascot?.getAttribute("data-mengbot-mascot")).toBe("simple");
+    expect(mascot?.getAttribute("viewBox")).toBe("64 46 192 160");
+    expect(mascot?.getAttribute("aria-hidden")).toBe("true");
+    expect(mascot?.querySelector('path[fill="#2B1B56"]')).not.toBeNull();
+    expect(mascot?.querySelector('path[fill="#E0C8A2"]')).not.toBeNull();
     expect(text()).toContain("owner@example.test");
     expect(text()).toContain("2 models");
     expect(host.querySelector("[data-mengbot-account]")?.getAttribute("data-mengbot-account")).toBe("connected");

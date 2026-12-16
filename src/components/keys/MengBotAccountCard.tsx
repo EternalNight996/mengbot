@@ -3,7 +3,7 @@
 // short user_code while a device grant waits. It never sees a token, and it has no way to ask for one.
 import { BadgeCheck, Coins, ExternalLink, Loader2, LogIn, LogOut, RefreshCw, ShieldAlert } from "lucide-react";
 import { useMengBotAccount } from "@/hooks/use-mengbot-account";
-import { MengBotAvatar } from "@/components/MengBotAvatar";
+import { MengBotMascotAvatar } from "@/components/MengBotMascot";
 import { openExternalLink } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
 import { useStore } from "@/state/store";
@@ -31,7 +31,7 @@ export function MengBotAccountCard() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <MengBotAvatar size={28} />
+            <MengBotMascotAvatar size={28} />
             <span className="text-[14px] font-medium text-ink">{t("mengbotAccount.title")}</span>
             {status === "connected" && <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[11px] text-success">
               <BadgeCheck size={12} aria-hidden="true" />{t("mengbotAccount.connected")}</span>}

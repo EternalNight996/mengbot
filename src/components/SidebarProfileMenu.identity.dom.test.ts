@@ -211,8 +211,9 @@ describe("bottom account entry: one unified MengBot account", () => {
     const logout = row("accounts-sign-out")!;
     expect(apiRow.textContent).toContain("mengbot996@163.com");
     expect(apiRow.textContent).toContain("已开通");
-    // The identity row wears the mark at 18px: 16px lost the antler fork, and the row has no room for a bigger slot.
-    expect(apiRow.querySelector("[data-mengbot-mark]")).not.toBeNull();
+    // The identity row wears the mascot at 18px: 16px loses the head lamp's bead, and the row has no room for more.
+    expect(apiRow.querySelector("[data-mengbot-mascot]")).not.toBeNull();
+    expect(apiRow.querySelector("[data-mengbot-mascot]")?.getAttribute("data-mengbot-mascot")).toBe("simple");
     expect(apiRow.querySelector("[data-mengbot-avatar]")?.getAttribute("data-mengbot-avatar")).toBe("18");
     expect(apiRow.parentElement?.textContent).toContain("MengBot 账号");
     expect(logout.textContent).toBe("退出登录");
@@ -426,15 +427,20 @@ describe("bottom account entry: one unified MengBot account", () => {
     installOgb({ api, accounts });
     mount();
     await vi.waitFor(() => expect(trigger().textContent).toContain("mengbot996@163.com"));
-    // The API identity has no picture of its own, so the mark stands in — an initial never did.
-    expect(trigger().querySelector("[data-mengbot-mark]")).not.toBeNull();
-    expect(trigger().querySelector("[data-mengbot-deer]")).not.toBeNull();
-    expect(trigger().querySelector("[data-mengbot-mark]")?.getAttribute("aria-hidden")).toBe("true");
+    // The API identity has no picture of its own, so the mascot stands in — an initial never did.
+    const mascot = trigger().querySelector("[data-mengbot-mascot]");
+    expect(mascot).not.toBeNull();
+    // At the entry's 30px slot it is the simplified crop: the plate and the lamp bead, no blush under the eyes.
+    expect(mascot?.getAttribute("data-mengbot-mascot")).toBe("simple");
+    expect(mascot?.getAttribute("aria-hidden")).toBe("true");
+    expect(mascot?.querySelector('path[fill="#2B1B56"]')).not.toBeNull();
+    expect(mascot?.querySelector('circle[fill="#E0C8A2"]')).not.toBeNull();
+    expect(mascot?.querySelector("[data-mengbot-mascot-group=\"cheek\"]")).toBeNull();
 
     // The collapsed rail draws the same mark at its own size.
     flushSync(() => mount({ iconOnly: true, rail: true }));
     await vi.waitFor(() => expect(trigger().getAttribute("aria-label")).toContain("mengbot996@163.com"));
-    expect(trigger().querySelector("[data-mengbot-mark]")).not.toBeNull();
+    expect(trigger().querySelector("[data-mengbot-mascot]")).not.toBeNull();
 
     // Someone with a real Cloud photo keeps it: the mark only stands in for a missing picture.
     flushSync(() => root.unmount());
@@ -443,7 +449,7 @@ describe("bottom account entry: one unified MengBot account", () => {
     fx.config = { profile: { name: "Local Owner", email: "local-owner@example.test", avatarUrl: "/owner.png" } };
     mount();
     await vi.waitFor(() => expect(trigger().textContent).toContain("Local Owner"));
-    expect(trigger().querySelector("[data-mengbot-mark]")).toBeNull();
+    expect(trigger().querySelector("[data-mengbot-mascot]")).toBeNull();
     expect(trigger().querySelector('img[src="/owner.png"]')).not.toBeNull();
   });
 
@@ -542,8 +548,8 @@ describe("AccountsSheet on the native rail or main page", () => {
     const onClose = mountSheet();
     await vi.waitFor(() => expect(host.querySelector("[data-accounts-mengbot]")?.textContent).toContain("mengbot996@163.com"));
     expect(host.querySelector("[data-accounts-mengbot]")?.textContent).toContain("MengBot account");
-    // The sheet's MengBot card wears the mark, next to the same words.
-    expect(host.querySelector("[data-accounts-mengbot] [data-mengbot-mark]")).not.toBeNull();
+    // The sheet's MengBot card wears the mascot, next to the same words.
+    expect(host.querySelector("[data-accounts-mengbot] [data-mengbot-mascot]")).not.toBeNull();
     expect(host.querySelector("[data-accounts-mengbot]")?.textContent).toContain("API enabled");
     expect(host.querySelector("[data-accounts-active]")).toBeNull();
     expect(sheetButton()?.textContent).toBe("Sign out");

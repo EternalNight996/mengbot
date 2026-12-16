@@ -13,7 +13,7 @@ import { CLOSE, Heading, PRIMARY, QUIET, SCREEN, SHEET } from "./cloud-buy/parts
 import { ConfirmDialog } from "./ConfirmDialog";
 import { codeDigits, SignInScreen } from "./cloud-buy/SignInScreen";
 import type { SidebarMenuItem } from "./SidebarPopoverMenu";
-import { MengBotAvatar } from "./MengBotAvatar";
+import { MengBotMascotAvatar } from "./MengBotMascot";
 
 export interface AccountsAccess {
   /** This app's own page: who is signed in. Any other page has none. */
@@ -132,9 +132,9 @@ export function mengbotAccountMenuItem(api: MengBotApiIdentity, onSelect: () => 
     ...(api.email ? { title: api.email } : {}),
     subtitle: t("mengbotAccount.connected"),
     // The account's own mark, not a generic check: this row is the MengBot account, and the row text says so. 18px
-    // rather than the row's 16px icon box: at 16 the antler fork closes up into one cream mass, and the avatar may
-    // stand 1px proud of the icon column without touching the label (the row has a 2px gap and no clipping).
-    icon: <MengBotAvatar size={18} />,
+    // rather than the row's 16px icon box: at 16 the head lamp loses its bead, and the avatar may stand 1px proud of
+    // the icon column without touching the label (the row has a 2px gap and no clipping).
+    icon: <MengBotMascotAvatar size={18} />,
     onSelect,
   };
 }
@@ -306,7 +306,7 @@ export function AccountsSheet({ onClose, adding = null, note: given = null }: { 
           {active && !given && <p data-accounts-active className="truncate text-[14px] text-ink" title={active.email}>{t("accounts.heading")} {active.email}</p>}
           {active && mengbot && !given && <p data-accounts-mengbot-status className="inline-flex items-center gap-1.5 text-[13px] text-success"><BadgeCheck size={14} aria-hidden="true" className="shrink-0" />{t("accounts.mengbotConnected")}</p>}
           {!active && mengbot && !given && <div data-accounts-mengbot className="rounded-lg border border-hairline/40 bg-raised px-3 py-2">
-            <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink"><MengBotAvatar size={18} />{t("mengbotAccount.title")}<span className="font-normal text-success">{t("mengbotAccount.connected")}</span></p>
+            <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink"><MengBotMascotAvatar size={18} />{t("mengbotAccount.title")}<span className="font-normal text-success">{t("mengbotAccount.connected")}</span></p>
             {mengbot.email && <p className="truncate text-[13px] text-ink-secondary" title={mengbot.email}>{mengbot.email}</p>}
           </div>}
           {note && <p role="status" data-accounts-note className="text-[13px] leading-5 text-ink-secondary">{note}</p>}

@@ -29,7 +29,7 @@ import { signOutMengBotAccount } from "@/lib/mengbot-signout";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { AccountMoveStatus, useAccountMove, type AccountMoveKind } from "./AccountMove";
 import { InitialsAvatar } from "./Avatar";
-import { MengBotAvatar } from "./MengBotAvatar";
+import { MengBotMascotAvatar } from "./MengBotMascot";
 import { cloudAvatarUrl } from "@/lib/cloud-avatar";
 import { DiscordIcon } from "./DiscordIcon";
 import { AboutDialog } from "./AboutDialog";
@@ -105,7 +105,7 @@ export function profileLabel(profile?: { name?: string; email?: string }): strin
 }
 
 /**
- * The account entry's own avatar. A real Cloud photo always wins; with no photo the MengBot mark stands in, because
+ * The account entry's own avatar. A real Cloud photo always wins; with no photo the MengBot mascot stands in, because
  * initials were only ever standing in for a missing picture — and someone with neither a name nor an address ("?") has
  * no identity for a mark to stand for either.
  */
@@ -124,7 +124,7 @@ function AccountEntryAvatar({
   fontSize?: number;
   className?: string;
 }) {
-  if (!avatarUrl && initials !== "?") return <MengBotAvatar size={size} />;
+  if (!avatarUrl && initials !== "?") return <MengBotMascotAvatar size={size} />;
   return <InitialsAvatar initials={initials} avatarUrl={avatarUrl} size={size} fallback={fallback} fontSize={fontSize} className={className} />;
 }
 
