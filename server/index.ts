@@ -540,9 +540,15 @@ bindThreadLogCapProvider(() => threadEventLogMaxBytes(cfg));
 bindDecisionRetention(() => decisionRetentionDays(cfg.decisions?.retentionDays));
 bindSafetyFloor(() => cfg);
  const customDomainVerifier = createCustomDomainVerifier({ environmentId: ENVIRONMENT_ID });
+// The fallback email sign-in talks to the retired Cloud control plane (accounts.mengbot.com.cn / the companion
+// control plane). After the cutover it is opt-in only: a deployment either names a compatible account service in
+// MB_ACCOUNT_SIGNIN_URL, or explicitly asks for the legacy control plane with MB_LEGACY_CONTROL_PLANE_SIGNIN=1.
+// The public cloud signs browsers in through the unified device grant below instead.
+const legacyControlPlaneSignIn = process.env.MB_LEGACY_CONTROL_PLANE_SIGNIN === "1";
+const accountSignInBase = process.env.MB_ACCOUNT_SIGNIN_URL?.trim();
 const emailSignIn = createEmailSignIn({
-  allow: signInAllowList,
-  accountBase: process.env.MB_ACCOUNT_SIGNIN_URL,
+  allow: accountSignInBase || legacyControlPlaneSignIn ? signInAllowList : { admins: [], members: [] },
+  accountBase: accountSignInBase,
 });
 const deviceSignIn = createDeviceSignIn({
   allow: signInAllowList,
