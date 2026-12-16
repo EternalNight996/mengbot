@@ -43,7 +43,7 @@ describe("MengBot, every person's helper", () => {
     expect(again.bots).toHaveLength(1);
     const meng = placeMengBots(again)[0]!;
     expect(["小梦", "MengBot"]).toContain(meng.name);
-    expect(meng).toMatchObject({ color: "orange", mascotBody: "deer", chiefOfStaff: true, defaultBot: {} });
+    expect(meng).toMatchObject({ color: "orange", mascotBody: "owl", chiefOfStaff: true, defaultBot: {} });
     expect(intros(again, meng)).toHaveLength(1);
   });
 
@@ -64,7 +64,7 @@ describe("MengBot, every person's helper", () => {
     store.createBot({ name: "Writer", title: "Writer", soul: "Write." });
     const before = structuredClone(store.bot(chief.id));
     const meng = boot(store)!;
-    expect(meng).toMatchObject({ name: "小梦", color: "orange", mascotBody: "deer", defaultBot: {} });
+    expect(meng).toMatchObject({ name: "小梦", color: "orange", mascotBody: "owl", defaultBot: {} });
     expect(meng.chiefOfStaff).toBeFalsy();
     expect(chiefLevel(meng)).toBe(true);
     expect(store.bot(chief.id)).toEqual(before);
@@ -86,7 +86,7 @@ describe("MengBot, every person's helper", () => {
     store.createBot({ name: "Writer" });
     const adopted = boot(store)!;
     expect(adopted.id).toBe(seeded.id);
-    expect(adopted).toMatchObject({ name: "Jarvis", color: "orange", mascotBody: "deer", chiefOfStaff: true, defaultBot: {} });
+    expect(adopted).toMatchObject({ name: "Jarvis", color: "orange", mascotBody: "owl", chiefOfStaff: true, defaultBot: {} });
     expect(store.bots).toHaveLength(2);
     expect(history).toHaveLength(2);
     expect(store.messagesFor(first).map((message) => message.id)).toEqual(history);

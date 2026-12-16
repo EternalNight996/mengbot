@@ -174,7 +174,7 @@ export function BotProfileAvatarCard({
             <div className="mb-2 mt-4 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
               {t("botIdentity.body")}
             </div>
-            {/* Eleven bodies: six columns read as 6 + 5 rather than leaving a lone tile on a third row. */}
+            {/* Twelve bodies: six columns read as two even rows of six. */}
             <div className="grid grid-cols-6 gap-1.5">
               {MASCOT_BODY_IDS.map((id) => (
                 <BodyButton key={id} id={id} name={MASCOT_BODIES[id].name} bot={bot} color={shownColor} active={shownBody === id} busy={busy} onPatch={onPatch} />

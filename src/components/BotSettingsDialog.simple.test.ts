@@ -495,11 +495,13 @@ describe("the hero", () => {
 describe("the avatar editor", () => {
   const editor = (bot: Bot) => capture(() => AvatarEditorCard({ bot, activeState: "idle", onPatch: patch, onClose }));
 
-  it("shows the eleven bodies (Deer first) and twelve colors, with the Halloween bodies and the faces behind More looks", () => {
+  it("shows the twelve bodies (守夜 first) and twelve colors, with the Halloween bodies and the faces behind More looks", () => {
     const bot = makeBot();
     const rendered = editor(bot);
-    expect(rendered.html.match(/aria-label="Use the \w+ body"/g)).toHaveLength(11);
+    expect(rendered.html.match(/aria-label="Use the [^"]+ body"/g)).toHaveLength(12);
+    expect(rendered.html.indexOf('aria-label="Use the 守夜 body"')).toBeLessThan(rendered.html.indexOf('aria-label="Use the Deer body"'));
     expect(rendered.html.indexOf('aria-label="Use the Deer body"')).toBeLessThan(rendered.html.indexOf('aria-label="Use the Cursor body"'));
+    expect(find(rendered, "aria-label", "Use the 守夜 body").props["aria-pressed"]).toBe(false);
     expect(find(rendered, "aria-label", "Use the Deer body").props["aria-pressed"]).toBe(false);
     expect(rendered.html.match(/aria-label="Use \w+ mascot color"/g)).toHaveLength(12);
     expect(rendered.html).not.toContain(">Halloween<");
@@ -552,12 +554,12 @@ describe("the avatar editor", () => {
     expect(patch).toHaveBeenLastCalledWith({ avatarCrop: "mascot", color: "green", mascotExpression: null, mascotBody: "cursor", mascotFaceColor: null });
   });
 
-  it("shows the built-in MengBot's new orange deer mascot in the selected first Deer tile, never a static logo or the legacy peach", () => {
+  it("shows the built-in MengBot's orange 守夜 owl in the selected first tile, never a static logo or the legacy peach", () => {
     const rendered = editor(makeBot({ defaultBot: {}, color: "chrome" }));
-    expect(find(rendered, "aria-label", "Use the Deer body").props["aria-pressed"]).toBe(true);
+    expect(find(rendered, "aria-label", "Use the 守夜 body").props["aria-pressed"]).toBe(true);
     expect(find(rendered, "aria-label", "Use the Cursor body").props["aria-pressed"]).toBe(false);
     expect(find(rendered, "aria-label", "Use the Star body").props["aria-pressed"]).toBe(false);
-    expect(rendered.html.match(/data-meng-mascot="deer"/g)).toHaveLength(1);
+    expect(rendered.html.match(/data-meng-mascot="owl"/g)).toHaveLength(1);
     expect(rendered.html.toLowerCase()).toContain("#e78531");
     expect(rendered.html).not.toContain("app-icon.svg");
     expect(rendered.html).not.toContain("data-meng-deer-avatar");
@@ -565,36 +567,36 @@ describe("the avatar editor", () => {
     expect(rendered.html).not.toContain("mascot-base");
   });
 
-  it("resets the built-in MengBot to orange and its deer mascot", () => {
+  it("resets the built-in MengBot to orange and its owl mascot", () => {
     const rendered = editor(makeBot({ defaultBot: {}, color: "blue", mascotBody: "star", mascotExpression: "proud", mascotFaceColor: "black", avatarUrl: "/api/attachments/cat.webp", avatarCrop: "mascot" }));
     expect(rendered.html).not.toContain("app-icon.svg");
     expect(find(rendered, "aria-label", "Use the Star body").props["aria-pressed"]).toBe(true);
     click(find(rendered, "data-avatar-reset"));
-    expect(patch).toHaveBeenLastCalledWith({ avatarCrop: "mascot", color: "orange", mascotExpression: null, mascotBody: "deer", mascotFaceColor: null });
+    expect(patch).toHaveBeenLastCalledWith({ avatarCrop: "mascot", color: "orange", mascotExpression: null, mascotBody: "owl", mascotFaceColor: null });
   });
 
-  it("recolours the deer directly, records chrome as an explicit chrome-deer choice, and lets a chosen body win", () => {
-    const deer = editor(makeBot({ defaultBot: {}, color: "chrome" }));
-    click(find(deer, "aria-label", "Use blue mascot color"));
+  it("recolours the owl directly, records chrome as an explicit chrome-owl choice, and lets a chosen body win", () => {
+    const owl = editor(makeBot({ defaultBot: {}, color: "chrome" }));
+    click(find(owl, "aria-label", "Use blue mascot color"));
     expect(patch).toHaveBeenLastCalledWith({ color: "blue" });
-    click(find(deer, "aria-label", "Use pink mascot color"));
+    click(find(owl, "aria-label", "Use pink mascot color"));
     expect(patch).toHaveBeenLastCalledWith({ color: "pink" });
-    click(find(deer, "aria-label", "Use chrome mascot color"));
-    expect(patch).toHaveBeenLastCalledWith({ color: "chrome", mascotBody: "deer" });
-    click(find(deer, "aria-label", "Use the Star body"));
+    click(find(owl, "aria-label", "Use chrome mascot color"));
+    expect(patch).toHaveBeenLastCalledWith({ color: "chrome", mascotBody: "owl" });
+    click(find(owl, "aria-label", "Use the Star body"));
     expect(patch).toHaveBeenLastCalledWith({ mascotBody: "star", color: "orange" });
-    click(find(deer, "aria-label", "Use the Deer body"));
-    expect(patch).toHaveBeenLastCalledWith({ mascotBody: "deer", color: "orange" });
+    click(find(owl, "aria-label", "Use the 守夜 body"));
+    expect(patch).toHaveBeenLastCalledWith({ mascotBody: "owl", color: "orange" });
 
     const chosen = editor(makeBot({ defaultBot: {}, color: "blue", mascotBody: "star" }));
     expect(find(chosen, "aria-label", "Use the Star body").props["aria-pressed"]).toBe(true);
-    expect(find(chosen, "aria-label", "Use the Deer body").props["aria-pressed"]).toBe(false);
+    expect(find(chosen, "aria-label", "Use the 守夜 body").props["aria-pressed"]).toBe(false);
     expect(find(chosen, "aria-label", "Use the Cursor body").props["aria-pressed"]).toBe(false);
     expect(chosen.html).not.toContain("app-icon.svg");
     expect(chosen.html).not.toContain("data-meng-deer-avatar");
     expect(chosen.html).not.toContain("data-meng-peach");
-    click(find(chosen, "aria-label", "Use the Deer body"));
-    expect(patch).toHaveBeenLastCalledWith({ mascotBody: "deer" });
+    click(find(chosen, "aria-label", "Use the 守夜 body"));
+    expect(patch).toHaveBeenLastCalledWith({ mascotBody: "owl" });
   });
 
   it("edits facial feature color without changing body color or expression", () => {

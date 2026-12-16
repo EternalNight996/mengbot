@@ -10,6 +10,7 @@ import {
   type MengAvatarProps,
 } from "./Avatar";
 import { DEFAULT_MASCOT_BODY, MASCOT_BODIES } from "../../shared/mascot-bodies";
+import { MENG_COLORS } from "@/lib/mascot";
 
 const render = (props: Partial<MengAvatarProps>) =>
   renderToStaticMarkup(createElement(MengAvatar, { color: "green", animated: false, ...props }));
@@ -46,12 +47,22 @@ describe("MengAvatar body", () => {
   });
 });
 
-describe("MengAvatar's owl mark (the built-in helper's own look)", () => {
-  it("draws the owl instead of a mascot body when the slot asks for the helper's look", () => {
-    const markup = render({ color: "orange", bodyId: "deer", defaultMascot: true });
+describe("MengAvatar's owl look (the built-in helper's own)", () => {
+  it("keeps the design's flat crop in a small slot, where the exported drawing is the one that reads", () => {
+    const markup = render({ color: "orange", bodyId: "owl", defaultMascot: true, size: 28 });
     expect(markup).toContain('data-default-mascot="owl"');
-    expect(markup).not.toContain(MASCOT_BODIES.deer.clip);
+    expect(markup).toContain('data-mengbot-mascot="simple"');
     expect(markup).not.toContain("data-meng-mascot");
+    expect(markup).not.toContain(MASCOT_BODIES.owl.clip);
+  });
+
+  it("draws the same owl through the mascot engine in a bigger slot, so expression, colour and face colour apply", () => {
+    const markup = render({ color: "orange", bodyId: "owl", defaultMascot: true, size: 64 });
+    expect(markup).not.toContain("data-default-mascot");
+    expect(markup).toContain('data-meng-mascot="owl"');
+    expect(markup).toContain(MASCOT_BODIES.owl.clip);
+    expect(markup).toContain('data-meng-owl-face="discs"');
+    expect(markup).toContain('data-meng-owl-face="beak"');
   });
 
   it("keeps drawing the body it is given in a slot that previews bodies, orange deer included", () => {
@@ -62,10 +73,10 @@ describe("MengAvatar's owl mark (the built-in helper's own look)", () => {
   });
 
   it("keeps the slot's own size and accessible label", () => {
-    const markup = render({ size: 64, label: "小梦", defaultMascot: true });
-    expect(markup).toContain("width:64px");
+    const markup = render({ size: 64, label: "小梦", bodyId: "owl", defaultMascot: true });
+    expect(markup).toContain('width="64px"');
     expect(markup).toContain('aria-label="小梦"');
-    expect(markup).toContain('data-mengbot-mascot="detail"');
+    expect(markup).toContain('data-meng-mascot="owl"');
   });
 });
 
@@ -139,24 +150,23 @@ describe("BotAvatar's two avatar outcomes", () => {
 describe("BotAvatar for the built-in MengBot", () => {
   const renderMeng = (bot: Partial<BotAvatarProps["bot"]> = {}) => renderBot({ defaultBot: {}, color: "chrome", ...bot });
   const stops = (markup: string) => [...markup.matchAll(/stop-color="([^"]+)"/g)].map((match) => match[1]!.toLowerCase());
-  /** The 守夜 owl mark's own plate colour, in the design's literal hexes (never a bot gradient). */
-  const OWL_PLATE = "#2B1B56";
 
-  /** The official look in each shape a record can arrive in: no body from before bodies existed, or the shipped deer. */
+  /** The official look in each shape a record can arrive in: no body from before bodies existed, the owl it ships with,
+   * or the deer releases up to beta.24 gave it. */
   const OFFICIAL_LOOKS: Array<Partial<BotAvatarProps["bot"]>> = [
     {},
     { mascotBody: null },
+    { mascotBody: "owl" },
+    { color: "orange", mascotBody: "owl" },
     { mascotBody: "deer" },
     { color: "orange", mascotBody: "deer" },
   ];
 
-  it("draws the 守夜 owl mark for the helper's own look instead of a mascot body", () => {
+  it("draws 守夜 for the helper's own look, whatever body an older record carries", () => {
     for (const bot of OFFICIAL_LOOKS) {
       const markup = renderMeng(bot);
-      expect(markup, JSON.stringify(bot)).toContain('data-default-mascot="owl"');
-      // The mark is brand: the design's own flat hexes, and none of the mascot-body engine.
-      expect(markup, JSON.stringify(bot)).toContain(OWL_PLATE);
-      expect(markup, JSON.stringify(bot)).not.toContain("data-meng-mascot");
+      expect(markup, JSON.stringify(bot)).toContain('data-meng-mascot="owl"');
+      expect(markup, JSON.stringify(bot)).toContain(MASCOT_BODIES.owl.clip);
       expect(markup, JSON.stringify(bot)).not.toContain(MASCOT_BODIES.deer.clip);
       expect(markup, JSON.stringify(bot)).not.toContain("{{GRADIENT}}");
       expect(markup, JSON.stringify(bot)).not.toContain("<img");
@@ -168,20 +178,29 @@ describe("BotAvatar for the built-in MengBot", () => {
     }
   });
 
-  it("uses the requested size and accessible label", () => {
-    const markup = renderToStaticMarkup(createElement(BotAvatar, { bot: { defaultBot: {}, color: "orange", mascotBody: "deer", name: "参谋长" }, size: 64 }));
-    expect(markup).toContain("width:64px");
-    expect(markup).toContain("height:64px");
+  it("keeps the design's flat crop in a small slot, and its label", () => {
+    const markup = renderToStaticMarkup(createElement(BotAvatar, { bot: { defaultBot: {}, color: "orange", mascotBody: "deer", name: "参谋长" }, size: 28 }));
     expect(markup).toContain('aria-label="参谋长"');
-    // Above 32px the detailed crop is the one with room for the cheek and the lamp ring.
-    expect(markup).toContain('data-mengbot-mascot="detail"');
-    expect(markup).not.toContain("meng-avatar-float");
+    expect(markup).toContain('data-default-mascot="owl"');
+    expect(markup).toContain('data-mengbot-mascot="simple"');
+    expect(markup).not.toContain("data-meng-mascot");
     expect(markup).not.toContain("app-icon.svg");
   });
 
-  it("keeps the owl mark while an uploaded picture exists but the mascot crop is active", () => {
+  it("uses the requested size and accessible label above the flat-crop threshold", () => {
+    const markup = renderToStaticMarkup(createElement(BotAvatar, { bot: { defaultBot: {}, color: "orange", mascotBody: "deer", name: "参谋长" }, size: 64 }));
+    expect(markup).toContain('width="64px"');
+    expect(markup).toContain('height="64px"');
+    expect(markup).toContain('aria-label="参谋长"');
+    expect(markup).toContain('data-meng-mascot="owl"');
+    // A mascot body, not the flat crop: it floats at idle like every other animated mascot.
+    expect(markup).toContain("meng-avatar-float");
+    expect(markup).not.toContain("app-icon.svg");
+  });
+
+  it("keeps the owl while an uploaded picture exists but the mascot crop is active", () => {
     const markup = renderMeng({ name: "MengBot", avatarUrl: "/api/attachments/cat.webp", avatarCrop: "mascot" });
-    expect(markup).toContain('data-default-mascot="owl"');
+    expect(markup).toContain('data-meng-mascot="owl"');
     expect(markup).not.toContain("/api/attachments/cat.webp");
     expect(markup).not.toContain("app-icon.svg");
     expect(markup).not.toContain("data-meng-peach");
@@ -199,23 +218,24 @@ describe("BotAvatar for the built-in MengBot", () => {
     }
   });
 
-  it("keeps the owl through every stored colour, and draws the colour again only once a body is chosen", () => {
+  it("repaints the owl with every stored colour, and with the body its person chose instead", () => {
     for (const color of ["blue", "pink", "green", "purple"] as const) {
       const markup = renderMeng({ name: "MengBot", color });
-      expect(markup, color).toContain('data-default-mascot="owl"');
-      // Brand hexes, never a per-bot gradient: the official look does not repaint with the colour picker.
-      expect(stops(markup), color).toHaveLength(0);
+      expect(markup, color).toContain('data-meng-mascot="owl"');
+      // The owl is a real mascot body: the colour picker paints it, exactly as it paints the deer.
+      expect(stops(markup), color).toHaveLength(3);
+      expect(stops(markup)[1], color).toBe(MENG_COLORS[color].toLowerCase());
       for (const banned of ["app-icon.svg", "<img", "<image", "data-meng-peach", "mascot-base", "data-meng-deer-avatar"]) expect(markup, color).not.toContain(banned);
     }
     const chosen = renderMeng({ color: "blue", mascotBody: "hexagon" });
-    expect(chosen).not.toContain("data-default-mascot");
+    expect(chosen).not.toContain('data-meng-mascot="owl"');
     expect(chosen).toContain('data-meng-mascot="hexagon"');
     expect(stops(chosen)[1]).toBe("#377fe6");
   });
 
   it("reads an explicitly stored deer as the official look too, so a legacy chrome record draws the owl", () => {
     const chromeDeer = renderMeng({ name: "MengBot", color: "chrome", mascotBody: "deer" });
-    expect(chromeDeer).toContain('data-default-mascot="owl"');
+    expect(chromeDeer).toContain('data-meng-mascot="owl"');
     expect(chromeDeer).not.toContain('data-meng-mascot="deer"');
     expect(chromeDeer).not.toContain("app-icon.svg");
   });

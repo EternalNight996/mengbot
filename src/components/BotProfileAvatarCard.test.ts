@@ -107,21 +107,21 @@ describe("BotProfileAvatarCard body picker", () => {
 
 describe("BotProfileAvatarCard for the built-in MengBot", () => {
   const stops = (markup: string) => [...markup.matchAll(/stop-color="([^"]+)"/g)].map((match) => match[1]!.toLowerCase());
+  const owlMarks = (markup: string) => markup.match(/data-meng-mascot="owl"/g) ?? [];
   const deerMarks = (markup: string) => markup.match(/data-meng-mascot="deer"/g) ?? [];
-  const owlMarks = (markup: string) => markup.match(/data-default-mascot="owl"/g) ?? [];
   const pressed = (id: keyof typeof MASCOT_BODIES) => `aria-pressed="true" aria-label="Use the ${MASCOT_BODIES[id].name} body"`;
   const unpressed = (id: keyof typeof MASCOT_BODIES) => `aria-pressed="false" aria-label="Use the ${MASCOT_BODIES[id].name} body"`;
 
-  it("puts Deer first and presses it for the helper's default look: the large preview is the owl mark, the ten expression previews and the deer tile are the deer", () => {
+  it("puts 守夜 first and presses it for the helper's default look: the large preview and all ten expression previews are the owl", () => {
     const markup = renderCard(makeBot({ defaultBot: {}, color: "chrome" }));
-    expect(MASCOT_BODY_IDS[0]).toBe("deer");
-    // The large preview is the bot's own avatar, and the helper's own look is the owl mark; the body tiles and the ten
-    // expression previews below still draw the body they preview.
-    expect(owlMarks(markup)).toHaveLength(1);
-    expect(deerMarks(markup)).toHaveLength(11);
-    expect(markup).toContain(pressed("deer"));
+    expect(MASCOT_BODY_IDS[0]).toBe("owl");
+    // The large preview, the ten expression previews and the pressed first tile are all the one owl the helper now wears.
+    expect(owlMarks(markup)).toHaveLength(12);
+    // Every other body tile (the deer's included) still draws the body it previews.
+    expect(deerMarks(markup)).toHaveLength(1);
+    expect(markup).toContain(pressed("owl"));
     expect(markup).toContain(unpressed("cursor"));
-    expect(markup).toContain('aria-label="Use the Deer body"');
+    expect(markup).toContain('aria-label="Use the 守夜 body"');
     expect(stops(markup)).toContain("#e78531");
     expect(markup).not.toContain("app-icon.svg");
     expect(markup).not.toContain("<img");
@@ -130,11 +130,11 @@ describe("BotProfileAvatarCard for the built-in MengBot", () => {
     expect(markup).not.toContain("mascot-base");
   });
 
-  it("recolors the expression previews and the deer tile when only the colour changed, while the owl mark keeps its brand hexes", () => {
+  it("recolors the preview, the expression previews and the pressed owl tile when only the colour changed", () => {
     const markup = renderCard(makeBot({ defaultBot: {}, color: "blue" }));
-    expect(owlMarks(markup)).toHaveLength(1);
-    expect(deerMarks(markup)).toHaveLength(11);
-    expect(markup).toContain(pressed("deer"));
+    expect(owlMarks(markup)).toHaveLength(12);
+    expect(deerMarks(markup)).toHaveLength(1);
+    expect(markup).toContain(pressed("owl"));
     expect(markup).toContain(unpressed("cursor"));
     const colors = new Set(stops(markup));
     expect(colors.has("#377fe6")).toBe(true);
@@ -143,17 +143,17 @@ describe("BotProfileAvatarCard for the built-in MengBot", () => {
     expect(markup).not.toContain("data-meng-peach");
   });
 
-  it("presses the chosen body instead of the deer, still keeping Deer as an available first option", () => {
+  it("presses the chosen body instead of the owl, still keeping 守夜 as an available first option", () => {
     const markup = renderCard(makeBot({ defaultBot: {}, color: "blue", mascotBody: "hexagon" }));
     expect(markup).not.toContain("app-icon.svg");
     expect(markup).not.toContain("data-meng-deer-avatar");
     expect(markup).not.toContain("data-meng-peach");
     expect(markup).toContain(MASCOT_BODIES.hexagon.fit);
     expect(markup).toContain(pressed("hexagon"));
-    expect(markup).toContain(unpressed("deer"));
+    expect(markup).toContain(unpressed("owl"));
     expect(markup).toContain(unpressed("cursor"));
-    // Only the unpressed Deer tile still shows what choosing it would bring back.
-    expect(deerMarks(markup)).toHaveLength(1);
+    // Only the unpressed 守夜 tile still shows what choosing it would bring back.
+    expect(owlMarks(markup)).toHaveLength(1);
   });
 
   it("still shows an uploaded picture with a flat crop instead of the deer", () => {

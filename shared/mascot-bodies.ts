@@ -17,7 +17,7 @@
 import { z } from "zod";
 
 /** Every selectable body id, in the order the picker shows them. */
-export const MASCOT_BODY_IDS = ["deer", "cursor", "blob", "circle", "squircle", "capsule", "drop", "shield", "hexagon", "diamond", "star"] as const;
+export const MASCOT_BODY_IDS = ["owl", "deer", "cursor", "blob", "circle", "squircle", "capsule", "drop", "shield", "hexagon", "diamond", "star"] as const;
 
 export type MascotBodyId = (typeof MASCOT_BODY_IDS)[number];
 
@@ -41,6 +41,14 @@ export interface MascotBody {
 export const DEFAULT_MASCOT_BODY: MascotBodyId = "squircle";
 
 export const MASCOT_BODIES: Record<MascotBodyId, MascotBody> = {
+  owl: {
+    id: "owl",
+    name: "守夜",
+    fit: "translate(0 0) scale(1.142705)",
+    body: "\n    <path fill=\"{{GRADIENT}}\" d=\"M71 46 C61.66667 32.66667 58.66667 21.33333 62 12 C71.33333 18.66667 81 30.66667 91 48 Z\"/>\n    <path fill=\"{{GRADIENT}}\" d=\"M129 46 C138.33333 32.66667 141.33333 21.33333 138 12 C128.66667 18.66667 119 30.66667 109 48 Z\"/>\n    <path fill=\"{{GRADIENT}}\" d=\"M100 40 C142 40 161 68 161 108 C161 156 137 190 100 190 C63 190 39 156 39 108 C39 68 58 40 100 40 Z\"/>\n    <path fill=\"#FFFFFF\" opacity=\"0.12\" d=\"M60 118 C48 134 48 160 58 178 C68 164 71 138 67 122 Z\"/>\n    <path fill=\"#FFFFFF\" opacity=\"0.12\" d=\"M140 118 C152 134 152 160 142 178 C132 164 129 138 133 122 Z\"/>\n    <circle cx=\"100\" cy=\"70\" r=\"12\" fill=\"#E0C8A2\" opacity=\"0.16\"/>\n    <circle cx=\"100\" cy=\"70\" r=\"6\" fill=\"#E0C8A2\"/>\n  ",
+    clip: "<path d=\"M100 40 C142 40 161 68 161 108 C161 156 137 190 100 190 C63 190 39 156 39 108 C39 68 58 40 100 40 Z\"/>",
+    anchor: { x: 114.27, y: 136, scale: 0.791 },
+  },
   deer: {
     id: "deer",
     name: "Deer",

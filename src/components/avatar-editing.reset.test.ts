@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import { RESET_DEFAULT_BOT_MASCOT_PATCH, RESET_MASCOT_PATCH, mascotBodyPatch, mascotColorPatch, resetMascotPatch } from "./avatar-editing";
 
 describe("resetMascotPatch", () => {
-  it("returns the built-in MengBot to its default orange deer mascot, clearing every custom expression and ink choice", () => {
+  it("returns the built-in MengBot to its default orange owl mascot, clearing every custom expression and ink choice", () => {
     const patch = resetMascotPatch({ defaultBot: {} });
-    expect(patch).toEqual({ avatarCrop: "mascot", color: "orange", mascotExpression: null, mascotBody: "deer", mascotFaceColor: null });
+    expect(patch).toEqual({ avatarCrop: "mascot", color: "orange", mascotExpression: null, mascotBody: "owl", mascotFaceColor: null });
     expect(patch).toBe(RESET_DEFAULT_BOT_MASCOT_PATCH);
-    // JSON must carry every cleared key: an explicit deer replaces a custom body, never a missing key.
-    expect(JSON.parse(JSON.stringify(patch))).toMatchObject({ mascotBody: "deer", color: "orange", avatarCrop: "mascot", mascotExpression: null, mascotFaceColor: null });
+    // JSON must carry every cleared key: an explicit owl replaces a custom body, never a missing key.
+    expect(JSON.parse(JSON.stringify(patch))).toMatchObject({ mascotBody: "owl", color: "orange", avatarCrop: "mascot", mascotExpression: null, mascotFaceColor: null });
     expect(Object.hasOwn(patch, "mascotBody")).toBe(true);
   });
 
@@ -24,10 +24,10 @@ describe("resetMascotPatch", () => {
   });
 });
 
-describe("picking colours and bodies for the built-in helper's deer", () => {
+describe("picking colours and bodies for the built-in helper's owl", () => {
   const legacy = { defaultBot: {}, color: "chrome" as const, mascotBody: null };
 
-  it("recolours the official deer directly for ordinary colour picks, without swapping its body", () => {
+  it("recolours the official owl directly for ordinary colour picks, without swapping its body", () => {
     for (const color of ["blue", "pink", "green", "orange"] as const) {
       expect(mascotColorPatch(legacy, color)).toEqual({ color });
     }
@@ -35,8 +35,8 @@ describe("picking colours and bodies for the built-in helper's deer", () => {
   });
 
   it("records chrome as an explicit choice so an old helper turned chrome stays chrome instead of reading as the orange legacy default", () => {
-    expect(mascotColorPatch(legacy, "chrome")).toEqual({ color: "chrome", mascotBody: "deer" });
-    expect(mascotColorPatch({ defaultBot: { person: "ada@example.test" }, color: "orange" as const, mascotBody: null }, "chrome")).toEqual({ color: "chrome", mascotBody: "deer" });
+    expect(mascotColorPatch(legacy, "chrome")).toEqual({ color: "chrome", mascotBody: "owl" });
+    expect(mascotColorPatch({ defaultBot: { person: "ada@example.test" }, color: "orange" as const, mascotBody: null }, "chrome")).toEqual({ color: "chrome", mascotBody: "owl" });
     expect(mascotColorPatch({ defaultBot: {}, color: "orange" as const, mascotBody: "deer" as const }, "chrome")).toEqual({ color: "chrome" });
     expect(mascotColorPatch({ defaultBot: {}, color: "orange" as const, mascotBody: "star" as const }, "chrome")).toEqual({ color: "chrome" });
   });

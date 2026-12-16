@@ -21,12 +21,13 @@ const renderDeer = (color: Parameters<typeof MengAvatar>[0]["color"], extra: Rec
 const stopsOf = (markup: string) => [...markup.matchAll(/stop-color="([^"]+)"/g)].map((match) => match[1]!.toLowerCase());
 
 describe("the deer mascot silhouette", () => {
-  it("is the first shipped body, a real catalog entry with its own name", () => {
-    expect(MASCOT_BODY_IDS[0]).toBe("deer");
+  it("is a real catalog entry with its own name, second behind the built-in helper's 守夜", () => {
+    expect(MASCOT_BODY_IDS[0]).toBe("owl");
+    expect(MASCOT_BODY_IDS[1]).toBe("deer");
     expect(MASCOT_BODIES.deer).toEqual(DEER_SILHOUETTE);
     expect(DEER_SILHOUETTE.id).toBe("deer");
     expect(DEER_SILHOUETTE.name).toBe("Deer");
-    expect(MASCOT_BODY_IDS).toEqual(["deer", "cursor", "blob", "circle", "squircle", "capsule", "drop", "shield", "hexagon", "diamond", "star"]);
+    expect(MASCOT_BODY_IDS).toEqual(["owl", "deer", "cursor", "blob", "circle", "squircle", "capsule", "drop", "shield", "hexagon", "diamond", "star"]);
   });
 
   it("draws a new chibi deer — branching antlers, leaf ears, a muzzle and rosy cheeks — not the official logo or the peach", () => {
@@ -89,11 +90,17 @@ describe("the deer mascot silhouette", () => {
   });
 });
 
-describe("MengBot's orange deer defaults", () => {
-  it("names orange and the deer as the built-in helper's own look", () => {
+describe("MengBot's orange owl defaults", () => {
+  it("names orange and the owl as the built-in helper's own look", () => {
     expect(DEFAULT_BOT_COLOR).toBe("orange");
-    expect(DEFAULT_BOT_BODY).toBe("deer");
+    expect(DEFAULT_BOT_BODY).toBe("owl");
     expect(MENG_COLORS[DEFAULT_BOT_COLOR]).toBe("#E78531");
+  });
+
+  it("still counts the deer earlier releases shipped as the official look, and never a body the person picked", () => {
+    expect(isOfficialDefaultBotLook({ defaultBot: {}, mascotBody: "deer" })).toBe(true);
+    expect(isOfficialDefaultBotLook({ defaultBot: {}, mascotBody: "owl" })).toBe(true);
+    expect(isOfficialDefaultBotLook({ defaultBot: {}, mascotBody: "hexagon" })).toBe(false);
   });
 
   it("draws a legacy chrome helper record (no body chosen) as orange, never as chrome or the logo", () => {

@@ -665,15 +665,20 @@ describe("Apps pop-up", () => {
     const box = FACE_BOX + 30;
     const centre = FACE_BOX / 2;
     for (const body of Object.values(MASCOT_BODIES)) {
-      const d = body.body.match(/ d="([^"]+)"/)![1]!;
-      expect(d.replace(/[-\d.\s]/g, ""), body.id).toMatch(/^[MCZ]+$/);
+      // Every path in the body markup, not just its first: the hand-drawn bodies (the deer, the 守夜 owl) are multi-part
+      // art whose ears, antlers or wings reach further than the outline they hang off.
+      const paths = [...body.body.matchAll(/ d="([^"]+)"/g)].map((match) => match[1]!);
+      expect(paths.length, body.id).toBeGreaterThan(0);
       const [x, y, scale] = body.fit.match(/-?\d*\.?\d+/g)!.map(Number) as [number, number, number];
-      const numbers = d.match(/-?\d*\.?\d+/g)!.map(Number);
-      // A cubic stays inside its control points' hull and distance from the centre is convex, so the farthest control
-      // point bounds the outline.
       let reach = 0;
-      for (let i = 0; i + 1 < numbers.length; i += 2) {
-        reach = Math.max(reach, Math.hypot(x + numbers[i]! * scale - centre, y + numbers[i + 1]! * scale - centre));
+      for (const d of paths) {
+        expect(d.replace(/[-\d.\s]/g, ""), body.id).toMatch(/^[MCZ]+$/);
+        const numbers = d.match(/-?\d*\.?\d+/g)!.map(Number);
+        // A cubic stays inside its control points' hull and distance from the centre is convex, so the farthest control
+        // point bounds the outline.
+        for (let i = 0; i + 1 < numbers.length; i += 2) {
+          reach = Math.max(reach, Math.hypot(x + numbers[i]! * scale - centre, y + numbers[i + 1]! * scale - centre));
+        }
       }
       expect((reach / box) * USED_BY_AVATAR_SIZE, body.id).toBeLessThan(10);
     }

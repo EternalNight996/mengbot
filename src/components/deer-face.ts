@@ -1,4 +1,5 @@
-import type { Ring } from "./cursor-face-data";
+import type { AuthoredClosedEye, AuthoredFrame, AuthoredOpenEye } from "./face-geometry.ts";
+import { authoredFaceFrame, catchlightGlow, closedEye, faceRings, openEye, type AuthoredFace } from "./face-geometry.ts";
 
 /**
  * The deer mascot's own face shapes. The shared cursor dataset draws heavy, tilted polygons that give a
@@ -7,53 +8,18 @@ import type { Ring } from "./cursor-face-data";
  * reduced motion) while drawing softer, rounded eyes from this small, isolated table instead.
  *
  * Everything here is in face space, the coordinates the engine's face is authored in (face centre 120,122.5).
- * Only the deer silhouette turns this on; every other mascot keeps the untouched cursor shapes.
+ * The maths lives in face-geometry.ts, which the owl's own table shares; only the deer silhouette turns this on.
  */
 
-export type DeerOpenEye = {
-  kind: "open";
-  cx: number;
-  cy: number;
-  /** horizontal and vertical radius of the rounded eye. */
-  rx: number;
-  ry: number;
-  /** clockwise degrees in the y-down face space. */
-  tilt?: number;
-  /** How lively the catchlights are, 0..1. Drowsy eyes keep only a faint glimmer. */
-  sparkle?: number;
-};
-
-export type DeerClosedEye = {
-  kind: "closed";
-  cx: number;
-  cy: number;
-  /** Half the width of the soft arc. */
-  rx: number;
-  /** Signed sagitta: negative arches up like a happy smile, positive bows down like a sleepy lid. */
-  curve: number;
-  /** Thickest part of the tapered lash. */
-  weight?: number;
-  tilt?: number;
-};
-
+export type DeerOpenEye = AuthoredOpenEye;
+export type DeerClosedEye = AuthoredClosedEye;
 export type DeerEye = DeerOpenEye | DeerClosedEye;
+export type DeerMouth = AuthoredFace["mouth"];
+export type DeerFace = AuthoredFace;
+export type DeerFrame = AuthoredFrame;
 
-export type DeerMouth = {
-  /** Centre on the face. */
-  x: number;
-  y: number;
-  /** Half width of the smile curve. */
-  halfWidth: number;
-  /** Positive bows down into a smile, negative turns down at the corners. */
-  bow: number;
-  /** Degrees, positive clockwise. */
-  angle?: number;
-};
-
-export type DeerFace = { left: DeerEye; right: DeerEye; mouth: DeerMouth };
-
-const open = (cx: number, cy: number, rx: number, ry: number, tilt = 0, sparkle = 1): DeerOpenEye => ({ kind: "open", cx, cy, rx, ry, tilt, sparkle });
-const closed = (cx: number, cy: number, rx: number, curve: number, weight = 8.4, tilt = 0): DeerClosedEye => ({ kind: "closed", cx, cy, rx, curve, weight, tilt });
+const open = openEye;
+const closed = closedEye;
 
 const EYES = (): DeerFace => ({
   left: open(91.2, 119.4, 15.4, 19.6, -3),
@@ -209,109 +175,12 @@ const STATE_FACE: Record<string, number> = {
 
 export const deerExpressionForState = (state: string): number => STATE_FACE[state] ?? 0;
 
-const POINTS = 48;
-const TAU = Math.PI * 2;
-
-const rotate = (x: number, y: number, degrees: number): [number, number] => {
-  if (!degrees) return [x, y];
-  const radians = (degrees * Math.PI) / 180;
-  const c = Math.cos(radians);
-  const s = Math.sin(radians);
-  return [x * c - y * s, x * s + y * c];
-};
-
-/** A smooth rounded eye, clockwise from its rightmost point. */
-function openRing(eye: DeerOpenEye): Ring {
-  return Array.from({ length: POINTS }, (_, index): [number, number] => {
-    const angle = (index / POINTS) * TAU;
-    const [x, y] = rotate(Math.cos(angle) * eye.rx, Math.sin(angle) * eye.ry, eye.tilt ?? 0);
-    return [eye.cx + x, eye.cy + y];
-  });
-}
-
-/**
- * A soft, tapered lid: a thick arc that melts into fine tips instead of a blunt bar. The outline walks the
- * same clockwise right -> bottom -> left -> top loop as an open eye so the engine's spring can morph
- * between the two without a jump.
- */
-function closedRing(eye: DeerClosedEye): Ring {
-  const weight = eye.weight ?? 8.4;
-  const tilt = eye.tilt ?? 0;
-  const half = weight / 2;
-  const at = (u: number, side: 1 | -1): [number, number] => {
-    const slope = -2 * eye.curve * u;
-    const length = Math.hypot(eye.rx, slope);
-    const w = half * Math.pow(Math.max(0, 1 - u * u), 0.42);
-    // Unit normal with positive y at the crown; + is the lower edge, - the upper edge.
-    const nx = (-slope / length) * w * side;
-    const ny = (eye.rx / length) * w * side;
-    const [x, y] = rotate(u * eye.rx + nx, eye.curve * (1 - u * u) + ny, tilt);
-    return [eye.cx + x, eye.cy + y];
-  };
-  const ring: Ring = [];
-  for (let index = 0; index <= POINTS / 2; index++) {
-    const u = 1 - (index / (POINTS / 2)) * 2;
-    ring.push(at(u, 1));
-  }
-  for (let index = 1; index < POINTS / 2; index++) {
-    const u = -1 + (index / (POINTS / 2)) * 2;
-    ring.push(at(u, -1));
-  }
-  return ring;
-}
-
-const eyeRing = (eye: DeerEye): Ring => (eye.kind === "open" ? openRing(eye) : closedRing(eye));
-const eyeOpen = (eye: DeerEye): number => (eye.kind === "open" ? 1 : 0);
-const eyeSparkle = (eye: DeerEye): number => (eye.kind === "open" ? eye.sparkle ?? 1 : 0);
-
 /** Every designed face as ready-to-blend polygons. */
-const RINGS: Ring[][] = DEER_FACES.map((face) => [eyeRing(face.left), eyeRing(face.right)]);
+const RINGS: AuthoredFrame["rings"][] = faceRings(DEER_FACES);
 
-export type DeerFrame = {
-  rings: Ring[];
-  /** 0 for a closed lid, 1 for a wide-open eye; catchlights follow this so lashes never wear white dots. */
-  open: [number, number];
-  /** How bright the catchlights should be on each open eye. */
-  sparkle: [number, number];
-  mouth: { x: number; y: number; halfWidth: number; bow: number; angle: number };
-};
-
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
-
-/**
- * How visible an eye's catchlights may be: only on an open eye, scaled by its liveliness, and gone as soon as the
- * lids narrow past `blink` 0.74 on the way to 0.42 — so a blink, a soft lash or a sleeping eye never shows white
- * dots sitting on the lid.
- */
-export function deerCatchlightGlow(open: number, sparkle: number, blink: number): number {
-  return clamp01(open * sparkle * clamp01((blink - 0.42) / 0.32));
-}
+/** The same catchlight rule the owl shares: only on an open eye, never sitting on a closing lid. */
+export const deerCatchlightGlow = catchlightGlow;
 
 /** The deer's face at a point in the engine's morph between two expression slots. */
-export function deerFaceFrame(fromIndex: number, toIndex: number, progress: number): DeerFrame {
-  const from = DEER_FACES[fromIndex] ?? DEER_FACES[0]!;
-  const to = DEER_FACES[toIndex] ?? DEER_FACES[0]!;
-  const fromRings = RINGS[fromIndex] ?? RINGS[0]!;
-  const toRings = RINGS[toIndex] ?? RINGS[0]!;
-  const t = Math.min(1, Math.max(0, progress));
-  const rings = t >= 1 || from === to
-    ? toRings.map((ring) => ring.map(([x, y]): [number, number] => [x, y]))
-    : fromRings.map((ring, eye) => ring.map(([x, y], point): [number, number] => [lerp(x, toRings[eye]![point]![0], t), lerp(y, toRings[eye]![point]![1], t)]));
-  const [fl, fr] = [from.left, from.right];
-  const [tl, tr] = [to.left, to.right];
-  // Exact endpoints at rest, so a settled face is identical to its table entry and never jitters by an epsilon.
-  const at = (a: number, b: number) => (t <= 0 ? a : t >= 1 ? b : a + (b - a) * t);
-  return {
-    rings,
-    open: [at(eyeOpen(fl), eyeOpen(tl)), at(eyeOpen(fr), eyeOpen(tr))],
-    sparkle: [at(eyeSparkle(fl), eyeSparkle(tl)), at(eyeSparkle(fr), eyeSparkle(tr))],
-    mouth: {
-      x: at(from.mouth.x, to.mouth.x),
-      y: at(from.mouth.y, to.mouth.y),
-      halfWidth: at(from.mouth.halfWidth, to.mouth.halfWidth),
-      bow: at(from.mouth.bow, to.mouth.bow),
-      angle: at(from.mouth.angle ?? 0, to.mouth.angle ?? 0),
-    },
-  };
-}
+export const deerFaceFrame = (fromIndex: number, toIndex: number, progress: number): DeerFrame =>
+  authoredFaceFrame(DEER_FACES, RINGS, fromIndex, toIndex, progress);

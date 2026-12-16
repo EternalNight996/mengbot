@@ -42,7 +42,7 @@ it("makes MengBot a new install's first bot, never deleted, hidden by its switch
   try {
     const [meng] = await bots();
     // The fixture renames its starter; it is still the new install's MengBot.
-    expect(meng).toMatchObject({ color: "orange", mascotBody: "deer", chiefOfStaff: true, defaultBot: {} });
+    expect(meng).toMatchObject({ color: "orange", mascotBody: "owl", chiefOfStaff: true, defaultBot: {} });
     expect(meng.messages.map((message: any) => [message.kind, message.helperIntro])).toEqual([["options", true]]);
 
     const refused = await api("DELETE", `/api/bots/${meng.id}`);

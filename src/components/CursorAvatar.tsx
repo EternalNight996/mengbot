@@ -14,7 +14,9 @@ import {
   mouthFrame,
   type Ring,
 } from "./cursor-face-data"
-import { deerCatchlightGlow, deerFaceFrame } from "./deer-face"
+import { deerFaceFrame } from "./deer-face"
+import { catchlightGlow } from "./face-geometry"
+import { OWL_BEAK_PATH, OWL_CREAM, OWL_FACE_DISCS, OWL_SAND, owlFaceFrame } from "./owl-face"
 import { GLYPH_EASE_MS, MOTION, VIEW_SPAN, bodyTransform, faceTravelUnits, frameFloorMs, morphUnitsPerMs, nextFrameAt, nextMascotFrame, type BodyMotion } from "./mascot-motion"
 import { mascotClock, usePrefersReducedMotion, type MascotTicket } from "./mascot-clock"
 
@@ -921,8 +923,12 @@ export interface CursorAvatarProps {
   eyeColor?: string
   /** Round, softened eyes: the default bot's peach reads friendly rather than stern. */
   cuteFace?: boolean
-  /** Deer mascot only: rounded eyes, soft lids and warm catchlights from the isolated deer face table. */
+  /** The deer mascot only: rounded eyes, soft lids and warm catchlights from the isolated deer face table. */
   deerFace?: boolean
+  /** The 守夜 owl only: its cream face discs, round ink eyes, sand beak and catchlights from the isolated owl face table. */
+  owlFace?: boolean
+  /** The owl's face-disc material, which its catchlights are drawn in too so they read on either face colour. */
+  owlFaceDisc?: string
   title?: string | null
   className?: string
   style?: React.CSSProperties
@@ -960,6 +966,8 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
       eyeColor = "#ffffff",
       cuteFace = false,
       deerFace = false,
+      owlFace = false,
+      owlFaceDisc = OWL_CREAM,
       title,
       className,
       style,
@@ -974,10 +982,10 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
     const mouth = useRef<SVGPathElement | null>(null)
     const glint0 = useRef<SVGCircleElement | null>(null)
     const glint1 = useRef<SVGCircleElement | null>(null)
-    const deerGlintMain0 = useRef<SVGCircleElement | null>(null)
-    const deerGlintMain1 = useRef<SVGCircleElement | null>(null)
-    const deerGlintDot0 = useRef<SVGCircleElement | null>(null)
-    const deerGlintDot1 = useRef<SVGCircleElement | null>(null)
+    const catchlightMain0 = useRef<SVGCircleElement | null>(null)
+    const catchlightMain1 = useRef<SVGCircleElement | null>(null)
+    const catchlightDot0 = useRef<SVGCircleElement | null>(null)
+    const catchlightDot1 = useRef<SVGCircleElement | null>(null)
     const bodyGroup = useRef<SVGGElement | null>(null)
     const bodyContent = useRef<SVGGElement | null>(null)
     const trailLayer = useRef<SVGGElement | null>(null)
@@ -1005,6 +1013,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
       paint,
       cuteFace,
       deerFace,
+      owlFace,
       sizePx: typeof size === 'number' ? size : 160,
     }
 
@@ -1124,9 +1133,14 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
         const ox = g[0] * look
         const oy = g[1] * look
         const shown = displayed(e)
-        // Deer opt in to their own rounded eyes and soft lids; every other mascot keeps the cursor shapes untouched.
-        const deer = p.deerFace ? deerFaceFrame(e.fromExpression, e.expression, e.morph) : null
-        const shaped = deer ? deer.rings : p.cuteFace ? shown.map(roundEyeRing) : shown
+        // The designed mascots opt in to their own rounded eyes and soft lids (the fawn, the owl); every other mascot
+        // keeps the cursor shapes untouched.
+        const face = p.deerFace
+          ? deerFaceFrame(e.fromExpression, e.expression, e.morph)
+          : p.owlFace
+            ? owlFaceFrame(e.fromExpression, e.expression, e.morph)
+            : null
+        const shaped = face ? face.rings : p.cuteFace ? shown.map(roundEyeRing) : shown
         const rings = shaped.map(ring =>
           ring.map((pt): [number, number] => [pt[0] + ox, pt[1] + oy])
         )
@@ -1157,18 +1171,18 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
           )
           el.style.opacity = depth > 0.02 ? '1' : '0'
           const glint = index === 0 ? glint0.current : glint1.current
-          if (glint && !deer) {
+          if (glint && !face) {
             glint.setAttribute('cx', (c[0] - 6).toFixed(2))
             glint.setAttribute('cy', (c[1] - 7).toFixed(2))
             glint.setAttribute('transform', el.getAttribute('transform') ?? '')
             glint.style.opacity = depth > 0.02 ? '0.85' : '0'
           }
-          if (deer) {
+          if (face) {
             // Catchlights live in the eye's own transformed space, so they follow gaze, turn, spin and perspective.
             // They fade out as the lids close (blink) and never appear on a closed-lid expression.
-            const main = index === 0 ? deerGlintMain0.current : deerGlintMain1.current
-            const dot = index === 0 ? deerGlintDot0.current : deerGlintDot1.current
-            const glow = deerCatchlightGlow(deer.open[index]!, deer.sparkle[index]!, blink) * (depth > 0.02 ? 1 : 0)
+            const main = index === 0 ? catchlightMain0.current : catchlightMain1.current
+            const dot = index === 0 ? catchlightDot0.current : catchlightDot1.current
+            const glow = catchlightGlow(face.open[index]!, face.sparkle[index]!, blink) * (depth > 0.02 ? 1 : 0)
             if (main && dot) {
               let halfWidth = 0
               let halfHeight = 0
@@ -1201,9 +1215,12 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
           mouthEl.setAttribute('d', `M${(mcx - 11).toFixed(2)} ${mcy.toFixed(2)} Q${mcx.toFixed(2)} ${(mcy + 7).toFixed(2)} ${(mcx + 11).toFixed(2)} ${mcy.toFixed(2)}`)
           mouthEl.removeAttribute('transform')
           mouthEl.style.opacity = '1'
-        } else if (mouthEl && deer) {
-          const frameGeom = { x: deer.mouth.x, y: deer.mouth.y, angle: (deer.mouth.angle * Math.PI) / 180 }
-          const spec = [deer.mouth.halfWidth, deer.mouth.bow, 0, 0]
+        } else if (mouthEl && face && face.mouth.halfWidth <= 0) {
+          // The owl's resting, sleeping and listening faces have no mouth at all: the beak is the whole mouth there.
+          mouthEl.style.opacity = '0'
+        } else if (mouthEl && face) {
+          const frameGeom = { x: face.mouth.x, y: face.mouth.y, angle: (face.mouth.angle * Math.PI) / 180 }
+          const spec = [face.mouth.halfWidth, face.mouth.bow, 0, 0]
           const baseLongitude = Math.asin(clamp((frameGeom.x - SPHERE_C) / SPHERE_R, -1, 1))
           const longitude = baseLongitude + radians
           const depth = Math.cos(longitude)
@@ -1372,6 +1389,14 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
           {picture ? <image href={picture} x="-15" y="-15" width={VIEW_SPAN} height={VIEW_SPAN} preserveAspectRatio="none" /> : <g transform={silhouette.fit || undefined} dangerouslySetInnerHTML={{ __html: body }} />}
           <g clipPath={`url(#${uid}-clip)`} visibility={picture ? 'hidden' : undefined}>
             <g transform={anchorTransform(silhouette.anchor)}>
+              {owlFace && (
+                /* The owl's two cream face discs, drawn under the eyes exactly as the export draws them. */
+                <g data-meng-owl-face="discs">
+                  {OWL_FACE_DISCS.map((disc, index) => (
+                    <circle key={index} cx={disc.cx} cy={disc.cy} r={disc.r} fill={owlFaceDisc} />
+                  ))}
+                </g>
+              )}
               <path ref={eye0} fill={eyeColor} />
               <path ref={eye1} fill={eyeColor} />
               {cuteFace && (
@@ -1380,14 +1405,17 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
                   <circle ref={glint1} fill="#ffffff" opacity="0.85" r="4.6" />
                 </>
               )}
-              {deerFace && (
+              {(deerFace || owlFace) && (
                 <>
-                  <circle ref={deerGlintMain0} fill="#FFFDF6" opacity="0" />
-                  <circle ref={deerGlintMain1} fill="#FFFDF6" opacity="0" />
-                  <circle ref={deerGlintDot0} fill="#FFFDF6" opacity="0" />
-                  <circle ref={deerGlintDot1} fill="#FFFDF6" opacity="0" />
+                  {/* Two catchlights per eye: the fawn's are warm white, the owl's are its own face-disc material so they
+                      read on a cream face and on a dark one. */}
+                  <circle ref={catchlightMain0} fill={owlFace ? owlFaceDisc : "#FFFDF6"} opacity="0" />
+                  <circle ref={catchlightMain1} fill={owlFace ? owlFaceDisc : "#FFFDF6"} opacity="0" />
+                  <circle ref={catchlightDot0} fill={owlFace ? owlFaceDisc : "#FFFDF6"} opacity="0" />
+                  <circle ref={catchlightDot1} fill={owlFace ? owlFaceDisc : "#FFFDF6"} opacity="0" />
                 </>
               )}
+              {owlFace && <path data-meng-owl-face="beak" d={OWL_BEAK_PATH} fill={OWL_SAND} />}
               {showMouth && (
                 <path
                   ref={mouth}

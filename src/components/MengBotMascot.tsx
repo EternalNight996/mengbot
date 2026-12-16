@@ -16,6 +16,7 @@
 // Colours are the design's literal hexes on both skins: the mark is brand, not theme, so [data-skin] never repaints it.
 import type { ReactElement } from "react";
 import { cn } from "@/lib/cn";
+import { OWL_CREAM, OWL_INK, OWL_PLATE, OWL_SAND } from "./owl-face";
 
 /** The exports' own crop of the head, in their own units — 192x160, not a square: the crop is the head, not the plate. */
 export const MENG_BOT_MASCOT_VIEWBOX = "64 46 192 160";
@@ -23,18 +24,21 @@ export const MENG_BOT_MASCOT_VIEWBOX = "64 46 192 160";
 /** The exports' own full figure, in their own units — 252x246: head, token, wings and feet. */
 export const MENG_BOT_MASCOT_FIGURE_VIEWBOX = "34 44 252 246";
 
-/** tokens.json: 盘紫 plate — body, ear feathers. */
-export const MENG_BOT_MASCOT_PLATE = "#2B1B56";
 /** tokens.json: 盘紫深 plateDeep — the lamp band the bead sits on. */
 export const MENG_BOT_MASCOT_PLATE_DEEP = "#1E1140";
-/** tokens.json: 奶油 cream — the two face discs. */
-export const MENG_BOT_MASCOT_CREAM = "#F7F4EC";
 /** tokens.json: 极光 aurora — the plate's edge, the lamp ring, the blush. */
 export const MENG_BOT_MASCOT_AURORA = "#6C4CFF";
+// The four materials the flat drawing and the live owl body share, defined once in owl-face.ts and named here for the
+// flat crop and its call sites: 盘紫 plate (body, ear feathers), 奶油 cream (the face discs), 暖砂 sand (lamp, beak),
+// 墨 ink (the eyes).
+/** tokens.json: 盘紫 plate — body, ear feathers. */
+export const MENG_BOT_MASCOT_PLATE = OWL_PLATE;
+/** tokens.json: 奶油 cream — the two face discs. */
+export const MENG_BOT_MASCOT_CREAM = OWL_CREAM;
 /** tokens.json: 暖砂 sand — the lamp bead and the beak. */
-export const MENG_BOT_MASCOT_SAND = "#E0C8A2";
+export const MENG_BOT_MASCOT_SAND = OWL_SAND;
 /** tokens.json: 墨 ink — the eyes. */
-export const MENG_BOT_MASCOT_INK = "#17102E";
+export const MENG_BOT_MASCOT_INK = OWL_INK;
 /** tokens.json: statusLight.idle 待命 — the lamp the export draws on the chest token. The same lamp is 工作 sand and 完成
  *  cream; the design switches those two fields to say so, and the geometry never changes. */
 export const MENG_BOT_MASCOT_IDLE_LIGHT = "#9B84FF";

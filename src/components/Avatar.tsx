@@ -21,8 +21,9 @@ import { usePrefersReducedMotion } from "./mascot-clock";
 import { steelBodyImage } from "@/lib/steel-body";
 import { DEER_EYE_INK } from "./deer-silhouette";
 import { deerExpressionForState } from "./deer-face";
-import { DEFAULT_BOT_BODY, effectiveBotColor, isOfficialDefaultBotLook } from "../../shared/default-bot";
-import { MengBotMascotAvatar } from "./MengBotMascot";
+import { OWL_PLATE, owlExpressionForState, owlFacePalette } from "./owl-face";
+import { DEFAULT_BOT_BODY, DEFAULT_BOT_COLOR, effectiveBotColor, isOfficialDefaultBotLook } from "../../shared/default-bot";
+import { MengBotMascotAvatar, MENG_BOT_MASCOT_SIMPLE_MAX } from "./MengBotMascot";
 
 export const EYE_SCALE = 1.12;
 export const MOUTH_WEIGHT = 11;
@@ -66,11 +67,19 @@ function mix(hex: string, toward: string, t: number): string {
     .join("")}`;
 }
 
-const gradientFor = (color: MengColor): [string, string, string] => {
-  if (color === "chrome") return CHROME_GRADIENT;
-  const fill = MENG_COLORS[color] ?? MENG_COLORS.green;
-  return [mix(fill, "#ffffff", 0.55), fill, mix(fill, "#000000", 0.42)];
-};
+/** One fill and its two shades: light at the top-right, deep at the bottom-left. */
+const gradientFromFill = (fill: string): [string, string, string] => [
+  mix(fill, "#ffffff", 0.55),
+  fill,
+  mix(fill, "#000000", 0.42),
+];
+
+const gradientFor = (color: MengColor): [string, string, string] =>
+  color === "chrome" ? CHROME_GRADIENT : gradientFromFill(MENG_COLORS[color] ?? MENG_COLORS.green);
+
+/** 守夜's official finish: the exports' own 盘紫 plate, shaded by the same rule as every other body. The untouched helper
+ * is the purple night watch the design draws; the first colour its person picks is what repaints it. */
+export const OFFICIAL_OWL_GRADIENT: [string, string, string] = gradientFromFill(OWL_PLATE);
 
 export function roomAvatarGradient(color: MengColor): [string, string, string] {
   const fill = `var(--identity-${color})`;
@@ -108,19 +117,22 @@ export type MengAvatarProps = {
   faceColor?: MascotFaceColor | null;
   /** Draw this silhouette instead of the bot's worn body, e.g. the peach the default bot wears. */
   silhouette?: MascotBody | null;
-  /** Draw the 守夜 (C2) night-watch mark instead of a mascot body: the built-in helper's own look, until its person picks a
-   * body of their own. Slots that preview a body rather than a bot (the body pickers, the skin picker) leave it off. */
+  /** This slot draws the built-in helper's own look (守夜). At and below the design's 32px threshold that is the flat
+   * exported crop, which is the drawing that reads at 18–30px; above it the very same owl is a real mascot body, so its
+   * expressions, colour and face colour all apply. Slots that preview a body rather than a bot leave it off. */
   defaultMascot?: boolean;
 };
 
 function MengAvatarComponent(props: MengAvatarProps, ref: React.Ref<MengAvatarHandle>) {
   const { bodyId, color, size, state, motion, motionKey, gaze, trackPointer, animated, label, defaultMascot } = props;
-  // The built-in helper's own look is the owl mark, not a mascot body: one drawing for every state, in the design's own
-  // flat colours on either skin. It keeps the slot's size and its label, so every call site swaps in place.
-  if (defaultMascot) {
+  // The built-in helper's own look is the owl. The small slots keep the design's flat crop, which is the drawing that
+  // reads at 18–30px; anything above 32px is drawn by the mascot engine from MASCOT_BODIES.owl, so the same owl wears
+  // every expression, the chosen colour and the chosen face colour. It keeps the slot's size and its label either way.
+  const slotSize = size ?? DEFAULT_AVATAR_SIZE;
+  if (defaultMascot && slotSize <= MENG_BOT_MASCOT_SIMPLE_MAX) {
     return (
       <span data-default-mascot="owl" className="inline-flex shrink-0">
-        <MengBotMascotAvatar size={size ?? DEFAULT_AVATAR_SIZE} label={label} />
+        <MengBotMascotAvatar size={slotSize} label={label} />
       </span>
     );
   }
@@ -171,6 +183,7 @@ function GradientAvatarComponent(
     bodyId,
     gradient,
     faceColor,
+    defaultMascot = false,
     silhouette: silhouetteOverride,
   }: MengAvatarProps,
   ref: React.Ref<MengAvatarHandle>,
@@ -178,7 +191,15 @@ function GradientAvatarComponent(
   const silhouette = silhouetteOverride ?? MASCOT_BODIES[botMascotBody(bodyId)];
   const chrome = color === "chrome";
   const faceInk = mascotFaceInk(faceColor);
-  const deer = (silhouette as { id?: string }).id === "deer";
+  const silhouetteId = (silhouette as { id?: string }).id;
+  const deer = silhouetteId === "deer";
+  // 守夜 draws its own face (cream discs, ink eyes, sand beak), so the chosen face colour picks that palette first: its
+  // ink is the one that reads on the disc, and its outline still paints the eyes.
+  const owl = silhouetteId === "owl";
+  const owlPalette = owl ? owlFacePalette(faceColor) : null;
+  // The helper's own look wears the design's 盘紫 plate until its person picks a colour: still the default colour means no
+  // colour was ever chosen, so the palette (the helper's default of orange included) must not repaint the official owl.
+  const officialPlate = owl && defaultMascot && color === DEFAULT_BOT_COLOR;
   const inner = useRef<CursorAvatarHandle>(null);
   useImperativeHandle(ref, () => ({
     blink: () => inner.current?.blink(),
@@ -233,15 +254,23 @@ function GradientAvatarComponent(
       <CursorAvatar
         ref={inner}
         state={motionState ?? state}
-        // The deer wears its own designed face for every state; other mascots keep the shared expression pools.
-        expression={deer ? (expression ?? deerExpressionForState(motionState ?? state)) : expression}
+        // The deer and the owl wear their own designed faces for every state; other mascots keep the shared pools.
+        expression={
+          owl
+            ? (expression ?? owlExpressionForState(motionState ?? state))
+            : deer
+              ? (expression ?? deerExpressionForState(motionState ?? state))
+              : expression
+        }
         size={size}
         silhouette={silhouette}
-        gradient={gradient ?? gradientFor(color)}
+        gradient={gradient ?? (officialPlate ? OFFICIAL_OWL_GRADIENT : gradientFor(color))}
         picture={chrome && !faceInk ? steelBodyImage(silhouette.id, size, globalThis.devicePixelRatio ?? 1) : null}
         cuteFace={(silhouette as { id: string }).id === "peach"}
         deerFace={deer}
-        eyeColor={faceInk ?? (deer ? DEER_EYE_INK : chrome ? CHROME_EYES : undefined)}
+        owlFace={owl}
+        owlFaceDisc={owlPalette?.disc}
+        eyeColor={owlPalette?.ink ?? faceInk ?? (deer ? DEER_EYE_INK : chrome ? CHROME_EYES : undefined)}
         title={label ?? null}
         lookAround={lookAround ?? (forward ? 0 : 1)}
         gaze={{ x: (gaze?.x ?? 0) + pointer.x, y: (gaze?.y ?? 0) + pointer.y }}
@@ -322,11 +351,14 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
     // surface reads decides it here. A body its person picked — and any seasonal costume it is dressed in, which is not
     // that body — still draws through the gradient engine, exactly as any other bot's does. Flat crops keep their picture.
     const bodyId = worn ?? (bot.defaultBot ? DEFAULT_BOT_BODY : undefined);
+    // Official look or not, the drawing is the owl: no body at all (records from before bodies existed) and the deer
+    // earlier releases shipped both resolve to the owl; a body its person picked still draws that body.
+    const officialLook = isOfficialDefaultBotLook({ defaultBot: bot.defaultBot, mascotBody: bodyId });
     return (
       <MengAvatar
-        bodyId={bodyId}
+        bodyId={officialLook ? DEFAULT_BOT_BODY : bodyId}
         {...mascotProps}
-        defaultMascot={isOfficialDefaultBotLook({ defaultBot: bot.defaultBot, mascotBody: bodyId })}
+        defaultMascot={officialLook}
         color={color}
         faceColor={bot.mascotFaceColor}
         gradient={readable ? roomAvatarGradient(color) : undefined}

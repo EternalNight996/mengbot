@@ -9,14 +9,16 @@ import {
 } from "../../shared/mascot-bodies.ts";
 
 describe("the generated catalog", () => {
-  it("carries the eleven bodies, the hand-drawn deer mascot first", () => {
-    expect(MASCOT_BODY_IDS).toHaveLength(11);
-    expect(MASCOT_BODY_IDS[0]).toBe("deer");
+  it("carries the twelve bodies, the hand-drawn 守夜 owl first and the deer second", () => {
+    expect(MASCOT_BODY_IDS).toHaveLength(12);
+    expect(MASCOT_BODY_IDS[0]).toBe("owl");
+    expect(MASCOT_BODIES.owl.name).toBe("守夜");
+    expect(MASCOT_BODY_IDS[1]).toBe("deer");
     expect(MASCOT_BODIES.deer.name).toBe("Deer");
     for (const id of MASCOT_BODY_IDS) expect(MASCOT_BODIES[id].id).toBe(id);
   });
 
-  it("defaults to the squircle, leaving the built-in helper's deer an explicit look", () => {
+  it("defaults to the squircle, leaving the built-in helper's owl an explicit look", () => {
     expect(DEFAULT_MASCOT_BODY).toBe("squircle");
   });
 
@@ -51,7 +53,8 @@ describe("botMascotBody", () => {
     expect(botMascotBody("blob")).toBe("blob");
   });
 
-  it("accepts the deer mascot as a real body id", () => {
+  it("accepts the owl and the deer mascots as real body ids", () => {
+    expect(botMascotBody("owl")).toBe("owl");
     expect(botMascotBody("deer")).toBe("deer");
   });
 

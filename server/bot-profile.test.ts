@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseBotProfilePatch } from "./bot/bot-profile.ts";
+import { BOT_BODY_IDS } from "../shared/bot-body.ts";
 
 describe("parseBotProfilePatch (strict — the paired boundary)", () => {
   it("refuses every privilege-bearing bot field by name", () => {
@@ -112,13 +113,14 @@ describe("mascotBody", () => {
     });
   });
 
-  it("maps an unknown body to a readable message", () => {
+  it("maps an unknown body to a readable message naming every body there is", () => {
+    // Built from the catalog, so adding a body (the 守夜 owl, a Dreamy one) can never leave this message stale.
+    const options = `${BOT_BODY_IDS.slice(0, -1).join(", ")}, or ${BOT_BODY_IDS.at(-1)}`;
     expect(parseBotProfilePatch({ mascotBody: "hexagram" } as never, true)).toEqual({
       ok: false,
-      error:
-        "mascotBody must be cursor, blob, circle, squircle, capsule, drop, shield, hexagon, diamond, star, " +
-        "pumpkin, ghost, witch, bat, cat, skull, monster, mummy, vampire, or spider",
+      error: `mascotBody must be ${options}`,
     });
+    expect(options).toContain("owl");
   });
 });
 

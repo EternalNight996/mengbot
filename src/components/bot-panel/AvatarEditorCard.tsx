@@ -146,7 +146,7 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
       <div className="p-3">
         {tab === "bot" && (
           <>
-            {/* Eleven bodies: six columns read as 6 + 5 rather than leaving a lone tile on a third row. */}
+            {/* Twelve bodies: six columns read as two even rows of six. */}
             <div className="grid grid-cols-6 gap-1.5">
               {MASCOT_BODY_IDS.map((id) => bodyButton(id, MASCOT_BODIES[id].name))}
             </div>

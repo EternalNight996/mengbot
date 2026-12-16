@@ -12,16 +12,21 @@ export function defaultBotName(language?: string): string {
   if (!language?.trim()) return DEFAULT_BOT_NAME;
   return /^zh(?:-|$)/i.test(language.trim()) ? DEFAULT_BOT_NAME : DEFAULT_BOT_NAME_EN;
 }
-/** The built-in helper's own look: a warm orange deer mascot, never the chrome test finish or the brand logo. */
+/** The built-in helper's own look: a warm orange mascot, never the chrome test finish or the brand logo. */
 export const DEFAULT_BOT_COLOR: MengColor = "orange";
-/** The body the built-in helper wears by default: MengBot's own chibi deer mascot. */
-export const DEFAULT_BOT_BODY: MascotBodyId = "deer";
+/** The body the built-in helper wears by default: 守夜, MengBot's own night-watch owl. */
+export const DEFAULT_BOT_BODY: MascotBodyId = "owl";
+/** Bodies that are still the helper's official look: the owl it ships with, and the deer releases up to beta.24 gave it.
+ * Both draw the owl; a body its person picks for itself is their own look from then on. */
+export const OFFICIAL_DEFAULT_BOT_BODIES: readonly MascotBodyId[] = [DEFAULT_BOT_BODY, "deer"];
 /** Releases up to beta.18 stored the helper as chrome with no mascot body chosen; that is the old default, not a choice. */
 export const LEGACY_DEFAULT_BOT_COLOR: MengColor = "chrome";
 
-/** True while the helper still wears its official look: a record from before body ids (unset) or the deer body itself. */
+/** True while the helper still wears its official look: a record from before body ids (unset), the owl body, or the deer
+ * body earlier releases shipped. */
 export function isOfficialDefaultBotLook(bot: { defaultBot?: unknown; mascotBody?: unknown }): boolean {
-  return Boolean(bot.defaultBot) && (bot.mascotBody == null || bot.mascotBody === DEFAULT_BOT_BODY);
+  return Boolean(bot.defaultBot)
+    && (bot.mascotBody == null || OFFICIAL_DEFAULT_BOT_BODIES.includes(bot.mascotBody as MascotBodyId));
 }
 
 /** An older record whose chrome only ever meant "the default helper look": no mascot body was chosen over it. Once a

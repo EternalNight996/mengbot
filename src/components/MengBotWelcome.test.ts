@@ -28,8 +28,8 @@ describe("MengBot's first-launch welcome", () => {
       .toEqual({ name: "Jarvis", color: "blue", mascotBody: "blob", welcomed: true, sidebarHidden: false, pinned: true });
   });
 
-  it("Add with the panel never opened keeps the orange deer defaults, even for an old chrome helper record", () => {
-    expect(draftOf(meng)).toMatchObject({ color: "orange", mascotBody: "deer" });
+  it("Add with the panel never opened keeps the orange owl defaults, even for an old chrome helper record", () => {
+    expect(draftOf(meng)).toMatchObject({ color: "orange", mascotBody: "owl" });
     expect(welcomePatch(meng, draftOf(meng), true)).toEqual({ welcomed: true, sidebarHidden: false, pinned: true });
   });
 
@@ -39,12 +39,12 @@ describe("MengBot's first-launch welcome", () => {
     expect(welcomePatch(meng, { ...draftOf(meng), mascotBody: "star" }, false)).toEqual({ mascotBody: "star", color: "orange", welcomed: true, sidebarHidden: true });
   });
 
-  it("records chrome as an explicit chrome deer choice rather than letting it fall back to the legacy orange", () => {
-    expect(welcomePatch(meng, { ...draftOf(meng), color: "chrome" }, true)).toEqual({ color: "chrome", mascotBody: "deer", welcomed: true, sidebarHidden: false, pinned: true });
-    expect(welcomePatch({ ...meng, color: "orange", mascotBody: "deer" }, { ...draftOf({ ...meng, color: "orange", mascotBody: "deer" } as Bot), color: "chrome" }, true)).toEqual({ color: "chrome", welcomed: true, sidebarHidden: false, pinned: true });
+  it("records chrome as an explicit chrome owl choice rather than letting it fall back to the legacy orange", () => {
+    expect(welcomePatch(meng, { ...draftOf(meng), color: "chrome" }, true)).toEqual({ color: "chrome", mascotBody: "owl", welcomed: true, sidebarHidden: false, pinned: true });
+    expect(welcomePatch({ ...meng, color: "orange", mascotBody: "owl" }, { ...draftOf({ ...meng, color: "orange", mascotBody: "owl" } as Bot), color: "chrome" }, true)).toEqual({ color: "chrome", welcomed: true, sidebarHidden: false, pinned: true });
   });
 
-  it("recolours the deer alone when only another colour is picked", () => {
+  it("recolours the owl alone when only another colour is picked", () => {
     expect(welcomePatch(meng, { ...draftOf(meng), color: "blue" }, true)).toEqual({ color: "blue", welcomed: true, sidebarHidden: false, pinned: true });
   });
 
@@ -73,9 +73,9 @@ describe("MengBot's first-launch welcome", () => {
     expect(html).toMatch(/data-mengbot-welcome-panel="closed"[^>]*|inert=""[^>]*data-mengbot-welcome-panel="closed"/);
     expect(html).toContain(t("mengbotWelcome.title", { name: "MengBot" }));
     expect(html).toContain(t("mengbotWelcome.add", { name: "MengBot" }));
-    // The welcome's big picture is already the 守夜 owl mark the helper wears, not the old chrome/peach portrait.
-    expect(html).toContain('data-default-mascot="owl"');
-    expect(html.toUpperCase()).toContain("#2B1B56");
+    // The welcome's big picture is already the 守夜 owl the helper wears, not the old chrome/peach portrait.
+    expect(html).toContain('data-meng-mascot="owl"');
+    expect(html.toUpperCase()).toContain("DATA-MENG-OWL-FACE=\"DISCS\"");
     expect(html).not.toContain("app-icon.svg");
     expect(html).not.toContain("data-meng-peach");
   });

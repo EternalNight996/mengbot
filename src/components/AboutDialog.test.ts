@@ -29,12 +29,12 @@ describe("About", () => {
     expect(html).toContain(`>Connected to bots.example.test · version ${appVersion()}</p>`);
   });
 
-  it("shows the 守夜 owl mark instead of a static app logo or the legacy peach", () => {
+  it("shows 守夜 instead of a static app logo or the legacy peach", () => {
     const html = about({ ogb: { platform: "darwin", app: { version: "0.1.127", ownPage: true } }, location: { host: "127.0.0.1:8799" } });
-    expect(html).toContain('data-default-mascot="owl"');
+    expect(html).toContain('data-meng-mascot="owl"');
     expect(html).toContain("<svg");
     expect(html).toContain('aria-label="MengBot"');
-    expect(html).toContain("#2B1B56");
+    expect(html).toContain('data-meng-owl-face="discs"');
     expect(html).not.toContain('data-meng-mascot="deer"');
     expect(html).not.toContain("<img");
     expect(html).not.toContain("app-icon.svg");
