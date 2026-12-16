@@ -177,6 +177,7 @@
   "server.notify.mention": "{who} hat dich erwähnt",
   "server.notify.wait": "{who} muss nicht mehr warten",
   "server.notify.done": "{who} ist fertig",
+  "server.notify.clientExecuted": "Ausgeführt von {client}",
   "server.notify.inRoom": "{bot} in {room}",
   "server.notify.assistantAnswered": "{title} · deine Assistenz hat geantwortet",
   "server.notify.resultsFrom": "Ergebnisse von {who} sind da",

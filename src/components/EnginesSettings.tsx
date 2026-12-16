@@ -3,6 +3,7 @@ import { Check, Loader2, LogOut, RefreshCw, TriangleAlert } from "lucide-react";
 
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { EngineCard, EngineSections, RefreshEngines, engineReady } from "./EngineLibrary";
+import { DshDesktopEngine } from "./EngineDesktopApp";
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
 import { t } from "@/lib/i18n";
@@ -464,7 +465,7 @@ function EngineSignOutButton({ instance }: { instance: InstanceInfo }) {
   </div>;
 }
 
-export function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: boolean }) {
+export function EngineRow({ instance, instances = [], bare = false }: { instance: InstanceInfo; instances?: readonly InstanceInfo[]; bare?: boolean }) {
   const policyNote = instance.policy && <p className="mb-2 text-[12px] leading-relaxed text-ink-secondary">
     <span className="font-medium text-ink">{t("policy.managedBy", { organization: instance.policy.organizationName })}</span> · {instance.policy.reason}
   </p>;
@@ -481,11 +482,13 @@ export function EngineRow({ instance, bare = false }: { instance: InstanceInfo; 
   return (
     <EngineCard instance={instance} bare={bare}>
       {policyNote}
-      {!engineReady(instance) && <EngineSetup instance={instance} intent={instance.access === "custom" ? "inject" : "cloud"} unframed />}
+      {!engineReady(instance) && instance.driverKind !== "dshDesktop" && <EngineSetup instance={instance} intent={instance.access === "custom" ? "inject" : "cloud"} unframed />}
       {engineReady(instance) && <ApiKeyEngineManage instance={instance} className="mt-3" />}
   {instance.driverKind === "deepseekAgent" && engineReady(instance) && <DeepSeekAccountSection instance={instance} />}
       {/* The setup panel that first said so is gone once the engine is Ready. */}
       {engineReady(instance) && <AppCopyNotice instance={instance} className="mt-3" />}
+      {/* The desktop app: installed where it is, which executable that is, and the sessions it holds here. */}
+      {instance.driverKind === "dshDesktop" && <DshDesktopEngine instance={instance} instances={instances} />}
       {instance.snapshot.update && <EngineUpdateNotice update={instance.snapshot.update} instance={instance} className="mt-3" quiet />}
       {instance.snapshot.warning && <EngineWarningNotice warning={instance.snapshot.warning} className="mt-3" />}
       {engineReady(instance) && instance.snapshot.authenticated === true && instance.authentication?.signOut === true
@@ -638,7 +641,7 @@ export function EnginesSettings({ simple = false, more, bare = false }: { simple
     const group = groupOf(instance);
     return group
       ? <AccountsCard group={group} accounts={groups.get(group)!} advanced={<><ModelSwitches instance={instance} /><EngineAdvanced instance={instance} /></>} bare={bare} />
-      : <EngineRow instance={instance} bare={bare} />;
+      : <EngineRow instance={instance} instances={state.instances} bare={bare} />;
   };
 
   if (simple && more) return <SimpleEngines rows={rows} isReady={isReady} renderEngine={renderEngine} more={more} />;

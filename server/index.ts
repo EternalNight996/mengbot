@@ -131,6 +131,7 @@ import { assertWithinBudget, spendState } from "./spend.ts";
 import { HOSTED_CONTRACT_HEADER, HOSTED_CONTRACT_METADATA, HOSTED_CONTRACT_VERSION } from "./hosted/hosted-contract.ts";
 import { cliProbeEnvironment, testCliBinary } from "./cli/cli-probe.ts";
 import { buildMentionNotification, buildNotification } from "./notify.ts";
+import { clientExecutionOf } from "../shared/client-execution.ts";
 import { type ModelSelection, type RuntimeEvent, type SteerOutcome } from "./contracts.ts";
 import { RETRY_MAX_ATTEMPTS } from "./drivers/retry.ts";
 import { startupBackups } from "./automatic-recovery.ts";
@@ -3250,7 +3251,10 @@ bus.subscribe((event: RuntimeEvent) => {
         if (!routineReportThread && (!internal || reviewAnswer)) store.patchTask(bot.id, event.threadId, { unread: true });
         if (routineRun && routineReportThread !== event.threadId) automationReports.runSettled(routineRun, completedTurnId);
         else if ((!routineRun || routineRun.status === "completed") && (!internal || reviewAnswer) && !computerSelectionTurns.get(event.threadId)?.selected && doneNotice.atTurnEnd({ botId: bot.id, threadId: event.threadId, review: reviewAnswer, ok: event.ok, routine: Boolean(routineRun) }) === "notify" && !personWaits.atTurnEnd(event.threadId, reply)) {
-          notify(buildNotification("done", bot, event.threadId, routineRun ? reply || routineRun.output || routineRun.routineName : reply, { avatarUrl: bot.avatarUrl }), routineRun ? { routine: true } : undefined);
+          notify(buildNotification("done", bot, event.threadId, routineRun ? reply || routineRun.output || routineRun.routineName : reply, {
+            avatarUrl: bot.avatarUrl,
+            ...(clientExecutionOf(registry.get(selection.instanceId)?.driverKind) ? { client: clientExecutionOf(registry.get(selection.instanceId)?.driverKind)!.client } : {}),
+          }), routineRun ? { routine: true } : undefined);
         }
         if (screenPollers.has(event.threadId)) {
           // Keep the thread busy until the final END-state capture: an accepted follow-up must not take the desktop first.

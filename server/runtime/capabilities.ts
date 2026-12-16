@@ -32,6 +32,7 @@ const ENGINES: Readonly<Record<string, EngineRow>> = {
   qwenAgent: { resume: true },
   hermesAgent: { resume: true },
   deepseekAgent: { resume: true },
+  dshDesktop: { resume: true },
   clineAgent: { resume: true },
   copilotAgent: { resume: true },
   customAcp: { resume: true },

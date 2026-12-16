@@ -8,6 +8,11 @@ import { ProviderToggle } from "./ProviderToggle";
 import { InstanceProviderMark } from "./ProviderIcons";
 
 export function engineReady(instance: InstanceInfo): boolean {
+  // The desktop app is ready only when its bundled CLI is there AND answered --version: a path alone proves nothing
+  // (an up-to-date app whose CLI is broken cannot run a turn), and a version alone names no executable to run.
+  if (instance.driverKind === "dshDesktop") {
+    return instance.snapshot.state === "available" && Boolean(instance.snapshot.version?.trim());
+  }
   if (instance.driverKind === "clineAgent") {
     return instance.snapshot.state === "available" && instance.snapshot.authenticated === true;
   }
@@ -19,7 +24,7 @@ const providers: Record<string, string> = {
   claudeAgent: "Anthropic", codex: "OpenAI", grok: "xAI", grokAgent: "xAI",
   kimiAgent: "Moonshot AI", droidAgent: "Factory", cursorAgent: "Cursor",
   antigravityAgent: "Google", opencodeGo: "OpenCode", qwenAgent: "Qwen",
-  hermesAgent: "Nous Research", clineAgent: "Cline", copilotAgent: "GitHub", piAgent: "pi.dev", mistral: "Mistral AI", cerebras: "Cerebras", groq: "Groq", greenference: "Greenference", meta: "Meta", museCode: "Meta", deepseekAgent: "DeepSeek",
+  hermesAgent: "Nous Research", clineAgent: "Cline", copilotAgent: "GitHub", piAgent: "pi.dev", mistral: "Mistral AI", cerebras: "Cerebras", groq: "Groq", greenference: "Greenference", meta: "Meta", museCode: "Meta", deepseekAgent: "DeepSeek", dshDesktop: "DeepSeek",
 };
 
 export function providerName(instance: InstanceInfo): string {

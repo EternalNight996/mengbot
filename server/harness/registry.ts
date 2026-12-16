@@ -1,6 +1,8 @@
 // Provider instance registry — port of upstream's ProviderInstanceRegistryLive behavior, minus Effect.
 import { findCliCandidates } from "../env/env-path.ts";
 import { installNpmEngine, npmAvailable, serverInstallFor, standaloneLookupPath } from "../engine/engine-install.ts";
+import { dshDesktopCliCandidates, resolveDshDesktopCli } from "../engine/dsh-desktop.ts";
+import { DSH_DESKTOP_DRIVER_KIND } from "../drivers/acp/deepseek-desktop.ts";
 import { installStandaloneEngine, isAppStandaloneCopy, type StandaloneInstalled } from "../engine/engine-standalone.ts";
 import { withEngineMemory } from "../engine/engine-memory.ts";
 import { withEngineHomes } from "../engine-homes/engine-homes.ts";
@@ -444,8 +446,12 @@ export class ProviderRegistry {
 
   private async describeWith(statusOf: (instance: ProviderInstance) => Promise<ProviderSnapshot>) {
     const candidatesByName = new Map<string, string[]>();
+    // The desktop app's own copy: the person never typed this path, so the card has to name it itself.
+    let desktopCandidates: string[] | null = null;
+    const desktopCli = () => (desktopCandidates ??= dshDesktopCliCandidates());
     const candidatesFor = (driver: AnyProviderDriver | undefined): string[] => {
       const name = cliDefaultOf(driver);
+      if (driver?.driverKind === DSH_DESKTOP_DRIVER_KIND) return desktopCli();
       if (!name) return [];
       const cached = candidatesByName.get(name);
       if (cached) return cached;
@@ -474,6 +480,8 @@ export class ProviderRegistry {
         }
         const inst = entry.live;
         const cli = this.cliByInstance.get(inst.instanceId);
+        const desktop = inst.driverKind === DSH_DESKTOP_DRIVER_KIND;
+        const appCli = desktop ? resolveDshDesktopCli() : null;
         const snapshot = withWslNotice(await statusOf(inst), cli);
         return {
           instanceId: inst.instanceId,
@@ -514,8 +522,9 @@ export class ProviderRegistry {
                 signOut: inst.signOut !== undefined,
               }
             : undefined,
-          cli,
-          cliDefault: cliDefaultOf(driver),
+          // Only the desktop app fills a CLI nobody typed; every other card keeps "not overridden" as undefined.
+          cli: desktop ? (cli ?? appCli) : cli,
+          cliDefault: desktop ? appCli : cliDefaultOf(driver),
           cliCandidates: candidatesFor(driver),
         };
       }),

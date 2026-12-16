@@ -16,6 +16,10 @@ import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import { findCliCandidates, resetPathCache } from "../env/env-path.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import { checkEngine, type EngineCheck } from "../engine/engine-check.ts";
+import { resolveDshDesktopCli } from "../engine/dsh-desktop.ts";
+import { listDesktopSessions } from "../engine/dsh-desktop-sessions.ts";
+import { DSH_DESKTOP_DRIVER_KIND } from "../drivers/acp/deepseek-desktop.ts";
+import { dshHome } from "../drivers/deepseek-credentials.ts";
 import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted/hosted-models.ts";
 import type { ProviderAuthSessions } from "../provider/provider-auth-sessions.ts";
 import { providerIconPatchSchema, withInstanceIcon } from "../provider/provider-icon.ts";
@@ -95,6 +99,21 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       resetPathCache();
       if (url.searchParams.get("fresh") === "1") registry.forgetSnapshots();
       return json(res, 200, { instances: await describeInstances() });
+    }
+    // GET /api/instances/:id/desktop-sessions — the sessions a desktop app has on this computer, read only: nothing is
+    // resumed, opened or written, so listing twice leaves the app exactly as it was.
+    const desktopSessions = /^\/api\/instances\/([\w.-]+)\/desktop-sessions$/.exec(path);
+    if (method === "GET" && desktopSessions) {
+      const instanceId = desktopSessions[1]!;
+      const target = registry.cliTarget(instanceId);
+      if (!target) return json(res, 404, { error: `unknown instance "${instanceId}"` });
+      if (target.driverKind !== DSH_DESKTOP_DRIVER_KIND) {
+        return json(res, 404, { error: `${instanceId} is not a DeepSeek Harness Desktop engine` });
+      }
+      const env: Record<string, string | undefined> = { ...process.env, ...cfg.instances?.[instanceId]?.environment };
+      const cli = target.cli?.trim() || resolveDshDesktopCli({ env });
+      const listed = await listDesktopSessions({ cli, env, home: dshHome(env) });
+      return json(res, 200, { cli, ...listed });
     }
     const companyMutation = /^\/api\/instances\/(company\.[\w.-]+)(?:\/|$)/.exec(path);
     if (hostedModels && path.startsWith("/api/instances/") && method !== "GET") return json(res, 403, { error: HOSTED_PROVIDER_SETTINGS_ERROR });

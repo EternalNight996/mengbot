@@ -47,7 +47,7 @@ export function buildNotification(
   bot: Omit<NotifyBot, "threadId"> & { threadId?: string },
   threadId: string,
   detail: string,
-  extra?: { avatarUrl?: string; group?: { id: string; name: string }; site?: string; label?: string; app?: string },
+  extra?: { avatarUrl?: string; group?: { id: string; name: string }; site?: string; label?: string; app?: string; client?: string },
 ): Notification | null {
   if (bot.notifications === false) return null;
 
@@ -62,7 +62,10 @@ export function buildNotification(
 
   if ((kind === "done" || kind === "mention") && !body) return null;
 
-  const notification: Notification = { kind, botId: bot.id, botName: bot.name, threadId, title, body };
+  // A turn a desktop app ran says so in the same words as the chat status line and the thread row: the body carries it,
+  // so the OS banner and the in-app list show one sentence, not two different ones.
+  const executed = extra?.client ? serverLine(language, "server.notify.clientExecuted", { client: extra.client }) : "";
+  const notification: Notification = { kind, botId: bot.id, botName: bot.name, threadId, title, body: executed ? [body, executed].filter(Boolean).join("\n") : body };
   if (extra?.avatarUrl) notification.avatarUrl = extra.avatarUrl;
   if (extra?.group) notification.groupId = extra.group.id;
   return notification;

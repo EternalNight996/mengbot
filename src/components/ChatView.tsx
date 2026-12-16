@@ -5,6 +5,7 @@ import { ThreadLinkContext } from "@/components/ThreadLinkMenu";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { AlertTriangle, ChevronLeft, ChevronRight, Copy, LockKeyhole, Monitor, RefreshCw, Reply, Square, Webhook } from "lucide-react";
 import { WorkingDots } from "@/components/WorkingIndicator";
+import { ClientExecutionLine } from "@/components/ClientExecutionMark";
 import { ACTION_ICON, ChatBusyContext, CopyButton, MESSAGE_ROW, MessageActions, messageActionClass, ReplyAction, type MessageMenuItem } from "@/components/MessageActions";
 import { copyText } from "@/lib/copy-text";
 import { ReactAction, ReactionChips } from "@/components/Reactions";
@@ -985,6 +986,8 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
   const toolInFlight = (lastMessage?.kind === "activity" && lastMessage.tool?.ok === undefined) || Boolean(live.status && live.status.activity !== "thinking" && live.status.activity !== "reply");
   // The mascot and its status line stay for the whole turn; only its end hides them, never a timer.
   const waiting = Boolean(bot.busy && bot.activity !== "waiting-on-you" && showWorkingDots(bot.busy, lastMessage, undefined, live.ended));
+  // Which engine this bot's turns run on: the same described instance the message rows and the model badge read.
+  const turnEngine = state.instances.find((candidate) => candidate.instanceId === bot.modelSelection.instanceId);
   const wasWaiting = useRef(false);
   const [popping, setPopping] = useState<string | null>(null);
   const poppingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1306,6 +1309,9 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
               <DeliveryCard delivery={delivery} onDismiss={() => { if (bot.threadId) dismissDelivery(bot.threadId); }} />
             </div>
           )}
+          {/* Where this bot's turn is executed. Shown for a client engine every time, not only while it runs: the
+              person has to be able to see that MengBot is not the one running the model here. */}
+          <ClientExecutionLine instance={turnEngine} className="mx-auto w-full max-w-[640px] px-1" />
           <TurnPresence
             avatar={
               <BotAvatar

@@ -13,6 +13,7 @@ import { QwenAgentDriver } from "./acp/qwen.ts";
 import { CustomAcpDriver } from "./acp/custom.ts";
 import { HermesAgentDriver } from "./acp/hermes.ts";
 import { DeepSeekAgentDriver } from "./acp/deepseek.ts";
+import { DeepSeekDesktopDriver } from "./acp/deepseek-desktop.ts";
 import { ClineAgentDriver } from "./acp/cline.ts";
 import { CopilotAgentDriver } from "./acp/copilot.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
@@ -51,4 +52,5 @@ export const BUILT_IN_DRIVERS: readonly AnyProviderDriver[] = [
   MetaDriver,
   MuseCodeDriver,
   DeepSeekAgentDriver,
+  DeepSeekDesktopDriver,
 ];
