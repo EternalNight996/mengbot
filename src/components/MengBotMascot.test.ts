@@ -1,12 +1,14 @@
-// The avatar crop of the 装备守夜 v5 mascot: which of the design's two drawings a size gets, that the shared head is
-// never re-formed between them, that the approved hexes are what ships, and that the mark stays decoration unless a
-// caller gives it something to say.
+// The 装备守夜 v5 mascot, as the design exports draw it: which of the avatar's two crops a size gets, that the shared
+// head is never re-formed between them, that the full figure draws the whole owl at every one of its three faces, that
+// the approved hexes are what ships, and that the mark stays decoration unless a caller gives it something to say.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   MENG_BOT_MASCOT_AURORA,
   MENG_BOT_MASCOT_CREAM,
+  MENG_BOT_MASCOT_FIGURE_VIEWBOX,
+  MENG_BOT_MASCOT_IDLE_LIGHT,
   MENG_BOT_MASCOT_INK,
   MENG_BOT_MASCOT_PLATE,
   MENG_BOT_MASCOT_PLATE_DEEP,
@@ -15,14 +17,19 @@ import {
   MENG_BOT_MASCOT_STATUS_MIN_SIZE,
   MENG_BOT_MASCOT_VIEWBOX,
   MengBotMascotAvatar,
+  MengBotMascotFigure,
   mengBotMascotDrawing,
   mengBotMascotStatusDot,
   type MengBotMascotAvatarProps,
+  type MengBotMascotFigureProps,
+  type MengBotMascotMood,
 } from "./MengBotMascot";
 
 const render = (props: MengBotMascotAvatarProps = {}) => renderToStaticMarkup(createElement(MengBotMascotAvatar, props));
+const renderFigure = (props: MengBotMascotFigureProps = {}) => renderToStaticMarkup(createElement(MengBotMascotFigure, props));
 const attribute = (html: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(html)?.[1];
 const group = (html: string, name: string) => new RegExp(`<g data-mengbot-mascot-group="${name}"[^>]*>(.*?)</g>`).exec(html)?.[1] ?? null;
+const figureGroup = (html: string, name: string) => new RegExp(`<g data-mengbot-figure-group="${name}"[^>]*>(.*?)</g>`).exec(html)?.[1] ?? null;
 
 // The exports' own geometry. The head is written once in the component and both drawings draw it, so these strings
 // appear verbatim at every size — the crop is never redrawn, rescaled or given a different face for small slots.
@@ -163,5 +170,97 @@ describe("the slot", () => {
     expect(dot("online")).toContain("ring-2 ring-app");
     expect(dot("online", "ring-2 ring-panel")).toContain("ring-2 ring-panel");
     expect(dot("online")).toContain('aria-hidden="true"');
+  });
+});
+
+// The full figure: the first-run screen's greeting and the MengBot's own empty chat. One drawing, three faces.
+const MOODS: MengBotMascotMood[] = ["calm", "happy", "focus"];
+
+describe("the full figure", () => {
+  it("draws the whole owl — head, blush, face, lamp, chest token, wings and feet", () => {
+    const html = renderFigure();
+    expect(html).toContain('viewBox="' + MENG_BOT_MASCOT_FIGURE_VIEWBOX + '"');
+    for (const name of ["head", "cheek", "face", "lamp", "badge", "wings", "feet"]) expect(figureGroup(html, name), name).not.toBeNull();
+    // The three parts the avatar's head crop leaves out: the chest token, the wings and the feet.
+    expect(html).toContain('x="134" y="222" width="52" height="28"');
+    expect(html).toContain('x1="73" y1="174" x2="55" y2="218"');
+    expect(html).toContain('x="124" y="274" width="20" height="9"');
+    // Always the detailed drawing: the avatar's simplified crop drops the lamp band and the blush.
+    expect(figureGroup(html, "lamp")).toContain('rect x="133" y="68"');
+    expect(figureGroup(html, "cheek")).toContain('rx="15" ry="9"');
+  });
+
+  it("is 96px unless the slot asks for its own size, and keeps the caller's own class", () => {
+    const html = renderFigure({ className: "size-full" });
+    expect(attribute(html, "data-mengbot-figure")).toBe("96");
+    expect(attribute(html, "data-mengbot-mood")).toBe("calm");
+    expect(html).toContain('width="96" height="96"');
+    expect(html).toContain("width:96px;height:96px");
+    expect(html).toContain("size-full");
+    expect(attribute(renderFigure({ size: 120 }), "data-mengbot-figure")).toBe("120");
+    expect(renderFigure({ size: 120 })).toContain('width="120" height="120"');
+  });
+
+  it("wears one of three faces, and says which one", () => {
+    const calmFace = figureGroup(renderFigure(), "face") ?? "";
+    // 平静: two open eyes with two highlights each, no mouth.
+    expect(calmFace).toContain('cx="112" cy="150" rx="16" ry="16.96"');
+    expect(calmFace).toContain('cx="201.6" cy="157.1232" r="3"');
+    expect(calmFace).not.toContain('d="M147.9');
+
+    const happyFace = figureGroup(renderFigure({ mood: "happy" }), "face") ?? "";
+    // 开心: both eyes shut into upturned arcs, and a smile under the beak.
+    expect(happyFace).toContain('d="M95.2 158 q16.8 -30 33.6 0"');
+    expect(happyFace).toContain('d="M147.9 196 q12.100000000000001 11 24.200000000000003 0"');
+    expect(happyFace).not.toContain("<ellipse");
+
+    const focusFace = figureGroup(renderFigure({ mood: "focus" }), "face") ?? "";
+    // 专注: the brows pressed into two bars over the eyes, and a straight mouth.
+    expect(focusFace).toContain('x="95.2" y="142.8" width="33.6" height="14.4"');
+    expect(focusFace).toContain('x1="151.2" y1="196" x2="168.8" y2="196"');
+    expect(focusFace).not.toContain("<ellipse");
+    expect(focusFace).not.toContain("q16.8");
+  });
+
+  it("draws one drawing at every mood: only the face ever changes", () => {
+    const drawn = MOODS.map((mood) => renderFigure({ mood }));
+    for (const name of ["head", "cheek", "lamp", "badge", "wings", "feet"]) {
+      expect(new Set(drawn.map((html) => figureGroup(html, name))).size, name).toBe(1);
+    }
+    expect(new Set(drawn.map((html) => figureGroup(html, "face"))).size).toBe(3);
+    for (const mood of MOODS) expect(attribute(renderFigure({ mood }), "data-mengbot-mood")).toBe(mood);
+  });
+
+  it("paints the approved hexes, the chest lamp included", () => {
+    const html = renderFigure({ mood: "happy" });
+    expect(html).toContain('fill="' + MENG_BOT_MASCOT_PLATE + '"');
+    expect(html).toContain('fill="' + MENG_BOT_MASCOT_SAND + '"');
+    expect(html).toContain('fill="' + MENG_BOT_MASCOT_CREAM + '"');
+    expect(html).toContain('fill="' + MENG_BOT_MASCOT_INK + '"');
+    expect(html).toContain('stroke="' + MENG_BOT_MASCOT_AURORA + '"');
+    expect(html).toContain('fill="' + MENG_BOT_MASCOT_PLATE_DEEP + '"');
+    // The token's own lamp: 待命, the state an at-rest figure is drawn in.
+    expect(MENG_BOT_MASCOT_IDLE_LIGHT).toBe("#9B84FF");
+    expect(figureGroup(html, "badge")).toContain('stroke="' + MENG_BOT_MASCOT_IDLE_LIGHT + '"');
+    // Brand, not theme: no token reaches the drawing, on either skin.
+    expect(html).not.toContain("var(--");
+    expect(html).not.toContain("currentColor");
+  });
+
+  it("is self-contained: no image, no file, no fetched sprite", () => {
+    for (const banned of ["<img", "<image", "href=", ".tmp", ".svg", "url("]) expect(renderFigure({ mood: "focus" }), banned).not.toContain(banned);
+  });
+
+  it("is decoration unless it is given something to say", () => {
+    const quiet = renderFigure();
+    expect(quiet).toContain('aria-hidden="true"');
+    expect(quiet).not.toContain('role="img"');
+    expect(quiet).not.toContain("aria-label");
+    const named = renderFigure({ label: "MengBot" });
+    expect(named).toContain('role="img"');
+    expect(named).toContain('aria-label="MengBot"');
+    expect(named).not.toContain('aria-hidden="true"');
+    // Never in the tab order, named or not.
+    for (const props of [{}, { label: "MengBot" }]) expect(renderFigure(props)).toContain('focusable="false"');
   });
 });

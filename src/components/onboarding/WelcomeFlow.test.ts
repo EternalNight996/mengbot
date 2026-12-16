@@ -114,19 +114,25 @@ afterEach(async () => {
 });
 
 describe("a new install's first run", () => {
-  it("shows the app's product icon at the top, never the old mascot", async () => {
+  it("greets with the mascot's full figure at the top, never the old mascot", async () => {
     await show();
-    const logo = host.querySelector("[data-meet-logo] img");
-    expect(logo?.getAttribute("src")).toBe("/app-icon.svg");
-    expect(logo?.getAttribute("width")).toBe("72");
+    const mark = host.querySelector("[data-meet-logo]");
+    expect(mark?.getAttribute("data-meet-mark")).toBe("figure");
+    const figure = mark?.querySelector("[data-mengbot-figure]");
+    expect(figure?.getAttribute("data-mengbot-figure")).toBe("96");
+    expect(figure?.getAttribute("data-mengbot-mood")).toBe("happy");
+    expect(mark?.querySelector("img")).toBeNull();
     expect(host.querySelector("[data-old-mascot]")).toBeNull();
   });
 
-  it("still shows a white-label brand's own logo instead of the product icon when one is set", async () => {
+  it("still shows a white-label brand's own logo instead of the mascot when one is set", async () => {
     applyBrand({ brand: { name: "Acme Bots", logo: "/acme-logo.png" }, source: "file", file: "/brand.json" });
     try {
       await show();
+      expect(host.querySelector("[data-meet-logo]")?.getAttribute("data-meet-mark")).toBe("logo");
       expect(host.querySelector("[data-meet-logo] img")?.getAttribute("src")).toBe("/acme-logo.png");
+      expect(host.querySelector("[data-meet-logo] img")?.getAttribute("width")).toBe("72");
+      expect(host.querySelector("[data-mengbot-figure]")).toBeNull();
       expect(host.querySelector("[data-old-mascot]")).toBeNull();
     } finally {
       applyBrand({ brand: DEFAULT_BRAND, source: "default", file: "" });

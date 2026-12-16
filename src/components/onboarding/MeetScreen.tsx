@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowUp, Check, Plus } from "lucide-react";
 import { engineReady } from "@/components/EngineLibrary";
 import { usePrefersReducedMotion } from "@/components/mascot-clock";
+import { MengBotMascotFigure } from "@/components/MengBotMascot";
 import { brand, productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { engineErrorText } from "@/lib/engine-error-text";
@@ -14,8 +15,9 @@ import { PILL, SignInPill, useSignInPill } from "./SignInPill";
 import { useWelcomeAi } from "./welcome-ai";
 
 const LOGO_SIZE = 72;
-/** The app's own product mark; a white-label brand file's logo takes its place when one is set. */
-const PRODUCT_LOGO_SRC = "/app-icon.svg";
+/** The first screen's own mark when no white-label logo takes its place: the mascot's full figure, a size up from the
+ *  icon it replaced so its feet, wings and chest token still read. */
+const FIGURE_SIZE = 96;
 const PLACEHOLDER_MS = 700;
 const GRAPHEME_MS = 35;
 
@@ -86,7 +88,13 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
   const pill = useSignInPill(recommended, recheckInstalled);
   const [dialog, setDialog] = useState(false);
 
-  const logo = brand().logo || PRODUCT_LOGO_SRC;
+  // A white-label brand file's own logo when one is set; otherwise the mascot itself is the first thing this install
+  // shows, greeting the person before the demo composer underneath types its sentence.
+  const logo = brand().logo;
+  const markSize = logo ? LOGO_SIZE : FIGURE_SIZE;
+  // The figure is 96 against the icon's 72: it keeps the icon's bottom edge and grows into the empty space above, so
+  // nothing under it — the demo composer, the pill — moves.
+  const markTop = 75 + (markSize - LOGO_SIZE) / 2;
   const failure = pill.error
     ? engineErrorText(pill.error, recommended?.displayName)
     : tested?.state === "failed"
@@ -98,8 +106,10 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
       <h1 id="welcome-title" className="absolute left-1/2 top-[calc(50%-264px)] w-max max-w-[min(560px,calc(100%-32px))] -translate-x-1/2 text-[28px] font-normal leading-[34px] tracking-[-0.02em] text-ink">
         {t("onboarding.meet.title", { app: productName() })}
       </h1>
-      <span data-meet-logo="" className="absolute left-1/2 top-[calc(50%-75px)] flex -translate-x-1/2 -translate-y-1/2" style={{ width: LOGO_SIZE, height: LOGO_SIZE }}>
-        <img src={logo} alt="" width={LOGO_SIZE} height={LOGO_SIZE} className="size-full object-contain" />
+      <span data-meet-logo="" data-meet-mark={logo ? "logo" : "figure"} className="absolute left-1/2 flex -translate-x-1/2 -translate-y-1/2" style={{ top: `calc(50% - ${markTop}px)`, width: markSize, height: markSize }}>
+        {logo
+          ? <img src={logo} alt="" width={LOGO_SIZE} height={LOGO_SIZE} className="size-full object-contain" />
+          : <MengBotMascotFigure size={FIGURE_SIZE} mood="happy" className="size-full" />}
       </span>
       <DemoComposer reduced={reduced} />
       {hosted && (
