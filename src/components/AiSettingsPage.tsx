@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Image as ImageIcon, KeyRound, LockKeyhole,
   MessageSquare, Mic, Monitor, Phone, RefreshCw, ScanSearch, Settings2, ShieldCheck, Sparkles, Video,
@@ -12,10 +12,12 @@ import { remainingCny } from "@/lib/aggregate-quota";
 import type { AiCapabilityChoice, AiCapabilityId, AiSettingsView } from "../../shared/ai-settings";
 import {
   CAPABILITY_DESCRIPTION_KEY, CAPABILITY_LABEL_KEY, CAPABILITY_ORDER, aggregateUsableCapabilities, aggregateCanTakeover,
-  capabilityModels, choiceForMode, resolveAiSelection, takeoverOffPatch,
+  capabilityModels, choiceForMode, pickerOptions, resolveAiSelection, takeoverOffPatch,
   type AiCatalogModel, type AiCatalogResponse, type ModelAvailability, type ResolvedAiSelection,
 } from "@/lib/ai-capabilities";
-import { displayedCapabilityModel } from "@/lib/ai-capability-display";
+import { displayedCapabilityModel, type CapabilityModelDisplay } from "@/lib/ai-capability-display";
+import { botSelectionForModel, planGlobalApply } from "@/lib/ai-global-apply";
+import { ownChatModelOptions } from "@/lib/own-model-options";
 import { ClaudeMark, CodexMark, DeepSeekMark, GrokMark, KimiMark, QwenMark } from "./ProviderIcons";
 import { OwnModelProviders } from "./own/OwnModelProviders";
 import { ImageModelSettings } from "./ImageModelSettings";
@@ -115,6 +117,15 @@ function nameOf(model: ModelAvailability | undefined): string {
   return model.labelKey ? t(model.labelKey) : model.label;
 }
 
+/**
+ * What a row says when nothing answers. “The model you picked is off” is a different sentence from
+ * “nothing here works”: the first points at one choice, the second at the capability itself.
+ */
+function stateText(shown: CapabilityModelDisplay): string {
+  if (shown.model) return "";
+  return shown.state === "pinned-unavailable" ? t("settings.ai.selectedUnavailable") : t("settings.ai.noModel");
+}
+
 function reasonOf(selection: ResolvedAiSelection): string {
   return t(selection.reason === "auto-mengbot" ? "settings.ai.reason.auto.mengbot"
     : selection.reason === "auto-own" ? "settings.ai.reason.auto.own"
@@ -165,9 +176,35 @@ function ModelSelect({ capability, value, options, onChange }: {
   onChange: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Closed by default: a model whose upstream is not open yet is findable, never a silent choice.
+  const [showClosed, setShowClosed] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const current = options.find((model) => model.id === value);
   const label = current ? nameOf(current) : t("settings.ai.auto");
+  // Only rows that can really answer are choices. The aggregate and the person's own providers stay
+  // two groups, so a long own list never hides which side a model comes from.
+  const { selectable, upstreamClosed } = pickerOptions(options);
+  const aggregateRows = selectable.filter((model) => model.source === "mengbot");
+  const ownRows = selectable.filter((model) => model.source === "own");
+  const option = (model: ModelAvailability, index: number) => (
+    <button key={model.id} type="button" role="option" aria-selected={value === model.id} data-ai-option={model.id}
+      onClick={() => { onChange(model.id); setOpen(false); }}
+      className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-raised", value === model.id && "bg-accent/10")}>
+      <span className="grid size-6 shrink-0 place-items-center rounded-md bg-raised text-ink-secondary">
+        <VendorMark vendor={model.vendor} size={13} fallback={<CapabilityIcon capability={capability} size={13} />} />
+      </span>
+      <span className="shrink-0 font-mono text-[10px] tabular-nums text-ink-tertiary">{String(index + 1).padStart(2, "0")}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[12px] text-ink">{nameOf(model)}</span>
+        <span className="mt-0.5 flex items-center gap-1.5 overflow-hidden">
+          <span className="shrink-0 text-[10.5px] text-ink-tertiary">{sourceOf(model)}</span>
+          {index === 0 && <span className="shrink-0 rounded-full bg-accent/10 px-1.5 py-0 text-[10px] text-accent-text">推荐👍</span>}
+          <span className="truncate text-[10.5px] text-ink-tertiary">{model.priceLabel ?? t("settings.ai.priceByUse")}</span>
+        </span>
+      </span>
+      {value === model.id && <Check size={13} aria-hidden="true" className="shrink-0 text-accent-text" />}
+    </button>
+  );
   useEffect(() => {
     if (!open) return;
     const close = (event: MouseEvent) => {
@@ -205,37 +242,36 @@ function ModelSelect({ capability, value, options, onChange }: {
             <span className="min-w-0 flex-1 truncate">{t("settings.ai.auto")}</span>
             {value === "auto" && <Check size={13} aria-hidden="true" />}
           </button>
-          {options.map((model, index) => (
-            <Fragment key={model.id}>
-            {/* Two groups, told apart by who runs them: the aggregate, and the person's own instances. */}
-            {model.source === "own" && options[index - 1]?.source !== "own" && (
-              <div className="mt-1 border-t border-hairline/40 px-2.5 pt-1.5 pb-0.5 text-[10.5px] font-medium text-ink-tertiary">
-                {t("settings.ai.own")}
-              </div>
-            )}
-            <button type="button" role="option" aria-selected={value === model.id} aria-disabled={!model.connected || undefined}
-              disabled={!model.connected}
-              onClick={() => { onChange(model.id); setOpen(false); }}
-              className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-raised disabled:cursor-default disabled:opacity-55 disabled:hover:bg-transparent", value === model.id && "bg-accent/10")}>
-              <span className="grid size-6 shrink-0 place-items-center rounded-md bg-raised text-ink-secondary">
-                <VendorMark vendor={model.vendor} size={13} fallback={<CapabilityIcon capability={capability} size={13} />} />
-              </span>
-              <span className="shrink-0 font-mono text-[10px] tabular-nums text-ink-tertiary">{String(index + 1).padStart(2, "0")}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12px] text-ink">{nameOf(model)}</span>
-                <span className="mt-0.5 flex items-center gap-1.5 overflow-hidden">
-                  <span className="shrink-0 text-[10.5px] text-ink-tertiary">{sourceOf(model)}</span>
-                  {index === 0 && <span className="shrink-0 rounded-full bg-accent/10 px-1.5 py-0 text-[10px] text-accent-text">推荐👍</span>}
-                  <span className="truncate text-[10.5px] text-ink-tertiary">
-                    {model.connected ? (model.priceLabel ?? t("settings.ai.priceByUse")) : noteOf(model)}
+          {aggregateRows.map((model, index) => option(model, index))}
+          {ownRows.length > 0 && (
+            <div className="mt-1 border-t border-hairline/40 px-2.5 pt-1.5 pb-0.5 text-[10.5px] font-medium text-ink-tertiary">
+              {t("settings.ai.own")}
+            </div>
+          )}
+          {ownRows.map((model, index) => option(model, aggregateRows.length + index))}
+          {selectable.length === 0 && <p className="px-3 py-2 text-[11.5px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
+          {upstreamClosed.length > 0 && (
+            <div className="mt-1 border-t border-hairline/40 pt-1">
+              <button type="button" data-ai-unavailable-group="" aria-expanded={showClosed}
+                onClick={() => setShowClosed((next) => !next)}
+                className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-[11px] text-ink-tertiary transition-colors hover:bg-raised">
+                <ChevronDown size={12} aria-hidden="true" className={cn("transition-transform", showClosed && "rotate-180")} />
+                {t("settings.ai.unavailableGroup", { count: String(upstreamClosed.length) })}
+              </button>
+              {showClosed && upstreamClosed.map((model) => (
+                <div key={model.id} data-ai-model-closed={model.id} aria-disabled="true"
+                  className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 opacity-55">
+                  <span className="grid size-6 shrink-0 place-items-center rounded-md bg-raised text-ink-tertiary">
+                    <VendorMark vendor={model.vendor} size={13} fallback={<CapabilityIcon capability={capability} size={13} />} />
                   </span>
-                </span>
-              </span>
-              {value === model.id && <Check size={13} aria-hidden="true" className="shrink-0 text-accent-text" />}
-            </button>
-            </Fragment>
-          ))}
-          {options.length === 0 && <p className="px-3 py-2 text-[11.5px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12px] text-ink-secondary">{nameOf(model)}</span>
+                    <span className="block truncate text-[10.5px] text-ink-tertiary">{noteOf(model)}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -243,7 +279,7 @@ function ModelSelect({ capability, value, options, onChange }: {
 }
 
 export function AiSettingsPage() {
-  const { state, dispatch } = useStore();
+  const { state, dispatch, flushBotPatches } = useStore();
   const config = state.config;
   const [view, setView] = useState<AiView>("home");
   const [usage, setUsage] = useState<AggregateUsage | null>(null);
@@ -253,6 +289,8 @@ export function AiSettingsPage() {
   const [note, setNote] = useState<string | null>(null);
   const [otherKeysOpen, setOtherKeysOpen] = useState(false);
   const [forceConfirm, setForceConfirm] = useState(false);
+  // The model name while the “apply to every bot” confirmation is open, null when it is closed.
+  const [applyConfirm, setApplyConfirm] = useState<string | null>(null);
   const accountInstanceRepair = useRef(false);
   const migrationStarted = useRef(false);
   const keyFocus = useKeyFocus();
@@ -486,20 +524,34 @@ export function AiSettingsPage() {
     }
   }, [ai.revision, dispatch, reloadConfig]);
 
+  // Own chat models this computer can really run right now. They are listed next to the MengBot
+  // aggregate in every capability picker, not only on the own-model page.
+  const ownChatModels = useMemo(() => ownChatModelOptions(state.instances), [state.instances]);
+  // “Apply to every bot” works on the language model, the one capability a bot's own model selection
+  // is about. The plan names the engine selection and the bots that would really change.
+  const globalApply = useMemo(() => planGlobalApply({
+    modelId: ai.caps.chat?.mode === "fixed" ? ai.caps.chat.modelId : undefined,
+    instances: state.instances,
+    bots: state.bots,
+  }), [ai.caps.chat, state.instances, state.bots]);
+
   const updateCap = useCallback(async (capability: AiCapabilityId, choice: AiCapabilityChoice, message: string) => {
     // Only a takeover the live gateway can actually serve is persisted as on; a stale flag is not
     // carried forward by an unrelated capability edit.
-    await saveAi({ takeover: takeoverActive, caps: { ...ai.caps, [capability]: choice } }, message);
+    // A hand-picked model also replaces what takeover had assigned to this capability, so the row
+    // shows and runs the person's choice while the other capabilities keep theirs.
+    const assigned = { ...ai.assigned };
+    delete assigned[capability];
+    await saveAi({ takeover: takeoverActive, caps: { ...ai.caps, [capability]: choice }, assigned }, message);
     // Language model: a fixed choice also becomes the chat default, so "pin it here" is visible in the
     // model switcher and in new turns instead of staying a settings-only flag.
     if (capability !== "chat" || choice.mode !== "fixed" || !choice.modelId) return;
     const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
-    const target = state.instances.find((instance) =>
-      instance.driverKind === "openai-compat" && instance.models.options.some((option) => option.id === choice.modelId));
+    const target = botSelectionForModel(choice.modelId, state.instances);
     if (bot && target) {
-      dispatch({ type: "setModel", botId: bot.id, selection: { instanceId: target.instanceId, model: choice.modelId }, updateBotDefault: true });
+      dispatch({ type: "setModel", botId: bot.id, selection: target, updateBotDefault: true });
     }
-  }, [ai.caps, saveAi, state, dispatch, takeoverActive]);
+  }, [ai.assigned, ai.caps, saveAi, state, dispatch, takeoverActive]);
 
   const toggleForceTakeover = useCallback(async (enabled: boolean) => {
     if (enabled) {
@@ -583,6 +635,33 @@ export function AiSettingsPage() {
       : [...ai.disabled, capability];
     await saveAi({ takeover: takeoverActive, disabled });
   }, [ai.disabled, saveAi, takeoverActive]);
+
+  /**
+   * “Apply to every bot now”: the pinned language model becomes every bot's own model, overriding the
+   * model each bot had. Every bot is written and then read back, so a save that did not land is
+   * reported instead of looking like it worked; switching a bot back in its model picker undoes it.
+   */
+  const applyModelToAllBots = useCallback(async (modelName: string) => {
+    setApplyConfirm(null);
+    const { target, bots } = globalApply;
+    if (!target || bots.length === 0 || busy !== null) return;
+    setBusy("applyAll");
+    try {
+      for (const bot of bots) dispatch({ type: "setModel", botId: bot.id, selection: target });
+      const settled = await Promise.all(bots.map((bot) => Promise.resolve(flushBotPatches(bot.id)).catch(() => null)));
+      const changed = bots.filter((_bot, index) => {
+        const saved = settled[index];
+        return saved?.modelSelection?.instanceId === target.instanceId && saved.modelSelection.model === target.model;
+      });
+      setNote(changed.length
+        ? t("settings.ai.applyAllDone", { model: modelName, count: String(changed.length) })
+        : t("settings.ai.error.applyAll"));
+    } catch {
+      setNote(t("settings.ai.error.applyAll"));
+    } finally {
+      setBusy(null);
+    }
+  }, [busy, dispatch, flushBotPatches, globalApply]);
 
   const toggleTakeover = useCallback(async () => {
     // Follow what the switch shows: a stale flag on a zero-capability gateway is not "on".
@@ -689,7 +768,9 @@ export function AiSettingsPage() {
       : t("settings.ai.connect");
 
   const modelFor = (capability: AiCapabilityId) => {
-    const models = capabilityModels(capability, config, trustedUsage, visibleCatalog);
+    // The own providers this computer can run join the aggregate shelf, so a capability can be pinned
+    // to one of them even while MengBot handles the rest.
+    const models = capabilityModels(capability, config, trustedUsage, visibleCatalog, ownChatModels);
     return { models, selection: resolveAiSelection(capability, ai.caps[capability], models) };
   };
 
@@ -745,7 +826,7 @@ export function AiSettingsPage() {
               const shown = displayedCapabilityModel({ selection, models, takeover: takeoverActive, assignedId: ai.assigned[capability] });
               // Same rules as the capability cards below: no name without a model, and an assignment reads
               // as automatic. The price belongs to the model that would answer, never to a stub.
-              const state = !shown.model ? t("settings.ai.noModel")
+              const state = !shown.model ? stateText(shown)
                 : shown.assigned || selection.status !== "fixed" ? t("settings.ai.auto") : t("settings.ai.fixed");
               const price = shown.model?.priceLabel;
               return (
@@ -791,11 +872,11 @@ export function AiSettingsPage() {
                 subtitle={
                   <>
                     {t(CAPABILITY_DESCRIPTION_KEY[capability])}{" · "}
-                    {shown.model ? `${nameOf(shown.model)} (${sourceOf(shown.model)})` : t("settings.ai.noModel")}
+                    {shown.model ? `${nameOf(shown.model)} (${sourceOf(shown.model)})` : stateText(shown)}
                     {shown.pinnedUnavailable && <span className="text-ink-tertiary">{" · "}{t("settings.ai.modelUnavailable")}</span>}
                   </>
                 }
-                right={<Badge tone={!shown.model ? "warn" : fixed ? "fixed" : "auto"}>{!shown.model ? t("settings.ai.noModel") : fixed ? t("settings.ai.fixed") : t("settings.ai.auto")}</Badge>}
+                right={<Badge tone={!shown.model ? "warn" : fixed ? "fixed" : "auto"}>{!shown.model ? stateText(shown) : fixed ? t("settings.ai.fixed") : t("settings.ai.auto")}</Badge>}
                 onClick={() => setView({ capability })}
               />
             );
@@ -899,10 +980,10 @@ export function AiSettingsPage() {
                   <span className="flex items-center gap-2">
                     <Switch checked={available} disabled={busy !== null || !aggregateHealthy} aria-label={t("settings.ai.capabilityEnabled")}
                       onClick={() => void toggleCapability(capability)} />
-                    <Badge tone={!included || !shown.model ? "warn" : "auto"}>{!included ? t("settings.ai.capabilityDisabled") : !shown.model ? t("settings.ai.noModel") : fixed ? t("settings.ai.fixed") : t("settings.ai.auto")}</Badge>
+                    <Badge tone={!included || !shown.model ? "warn" : "auto"}>{!included ? t("settings.ai.capabilityDisabled") : !shown.model ? stateText(shown) : fixed ? t("settings.ai.fixed") : t("settings.ai.auto")}</Badge>
                   </span>
                 </div>
-                <div className="mt-0.5 truncate text-[11.5px] text-ink-secondary">{shown.model ? nameOf(shown.model) : t("settings.ai.noModel")}</div>
+                <div className="mt-0.5 truncate text-[11.5px] text-ink-secondary">{shown.model ? nameOf(shown.model) : stateText(shown)}</div>
                 {available ? (
                   <ModelSelect
                     capability={capability}
@@ -961,6 +1042,8 @@ export function AiSettingsPage() {
     const shown = displayedCapabilityModel({ selection, models, takeover: takeoverActive, assignedId: ai.assigned[capability] });
     const choice = ai.caps[capability];
     const fixed = choice?.mode === "fixed";
+    const pinned = models.find((model) => model.id === choice?.modelId);
+    const pinnedName = pinned ? nameOf(pinned) : t("settings.ai.noModel");
     const connected = models.filter((model) => model.connected);
     const disconnected = models.filter((model) => !model.connected);
     const reason = selection.status === "unavailable" ? (selection.model?.note === "unknown-fixed" ? t("settings.ai.modelNotWired") : t("settings.ai.fixedUnavailable")) : reasonOf(selection);
@@ -1043,6 +1126,19 @@ export function AiSettingsPage() {
             </>}
             {models.length === 0 && <p className="text-[12px] text-ink-tertiary">{t("settings.ai.noModel")}</p>}
             {models.length > 0 && connected.length === 0 && <p className="text-[12px] text-ink-tertiary">{t("settings.ai.planOff")}</p>}
+            {/* A bot's own model is the language model, so this is the one capability a global apply can move. */}
+            {capability === "chat" && choice?.modelId && (
+              <div data-ai-apply-all className="mt-3 flex flex-col items-start gap-2 border-t border-hairline/40 pt-3">
+                <button type="button" className="ui-button" data-ai-apply-all-bots
+                  disabled={busy !== null || !globalApply.target || globalApply.bots.length === 0}
+                  onClick={() => setApplyConfirm(pinnedName)}>{t("settings.ai.applyAllBots")}</button>
+                <p className="text-[11.5px] leading-4 text-ink-tertiary">
+                  {!globalApply.target ? t("settings.ai.applyAllNoTarget")
+                    : globalApply.bots.length === 0 ? t("settings.ai.applyAllNothing")
+                      : t("settings.ai.applyAllHint", { count: String(globalApply.bots.length) })}
+                </p>
+              </div>
+            )}
           </div>
         )}
 
@@ -1059,6 +1155,10 @@ export function AiSettingsPage() {
               source: sourceOf(shown.model) || "-",
               reason,
             })}</div>
+            {/* A pin that cannot answer is not an empty capability: say which of the two it is. */}
+            {shown.state === "pinned-unavailable" && (
+              <p data-ai-switch-model className="mt-1 text-[12px] leading-4 text-ink-secondary">{t("settings.ai.switchModelHint")}</p>
+            )}
             {selection.status === "unavailable" && (
               <button type="button" className="mt-2 rounded-lg bg-danger px-3 py-1.5 text-[12px] font-medium text-white" onClick={() => void updateCap(capability, choiceForMode(capability, "auto"), t("settings.ai.resetAuto"))}>
                 {t("settings.ai.resetAuto")}
@@ -1109,6 +1209,27 @@ export function AiSettingsPage() {
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" className="ui-button" onClick={() => setForceConfirm(false)}>{t("common.cancel")}</button>
               <button type="button" className="rounded-lg bg-danger px-4 py-2 text-[12.5px] font-medium text-white hover:opacity-90" onClick={() => void confirmForceTakeover()}>{t("settings.ai.forceConfirmAction")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {applyConfirm !== null && (
+        <div className="fixed inset-0 z-[200] grid place-items-center bg-black/55 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setApplyConfirm(null); }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="apply-all-title" style={{ backgroundColor: "var(--color-card)" }} className="w-full max-w-md rounded-2xl border border-hairline/60 p-5 shadow-[0_24px_80px_rgba(0,0,0,.55)]">
+            <div className="flex items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-warning/10 text-warning"><ShieldCheck size={20} aria-hidden="true" /></span>
+              <div className="min-w-0">
+                <h2 id="apply-all-title" className="text-[16px] font-semibold text-ink">{t("settings.ai.applyAllConfirmTitle")}</h2>
+                <p className="mt-1 text-[12.5px] leading-5 text-ink-secondary">{t("settings.ai.applyAllConfirm", { model: applyConfirm, count: String(globalApply.bots.length) })}</p>
+              </div>
+            </div>
+            <div className="mt-4 rounded-xl border border-hairline/50 bg-inset px-3 py-2.5 text-[12px] leading-5 text-ink-tertiary">
+              {t("settings.ai.applyAllUndo")}
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" className="ui-button" onClick={() => setApplyConfirm(null)}>{t("common.cancel")}</button>
+              <button type="button" data-ai-apply-all-confirm className="rounded-lg bg-accent px-4 py-2 text-[12.5px] font-medium text-white hover:opacity-90"
+                onClick={() => void applyModelToAllBots(applyConfirm ?? "")}>{t("settings.ai.applyAllBots")}</button>
             </div>
           </div>
         </div>

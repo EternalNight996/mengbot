@@ -18,7 +18,7 @@ vi.mock("@/state/store", async (original) => {
   return {
     ...actual,
     api: (...args: unknown[]) => fx.api(...args),
-    useStore: () => ({ state: { config: fx.config, instances: [], bots: [] }, dispatch: fx.dispatch }),
+    useStore: () => ({ state: { config: fx.config, instances: [], bots: [], selectedId: "" }, dispatch: fx.dispatch, flushBotPatches: async () => null }),
   };
 });
 vi.mock("./own/OwnModelProviders", () => ({ OwnModelProviders: () => "OWN MODEL PROVIDERS" }));
@@ -138,9 +138,9 @@ describe("the AI settings page", () => {
   it("never prints a pinned model that cannot answer beside the words \u201cNo model available\u201d", async () => {
     render(baseConfig({ ai: { takeover: false, migrationVersion: 1, revision: 3, caps: { image: { mode: "fixed", modelId: "own:gpt-image-2" } } } }));
     await vi.waitFor(() => expect(text()).toContain("MengBot aggregate models"));
-    await vi.waitFor(() => expect(text()).toContain("No model available"));
-    // The pin is still listed, but it is not what the next picture would use: naming it beside
-    // "no model available" was the contradiction the person saw.
+    await vi.waitFor(() => expect(text()).toContain("The model you picked is unavailable"));
+    // The pin is still listed, but it is not what the next picture would use: naming it was the
+    // contradiction the person saw. The row names the pin as the problem, not the capability.
     expect(text()).not.toContain("GPT Image 2");
     expect(text()).toContain("That fixed model is not available right now.");
   });

@@ -318,6 +318,7 @@ export function capabilityModels(
   config: ConfigStatus | null | undefined,
   usage: AggregateUsage | null | undefined,
   catalog?: AiCatalogResponse | null,
+  ownModels: readonly AiModel[] = [],
 ): ModelAvailability[] {
   const offline = catalog?.origin === "static";
   const aggregate = catalog
@@ -333,6 +334,9 @@ export function capabilityModels(
     ...AI_MODEL_CATALOG.filter((model) => model.capability === capability && model.source === "own"
       && !(capability === "image" && model.id === "own:custom-image" && config?.imageGen?.provider === "custom" && config.imageGen.customModel)
       && !(capability === "video" && model.id === "own:custom-video" && config?.videoGen?.model)),
+    // The models of the providers this window can really run. They are live rows, not catalogue
+    // entries: `own:<instanceId>/<model>` is the id the server resolves a pinned chat choice from.
+    ...ownModels.filter((model) => model.capability === capability && !aggregate.some((row) => row.id === model.id)),
   ].map((model) => modelAvailability({
     ...model,
     kindKey: model.kindKey ?? (capability === "voice" && /asr|transcribe/i.test(model.id) ? "settings.ai.kind.asr" : defaultKind),
@@ -356,6 +360,23 @@ export function capabilityModels(
 }
 
 export type SelectionReason = "auto-mengbot" | "auto-own" | "fixed" | "unknown-fixed" | "fixed-unavailable" | "none";
+
+/**
+ * The rows a picker may really offer. A row that cannot answer is not a choice: a MengBot model whose
+ * upstream channel is still closed stays visible under “temporarily unavailable” so it can be found
+ * again later, while an own model whose provider was never set up is not a model list item at all (its
+ * provider is set up on the own-model page). `selectable` is exactly what “has a usable model” means,
+ * so the capability badge and the picker can never disagree.
+ */
+export function pickerOptions(models: readonly ModelAvailability[]): {
+  selectable: ModelAvailability[];
+  upstreamClosed: ModelAvailability[];
+} {
+  return {
+    selectable: models.filter((model) => model.connected),
+    upstreamClosed: models.filter((model) => !model.connected && model.source === "mengbot"),
+  };
+}
 
 export interface ResolvedAiSelection {
   status: "auto" | "fixed" | "unavailable" | "none";

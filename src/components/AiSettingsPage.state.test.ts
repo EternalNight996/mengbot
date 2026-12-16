@@ -20,7 +20,7 @@ vi.mock("@/state/store", async (original) => {
   return {
     ...actual,
     api: (...args: unknown[]) => fx.api(...args),
-    useStore: () => ({ state: { config: fx.config, instances: [], bots: [] }, dispatch: fx.dispatch }),
+    useStore: () => ({ state: { config: fx.config, instances: [], bots: [], selectedId: "" }, dispatch: fx.dispatch, flushBotPatches: async () => null }),
   };
 });
 vi.mock("./own/OwnModelProviders", () => ({ OwnModelProviders: () => "OWN MODEL PROVIDERS" }));

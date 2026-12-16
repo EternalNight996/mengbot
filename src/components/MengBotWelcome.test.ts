@@ -73,9 +73,9 @@ describe("MengBot's first-launch welcome", () => {
     expect(html).toMatch(/data-mengbot-welcome-panel="closed"[^>]*|inert=""[^>]*data-mengbot-welcome-panel="closed"/);
     expect(html).toContain(t("mengbotWelcome.title", { name: "MengBot" }));
     expect(html).toContain(t("mengbotWelcome.add", { name: "MengBot" }));
-    // The welcome's big picture is already the new orange deer mascot, not the old chrome/peach portrait.
-    expect(html).toContain('data-meng-mascot="deer"');
-    expect(html.toLowerCase()).toContain("#e78531");
+    // The welcome's big picture is already the 守夜 owl mark the helper wears, not the old chrome/peach portrait.
+    expect(html).toContain('data-default-mascot="owl"');
+    expect(html.toUpperCase()).toContain("#2B1B56");
     expect(html).not.toContain("app-icon.svg");
     expect(html).not.toContain("data-meng-peach");
   });
