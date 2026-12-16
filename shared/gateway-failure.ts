@@ -6,12 +6,15 @@
 // 为什么充值地址是常量而不是从文本里解析：错误文本不该携带 URL（会被日志与转发带走），
 // 而充值页只有一个，写死比解析安全。
 
+import { rechargeUrl } from "./account-endpoints.mjs";
+
 export type GatewayFailureKind = "insufficient_balance" | "capability_unavailable" | "invalid_key";
 
 /** 梦币充值页：与网关 402 响应里的 topup_url 指向同一个地方。 */
-// Where a person tops up the balance that the aggregator bills: the apikey service holds the 梦币 ledger and the key
-// list (pay.mengbot.com.cn only sells plans, and had no apikey column at all).
-export const GATEWAY_TOPUP_URL = "https://apikey.mengbot.com.cn/account";
+// Where a person tops up the balance the aggregator bills: the unified account centre wallet
+// (MB_ACCOUNT_CENTER_URL / MB_RECHARGE_URL; see shared/account-endpoints.mjs). The legacy paywall
+// subscription is closed, so every balance action leads to top-up, never to a plan checkout.
+export const GATEWAY_TOPUP_URL = rechargeUrl();
 
 const CODE_TO_KIND: ReadonlyArray<readonly [string, GatewayFailureKind]> = [
   ["insufficient_balance", "insufficient_balance"],

@@ -139,7 +139,7 @@ describe("the MengBot account card", () => {
     expect(topUp.tagName).toBe("BUTTON");
     flushSync(() => topUp.click());
     await vi.waitFor(() => expect(links.open).toHaveBeenCalledWith(GATEWAY_TOPUP_URL));
-    expect(GATEWAY_TOPUP_URL).toBe("https://apikey.mengbot.com.cn/account");
+    expect(GATEWAY_TOPUP_URL).toBe("https://apikey-admin.mengbot.com.cn/account");
     expect(topUp.textContent).toContain("Add dreamcoin");
     expect(text()).toContain("0 requests this month");
   });

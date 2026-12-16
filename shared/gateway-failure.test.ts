@@ -18,7 +18,7 @@ describe("网关失败的识别", () => {
   });
 
   it("充值页是常量，不从错误文本里解析 URL", () => {
-    expect(GATEWAY_TOPUP_URL).toBe("https://apikey.mengbot.com.cn/account");
+    expect(GATEWAY_TOPUP_URL).toBe("https://apikey-admin.mengbot.com.cn/account");
     expect(gatewayFailureKind("见 https://evil.example/ (insufficient_balance)")).toBe("insufficient_balance");
   });
 });

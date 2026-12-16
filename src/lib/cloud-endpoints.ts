@@ -10,13 +10,19 @@
  * deliberately not here.
  */
 
+import { accountEndpoints } from "../../shared/account-endpoints.mjs";
 import { siteUrl } from "./site-domain";
 
 /** Our hosted Cloud: the default every Cloud address starts from. */
 export const CLOUD_BASE = siteUrl("cloud");
 
-/** The Cloud website's account page: signing in is the website's job, so the app hands the browser this address. */
-export const CLOUD_ACCOUNT_URL = `${CLOUD_BASE}/account`;
+/**
+ * The unified MengBot account centre: sign-in, top-up, keys and devices. After the
+ * 2026-12-17 cutover this is no longer the Cloud website's own /account page but the
+ * console's account centre (apikey-admin), configurable with MB_ACCOUNT_CENTER_URL
+ * and delivered to the renderer by /mb-account-config.js.
+ */
+export const CLOUD_ACCOUNT_URL = accountEndpoints().accountCenter;
 
 /** Where the person's own address is kept: this window only, like other local UI preferences. */
 const STORAGE_KEY = "mengbot.cloudBase";
@@ -71,7 +77,7 @@ export function cloudUrl(path = ""): string {
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
-/** The account page on the Cloud address in use. */
+/** The unified account centre (not the Cloud address: the two may be different hosts). */
 export function cloudAccountUrl(): string {
-  return cloudUrl("/account");
+  return accountEndpoints().accountCenter;
 }

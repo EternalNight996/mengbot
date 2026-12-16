@@ -8,18 +8,18 @@
       "default": true,
       "auth": "bearer",
       "one_key": true,
-      "key_url": "https://pay.mengbot.com.cn/subscribe",
+      "key_url": "https://apikey-admin.mengbot.com.cn/account",
       "docs_url": "https://mengbot.com.cn/docs/capabilities",
       "billing": {
         "plan": {
           "plans": [],
           "available": false,
-          "checkout_url": "https://pay.mengbot.com.cn/subscribe",
+          "checkout_url": "https://apikey-admin.mengbot.com.cn/account",
           "note": "订阅制未开通：当前按梦币计量计费"
         },
         "dreamcoin": {
           "available": true,
-          "topup_url": "https://apikey.mengbot.com.cn/account",
+          "topup_url": "https://apikey-admin.mengbot.com.cn/account",
           "cny_per_coin": 0.01
         }
       },

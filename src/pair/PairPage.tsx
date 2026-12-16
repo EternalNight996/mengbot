@@ -24,6 +24,7 @@ import {
   type SessionState,
 } from "../lib/session";
 import { pairedDestination } from "../lib/phone-pairing";
+import { accountCenterUrl } from "../../shared/account-endpoints.mjs";
 
 const input = "mt-1 h-[46px] w-full rounded-[11px] border border-[#d5cdbb] bg-white px-3 text-[14px] text-[#171b19] outline-none transition-colors focus:border-[#176b52] focus:ring-2 focus:ring-[#176b52]/15";
 const button = "mt-5 h-[46px] w-full rounded-[11px] bg-[#176b52] px-4 text-[14px] font-semibold text-white transition-colors disabled:opacity-50";
@@ -654,7 +655,7 @@ export function PairPage({ initialCode, initialEmail = null, reason }: { initial
                 {copy.register}
               </button>
             ) : (
-              <a href="https://pay.mengbot.com.cn/register" target="_blank" rel="noreferrer" className="font-semibold text-[#176b52] underline">
+              <a href={accountCenterUrl()} target="_blank" rel="noreferrer" className="font-semibold text-[#176b52] underline">
                 {copy.register}
               </a>
             )}

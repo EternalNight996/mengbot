@@ -1,5 +1,6 @@
 import type { LocaleKey } from "@/locales";
 import { imagePreset, type ImagePresetId as SharedImagePresetId } from "@/lib/image-presets";
+import { rechargeUrl } from "../../../shared/account-endpoints.mjs";
 
 /** One China-hosted preset on the keys page: the address and model its vendor documents, plus where to get a key.
  * The keys page only presets them — the same `decider` / `imageGen` settings carry them, so nothing else changes. */
@@ -32,7 +33,8 @@ export const DECIDER_PRESETS: readonly DeciderPreset[] = [
     name: "MengBot",
     baseUrl: "https://apikey.mengbot.com.cn/v1",
     model: "mengbot-deepseek-flash",
-    keyUrl: "https://pay.mengbot.com.cn/subscribe",
+    // Unified account centre wallet: recharge / create a key there. Legacy paywall subscriptions are closed.
+    keyUrl: rechargeUrl(),
     words: ["mengbot", "聚合", "网关", "gateway", "aggregate", "国内", "判断", "提取", "decisions", "extraction", "helper"],
   },
   {

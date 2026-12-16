@@ -27,7 +27,7 @@ describe("the live gateway catalogue, as this client reads it", () => {
   it("is recognised as our own vendor", () => {
     expect(bundle).not.toBeNull();
     expect(bundle?.id).toBe("mengbot");
-    expect(bundle?.keyUrl).toContain("pay.mengbot.com.cn");
+    expect(bundle?.keyUrl).toBe("https://apikey-admin.mengbot.com.cn/account");
   });
 
   it("fills chat and judgement with the gateway's own model ids", () => {

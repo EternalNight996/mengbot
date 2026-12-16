@@ -6,6 +6,8 @@
 // (MOSS: GET /v1/models; Ark: /api/v3/models needs an ordinary ARK key). Price is deliberately not here: it lives in
 // the price list, and a vendor without published prices says so instead of showing a number.
 
+import { rechargeUrl } from "../../shared/account-endpoints.mjs";
+
 export type Capability = "chat" | "image" | "video" | "tts" | "asr" | "realtime" | "decision";
 
 export const CAPABILITIES: readonly Capability[] = ["chat", "image", "video", "tts", "asr", "realtime", "decision"];
@@ -96,7 +98,8 @@ export const VENDOR_BUNDLES: readonly VendorBundle[] = [
   {
     id: OWN_GATEWAY_BUNDLE_ID,
     name: "MengBot 聚合（自建）",
-    keyUrl: "https://pay.mengbot.com.cn/subscribe",
+    // Unified account centre (wallet / keys). Legacy paywall subscriptions are closed after the cutover.
+    keyUrl: rechargeUrl(),
     docsUrl: "https://mengbot.com.cn/docs/capabilities",
     capabilities: {
       chat: { baseUrl: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash", auth: "bearer", note: "一把钥匙；模型清单由网关 /v1/models 提供" },

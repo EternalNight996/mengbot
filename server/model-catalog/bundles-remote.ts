@@ -21,6 +21,7 @@ import {
   type CapabilityVoice,
   type VendorBundle,
 } from "./capability-bundles.ts";
+import { rechargeUrl } from "../../shared/account-endpoints.mjs";
 
 /** Where the gateway publishes its catalogue. */
 export const DEFAULT_CATALOG_URL = "https://apikey.mengbot.com.cn/v1/catalog";
@@ -210,7 +211,7 @@ export function remoteBundleFromCatalog(catalog: unknown): VendorBundle | null {
   return {
     id: OWN_GATEWAY_BUNDLE_ID,
     name: text(wanted.name, 80) || "MengBot 聚合（自建）",
-    keyUrl: HTTPS.test(keyUrl) ? keyUrl : "https://pay.mengbot.com.cn/subscribe",
+    keyUrl: HTTPS.test(keyUrl) ? keyUrl : rechargeUrl(),
     docsUrl: HTTPS.test(docsUrl) ? docsUrl : "https://mengbot.com.cn/docs/capabilities",
     capabilities,
   };

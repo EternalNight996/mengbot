@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Loader2, Plus, RotateCw, Trash2 } from "lucide-react";
 import { api, useStore, type InstanceInfo } from "@/state/store";
+import { rechargeUrl } from "../../shared/account-endpoints.mjs";
 import { t } from "@/lib/i18n";
 import { keySaved } from "@/lib/product-events";
 import { addedServers } from "@/lib/openai-compat-endpoints";
@@ -72,7 +73,7 @@ export interface DomesticPreset {
 export const DOMESTIC_PRESETS: readonly DomesticPreset[] = [
   // MengBot 自己的聚合网关：一个 Key 打通混元/DeepSeek/Kimi/GLM 等 138 个模型，别名以 mengbot- 开头。
   // 端点约定：对话 POST {base}/chat/completions，模型 GET {base}/models，健康 GET https://apikey.mengbot.com.cn/health。
-  { name: "MengBot 聚合（MengBot Aggregate）", url: "https://apikey.mengbot.com.cn/v1", models: "mengbot-deepseek-flash,mengbot-hunyuan,mengbot-deepseek-pro,mengbot-hunyuan-flash", modelsUrl: "https://apikey.mengbot.com.cn/v1/models", healthUrl: "https://apikey.mengbot.com.cn/health", kind: "aggregator", brand: { label: "MB", color: "#2A1B4A" }, recommended: true, protocols: "OpenAI Chat（流式 / tools）+ Responses + Anthropic Messages", verifiedCaps: ["models", "chat", "stream", "tools", "responses", "messages", "health"], pricingUrl: "https://pay.mengbot.com.cn/subscribe", verified: "2026-11-21" },
+  { name: "MengBot 聚合（MengBot Aggregate）", url: "https://apikey.mengbot.com.cn/v1", models: "mengbot-deepseek-flash,mengbot-hunyuan,mengbot-deepseek-pro,mengbot-hunyuan-flash", modelsUrl: "https://apikey.mengbot.com.cn/v1/models", healthUrl: "https://apikey.mengbot.com.cn/health", kind: "aggregator", brand: { label: "MB", color: "#2A1B4A" }, recommended: true, protocols: "OpenAI Chat（流式 / tools）+ Responses + Anthropic Messages", verifiedCaps: ["models", "chat", "stream", "tools", "responses", "messages", "health"], pricingUrl: rechargeUrl(), verified: "2026-11-21" },
   { name: "深度求索（DeepSeek）", url: "https://api.deepseek.com/v1", models: "deepseek-v4.1-flash,deepseek-v4-pro", modelsUrl: "https://api.deepseek.com/models", kind: "model", brand: { label: "DS", color: "#4d6bfe" }, recommended: true, pricingUrl: "https://api-docs.deepseek.com/quick_start/pricing", verified: "2026-11-21" },
   { name: "月之暗面（Kimi）", url: "https://api.moonshot.cn/v1", models: "kimi-k3.1-pro,kimi-k3,kimi-k2.7-code", modelsUrl: "https://api.moonshot.cn/v1/models", kind: "model", brand: { label: "KM", color: "#6b4dff" }, recommended: true, pricingUrl: "https://platform.moonshot.cn/docs/pricing/chat", verified: "2026-11-21" },
   { name: "阿里百炼（Alibaba Qwen）", url: "https://dashscope.aliyuncs.com/compatible-mode/v1", models: "qwen3.8-flash,qwen3.8-plus", modelsUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1/models", kind: "cloud", brand: { label: "QW", color: "#6b4dff" }, recommended: true, free: true, freeNote: "新用户每个模型 100 万 tokens 免费额度（限期）", pricingUrl: "https://help.aliyun.com/zh/model-studio/models", verified: "2026-11-21" },

@@ -181,14 +181,6 @@ export function AggregateQuotaCard() {
         >
           {t("aggregate.topup")}
         </a>
-        <a
-          href="https://pay.mengbot.com.cn/subscribe"
-          target="_blank"
-          rel="noreferrer"
-          className="rounded-lg px-2 py-1 text-[12px] text-accent underline-offset-2 hover:underline"
-        >
-          {t("aggregate.subscribe")}
-        </a>
       </div>
     </section>
   );
