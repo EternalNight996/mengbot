@@ -68,6 +68,17 @@ describe("compact avatar editor for the built-in MengBot", () => {
     expect(html).not.toContain("data-meng-peach");
   });
 
+  it("presses 守夜 and no colour chip for a helper record that stored the deer", () => {
+    // The release that shipped the deer saved it on the helper's record; the panel draws the official owl, so the pressed
+    // tile and the colour row must say so too.
+    const html = renderHeroAndEditor(makeBot({ defaultBot: {}, color: "orange", mascotBody: "deer" }));
+    expect(html.match(/data-meng-mascot="owl"/g)).toHaveLength(2);
+    expect(html).toContain('aria-pressed="true" aria-label="Use the 守夜 body"');
+    expect(html).not.toContain('aria-pressed="true" aria-label="Use the Deer body"');
+    expect(html).not.toMatch(/aria-pressed="true"[^>]*data-mascot-color/);
+    expect(html).toContain('data-mascot-color="orange"');
+  });
+
   it("returns to the custom mascot path once MengBot has a body of its own, while keeping 守夜 as a first option", () => {
     const html = renderHeroAndEditor(makeBot({ defaultBot: {}, color: "blue", mascotBody: "star" }));
     expect(html).not.toContain("app-icon.svg");

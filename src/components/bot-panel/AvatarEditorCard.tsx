@@ -10,7 +10,7 @@ import { MASCOT_BODIES, MASCOT_BODY_IDS } from "../../../shared/mascot-bodies";
 import { HALLOWEEN_BODIES, HALLOWEEN_BODY_IDS } from "../../../shared/halloween-bodies";
 import { DREAMY_BODIES, DREAMY_BODY_IDS } from "../../../shared/dreamy-bodies";
 import { isDreamyBody, isHalloweenBody, type BotBodyId } from "../../../shared/bot-body";
-import { DEFAULT_BOT_BODY, effectiveBotColor } from "../../../shared/default-bot";
+import { effectiveBotBody, effectiveBotColor, isOfficialDefaultBotPlate } from "../../../shared/default-bot";
 import { useHalloweenDressed, wornBody } from "@/lib/halloween-dress";
 import { useDreamyDressed, wornDreamyBody } from "@/lib/dreamy-dress";
 import { MengAvatar } from "../Avatar";
@@ -71,7 +71,12 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
   // What the previews and pressed states show: the built-in helper with no body recorded wears its deer mascot, and an
   // old helper record stored as chrome reads as orange. Custom bodies, expression, ink and colour all stay editable.
   const shownColor = effectiveBotColor(bot);
-  const body: BotBodyId = bot.mascotBody ?? (bot.defaultBot ? DEFAULT_BOT_BODY : "cursor");
+  // The body the panels draw: the helper's official look (no body recorded, or the deer earlier releases shipped) is the
+  // 守夜 owl, so its tile is the pressed one and every preview here agrees with the hero above.
+  const body: BotBodyId = effectiveBotBody(bot);
+  // While the official look is showing, the colour drawn is the design's 盘紫 plate and no palette colour has been chosen:
+  // no chip is pressed, rather than pressing orange and claiming the person picked it.
+  const chosenColor = isOfficialDefaultBotPlate(bot) ? null : shownColor;
   const dressed = useHalloweenDressed();
   const dreamyDressed = useDreamyDressed();
   const costume = dreamyDressed ? wornDreamyBody(bot.mascotBody, shownColor, true) : wornBody(bot.mascotBody, shownColor, dressed);
@@ -156,13 +161,14 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
                   key={candidate}
                   type="button"
                   disabled={busy}
-                  aria-pressed={shownColor === candidate}
+                  aria-pressed={chosenColor === candidate}
                   aria-label={`Use ${candidate} mascot color`}
+                  data-mascot-color={candidate}
                   title={t(MENG_COLOR_LABEL[candidate])}
                   onClick={() => pickMascot(mascotColorPatch(bot, candidate))}
                   className={cn(
                     "size-6 rounded-full disabled:opacity-50",
-                    shownColor === candidate && "ring-2 ring-ink/80 ring-offset-2 ring-offset-menu",
+                    chosenColor === candidate && "ring-2 ring-ink/80 ring-offset-2 ring-offset-menu",
                   )}
                   style={{ background: colorSwatch(candidate) }}
                 />

@@ -101,7 +101,9 @@ describe("clicking through MengBot's owl controls", () => {
     const patches: Array<Record<string, unknown>> = [];
     const view = await mountCard(initial(), patches);
     expect(swatches(view)).toContain("#e78531");
-    expect(pressed(view, "Use orange mascot color")).toBe(true);
+    // Nothing has been chosen yet: the helper is drawn in the design's own 盘紫 plate, so no palette chip — the default
+    // orange least of all — may claim to be the selected colour.
+    expect(pressed(view, "Use orange mascot color")).toBe(false);
 
     await press(view, "Use blue mascot color");
     expect(patches[0]).toEqual({ color: "blue" });

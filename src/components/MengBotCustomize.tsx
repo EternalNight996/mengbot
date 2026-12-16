@@ -7,6 +7,7 @@ import { colorSwatch, MENG_COLOR_LABEL, MENG_COLOR_NAMES } from "@/lib/mascot";
 import type { Bot } from "@/state/store";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { MASCOT_BODIES, MASCOT_BODY_IDS } from "../../shared/mascot-bodies";
+import { effectiveBotBody } from "../../shared/default-bot";
 import { MengAvatar } from "./Avatar";
 import { AvatarImageGenerator } from "./AvatarImageGenerator";
 import type { AvatarPatch, useAvatarImage } from "./avatar-editing";
@@ -66,12 +67,12 @@ export function MengBotCustomize({ preview, name, nameRef, image, onName, onPatc
             <button
               key={id}
               type="button"
-              aria-pressed={!picture && (preview.mascotBody ?? "cursor") === id}
+              aria-pressed={!picture && effectiveBotBody(preview) === id}
               aria-label={MASCOT_BODIES[id].name}
               title={MASCOT_BODIES[id].name}
               data-mengbot-welcome-body={id}
               onClick={() => shape({ mascotBody: id })}
-              className={cn("flex h-11 items-center justify-center rounded-xl", !picture && (preview.mascotBody ?? "cursor") === id ? "bg-ink/[0.08] ring-[1.5px] ring-inset ring-ink/25" : "hover:bg-ink/[0.05]")}
+              className={cn("flex h-11 items-center justify-center rounded-xl", !picture && effectiveBotBody(preview) === id ? "bg-ink/[0.08] ring-[1.5px] ring-inset ring-ink/25" : "hover:bg-ink/[0.05]")}
             >
               <MengAvatar color={preview.color} bodyId={id} size={30} animated={false} trackPointer={false} />
             </button>

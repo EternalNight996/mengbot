@@ -7,7 +7,7 @@ import { t } from "@/lib/i18n";
 import { emailGateDone } from "@/lib/analytics";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { myDefaultBot, setWelcomingBot, useViewerEmail } from "@/lib/default-bot";
-import { DEFAULT_BOT_BODY, DEFAULT_BOT_NAME, effectiveBotColor, isLegacyDefaultBotChrome } from "../../shared/default-bot";
+import { DEFAULT_BOT_BODY, DEFAULT_BOT_NAME, effectiveBotBody, effectiveBotColor, isLegacyDefaultBotChrome } from "../../shared/default-bot";
 import { landInSidebar } from "@/lib/mengbot-landing";
 import { firstReplyPending } from "@/lib/corner-popup";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
@@ -29,7 +29,7 @@ export const welcomeName = (name: string): string => name.trim().slice(0, BOT_PR
 export function draftOf(bot: Bot): WelcomeDraft {
   // Start from the look actually drawn: the helper's unset body is its orange deer mascot (old chrome records read orange),
   // every other bot keeps its colour and the cursor default.
-  return { name: bot.name, color: effectiveBotColor(bot), mascotBody: bot.mascotBody ?? (bot.defaultBot ? DEFAULT_BOT_BODY : "cursor"), avatarUrl: bot.avatarUrl ?? null,
+  return { name: bot.name, color: effectiveBotColor(bot), mascotBody: effectiveBotBody(bot), avatarUrl: bot.avatarUrl ?? null,
     avatarCrop: bot.avatarCrop ?? "mascot", avatarZoom: bot.avatarZoom, avatarFocusX: bot.avatarFocusX, avatarFocusY: bot.avatarFocusY };
 }
 

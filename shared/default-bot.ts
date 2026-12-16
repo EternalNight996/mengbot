@@ -1,3 +1,4 @@
+import type { BotBodyId } from "./bot-body.ts";
 import type { HelperFollowupField } from "./helper-followup.ts";
 import type { MascotBodyId } from "./mascot-bodies.ts";
 import type { MengColor } from "./wire.ts";
@@ -33,6 +34,24 @@ export function isOfficialDefaultBotLook(bot: { defaultBot?: unknown; mascotBody
  * body is chosen, or another colour is picked, the stored colour is the person's own and is never second-guessed. */
 export function isLegacyDefaultBotChrome(bot: { defaultBot?: unknown; color?: unknown; mascotBody?: unknown }): boolean {
   return Boolean(bot.defaultBot) && bot.color === LEGACY_DEFAULT_BOT_COLOR && bot.mascotBody == null;
+}
+
+/** The body a bot is drawn with when no seasonal costume is on: the helper still on its official look (a record from
+ * before body ids, the deer body earlier releases shipped, or the owl itself) is the 守夜 owl, a body its person picked
+ * is that body, and a bot with no body at all falls back to the cursor shape.
+ *
+ * Every surface that draws a bot's *look* — the avatar preview, the expression tiles, the pressed body tile — reads this,
+ * so the grid can never disagree with the picture above it. Plain lookups of `bot.mascotBody` stay where the stored value
+ * itself matters (the body picker's own list, a preset, a package). */
+export function effectiveBotBody(bot: { defaultBot?: unknown; mascotBody?: BotBodyId | null }): BotBodyId {
+  const stored: BotBodyId = bot.mascotBody ?? (bot.defaultBot ? DEFAULT_BOT_BODY : "cursor");
+  return isOfficialDefaultBotLook({ defaultBot: bot.defaultBot, mascotBody: stored }) ? DEFAULT_BOT_BODY : stored;
+}
+
+/** True while the helper is drawn in the design's own 盘紫 plate: the official look, still on the colour it shipped with.
+ * Nothing has been chosen in that state — not the body, not the colour — so no colour chip may claim one. */
+export function isOfficialDefaultBotPlate(bot: { defaultBot?: unknown; mascotBody?: BotBodyId | null; color: MengColor }): boolean {
+  return isOfficialDefaultBotLook({ defaultBot: bot.defaultBot, mascotBody: bot.mascotBody }) && effectiveBotColor(bot) === DEFAULT_BOT_COLOR;
 }
 
 /** The colour a bot should be drawn in: legacy unmodified helpers read as orange, everyone else keeps their colour. */

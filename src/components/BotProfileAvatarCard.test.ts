@@ -156,6 +156,49 @@ describe("BotProfileAvatarCard for the built-in MengBot", () => {
     expect(owlMarks(markup)).toHaveLength(1);
   });
 
+  it("draws every expression tile with the body the preview shows, even for a helper record that stored the deer", () => {
+    // A helper saved by a release that still shipped the deer: the preview is the official owl, so the ten expression
+    // tiles must be the owl too — the grid can never disagree with the picture above it.
+    const markup = renderCard(makeBot({ defaultBot: {}, color: "orange", mascotBody: "deer" }));
+
+    expect(owlMarks(markup)).toHaveLength(12); // the large preview, ten expression tiles, the pressed 守夜 tile
+    expect(deerMarks(markup)).toHaveLength(1); // only the deer body tile still previews the deer
+    expect(markup).toContain(pressed("owl"));
+    expect(markup).not.toContain(pressed("deer"));
+  });
+
+  it("paints the expression tiles with the chosen face colour, not the default cream", () => {
+    const discFills = (markup: string) => {
+      const fills: string[] = [];
+      const marker = 'data-meng-owl-face="discs"';
+      for (let at = markup.indexOf(marker); at !== -1; at = markup.indexOf(marker, at + marker.length)) {
+        const slot = markup.slice(at, at + 320);
+        fills.push(...[...slot.matchAll(/<circle[^>]*fill="([^"]+)"/g)].map((match) => match[1]!).slice(0, 2));
+      }
+      return fills;
+    };
+
+    for (const [faceColor, fill] of [["white", "#FFFFFF"], ["black", "#17102E"]] as const) {
+      const markup = renderCard(makeBot({ defaultBot: {}, color: "orange", mascotBody: "deer", mascotFaceColor: faceColor }));
+      const fills = discFills(markup);
+      // The preview, the ten expression tiles and the 守夜 body tile all wear the chosen face plate.
+      expect(fills, faceColor).toHaveLength(24);
+      expect(new Set(fills), faceColor).toEqual(new Set([fill]));
+    }
+  });
+
+  it("presses no colour chip while the official look shows the design's own plate", () => {
+    const official = renderCard(makeBot({ defaultBot: {}, color: "orange", mascotBody: "deer" }));
+    // The helper is drawn in 盘紫: no palette colour was chosen, so the orange chip must not look selected.
+    expect(official).not.toMatch(/aria-pressed="true"[^>]*data-mascot-color/);
+    expect(official).toContain('aria-pressed="false" data-mascot-color="orange"');
+
+    // A colour the person actually picked is still pressed, and the helper then wears that palette instead of the plate.
+    const chosen = renderCard(makeBot({ defaultBot: {}, color: "blue", mascotBody: "deer" }));
+    expect(chosen).toContain('aria-pressed="true" data-mascot-color="blue"');
+    expect(chosen).not.toContain('aria-pressed="true" data-mascot-color="orange"');
+  });
+
   it("still shows an uploaded picture with a flat crop instead of the deer", () => {
     const markup = renderCard(makeBot({ defaultBot: {}, color: "chrome", avatarUrl: "/api/attachments/cat.webp", avatarCrop: "circle" }));
     expect(markup).toContain('src="/api/attachments/cat.webp"');

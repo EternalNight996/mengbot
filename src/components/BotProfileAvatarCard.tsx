@@ -12,7 +12,7 @@ import {
 } from "@/lib/mascot";
 import { BOT_AVATAR_CROPS } from "../../shared/bot-avatar";
 import { MASCOT_BODIES, MASCOT_BODY_IDS } from "../../shared/mascot-bodies";
-import { DEFAULT_BOT_BODY, effectiveBotColor } from "../../shared/default-bot";
+import { effectiveBotBody, effectiveBotColor, isOfficialDefaultBotLook, isOfficialDefaultBotPlate } from "../../shared/default-bot";
 import { HALLOWEEN_BODIES, HALLOWEEN_BODY_IDS } from "../../shared/halloween-bodies";
 import { DREAMY_BODIES, DREAMY_BODY_IDS } from "../../shared/dreamy-bodies";
 import type { BotBodyId } from "../../shared/bot-body";
@@ -36,9 +36,14 @@ export function BotProfileAvatarCard({
 }) {
   const { fileRef, crop, uploading, generating, setSavingConnection, busy, error, upload, removeImage, generate } = useAvatarImage(bot, onPatch);
   // The preview, every expression tile, the pressed colour and the pressed body tile all agree on the look actually
-  // drawn: the built-in helper's unset body is its orange deer mascot; an old chrome record reads orange.
+  // drawn: the helper's official look (no body recorded, or the deer earlier releases shipped) is the 守夜 owl; an old
+  // chrome record reads orange.
   const shownColor = effectiveBotColor(bot);
-  const shownBody: BotBodyId = bot.mascotBody ?? (bot.defaultBot ? DEFAULT_BOT_BODY : "cursor");
+  const shownBody: BotBodyId = effectiveBotBody(bot);
+  // While the helper still wears its own look, the colour drawn is the design's 盘紫 plate and no palette colour has been
+  // chosen — so no colour chip is pressed. A chosen colour is the person's own and presses as usual.
+  const officialLook = isOfficialDefaultBotLook({ defaultBot: bot.defaultBot, mascotBody: bot.mascotBody });
+  const chosenColor = isOfficialDefaultBotPlate(bot) ? null : shownColor;
 
   return (
     <div className="overflow-hidden rounded-xl border border-hairline/40 bg-card">
@@ -144,7 +149,15 @@ export function BotProfileAvatarCard({
                   title={expression}
                   aria-label={`Use ${expression} expression`}
                 >
-                  <MengAvatar color={shownColor} faceColor={bot.mascotFaceColor} bodyId={shownBody} state={expression} size={42} animated={false} />
+                  <MengAvatar
+                    color={shownColor}
+                    faceColor={bot.mascotFaceColor}
+                    bodyId={shownBody}
+                    defaultMascot={officialLook}
+                    state={expression}
+                    size={42}
+                    animated={false}
+                  />
                 </button>
               ))}
             </div>
@@ -158,11 +171,12 @@ export function BotProfileAvatarCard({
                   key={candidate}
                   type="button"
                   disabled={busy}
-                  aria-pressed={shownColor === candidate}
+                  aria-pressed={chosenColor === candidate}
+                  data-mascot-color={candidate}
                   onClick={() => onPatch(mascotColorPatch(bot, candidate))}
                   className={cn(
                     "size-10 rounded-full border-2 border-transparent transition-transform hover:scale-110 disabled:opacity-50",
-                    shownColor === candidate && "ring-2 ring-accent-border ring-offset-2 ring-offset-card",
+                    chosenColor === candidate && "ring-2 ring-accent-border ring-offset-2 ring-offset-card",
                   )}
                   style={{ background: colorSwatch(candidate) }}
                   title={t(MENG_COLOR_LABEL[candidate])}
