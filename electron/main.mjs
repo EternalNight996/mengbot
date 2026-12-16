@@ -32,6 +32,7 @@ import { createServerSupervisor } from "./server-supervisor.mjs";
 import { serverChildLaunch } from "./server-child-launch.mjs";
 import { packageUrlFromCommandLine, packageUrlFromDeepLink } from "./package-link.mjs";
 import { chatLinkFrom, chatLinkFromCommandLine } from "./chat-link.mjs"; import { installDesktopNotifications } from "./desktop-notifications.mjs";
+import { createAuthReturn } from "./auth-return.mjs";
 import { createOrganizationEntry, isOrganizationDeepLink, takeOrganizationDeepLink, organizationRestartIntent, withOrganizationRestartIntent, withoutOrganizationRestartIntent } from "./organization-entry.mjs";
 import { configureUserDataDir, registerSiteDomainIpc } from "./site-domain-main.mjs";
 import { windowBackground, windowChromeOptions } from "./window-chrome.mjs";
@@ -167,6 +168,9 @@ const cloudEntry = createCloudEntry({
   },
 });
 cloudEntry.fromLaunch(process.argv);
+// Device approval returns through the browser with a signal only; the device poll in main receives the grant itself.
+const authReturn = createAuthReturn({ bringToFront: () => revealForLink() });
+authReturn.fromCommandLine(process.argv);
 let pendingPackageInstallUrl = pendingOrganizationEntry ? null : packageUrlFromCommandLine(process.argv);
 let pendingChatLink = pendingOrganizationEntry ? null : chatLinkFromCommandLine(process.argv);
 let organizationEntryReady = false;
@@ -238,10 +242,12 @@ let openWindowForLink = null;
 
 /** macOS open-url does not fire activate, so a link that finds no window opens one. */
 function revealForLink() {
-  if (desktopTray?.show()) return;
+  if (desktopTray?.show()) return true;
   const appWindow = !startupScreen && mainWindow && !mainWindow.isDestroyed() ? [mainWindow] : appWindows();
-  if (activateExistingWindow(appWindow)) return;
-  openWindowForLink?.();
+  if (activateExistingWindow(appWindow)) return true;
+  if (!openWindowForLink) return false;
+  openWindowForLink();
+  return true;
 }
 
 function queuePackageInstall(rawLink) {
@@ -273,7 +279,7 @@ function takePinnedLink(rawLink) {
 }
 
 app.on("open-url", (event, url) => {
-  if (!queueOrganizationEntry(url) && !cloudEntry.fromUrl(url) && !queuePackageInstall(url) && !queueChatLink(url)) return;
+  if (!queueOrganizationEntry(url) && !cloudEntry.fromUrl(url) && !queuePackageInstall(url) && !queueChatLink(url) && !authReturn.fromUrl(url)) return;
   event.preventDefault();
 });
 
@@ -287,7 +293,9 @@ app.on("second-instance", (_event, commandLine) => {
   if (packageUrl) pendingPackageInstallUrl = packageUrl;
   const chatLink = chatLinkFromCommandLine(commandLine);
   if (chatLink) pendingChatLink = chatLink;
-  revealForLink();
+  // A valid auth return brings the app forward itself, once; other second launches keep the existing reveal.
+  const authComplete = authReturn.fromCommandLine(commandLine);
+  if (!authComplete) revealForLink();
   deliverPackageInstall();
   deliverChatLink();
 });
@@ -3537,6 +3545,9 @@ registerSiteDomainIpc(ipcMain);
     if (!mainWindow || mainWindow.isDestroyed()) createWindow({ deferNavigation: homeWindow.current().kind !== "computer" });
     void showHome();
   };
+  // Pending auth returns run now: they reuse revealForLink, which shows/restores the existing window (also from the tray)
+  // or asks openWindowForLink for the first one; they never navigate, write state or open a second window.
+  authReturn.ready();
   app.on("activate", () => {
     if (desktopTray?.show()) return;
     if (appWindows().length === 0) openWindowForLink();
