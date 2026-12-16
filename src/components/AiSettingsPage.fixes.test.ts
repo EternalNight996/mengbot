@@ -49,11 +49,24 @@ const instances = () => [
     models: { default: "mengbot-deepseek-flash", options: [{ id: "mengbot-deepseek-flash", label: "DeepSeek Flash" }] },
   },
   {
-    instanceId: "deepseek", driverKind: "deepseekAgent", displayName: "DeepSeek Harness", access: "custom" as const,
+    // The plan the person already pays for: its models are the subscription's, not a self-configured key's.
+    instanceId: "deepseek", driverKind: "deepseekAgent", displayName: "DeepSeek Harness", access: "subscription" as const,
     snapshot: { state: "available" as const, authenticated: true },
     models: { default: "deepseek-v4", options: [{ id: "deepseek-v4", label: "DeepSeek V4" }] },
   },
+  {
+    instanceId: "ownkey", driverKind: "openai-compat", displayName: "My gateway", access: "api" as const,
+    snapshot: { state: "available" as const },
+    models: { default: "gpt-4o", options: [{ id: "gpt-4o", label: "GPT-4o" }] },
+  },
 ];
+
+/** The desktop app as this screen sees it: one engine, one default model, and a version it answered with. */
+const desktopInstance = () => ({
+  instanceId: "dshDesktop", driverKind: "dshDesktop", displayName: "DeepSeek Harness Desktop", access: "custom" as const,
+  snapshot: { state: "available" as const, version: "0.3.0-rc.3" },
+  models: { default: "deepseek-official/deepseek-v4-flash", options: [{ id: "deepseek-official/deepseek-v4-flash", label: "DeepSeek V4 Flash" }] },
+});
 
 const bots = () => [
   { id: "b1", name: "Atlas", threadId: "t1", modelSelection: { instanceId: "claude", model: "opus" } },
@@ -113,8 +126,8 @@ function baseConfig(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function render(config = baseConfig(), shelf: unknown = catalog) {
-  fx.state = { config, instances: instances(), bots: bots(), selectedId: "b1" };
+function render(config = baseConfig(), shelf: unknown = catalog, extraInstances: unknown[] = []) {
+  fx.state = { config, instances: [...instances(), ...extraInstances], bots: bots(), selectedId: "b1" };
   fx.api.mockImplementation((url: string, init?: { method?: string; body?: string }) => {
     if (url === "/api/aggregate/usage") return Promise.resolve(usage());
     if (url === "/api/ai-models") return Promise.resolve(shelf);
@@ -168,7 +181,7 @@ afterEach(() => {
 });
 
 describe("a capability picker under takeover", () => {
-  it("separates own models and MengBot aggregate models into labelled sections, with own models first", async () => {
+  it("names each source once in the group heading, and never repeats it on the row", async () => {
     render();
     await ready();
     await openMengbotDetail();
@@ -176,17 +189,23 @@ describe("a capability picker under takeover", () => {
     const picker = host.querySelector('[role="listbox"]')!;
     expect(option("mb:mengbot-deepseek-flash")).toBeTruthy();
     expect(option("own:deepseek/deepseek-v4")).toBeTruthy();
-    expect(picker.textContent).toContain("Your own models");
-    expect(picker.textContent).toContain("MengBot aggregate models");
-    // Both groups are always labelled, and the self-configured section comes first so the long live
-    // aggregate catalogue can never bury the models this computer runs.
+    // Three sources, one heading each, in the order the card speaks about them.
     const sections = [...picker.querySelectorAll<HTMLElement>("[data-ai-option-section]")];
-    expect(sections.map((section) => section.dataset.aiOptionSection)).toEqual(["own", "mengbot"]);
-    expect(sections[0]!.textContent).toContain("Your own models");
-    expect(sections[1]!.textContent).toContain("MengBot aggregate models");
-    expect(sections[0]!.contains(option("own:deepseek/deepseek-v4")!)).toBe(true);
-    expect(sections[1]!.contains(option("mb:mengbot-deepseek-flash")!)).toBe(true);
-    expect(option("own:deepseek/deepseek-v4")!.compareDocumentPosition(option("mb:mengbot-deepseek-flash")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(sections.map((section) => section.dataset.aiOptionSection)).toEqual(["mengbot", "subscription", "own"]);
+    expect(sections[0]!.textContent).toContain("MengBot aggregate models");
+    expect(sections[1]!.textContent).toContain("DeepSeek Harness subscription");
+    expect(sections[2]!.textContent).toContain("Your own models");
+    // The third group says how it is billed, once, beside its title.
+    expect(sections[2]!.textContent).toContain("Usage-based");
+    expect(sections[0]!.contains(option("mb:mengbot-deepseek-flash")!)).toBe(true);
+    expect(sections[1]!.contains(option("own:deepseek/deepseek-v4")!)).toBe(true);
+    expect(sections[2]!.contains(option("own:ownkey/gpt-4o")!)).toBe(true);
+    // A row is a model and its price: the source is the heading's job, not the row's.
+    const subscriptionRow = option("own:deepseek/deepseek-v4")!;
+    expect(subscriptionRow.textContent).toContain("DeepSeek V4");
+    expect(subscriptionRow.textContent).not.toContain("DeepSeek Harness subscription");
+    expect(subscriptionRow.textContent).not.toContain("Your own models");
+    expect(subscriptionRow.textContent).not.toContain("MengBot aggregate models");
   });
 
   it("runs the capability on the own model and leaves the other capabilities alone", async () => {
@@ -203,6 +222,57 @@ describe("a capability picker under takeover", () => {
     // The bot the person is looking at now runs the model they picked.
     // The bot the person is looking at now runs the model they picked (the save reaches it a tick later).
     await vi.waitFor(() => expect(fx.dispatch).toHaveBeenCalledWith({ type: "setModel", botId: "b1", updateBotDefault: true, selection: { instanceId: "deepseek", model: "deepseek-v4" } }));
+  });
+});
+
+describe("handing the turns to the desktop app", () => {
+  it("offers the app as a place to run only while hosting is on", async () => {
+    render(baseConfig({ ai: aiPatch({ clientHosted: false }) }), catalog, [desktopInstance()]);
+    await ready();
+    await openMengbotDetail();
+    await openPicker("Language & chat");
+    const picker = host.querySelector('[role="listbox"]')!;
+    expect(picker.querySelector('[data-ai-option-section="client"]')).toBeNull();
+    expect(picker.textContent).not.toContain("Run in the desktop app");
+    // Its models are still listed where they were: hosting is the only thing that changes the offer.
+    expect(picker.querySelector('[data-ai-option="own:dshDesktop/deepseek-official/deepseek-v4-flash"]')).toBeTruthy();
+  });
+
+  it("adds one “run in the app” row at the top, and picking it pins the bot to the app", async () => {
+    render(baseConfig({ ai: aiPatch({ clientHosted: true }) }), catalog, [desktopInstance()]);
+    await ready();
+    await openMengbotDetail();
+    await openPicker("Language & chat");
+    const picker = host.querySelector('[role="listbox"]')!;
+    const sections = [...picker.querySelectorAll<HTMLElement>("[data-ai-option-section]")].map((section) => section.dataset.aiOptionSection);
+    expect(sections).toEqual(["client", "mengbot", "subscription", "own"]);
+    const row = picker.querySelector<HTMLElement>("[data-ai-option-client]")!;
+    expect(row.textContent).toContain("DeepSeek Harness Desktop");
+    expect(row.textContent).toContain("the app decides the model");
+    // No price is invented for a turn the app decides the model of.
+    expect(row.textContent).not.toContain("Usage-based");
+    // The app’s own model row is not offered beside it: one row per choice.
+    expect(picker.querySelector('[data-ai-option="own:dshDesktop/deepseek-official/deepseek-v4-flash"]')).toBeNull();
+    flushSync(() => row.click());
+    await vi.waitFor(() => expect(fx.writes.length).toBeGreaterThan(0));
+    expect((fx.writes[0]!.caps as Record<string, unknown>).chat)
+      .toMatchObject({ mode: "fixed", modelId: "own:dshDesktop/deepseek-official/deepseek-v4-flash" });
+    // And the bot the person is looking at now runs inside the app, which is what the chat marker reads.
+    await vi.waitFor(() => expect(fx.dispatch).toHaveBeenCalledWith({
+      type: "setModel", botId: "b1", updateBotDefault: true,
+      selection: { instanceId: "dshDesktop", model: "deepseek-official/deepseek-v4-flash" },
+    }));
+  });
+
+  it("keeps the picker when hosting is on: it does not hide the model list", async () => {
+    render(baseConfig({ ai: aiPatch({ clientHosted: true }) }), catalog, [desktopInstance()]);
+    await ready();
+    await openMengbotDetail();
+    await openPicker("Language & chat");
+    const picker = host.querySelector('[role="listbox"]')!;
+    expect(option("mb:mengbot-deepseek-flash")).toBeTruthy();
+    expect(option("own:deepseek/deepseek-v4")).toBeTruthy();
+    expect(picker.textContent).toContain("Run in the desktop app");
   });
 });
 

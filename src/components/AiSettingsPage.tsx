@@ -12,12 +12,13 @@ import { remainingCny } from "@/lib/aggregate-quota";
 import type { AiCapabilityChoice, AiCapabilityId, AiSettingsView } from "../../shared/ai-settings";
 import {
   CAPABILITY_DESCRIPTION_KEY, CAPABILITY_LABEL_KEY, CAPABILITY_ORDER, aggregateUsableCapabilities, aggregateCanTakeover,
-  capabilityModels, choiceForMode, pickerOptions, resolveAiSelection, takeoverOffPatch,
-  type AiCatalogModel, type AiCatalogResponse, type ModelAvailability, type ResolvedAiSelection,
+  capabilityModels, choiceForMode, modelGroups, pickerOptions, resolveAiSelection, takeoverOffPatch,
+  type AiCatalogModel, type AiCatalogResponse, type AiModelSource, type ModelAvailability, type ResolvedAiSelection,
 } from "@/lib/ai-capabilities";
 import { displayedCapabilityModel, type CapabilityModelDisplay } from "@/lib/ai-capability-display";
 import { botSelectionForModel, planGlobalApply } from "@/lib/ai-global-apply";
 import { ownChatModelOptions } from "@/lib/own-model-options";
+import { desktopClientModelId } from "@/lib/engine-merge";
 import { ClaudeMark, CodexMark, DeepSeekMark, GrokMark, KimiMark, QwenMark } from "./ProviderIcons";
 import { OwnModelProviders } from "./own/OwnModelProviders";
 import { ImageModelSettings } from "./ImageModelSettings";
@@ -107,9 +108,13 @@ function Badge({ tone, children }: { tone: "auto" | "fixed" | "warn" | "plain"; 
   )}>{children}</span>;
 }
 
+/** The source, in the words of the picker's own group titles: one vocabulary for the heading and the places a model
+ *  is reported (the effective line, the detail rows). Rows under a group heading do not repeat it. */
 function sourceOf(model: ModelAvailability | undefined): string {
   if (!model) return "";
-  return model.source === "mengbot" ? t("settings.ai.source.mengbot") : t("settings.ai.source.own");
+  return t(model.source === "mengbot" ? "settings.ai.source.mengbot"
+    : model.source === "subscription" ? "settings.ai.source.subscription"
+      : "settings.ai.source.own");
 }
 
 function nameOf(model: ModelAvailability | undefined): string {
@@ -169,11 +174,27 @@ export function VendorMark({ vendor, size = 13, fallback }: { vendor?: string; s
   return <>{fallback}</>;
 }
 
-function ModelSelect({ capability, value, options, onChange }: {
+/** The heading's own words for a source: the group title carries it, so the rows underneath never repeat it. */
+function groupTitle(source: AiModelSource): string {
+  return t(source === "mengbot" ? "settings.ai.group.aggregate"
+    : source === "subscription" ? "settings.ai.group.subscription"
+      : "settings.ai.group.own");
+}
+
+/** What a row says under its name: the price the gateway reported, or "usage-based" for a model nobody priced.
+ *  A row that reports neither a price nor a tier shows nothing rather than an invented number. */
+function priceOf(model: ModelAvailability): string {
+  if (model.priceLabel) return model.priceLabel;
+  return model.source === "own" ? t("settings.ai.priceByUse") : "";
+}
+
+function ModelSelect({ capability, value, options, onChange, client }: {
   capability: AiCapabilityId;
   value: string;
   options: ModelAvailability[];
   onChange: (value: string) => void;
+  /** The row that hands this capability’s turns to the desktop app, offered only while hosting is on. */
+  client?: { modelId: string; label: string } | null;
 }) {
   const [open, setOpen] = useState(false);
   // Closed by default: a model whose upstream is not open yet is findable, never a silent choice.
@@ -182,31 +203,32 @@ function ModelSelect({ capability, value, options, onChange }: {
   // A fixed choice that cannot answer is not shown as selected: the control reads Automatic
   // (recommended) until the stale pin is repaired, never as an unavailable legacy model name.
   const current = options.find((model) => model.id === value && model.connected);
-  const label = current ? nameOf(current) : t("settings.ai.auto");
-  // Only rows that can really answer are choices. Own providers and the MengBot aggregate are two
-  // labelled sections, with own models first so a long aggregate catalogue never buries them.
+  const label = current ? nameOf(current) : value && client?.modelId === value ? client.label : t("settings.ai.auto");
+  // Only rows that can really answer are choices. Each source is one labelled section and the title carries the source,
+  // so the rows underneath hold a model name and its price and nothing repeated.
   const { selectable, upstreamClosed } = pickerOptions(options);
-  const aggregateRows = selectable.filter((model) => model.source === "mengbot");
-  const ownRows = selectable.filter((model) => model.source === "own");
-  const option = (model: ModelAvailability, index: number, recommended: boolean) => (
+  // While the app is offered as "the app decides", its own model rows are not offered beside it: one row per choice.
+  const sections = modelGroups(client ? selectable.filter((model) => model.id !== client.modelId) : selectable);
+  const option = (model: ModelAvailability, recommended: boolean) => {
+    const price = priceOf(model);
+    return (
     <button key={model.id} type="button" role="option" aria-selected={value === model.id} data-ai-option={model.id}
       onClick={() => { onChange(model.id); setOpen(false); }}
       className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-raised", value === model.id && "bg-accent/10")}>
       <span className="grid size-6 shrink-0 place-items-center rounded-md bg-raised text-ink-secondary">
         <VendorMark vendor={model.vendor} size={13} fallback={<CapabilityIcon capability={capability} size={13} />} />
       </span>
-      <span className="shrink-0 font-mono text-[10px] tabular-nums text-ink-tertiary">{String(index + 1).padStart(2, "0")}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[12px] text-ink">{nameOf(model)}</span>
         <span className="mt-0.5 flex items-center gap-1.5 overflow-hidden">
-          <span className="shrink-0 text-[10.5px] text-ink-tertiary">{sourceOf(model)}</span>
           {recommended && <span className="shrink-0 rounded-full bg-accent/10 px-1.5 py-0 text-[10px] text-accent-text">推荐👍</span>}
-          <span className="truncate text-[10.5px] text-ink-tertiary">{model.priceLabel ?? t("settings.ai.priceByUse")}</span>
+          {price && <span className="truncate text-[10.5px] text-ink-tertiary">{price}</span>}
         </span>
       </span>
       {value === model.id && <Check size={13} aria-hidden="true" className="shrink-0 text-accent-text" />}
     </button>
-  );
+    );
+  };
   useEffect(() => {
     if (!open) return;
     const close = (event: MouseEvent) => {
@@ -244,22 +266,37 @@ function ModelSelect({ capability, value, options, onChange }: {
             <span className="min-w-0 flex-1 truncate">{t("settings.ai.auto")}</span>
             {value === "auto" && <Check size={13} aria-hidden="true" />}
           </button>
-          {ownRows.length > 0 && (
-            <div data-ai-option-section="own" className="mt-1 border-t border-hairline/40 pt-1">
+          {client && (
+            <div data-ai-option-section="client" className="mt-1 border-t border-hairline/40 pt-1">
               <div className="flex items-center justify-between px-2.5 pb-0.5 pt-1 text-[10.5px] font-medium text-ink-tertiary">
-                <span>{t("settings.ai.own")}</span><span className="tabular-nums">{ownRows.length}</span>
+                <span>{t("settings.ai.group.client")}</span><span className="tabular-nums">1</span>
               </div>
-              {ownRows.map((model, index) => option(model, index, index === 0))}
+              <button type="button" role="option" aria-selected={value === client.modelId} data-ai-option-client={client.modelId}
+                onClick={() => { onChange(client.modelId); setOpen(false); }}
+                className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-raised", value === client.modelId && "bg-accent/10")}>
+                <span className="grid size-6 shrink-0 place-items-center rounded-md bg-raised text-ink-secondary"><Monitor size={13} aria-hidden="true" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12px] text-ink">{client.label}</span>
+                  {/* No cost line: the app decides the model, so there is no price to report and none is invented. */}
+                  <span className="mt-0.5 block truncate text-[10.5px] text-ink-tertiary">{t("settings.ai.clientRowHint")}</span>
+                </span>
+                {value === client.modelId && <Check size={13} aria-hidden="true" className="shrink-0 text-accent-text" />}
+              </button>
             </div>
           )}
-          {aggregateRows.length > 0 && (
-            <div data-ai-option-section="mengbot" className={cn("mt-1 border-t border-hairline/40 pt-1", ownRows.length === 0 && "mt-0")}>
-              <div className="flex items-center justify-between px-2.5 pb-0.5 pt-1 text-[10.5px] font-medium text-ink-tertiary">
-                <span>{t("settings.ai.mengbot")}</span><span className="tabular-nums">{aggregateRows.length}</span>
+          {sections.map((section, sectionIndex) => (
+            <div key={section.source} data-ai-option-section={section.source}
+              className={cn("mt-1 border-t border-hairline/40 pt-1", sectionIndex === 0 && !client && "mt-0")}>
+              <div className="flex items-center justify-between gap-2 px-2.5 pb-0.5 pt-1 text-[10.5px] font-medium text-ink-tertiary">
+                <span className="min-w-0 truncate">{groupTitle(section.source)}</span>
+                <span className="shrink-0 tabular-nums">
+                  {section.source === "own" && <span className="me-2 font-normal">{t("settings.ai.group.ownHint")}</span>}
+                  {section.models.length}
+                </span>
               </div>
-              {aggregateRows.map((model, index) => option(model, ownRows.length + index, index === 0))}
+              {section.models.map((model, index) => option(model, index === 0))}
             </div>
-          )}
+          ))}
           {selectable.length === 0 && <p className="px-3 py-2 text-[11.5px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
           {upstreamClosed.length > 0 && (
             <div className="mt-1 border-t border-hairline/40 pt-1">
@@ -330,7 +367,7 @@ export function AiSettingsPage() {
       revision: config.ai.revision ?? 0,
     }
     : {
-      takeover: false, forceTakeover: false, caps: {}, capsBeforeForce: {}, assigned: {}, disabled: [], advanced: { reasoning: "auto", fallbackOrder: ["mengbot", "own", "error"] }, migrationVersion: 0, revision: 0,
+      takeover: false, clientHosted: false, forceTakeover: false, caps: {}, capsBeforeForce: {}, assigned: {}, disabled: [], advanced: { reasoning: "auto", fallbackOrder: ["mengbot", "own", "error"] }, migrationVersion: 0, revision: 0,
     };
 
   const configAccountConnected = config?.mengbotAccount?.connected === true;
@@ -538,6 +575,14 @@ export function AiSettingsPage() {
   // Own chat models this computer can really run right now. They are listed next to the MengBot
   // aggregate in every capability picker, not only on the own-model page.
   const ownChatModels = useMemo(() => ownChatModelOptions(state.instances), [state.instances]);
+  // While the desktop app hosts, the picker offers "the app decides" as one more place to run: it is bounded by the app's
+  // own default model id, which the server already resolves a fixed chat choice from.
+  const clientRow = useMemo(() => {
+    if (!ai.clientHosted) return null;
+    const desktop = state.instances.find((instance) => instance.driverKind === "dshDesktop");
+    const modelId = desktopClientModelId(desktop);
+    return modelId ? { modelId, label: t("settings.ai.clientRow", { name: desktop?.displayName ?? "" }) } : null;
+  }, [ai.clientHosted, state.instances]);
   const modelFor = useCallback((capability: AiCapabilityId) => {
     // The own providers this computer can run join the aggregate shelf, so a capability can be pinned
     // to one of them even while MengBot handles the rest.
@@ -1012,7 +1057,10 @@ export function AiSettingsPage() {
                 return;
               }
               const model = options.find((candidate) => candidate.id === value);
-              void updateCap(capability, choiceForMode(capability, "fixed", value), model ? `${t("settings.ai.fixed")}: ${nameOf(model)}` : t("settings.ai.fixed"));
+              void updateCap(capability, choiceForMode(capability, "fixed", value),
+                model ? `${t("settings.ai.fixed")}: ${nameOf(model)}`
+                  : clientRow?.modelId === value ? `${t("settings.ai.fixed")}: ${clientRow.label}`
+                    : t("settings.ai.fixed"));
             };
             return (
               <div key={capability} className="rounded-lg border border-hairline/40 bg-raised px-3 py-2">
@@ -1031,6 +1079,7 @@ export function AiSettingsPage() {
                     value={fixed ? (choice?.modelId ?? "") : "auto"}
                     options={options}
                     onChange={pick}
+                    client={capability === "chat" ? clientRow : null}
                   />
                 ) : <p className="mt-1.5 rounded-lg border border-hairline/40 bg-card px-2.5 py-1.5 text-[11px] text-ink-tertiary">{aggregateHealthy ? t("settings.ai.capabilityDisabledHint") : t("settings.ai.noAggregate")}</p>}
                 {available && options.length === 0 && <p className="mt-1 text-[11px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}

@@ -17,7 +17,7 @@ export interface AiModel {
   id: string;
   capability: AiCapabilityId;
   label: string;
-  source: "mengbot" | "own";
+  source: AiModelSource;
   /** What the row says under the name, e.g. “图片 · 按张”. */
   kind: string;
   /** The translated label for `kind`; the settings page uses this, never a hardcoded sentence. */
@@ -251,7 +251,9 @@ function ownModelConnected(model: AiModel, config: ConfigStatus | null | undefin
 function modelAvailability(model: AiModel, config: ConfigStatus | null | undefined, usage: AggregateUsage | null | undefined): ModelAvailability {
   // A model the server listed from a configured instance: only that server can see the instance, so its
   // answer is final. The local switch below only knows the built-in providers.
-  if (model.source === "own" && typeof model.connected === "boolean") {
+  // A row the server or the instance list already judged (own, or a subscription plan) keeps that answer; only the
+  // aggregate shelf is re-judged here from the gateway's own usage.
+  if (model.source !== "mengbot" && typeof model.connected === "boolean") {
     return { ...model, connected: model.connected, ...(model.connected ? {} : { note: "not-configured" as const }) };
   }
   if (model.source === "mengbot") {
@@ -386,7 +388,7 @@ export interface ResolvedAiSelection {
   reason: SelectionReason;
 }
 
-const SOURCE_ORDER = { mengbot: 0, own: 1 } as const;
+const SOURCE_ORDER: Record<AiModelSource, number> = { mengbot: 0, subscription: 1, own: 2 };
 
 /** The single decision function the screen shows: automatic picks the first available model
  * (MengBot before own, then catalog priority); a fixed choice never silently falls back. */
@@ -435,4 +437,25 @@ export function choiceForMode(
   return mode === "fixed" && modelId
     ? { mode: "fixed", modelId, updatedAt: Date.now() }
     : { mode: "auto" };
+}
+/** Where a listed model comes from. The picker's group title says this, so no row repeats it. */
+export type AiModelSource = "mengbot" | "subscription" | "own";
+
+/** "MengBot aggregate", "DeepSeek Harness subscription", "your own models": the order the picker lists them in. */
+export const MODEL_GROUP_ORDER: readonly AiModelSource[] = ["mengbot", "subscription", "own"];
+
+/** One picker section: a source, and the rows it owns. Empty sources are left out, never shown as an empty group. */
+export interface ModelGroup {
+  source: AiModelSource;
+  models: ModelAvailability[];
+}
+
+/**
+ * The picker's sections. The title carries the source, which is why a row underneath only needs its name and its
+ * price: the same "own model" said once per row is exactly the repetition this shape removes.
+ */
+export function modelGroups(models: readonly ModelAvailability[]): ModelGroup[] {
+  return MODEL_GROUP_ORDER
+    .map((source) => ({ source, models: models.filter((model) => model.source === source) }))
+    .filter((group) => group.models.length > 0);
 }

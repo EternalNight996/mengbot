@@ -30,7 +30,8 @@ export function ownChatModelOptions(instances: readonly InstanceInfo[] | undefin
         id: `own:${instance.instanceId}/${option.id}`,
         capability: "chat",
         label: option.label || option.id,
-        source: "own",
+        // A subscription engine is the plan the person already pays for; anything else is their own key or endpoint.
+        source: instance.access === "subscription" ? "subscription" : "own",
         kind: "chat",
         kindKey: "settings.ai.kind.chat",
         provider: instance.displayName?.trim() || instance.instanceId,

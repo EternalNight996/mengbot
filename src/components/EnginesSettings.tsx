@@ -4,6 +4,8 @@ import { Check, Loader2, LogOut, RefreshCw, TriangleAlert } from "lucide-react";
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { EngineCard, EngineSections, RefreshEngines, engineReady } from "./EngineLibrary";
 import { DshDesktopEngine } from "./EngineDesktopApp";
+import { MergedDeepSeekCard } from "./EngineDesktopMerge";
+import { deepseekHarnessPair, isMergedRow, mergedEngineRows } from "@/lib/engine-merge";
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
 import { t } from "@/lib/i18n";
@@ -465,26 +467,18 @@ function EngineSignOutButton({ instance }: { instance: InstanceInfo }) {
   </div>;
 }
 
-export function EngineRow({ instance, instances = [], bare = false }: { instance: InstanceInfo; instances?: readonly InstanceInfo[]; bare?: boolean }) {
+/** Everything inside an engine card. The plain row and the merged DeepSeek card show the same body, so a card that
+ *  stands for two instances never grows a second, drifting copy of these rules. */
+export function EngineRowBody({ instance, instances }: { instance: InstanceInfo; instances: readonly InstanceInfo[] }) {
   const policyNote = instance.policy && <p className="mb-2 text-[12px] leading-relaxed text-ink-secondary">
     <span className="font-medium text-ink">{t("policy.managedBy", { organization: instance.policy.organizationName })}</span> · {instance.policy.reason}
   </p>;
-  if (instance.trialCredit) return <EngineCard instance={instance} bare={bare}>
-    <p data-trial-credit={instance.trialCredit} className="text-[13px] leading-relaxed text-ink-secondary">{t(instance.trialCredit === "used_up" ? "engines.trialCreditUsedUp"
-      : instance.trialCredit === "ended" ? "engines.trialCreditEnded" : engineReady(instance) ? "engines.trialCredit" : "engines.trialCreditOwn")}</p>
-  </EngineCard>;
-  if (instance.readOnly) return <EngineCard instance={instance} bare={bare}>
-    {policyNote}
-    <p className="text-[13px] leading-relaxed text-ink-secondary">{t("organization.managedEngine")}</p>
-    {!engineReady(instance) && <p className="mt-2 text-[12px] text-ink-secondary">{t("organization.engineUnavailable")}</p>}
-  </EngineCard>;
-
   return (
-    <EngineCard instance={instance} bare={bare}>
+    <>
       {policyNote}
       {!engineReady(instance) && instance.driverKind !== "dshDesktop" && <EngineSetup instance={instance} intent={instance.access === "custom" ? "inject" : "cloud"} unframed />}
       {engineReady(instance) && <ApiKeyEngineManage instance={instance} className="mt-3" />}
-  {instance.driverKind === "deepseekAgent" && engineReady(instance) && <DeepSeekAccountSection instance={instance} />}
+      {instance.driverKind === "deepseekAgent" && engineReady(instance) && <DeepSeekAccountSection instance={instance} />}
       {/* The setup panel that first said so is gone once the engine is Ready. */}
       {engineReady(instance) && <AppCopyNotice instance={instance} className="mt-3" />}
       {/* The desktop app: installed where it is, which executable that is, and the sessions it holds here. */}
@@ -511,6 +505,27 @@ export function EngineRow({ instance, instances = [], bare = false }: { instance
       )}
       <ModelSwitches instance={instance} />
       <EngineAdvanced instance={instance} />
+    </>
+  );
+}
+
+export function EngineRow({ instance, instances = [], bare = false }: { instance: InstanceInfo; instances?: readonly InstanceInfo[]; bare?: boolean }) {
+  const policyNote = instance.policy && <p className="mb-2 text-[12px] leading-relaxed text-ink-secondary">
+    <span className="font-medium text-ink">{t("policy.managedBy", { organization: instance.policy.organizationName })}</span> · {instance.policy.reason}
+  </p>;
+  if (instance.trialCredit) return <EngineCard instance={instance} bare={bare}>
+    <p data-trial-credit={instance.trialCredit} className="text-[13px] leading-relaxed text-ink-secondary">{t(instance.trialCredit === "used_up" ? "engines.trialCreditUsedUp"
+      : instance.trialCredit === "ended" ? "engines.trialCreditEnded" : engineReady(instance) ? "engines.trialCredit" : "engines.trialCreditOwn")}</p>
+  </EngineCard>;
+  if (instance.readOnly) return <EngineCard instance={instance} bare={bare}>
+    {policyNote}
+    <p className="text-[13px] leading-relaxed text-ink-secondary">{t("organization.managedEngine")}</p>
+    {!engineReady(instance) && <p className="mt-2 text-[12px] text-ink-secondary">{t("organization.engineUnavailable")}</p>}
+  </EngineCard>;
+
+  return (
+    <EngineCard instance={instance} bare={bare}>
+      <EngineRowBody instance={instance} instances={instances} />
     </EngineCard>
   );
 }
@@ -636,15 +651,29 @@ export function EnginesSettings({ simple = false, more, bare = false }: { simple
     return group && groups.get(group)?.[0] === instance ? group : null;
   };
   const rows = listed.filter((instance) => !accountGroupOf(instance) || groupOf(instance));
-  const isReady = (instance: InstanceInfo) => { const group = groupOf(instance); return group ? accountsReady(groups.get(group)!) : engineReady(instance); };
+  // The subscription and the desktop app are one card: the app's own row is dropped, and the card that remains is ready
+  // when either half is. Both records keep their own readiness for automatic selection — only the drawing is joined.
+  const pair = deepseekHarnessPair(rows);
+  const shown = mergedEngineRows(rows, pair);
+  const isReady = (instance: InstanceInfo) => {
+    const group = groupOf(instance);
+    if (group) return accountsReady(groups.get(group)!);
+    if (pair && isMergedRow(instance, pair)) return engineReady(pair.subscription) || engineReady(pair.desktop);
+    return engineReady(instance);
+  };
   const renderEngine = (instance: InstanceInfo, bare = false) => {
     const group = groupOf(instance);
+    if (pair && isMergedRow(instance, pair)) {
+      return <MergedDeepSeekCard pair={pair} instances={state.instances} bare={bare}>
+        <EngineRowBody instance={pair.subscription} instances={state.instances} />
+      </MergedDeepSeekCard>;
+    }
     return group
       ? <AccountsCard group={group} accounts={groups.get(group)!} advanced={<><ModelSwitches instance={instance} /><EngineAdvanced instance={instance} /></>} bare={bare} />
       : <EngineRow instance={instance} instances={state.instances} bare={bare} />;
   };
 
-  if (simple && more) return <SimpleEngines rows={rows} isReady={isReady} renderEngine={renderEngine} more={more} />;
+  if (simple && more) return <SimpleEngines rows={shown} isReady={isReady} renderEngine={renderEngine} more={more} />;
 
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-2">
@@ -657,7 +686,7 @@ export function EnginesSettings({ simple = false, more, bare = false }: { simple
           </div>
           <RefreshEngines />
         </div>}
-      <EngineSections instances={rows} isReady={isReady} renderEngine={renderEngine} />
+      <EngineSections instances={shown} isReady={isReady} renderEngine={renderEngine} />
       <AiProviderAccountsDisclosure />
       <UnconnectedVendors />
       <HiddenEngines />

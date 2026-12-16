@@ -65,7 +65,7 @@ describe("AI capability resolution", () => {
 
   it("all-default clears every fixed override, while leaving the shape of the section intact", () => {
     const settings = {
-      takeover: false, forceTakeover: false, capsBeforeForce: {}, assigned: {}, disabled: [], migrationVersion: 1, revision: 0,
+      takeover: false, clientHosted: false, forceTakeover: false, capsBeforeForce: {}, assigned: {}, disabled: [], migrationVersion: 1, revision: 0,
       caps: { image: { mode: "fixed" as const, modelId: "own:gpt-image-2" }, video: { mode: "fixed" as const, modelId: "mb:Kling-2.1" } },
       advanced: { reasoning: "auto" as const, fallbackOrder: ["mengbot", "own", "error"] },
     };

@@ -35,7 +35,14 @@ export function providerName(instance: InstanceInfo): string {
 export interface EngineCardSummary { title: string; subtitle: string; ready: boolean; status: string; action: string }
 
 /** Children stay mounted so closing a card does not abandon an in-progress sign-in or a CLI path draft. */
-export function EngineCard({ instance, children, summary, bare = false }: { instance: InstanceInfo; children: ReactNode; summary?: EngineCardSummary; bare?: boolean }) {
+export function EngineCard({ instance, children, summary, bare = false, switchHint }: {
+  instance: InstanceInfo;
+  children: ReactNode;
+  summary?: EngineCardSummary;
+  bare?: boolean;
+  /** What the card's own switch means, when another switch on the same card could be confused with it. */
+  switchHint?: string;
+}) {
   // A provider can be switched off without losing its key: the switch sits on the card and the row dims. The server's
   // own 'enabled' is the truth (it is what the default model skips); the local list covers the moment before a refresh.
   const locallyDisabled = useDisabledEngines();
@@ -61,7 +68,7 @@ export function EngineCard({ instance, children, summary, bare = false }: { inst
             <div className="truncate text-[15px] font-semibold tracking-[-0.015em] text-ink" title={title}>{title}</div>
             <div className="mt-1 truncate text-[12px] text-ink-secondary" title={subtitle}>{subtitle}</div>
           </div>
-          <ProviderToggle instance={instance} title={title} />
+          <ProviderToggle instance={instance} title={title} hint={switchHint} />
           <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-ink-secondary transition-transform group-open/engine:rotate-180 motion-reduce:transition-none" />
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">

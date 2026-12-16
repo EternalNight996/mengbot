@@ -17,6 +17,7 @@ import { findCliCandidates, resetPathCache } from "../env/env-path.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import { checkEngine, type EngineCheck } from "../engine/engine-check.ts";
 import { resolveDshDesktopCli } from "../engine/dsh-desktop.ts";
+import { openDesktopApp, startDesktopHost } from "../engine/dsh-desktop-host.ts";
 import { listDesktopSessions } from "../engine/dsh-desktop-sessions.ts";
 import { DSH_DESKTOP_DRIVER_KIND } from "../drivers/acp/deepseek-desktop.ts";
 import { dshHome } from "../drivers/deepseek-credentials.ts";
@@ -112,8 +113,38 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       }
       const env: Record<string, string | undefined> = { ...process.env, ...cfg.instances?.[instanceId]?.environment };
       const cli = target.cli?.trim() || resolveDshDesktopCli({ env });
-      const listed = await listDesktopSessions({ cli, env, home: dshHome(env) });
+      // A heartbeat may ask often, so `diskOnly=1` reads the app's journal folders and never spawns its CLI.
+      const diskOnly = url.searchParams.get("diskOnly") === "1";
+      const listed = await listDesktopSessions({ cli, env, home: dshHome(env), diskOnly });
       return json(res, 200, { cli, ...listed });
+    }
+    // POST /api/instances/:id/desktop-host — start the desktop app's execution channel: one call through the app's own
+    // CLI (the same spawn path the session list uses), and the one honest answer: connected, not installed, failed, or
+    // did not answer in time. No window is started here.
+    const desktopHost = /^\/api\/instances\/([\w.-]+)\/desktop-host$/.exec(path);
+    if (method === "POST" && desktopHost) {
+      const instanceId = desktopHost[1]!;
+      const target = registry.cliTarget(instanceId);
+      if (!target) return json(res, 404, { error: `unknown instance "${instanceId}"` });
+      if (target.driverKind !== DSH_DESKTOP_DRIVER_KIND) {
+        return json(res, 404, { error: `${instanceId} is not a DeepSeek Harness Desktop engine` });
+      }
+      const env: Record<string, string | undefined> = { ...process.env, ...cfg.instances?.[instanceId]?.environment };
+      const cli = target.cli?.trim() || resolveDshDesktopCli({ env });
+      return json(res, 200, await startDesktopHost({ cli, env, home: dshHome(env) }));
+    }
+    // POST /api/instances/:id/desktop-open — show the app's window. The only route that starts one, and only on request.
+    const desktopOpen = /^\/api\/instances\/([\w.-]+)\/desktop-open$/.exec(path);
+    if (method === "POST" && desktopOpen) {
+      const instanceId = desktopOpen[1]!;
+      const target = registry.cliTarget(instanceId);
+      if (!target) return json(res, 404, { error: `unknown instance "${instanceId}"` });
+      if (target.driverKind !== DSH_DESKTOP_DRIVER_KIND) {
+        return json(res, 404, { error: `${instanceId} is not a DeepSeek Harness Desktop engine` });
+      }
+      const env: Record<string, string | undefined> = { ...process.env, ...cfg.instances?.[instanceId]?.environment };
+      const cli = target.cli?.trim() || resolveDshDesktopCli({ env });
+      return json(res, 200, openDesktopApp({ cli }));
     }
     const companyMutation = /^\/api\/instances\/(company\.[\w.-]+)(?:\/|$)/.exec(path);
     if (hostedModels && path.startsWith("/api/instances/") && method !== "GET") return json(res, 403, { error: HOSTED_PROVIDER_SETTINGS_ERROR });

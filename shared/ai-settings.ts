@@ -41,6 +41,10 @@ export interface AiSettings {
   /** "由 MengBot 全权接管": the five model capabilities default to the aggregate. A per-capability
    *  fixed choice is an override and survives this switch. */
   takeover?: boolean;
+  /** "由客户端托管": turns run inside the DeepSeek Harness desktop app, which chooses its own model.
+   *  A product-level switch beside takeover — it does not stop a capability from being pinned, and
+   *  it never removes the model list: the list simply offers "the desktop app" as one more place to run. */
+  clientHosted?: boolean;
   /** Explicit second level: ignore fixed own choices and route every aggregate-capable slot to MengBot. */
   forceTakeover?: boolean;
   /** Snapshot of the person's fixed choices, restored when force takeover is switched off. */
@@ -71,6 +75,7 @@ const capabilityChoiceSchema = z.object({
 
 export const aiSettingsSchema = z.object({
   takeover: z.boolean().optional(),
+  clientHosted: z.boolean().optional(),
   forceTakeover: z.boolean().optional(),
   capsBeforeForce: z.object({
     chat: capabilityChoiceSchema.optional(),
@@ -181,6 +186,7 @@ export function canonicalAiSettings(value: unknown): AiSettings | undefined {
 /** A compact, non-secret view for the settings screen. */
 export interface AiSettingsView {
   takeover: boolean;
+  clientHosted: boolean;
   forceTakeover: boolean;
   caps: Partial<Record<AiCapabilityId, AiCapabilityChoice>>;
   capsBeforeForce: Partial<Record<AiCapabilityId, AiCapabilityChoice>>;
@@ -202,6 +208,7 @@ export function aiSettingsView(
   const normalized = canonicalAiSettings(value) ?? {};
   return {
     takeover: normalized.takeover ?? false,
+    clientHosted: normalized.clientHosted === true,
     forceTakeover: normalized.forceTakeover === true,
     caps: normalized.caps ?? {},
     capsBeforeForce: normalized.capsBeforeForce ?? {},

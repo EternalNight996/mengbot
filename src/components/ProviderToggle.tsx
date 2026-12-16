@@ -8,7 +8,13 @@ import { ConfirmDialog } from "./ConfirmDialog";
 
 /** The switch that takes a provider in and out of every model list. The server owns it: off while in use asks first,
  * then moves every bot and default that names it to another provider that is on. */
-export function ProviderToggle({ instance, title, className }: { instance: InstanceInfo; title?: string; className?: string }) {
+export function ProviderToggle({ instance, title, hint, className }: {
+  instance: InstanceInfo;
+  title?: string;
+  /** One sentence on what this switch does *not* mean, for the cards where a second switch sits beside it. */
+  hint?: string;
+  className?: string;
+}) {
   const { dispatch } = useStore();
   const locallyDisabled = useDisabledEngines();
   const [switching, setSwitching] = useState(false);
@@ -16,6 +22,7 @@ export function ProviderToggle({ instance, title, className }: { instance: Insta
   const [error, setError] = useState<string | null>(null);
   const name = title ?? instance.displayName;
   const disabled = instance.enabled === false || locallyDisabled.has(instance.instanceId);
+  const label = t(disabled ? "engines.switchOn" : "engines.switchOff", { name });
   const switchProvider = async (nextDisabled: boolean, reassign = false) => {
     if (switching) return;
     setSwitching(true);
@@ -48,8 +55,8 @@ export function ProviderToggle({ instance, title, className }: { instance: Insta
         role="switch"
         aria-checked={!disabled}
         data-engine-switch={instance.instanceId}
-        aria-label={t(disabled ? "engines.switchOn" : "engines.switchOff", { name })}
-        title={t(disabled ? "engines.switchOn" : "engines.switchOff", { name })}
+        aria-label={label}
+        title={hint ? `${label} · ${hint}` : label}
         disabled={switching}
         onClick={(event) => {
           event.preventDefault();

@@ -278,6 +278,8 @@ export async function listDesktopSessions(options: {
   home: string;
   limit?: number;
   timeoutMs?: number;
+  /** Only the journal folders on disk: no CLI is spawned, so a status heartbeat may ask as often as it likes. */
+  diskOnly?: boolean;
   /** Test seam: the ACP list, instead of spawning the app's CLI. */
   acp?: (cli: string) => Promise<Array<{ sessionId: string; cwd: string }>>;
 }): Promise<DesktopSessionList> {
@@ -285,6 +287,10 @@ export async function listDesktopSessions(options: {
   const disk = listJournalSessions(options.home, limit);
   let agents: Array<{ sessionId: string; cwd: string }> = [];
   let acpError: string | null = null;
+  if (options.diskOnly) {
+    // The heartbeat's own reading: the app's journal folders, and nothing that would start a process.
+    return { sessions: disk.slice(0, limit), acpError };
+  }
   if (options.cli) {
     try {
       const ask = options.acp ?? ((cli: string) => acpSessionList(cli, options.env, options.timeoutMs));
