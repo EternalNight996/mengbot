@@ -155,7 +155,7 @@ export function ModelEngineRail({ instances, selectedInstance, claudeInstance, o
         )}
       >
         <InstanceProviderMark instance={target} size={18} subtle={!selected} />
-        {target.access === "api" && (
+        {target.access === "api" && target.instanceId !== "mengbotAccount" && (
           <span data-rail-key-badge className="absolute bottom-0 left-0 flex size-3.5 items-center justify-center rounded-full bg-menu text-ink-secondary">
             <KeyRound size={9} aria-hidden="true" />
           </span>

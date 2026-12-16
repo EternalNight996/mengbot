@@ -3,6 +3,7 @@ import { cn } from "@/lib/cn";
 import { HermesMark } from "./HermesMark";
 import { CursorMark } from "./CursorMark";
 import { GrokBotMark } from "./GrokBotMark";
+import { BrandMark } from "./BrandMark";
 import type { InstanceInfo } from "@/state/store";
 import type { ProviderIconPreset } from "../../shared/provider-icon";
 import { FADED_PROVIDER_MARK, providerMarkTone } from "./provider-mark-fade";
@@ -216,7 +217,7 @@ export function PresetProviderMark({ preset, size = 16, className }: IconProps &
 }
 
 export function InstanceProviderMark({ instance, size = 16, className, subtle = false }: IconProps & {
-  instance: Pick<InstanceInfo, "driverKind" | "icon">;
+  instance: Pick<InstanceInfo, "driverKind" | "icon"> & Partial<Pick<InstanceInfo, "instanceId">>;
   subtle?: boolean;
 }) {
   if (subtle) {
@@ -226,6 +227,11 @@ export function InstanceProviderMark({ instance, size = 16, className, subtle = 
         <InstanceProviderMark instance={instance} size={size} />
       </span>
     );
+  }
+  // The MengBot account is first-party even though it runs on the OpenAI-compatible driver. Give it the
+  // official stag mark instead of the driver's generic initial, everywhere a provider mark is drawn.
+  if (instance.instanceId === "mengbotAccount") {
+    return <BrandMark size={size} className={cn("text-ink", className)} />;
   }
   if (instance.icon?.kind === "custom") {
     return <CustomProviderMark key={instance.icon.dataUrl} dataUrl={instance.icon.dataUrl} driverKind={instance.driverKind} size={size} className={className} />;

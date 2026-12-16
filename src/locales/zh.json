@@ -19,7 +19,7 @@
   "settings.ai.takeoverOn": "5 类模型能力默认走 MengBot 聚合；应用与工具、电脑与浏览器维持原样",
   "settings.ai.takeoverOff": "接管已关闭：每个能力按自己的设置选择来源",
   "settings.ai.takeoverZero": "当前没有可用 MengBot 模型，五类会全部不可用",
-  "settings.ai.allDefault": "一键全部默认",
+  "settings.ai.allDefault": "立即生效全部",
   "settings.ai.ownDesc": "自己登录账号、填供应商 API · {connected} 个已连接 · {unconnected} 个未对接",
   "settings.ai.ownSummary": "登录订阅账号，或填写 API 厂商密钥 · 订阅已登录 {signedIn}/{seats} · API 厂商已配置 {apiConfigured}/{apiTotal}",
   "own.official.title": "MengBot 官方账号",

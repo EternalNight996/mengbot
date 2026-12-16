@@ -19,7 +19,7 @@
   "settings.ai.takeoverOn": "Five model capabilities default to MengBot; apps and computers stay as they are",
   "settings.ai.takeoverOff": "Takeover off: each capability uses its own setting",
   "settings.ai.takeoverZero": "No MengBot model is available right now; all five capabilities will be unavailable while takeover is on",
-  "settings.ai.allDefault": "Use MengBot for all five",
+  "settings.ai.allDefault": "Apply all now",
   "settings.ai.ownDesc": "Sign in to your accounts and paste provider APIs · {connected} connected · {unconnected} not connected",
   "settings.ai.ownSummary": "Sign in to subscription accounts or add API vendor keys · {signedIn}/{seats} subscriptions signed in · {apiConfigured}/{apiTotal} API vendors configured",
   "own.official.title": "MengBot official account",

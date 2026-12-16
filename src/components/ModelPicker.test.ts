@@ -356,6 +356,22 @@ describe("OpenAI sign-ins in the rail", () => {
   });
 });
 
+describe("MengBot account in the rail", () => {
+  const account: InstanceInfo = {
+    ...engine(), instanceId: "mengbotAccount", driverKind: "openai-compat", displayName: "MengBot 账号", access: "api",
+    snapshot: { state: "available", authenticated: true }, models: { default: "deepseek-v4-pro", options: [{ id: "deepseek-v4-pro", label: "DeepSeek-V4-Pro" }] },
+  };
+
+  it("draws the official MengBot mark instead of the generic compatible-driver initial or an API-key badge", () => {
+    const markup = renderToStaticMarkup(createElement(ModelEngineRail, { instances: [account], selectedInstance: account, onSelect: () => {} }));
+    const button = markup.slice(markup.indexOf("aria-label=\"MengBot 账号\""));
+    expect(button).toContain("data-brand-mark");
+    expect(button).not.toContain("data-rail-key-badge");
+    // The old fallback for an unidentified openai-compat instance was its first initial.
+    expect(markup).not.toContain(">O</span>");
+  });
+});
+
 describe("Claude provider and account selection", () => {
   const personal: InstanceInfo = { ...engine(), instanceId: "claude-personal", driverKind: "claudeAgent", displayName: "Personal" };
   const work: InstanceInfo = { ...engine(), instanceId: "claude-work", driverKind: "claudeAgent", displayName: "Work", access: "custom" };

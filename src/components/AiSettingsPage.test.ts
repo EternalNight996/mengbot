@@ -127,7 +127,7 @@ describe("the AI settings page", () => {
   it("refuses all-default when no aggregate capability is usable", async () => {
     render(baseConfig({ ai: { takeover: true, migrationVersion: 1, revision: 3, caps: {} } }), { image: false, video: false, call: false, voice: false, judge: false });
     await vi.waitFor(() => expect(text()).toContain("No MengBot model is available right now"));
-    flushSync(() => button("Use MengBot for all five")!.click());
+    flushSync(() => button("Apply all now")!.click());
     await vi.waitFor(() => expect(text()).toContain("Connect MengBot or top up"));
     // The zero guard may turn takeover off once on its own; it must never write capability choices.
     expect(fx.writes.some((write) => write.caps !== undefined)).toBe(false);
@@ -136,7 +136,7 @@ describe("the AI settings page", () => {
   it("sets only the usable capabilities and names the skipped ones", async () => {
     render(baseConfig(), { image: true, video: false, call: false, voice: false, judge: false });
     await vi.waitFor(() => expect(text()).toContain("Balance 120 dreamcoin"));
-    flushSync(() => button("Use MengBot for all five")!.click());
+    flushSync(() => button("Apply all now")!.click());
     await vi.waitFor(() => expect(fx.writes.length).toBe(1));
     expect((fx.writes[0]!.caps as Record<string, { mode: string }>).image).toEqual({ mode: "auto" });
     expect((fx.writes[0]!.caps as Record<string, { mode: string }>).video).toBeUndefined();
