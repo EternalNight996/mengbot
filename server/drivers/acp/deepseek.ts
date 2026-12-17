@@ -436,7 +436,7 @@ export function fetchDeepSeekCatalog(
 
 export const deepseekSupport: AcpSupport = {
   driverKind: "deepseekAgent",
-  displayName: "DeepSeek Harness",
+  displayName: "DeepSeek Harness CLI",
   models: DEEPSEEK_MODELS,
   defaultCli: "dsh",
   nativeSource: "deepseek.acp",

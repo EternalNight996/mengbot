@@ -14,7 +14,7 @@ afterEach(() => {
 describe("the desktop app as an engine entry", () => {
   it("is one more engine beside the CLI one, not a second copy of it", () => {
     expect(DeepSeekDesktopDriver.driverKind).toBe(DSH_DESKTOP_DRIVER_KIND);
-    expect(DeepSeekDesktopDriver.metadata.displayName).toBe("deepseek 桌面端");
+    expect(DeepSeekDesktopDriver.metadata.displayName).toBe("deepseek CLI · 应用内置");
     expect(DeepSeekDesktopDriver.metadata.access).toBe("custom");
     const kinds = BUILT_IN_DRIVERS.map((driver) => driver.driverKind);
     expect(kinds).toContain(DSH_DESKTOP_DRIVER_KIND);

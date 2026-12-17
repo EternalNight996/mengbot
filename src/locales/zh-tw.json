@@ -2307,7 +2307,7 @@
   "engineSetup.terminalOpened": "已開啟終端機",
   "engineSetup.pasteHint": "貼上指令後按 Enter。",
   "engineSetup.copyOnOpenHint": "開啟終端機時會自動複製該指令。",
-  "engineSetup.desktop.notInstalled": "這台電腦上沒找到 deepseek 桌面端，或它不在安裝程式預設的位置。MengBot 驅動的是桌面端自帶的 CLI，裝好之前沒有可執行的程式。",
+  "engineSetup.desktop.notInstalled": "這台電腦上沒找到 DeepSeek Harness 桌面端，或它不在安裝程式預設的位置。MengBot 驅動的是桌面端自帶的 CLI，裝好之前沒有可執行的程式。",
   "engineSetup.desktop.download": "下載 DeepSeek Harness",
   "engineSetup.desktop.cliLine": "可執行檔：{path}",
   "engineSetup.desktop.modelNote": "模型、工具與檔案都由用戶端自己決定：只有用戶端回報了，MengBot 才會顯示模型。",

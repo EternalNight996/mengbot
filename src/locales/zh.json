@@ -3655,7 +3655,7 @@
   "engineSetup.terminalSignInCheck": "已安装。请在终端完成账户登录，然后选择重新检查。",
   "engineSetup.sameMachine": "请在运行 {app} 的电脑上以同一用户身份安装并登录。如果是远程连接，指的是它运行所在的那台机器，而不是当前设备。然后选择重新检查。无需重启应用。",
   "engineSetup.pathHint": "已经安装却仍未检测到？在设置 → 模型提供方与账户中展开 CLI 路径与更新，用设置 CLI 选择可执行文件。",
-  "engineSetup.desktop.notInstalled": "这台电脑上没找到 deepseek 桌面端，或者它不在安装程序默认放的位置。MengBot 驱动的是桌面端自带的 CLI，装好之前没有能运行的程序。",
+  "engineSetup.desktop.notInstalled": "这台电脑上没找到 DeepSeek Harness 桌面端，或者它不在安装程序默认放的位置。MengBot 驱动的是桌面端自带的 CLI，装好之前没有能运行的程序。",
   "engineSetup.desktop.download": "下载 DeepSeek Harness",
   "engineSetup.desktop.cliLine": "可执行文件：{path}",
   "engineSetup.desktop.modelNote": "模型、工具和文件都由客户端自己决定：只有客户端上报了，MengBot 才会显示模型。",

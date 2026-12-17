@@ -14,11 +14,11 @@ describe("the client execution line carries the task progress bar only while the
   it("is the plain sentence at rest, and the bar while the client works", () => {
     setLocale("zh");
     const idle = renderToStaticMarkup(createElement(ClientExecutionLine, { instance: desktop }));
-    expect(idle).toContain("由 deepseek 桌面端 执行");
+    expect(idle).toContain("由 deepseek CLI · 应用内置 执行");
     expect(idle).not.toContain("data-client-task-progress");
     const busy = renderToStaticMarkup(createElement(ClientExecutionLine, { instance: desktop, busy: true }));
     expect(busy).toContain("data-client-task-progress");
-    expect(busy).toContain("deepseek 桌面端 正在执行这个任务");
+    expect(busy).toContain("deepseek CLI · 应用内置 正在执行这个任务");
     expect(busy).toContain("role=\"progressbar\"");
   });
 

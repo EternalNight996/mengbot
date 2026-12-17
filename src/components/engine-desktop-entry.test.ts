@@ -73,14 +73,14 @@ describe("the desktop app's card", () => {
 
 describe("the sentence every surface shows", () => {
   it("names the client that runs the turn, and nothing for an engine MengBot runs itself", () => {
-    expect(executedInClientText(desktop())).toBe("Executed by deepseek 桌面端");
+    expect(executedInClientText(desktop())).toBe("Executed by deepseek CLI · 应用内置");
     expect(executedInClientText(undefined)).toBeNull();
     expect(executedInClientText({ ...desktop(), driverKind: "deepseekAgent" })).toBeNull();
   });
 
   it("is on the chat status line", () => {
     const markup = renderToStaticMarkup(createElement(ClientExecutionLine, { instance: desktop() }));
-    expect(markup).toContain("Executed by deepseek 桌面端");
+    expect(markup).toContain("Executed by deepseek CLI · 应用内置");
     expect(markup).toContain("data-client-execution");
     expect(renderToStaticMarkup(createElement(ClientExecutionLine, { instance: null }))).toBe("");
   });
@@ -88,7 +88,7 @@ describe("the sentence every surface shows", () => {
   it("is a light mark on the thread row, with the whole sentence on hover", () => {
     const markup = renderToStaticMarkup(createElement(ClientExecutionChip, { instance: desktop() }));
     expect(markup).toContain("Desktop app");
-    expect(markup).toContain("Executed by deepseek 桌面端");
+    expect(markup).toContain("Executed by deepseek CLI · 应用内置");
     expect(renderToStaticMarkup(createElement(ClientExecutionChip, { instance: undefined }))).toBe("");
   });
 });
