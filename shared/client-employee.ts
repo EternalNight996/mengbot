@@ -206,3 +206,8 @@ export function planClientHostedMigration(input: {
 export function boundEmployee<T extends { clientKind?: unknown }>(bots: readonly T[], kind: ClientEmployeeKind): T | null {
   return bots.find((bot) => clientEmployeeKindOf(bot) === kind) ?? null;
 }
+
+/** Every employee running in that client: one per workspace, in the order the sidebar lists them. */
+export function boundEmployees<T extends { clientKind?: unknown }>(bots: readonly T[], kind: ClientEmployeeKind): T[] {
+  return bots.filter((bot) => clientEmployeeKindOf(bot) === kind);
+}

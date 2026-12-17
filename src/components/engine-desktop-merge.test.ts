@@ -120,6 +120,18 @@ describe("hosting is gone", () => {
     expect(html).not.toContain("Each turn uses the model below");
   });
 
+  it("lists every employee of that client, because a second one is another workspace rather than a replacement", () => {
+    const html = page([subscription(), desktop()], [
+      employee(),
+      employee({ id: "b2", name: "DeepSeek Harness 2", clientWorkspace: "C:\\Users\\eternal\\Documents\\DeepSeek Harness\\DeepSeek Harness 2" }),
+      { id: "b3", name: "小梦", color: "orange", threadId: "t3", modelSelection: { instanceId: "deepseek", model: "deepseek-v4" } },
+    ]);
+    expect(html).toContain("小梦 (desktop)");
+    expect(html).toContain("DeepSeek Harness 2 (desktop)");
+    // A MengBot employee on the same machine is not a desktop employee and must not be listed as one.
+    expect(html.match(/小梦 \(desktop\)/gu)).toHaveLength(2);
+  });
+
   it("keeps the subscription’s own switch about automatic selection only", () => {
     const html = page([subscription(), desktop()]);
     const toggle = /data-engine-switch="deepseek"[^>]*title="([^"]*)"/u.exec(html);

@@ -15,7 +15,7 @@ import { engineReady, EngineCard } from "./EngineLibrary";
 import { DshDesktopEngine } from "./EngineDesktopApp";
 import { ProviderToggle } from "./ProviderToggle";
 import { ClientEmployeeAvatar } from "./ClientEmployeeAvatar";
-import { boundEmployee, clientDisplayName, type ClientEmployeeKind } from "../../shared/client-employee";
+import { boundEmployees, clientDisplayName, type ClientEmployeeKind } from "../../shared/client-employee";
 import { openEmployeeDialog } from "@/lib/employee-dialog";
 import type { DeepSeekHarnessPair } from "@/lib/engine-merge";
 
@@ -27,19 +27,22 @@ import type { DeepSeekHarnessPair } from "@/lib/engine-merge";
  */
 export function BoundEmployeeRow({ kind, children }: { kind: ClientEmployeeKind; children?: ReactNode }) {
   const bots = useStore().state.bots;
-  const employee = useMemo(() => boundEmployee(bots, kind), [bots, kind]);
+  const employees = useMemo(() => boundEmployees(bots, kind), [bots, kind]);
+  const first = employees[0] ?? null;
   const client = clientDisplayName(kind);
   return (
     <div data-bound-employee={kind} className="mt-3 rounded-xl border border-accent/30 bg-accent/[0.05] p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-2.5">
-          {employee
-            ? <ClientEmployeeAvatar kind={kind} size={32} label={employee.name} />
+          {first
+            ? <ClientEmployeeAvatar kind={kind} size={32} label={first.name} />
             : <ClientEmployeeAvatar kind={kind} size={32} />}
           <span className="min-w-0">
             <span className="block text-[11px] text-ink-tertiary">{t("employee.engine.bound")}</span>
             <span className="mt-0.5 block truncate text-[13px] font-semibold text-ink">
-              {employee ? t("employee.engine.boundValue", { name: employee.name }) : t("employee.engine.unbound")}
+              {employees.length > 0
+                ? employees.map((employee) => t("employee.engine.boundValue", { name: employee.name })).join("、")
+                : t("employee.engine.unbound")}
             </span>
           </span>
         </span>
@@ -70,14 +73,16 @@ export function MergedDeepSeekCard({ pair, instances, bare = false, children }: 
   const version = subscription.snapshot.version?.match(/\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?/)?.[0]
     ?? desktop.snapshot.version?.match(/\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?/)?.[0];
   const bots = useStore().state.bots;
-  const employee = useMemo(() => boundEmployee(bots, "dshDesktop"), [bots]);
+  const employees = useMemo(() => boundEmployees(bots, "dshDesktop"), [bots]);
   return (
     <EngineCard instance={subscription} bare={bare} switchHint={t("engines.merged.switchHint")} summary={{
       title: subscription.displayName,
       subtitle: version ? t("engines.merged.subtitle", { version }) : t("engines.merged.subtitleNoVersion"),
       ready,
       status: ready ? t("onboarding.engines.ready") : t("onboarding.engines.needsSetup"),
-      action: employee ? t("employee.engine.boundValue", { name: employee.name }) : t("employee.engine.unbound"),
+      action: employees.length > 0
+        ? employees.map((employee) => t("employee.engine.boundValue", { name: employee.name })).join("、")
+        : t("employee.engine.unbound"),
     }}>
       <p data-desktop-merge-note className="text-[12px] leading-relaxed text-ink-secondary">
         <span className="font-medium text-ink">{t("engines.merged.sameThing")}</span> {t("engines.merged.sameThingHint")}

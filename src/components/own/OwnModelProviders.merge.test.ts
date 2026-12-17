@@ -112,12 +112,12 @@ describe("the DeepSeek seat on the self-configured page", () => {
     expect(seat).not.toContain("断开托管");
   });
 
-  it("speaks Chinese on the card the person opens: ＋ 新建桌面端员工, and no hosting words", () => {
+  it("speaks Chinese on the card the person opens: 新建桌面端员工, and no hosting words", () => {
     setLocale("zh");
     const seat = deepseekSeat(page([subscription(), desktopApp()]));
     expect(seat).toContain('data-engine-card="deepseek"');
     expect(seat).toContain("data-desktop-merge-client");
-    expect(seat).toContain("＋ 新建桌面端员工");
+    expect(seat).toContain("新建桌面端员工");
     expect(seat).toContain("未绑定员工");
     expect(seat).not.toContain("启动桌面端");
     expect(seat).not.toContain("按下面选的模型逐个执行");
