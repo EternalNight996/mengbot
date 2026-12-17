@@ -66,34 +66,54 @@ beforeEach(() => {
 });
 
 describe("创建员工：选类型，没装客户端就不给建", () => {
-  it("offers three kinds, and lets a DeepSeek Harness employee be created once the app is installed", () => {
+  it("starts with the client choice: Harness and MengBot are offered, Codex is closed, and nothing can be created before a client is picked", () => {
     fx.state = { config: {}, instances: [installed()], bots: [] };
-    const html = renderToStaticMarkup(createElement(NewEmployeeDialog, { initialKind: "dshDesktop", onClose: () => {} }));
-    expect(html).toContain('data-employee-type="mengbot"');
-    expect(html).toContain('data-employee-type="dshDesktop"');
-    expect(html).toContain('data-employee-type="codexDesktop"');
-    // The MengBot employee card wears MengBot's own app icon, not a letter placeholder.
+    const html = renderToStaticMarkup(createElement(NewEmployeeDialog, { onClose: () => {} }));
+    expect(html).toContain('data-employee-step-now="client"');
+    expect(html).toMatch(/data-employee-step="client"[^>]*data-state="active"/u);
+    expect(html).toMatch(/data-employee-client="harness"(?![^>]*data-employee-client-disabled)/u);
+    expect(html).toContain('data-employee-client="mengbot"');
+    expect(html).toMatch(/data-employee-client="codexDesktop"[^>]*disabled=""/u);
+    // The MengBot client card wears MengBot's own app icon, not a letter placeholder.
     expect(html).toContain('data-mengbot-official-icon');
     expect(html).toContain('src="/app-icon.svg"');
-    // Installed: the app, its version and its path are named, and the create button is offered.
+    // Installed Harness shows its version and the two ways it can run; no run-mode cards or create button yet.
+    expect(html).toContain("Installed, v0.3.0-rc.3");
+    expect(html).toContain("2 ways to run");
+    expect(html).not.toContain("data-employee-type=");
+    expect(html).not.toContain("data-employee-create");
+    // Next needs a chosen client first.
+    expect(html).toMatch(/data-employee-next[^>]*disabled=""/u);
+  });
+
+  it("opens straight on the details step when a client card already named the kind: CLI mode preselected, create offered once installed", () => {
+    fx.state = { config: {}, instances: [installed()], bots: [] };
+    const html = renderToStaticMarkup(createElement(NewEmployeeDialog, { initialKind: "dshDesktop", onClose: () => {} }));
+    expect(html).toContain('data-employee-step-now="details"');
+    expect(html).toMatch(/data-employee-step="details"[^>]*data-state="active"/u);
+    const cli = /<button[^>]*data-employee-type="dshDesktop"[^>]*>/u.exec(html)?.[0] ?? "";
+    const gui = /<button[^>]*data-employee-type="dshGui"[^>]*>/u.exec(html)?.[0] ?? "";
+    expect(cli).toContain('aria-checked="true"');
+    expect(gui).toContain('aria-checked="false"');
     expect(html).toContain("data-employee-setup");
     expect(html).toContain("Installed, v0.3.0-rc.3");
+    expect(html).toContain("data-employee-back");
     const create = /<button[^>]*data-employee-create[^>]*>/u.exec(html)?.[0] ?? "";
     expect(create).toContain("data-employee-create");
-    // The class list says disabled:opacity-40, so the attribute is what is checked — and it is not there.
     expect(create).not.toContain('disabled=""');
     // No install block is drawn when there is nothing to install.
     expect(html).not.toContain("data-employee-install");
   });
 
-  it("refuses to create one without the app: the card is closed, the download and a re-check are offered instead", () => {
+  it("refuses to create one without the app: the mode card is closed, the download and a re-check are offered instead", () => {
     fx.state = { config: {}, instances: [], bots: [] };
     const html = renderToStaticMarkup(createElement(NewEmployeeDialog, { initialKind: "dshDesktop", onClose: () => {} }));
-    // The DeepSeek Harness card cannot be picked at all until the app is there.
-    expect(html).toContain('data-employee-type-disabled=""');
-    expect(html).toContain("Install the app first");
-    expect(html).toContain("Not installed on this PC");
-    // No create button, and the way forward is the installer plus a re-check.
+    const cli = /<button[^>]*data-employee-type="dshDesktop"[^>]*>/u.exec(html)?.[0] ?? "";
+    // The bundled CLI mode cannot be picked until the app is there.
+    expect(cli).toContain('data-employee-type-disabled=""');
+    expect(cli).toContain('disabled=""');
+    expect(html).toContain("Install the app first: the bundled CLI comes with it.");
+    // No create button can be used, and the way forward is the installer plus a re-check.
     expect(html).toMatch(/data-employee-create[^>]*disabled/u);
     expect(html).toContain("data-employee-install");
     expect(html).toContain("data-employee-download");
@@ -101,16 +121,20 @@ describe("创建员工：选类型，没装客户端就不给建", () => {
     expect(html).toContain("I installed it — check again");
   });
 
-  it("lists Codex as a kind that is not connected, and never lets it be picked", () => {
+  it("lists Codex as a client that is not connected, and never lets it be picked", () => {
     const flow = renderToStaticMarkup(createElement(NewEmployeeFlow, {
       install: MISSING, kind: "mengbot", onKind: () => {}, name: "x", onName: () => {}, folder: "",
       onFolder: () => {}, suggestedFolder: "~/Documents/DeepSeek Harness/x", busy: false, error: null,
       onCreate: () => {}, onCheck: () => {}, onMengbot: () => {},
     }));
-    const codex = /<button[^>]*data-employee-type="codexDesktop"[^>]*>/u.exec(flow)?.[0] ?? "";
-    expect(codex).toContain("disabled");
+    const codex = /<button[^>]*data-employee-client="codexDesktop"[^>]*>/u.exec(flow)?.[0] ?? "";
+    expect(codex).toContain('disabled=""');
+    expect(codex).toContain('data-employee-client-disabled=""');
     expect(flow).toContain("Not connected yet");
-    expect(flow).toContain("Codex employees are listed, not connected");
+    // Without Harness installed the client card is closed too, and the hint says why.
+    const harness = /<button[^>]*data-employee-client="harness"[^>]*>/u.exec(flow)?.[0] ?? "";
+    expect(harness).toContain('disabled=""');
+    expect(flow).toContain("Install it to pick this client.");
   });
 
   it("suggests a folder per employee, under its client", () => {

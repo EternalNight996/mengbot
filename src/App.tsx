@@ -561,14 +561,21 @@ function Application() {
 function HireDialogHost() {
   const hire = useHireDialog();
   const employee = useEmployeeDialog();
+  // 新建机器人 picks the client first; choosing the MengBot client hands over to the ordinary new-bot dialog.
+  const [mengbotSetup, setMengbotSetup] = useState(false);
+  useEffect(() => { if (!hire.open) setMengbotSetup(false); }, [hire.open]);
   if (employee.open) {
     return <NewEmployeeDialog initialKind={employee.kind ?? null} onClose={closeEmployeeDialog}
       onCreated={(bot) => { closeEmployeeDialog(); employee.onCreated?.(bot as never); }} />;
   }
   if (!hire.open) return null;
+  if (!mengbotSetup) {
+    return <NewEmployeeDialog initialKind={null} onClose={closeHireDialog} onMengbot={() => setMengbotSetup(true)}
+      onCreated={(bot) => { closeHireDialog(); hire.onCreated?.(bot); }} />;
+  }
   return <NewBotDialog initialSection={hire.section}
-    onClose={closeHireDialog}
-    onCreated={(bot) => { closeHireDialog(); hire.onCreated?.(bot); }} />;
+    onClose={() => { setMengbotSetup(false); closeHireDialog(); }}
+    onCreated={(bot) => { setMengbotSetup(false); closeHireDialog(); hire.onCreated?.(bot); }} />;
 }
 
 export default function App() {
