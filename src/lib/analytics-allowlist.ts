@@ -34,7 +34,7 @@ export function credentialProvider(target: unknown): KeyProvider | "other" {
 
 export const ENGINE = [
   "claude", "codex", "gemini", "cursor", "opencode", "qwen", "hermes", "cline", "custom_acp", "pi", "openai_compat", "grok",
-  "grok_api", "kimi", "droid", "antigravity", "minimax", "mistral", "cerebras", "groq", "greenference", "meta", "muse_code", "deepseek", "copilot",
+  "grok_api", "kimi", "droid", "antigravity", "minimax", "mistral", "cerebras", "groq", "greenference", "meta", "muse_code", "deepseek", "deepseek_cli", "deepseek_gui", "copilot",
 ] as const;
 export type Engine = (typeof ENGINE)[number];
 
@@ -44,6 +44,7 @@ const ENGINE_BY_DRIVER = new Map<string, Engine>(Object.entries({
   "openai-compat": "openai_compat", grokAgent: "grok", grok: "grok_api", kimiAgent: "kimi", droidAgent: "droid",
   antigravityAgent: "antigravity", minimax: "minimax", mistral: "mistral", cerebras: "cerebras", groq: "groq", greenference: "greenference",
   meta: "meta", museCode: "muse_code", deepseekAgent: "deepseek", copilotAgent: "copilot",
+  dshDesktop: "deepseek_cli", dshGui: "deepseek_gui",
 } satisfies Record<string, Engine>));
 
 export function engineForDriver(driverKind: unknown): Engine | "other" {

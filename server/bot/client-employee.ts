@@ -75,7 +75,7 @@ export function parseClientEmployeeSetup(input: {
     return { ok: true, clientKind: null, clientWorkspace: null };
   }
   const kind = normalizeClientKind(input.clientKind);
-  if (!kind) return { ok: false, error: "clientKind must be dshDesktop or codexDesktop" };
+  if (!kind) return { ok: false, error: "clientKind must be dshDesktop, dshGui or codexDesktop" };
   if (!isWiredClientKind(kind)) {
     return { ok: false, error: `${kind === "codexDesktop" ? "Codex" : "This client"} employees are not connected yet, so one cannot be created` };
   }

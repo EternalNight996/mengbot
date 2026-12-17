@@ -33,6 +33,8 @@ const ENGINES: Readonly<Record<string, EngineRow>> = {
   hermesAgent: { resume: true },
   deepseekAgent: { resume: true },
   dshDesktop: { resume: true },
+  // The GUI driver starts every turn in a fresh desktop conversation; no native session or transcript replay.
+  dshGui: { resume: false },
   clineAgent: { resume: true },
   copilotAgent: { resume: true },
   customAcp: { resume: true },

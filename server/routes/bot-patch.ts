@@ -506,7 +506,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       // to is not: an employee that switched clients mid-life would silently change what runs its turns.
       if (body.clientKind !== undefined && body.clientKind !== null) {
         const requested = normalizeClientKind(body.clientKind);
-        if (!requested) return json(res, 400, { error: "clientKind must be dshDesktop or codexDesktop" });
+        if (!requested) return json(res, 400, { error: "clientKind must be dshDesktop, dshGui or codexDesktop" });
         if (requested !== (existingBot?.clientKind ?? null)) {
           return json(res, 400, { error: "the client an employee runs in is set when it is created, not afterwards" });
         }

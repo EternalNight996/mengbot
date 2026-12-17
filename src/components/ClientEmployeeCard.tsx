@@ -147,11 +147,13 @@ export function ClientEmployeeCard({ bot }: { bot: Bot }) {
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
   const instanceId = install?.instance?.instanceId ?? null;
+  // The GUI employee is driven through the running desktop window; there is no CLI session journal or host probe to read.
+  const gui = kind === "dshGui";
 
   useEffect(() => () => { alive.current = false; }, []);
 
   useEffect(() => {
-    if (!instanceId) return undefined;
+    if (!instanceId || gui) return undefined;
     alive.current = true;
     const beat = async () => {
       try {
@@ -171,15 +173,17 @@ export function ClientEmployeeCard({ bot }: { bot: Bot }) {
     void beat();
     const timer = window.setInterval(() => { void beat(); }, EMPLOYEE_PROOF_MS);
     return () => { alive.current = false; window.clearInterval(timer); };
-  }, [instanceId]);
+  }, [instanceId, gui]);
 
   if (!kind) return null;
-  const link: EmployeeLink = {
-    state: clientLinkState({ linked: true, installed: Boolean(install?.installed), lastProofAt, now }),
-    version: install?.version ?? null,
-    sessions,
-    lastActiveAt,
-  };
+  const link: EmployeeLink = gui
+    ? { state: install?.installed ? "connected" : "disconnected", version: null, sessions: null, lastActiveAt: null }
+    : {
+        state: clientLinkState({ linked: true, installed: Boolean(install?.installed), lastProofAt, now }),
+        version: install?.version ?? null,
+        sessions,
+        lastActiveAt,
+      };
 
   const reconnect = async () => {
     if (!instanceId) return;
@@ -225,7 +229,7 @@ export function ClientEmployeeCard({ bot }: { bot: Bot }) {
       path={install?.path ?? null}
       link={link}
       workspace={bot.clientWorkspace ?? null}
-      onReconnect={() => void reconnect()}
+      onReconnect={gui ? undefined : () => void reconnect()}
       onSaveWorkspace={(folder) => void saveWorkspace(folder)}
       saving={saving}
       saved={saved}

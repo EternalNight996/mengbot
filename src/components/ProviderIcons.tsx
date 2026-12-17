@@ -166,6 +166,7 @@ export function ProviderMark({ driverKind, size, className }: IconProps & { driv
       return <HermesMark size={size} className={className} />;
     case "deepseekAgent":
     case "dshDesktop":
+    case "dshGui":
       return <DeepSeekMark size={size} className={className} />;
     case "piAgent":
       return <PiMark size={size} className={className} />;

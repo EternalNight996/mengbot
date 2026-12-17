@@ -26,6 +26,7 @@ const EXPECTED: Record<string, EngineCapabilities> = {
   hermesAgent: bare,
   deepseekAgent: bare,
   dshDesktop: bare,
+  dshGui: chat,
   clineAgent: { resume: true, nativeReviewer: false, full: true, edits: false, subagents: false },
   copilotAgent: bare,
   customAcp: bare,

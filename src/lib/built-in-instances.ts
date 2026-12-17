@@ -3,6 +3,7 @@ export const BUILT_IN_INSTANCE_DRIVERS: Readonly<Record<string, string>> = {
   grok: "grokAgent", kimi: "kimiAgent", droid: "droidAgent", cursor: "cursorAgent", githubCopilot: "copilotAgent", claude: "claudeAgent", codex: "codex",
   chatgpt: "codex", antigravity: "antigravityAgent", opencodeGo: "opencodeGo", openaiCompat: "openai-compat", mengbotAccount: "openai-compat",
   mistral: "mistral", cerebras: "cerebras", groq: "groq", greenference: "greenference", meta: "meta", museCode: "museCode", deepseek: "deepseekAgent", dshDesktop: "dshDesktop", openai: "openai-compat",
+  dshGui: "dshGui",
   claudeApi: "claudeAgent", xaiApi: "grok", openrouter: "openai-compat", qwen: "qwenAgent", hermes: "hermesAgent",
   cline: "clineAgent", pi: "piAgent", gemini: "geminiAgent",
 };

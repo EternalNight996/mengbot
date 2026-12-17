@@ -5003,9 +5003,17 @@ ROUTES.push(createBotCreateRoutes({
   personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id),
   // No client on this computer, no employee: the folder it works in sits inside that client.
   clientInstalled: (kind) => {
-    if (kind !== "dshDesktop") return false;
-    const desktop = registry.instances().find((instance) => instance.driverKind === CLIENT_DRIVER_KINDS.dshDesktop);
-    return Boolean((desktop ? registry.cliTarget(desktop.instanceId)?.cli?.trim() : null) || resolveDshDesktopCli());
+    if (kind === "dshDesktop") {
+      const desktop = registry.instances().find((instance) => instance.driverKind === CLIENT_DRIVER_KINDS.dshDesktop);
+      return Boolean((desktop ? registry.cliTarget(desktop.instanceId)?.cli?.trim() : null) || resolveDshDesktopCli());
+    }
+    // The GUI employee needs the app's visible window, which the driver's snapshot probe records as available.
+    if (kind === "dshGui") {
+      const gui = registry.instances().find((instance) => instance.driverKind === CLIENT_DRIVER_KINDS.dshGui);
+      if (!gui) return false;
+      return (registry.lastSnapshot(gui.instanceId) ?? registry.knownSnapshot(gui.instanceId))?.state === "available";
+    }
+    return false;
   },
   // A DeepSeek Harness employee runs on the desktop app's own engine instance and starts on its default model.
   clientDefaultSelection: async (kind) => {

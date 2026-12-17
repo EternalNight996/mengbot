@@ -32,6 +32,8 @@ export interface EmployeeProbeResult {
 export interface NewEmployeeFlowProps {
   /** Which client this computer has, and where. */
   install: ClientInstall;
+  /** The desktop-window engine (deepseek 桌面端 GUI): running window detected by the server, not a CLI install. */
+  guiInstall?: ClientInstall;
   kind: KindChoice;
   onKind: (kind: KindChoice) => void;
   name: string;
@@ -110,10 +112,11 @@ function KindCard({ selected, disabled, onSelect, mark, title, subtitle, rows, f
  * button can exist at all, and what the last check said. A person’s install is the only gate, and it is visible.
  */
 export function NewEmployeeFlow(props: NewEmployeeFlowProps) {
-  const { install } = props;
-  const desktop = props.kind === "dshDesktop" || props.kind === "codexDesktop" ? props.kind : null;
+  const desktop = props.kind === "dshDesktop" || props.kind === "dshGui" || props.kind === "codexDesktop" ? props.kind : null;
   const client = desktop ? clientDisplayName(desktop) : null;
   const wired = desktop ? isWiredClientKind(desktop) : false;
+  const guiInstall: ClientInstall = props.guiInstall ?? { instance: null, installed: false, version: null, path: null, downloadUrl: null };
+  const install = props.kind === "dshGui" ? guiInstall : props.install;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
       <section data-employee-types>
@@ -146,6 +149,14 @@ export function NewEmployeeFlow(props: NewEmployeeFlowProps) {
               [t("employee.type.client"), t("employee.notInstalled")]]}
             notWired={t("employee.kind.codex.notWired")}
             footnote={t("employee.kind.codex.disabled")} />
+          <KindCard testId="dshGui" selected={props.kind === "dshGui"} disabled={!guiInstall.installed}
+            onSelect={() => props.onKind("dshGui")}
+            mark={<ClientEmployeeAvatar kind="dshGui" size={28} />}
+            title={t("employee.kind.dshGui.name")} subtitle={t("employee.kind.dshGui.subtitle")}
+            rows={[[t("employee.type.runsOn"), clientDisplayName("dshGui")],
+              [t("employee.type.models"), t("employee.type.modelsDshGui")],
+              [t("employee.type.client"), guiInstall.installed ? t("employee.kind.dshGui.running") : t("employee.kind.dshGui.notRunning")]]}
+            footnote={guiInstall.installed ? undefined : t("employee.kind.dshGui.openFirst")} />
         </div>
       </section>
 
@@ -166,7 +177,7 @@ export function NewEmployeeFlow(props: NewEmployeeFlowProps) {
               <Check size={14} aria-hidden="true" className="shrink-0 text-success" />
               <span className="min-w-0">
                 <span className="font-medium">
-                  {install.version ? t("employee.installed", { version: install.version }) : t("employee.installedNoVersion")}
+                  {desktop === "dshGui" ? t("employee.kind.dshGui.running") : install.version ? t("employee.installed", { version: install.version }) : t("employee.installedNoVersion")}
                 </span>
                 {install.path && <span className="ml-2 break-all text-[11px] text-ink-tertiary">{install.path}</span>}
               </span>
@@ -195,7 +206,7 @@ export function NewEmployeeFlow(props: NewEmployeeFlowProps) {
         </section>
       ) : (
         <section data-employee-install className="rounded-xl border border-dashed border-warning/40 bg-warning/[0.05] p-4">
-          <p className="text-[12.5px] leading-5 text-ink">{t("employee.installFirst", { name: client ?? "" })}</p>
+          <p className="text-[12.5px] leading-5 text-ink">{desktop === "dshGui" ? t("employee.kind.dshGui.openFirst") : t("employee.installFirst", { name: client ?? "" })}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {install.downloadUrl && (
               <a data-employee-download href={install.downloadUrl} target="_blank" rel="noreferrer"
@@ -267,9 +278,10 @@ export function suggestedEmployeeFolder(name: string, platform: string): string 
 export function NewEmployeeDialog({ initialKind = null, onClose, onMengbot, onCreated }: NewEmployeeDialogProps) {
   const { state, refreshInstances } = useStore();
   const install = useMemo(() => clientInstall(state.instances, "dshDesktop"), [state.instances]);
+  const guiInstall = useMemo(() => clientInstall(state.instances, "dshGui"), [state.instances]);
   const [kind, setKind] = useState<KindChoice>(initialKind ?? "mengbot");
   // “deepseek 小梦”, “deepseek 小星”…: a client employee is a colleague with a brand and a given name.
-  const [name, setName] = useState(() => clientEmployeeName({ kind: "dshDesktop", taken: state.bots.map((bot) => bot.name) }));
+  const [name, setName] = useState(() => clientEmployeeName({ kind: initialKind === "dshGui" ? "dshGui" : "dshDesktop", taken: state.bots.map((bot) => bot.name) }));
   const [folder, setFolder] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -293,22 +305,24 @@ export function NewEmployeeDialog({ initialKind = null, onClose, onMengbot, onCr
   }, [refreshInstances]);
 
   const create = async () => {
-    if (busy || !install.installed || kind === "mengbot" || kind === "codexDesktop") return;
+    const activeInstall = kind === "dshGui" ? guiInstall : install;
+    if (busy || !activeInstall.installed || kind === "mengbot" || kind === "codexDesktop") return;
     setBusy(true);
     setError(null);
     setProbe(null);
     setProgress({ step: "create", percent: 10 });
     try {
-      const catalog = install.instance?.models;
+      const catalog = activeInstall.instance?.models;
       // Prefer the signed-in DeepSeek account model when the app offers one: it needs no separate API key.
       const model = catalog?.options?.find((option) => option.id.startsWith("deepseek-account/"))?.id || catalog?.default || catalog?.options?.[0]?.id;
-      const modelSelection = install.instance && model ? { instanceId: install.instance.instanceId, model } : undefined;
+      const modelSelection = activeInstall.instance && model ? { instanceId: activeInstall.instance.instanceId, model } : undefined;
       const created = await api<{ bot: Bot; workspace?: { path: string; title: string; registered: boolean; workspaceId: string | null } }>("/api/bots", {
         method: "POST",
         body: JSON.stringify({ name: name.trim(), clientKind: kind, clientWorkspace: folder.trim() || undefined, ...(modelSelection ? { modelSelection } : {}) }),
       });
       // The server created the employee's folder and added it to DeepSeek Harness as a workspace named after it.
-      if (alive.current) setProgress({ step: "workspace", percent: created.workspace?.registered === false ? 45 : 58 });
+      // The GUI employee has no workspace registration step: its turns run in the desktop window's own workspace.
+      if (alive.current) setProgress({ step: kind === "dshGui" ? "hello" : "workspace", percent: kind === "dshGui" ? 78 : created.workspace?.registered === false ? 45 : 58 });
       // Then one real test message through the new employee, so the client shows a first session that answered.
       if (alive.current) setProgress({ step: "hello", percent: 78 });
       try {
@@ -321,10 +335,10 @@ export function NewEmployeeDialog({ initialKind = null, onClose, onMengbot, onCr
       }
       if (alive.current) setProgress({ step: "hello", percent: 100 });
       // Creating connects it: one probe through the app’s own tool, and the employee’s own card carries the answer.
-      if (install.instance) {
+      if (kind === "dshDesktop" && activeInstall.instance) {
         try {
           const answer = await api<EmployeeProbeResult>(
-            `/api/instances/${encodeURIComponent(install.instance.instanceId)}/desktop-host`,
+            `/api/instances/${encodeURIComponent(activeInstall.instance.instanceId)}/desktop-host`,
             { method: "POST", body: JSON.stringify({}) },
           );
           if (alive.current) setProbe(answer ?? null);
@@ -341,6 +355,7 @@ export function NewEmployeeDialog({ initialKind = null, onClose, onMengbot, onCr
   };
 
   const failure = probe && probe.ok === false ? probeFailureKey(probe.code) : null;
+  const activeInstall = kind === "dshGui" ? guiInstall : install;
   const shownError = failure
     ? [t(failure), probe?.reason ? t("employee.error.detail", { reason: probe.reason }) : ""].join(" ").trim()
     : error;
@@ -357,6 +372,7 @@ export function NewEmployeeDialog({ initialKind = null, onClose, onMengbot, onCr
         </div>
         <NewEmployeeFlow
           install={install}
+          guiInstall={guiInstall}
           kind={kind}
           onKind={setKind}
           name={name}
@@ -376,7 +392,7 @@ export function NewEmployeeDialog({ initialKind = null, onClose, onMengbot, onCr
             {t("common.cancel")}
           </button>
           {kind !== "mengbot" && (
-            <button type="button" data-employee-create disabled={!install.installed || busy || !name.trim()} onClick={() => void create()}
+            <button type="button" data-employee-create disabled={!activeInstall.installed || busy || !name.trim()} onClick={() => void create()}
               className="ui-button-primary flex items-center gap-2 rounded-lg bg-accent px-5 py-2 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-40">
               {busy && <Loader2 size={15} className="animate-spin" aria-hidden="true" />}
               {busy ? t("employee.setup.creating") : t("employee.setup.create")}

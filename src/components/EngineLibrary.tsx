@@ -13,6 +13,10 @@ export function engineReady(instance: InstanceInfo): boolean {
   if (instance.driverKind === "dshDesktop") {
     return instance.snapshot.state === "available" && Boolean(instance.snapshot.version?.trim());
   }
+  // The GUI engine is ready when its visible desktop window is there to be driven (the server probed the window).
+  if (instance.driverKind === "dshGui") {
+    return instance.snapshot.state === "available";
+  }
   if (instance.driverKind === "clineAgent") {
     return instance.snapshot.state === "available" && instance.snapshot.authenticated === true;
   }
@@ -25,6 +29,7 @@ const providers: Record<string, string> = {
   kimiAgent: "Moonshot AI", droidAgent: "Factory", cursorAgent: "Cursor",
   antigravityAgent: "Google", opencodeGo: "OpenCode", qwenAgent: "Qwen",
   hermesAgent: "Nous Research", clineAgent: "Cline", copilotAgent: "GitHub", piAgent: "pi.dev", mistral: "Mistral AI", cerebras: "Cerebras", groq: "Groq", greenference: "Greenference", meta: "Meta", museCode: "Meta", deepseekAgent: "DeepSeek", dshDesktop: "DeepSeek",
+  dshGui: "DeepSeek",
 };
 
 export function providerName(instance: InstanceInfo): string {

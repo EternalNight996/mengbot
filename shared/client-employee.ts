@@ -12,33 +12,37 @@
 import { BOT_NAME_POOL_ZH } from "./bot-name-pools.ts";
 
 /** The clients an employee can run in. A kind is stored on the bot (`clientKind`), never on a settings switch. */
-export const CLIENT_EMPLOYEE_KINDS = ["dshDesktop", "codexDesktop"] as const;
+export const CLIENT_EMPLOYEE_KINDS = ["dshDesktop", "dshGui", "codexDesktop"] as const;
 export type ClientEmployeeKind = (typeof CLIENT_EMPLOYEE_KINDS)[number];
 
 /** Offered in the type list, creatable only where the app can really run: Codex is a placeholder this release. */
-export const WIRED_CLIENT_KINDS: readonly ClientEmployeeKind[] = ["dshDesktop"];
+export const WIRED_CLIENT_KINDS: readonly ClientEmployeeKind[] = ["dshDesktop", "dshGui"];
 
 /** The engine driver each client ships as, so an employee and its engine row name the same program. */
 export const CLIENT_DRIVER_KINDS: Readonly<Record<ClientEmployeeKind, string>> = {
   dshDesktop: "dshDesktop",
+  dshGui: "dshGui",
   codexDesktop: "codexDesktop",
 };
 
 /** The client’s own name for itself: the employee is named after it. */
 export const CLIENT_DISPLAY_NAMES: Readonly<Record<ClientEmployeeKind, string>> = {
   dshDesktop: "DeepSeek Harness",
+  dshGui: "deepseek 桌面端",
   codexDesktop: "Codex",
 };
 
 /** Where a new employee’s own folder sits, under the person’s Documents: one folder per employee. */
 export const CLIENT_EMPLOYEE_FOLDER: Readonly<Record<ClientEmployeeKind, string>> = {
   dshDesktop: "DeepSeek Harness",
+  dshGui: "DeepSeek Harness",
   codexDesktop: "Codex",
 };
 
 /** The installer page for a client, when its engine row cannot name one (no row yet, or not installed). */
 export const CLIENT_INSTALL_PAGE: Readonly<Record<ClientEmployeeKind, string | null>> = {
   dshDesktop: "https://www.deepseek.com/harness",
+  dshGui: "https://www.deepseek.com/harness",
   codexDesktop: null,
 };
 
@@ -84,6 +88,7 @@ const sameName = (left: string, right: string): boolean => left.trim().toLowerCa
 /** The brand a client employee wears in front of its given name: “deepseek 小梦”, “codex 小星”. */
 export const CLIENT_EMPLOYEE_BRAND: Readonly<Record<ClientEmployeeKind, string>> = {
   dshDesktop: "deepseek",
+  dshGui: "deepseek",
   codexDesktop: "codex",
 };
 
