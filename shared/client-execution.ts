@@ -8,7 +8,7 @@ export interface ClientExecutedEngine {
 }
 
 export const CLIENT_EXECUTED_ENGINES: Readonly<Record<string, string>> = {
-  dshDesktop: "DeepSeek Harness Desktop",
+  dshDesktop: "deepseek 桌面端",
 };
 
 /** The client that runs this engine's turns, or null for an engine MengBot runs itself. */

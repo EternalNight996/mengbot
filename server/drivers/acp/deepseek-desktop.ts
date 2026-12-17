@@ -12,7 +12,7 @@ import { createAcpDriver, type AcpConfig, type AcpSupport } from "./core.ts";
 import { DEEPSEEK_MODELS, deepseekSupport, fetchDeepSeekCatalog, rememberDshVersion } from "./deepseek.ts";
 
 export const DSH_DESKTOP_DRIVER_KIND = "dshDesktop";
-export const DSH_DESKTOP_DISPLAY_NAME = "DeepSeek Harness Desktop";
+export const DSH_DESKTOP_DISPLAY_NAME = "deepseek 桌面端";
 
 /** The executable this instance runs: an explicit `cli` first (Set CLI), else the app's own copy on this computer. */
 export function dshDesktopCliOf(

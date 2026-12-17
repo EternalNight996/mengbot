@@ -110,7 +110,7 @@ import { canManage, canReach, hasTeamAuthority, peerRosterSystemPrompt, peerStat
 import { containerComputerAction, containerComputerStatus, containerExec, containerRuntimeStatus, perBotLocalVmTarget, poolLocalVmTarget, SHARED_LOCAL_VM_TARGET, setupCommands, VM_WORKSPACE_GUEST, type LocalVmTarget } from "./container/container-computer.ts";
 import { attachForTurn, saveBotAttachment } from "./bot/bot-attachment.ts";
 import { migrateClientHostedEmployee } from "./bot/client-hosted-migration.ts";
-import { CLIENT_DRIVER_KINDS } from "../shared/client-employee.ts";
+import { CLIENT_DRIVER_KINDS, clientEmployeeKindOf } from "../shared/client-employee.ts";
 import { renameLegacyClientEmployees } from "./bot/client-employee.ts";
 import { resolveDshDesktopCli } from "./engine/dsh-desktop.ts";
 import { ensureDirs, instanceConfigs, loadConfig, changedInstanceIds, engineLaunches, localVmMaxInstances, localVmMode, threadEventLogMaxBytes, threadEventLogRetentionDays, saveConfig, skillAuthoringEnabled, roomMemoryCaptureEnabled, sharedComputersEnabled, builtInBrowserEnabled, persistableInstanceConfigs, type AppConfig, DATA_DIR, EVENTS_DIR, onConfigSaved, CLAUDE_API_INSTANCE } from "./config.ts";
@@ -806,6 +806,27 @@ function adminAuditRows(
 setOpenCodeProviderKeyPolicy(openCodeKeysAllowed);
 /** OpenCode lists a provider's models only while it may read that provider's key. */
 await registry.load(providerConfigs(), decorateHostedProvider);
+// Client employees run in their client: records made before that rule still named another engine, so move them (and
+// every conversation that follows the bot's default) onto the desktop app's own instance once the engines are loaded.
+try {
+  for (const bot of store.bots) {
+    const kind = clientEmployeeKindOf(bot);
+    if (!kind) continue;
+    const clientInstance = registry.get(CLIENT_DRIVER_KINDS[kind]);
+    if (!clientInstance) continue;
+    const options = (clientInstance.models?.options ?? []).map((option) => option.id);
+    const model = options.includes(bot.modelSelection.model)
+      ? bot.modelSelection.model
+      : options.find((id) => id.startsWith("deepseek-account/")) ?? clientInstance.models?.default ?? options[0];
+    if (!model) continue;
+    if (bot.modelSelection.instanceId !== clientInstance.instanceId || bot.modelSelection.model !== model) {
+      store.applyModelDefault(bot.id, { instanceId: clientInstance.instanceId, model });
+      console.log(`[employees] ${bot.name} now runs in the desktop app (${clientInstance.instanceId}/${model})`);
+    }
+  }
+} catch (error) {
+  console.error(`[employees] binding client employees to their desktop engine failed: ${error instanceof Error ? error.message : String(error)}`);
+}
 /** Every turn the engine can mount it, whatever its words: they pick only the skill's instructions. A Cloud home or a hosted workspace has no USB port. */
 // Only Electron's utility process supplies parentPort, private to the desktop main process; plain Node leaves it absent.
 function applyDesktopMutationTokenMessage(raw: unknown): boolean {

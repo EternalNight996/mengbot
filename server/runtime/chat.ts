@@ -61,6 +61,7 @@ import { VisibleSet, type FrameContext, memberFramePayload, noteSeen, frameForMe
 import { sharedSignIn } from "../admin/admin-activity.ts";
 import { aiSettingsView } from "../../shared/ai-settings.ts";
 import { aggregateUsableCapabilityCount, forcedChatSelection } from "../ai-model-resolver.ts";
+import { CLIENT_DRIVER_KINDS, clientEmployeeKindOf } from "../../shared/client-employee.ts";
 import { createUsageAttribution } from "../usage/usage-attribution.ts";
 import { ledgerCost } from "../model/model-prices.ts";
 import { operatorPrices, usageTrace, usageAccountingEnabled, planCaps, groupUsageReader, turnUsage, turnPromptBytes } from "./usage.ts";
@@ -3162,6 +3163,22 @@ export async function beginTurn(
   if (!bot) throw Object.assign(new Error("no such task"), { status: 404 });
   const forcedChat = forcedChatSelection(cfg);
   if (forcedChat) bot = { ...bot, modelSelection: forcedChat };
+  // A client employee works in its client, whatever the model picker or an old record says: the turn always goes to
+  // the desktop app's own engine. The model stays the one it already used when the app offers it.
+  const employeeClient = clientEmployeeKindOf(bot);
+  if (employeeClient) {
+    const clientInstance = registry.get(CLIENT_DRIVER_KINDS[employeeClient]);
+    if (clientInstance) {
+      const optionIds = (clientInstance.models?.options ?? []).map((option) => option.id);
+      const keep = optionIds.includes(bot.modelSelection.model);
+      const model = keep
+        ? bot.modelSelection.model
+        : optionIds.find((id) => id.startsWith("deepseek-account/")) ?? clientInstance.models?.default ?? optionIds[0] ?? bot.modelSelection.model;
+      if (bot.modelSelection.instanceId !== clientInstance.instanceId || bot.modelSelection.model !== model) {
+        bot = { ...bot, modelSelection: { instanceId: clientInstance.instanceId, model } };
+      }
+    }
+  }
   if (bot.approvalGrant) {
     throw Object.assign(new Error("this bot's approval level is still being confirmed — try again"), { status: 409, code: "settling" });
   }
