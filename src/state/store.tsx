@@ -310,6 +310,12 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" |
   autoStartVps?: boolean;
   vpsAlias?: string;
   cwd?: string;
+  /** The desktop client whose app runs this employee's turns; absent = a MengBot employee, which runs here. */
+  clientKind?: import("../../shared/client-employee").ClientEmployeeKind | null;
+  /** The folder this employee works in inside its client. Every employee of one client has its own. */
+  clientWorkspace?: string | null;
+  /** Where a migrated employee came from: the switch Settings → AI used to carry. */
+  migratedFrom?: { clientHosted: true; at: number };
   autoApprove?: boolean;
   approvalMode?: ApprovalMode;
   alwaysAllow?: string[];

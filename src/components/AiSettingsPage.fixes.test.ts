@@ -225,57 +225,22 @@ describe("a capability picker under takeover", () => {
   });
 });
 
-describe("handing the turns to the desktop app", () => {
-  it("offers the app as a place to run only while hosting is on", async () => {
-    render(baseConfig({ ai: aiPatch({ clientHosted: false }) }), catalog, [desktopInstance()]);
+describe("the model picker after hosting was removed", () => {
+  it("never offers a “run in the app” row, and never invents a model for the app", async () => {
+    render(baseConfig({ ai: aiPatch({}) }), catalog, [desktopInstance()]);
     await ready();
     await openMengbotDetail();
     await openPicker("Language & chat");
     const picker = host.querySelector('[role="listbox"]')!;
+    // An employee is what runs a bot inside the app now, so this picker hands nothing to it.
     expect(picker.querySelector('[data-ai-option-section="client"]')).toBeNull();
-    expect(picker.textContent).not.toContain("Run in the desktop app");
-    // Its models are still listed where they were: hosting is the only thing that changes the offer.
+    expect(picker.querySelector("[data-ai-option-client]")).toBeNull();
+    expect(picker.textContent).not.toContain("the app decides the model");
+    // The app’s own models are still the self-configured models they always were.
     expect(picker.querySelector('[data-ai-option="own:dshDesktop/deepseek-official/deepseek-v4-flash"]')).toBeTruthy();
-  });
-
-  it("adds one “run in the app” row at the top, and picking it pins the bot to the app", async () => {
-    render(baseConfig({ ai: aiPatch({ clientHosted: true }) }), catalog, [desktopInstance()]);
-    await ready();
-    await openMengbotDetail();
-    await openPicker("Language & chat");
-    const picker = host.querySelector('[role="listbox"]')!;
-    const sections = [...picker.querySelectorAll<HTMLElement>("[data-ai-option-section]")].map((section) => section.dataset.aiOptionSection);
-    expect(sections).toEqual(["client", "mengbot", "subscription", "own"]);
-    const row = picker.querySelector<HTMLElement>("[data-ai-option-client]")!;
-    expect(row.textContent).toContain("DeepSeek Harness Desktop");
-    expect(row.textContent).toContain("the app decides the model");
-    // No price is invented for a turn the app decides the model of.
-    expect(row.textContent).not.toContain("Usage-based");
-    // The app’s own model row is not offered beside it: one row per choice.
-    expect(picker.querySelector('[data-ai-option="own:dshDesktop/deepseek-official/deepseek-v4-flash"]')).toBeNull();
-    flushSync(() => row.click());
-    await vi.waitFor(() => expect(fx.writes.length).toBeGreaterThan(0));
-    expect((fx.writes[0]!.caps as Record<string, unknown>).chat)
-      .toMatchObject({ mode: "fixed", modelId: "own:dshDesktop/deepseek-official/deepseek-v4-flash" });
-    // And the bot the person is looking at now runs inside the app, which is what the chat marker reads.
-    await vi.waitFor(() => expect(fx.dispatch).toHaveBeenCalledWith({
-      type: "setModel", botId: "b1", updateBotDefault: true,
-      selection: { instanceId: "dshDesktop", model: "deepseek-official/deepseek-v4-flash" },
-    }));
-  });
-
-  it("keeps the picker when hosting is on: it does not hide the model list", async () => {
-    render(baseConfig({ ai: aiPatch({ clientHosted: true }) }), catalog, [desktopInstance()]);
-    await ready();
-    await openMengbotDetail();
-    await openPicker("Language & chat");
-    const picker = host.querySelector('[role="listbox"]')!;
     expect(option("mb:mengbot-deepseek-flash")).toBeTruthy();
-    expect(option("own:deepseek/deepseek-v4")).toBeTruthy();
-    expect(picker.textContent).toContain("Run in the desktop app");
   });
 });
-
 describe("a capability whose pinned model is off", () => {
   it("repairs the stale picture pin to Automatic (recommended) with a usable aggregate model", async () => {
     render(baseConfig({ ai: aiPatch({ revision: 5, caps: { image: { mode: "fixed", modelId: "own:gpt-image-2" } } }) }));

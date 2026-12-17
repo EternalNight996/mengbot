@@ -109,6 +109,9 @@ import { botMemoryUpdate, ownersOwnAsk } from "./memory/memory-forget.ts";
 import { canManage, canReach, hasTeamAuthority, peerRosterSystemPrompt, peerStatus, peerStatusWords, reachablePeers, resolveTeammate } from "./peer/peer-roster.ts"; import { roomPostRefusal } from "./same/same-name-mentions.ts"; import { orgReachRefusal } from "./org-reach.ts";
 import { containerComputerAction, containerComputerStatus, containerExec, containerRuntimeStatus, perBotLocalVmTarget, poolLocalVmTarget, SHARED_LOCAL_VM_TARGET, setupCommands, VM_WORKSPACE_GUEST, type LocalVmTarget } from "./container/container-computer.ts";
 import { attachForTurn, saveBotAttachment } from "./bot/bot-attachment.ts";
+import { migrateClientHostedEmployee } from "./bot/client-hosted-migration.ts";
+import { CLIENT_DRIVER_KINDS } from "../shared/client-employee.ts";
+import { resolveDshDesktopCli } from "./engine/dsh-desktop.ts";
 import { ensureDirs, instanceConfigs, loadConfig, changedInstanceIds, engineLaunches, localVmMaxInstances, localVmMode, threadEventLogMaxBytes, threadEventLogRetentionDays, saveConfig, skillAuthoringEnabled, roomMemoryCaptureEnabled, sharedComputersEnabled, builtInBrowserEnabled, persistableInstanceConfigs, type AppConfig, DATA_DIR, EVENTS_DIR, onConfigSaved, CLAUDE_API_INSTANCE } from "./config.ts";
 import { serveStatic } from "./static-files.ts";
 import { createDataReset } from "./data/data-reset.ts";
@@ -1148,6 +1151,33 @@ for (const pending of startupCatalogs) {
   }, () => {});
 }
 applyChineseBotNames(store, DATA_DIR, appLanguage());
+// The removed “由客户端托管” switch becomes an employee once, here: a place that had it on ran every turn in the
+// DeepSeek Harness app, which is exactly what a DeepSeek Harness employee is now. The flag leaves the stored settings
+// in the same pass, so a settings window that still remembers it cannot put it back.
+try {
+  const migrated = migrateClientHostedEmployee({
+    ai: cfg.ai,
+    bots: store.bots.map((bot) => ({ id: bot.id, name: bot.name, clientKind: bot.clientKind })),
+    at: Date.now(),
+    create: (employee) => store.createBot({
+      name: employee.name,
+      clientKind: employee.clientKind,
+      clientWorkspace: employee.clientWorkspace,
+      migratedFrom: employee.migratedFrom,
+    }).id,
+    clearFlag: () => {
+      saveConfig({ ai: { ...cfg.ai, clientHosted: undefined } });
+      // The stored copy is the truth from here on: the in-memory settings stop carrying the old switch too.
+      Object.assign(cfg, loadConfig());
+    },
+  });
+  if (migrated.cleared) {
+    console.log(`[employees] the hosting switch is gone${migrated.created ? `: employee “${migrated.created.name}” now runs the turns` : ""}`);
+    broadcast({ kind: "config", ...configStatus() });
+  }
+} catch (error) {
+  console.error(`[employees] turning the old hosting switch into an employee failed: ${error instanceof Error ? error.message : String(error)}`);
+}
 const firstHourFresh = Boolean(CLOUD_PERSONAL) && store.needsSeed(); testedAi.seed({ defaultBot: !CLOUD_TEAM, language: appLanguage(), ...(firstHourFresh ? { intro: (bot) => greetingMessage(bot, { name: cfg.profile?.name }, cfg.language) } : {}) }); moveFreeze.hold(() => { if (!CLOUD_TEAM) ensureDefaultBot(store, { dataDir: DATA_DIR, language: appLanguage() }); }, () => {}); if (CLOUD_TEAM) readTeamRolesWith((email) => sessions.list().filter((session) => session.email?.toLowerCase() === email && session.teamRole).sort((a, b) => b.createdAt - a.createdAt)[0]?.teamRole ?? null); if (CLOUD_TEAM) void mengbotOwnChat.claimAll();
 hostedModels?.reconcile(store);
 if (skillsLibraryEnabled(cfg)) {
@@ -4941,6 +4971,12 @@ ROUTES.push(createBotCreateRoutes({
   routines: () => state.routines,
   storedAvatarExists, defaultSelection, checkedModelSelection, cloudOwnerSession, wireBot, team: CLOUD_TEAM && teamOwners.people ? { name: CLOUD_TEAM.name, people: teamOwners.people } : null,
   personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id),
+  // No client on this computer, no employee: the folder it works in sits inside that client.
+  clientInstalled: (kind) => {
+    if (kind !== "dshDesktop") return false;
+    const desktop = registry.instances().find((instance) => instance.driverKind === CLIENT_DRIVER_KINDS.dshDesktop);
+    return Boolean((desktop ? registry.cliTarget(desktop.instanceId)?.cli?.trim() : null) || resolveDshDesktopCli());
+  },
 }), createTeamOwnerRoutes({ team: CLOUD_TEAM, people: teamOwners.people, store, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }), sees: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId), publicBot,
   profileOf: (email) => teamHost.people.profile(personKey({ id: "", email })) }));
 ROUTES.push(createBotSettingsRoutes({

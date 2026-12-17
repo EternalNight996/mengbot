@@ -24,6 +24,8 @@ import { deerExpressionForState } from "./deer-face";
 import { OWL_PLATE, owlExpressionForState, owlFacePalette } from "./owl-face";
 import { DEFAULT_BOT_BODY, DEFAULT_BOT_COLOR, effectiveBotColor, isOfficialDefaultBotLook } from "../../shared/default-bot";
 import { MengBotMascotAvatar, MENG_BOT_MASCOT_SIMPLE_MAX } from "./MengBotMascot";
+import { ClientEmployeeAvatar } from "./ClientEmployeeAvatar";
+import { clientEmployeeKindOf } from "../../shared/client-employee";
 
 export const EYE_SCALE = 1.12;
 export const MOUTH_WEIGHT = 11;
@@ -303,6 +305,8 @@ export type BotAvatarProps = Omit<MengAvatarProps, "color" | "gradient"> & {
     mascotBody?: BotBodyId | null;
     mascotFaceColor?: MascotFaceColor | null;
     defaultBot?: unknown;
+    /** The desktop client that runs this employee: it draws that client's own mark, never the mascot. */
+    clientKind?: unknown;
   };
 };
 
@@ -323,6 +327,9 @@ export function resolveBotAvatarOutcome(params: {
 
 export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotProps }: BotAvatarProps) {
   const profile = botAvatarProfile(bot);
+  // A client employee is drawn as its client: the app's own mark, with the badge that says who executes. The mascot
+  // and any uploaded picture belong to MengBot employees, so one rule decides the whole look from one field.
+  const clientKind = clientEmployeeKindOf(bot);
   const dressedHalloween = useHalloweenDressed();
   const dressedDreamy = useDreamyDressed();
   const [imageFailed, setImageFailed] = useState(false);
@@ -337,6 +344,8 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
     hasUrl: Boolean(profile.avatarUrl),
     imageFailed,
   });
+
+  if (clientKind) return <ClientEmployeeAvatar kind={clientKind} size={size} label={label ?? bot.name} />;
 
   // Only the active skin dresses the bots; the other skin's switch is ignored.
   const worn = dressedHalloween

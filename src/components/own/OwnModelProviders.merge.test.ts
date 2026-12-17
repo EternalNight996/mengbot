@@ -79,18 +79,18 @@ beforeEach(() => {
 });
 
 describe("the DeepSeek seat on the self-configured page", () => {
-  it("is the merged card: one card, the host block, the app block, and the start button, in the seat itself", () => {
-    const seat = deepseekSeat(page([subscription(), desktopApp()], { clientHosted: false }));
+  it("is the merged card: one card, the employee row, and the app block, in the seat itself", () => {
+    const seat = deepseekSeat(page([subscription(), desktopApp()]));
     expect(seat).toContain('data-engine-card="deepseek"');
-    expect(seat).toContain("data-desktop-host");
     expect(seat).toContain("data-desktop-merge-client");
-    // The launch button by its own marker and its words (the apostrophe arrives HTML-escaped).
-    expect(seat).toContain("data-desktop-host-launch");
-    expect(seat).toContain("Start the app");
-    expect(seat).toContain("Let the desktop app host");
-    // Hosting off: the card says the turns use the model picked below, and claims no connection.
-    expect(seat).toContain("Each turn uses the model below");
-    expect(seat).not.toContain("data-desktop-host-status");
+    // The link is an employee now, not a switch: this seat says which one is bound and offers another.
+    expect(seat).toContain('data-bound-employee="dshDesktop"');
+    expect(seat).toContain("No employee yet");
+    expect(seat).toContain("data-new-desktop-employee");
+    expect(seat).toContain("New desktop employee");
+    // Nothing of the removed hosting row survives here.
+    expect(seat).not.toContain("data-desktop-host");
+    expect(seat).not.toContain("Let the desktop app host");
   });
 
   it("stops drawing the app as its own card under Advanced, so the page has one DeepSeek, not two", () => {
@@ -100,33 +100,36 @@ describe("the DeepSeek seat on the self-configured page", () => {
     expect(html.match(/data-engine-card="deepseek"/gu)).toHaveLength(1);
   });
 
-  it("says the state row and the two ways out once hosting is on", () => {
+  it("keeps the subscription, the version and the model list whether or not an employee is bound", () => {
     setLocale("zh");
-    const seat = deepseekSeat(page([subscription(), desktopApp()], { clientHosted: true }));
-    expect(seat).toContain("data-desktop-host-status");
-    expect(seat).toContain("已断开");
-    expect(seat).toContain("断开托管");
-    expect(seat).toContain("在客户端里查看");
-    expect(seat).toContain("由客户端托管");
+    const seat = deepseekSeat(page([subscription(), desktopApp()]));
+    // What belongs to the AI stays: the sign-in, the version, the models. None of it depends on a connection.
+    expect(seat).toContain("订阅凭证");
+    expect(seat).toContain("0.3.0-rc.3");
+    expect(seat).toContain("data-model-switches");
+    expect(seat).toContain("未绑定员工");
+    expect(seat).not.toContain("由客户端托管");
+    expect(seat).not.toContain("断开托管");
   });
 
-  it("speaks Chinese on the card the person opens: 启动桌面端 and 按下面选的模型逐个执行", () => {
+  it("speaks Chinese on the card the person opens: ＋ 新建桌面端员工, and no hosting words", () => {
     setLocale("zh");
-    const seat = deepseekSeat(page([subscription(), desktopApp()], { clientHosted: false }));
+    const seat = deepseekSeat(page([subscription(), desktopApp()]));
     expect(seat).toContain('data-engine-card="deepseek"');
-    expect(seat).toContain("data-desktop-host");
     expect(seat).toContain("data-desktop-merge-client");
-    expect(seat).toContain("启动桌面端");
-    expect(seat).toContain("按下面选的模型逐个执行");
+    expect(seat).toContain("＋ 新建桌面端员工");
+    expect(seat).toContain("未绑定员工");
+    expect(seat).not.toContain("启动桌面端");
+    expect(seat).not.toContain("按下面选的模型逐个执行");
   });
 
   it("keeps a plain card when the app is not on this computer, and keeps the app's own row when there is no subscription", () => {
-    const alone = page([subscription()], { clientHosted: false });
+    const alone = page([subscription()]);
     const seat = deepseekSeat(alone);
     expect(seat).toContain('data-engine-card="deepseek"');
-    expect(seat).not.toContain("data-desktop-host");
+    expect(seat).not.toContain("data-bound-employee");
     // Nothing disappears the other way round either: an app with no subscription is still its own row.
-    const appOnly = page([desktopApp()], { clientHosted: false });
+    const appOnly = page([desktopApp()]);
     expect(appOnly).toContain('data-engine-card="dshDesktop"');
   });
 });

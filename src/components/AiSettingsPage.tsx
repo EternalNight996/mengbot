@@ -18,7 +18,6 @@ import {
 import { displayedCapabilityModel, type CapabilityModelDisplay } from "@/lib/ai-capability-display";
 import { botSelectionForModel, planGlobalApply } from "@/lib/ai-global-apply";
 import { ownChatModelOptions } from "@/lib/own-model-options";
-import { desktopClientModelId } from "@/lib/engine-merge";
 import { ClaudeMark, CodexMark, DeepSeekMark, GrokMark, KimiMark, QwenMark } from "./ProviderIcons";
 import { OwnModelProviders } from "./own/OwnModelProviders";
 import { ImageModelSettings } from "./ImageModelSettings";
@@ -189,13 +188,11 @@ function priceOf(model: ModelAvailability): string {
 }
 
 /** The model dropdown of one capability: exported so a test can drive it without the whole page. */
-export function ModelSelect({ capability, value, options, onChange, client }: {
+export function ModelSelect({ capability, value, options, onChange }: {
   capability: AiCapabilityId;
   value: string;
   options: ModelAvailability[];
   onChange: (value: string) => void;
-  /** The row that hands this capability’s turns to the desktop app, offered only while hosting is on. */
-  client?: { modelId: string; label: string } | null;
 }) {
   const [open, setOpen] = useState(false);
   // Closed by default: a model whose upstream is not open yet is findable, never a silent choice.
@@ -204,12 +201,11 @@ export function ModelSelect({ capability, value, options, onChange, client }: {
   // A fixed choice that cannot answer is not shown as selected: the control reads Automatic
   // (recommended) until the stale pin is repaired, never as an unavailable legacy model name.
   const current = options.find((model) => model.id === value && model.connected);
-  const label = current ? nameOf(current) : value && client?.modelId === value ? client.label : t("settings.ai.auto");
+  const label = current ? nameOf(current) : t("settings.ai.auto");
   // Only rows that can really answer are choices. Each source is one labelled section and the title carries the source,
   // so the rows underneath hold a model name and its price and nothing repeated.
   const { selectable, upstreamClosed } = pickerOptions(options);
-  // While the app is offered as "the app decides", its own model rows are not offered beside it: one row per choice.
-  const sections = modelGroups(client ? selectable.filter((model) => model.id !== client.modelId) : selectable);
+  const sections = modelGroups(selectable);
   const option = (model: ModelAvailability, recommended: boolean) => {
     const price = priceOf(model);
     return (
@@ -267,27 +263,9 @@ export function ModelSelect({ capability, value, options, onChange, client }: {
             <span className="min-w-0 flex-1 truncate">{t("settings.ai.auto")}</span>
             {value === "auto" && <Check size={13} aria-hidden="true" />}
           </button>
-          {client && (
-            <div data-ai-option-section="client" className="mt-1 border-t border-hairline/40 pt-1">
-              <div className="flex items-center justify-between px-2.5 pb-0.5 pt-1 text-[10.5px] font-medium text-ink-tertiary">
-                <span>{t("settings.ai.group.client")}</span><span className="tabular-nums">1</span>
-              </div>
-              <button type="button" role="option" aria-selected={value === client.modelId} data-ai-option-client={client.modelId}
-                onClick={() => { onChange(client.modelId); setOpen(false); }}
-                className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-raised", value === client.modelId && "bg-accent/10")}>
-                <span className="grid size-6 shrink-0 place-items-center rounded-md bg-raised text-ink-secondary"><Monitor size={13} aria-hidden="true" /></span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12px] text-ink">{client.label}</span>
-                  {/* No cost line: the app decides the model, so there is no price to report and none is invented. */}
-                  <span className="mt-0.5 block truncate text-[10.5px] text-ink-tertiary">{t("settings.ai.clientRowHint")}</span>
-                </span>
-                {value === client.modelId && <Check size={13} aria-hidden="true" className="shrink-0 text-accent-text" />}
-              </button>
-            </div>
-          )}
           {sections.map((section, sectionIndex) => (
             <div key={section.source} data-ai-option-section={section.source}
-              className={cn("mt-1 border-t border-hairline/40 pt-1", sectionIndex === 0 && !client && "mt-0")}>
+              className={cn("mt-1 border-t border-hairline/40 pt-1", sectionIndex === 0 && "mt-0")}>
               <div className="flex items-center justify-between gap-2 px-2.5 pb-0.5 pt-1 text-[10.5px] font-medium text-ink-tertiary">
                 <span className="min-w-0 truncate">{groupTitle(section.source)}</span>
                 <span className="shrink-0 tabular-nums">
@@ -576,14 +554,7 @@ export function AiSettingsPage() {
   // Own chat models this computer can really run right now. They are listed next to the MengBot
   // aggregate in every capability picker, not only on the own-model page.
   const ownChatModels = useMemo(() => ownChatModelOptions(state.instances), [state.instances]);
-  // While the desktop app hosts, the picker offers "the app decides" as one more place to run: it is bounded by the app's
-  // own default model id, which the server already resolves a fixed chat choice from.
-  const clientRow = useMemo(() => {
-    if (!ai.clientHosted) return null;
-    const desktop = state.instances.find((instance) => instance.driverKind === "dshDesktop");
-    const modelId = desktopClientModelId(desktop);
-    return modelId ? { modelId, label: t("settings.ai.clientRow", { name: desktop?.displayName ?? "" }) } : null;
-  }, [ai.clientHosted, state.instances]);
+
   const modelFor = useCallback((capability: AiCapabilityId) => {
     // The own providers this computer can run join the aggregate shelf, so a capability can be pinned
     // to one of them even while MengBot handles the rest.
@@ -1059,9 +1030,7 @@ export function AiSettingsPage() {
               }
               const model = options.find((candidate) => candidate.id === value);
               void updateCap(capability, choiceForMode(capability, "fixed", value),
-                model ? `${t("settings.ai.fixed")}: ${nameOf(model)}`
-                  : clientRow?.modelId === value ? `${t("settings.ai.fixed")}: ${clientRow.label}`
-                    : t("settings.ai.fixed"));
+                model ? `${t("settings.ai.fixed")}: ${nameOf(model)}` : t("settings.ai.fixed"));
             };
             return (
               <div key={capability} className="rounded-lg border border-hairline/40 bg-raised px-3 py-2">
@@ -1080,7 +1049,6 @@ export function AiSettingsPage() {
                     value={fixed ? (choice?.modelId ?? "") : "auto"}
                     options={options}
                     onChange={pick}
-                    client={capability === "chat" ? clientRow : null}
                   />
                 ) : <p className="mt-1.5 rounded-lg border border-hairline/40 bg-card px-2.5 py-1.5 text-[11px] text-ink-tertiary">{aggregateHealthy ? t("settings.ai.capabilityDisabledHint") : t("settings.ai.noAggregate")}</p>}
                 {available && options.length === 0 && <p className="mt-1 text-[11px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}

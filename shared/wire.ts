@@ -18,6 +18,7 @@ import type { WebhookRequestCardData } from "./webhook-request.ts"; import type 
 import type { AppEventAttempt, AppTrigger, AppTriggerRequestCardData, AppTriggerService } from "./app-triggers.ts";
 import type { ProfileRequestCardData } from "./profile-request.ts";
 import type { PlaceRow } from "./place-view.ts";
+import type { ClientEmployeeKind } from "./client-employee.ts";
 import type { ModelRequestCardData } from "./model-request.ts";
 import type { ConnectorCardData } from "./connector-card.ts"; import type { McpChangeRequest } from "./mcp-request.ts";
 import type { SkillRequestCardData } from "./skill-request.ts"; import type { OutsideWriteCardField } from "./outside-write.ts";
@@ -351,6 +352,15 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   vpsAlias?: string;
   /** where its tasks run their tools; absent = each task's own folder. Its .claude/settings.json (else the bot folder's) applies in all. */
   cwd?: string;
+  /** The desktop client whose app runs this employee's turns; null/absent = a MengBot employee, which runs here.
+   *  Set at creation and never switched: an employee belongs to one client. */
+  clientKind?: ClientEmployeeKind | null;
+  /** The folder this employee works in inside its client, shown and edited on the employee's own card. Every
+   *  employee of one client gets its own, so a second employee is a new folder inside that client. */
+  clientWorkspace?: string | null;
+  /** Set once, when the removed “由客户端托管” switch was turned into this employee: what it came from, and when.
+   *  The marker is the rollback trail — deleting the employee and restoring the flag is what undoes it. */
+  migratedFrom?: { clientHosted: true; at: number };
   /** Auto mode: the bot approves its own tool permissions. */
   autoApprove?: boolean;
   /** Canonical approval level. Missing resolves through autoApprove. */

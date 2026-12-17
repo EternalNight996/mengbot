@@ -29,6 +29,8 @@ import {
   TeamMapPage, TriggersPage,
 } from "@/components/lazy-screens";
 import { closeHireDialog, useHireDialog } from "@/lib/hire-dialog";
+import { closeEmployeeDialog, useEmployeeDialog } from "@/lib/employee-dialog";
+import { NewEmployeeDialog } from "@/components/NewEmployeeDialog";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useMarketHub } from "@/lib/market-hub";
 import { useRoomPanelShown } from "@/lib/room-panel";
@@ -551,9 +553,24 @@ function Application() {
   );
 }
 
+/**
+ * Every “＋ 新建员工” lands here first: the three kinds of employee, because a desktop employee is not made by the
+ * bot dialog at all. A MengBot employee is the ordinary dialog, unchanged, one step further on.
+ */
 function HireDialogHost() {
   const hire = useHireDialog();
+  const employee = useEmployeeDialog();
+  const [mengbot, setMengbot] = useState(false);
+  useEffect(() => { if (!hire.open) setMengbot(false); }, [hire.open]);
+  if (employee.open) {
+    return <NewEmployeeDialog initialKind={employee.kind ?? null} onClose={closeEmployeeDialog}
+      onCreated={(bot) => { closeEmployeeDialog(); employee.onCreated?.(bot as never); }} />;
+  }
   if (!hire.open) return null;
+  if (!mengbot) {
+    return <NewEmployeeDialog initialKind={null} onClose={closeHireDialog} onMengbot={() => setMengbot(true)}
+      onCreated={(bot) => { closeHireDialog(); hire.onCreated?.(bot ?? (undefined as never)); }} />;
+  }
   return <NewBotDialog initialMallQuery={hire.seed} initialSection={hire.section}
     onClose={closeHireDialog}
     onCreated={(bot) => { closeHireDialog(); hire.onCreated?.(bot); }} />;

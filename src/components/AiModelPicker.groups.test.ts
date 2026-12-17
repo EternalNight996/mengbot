@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// The model dropdown on Settings → AI: one heading per source, no row repeating its source, and the “run in the
-// app” row only while the desktop app is hosting. Rendered directly here so the Chinese wording is what is asserted.
+// The model dropdown on Settings → AI: one heading per source, no row repeating its source. There is no “run in the
+// app” row any more — hosting was removed, and an employee is what runs in the app now. Rendered directly here so the
+// Chinese wording is what is asserted.
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -21,14 +22,12 @@ const options: ModelAvailability[] = [
   model({ id: "own:dshDesktop/deepseek-official/deepseek-v4-flash", label: "DeepSeek V4 Flash", source: "own", provider: "DeepSeek Harness Desktop" }),
 ];
 
-const client = { modelId: "own:dshDesktop/deepseek-official/deepseek-v4-flash", label: "DeepSeek Harness Desktop · 由客户端决定模型" };
-
 let host: HTMLDivElement;
 let root: Root;
 
-function open(state: { client?: { modelId: string; label: string } | null } = {}) {
+function open() {
   flushSync(() => root.render(createElement(ModelSelect, {
-    capability: "chat", value: "", options, onChange: () => {}, client: state.client ?? null,
+    capability: "chat", value: "", options, onChange: () => {},
   })));
   flushSync(() => host.querySelector<HTMLButtonElement>("[data-ai-aggregate-model=chat]")!.click());
 }
@@ -65,26 +64,14 @@ describe("the model dropdown", () => {
     expect(subscriptionRow.textContent).not.toContain("DeepSeek Harness 订阅");
   });
 
-  it("offers “客户端执行” only while hosting, and stops offering the app’s own model beside it", () => {
+  it("offers no “run in the app” row at all: the app’s own models are ordinary self-configured models", () => {
     open();
+    // Hosting was removed with the switch that carried it: nothing on this picker hands a turn to the desktop app.
     expect(host.querySelector("[data-ai-option-client]")).toBeNull();
     expect(sections().some((group) => group.dataset.aiOptionSection === "client")).toBe(false);
-    expect(host.querySelector('[data-ai-option="own:dshDesktop/deepseek-official/deepseek-v4-flash"]')).toBeTruthy();
-    flushSync(() => root.unmount());
-    host.remove();
-    host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
-    open({ client });
-    const groups = sections();
-    expect(groups[0]!.dataset.aiOptionSection).toBe("client");
-    expect(groups[0]!.textContent).toContain("客户端执行");
-    const row = host.querySelector<HTMLElement>("[data-ai-option-client]")!;
-    expect(row.dataset.aiOptionClient).toBe(client.modelId);
-    expect(row.textContent).toContain("由客户端决定模型");
-    expect(row.textContent).toContain("这个 bot 的回合在桌面端里执行");
-    expect(row.textContent).not.toContain("按量计费");
-    expect(host.querySelector('[data-ai-option="own:dshDesktop/deepseek-official/deepseek-v4-flash"]')).toBeNull();
-    expect(host.querySelector('[data-ai-option="own:deepseek/deepseek-v4"]')).toBeTruthy();
+    // The app’s own model is still listed where it always was — as the self-configured model it is.
+    const appModel = host.querySelector<HTMLElement>('[data-ai-option="own:dshDesktop/deepseek-official/deepseek-v4-flash"]');
+    expect(appModel).toBeTruthy();
+    expect(appModel!.closest("[data-ai-option-section]")?.getAttribute("data-ai-option-section")).toBe("own");
   });
 });

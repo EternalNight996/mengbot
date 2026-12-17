@@ -1411,6 +1411,7 @@ export class Store {
       Pick<
         BotRecord,
         "name" | "title" | "description" | "soul" | "color" | "mascotExpression" | "mascotBody" | "mascotFaceColor" | "modelSelection" | "section" | "cwd" | "visibility" | "toolScope" | "createdBy" | "reportsTo"
+        | "clientKind" | "clientWorkspace" | "migratedFrom"
       >
     > = {},
     opts: {
@@ -1454,6 +1455,11 @@ export class Store {
     if (profile.createdBy?.trim()) bot.createdBy = ownerEmail(profile.createdBy);
     if (profile.reportsTo?.trim()) bot.reportsTo = ownerEmail(profile.reportsTo);
     if (profile.cwd) bot.cwd = profile.cwd;
+    // A desktop employee runs in its client: which client, and the folder it works in there, are part of its record
+    // from the first frame — and the migration marker, when the removed hosting switch is what created it.
+    if (profile.clientKind) bot.clientKind = profile.clientKind;
+    if (profile.clientWorkspace) bot.clientWorkspace = profile.clientWorkspace;
+    if (profile.migratedFrom) bot.migratedFrom = structuredClone(profile.migratedFrom);
     bot.tasks = [{
       threadId: bot.threadId,
       title: UNTITLED_THREAD,

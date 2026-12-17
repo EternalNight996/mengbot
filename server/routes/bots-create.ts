@@ -1,7 +1,9 @@
 import type { WireBot } from "../../shared/wire.ts";
+import type { ClientEmployeeKind } from "../../shared/client-employee.ts";
 import type { BotLimit } from "../host/starter-bot-limit.ts";
 import { freshLook } from "../bot/bot-look.ts";
 import { validateBotCwd } from "../bot/bot-cwd.ts";
+import { parseClientEmployeeSetup } from "../bot/client-employee.ts";
 import { parseBotProfilePatch } from "../bot/bot-profile.ts";
 import { parseVisibility } from "../bot/bot-visibility.ts";
 import type { createCloudRoutineAuthors } from "../cloud/cloud-lending.ts";
@@ -43,6 +45,8 @@ export interface BotCreateRouteDeps {
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean): ModelSelectionCheck;
   cloudOwnerSession(auth: RequestAuth): boolean;
   wireBot(bot: BotRecord): WireBot;
+  /** Whether this computer really has the client an employee would run in: no client, no employee. */
+  clientInstalled?(kind: ClientEmployeeKind): boolean;
   /** A Team Cloud: a new bot records who created it, and may name who it reports to. */
   team?: { name: string; people: Pick<TeamPeople, "has"> } | null;
   /** Starts writing personal answers for a new bot's setup card; never awaited. */
@@ -140,6 +144,17 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       }
       const checkedCwd = validateBotCwd(settings.cwd ?? null);
       if (!checkedCwd.ok) return json(res, 400, { error: checkedCwd.error });
+      // One desktop client = one employee. The requested kind and the folder that employee works in are parsed here,
+      // beside the working folder, because both are paths the server must refuse rather than store.
+      const employee = parseClientEmployeeSetup({
+        clientKind: body.clientKind,
+        clientWorkspace: body.clientWorkspace,
+        name: settings.name || "employee",
+      });
+      if (!employee.ok) return json(res, 400, { error: employee.error });
+      if (employee.clientKind && deps.clientInstalled && !deps.clientInstalled(employee.clientKind)) {
+        return json(res, 400, { error: "Install the desktop app first: an employee runs inside it, so one cannot be made before it is installed" });
+      }
       if (body.requireAvailableModel !== undefined && typeof body.requireAvailableModel !== "boolean") {
         return json(res, 400, { error: "requireAvailableModel must be true or false" });
       }
@@ -197,6 +212,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       const autoAssigned = body.modelSelection === undefined && autoAssignEnabled(cfg.newBots?.autoAssign);
       const bot = store.createBot({ ...profile.patch, soul: settings.soul, section, ...(autoAssigned ? {} : { modelSelection: selection }),
         toolScope: settings.toolScope ?? undefined, color: settings.color ?? look?.color, mascotBody: settings.mascotBody,
+        clientKind: employee.clientKind, clientWorkspace: employee.clientWorkspace,
         ...(deps.team && creator ? { createdBy: creator } : {}), ...(reportsTo ? { reportsTo } : {}),
         ...(created?.ok ? { visibility: created.visibility } : {}) }, kept.id ? { ...kept, seedMessages: false, body: "none" } : { body: "random" });
       const createdRoutines: Array<{ id: string; enabled: boolean }> = [];

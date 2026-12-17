@@ -41,9 +41,9 @@ export interface AiSettings {
   /** "由 MengBot 全权接管": the five model capabilities default to the aggregate. A per-capability
    *  fixed choice is an override and survives this switch. */
   takeover?: boolean;
-  /** "由客户端托管": turns run inside the DeepSeek Harness desktop app, which chooses its own model.
-   *  A product-level switch beside takeover — it does not stop a capability from being pinned, and
-   *  it never removes the model list: the list simply offers "the desktop app" as one more place to run. */
+  /** @deprecated “由客户端托管” is gone: a desktop client runs an *employee*, not a settings switch. The field stays in the
+   *  schema only so an older config.json still loads; nothing reads it and nothing writes it. A stored `true` is turned
+   *  into a DeepSeek Harness employee once at startup (`server/bot/client-hosted-migration.ts`) and then dropped. */
   clientHosted?: boolean;
   /** Explicit second level: ignore fixed own choices and route every aggregate-capable slot to MengBot. */
   forceTakeover?: boolean;
@@ -186,6 +186,7 @@ export function canonicalAiSettings(value: unknown): AiSettings | undefined {
 /** A compact, non-secret view for the settings screen. */
 export interface AiSettingsView {
   takeover: boolean;
+  /** @deprecated Reported for old clients only; the settings screen no longer offers or reads the hosting switch. */
   clientHosted: boolean;
   forceTakeover: boolean;
   caps: Partial<Record<AiCapabilityId, AiCapabilityChoice>>;

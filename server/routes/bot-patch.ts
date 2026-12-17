@@ -8,6 +8,8 @@ import { normalizePhoneApps } from "../../shared/phone-apps.ts";
 import { parseToolScope, toolScopeWidens } from "../../shared/tool-scope.ts";
 import { isMengColor, MENG_COLOR_NAMES, type WireBot, type WireGroup } from "../../shared/wire.ts";
 import { validateBotCwd } from "../bot/bot-cwd.ts";
+import { validateClientWorkspacePath } from "../bot/client-employee.ts";
+import { normalizeClientKind } from "../../shared/client-employee.ts";
 import { parseBotProfilePatch } from "../bot/bot-profile.ts";
 import { accessFromVisibility } from "../../shared/bot-access.ts";
 import { parseVisibility } from "../bot/bot-visibility.ts";
@@ -499,6 +501,24 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         const checked = validateBotCwd(body.cwd);
         if (!checked.ok) return json(res, 400, { error: checked.error });
         patch.cwd = checked.cwd ?? undefined;
+      }
+      // The folder a desktop employee works in, inside its client. Editable on its own card; the client it belongs
+      // to is not: an employee that switched clients mid-life would silently change what runs its turns.
+      if (body.clientKind !== undefined && body.clientKind !== null) {
+        const requested = normalizeClientKind(body.clientKind);
+        if (!requested) return json(res, 400, { error: "clientKind must be dshDesktop or codexDesktop" });
+        if (requested !== (existingBot?.clientKind ?? null)) {
+          return json(res, 400, { error: "the client an employee runs in is set when it is created, not afterwards" });
+        }
+      }
+      if (body.clientWorkspace !== undefined) {
+        if (!existingBot?.clientKind) return json(res, 400, { error: "only a desktop employee has a folder inside a client" });
+        if (body.clientWorkspace === null || body.clientWorkspace === "") {
+          return json(res, 400, { error: "clientWorkspace must name the folder this employee works in" });
+        }
+        const folder = validateClientWorkspacePath(body.clientWorkspace);
+        if (!folder.ok) return json(res, 400, { error: folder.error });
+        patch.clientWorkspace = folder.clientWorkspace;
       }
       if (body.hidden === true && existingBot?.chiefOfStaff && body.chiefOfStaff !== false) {
         return json(res, 400, { error: "choose another Chief of Staff before hiding this bot" });
