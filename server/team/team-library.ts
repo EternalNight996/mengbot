@@ -11,7 +11,7 @@ import { parseTeamManifest, type ParsedTeamManifest } from "./team-manifest.ts";
 export const TEAM_LIBRARY_REPOSITORY = (process.env.MB_MARKET_BASE?.trim() || siteUrl("market")).replace(/\/+$/, "");
 export const TEAM_LIBRARY_RAW_ROOT = `${TEAM_LIBRARY_REPOSITORY}/files`;
 /** The unified API serves the same directory (mengbot.catalog) so the app reads one host; files stay on the market site. */
-export const TEAM_LIBRARY_API_BASE = (process.env.MB_MARKET_API_BASE?.trim() || siteUrl("api")).replace(/\/+$/, "");
+export const TEAM_LIBRARY_API_BASE = (process.env.MB_MARKET_API_BASE?.trim() || siteUrl("market")).replace(/\/+$/, "");
 export const TEAM_LIBRARY_CATALOG_URL = `${TEAM_LIBRARY_API_BASE}/api/v1/market/teams?format=catalog`;
 /** The API's one manifest of where every asset kind lives; the app reads this before the catalog itself. */
 export const TEAM_LIBRARY_RESOURCES_URL = `${TEAM_LIBRARY_API_BASE}/api/v1/market/resources`;

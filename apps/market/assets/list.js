@@ -118,7 +118,7 @@
   }
 
   // Counts come from the unified API; the page's keys keep the singular kind (`skill:id`).
-  fetch('https://api.mengbot.com.cn/api/v1/market/stats', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+  fetch('/api/v1/market/stats', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
     var raw = (j && j.counts) || {};
     var counts = {};
     Object.keys(raw).forEach(function (key) {

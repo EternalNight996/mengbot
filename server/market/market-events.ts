@@ -6,7 +6,9 @@ import { siteUrl } from "../runtime/site-domain.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const DEFAULT_MARKET_API = siteUrl("api");
+// The market API lives on the market host itself: https://market.mengbot.com.cn/api/v1/market/*. The old
+// api.mengbot.com.cn host is retired; MB_MARKET_API_BASE still overrides this for a private deployment.
+const DEFAULT_MARKET_API = siteUrl("market");
 const FETCH_TIMEOUT_MS = 5_000;
 
 export function marketApiBase(environment: NodeJS.ProcessEnv = process.env): string {

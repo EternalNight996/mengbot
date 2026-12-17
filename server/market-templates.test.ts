@@ -28,13 +28,13 @@ beforeEach(() => setMarketTemplatesForTests(null));
 describe("the market's template libraries", () => {
   it("defaults to the unified API and honours MB_MARKET_API_BASE", () => {
     expect(marketTemplateItemsUrl("workflows", 1, {} as NodeJS.ProcessEnv)).toBe(
-      "https://api.mengbot.com.cn/api/v1/market/items?type=workflows&pageSize=100&page=1&region=cn",
+      "https://market.mengbot.com.cn/api/v1/market/items?type=workflows&pageSize=100&page=1&region=cn",
     );
     expect(marketTemplateItemsUrl("staff", 2, { MB_MARKET_API_BASE: "https://mirror.example.test/" } as NodeJS.ProcessEnv)).toBe(
       "https://mirror.example.test/api/v1/market/items?type=staff&pageSize=100&page=2&region=cn",
     );
     expect(marketTemplateItemsUrl("skills", 1, {} as NodeJS.ProcessEnv)).toBe(
-      "https://api.mengbot.com.cn/api/v1/market/items?type=skills&pageSize=100&page=1&region=cn",
+      "https://market.mengbot.com.cn/api/v1/market/items?type=skills&pageSize=100&page=1&region=cn",
     );
   });
 

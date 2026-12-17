@@ -11,7 +11,7 @@ const jsonResponse = (status = 201): Response =>
 
 describe("the market event reporter", () => {
   it("posts to the unified API and honours MB_MARKET_API_BASE", () => {
-    expect(marketEventsUrl({} as NodeJS.ProcessEnv)).toBe("https://api.mengbot.com.cn/api/v1/market/events");
+    expect(marketEventsUrl({} as NodeJS.ProcessEnv)).toBe("https://market.mengbot.com.cn/api/v1/market/events");
     expect(marketEventsUrl({ MB_MARKET_API_BASE: "https://mirror.test/" } as NodeJS.ProcessEnv)).toBe(
       "https://mirror.test/api/v1/market/events",
     );
@@ -36,7 +36,7 @@ describe("the market event reporter", () => {
     });
     expect(accepted).toBe(true);
     const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://api.mengbot.com.cn/api/v1/market/events");
+    expect(url).toBe("https://market.mengbot.com.cn/api/v1/market/events");
     expect(JSON.parse(String(init.body))).toMatchObject({ type: "teams", id: "seo-growth", kind: "view", client: "desktop", version: "0.1.182" });
     expect(JSON.parse(String(init.body)).actor).toHaveLength(32);
   });

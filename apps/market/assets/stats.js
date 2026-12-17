@@ -2,7 +2,7 @@
   'use strict';
   // Counts, views and likes come from the unified API, like every other consumer of the market. The storefront stays
   // static; only these numbers and the two interactions travel.
-  var API = 'https://api.mengbot.com.cn/api/v1/market';
+  var API = '/api/v1/market';
   var SINGULAR = { skills: 'skill', apps: 'app', mcp: 'mcp', teams: 'team', staff: 'staff' };
   var PLURAL = { skill: 'skills', app: 'apps', mcp: 'mcp', team: 'teams', staff: 'staff' };
   var fmt = function (n) { n = Number(n) || 0; return n >= 10000 ? (n / 10000).toFixed(1).replace(/\.0$/, '') + '万' : String(n); };

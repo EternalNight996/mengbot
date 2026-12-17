@@ -12,7 +12,7 @@ const jsonResponse = (body: unknown, status = 200): Response =>
 
 describe("the market app catalog", () => {
   it("defaults to the unified API and honours MB_MARKET_API_BASE", () => {
-    expect(marketAppsUrl({} as NodeJS.ProcessEnv)).toBe("https://api.mengbot.com.cn/api/v1/market/items?type=apps&pageSize=100&region=cn");
+    expect(marketAppsUrl({} as NodeJS.ProcessEnv)).toBe("https://market.mengbot.com.cn/api/v1/market/items?type=apps&pageSize=100&region=cn");
     expect(marketAppsUrl({ MB_MARKET_API_BASE: "https://mirror.example.test/" } as NodeJS.ProcessEnv)).toBe(
       "https://mirror.example.test/api/v1/market/items?type=apps&pageSize=100&region=cn",
     );

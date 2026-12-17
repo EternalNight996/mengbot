@@ -8,7 +8,9 @@ import { siteUrl } from "../runtime/site-domain.ts";
  * as the offline fallback.
  */
 const DEFAULT_MARKET_BASE = siteUrl("market");
-const DEFAULT_MARKET_API = siteUrl("api");
+// Market data (catalog, templates, events) is served from the market host itself: market.mengbot.com.cn/api/v1/*.
+// api.mengbot.com.cn is retired; MB_MARKET_API_BASE still overrides this for a private deployment.
+const DEFAULT_MARKET_API = siteUrl("market");
 export const MARKET_APPS_PATH = "/api/v1/market/items?type=apps&pageSize=100&region=cn";
 
 const MAX_APPS = 200;
