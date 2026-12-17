@@ -105,13 +105,16 @@ export function renameLegacyClientEmployees(
   const renamed: { id: string; from: string; to: string }[] = [];
   for (const bot of bots) {
     const kind = normalizeClientKind(bot.clientKind);
-    if (!kind || !isLegacyClientEmployeeName(bot.name)) continue;
+    // Read the label once: renaming can write straight into the live bot record, and the index below needs the old one.
+    const from = bot.name;
+    if (!kind || !isLegacyClientEmployeeName(from)) continue;
     const next = clientEmployeeName({ kind, taken });
-    if (next === bot.name) continue;
+    if (next === from) continue;
     rename(bot.id, next);
-    const index = taken.indexOf(bot.name);
+    const index = taken.indexOf(from);
     if (index >= 0) taken[index] = next;
-    renamed.push({ id: bot.id, from: bot.name, to: next });
+    else taken.push(next);
+    renamed.push({ id: bot.id, from, to: next });
   }
   return renamed;
 }

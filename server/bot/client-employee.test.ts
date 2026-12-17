@@ -127,12 +127,18 @@ describe("the old default labels, tidied once at boot", () => {
       { id: "e", name: "deepseek 小满", clientKind: "dshDesktop" },
     ];
     const calls: Array<[string, string]> = [];
-    const renamed = renameLegacyClientEmployees(bots, (id, name) => { calls.push([id, name]); });
+    // Renaming writes into the live record, as the store does: the second employee must still get its own name.
+    const renamed = renameLegacyClientEmployees(bots, (id, name) => {
+      calls.push([id, name]);
+      const live = bots.find((bot) => bot.id === id);
+      if (live) live.name = name;
+    });
     expect(renamed.map((r) => [r.id, r.from, r.to])).toEqual([
       ["b", "DeepSeek Harness", "deepseek 小梦"],
       ["c", "DeepSeek Harness", "deepseek 小星"],
     ]);
     expect(calls).toEqual([["b", "deepseek 小梦"], ["c", "deepseek 小星"]]);
+    expect(bots.map((bot) => bot.name)).toEqual(["小梦", "deepseek 小梦", "deepseek 小星", "阿福", "deepseek 小满"]);
   });
 });
 
