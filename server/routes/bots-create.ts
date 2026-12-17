@@ -4,6 +4,7 @@ import type { BotLimit } from "../host/starter-bot-limit.ts";
 import { freshLook } from "../bot/bot-look.ts";
 import { validateBotCwd } from "../bot/bot-cwd.ts";
 import { parseClientEmployeeSetup } from "../bot/client-employee.ts";
+import { ensureDshDesktopWorkspace } from "../engine/dsh-workspace.ts";
 import { parseBotProfilePatch } from "../bot/bot-profile.ts";
 import { parseVisibility } from "../bot/bot-visibility.ts";
 import type { createCloudRoutineAuthors } from "../cloud/cloud-lending.ts";
@@ -42,6 +43,8 @@ export interface BotCreateRouteDeps {
   routines(): RoutineManager | null;
   storedAvatarExists(avatarUrl: string): boolean;
   defaultSelection(): Promise<ModelSelection>;
+  /** A desktop employee starts on the client's own engine (the instance whose driver is that client) and its default model. */
+  clientDefaultSelection?(kind: ClientEmployeeKind): Promise<ModelSelection | null>;
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean): ModelSelectionCheck;
   cloudOwnerSession(auth: RequestAuth): boolean;
   wireBot(bot: BotRecord): WireBot;
@@ -187,7 +190,9 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       }
       let selection: ModelSelection;
       if (body.modelSelection === undefined) {
-        selection = await defaultSelection();
+        // A desktop employee runs inside its client: start it on that client's own engine and default model, never on
+        // whatever model MengBot happens to default to (which may be an empty or unrelated provider instance).
+        selection = (employee.clientKind ? await deps.clientDefaultSelection?.(employee.clientKind) : null) ?? await defaultSelection();
       } else {
         const checked = checkedModelSelection(body.modelSelection, undefined, body.requireAvailableModel === true);
         if (!checked.ok) return json(res, checked.status, { error: checked.error });
@@ -209,7 +214,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       // A bot moved in from another computer keeps its own look; a new one named no look starts in a fresh one.
       const look = kept.id || settings.color || settings.mascotBody ? undefined : freshLook(store.bots);
       // Leave the model unset for the store's auto-assignment unless this request named one, or the feature is off.
-      const autoAssigned = body.modelSelection === undefined && autoAssignEnabled(cfg.newBots?.autoAssign);
+      const autoAssigned = body.modelSelection === undefined && !employee.clientKind && autoAssignEnabled(cfg.newBots?.autoAssign);
       const bot = store.createBot({ ...profile.patch, soul: settings.soul, section, ...(autoAssigned ? {} : { modelSelection: selection }),
         toolScope: settings.toolScope ?? undefined, color: settings.color ?? look?.color, mascotBody: settings.mascotBody,
         clientKind: employee.clientKind, clientWorkspace: employee.clientWorkspace,
@@ -223,7 +228,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           ...ordinary, name: bot.name, section, modelSelection: bot.modelSelection,
           mascotExpression: ordinary.mascotExpression ?? undefined,
           avatarUrl: ordinary.avatarUrl || undefined,
-          computer: ordinary.computer ?? undefined, cwd: checkedCwd.cwd ?? undefined,
+          computer: ordinary.computer ?? undefined, cwd: checkedCwd.cwd ?? employee.clientWorkspace ?? undefined,
           peers: ordinary.peers ?? undefined, mcpServers: ordinary.mcpServers ?? undefined,
           browserProfile: ordinary.browserProfile || undefined,
           autoApprove: ordinary.approvalMode === "auto",
@@ -279,8 +284,16 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         catch { warnings.push(`Bot created; routine ${routine.id} could not be activated.`); }
       }
       deps.personaliseSetupCard?.(bot);
+      // A desktop employee works inside its client: make its folder and put it on the client's workspace list before
+      // the caller sends the first (test) message, so the turn lands in a workspace the person can see in the client.
+      let workspace: ReturnType<typeof ensureDshDesktopWorkspace> | undefined;
+      if (employee.clientKind === "dshDesktop" && employee.clientWorkspace) {
+        workspace = ensureDshDesktopWorkspace({ name: bot.name, path: employee.clientWorkspace });
+        if (!workspace.registered) warnings.push(`The employee was created, but its workspace could not be added to DeepSeek Harness: ${workspace.reason ?? "unknown error"}`);
+      }
       return json(res, 201, {
         ...(warnings.length ? { warnings } : {}),
+        ...(workspace ? { workspace } : {}),
         bot: {
           ...wireBot(bot),
           messages: store.messagesFor(bot.threadId),

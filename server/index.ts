@@ -4977,6 +4977,17 @@ ROUTES.push(createBotCreateRoutes({
     const desktop = registry.instances().find((instance) => instance.driverKind === CLIENT_DRIVER_KINDS.dshDesktop);
     return Boolean((desktop ? registry.cliTarget(desktop.instanceId)?.cli?.trim() : null) || resolveDshDesktopCli());
   },
+  // A DeepSeek Harness employee runs on the desktop app's own engine instance and starts on its default model.
+  clientDefaultSelection: async (kind) => {
+    const driverKind = CLIENT_DRIVER_KINDS[kind];
+    const desktop = registry.instances().find((instance) => instance.driverKind === driverKind || instance.instanceId === driverKind);
+    if (!desktop) return null;
+    const catalog = (desktop as { models?: { default?: string; options?: Array<{ id: string }> } }).models;
+    // Prefer the signed-in DeepSeek account model when the app offers one: it needs no separate API key.
+    const model = catalog?.options?.find((option) => option.id.startsWith("deepseek-account/"))?.id || catalog?.default || catalog?.options?.[0]?.id;
+    if (!model) return null;
+    return { instanceId: desktop.instanceId, model };
+  },
 }), createTeamOwnerRoutes({ team: CLOUD_TEAM, people: teamOwners.people, store, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }), sees: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId), publicBot,
   profileOf: (email) => teamHost.people.profile(personKey({ id: "", email })) }));
 ROUTES.push(createBotSettingsRoutes({

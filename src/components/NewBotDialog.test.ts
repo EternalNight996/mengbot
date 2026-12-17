@@ -122,15 +122,15 @@ describe("bot draft dialog", () => {
     expect(render().html).toMatch(/^<div[^>]* hidden/);
     expect(render(true).html).not.toMatch(/^<div[^>]* hidden/);
   });
-  it("refuses to create until the mall search finished, even when the click handler is invoked directly", async () => {
+  it("opens straight into the bot editor: no marketplace search and no employee templates stand in the way", async () => {
     fixture.ready = true;
-    fixture.allowCreate = false;
     const result = render();
+    expect(result.html).not.toContain("Search the marketplace first");
+    expect(result.html).not.toContain("Finish the search");
     const submit = result.nodes.filter(node => node.type === "button").at(-1)!;
-    expect(submit.props.disabled).toBe(true);
+    expect(submit.props.disabled).toBe(false);
     submit.props.onClick!();
-    await vi.waitFor(() => expect(fixture.create).not.toHaveBeenCalled());
-    expect(fixture.close).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(fixture.create).toHaveBeenCalledTimes(1));
   });
 
   it("opens immediately with all sections and no creation request", () => {

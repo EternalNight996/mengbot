@@ -1,7 +1,7 @@
 import { OrganizationIdentity } from "./OrganizationIdentity";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { createPortal } from "react-dom";
-import { Archive, Bot as BotIcon, Check, ChevronRight, ClipboardCopy, Cloud, Crown, FolderPlus, Globe, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, Phone, Pin, Plus, Search, TextQuote, Trash2, Users, UsersRound, X, Zap } from "lucide-react";
+import { Archive, Bot as BotIcon, Check, ChevronRight, ClipboardCopy, Cloud, Crown, FolderPlus, Globe, Loader2, MessageSquarePlus, MonitorSmartphone, MoreHorizontal, Pencil, Phone, Pin, Plus, Search, TextQuote, Trash2, Users, UsersRound, X, Zap } from "lucide-react";
 import { api, useStore, formatTime, visibleMessages, currentTaskBot, botOpensTo, openBot, openThread, type Action, type AppState, type Bot, type BotProject, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { approvalModeFor } from "../../shared/approval-mode";
 import { liveActivityLabel } from "@/lib/live-activity";
@@ -39,6 +39,7 @@ import { NewTaskFolderDialog } from "./NewTaskFolderDialog";
 import { GroupThreadList } from "./SidebarGroupThreadList";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { openHireDialog } from "@/lib/hire-dialog";
+import { openEmployeeDialog } from "@/lib/employee-dialog";
 import { draggedFolder, FOLDER_DRAG_TYPE, moveFolder, placeFolder } from "@/lib/folder-order";
 import { folderUnreadThreadIds, markFolderRead } from "@/lib/folder-read";
 import { HelperThreadGroup, orderedThreadList, partitionHelperThreads, SidebarThreadRow, stampClock, threadRecency, threadRowActions, useRelativeNow, useRevealedThreadRow, useSnoozeExpiry, visibleSidebarThreads } from "./SidebarThreadRow";
@@ -1244,6 +1245,15 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
             <span className="flex-1">{advanced ? t("sidebar.newBot") : t("sidebar.newBotSimple")}</span>
             {advanced && <ShortcutHint id="new-bot" />}
           </button>}
+          <button
+            onClick={() => { setPlusOpen(false); openEmployeeDialog(); }}
+            role="menuitem"
+            data-plus-new-employee
+            className={plusItem}
+          >
+            <MonitorSmartphone size={16} className="text-ink-secondary" />
+            <span className="flex-1">{t("sidebar.newEmployee")}</span>
+          </button>
           <button
             onClick={() => {
               setPlusOpen(false);

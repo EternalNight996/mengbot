@@ -72,6 +72,9 @@ describe("创建员工：选类型，没装客户端就不给建", () => {
     expect(html).toContain('data-employee-type="mengbot"');
     expect(html).toContain('data-employee-type="dshDesktop"');
     expect(html).toContain('data-employee-type="codexDesktop"');
+    // The MengBot employee card wears MengBot's own app icon, not a letter placeholder.
+    expect(html).toContain('data-mengbot-official-icon');
+    expect(html).toContain('src="/app-icon.svg"');
     // Installed: the app, its version and its path are named, and the create button is offered.
     expect(html).toContain("data-employee-setup");
     expect(html).toContain("Installed, v0.3.0-rc.3");
@@ -114,6 +117,32 @@ describe("创建员工：选类型，没装客户端就不给建", () => {
     expect(suggestedEmployeeFolder("小梦", "Windows")).toBe("~\\Documents\\DeepSeek Harness\\小梦");
     expect(suggestedEmployeeFolder("小梦", "Macintosh")).toBe("~/Documents/DeepSeek Harness/小梦");
     expect(suggestedEmployeeFolder("a/b", "Linux")).toBe("~/Documents/DeepSeek Harness/a-b");
+  });
+
+  it("shows the creation progress bar with its three steps: employee, client workspace, then the test 你好", () => {
+    const flow = renderToStaticMarkup(createElement(NewEmployeeFlow, {
+      install: { instance: installed(), installed: true, version: "0.3.0-rc.3", path: null, downloadUrl: null },
+      kind: "dshDesktop", onKind: () => {}, name: "小梦", onName: () => {}, folder: "", onFolder: () => {},
+      suggestedFolder: "~/Documents/DeepSeek Harness/小梦", busy: true, error: null,
+      progress: { step: "workspace", percent: 58 },
+      onCreate: () => {}, onCheck: () => {}, onMengbot: () => {},
+    }));
+    expect(flow).toContain('data-employee-progress');
+    expect(flow).toMatch(/role="progressbar"[^>]*aria-valuenow="58"/u);
+    expect(flow).toMatch(/data-employee-progress-bar[^>]*width:58%/u);
+    expect(flow).toMatch(/data-employee-progress-step="create"[^>]*data-state="done"/u);
+    expect(flow).toMatch(/data-employee-progress-step="workspace"[^>]*data-state="active"/u);
+    expect(flow).toMatch(/data-employee-progress-step="hello"[^>]*data-state="pending"/u);
+    expect(flow).toContain("Creating the employee");
+    expect(flow).toContain("Creating its workspace in DeepSeek Harness");
+    expect(flow).toContain("你好");
+    // No bar is drawn when nothing is being created.
+    const idle = renderToStaticMarkup(createElement(NewEmployeeFlow, {
+      install: MISSING, kind: "mengbot", onKind: () => {}, name: "x", onName: () => {}, folder: "",
+      onFolder: () => {}, suggestedFolder: "~/Documents/DeepSeek Harness/x", busy: false, error: null,
+      onCreate: () => {}, onCheck: () => {}, onMengbot: () => {},
+    }));
+    expect(idle).not.toContain("data-employee-progress");
   });
 });
 

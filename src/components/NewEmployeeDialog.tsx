@@ -43,6 +43,8 @@ export interface NewEmployeeFlowProps {
   busy: boolean;
   /** Why the last create or check failed, already worded. */
   error?: string | null;
+  /** How far creation has got: which step is running and the bar's percentage. Absent when nothing is being made. */
+  progress?: { step: "create" | "workspace" | "hello"; percent: number } | null;
   onCreate: () => void;
   onCheck: () => void;
   /** MengBot employees go on through the ordinary new-bot dialog. */
@@ -120,7 +122,7 @@ export function NewEmployeeFlow(props: NewEmployeeFlowProps) {
         </div>
         <div role="radiogroup" aria-label={t("employee.type.title")} className="mt-2 flex flex-wrap gap-2.5">
           <KindCard testId="mengbot" selected={props.kind === "mengbot"} onSelect={() => props.onKind("mengbot")}
-            mark={<span className="grid size-7 place-items-center rounded-lg bg-raised text-[13px] font-semibold text-ink-secondary">M</span>}
+            mark={<img src="/app-icon.svg" alt="" data-mengbot-official-icon className="size-7 shrink-0 rounded-lg object-contain" />}
             title={t("employee.kind.mengbot.name")} subtitle={t("employee.kind.mengbot.subtitle")}
             rows={[[t("employee.type.runsOn"), "MengBot"], [t("employee.type.models"), t("employee.type.modelsMengbot")],
               [t("employee.type.client"), t("employee.kind.mengbot.needs")]]} />
@@ -210,6 +212,36 @@ export function NewEmployeeFlow(props: NewEmployeeFlowProps) {
         </section>
       ))}
 
+      {props.progress && (() => {
+        const order = ["create", "workspace", "hello"] as const;
+        const activeIndex = order.indexOf(props.progress.step);
+        const percent = Math.max(0, Math.min(100, Math.round(props.progress.percent)));
+        const labels = {
+          create: t("employee.progress.create"),
+          workspace: t("employee.progress.workspace", { client: client ?? "DeepSeek Harness" }),
+          hello: t("employee.progress.hello"),
+        } as const;
+        return <section data-employee-progress aria-label={t("employee.progress.title")} className="rounded-xl border border-hairline/50 bg-control/25 p-3.5">
+          <div className="flex items-center justify-between text-[12px] text-ink-secondary">
+            <span>{t("employee.progress.title")}</span><span data-employee-progress-percent>{percent}%</span>
+          </div>
+          <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-control">
+            <div data-employee-progress-bar className="h-full rounded-full bg-accent transition-all duration-300" style={{ width: `${percent}%` }} />
+          </div>
+          <ol className="mt-2.5 flex flex-col gap-1.5">
+            {order.map((key, index) => {
+              const done = percent >= 100 || index < activeIndex;
+              const running = !done && index === activeIndex;
+              return <li key={key} data-employee-progress-step={key} data-state={done ? "done" : running ? "active" : "pending"}
+                className={cn("flex items-center gap-2 text-[12px] leading-4", done ? "text-ink-secondary" : running ? "text-ink" : "text-ink-tertiary")}>
+                {done ? <Check size={13} aria-hidden="true" className="shrink-0 text-success" /> : running ? <Loader2 size={13} aria-hidden="true" className="shrink-0 animate-spin text-accent" /> : <span aria-hidden="true" className="mx-[3px] size-[7px] shrink-0 rounded-full bg-ink-tertiary/50" />}
+                <span>{labels[key]}</span>
+              </li>;
+            })}
+          </ol>
+        </section>;
+      })()}
+
       {props.error && <p role="alert" data-employee-error className="text-[12px] leading-4 text-danger">{props.error}</p>}
     </div>
   );
@@ -240,6 +272,7 @@ export function NewEmployeeDialog({ initialKind = null, onClose, onMengbot, onCr
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [probe, setProbe] = useState<EmployeeProbeResult | null>(null);
+  const [progress, setProgress] = useState<{ step: "create" | "workspace" | "hello"; percent: number } | null>(null);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
   const platform = typeof navigator === "undefined" ? "" : navigator.userAgent;
@@ -262,11 +295,29 @@ export function NewEmployeeDialog({ initialKind = null, onClose, onMengbot, onCr
     setBusy(true);
     setError(null);
     setProbe(null);
+    setProgress({ step: "create", percent: 10 });
     try {
-      const created = await api<{ bot: Bot }>("/api/bots", {
+      const catalog = install.instance?.models;
+      // Prefer the signed-in DeepSeek account model when the app offers one: it needs no separate API key.
+      const model = catalog?.options?.find((option) => option.id.startsWith("deepseek-account/"))?.id || catalog?.default || catalog?.options?.[0]?.id;
+      const modelSelection = install.instance && model ? { instanceId: install.instance.instanceId, model } : undefined;
+      const created = await api<{ bot: Bot; workspace?: { path: string; title: string; registered: boolean; workspaceId: string | null } }>("/api/bots", {
         method: "POST",
-        body: JSON.stringify({ name: name.trim(), clientKind: kind, clientWorkspace: folder.trim() || undefined }),
+        body: JSON.stringify({ name: name.trim(), clientKind: kind, clientWorkspace: folder.trim() || undefined, ...(modelSelection ? { modelSelection } : {}) }),
       });
+      // The server created the employee's folder and added it to DeepSeek Harness as a workspace named after it.
+      if (alive.current) setProgress({ step: "workspace", percent: created.workspace?.registered === false ? 45 : 58 });
+      // Then one real test message through the new employee, so the client shows a first session that answered.
+      if (alive.current) setProgress({ step: "hello", percent: 78 });
+      try {
+        await api(`/api/bots/${encodeURIComponent(created.bot.id)}/messages`, {
+          method: "POST",
+          body: JSON.stringify({ text: "你好", threadId: created.bot.threadId }),
+        });
+      } catch (cause) {
+        throw new Error(`员工已创建，但测试消息「你好」发送失败：${cause instanceof Error ? cause.message : String(cause)}`);
+      }
+      if (alive.current) setProgress({ step: "hello", percent: 100 });
       // Creating connects it: one probe through the app’s own tool, and the employee’s own card carries the answer.
       if (install.instance) {
         try {
@@ -283,7 +334,7 @@ export function NewEmployeeDialog({ initialKind = null, onClose, onMengbot, onCr
     } catch (cause) {
       if (alive.current) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      if (alive.current) setBusy(false);
+      if (alive.current) { setBusy(false); }
     }
   };
 
@@ -313,6 +364,7 @@ export function NewEmployeeDialog({ initialKind = null, onClose, onMengbot, onCr
           suggestedFolder={suggestedEmployeeFolder(name, platform)}
           busy={busy}
           error={shownError}
+          progress={progress}
           onCreate={() => void create()}
           onCheck={() => void check()}
           onMengbot={() => (onMengbot ? onMengbot() : onClose())}
