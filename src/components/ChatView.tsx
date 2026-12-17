@@ -1311,7 +1311,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
           )}
           {/* Where this bot's turn is executed. Shown for a client engine every time, not only while it runs: the
               person has to be able to see that MengBot is not the one running the model here. */}
-          <ClientExecutionLine instance={turnEngine} className="mx-auto w-full max-w-[640px] px-1" />
+          <ClientExecutionLine instance={turnEngine} busy={busy} className="mx-auto w-full max-w-[640px] px-1" />
           <TurnPresence
             avatar={
               <BotAvatar

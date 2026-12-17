@@ -5,6 +5,7 @@ import {
   CLIENT_PROOF_STALE_MS,
   boundEmployee,
   clientEmployeeName,
+  isLegacyClientEmployeeName,
   clientEmployeeWorkspace,
   clientLinkState,
   clientEmployeeKindOf,
@@ -33,14 +34,21 @@ describe("what an employee is", () => {
 });
 
 describe("a new employee’s name", () => {
-  it("is the client’s own name, numbered after the first employee of that client", () => {
-    expect(clientEmployeeName({ kind: "dshDesktop", taken: [] })).toBe("DeepSeek Harness");
-    expect(clientEmployeeName({ kind: "dshDesktop", taken: ["小梦"] })).toBe("DeepSeek Harness");
-    expect(clientEmployeeName({ kind: "dshDesktop", taken: ["DeepSeek Harness"] })).toBe("DeepSeek Harness 2");
-    expect(clientEmployeeName({ kind: "dshDesktop", taken: ["DeepSeek Harness", "deepseek harness 2"] })).toBe("DeepSeek Harness 3");
-    // The client as this computer names it wins over the built-in name.
-    expect(clientEmployeeName({ kind: "dshDesktop", clientName: "Work Harness", taken: [] })).toBe("Work Harness");
-    expect(clientEmployeeName({ kind: "codexDesktop", taken: [] })).toBe("Codex");
+  it("is a brand and a given name, like a colleague: deepseek 小梦, then deepseek 小星", () => {
+    expect(clientEmployeeName({ kind: "dshDesktop", taken: [] })).toBe("deepseek 小梦");
+    // A plain MengBot employee called 小梦 does not take the agent’s “deepseek 小梦”.
+    expect(clientEmployeeName({ kind: "dshDesktop", taken: ["小梦"] })).toBe("deepseek 小梦");
+    expect(clientEmployeeName({ kind: "dshDesktop", taken: ["deepseek 小梦"] })).toBe("deepseek 小星");
+    expect(clientEmployeeName({ kind: "dshDesktop", taken: ["deepseek 小梦", "DeepSeek 小星"] })).toBe("deepseek 小光");
+    expect(clientEmployeeName({ kind: "codexDesktop", taken: [] })).toBe("codex 小梦");
+  });
+
+  it("recognises the old default name so existing agents can be renamed once at boot", () => {
+    expect(isLegacyClientEmployeeName("DeepSeek Harness")).toBe(true);
+    expect(isLegacyClientEmployeeName("DeepSeek Harness 2")).toBe(true);
+    expect(isLegacyClientEmployeeName("Codex")).toBe(true);
+    expect(isLegacyClientEmployeeName("deepseek 小梦")).toBe(false);
+    expect(isLegacyClientEmployeeName("小梦")).toBe(false);
   });
 });
 
@@ -86,9 +94,9 @@ describe("the removed hosting switch, turned into an employee", () => {
     const plan = planClientHostedMigration({ ai: { clientHosted: true }, bots: [], at: 1_700_000_000_000, workspaceRoot: root });
     expect(plan.clearsFlag).toBe(true);
     expect(plan.employee).toEqual({
-      name: "DeepSeek Harness",
+      name: "deepseek 小梦",
       clientKind: "dshDesktop",
-      clientWorkspace: "/home/ada/Documents/DeepSeek Harness/DeepSeek Harness",
+      clientWorkspace: "/home/ada/Documents/DeepSeek Harness/deepseek 小梦",
       migratedFrom: { clientHosted: true, at: 1_700_000_000_000 },
     });
   });
@@ -108,11 +116,11 @@ describe("the removed hosting switch, turned into an employee", () => {
     expect(nothing).toEqual({ clearsFlag: false });
   });
 
-  it("numbers the migrated employee after the names the place already uses", () => {
+  it("takes the next free given name after the names the place already uses", () => {
     const plan = planClientHostedMigration({
-      ai: { clientHosted: true }, bots: [{ name: "DeepSeek Harness" }], at: 1, workspaceRoot: root,
+      ai: { clientHosted: true }, bots: [{ name: "deepseek 小梦" }], at: 1, workspaceRoot: root,
     });
-    expect(plan.employee?.name).toBe("DeepSeek Harness 2");
+    expect(plan.employee?.name).toBe("deepseek 小星");
   });
 });
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AlertTriangle, Check, Copy, Download, ExternalLink, Loader2, MonitorSmartphone } from "lucide-react";
-import { api, type InstanceInfo } from "@/state/store";
+import { api, useStore, type InstanceInfo } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { copyText } from "@/lib/copy-text";
@@ -41,6 +41,14 @@ function sessionTime(at: number | null): string {
 
 /** The sessions the app has here: listed, never opened. Reading them is one GET; nothing is resumed or written. */
 function DesktopSessions({ instance }: { instance: InstanceInfo }) {
+  // Who a session belongs to: an employee's own folder means MengBot sent that work; anything else was typed in the
+  // desktop app by the person. Read from the bots' workspaces, so the list says which is which at a glance.
+  const bots = useStore().state.bots;
+  const employeeOf = (cwd: string): string | null => {
+    if (!cwd) return null;
+    const owner = bots.find((bot) => bot.clientKind === DESKTOP_KIND && Boolean(bot.clientWorkspace) && samePathText(bot.clientWorkspace, cwd));
+    return owner?.name ?? null;
+  };
   const [rows, setRows] = useState<DesktopSessionRow[] | null>(null);
   const [reason, setReason] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -96,6 +104,15 @@ function DesktopSessions({ instance }: { instance: InstanceInfo }) {
                 </button>
               </div>
               <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink-tertiary">
+                {(() => {
+                  const owner = employeeOf(row.cwd);
+                  return (
+                    <span data-session-owner={owner ? "employee" : "client"}
+                      className={cn("rounded px-1.5 py-0.5 text-[10px] font-medium", owner ? "bg-accent/15 text-accent" : "bg-control text-ink-secondary")}>
+                      {owner ? t("engineSetup.desktop.sessionFromEmployee", { name: owner }) : t("engineSetup.desktop.sessionFromClient")}
+                    </span>
+                  );
+                })()}
                 <span className="tabular-nums">{sessionTime(row.lastActiveAt)}</span>
                 {row.cwd && <span dir="ltr" className="min-w-0 truncate font-mono" title={row.cwd}>{row.cwd}</span>}
                 <button type="button" onClick={() => setTakeover(row)}

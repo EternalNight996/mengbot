@@ -14,6 +14,7 @@ import { t } from "@/lib/i18n";
 import { api, useStore, type Bot } from "@/state/store";
 import {
   clientDisplayName,
+  clientEmployeeName,
   isWiredClientKind,
   type ClientEmployeeKind,
 } from "../../shared/client-employee";
@@ -267,7 +268,8 @@ export function NewEmployeeDialog({ initialKind = null, onClose, onMengbot, onCr
   const { state, refreshInstances } = useStore();
   const install = useMemo(() => clientInstall(state.instances, "dshDesktop"), [state.instances]);
   const [kind, setKind] = useState<KindChoice>(initialKind ?? "mengbot");
-  const [name, setName] = useState(() => clientDisplayName("dshDesktop"));
+  // “deepseek 小梦”, “deepseek 小星”…: a client employee is a colleague with a brand and a given name.
+  const [name, setName] = useState(() => clientEmployeeName({ kind: "dshDesktop", taken: state.bots.map((bot) => bot.name) }));
   const [folder, setFolder] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

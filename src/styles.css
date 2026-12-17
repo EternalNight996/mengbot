@@ -4237,3 +4237,13 @@ button:disabled.bg-danger {
     background-repeat: no-repeat;
   }
 }
+\
+
+
+/* The client task progress bar: the desktop app owns the work, so its width is not knowable and the fill slides instead of claiming a percentage. */
+@keyframes client-task-slide {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(330%); }
+}
+.client-task-bar { animation: client-task-slide 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .client-task-bar { animation-duration: 3.2s; } }

@@ -10,7 +10,7 @@ import { normalizePathText } from "../../shared/same-path.ts";
 import { CLIENT_INSTALL_PAGE } from "../../shared/client-employee.ts";
 
 /** The vendor’s own page for the app: the only install route a GUI-distributed engine can offer. */
-export const DSH_DESKTOP_DOWNLOAD_URL: string = CLIENT_INSTALL_PAGE.dshDesktop ?? "https://github.com/deepseek-ai/deepseek-harness";
+export const DSH_DESKTOP_DOWNLOAD_URL: string = CLIENT_INSTALL_PAGE.dshDesktop ?? "https://www.deepseek.com/harness";
 
 /** Points the engine at an installation somewhere else; tests use it to stand a stub in for the app. */
 export const DSH_DESKTOP_CLI_ENV = "MENGBOT_DSH_DESKTOP_CLI";

@@ -8,6 +8,7 @@ import {
   validateClientWorkspacePath,
 } from "./client-employee.js";
 import { migrateClientHostedEmployee, type ClientHostedEmployeeDraft } from "./client-hosted-migration.js";
+import { renameLegacyClientEmployees } from "./client-employee.js";
 
 describe("the employee fields of a creation request", () => {
   it("leaves a request that names no client exactly as it was", () => {
@@ -75,14 +76,15 @@ describe("the removed hosting switch, applied once", () => {
       create: (employee: ClientHostedEmployeeDraft) => { created.push(employee as unknown as Record<string, unknown>); return "bot-1"; },
       clearFlag,
     });
-    expect(report).toEqual({ cleared: true, created: { id: "bot-1", name: "DeepSeek Harness" } });
+    expect(report).toEqual({ cleared: true, created: { id: "bot-1", name: "deepseek 小梦" } });
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({
-      name: "DeepSeek Harness",
+      name: "deepseek 小梦",
       clientKind: "dshDesktop",
       migratedFrom: { clientHosted: true, at: base.at },
     });
-    expect(String(created[0]!.clientWorkspace)).toContain("DeepSeek Harness");
+    expect(String(created[0]!.clientWorkspace)).toContain("Employees");
+    expect(String(created[0]!.clientWorkspace)).toContain("deepseek 小梦");
     expect(clearFlag).toHaveBeenCalledTimes(1);
   });
 
@@ -114,3 +116,23 @@ describe("the removed hosting switch, applied once", () => {
     expect(clearFlag).not.toHaveBeenCalled();
   });
 });
+
+describe("the old default labels, tidied once at boot", () => {
+  it("gives client employees a personal name and leaves everyone else alone", () => {
+    const bots = [
+      { id: "a", name: "小梦" },
+      { id: "b", name: "DeepSeek Harness", clientKind: "dshDesktop" },
+      { id: "c", name: "DeepSeek Harness", clientKind: "dshDesktop" },
+      { id: "d", name: "阿福", clientKind: "dshDesktop" },
+      { id: "e", name: "deepseek 小满", clientKind: "dshDesktop" },
+    ];
+    const calls: Array<[string, string]> = [];
+    const renamed = renameLegacyClientEmployees(bots, (id, name) => { calls.push([id, name]); });
+    expect(renamed.map((r) => [r.id, r.from, r.to])).toEqual([
+      ["b", "DeepSeek Harness", "deepseek 小梦"],
+      ["c", "DeepSeek Harness", "deepseek 小星"],
+    ]);
+    expect(calls).toEqual([["b", "deepseek 小梦"], ["c", "deepseek 小星"]]);
+  });
+});
+

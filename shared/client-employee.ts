@@ -9,6 +9,8 @@
  * both sides read one rule and no second truth is invented.
  */
 
+import { BOT_NAME_POOL_ZH } from "./bot-name-pools.ts";
+
 /** The clients an employee can run in. A kind is stored on the bot (`clientKind`), never on a settings switch. */
 export const CLIENT_EMPLOYEE_KINDS = ["dshDesktop", "codexDesktop"] as const;
 export type ClientEmployeeKind = (typeof CLIENT_EMPLOYEE_KINDS)[number];
@@ -36,7 +38,7 @@ export const CLIENT_EMPLOYEE_FOLDER: Readonly<Record<ClientEmployeeKind, string>
 
 /** The installer page for a client, when its engine row cannot name one (no row yet, or not installed). */
 export const CLIENT_INSTALL_PAGE: Readonly<Record<ClientEmployeeKind, string | null>> = {
-  dshDesktop: "https://github.com/deepseek-ai/deepseek-harness",
+  dshDesktop: "https://www.deepseek.com/harness",
   codexDesktop: null,
 };
 
@@ -76,28 +78,47 @@ export function clientDriverKind(kind: ClientEmployeeKind): string {
   return CLIENT_DRIVER_KINDS[kind];
 }
 
-/** Case-insensitive, because two employees named “DeepSeek Harness” and “deepseek harness” are one name to a person. */
+/** Case-insensitive, because two employees named “deepseek 小梦” and “DeepSeek 小梦” are one name to a person. */
 const sameName = (left: string, right: string): boolean => left.trim().toLowerCase() === right.trim().toLowerCase();
 
+/** The brand a client employee wears in front of its given name: “deepseek 小梦”, “codex 小星”. */
+export const CLIENT_EMPLOYEE_BRAND: Readonly<Record<ClientEmployeeKind, string>> = {
+  dshDesktop: "deepseek",
+  codexDesktop: "codex",
+};
+
+/** Given names handed to client employees, in order: “小梦” first, then the pool MengBot employees are named from. */
+const CLIENT_EMPLOYEE_GIVEN_NAMES: readonly string[] = ["小梦", ...BOT_NAME_POOL_ZH];
+
+/** The old default, handed out before employees were given personal names; only these are renamed once at boot. */
+export function isLegacyClientEmployeeName(name: string): boolean {
+  return /^(?:deepseek harness|codex)(?: \d+)?$/i.test(name.trim());
+}
+
 /**
- * The default name of a new employee: the client’s own name. A second employee of the same client is numbered
- * (“DeepSeek Harness 2”), because two rows with one name are indistinguishable in the sidebar.
+ * The default name of a new employee: a brand and a given name, like a colleague — “deepseek 小梦”. Each employee of
+ * a client takes the next free name from the pool (“deepseek 小星”), so two rows never read the same in the sidebar.
  */
 export function clientEmployeeName(input: {
   kind: ClientEmployeeKind;
-  /** The client as this computer names it; the built-in name otherwise. */
+  /** Kept for callers describing the client; the personal name comes from the kind’s brand and the shared pool. */
   clientName?: string | null;
   /** Names already used in this place, in any order. */
   taken?: readonly string[];
 }): string {
-  const base = (input.clientName ?? "").trim() || clientDisplayName(input.kind);
+  const brand = CLIENT_EMPLOYEE_BRAND[input.kind];
   const taken = (input.taken ?? []).map((name) => name.trim()).filter(Boolean);
-  if (!taken.some((name) => sameName(name, base))) return base;
-  for (let serial = 2; serial < 1_000; serial += 1) {
-    const candidate = `${base} ${serial}`;
+  for (const given of CLIENT_EMPLOYEE_GIVEN_NAMES) {
+    const candidate = `${brand} ${given}`;
     if (!taken.some((name) => sameName(name, candidate))) return candidate;
   }
-  return base;
+  for (let serial = 2; serial < 1_000; serial += 1) {
+    for (const given of CLIENT_EMPLOYEE_GIVEN_NAMES) {
+      const candidate = `${brand} ${given} ${serial}`;
+      if (!taken.some((name) => sameName(name, candidate))) return candidate;
+    }
+  }
+  return `${brand} ${CLIENT_EMPLOYEE_GIVEN_NAMES[0]}`;
 }
 
 /** A folder name a client accepts everywhere: no separators, no characters Windows refuses, no trailing dots. */

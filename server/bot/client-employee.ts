@@ -13,6 +13,7 @@ import {
   CLIENT_EMPLOYEE_FOLDER,
   clientEmployeeName,
   clientEmployeeWorkspace,
+  isLegacyClientEmployeeName,
   isWiredClientKind,
   normalizeClientKind,
   type ClientEmployeeKind,
@@ -86,7 +87,31 @@ export function parseClientEmployeeSetup(input: {
   return { ok: true, clientKind: kind, clientWorkspace: folder.clientWorkspace };
 }
 
-/** The name a company-wide default may suggest for a client’s employee: the client’s own name, numbered after the first. */
+/** The name a company-wide default may suggest for a client’s employee: a brand and a given name (“deepseek 小梦”). */
 export function newClientEmployeeName(input: { kind: ClientEmployeeKind; clientName?: string | null; taken: readonly string[] }): string {
   return clientEmployeeName({ kind: input.kind, clientName: input.clientName, taken: input.taken });
+}
+
+/**
+ * A one-time tidy at boot: client employees still carrying the old default name (“DeepSeek Harness”, “DeepSeek Harness
+ * 2”) are given the new kind of name (“deepseek 小梦”, “deepseek 小星”). Employees a person named themselves are never
+ * touched, and a renamed employee keeps its folder, threads and history — only the label changes.
+ */
+export function renameLegacyClientEmployees(
+  bots: readonly { id: string; name: string; clientKind?: unknown }[],
+  rename: (id: string, name: string) => void,
+): { id: string; from: string; to: string }[] {
+  const taken = bots.map((bot) => bot.name);
+  const renamed: { id: string; from: string; to: string }[] = [];
+  for (const bot of bots) {
+    const kind = normalizeClientKind(bot.clientKind);
+    if (!kind || !isLegacyClientEmployeeName(bot.name)) continue;
+    const next = clientEmployeeName({ kind, taken });
+    if (next === bot.name) continue;
+    rename(bot.id, next);
+    const index = taken.indexOf(bot.name);
+    if (index >= 0) taken[index] = next;
+    renamed.push({ id: bot.id, from: bot.name, to: next });
+  }
+  return renamed;
 }

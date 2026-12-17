@@ -24,7 +24,7 @@ describe("the desktop app as an engine entry", () => {
   });
 
   it("offers the vendor's download page, never an npm command that cannot update the app", () => {
-    expect(DeepSeekDesktopDriver.install?.docsUrl).toBe("https://github.com/deepseek-ai/deepseek-harness");
+    expect(DeepSeekDesktopDriver.install?.docsUrl).toBe("https://www.deepseek.com/harness");
     expect(DeepSeekDesktopDriver.install?.command).toBeUndefined();
     expect(DeepSeekDesktopDriver.install?.npmPackage).toBeUndefined();
   });

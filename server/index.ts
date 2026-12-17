@@ -111,6 +111,7 @@ import { containerComputerAction, containerComputerStatus, containerExec, contai
 import { attachForTurn, saveBotAttachment } from "./bot/bot-attachment.ts";
 import { migrateClientHostedEmployee } from "./bot/client-hosted-migration.ts";
 import { CLIENT_DRIVER_KINDS } from "../shared/client-employee.ts";
+import { renameLegacyClientEmployees } from "./bot/client-employee.ts";
 import { resolveDshDesktopCli } from "./engine/dsh-desktop.ts";
 import { ensureDirs, instanceConfigs, loadConfig, changedInstanceIds, engineLaunches, localVmMaxInstances, localVmMode, threadEventLogMaxBytes, threadEventLogRetentionDays, saveConfig, skillAuthoringEnabled, roomMemoryCaptureEnabled, sharedComputersEnabled, builtInBrowserEnabled, persistableInstanceConfigs, type AppConfig, DATA_DIR, EVENTS_DIR, onConfigSaved, CLAUDE_API_INSTANCE } from "./config.ts";
 import { serveStatic } from "./static-files.ts";
@@ -1177,6 +1178,14 @@ try {
   }
 } catch (error) {
   console.error(`[employees] turning the old hosting switch into an employee failed: ${error instanceof Error ? error.message : String(error)}`);
+}
+// Client employees used to be named after the program (“DeepSeek Harness”). They now get a brand and a given name
+// (“deepseek 小梦”); only the old default labels are touched, once, and the employee keeps its folder and threads.
+try {
+  const renamed = renameLegacyClientEmployees(store.bots, (id, name) => { store.patchBot(id, { name }); });
+  for (const change of renamed) console.log(`[employees] renamed “${change.from}” to “${change.to}”`);
+} catch (error) {
+  console.error(`[employees] renaming client employees failed: ${error instanceof Error ? error.message : String(error)}`);
 }
 const firstHourFresh = Boolean(CLOUD_PERSONAL) && store.needsSeed(); testedAi.seed({ defaultBot: !CLOUD_TEAM, language: appLanguage(), ...(firstHourFresh ? { intro: (bot) => greetingMessage(bot, { name: cfg.profile?.name }, cfg.language) } : {}) }); moveFreeze.hold(() => { if (!CLOUD_TEAM) ensureDefaultBot(store, { dataDir: DATA_DIR, language: appLanguage() }); }, () => {}); if (CLOUD_TEAM) readTeamRolesWith((email) => sessions.list().filter((session) => session.email?.toLowerCase() === email && session.teamRole).sort((a, b) => b.createdAt - a.createdAt)[0]?.teamRole ?? null); if (CLOUD_TEAM) void mengbotOwnChat.claimAll();
 hostedModels?.reconcile(store);
