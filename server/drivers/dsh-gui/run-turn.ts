@@ -169,6 +169,8 @@ export async function runGuiTurn(options: GuiTurnOptions): Promise<GuiTurnResult
   try {
     try {
       await client.ensureDaemon?.();
+      // cua-driver forgets an idle public session label; revive ours so the first snapshot is not rejected.
+      if (ownedClient) await ownedClient.call("start_session", { session });
     } catch (error) {
       throw asGuiTurnError(error, "daemon");
     }
