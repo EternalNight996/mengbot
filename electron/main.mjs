@@ -1525,7 +1525,7 @@ function openDesktopViewer(owner, rawUrl, rawTitle, contextId) {
 }
 
 let checkoutWindow = null;
-/** The subscription's own page (pay.mengbot.com.cn/…), shown in a window of this app: buying a plan is part of the app,
+/** The checkout page the Cloud Admin opened for a plan (its own HTTPS address), shown in a window of this app: buying a plan is part of the app,
  * not a jump to the browser. One window, reused: a second checkout loads in it. */
 function openCheckoutWindow(rawUrl) {
   let url;

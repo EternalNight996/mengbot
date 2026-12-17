@@ -41,11 +41,11 @@ it("loads optional account state without enrollment/network and delegates sign-i
   expect(render().html).toContain("Free local use"); expect(render().html).toContain("separate from organization sign-in");
   click("Sign in to your Cloud plan"); await flush(); expect(bridge.begin).toHaveBeenCalledExactlyOnceWith();
 });
-it("a free account is offered the unlock purchase links, and only a verified native update displays Pro; unavailable/revoked states remove it", async () => {
+it("a free account is offered the unified account-centre top-up link, never the retired paywall, and only a verified native update displays Pro; unavailable/revoked states remove it", async () => {
   await ready(free);
   const html = render().html;
-  all(html, [`href="https://pay.mengbot.com.cn/subscribe?source=client.app_settings"`, "Subscribe or redeem a code"]);
-  none(html, ["Buy an unlock code", `href="https://pay.mengbot.com.cn/"`]);
+  all(html, [`href="https://apikey-admin.mengbot.com.cn/account"`, "Add dreamcoin"]);
+  none(html, ["Buy an unlock code", "Subscribe or redeem a code", "pay.mengbot.com.cn", "/subscribe", "accounts.mengbot.com.cn"]);
   expect(bridge.openDashboard).not.toHaveBeenCalled();
   expect(render().html).not.toContain("Pro active");
   push({ ...free, entitlement: { plan: "pro", status: "active", expiresAt: null, version: 1 } }); expect(render().html).toContain("Pro active");
@@ -174,7 +174,7 @@ it("where this app can keep another account beside this one, the other email is 
 });
 it("a free account may add a Cloud, and is told what to do if it bought with another email", async () => {
   await ready(free);
-  all(render({ onAddCloud: vi.fn() }).html, ["No plan yet", ">Subscribe or redeem a code<", "Bought a plan with a different email?"]);
+  all(render({ onAddCloud: vi.fn() }).html, ["No plan yet", ">Add dreamcoin<", `href="https://apikey-admin.mengbot.com.cn/account"`, "Bought a plan with a different email?"]);
   none(render({ onAddCloud: vi.fn() }).html, ["Choose a Cloud plan", "Free account", "a checkout return alone"]);
   button("Sign out and use that email")!.props.onClick!();
   expect(render().html).toContain("does not cancel your subscription"); expect(bridge.signOut).not.toHaveBeenCalled();
@@ -530,14 +530,16 @@ it("an ended trial is one message: what happens to the files, and Subscribe to k
   none(html, ["Subscribe again on your Plan page", "Your plan is not active right now", ...BUY]);
   expect(button("Subscribe to keep it")).toBeTruthy();
 });
-it("signed out or with no plan, the unlock purchase links and Sign in come in that order; a paid plan shows neither", async () => {
+it("signed out or with no plan, the unified top-up link and Sign in come in that order and never the retired paywall; a paid plan shows neither", async () => {
   await ready({ status: "signed-out" });
   let html = render().html;
-  all(html, [">Subscribe or redeem a code<", ">Sign in to your Cloud plan<", 'data-cloud-pitch']);
-  expect(html.indexOf("Subscribe or redeem a code")).toBeLessThan(html.indexOf("Sign in to your Cloud plan"));
+  all(html, [">Add dreamcoin<", `href="https://apikey-admin.mengbot.com.cn/account"`, ">Sign in to your Cloud plan<", 'data-cloud-pitch']);
+  none(html, ["pay.mengbot.com.cn", "/subscribe", "Subscribe or redeem a code", "accounts.mengbot.com.cn"]);
+  expect(html.indexOf("Add dreamcoin")).toBeLessThan(html.indexOf("Sign in to your Cloud plan"));
   none(html, ["Start free trial", "free trial", "money-back", ">Add a Cloud<"]);
   push(free); html = render().html;
-  all(html, ["No plan yet", ">Subscribe or redeem a code<"]);
+  all(html, ["No plan yet", ">Add dreamcoin<"]);
+  none(html, ["pay.mengbot.com.cn", "/subscribe"]);
   none(html, [">Add a Cloud<", "free trial", "money-back"]);
   push(pro); html = render().html;
   none(html, [">Buy an unlock code<", ">Subscribe (sign-in required)<", ">Sign in to your Cloud plan<", ...BUY]);

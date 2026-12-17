@@ -8,7 +8,7 @@ import { CloudCancelPlan, type CloudRenewalActions } from "../CloudCancelPlan";
 import { CloudSetupSteps } from "../CloudSetupSteps";
 import { MeterRow } from "../CloudUsageMeter";
 import { cloudAccountUrl } from "@/lib/cloud-endpoints";
-import { siteUrl } from "@/lib/site-domain";
+import { rechargeUrl } from "../../../shared/account-endpoints.mjs";
 import { cloudCreditLine, cloudPlanLabel, cloudPlanLine, cloudPlanView, cloudTrialView } from "@/lib/cloud-plan";
 import { openExternalLink } from "@/lib/app-links";
 import { showToast } from "@/lib/toast";
@@ -148,7 +148,7 @@ export function CloudConsolePage() {
                 {account.status === "signed-out" && <button type="button" className="ui-button ui-button-primary" disabled={!bridge || busy === "signin"} onClick={() => run("signin", async () => { await bridge?.begin(); reread(); })}>{t("cloudConsole.signIn")}</button>}
                 {account.status === "connecting" && <span role="status" className="flex items-center gap-2 text-[13px] text-ink-secondary"><Loader2 size={14} className="animate-spin" aria-hidden="true" />{t("cloudConsole.connecting")}</span>}
                 {account.status === "unavailable" && <button type="button" className="ui-button" onClick={() => run("refresh", async () => { await bridge?.refresh(); reread(); })}>{t("organization.refresh")}</button>}
-                <a className="ui-button" href={siteUrl("pay", "/subscribe?source=client.app_menu")} target="_blank" rel="noreferrer">{t("cloudConsole.seePlans")}</a>
+                <a className="ui-button" href={rechargeUrl()} target="_blank" rel="noreferrer">{t("mengbotAccount.topUp")}</a>
               </div>
               <p className="mt-3 text-[12px] text-ink-tertiary">{t("cloudConsole.heroNote")}</p>
             </div>
@@ -254,7 +254,7 @@ export function CloudConsolePage() {
               <button type="button" className="ui-button gap-1.5" disabled={!bridge || busy === "orders"} onClick={() => run("orders", async () => { await openExternalLink(cloudAccountUrl()); })}>
                 <ArrowUpRight size={13} aria-hidden="true" />{t("cloudConsole.accountPage")}
               </button>
-              <a className="ui-button gap-1.5" href={siteUrl("pay", "/subscribe?source=client.app_pages")} target="_blank" rel="noreferrer"><Globe size={13} aria-hidden="true" />{t("cloudAccount.subscribe")}</a>
+              <a className="ui-button gap-1.5" href={rechargeUrl()} target="_blank" rel="noreferrer"><Globe size={13} aria-hidden="true" />{t("mengbotAccount.topUp")}</a>
               <div className="ms-auto flex items-center gap-2">
                 {!confirmOut ? <button type="button" className="ui-button text-danger" onClick={() => setConfirmOut(true)}>{t("cloudAccount.signOut")}</button> : <>
                   <span className="text-[12px] text-ink-secondary">{t("cloudConsole.signOutAsk")}</span>

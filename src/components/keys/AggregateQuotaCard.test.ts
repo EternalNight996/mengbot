@@ -98,7 +98,9 @@ describe("the aggregate balance card", () => {
     mount();
     await vi.waitFor(() => expect(host.querySelector("[data-aggregate-balance]")).not.toBeNull());
     expect(host.textContent).not.toContain("sk-");
-    expect(host.innerHTML).toContain("https://pay.mengbot.com.cn/subscribe");
+    expect(host.innerHTML).toContain("https://apikey-admin.mengbot.com.cn/account");
+    expect(host.innerHTML).not.toContain("pay.mengbot.com.cn");
+    expect(host.innerHTML).not.toContain("/subscribe");
   });
 
   it("says to pick the aggregate when nothing is configured", async () => {

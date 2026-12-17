@@ -56,7 +56,12 @@ describe("the Cloud console", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain("Your bots keep working after this computer sleeps");
     expect(text).toContain("Sign in to Cloud");
-    expect(text).toContain("See plans");
+    expect(text).toContain("Add dreamcoin");
+    expect(document.body.innerHTML).not.toContain("See plans");
+    const linked = [...document.querySelectorAll("a")].map((anchor) => anchor.getAttribute("href"));
+    expect(linked).toContain("https://apikey-admin.mengbot.com.cn/account");
+    expect(document.body.innerHTML).not.toContain("pay.mengbot.com.cn");
+    expect(document.body.innerHTML).not.toContain("/subscribe");
   });
 
   it("shows the plan, the machine, the month and every Cloud, and opens My Cloud", async () => {
@@ -66,7 +71,12 @@ describe("the Cloud console", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain("This month's allowances");
     expect(text).toContain("My Cloud");
-    await act(async () => { [...document.querySelectorAll("button")].find((button) => button.textContent === "Open my Cloud")!.click(); await wait(); });
+    expect(text).toContain("Add dreamcoin");
+    const linked = [...document.querySelectorAll("a")].map((anchor) => anchor.getAttribute("href"));
+    expect(linked).toContain("https://apikey-admin.mengbot.com.cn/account");
+    expect(document.body.innerHTML).not.toContain("pay.mengbot.com.cn");
+    expect(document.body.innerHTML).not.toContain("/subscribe");
+    await act(async () => { [...document.querySelectorAll("button")].find((button) => button.textContent === "Open the Cloud")!.click(); await wait(); });
     expect(connectHome).toHaveBeenCalledTimes(1);
 
   });

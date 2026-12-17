@@ -5,7 +5,7 @@ import { planTeam, teamPlan } from "../../shared/runtime/cloud-team-plan.mjs";
 import { cloudFilesBridge } from "@/lib/cloud-files";
 import { moveLine } from "@/lib/cloud-send";
 import { activeLocale, t } from "@/lib/i18n";
-import { siteUrl } from "@/lib/site-domain";
+import { rechargeUrl } from "../../shared/account-endpoints.mjs";
 import { cloudCreditLine, cloudPlanLabel, cloudPlanLine, cloudPlanView, cloudTrialView, trialRunning, type CloudPlanView } from "@/lib/cloud-plan";
 import type { LocaleKey } from "@/locales";
 import { AccountsSheet } from "./AccountMenu";
@@ -304,10 +304,10 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
   const setUp: CloudMachine | undefined = view.kind === "paid" ? { status: "provisioning" } : undefined;
   const machine: CloudMachine | undefined = onTeamPlan ? team?.machine ?? setUp : account?.status === "connected" ? account.machine ?? setUp : undefined;
   const enrollment = account?.status === "connecting" ? account.enrollment : undefined;
-  // One place to pay: the subscribe page also redeems unlock codes. The bare pay site is no longer offered.
+  // One place to pay: the unified account centre wallet (MB_RECHARGE_URL / MB_ACCOUNT_CENTER_URL). The legacy recurring
+  // subscription paywall is closed after the cutover, so this add-Cloud action leads to a dreamcoin top-up instead.
   const addCloudButton = <div className="flex flex-col items-start gap-1">
-    <a className="ui-button ui-button-primary" href={siteUrl("pay", "/subscribe?source=client.app_settings")} target="_blank" rel="noreferrer">{t("cloudAccount.subscribe")}</a>
-    <p className="text-[12px] text-ink-secondary">{t("cloudAccount.subscribeNote")}</p>
+    <a className="ui-button ui-button-primary" href={rechargeUrl()} target="_blank" rel="noreferrer">{t("mengbotAccount.topUp")}</a>
   </div>;
   return <>
     <p className="text-[13px] leading-relaxed text-ink-secondary">{t("cloudAccount.optional")}</p>
