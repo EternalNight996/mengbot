@@ -127,12 +127,18 @@ export function mainHasRuntimeError(snapshot: WindowSnapshot): boolean {
     && typeof element.label === "string" && normalizeGuiText(element.label).startsWith("运行出错"));
 }
 
+/** What a person has already put into the main composer. Zero-width cursor markers some editors expose are not text. */
+export function composerDraftText(snapshot: WindowSnapshot): string {
+  const composer = mainComposer(snapshot);
+  return normalizeGuiText(composer?.value).replace(/[\u200b-\u200d\u2060\ufeff]/g, "").trim();
+}
+
 /** A blank new conversation: blank title, the blank-state composer, nothing typed, nothing running, no finished reply. */
 export function isBlankNewConversation(snapshot: WindowSnapshot): boolean {
   if (!isBlankHarnessTitle(snapshot.window_title)) return false;
   const composer = mainComposer(snapshot);
   if (!composer || typeof composer.label !== "string" || !composer.label.startsWith(GUI_COMPOSER_BLANK_PREFIX)) return false;
-  if (normalizeGuiText(composer.value).length > 0) return false;
+  if (composerDraftText(snapshot).length > 0) return false;
   if (isGenerating(snapshot)) return false;
   if (statusDone(snapshot)) return false;
   return true;

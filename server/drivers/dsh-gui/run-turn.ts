@@ -10,13 +10,13 @@
 // Any login / authorization / security dialog stops the turn untouched. Timeouts never resend the prompt.
 import { createCuaCli, discoverHarnessWindow, readWindowSnapshot, resolveCuaDriverPath, type CuaClient } from "./cua-cli.ts";
 import {
-  detectBlockingPrompt, enabledSendButton, extractAssistantAnswer, isBlankHarnessTitle, isBlankNewConversation, isHarnessWindowTitle,
+  composerDraftText, detectBlockingPrompt, enabledSendButton, extractAssistantAnswer, GUI_COMPOSER_BLANK_PREFIX, isBlankHarnessTitle, isBlankNewConversation, isHarnessWindowTitle,
   mainComposer, normalizeGuiText, readTurnState, visibleNewConversationButton, type WindowSnapshot,
 } from "./snapshot.ts";
 
 export type GuiTurnErrorCode =
   | "driver_missing" | "driver_unavailable" | "window_not_found" | "window_changed"
-  | "blocked" | "new_conversation_unavailable" | "new_conversation_failed"
+  | "blocked" | "window_in_use" | "new_conversation_unavailable" | "new_conversation_failed"
   | "input_failed" | "input_mismatch" | "send_unavailable" | "send_unconfirmed"
   | "task_failed" | "timeout" | "protocol" | "empty_prompt" | "aborted" | "driver_error";
 
@@ -35,7 +35,7 @@ export class GuiTurnError extends Error {
 }
 
 const KNOWN_CODES: readonly GuiTurnErrorCode[] = [
-  "driver_missing", "driver_unavailable", "window_not_found", "window_changed", "blocked",
+  "driver_missing", "driver_unavailable", "window_not_found", "window_changed", "blocked", "window_in_use",
   "new_conversation_unavailable", "new_conversation_failed", "input_failed", "input_mismatch",
   "send_unavailable", "send_unconfirmed", "task_failed", "timeout", "protocol", "empty_prompt", "aborted", "driver_error",
 ];
@@ -205,6 +205,10 @@ export async function runGuiTurn(options: GuiTurnOptions): Promise<GuiTurnResult
     // 1. The initial snapshot is only used to locate the visible “新建会话” button; it is never typed into.
     let current = await snap("discover");
     assertUnblocked(current, "discover");
+    // A person may be typing in the app right now. Their draft is theirs: never click away, overwrite or send over it.
+    if (composerDraftText(current).length > 0) {
+      throw new GuiTurnError("window_in_use", "DeepSeek 桌面端正在被使用（输入框里有未发送的文字），已停止；不会抢占窗口、覆盖草稿或发送。请等桌面端空闲后再试。", { stage: "discover" });
+    }
     const newButton = visibleNewConversationButton(current);
     if (!newButton?.element_token) {
       throw new GuiTurnError("new_conversation_unavailable", "找不到可见的「新建会话」按钮，无法安全地开始新会话。", { stage: "new-conversation" });
@@ -217,6 +221,12 @@ export async function runGuiTurn(options: GuiTurnOptions): Promise<GuiTurnResult
       current = await snap("new-conversation");
       assertUnblocked(current, "new-conversation");
       if (isBlankNewConversation(current)) break;
+      // Someone started typing into the brand-new conversation before us: stop at once and leave their words untouched.
+      const draftComposer = mainComposer(current);
+      if (isBlankHarnessTitle(current.window_title) && draftComposer && typeof draftComposer.label === "string"
+        && draftComposer.label.startsWith(GUI_COMPOSER_BLANK_PREFIX) && composerDraftText(current).length > 0) {
+        throw new GuiTurnError("window_in_use", "新建的会话里已经有人开始输入（DeepSeek 桌面端正在被使用），已停止；没有覆盖草稿，也没有发送。", { stage: "new-conversation" });
+      }
       if (now() > blankDeadline) {
         throw new GuiTurnError("new_conversation_failed", "点击「新建会话」后没有进入空白新会话；为避免把旧会话当新会话发送，已停止。", { stage: "new-conversation" });
       }

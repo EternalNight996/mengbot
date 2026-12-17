@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  CuaCliError, DSH_GUI_DRIVER_KIND, DSH_GUI_DISPLAY_NAME, DshGuiDriver, GuiTurnError, createCuaCli, detectBlockingPrompt, enabledSendButton,
+  composerDraftText, CuaCliError, DSH_GUI_DRIVER_KIND, DSH_GUI_DISPLAY_NAME, DshGuiDriver, GuiTurnError, createCuaCli, detectBlockingPrompt, enabledSendButton,
   extractAssistantAnswer, isBlankNewConversation, isGenerating, isHarnessProcessName, mainComposer, parseCuaOutput, prepareGuiPrompt,
   readTurnState, resolveCuaDriverPath, runGuiTurn, statusDone, visibleNewConversationButton, type CuaClient, type CuaWindowRecord, type WindowSnapshot,
 } from "./index.ts";
@@ -54,6 +54,11 @@ function fakeDriver(snapshots: WindowSnapshot[]) {
 }
 
 const fast = { pollIntervalMs: 1, newConversationTimeoutMs: 2_000, deliveryTimeoutMs: 2_000, timeoutMs: 5_000 };
+
+/** A copy of a snapshot whose main composer holds the given text (what a person typing in the app leaves behind). */
+function withComposerValue(snapshot: WindowSnapshot, value: string): WindowSnapshot {
+  return { ...snapshot, elements: (snapshot.elements ?? []).map((element) => element.role === "Edit" && element.frame && element.frame.x >= 280 ? { ...element, value } : element) };
+}
 
 describe("GUI snapshot locators", () => {
   it("picks the large visible 新建会话 button and never the hidden sidebar search Edit", () => {
@@ -114,6 +119,15 @@ describe("GUI snapshot locators", () => {
     expect(readTurnState(failed, FIXTURE_PROMPT).failed).toBe(true);
   });
 
+  it("reads a real draft in the main composer but not zero-width cursor markers", () => {
+    expect(composerDraftText(blankSnapshot())).toBe("");
+    expect(composerDraftText(withComposerValue(blankSnapshot(), "\u200b\u200d\ufeff \u2060"))).toBe("");
+    expect(composerDraftText(withComposerValue(blankSnapshot(), "i \u200b"))).toBe("i");
+    expect(composerDraftText(withComposerValue(oldRunningSnapshot(), "我的草稿"))).toBe("我的草稿");
+    expect(isBlankNewConversation(withComposerValue(blankSnapshot(), "i \u200b"))).toBe(false);
+    expect(isBlankNewConversation(withComposerValue(blankSnapshot(), "\u200b"))).toBe(true);
+  });
+
   it("normalises a prompt to the single line the GUI composer can safely type", () => {
     expect(prepareGuiPrompt("  first line\r\n\tsecond\tline  ")).toBe("first line second line");
     expect(() => prepareGuiPrompt(" \n\t ")).toThrowError(GuiTurnError);
@@ -150,6 +164,19 @@ describe("runGuiTurn with a scripted cua-driver", () => {
     expect(result.text).toBe(FIXTURE_ANSWER);
     expect(result.sawGenerating).toBe(true);
     expect(result.polls).toBe(2);
+  });
+
+  it("does not click 新建会话 while a person has an unsent draft in the current composer", async () => {
+    const { client, calls } = fakeDriver([withComposerValue(oldRunningSnapshot(), "我正在写的问题")]);
+    await expect(runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast })).rejects.toMatchObject({ code: "window_in_use", stage: "discover" });
+    expect(calls.map((call) => call.tool)).toEqual(["get_window_state"]);
+  });
+
+  it("stops untouched when someone starts typing into the new conversation before the driver does", async () => {
+    const { client, calls } = fakeDriver([oldRunningSnapshot(), withComposerValue(blankSnapshot(), "i \u200b")]);
+    await expect(runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast })).rejects.toMatchObject({ code: "window_in_use", stage: "new-conversation" });
+    expect(calls.filter((call) => call.tool === "type_text")).toHaveLength(0);
+    expect(calls.filter((call) => call.tool === "click")).toHaveLength(1);
   });
 
   it("refuses to type into an old conversation when 新建会话 does not lead to a blank new conversation", async () => {
