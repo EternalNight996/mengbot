@@ -20,7 +20,7 @@ const repoRoot = path.resolve(root, '..', '..');          // 仓库根
 const contractsDir = path.join(repoRoot, 'packages', 'contracts');
 const distDir = path.join(root, 'dist');
 
-const SITE_FILES = ['index.html', 'mobile.html', 'business.html', 'contact.html', 'legal.html', '404.html', 'styles.css', 'app.js', 'robots.txt', 'sitemap.xml'];
+const SITE_FILES = ['index.html', 'mobile.html', 'business.html', 'contact.html', 'legal.html', '404.html', 'styles.css', 'home.css', 'app.js', 'robots.txt', 'sitemap.xml'];
 const SITE_DIRS = ['assets'];
 const GENERATED = [path.join('data', 'plans.json')];
 // --no-plans：只构建 dist，不重写 data/plans.json（产物已确定化，这个 flag 现在只用于「确保不写盘」，
