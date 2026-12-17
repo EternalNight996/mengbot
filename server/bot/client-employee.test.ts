@@ -6,8 +6,8 @@ import {
   defaultClientWorkspace,
   parseClientEmployeeSetup,
   validateClientWorkspacePath,
-} from "./client-employee";
-import { migrateClientHostedEmployee } from "./client-hosted-migration";
+} from "./client-employee.js";
+import { migrateClientHostedEmployee, type ClientHostedEmployeeDraft } from "./client-hosted-migration.js";
 
 describe("the employee fields of a creation request", () => {
   it("leaves a request that names no client exactly as it was", () => {
@@ -72,7 +72,7 @@ describe("the removed hosting switch, applied once", () => {
     const report = migrateClientHostedEmployee({
       ...base,
       bots: [],
-      create: (employee) => { created.push(employee as unknown as Record<string, unknown>); return "bot-1"; },
+      create: (employee: ClientHostedEmployeeDraft) => { created.push(employee as unknown as Record<string, unknown>); return "bot-1"; },
       clearFlag,
     });
     expect(report).toEqual({ cleared: true, created: { id: "bot-1", name: "DeepSeek Harness" } });
