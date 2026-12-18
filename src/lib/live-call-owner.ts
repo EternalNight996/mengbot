@@ -2,9 +2,8 @@
  * Who really answers a Live call, and on which model.
  *
  * The call prompt may name a model only when the app would actually dial it. MengBot's own realtime relay
- * is not open in this build: shared/live-providers.ts marks the provider unavailable, and the server
- * refuses to open a session on it (server/live/live-domestic.ts, domesticAddressProblem). One flag drives
- * both sides, so the screen starts naming the model the day that confirmation arrives — never before.
+ * announces `openai-ws` in its catalogue now, so the provider is open; a call also does not depend on chat
+ * takeover — the realtime channel is its own capability and answers whenever the catalogue publishes it.
  */
 import { aiModelName } from "../../shared/ai-settings";
 import { domesticLiveProvider } from "../../shared/live-providers";
@@ -43,7 +42,6 @@ export interface LiveCallOwnerInput {
  * (server/live/live-settings.ts). The assignment covers a config written before that resolution.
  */
 export function mengbotLiveModel(input: LiveCallOwnerInput): string | null {
-  if (!input.takeover) return null;
   if (!(input.transportOpen ?? mengbotLiveTransportOpen())) return null;
   if (input.live?.provider !== "mengbot") return null;
   const resolved = input.live.liveModel?.trim();

@@ -76,6 +76,18 @@ describe("the one AI model resolver", () => {
     expect(result).toMatchObject({ ok: true, source: "own", provider: "openai", model: "gpt-image-2" });
   });
 
+  it("a call uses the gateway's published realtime model even while chat takeover is off", () => {
+    setAiCatalogForTesting(aggregateCatalog(), "aggregate");
+    const result = resolveAiModel({ ...cfg, ai: { takeover: false, caps: {} } } as AppConfig, "call", "call");
+    expect(result).toMatchObject({ ok: true, source: "mb", model: "live-one" });
+  });
+
+  it("a call the person explicitly disabled is not sent to the aggregate", () => {
+    setAiCatalogForTesting(aggregateCatalog(), "aggregate");
+    const result = resolveAiModel({ ...cfg, ai: { takeover: false, caps: {}, disabled: ["call"] } } as AppConfig, "call", "call");
+    expect(result).not.toMatchObject({ source: "mb" });
+  });
+
   it("takeover on falls back to own and records the fallback when the aggregate is not connected", () => {
     setAiCatalogForTesting(aggregateCatalog(), "aggregate");
     const result = resolveAiModel({ ...cfg, mengbotAccount: undefined, openaiCompat: undefined } as AppConfig, "image", "image");

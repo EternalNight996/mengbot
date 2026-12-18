@@ -57,6 +57,11 @@ export function capabilityWiring(bundle: VendorBundle, capability: Capability): 
       // the capability can be filled.
       const known = domesticLiveProvider(provider);
       if (known?.unavailable && entry.protocol !== "openai-ws") return { status: "not-wired", reason: known.unavailable };
+      // Our gateway relays only the OpenAI event stream: an entry that does not announce that transport is not
+      // something this build can dial, however many models it lists.
+      if (provider === "mengbot" && entry.protocol !== "openai-ws") {
+        return { status: "not-wired", reason: "网关的实时语音还没有在目录里确认 transport（需要 protocol: openai-ws）。" };
+      }
       return { status: "wired", slot: "openaiLiveKey", patch: { live: { provider, liveEndpoint: entry.baseUrl, liveModel: entry.model } } };
     }
     case "decision":

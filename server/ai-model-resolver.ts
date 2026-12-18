@@ -456,6 +456,12 @@ export function resolveAiModel(cfg: AppConfig, capability: AiCapabilityId, opera
     return fail(capability, operation, "no-model", "no-model");
   }
 
+  // Realtime is its own gateway capability, not chat takeover: when MengBot publishes an openai-ws call channel and
+  // the account is connected, a call uses it even while chat takeover is off. A fixed call model was handled above.
+  if (capability === "call" && !cfg.ai?.disabled?.includes("call") && gatewayCredential(cfg)) {
+    const preferredCall = mb.find((entry) => entry.protocol === "openai-ws") ?? mb[0];
+    if (preferredCall) return mbResolution(capability, operation, preferredCall, cfg, "takeover-mengbot");
+  }
   const ownEntry = own.find((entry) => entry.available);
   if (ownEntry) return ownResolution(capability, operation, ownEntry, "own-auto");
   return fail(capability, operation, "no-model", "no-model");

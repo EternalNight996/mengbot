@@ -44,13 +44,12 @@ export const DOMESTIC_LIVE_PROVIDERS: readonly DomesticLiveProvider[] = [
     name: "MengBot 聚合实时语音",
     protocol: "openai-ws",
     endpoint: "wss://apikey.mengbot.com.cn/v1/realtime",
-    model: "mengbot-realtime",
+    model: "moss-vl-realtime-1.0",
     docsUrl: "https://mengbot.com.cn/docs/capabilities",
     inputRate: 16_000,
     outputRate: 24_000,
-    // The relay is in place, but the upstream has not confirmed the transport yet: filling this capability now would
-    // look like a working setting and fail mid-call. It opens by itself once the catalogue names `openai-ws`.
-    unavailable: "网关的实时语音还在等上游确认 transport（probe-channels 未通过），这个版本先别填；确认后目录里会带上协议，这里自动开通。",
+    // The gateway catalogue now publishes this channel with protocol `openai-ws` and model moss-vl-realtime-1.0,
+    // so the relay is open.
     voices: [],
   },
   {
