@@ -5470,15 +5470,16 @@ ROUTES.push(createLiveDomesticRoutes({
     if (!domestic) return null;
     // The voice model speaks as the bot whose call this is, so it is told that bot's name, job and description.
     const bot = botId ? store.bot(botId) : null;
+    const role = bot ? cfg.live?.roles?.[bot.id] : undefined;
     return {
       provider: domestic.provider,
       endpoint: domestic.endpoint || cfg.live?.liveEndpoint || "",
       model: domestic.model || cfg.live?.liveModel || "",
       key: liveCallSettings(cfg).key,
-      voice: cfg.live?.voice ?? "",
-      instructions: domesticLiveInstructions(bot),
-      // It introduces itself by name before the person says anything.
-      greeting: domesticLiveGreeting(bot),
+      voice: role?.voice?.trim() || cfg.live?.voice || "",
+      instructions: domesticLiveInstructions(bot, role),
+      // It introduces itself by name before the person says anything (unless this bot's role turned that off).
+      ...(role?.greetingEnabled === false ? {} : { greeting: domesticLiveGreeting(bot, role) }),
       // The bot does the work; the voice model asks for it and speaks the answer.
       delegation: true,
     };

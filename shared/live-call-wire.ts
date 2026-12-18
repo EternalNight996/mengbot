@@ -66,6 +66,22 @@ export type LiveProviderChoice = LiveProvider | DomesticLiveProviderId;
 /** `live`: the key saved for Live calls only; `openai`: the OpenAI API key from Settings → API keys, used when there is no `live` key. */
 export type LiveKeySource = "live" | "openai";
 
+/** One bot's character in a voice call: how it introduces itself, its style, voice and opening line. */
+export interface LiveRole {
+  /** The name it uses on a call; empty follows the bot's own name. */
+  name?: string;
+  /** Preset id shown as the selected chip ("gentle", "advisor", "energetic", "calm", "custom"). */
+  type?: string;
+  /** Speaking style and persona rules, appended to what the voice model is told. */
+  prompt?: string;
+  /** MOSS voice id for this bot. Empty uses the offered warm default. */
+  voice?: string;
+  /** Opening line template; {name} is replaced by the call name. */
+  greeting?: string;
+  /** False silences the opening greeting for this bot. */
+  greetingEnabled?: boolean;
+}
+
 /** Non-secret Live settings, as GET /api/config and PATCH /api/live/settings report them. */
 export interface LiveSettings {
   /** A Live call has everything it needs: a key (`keySource` says which; never the key itself) and, for Azure, a valid endpoint and deployment. */
@@ -84,4 +100,6 @@ export interface LiveSettings {
   voice: string;
   readTypedReplies: boolean;
   idleMinutes: number;
+  /** Per-bot call characters, keyed by bot id. */
+  roles?: Record<string, LiveRole>;
 }

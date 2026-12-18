@@ -268,6 +268,16 @@ describe("a session", () => {
     expect(domesticLiveGreeting(null)).toBe("您好，我是您的智能助手，请问有什么可以帮到您？");
   });
 
+  it("lets a bot's own call role rename it, add its speaking style and write its opening line", () => {
+    expect(domesticLiveGreeting({ name: "小光" }, { name: "小秘书", greeting: "你好，我是{name}，很高兴接到您的电话。" })).toBe("你好，我是小秘书，很高兴接到您的电话。");
+    expect(domesticLiveGreeting({ name: "小光" }, { greeting: "您好，我是{name}，请问有什么可以帮到您？" })).toBe("您好，我是小光，请问有什么可以帮到您？");
+    const instructions = domesticLiveInstructions({ name: "小光", title: "助理" }, { name: "小秘书", prompt: "说话温柔，称呼对方为您。" });
+    expect(instructions).toContain("You are the voice of 小秘书, 助理");
+    expect(instructions).toContain("说话温柔，称呼对方为您。");
+    // Without a role the old behaviour is unchanged.
+    expect(domesticLiveInstructions({ name: "小光" })).toContain("You are the voice of 小光,");
+  });
+
   it("sends the bot's instructions before the microphone, on the vendor's session.update", async () => {
     const socket = new FakeSocket();
     const opening = openDomesticSession({ ...MOSS, instructions: "You are Pepper." }, () => {}, { connect: () => socket });

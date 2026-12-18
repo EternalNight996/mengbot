@@ -1,5 +1,6 @@
 // Live calls' settings in config.json: schema, type and environment overrides, kept out of server/config.ts.
 import { z } from "zod";
+import type { LiveRole } from "../../shared/live-call-wire.ts";
 import { domesticLiveProvider, DOMESTIC_LIVE_PROVIDERS, isDomesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers.ts";
 
 export const LIVE_KEY_NEEDS_ENDPOINT = "Save the Azure endpoint first: a Live key works only with the endpoint it was saved for.";
@@ -12,6 +13,18 @@ const PROVIDER_IDS = ["openai", "azure", ...DOMESTIC_LIVE_PROVIDERS.map((provide
 const NOWHERE = "nowhere";
 
 /** Live calls: `key` is a key for Live calls only; with `provider` "openai" (the default) a call without one uses `openai.key`, with "azure" it is the Azure resource's key and is required. `keyFor` says where `key` may go (`liveKeyTarget`): the server sets it when the key is saved and never takes it from a request; absent, the key is from before Azure was offered, so OpenAI's. `azureEndpoint` is the resource URL and `azureDeployment` the gpt-live-1 deployment name. `voice` is a GPT-Live voice. */
+/** One bot's call character. Bounded and trimmed; unknown fields are rejected. */
+export const liveRoleSchema = z.object({
+  name: z.string().trim().max(80).optional(),
+  type: z.string().trim().max(40).regex(/^[\w-]*$/).optional(),
+  prompt: z.string().max(8_000).optional(),
+  voice: z.string().trim().max(80).regex(/^[\w.-]*$/).optional(),
+  greeting: z.string().max(2_000).optional(),
+  greetingEnabled: z.boolean().optional(),
+}).strict();
+
+export const liveRoleMapSchema = z.record(z.string().regex(/^[\w-]{1,120}$/), liveRoleSchema);
+
 export const liveConfigSchema = z.object({
   key: z.string().optional(),
   keyFor: z.string().max(300).optional(),
@@ -25,6 +38,8 @@ export const liveConfigSchema = z.object({
   voice: z.string().trim().max(80).regex(/^[\w.-]*$/, "a Live voice is a voice id with letters, digits, '.', '_' and '-'").optional(),
   readTypedReplies: z.boolean().optional(),
   idleMinutes: z.number().int().min(1).max(60).optional(),
+  // Per-bot call characters (name, speaking style, voice, opening line). Keyed by bot id.
+  roles: liveRoleMapSchema.optional(),
 });
 
 export interface LiveConfig {
@@ -38,6 +53,7 @@ export interface LiveConfig {
   voice?: string;
   readTypedReplies?: boolean;
   idleMinutes?: number;
+  roles?: Record<string, LiveRole>;
 }
 
 /** Where a key saved now may go: "openai", "azure:<host>", or "domestic:<host>"; null while a host is chosen with no endpoint to tie the key to. */

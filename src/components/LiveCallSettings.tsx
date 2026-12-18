@@ -8,13 +8,15 @@ import { api, useStore, type ConfigStatus } from "@/state/store";
 import type { LiveSettings } from "../../shared/wire";
 import { LiveKeySetup } from "./LiveKeySetup";
 import { LiveProviderSettings } from "./LiveProviderSettings";
+import { LiveRoleDialog } from "./LiveRoleDialog";
 import { KeysLink } from "./keys/KeysLink";
 import { Select } from "./Select";
 
 const IDLE_CHOICES = [1, 2, 3, 5, 10, 15, 30, 60];
 
-export function LiveCallSettings({ onClose }: { onClose: () => void }) {
+export function LiveCallSettings({ onClose, botId }: { onClose: () => void; /** The bot whose call role is edited; absent hides the role entry. */ botId?: string }) {
   const { state, dispatch } = useStore();
+  const [roleOpen, setRoleOpen] = useState(false);
   const live: LiveSettings = state.config?.live ?? { configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 };
   const [saving, setSaving] = useState(false);
   const [changingKey, setChangingKey] = useState(false);
@@ -71,6 +73,13 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
         onClose();
       }}
     >
+      {botId && (
+        <button type="button" data-call-role-open onClick={() => setRoleOpen(true)}
+          className="flex items-center justify-between gap-2 rounded-lg border border-accent-border/70 bg-accent/[0.07] px-3 py-2 text-left text-[13px] font-medium text-ink hover:bg-accent/15">
+          <span>{t("call.live.role")}</span><span className="text-[11.5px] font-normal text-accent">{t("call.live.roleOpen")} →</span>
+        </button>
+      )}
+      {roleOpen && botId && <LiveRoleDialog botId={botId} onClose={() => setRoleOpen(false)} />}
       <LiveProviderSettings />
       <label className="flex items-center justify-between gap-2">
         <span className="text-ink-secondary">{t("call.live.voice")}</span>

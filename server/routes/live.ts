@@ -1,7 +1,8 @@
 // The provider key is never read or written here; without one a start answers 409 `needsKey`. A phone can never send device-revoked.
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
-import type { LiveProviderChoice, LiveSettings } from "../../shared/wire.ts";
+import type { LiveProviderChoice, LiveRole, LiveSettings } from "../../shared/wire.ts";
+import { liveRoleMapSchema } from "../live/live-config.ts";
 import { DOMESTIC_LIVE_PROVIDERS } from "../../shared/live-providers.ts";
 import type { DomesticSessionConfig } from "../live/live-domestic.ts";
 import { azureLiveDeployment, azureOpenAiRoot, LiveSessionError, MAX_SDP_BYTES } from "../live/live-call.ts";
@@ -16,7 +17,7 @@ export interface LiveRouteDeps {
   probeDomestic?: (config: DomesticSessionConfig) => Promise<{ ok: true; latencyMs: number; provider: string } | { ok: false; reason: string }>;
   resolveTarget(botId: string, threadId: string | undefined): { botId: string; botName: string; threadId: string } | null;
   settings(): LiveSettings;
-  saveSettings(patch: { provider?: LiveProviderChoice; azureEndpoint?: string; azureDeployment?: string; liveEndpoint?: string; liveModel?: string; voice?: string; readTypedReplies?: boolean; idleMinutes?: number }): Promise<LiveSettings>;
+  saveSettings(patch: { provider?: LiveProviderChoice; azureEndpoint?: string; azureDeployment?: string; liveEndpoint?: string; liveModel?: string; voice?: string; readTypedReplies?: boolean; idleMinutes?: number; roles?: Record<string, LiveRole> }): Promise<LiveSettings>;
 }
 
 const id = z.string().regex(/^[\w-]{1,120}$/);
@@ -44,6 +45,7 @@ const settingsBody = z.object({
   voice: z.string().trim().max(80).regex(/^[\w.-]*$/).optional(),
   readTypedReplies: z.boolean().optional(),
   idleMinutes: z.number().int().min(1).max(60).optional(),
+  roles: liveRoleMapSchema.optional(),
 }).strict();
 
 const DEVICE_ID = /^[\w-]{1,128}$/;

@@ -166,5 +166,6 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
     voice: cfg.live?.voice ?? "",
     readTypedReplies: cfg.live?.readTypedReplies ?? true,
     idleMinutes: Number.isInteger(minutes) && minutes! >= 1 && minutes! <= 60 ? minutes! : LIVE_IDLE_MINUTES_DEFAULT,
+    ...(cfg.live?.roles && Object.keys(cfg.live.roles).length ? { roles: structuredClone(cfg.live.roles) } : {}),
   };
 }

@@ -377,7 +377,9 @@ export async function openDomesticSession(
       microphone = true;
       // Our gateway relays MOSS: pick the offered voice (warm female by default) before anyone speaks.
       if (provider.id === "mengbot") {
-        const chosen = provider.voices.find((option) => option.id === config.voice?.trim())?.id ?? provider.voices[0]?.id;
+        const asked = config.voice?.trim() ?? "";
+        // An offered voice or a MOSS voice id (uuid) chosen by the person; anything else falls back to the warm default.
+        const chosen = provider.voices.some((option) => option.id === asked) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(asked) ? asked : provider.voices[0]?.id;
         if (chosen) socket.send(domesticVoiceFrame(chosen));
       }
       const instructions = config.instructions?.trim();

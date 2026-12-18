@@ -9,13 +9,15 @@ import { openDomesticSession, type DomesticEvent, type DomesticSession, type Dom
 
 /** What the voice model is told about the bot it speaks for: its name, its job, and that it answers as itself.
  * The vendor model is the one talking, so this is the whole persona the call has. */
-export function domesticLiveInstructions(bot: { name?: string; title?: string; description?: string } | null | undefined): string {
+export function domesticLiveInstructions(bot: { name?: string; title?: string; description?: string } | null | undefined, role?: { name?: string; prompt?: string } | null): string {
   const oneLine = (value: string | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
-  const name = oneLine(bot?.name) || "the assistant";
+  const name = oneLine(role?.name) || oneLine(bot?.name) || "the assistant";
   const title = oneLine(bot?.title);
   const description = oneLine(bot?.description).slice(0, 400);
+  const style = (role?.prompt ?? "").trim().slice(0, 8_000);
   return [
     `You are the voice of ${name}${title ? `, ${title}` : ""}, an agent that runs in MengBot on this computer.${description ? ` ${description}` : ""}`,
+    ...(style ? [`The person gave you this character and speaking style for calls; keep it in every reply: ${style}`] : []),
     // The vendor's model is only the mouth: the bot that owns the chat is the one that knows the files, the tools and
     // the conversation, so every request goes there instead of being answered from the voice model's own knowledge.
     "You are only the voice: you cannot read files, run tools, look things up or answer from your own knowledge.",
@@ -27,10 +29,13 @@ export function domesticLiveInstructions(bot: { name?: string; title?: string; d
   ].join("\n");
 }
 
-/** The first words of a call: the assistant introduces itself by name and asks how it can help. Said before anyone speaks. */
-export function domesticLiveGreeting(bot: { name?: string } | null | undefined): string {
-  const name = (bot?.name ?? "").replace(/\s+/g, " ").trim() || "您的智能助手";
-  return `您好，我是${name}，请问有什么可以帮到您？`;
+/** The first words of a call: the role's own opening line (or the default hello), with {name} replaced by its call name. */
+export function domesticLiveGreeting(bot: { name?: string } | null | undefined, role?: { name?: string; greeting?: string; greetingEnabled?: boolean } | null): string {
+  const clean = (value: string | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
+  const name = clean(role?.name) || clean(bot?.name) || "您的智能助手";
+  const template = (role?.greeting ?? "").trim();
+  const line = (template || "您好，我是{name}，请问有什么可以帮到您？").replace(/\{name\}/g, name);
+  return line.slice(0, 2_000);
 }
 
 export interface DomesticUpgrade {

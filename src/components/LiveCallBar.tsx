@@ -219,6 +219,7 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
       {settingsOpen && (
         <div className="absolute bottom-full right-0 z-40 mb-2">
           <LiveCallSettings
+            botId={bot.id}
             onClose={() => {
               setSettingsOpen(false);
               gearRef.current?.focus();
