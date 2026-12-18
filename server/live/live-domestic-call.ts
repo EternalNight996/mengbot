@@ -27,6 +27,12 @@ export function domesticLiveInstructions(bot: { name?: string; title?: string; d
   ].join("\n");
 }
 
+/** The first words of a call: the assistant introduces itself by name and asks how it can help. Said before anyone speaks. */
+export function domesticLiveGreeting(bot: { name?: string } | null | undefined): string {
+  const name = (bot?.name ?? "").replace(/\s+/g, " ").trim() || "您的智能助手";
+  return `您好，我是${name}，请问有什么可以帮到您？`;
+}
+
 export interface DomesticUpgrade {
   readonly req: IncomingMessage;
   readonly socket: Socket;

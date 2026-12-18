@@ -215,7 +215,7 @@ import { createLiveSession, liveAttachUrl, liveHistoryFrom, LiveSessionError, ty
 import { LiveCallController, LiveCallSignedOutError, openLiveSocket } from "./live/live-call-controller.ts";
 import { liveCallSettings, liveDomesticSettings, liveSettingsFor, saveLiveSettings } from "./live/live-settings.ts";
 import { probeDomesticSession } from "./live/live-domestic.ts";
-import { DomesticLiveCalls, domesticLiveInstructions } from "./live/live-domestic-call.ts";
+import { DomesticLiveCalls, domesticLiveGreeting, domesticLiveInstructions } from "./live/live-domestic-call.ts";
 import { createLiveDomesticRoutes } from "./routes/live-domestic.ts";
 import { azureLiveCallRefusal, liveScopeRefusal } from "./live/live-access.ts";
 import { recordLiveCall, spokenLineFields, titleLiveCall } from "./live/live-call-record.ts";
@@ -5477,6 +5477,8 @@ ROUTES.push(createLiveDomesticRoutes({
       key: liveCallSettings(cfg).key,
       voice: cfg.live?.voice ?? "",
       instructions: domesticLiveInstructions(bot),
+      // It introduces itself by name before the person says anything.
+      greeting: domesticLiveGreeting(bot),
       // The bot does the work; the voice model asks for it and speaks the answer.
       delegation: true,
     };

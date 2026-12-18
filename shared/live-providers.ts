@@ -49,10 +49,15 @@ export const DOMESTIC_LIVE_PROVIDERS: readonly DomesticLiveProvider[] = [
     model: "moss-vl-realtime-1.0",
     docsUrl: "https://mengbot.com.cn/docs/capabilities",
     inputRate: 16_000,
-    outputRate: 24_000,
-    // The gateway catalogue now publishes this channel with protocol `openai-ws` and model moss-vl-realtime-1.0,
-    // so the relay is open.
-    voices: [],
+    // MOSS standard profile downlinks PCM16 at 48 kHz (the same as the direct MOSS provider). Declaring 24 kHz made
+    // the browser replay 48 kHz speech at half speed, which is what made the voice sound wrong.
+    outputRate: 48_000,
+    // MOSS built-in voices (ids from its voice list). The first one is the default: a warm female voice, switched on
+    // with change_voice as soon as the session is attached. Both names are needed for the settings dropdown.
+    voices: [
+      { id: "6c3152b1-1d4f-4e49-ade3-09f447712fec", label: "暖暖（女声）" },
+      { id: "6cc93520-3207-4f7a-bca9-2d560b9c306b", label: "沐沐（男声）" },
+    ],
   },
   {
     id: "moss",

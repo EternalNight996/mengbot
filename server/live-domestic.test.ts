@@ -3,8 +3,10 @@ import {
   domesticAckFrame,
   domesticAddressProblem,
   domesticAudioFrame,
+  domesticGreetingFrame,
   domesticHeaders,
   domesticInstructionsFrame,
+  domesticVoiceFrame,
   domesticInterruptFrame,
   domesticMicFrame,
   domesticOpeningFrame,
@@ -16,7 +18,7 @@ import {
   type DomesticSocket,
   type DomesticSessionConfig,
 } from "./live/live-domestic.ts";
-import { domesticLiveInstructions } from "./live/live-domestic-call.ts";
+import { domesticLiveGreeting, domesticLiveInstructions } from "./live/live-domestic-call.ts";
 
 /** A socket that records what was sent and lets a test play the vendor's side. */
 class FakeSocket implements DomesticSocket {
@@ -238,6 +240,32 @@ describe("a session", () => {
       { action: "session.thinking.append", content: "账单接口返回 200", delegation_id: "d1" },
       { action: "session.delegation.cancel", delegation_id: "d1", reason: "person hung up" },
     ]);
+  });
+
+  it("switches the gateway call to a warm voice and speaks the named greeting before the microphone opens", async () => {
+    const socket = new FakeSocket();
+    const config: DomesticSessionConfig = {
+      ...MOSS, provider: "mengbot", endpoint: "wss://apikey.mengbot.com.cn/v1/realtime", model: "moss-vl-realtime-1.0",
+      voice: "", instructions: "You are Pepper.", greeting: "您好，我是小光，请问有什么可以帮到您？",
+    };
+    const opening = openDomesticSession(config, () => {}, { connect: () => socket });
+    socket.open();
+    await opening;
+    socket.json({ action: "session_attached", data: { session_id: "s" } });
+    expect(socket.sent.slice(1).map((frame) => JSON.parse(String(frame)))).toEqual([
+      { action: "change_voice", voice_name: "6c3152b1-1d4f-4e49-ade3-09f447712fec" },
+      { action: "session.update", session: { instructions: "You are Pepper." } },
+      { action: "response.create", event_id: "mengbot-greeting", response: { speech: "您好，我是小光，请问有什么可以帮到您？", interrupt: false } },
+      { action: "mic_state", enabled: true },
+    ]);
+    // A voice the person picked in settings is honoured; frame builders trim and bound what they send.
+    expect(JSON.parse(domesticVoiceFrame(" 6cc93520-3207-4f7a-bca9-2d560b9c306b "))).toEqual({ action: "change_voice", voice_name: "6cc93520-3207-4f7a-bca9-2d560b9c306b" });
+    expect(JSON.parse(domesticGreetingFrame(" 你好 "))).toEqual({ action: "response.create", event_id: "mengbot-greeting", response: { speech: "你好", interrupt: false } });
+  });
+
+  it("greets with the bot's own name, falling back to a plain assistant", () => {
+    expect(domesticLiveGreeting({ name: "deepseek 小光" })).toBe("您好，我是deepseek 小光，请问有什么可以帮到您？");
+    expect(domesticLiveGreeting(null)).toBe("您好，我是您的智能助手，请问有什么可以帮到您？");
   });
 
   it("sends the bot's instructions before the microphone, on the vendor's session.update", async () => {

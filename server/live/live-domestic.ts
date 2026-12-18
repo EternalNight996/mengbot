@@ -37,6 +37,8 @@ export interface DomesticSessionConfig {
   instructions?: string;
   /** Hand the work to the app's own bot (MOSS's client delegation) instead of letting the voice model answer alone. */
   delegation?: boolean;
+  /** Said by the voice first, as soon as the session is attached: the opening greeting of the call. */
+  greeting?: string;
 }
 
 /** What the rest of the app hears from a vendor session. */
@@ -148,6 +150,16 @@ export function domesticOpeningFrame(config: DomesticSessionConfig): string {
     ...(config.instructions?.trim() ? { instructions: config.instructions.trim().slice(0, 8_000) } : {}),
   };
   return JSON.stringify({ type: "session.update", session });
+}
+
+/** MOSS: switch the voice of a live session. The next answer (our greeting, or the first reply) uses it. */
+export function domesticVoiceFrame(voiceName: string): string {
+  return JSON.stringify({ action: "change_voice", voice_name: voiceName.trim() });
+}
+
+/** MOSS: the app speaking first. `speech` is read out verbatim; the greeting uses this so the opening words are ours, not the model's. */
+export function domesticGreetingFrame(text: string, eventId = "mengbot-greeting"): string {
+  return JSON.stringify({ action: "response.create", event_id: eventId, response: { speech: text.trim().slice(0, 2_000), interrupt: false } });
 }
 
 /** Frames that carry a reply's audio, and the ones that end a reply, per protocol. */
@@ -363,8 +375,16 @@ export async function openDomesticSession(
     // MOSS takes the microphone switch and the session's instructions only once the session is attached.
     if (provider.protocol === "moss" && event.kind === "ready" && !microphone) {
       microphone = true;
+      // Our gateway relays MOSS: pick the offered voice (warm female by default) before anyone speaks.
+      if (provider.id === "mengbot") {
+        const chosen = provider.voices.find((option) => option.id === config.voice?.trim())?.id ?? provider.voices[0]?.id;
+        if (chosen) socket.send(domesticVoiceFrame(chosen));
+      }
       const instructions = config.instructions?.trim();
       if (instructions) socket.send(domesticInstructionsFrame(instructions));
+      // The assistant greets first: the app asks the voice to read our opening line aloud, nobody has spoken yet.
+      const greeting = config.greeting?.trim();
+      if (greeting) socket.send(domesticGreetingFrame(greeting));
       socket.send(domesticMicFrame(true));
     }
     onEvent(event);
