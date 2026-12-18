@@ -91,6 +91,13 @@ describe("frames", () => {
     expect(JSON.parse(domesticInstructionsFrame("You are Pepper."))).toEqual({ action: "session.update", session: { instructions: "You are Pepper." } });
   });
 
+  it("attaches the MengBot gateway relay with a MOSS attach_session, never an OpenAI session.update", () => {
+    const GATEWAY: DomesticSessionConfig = { ...MOSS, provider: "mengbot", endpoint: "wss://apikey.mengbot.com.cn/v1/realtime", model: "moss-vl-realtime-1.0" };
+    expect(domesticAddressProblem(GATEWAY)).toBeNull();
+    expect(domesticUrl(GATEWAY)).toBe("wss://apikey.mengbot.com.cn/v1/realtime?model=moss-vl-realtime-1.0");
+    expect(JSON.parse(domesticOpeningFrame(GATEWAY))).toEqual({ action: "attach_session", session_id: null });
+  });
+
   it("opens an OpenAI-compatible session with voice and instructions", () => {
     const frame = JSON.parse(domesticOpeningFrame(DASHSCOPE));
     expect(frame.type).toBe("session.update");

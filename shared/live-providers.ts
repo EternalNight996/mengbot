@@ -38,11 +38,13 @@ export interface DomesticLiveProvider {
 
 export const DOMESTIC_LIVE_PROVIDERS: readonly DomesticLiveProvider[] = [
   {
-    // Our own gateway, one key for every capability. The address is the contract's (docs/apikey-capability-contract.md
-    // §10): the gateway relays the OpenAI event stream itself, so nothing here speaks a private protocol.
+    // Our own gateway, one key for every capability. Its catalogue names the model under `openai-ws`, but the relay
+    // behind moss-vl-realtime-1.0 is engine "moss" (protocol moss-live): it forwards MOSS frames as they are, so the
+    // client speaks MOSS directly — attach_session first, then binary PCM and {action,data} events. Sending an OpenAI
+    // session.update to it is refused with "Invalid attach request".
     id: "mengbot",
     name: "MengBot 聚合实时语音",
-    protocol: "openai-ws",
+    protocol: "moss",
     endpoint: "wss://apikey.mengbot.com.cn/v1/realtime",
     model: "moss-vl-realtime-1.0",
     docsUrl: "https://mengbot.com.cn/docs/capabilities",
