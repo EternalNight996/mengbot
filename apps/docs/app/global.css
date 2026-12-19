@@ -91,10 +91,13 @@ body {
 }
 
 .mengbot-product-shot-frame {
+  position: relative;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--mengbot-line) 88%, transparent);
   border-radius: 1.25rem;
-  background: #0a0a0b;
+  background:
+    radial-gradient(circle at 78% 18%, rgb(108 76 255 / 16%), transparent 46%),
+    #0a0a0b;
   box-shadow:
     0 1px 1px color-mix(in srgb, var(--mengbot-ink) 5%, transparent),
     0 22px 60px color-mix(in srgb, var(--mengbot-ink) 10%, transparent);
@@ -105,6 +108,43 @@ body {
   width: 100%;
   max-height: 38rem;
   object-fit: cover;
+}
+
+.mengbot-product-shot-badge {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.32rem 0.62rem;
+  border: 1px solid rgb(205 190 255 / 34%);
+  border-radius: 0.5rem;
+  background: rgb(17 11 35 / 84%);
+  box-shadow:
+    0 2px 8px rgb(4 2 12 / 35%),
+    inset 0 1px 0 rgb(255 255 255 / 6%);
+  color: #f1eaff;
+  font-size: 0.68rem;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
+  backdrop-filter: blur(8px) saturate(1.15);
+}
+
+.mengbot-product-shot-badge::before {
+  content: '';
+  flex: none;
+  width: 0.38rem;
+  height: 0.38rem;
+  border-radius: 999px;
+  background: #5eead4;
+  box-shadow: 0 0 0 2px rgb(94 234 212 / 15%);
 }
 
 .mengbot-product-shot figcaption {
@@ -196,5 +236,12 @@ body {
 
   .mengbot-product-shot-frame {
     border-radius: 0.9rem;
+  }
+
+  .mengbot-product-shot-badge {
+    top: 0.5rem;
+    right: 0.5rem;
+    padding: 0.26rem 0.5rem;
+    font-size: 0.62rem;
   }
 }
