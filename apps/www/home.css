@@ -106,9 +106,9 @@ code{font-family:var(--mono)}
 .float-chip b{font-size:12px;font-weight:700;color:#fff;white-space:nowrap}
 .float-chip small{font-size:10px;color:#b3a3d6;white-space:nowrap}
 .fc-ico{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-size:16px;background:rgba(139,108,255,.16);border:1px solid rgba(167,139,250,.26);flex:none}
-.fc-a{left:-18px;top:0;animation-delay:-1.2s}
+.fc-a{left:-18px;top:-36px;animation-delay:-1.2s}
 .fc-b{right:-10px;bottom:36px;animation-delay:-3.4s}
-.fc-c{left:14px;bottom:-6px;animation-delay:-2.2s}
+.fc-c{left:14px;bottom:-14px;animation-delay:-2.2s}
 
 /* ── 数字条 ── */
 .stat-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:6px 0 8px;border-radius:20px;overflow:hidden;background:rgba(167,139,250,.14);border:1px solid rgba(167,139,250,.16);box-shadow:0 18px 42px rgba(0,0,0,.28)}
