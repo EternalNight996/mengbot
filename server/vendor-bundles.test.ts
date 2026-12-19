@@ -61,7 +61,7 @@ describe("what a vendor bundle fills in", () => {
     expect(capabilityWiring(own, "chat")).toMatchObject({
       status: "wired",
       slot: "openaiCompat",
-      patch: { openaiCompat: { url: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash" } },
+      patch: { openaiCompat: { url: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-deepseek-flash" } },
     });
     expect(capabilityWiring(own, "decision")).toMatchObject({ status: "wired", slot: "openrouterDeciderKey" });
     // The static table does not claim live calls at all; the gateway's catalogue is what adds them.
@@ -75,7 +75,7 @@ describe("what a vendor bundle fills in", () => {
       ...vendorBundle(OWN_GATEWAY_BUNDLE_ID)!,
       capabilities: {
         ...vendorBundle(OWN_GATEWAY_BUNDLE_ID)!.capabilities,
-        realtime: { baseUrl: "wss://apikey.mengbot.com.cn/v1/realtime", model: "mengbot-realtime", auth: "bearer" as const },
+        realtime: { baseUrl: "wss://apikey.mengbot.com.cn/api/v1/realtime", model: "mengbot-realtime", auth: "bearer" as const },
       },
     };
     const realtime = capabilityWiring(withLive, "realtime");
@@ -89,7 +89,7 @@ describe("what a vendor bundle fills in", () => {
       ...vendorBundle(OWN_GATEWAY_BUNDLE_ID)!,
       capabilities: {
         realtime: {
-          baseUrl: "wss://apikey.mengbot.com.cn/v1/realtime",
+          baseUrl: "wss://apikey.mengbot.com.cn/api/v1/realtime",
           model: "mengbot-realtime",
           auth: "bearer" as const,
           protocol: "openai-ws",
@@ -99,7 +99,7 @@ describe("what a vendor bundle fills in", () => {
     expect(capabilityWiring(agreed, "realtime")).toMatchObject({
       status: "wired",
       slot: "openaiLiveKey",
-      patch: { live: { provider: "mengbot", liveEndpoint: "wss://apikey.mengbot.com.cn/v1/realtime", liveModel: "mengbot-realtime" } },
+      patch: { live: { provider: "mengbot", liveEndpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime", liveModel: "mengbot-realtime" } },
     });
   });
 
@@ -115,14 +115,14 @@ describe("what a vendor bundle fills in", () => {
     const remote = {
       ...vendorBundle(OWN_GATEWAY_BUNDLE_ID)!,
       capabilities: {
-        chat: { baseUrl: "https://apikey.mengbot.com.cn/v1", model: "mengbot-hunyuan", auth: "bearer" as const },
-        image: { baseUrl: "https://apikey.mengbot.com.cn/v1", model: "hy-image", auth: "bearer" as const },
+        chat: { baseUrl: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-hunyuan", auth: "bearer" as const },
+        image: { baseUrl: "https://apikey.mengbot.com.cn/api/v1", model: "hy-image", auth: "bearer" as const },
       },
     };
     const planned = bundlePatch(OWN_GATEWAY_BUNDLE_ID, undefined, [remote]);
     expect(planned.ok).toBe(true);
     if (!planned.ok) return;
-    expect(planned.patch.openaiCompat).toMatchObject({ url: "https://apikey.mengbot.com.cn/v1", model: "mengbot-hunyuan" });
+    expect(planned.patch.openaiCompat).toMatchObject({ url: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-hunyuan" });
     expect(planned.patch.imageGen).toMatchObject({ customModel: "hy-image", provider: "custom" });
   });
 
@@ -131,7 +131,7 @@ describe("what a vendor bundle fills in", () => {
       ...vendorBundle(OWN_GATEWAY_BUNDLE_ID)!,
       capabilities: {
         video: {
-          baseUrl: "https://apikey.mengbot.com.cn/v1",
+          baseUrl: "https://apikey.mengbot.com.cn/api/v1",
           model: "mengbot-video",
           auth: "bearer" as const,
           ...(protocol ? { protocol } : {}),
@@ -154,13 +154,13 @@ describe("what a vendor bundle fills in", () => {
     const gateway = {
       ...vendorBundle(OWN_GATEWAY_BUNDLE_ID)!,
       capabilities: {
-        tts: { baseUrl: "https://apikey.mengbot.com.cn/v1", model: "mengbot-tts", auth: "bearer" as const, protocol: "openai-speech" },
+        tts: { baseUrl: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-tts", auth: "bearer" as const, protocol: "openai-speech" },
       },
     };
     expect(capabilityWiring(gateway, "tts")).toMatchObject({
       status: "wired",
       slot: "ttsCompatKey",
-      patch: { tts: { provider: "chatterbox", baseUrl: "https://apikey.mengbot.com.cn/v1", model: "mengbot-tts" } },
+      patch: { tts: { provider: "chatterbox", baseUrl: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-tts" } },
     });
     // MOSS speaks its own protocol on its own path: pointing the compatible speaker at it would fail on the first word.
     const moss = vendorBundle("moss")!;
@@ -173,7 +173,7 @@ describe("what a vendor bundle fills in", () => {
     if (!planned.ok) return;
     // Pictures come from Ark, everything else from our gateway.
     expect(planned.patch.imageGen).toMatchObject({ provider: "custom", customModel: "doubao-seedream-5-0-pro-260628", customUrl: "https://ark.cn-beijing.volces.com/api/v3" });
-    expect(planned.patch.openaiCompat).toMatchObject({ url: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash" });
+    expect(planned.patch.openaiCompat).toMatchObject({ url: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-deepseek-flash" });
     expect(planned.slots.find((slot) => slot.capability === "image")).toMatchObject({ vendor: "ark", slot: "customImageApiKey" });
     expect(planned.slots.find((slot) => slot.capability === "chat")).toMatchObject({ vendor: OWN_GATEWAY_BUNDLE_ID });
   });
@@ -189,7 +189,7 @@ describe("what a vendor bundle fills in", () => {
     capabilities: {
       ...vendorBundle(OWN_GATEWAY_BUNDLE_ID)!.capabilities,
       image: {
-        baseUrl: "https://apikey.mengbot.com.cn/v1",
+        baseUrl: "https://apikey.mengbot.com.cn/api/v1",
         model: "seedream-image-v5.0-flash",
         auth: "bearer" as const,
         protocol: "openai-images",

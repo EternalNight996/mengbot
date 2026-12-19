@@ -94,9 +94,9 @@ describe("frames", () => {
   });
 
   it("attaches the MengBot gateway relay with a MOSS attach_session, never an OpenAI session.update", () => {
-    const GATEWAY: DomesticSessionConfig = { ...MOSS, provider: "mengbot", endpoint: "wss://apikey.mengbot.com.cn/v1/realtime", model: "moss-vl-realtime-1.0" };
+    const GATEWAY: DomesticSessionConfig = { ...MOSS, provider: "mengbot", endpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime", model: "moss-vl-realtime-1.0" };
     expect(domesticAddressProblem(GATEWAY)).toBeNull();
-    expect(domesticUrl(GATEWAY)).toBe("wss://apikey.mengbot.com.cn/v1/realtime?model=moss-vl-realtime-1.0");
+    expect(domesticUrl(GATEWAY)).toBe("wss://apikey.mengbot.com.cn/api/v1/realtime?model=moss-vl-realtime-1.0");
     expect(JSON.parse(domesticOpeningFrame(GATEWAY))).toEqual({ action: "attach_session", session_id: null });
   });
 
@@ -245,7 +245,7 @@ describe("a session", () => {
   it("switches the gateway call to a warm voice and speaks the named greeting before the microphone opens", async () => {
     const socket = new FakeSocket();
     const config: DomesticSessionConfig = {
-      ...MOSS, provider: "mengbot", endpoint: "wss://apikey.mengbot.com.cn/v1/realtime", model: "moss-vl-realtime-1.0",
+      ...MOSS, provider: "mengbot", endpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime", model: "moss-vl-realtime-1.0",
       voice: "", instructions: "You are Pepper.", greeting: "您好，我是小光，请问有什么可以帮到您？",
     };
     const opening = openDomesticSession(config, () => {}, { connect: () => socket });

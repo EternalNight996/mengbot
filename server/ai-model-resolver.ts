@@ -226,7 +226,7 @@ export function aggregateUsableCapabilityCount(): number {
 export function gatewayCredential(cfg: AppConfig): GatewayCredential | null {
   const account = cfg.mengbotAccount;
   if (account?.connected === true && account.token?.trim()) {
-    return { baseUrl: (account.baseUrl?.trim() || "https://apikey.mengbot.com.cn/v1").replace(/\/+$/, ""), token: account.token.trim() };
+    return { baseUrl: (account.baseUrl?.trim() || "https://apikey.mengbot.com.cn/api/v1").replace(/\/+$/, ""), token: account.token.trim() };
   }
   const url = cfg.openaiCompat?.url?.trim();
   const key = cfg.openaiCompat?.key?.trim();

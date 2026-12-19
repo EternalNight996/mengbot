@@ -34,8 +34,8 @@ describe("what a vendor gives away for free", () => {
     const byName = new Map(DOMESTIC_PRESETS.map((preset) => [preset.name, preset]));
     // MengBot's own gateway: one key, OpenAI-compatible chat plus a keyless health probe.
     expect(byName.get("MengBot 聚合（MengBot Aggregate）")).toMatchObject({
-      url: "https://apikey.mengbot.com.cn/v1",
-      modelsUrl: "https://apikey.mengbot.com.cn/v1/models",
+      url: "https://apikey.mengbot.com.cn/api/v1",
+      modelsUrl: "https://apikey.mengbot.com.cn/api/v1/models",
       healthUrl: "https://apikey.mengbot.com.cn/health",
       kind: "aggregator",
       recommended: true,

@@ -54,10 +54,10 @@ describe("the OpenAI-compatible speech endpoint", () => {
     const calls = stub((url) => url.endsWith("/audio/voices")
       ? json({ voices: [{ id: "female-shaonv", label: "女声·少女" }, { id: "male-qn-badao", label: "男声·霸道" }], models: ["minimax-speech-2.8-hd"] })
       : json({ data: [{ id: "mengbot-deepseek-flash" }, { id: "mengbot-image" }] }));
-    const voices = await chatterbox.listChatterboxVoices("https://apikey.mengbot.com.cn/v1", "sk-gl-1");
+    const voices = await chatterbox.listChatterboxVoices("https://apikey.mengbot.com.cn/api/v1", "sk-gl-1");
     expect(voices).toEqual([{ id: "female-shaonv", label: "女声·少女" }, { id: "male-qn-badao", label: "男声·霸道" }]);
     // 只问了音色清单：对话/图片模型不该出现在这里。
-    expect(calls.map((call) => call.url)).toEqual(["https://apikey.mengbot.com.cn/v1/audio/voices"]);
+    expect(calls.map((call) => call.url)).toEqual(["https://apikey.mengbot.com.cn/api/v1/audio/voices"]);
   });
 
   it("still serves a Chatterbox server that only publishes models", async () => {

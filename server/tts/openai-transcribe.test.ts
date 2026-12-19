@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_OPENAI_ASR_MODEL, transcribeOpenAiCompatible, transcriptionUrl } from "./openai-transcribe.ts";
 
 const audio = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
-const endpoint = { baseUrl: "https://apikey.mengbot.com.cn/v1", key: "sk-gl-x", model: "wand-asr-v1" };
+const endpoint = { baseUrl: "https://apikey.mengbot.com.cn/api/v1", key: "sk-gl-x", model: "wand-asr-v1" };
 
 describe("OpenAI 兼容的转写", () => {
   it("拼地址时不会拼成 /v1/v1，也不会重复路径", () => {
-    expect(transcriptionUrl("https://apikey.mengbot.com.cn/v1")).toBe("https://apikey.mengbot.com.cn/v1/audio/transcriptions");
-    expect(transcriptionUrl("https://apikey.mengbot.com.cn/v1/")).toBe("https://apikey.mengbot.com.cn/v1/audio/transcriptions");
-    expect(transcriptionUrl("https://apikey.mengbot.com.cn/v1/audio/transcriptions")).toBe("https://apikey.mengbot.com.cn/v1/audio/transcriptions");
+    expect(transcriptionUrl("https://apikey.mengbot.com.cn/api/v1")).toBe("https://apikey.mengbot.com.cn/api/v1/audio/transcriptions");
+    expect(transcriptionUrl("https://apikey.mengbot.com.cn/api/v1/")).toBe("https://apikey.mengbot.com.cn/api/v1/audio/transcriptions");
+    expect(transcriptionUrl("https://apikey.mengbot.com.cn/api/v1/audio/transcriptions")).toBe("https://apikey.mengbot.com.cn/api/v1/audio/transcriptions");
   });
 
   it("用 multipart 打 /audio/transcriptions，带上钥匙与模型", async () => {
@@ -16,7 +16,7 @@ describe("OpenAI 兼容的转写", () => {
     const result = await transcribeOpenAiCompatible(audio, "audio/wav", endpoint, send as never);
     expect(result).toEqual({ text: "你好" });
     const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://apikey.mengbot.com.cn/v1/audio/transcriptions");
+    expect(url).toBe("https://apikey.mengbot.com.cn/api/v1/audio/transcriptions");
     expect(init.method).toBe("POST");
     expect((init.headers as Record<string, string>).authorization).toBe("Bearer sk-gl-x");
     const form = init.body as FormData;

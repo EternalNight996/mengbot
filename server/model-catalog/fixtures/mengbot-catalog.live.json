@@ -25,7 +25,7 @@
       },
       "capabilities": {
         "chat": {
-          "base_url": "https://apikey.mengbot.com.cn/v1",
+          "base_url": "https://apikey.mengbot.com.cn/api/v1",
           "model": "mengbot-deepseek-flash",
           "auth": "bearer",
           "protocol": "openai-chat",
@@ -93,7 +93,7 @@
           ]
         },
         "decision": {
-          "base_url": "https://apikey.mengbot.com.cn/v1",
+          "base_url": "https://apikey.mengbot.com.cn/api/v1",
           "model": "deepseek-v4-flash-0731",
           "auth": "bearer",
           "protocol": "openai-chat",
@@ -142,7 +142,7 @@
           ]
         },
         "image": {
-          "base_url": "https://apikey.mengbot.com.cn/v1",
+          "base_url": "https://apikey.mengbot.com.cn/api/v1",
           "model": "seedream-image-v5.0-flash",
           "auth": "bearer",
           "protocol": "openai-images",
@@ -233,7 +233,7 @@
           "reason": "网关渠道没有该协议的通路"
         }
       },
-      "models_endpoint": "https://apikey.mengbot.com.cn/v1/models"
+      "models_endpoint": "https://apikey.mengbot.com.cn/api/v1/models"
     }
   ]
 }

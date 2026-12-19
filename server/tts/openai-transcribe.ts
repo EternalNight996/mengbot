@@ -7,7 +7,7 @@ import { classifyGatewayFailure, type GatewayFailure } from "../gateway-error.ts
 export const DEFAULT_OPENAI_ASR_MODEL = "wand-asr-v1";
 
 export interface TranscribeEndpoint {
-  /** 已在 /v1 上的基址，例如 https://apikey.mengbot.com.cn/v1 */
+  /** 已在 /v1 上的基址，例如 https://apikey.mengbot.com.cn/api/v1 */
   baseUrl: string;
   key: string;
   model?: string;

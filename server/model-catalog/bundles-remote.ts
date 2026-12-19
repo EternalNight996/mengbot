@@ -24,7 +24,7 @@ import {
 import { rechargeUrl } from "../../shared/account-endpoints.mjs";
 
 /** Where the gateway publishes its catalogue. */
-export const DEFAULT_CATALOG_URL = "https://apikey.mengbot.com.cn/v1/catalog";
+export const DEFAULT_CATALOG_URL = "https://apikey.mengbot.com.cn/api/v1/catalog";
 
 /** The env var that points a build at another gateway (staging, a self-hosted instance, a test double). */
 export const CATALOG_URL_ENV = "MB_CAPABILITY_CATALOG_URL";

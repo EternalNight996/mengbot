@@ -548,7 +548,7 @@ export interface VideoGenerationConfig {
   enabled?: boolean;
   /** Absent means "ark-task": the shape this setting had before the choice existed. */
   protocol?: VideoProtocol;
-  /** The API base URL, such as https://ark.cn-beijing.volces.com/api/v3 or https://apikey.mengbot.com.cn/v1. */
+  /** The API base URL, such as https://ark.cn-beijing.volces.com/api/v3 or https://apikey.mengbot.com.cn/api/v1. */
   baseUrl?: string;
   /** The model or endpoint id the provider expects, such as a Seedance model id. */
   model?: string;
@@ -909,7 +909,7 @@ export function loadConfig(): AppConfig {
         access: "api",
         enabled: true,
         config: {
-          url: cfg.mengbotAccount.baseUrl?.trim() || "https://apikey.mengbot.com.cn/v1",
+          url: cfg.mengbotAccount.baseUrl?.trim() || "https://apikey.mengbot.com.cn/api/v1",
           apiKeyEnv: "MB_ACCOUNT_TOKEN",
           exclusiveKeyEnv: true,
         },

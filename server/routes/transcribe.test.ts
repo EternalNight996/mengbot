@@ -62,7 +62,7 @@ describe("语音转文字", () => {
 describe("语音转写：我们自己的聚合网关", () => {
   const gatewayCfg = {
     tts: {},
-    transcribe: { provider: "openai-compatible", baseUrl: "https://apikey.mengbot.com.cn/v1", model: "wand-asr-v1", key: "sk-gl-x" },
+    transcribe: { provider: "openai-compatible", baseUrl: "https://apikey.mengbot.com.cn/api/v1", model: "wand-asr-v1", key: "sk-gl-x" },
   } as never;
 
   const callOn = (cfg: never, deps: Partial<Parameters<typeof createTranscribeRoutes>[0]> = {}, body: unknown = { audio: Buffer.from("RIFFwav").toString("base64"), mime: "audio/wav" }) => {
@@ -81,21 +81,21 @@ describe("语音转写：我们自己的聚合网关", () => {
     const sent = await callOn(gatewayCfg, { transcribeCompatible });
     expect(transcribeCompatible).toHaveBeenCalledTimes(1);
     const [, , endpoint] = transcribeCompatible.mock.calls[0] as unknown as [Uint8Array, string, { baseUrl: string; key: string; model?: string }];
-    expect(endpoint).toMatchObject({ baseUrl: "https://apikey.mengbot.com.cn/v1", key: "sk-gl-x", model: "wand-asr-v1" });
+    expect(endpoint).toMatchObject({ baseUrl: "https://apikey.mengbot.com.cn/api/v1", key: "sk-gl-x", model: "wand-asr-v1" });
     expect(sent.body).toEqual({ text: "你好", seconds: 2 });
   });
 
   it("provider 明说 moss 时不会被网关的地址抢走", async () => {
     const transcribeCompatible = vi.fn();
     const transcribe = vi.fn(async () => ({ text: "moss 转的" }));
-    const cfg = { tts: { mossKey: "sk-moss" }, transcribe: { provider: "moss", baseUrl: "https://apikey.mengbot.com.cn/v1", key: "sk-gl-x" } } as never;
+    const cfg = { tts: { mossKey: "sk-moss" }, transcribe: { provider: "moss", baseUrl: "https://apikey.mengbot.com.cn/api/v1", key: "sk-gl-x" } } as never;
     const sent = await callOn(cfg, { transcribeCompatible, transcribe });
     expect(transcribeCompatible).not.toHaveBeenCalled();
     expect(sent.body).toEqual({ text: "moss 转的" });
   });
 
   it("只填了地址没有钥匙时直说，并指向设置页的模型与能力", async () => {
-    const cfg = { tts: {}, transcribe: { provider: "openai-compatible", baseUrl: "https://apikey.mengbot.com.cn/v1" } } as never;
+    const cfg = { tts: {}, transcribe: { provider: "openai-compatible", baseUrl: "https://apikey.mengbot.com.cn/api/v1" } } as never;
     const sent = await callOn(cfg, { transcribeCompatible: vi.fn() });
     expect(sent.status).toBe(409);
     expect(String((sent.body as { error: string }).error)).toContain("模型与能力");

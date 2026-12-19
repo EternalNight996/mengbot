@@ -74,7 +74,7 @@ const OFFER_CAPABILITY: Record<string, "chat" | "image" | "video" | "call" | "vo
 /** The same offers table the pricing page renders; this is what makes the client count match it. */
 async function loadOffers(): Promise<Record<string, unknown>[] | null> {
   const cfg = loadConfig();
-  const base = gatewayCredential(cfg)?.baseUrl ?? "https://apikey.mengbot.com.cn/v1";
+  const base = gatewayCredential(cfg)?.baseUrl ?? "https://apikey.mengbot.com.cn/api/v1";
   let origin = "https://apikey.mengbot.com.cn";
   try { origin = new URL(base).origin; } catch { /* keep the public host */ }
   const candidates = [...new Set([`${origin}/api/mb/offers`, "https://apikey.mengbot.com.cn/api/mb/offers"])];

@@ -147,7 +147,7 @@ describe("OpenAICompatDriver", () => {
     ] })));
     const inst = await OpenAICompatDriver.create({
       instanceId: "openai-compat-gateway", displayName: "MengBot Aggregate", enabled: true,
-      config: OpenAICompatDriver.decodeConfig({ url: "https://apikey.mengbot.com.cn/v1", key: "sk-gl-fixture" }),
+      config: OpenAICompatDriver.decodeConfig({ url: "https://apikey.mengbot.com.cn/api/v1", key: "sk-gl-fixture" }),
       environment: {},
     });
     await vi.waitFor(() => expect(inst.models.options.map((option) => option.id)).toEqual(["mengbot-deepseek-flash"]));

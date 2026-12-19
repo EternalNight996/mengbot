@@ -102,8 +102,8 @@ export const VENDOR_BUNDLES: readonly VendorBundle[] = [
     keyUrl: rechargeUrl(),
     docsUrl: "https://mengbot.com.cn/docs/capabilities",
     capabilities: {
-      chat: { baseUrl: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash", auth: "bearer", note: "一把钥匙；模型清单由网关 /v1/models 提供" },
-      decision: { baseUrl: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash", auth: "bearer", note: "同一把钥匙，JSON 约束模式" },
+      chat: { baseUrl: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-deepseek-flash", auth: "bearer", note: "一把钥匙；模型清单由网关 /v1/models 提供" },
+      decision: { baseUrl: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-deepseek-flash", auth: "bearer", note: "同一把钥匙，JSON 约束模式" },
     },
   },
   {

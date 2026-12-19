@@ -36,9 +36,9 @@ const vendors = [
     keyUrl: "https://pay.mengbot.com.cn/subscribe",
     docsUrl: "https://mengbot.com.cn/docs/capabilities",
     capabilities: [
-      { capability: "chat", status: "wired", baseUrl: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash" },
-      { capability: "image", status: "wired", baseUrl: "https://apikey.mengbot.com.cn/v1", model: "mengbot-image" },
-      { capability: "realtime", status: "not-wired", reason: "Its WebSocket path is not live yet", baseUrl: "wss://apikey.mengbot.com.cn/v1/realtime", model: "mengbot-realtime" },
+      { capability: "chat", status: "wired", baseUrl: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-deepseek-flash" },
+      { capability: "image", status: "wired", baseUrl: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-image" },
+      { capability: "realtime", status: "not-wired", reason: "Its WebSocket path is not live yet", baseUrl: "wss://apikey.mengbot.com.cn/api/v1/realtime", model: "mengbot-realtime" },
     ],
   },
   {
@@ -67,7 +67,7 @@ beforeEach(() => {
     if (path === "/api/vendor-bundles") return { vendors };
     if (path === "/api/vendor-bundles/plan") {
       return {
-        patch: { openaiCompat: { url: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash" } },
+        patch: { openaiCompat: { url: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-deepseek-flash" } },
         slots: [{ slot: "openaiCompat", capability: "chat", vendor: "mengbot" }],
       };
     }

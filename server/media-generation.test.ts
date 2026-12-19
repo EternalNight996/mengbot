@@ -1,11 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
+import { setAiCatalogForTesting } from "./ai-model-resolver.ts";
 import { ATTACHMENTS_DIR } from "./attachments.ts";
 import type { AppConfig } from "./config.ts";
 import * as media from "./media-generation.ts";
+import { VENDOR_BUNDLES, type VendorBundle } from "./model-catalog/capability-bundles.ts";
 
 // PNG and MP4 magic numbers: the decoder sniffs bytes, never a claimed type.
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
@@ -39,6 +41,34 @@ const VIDEO_ON = { enabled: true, baseUrl: 'https://ark.example.com/api/v3', mod
 const IMAGE_READY: AppConfig = { imageGen: IMAGE_CUSTOM };
 const VIDEO_READY: AppConfig = { videoGen: VIDEO_ON };
 const BOTH: AppConfig = { imageGen: IMAGE_CUSTOM, videoGen: VIDEO_ON };
+const GATEWAY_VIDEO = {
+  mengbotAccount: { connected: true, token: 'mb-gw-token', baseUrl: 'https://gw.example/v1' },
+  ai: { takeover: true, caps: {} },
+  // Deliberately stale own-provider settings: a gateway clip must report and bill the model the resolver sends.
+  videoGen: { enabled: true, baseUrl: 'https://own.example/v1', model: 'stale-own-video', apiKey: 'sk-own-video' },
+} as AppConfig;
+const GATEWAY_IMAGE = {
+  mengbotAccount: { connected: true, token: 'mb-image-token', baseUrl: 'https://gw.example/v1' },
+  ai: { takeover: true, caps: {} },
+  // The saved own-provider picture model is stale; a gateway picture must report what the resolver actually sent.
+  imageGen: { provider: 'custom', enabled: true, chat: true, customUrl: 'https://own-images.example/v1', customModel: 'seedream-image-v5.0-flash', customApiKey: 'sk-stale-own-image' },
+} as AppConfig;
+
+function gatewayCatalog(protocol: 'ark-task' | 'openai-video', model: string, label: string): VendorBundle[] {
+  return [{
+    id: 'mengbot', name: 'MengBot', keyUrl: '', docsUrl: '',
+    capabilities: { video: { baseUrl: 'https://gw.example/v1', model: 'catalog-default', auth: 'bearer', protocol, tiers: [{ id: 'fast', label, model, points: 10 }] } },
+  }, ...VENDOR_BUNDLES];
+}
+
+function gatewayImageCatalog(model: string, label: string): VendorBundle[] {
+  return [{
+    id: 'mengbot', name: 'MengBot', keyUrl: '', docsUrl: '',
+    capabilities: { image: { baseUrl: 'https://gw.example/v1', model: 'catalog-default', auth: 'bearer', tiers: [{ id: 'pro', label, model, points: 5 }] } },
+  }, ...VENDOR_BUNDLES];
+}
+
+afterEach(() => setAiCatalogForTesting(VENDOR_BUNDLES, 'static'));
 
 function generator(config: AppConfig, fetcher: typeof fetch) {
   return media.createMediaGenerator({ config: () => config, fetch: fetcher });
@@ -76,18 +106,64 @@ describe('picture generation', () => {
     expect(result.attachment.mime).toBe('image/png');
     expect(result.attachment.url.startsWith('/api/attachments/')).toBe(true);
     expect(result.attachment.url.endsWith('.png')).toBe(true);
+    expect(result.attachment).toMatchObject({ model: 'pic-model', modelLabel: 'pic-model', source: 'own' });
+    expect(result.attachment.model).toBe(sentBody(calls[0]!).model);
     const name = result.attachment.url.slice('/api/attachments/'.length);
     expect(existsSync(join(ATTACHMENTS_DIR, name))).toBe(true);
     expect(readFileSync(join(ATTACHMENTS_DIR, name))).toEqual(PNG);
   });
 
   it("落到我们自己的网关时，地址是 /v1/images/generations 而不是 /v1/v1，模型来自 customModel", async () => {
-    const gateway = { ...IMAGE_CUSTOM, customUrl: "https://apikey.mengbot.com.cn/v1", customModel: "hy-image-v3.5-preview" };
+    const gateway = { ...IMAGE_CUSTOM, customUrl: "https://apikey.mengbot.com.cn/api/v1", customModel: "hy-image-v3.5-preview" };
     const { fetcher, calls } = stubFetch([() => json({ data: [{ b64_json: PNG.toString("base64") }] })]);
     const result = await generator({ imageGen: gateway }, fetcher).generate({ kind: "image", prompt: "一只猫" });
-    expect(calls[0]!.url).toBe("https://apikey.mengbot.com.cn/v1/images/generations");
+    expect(calls[0]!.url).toBe("https://apikey.mengbot.com.cn/api/v1/images/generations");
     expect(sentBody(calls[0]!).model).toBe("hy-image-v3.5-preview");
     expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a saved picture');
+    expect(result.attachment).toMatchObject({ model: 'hy-image-v3.5-preview', modelLabel: 'hy-image-v3.5-preview', source: 'own' });
+    expect(result.attachment.model).toBe(sentBody(calls[0]!).model);
+  });
+
+  it('tags a MengBot gateway picture with the resolved model it actually sent, not the stale own-model setting', async () => {
+    setAiCatalogForTesting(gatewayImageCatalog('seedream-image-v5.5-pro', 'Seedream 5.5 Pro'), 'aggregate');
+    const { fetcher, calls } = stubFetch([() => json({ data: [{ b64_json: PNG.toString('base64') }] })]);
+    const result = await generator(GATEWAY_IMAGE, fetcher).generate({ kind: 'image', prompt: 'a red fox', size: '1536x1024' });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('https://gw.example/v1/images/generations');
+    expect((calls[0]!.init!.headers as Record<string, string>).authorization).toBe('Bearer mb-image-token');
+    expect(sentBody(calls[0]!)).toEqual({ model: 'seedream-image-v5.5-pro', prompt: 'a red fox', size: '1536x1024', n: 1, response_format: 'b64_json' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a saved gateway picture');
+    expect(result.attachment).toMatchObject({ mime: 'image/png', model: 'seedream-image-v5.5-pro', modelLabel: 'Seedream 5.5 Pro', source: 'mb' });
+    expect(result.attachment.model).toBe(sentBody(calls[0]!).model);
+    expect(result.attachment.model).not.toBe(GATEWAY_IMAGE.imageGen?.customModel);
+  });
+
+  it('tags an own OpenAI picture with the resolved public model id and its friendly label', async () => {
+    const config = { imageGen: { provider: 'openai', enabled: true, chat: true, key: 'sk-openai-pic' } } as AppConfig;
+    const { fetcher, calls } = stubFetch([() => json({ data: [{ b64_json: PNG.toString('base64') }] })]);
+    const result = await generator(config, fetcher).generate({ kind: 'image', prompt: 'a red fox', size: '1024x1536' });
+    expect(calls[0]!.url).toBe('https://api.openai.com/v1/images/generations');
+    expect((calls[0]!.init!.headers as Record<string, string>).authorization).toBe('Bearer sk-openai-pic');
+    expect(sentBody(calls[0]!)).toEqual({ model: 'gpt-image-2', prompt: 'a red fox', size: '1024x1536', n: 1 });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a saved OpenAI picture');
+    expect(result.attachment).toMatchObject({ mime: 'image/png', model: 'gpt-image-2', modelLabel: 'GPT Image 2', source: 'own' });
+    expect(result.attachment.model).toBe(sentBody(calls[0]!).model);
+  });
+
+  it('tags an own xAI picture with the resolved model id it actually sent', async () => {
+    const config = { imageGen: { provider: 'xai', enabled: true, chat: true }, xai: { key: 'sk-xai-pic' } } as AppConfig;
+    const { fetcher, calls } = stubFetch([() => json({ data: [{ b64_json: PNG.toString('base64') }] })]);
+    const result = await generator(config, fetcher).generate({ kind: 'image', prompt: 'a red fox' });
+    expect(calls[0]!.url).toBe('https://api.x.ai/v1/images/generations');
+    expect((calls[0]!.init!.headers as Record<string, string>).authorization).toBe('Bearer sk-xai-pic');
+    expect(sentBody(calls[0]!)).toEqual({ model: 'grok-imagine-image-2.0', prompt: 'a red fox', response_format: 'b64_json', aspect_ratio: '1:1' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a saved xAI picture');
+    expect(result.attachment).toMatchObject({ mime: 'image/png', model: 'grok-imagine-image-2.0', modelLabel: 'Grok Imagine 2.0', source: 'own' });
+    expect(result.attachment.model).toBe(sentBody(calls[0]!).model);
   });
 
   it('falls back to a square canvas for a size it does not accept', async () => {
@@ -100,6 +176,8 @@ describe('picture generation', () => {
     const { fetcher } = stubFetch([() => json({ data: [{ url: 'https://cdn.example.com/pic.png' }] })]);
     const result = await generator(IMAGE_READY, fetcher).generate({ kind: 'image', prompt: 'a cat' });
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining('b64_json') });
+    expect(result).not.toHaveProperty('attachment');
+    expect(result).not.toHaveProperty('model');
   });
 
   it('names the status, never the body, when the service refuses', async () => {
@@ -111,6 +189,8 @@ describe('picture generation', () => {
     expect(result.error).toContain('rejected this key');
     expect(result.failure).toMatchObject({ kind: 'invalid_key', retryable: false, switchVendor: false });
     expect(result.error).not.toContain('sk-secret');
+    expect(result).not.toHaveProperty('attachment');
+    expect(result).not.toHaveProperty('model');
   });
 
   it('turns a 402 into a top-up sentence with the price, and never suggests another vendor', async () => {
@@ -171,6 +251,8 @@ describe('video generation', () => {
     expect(result.attachment.mime).toBe('video/mp4');
     expect(result.attachment.url.startsWith('/api/attachments/')).toBe(true);
     expect(result.attachment.url.endsWith('.mp4')).toBe(true);
+    expect(result.attachment).toMatchObject({ model: 'video-model', modelLabel: 'video-model', source: 'own' });
+    expect(result.attachment.model).toBe(sentBody(calls[0]!).model);
   });
 
   it('leaves the shape out when the model was not asked for one', async () => {
@@ -190,6 +272,8 @@ describe('video generation', () => {
     ]);
     const result = await generator(VIDEO_READY, fetcher).generate({ kind: 'video', prompt: 'a wave' });
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining('could not make this clip') });
+    expect(result).not.toHaveProperty('attachment');
+    expect(result).not.toHaveProperty('model');
   });
 
   it('refuses a task answer without an id', async () => {
@@ -228,6 +312,53 @@ describe('video generation', () => {
     expect(sentBody(calls[0]!)).toEqual({ model: 'mengbot-video', prompt: 'a slow wave', seconds: '5' });
     expect((calls[0]!.init!.headers as Record<string, string>).authorization).toBe('Bearer sk-gl-1');
     expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a saved clip');
+    expect(result.attachment).toMatchObject({ model: 'mengbot-video', modelLabel: 'mengbot-video', source: 'own' });
+    expect(result.attachment.model).toBe(sentBody(calls[0]!).model);
+  });
+
+  it('tags a MengBot gateway Ark clip with the resolved model it sent, not the stale own-model setting', async () => {
+    setAiCatalogForTesting(gatewayCatalog('ark-task', 'gw-seedance-fast', 'Seedance Fast'), 'aggregate');
+    const { fetcher, calls } = stubFetch([
+      () => json({ id: 'gw-cgt-1' }),
+      () => json({ status: 'succeeded', content: { video_url: 'https://cdn.example.com/gateway-clip.mp4' } }),
+      () => new Response(MP4, { status: 200 }),
+    ]);
+    const result = await generator(GATEWAY_VIDEO, fetcher).generate({ kind: 'video', prompt: 'a slow wave', durationSeconds: 4 });
+    expect(calls.map((call) => call.url)).toEqual([
+      'https://gw.example/v1/contents/generations/tasks',
+      'https://gw.example/v1/contents/generations/tasks/gw-cgt-1',
+      'https://cdn.example.com/gateway-clip.mp4',
+    ]);
+    expect((calls[0]!.init!.headers as Record<string, string>).authorization).toBe('Bearer mb-gw-token');
+    expect(sentBody(calls[0]!).model).toBe('gw-seedance-fast');
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a saved gateway clip');
+    expect(result.attachment).toMatchObject({ mime: 'video/mp4', model: 'gw-seedance-fast', modelLabel: 'Seedance Fast', source: 'mb' });
+    expect(result.attachment.model).toBe(sentBody(calls[0]!).model);
+    expect(result.attachment.model).not.toBe(GATEWAY_VIDEO.videoGen?.model);
+  });
+
+  it('tags a MengBot gateway OpenAI-video clip with the resolved model it sent, not the stale own-model setting', async () => {
+    setAiCatalogForTesting(gatewayCatalog('openai-video', 'gw-video-fast', 'Gateway Video Fast'), 'aggregate');
+    const { fetcher, calls } = stubFetch([
+      () => json({ id: 'video_gw_1', status: 'queued' }),
+      () => json({ id: 'video_gw_1', status: 'completed' }),
+      () => new Response(MP4, { status: 200 }),
+    ]);
+    const result = await generator(GATEWAY_VIDEO, fetcher).generate({ kind: 'video', prompt: 'a slow wave', durationSeconds: 4 });
+    expect(calls.map((call) => call.url)).toEqual([
+      'https://gw.example/v1/videos',
+      'https://gw.example/v1/videos/video_gw_1',
+      'https://gw.example/v1/videos/video_gw_1/content',
+    ]);
+    expect((calls[0]!.init!.headers as Record<string, string>).authorization).toBe('Bearer mb-gw-token');
+    expect(sentBody(calls[0]!).model).toBe('gw-video-fast');
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a saved gateway clip');
+    expect(result.attachment).toMatchObject({ mime: 'video/mp4', model: 'gw-video-fast', modelLabel: 'Gateway Video Fast', source: 'mb' });
+    expect(result.attachment.model).toBe(sentBody(calls[0]!).model);
+    expect(result.attachment.model).not.toBe(GATEWAY_VIDEO.videoGen?.model);
   });
 
   it('reports a failed Videos API job in plain words', async () => {
@@ -240,6 +371,7 @@ describe('video generation', () => {
     };
     const result = await generator(config, fetcher).generate({ kind: 'video', prompt: 'a wave' });
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining('could not make this clip') });
+    expect(result).not.toHaveProperty('attachment');
   });
 });
 

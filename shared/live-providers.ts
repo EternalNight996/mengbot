@@ -45,7 +45,7 @@ export const DOMESTIC_LIVE_PROVIDERS: readonly DomesticLiveProvider[] = [
     id: "mengbot",
     name: "MengBot 聚合实时语音",
     protocol: "moss",
-    endpoint: "wss://apikey.mengbot.com.cn/v1/realtime",
+    endpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime",
     model: "moss-vl-realtime-1.0",
     docsUrl: "https://mengbot.com.cn/docs/capabilities",
     inputRate: 16_000,

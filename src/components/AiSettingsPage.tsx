@@ -396,7 +396,7 @@ export function AiSettingsPage() {
               access: "api",
               enabled: true,
               config: {
-                url: account.baseUrl?.trim() || "https://apikey.mengbot.com.cn/v1",
+                url: account.baseUrl?.trim() || "https://apikey.mengbot.com.cn/api/v1",
                 apiKeyEnv: "MB_ACCOUNT_TOKEN",
                 exclusiveKeyEnv: true,
               },

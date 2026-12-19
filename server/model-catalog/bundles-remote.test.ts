@@ -28,16 +28,16 @@ describe("the gateway's own catalogue entry", () => {
   it("keeps only capabilities a setting can actually call", () => {
     const bundle = remoteBundleFromCatalog(
       catalog({
-        chat: { base_url: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash" },
-        image: { base_url: "https://apikey.mengbot.com.cn/v1", model: "hy-image" },
-        tts: { base_url: "https://apikey.mengbot.com.cn/v1", model: "" },
+        chat: { base_url: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-deepseek-flash" },
+        image: { base_url: "https://apikey.mengbot.com.cn/api/v1", model: "hy-image" },
+        tts: { base_url: "https://apikey.mengbot.com.cn/api/v1", model: "" },
         asr: { base_url: "not a url", model: "mengbot-asr" },
-        realtime: { base_url: "wss://apikey.mengbot.com.cn/v1/realtime", model: "mengbot-realtime" },
+        realtime: { base_url: "wss://apikey.mengbot.com.cn/api/v1/realtime", model: "mengbot-realtime" },
         nonsense: { base_url: "https://x.example/v1", model: "nope" },
       }),
     )!;
     expect(Object.keys(bundle.capabilities).sort()).toEqual(["chat", "image", "realtime"]);
-    expect(bundle.capabilities.realtime?.baseUrl).toBe("wss://apikey.mengbot.com.cn/v1/realtime");
+    expect(bundle.capabilities.realtime?.baseUrl).toBe("wss://apikey.mengbot.com.cn/api/v1/realtime");
     expect(bundle.capabilities.chat?.auth).toBe("bearer");
   });
 
@@ -57,7 +57,7 @@ describe("the gateway's own catalogue entry", () => {
 
 describe("merging the gateway's answer into the static table", () => {
   it("takes our gateway's place and keeps it first", () => {
-    const remote = remoteBundleFromCatalog(catalog({ chat: { base_url: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash" } }))!;
+    const remote = remoteBundleFromCatalog(catalog({ chat: { base_url: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-deepseek-flash" } }))!;
     const merged = mergeBundles(VENDOR_BUNDLES, remote);
     expect(merged[0]?.id).toBe("mengbot");
     expect(merged).toHaveLength(VENDOR_BUNDLES.length);
@@ -71,7 +71,7 @@ describe("merging the gateway's answer into the static table", () => {
 
 describe("the bundle source", () => {
   it("answers with the merged table and asks once per window", async () => {
-    const fetchImpl = vi.fn(async () => jsonResponse(catalog({ chat: { base_url: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash" } })));
+    const fetchImpl = vi.fn(async () => jsonResponse(catalog({ chat: { base_url: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-deepseek-flash" } })));
     let now = 1_000;
     const source = createBundleSource({ fetchImpl: fetchImpl as never, url: DEFAULT_CATALOG_URL, now: () => now });
     const first = await source.bundles();
@@ -95,7 +95,7 @@ describe("the bundle source", () => {
   });
 
   it("asks once when two screens open together, and asks again after invalidate", async () => {
-    const fetchImpl = vi.fn(async () => jsonResponse(catalog({ chat: { base_url: "https://apikey.mengbot.com.cn/v1", model: "mengbot-deepseek-flash" } })));
+    const fetchImpl = vi.fn(async () => jsonResponse(catalog({ chat: { base_url: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-deepseek-flash" } })));
     const source = createBundleSource({ fetchImpl: fetchImpl as never });
     await Promise.all([source.bundles(), source.bundles()]);
     expect(fetchImpl).toHaveBeenCalledTimes(1);

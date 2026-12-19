@@ -50,7 +50,7 @@ describe("the aggregated vendors", () => {
     expect(VENDOR_BUNDLES[0]?.id).toBe(OWN_GATEWAY_BUNDLE_ID);
     const own = vendorBundle(OWN_GATEWAY_BUNDLE_ID)!;
     expect(own.name).toContain("MengBot");
-    expect(own.capabilities.chat?.baseUrl).toBe("https://apikey.mengbot.com.cn/v1");
+    expect(own.capabilities.chat?.baseUrl).toBe("https://apikey.mengbot.com.cn/api/v1");
     expect(own.capabilities.decision?.model).toBe(own.capabilities.chat?.model);
     // Pictures, clips, speech, transcription and live calls arrive from GET /v1/catalog: the static table must not
     // name a model id we have not seen the gateway serve.

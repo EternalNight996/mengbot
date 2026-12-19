@@ -2338,7 +2338,7 @@ describe("the MengBot account section", () => {
       instances: {
         mengbotAccount: {
           driver: "openai-compat",
-          config: { url: "https://apikey.mengbot.com.cn/v1", apiKeyEnv: "MB_ACCOUNT_TOKEN", exclusiveKeyEnv: true },
+          config: { url: "https://apikey.mengbot.com.cn/api/v1", apiKeyEnv: "MB_ACCOUNT_TOKEN", exclusiveKeyEnv: true },
         },
       },
     });
@@ -2348,7 +2348,7 @@ describe("the MengBot account section", () => {
 
   const accountInstance = {
     driver: "openai-compat", displayName: "MengBot 账号", access: "api" as const, enabled: true,
-    config: { url: "https://apikey.mengbot.com.cn/v1", apiKeyEnv: "MB_ACCOUNT_TOKEN", exclusiveKeyEnv: true },
+    config: { url: "https://apikey.mengbot.com.cn/api/v1", apiKeyEnv: "MB_ACCOUNT_TOKEN", exclusiveKeyEnv: true },
   };
 
   it("keeps every default engine when the first saved instances patch only adds the MengBot account", () => {

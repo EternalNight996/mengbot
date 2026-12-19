@@ -6,7 +6,7 @@
 // verification URL must fail closed rather than send the person to a page the gateway does not own.
 
 export const DEFAULT_API_BASE = "https://apikey.mengbot.com.cn";
-export const DEFAULT_GATEWAY_BASE = "https://apikey.mengbot.com.cn/v1";
+export const DEFAULT_GATEWAY_BASE = "https://apikey.mengbot.com.cn/api/v1";
 export const ACCOUNT_TOKEN_PREFIX = "mb_acct_";
 
 export const DEVICE_START_PATH = "/api/mb/device/start";

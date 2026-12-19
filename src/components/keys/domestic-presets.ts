@@ -31,7 +31,7 @@ export const DECIDER_PRESETS: readonly DeciderPreset[] = [
     labelKey: "keys.domestic.mengbot.label",
     purposeKey: "keys.domestic.mengbot.purpose",
     name: "MengBot",
-    baseUrl: "https://apikey.mengbot.com.cn/v1",
+    baseUrl: "https://apikey.mengbot.com.cn/api/v1",
     model: "mengbot-deepseek-flash",
     // Unified account centre wallet: recharge / create a key there. Legacy paywall subscriptions are closed.
     keyUrl: rechargeUrl(),

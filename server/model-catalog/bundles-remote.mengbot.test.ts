@@ -1,6 +1,6 @@
 // The gateway's live answer, replayed through this module.
 //
-// The fixture is a real GET https://apikey.mengbot.com.cn/v1/catalog captured on 2026-11-23. It is here because the two
+// The fixture is a real GET https://apikey.mengbot.com.cn/api/v1/catalog captured on 2026-11-23. It is here because the two
 // sides drifted once already: the gateway grew pictures (two price tiers, a different endpoint family) while this
 // client still only promised chat and judgement. A captured answer makes that drift a failing test instead of a
 // support ticket — rerun `docs` in the apikey repo, drop the new fixture in, and see what the settings screen would
@@ -31,7 +31,7 @@ describe("the live gateway catalogue, as this client reads it", () => {
   });
 
   it("fills chat and judgement with the gateway's own model ids", () => {
-    expect(bundle?.capabilities.chat?.baseUrl).toBe("https://apikey.mengbot.com.cn/v1");
+    expect(bundle?.capabilities.chat?.baseUrl).toBe("https://apikey.mengbot.com.cn/api/v1");
     expect(bundle?.capabilities.chat?.model).toBe("mengbot-deepseek-flash");
     expect(bundle?.capabilities.chat?.protocol).toBe("openai-chat");
     expect(bundle?.capabilities.decision?.model).toBe("deepseek-v4-flash-0731");
@@ -39,7 +39,7 @@ describe("the live gateway catalogue, as this client reads it", () => {
 
   it("fills pictures, and keeps both price tiers", () => {
     const image = bundle?.capabilities.image;
-    expect(image?.baseUrl).toBe("https://apikey.mengbot.com.cn/v1");
+    expect(image?.baseUrl).toBe("https://apikey.mengbot.com.cn/api/v1");
     expect(image?.model).toBe("seedream-image-v5.0-flash");
     expect(image?.protocol).toBe("openai-images");
     expect(image?.tiers?.map((tier) => tier.id)).toEqual(["economy", "quality"]);
@@ -64,7 +64,7 @@ describe("the live gateway catalogue, as this client reads it", () => {
           id: "mengbot",
           capabilities: {
             tts: {
-              base_url: "https://apikey.mengbot.com.cn/v1",
+              base_url: "https://apikey.mengbot.com.cn/api/v1",
               model: "minimax-speech-2.8-hd",
               protocol: "openai-speech",
               voices: [{ id: "female-shaonv", label: "女声·少女" }],

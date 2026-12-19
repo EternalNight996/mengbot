@@ -106,7 +106,7 @@ describe("self-configured provider directory model", () => {
     const both = summarizeOwnProviders([added], config({ deepseek: { configured: true } }));
     expect(both.apiConfigured).toBe(1);
     // The MengBot account instance is official and never turns its aggregate preset into an API vendor.
-    const official = instance("openai-compat", { instanceId: "mengbotAccount", access: "api", url: "https://apikey.mengbot.com.cn/v1" } as never);
+    const official = instance("openai-compat", { instanceId: "mengbotAccount", access: "api", url: "https://apikey.mengbot.com.cn/api/v1" } as never);
     expect(summarizeOwnProviders([official], config()).apiConfigured).toBe(0);
   });
 

@@ -495,7 +495,7 @@ function docsPage(region, counts) {
   const pollReq = 'POST https://apikey.mengbot.com.cn/api/mb/device/token\nContent-Type: application/json\n\n{"device_code": "mb_dev_…"}';
   const pollPending = 'HTTP 202\n{"pending": true, "status": "pending", "interval": 5, "error": "authorization_pending"}';
   const pollOk = 'HTTP 200\n{\n  "token": "mb_acct_…",\n  "user": {"id": "…", "email": "you@example.com", "name": "…"},\n  "device": {"id": "…", "name": "我的电脑"}\n}';
-  const callModel = 'POST https://apikey.mengbot.com.cn/v1/chat/completions\nAuthorization: Bearer mb_acct_…\nContent-Type: application/json\n\n{"model": "mengbot-hunyuan-flash", "messages": [{"role": "user", "content": "你好"}]}';
+  const callModel = 'POST https://apikey.mengbot.com.cn/api/v1/chat/completions\nAuthorization: Bearer mb_acct_…\nContent-Type: application/json\n\n{"model": "mengbot-hunyuan-flash", "messages": [{"role": "user", "content": "你好"}]}';
 
   const staffBody = '{\n  "type": "staff",\n  "region": "cn",\n  "title": "老子",\n  "summary": "岗位定位：系统与减法顾问｜用减法、反向与自然视角帮你看系统、做取舍。",\n  "status": "pending",\n  "payload": {\n    "id": "laozi",\n    "category": "中国哲学",\n    "tags": ["中国哲学", "道家", "未评分"],\n    "detail": "岗位定位：系统与减法顾问。来源：nuwa-skills/laozi-skill。质量标注：未评分。",\n    "role": "系统与减法顾问",\n    "position": "系统与减法顾问",\n    "prompt": "……员工完整工作方法，最多 80000 字……",\n    "sourceRepo": "nuwa-skills/laozi-skill",\n    "sourceKey": "nuwa-skills/laozi-skill",\n    "quality": "unscored",\n    "qualityNote": "未评分"\n  }\n}';
 

@@ -12,7 +12,7 @@ export const GATEWAY_HOSTS_ENV = "MB_GATEWAY_HOSTS";
 const DEFAULT_HOSTS: readonly string[] = ["apikey.mengbot.com.cn"];
 
 const TIMEOUT_MS = 4_000;
-const ACCOUNT_GATEWAY = "https://apikey.mengbot.com.cn/v1";
+const ACCOUNT_GATEWAY = "https://apikey.mengbot.com.cn/api/v1";
 const CAPABILITIES = ["chat", "decision", "image", "video", "tts", "asr", "realtime"] as const;
 
 export function gatewayHostAllowlist(env: NodeJS.ProcessEnv = process.env): string[] {

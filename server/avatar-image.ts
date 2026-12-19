@@ -152,7 +152,7 @@ export async function generateAvatarImage(
 
   const forcedGateway = cfg.ai?.takeover === true && cfg.ai.forceTakeover === true && Boolean(cfg.mengbotAccount?.token?.trim());
   const gatewayToken = forcedGateway ? cfg.mengbotAccount?.token?.trim() : "";
-  const gatewayBase = (cfg.mengbotAccount?.baseUrl?.trim() || "https://apikey.mengbot.com.cn/v1").replace(/\/+$/, "");
+  const gatewayBase = (cfg.mengbotAccount?.baseUrl?.trim() || "https://apikey.mengbot.com.cn/api/v1").replace(/\/+$/, "");
   const apiKey = forcedGateway ? gatewayToken : (provider === "openai" ? cfg.imageGen?.key
     : provider === "xai" ? cfg.xai?.key : cfg.imageGen?.customApiKey)?.trim();
   const providerName = forcedGateway ? "MengBot aggregate" : provider === "openai" ? "OpenAI" : provider === "xai" ? "xAI" : "Custom";

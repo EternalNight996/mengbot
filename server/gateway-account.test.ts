@@ -41,7 +41,7 @@ describe("which gateway may be asked", () => {
   });
 
   it("refuses another provider, plain HTTP, and a loopback nobody declared", () => {
-    expect(isOurGateway("https://apikey.mengbot.com.cn/v1", env())).toBe(true);
+    expect(isOurGateway("https://apikey.mengbot.com.cn/api/v1", env())).toBe(true);
     expect(isOurGateway("https://api.deepseek.com/v1", env())).toBe(false);
     expect(isOurGateway("http://apikey.mengbot.com.cn/v1", env())).toBe(false);
     expect(isOurGateway("http://127.0.0.1:3001/v1", env())).toBe(false);
@@ -69,7 +69,7 @@ describe("reading the gateway's answer", () => {
 
 describe("the gateway account", () => {
   it("says nothing is configured when the engine has no key", async () => {
-    const account = createGatewayAccount({ config: () => configWith({ url: "https://apikey.mengbot.com.cn/v1" }), env: env() });
+    const account = createGatewayAccount({ config: () => configWith({ url: "https://apikey.mengbot.com.cn/api/v1" }), env: env() });
     await expect(account.usage()).resolves.toMatchObject({ configured: false, failure: "not_configured" });
   });
 
@@ -86,11 +86,11 @@ describe("the gateway account", () => {
   it("reads entitlements with the key as a bearer, and never returns the key", async () => {
     const { fetchImpl, calls } = stub([json(ENTITLEMENTS)]);
     const account = createGatewayAccount({
-      config: () => configWith({ url: "https://apikey.mengbot.com.cn/v1", key: "sk-gl-secret", model: "mengbot-deepseek-flash" }),
+      config: () => configWith({ url: "https://apikey.mengbot.com.cn/api/v1", key: "sk-gl-secret", model: "mengbot-deepseek-flash" }),
       fetchImpl, env: env(),
     });
     const view = await account.usage();
-    expect(calls).toEqual(["https://apikey.mengbot.com.cn/v1/entitlements", "https://apikey.mengbot.com.cn/v1/usage?by=capability&period=month"]);
+    expect(calls).toEqual(["https://apikey.mengbot.com.cn/api/v1/entitlements", "https://apikey.mengbot.com.cn/api/v1/usage?by=capability&period=month"]);
     expect(JSON.stringify(view)).not.toContain("sk-gl-secret");
     expect(view).toMatchObject({ configured: true, gateway: "apikey.mengbot.com.cn", model: "mengbot-deepseek-flash", plan: "pro", failure: null });
   });
@@ -98,7 +98,7 @@ describe("the gateway account", () => {
   it("turns a refused key into its own answer, not a generic failure", async () => {
     const { fetchImpl } = stub([json({ error: "invalid_key" }, 401)]);
     const account = createGatewayAccount({
-      config: () => configWith({ url: "https://apikey.mengbot.com.cn/v1", key: "sk-gl-bad" }), fetchImpl, env: env(),
+      config: () => configWith({ url: "https://apikey.mengbot.com.cn/api/v1", key: "sk-gl-bad" }), fetchImpl, env: env(),
     });
     await expect(account.usage()).resolves.toMatchObject({ failure: "unauthorized" });
   });
@@ -106,17 +106,17 @@ describe("the gateway account", () => {
   it("asks /balance only when the plan answer left the balance out", async () => {
     const { fetchImpl, calls } = stub([json({ ...ENTITLEMENTS, balance: undefined }), json({ dreamcoin: 500, equivalent_cny: 5 })]);
     const account = createGatewayAccount({
-      config: () => configWith({ url: "https://apikey.mengbot.com.cn/v1", key: "sk-gl" }), fetchImpl, env: env(),
+      config: () => configWith({ url: "https://apikey.mengbot.com.cn/api/v1", key: "sk-gl" }), fetchImpl, env: env(),
     });
     const view = await account.usage();
-    expect(calls).toEqual(["https://apikey.mengbot.com.cn/v1/entitlements", "https://apikey.mengbot.com.cn/v1/balance", "https://apikey.mengbot.com.cn/v1/usage?by=capability&period=month"]);
+    expect(calls).toEqual(["https://apikey.mengbot.com.cn/api/v1/entitlements", "https://apikey.mengbot.com.cn/api/v1/balance", "https://apikey.mengbot.com.cn/api/v1/usage?by=capability&period=month"]);
     expect(view).toMatchObject({ dreamcoin: 500, cny: 5 });
   });
 
   it("reports an unreachable gateway instead of throwing", async () => {
     const fetchImpl = (async () => { throw new Error("offline"); }) as unknown as typeof fetch;
     const account = createGatewayAccount({
-      config: () => configWith({ url: "https://apikey.mengbot.com.cn/v1", key: "sk-gl" }), fetchImpl, env: env(),
+      config: () => configWith({ url: "https://apikey.mengbot.com.cn/api/v1", key: "sk-gl" }), fetchImpl, env: env(),
     });
     await expect(account.usage()).resolves.toMatchObject({ failure: "unreachable" });
   });
@@ -127,12 +127,12 @@ describe("the gateway account", () => {
       json({ items: [{ capability: "chat", requests: 128, cost_cny: null }, { capability: "image", requests: 42, cost_cny: null }], total_cost_cny: 12.4 }),
     ]);
     const account = createGatewayAccount({
-      config: () => configWith({ url: "https://apikey.mengbot.com.cn/v1", key: "sk-gl" }), fetchImpl, env: env(),
+      config: () => configWith({ url: "https://apikey.mengbot.com.cn/api/v1", key: "sk-gl" }), fetchImpl, env: env(),
     });
     const view = await account.usage();
     expect(calls).toEqual([
-      "https://apikey.mengbot.com.cn/v1/entitlements",
-      "https://apikey.mengbot.com.cn/v1/usage?by=capability&period=month",
+      "https://apikey.mengbot.com.cn/api/v1/entitlements",
+      "https://apikey.mengbot.com.cn/api/v1/usage?by=capability&period=month",
     ]);
     expect(view.usageByCapability).toEqual([{ capability: "chat", requests: 128 }, { capability: "image", requests: 42 }]);
     // 成本没有能力维度：一个金额都不许出现在这一行里。
@@ -142,7 +142,7 @@ describe("the gateway account", () => {
   it("a usage endpoint that fails does not take the balance down with it", async () => {
     const { fetchImpl } = stub([json(ENTITLEMENTS), json({ error: "nope" }, 500)]);
     const account = createGatewayAccount({
-      config: () => configWith({ url: "https://apikey.mengbot.com.cn/v1", key: "sk-gl" }), fetchImpl, env: env(),
+      config: () => configWith({ url: "https://apikey.mengbot.com.cn/api/v1", key: "sk-gl" }), fetchImpl, env: env(),
     });
     const view = await account.usage();
     expect(view.usageByCapability).toBeNull();
@@ -154,16 +154,16 @@ describe("the gateway account", () => {
     const { fetchImpl, calls } = stub([json(ENTITLEMENTS), json({ items: [] })]);
     const account = createGatewayAccount({
       config: () => ({
-        openaiCompat: { url: "https://apikey.mengbot.com.cn/v1", key: "sk-gl-manual" },
-        mengbotAccount: { connected: true, email: "owner@example.test", baseUrl: "https://apikey.mengbot.com.cn/v1", token: "mb_acct_account" },
+        openaiCompat: { url: "https://apikey.mengbot.com.cn/api/v1", key: "sk-gl-manual" },
+        mengbotAccount: { connected: true, email: "owner@example.test", baseUrl: "https://apikey.mengbot.com.cn/api/v1", token: "mb_acct_account" },
       }),
       fetchImpl, env: env(),
     });
     const view = await account.usage();
     expect(view).toMatchObject({ configured: true, source: "account", failure: null, dreamcoin: 1860 });
     expect(calls).toEqual([
-      "https://apikey.mengbot.com.cn/v1/entitlements",
-      "https://apikey.mengbot.com.cn/v1/usage?by=capability&period=month",
+      "https://apikey.mengbot.com.cn/api/v1/entitlements",
+      "https://apikey.mengbot.com.cn/api/v1/usage?by=capability&period=month",
     ]);
     expect(JSON.stringify(view)).not.toContain("mb_acct_account");
     expect(JSON.stringify(view)).not.toContain("sk-gl-manual");
@@ -173,20 +173,20 @@ describe("the gateway account", () => {
     const { fetchImpl, calls } = stub([json({ error: "invalid_key" }, 401)]);
     const account = createGatewayAccount({
       config: () => ({
-        openaiCompat: { url: "https://apikey.mengbot.com.cn/v1", key: "sk-gl-manual" },
+        openaiCompat: { url: "https://apikey.mengbot.com.cn/api/v1", key: "sk-gl-manual" },
         mengbotAccount: { connected: true, token: "mb_acct_revoked" },
       }),
       fetchImpl, env: env(),
     });
     await expect(account.usage()).resolves.toMatchObject({ configured: true, source: "account", failure: "unauthorized" });
-    expect(calls).toEqual(["https://apikey.mengbot.com.cn/v1/entitlements"]);
+    expect(calls).toEqual(["https://apikey.mengbot.com.cn/api/v1/entitlements"]);
   });
 
   it("an account marked connected without a token is not_configured, not the manual key", async () => {
     const { fetchImpl, calls } = stub([]);
     const account = createGatewayAccount({
       config: () => ({
-        openaiCompat: { url: "https://apikey.mengbot.com.cn/v1", key: "sk-gl-manual" },
+        openaiCompat: { url: "https://apikey.mengbot.com.cn/api/v1", key: "sk-gl-manual" },
         mengbotAccount: { connected: true },
       }),
       fetchImpl, env: env(),
