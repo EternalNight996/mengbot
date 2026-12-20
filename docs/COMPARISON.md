@@ -1,62 +1,107 @@
-# MengBot · 同台对比与官方来源
+# MengBot × OpenMausBot × Grok Bot：同类对比、边界与官方来源
 
-> 返回：[中文 README](../README.md) · [English README](../README.en.md)
+> 对比日期：**2026-12-21**。仅比较同一类产品——让多个 AI 队友在聊天/工作台里用工具交付的成品或开源方案。本文是定性产品对照，不是独立跑分或排名；软件变化很快，以各项目官方最新页面为准。
 
-**调研日期：2026-12-20。** 本文只做定性对照，不是独立实测、跑分、评分或排名；竞品优势如实列出。信息来自各产品官方文档，官方随时可能更新。
+## 对比对象与口径
 
-## 符号与读法
+只对照两个最贴近的参照：
 
-| 符号 | 含义 |
+- **[OpenMausBot](https://github.com/milind-soni/OpenMausBot)（又名 MausBot）**：开源、本地优先、聊天式的 AI 团队桌面，官方定位为独立的 **open-source Grok Bot alternative**。它不是 xAI / Meta / OpenAI 等任何大厂的官方产品。
+- **[Grok Bot](https://x.ai/bot)**：xAI / Cursor 的商业托管 AI 队友，云端持久电脑、桌面与移动端同步。闭源、不自托管，是“全托管成品”的参照。
+
+## 一眼看重点
+
+| 评估维度 | 🟣 MengBot | OpenMausBot | Grok Bot |
+|:--|:--|:--|:--|
+| **一句话** | 开源、中文优先、本地优先的成品 AI 团队桌面工作台。 | 开源、本地优先的聊天式 AI 团队桌面；自带 Claude / Codex / Grok Build 等本地引擎。 | xAI / Cursor 的商业云端 AI 队友；每个 Bot 有持久云电脑。 |
+| **许可 / 开放性** | 主程序 Apache-2.0；可审计、自托管、二次开发。第三方组件/素材/商标另见 NOTICE / LICENSING / TRADEMARKS。 | Apache-2.0；源码公开，可自建/改。 | 闭源商业，不自托管；不能自行部署服务端。 |
+| **形态与平台** | Electron 桌面成品；另有 Docker 自托管与可选 Cloud / 伴侣端。当前 GitHub 公开桌面资产为 Windows x64 安装器 + zip；macOS / Linux 有打包配置，移动端尚在规划。 | Electron 桌面；公开包覆盖 macOS（Apple Silicon / Intel，签名公证 dmg）、Windows x64、Ubuntu 24.04（deb / AppImage beta）、Fedora x64 rpm；官方 README 还提到手机 companion / Tailscale 远程等。 | 官方桌面 macOS / Windows / Linux + 移动 iOS / Android，同账号的 Bots 与对话跨设备同步。 |
+| **部署与数据位置** | 本地优先：配置/会话/附件/`MEMORY.md`/workspace 默认 `~/.mengbot/`。可选 MengBot 聚合或自有模型账号；调用外部模型、连接器或云服务时必要数据会出机。可自托管服务端，也可选 MengBot Cloud（独立服务）。 | 本地优先：本机 `127.0.0.1` 小 harness 管所有 agent 进程，transcripts / keys / events 存 `~/.openmausbot`。Cloud computer 通过 Boat 等第三方或自有 VPS；Local VM 在本机。使用哪家模型/连接器，数据仍会发给对应服务。 | 托管云优先：每个用户有持久云电脑，任务/例程在云端继续，关闭 app、合上笔记本或手机不会停止后台工作。官方另提供可选的本机电脑访问，是独立能力，不等于可自托管。 |
+| **多角色 / 团队协作** | 每个 bot 有持久角色、指令、模型、记忆、工具、工作目录；支持群组、部门、团队。`coordinate_bots` 可把任务派给 1–4 名队友，支持咨询、接力、返工与验收回执；最终由用户验收。 | 每个 bot 有独立 personality、线程记忆、模型、电脑、connected apps。有 Rooms / Channels / Departments；可在房间 @ 其他 bot 协作；团队模板可从 Markdown 导入/导出分享。 | 官方称多个 Bots 有名字、工作职责和持续累积的 context；可并行、协作和按例程运行。托管体验成熟，适合不想自己搭。 |
+| **真实动手 / computer** | 受支持引擎可读写文件、执行终端、用浏览器、经授权控制电脑；执行后端可为本机、隔离 VM、托管云桌面或自有 VPS。依赖引擎/模型/授权，本机电脑控制默认关闭，Ubuntu 24.04 GNOME 本机控制暂禁。 | 每个 bot 可用云端 Linux 桌面（Boat）、隔离 Local VM，或在平台安全边界支持时操作本机电脑：macOS 与 Windows x64 host control 可用；Ubuntu Xorg 需显式 opt-in，Wayland 仍禁用；通过 Composio 接 500+ apps。 | 每个 Bot 有持久云电脑，含浏览器、文件系统和终端，可登录你的工具并执行。可选本地电脑命令默认 “Ask every time”，也可设总允许/永不允许；本地访问不改变云端托管主体。 |
+| **模型接入 / BYO** | `mb:` 使用 MengBot 聚合，`own:` 自带 CLI 登录、API Key、OpenAI 兼容或本地端点。`auto` / `fixed`；固定不可用会明确报错。实际可用看安装、登录、Key、配额。 | 自带 agents：本机 Claude / Codex CLI，随 app 的 Grok Build，自定义 CLI；官方 README 也说明可 run bots on OpenRouter / Fireworks / DeepSeek / Cline / 自有 OpenAI/Anthropic 兼容 provider。仓库驱动包含 DeepSeek / Qwen / Kimi / MiniMax Code 等。用你的登录订阅，不自建新账号体系。 | 随官方付费生态提供；官方公开资料将其与 SuperGrok / Cursor 计划绑定。第三方模型或自带 API key（BYOK）本次未从官方资料确认，不能写成不支持，也不能写成已支持。 |
+| **🇨🇳 中文 / 国内友好** | **主要差异化。** 默认简体中文、完整中文文档/官网；共 16 套界面语言。MengBot 聚合实际目录直接包含国内主流文本、图片、视频与语音模型；同时可自配国内 CLI或兼容端点。详见下节实测。 | repo `src/locales` 明确有 `zh.json`、`zh-tw.json` 等多套语言；驱动也覆盖 DeepSeek / Qwen / Kimi / MiniMax Code 等国内引擎，并可通过兼容 provider 自配，**不是不支持中文或国内模型**。区别是官方 README 默认主推 Claude / Codex / Grok Build；国内语音、账号/网络、模型与转写组合需要用户自行按官方文档配置。 | 官方资料面向全球 Grok / Cursor 付费生态；本次未查证简体中文界面、国产模型接入、国内支付/网络便捷性或本地化支持。未查证 ≠ 不支持，以官方支持列表为准。 |
+| **语音 / 通话** | ✅ 公开基线已有多种语音合成引擎、语音消息、实时通话基础（部分适配需配置，豆包 realtime 未接）。🧪 下一版本开发完成：TTS / ASR / Realtime（及其它能力）各自独立槽、统一 MengBot 路由、自配音色/本机语音优先。本机运行构建默认 TTS=`minimax-speech-2.8-hd`、ASR=`wand-asr-v1`、call=`moss-vl-realtime-1.0`，均 MengBot 聚合。 | ✅ 官方 README：每个 bot 可配自己的声音、语音提醒/通话；TTS 可用 ElevenLabs、Fish Audio、Grok(xAI)、内置 Mac voices、本地 Chatterbox server；转写/麦克风在 macOS 用 Apple on-device，Windows/Linux desktop 用 Fish Audio STT；部分需 key，语言质量视供应商。 | 本次未查证 Grok Bot 的 TTS / ASR / Realtime 独立能力，不纳入排名。 |
+| **费用** | 主程序开源免费；模型调用、第三方连接器、语音/图像/视频、聚合额度与可选 My Cloud 可能收费，以官网为准。赞助自愿不影响功能。 | Apache-2.0 免费；自带账号/CLI/第三方（Boat 云电脑、Composio、ElevenLabs/Fish 等）费用自付，具体以官方为准。 | 无免费档（官方为付费计划）；Grok Bot 随 SuperGrok / Cursor 等付费计划提供，含各自 usage 规则，价格与地区以官方为准。 |
+
+## MengBot「对国内用户更友好」的实证
+
+### 1. 界面与文档
+
+- 简体中文是默认第一语言；仓库 `src/locales` 共 16 套界面语言资源，中文文档、官网、安装/贡献说明均完整维护。
+- 对比：OpenMausBot 同样已有中文等多语言与国内引擎适配，值得肯定；Grok Bot 的中文与国内适配本次未查证。MengBot 的差异不是“别人没有中文”，而是**把中文和国内模型/语音当成主体验，而非附加项**。
+
+### 2. 实际聚合目录：国内文本、图片、视频、语音一起给
+
+以下是 2026-12-21 本机 `GET http://127.0.0.1:8799/api/ai-models` 的实际脱敏摘要（仅模型 id/vendor；目录与服务会变化，以你运行时的实际列表为准）：
+
+| 能力 | 实际目录中可见的国内模型代表 |
 |:--|:--|
-| ✅ | 官方文档明确的原生 / 一等能力 |
-| ◐ | 部分支持，或需要配置、插件、特定套餐 / 管理员开关 |
-| 未查证 / Unverified | 本次未从官方文档确认，**不等于不支持，也不等于不存在** |
-| 🧪 | 仅标注 MengBot 已开发完成、待下个版本发布的能力；不是公开 `v0.1.36-beta.14` 现有功能 |
+| 对话 | DeepSeek（v4-pro / v4.1-flash / flash 等）、豆包 Seed（2.1-pro / 2.0-mini / Turbo / Evolving）、Kimi K3.1 Pro、智谱 GLM 5.3/5.4、MOSS nex 等 |
+| 图片 | 豆包 Seedream 5.5（与 OpenAI GPT Image 并存） |
+| 视频 | 豆包 Seedance 2.0 Fast / 2.5 / 2.5 Flash |
+| 实时通话 Realtime | MOSS VL Realtime 1.0、豆包 Seed Duplex 1.2.6.1 |
+| 判断 Judge | MOSS nex 2.6 |
+| 语音合成 TTS | MiniMax Speech 2.8 HD / Turbo |
+| 语音输入 ASR | `wand-asr-v1` |
 
-**先说公道话：** OpenClaw 强在自托管个人助手、聊天 App 入口，以及可接入多 provider 的语音能力（含提供全双工电话的官方 Voice Call 插件）；Claude Cowork 胜在 Claude 内的低门槛知识工作体验；Manus 强在直接交付通用成果与 Studio 本机执行；CrewAI 适合工程团队写代码定制生产级多 Agent 流程。**MengBot 的赌注更集中：把「现成的团队工作台 × 多岗位持久队友 × 能选模型与数据边界 × 中文优先」放进一个开源桌面成品。**
+本机 `/api/speech/routing` 同时实测默认聚合路由为 TTS `minimax-speech-2.8-hd`、ASR `wand-asr-v1`、call `moss-vl-realtime-1.0`。
 
-## 详细对比
+### 3. 这对国内用户意味着什么
 
-| 维度 | MengBot | OpenClaw | Claude Cowork | Manus | CrewAI |
-|:--|:--|:--|:--|:--|:--|
-| **定位** | 开源、中文优先、本地优先的成品 AI 团队桌面工作台（Electron）+ 可自托管。 | 自托管个人 AI 助手 / 网关，从聊天 App 接入；有 Web、菜单栏与移动 nodes。 | Claude 内的 agentic 知识工作能力；统一 Claude 体验中与 Chat 融合（Pro / Max / Ultra 默认；Team / Enterprise 需管理员开启，部分组织仍是独立 Legacy 入口）；桌面 / Web / 移动 / Chrome。 | 云托管通用自主 Agent + Studio 桌面端，可本机执行。 | Python 多 Agent 编排开发框架（Crews + Flows），另有商业产品 AMP。 |
-| **开源 / 许可** | 主程序 **Apache-2.0**。 | **MIT**。 | 闭源商业。 | 闭源商业。 | 核心 **MIT**；商业 AMP 另计。 |
-| **部署与数据** | Electron 桌面 + 自托管 + 本地优先；调外部模型或连接器时数据会出机。 | 自托管在自己的电脑 / 服务器，状态本地；模型可选云端或本地。 | 统一体验下 Pro / Max / Ultra 任务固定运行在 Anthropic 云端隔离环境，官方无可选运行位置设置；Team / Enterprise Legacy 可由管理员选云端或成员电脑本地会话；Enterprise HIPAA 配置可 local mode；不可自托管。 | 默认云沙箱；Studio 可选 Work locally 在本机执行；不可自托管。 | 开源库跑在自有 Python / 基础设施；AMP 可云、VPC 或自有设施。 |
-| **多角色持久团队** | ✅ 多岗位持久 bot，各有角色 / 指令 / 模型 / 记忆 / 工具 / 工作目录；群组 / 部门 / 团队；可派活给 1–4 名队友、咨询、接力、返工并带回验收回执，验收由你把关。 | ✅ 原生多 Agent + Team preset：coordinator / researcher / writer / reviewer 各有 workspace / identity / memory；协调员分派有边界的任务、检查产物并汇总；子代理把结果回传请求者审阅，团队预设中专家向协调员交回产物与证据。默认单 Agent，需创建团队；返工 / 验收回执未查证为正式产物。 | ◐ 子代理拆解 / 并行工作流 + Projects 的文件 / 指令 / 记忆；不是多个独立岗位的持久 bot 团队。 | ◐ Parallel Tasks 可拆并行任务、下发修改、收结果，Wide Research 多 Agent 并行，另有 Projects；核心是任务编排，不是固定角色 bot。 | ✅ 框架内角色化 Crews + 层级 manager 委派；可持久化的统一 Memory 需显式启用（如 `Crew(memory=True)` 或传入 Memory 实例）并配置 embedder，非默认开箱即启。需要开发配置；开源库官方文档范围内未见现成交互式岗位工位 / 验收回执流程，商业 AMP 是否提供本次未查证。 |
-| **真实操作** | ✅ 受支持引擎可读写本地文件、跑终端、操作浏览器、授权 computer use；执行位置可选本机 / 隔离 VM / 云桌面 / VPS。依引擎、模型与授权，本机控制默认关。 | ✅ 原生文件、exec、浏览器、sandbox；workspace 默认是 cwd 而非硬沙箱，需自行配置 sandbox。 | ✅ 本地文件夹、内置浏览器与 computer use 需打开 Claude Desktop 并保持连接；Claude in Chrome 可独立工作，官方称桌面 App 关闭仍可用。computer use 仅 macOS / Windows（不支持 Linux）；Pro / Max / Ultra 可用，Team / Enterprise 为 beta、需管理员开启，部分组织没有。另有隔离环境内 code / shell。 | ✅ Studio 可操作本机文件 / 终端 / 硬件 + Computer Use；另有云沙箱、云浏览器、Browser Operator。 | ◐ 靠工具集成：文件读写、E2B / Daytona 沙箱、Stagehand 等浏览器工具；官方文档未提供第一方桌面 computer-use，执行由工具集成承担（本次未查证到第一方桌面成品）。 |
-| **多模型 / BYO** | ✅ 可自带 CLI 登录、API Key、OpenAI 兼容或本地端点，也可选 MengBot 聚合；`auto` / `fixed` 路由。 | ✅ 多 providers、OAuth、OpenAI / Anthropic 兼容、Ollama、vLLM 等；自备账号。 | ◐ 官方只见 Claude 模型与组织默认；BYOK 或第三方非 Claude 模型**未查证**。 | ✅ 内置模型扣 credits；Manus Flex（beta）BYOK 仅替换运行 Agent 的主推理模型：OpenAI / Anthropic / Google AI Studio / xAI / Meta / OpenRouter / Fireworks / Modal，该模型用量由供应商计费。仍需 Manus 账号与 credits：内置媒体模型（图 / 视频 / 音频 / 3D）、Cloud Computer、Web App 托管等继续扣 credits；Flex 不替代 credits，第三方模型质量与限流不保证。 | ✅ 原生 OpenAI、Anthropic、Gemini、Azure、Bedrock、Snowflake Cortex 等，其余经 LiteLLM；自备 Key。 |
-| **语音** | ✅ 公开基线：多引擎朗读、语音消息、实时通话基础（部分适配需配置，豆包未接）。<br>🧪 下一版本已开发待发布：独立 TTS / ASR 槽，朗读 / 转写 / 通话的统一 MengBot 路由与更多自配语音适配。 | ✅ TTS 多 provider、STT、Talk 连续实时语音；提供全双工电话能力的官方 Voice Call 插件（经 Twilio / Telnyx / Plivo 等第三方语音账号，需 webhook / 配置）。 | ◐ 统一 Claude 体验有第一方双向语音模式；Legacy Cowork 入口只保证听写；独立 TTS / ASR 槽**未查证**。 | ◐ TTS 输出、STT、会议实时转写、语音指令；全双工实时通话**未查证**。 | **未查证**原生 TTS / ASR / Realtime；语音音频需外部 adapter / 工具。 |
-| **最适合** | 想立刻用现成 GUI 成品团队、中文优先、希望自带模型账号并重视本地数据的人与小团队；开发者也能改开源。 | 开发者 / power user，想从 Telegram、Slack 等聊天入口驱动自己的硬件或助手，并愿意做配置。 | 已付费使用 Claude 的知识工作者 / 团队，想用低代码成品代理做研究、文档等知识工作。 | 想直接交付通用成果、少管理 Agent，接受云与 credits，并可在需要时 BYO 的人。 | 想自己写代码定制生产级多 Agent 流程的 AI 工程师团队。 |
+- **少折腾账号与网络**：一个 MengBot 聚合入口直接覆盖国产文本、生图、生视频、语音合成、转写、实时语音等能力，不必逐家申请 key、处理不同账单与接口。
+- **也保留 BYO 自由**：想自带 DeepSeek / Kimi / Qwen / GLM 等 CLI 登录，或其他 OpenAI 兼容端点，可走 `own:`。
+- **中文工作流更自然**：中文界面、中文文档、中文模型、国产语音与人民币计费语境；对海外 CLI/账号体系依赖更低。
+- **边界**：聚合额度、可用模型、价格可随服务变化；独立 TTS/ASR 槽属于 🧪 开发完成待发布能力，公开 `v0.1.36-beta.14` 仍为旧语音槽。不能把开发构建能力写成已发布。
 
-## 怎么选，什么时候别选 MengBot
+## OpenMausBot 值得尊重的地方
 
-- 🟣 **要现成开源成品、自带模型账号、本地数据** → MengBot。
-- 🟠 **要从 Telegram / Slack 驱动自己的硬件或助手** → OpenClaw。
-- 🔵 **已用 Claude，主要做研究 / 文档，不介意闭源** → Cowork。
-- 🟢 **想直接拿结果、少管 Agent，接受云与 credits** → Manus。
-- 🟡 **要写代码定制生产级多 Agent 流程** → CrewAI（或相邻的 Dify）。
+- 它是直接开源对手，把 **local-first + 自带 Claude/Codex/Grok 订阅 + 每 bot 独立电脑/记忆/Apps + 审批卡 + 房间/部门/模板分享** 做得很完整。
+- 发行覆盖更广：macOS 签名公证、Windows、Ubuntu、Fedora；还有 companion/Tailscale 等远程方案。
+- 多语言含中文/繁中，且有 DeepSeek / Qwen / Kimi / MiniMax 等驱动。**所以不能靠贬低它来卖 MengBot。**
+- MengBot 与它相比的清晰差异：**中文优先 + MengBot 一站式国内全栈聚合（特别是 TTS/ASR/Realtime 国产栈）+ 本地优先/自托管 + 独立语音槽方向**。MengBot 要学习它的跨平台发行与社区运营。
 
-**MengBot 不适合：** 要求所有数据绝不离开设备 / 全离线（本地优先 ≠ 绝不上云）；今天就要 macOS / Linux 公开安装包（目前只有 Windows x64 公开附件，其他平台走源码或 Docker）；要现成的全双工电话能力（OpenClaw 官方 Voice Call 插件更合适，MengBot 独立声音槽与更多自配语音适配仍在下一版本路上）。
+## Grok Bot 的强项与边界
 
-## 相邻品类小注 · Dify
+- **强项**：官方背后 xAI / Cursor；每个 Bot 有持久云电脑；关电脑仍云端后台执行；官方桌面+手机客户端同步；团队/企业隔离与托管体验成熟；适合愿意付费、不想运维的用户。
+- **边界**：闭源、不自托管；以 SuperGrok / Cursor 等付费计划提供；可选本地电脑执行不等于本地部署。BYOK/第三方模型、中文界面、国内模型与本地支付本次均未查证，不写成“没有”。
+- **MengBot 的差异**：开源、可自持、可选自有模型、Chinese-first + 国产模型语音一体化；但不能因此说 Grok Bot 不稳定或不好用——它的托管成品体验是我们要追赶的方向。
 
-**Dify** 是工作流型 Agent 平台，不是上表同形态的成品桌面团队。新 Agent 在自有沙箱中运行，可执行命令、安装程序、读写文件；TTS / STT 是可选应用能力，需配置默认模型；实时双向语音本次未查证。源码公开，但采用附带多租户 / LOGO 条件的修改版 Apache 2.0，**并非纯 OSI 许可**。
+## 怎么选
 
-## 官方来源（截至 2026-12-20）
+| 你更看重 | 更合身的选择 |
+|:--|:--|
+| 开源成品、中文/国产模型语音最省心、本地数据与可自托管 | **MengBot** |
+| 最全跨平台公开安装包、已有 Claude/Codex/Grok 订阅、愿意自己组合国内模型 | **OpenMausBot** |
+| 付费即可、零运维、云端常驻、现成手机 App | **Grok Bot** |
+| 今天必须 macOS/Linux 公开包或原生手机 App | OpenMausBot / Grok Bot；MengBot 仍在追赶，移动端见未来路线 |
+| 完全离线、数据绝不离开本机 | 三者若调用云模型都不满足；需要真正本地模型与离线方案，不能把本地优先等同离线 |
 
-- **OpenClaw：** [Multi-agent](https://docs.openclaw.ai/concepts/multi-agent.md) · [TTS](https://docs.openclaw.ai/tools/tts.md) · [Voice Call](https://docs.openclaw.ai/plugins/voice-call.md) · [Features](https://docs.openclaw.ai/concepts/features.md)
-- **Claude Cowork：** [Product](https://claude.com/product/cowork) · [Get started](https://support.claude.com/en/articles/13345190-get-started-with-claude-cowork) · [Unified experience](https://claude.com/docs/cowork/overview) · [Surfaces & requirements](https://claude.com/docs/cowork/surfaces.md) · [Team & Enterprise Legacy](https://claude.com/docs/cowork/team-enterprise-legacy.md) · [HIPAA setup](https://claude.com/docs/cowork/hipaa-setup.md) · [Default model for your org](https://support.claude.com/en/articles/15330088) · [Using voice mode](https://support.claude.com/en/articles/11101966-using-voice-mode)
-- **Manus：** [Desktop](https://manus.im/docs/features/desktop.md) · [Manus Flex](https://manus.im/docs/models/manus-flex.md) · [Parallel Tasks](https://manus.im/docs/features/parallel-tasks.md) · [Multi-modal](https://manus.im/docs/features/multi-modal.md)
-- **CrewAI：** [Repository](https://github.com/crewAIInc/crewAI) · [Processes](https://docs.crewai.com/edge/en/concepts/processes.md) · [LLMs](https://docs.crewai.com/edge/en/concepts/llms.md) · [Memory](https://docs.crewai.com/en/concepts/memory.md) · [E2B sandbox tools](https://docs.crewai.com/edge/en/tools/ai-ml/e2bsandboxtools.md) · [Daytona sandbox tools](https://docs.crewai.com/edge/en/tools/ai-ml/daytona.md) · [Stagehand tool](https://docs.crewai.com/edge/en/tools/web-scraping/stagehandtool.md)
-- **Dify：** [New Agent overview](https://docs.dify.ai/en/cloud/use-dify/build/new-agent/overview.md) · [Additional features](https://docs.dify.ai/en/cloud/use-dify/build/additional-features.md) · [LICENSE](https://github.com/langgenius/dify/blob/main/LICENSE)
+## 官方来源与核查日期（2026-12-21）
 
-## English summary · boundaries that matter most
+### OpenMausBot
+- 仓库与 README：https://github.com/milind-soni/OpenMausBot ；原始 README https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/README.md
+- GitHub API 元数据（Apache-2.0 / TypeScript / 项目描述）：https://api.github.com/repos/milind-soni/OpenMausBot
+- 本地化与国内引擎驱动的仓库路径（main）：`src/locales/index.ts`、`src/locales/zh.json`、`src/locales/zh-tw.json`；`server/drivers/builtIn.ts`、`server/drivers/acp/{deepseek,qwen,kimi,minimax-code}.ts`、`server/drivers/acp/grok.ts`
+- 关键事实均取 README 的 Why / Features / Voice / Quick start / Drivers 段：自持 `~/.openmausbot`、Claude/Codex/Grok Build、TTS/STT provider、平台包。
 
-The detailed table above is in Chinese; the English README carries the compact comparison. Key caveats, verified against the official sources listed above as of **2026-12-20**:
+### Grok Bot（xAI / Cursor）
+- 官方产品页：https://x.ai/bot
+- 官方 FAQ：https://docs.x.ai/grok-bot/faq.md （Grok Bot 与 Grok app 区别、持久云电脑、合上笔记本继续后台）
+- 官方 Cursor 文档：https://cursor.com/docs/grok-bot （持久云电脑 browser/filesystem/terminal、平台、付费计划）
+- 官方移动端：https://docs.x.ai/grok-bot/mobile.md （iOS/Android、同账号跨端同步、付费计划）
+- 企业/隔离：https://docs.x.ai/grok-bot/teams-and-enterprises.md （每用户 dedicated cloud computer、Cursor cloud 运行）
+- 本地电脑执行政策：https://docs.x.ai/llms.txt 的 Control access to your local computer 段（默认 Ask every time，与云电脑分离）
+- 付费计划报道（官方 Grok 新闻）：https://grok.com/news/grok-bot-more-plans （SuperGrok / Cursor 等计划包含；实际以官方为准）
 
-- **MengBot:** Open-source, Chinese-first, local-first Electron workbench with self-hosting. Public `v0.1.36-beta.14` baseline includes multi-role persistent bots, `coordinate_bots` delegation to 1–4 teammates with consults, relay, rework and acceptance receipts (you sign off), real tool use within granted permissions, bring-your-own models plus optional aggregation, multi-engine voice basics, and local-first memory. Independent TTS / ASR slots and unified voice routing are 🧪 developed for the next release, not in the public package. Local-first is not offline-only: external models or connectors receive necessary data.
-- **OpenClaw:** MIT self-hosted personal assistant / gateway. Native multi-agent plus a Team preset where coordinator, researcher, writer and reviewer each have workspace, identity and memory. The coordinator assigns bounded work, checks artifacts and summarizes; sub-agents return their results (specialists return artifacts and evidence) to the requester for review. Single-agent by default; teams must be created. Rework / acceptance receipts were not verified as a formal artifact. The workspace defaults to cwd, not a hard sandbox; sandboxing needs configuration. Voice includes multi-provider TTS, STT and Talk; the official Voice Call plugin provides full-duplex phone calls through third-party voice accounts such as Twilio / Telnyx / Plivo and requires webhook setup / configuration.
-- **Claude Cowork:** Closed-source commercial, not self-hostable. In the unified Claude experience it is merged into Chat: standard on Pro / Max / Ultra; on Team / Enterprise only when an admin enables it; some organizations still have a separate Legacy entry. Unified Pro / Max / Ultra tasks always run in Anthropic’s cloud isolated environment, with no official setting to choose run location. Team / Enterprise Legacy admins can choose cloud sessions or local sessions on the member’s computer; Enterprise HIPAA configurations can use local mode. Connected local folders, built-in browser and computer use require Claude Desktop to be open and connected; Claude in Chrome can work independently, officially with the desktop app closed. Computer use is macOS / Windows only (not Linux), available on Pro / Max / Ultra; on Team / Enterprise it is beta, requires an admin to enable, and some organizations do not have it. Official docs show Claude models and org defaults; BYOK / third-party models are unverified. First-party bidirectional voice exists in the unified experience; the Legacy entry only guarantees dictation; independent TTS / ASR slots are unverified.
-- **Manus:** Closed-source commercial, cloud sandbox by default, with Studio for local execution; not self-hostable. Manus Flex (beta) BYOK replaces only the main reasoning model that runs the agent, across OpenAI, Anthropic, Google AI Studio, xAI, Meta, OpenRouter, Fireworks and Modal; usage of that model is billed by its provider. A Manus account and credits are still required: built-in media models (image / video / audio / 3D), Cloud Computer, Web App hosting and other paid features keep consuming credits. Flex does not replace credits; third-party model quality and rate limits are not guaranteed. Full-duplex realtime calls are unverified.
-- **CrewAI:** Python multi-agent framework (Crews + Flows); core MIT, commercial AMP separate. A unified Memory can be persisted but must be explicitly enabled (e.g. `Crew(memory=True)` or passing a Memory instance) and an embedder configured — not on by default out of the box. Within official docs for the open-source library, no ready-made interactive role workstations or acceptance-receipt flow were found; whether commercial AMP offers them was not verified. Official docs provide no first-party desktop computer-use; execution is handled through tool integrations such as E2B, Daytona and Stagehand (this review found no first-party desktop product). Native TTS / ASR / Realtime were unverified.
-- **Dify (adjacent category):** Workflow-style agent platform with its own sandbox and optional TTS / STT features that require configured default models; two-way live voice unverified. Source is public under a modified Apache 2.0 license with multi-tenant / LOGO conditions, not a pure OSI license.
+### MengBot
+- 仓库与版本：https://github.com/EternalNight996/mengbot ；发布 https://github.com/EternalNight996/mengbot/releases/latest
+- 能力/许可/安装边界：仓库 README、LICENSE、NOTICE、LICENSING.md、TRADEMARKS.md、package.json、electron-builder.yml、docs 及对应测试。
+- 国内模型/语音实证：2026-12-21 本机实际运行 `GET /api/ai-models`、`GET /api/speech/routing` 的脱敏字段；目录动态变化，以运行时为准。
+- 独立 TTS/ASR/Realtime 槽、统一自配注册表等只在当前开发构建验证，不在公开 `v0.1.36-beta.14`；README 已用 🧪 区分。
+
+## English summary
+
+MengBot is an open-source, Chinese-first, local-first desktop workbench for teams of AI bots. Its direct open-source peer is **OpenMausBot** (Apache-2.0, local harness in `~/.openmausbot`, BYO Claude/Codex/Grok Build and domestic drivers, broad macOS/Windows/Linux packages, strong rooms/voice/computer features). **Grok Bot** (xAI/Cursor) is the closed, paid, hosted reference with always-on cloud computers and native desktop/mobile apps.
+
+Fair credit: OpenMausBot is not English-only and is not without Chinese-model drivers; Grok Bot is strong at zero-ops cloud execution. MengBot’s chosen edge is **China-friendly defaults**: Simplified Chinese first, full Chinese docs, a single aggregated catalog that directly offers DeepSeek, Doubao/Seedream/Seedance, Kimi, Zhipu GLM, MiniMax Speech, MOSS realtime voice and `wand-asr-v1` alongside other models, plus BYO/self-hosting. Public MengBot desktop is currently Windows x64 only; mobile and Codex Desktop integration are future work. Qualitative comparison only, official sources as of 2026-12-21.

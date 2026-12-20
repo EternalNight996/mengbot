@@ -1,14 +1,14 @@
-# MengBot · GitHub 展示与增长维护清单（v3）
+# MengBot · GitHub 展示与增长维护清单（v4）
 
-> 面向维护者。本文是**执行清单与口径**，不代表 GitHub 后台设置已完成。竞品调研截至 **2026-12-20**；公开最新 Release 为 `v0.1.36-beta.14`，公开附件只有 Windows x64 安装器与 zip。价格、套餐、可选 Cloud 以官网为准。
+> 面向维护者。本文是**执行清单与口径**，不代表 GitHub 后台设置已完成。竞品调研截至 **2026-12-21**（只对比直接同类 OpenMausBot 与 Grok Bot，突出国内友好）；公开最新 Release 为 `v0.1.36-beta.14`，公开附件只有 Windows x64 安装器与 zip。价格、套餐、可选 Cloud 以官网为准。
 
-## 本轮落盘状态（v3）
+## 本轮落盘状态（v4）
 
 | 项目 | 位置 | 状态与口径 |
 |:--|:--|:--|
-| 中文 README v3 | [README.md](../README.md) | 已重写：231 行 / 20,722 bytes；首屏 → 四张真实开发构建界面 → 五条卖点 → 紧凑横向对比 → 三态进度 → Quick Start → FAQ → Star/Fork |
-| 英文 README v3 | [README.en.md](../README.en.md) | 已同步重写：231 行 / 22,713 bytes；native、同样紧凑，彩色徽章 / 四图 / 横向表 / 三态 bullet / 折叠 Quick Start 与 FAQ |
-| 详细对比与来源 | [COMPARISON.md](COMPARISON.md) | 新建；中文详细长表 + 英文边界摘要 + Dify 相邻品类注 + 官方来源 / 日期，承接 README 移出的长内容 |
+| 中文 README v4 | [README.md](../README.md) | 已更新：首屏 6 枚彩色价值徽章（新增「国内友好」）→ 四张真实开发构建界面 → 六条卖点（新增国内模型/语音）→ **MengBot × OpenMausBot × Grok Bot 三产品对比** → 三态进度（未来优先移动端/手机连接/Codex 桌面端）→ **架构与流程默认展开** → Quick Start → FAQ → Star/Fork |
+| 英文 README v4 | [README.en.md](../README.en.md) | 已同步更新：native；六枚彩色徽章、四图、三产品对照、国内友好差异、mobile-first 未来项、默认展开架构流程。 |
+| 详细对比与来源 | [COMPARISON.md](COMPARISON.md) | 已重写为直接同类：MengBot × OpenMausBot × Grok Bot；含中文/国内友好实测、公平竞品长处、边界、英文摘要、官方来源（2026-12-21）；不再列旧版泛平台竞品。 |
 | 资产说明 | [assets/readme/README.md](../assets/readme/README.md) | 已同步：四张设置界面为 README 实际使用；两张团队种子对白标为演示素材、当前 README 未使用；DeepSeek Harness 真实截图待授权环境补 |
 | 原创品牌视觉 | [hero-zh.png](../assets/readme/hero-zh.png) · [hero-en.png](../assets/readme/hero-en.png) · [social-preview.png](../assets/readme/social-preview.png) | 已产出；品牌图 / 分享封面，**不是产品截图**；hero 仍用于 README，social 尚未上传 GitHub |
 | README 实际使用的四张截图 | [model-routing.png](../assets/readme/screenshots/model-routing.png) · [self-models.png](../assets/readme/screenshots/self-models.png) · [voice-settings.png](../assets/readme/screenshots/voice-settings.png) · [voice-pricing.png](../assets/readme/screenshots/voice-pricing.png) | 真实开发构建 UI + 隔离演示工作区 + 本地 stub 演示数据；均展示下一版本开发能力，**公开 beta.14 不包含，不是公开包实测** |
@@ -90,24 +90,24 @@ productivity
 
 ### B1. 第一屏到第一次行动
 
-v3 的核心改动：**从「信息很全但太长」改为「30 秒能扫完，想深入再点开」**。
+v4 在 v3 的短稿基础上进一步：**只和直接同类比、把国内友好写成硬优势、把移动端放进未来第一优先级、架构与流程默认展开**。
 
 | 用户问题 | v3 回答 | 设计意图 |
 |:--|:--|:--|
 | 这是什么？ | 图标 + H1「MengBot · 你的开源 AI 机器人团队」+ 中文钩子 / 副标 + hero-zh + CTA | 保留品牌记忆点，一句话给品类与所有权。 |
-| 有什么不一样？ | hero 后一排 **5 枚静态彩色 for-the-badge**：多岗位团队 `7C5CFF`、真正会动手 `22C55E`、模型自由 `F59E0B`、本地优先 `06B6D4`、语音独立 `EC4899` | 用颜色与短词建立层级；中文 URL 已 percent-encode，实测 5 枚中文 + 5 枚英文均 HTTP 200、`image/svg+xml`。 |
+| 有什么不一样？ | hero 后一排 **6 枚静态彩色 for-the-badge**：多岗位团队 `7C5CFF`、真正会动手 `22C55E`、模型自由 `F59E0B`、本地优先 `06B6D4`、语音独立 `EC4899`、**国内友好 `EF4444`** | 用颜色与短词建立层级；中文 URL percent-encode，6 枚均须实测 HTTP 200、`image/svg+xml`。 |
 | 凭什么信？ | 紧接 hero 的 `🟣 实机截图 · See it running`：只放四张真实开发构建 UI 设置图；统一小字口径 | 不再用种子演示对话当第一张「实机」；真实开发构建界面可核对，演示数据边界不松。 |
 | 下一步做什么？ | 顶部 CTA：⬇ 下载最新版（Windows x64）· 文档 · 源码 / Docker · English · ⭐ Star · 🍴 Fork | 下载 / 阅读 / 参与三条路都清楚，Star/Fork CTA 顶部与结尾各一次。 |
 
 ### B2. v3 阅读节奏
 
-1. **品牌区不拉长。** icon、H1、钩子、五枚动态徽章、hero-zh、一句「原创品牌视觉不是截图」、五枚彩色价值徽章、CTA。
+1. **品牌区不拉长。** icon、H1、钩子、五枚动态徽章、hero-zh、一句「原创品牌视觉不是截图」、六枚彩色价值徽章（新增红色「国内友好」）、CTA。
 2. **四图 gallery 取代六图。** `model-routing.png` 首张全宽，caption「🧪 开发构建实机 · 模型自由」；两列 grid `self-models.png` × `voice-settings.png`；`voice-pricing.png` 较小补充（82% 宽）；四张可点原图。每张 caption 只留一句彩色重点。**不引用 team-chat / team-room-advanced。**
 3. **统一口径压成一段小字。** 四张均为真实开发构建 UI（当前工作区真实 dist 前端 + dist-server 构建产物），隔离演示工作区采集，不是公开 beta.14 实测；角色、模型目录、价格 / 额度、就绪状态为本地 stub 演示数据，不是实际生成、付费或供应商报价；四张都是下一版本能力，公开 beta.14 不包含；底部标签是外部声明非产品 UI。
-4. **为什么是 MengBot：开场 + 5 条彩色 bullet。** 🧑‍💼 多岗位团队、🛠️ 真的会动手、🎛️ 模型自由、🎙️ 声音独立、🧠 本地优先记忆与工具箱；删除七行重复能力表和长散文。
-5. **对比改成横向紧凑表。** **产品做行、维度做列**：产品｜形态｜开源·部署｜多角色团队｜自带模型｜本机动手｜语音，5 行产品；每格 1–2 行短句、✅ / ◐ / 未查证；MengBot 行用 🟣 粗体突出但事实公平。表下只留符号口径、日期、不排名、COMPARISON 链接；「怎么选」5 条极短彩色引导 + 「什么时候别选 MengBot」3 条。长边界、Dify 注、全部官方来源移到 [COMPARISON.md](COMPARISON.md)。
-6. **功能进度改成三组彩色 bullet，不再三张长表。** ✅ 已上线 10 条精炼收益 + 边界；🧪 已开发完成 7 条（原六项 + 桌面端 DeepSeek Harness 引擎集成，均明示不在公开 beta.14）；🗓 未来方向 2 Direction（owner 已批准设计方向）+ 4 Exploring（repo backlog）+ Ongoing，未排期、不承诺日期。
-7. **架构 / 流程收进一个 `<details>`。** architecture.png + workflow.png，一句「示意非实机、非性能承诺」+ 本地优先边界；不铺大段说明。
+4. **为什么是 MengBot：开场 + 6 条彩色 bullet。** 🧑‍💼 多岗位团队、🛠️ 真的会动手、🎛️ 模型自由、🇨🇳 **对国内用户更友好**（简中默认 + 聚合目录直接提供 DeepSeek/豆包 Seedream·Seedance/Kimi/智谱/MiniMax Speech/MOSS/`wand-asr-v1`等）、🎙️ 声音独立、🧠 本地优先记忆与工具箱；删除重复能力表和长散文。
+5. **对比只比直接同类。** **4 列：维度｜MengBot｜OpenMausBot（MausBot）｜Grok Bot**，约 9 行（定位/许可/部署/多角色/动手/模型/🇨🇳国内友好/语音/平台费用）；每格短句，✅/◐/未查证；MengBot行🟣突出但公道话先夸对手。国内友好行为核心差异：**MengBot 中文优先 + 一站式国产文本/图像/视频/语音聚合**；同时如实写 OpenMausBot 也有中文与 DeepSeek/Qwen/Kimi/MiniMax 驱动，不能贬低。表下口径+日期+COMPARISON链接；怎么选3条+别选MengBot3条。长边界与来源→[COMPARISON.md](COMPARISON.md)。
+6. **功能进度三组彩色 bullet。** ✅ 已上线 10 条 + 边界；🧪 已开发完成 7 条（含 DeepSeek Harness 桌面引擎集成，不在公开 beta.14）；🗓 未来方向把用户最关心的放最前：**🚀 尽快推进：移动端化（优先）、手机连接电脑端与云端、接入 Codex 桌面端**；其后 Direction 2项 + Exploring + Ongoing，全部未排期无日期。
+7. **架构与五步协作示意默认展开（用户明确要求）。** 用普通 `## 🗺️ 架构与五步协作示意` 标题直接展示 architecture.png + workflow.png + 简短「示意非实机、非性能承诺」+本地优先边界，不再用 `<details>` 折叠，不显示「点开」。
 8. **Quick Start 突出下载。** 公开 Windows x64 Releases 可见；源码与 Docker 放两个 `<details>`，源码用一块 bash 注释列清 clone / install / 三终端；Docker 明确先 `docker build` 再 compose。FAQ 用 `<details>` 7 问短答。
 9. **结尾 Star + Fork 双 CTA。** 「⭐ Star 让更多人看到；🍴 Fork 改成你自己的 AI 团队」；Contributing 一行流程，License 简洁，无二维码。
 
@@ -115,7 +115,8 @@ v3 的核心改动：**从「信息很全但太长」改为「30 秒能扫完，
 
 - `team-chat.png`、`team-room-advanced.png`：种子对白演示素材，当前 README 未使用；不得作真实运行 / 真实模型输出 / DSH 控制证据。
 - 任何假 DSH 桌面控制截图、合成 UI、占位裂图或在 README 中显示「截图待补 TODO」。待补只在本文与资产清单登记。
-- 480 行长文、七行重复收益表、三张超长进度表、宽列竖排的竞品长表；它们分别压缩为 5 bullets、三态短 bullet，详细竞品口径移入 COMPARISON。
+- 480 行长文、重复收益表、三张超长进度表；旧版泛平台竞品不再出现于同台对比，直接同类只用 OpenMausBot 与 Grok Bot，详细口径移入 COMPARISON。
+- 把架构与五步协作示意重新折叠、或把移动端/Codex 桌面端写成已上线。
 - 旧版号 `v0.1.140`、旧三平台安装包表、`assets/screenshots/home.png` 占位、`hero-console-v2` 假指标、首屏二维码、虚构用户 / Star / 性能 / 评测排名。
 
 ### B4. Demo GIF 与 DSH 截图的区别
@@ -125,9 +126,10 @@ v3 的核心改动：**从「信息很全但太长」改为「30 秒能扫完，
 
 ### B5. 竞品对照维护规则
 
-- README 只保留紧凑横向表；完整长表、Dify 小注、全部官方来源与英文摘要放 [COMPARISON.md](COMPARISON.md)。两处口径必须一致。
-- 截至 **2026-12-20** 官方一手资料；仅定性对照，不实测、不跑分、不评分、不排名；竞品优势如实写。✅ 原生 / 一等；◐ 部分 / 需配置、插件、套餐；**未查证 ≠ 不支持**；🧪 只用于 MengBot 待发布。
-- 已复核不可回退：Cowork 统一体验套餐 / 管理员开关 / Legacy / 云端无位置选项 / HIPAA local mode；本地文件夹、内置浏览器、computer use 需 Desktop，Claude in Chrome 可独立且桌面关闭仍可用，computer use 仅 macOS/Windows、套餐与管理员限制；Manus Flex beta 仅替换主推理模型、供应商计费、仍需账号与 credits、媒体 / Cloud Computer / Web App 托管继续扣 credits、质量限流不保证；CrewAI Memory 显式启用 + embedder、AMP 是否提供工位回执未查证、无第一方桌面 computer-use 成品（工具集成承担）；OpenClaw 子代理结果回传请求者审阅、团队预设专家向协调员交回产物证据；Voice Call 只写官方插件、第三方语音账号、webhook/配置，不写生态成熟；Dify 许可为修改版 Apache 2.0 非纯 OSI。
+- 只对比直接同类：**MengBot × [OpenMausBot](https://github.com/milind-soni/OpenMausBot) × [Grok Bot](https://x.ai/bot)**。README 用 4 列横向紧凑表；详细边界、英文摘要、全部官方来源放 [COMPARISON.md](COMPARISON.md)，两处口径一致。
+- 截至 **2026-12-21** 官方公开资料；仅定性对照，不实测、不跑分、不排名；竞品强项如实写。✅ 官方文档/仓库明确；◐ 部分或需配置；**未查证 ≠ 不支持**；🧪 只用于 MengBot 待发布。
+- 已复核不可回退：**OpenMausBot** 是 Apache-2.0 独立开源项目，不是 xAI 官方；本机 127.0.0.1 harness、数据 `~/.openmausbot`；Claude/Codex 本地 CLI + Grok Build + 自定义 CLI；repo 有 zh/zh-tw 多语言和 DeepSeek/Qwen/Kimi/MiniMax Code 等驱动，**不能写它不支持中文或国内模型**；官方 README 主推 Claude/Codex/Grok Build，国内语音/账号/网络需自配；TTS ElevenLabs/Fish Audio/Grok xAI/Mac/Chatterbox；STT Apple(macOS)/Fish(Win/Linux)；公开包 macOS Intel+ARM/Windows/Ubuntu/Fedora 更全。**Grok Bot** 是 xAI/Cursor 闭源付费托管云：每用户持久云电脑、合上电脑后台继续、desktop macOS/Win/Linux + mobile iOS/Android 同账号同步；可选本地电脑命令默认每次询问；BYOK/第三方模型、中文界面、国产模型、国内支付、语音本次未查证，不写成不支持。
+- **国内友好是 MengBot 核心叙事**：简中默认+16语言资源+中文文档；实际聚合目录/路由提供 DeepSeek、豆包 Seedream/Seedance、Kimi、智谱 GLM、MiniMax Speech、MOSS 实时语音、`wand-asr-v1` 等；不要写成只有 MengBot 有中文/国内能力，突出“更省心的一站式国产全栈 + 中文优先”。
 
 ## C. 8–15 秒 Demo GIF：分镜规划（真实录屏仍待补）
 
@@ -196,23 +198,23 @@ v3 的核心改动：**从「信息很全但太长」改为「30 秒能扫完，
 - [ ] 公开基线语音：多引擎朗读 / 语音消息 / 实时通话基础（部分需配置，豆包未接）；独立 TTS / ASR 槽与统一路由为 🧪。图像 / 视频需配置，非免费无限。
 - [ ] 连接器：Composio 授权、自托管自备 Key / 集成；内置 skills 4 个，市场模板可选。例程一次 / 间隔 / 工作日 + 启动补跑 + Webhook；桌面本地关机停止，仅可选独立 My Cloud 离线续跑。
 - [ ] 审批档位 `ask` / `edits` / `auto` / `full` / `custom`；源码默认 `full` 不是最严档；逐项审批 / 白名单 / 接管保留。本地优先 ≠ 绝不上云；不写 100% 隐私。
-- [ ] PWA 只写 Browser · PWA，不写官方原生手机端已上线。未来项 2 Direction（owner 已批准设计方向）+ 4 Exploring（repo backlog）+ Ongoing，未排期不承诺日期；公开 beta.14 尚无自配显式类型。
+- [ ] PWA 只写 Browser · PWA，不写官方原生手机端已上线。未来第一优先级写：**尽快推进移动端化、手机连接电脑端与云端、接入 Codex 桌面端**，全部标未来待办/未排期不承诺日期；其后其他 Direction + Exploring + Ongoing。DeepSeek Harness 桌面集成是 🧪 开发完成待发布，Codex 桌面端是 🗓 未来待办，不混淆；公开 beta.14 尚无自配显式类型。
 
 ### E2. 文案与信任红线
 
 - [ ] 无虚构用户 / Star / 好评 / Logo 墙 / 性能数字 / 自制 benchmark 排名 / 已审计厂商数；不写「第一、最强、唯一、碾压、效率提升 N 倍、替代 N 员工、100% 隐私、永久免费、零配置、关机也在上班、五端同步已上线」等。
 - [ ] 截图口径不松：真实开发构建 UI ≠ 真实模型调用 ≠ 公开 beta.14 实测；四张设置图的角色、目录、价格 / 额度、就绪状态为演示数据，不写成真实账户、真实报价、真实扣费或真实可用性。
 - [ ] 不引用图中演示模型数量 / 配置计数 / 价格作为真实指标；底部「演示工作区 · 演示数据」是外部声明非产品 UI。
-- [ ] 竞品只按 [COMPARISON.md](COMPARISON.md) 已复核口径：未查证不写不支持 / ❌，不写成熟褒扬，不删竞品优势；Dify 只作相邻品类注；日期与来源保留。
+- [ ] 竞品只按 [COMPARISON.md](COMPARISON.md) 已复核口径：**只比 OpenMausBot 与 Grok Bot**；未查证不写不支持/❌、不写成熟褒扬、不删竞品优势；如实写 OpenMausBot 有中文/国内引擎，不虚构独占优势；日期 2026-12-21 与来源保留。
 - [ ] 英文 native，与中文事实 / 状态 / 口径一致；Chinese-first 不是 Chinese-only；emoji / 色彩服务层级不过量。
 
 ### E3. 素材、链接与渲染
 
 - [ ] 相对链接全部存在：`public/app-icon-512.png`、`assets/readme/hero-zh.png` / `hero-en.png` / `architecture.png` / `workflow.png`、四张 `assets/readme/screenshots/{model-routing,self-models,voice-settings,voice-pricing}.png`、`README.en.md` / `README.md`、`docs/COMPARISON.md`、`.env.example`、`CONTRIBUTING.md`、`AGENTS.md`、`SPONSOR.md`、`LICENSE`、`NOTICE`、`LICENSING.md`、`TRADEMARKS.md`。
-- [ ] 5 枚中文 + 5 枚英文静态彩色 for-the-badge 实测 HTTP 200、`image/svg+xml`；五枚动态徽章正常；无裂图。
-- [ ] 锚点、表格列数、代码围栏、HTML details 闭合正确；`docs/COMPARISON.md` 为长内容唯一来源，README 不再复制长表。
-- [ ] 行数 / 字节：中文 README **231 行 / 20,722 bytes**（目标 220–300 行、20–26 KB）；英文 **231 行 / 22,713 bytes**（目标 190–250 行）；COMPARISON 62 行；增长清单以最终实测为准。
-- [ ] 在 GitHub 桌面 / 移动实际预览：hero 与 5 枚彩色徽章换行美观、四图 gallery 两列不挤、7 列横向对比表可读、details 能展开、下载 CTA 醒目。
+- [ ] **6 枚中文 + 6 枚英文**静态彩色 for-the-badge（新增 国内友好/China-Friendly `EF4444`）实测 HTTP 200、`image/svg+xml`；五枚动态徽章正常；无裂图。
+- [ ] 锚点、表格列数、代码围栏、HTML details 闭合正确；**架构与五步协作示意为普通可见 H2，不在 `<details>` 中，默认展开**；Quick Start/FAQ 仍可折叠；`docs/COMPARISON.md` 为长内容唯一来源。
+- [ ] 行数 / 字节：以最终实测为准（v4 目标简洁，增量主要来自国内友好对比；不保留旧 231 行的硬编码校验）；COMPARISON 与维护清单同步更新。
+- [ ] 在 GitHub 桌面 / 移动实际预览：hero 与 **6 枚彩色徽章**换行美观、四图 gallery 两列不挤、**4 列 MengBot×OpenMausBot×Grok Bot 对比表可读**、**架构/流程默认展开显示**、Quick Start/FAQ 可展开、下载 CTA 醒目。
 
 ### E4. GitHub 设置与后续素材
 

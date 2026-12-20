@@ -26,6 +26,7 @@
   <img src="https://img.shields.io/badge/Model%20Freedom-F59E0B?style=for-the-badge" alt="Model Freedom" />
   <img src="https://img.shields.io/badge/Local%20First-06B6D4?style=for-the-badge" alt="Local First" />
   <img src="https://img.shields.io/badge/Independent%20Voice-EC4899?style=for-the-badge" alt="Independent Voice" />
+  <img src="https://img.shields.io/badge/China--Friendly-EF4444?style=for-the-badge" alt="China Friendly" />
 </p>
 
 <p align="center"><a href="https://github.com/EternalNight996/mengbot/releases/latest"><strong>⬇ Download latest</strong></a> (Windows x64) · <a href="https://docs.mengbot.com.cn/docs"><strong>Docs</strong></a> · <a href="#quick-start"><strong>Source / Docker</strong></a> · <a href="README.md"><strong>中文</strong></a> · <a href="https://github.com/EternalNight996/mengbot/stargazers"><strong>⭐ Star</strong></a> · <a href="https://github.com/EternalNight996/mengbot/fork"><strong>🍴 Fork</strong></a></p>
@@ -64,36 +65,42 @@ Models can already write, research and call tools. What you lack isn’t a cleve
 - 🧑‍💼 **A team with real roles** — Every bot gets a persistent role, memory, tools and workstation. `coordinate_bots` delegates to 1–4 teammates for consults, relay, rework and an acceptance receipt. **You sign off.**
 - 🛠️ **Hands, not just advice** — With authorization, bots read and write files, run terminals, use a browser and control a computer. Backends range from your machine to an isolated VM, cloud desktop or VPS, depending on engine, model and permission; local control is off by default.
 - 🎛️ **Models on your terms** — Bring CLI logins, API keys, OpenAI-compatible or local endpoints, or use MengBot aggregation. `auto` / `fixed` routing; availability depends on installed engines, signed-in accounts, keys and quota.
+- 🇨🇳 **Built with Chinese users first** — Simplified Chinese is the default UI, with complete Chinese docs. MengBot’s aggregated catalog directly offers domestic text, image, video and voice models such as DeepSeek, Doubao / Seedream / Seedance, Kimi, Zhipu GLM, MiniMax Speech, MOSS realtime voice and `wand-asr-v1` (subject to the live catalog) — no need to wire up a key for every vendor. You can also bring domestic CLIs and compatible endpoints.
 - 🎙️ **Voice, unbundled** — The public baseline already has multi-engine speech synthesis, voice messages and basic realtime calls. Independent TTS / ASR slots are 🧪 next-release. The model that writes your copy needn’t be the voice that reads it.
 - 🧠 **Local-first memory and tools** — `MEMORY.md` / workspace stay local-first. Composio connectors, MCP / skills, routines and Webhooks plug in. Tighten approvals per task — **the source default is `full`, not the strictest mode**.
 
 ## 🔵 How it compares
 
-> **Not who’s strongest — who fits.**
+> **Not who’s strongest — who fits.** Two direct peers only: **OpenMausBot** is the open-source, local-first rival in the same lane; **Grok Bot** is the commercial cloud reference from xAI / Cursor. All three give multiple AI teammates real tools. The difference is openness, where models and voice come from, and who understands Chinese users best.
 
-| Product | Form | Open source · Deployment | Multi-role team | Bring your models | Hands-on | Voice |
-|:--|:--|:--|:--|:--|:--|:--|
-| 🟣 **MengBot** | Open-source desktop workbench (Electron) | ✅ Apache-2.0; local-first + self-host | ✅ Persistent role bots; delegate / relay / rework / acceptance receipt | ✅ CLI / key / compatible endpoints + optional aggregation | ✅ Files / terminal / browser / computer; local control off by default | ✅ Multi-engine TTS / call basics; independent TTS·ASR slots 🧪 |
-| **OpenClaw** | Self-hosted personal assistant / gateway | ✅ MIT; self-hosted, local state | ✅ Native multi-agent + Team preset; sub-agents return results for review | ✅ Many providers / OAuth / Ollama / vLLM | ✅ Files / exec / browser / sandbox; configure sandboxing | ✅ TTS / STT / Talk; full-duplex calls via official Voice Call plugin |
-| **Claude Cowork** | Knowledge work in Claude; unified experience varies by plan / admin | Closed-source commercial; not self-hostable | ◐ Subagents / parallel workflows + Projects; not independent role bots | ◐ Official docs show Claude models only; BYOK unverified | ✅ Local folders, browser, computer use; Chrome works independently | ◐ Bidirectional voice in unified experience; Legacy only guarantees dictation |
-| **Manus** | Cloud-hosted general agent + Studio for local runs | Closed-source commercial; cloud sandbox by default, not self-hostable | ◐ Parallel Tasks / Wide Research; tasks, not fixed-role bots | ✅ Built-in models use credits; Flex beta is main-reasoning BYOK only | ✅ Studio: local files / terminal / hardware + Computer Use | ◐ TTS / STT / meeting transcription; full-duplex realtime calls unverified |
-| **CrewAI** | Python multi-agent framework (Crews + Flows) | ✅ Core MIT; runs on your Python / infra; AMP separate | ✅ Role-based Crews + manager delegation; Memory must be explicitly enabled | ✅ Native multi-provider + LiteLLM; BYOK | ◐ Tool-driven execution (E2B / Daytona / Stagehand etc.) | Unverified native TTS / ASR / Realtime; needs external tools |
+| Dimension | 🟣 **MengBot** | **OpenMausBot** (MausBot) | **Grok Bot** |
+|:--|:--|:--|:--|
+| **What it is** | Open-source, Chinese-first, local-first desktop workbench for an AI bot team. | Open-source, local-first team-of-bots chat desktop; an independent Grok Bot alternative. | Commercial hosted AI teammates from xAI / Cursor; desktop + mobile sync. |
+| **Open source / license** | ✅ Main app Apache-2.0. | ✅ Apache-2.0. | Closed-source commercial; not self-hostable. |
+| **Deployment / data** | Electron desktop + self-hosting + local-first; optional MengBot aggregation / Cloud; data leaves the device when you call external services. | Local harness on `127.0.0.1`; data in `~/.openmausbot`; your own CLI accounts; cloud computers via third parties such as Boat. | Runs in the vendor’s hosted cloud on a persistent per-user cloud computer; work continues when your laptop closes; not self-hostable. |
+| **Multi-role team** | ✅ Persistent role bots with their own instructions / model / memory / tools / working folder; groups / departments / teams; `coordinate_bots` delegates to 1–4 teammates for consults, relay, rework and acceptance receipts. | ✅ Each bot has its own personality, memory, model, computer and apps; Rooms / Channels / departments / importable team templates. | ✅ Multiple named Bots with jobs and compounding context; parallel work, collaboration and routines. |
+| **Real actions** | ✅ Files / terminal / browser / computer; local machine, isolated VM, cloud desktop or VPS; local control off by default. | ✅ Cloud Linux desktop / isolated Local VM / your own computer + Composio; host control on macOS / Windows x64, Ubuntu with conditions. | ✅ Persistent cloud computer with browser / filesystem / terminal; optional local-computer commands, asked every time by default. |
+| **Bring your models** | ✅ CLI logins / API keys / OpenAI-compatible or local endpoints + optional MengBot aggregation. | ✅ Claude / Codex CLIs, bundled Grok Build, custom CLIs; also OpenRouter / Fireworks / DeepSeek / Cline / compatible endpoints, etc. | Hosted models inside paid xAI / Cursor plans; third-party models / BYOK **not verified**. |
+| 🇨🇳 **China-friendly** ⭐ | 🟣 **Simplified Chinese by default + full Chinese docs**; the live aggregated catalog covers DeepSeek, Doubao / Seedream / Seedance, Kimi, Zhipu GLM, MiniMax Speech, MOSS realtime voice and `wand-asr-v1`, among others — no key per vendor; bring domestic endpoints too. | ✅ Ships Simplified / Traditional Chinese and other locales; repo includes DeepSeek / Qwen / Kimi / MiniMax drivers and BYO is supported. Official README highlights Claude / Codex / Grok Build; domestic models and voice need assembling. | Official materials centre on Grok / Cursor’s global hosted stack; Simplified Chinese UI, domestic models and mainland payment / availability **not verified**. |
+| **Voice** | ✅ Public baseline: multi-engine speech synthesis, voice messages and basic realtime calls; 🧪 next release: independent TTS / ASR / Realtime slots and unified routing; aggregated defaults use a domestic stack such as MiniMax Speech / MOSS / `wand-asr-v1`. | ✅ Per-bot voice / alerts / calls; TTS: ElevenLabs, Fish Audio, Grok, Mac voices or Chatterbox; STT: Apple on macOS, Fish Audio on Windows / Linux. | **Not verified** in this review. |
+| **Platforms / cost** | Open-source app is free; models / optional services cost extra. Public desktop currently **Windows x64**; macOS / Linux via source or Docker; mobile planned 🗓. | Open-source and free; BYO and third parties paid separately. Broader public packages: signed macOS Intel/ARM dmg, Windows x64, Ubuntu / Fedora. | Included with paid plans such as SuperGrok / Cursor (see official terms); official desktop apps on macOS / Win / Linux + iOS / Android. |
 
-<p><sub><strong>Legend:</strong> ✅ first-class native capability per official docs　◐ partial / needs config, plugins or a specific plan　Unverified ≠ unsupported　🧪 developed, awaiting release.<br /><strong>Qualitative comparison only, not a ranking. Official docs as of 2026-12-20.</strong> <strong><a href="docs/COMPARISON.md">Full boundaries, Dify note and official sources →</a></strong></sub></p>
+<p><sub><strong>Legend:</strong> ✅ stated in official docs / repo　◐ partial or needs configuration　<strong>Unverified ≠ unsupported</strong>　🧪 developed, awaiting release　🗓 planned.<br /><strong>Official public sources as of 2026-12-21; qualitative comparison only — not an independent benchmark or ranking. Competitor strengths are stated fairly.</strong> Full boundaries, evidence and sources → <a href="docs/COMPARISON.md">docs/COMPARISON.md</a></sub></p>
+
+> **Credit where due:** OpenMausBot has built the open-source, local-first, bring-your-own-subscription AI team remarkably well, with broader platform packages; Grok Bot sets the bar for always-on cloud teammates and multi-device sync. **MengBot’s difference: Chinese-first polish, a one-stop domestic model / voice experience for China-based users, and local-first ownership with BYO and self-hosting.**
 
 **Pick your lane**
 
-- 🟣 **Open-source finished product, your own model accounts, local data** → MengBot
-- 🟠 **Drive your own hardware or assistant from Telegram / Slack** → OpenClaw
-- 🔵 **Already use Claude for research / docs and are fine with closed source** → Cowork
-- 🟢 **Want results with less agent babysitting, cloud and credits are okay** → Manus
-- 🟡 **Want to code production multi-agent flows** → CrewAI (or adjacent Dify)
+- 🟣 **Open-source finished product, Chinese-first, easier domestic models & voice, local data** → MengBot
+- 🟠 **Need macOS / Linux packages today, already pay for Claude / Codex / Grok, happy to wire domestic models yourself** → OpenMausBot
+- ⚫ **Happy to pay, want zero ops, always-on cloud and a native mobile app now** → Grok Bot
 
 **When not to pick MengBot**
 
-- **All data must never leave the device / fully offline** → local-first is not offline-only.
-- **You need a public macOS / Linux installer today** → public assets are Windows x64 only; use source or Docker, or wait for a later release.
-- **You need ready-made full-duplex phone calls** → OpenClaw’s official Voice Call plugin fits better (third-party voice accounts required); MengBot’s independent voice slots and more self-configured adapters are still next-release work.
+- **You need a public macOS / Linux installer or native mobile app today** → Windows x64 is our only public desktop build; mobile is still catching up (see the roadmap).
+- **You want fully managed cloud and don’t care about open source or local ownership** → Grok Bot is the more direct fit.
+- **No data may ever leave the device / fully offline** → local-first is not offline-only; external models and connectors still receive the data needed for a request.
+
 
 ## 🟢 Feature status
 
@@ -126,24 +133,24 @@ Models can already write, research and call tools. What you lack isn’t a cleve
 
 ### 🗓 Future｜no dates promised
 
-> Directions come from owner-approved design or the repo backlog. Unscheduled, no dates, subject to change.
+> These are the directions users are asking for plus approved design explorations. **Unscheduled, no dates, subject to change**; what ships is defined by formal Releases.
 
-**Direction · approved design direction** (owner agreed; unscheduled)
+**🚀 Moving fast · what users ask for most**
 
-- **Protocol expansion for generic self-configured OpenAI-compatible endpoints** — The current development build can execute only `chat` / `realtime`; public beta.14 lacks these explicit types. Other types need an adapter first; a label is not enough.
-- **Role voice metadata upgrade** — Voices supported by new TTS / call models can enter role selection dynamically per model; the current call voice list is still partly static.
+- 📱 **Mobile-first, as soon as possible** — Make the phone a first-class entry point: delegate work, check progress, approve, take over and collect results anytime — not only from desktop or a browser. A native mobile app has not shipped yet and is being planned.
+- 🔗 **Phone ↔ desktop and cloud** — Let your phone connect remotely to your desktop workspace and optionally to MengBot Cloud, so you can check tasks, delegate, approve, accept or continue a conversation away from your desk (direction; details not fixed).
+- 🧩 **Codex Desktop integration** — After the DeepSeek Harness desktop engine integration, connect Codex Desktop as well so more installed desktop clients can become teammates MengBot can drive (future work, unreleased).
 
-**Exploring · repo backlog** (unscheduled)
+**Direction · other approved design directions** (owner agreed; unscheduled)
 
-- Further productization of installed desktop clients as engines (DSH etc.): design under review / not formally released.
-- More native Chinese image models: Tongyi Wanxiang / Jimeng / Hunyuan candidates; aggregation is also an option.
-- More domestic realtime voice adapters: MiniMax / iFlytek etc. need endpoint models; Doubao not connected yet.
-- Evaluate more cloud desktop / cloud phone backends: self-hosted options first.
+- **Generic self-configured OpenAI-compatible endpoint protocol expansion** — The current development build executes only `chat` / `realtime`; public beta.14 has no explicit self-model types. Other types need an adapter first; a label is not enough.
+- **Role voice metadata upgrade** — Voices from new TTS / call models can enter role selection dynamically per model; the current call-voice list is still partly static.
+
+**Exploring** — More native domestic image models (Tongyi Wanxiang / Jimeng / Hunyuan candidates); more domestic realtime voice adapters (MiniMax / iFlytek etc. need endpoint models; Doubao not connected yet); evaluate more cloud desktop / cloud phone backends (self-hosted first).
 
 **Ongoing** — localization, multilingual polish, docs and real examples.
 
-<details>
-<summary><strong>🗺️ Architecture and five-step workflow (expand)</strong></summary>
+## 🗺️ Architecture and five-step workflow
 
 <p align="center"><img src="assets/readme/architecture.png" width="100%" alt="MengBot architecture illustration: people / teams → workbench → bot team workspace → model routing → model providers; side notes for local data, optional deployment and security boundary." /></p>
 
@@ -151,7 +158,6 @@ Models can already write, research and call tools. What you lack isn’t a cleve
 
 These are product structure and collaboration illustrations, **not live screenshots, recordings or performance claims**; next-release items shown follow the status above. **Local-first is not “never leaves your machine”:** configuration, conversations, attachments, `MEMORY.md` and workspaces default to `~/.mengbot/`; external models or connectors receive the data needed for the request. The flow is Understand → Assign → Execute → Relay &amp; Accept → Deliver &amp; Retain. You decide what passes; we do not claim automatic peer review.
 
-</details>
 
 <a id="quick-start"></a>
 
