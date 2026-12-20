@@ -65,90 +65,95 @@
 - 🧑‍💼 **多岗位团队** — 每个 bot 有持久角色、记忆、工具和工位；`coordinate_bots` 可派活给 1–4 名队友，咨询、接力、返工并带回验收回执，**你验收**。
 - 🛠️ **真的会动手** — 在授权范围内读写文件、跑终端、用浏览器、操作电脑；后端可选本机 / 隔离 VM / 云桌面 / VPS，取决于引擎、模型与授权，本机控制默认关。
 - 🎛️ **模型自由** — 自带 CLI 登录、API Key、OpenAI 兼容或本地端点，也可选 MengBot 聚合；`auto` / `fixed` 路由，可用性看安装、登录与配额。
-- 🇨🇳 **对国内用户更友好** — 简体中文默认、完整中文文档；MengBot 聚合目录直接提供 DeepSeek、豆包 / Seedream / Seedance、Kimi、智谱 GLM、MiniMax Speech、MOSS 实时语音、`wand-asr-v1` 等国产文本、图片、视频与语音模型（以实际目录为准），不必逐家配 Key；也支持自配国内 CLI 与兼容端点。
+- 🇨🇳 **对国内用户更友好** — 开源可自持路线里少有的中文优先 + 国产全栈：简体中文默认、完整中文文档；MengBot 聚合目录直接提供 DeepSeek、豆包 / Seedream / Seedance、Kimi、智谱 GLM、MiniMax Speech、MOSS 实时语音、`wand-asr-v1` 等国产文本、图片、视频与语音模型（以实际目录为准），不必逐家配 Key；也支持自配国内 CLI 与兼容端点。
 - 🎙️ **声音独立** — 公开基线已有多引擎朗读、语音消息、实时通话基础；独立 TTS / ASR 槽是下一版本能力 🧪。写文案的模型不必同时是朗读它的那个。
 - 🧠 **本地优先的记忆与工具箱** — `MEMORY.md` / workspace 本地优先；Composio 连接器、MCP / 技能、例程与 Webhook 都能接。审批可逐项收紧——**源码默认 `full`，不是最严档**。
 
 ## 🔵 同台对比
 
-> **不是谁最强，而是谁更合身。** 这次只和直接同类放一起：**OpenMausBot** 是同赛道的开源本地优先对手，**Grok Bot** 是 xAI / Cursor 的商业云托管成品。三家都能让多个 AI 队友用工具干活；区别在开放性、模型与语音来源，以及谁更懂中国用户。
+> **不是谁最强，而是谁更合身。** 五个直接参照：**OpenMausBot** 是同赛道开源本地优先对手；**Grok Bot** 是 xAI / Cursor 的商业托管云参考；**WorkBuddy** 是腾讯面向办公交付的国产闭源成品；**DSH（DeepSeek Harness）** 是 DeepSeek 的开源插件式 Agent Harness。都能让 AI 动手；区别在开放与自持、团队形态、国内体验和交付侧重。
 
-| 维度 | 🟣 **MengBot** | **OpenMausBot**（MausBot） | **Grok Bot** |
-|:--|:--|:--|:--|
-| **定位 / 形态** | 开源、中文优先、本地优先的成品 AI 团队桌面工作台。 | 开源、本地优先的聊天式 AI 团队桌面；独立 Grok Bot 替代品。 | xAI / Cursor 的商业托管 AI 队友；桌面 + 手机同步。 |
-| **开源 / 许可** | ✅ 主程序 Apache-2.0。 | ✅ Apache-2.0。 | 闭源商业，不可自托管。 |
-| **部署 / 数据** | Electron 桌面 + 自托管 + 本地优先；可选 MengBot 聚合 / Cloud；调外部服务时数据会出机。 | 本机 `127.0.0.1` harness，数据在 `~/.openmausbot`；用自有 CLI 账号；云电脑可经 Boat 等第三方。 | 运行在厂商托管云，每用户持久云电脑；合上电脑后台仍继续；不可自托管。 |
-| **多角色团队** | ✅ 持久岗位 bot：角色 / 指令 / 模型 / 记忆 / 工具 / 工作目录；群组 / 部门 / 团队；`coordinate_bots` 派 1–4 队友、咨询 / 接力 / 返工 / 验收回执。 | ✅ 每个 bot 独立人格、记忆、模型、电脑与 Apps；Rooms / Channels / 部门 / 团队模板可导入分享。 | ✅ 多个有名字、职责与持续上下文的 Bot，可并行与协作，支持 routines。 |
-| **真实动手** | ✅ 文件 / 终端 / 浏览器 / 电脑；本机 / 隔离 VM / 云桌面 / VPS；本机控制默认关。 | ✅ 云 Linux 桌面 / 隔离 Local VM / 本机电脑 + Composio；本机控制在 macOS / Win 支持，Ubuntu 有条件。 | ✅ 持久云电脑：浏览器 / 文件 / 终端；可选本地电脑执行，默认每次询问。 |
-| **模型接入** | ✅ 自带 CLI 登录 / API Key / OpenAI 兼容 / 本地端点 + 可选 MengBot 聚合。 | ✅ 自带 Claude / Codex CLI、Grok Build、自定义 CLI；也可配 OpenRouter / Fireworks / DeepSeek / Cline / 兼容端点等。 | 随 xAI / Cursor 付费生态提供托管能力；第三方模型 / BYOK **未查证**。 |
-| 🇨🇳 **国内友好** ⭐ | 🟣 **简中默认 + 完整中文文档**；聚合目录实际覆盖 DeepSeek、豆包 / Seedream / Seedance、Kimi、智谱 GLM、MiniMax Speech、MOSS 实时语音、`wand-asr-v1` 等，无需逐家配 Key；也可自配国内端点。 | ✅ 仓库含简中 / 繁中等多语言；也有 DeepSeek / Qwen / Kimi / MiniMax 等引擎驱动，可 BYO。官方主推 Claude / Codex / Grok Build，国内模型与语音组合需自行配置。 | 官方资料主打 Grok / Cursor 全球托管生态；简中界面、国产模型与国内支付 / 可用性**未查证**。 |
-| **语音** | ✅ 公开版多引擎朗读 / 语音消息 / 实时通话基础；🧪 下一版本独立 TTS / ASR / Realtime 槽与统一路由；聚合默认走 MiniMax Speech / MOSS / `wand-asr-v1` 等国产栈。 | ✅ 每 bot 自己的声音 / 提醒 / 通话；TTS：ElevenLabs / Fish Audio / Grok / Mac / Chatterbox；转写：macOS Apple、Win/Linux Fish Audio。 | 本次**未查证**。 |
-| **平台 / 费用** | 主程序开源免费，模型 / 可选服务另计；公开桌面目前 **Windows x64**，macOS / Linux 走源码或 Docker，移动端规划中 🗓。 | 开源免费，BYO 与第三方自付；公开包更全：macOS Intel/ARM 签名 dmg、Windows x64、Ubuntu / Fedora。 | 随 SuperGrok / Cursor 等付费计划提供，具体以官方为准；官方桌面 macOS / Win / Linux + iOS / Android。 |
+| 维度 | <img src="assets/readme/icons/mengbot.png" width="24" height="24" alt="MengBot"> 🟣 **MengBot** | <img src="assets/readme/icons/openmausbot.png" width="24" height="24" alt="OpenMausBot"> **OpenMausBot**（MausBot） | <img src="assets/readme/icons/grokbot.png" width="24" height="24" alt="Grok Bot"> **Grok Bot** | <img src="assets/readme/icons/workbuddy.png" width="24" height="24" alt="WorkBuddy"> **WorkBuddy** | <img src="assets/readme/icons/dsh.png" width="24" height="24" alt="DeepSeek Harness"> **DSH**（DeepSeek Harness） |
+|:--|:--|:--|:--|:--|:--|
+| **定位 / 形态** | 开源、中文优先、本地优先的成品 AI 团队桌面工作台。 | 开源、本地优先的聊天式 AI 团队桌面；独立 Grok Bot 替代品。 | xAI / Cursor 的商业托管 AI 队友；桌面 + 手机同步。 | 腾讯云 CodeBuddy 团队的商业办公 AI Agent 桌面工作台，主打文档 / 表格 / PPT / 分析等交付。 | DeepSeek 的开源 Agent Harness（developer preview），「一切皆插件」，桌面 + 本地 Web。 |
+| **开源 / 许可** | ✅ 主程序 Apache-2.0。 | ✅ Apache-2.0。 | 闭源商业；不可自托管。 | 闭源商业（腾讯）；未见开源客户端。 | ✅ MIT；源码公开，可改可扩展。 |
+| **部署 / 数据** | Electron 桌面 + 自托管 + 本地优先；可选 MengBot 聚合 / Cloud；调外部服务时数据会出机。 | 本机 `127.0.0.1` harness，数据 `~/.openmausbot`；自带 CLI 账号；云电脑可经 Boat 等第三方。 | 厂商托管云，每用户持久云电脑；合上电脑后台仍继续；不可自托管。 | Windows / macOS 桌面 + Web；本地授权文件 + 云端沙箱双模；闭源商业，企业方案以官方为准。 | MIT 开源；桌面 macOS（Apple silicon）/ Windows 64，或 `npx` 本地 Web UI；运行本地，模型推理主要走 DeepSeek 云模型。 |
+| **多角色团队** | ✅ 持久岗位 bot：角色 / 指令 / 模型 / 记忆 / 工具 / 工作目录；群组 / 部门 / 团队；`coordinate_bots` 派 1–4 队友、咨询 / 接力 / 返工 / 验收回执。 | ✅ 每 bot 独立人格 / 记忆 / 模型 / 电脑 / Apps；Rooms / Channels / 部门 / 团队模板导入分享。 | ✅ 多个有名字、职责与持续上下文的 Bot；并行、协作与 routines。 | ✅ 多 Agent / 多任务并行协同，各有 workspace；偏任务项目工作台，不是以持久岗位 bot 聊天团队为核心。 | ◐ Agent teams（实验性）、Subagents、Scheduled tasks（实验性）与插件；是通用 harness，不是成品岗位团队工作流。 |
+| **真实动手** | ✅ 文件 / 终端 / 浏览器 / 电脑；本机 / 隔离 VM / 云桌面 / VPS；本机控制默认关。 | ✅ 云 Linux 桌面 / 隔离 Local VM / 本机电脑 + Composio；macOS / Win 支持 host control，Ubuntu 有条件。 | ✅ 持久云电脑：浏览器 / 文件 / 终端；可选本地电脑命令，默认每次询问。 | ✅ 授权本地文件夹读写、批量文件、运行脚本；交付报告 / Excel / PPT / Word / PDF / 代码 / 网页；云端沙箱。 | ✅ 本地文件 / 数据 / 文档 / 代码 / 研究 / 后台脚本 / 终端，插件可扩展工具与界面。 |
+| **模型接入** | ✅ 自带 CLI 登录 / API Key / OpenAI 兼容 / 本地端点 + 可选 MengBot 聚合。 | ✅ Claude / Codex 本地 CLI、Grok Build、自定义 CLI；也可配 OpenRouter / Fireworks / DeepSeek / Cline / 兼容端点及 Qwen / Kimi / MiniMax 等驱动。 | 随 xAI / Cursor 付费生态提供托管能力；第三方模型 / BYOK **未查证**。 | ✅ 内置 Kimi、MiniMax、智谱 GLM、DeepSeek、混元等国产模型，支持自定义 API Key（国内站官方资料）；套餐与积分以官网为准。 | 官方产品页以 DeepSeek 模型为主；开源可写插件扩展，第三方模型 / BYOK **本次未查证**。 |
+| 🇨🇳 **国内友好** ⭐ | 🟣 **开源可自持路线里少有的中文优先 + 国产全栈**：简中默认 / 中文文档；聚合目录实际覆盖 DeepSeek、豆包 / Seedream / Seedance、Kimi、智谱 GLM、MiniMax Speech、MOSS、`wand-asr-v1` 等，不必逐家配 Key；也能自配国内端点。 | ✅ 仓库含简中 / 繁中等多语言；也有 DeepSeek / Qwen / Kimi / MiniMax 驱动。官方 README 主推 Claude / Codex / Grok Build；国内模型与语音组合需自行配置。 | 官方资料主打 Grok / Cursor 全球托管；简中界面、国产模型、国内支付 / 可用性**未查证**。 | ✅ **国产办公强项**：中文优先、内置多家国产模型、企业微信 / 腾讯文档 / 腾讯会议生态与本地化支持。 | ✅ DeepSeek 国产底座；官方中英双语、开源社区活跃，中文开发资料友好；开放但偏底层与预览态。 |
+| **语音** | ✅ 公开版多引擎朗读 / 语音消息 / 实时通话基础；🧪 下一版本独立 TTS / ASR / Realtime 槽与统一路由；聚合默认走 MiniMax Speech / MOSS / `wand-asr-v1` 等国产栈。 | ✅ 每 bot 自己的声音 / 提醒 / 通话；TTS：ElevenLabs / Fish Audio / Grok / Mac / Chatterbox；转写：macOS Apple、Win/Linux Fish Audio。 | 本次**未查证**。 | 本次**未查证**独立 TTS / ASR / Realtime 槽。 | 官方页列 **Voice input（实验性）**；独立 TTS / 实时通话**未查证**。 |
+| **平台 / 费用** | 主程序开源免费，模型 / 可选服务另计；公开桌面目前 **Windows x64**，macOS / Linux 走源码或 Docker，移动端规划中 🗓。 | 开源免费，BYO / 第三方自付；公开包：macOS Intel/ARM 签名 dmg、Windows x64、Ubuntu / Fedora，跨平台更全。 | 随 SuperGrok / Cursor 等付费计划提供，具体以官方为准；desktop macOS/Win/Linux + 手机 iOS/Android。 | Windows / macOS + Web；支持手机通过 Slack / Telegram / Discord / 企微 / 飞书 / 钉钉 / QQ 等发任务给电脑端远程执行；有免费 / 专业 / 企业方案，以官网为准。 | MIT 开源免费；桌面 macOS / Windows + Web；模型使用与额度以 DeepSeek 官方为准；当前 developer preview。 |
 
-<p><sub><strong>符号：</strong>✅ 官方文档 / 仓库明确　◐ 部分支持或需配置　<strong>未查证 ≠ 不支持</strong>　🧪 已开发待发布　🗓 规划中。<br /><strong>截至 2026-12-21 官方公开资料；仅定性对照、非独立跑分或排名，竞品优势如实列出。</strong> 完整边界、证据与来源 → <a href="docs/COMPARISON.md">docs/COMPARISON.md</a></sub></p>
+<p><sub><strong>符号：</strong>✅ 官方资料明确　◐ 部分支持 / 实验性 / 需配置　<strong>未查证 ≠ 不支持</strong>　🧪 已开发待发布　🗓 规划中。<br /><strong>截至 2026-12-21 官方公开资料；仅定性对照，不是独立实测、跑分或排名，竞品优势如实列出。</strong> 完整边界、证据与官方来源 → <a href="docs/COMPARISON.md">docs/COMPARISON.md</a>。图标为各产品官方标识，仅作识别；商标归各自权利人。</sub></p>
 
-> **公道话：** OpenMausBot 把「开源、本地优先、自带订阅的 AI 团队」做得很完整，跨平台发行也更早；Grok Bot 的云端常驻与多端同步是成品标杆。**MengBot 的差异化是：中文优先 + 面向国内用户的一站式国产模型 / 语音体验 + 本地优先且可自配、可自托管。**
+> **公道话：** OpenMausBot 把开源本地优先 AI 团队和跨平台发行做得很完整；Grok Bot 的云端常驻与手机同步是托管标杆；WorkBuddy 的国产办公交付、腾讯生态与手机消息远程很能打；DSH 的开放插件架构与 DeepSeek 底座很强，而且正是 MengBot 已集成（🧪）的桌面引擎之一。**MengBot 的差异化是：开源可自持 × 中文优先 × 国产文本/图像/视频/语音一站式聚合 × 有岗位、能派活验收的成品团队。**
 
 **怎么选？**
 
-- 🟣 **要开源成品、中文与国产模型 / 语音更省心、数据放自己手里** → MengBot
-- 🟠 **更看重 macOS / Linux 现成安装包、已有 Claude / Codex / Grok 订阅，也愿意自己配国内模型** → OpenMausBot
-- ⚫ **愿意付费、不想运维，要云端常驻和现成手机 App** → Grok Bot
+- 🟣 **要开源可自持、中文优先、国产模型/语音一站式、本地数据** → **MengBot**
+- 🟠 **要开源本地团队、已有 Claude / Codex / Grok 订阅、最看重跨平台安装包** → OpenMausBot
+- ⚫ **愿意付费、不想运维，要云端常驻与现成手机 App** → Grok Bot
+- 🟢 **要腾讯办公生态、大量 PPT / Excel / 报告交付，或想用手机消息控电脑干活** → WorkBuddy
+- 🔵 **想用 DeepSeek 开源底座做插件开发/二次扩展，或把 DSH 当引擎** → DSH（也可将 DSH 桌面端接入 MengBot 🧪）
 
 **什么时候别选 MengBot？**
 
-- **今天就要 macOS / Linux 成品包或原生手机 App** → 我们目前公开 Windows x64，移动端还在追赶（见未来路线）。
-- **只想全托管云、不关心开源与自持** → Grok Bot 更直接。
-- **要求所有数据绝不离开设备 / 全离线** → 本地优先 ≠ 全离线；外部模型和连接器调用仍会发送所需数据。
+- **今天就要 macOS / Linux 成品包或原生手机 App** → OpenMausBot / Grok Bot 更现成；手机消息远程办公可直接看 WorkBuddy。MengBot 移动端在追赶（见未来）。
+- **主要做 PPT / Excel / 报告且深度依赖腾讯办公生态** → WorkBuddy 更对路。
+- **想自己写插件或只想要一个开放 Agent 底座** → DSH 更底层、更自由；MengBot 是成品团队工作台，也可反过来把 DSH 当引擎。
+- **要求所有数据绝不离机 / 全离线** → 本地优先 ≠ 全离线；调外部模型/连接器仍会发送所需数据。
 
 
 ## 🟢 功能进度
 
-> **三种状态，不混写。** ✅ 今天能装；🧪 已做好等发版；🗓 还在路上。
+> **三张表，三种状态，不混写。** ✅ 今天能装；🧪 已做好等发版；🗓 还在路上。
 
 ### ✅ 已上线｜现在就能用（公开 `v0.1.36-beta.14`）
 
-- 👥 **团队协作** — 多岗位持久 bot、群组 / 部门 / 团队；`coordinate_bots` 派活给 1–4 名队友，咨询、接力、返工、验收回执，你验收。
-- 🛠️ **真实执行** — 受支持引擎可读写文件、跑终端、用浏览器、授权操作电脑；后端可选本机 / 隔离 VM / 云桌面 / VPS，本机控制默认关。
-- 🎛️ **模型自带** — 自带 CLI 登录、Key、OpenAI 兼容或本地端点，也可选 MengBot 聚合；`auto` / `fixed`，可用性看安装与配额。
-- 🎙️ **多引擎语音基础** — 公开基线支持多引擎朗读、语音消息、实时通话基础；部分适配需配置，豆包未接。
-- 🎨 **图片与短视频** — 聊天里可生成；需配置模型与服务，非免费无限量，不是所有模型都支持。
-- 🧠 **本地记忆与用量** — `MEMORY.md`、workspace、加密导出备份；本机可看用量、token、耗时 trace 与检查器。
-- 🔌 **连接器、MCP 与技能** — Composio（Gmail / GitHub / Slack / Notion 等）+ 每 bot 工具权限；MCP、技能与模板市场；仓库内置 4 个 skills。
-- ⏰ **例程与 Webhook** — 一次 / 间隔 / 工作日 + 启动补跑 + Webhook；桌面本地例程关机停止，仅可选独立 My Cloud 可离线续跑。
-- 🛡️ **审批与权限** — `ask` / `edits` / `auto` / `full` / `custom`，逐项审批、每 bot 白名单、接管；**源码默认 `full`，不是最严档**。
-- 🖥️ **桌面、自托管与语言** — Electron 桌面 + Docker 自托管 + 可选 Cloud（独立服务）；中文优先，16 种界面语言；公开附件仅 Windows x64 安装器与 zip，macOS / Linux 有打包配置暂无公开资产。
+| 领域 | 已上线能力 | 关键边界 |
+|:--|:--|:--|
+| 👥 **团队协作** | 多岗位持久 bot、群组 / 部门 / 团队；`coordinate_bots` 派活给 1–4 名队友，咨询、接力、返工、验收回执。 | 你验收；不宣称自动互审。 |
+| 🛠️ **真实执行** | 受支持引擎读写文件、跑终端、用浏览器、授权操作电脑；后端本机 / 隔离 VM / 云桌面 / VPS。 | 依引擎、模型与授权；本机控制默认关。 |
+| 🎛️ **模型自带** | 自带 CLI 登录、API Key、OpenAI 兼容或本地端点，也可选 MengBot 聚合；`auto` / `fixed`。 | 可用性看安装、登录与配额。 |
+| 🎙️ **多引擎语音基础** | 多引擎朗读、语音消息、实时通话基础。 | 部分适配需配置，豆包未接；独立槽见 🧪。 |
+| 🎨 **图片与短视频** | 对话里直接生成图片、短视频。 | 需配置模型与服务；非免费无限量，非所有模型支持。 |
+| 🧠 **本地记忆与用量** | `MEMORY.md`、workspace、加密导出备份；本机用量、token、耗时 trace 与检查器。 | 本地优先 ≠ 绝不上云；外部调用会发必要数据。 |
+| 🔌 **工具与生态** | Composio（Gmail / GitHub / Slack / Notion 等）+ 每 bot 工具权限；MCP、技能与模板市场；内置 4 个 skills。 | 自托管需自备 Composio Key / 集成；不是开箱接所有应用。 |
+| ⏰ **例程与 Webhook** | 一次 / 间隔 / 工作日 + 启动补跑 + Webhook。 | 桌面本地例程关机停止；仅可选独立 My Cloud 可离线续跑。 |
+| 🛡️ **审批与权限** | `ask` / `edits` / `auto` / `full` / `custom`，逐项审批、每 bot 白名单、接管。 | **源码默认 `full`，不是最严档**，请按任务收紧。 |
+| 🖥️ **桌面、自托管与语言** | Electron 桌面 + Docker 自托管 + 可选 Cloud；中文优先，16 种界面语言。 | 公开附件仅 Windows x64 安装器 + zip；macOS / Linux 有打包配置、暂无公开资产。 |
 
 ### 🧪 已开发完成｜待下一版本
 
 > 已在当前开发构建验证，**不在公开 `v0.1.36-beta.14` 包内**；以正式 Release 说明与实际界面为准。
 
-- 🧩 **自配模型显式类型** — 通用 OpenAI 兼容实例的模型可声明 `chat` / `realtime`，仅实际支持的类型可选；误标不会被当聊天，自动默认 / 回落只选 `chat`。
-- 🗂️ **统一自配模型注册表** — 一屏按七类查看自配模型、来源、就绪状态与原因，只读脱敏；专用图像 / 视频 / TTS / ASR 仍走专用适配器，不是任意模型任改七类。
-- 🎚️ **TTS / ASR 独立槽** — 共七槽：Chat / Image / Video / TTS / ASR / Realtime / Judge；旧 voice 配置自动兼容迁移，改朗读不再影响转写。
-- 🧭 **统一语音路由** — 说 / 听 / 通话统一 MengBot 路由；显式自配优先，本机语音不会被云端强制接管；固定模型不可用明确报错，并扩展更多自配语音适配。
-- 🎬 **视频原生播放与来源落库** — 聊天生成的视频自动用原生播放器；实际生成模型与来源写入附件 / 用量，不冒充历史设置。
-- 🧾 **实扣定时校准** — 用量页可切「MengBot 实扣 / 本机记录」；账号维度实扣与本地估算分账不混加，只读不回写本机账本。
-- 🖥️ **桌面端引擎集成（DeepSeek Harness）** — 把已安装的 DeepSeek Harness 桌面端作为引擎 / 受控会话；当前开发构建能力，不在公开 beta.14。
+| 能力 | 已完成什么 | 状态 / 边界 |
+|:--|:--|:--|
+| 🧩 **自配模型显式类型** | 通用 OpenAI 兼容实例可逐模型声明 `chat` / `realtime`；自动默认 / 回落只选 `chat`。 | 仅实际支持的类型可选；其他类型需专用适配器。 |
+| 🗂️ **统一自配模型注册表** | 一屏按七类查看自配模型、来源、就绪状态与原因，只读脱敏。 | 不是任意模型任改七类；专用图像 / 视频 / TTS / ASR 仍走专用适配器。 |
+| 🎚️ **TTS / ASR 独立槽** | 共七槽：Chat / Image / Video / TTS / ASR / Realtime / Judge；旧 voice 自动兼容迁移。 | 改朗读不再影响转写；公开包仍是旧语音槽。 |
+| 🧭 **统一语音路由** | 说 / 听 / 通话统一 MengBot 路由；显式自配优先，本机语音不被云端强制接管；固定不可用明确报错。 | 并扩展更多自配语音适配；旧模糊配置兼容有边界。 |
+| 🎬 **视频原生播放与来源落库** | 聊天生成的视频自动用原生播放器；实际生成模型与来源写入附件 / 用量。 | 不拿当前设置冒充历史模型；旧附件缺字段不编造。 |
+| 🧾 **实扣定时校准** | 用量页切「MengBot 实扣 / 本机记录」；账号实扣与本地估算分账不混加。 | 账号维度、只读不回写本机账本；估算与最终结算不同。 |
+| 🖥️ **桌面端引擎集成（DeepSeek Harness）** | 把已安装的 DeepSeek Harness 桌面端作为引擎 / 受控会话，复用回合、工具与审批框架。 | 当前开发构建能力，不在公开 beta.14；真实截图待授权演示环境补。 |
 
 ### 🗓 未来方向｜不承诺日期
 
-> 下面是用户期待的方向与已批准设计，**未排期、不承诺日期、可能调整**；是否上线以正式 Release 为准。
+> **未排期、无日期承诺、可能调整**；是否上线以正式 Release 为准。
 
-**🚀 尽快推进 · 用户最关心**
+| 阶段 | 方向 | 说明 / 边界 |
+|:--|:--|:--|
+| 🚀 **Priority · 尽快推进** | 📱 **移动端化（优先）** | 尽快让手机成为正式入口：派活、看进度、审批、接管、收结果，不再只靠桌面/浏览器；原生移动端尚未发布。 |
+| 🚀 **Priority · 尽快推进** | 🔗 **手机连接电脑端与云端** | 手机远程连接自己的电脑端工作区，也能连可选 MengBot Cloud；外面也能派活、审批、验收、续聊（方向，细节未定）。 |
+| 🚀 **Priority · 尽快推进** | 🧩 **接入 Codex 桌面端** | 继 DeepSeek Harness 桌面引擎集成后，推进 Codex 桌面端接入/连接，让更多已安装客户端成为可调用引擎（未发布）。 |
+| 🟣 **Direction · 已批准设计** | 通用自配端点协议扩展 | 当前开发构建仅 `chat` / `realtime` 可执行；公开 beta.14 尚无显式类型，其他类型须先有适配器，不能只加标签。 |
+| 🟣 **Direction · 已批准设计** | 角色音色元数据升级 | 新 TTS / 通话模型支持的新音色可按模型动态进入角色选择；现通话音色表仍部分静态。 |
+| 🔵 **Exploring · 探索** | 更多国产图片模型原生适配 | 通义万相 / 即梦 / 混元等候选，也可走聚合。 |
+| 🔵 **Exploring · 探索** | 补齐国内实时语音适配 | MiniMax / 讯飞等需端点模型；豆包尚未接入。 |
+| 🔵 **Exploring · 探索** | 更多云电脑 / 云手机后端 | 自建优先，第三方评估中。 |
+| 🟢 **Ongoing · 持续** | 本地化、多语言、文档与真实示例 | 持续改进，让更多人和任务顺利上手。 |
 
-- 📱 **移动端化（优先）** — 尽快让手机成为正式入口：随时派活、看进度、审批、接管与收结果，不再只依赖桌面或浏览器。原生移动端尚未发布，正在规划推进。
-- 🔗 **手机连接电脑端与云端** — 手机可以远程连接自己的电脑端工作区，也能连接可选 MengBot Cloud；人在外面也能查看任务、派活、审批、验收或继续对话（方向，细节未定）。
-- 🧩 **接入 Codex 桌面端** — 继 DeepSeek Harness 桌面端引擎集成之后，推进 Codex 桌面端接入与连接，让更多已安装桌面客户端成为 MengBot 可调用的队友（未来待办，未发布）。
-
-**Direction · 其他设计方向**（owner 已同意，未排期）
-
-- **通用自配 OpenAI 兼容端点协议扩展** — 当前开发构建仅 `chat` / `realtime` 可执行；公开 beta.14 尚无显式类型，其他类型须先有适配器，不能只加标签。
-- **角色音色元数据升级** — 新 TTS / 通话模型支持的新音色可按模型动态进入角色选择；现通话音色表仍部分静态。
-
-**Exploring · 持续探索** — 更多国产图片模型原生适配（通义万相 / 即梦 / 混元等候选）；补齐国内实时语音适配（MiniMax / 讯飞等需端点模型，豆包尚未接入）；评估更多云电脑 / 云手机后端（自建优先）。
-
-**Ongoing · 持续** — 本地化、多语言、文档与真实示例。
 
 ## 🗺️ 架构与五步协作示意
 

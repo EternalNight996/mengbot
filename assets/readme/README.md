@@ -1,6 +1,6 @@
 # MengBot README 视觉资产
 
-这里是 MengBot README、GitHub 仓库封面与社交分享预览使用的原创视觉资产。整体概念是 **「极光下的 AI 团队」**：墨夜紫底、极光紫/薄荷青/暖琥珀/柔粉的角色色、克制的点阵与轨道线条。品牌标志统一使用仓库真实的紫底白鹿标（`public/app-icon.svg`），不包含旧橙标、黑底水母或任何虚构业务指标。`screenshots/` 共六张真实构建界面截图，带独立演示标注；**当前根 README v3 只使用其中四张设置界面**（`model-routing`、`self-models`、`voice-settings`、`voice-pricing`）。`team-chat.png`、`team-room-advanced.png` 是脚本注入种子对白的**演示素材，当前 README 未使用**，仅作历史 / 设计参考，不得作为真实运行、真实模型输出或 DeepSeek Harness 桌面控制证据。数据边界见下文「实机截图资产」。
+这里是 MengBot README、GitHub 仓库封面与社交分享预览使用的原创视觉资产。整体概念是 **「极光下的 AI 团队」**：墨夜紫底、极光紫/薄荷青/暖琥珀/柔粉的角色色、克制的点阵与轨道线条。品牌标志统一使用仓库真实的紫底白鹿标（`public/app-icon.svg`），不包含旧橙标、黑底水母或任何虚构业务指标。`screenshots/` 共六张真实构建界面截图，带独立演示标注；**当前根 README v5 只使用其中四张设置界面**（`model-routing`、`self-models`、`voice-settings`、`voice-pricing`）。`team-chat.png`、`team-room-advanced.png` 是脚本注入种子对白的**演示素材，当前 README 未使用**，仅作历史 / 设计参考，不得作为真实运行、真实模型输出或 DeepSeek Harness 桌面控制证据。数据边界见下文「实机截图资产」。
 
 ## 资产清单
 
@@ -18,6 +18,12 @@
 | [screenshots/voice-pricing.png](screenshots/voice-pricing.png) | 1600 × 900 | PNG 56,595 B | **README 实际使用 · 较小补充图（下版本能力）**。同一 TTS 详情的上半屏：固定模型模式、已连接模型及来源徽标、演示价格（MiniMax Speech 2.8 HD、ElevenLabs、MOSS TTS 1.5 Flash）。README 以 82% 宽度展示；价格为演示数据，不是供应商报价。 |
 | [screenshots/self-models.png](screenshots/self-models.png) | 1600 × 900 | PNG 67,255 B | **README 实际使用 · 两列 grid（下版本能力）**。AI → 自配模型 →「自配模型 · 统一注册表」只读总览（真实内嵌滚动位置）：演示目录展示多个模型与七类计数（对话、图片生成、视频生成、朗读、语音输入、实时通话、判断与提取）；数字与就绪状态均为演示数据，不是真实接入证明。 |
 | [tools/capture-app-screenshots.mjs](tools/capture-app-screenshots.mjs) | — | 41,195 B | 重跑六张实机截图的脚本：启动本地演示网关、隔离后端与无头浏览器，经真实 API 创建演示角色与房间、注入演示对话、截图并加外部演示标注，退出时清理临时进程与目录。 |
+| [icons/mengbot.png](icons/mengbot.png) | 96 × 96 | PNG 7,424 B | **README v5 同台对比表头使用**。MengBot 官方应用鹿标，由本仓库 `public/app-icon-512.png` 等比缩小。 |
+| [icons/openmausbot.png](icons/openmausbot.png) | 96 × 96 | PNG 8,585 B | **README v5 同台对比表头使用**。OpenMausBot 官方仓库 `build/icon-1024.png` 等比缩小；商标归项目方。 |
+| [icons/grokbot.png](icons/grokbot.png) | 96 × 96 | PNG 2,080 B | **README v5 同台对比表头使用**。Grok Bot 所属 xAI 生态的官方 GitHub 组织头像（xAI 标识）；商标归 xAI。 |
+| [icons/workbuddy.png](icons/workbuddy.png) | 96 × 96 | PNG 7,570 B | **README v5 同台对比表头使用**。腾讯 WorkBuddy 官网 `<link rel=icon>` 官方 SVG 光栅化；商标归腾讯。 |
+| [icons/dsh.png](icons/dsh.png) | 96 × 96 | PNG 2,568 B | **README v5 同台对比表头使用**。DeepSeek Harness 官方 `/harness/favicon.svg` 光栅化；商标归 DeepSeek。 |
+| [icons/SOURCES.md](icons/SOURCES.md) | — | 文本 | 五个官方图标的精确 URL、处理方式与商标/非背书声明；图标仅用于识别对应产品。 |
 
 > 以上字节数为本次生成结果。`hero-*`、`social-preview`、`architecture`、`workflow` 的 PNG 由 resvg 渲染后经 sharp 以 zlib 9 级无损重压缩，均为 sRGB、RGB 三通道、无透明通道；JPG 为原始无损渲染的高质量编码（quality 94、4:4:4、mozjpeg）。`screenshots/` 六张 PNG 由无头 Chrome 截取真实构建界面，再由 sharp 无损重压缩并合成外部演示标注，同样全部为 **1600 × 900、sRGB、RGB 三通道、无透明通道**。
 
@@ -32,12 +38,13 @@
 - **外部标注不是产品 UI**：每张 PNG 左下角的虚线小标签「演示工作区 · 演示数据」由截图脚本在 Chrome 截屏完成后用 sharp 合成，是防止裸图被断章取义的图外声明，不是应用按钮、原生徽标或可交互控件；位置避开团队名、导航、消息正文与设置卡片。
 - **构图与已知文案边界**：`model-routing.png` 采用真实设置面板向下滚动后的构图，完整显示自配模型入口与七项固定能力行；首页顶部汇总里的开发构建占位文案 `已获取 {18} 个模型` 已滚出视口，**不在最终图中**。该图及 `self-models.png` 所在的真实构建仍会在部分入口显示「API 厂商已配置 0/28」等演示实例下的界面文案，不是真实厂商统计，也不应作为 README 正文数据引用。`self-models.png` 的内嵌注册表列表为真实滚动位置，底部行可继续滚动查看。
 
-### 当前 README v3 使用状态
+### 当前 README v5 使用状态
 
 - **实际使用 4 张（均为真实开发构建 UI + 隔离演示数据，展示下个版本能力）：** `model-routing.png`（首张全宽主图，模型自由）→ `self-models.png` + `voice-settings.png`（两列 grid）→ `voice-pricing.png`（较小补充图）。
 - **演示素材，当前 README 未使用：** `team-chat.png`、`team-room-advanced.png`。两张都是已提交基线团队界面的真实 UI 渲染 + 脚本注入的演示工作区种子对白；**不得作为真实运行、真实模型输出、真实协作效果或 DeepSeek Harness 桌面控制证据**。PNG 保留供历史 / 设计参考，不删除、不改名。
 - **DeepSeek Harness 桌面端控制真实截图：待补。** 需要用户明确授权的独立演示环境；当前没有可复用的真实截图。根 README 只把「桌面端引擎集成（DeepSeek Harness）」作为 🧪 开发构建能力文字列出，不放假图、占位图或裂图，也不用团队种子演示图代替。该待补项只登记在维护文档，不在根 README 显示 TODO。
 - **不是资产：** [`docs/COMPARISON.md`](../../docs/COMPARISON.md) 是竞品详细对比与官方来源文档，不属于 `assets/readme/` 视觉资产。
+- **官方图标（`icons/`）：** 五个 96×96 PNG 用于 README v5 同台对比表头（24×24 显示），来源与商标声明见 [icons/SOURCES.md](icons/SOURCES.md)；不是 MengBot 原创品牌资产，不得暗示竞品与本项目有合作或背书。
 - **根 README 图注口径：** 四张均为真实开发构建 UI，在隔离演示工作区采集；角色、模型目录、价格 / 额度、就绪状态为演示数据，不是实际生成、付费或供应商报价；不是公开 `v0.1.36-beta.14` 实测。每张 PNG 左下角「演示工作区 · 演示数据」是脚本在截图后合成于空白处的外部声明，不是产品 UI、按钮或可交互控件。
 
 ## 设计说明
