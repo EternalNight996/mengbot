@@ -1,6 +1,6 @@
 # MengBot README 视觉资产
 
-这里是 MengBot README、GitHub 仓库封面与社交分享预览使用的原创视觉资产。整体概念是 **「极光下的 AI 团队」**：墨夜紫底、极光紫/薄荷青/暖琥珀/柔粉的角色色、克制的点阵与轨道线条。品牌标志统一使用仓库真实的紫底白鹿标（`public/app-icon.svg`），不包含旧橙标、黑底水母或任何虚构业务指标。其中 `screenshots/` 六张是真实构建界面的实机截图，带独立演示标注；其数据边界见下文「实机截图资产」。
+这里是 MengBot README、GitHub 仓库封面与社交分享预览使用的原创视觉资产。整体概念是 **「极光下的 AI 团队」**：墨夜紫底、极光紫/薄荷青/暖琥珀/柔粉的角色色、克制的点阵与轨道线条。品牌标志统一使用仓库真实的紫底白鹿标（`public/app-icon.svg`），不包含旧橙标、黑底水母或任何虚构业务指标。`screenshots/` 共六张真实构建界面截图，带独立演示标注；**当前根 README v3 只使用其中四张设置界面**（`model-routing`、`self-models`、`voice-settings`、`voice-pricing`）。`team-chat.png`、`team-room-advanced.png` 是脚本注入种子对白的**演示素材，当前 README 未使用**，仅作历史 / 设计参考，不得作为真实运行、真实模型输出或 DeepSeek Harness 桌面控制证据。数据边界见下文「实机截图资产」。
 
 ## 资产清单
 
@@ -11,12 +11,12 @@
 | [social-preview.png](social-preview.png) / [social-preview.jpg](social-preview.jpg) / [social-preview.svg](social-preview.svg) | 1280 × 640 | PNG 169,923 B · JPG 156,430 B · SVG 24,973 B | GitHub Social Preview / OpenGraph 封面。三行大字、英文与中文副标；缩略图下仍可读。**推荐上传 PNG（165.9 KiB，全彩无损、sRGB，远低于 1 MB）；JPG 为同尺寸高质量备用（152.8 KiB）。** |
 | [architecture.png](architecture.png) / [architecture.svg](architecture.svg) | 1400 × 760 | PNG 99,450 B · SVG 34,135 B | README 架构图「MengBot 架构一览 / How MengBot fits together」。 |
 | [workflow.png](workflow.png) / [workflow.svg](workflow.svg) | 1400 × 480 | PNG 59,671 B · SVG 16,779 B | 可选流程图「从一句话到交付」：拆需求 → 分工 → 调用工具执行 → 接力 / 验收 → 产出与沉淀。第 04 步英文小标 `RELAY & ACCEPT`，不暗示自动互审。无任何虚构数字。 |
-| [screenshots/team-chat.png](screenshots/team-chat.png) | 1600 × 900 | PNG 59,345 B | **实机截图 · 推荐主视觉**。真实多机器人房间「新品发布作战室」简洁模式：左侧五位演示角色的头像与对话预览，右侧是派活、各岗位同步、统一验收的演示对话。适合放在功能总览或团队协作章节首图。 |
-| [screenshots/team-room-advanced.png](screenshots/team-room-advanced.png) | 1600 × 900 | PNG 73,786 B | **实机截图 · 可选备用**。同一房间的高级模式：侧栏显示指挥官／工程师／运营／客服／研究员与工具区，顶部有演示公告条、成员头像与回复策略控件。适合展示“工位／团队空间”；若只选一张团队图，优先用上一张。 |
-| [screenshots/model-routing.png](screenshots/model-routing.png) | 1600 × 900 | PNG 68,914 B | **实机截图 · 下版本能力**。设置 → AI 的真实滚动构图：完整显示「自配模型」入口与七项能力卡，七行均为「固定一个模型」，其中对话、图片、视频、通话、判断走 MengBot 聚合（演示目录），朗读与语音输入走自配模型。适合“统一模型路由／七类能力槽”章节。 |
-| [screenshots/voice-settings.png](screenshots/voice-settings.png) | 1600 × 900 | PNG 60,062 B | **实机截图 · 下版本能力**。AI → 朗读／语音合成详情下半屏：当前生效 ElevenLabs（自配、固定不自动切换）；展开的「语音实际路由」展示朗读 ElevenLabs／音色 Rachel、语音输入 OpenAI 兼容／whisper-1、实时通话 MengBot 聚合／moss-live-1.0。适合“独立 TTS／ASR 语音槽”章节。 |
-| [screenshots/voice-pricing.png](screenshots/voice-pricing.png) | 1600 × 900 | PNG 56,595 B | **实机截图 · 可选补充**。同一 TTS 详情的上半屏：固定模型模式、已连接模型及来源徽标、演示价格（MiniMax Speech 2.8 HD、ElevenLabs、MOSS TTS 1.5 Flash）。与 `voice-settings.png` 配套使用；价格为演示数据，不是供应商报价。 |
-| [screenshots/self-models.png](screenshots/self-models.png) | 1600 × 900 | PNG 67,255 B | **实机截图 · 下版本能力**。AI → 自配模型 →「自配模型 · 统一注册表」只读总览（真实内嵌滚动位置）：9 个演示模型均已就绪，按用途分为对话 3、图片生成 1、视频生成 1、朗读 1、语音输入 1、实时通话 1、判断与提取 1。适合“统一自配模型注册表”章节。 |
+| [screenshots/team-chat.png](screenshots/team-chat.png) | 1600 × 900 | PNG 59,345 B | **演示素材 · 当前 README 未使用**。已提交基线团队 UI 的简洁模式渲染 + 脚本注入的演示工作区种子对白；**不得作为真实运行、真实模型输出或 DeepSeek Harness 桌面控制证据**。PNG 保留供历史 / 设计参考，不删除。 |
+| [screenshots/team-room-advanced.png](screenshots/team-room-advanced.png) | 1600 × 900 | PNG 73,786 B | **演示素材 · 当前 README 未使用**。同一房间的高级模式 UI 渲染 + 脚本注入种子对白；**不得作为真实运行、真实模型输出或 DeepSeek Harness 桌面控制证据**。PNG 保留供历史 / 设计参考，不删除。 |
+| [screenshots/model-routing.png](screenshots/model-routing.png) | 1600 × 900 | PNG 68,914 B | **README 实际使用 · 首张全宽主图（下版本能力）**。设置 → AI 的真实滚动构图：完整显示「自配模型」入口与七项能力卡，七行均为「固定一个模型」，其中对话、图片、视频、通话、判断走 MengBot 聚合（演示目录），朗读与语音输入走自配模型。真实开发构建 UI + 演示数据。 |
+| [screenshots/voice-settings.png](screenshots/voice-settings.png) | 1600 × 900 | PNG 60,062 B | **README 实际使用 · 两列 grid（下版本能力）**。AI → 朗读／语音合成详情下半屏：当前生效 ElevenLabs（自配、固定不自动切换）；展开的「语音实际路由」展示朗读 ElevenLabs／音色 Rachel、语音输入 OpenAI 兼容／whisper-1、实时通话 MengBot 聚合／moss-live-1.0。真实开发构建 UI + 演示数据。 |
+| [screenshots/voice-pricing.png](screenshots/voice-pricing.png) | 1600 × 900 | PNG 56,595 B | **README 实际使用 · 较小补充图（下版本能力）**。同一 TTS 详情的上半屏：固定模型模式、已连接模型及来源徽标、演示价格（MiniMax Speech 2.8 HD、ElevenLabs、MOSS TTS 1.5 Flash）。README 以 82% 宽度展示；价格为演示数据，不是供应商报价。 |
+| [screenshots/self-models.png](screenshots/self-models.png) | 1600 × 900 | PNG 67,255 B | **README 实际使用 · 两列 grid（下版本能力）**。AI → 自配模型 →「自配模型 · 统一注册表」只读总览（真实内嵌滚动位置）：演示目录展示多个模型与七类计数（对话、图片生成、视频生成、朗读、语音输入、实时通话、判断与提取）；数字与就绪状态均为演示数据，不是真实接入证明。 |
 | [tools/capture-app-screenshots.mjs](tools/capture-app-screenshots.mjs) | — | 41,195 B | 重跑六张实机截图的脚本：启动本地演示网关、隔离后端与无头浏览器，经真实 API 创建演示角色与房间、注入演示对话、截图并加外部演示标注，退出时清理临时进程与目录。 |
 
 > 以上字节数为本次生成结果。`hero-*`、`social-preview`、`architecture`、`workflow` 的 PNG 由 resvg 渲染后经 sharp 以 zlib 9 级无损重压缩，均为 sRGB、RGB 三通道、无透明通道；JPG 为原始无损渲染的高质量编码（quality 94、4:4:4、mozjpeg）。`screenshots/` 六张 PNG 由无头 Chrome 截取真实构建界面，再由 sharp 无损重压缩并合成外部演示标注，同样全部为 **1600 × 900、sRGB、RGB 三通道、无透明通道**。
@@ -25,19 +25,20 @@
 
 ### 来源与真实性边界
 
-- **真实构建与隔离实例**：六张图全部由当前仓库工作区的开发构建 `dist`（真实前端）与 `dist-server`（真实打包后端）在临时隔离演示工作区中渲染；使用独立端口、临时 HOME／`MB_DATA_DIR` 和合成占位凭据，不是对公开 beta.14 安装包的实测，也没有读取或修改正式版的数据、配置或界面。
+- **真实构建与隔离实例**：六张图全部由当前仓库工作区的开发构建 `dist`（真实前端）与真实构建的 `dist-server`在临时隔离演示工作区中渲染；使用独立端口、临时 HOME／`MB_DATA_DIR` 和合成占位凭据，不是对公开 beta.14 安装包的实测，也没有读取或修改正式版的数据、配置或界面。
 - **已发布基线 UI 与下版本能力分开看**：`team-chat.png`、`team-room-advanced.png` 展示已发布的基线团队聊天／群聊界面，但画面里的角色、房间、任务和对话是脚本注入的演示文案，**不是真实 agent 运行日志，也不是真实模型输出**。`model-routing.png`、`voice-settings.png`、`voice-pricing.png`、`self-models.png` 展示当前工作区里的下版本能力（统一模型路由、独立 TTS／ASR 语音槽、统一自配模型注册表）；是否进入正式发布以项目发布记录为准。
 - **全部为演示数据**：演示角色和房间经隔离实例的真实 API 创建，对话历史直接写入该临时实例的 SQLite；模型目录、能力可用性、余额、额度与价格由脚本内置的本地环回 stub（`127.0.0.1:8796`）返回。`demo-*` 密钥／令牌只是合成占位值，不会调用真实付费模型、TTS 或 ASR。图中出现的价格、余额、模型就绪状态、演示账号名与角色均不代表真实账户、真实用量、供应商报价或承诺。
 - **不伪造业务与研发证据**：演示对白及由它派生的侧栏预览仅表达中性的协作分工，不含测试通过数、通过率、覆盖率、性能提升、增长百分比、用户研究样本量或竞品统计。截图里仍会看到产品原生 UI 的数字（时间、群组计数、模型数量、能力计数）以及 stub 提供的演示价格／额度；这些是界面状态或明确标注的演示值，不是效果证据。
 - **外部标注不是产品 UI**：每张 PNG 左下角的虚线小标签「演示工作区 · 演示数据」由截图脚本在 Chrome 截屏完成后用 sharp 合成，是防止裸图被断章取义的图外声明，不是应用按钮、原生徽标或可交互控件；位置避开团队名、导航、消息正文与设置卡片。
 - **构图与已知文案边界**：`model-routing.png` 采用真实设置面板向下滚动后的构图，完整显示自配模型入口与七项固定能力行；首页顶部汇总里的开发构建占位文案 `已获取 {18} 个模型` 已滚出视口，**不在最终图中**。该图及 `self-models.png` 所在的真实构建仍会在部分入口显示「API 厂商已配置 0/28」等演示实例下的界面文案，不是真实厂商统计，也不应作为 README 正文数据引用。`self-models.png` 的内嵌注册表列表为真实滚动位置，底部行可继续滚动查看。
 
-### 展示建议
+### 当前 README v3 使用状态
 
-- **精简四图**：`team-chat.png`（团队协作主视觉）→ `model-routing.png`（七类能力路由）→ `voice-settings.png`（独立语音槽实际路由）→ `self-models.png`（统一注册表）。
-- **扩展六图**：把 `team-room-advanced.png` 放在团队协作章节作为高级模式／工位补充；把 `voice-pricing.png` 紧邻 `voice-settings.png`，先展示选型与演示价格，再展示实际生效路由。
-- 根 README 的图注请保留「真实界面渲染 · 隔离演示工作区 · 对话与模型目录／价格为演示数据」；不要把演示余额、价格、模型就绪状态或对话内容写成产品实测结论、客户证言、性能数据或计费承诺。
-
+- **实际使用 4 张（均为真实开发构建 UI + 隔离演示数据，展示下个版本能力）：** `model-routing.png`（首张全宽主图，模型自由）→ `self-models.png` + `voice-settings.png`（两列 grid）→ `voice-pricing.png`（较小补充图）。
+- **演示素材，当前 README 未使用：** `team-chat.png`、`team-room-advanced.png`。两张都是已提交基线团队界面的真实 UI 渲染 + 脚本注入的演示工作区种子对白；**不得作为真实运行、真实模型输出、真实协作效果或 DeepSeek Harness 桌面控制证据**。PNG 保留供历史 / 设计参考，不删除、不改名。
+- **DeepSeek Harness 桌面端控制真实截图：待补。** 需要用户明确授权的独立演示环境；当前没有可复用的真实截图。根 README 只把「桌面端引擎集成（DeepSeek Harness）」作为 🧪 开发构建能力文字列出，不放假图、占位图或裂图，也不用团队种子演示图代替。该待补项只登记在维护文档，不在根 README 显示 TODO。
+- **不是资产：** [`docs/COMPARISON.md`](../../docs/COMPARISON.md) 是竞品详细对比与官方来源文档，不属于 `assets/readme/` 视觉资产。
+- **根 README 图注口径：** 四张均为真实开发构建 UI，在隔离演示工作区采集；角色、模型目录、价格 / 额度、就绪状态为演示数据，不是实际生成、付费或供应商报价；不是公开 `v0.1.36-beta.14` 实测。每张 PNG 左下角「演示工作区 · 演示数据」是脚本在截图后合成于空白处的外部声明，不是产品 UI、按钮或可交互控件。
 
 ## 设计说明
 

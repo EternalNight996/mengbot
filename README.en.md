@@ -15,257 +15,179 @@
 </p>
 
 <p align="center">
-  <img src="assets/readme/hero-en.png" width="100%" alt="MengBot original brand artwork: Your AI team. Not another chat box. The MengBot deer emblem sits at the center, orbited by five roles: commander, research, engineer, support and operations." />
+  <img src="assets/readme/hero-en.png" width="100%" alt="MengBot original brand artwork: Your AI team. Not another chat box. The deer emblem sits at the center, orbited by five roles." />
 </p>
 
-<p align="center"><sub>Original brand artwork, not a product screenshot. The real UI is right below.</sub></p>
-
-<p align="center"><a href="https://github.com/EternalNight996/mengbot/releases/latest"><strong>Download latest</strong></a> (Windows x64 today) · <a href="https://docs.mengbot.com.cn/docs"><strong>Docs</strong></a> · <a href="https://www.mengbot.com.cn/"><strong>Website</strong></a> · <a href="#quick-start"><strong>Source / Docker</strong></a> · <a href="README.md"><strong>中文</strong></a></p>
-
-## 🖥️ See it running
-
-**Skip the pitch. Look at the actual UI.** All six images below are real UI captures from real build artifacts, with demo data and version scope noted in each caption and at the end of the gallery. Click any one for the full 1600×900 original.
+<p align="center"><sub>Original brand artwork, not a product screenshot. Real development-build UI is below ↓</sub></p>
 
 <p align="center">
-  <a href="assets/readme/screenshots/team-chat.png"><img src="assets/readme/screenshots/team-chat.png" width="100%" alt="Real UI capture with demo dialogue: MengBot team group chat in compact mode, showing five role markers on the left and seed dialogue on the right; the conversation is not real model output." /></a>
+  <img src="https://img.shields.io/badge/Multi%20Role%20Team-7C5CFF?style=for-the-badge" alt="Multi Role Team" />
+  <img src="https://img.shields.io/badge/Real%20Actions-22C55E?style=for-the-badge" alt="Real Actions" />
+  <img src="https://img.shields.io/badge/Model%20Freedom-F59E0B?style=for-the-badge" alt="Model Freedom" />
+  <img src="https://img.shields.io/badge/Local%20First-06B6D4?style=for-the-badge" alt="Local First" />
+  <img src="https://img.shields.io/badge/Independent%20Voice-EC4899?style=for-the-badge" alt="Independent Voice" />
 </p>
 
-<p align="center"><sub><strong>Actual UI · Demo conversation (seed dialogue in the demo workspace, not real model output)</strong>　Team group chat, compact mode: one launch brief with five role labels around it; the layout makes who owns what easy to scan.</sub></p>
+<p align="center"><a href="https://github.com/EternalNight996/mengbot/releases/latest"><strong>⬇ Download latest</strong></a> (Windows x64) · <a href="https://docs.mengbot.com.cn/docs"><strong>Docs</strong></a> · <a href="#quick-start"><strong>Source / Docker</strong></a> · <a href="README.md"><strong>中文</strong></a> · <a href="https://github.com/EternalNight996/mengbot/stargazers"><strong>⭐ Star</strong></a> · <a href="https://github.com/EternalNight996/mengbot/fork"><strong>🍴 Fork</strong></a></p>
+
+## 🟣 See it running
+
+> **Look first.** These four screens are from the current development build’s AI settings. Click any one for the full 1600×900 original.
 
 <p align="center">
-  <a href="assets/readme/screenshots/team-room-advanced.png"><img src="assets/readme/screenshots/team-room-advanced.png" width="100%" alt="Real UI capture with demo dialogue: MengBot team group chat in advanced mode, with named role bots and tools in the sidebar and a pinned weekly goal above the conversation; the dialogue is seed content, not real model output." /></a>
+  <a href="assets/readme/screenshots/model-routing.png"><img src="assets/readme/screenshots/model-routing.png" width="100%" alt="Dev-build UI screenshot: the AI settings page with a self-configured model entry and seven capability cards pinned to models, sourced from MengBot aggregation and BYO." /></a>
 </p>
 
-<p align="center"><sub><strong>Actual UI · Demo conversation (seed dialogue in the demo workspace, not real model output)</strong>　Team group chat, advanced mode: the same room in the advanced view, with role bots and tools kept in the sidebar and this week’s goal pinned on top.</sub></p>
+<p align="center"><sub><strong>🧪 Dev build live · Model freedom</strong>　Seven capabilities, each pinned to a model. MengBot aggregation and BYO on one screen.</sub></p>
 
-| Model routing · aggregated + bring your own | Self-configured models · unified registry |
+| 🗂️ Self-configured models · Unified registry | 🎙️ Independent voice · Three live routes |
 |:--:|:--:|
-| <a href="assets/readme/screenshots/model-routing.png"><img src="assets/readme/screenshots/model-routing.png" width="100%" alt="Dev-build UI screenshot: the AI settings home shows a self-configured model entry and seven capability cards, each with a pinned-model label; sources include MengBot aggregation and self-configured models, with a demo-workspace marker in the footer." /></a> | <a href="assets/readme/screenshots/self-models.png"><img src="assets/readme/screenshots/self-models.png" width="100%" alt="Dev-build UI screenshot: a read-only self-configured model registry overview with seven category counters and rows showing model source, adapter type and demo readiness." /></a> |
-| <sub><strong>🧪 Dev build · Model routing</strong> (next-release capability)<br />A BYO entry plus seven capability cards, each showing its pinned model, with sources spanning MengBot aggregation and self-configured models. Demo configuration is not a claim of real availability or billing.</sub> | <sub><strong>🧪 Dev build · Self-model registry</strong> (next-release capability)<br />Models, source, type and readiness reasons in one overview. The demo catalog is not a claim of real availability.</sub> |
+| <a href="assets/readme/screenshots/self-models.png"><img src="assets/readme/screenshots/self-models.png" width="100%" alt="Dev-build UI screenshot: a read-only unified self-configured model registry with seven category counters and demo models, sources, adapter types and readiness." /></a> | <a href="assets/readme/screenshots/voice-settings.png"><img src="assets/readme/screenshots/voice-settings.png" width="100%" alt="Dev-build UI screenshot: active voice routes for speech synthesis, speech input and realtime calls shown as three separate rows with demo models and readiness." /></a> |
+| <sub><strong>🧪 Unified registry</strong>　Every self-configured model, source, type and readiness state at a glance.</sub> | <sub><strong>🧪 Independent voice</strong>　Speech synthesis, speech input and realtime calls live on separate rows.</sub> |
 
-| Voice routing · speak, listen and call separately | Speech models · auto or pinned |
-|:--:|:--:|
-| <a href="assets/readme/screenshots/voice-settings.png"><img src="assets/readme/screenshots/voice-settings.png" width="100%" alt="Dev-build UI screenshot: the active voice routing section lists speech synthesis, speech input transcription and realtime calls as three separate rows with demo models, sources and readiness." /></a> | <a href="assets/readme/screenshots/voice-pricing.png"><img src="assets/readme/screenshots/voice-pricing.png" width="100%" alt="Dev-build UI screenshot: upper part of the speech synthesis detail page with auto-fit or pinned-model choices and a demo list of speech models from different sources and billing modes." /></a> |
-| <sub><strong>🧪 Dev build · Active voice routes</strong> (next-release capability)<br />TTS, ASR and Realtime each ready on their own row. Demo configuration is not a claim of real vendor availability.</sub> | <sub><strong>🧪 Dev build · TTS models and billing modes</strong> (next-release capability)<br />Auto-fit or pin one model, with sources side by side. Demo prices are not vendor quotes.</sub> |
+<p align="center">
+  <a href="assets/readme/screenshots/voice-pricing.png"><img src="assets/readme/screenshots/voice-pricing.png" width="82%" alt="Dev-build UI screenshot: speech synthesis detail page with auto-fit or pinned-model choices and a demo list of speech models from different sources and billing modes." /></a>
+</p>
 
-<p><sub><strong>About these screenshots:</strong> All six were captured from the <strong>real dist frontend + real dist-server built from the current workspace development build</strong> (real build artifacts), clicked through in an isolated demo workspace by a headless browser. <strong>They are not tests of the public <code>v0.1.36-beta.14</code> installer.</strong><br /><strong>The first two</strong> show only the committed-baseline team UI (compact / advanced modes) rendered by real UI code, plus script-injected demo dialogue. Roles and conversation history are seed data in the demo workspace; they <strong>do not prove real multi-agent task pickup, tool execution or model reporting, and are not real model output</strong>.<br /><strong>The other four</strong> (model-routing, self-models, voice-settings, voice-pricing) come from the same development build and show capabilities built for the next release. Model catalogs, prices and readiness states are demo data (local stubs) — not real model generation or billing, and no paid model was called. Model names and prices are not vendor quotes or availability promises; these capabilities are not in the public beta.14 package, and dev-build details may change before release.<br /><strong>The “演示工作区 · 演示数据” label at the bottom of each image</strong> is an external annotation added to the screenshot, not product UI or a button.</sub></p>
+<p align="center"><sub><strong>🧪 Dev build live · Speech selection</strong>　Auto-fit or pin one model. Demo prices are not vendor quotes.</sub></p>
 
-**In one line:** brand artwork makes the idea memorable. Real UI captures prove only that the real interface can render these views; dialogue and tool results still need a real screen recording. These stills are not proof of performance or collaboration outcomes.
+<p><sub><strong>About these screenshots:</strong> All four are <strong>real development-build UI</strong> (real dist frontend + dist-server artifacts from the current workspace) captured in an isolated demo workspace. <strong>They are not a test of the public v0.1.36-beta.14 installer.</strong> Roles, model catalogs, prices / quota and readiness states are local-stub demo data — not real model output, real billing or vendor quotes. All four show capabilities built for the next release, not included in public beta.14. The footer label “演示工作区 · 演示数据” is an external annotation added to the screenshot, not product UI or a button.</sub></p>
 
-## ⚡ Not another chat box. A team that takes the work.
+> **In one line: choose models freely, configure voice separately.**
 
-**You don’t need another clever answer. You need hands that get the job done.**
+## 🟠 Why MengBot
 
-Models can already write, read and call tools. What still slows one person down is everything around the answer: tabs that don’t hand work to each other, context you re-explain every time, progress you have to chase and a cleanup you still own.
+> **Not another chat box. A team with roles, memory and hands that can take the work.**
 
-- **Plenty of tools, no crew.** A coding window, a research window and an image window don’t magically become a team.
-- **Fast answers, slow deliverables.** Real work includes execution, handoffs, checking, rework and sign-off — not just a plausible paragraph.
-- **You want real hands without closing your eyes.** You want agents that act, and you want to know which model they use, which files they can touch and when they must ask.
+Models can already write, research and call tools. What you lack isn’t a cleverer answer — it’s someone to take the work, finish it and hand it back.
 
-MengBot builds the team into the product: **every bot gets a role, memory, tools and a workstation.** Hand over a goal and a definition of done; bots can delegate, consult, relay work, send it back for rework and return with an acceptance receipt. **You stay the editor-in-chief instead of becoming the human message bus.**
+- 🧑‍💼 **A team with real roles** — Every bot gets a persistent role, memory, tools and workstation. `coordinate_bots` delegates to 1–4 teammates for consults, relay, rework and an acceptance receipt. **You sign off.**
+- 🛠️ **Hands, not just advice** — With authorization, bots read and write files, run terminals, use a browser and control a computer. Backends range from your machine to an isolated VM, cloud desktop or VPS, depending on engine, model and permission; local control is off by default.
+- 🎛️ **Models on your terms** — Bring CLI logins, API keys, OpenAI-compatible or local endpoints, or use MengBot aggregation. `auto` / `fixed` routing; availability depends on installed engines, signed-in accounts, keys and quota.
+- 🎙️ **Voice, unbundled** — The public baseline already has multi-engine speech synthesis, voice messages and basic realtime calls. Independent TTS / ASR slots are 🧪 next-release. The model that writes your copy needn’t be the voice that reads it.
+- 🧠 **Local-first memory and tools** — `MEMORY.md` / workspace stay local-first. Composio connectors, MCP / skills, routines and Webhooks plug in. Tighten approvals per task — **the source default is `full`, not the strictest mode**.
 
-## 🧩 What you actually get
+## 🔵 How it compares
 
-| What you want | What MengBot gives you |
-|:--|:--|
-| **A team with real roles**<br />Not a row of identical tabs. | Every bot has its own role, memory, tools and workstation. Through `coordinate_bots`, a bot can delegate to **1–4 teammates**, consult them, relay work, request rework and bring back an acceptance receipt. You make the final call. |
-| **Hands that do the work**<br />Deliverables, not suggestions. | Within granted permissions, bots read and write files, run terminal commands, use a browser and call configured tools. Execution can run on your computer, an isolated VM, a cloud desktop or a VPS container, depending on engine, model and authorization. Local computer control is off by default and requires permission; not every model supports it. |
-| **Models on your terms**<br />Don’t weld your workflow to one model. | Use `mb:` for MengBot aggregation or `own:` for your accounts, keys or endpoints. Routing supports `auto` and `fixed`. What actually runs depends on installed engines, signed-in accounts, keys and quota. |
-| **A workspace that remembers** | Roles, conversations, attachments, memory (`MEMORY.md`) and workspace files live together locally by default. Teammates become long-running colleagues, not one-off chats you brief from scratch. |
-| **A toolbox that grows** | Gmail, GitHub, Slack, Notion and other connectors through Composio, plus MCP, skills and per-bot tool permissions. **Four skills ship in the repo**; the marketplace offers optional templates. Self-hosting means your own Composio key or your own integrations. |
-| **Work that kicks itself off** | Routines run once, on an interval or on weekdays, with catch-up after startup. Webhooks bring outside events in. Local desktop routines stop when your machine powers off; only the optional, separate My Cloud can continue while your computer is offline. |
-| **Permission to act. Permission to stop.** | Modes `ask` / `edits` / `auto` / `full` / `custom`, per-action approval, per-bot tool allowlists and mid-task takeover. **The source default is `full`, not the strictest mode** — tighten it for the job. |
+> **Not who’s strongest — who fits.**
 
-## 📊 How MengBot compares
+| Product | Form | Open source · Deployment | Multi-role team | Bring your models | Hands-on | Voice |
+|:--|:--|:--|:--|:--|:--|:--|
+| 🟣 **MengBot** | Open-source desktop workbench (Electron) | ✅ Apache-2.0; local-first + self-host | ✅ Persistent role bots; delegate / relay / rework / acceptance receipt | ✅ CLI / key / compatible endpoints + optional aggregation | ✅ Files / terminal / browser / computer; local control off by default | ✅ Multi-engine TTS / call basics; independent TTS·ASR slots 🧪 |
+| **OpenClaw** | Self-hosted personal assistant / gateway | ✅ MIT; self-hosted, local state | ✅ Native multi-agent + Team preset; sub-agents return results for review | ✅ Many providers / OAuth / Ollama / vLLM | ✅ Files / exec / browser / sandbox; configure sandboxing | ✅ TTS / STT / Talk; full-duplex calls via official Voice Call plugin |
+| **Claude Cowork** | Knowledge work in Claude; unified experience varies by plan / admin | Closed-source commercial; not self-hostable | ◐ Subagents / parallel workflows + Projects; not independent role bots | ◐ Official docs show Claude models only; BYOK unverified | ✅ Local folders, browser, computer use; Chrome works independently | ◐ Bidirectional voice in unified experience; Legacy only guarantees dictation |
+| **Manus** | Cloud-hosted general agent + Studio for local runs | Closed-source commercial; cloud sandbox by default, not self-hostable | ◐ Parallel Tasks / Wide Research; tasks, not fixed-role bots | ✅ Built-in models use credits; Flex beta is main-reasoning BYOK only | ✅ Studio: local files / terminal / hardware + Computer Use | ◐ TTS / STT / meeting transcription; full-duplex realtime calls unverified |
+| **CrewAI** | Python multi-agent framework (Crews + Flows) | ✅ Core MIT; runs on your Python / infra; AMP separate | ✅ Role-based Crews + manager delegation; Memory must be explicitly enabled | ✅ Native multi-provider + LiteLLM; BYOK | ◐ Tool-driven execution (E2B / Daytona / Stagehand etc.) | Unverified native TTS / ASR / Realtime; needs external tools |
 
-Credit where it’s due: **OpenClaw** is strong for self-hosted personal assistants, chat-app entry points and multi-provider voice, including an official Voice Call plugin for full-duplex calls. **Claude Cowork** wins on low-friction knowledge work inside Claude. **Manus** is built for handing over a general task and getting a result, with Studio for local execution. **CrewAI** is for engineering teams who want to code production multi-agent flows.
+<p><sub><strong>Legend:</strong> ✅ first-class native capability per official docs　◐ partial / needs config, plugins or a specific plan　Unverified ≠ unsupported　🧪 developed, awaiting release.<br /><strong>Qualitative comparison only, not a ranking. Official docs as of 2026-12-20.</strong> <strong><a href="docs/COMPARISON.md">Full boundaries, Dify note and official sources →</a></strong></sub></p>
 
-**MengBot’s bet is narrower and deliberate: a ready-made open-source team workbench × persistent role-based teammates × your choice of models and data boundaries × Chinese-first.**
+**Pick your lane**
 
-| Dimension | MengBot | [OpenClaw](https://docs.openclaw.ai/concepts/multi-agent.md) | [Claude Cowork](https://claude.com/product/cowork) | [Manus](https://manus.im/docs/features/desktop.md) | [CrewAI](https://github.com/crewAIInc/crewAI) |
-|:--|:--|:--|:--|:--|:--|
-| **What it is** | Open-source, Chinese-first, local-first finished desktop workbench for AI teams (Electron) + self-hosting. | Self-hosted personal AI assistant / gateway entered through chat apps; Web, menu bar and mobile nodes. | Agentic knowledge work inside Claude. In the unified Claude experience it is merged into Chat (standard on Pro / Max / Ultra; on Team / Enterprise only when an admin enables it, and some organizations still have a separate Legacy entry); desktop / web / mobile / Chrome. | Cloud-hosted general autonomous agent + Studio desktop app for local execution. | Python multi-agent orchestration framework for developers (Crews + Flows), plus commercial AMP. |
-| **License** | Main app **Apache-2.0**. | **MIT**. | Closed-source commercial. | Closed-source commercial. | Core **MIT**; commercial AMP separately. |
-| **Deployment & data** | Electron desktop + self-host + local-first; data leaves the device when you call external models or connectors. | Self-hosted on your machine or server, local state; cloud or local models. | In the unified experience, Pro / Max / Ultra tasks always run in Anthropic’s cloud isolated environment; there is no official setting to choose the run location. For Team / Enterprise Legacy, admins can choose cloud sessions or local sessions on the member’s computer; Enterprise HIPAA configurations can use local mode. Not self-hostable. | Cloud sandbox by default; Studio can Work locally; not self-hostable. | Open-source library runs on your Python / infrastructure; AMP offers cloud, VPC or self-hosted options. |
-| **Persistent multi-role team** | ✅ Persistent bots with their own role, instructions, model, memory, tools and working directory; groups, departments and teams. Delegate to 1–4 teammates, consult, relay, request rework and get acceptance receipts; you sign off. | ✅ Native multi-agent + Team preset: coordinator, researcher, writer and reviewer each get workspace, identity and memory. The coordinator assigns bounded work, checks artifacts and summarizes; sub-agents return their results (specialists return artifacts and evidence) to the requester for review — in the team preset, specialists report artifacts and evidence back to the coordinator. Single-agent by default; create teams explicitly. Rework / acceptance receipts unverified as a formal artifact. | ◐ Subagents, decomposition and parallel workflows; Projects hold files, instructions and memory. Not a team of independent persistent role bots. | ◐ Parallel Tasks split a main task, send revisions and collect results; Wide Research runs agents in parallel; Projects included. Task orchestration rather than fixed-role bots. | ✅ Role-based Crews and hierarchical manager delegation inside the framework. A unified Memory can be persisted, but it must be explicitly enabled (e.g. `Crew(memory=True)` or passing a Memory instance) and an embedder configured — not on by default out of the box. Requires development work. Within official docs for the open-source library, we found no ready-made interactive role workstations or acceptance-receipt flow; whether commercial AMP offers them was not verified in this review. |
-| **Real hands-on execution** | ✅ Supported engines can read/write local files, run a terminal, drive a browser and use authorized computer control on your computer, an isolated VM, a cloud desktop or a VPS. Depends on engine, model and authorization; local control is off by default. | ✅ Native files, exec, browser and sandbox. The workspace is your cwd by default, not a hard sandbox; configure sandboxing yourself. | ✅ Connected local folders, built-in browser and computer use require Claude Desktop to be open and connected. Claude in Chrome can work independently; officially it can keep working with the desktop app closed. Computer use is macOS / Windows only (not Linux): available on Pro / Max / Ultra; on Team / Enterprise it is beta and requires an admin to enable it, and some organizations do not have it. Isolated-environment code / shell is also available. | ✅ Studio works with local files, terminal, hardware and Computer Use; plus cloud sandbox, cloud browser and Browser Operator. | ◐ Through tool integrations: file I/O, E2B / Daytona sandboxes, browser tools such as Stagehand. Official docs provide no first-party desktop computer-use; execution is handled by tool integrations (this review found no first-party desktop product). |
-| **Models / BYO** | ✅ Bring CLI logins, API keys, OpenAI-compatible or local endpoints, or use MengBot aggregation; `auto` / `fixed`. | ✅ Multiple providers, OAuth, OpenAI / Anthropic-compatible APIs, Ollama, vLLM and more; your own accounts. | ◐ Official docs show Claude models and org defaults; BYOK or third-party non-Claude models **unverified**. | ✅ Built-in models consume credits. Manus Flex (beta) BYOK replaces only the main reasoning model that runs the agent: OpenAI, Anthropic, Google AI Studio, xAI, Meta, OpenRouter, Fireworks and Modal; usage of that model is billed by its provider. You still need a Manus account and credits: built-in media models (image / video / audio / 3D), Cloud Computer, Web App hosting and other paid features keep consuming credits. Flex does not replace credits, and third-party model quality and rate limits are not guaranteed. | ✅ Native OpenAI, Anthropic, Gemini, Azure, Bedrock, Snowflake Cortex and more; others via LiteLLM; bring your own keys. |
-| **Voice** | ✅ Public baseline: multi-engine speech synthesis, voice messages and basic realtime calls (some adapters need configuration; Doubao not connected yet).<br />🧪 Developed for the next release: independent TTS / ASR slots, unified MengBot routing for speaking, listening and calls, more self-configured voice adapters. | ✅ Multi-provider TTS, STT and Talk continuous realtime voice. The official Voice Call plugin provides full-duplex phone calls through third-party voice accounts such as Twilio / Telnyx / Plivo; it requires webhook setup / configuration. | ◐ First-party bidirectional voice mode in the unified Claude experience; the Legacy Cowork entry only guarantees dictation. Independent TTS / ASR slots **unverified**. | ◐ TTS output, STT, real-time meeting transcription and voice commands. Full-duplex realtime calls **unverified**. | **Unverified** native TTS / ASR / Realtime; audio needs external adapters or tools. |
-| **Best fit** | People and small teams who want a finished GUI product, Chinese-first, their own model accounts and local data — with open source for developers. | Developers and power users driving their own hardware or assistant from Telegram, Slack and other chat apps, willing to configure it. | Paying Claude users and teams who want low-code finished agents for research, documents and knowledge work. | People who want a general result delivered with less agent babysitting and accept cloud plus credits, with BYO when needed. | AI engineering teams who want to code and customize production multi-agent workflows themselves. |
+- 🟣 **Open-source finished product, your own model accounts, local data** → MengBot
+- 🟠 **Drive your own hardware or assistant from Telegram / Slack** → OpenClaw
+- 🔵 **Already use Claude for research / docs and are fine with closed source** → Cowork
+- 🟢 **Want results with less agent babysitting, cloud and credits are okay** → Manus
+- 🟡 **Want to code production multi-agent flows** → CrewAI (or adjacent Dify)
 
-<p><sub><strong>Legend:</strong> ✅ = first-class native capability stated in official documentation; ◐ = partial, or needs configuration / plugins / a specific plan; <strong>Unverified = not confirmed in official documentation during this review, not “unsupported.”</strong> 🧪 marks MengBot capabilities already developed and awaiting the next release, not features of the public package.<br /><strong>Qualitative comparison only — not an independent benchmark or ranking.</strong> Information as of 2026-12-20; official docs can change. Competitor strengths are included on purpose.</sub></p>
+**When not to pick MengBot**
 
-<p><sub><strong>Adjacent category · Dify:</strong> a workflow-style agent platform with its own sandbox, optional TTS / STT, and two-way live voice unverified. Its source is public under a modified Apache 2.0 license with multi-tenant / LOGO conditions, <strong>not a pure OSI license</strong>. It is not the same finished-product category as the table above. See <a href="https://github.com/langgenius/dify/blob/main/LICENSE">Dify LICENSE</a>.</sub></p>
+- **All data must never leave the device / fully offline** → local-first is not offline-only.
+- **You need a public macOS / Linux installer today** → public assets are Windows x64 only; use source or Docker, or wait for a later release.
+- **You need ready-made full-duplex phone calls** → OpenClaw’s official Voice Call plugin fits better (third-party voice accounts required); MengBot’s independent voice slots and more self-configured adapters are still next-release work.
 
-### Pick your lane
+## 🟢 Feature status
 
-- **“I want a finished GUI, my own model accounts and local data.”** → MengBot: open-source workbench, `mb:` / `own:`, Apache-2.0.
-- **“I want to drive my own hardware or assistant from Telegram / Slack.”** → Look at OpenClaw: a self-hosted gateway and chat-app entry points, with an official Voice Call plugin that connects to third-party voice accounts.
-- **“I already pay for Claude and mostly do research and docs.”** → Cowork is lower friction; it is closed-source commercial and not self-hostable.
-- **“Just give me the result; I don’t want to manage agents.”** → Manus is more direct if cloud and credits are fine.
-- **“I’m an engineering team and want to code the production flow.”** → CrewAI, or workflow platform Dify, fits better. MengBot is not a replacement for your orchestration framework.
-- **You need ready-made full-duplex phone calls and are willing to connect third-party voice accounts.** OpenClaw’s official Voice Call plugin is the better fit; MengBot’s independent voice slots and more self-configured voice adapters are still on the next-release road.
-- **Other cases where MengBot is not the fit:** one-line Q&A (use a lighter chat assistant), “nothing ever leaves my machine” mandates, or fully unattended operations.
+> **Three states, never blurred.** ✅ usable today; 🧪 built and waiting for release; 🗓 still ahead.
+
+### ✅ Shipped｜usable now (public `v0.1.36-beta.14`)
+
+- 👥 **Teamwork** — Persistent role bots, groups / departments / teams; `coordinate_bots` delegates to 1–4 teammates for consults, relay, rework and acceptance receipts. You sign off.
+- 🛠️ **Real execution** — Supported engines read/write files, run terminals, use browsers and authorized computer control; backends include your machine, an isolated VM, cloud desktop or VPS; local control is off by default.
+- 🎛️ **Bring your models** — CLI logins, API keys, OpenAI-compatible or local endpoints, or MengBot aggregation; `auto` / `fixed`; availability depends on install and quota.
+- 🎙️ **Multi-engine voice basics** — Public baseline supports multi-engine speech synthesis, voice messages and basic realtime calls; some adapters need configuration, Doubao not connected yet.
+- 🎨 **Images and short video** — Generate in chat; needs configured models and services, not unlimited or free, and not every model supports it.
+- 🧠 **Local memory and usage** — `MEMORY.md`, workspace and encrypted export backup; local usage, tokens, latency traces and a trace inspector.
+- 🔌 **Connectors, MCP and skills** — Composio (Gmail / GitHub / Slack / Notion etc.) with per-bot tool permissions; MCP, skills and template marketplace; four built-in skills ship in the repo.
+- ⏰ **Routines and Webhooks** — Once / interval / weekdays + startup catch-up + Webhooks; local desktop routines stop on shutdown; only optional, separate My Cloud continues offline.
+- 🛡️ **Approvals and permissions** — `ask` / `edits` / `auto` / `full` / `custom`, per-action approval, per-bot allowlists, takeover; **source default is `full`, not the strictest mode**.
+- 🖥️ **Desktop, self-hosting and languages** — Electron desktop + Docker self-hosting + optional Cloud (separate service); Chinese-first with 16 UI languages; public assets currently Windows x64 installer + zip only, macOS / Linux packaging configs exist without public prebuilt assets.
+
+### 🧪 Built｜waiting for the next release
+
+> Verified in the current development build, **not in the public `v0.1.36-beta.14` package**. The formal Release notes and installed UI are authoritative.
+
+- 🧩 **Explicit self-configured model types** — On generic OpenAI-compatible instances, models can declare `chat` / `realtime`; only supported types are selectable. Mislabeled models are not treated as chat; automatic default / fallback picks only `chat`.
+- 🗂️ **Unified self-model registry** — One read-only, redacted screen shows self-configured models by seven categories with source, readiness and reason; dedicated image / video / TTS / ASR still use dedicated adapters, not arbitrary relabeling.
+- 🎚️ **Independent TTS / ASR slots** — Seven slots: Chat / Image / Video / TTS / ASR / Realtime / Judge; legacy voice settings migrate automatically; changing speech synthesis no longer affects transcription.
+- 🧭 **Unified voice routing** — Speaking, listening and calls route through MengBot; explicit self-configuration takes priority; local voice is not forcibly taken over by the cloud; an unavailable pinned model returns a clear error, plus more self-configured voice adapters.
+- 🎬 **Native video playback and provenance** — Videos generated in chat play in a native player; the actual generating model and source are recorded in the attachment / usage entry instead of being passed off as old settings.
+- 🧾 **Scheduled actual-charge reconciliation** — Usage switches between “MengBot actual charges” and “local records”; account-level charges and local estimates are accounted separately, never summed; read-only, no write-back to the local ledger.
+- 🖥️ **Desktop engine integration (DeepSeek Harness)** — Use an installed DeepSeek Harness desktop client as an engine / controlled session. A current development-build capability, not in public beta.14.
+
+### 🗓 Future｜no dates promised
+
+> Directions come from owner-approved design or the repo backlog. Unscheduled, no dates, subject to change.
+
+**Direction · approved design direction** (owner agreed; unscheduled)
+
+- **Protocol expansion for generic self-configured OpenAI-compatible endpoints** — The current development build can execute only `chat` / `realtime`; public beta.14 lacks these explicit types. Other types need an adapter first; a label is not enough.
+- **Role voice metadata upgrade** — Voices supported by new TTS / call models can enter role selection dynamically per model; the current call voice list is still partly static.
+
+**Exploring · repo backlog** (unscheduled)
+
+- Further productization of installed desktop clients as engines (DSH etc.): design under review / not formally released.
+- More native Chinese image models: Tongyi Wanxiang / Jimeng / Hunyuan candidates; aggregation is also an option.
+- More domestic realtime voice adapters: MiniMax / iFlytek etc. need endpoint models; Doubao not connected yet.
+- Evaluate more cloud desktop / cloud phone backends: self-hosted options first.
+
+**Ongoing** — localization, multilingual polish, docs and real examples.
 
 <details>
-<summary><strong>Official sources and research date (as of 2026-12-20)</strong></summary>
+<summary><strong>🗺️ Architecture and five-step workflow (expand)</strong></summary>
 
-- **OpenClaw:** [Multi-agent](https://docs.openclaw.ai/concepts/multi-agent.md) · [TTS](https://docs.openclaw.ai/tools/tts.md) · [Voice Call](https://docs.openclaw.ai/plugins/voice-call.md) · [Features](https://docs.openclaw.ai/concepts/features.md)
-- **Claude Cowork:** [Product](https://claude.com/product/cowork) · [Get started](https://support.claude.com/en/articles/13345190-get-started-with-claude-cowork) · [Unified experience](https://claude.com/docs/cowork/overview) · [Surfaces & requirements](https://claude.com/docs/cowork/surfaces.md) · [Team & Enterprise Legacy](https://claude.com/docs/cowork/team-enterprise-legacy.md) · [HIPAA setup](https://claude.com/docs/cowork/hipaa-setup.md) · [Default model for your org](https://support.claude.com/en/articles/15330088) · [Using voice mode](https://support.claude.com/en/articles/11101966-using-voice-mode)
-- **Manus:** [Desktop](https://manus.im/docs/features/desktop.md) · [Manus Flex](https://manus.im/docs/models/manus-flex.md) · [Parallel Tasks](https://manus.im/docs/features/parallel-tasks.md) · [Multi-modal](https://manus.im/docs/features/multi-modal.md)
-- **CrewAI:** [Repository](https://github.com/crewAIInc/crewAI) · [Processes](https://docs.crewai.com/edge/en/concepts/processes.md) · [LLMs](https://docs.crewai.com/edge/en/concepts/llms.md) · [Memory](https://docs.crewai.com/en/concepts/memory.md) · [E2B sandbox tools](https://docs.crewai.com/edge/en/tools/ai-ml/e2bsandboxtools.md) · [Daytona sandbox tools](https://docs.crewai.com/edge/en/tools/ai-ml/daytona.md) · [Stagehand tool](https://docs.crewai.com/edge/en/tools/web-scraping/stagehandtool.md)
-- **Dify:** [New Agent overview](https://docs.dify.ai/en/cloud/use-dify/build/new-agent/overview.md) · [Additional features](https://docs.dify.ai/en/cloud/use-dify/build/additional-features.md) · [LICENSE](https://github.com/langgenius/dify/blob/main/LICENSE)
+<p align="center"><img src="assets/readme/architecture.png" width="100%" alt="MengBot architecture illustration: people / teams → workbench → bot team workspace → model routing → model providers; side notes for local data, optional deployment and security boundary." /></p>
+
+<p align="center"><img src="assets/readme/workflow.png" width="100%" alt="MengBot five-step collaboration illustration: Understand, Assign, Execute, Relay &amp; Accept, Deliver &amp; Retain." /></p>
+
+These are product structure and collaboration illustrations, **not live screenshots, recordings or performance claims**; next-release items shown follow the status above. **Local-first is not “never leaves your machine”:** configuration, conversations, attachments, `MEMORY.md` and workspaces default to `~/.mengbot/`; external models or connectors receive the data needed for the request. The flow is Understand → Assign → Execute → Relay &amp; Accept → Deliver &amp; Retain. You decide what passes; we do not claim automatic peer review.
 
 </details>
 
-## 🚦 Feature status: shipped, built, and still ahead
+<a id="quick-start"></a>
 
-Three states, never blurred: **✅ available now**, **🧪 developed and waiting for the next release**, **🗓 planned or exploring**. To know what you can use today, trust only the first table.
+## 🟡 Quick Start
 
-### ✅ Available now · public `v0.1.36-beta.14` / committed baseline
+> **Want to use it now? Download the latest Windows x64 build.** Source and Docker are below — expand when needed.
 
-| Capability | What you get · honest boundary |
-|:--|:--|
-| **Multi-role bots and team groups** | Each bot can have its own role, instructions, model, memory, tools and working directory; groups, departments and teams. Not one assistant in different hats. |
-| **`coordinate_bots` teamwork** | A bot delegates to 1–4 teammates, consults, relays, requests rework and returns an acceptance receipt. You sign off. |
-| **Real computer work** | Supported engines read/write files, run terminals, use browsers and call authorized tools on your machine, an isolated VM, a cloud desktop or a VPS. Varies by engine, model and authorization; local computer control is off by default. |
-| **Bring your models, route uniformly** | Use CLI logins, API keys, OpenAI-compatible or local endpoints, or MengBot aggregation; `auto` / `fixed`. Availability depends on installed engines, signed-in accounts, keys and quota. |
-| **Multi-engine voice basics** | The public baseline supports multi-engine speech synthesis, voice messages and basic realtime calls. Some adapters need configuration; Doubao is not connected yet. Independent TTS / ASR slots belong to the next release (🧪). |
-| **Image and short-video generation in chat** | Generate images and short videos in a conversation. Requires a configured model and service; not unlimited or free by default, and not every model supports it. |
-| **Local-first memory and backup** | `MEMORY.md`, workspace files and the data directory are local-first, with encrypted export backup. External models or connectors still receive the data needed for a request. |
-| **Usage, tokens and latency traces** | Inspect local usage, token counts, latency traces and a trace inspector. Know where a task spent its budget. |
-| **Composio app connectors** | Gmail, GitHub, Slack, Notion and more through Composio authorization, with per-bot tool permissions. Self-hosting needs your own key or integrations. |
-| **MCP, skills and template marketplace** | Connect MCP servers, skills and marketplace templates. The repo actually ships **four built-in skills**; marketplace templates are optional and not every app is wired in by default. |
-| **Routines, startup catch-up and Webhooks** | Routines run once, on an interval or on weekdays, with catch-up after startup. Webhooks bring events in. Local desktop routines stop when your computer is off; only the optional, separate My Cloud keeps running offline. |
-| **Approval modes and permissions** | `ask` / `edits` / `auto` / `full` / `custom`, per-action approval, per-bot tool allowlists and takeover. The source default is `full`, not the strictest mode — tighten it per task. |
-| **Chinese-first, 16 interface languages** | Simplified Chinese by default, with 15 additional language packs. Chinese-first is not Chinese-only. |
-| **Electron desktop + Docker self-hosting + optional Cloud** | A finished local desktop app, or run the server with Docker on your own box or NAS. Optional Cloud is a separate service, not a free bundle with the desktop app. |
-| **Public Windows x64 package** | Latest public `v0.1.36-beta.14` offers a Windows x64 installer and zip. macOS and Linux packaging configs exist, but there are no public prebuilt assets for them yet. |
+### ⬇️ Download (fastest)
 
-### 🧪 Developed, waiting for the next release
+Get the latest public build from [GitHub Releases](https://github.com/EternalNight996/mengbot/releases/latest). Current prebuilt assets: **Windows x64 installer + zip**.
 
-> These six items are verified in the current development build and **are not in the public `v0.1.36-beta.14` package**. The formal Release notes and the UI of the version you install are authoritative.
+> **Official Releases only.** Builds may be unsigned; Windows may warn about an unknown publisher. macOS / Linux use source or Docker for now; public assets follow Releases.
 
-| Capability | What is already built |
-|:--|:--|
-| **Explicit self-configured model types** | On generic OpenAI-compatible API instances, each model can declare `chat` or `realtime`; only actually supported types are selectable. A mislabeled model won’t be treated as chat, and automatic default / fallback picks only `chat`. |
-| **Unified self-model registry** | One screen shows every self-configured model by seven categories, with source, readiness state and reason; read-only and redacted. Not every model can be reassigned to any category: dedicated image / video / TTS / ASR models still come through dedicated adapters. |
-| **Independent TTS and ASR slots** | Seven slots in total: Chat / Image / Video / TTS / ASR / Realtime / Judge. Legacy voice settings migrate automatically for compatibility; changing speech synthesis no longer affects transcription. |
-| **Unified routing for speaking, listening and calls** | Speech synthesis, speech input and realtime calls use MengBot routing. Explicit self-configured models take priority; local voice is not forcibly taken over by the cloud; a pinned model that is unavailable returns a clear error. More self-configured voice adapters are being added. |
-| **Native video playback and provenance** | Videos generated in chat play in a native player automatically. The actual generating model and source are recorded with the attachment / usage entry instead of being passed off as old settings. |
-| **Scheduled reconciliation for MengBot account charges** | The usage page switches between “MengBot actual charges” and “local records.” Account-level charges and local estimates are accounted separately, never summed together; reconciliation is read-only and does not write back to the local ledger. |
+<details>
+<summary><strong>🛠️ Run from source (developers)</strong></summary>
 
-### 🗓 Planned / exploring · direction, not a promise
-
-> These directions have real engineering grounding, but **no dates, no delivery commitment and no guarantee they land in any particular release**. The two Direction items are product-owner-approved design directions and are not scheduled for any release; the rest are Exploring / Ongoing, not committed backlog.
-
-| Horizon | Direction | Where it stands / boundary |
-|:--|:--|:--|
-| **Direction · Product direction (owner-approved design discussion; unscheduled)** | Protocol expansion for generic self-configured OpenAI-compatible endpoints | The current development build can execute only `chat` and `realtime` (the public `v0.1.36-beta.14` does not yet have these explicit types); other types need an adapter first. Adding a label is not enough. |
-| **Direction · Product direction (owner-approved design discussion; unscheduled)** | Upgrade voice metadata for role voices | Let voices supported by new TTS / call models enter role selection dynamically per model. The current call voice list is still partly static. |
-| **Exploring** | Use an installed desktop client as an engine | For example DSH Desktop; design is under review, no commitment to integrate. |
-| **Exploring** | More native Chinese image models | Tongyi Wanxiang, Jimeng, Hunyuan and others are candidates; aggregation is also an option. |
-| **Exploring** | More domestic realtime voice adapters | MiniMax, iFlytek and others need endpoint models; Doubao is not connected yet. |
-| **Exploring** | More cloud desktop / cloud phone backends | Under evaluation, self-hosted options first. |
-| **Ongoing** | Localization, multilingual polish, real examples and docs | Continuous improvement so more people and tasks can get started smoothly. |
-
-**We show our cards face up:** ✅ is installable today, 🧪 is built and waiting for release, 🗓 is still on the road. Keeping them apart is the minimum honesty a README owes you.
-
-## 🎛️ Your models. Your voices. Your call.
-
-**Models should be swappable parts, not a subscription your workflow is welded to.**
-
-- **`mb:` MengBot aggregation** — call models through MengBot’s service with fewer keys to wire up. Models, quota and billing follow the official site and console.
-- **`own:` bring your own** — your accounts, keys, OpenAI-compatible or local endpoints. You pick the models and quota; you manage credentials and bills.
-
-The public baseline already resolves multiple providers uniformly: `auto` lets the router choose, `fixed` pins the choice. Available instances include Claude, Codex, Cursor, Grok, Kimi, Qwen, Gemini, Copilot, OpenCode, Pi, Mistral, DeepSeek and OpenAI-compatible endpoints, among others. Each depends on what is installed, signed in, keyed and left in your quota.
-
-### Seven slots. Seven independent choices. 🧪
-
-The next release breaks the single “voice on/off” switch into seven capabilities, each choosing its own model. This is developed and awaiting release; it is **not part of the public `v0.1.36-beta.14` package**:
-
-| Slot | What it powers |
-|:--|:--|
-| **Chat** | Everyday conversation and getting work done |
-| **Image** | Image generation |
-| **Video** | Video generation |
-| **TTS** | Turning text into speech |
-| **ASR** | Turning your speech into text |
-| **Realtime** | Live voice conversation |
-| **Judge** | Judgment tasks you want on a dedicated model |
-
-The model that drafts your copy doesn’t have to be the voice that reads it aloud. **TTS, ASR and Realtime are three separate configurations, not one toggle**; changing speech synthesis no longer affects transcription. Self-configured models declare an explicit type: chat stays chat, only supported types can be chosen, and an endpoint isn’t drafted into chat duty just because it speaks the same API dialect.
-
-**Let’s be straight about the fine print:** image, video, text-to-speech, speech input and live voice all need configured services. They may use an account, key or quota and cost money — not unlimited or free by default. Whether they work out of the box or offline depends on the provider and adapter; there is no blanket promise.
-
-> **Version note:** Seven independent slots and explicit custom-model types are capabilities for upcoming releases; they are not part of the public `v0.1.36-beta.14` package. Check the latest Release notes and the actual interface after installation.
-
-## 🗺️ How it all fits together
-
-The diagrams below explain structure and process. They are **not product screenshots, and do not mean every capability shown is already in the public package** — check the feature status above and the latest Release.
-
-<p align="center">
-  <img src="assets/readme/architecture.png" width="100%" alt="MengBot architecture diagram: people and teams enter the MengBot workbench, then pass through the bot team workspace and model routing layer to model providers. Side notes show the local-first data directory, optional deployment and security boundary." />
-</p>
-
-- **People → workbench.** Desktop · Electron, Web, Browser · PWA and self-hosting are shown as entry forms. Browser · PWA is browser-installable, not a claim that an official native mobile app has shipped; public availability follows Releases and the official site.
-- **Workbench → team workspace.** Roles and workstations, sessions and group chat, tasks and schedules, memory and workspace files, skills / tools / MCP, connectors. This is where the team works, not just where messages pile up.
-- **Workspace → routing → providers.** Requests go by capability to MengBot aggregation, your own OpenAI-compatible instances or dedicated adapters, then to mainstream models or BYOK. The three cards on the right are boundary notes, not data flows: local-first data directory (SQLite, workspace, attachments, usage), optional deployment (Cloud or self-hosted), and security boundary (keys stay server-side; permissions and approvals shape what bots can do).
-
-**Local-first is not “never leaves your machine.”** Configuration, conversations, attachments, memory (`MEMORY.md`) and workspaces default to `~/.mengbot/`. When you call an external model or connector, or enable My Cloud, a cloud desktop or a remote execution backend, the data needed for that action goes to the corresponding service. The data directory is yours; so is the choice of models, tools and approvals.
-
-### From brief to finished work
-
-<p align="center">
-  <img src="assets/readme/workflow.png" width="100%" alt="MengBot five-step workflow diagram: Understand, Assign, Execute, Relay & Accept, Deliver & Retain." />
-</p>
-
-**Understand → Assign → Execute → Relay & Accept → Deliver & Retain.** This is a collaboration illustration, not a recording or performance claim. Bots can delegate through `coordinate_bots` (1–4 teammates), consult, relay, request rework and return acceptance receipts; **you decide what passes**. We do not claim automatic peer review. Real paths bend with the task.
-
-> If this is how you want your AI to work — you set the bar, the team delivers — [give MengBot a star](https://github.com/EternalNight996/mengbot/stargazers). It helps more people who do everything alone find it.
-
-## Quick Start
-
-Three ways in: **download** for speed, **source** for development, **Docker** for a server or NAS.
-
-### A · Download the desktop app
-
-Get the latest public build from [GitHub Releases](https://github.com/EternalNight996/mengbot/releases/latest). The prebuilt desktop assets currently published are a **Windows x64 installer and zip**.
-
-- **Official Releases only.** Builds may be unsigned, so Windows may warn about an unknown publisher. Confirm the source is `EternalNight996/mengbot` before running anything.
-- **macOS and Linux.** Packaging configs live in the repo, but there are currently no public prebuilt assets for either platform. Trust the actual files on Releases.
-
-### B · Run from source (developers)
-
-**You’ll need:** Node.js ≥ 24, pnpm 10.33.0 (pinned in `packageManager`) and at least one supported agent CLI installed and signed in, such as Claude or Codex. Without a usable agent CLI, the source may start, but you won’t have a working agent to chat with.
+You’ll need **Node.js ≥ 24**, **pnpm 10.33.0** (pinned in `packageManager`) and at least one supported agent CLI installed and signed in, such as Claude or Codex.
 
 ```bash
 git clone https://github.com/EternalNight996/mengbot.git
 cd mengbot
 corepack enable
 pnpm install --frozen-lockfile
+
+# Then open three independent terminals, all in the repo root:
+pnpm dev:server    # local server → http://127.0.0.1:8799
+pnpm dev           # Vite frontend → http://127.0.0.1:5199
+pnpm dev:desktop   # Electron shell (needs the first two processes)
 ```
 
-Then open three independent terminals, all in the repo root:
+The first install downloads Electron and other binaries, so it needs network. Without a usable agent CLI, the source may start but you won’t have a working agent to chat with.
 
-```bash
-# Terminal 1 — local server at http://127.0.0.1:8799
-pnpm dev:server
-```
+</details>
 
-```bash
-# Terminal 2 — Vite frontend at http://127.0.0.1:5199
-pnpm dev
-```
-
-```bash
-# Terminal 3 — Electron desktop shell
-pnpm dev:desktop
-```
-
-The first install downloads Electron and other binaries, so it needs network and a little patience. The desktop shell needs the first two processes; leave them running.
-
-### C · Self-host with Docker
+<details>
+<summary><strong>🐳 Self-host with Docker (server / NAS)</strong></summary>
 
 **Build the base image first, then start Compose:**
 
@@ -274,87 +196,32 @@ docker build -t mengbot:latest .
 docker compose up -d --build
 ```
 
-Then open [http://localhost:8080](http://localhost:8080). Compose binds to `127.0.0.1:8080` by default: reachable on this machine, not automatically exposed to the internet.
+Then open [http://localhost:8080](http://localhost:8080). Compose binds to `127.0.0.1:8080` only by default and does not expose it to the internet. Don’t skip `docker build`: the first build pulls dependencies and images over the network and uses CPU, RAM, disk and time. Defaults are enough to start; see [.env.example](.env.example) for ports / bind address / volumes. Self-hosting does not include model credits; sign-in pairing, engine and model setup are in the [official docs](https://docs.mengbot.com.cn/docs).
 
-Don’t skip `docker build`. The first build pulls dependencies and images over the network and uses real CPU, RAM, disk and time; smaller machines take longer. The defaults are enough to start. See [.env.example](.env.example) when you need to change ports, bind address or data volumes. After launch, check status and logs:
+</details>
 
-```bash
-docker compose ps
-docker compose logs -f mengbot
-```
+## 🟣 FAQ · Straight answers
 
-Self-hosting gives you a runtime, not free model credits. For sign-in pairing, engine and model setup and access control, see the [official docs](https://docs.mengbot.com.cn/docs).
+<details>
+<summary><strong>Open the seven common questions</strong></summary>
 
-## 🎯 Who it’s for, and how to start
+- **Do I need my own API keys?** Not necessarily. `mb:` uses MengBot aggregation; `own:` brings your accounts, keys or endpoints. Models, quota and billing through aggregation follow the official site and console. Voice / image / video and some connectors need configured services; self-hosting may need your own third-party keys.
+- **Does local-first mean my data never reaches the cloud?** No. Configuration, conversations, attachments, `MEMORY.md` and workspaces default to `~/.mengbot/`. Calling an external model or connector, or using an optional cloud service, sends the data needed for that request to the corresponding service.
+- **Do routines keep running when my computer is off?** Not local desktop routines: they stop locally at shutdown. Only the optional, separate My Cloud continues while your computer is offline; it is not a free bundled desktop feature, and availability and pricing live on the official site.
+- **Which platforms have public installers?** Currently only a Windows x64 installer and zip. macOS / Linux have Electron packaging configs but no public prebuilt assets yet; trust Releases.
+- **Is it free?** The main app is Apache-2.0: use, modify and self-host without a license fee. Model calls, third-party connectors, voice / image / video services and optional My Cloud can cost money; prices live on the official site. Sponsorship is voluntary.
+- **Are the screenshots real?** All four are real development-build UI (real build artifacts, not mockups or composited interfaces) captured in an isolated demo workspace. Roles, model catalogs, prices / quota and readiness states are local-stub demo data — not real billing, model output or vendor quotes. They show next-release capabilities not included in public beta.14, and are not a public-installer test.
+- **Does it auto-review or auto-accept work?** We don’t claim that. MengBot provides delegation, consults, relay, rework and acceptance receipts; you decide what passes. “Relay / Accept” is an acceptance gate, not robots approving each other and shipping automatically.
 
-| You are | Hand over | You keep |
-|:--|:--|:--|
-| **A solo creator** | One bot as research editor, one on copy and proofreading, one assembling launch assets. | Taste, trade-offs and the final publish button. |
-| **A developer** | Engineering bots read code, implement and run tests in a chosen workspace; a teammate checks docs or API differences and drafts release notes. | Tighten tool permissions first, then judge by diff, test output and receipt. |
-| **Ops, support and research** | Routines for repetitive work, connectors for email, Issues, Slack and Notion, webhooks for events; research synthesizes, ops drafts and follows up, support sorts questions and drafts replies. | Nothing goes to a customer until you confirm it. |
+</details>
 
-**A brief you can steal (example):**
+## 🟣 Build it with us
 
-```text
-Goal: Draft release notes for the new feature.
-Split: Research checks related issues and changes; Engineering lists what users will see and what to watch for when upgrading; Comms turns it into one sharp post in English and Chinese.
-Deliver: Each role includes its sources and open questions. Finish with a merged draft and an acceptance checklist.
-Hard stops: Don’t publish externally, don’t bump the version, and ask before anything touching accounts, payments or deletions.
-```
+> **⭐ Star helps more people find it; 🍴 Fork makes it your own AI team.**
 
-Every good brief has the same DNA: **a testable outcome, clear ownership and hard stops.** You can shorten it to one sentence — just don’t drop the acceptance bar or the guardrails. Start with one concrete job, not “run my company.”
+**[⭐ Star MengBot](https://github.com/EternalNight996/mengbot/stargazers) · [🍴 Fork your version](https://github.com/EternalNight996/mengbot/fork)**
 
-## ❓ FAQ: the fine print up front
-
-### Do I need my own API keys?
-
-It depends. `mb:` routes through MengBot aggregation; `own:` brings your own accounts, keys or endpoints. Models, quota and billing through aggregation follow the official site and console. Voice, image, video and some connectors need their services and credentials configured first. Self-hosting may mean supplying your own keys for third-party services.
-
-### Does local-first mean my data never goes to the cloud?
-
-No. Configuration, conversations, attachments, memory (`MEMORY.md`) and workspaces default to your device in `~/.mengbot/`. Calling an external model or connector, or using an optional cloud service, sends the data needed for that action to the corresponding service. For sensitive work, choose models, tools and approval policies with that in mind.
-
-### Do routines keep running when my computer is off?
-
-Not local desktop routines. They run on your machine and stop locally when it powers off. Only the optional, separate **My Cloud** service can continue while your computer is offline. It is not a free feature bundled with the desktop app; availability and pricing live on the official site.
-
-### Which platforms actually have installers?
-
-The Electron shell can be packaged for Windows, macOS and Linux, and those packaging configs are in the repo. Right now the latest public GitHub Release provides only a **Windows x64 installer and zip**. No public prebuilt macOS or Linux assets exist at the moment. Trust the actual files on Releases.
-
-### Is MengBot free?
-
-The main application is open source under Apache-2.0. You can use, modify and self-host it without paying a license fee, subject to the license. Model calls, third-party connectors, voice / image / video services and optional My Cloud can cost money; prices and plans live on the official site. Sponsorship is voluntary and never gates features.
-
-### Why do some screenshots say “Dev build · next-release capability”? Can I use that today?
-
-All six images were captured from real build artifacts (dist frontend + dist-server) of the current workspace development build in an isolated demo workspace; they are **not a test of the public `v0.1.36-beta.14` installer**. The first two only render the committed-baseline team UI with script-injected seed dialogue from the demo workspace — they do not prove real multi-agent task pickup, tool execution or model reporting, and the dialogue is not real model output. The other four come from the same development build and show capabilities built for the next release, not included in the public beta.14. Model catalogs, prices and readiness states are local-stub demo data — not real model output, real quotes or real charges. For what works today, read only the ✅ table above.
-
-### Can I get unlimited free images, video and voice?
-
-No such promise. Image, video, TTS, ASR and Realtime each need a configured model or service; they may consume quota and cost money. Free tiers, pricing and offline support depend on your provider and adapter. The public baseline includes multi-engine voice basics and image / short-video generation in chat; independent TTS / ASR slots are 🧪 next-release work.
-
-## 🤝 Contributing: turn 🗓 into ✅
-
-MengBot is still taking shape. The best way to improve it is unglamorous: do real work with it, name what got in your way, or fix it.
-
-- **Report bugs and share workflows:** search existing [Issues](https://github.com/EternalNight996/mengbot/issues), then open one with the version, steps to reproduce and expected result.
-- **Send code or docs:** read [CONTRIBUTING.md](CONTRIBUTING.md) first, and [AGENTS.md](AGENTS.md) before changing code. Docs fixes, usage examples, translations, tests and adapter improvements all count.
-- **Big changes first:** open an Issue to agree on the problem and approach. Want to push a Next or Exploring direction? Start the discussion and claim it.
-
-```text
-Fork → create a branch → make a focused change → pnpm typecheck && pnpm lint && pnpm test → open a PR
-```
-
-Run `pnpm typecheck`, `pnpm lint` and `pnpm test` before opening a PR; run `pnpm i18n:check` too if you touch locale files. UI changes need before/after screenshots or a clip per the contributing guide. Explain what changed, why and how you verified it.
-
-## 📄 Open source, sponsorship and license
-
-Bots that read and write files, run commands and touch your accounts and projects shouldn’t be a box you simply trust. **The main app is Apache-2.0.** Inspect how models are routed, conversations stored and approvals requested; modify it, self-host it, or contribute just the adapter your team needs. Open source is not an automatic guarantee of security or quality, but it keeps the right to improve the tool with the people who use it.
-
-Stuck, curious about a workflow, or holding an adapter we need? Come to [Issues](https://github.com/EternalNight996/mengbot/issues). Ways to connect and sponsor are in [SPONSOR.md](SPONSOR.md); sponsorship is voluntary and never gates features. Learn about the product and optional services at [mengbot.com.cn](https://www.mengbot.com.cn/).
-
-**If MengBot is the team you’ve been looking for, [star the repo](https://github.com/EternalNight996/mengbot/stargazers).** Help the next person carrying a whole pile of work alone find a team they can hand it to — and help open-source AI teams grow into something worth switching to.
+Questions or workflow ideas? Open an [Issue](https://github.com/EternalNight996/mengbot/issues). Before code or docs, read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md): `Fork → branch → focused change → pnpm typecheck && pnpm lint && pnpm test → PR`; run `pnpm i18n:check` too if you touch locales. Sponsorship is voluntary — see [SPONSOR.md](SPONSOR.md). Learn more at [mengbot.com.cn](https://www.mengbot.com.cn/).
 
 ### License
 
