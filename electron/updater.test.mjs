@@ -16,12 +16,13 @@ const CLOUD = "https://home-7f3k2.fly.dev";
 const OTHER = "https://bots.example.test";
 const OWN = "https://mengbot-c-a.fly.dev";
 
-const fixture = vi.hoisted(() => ({ autoUpdater: null, handlers: new Map() }));
+const fixture = vi.hoisted(() => ({ autoUpdater: null, handlers: new Map(), netFetch: vi.fn() }));
 
 vi.mock("electron", () => ({
   app: { isPackaged: true, getPath: () => "/unused-updater-test-log", getVersion: () => "1.0.0", hide: vi.fn() },
   clipboard: { writeText: vi.fn() },
   ipcMain: { handle: (name, handler) => fixture.handlers.set(name, handler) },
+  net: { fetch: (...args) => fixture.netFetch(...args) },
 }));
 vi.mock("node:module", () => ({
   createRequire: () => () => ({ autoUpdater: fixture.autoUpdater }),
@@ -248,6 +249,48 @@ it("a downloaded update installs when the app quits, except a system package, wh
     process.resourcesPath = resourcesPath;
     if (appImage === undefined) delete process.env.APPIMAGE;
     else process.env.APPIMAGE = appImage;
+    rmSync(resources, { recursive: true, force: true });
+  }
+});
+
+it("lists published releases through Electron's Chromium net.fetch in the real startup path", async () => {
+  const resourcesPath = process.resourcesPath;
+  const resources = mkdtempSync(join(tmpdir(), "mengbot-updater-transport-"));
+  writeFileSync(join(resources, "app-update.yml"), "provider: github\nowner: EternalNight996\nrepo: mengbot\n");
+  const ambientFetch = vi.spyOn(globalThis, "fetch");
+  try {
+    process.resourcesPath = resources;
+    fixture.netFetch.mockReset();
+    fixture.netFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] });
+    const { updater, autoUpdater } = await load(() => false);
+    const provider = {
+      options: { provider: "github", owner: "EternalNight996", repo: "mengbot" },
+      updater: autoUpdater,
+      baseUrl: new URL("https://github.com"),
+      getLatestVersion: vi.fn(),
+      httpRequest: vi.fn(),
+      getBaseDownloadPath: vi.fn(),
+    };
+    autoUpdater.setFeedURL = vi.fn(() => { autoUpdater.clientPromise = Promise.resolve(provider); });
+
+    updater.startUpdater();
+
+    expect(autoUpdater.setFeedURL).toHaveBeenCalledExactlyOnceWith({ provider: "github", owner: "EternalNight996", repo: "mengbot" });
+    const restricted = await autoUpdater.clientPromise;
+    expect(restricted).not.toBe(provider);
+    await expect(restricted.getLatestVersion()).rejects.toMatchObject({ code: "ERR_UPDATER_NO_PUBLISHED_VERSIONS" });
+    expect(fixture.netFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = fixture.netFetch.mock.calls[0];
+    expect(url).toBe("https://api.github.com/repos/EternalNight996/mengbot/releases?per_page=100");
+    expect(init.headers).toEqual({ Accept: "application/vnd.github+json", "User-Agent": "MengBot-updater" });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(init.signal.aborted).toBe(false);
+    expect(Object.keys(init).sort()).toEqual(["headers", "signal"]);
+    expect(ambientFetch).not.toHaveBeenCalled();
+    expect(provider.getLatestVersion).not.toHaveBeenCalled();
+  } finally {
+    ambientFetch.mockRestore();
+    process.resourcesPath = resourcesPath;
     rmSync(resources, { recursive: true, force: true });
   }
 });

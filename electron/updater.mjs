@@ -1,6 +1,6 @@
 // macOS auto-update requires a signed app, so this runs only when packaged. electron-updater is vendored
 // because the packaged app ships no node_modules.
-import { app, clipboard, ipcMain } from "electron";
+import { app, clipboard, ipcMain, net } from "electron";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -145,6 +145,16 @@ export function attachUpdaterWindow(mainWindow) {
   win = mainWindow;
 }
 
+/**
+ * Wires the vendored updater to Electron's Chromium network stack. Node's bundled
+ * fetch uses its own CA list and rejects certificates trusted by Windows/macOS.
+ * `net.fetch` is only available after app ready; production checks start later.
+ * The release API and its headers are fixed by updater-feed.mjs (anonymous GitHub).
+ */
+export function configureElectronUpdaterFeed(updater) {
+  return configureUpdaterFeed(updater, { fetch: (url, init) => net.fetch(url, init) });
+}
+
 /** `signals` (quietSignals): what tells a quiet moment; without them a downloaded update installs only on Restart or quit. */
 export function startUpdater(signals = null) {
   if (!app.isPackaged) {
@@ -169,7 +179,7 @@ export function startUpdater(signals = null) {
   autoUpdater.autoDownload = false;
   autoUpdater.logger = updaterLogger();
   // Public GitHub Releases are the only update source, for both stable and prerelease builds.
-  configureUpdaterFeed(autoUpdater);
+  configureElectronUpdaterFeed(autoUpdater);
 
   // Broadcast the install flavour before the first check so the banner never offers a restart it cannot deliver.
   const packageType = linuxPackageType({ readMarker: (file) => (existsSync(file) ? readFileSync(file, "utf8") : null) });

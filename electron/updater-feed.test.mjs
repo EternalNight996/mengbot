@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
 import * as updaterFeed from "./updater-feed.mjs";
 import { OFFICIAL_UPDATE_FEED, configureUpdaterFeed } from "./updater-feed.mjs";
@@ -52,11 +52,16 @@ describe("official update feed", () => {
   it("is configured before the coordinator is created, with no mirror, fallback or environment override left", () => {
     const runtime = source("./updater.mjs");
     expect(runtime).toMatch(/^import { configureUpdaterFeed } from "\.\/updater-feed\.mjs";$/m);
-    expect(runtime.match(/configureUpdaterFeed\(autoUpdater\);/g)).toHaveLength(1);
-    const configuredAt = runtime.indexOf("configureUpdaterFeed(autoUpdater);");
+    expect(runtime).toMatch(/^import \{ app, clipboard, ipcMain, net \} from "electron";$/m);
+    expect(runtime.match(/configureElectronUpdaterFeed\(autoUpdater\);/g)).toHaveLength(1);
+    const configuredAt = runtime.indexOf("configureElectronUpdaterFeed(autoUpdater);");
     const coordinatedAt = runtime.indexOf("updaterCoordinator = createUpdaterCoordinator(autoUpdater");
     expect(configuredAt).toBeGreaterThan(runtime.indexOf("autoUpdater.logger = updaterLogger();"));
     expect(coordinatedAt).toBeGreaterThan(configuredAt);
+    // The only production transport is Electron's Chromium stack, never Node's ambient fetch.
+    expect(runtime).toContain("configureUpdaterFeed(updater, { fetch: (url, init) => net.fetch(url, init) })");
+    expect(runtime.match(/configureUpdaterFeed\(/g)).toHaveLength(1);
+    expect(runtime).not.toMatch(/globalThis\.fetch|options\.fetch/);
     expect(runtime).not.toMatch(/withFeedFallback|GITHUB_FALLBACK_FEED|updateFeedUrl|UPDATE_FEED_DOMAIN|MB_UPDATE_URL/);
     expect(runtime).not.toMatch(/provider:\s*["']generic["']|market\.|files\/releases/i);
   });
@@ -163,10 +168,25 @@ describe("official update feed", () => {
         async getLatestTagName() { calls.atoms.push("getLatestTagName"); throw new Error("REST selection must supply the stable tag"); },
       };
       const mockFetch = fetch ?? (async (url, init) => { calls.api.push({ url: String(url), init }); return { ok: true, status: 200, json: async () => releases }; });
-      const configured = configureUpdaterFeed(updater, { fetch: mockFetch });
+      const configured = configureUpdaterFeed(updater, fetch === null ? {} : { fetch: mockFetch });
       return { calls, configured, provider, updater };
     };
     const latest = async (fixture) => (await fixture.updater.clientPromise).getLatestVersion();
+
+    it("refuses to check for updates instead of falling back to Node's ambient fetch", async () => {
+      const ambientFetch = vi.spyOn(globalThis, "fetch");
+      try {
+        const fixture = harness({ releases: [], manifests: {}, fetch: null });
+        await expect(latest(fixture)).rejects.toMatchObject({
+          code: "ERR_UPDATER_RELEASE_DISCOVERY_FAILED",
+          message: expect.stringContaining("no HTTP client is available"),
+        });
+        expect(ambientFetch).not.toHaveBeenCalled();
+        expect(fixture.calls).toEqual({ api: [], atoms: [], manifests: [] });
+      } finally {
+        ambientFetch.mockRestore();
+      }
+    });
 
     it("ignores a tag-only newer build and uses the newest published release with a real manifest", async () => {
       const fixture = harness({

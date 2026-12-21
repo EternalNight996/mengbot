@@ -184,7 +184,9 @@ function restrictToPublishedRelease(provider, options) {
   const originalGetLatestVersion = provider.getLatestVersion;
   const wrapper = Object.create(provider);
   wrapper.getLatestVersion = async () => {
-    const fetchImpl = options.fetch ?? ((...args) => globalThis.fetch(...args));
+    // Never fall back to Node's ambient fetch: its CA bundle may not trust the OS
+    // certificate store. The desktop entry point injects Electron's net.fetch.
+    const fetchImpl = options.fetch;
     const releases = await publishedReleases(fetchImpl);
     const updater = provider.updater;
     const eligible = [];
@@ -235,6 +237,14 @@ function restrictToPublishedRelease(provider, options) {
   return wrapper;
 }
 
+/**
+ * @param updater An electron-updater AppUpdater (or a small test double).
+ * @param options.fetch The HTTP client used to list published GitHub releases.
+ *   Required to check for updates: there is deliberately no globalThis.fetch fallback.
+ *   The desktop entry point injects a wrapper around Electron's net.fetch.
+ * @returns the same updater, ready for the official public GitHub feed.
+ * @throws when the provider built from that feed is not the official repository.
+ */
 export function configureUpdaterFeed(updater, options = {}) {
   updater.setFeedURL(OFFICIAL_UPDATE_FEED);
   // The real electron-updater exposes the provider it built from that feed as a
