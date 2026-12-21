@@ -247,12 +247,27 @@ async function startEmbedded(binary, signal) {
     const conn = await host.start({ signal });
     signal.throwIfAborted();
     embeddedHost = host;
+    // Newer SDKs return the exact MCP launch contract (including the private
+    // socket and embedded markers) beside the connection. Prefer it over
+    // rebuilding CLI flags here; keep the old shape for older SDK/test hosts.
+    const embeddedMcp = conn?.mcp && typeof conn.mcp.command === "string" && Array.isArray(conn.mcp.args)
+      ? {
+          mcpCommand: conn.mcp.command,
+          mcpArgs: [...conn.mcp.args],
+          mcpEnv: {
+            ...CUA_ENV,
+            ...Object.fromEntries((conn.mcp.environment ?? []).map(({ name, value }) => [name, value])),
+          },
+        }
+      : null;
     return {
       mode: "embedded",
       socketPath: conn.socketPath,
-      mcpCommand: binary,
-      mcpArgs: ["mcp", "--embedded", "--socket", conn.socketPath],
-      mcpEnv: { ...CUA_ENV, CUA_DRIVER_EMBEDDED: "1", CUA_DRIVER_HOST_BUNDLE_ID: HOST_BUNDLE_ID },
+      ...(embeddedMcp ?? {
+        mcpCommand: binary,
+        mcpArgs: ["mcp", "--embedded", "--socket", conn.socketPath],
+        mcpEnv: { ...CUA_ENV, CUA_DRIVER_EMBEDDED: "1", CUA_DRIVER_HOST_BUNDLE_ID: HOST_BUNDLE_ID },
+      }),
     };
   } catch (err) {
     try {

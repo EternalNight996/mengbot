@@ -201,8 +201,13 @@ test("the lent screen's arguments are allow-listed: no tool argument ever names 
     { tool_name: "launch_app", arguments: { name: "Finder", urls: [path.join(home, ".ssh")] } },
     { tool_name: "launch_app", arguments: { name: "Finder", urls: ["file:///etc/passwd"] } },
     { tool_name: "launch_app", arguments: { name: "Terminal", urls: ["x-man-page://ssh"] } },
-    { tool_name: "set_agent_cursor_style", arguments: { image_path: targets.keys } },
+    { tool_name: "set_agent_cursor_style", arguments: { bloom_color: targets.keys } },
     { tool_name: "set_agent_cursor_motion", arguments: { cursor_icon: path.join(home, ".ssh", "id_ed25519") } },
+    { tool_name: "move_cursor", arguments: { x: 1, y: 2, target: { kind: "window", pid: 1, window_id: 2, path: targets.keys } } },
+    { tool_name: "launch_app", arguments: { name: "Terminal", path: targets.keys } },
+    { tool_name: "set_agent_cursor_motion", arguments: { session: "lent-cursor", effects: { trail: "on" } } },
+    { tool_name: "get_session_state", arguments: { session: "lent-cursor" } },
+    { tool_name: "escalate_session", arguments: { session: "lent-cursor", reason: "other" } },
     { tool_name: "browser_navigate", arguments: { target_id: "t", tab_id: "1", url: "file:///etc/passwd" } },
     { tool_name: "check_permissions", arguments: {} },
     { tool_name: "screenshot", arguments: {} },
@@ -213,10 +218,15 @@ test("the lent screen's arguments are allow-listed: no tool argument ever names 
   ];
   const allowedCalls = [
     { tool_name: "get_desktop_state", arguments: {} },
-    { tool_name: "get_window_state", arguments: { pid: 1, window_id: 2, include_screenshot: true } },
-    { tool_name: "click", arguments: { x: 1, y: 2, window_id: 3, modifier: ["cmd"] } },
+    { tool_name: "get_window_state", arguments: { pid: 1, window_id: 2, include_accessibility_tree: true, include_screenshot: true, max_image_dimension: 1024, since: "s00000001", tree_format: "both", verbose: false } },
+    { tool_name: "click", arguments: { x: 1, y: 2, window_id: 3, action: "expand", element_token: "s0123abcd:1", modifier: ["cmd"] } },
     { tool_name: "launch_app", arguments: { bundle_id: "com.apple.Safari", urls: ["https://example.com/page"] } },
-    { tool_name: "set_agent_cursor_motion", arguments: { cursor_icon: "arrow" } },
+    { tool_name: "set_agent_cursor_motion", arguments: { session: "lent-cursor", style: "signature_arc", timing: "steady", glide_duration_ms: 800 } },
+    { tool_name: "set_agent_cursor_theme", arguments: { session: "lent-cursor", theme_id: "default", reduced_motion: "on" } },
+    { tool_name: "set_agent_cursor_badge", arguments: { session: "lent-cursor", show_session_label: true } },
+    { tool_name: "set_value", arguments: { session: "lent-cursor", element_token: "s0123abcd:1", value: "hello", delivery_mode: "background" } },
+    { tool_name: "get_session", arguments: { session: "lent-cursor" } },
+    { tool_name: "browser_type", arguments: { target_id: "t", tab_id: "1", ref: "e1", replace: true, text: "hello" } },
     { tool_name: "browser_navigate", arguments: { target_id: "t", tab_id: "1", url: "https://example.com" } },
   ];
   const { results, sharing } = await lend(t, dir, {
@@ -229,11 +239,16 @@ test("the lent screen's arguments are allow-listed: no tool argument ever names 
     assert.ok(!offered.some(tool => tool.name === name), name);
   }
   const listed = Object.fromEntries(offered.map(tool => [tool.name, tool.inputSchema]));
-  assert.deepEqual(Object.keys(listed.get_desktop_state.properties), ["session"]);
-  assert.equal(listed.get_desktop_state.additionalProperties, false);
+  assert.deepEqual(Object.keys(listed.get_desktop_state.properties), ["max_image_dimension", "session"]);
+  for (const tool of offered) {
+    const allowed = LENT_SCREEN_ARGUMENTS[tool.name];
+    assert.equal(tool.inputSchema.additionalProperties, false, tool.name);
+    assert.ok(Object.keys(tool.inputSchema.properties).every(key => Object.hasOwn(allowed, key)), tool.name);
+  }
   assert.ok(!("screenshot_out_file" in listed.get_window_state.properties));
-  assert.ok(!("debug_image_out" in listed.click.properties));
-  assert.ok(!("additional_arguments" in listed.launch_app.properties) && !("webkit_inspector_port" in listed.launch_app.properties));
+  assert.ok(!("debug_image_out" in listed.click.properties) && !("capture_id" in listed.click.properties));
+  assert.ok(!("additional_arguments" in listed.launch_app.properties) && !("webkit_inspector_port" in listed.launch_app.properties) && !("path" in listed.launch_app.properties));
+  for (const name of ["get_accessibility_tree", "get_session_state", "escalate_session", "set_agent_cursor_style"]) assert.ok(!(name in listed), name);
   for (const [index, call] of refusedCalls.entries()) {
     const result = results[1 + index];
     assert.equal(result.isError, true, `${call.tool_name} ${JSON.stringify(call.arguments)}`);
@@ -260,8 +275,16 @@ test("every lent screen argument is one the driver itself defines, with the same
     }
   }
   const dropped = Object.entries(LENT_SCREEN_ARGUMENTS).flatMap(([tool, args]) => Object.keys(driver[tool].properties).filter(key => !(key in args)).map(key => `${tool}.${key}`));
-  assert.deepEqual(dropped.sort(), ["click.debug_image_out", "get_desktop_state.screenshot_out_file", "get_window_state.screenshot_out_file",
-    "launch_app.additional_arguments", "launch_app.webkit_inspector_port", "set_agent_cursor_style.image_path"]);
+  // Deliberately not lent: paths/commands/ports, opaque nested objects and revisions, foreground browser requests,
+  // and driver tuning/launch fields outside the screen-only contract. New driver arguments stay private until reviewed.
+  assert.deepEqual(dropped.sort(), [
+    "browser_click.delivery_mode", "browser_pointer.delivery_mode", "click.capture_id", "click.target", "click.ui_tree_revision",
+    "double_click.ui_tree_revision", "drag.target", "drag.ui_tree_revision", "get_browser_state.screenshot_clip",
+    "get_desktop_state.screenshot_out_file", "get_window_state.screenshot_out_file", "hotkey.element_token", "hotkey.target", "hotkey.ui_tree_revision",
+    "launch_app.additional_arguments", "launch_app.aumid", "launch_app.launch_path", "launch_app.path", "launch_app.session", "launch_app.start_minimized", "launch_app.webkit_inspector_port",
+    "list_apps.session", "list_windows.app", "move_cursor.target", "press_key.target", "press_key.ui_tree_revision", "right_click.ui_tree_revision", "scroll.target", "scroll.ui_tree_revision",
+    "set_agent_cursor_motion.effects", "set_value.ui_tree_revision", "start_session.cursor_badge", "start_session.cursor_motion", "start_session.cursor_theme", "type_text.target", "type_text.ui_tree_revision",
+  ]);
   assert.equal(lentScreenArguments("get_desktop_state", undefined).arguments !== undefined, true);
   assert.match(lentScreenArguments("get_desktop_state", { screenshot_out_file: "/tmp/x" }).error, /not allowed/);
 });

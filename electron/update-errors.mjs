@@ -33,7 +33,8 @@ export function updateErrorMessage(error) {
   if (/certificate/i.test(detail)) {
     return "The update connection could not be verified. Check your clock, VPN or proxy; do not disable certificate checks.";
   }
-  if (/\b404\b|cannot find .*\.yml|cannot parse update info|no files provided|ERR_UPDATER_INVALID_RELEASE_FEED/i.test(detail)) {
+  // 410 Gone is a missing release asset on the feed, just like 404: still a missing update file, not an outage.
+  if (/\b(?:404|410)\b|cannot find .*\.yml|cannot parse update info|no files provided|ERR_UPDATER_INVALID_RELEASE_FEED/i.test(detail)) {
     return "The update files are missing or invalid. Check the official release page, or try again later.";
   }
   if (/\b(?:ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN)\b|net::ERR_|\bHTTP[^\n]*\b5\d\d\b|status(?: code)?[: ]+5\d\d\b/i.test(detail)) {

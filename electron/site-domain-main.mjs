@@ -6,10 +6,11 @@
 // ERR_AMBIGUOUS_MODULE_SYNTAX). The userData directory is handed in instead.
 //
 // The renderer owns the choice (Settings → Experimental features) and mirrors it
-// here through the "site-domain:set" channel, so the updater, the Cloud account
-// client and the companion control plane all follow one value instead of each
-// hard-coding an address. The file lives in userData so a choice survives a
-// restart and is readable before any window exists.
+// here through the "site-domain:set" channel, so the Cloud account client and the
+// companion control plane follow one value instead of each hard-coding an address.
+// Desktop updates do not follow this setting: they always use the official GitHub
+// Releases channel configured in updater-feed.mjs. The file lives in userData so a
+// choice survives a restart and is readable before any window exists.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -23,9 +24,6 @@ export const SITE_PRESETS = [
 
 /** The site the client ships pointing at. */
 export const DEFAULT_SITE_DOMAIN = SITE_PRESETS[0].domain;
-
-/** The update feed host is the one place that cannot follow a dead official domain. */
-export const UPDATE_FEED_DOMAIN = "mengbot.com.cn";
 
 /** The directory the mirror lives in; empty until the main entry hands one over. */
 let userDataDir = "";
@@ -92,13 +90,6 @@ export function siteUrl(subdomain, path = "") {
 /** A path on the site domain itself, e.g. `siteRoot("/download")`. */
 export function siteRoot(path = "") {
   return siteUrl("", path);
-}
-
-/** The update feed: always the reachable domain, overridable for a mirror. */
-export function updateFeedUrl() {
-  const configured = process.env.MB_UPDATE_URL;
-  if (configured) return configured;
-  return `https://market.${UPDATE_FEED_DOMAIN}/files/releases/latest/`;
 }
 
 /** Register the mirror channel. Called once from the main entry. */

@@ -6,21 +6,27 @@
 /** Nobody touched the keyboard, mouse or trackpad for this long: the person has stepped away. */
 export const PERSON_AWAY_SECONDS = 30;
 
-/** Never act: they read the screen, or only steer the bot's own drawn cursor and session. */
+/** Never take input or focus: screen/session reads and settings for the bot's own drawn cursor. */
 const READS = new Set([
-  "list_apps", "list_windows", "get_window_state", "get_accessibility_tree", "get_desktop_state", "get_screen_size",
-  "get_cursor_position", "zoom", "get_browser_state", "start_session", "end_session", "get_session_state", "escalate_session",
-  "get_agent_cursor_state", "set_agent_cursor_enabled", "set_agent_cursor_motion", "set_agent_cursor_style", "move_cursor",
+  "list_apps", "list_windows", "get_window_state", "get_desktop_state", "get_screen_size", "get_cursor_position", "zoom",
+  "get_browser_state", "start_session", "end_session", "get_session", "get_agent_cursor_state",
+  "set_agent_cursor_enabled", "set_agent_cursor_motion", "set_agent_cursor_theme", "set_agent_cursor_badge",
 ]);
 
-/** Whether a lent screen call would take the person's mouse, keyboard or front app. `launch_app` opens hidden (the driver
- * pushes focus back), and the browser tools drive the page over DevTools, so neither does. Every other action stays in
- * the background only with a window to post to (`pid`): without one it lands on whatever app or field is in front. */
+/** Whether a lent screen call could take the person's mouse, keyboard or front app, as documented by cua-driver 0.82.1.
+ * Explicit foreground delivery or desktop scope always waits, even on a browser dialog. `press_key` modifiers use
+ * SendInput even when delivery is omitted. `move_cursor` is the overlay by default in its tool description, but its
+ * `scope: "desktop"` property moves the real OS pointer and an omitted scope is not clearly documented. Only an explicit
+ * `scope: "window"` is treated as the bot's own overlay; every other move_cursor waits. `launch_app` opens hidden,
+ * and browser tools drive the page over DevTools, unless foreground was explicitly requested. Every other action stays
+ * in the background only with a window to post to (`pid`): without one it lands on whatever app or field is in front. */
 export function takesForeground(name, args) {
   const given = args && typeof args === "object" ? args : {};
+  if (given.delivery_mode === "foreground" || given.scope === "desktop") return true;
+  if (name === "move_cursor") return given.scope !== "window";
   if (READS.has(name) || name === "launch_app" || name.startsWith("browser_")) return false;
   if (name === "bring_to_front" || name === "drag") return true;
-  if (given.delivery_mode === "foreground" || given.scope === "desktop") return true;
+  if (name === "press_key" && Array.isArray(given.modifiers) && given.modifiers.length > 0) return true;
   return !Number.isSafeInteger(given.pid);
 }
 

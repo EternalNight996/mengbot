@@ -20,6 +20,7 @@ import type { AutoAssignInput, AutoAssignInstance, AutoAssignOutput } from "./au
 import { appendAutoAssignDecision } from "../decision-log.ts";
 import { modelHealth } from "./model-health.ts";
 import type { CapabilityTier, NewBotAssignment } from "../../shared/auto-assign.ts";
+import { isChatExecutableModel } from "../self-model-types.ts";
 
 export const signInAllowList = cacheUntilConfigChanges((config) => ({
   admins: parseAllowList(config.signIn?.admins?.join(",")),
@@ -51,7 +52,11 @@ function buildAutoAssignInput(role: string): { input: AutoAssignInput; stateHash
   const instances: AutoAssignInstance[] = [];
   for (const instance of registry.instances()) {
     const entry = cfg.instances?.[instance.instanceId];
-    const offered = instance.models.options.map((model) => model.id).filter((id) => !entry?.disabledModels?.includes(id));
+    const typedInstance = { instanceId: instance.instanceId, driverKind: instance.driverKind, access: entry?.access ?? registry.access(instance.instanceId), modelTypes: entry?.modelTypes };
+    // Automatic assignment is for ordinary chat only: realtime-typed / unroutable models never enter candidates or seeds.
+    const offered = instance.models.options.filter((model) => !entry?.disabledModels?.includes(model.id) && isChatExecutableModel(typedInstance, model.id)).map((model) => model.id);
+    const rawDefault = instance.models.default.trim();
+    const defaultModel = rawDefault && offered.includes(rawDefault) ? rawDefault : offered[0] ?? "";
     const seeds = (entry?.config as { seedModels?: unknown } | undefined)?.seedModels;
     const seedModels = Array.isArray(seeds)
       ? seeds.filter((id): id is string => typeof id === "string" && offered.includes(id))
@@ -70,7 +75,7 @@ function buildAutoAssignInput(role: string): { input: AutoAssignInput; stateHash
       disabledModels: entry?.disabledModels ?? [],
       offered,
       seedModels,
-      defaultModel: instance.models.default,
+      defaultModel,
     });
   }
   const stateHash = stateHashFor(role, instances, usedByProvider, usedByModel);
@@ -90,8 +95,8 @@ function buildAutoAssignInput(role: string): { input: AutoAssignInput; stateHash
 /** 一个选型是否仍合法：instanceId/model 非空、实例未 disabled、模型未被 disabledModels 移除。 */
 function selectionAllowed(candidate: ModelSelection): boolean {
   const entry = cfg.instances?.[candidate.instanceId];
-  return Boolean(candidate.instanceId && candidate.model) && entry?.enabled !== false &&
-    !entry?.disabledModels?.includes(candidate.model);
+  if (!(candidate.instanceId && candidate.model) || entry?.enabled === false || entry?.disabledModels?.includes(candidate.model)) return false;
+  return isChatExecutableModel({ instanceId: candidate.instanceId, driverKind: entry?.driver ?? registry.get(candidate.instanceId)?.driverKind, access: entry?.access ?? registry.access(candidate.instanceId), modelTypes: entry?.modelTypes }, candidate.model);
 }
 
 /** 模板/兜底路径：给定一个具体选择（模板模型或 bootSelection），校验并加 effort。用户手动改过的模型永不自动改回——只有新建时走这里。 */

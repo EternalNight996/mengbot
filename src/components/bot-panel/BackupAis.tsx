@@ -9,6 +9,7 @@ import type { Typeahead } from "@/lib/menu-keys";
 import { pickerPlacement, type PickerPlacement } from "@/lib/picker-placement";
 import { shortModelLabel } from "@/lib/model-friendly";
 import { modelName, providerName, simpleModelMenu } from "@/lib/simple-model-menu";
+import { isChatModelOption } from "@/lib/model-types";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { useStore, type Bot, type InstanceInfo } from "@/state/store";
 import { useMenuMotion } from "../MenuMotion";
@@ -214,7 +215,9 @@ export function BackupAis({ bot, onChange }: { bot: Bot; onChange: (fallback: Ba
     const instance = state.instances.find((candidate) => candidate.instanceId === entry.instanceId);
     const option = instance?.models.options.find((candidate) => candidate.id === entry.model);
     const name = modelName(instance, entry.model);
-    return { instance, name, short: instance && option ? shortModelLabel(option.label, providerName(instance)) : name };
+    // A saved backup whose model is now typed for another capability stays named, with an explicit warning.
+    const incompatibleType = Boolean(option && !isChatModelOption(option));
+    return { instance, name, incompatibleType, short: instance && option ? shortModelLabel(option.label, providerName(instance)) : name };
   };
 
   return (
@@ -228,7 +231,7 @@ export function BackupAis({ bot, onChange }: { bot: Bot; onChange: (fallback: Ba
         {chain.length > 0 && (
           <ol aria-label={t("botPanel.backups.title")} className="flex flex-col gap-1 pl-[38px]">
             {chain.map((entry, index) => {
-              const { instance, name, short } = describe(entry);
+              const { instance, name, incompatibleType, short } = describe(entry);
               return (
                 <li key={entry.instanceId} data-backup={entry.instanceId} className="flex min-w-0 items-center gap-1.5">
                   <span className="w-3 shrink-0 text-[12px] tabular-nums text-ink-tertiary" aria-hidden="true">{index + 1}</span>
@@ -238,7 +241,7 @@ export function BackupAis({ bot, onChange }: { bot: Bot; onChange: (fallback: Ba
                     exclude={others(index)}
                     onPick={(picked) => onChange(chain.map((candidate, at) => (at === index ? picked : candidate)))}
                     label={t("botPanel.backups.row", { position: index + 1, model: name })}
-                    title={instance ? `${instance.displayName} · ${name}` : name}
+                    title={instance ? `${instance.displayName} · ${name}${incompatibleType ? ` · ${t("model.typeMismatch")}` : ""}` : name}
                     data-panel-action="backup-change"
                     className="group flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[9px] bg-ink/[0.04] pl-2.5 pr-2 text-left text-[13px] text-ink hover:bg-ink/[0.07] aria-expanded:bg-ink/[0.08]"
                   >
@@ -246,7 +249,7 @@ export function BackupAis({ bot, onChange }: { bot: Bot; onChange: (fallback: Ba
                       ? <InstanceProviderMark instance={instance} size={14} subtle />
                       : <span className="size-3.5 shrink-0 rounded-full bg-ink/[0.08]" aria-hidden="true" />}
                     <span className="min-w-0 flex-1 truncate">{short}</span>
-                    {!instance && <span className="shrink-0 text-[12px] text-warning">{t("model.simple.unavailable")}</span>}
+                    {(!instance || incompatibleType) && <span data-backup-type-warning={incompatibleType || undefined} className="shrink-0 text-[12px] text-warning">{incompatibleType ? t("model.typeMismatch") : t("model.simple.unavailable")}</span>}
                     <ChevronDown size={12} strokeWidth={2} aria-hidden="true" className="shrink-0 text-ink-tertiary group-hover:text-ink-secondary" />
                   </BackupChooser>
                   <TrashButton

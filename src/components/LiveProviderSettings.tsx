@@ -6,7 +6,7 @@ import { DOMESTIC_LIVE_PROVIDERS, domesticLiveProvider } from "../../shared/live
 import type { LiveProviderChoice, LiveSettings } from "../../shared/wire";
 import { Select } from "./Select";
 
-type ProviderPatch = Partial<Pick<LiveSettings, "provider" | "azureEndpoint" | "azureDeployment" | "liveEndpoint" | "liveModel">>;
+type ProviderPatch = Partial<Pick<LiveSettings, "provider" | "azureEndpoint" | "azureDeployment" | "liveEndpoint" | "liveModel" | "voice">>;
 
 const FIELD = "w-full rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-[13px] text-ink outline-none focus:border-accent/60";
 
@@ -18,6 +18,9 @@ export function LiveProviderSettings() {
   const live: LiveSettings = state.config?.live ?? { configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 };
   const provider: LiveProviderChoice = live.provider ?? "openai";
   const domestic = domesticLiveProvider(provider);
+  // Seeduplex has one published address/model and its own Speech API Key; do not offer editable relay fields.
+  const native = domestic?.protocol === "seeduplex";
+
   const [endpoint, setEndpoint] = useState(live.azureEndpoint ?? "");
   const [deployment, setDeployment] = useState(live.azureDeployment ?? "");
   const [socket, setSocket] = useState(live.liveEndpoint ?? "");
@@ -129,36 +132,37 @@ export function LiveProviderSettings() {
           data-live-provider={domestic.id}
           onSubmit={(event) => {
             event.preventDefault();
-            void save({ liveEndpoint: socket.trim(), liveModel: model.trim() });
+            void save(native ? { voice: live.voice } : { liveEndpoint: socket.trim(), liveModel: model.trim() });
           }}
         >
-          <label className="flex flex-col gap-1">
-            <span className="text-[12px] text-ink-secondary">{t("call.live.endpoint")}</span>
-            <input
-              type="url"
-              inputMode="url"
-              autoComplete="off"
-              spellCheck={false}
-              value={socket}
-              placeholder={domestic.endpoint || "wss://…"}
-              onChange={(event) => setSocket(event.target.value)}
-              className={FIELD}
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-[12px] text-ink-secondary">{t("call.live.model")}</span>
-            <input
-              type="text"
-              autoComplete="off"
-              spellCheck={false}
-              value={model}
-              placeholder={domestic.model || "model-id"}
-              onChange={(event) => setModel(event.target.value)}
-              className={FIELD}
-            />
-          </label>
-          <div className="text-[12px] text-ink-tertiary">{t("call.live.domesticHint")}</div>
-          <div data-live-domestic-pending className="text-[12px] text-ink-tertiary">{t("call.live.domesticPending")}</div>
+          {native ? (
+            <>
+              <div data-live-native-pins className="rounded-lg border border-hairline bg-inset px-2.5 py-1.5 font-mono text-[11px] leading-relaxed text-ink-secondary">
+                <div>{domestic.endpoint}</div>
+                <div>{domestic.model} · PCM 16 kHz → 24 kHz · audio only</div>
+              </div>
+              <label className="flex flex-col gap-1">
+                <span className="text-[12px] text-ink-secondary">{t("call.live.voice")}</span>
+                <Select size="sm" value={live.voice} disabled={saving} onChange={(event) => void save({ voice: event.target.value })}>
+                  {domestic.voices.map((voice) => <option key={voice.id} value={voice.id}>{voice.label}</option>)}
+                </Select>
+              </label>
+              <div className="text-[12px] text-ink-tertiary">Volcengine Speech API Key · X-Api-Key · 豆包 Seeduplex 1.2.6.1</div>
+            </>
+          ) : (
+            <>
+              <label className="flex flex-col gap-1">
+                <span className="text-[12px] text-ink-secondary">{t("call.live.endpoint")}</span>
+                <input type="url" inputMode="url" autoComplete="off" spellCheck={false} value={socket} placeholder={domestic.endpoint || "wss://…"} onChange={(event) => setSocket(event.target.value)} className={FIELD} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[12px] text-ink-secondary">{t("call.live.model")}</span>
+                <input type="text" autoComplete="off" spellCheck={false} value={model} placeholder={domestic.model || "model-id"} onChange={(event) => setModel(event.target.value)} className={FIELD} />
+              </label>
+              <div className="text-[12px] text-ink-tertiary">{t("call.live.domesticHint")}</div>
+              <div data-live-domestic-pending className="text-[12px] text-ink-tertiary">{t("call.live.domesticPending")}</div>
+            </>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"

@@ -28,6 +28,8 @@ export const liveRoleMapSchema = z.record(z.string().regex(/^[\w-]{1,120}$/), li
 export const liveConfigSchema = z.object({
   key: z.string().optional(),
   keyFor: z.string().max(300).optional(),
+  // Volcengine Seeduplex uses its own Speech API key. It is never mirrored to MB_OPENAI_LIVE_KEY or borrowed from an OpenAI/MengBot live key.
+  volcengineKey: z.string().optional(),
   provider: z.enum(PROVIDER_IDS).optional(),
   azureEndpoint: z.string().trim().max(300).optional(),
   azureDeployment: z.string().trim().max(64).optional(),
@@ -45,6 +47,7 @@ export const liveConfigSchema = z.object({
 export interface LiveConfig {
   key?: string;
   keyFor?: string;
+  volcengineKey?: string;
   provider?: "openai" | "azure" | DomesticLiveProviderId;
   azureEndpoint?: string;
   azureDeployment?: string;
@@ -59,7 +62,9 @@ export interface LiveConfig {
 /** Where a key saved now may go: "openai", "azure:<host>", or "domestic:<host>"; null while a host is chosen with no endpoint to tie the key to. */
 export function liveKeyTarget(live: LiveConfig | undefined): string | null {
   if (isDomesticLiveProvider(live?.provider)) {
-    const address = live?.liveEndpoint?.trim() || domesticLiveProvider(live?.provider)?.endpoint || "";
+    const provider = domesticLiveProvider(live?.provider);
+    // Seeduplex always dials its published address, so a saved or inherited custom address is not where its key goes.
+    const address = provider?.protocol === "seeduplex" ? provider.endpoint : live?.liveEndpoint?.trim() || provider?.endpoint || "";
     return hostOf(address, "domestic");
   }
   if (live?.provider !== "azure") return "openai";
@@ -77,6 +82,12 @@ function hostOf(address: string, scheme: string): string | null {
 
 /** The saved key, only while calls go where it was saved for. */
 export function usableLiveKey(live: LiveConfig | undefined): string | undefined {
+  if (live?.provider === "volcengine") {
+    // Dedicated slot only: neither a generic saved key nor the operator's MB_OPENAI_LIVE_KEY belongs to Volcengine.
+    const target = liveKeyTarget(live);
+    const own = live.volcengineKey?.trim();
+    return own && target && (live.keyFor ?? target) === target ? own : undefined;
+  }
   const key = live?.key?.trim();
   const target = liveKeyTarget(live);
   return key && target && (live?.keyFor ?? "openai") === target ? key : undefined;
@@ -88,15 +99,32 @@ export function usableLiveKey(live: LiveConfig | undefined): string | undefined 
 export function liveSavePatch(current: LiveConfig | undefined, patch: LiveConfig): LiveConfig {
   const { keyFor: _fromRequest, ...asked } = patch;
   const target = liveKeyTarget({ ...current, ...asked });
+  const native = asked.provider === "volcengine" || (asked.provider === undefined && current?.provider === "volcengine");
+  if (asked.volcengineKey !== undefined) {
+    // Desktop credentials live in their own OS-store slot and arrive as a dedicated-field tombstone or value.
+    // Never let that slot create native mode implicitly, and never retain it for another provider.
+    if (!native) {
+      delete asked.volcengineKey;
+    } else {
+      const dedicated = asked.volcengineKey.trim();
+      if (dedicated) return { ...asked, key: "", keyFor: target ?? NOWHERE, volcengineKey: dedicated };
+      return { ...asked, key: "", keyFor: NOWHERE, volcengineKey: "" };
+    }
+  }
   if (asked.key?.trim()) {
     if (!target) throw Object.assign(new Error(isDomesticLiveProvider(asked.provider ?? current?.provider) ? LIVE_DOMESTIC_NEEDS_ENDPOINT : LIVE_KEY_NEEDS_ENDPOINT), { status: 400 });
-    return { ...asked, keyFor: target };
+    return native ? { ...asked, key: "", keyFor: target, volcengineKey: asked.key.trim() } : { ...asked, keyFor: target, ...(current?.volcengineKey !== undefined ? { volcengineKey: "" } : {}) };
   }
-  return asked.key !== undefined || target !== liveKeyTarget(current) ? { ...asked, key: "", keyFor: NOWHERE } : asked;
+  const forgetDedicated = native
+    ? (asked.key !== undefined && current?.volcengineKey !== undefined ? { volcengineKey: "" } : {})
+    : (current?.volcengineKey !== undefined ? { volcengineKey: "" } : {});
+  return asked.key !== undefined || target !== liveKeyTarget(current) ? { ...asked, key: "", keyFor: NOWHERE, ...forgetDedicated } : asked;
 }
 
 export function liveConfigWithEnv(live: LiveConfig | undefined, env: NodeJS.ProcessEnv = process.env): LiveConfig {
   const next = { ...live };
+  // The dedicated Volcengine slot follows only its own variable; the OpenAI/MengBot mirror is never copied into it.
+  if (env.MB_VOLCENGINE_LIVE_KEY !== undefined) next.volcengineKey = env.MB_VOLCENGINE_LIVE_KEY;
   const envKey = env.MB_OPENAI_LIVE_KEY;
   if (envKey !== undefined) {
     // A different key from the environment is not the one `keyFor` was saved for.

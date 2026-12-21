@@ -4,6 +4,7 @@
 // PowerShell strips quotes from multi-field JSON passed as positional arguments, stdin does not. Its daemon is
 // started lazily (`serve --no-overlay`) and only stopped again when this client was the one that started it.
 import { execFile, spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -137,6 +138,8 @@ function cleanStderr(stderr: string): string {
 
 export interface CuaCliOptions {
   driverPath: string;
+  /** Private daemon endpoint; absent generates one per client so an older installed MengBot's shared driver cannot collide. */
+  socketPath?: string;
   env?: NodeJS.ProcessEnv;
   spawnImpl?: SpawnLike;
   callTimeoutMs?: number;
@@ -158,9 +161,10 @@ export function createCuaCli(options: CuaCliOptions): CuaCli {
   let ready = false;
   let starting: Promise<void> | null = null;
   let startedDaemon = false;
+  const socketPath = options.socketPath ?? `\\\\.\\pipe\\mengbot-dsh-gui-${process.pid}-${randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
   const rawCall = async (tool: string, args: Record<string, unknown>, timeoutMs = callTimeoutMs): Promise<unknown> => {
-    const result = await runProcess(spawnImpl, options.driverPath, ["call", tool], `${JSON.stringify(args)}\n`, timeoutMs, env);
+    const result = await runProcess(spawnImpl, options.driverPath, ["call", "--socket", socketPath, tool], `${JSON.stringify(args)}\n`, timeoutMs, env);
     const detail = cleanStderr(result.stderr);
     let parsed: unknown;
     try {
@@ -191,7 +195,9 @@ export function createCuaCli(options: CuaCliOptions): CuaCli {
       }
       let child: ChildProcess;
       try {
-        child = spawnImpl(options.driverPath, ["serve", "--no-overlay"], { detached: true, stdio: "ignore", windowsHide: true, env });
+        // --embedded keeps this automation daemon on its private socket without the
+        // global pipe lock an installed older MengBot may already hold.
+        child = spawnImpl(options.driverPath, ["serve", "--no-overlay", "--embedded", "--socket", socketPath], { detached: true, stdio: "ignore", windowsHide: true, env });
       } catch (error) {
         throw new CuaCliError(`could not start cua-driver daemon: ${error instanceof Error ? error.message : String(error)}`, "daemon_start_failed");
       }
@@ -248,7 +254,7 @@ export function createCuaCli(options: CuaCliOptions): CuaCli {
     ready = false;
     if (!startedDaemon) return;
     startedDaemon = false;
-    try { await runProcess(spawnImpl, options.driverPath, ["stop"], null, 5_000, env); } catch { /* best effort */ }
+    try { await runProcess(spawnImpl, options.driverPath, ["stop", "--socket", socketPath], null, 5_000, env); } catch { /* best effort */ }
   };
 
   return { call, listWindows, ensureDaemon, dispose, get startedDaemon() { return startedDaemon; } };
@@ -302,7 +308,14 @@ export async function discoverHarnessWindow(client: CuaClient, options: Discover
 
 /** Fetch the current UIA snapshot of one window; throws when the answer is not a snapshot object. */
 export async function readWindowSnapshot(client: CuaClient, pid: number, windowId: number, session: string): Promise<WindowSnapshot> {
-  const snapshot = await client.call<WindowSnapshot>("get_window_state", { pid, window_id: windowId, include_screenshot: false, session });
+  // Cua Driver 0.76 returns compact Markdown by default; this reader still
+  // needs the structured elements array from the full response.
+  const snapshot = await client.call<WindowSnapshot>("get_window_state", {
+    pid, window_id: windowId, include_screenshot: false, session, full_output: true,
+    // 0.76 enforces a 1 s UIA walk budget by default; the DSH window can exceed
+    // it while rendering, returning an empty partial tree. Give the walk room.
+    timeout_ms: 8_000,
+  });
   if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.elements)) {
     const error = new Error("cua-driver 返回的窗口快照缺少 elements 数组。");
     (error as Error & { code?: string }).code = "protocol";

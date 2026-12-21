@@ -21,7 +21,6 @@ import { BotLogins } from "../bot/bot-logins.ts";
 import { type RequestAuth, ownerOrAdmin } from "../request-auth.ts";
 import { createDecider, deciderReady, describeDecider } from "../decider/index.ts";
 import { createExtractor, describeHelpers } from "../extractor/index.ts";
-import { transcriptionConfigured, transcriptionProvider } from "../transcribe-choice.ts";
 import { createApprovalModeSupport } from "../harness/harness-capabilities.ts";
 import { type UsageTrigger, type UsageRow, estimatePromptTokens, appendUsage, queuedTurnTrigger, usageTriggerFor } from "../usage/usage-ledger.ts";
 import { type MemberProfile } from "../host/cloud-team-host.ts";
@@ -60,7 +59,8 @@ import { VisibleSet, type FrameContext, memberFramePayload, noteSeen, frameForMe
 
 import { sharedSignIn } from "../admin/admin-activity.ts";
 import { aiSettingsView } from "../../shared/ai-settings.ts";
-import { aggregateUsableCapabilityCount, forcedChatSelection } from "../ai-model-resolver.ts";
+import { aggregateUsableCapabilityCount, forcedChatSelection, legacyVoiceSlotForConfig } from "../ai-model-resolver.ts";
+import { chatModelTypeRefusal } from "../self-model-types.ts";
 import { CLIENT_DRIVER_KINDS, clientEmployeeKindOf } from "../../shared/client-employee.ts";
 import { createUsageAttribution } from "../usage/usage-attribution.ts";
 import { ledgerCost } from "../model/model-prices.ts";
@@ -126,7 +126,7 @@ import { boundedMcpChain } from "./mcp-bound.ts";
 import { type SetupConnectedApps, connectedAppsForSetup, expandSetupTurnText, setupModeActive, setupSystemPrompt } from "../setup/setup-mode.ts";
 import { ComputerControl } from "../computer/computer-control.ts";
 import { type LocalVmTarget, type ContainerComputerStatus, autoLocalVmAttachable, containerComputerStatus, containerComputerAction, perBotLocalVmTarget, SHARED_LOCAL_VM_TARGET, poolLocalVmTarget, containerComputerFrame, type Runtime, containerComputerMcp, localVmWakeAction } from "../container/container-computer.ts";
-import { type SelectableInstance, withInstanceConfig, selectDefaultModelSelection, readyToRun, withNewBotEffort } from "../default/default-model-selection.ts";
+import { type SelectableInstance, defaultChatModel, withInstanceConfig, selectDefaultModelSelection, readyToRun, withNewBotEffort } from "../default/default-model-selection.ts";
 import { newBotDefaultsSchema } from "../new-bot-defaults.ts";
 import { removedComputerInstanceIds, writeComputerEngineMoveLines, computerEngineMoveText } from "../computer/computer-engine-removal.ts";
 import { canWorkOnCloud } from "../../shared/cloud-computer.ts";
@@ -314,7 +314,7 @@ import { keyStatus, keyHint, nestedKeyStatus, withoutKeyHints } from "../key/key
 import { fleetAvailable, fleetSocketPath } from "../fleet/fleet-client.ts";
 import { safetyFloorOn } from "../safety/safety-floor-gate.ts";
 import { avatarImageStatus } from "../avatar-image.ts";
-import { liveSettingsFor, liveSettingsForClient } from "../live/live-settings.ts";
+import { liveSettingsFor, liveSettingsForClient, setPinnedLiveModelCatalog } from "../live/live-settings.ts";
 import { workspaceBannerSummary } from "../routes/workspace-banner.ts";
 import { createChatApps, createChatAppsMcp } from "../routes/chat-apps.ts";
 import { createMcpConfig } from "../host/mcp-config.ts";
@@ -3179,6 +3179,10 @@ export async function beginTurn(
       }
     }
   }
+  // Execution-layer type gate: a bot/task may explicitly point at an instance model without going through ownChatModels.
+  // A model declared realtime (or otherwise not routable as chat) must never be sent as an ordinary chat request.
+  const chatTypeRefusal = chatModelTypeRefusal(cfg.instances?.[bot.modelSelection.instanceId], bot.modelSelection.model);
+  if (chatTypeRefusal) throw Object.assign(new Error(chatTypeRefusal), { status: 409, code: "model_type_unavailable" });
   if (bot.approvalGrant) {
     throw Object.assign(new Error("this bot's approval level is still being confirmed — try again"), { status: 409, code: "settling" });
   }
@@ -4269,6 +4273,12 @@ export function botMainThread(botId: string): string | undefined {
 
 export const engineName = (engine: string) => engineLabel(engine, registry.get(engine) ?? undefined);
 
+// Pinned realtime for a registry-discovered model must see the live catalog, not only the validated persistence snapshot.
+setPinnedLiveModelCatalog((instanceId) => {
+  const instance = registry.get(instanceId);
+  return instance ? [instance.models.default, ...instance.models.options.map((model) => model.id)].filter((id) => id.trim() !== "") : undefined;
+});
+
 export const limitClock = new LimitResetClock({ file: join(DATA_DIR, "limit-holds.json"), accounts: () => planAccountsFromInstances(instanceConfigs(cfg)), onChange: () => state.routines?.retimeLimitResets(),
   waiting: () => Boolean(state.routines?.listRoutines().some((routine) => routine.enabled && routine.schedule.type === "limit_reset")) });
 
@@ -4427,6 +4437,9 @@ export async function runClaimedGroupMemberTurn(
   const preparedSelection = { ...bot.modelSelection };
   const preparedComposio = bot.composio;
   const instance = registry.get(bot.modelSelection.instanceId);
+  // Same execution-layer type gate as a direct turn: a room turn must not dispatch an explicitly realtime or otherwise
+  // unroutable chat selection to the provider's chat adapter.
+  const roomModelTypeRefusal = chatModelTypeRefusal(cfg.instances?.[bot.modelSelection.instanceId], bot.modelSelection.model);
   const userName = userNameFor(threadId);
   if (providerInstancesChanging.has(bot.modelSelection.instanceId)) {
     onDispatchError?.(`${bot.name}'s provider account is being updated — try again shortly`);
@@ -4436,8 +4449,8 @@ export async function runClaimedGroupMemberTurn(
   if (!groupSpeakers.has(threadId)) guestDrivenTurns.delete(threadId);
   const roomGuestConfined = cloudGuestDriven(threadId) || cloudGuestDrivenHandoff(orchestration?.roomHandoffId);
   const roomGuestRefusal = roomGuestConfined && instance?.adapter.capabilities.guestTurns !== "confined" ? guestEngineRefusal(threadId) : undefined;
-  if (!instance || roomPolicyRefusal || roomGuestRefusal) {
-    const message = roomPolicyRefusal ?? roomGuestRefusal ?? `${bot.name}'s model is unavailable`;
+  if (!instance || roomPolicyRefusal || roomGuestRefusal || roomModelTypeRefusal) {
+    const message = roomModelTypeRefusal ?? roomPolicyRefusal ?? roomGuestRefusal ?? `${bot.name}'s model is unavailable`;
     store.appendMessage(threadId, {
       role: "bot",
       kind: "activity",
@@ -5108,7 +5121,11 @@ export async function runClaimedGroupMemberTurn(
         botSettingsFile: botSettingsFile(readyBot),
         ...(instance.instanceId === readyBot.modelSelection.instanceId
           ? memberTurnSelection(readyBot.modelSelection)
-          : { model: instance.models.default }),
+          : { model: defaultChatModel({
+              instanceId: instance.instanceId, driverKind: instance.driverKind, snapshot: { state: "unavailable" as const }, models: instance.models,
+              ...(cfg.instances?.[instance.instanceId]?.access ? { access: cfg.instances[instance.instanceId]!.access } : {}),
+              ...(cfg.instances?.[instance.instanceId]?.modelTypes !== undefined ? { modelTypes: cfg.instances[instance.instanceId]!.modelTypes } : {}),
+            }) }),
       })), () => abandoned || Boolean(isCancelled?.()), async () => {
         // Stop may have landed before the adapter had a process to interrupt: interrupt again now.
         await instance.adapter.interruptTurn(threadId).catch(() => {});
@@ -5994,7 +6011,8 @@ export function configStatus() {
     vps: { configured: Boolean(vpsSshAlias(cfg)), sshAlias: vpsSshAlias(cfg) ?? "" },
     opencodeGo: { ...keyStatus(cfg.opencodeGo?.apiKey), providerKeys: Object.keys(openCodeProviderKeys(cfg)) },
     tts: tts.describeVoice(cfg),
-    transcribe: { provider: transcriptionProvider(cfg), configured: transcriptionConfigured(cfg) },
+    // Same effective ASR resolver/readout as /api/transcribe and /api/speech/routing: provider, model and readiness cannot drift.
+    transcribe: tts.describeTranscribe(cfg),
     decider: describeDecider(cfg), helpers: describeHelpers(cfg),
     imageGen: { ...avatarImageStatus(cfg), enabled: cfg.imageGen?.enabled === true, chat: cfg.imageGen?.chat === true },
     videoGen: {
@@ -6020,6 +6038,7 @@ export function configStatus() {
       accountConnected: cfg.mengbotAccount?.connected === true,
       gatewayKeyConfigured: Boolean(cfg.openaiCompat?.key?.trim()) && Boolean(cfg.openaiCompat?.url?.trim()),
       aggregateUsableCapabilities: aggregateUsableCapabilityCount(),
+      classifyLegacyVoice: (modelId) => legacyVoiceSlotForConfig(modelId, cfg),
     }),
     threads: {
       maxConcurrentPerBot: maxConcurrentBotThreads(cfg, botThreadsHost(cloudPlanTier.starter())),

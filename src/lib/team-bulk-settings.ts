@@ -4,6 +4,7 @@ import { threadApprovalModes, type Bot, type InstanceInfo } from "@/state/store"
 import type { BotUpdatePatch } from "@/state/bot-patch-queue";
 import { approvalModeFor, supportsApprovalMode, type ApprovalMode } from "../../shared/approval-mode";
 import type { EffortLevel, ModelSelection } from "../../shared/wire";
+import { chatModelIds } from "./model-types";
 
 /** Custom is per bot: it can only be granted through the desktop's confirmation for that one bot. */
 export const TEAM_APPROVAL_MODES = ["ask", "edits", "auto", "full"] as const satisfies readonly ApprovalMode[];
@@ -42,7 +43,8 @@ export function teamModelChoices(bots: readonly Bot[], instances: readonly Insta
     const engine = engineOf(bot, instances);
     if (!engine || seen.has(engine.instanceId)) continue;
     seen.add(engine.instanceId);
-    const ids = [engine.models.default, ...engine.models.options.filter((option) => !option.orgBlocked).map((option) => option.id)].filter((id) => id.trim());
+    // Bulk assignment sets chat models only: realtime-typed or unroutable rows are not choices.
+    const ids = chatModelIds(engine.models).filter((id) => id === engine.models.default || !engine.models.options.find((option) => option.id === id)?.orgBlocked);
     for (const id of new Set(ids)) {
       const label = engine.models.options.find((option) => option.id === id)?.label ?? id;
       const entry = choices.get(id) ?? { id, label, engines: [] };
@@ -77,7 +79,7 @@ export function planTeamChange(bots: readonly Bot[], instances: readonly Instanc
     const current = bot.modelSelection;
     if (!engine) return { bot, status: "skip", reason: t("teamSettings.skip.engineMissing") };
     const model = change.model ?? current.model;
-    const offered = model === engine.models.default || engine.models.options.some((option) => option.id === model && !option.orgBlocked);
+    const offered = chatModelIds(engine.models).includes(model) && (model === engine.models.default || !engine.models.options.find((option) => option.id === model)?.orgBlocked);
     if (!offered) return { bot, status: "skip", reason: t("teamSettings.skip.modelUnsupported", { engine: engineName, model }) };
     const next: ModelSelection = { instanceId: current.instanceId, model };
     if (current.variant && model === current.model) next.variant = current.variant;

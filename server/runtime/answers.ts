@@ -14,6 +14,7 @@ import { DEFAULTS_PRESET_KEY, presetFromDefaults } from "../presets.ts";
 import { type CommandAllowlistCandidate } from "../../shared/command-allowlist.ts";
 import { appendDecision } from "../decision-log.ts";
 import { isPersistentQuestionCard } from "../../shared/ask-question.ts";
+import { chatModelTypeRefusal } from "../self-model-types.ts";
 
 export const commandAllowlist = new CommandAllowlistStore(join(DATA_DIR, "command-allowlist.json"));
 
@@ -124,6 +125,12 @@ export function checkedModelSelection(
   }
   if (!unchanged && configured?.disabledModels?.includes(selection.model)) {
     return { ok: false, status: 400, error: `Model "${selection.model}" is switched off for that provider.` };
+  }
+  if (!unchanged) {
+    // A manual chat model switch must not hand a bot a model explicitly typed realtime (or otherwise unroutable for chat).
+    // The execution layer checks again, but rejecting here gives the person a clear answer before anything is saved.
+    const refused = chatModelTypeRefusal(configured, selection.model);
+    if (refused) return { ok: false, status: 400, error: refused };
   }
     // Free-form model ids: custom engines accept ids outside their catalog, and some drivers learn the catalog only at turn start.
   if (requireAvailableModel) {

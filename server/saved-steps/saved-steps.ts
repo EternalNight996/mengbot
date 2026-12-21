@@ -68,7 +68,8 @@ const keepsFromSaving = (event: RuntimeEvent): boolean =>
 
 export function createSavedSteps(deps: SavedStepsDeps): SavedSteps {
   const platform = deps.platform ?? process.platform;
-  // Linux ships cua-driver 0.19.3 and Windows its 0.28.2 Rust build; neither is known to answer list_windows and elements_complete as replay needs.
+  // Saved steps remain macOS-only until the Linux/Windows drivers' read-back
+  // semantics are certified for replay (Linux currently ships its own 0.19.3 runtime).
   const enabled = () => platform === "darwin" && deps.enabled();
   const journal = new ComputerJournal();
   const now = deps.now ?? Date.now;

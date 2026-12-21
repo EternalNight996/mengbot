@@ -2,6 +2,18 @@
 // the provider's speech comes back as PCM and is played as it arrives. Nothing here holds a key:
 // the server opens the vendor connection and only audio and captions cross this socket.
 
+import {
+  MAX_PENDING_UPLINK_FRAMES,
+  Pcm16FramePacketizer,
+  StreamingLinearResampler,
+  UPLINK_FRAME_MS,
+  UplinkFramePacer,
+  dbToLinearGain,
+  resolvePlaybackSettings,
+  uplinkFrameBytes,
+  type DomesticPlaybackSettings,
+} from "./live-audio-dsp";
+
 export interface DomesticAudioInfo {
   provider: string;
   inputRate: number;
@@ -31,6 +43,8 @@ export interface DomesticAudioDeps {
   socket?(url: string): WebSocket;
   /** Where the bridge lives; the same origin as the page by default. */
   path?: string;
+  /** Optional downlink level overrides. Omitted values use the conservative defaults in live-audio-dsp. */
+  playback?: DomesticPlaybackSettings;
 }
 
 /** Float samples to the signed 16-bit little-endian bytes both protocols carry. */
@@ -56,6 +70,11 @@ export function domesticBridgeUrl(target: { botId: string; threadId: string }, p
   return `${base}${path}?${query.toString()}`;
 }
 
+function announcedRate(value: unknown, fallback: number): number {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric > 0 ? Math.round(numeric) : fallback;
+}
+
 /** Opens the call: one socket to the server, one microphone, one player. */
 export async function openDomesticAudio(
   target: { botId: string; threadId: string },
@@ -64,10 +83,14 @@ export async function openDomesticAudio(
 ): Promise<DomesticAudio> {
   const socket = (deps.socket ?? ((url: string) => new WebSocket(url)))(domesticBridgeUrl(target, deps.path));
   socket.binaryType = "arraybuffer";
+  // inputRate is the provider-facing protocol rate, never the capture hardware's rate. Capture is resampled to it.
   let inputRate = 16_000;
   let outputRate = 24_000;
   let muted = false;
+  let providerReady = false;
   let finished = false;
+  let shutDown = false;
+  let microphoneStarted = false;
   // What a failed call can say about itself: a notice with the stage beats a silent dead line.
   let stage = "opening the connection";
   let sentFrames = 0;
@@ -92,6 +115,45 @@ export async function openDomesticAudio(
   let capture: AudioContext | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
   let processor: ScriptProcessorNode | null = null;
+  let muteSink: GainNode | null = null;
+  let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  let resampler: StreamingLinearResampler | null = null;
+  let packetizer: Pcm16FramePacketizer | null = null;
+  let uplink: UplinkFramePacer | null = null;
+
+  // One optional loudness stage per player, shared by every assistant chunk so its gain detector stays continuous.
+  // source -> leveling gain -> compressor acting as a soft limiter -> destination.
+  const playbackLevels = resolvePlaybackSettings(deps.playback);
+  const playbackNodes: AudioNode[] = [];
+  let playbackInput: AudioNode | null = null;
+  const playbackInputNode = (): AudioNode => {
+    if (playbackInput) return playbackInput;
+    const destination = player.destination;
+    if (playbackLevels.enabled && typeof player.createGain === "function" && typeof player.createDynamicsCompressor === "function") {
+      try {
+        const leveling = player.createGain();
+        leveling.gain.value = dbToLinearGain(playbackLevels.gainDb);
+        const limiter = player.createDynamicsCompressor();
+        limiter.threshold.value = playbackLevels.thresholdDb;
+        limiter.knee.value = playbackLevels.kneeDb;
+        limiter.ratio.value = playbackLevels.ratio;
+        limiter.attack.value = playbackLevels.attackSeconds;
+        limiter.release.value = playbackLevels.releaseSeconds;
+        // Track both before wiring, so a throw halfway through is undone by the catch below.
+        playbackNodes.push(leveling, limiter);
+        leveling.connect(limiter);
+        limiter.connect(destination);
+        playbackInput = leveling;
+        return playbackInput;
+      } catch {
+        // Never trade the call's audio for a failed enhancement: undo partial wiring and use the legacy path.
+        for (const node of playbackNodes) { try { node.disconnect(); } catch { /* already detached */ } }
+        playbackNodes.length = 0;
+      }
+    }
+    playbackInput = destination;
+    return playbackInput;
+  };
 
   const silence = () => {
     for (const node of playing) { try { node.stop(); } catch { /* already stopped */ } }
@@ -106,7 +168,7 @@ export async function openDomesticAudio(
     buffer.copyToChannel(toFloat32(pcm), 0);
     const node = player.createBufferSource();
     node.buffer = buffer;
-    node.connect(player.destination);
+    node.connect(playbackInputNode());
     const startAt = Math.max(player.currentTime + 0.02, nextAt);
     node.start(startAt);
     nextAt = startAt + buffer.duration;
@@ -119,30 +181,68 @@ export async function openDomesticAudio(
     };
   };
 
+  const stopMicrophone = (stream: MediaStream | null) => {
+    for (const track of stream?.getTracks() ?? []) { try { track.stop(); } catch { /* already stopped */ } }
+  };
+  const disconnectQuietly = (node: { disconnect?(): void } | null | undefined) => {
+    try { node?.disconnect?.(); } catch { /* already detached */ }
+  };
+  const closeQuietly = (context: AudioContext | null | undefined) => {
+    if (!context) return;
+    try { void Promise.resolve(context.close?.()).catch(() => undefined); } catch { /* already closed */ }
+  };
+
   const startMicrophone = async () => {
     stage = "asking for the microphone";
     const getUserMedia = deps.getUserMedia ?? ((constraints: MediaStreamConstraints) => navigator.mediaDevices.getUserMedia(constraints));
-    microphone = await getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const stream = await getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (finished) { stopMicrophone(stream); return; }
+    microphone = stream;
     stage = "recording the microphone";
-    capture = makeContext({ sampleRate: inputRate });
-    await Promise.resolve(capture.resume?.()).catch(() => undefined);
-    if (capture.sampleRate !== inputRate) {
-      // The platform refused the rate: the bridge takes 16 kHz, so keep the platform's and let it be.
-      inputRate = capture.sampleRate;
-    }
-    source = capture.createMediaStreamSource(microphone);
-    processor = capture.createScriptProcessor(4096, 1, 1);
+    const captureContext = makeContext({ sampleRate: inputRate });
+    capture = captureContext;
+    await Promise.resolve(captureContext.resume?.()).catch(() => undefined);
+    if (finished) return;
+    const actualCaptureRate = Number.isInteger(captureContext.sampleRate) && captureContext.sampleRate > 0 ? captureContext.sampleRate : inputRate;
+    // The context may refuse the requested rate. Keep the protocol rate and convert the hardware rate to it.
+    resampler = new StreamingLinearResampler(actualCaptureRate, inputRate);
+    packetizer = new Pcm16FramePacketizer(uplinkFrameBytes(inputRate));
+    uplink = new UplinkFramePacer({
+      intervalMs: UPLINK_FRAME_MS,
+      maxPendingFrames: MAX_PENDING_UPLINK_FRAMES,
+      send: (frame) => {
+        if (finished || muted || socket.readyState !== socket.OPEN) return false;
+        socket.send(frame.buffer);
+        sentFrames += 1;
+        return true;
+      },
+    });
+    source = captureContext.createMediaStreamSource(microphone);
+    processor = captureContext.createScriptProcessor(512, 1, 1);
     processor.onaudioprocess = (event) => {
-      if (muted || finished || socket.readyState !== socket.OPEN) return;
-      const pcm = toPcm16(event.inputBuffer.getChannelData(0));
-      if (pcm.length) { socket.send(pcm.buffer); sentFrames += 1; }
+      if (muted || finished || !resampler || !packetizer || !uplink || socket.readyState !== socket.OPEN) return;
+      const resampled = resampler.process(event.inputBuffer.getChannelData(0));
+      const frames = packetizer.push(toPcm16(resampled));
+      if (frames.length) uplink.enqueue(frames);
     };
     source.connect(processor);
     // A processor node only runs while it reaches the destination; a silent gain keeps it alive unheard.
-    const sink = capture.createGain();
-    sink.gain.value = 0;
-    processor.connect(sink);
-    sink.connect(capture.destination);
+    muteSink = captureContext.createGain();
+    muteSink.gain.value = 0;
+    processor.connect(muteSink);
+    muteSink.connect(captureContext.destination);
+    if (muted) uplink.pause(); else uplink.start();
+  };
+
+  const armSilenceNotice = () => {
+    if (noticeTimer !== null) clearTimeout(noticeTimer);
+    // A call that connects and then hears nothing must say so, or it looks like a dead line.
+    noticeTimer = setTimeout(() => {
+      noticeTimer = null;
+      if (finished || receivedBytes > 0) return;
+      handlers.onNotice?.(`连上了，但 25 秒内没有收到任何语音（上行已发 ${sentFrames} 帧，${muted ? "麦克风静音中" : "麦克风开着"}）`);
+    }, 25_000);
+    (noticeTimer as unknown as { unref?: () => void }).unref?.();
   };
 
   socket.onmessage = (event: MessageEvent) => {
@@ -153,18 +253,25 @@ export async function openDomesticAudio(
     try { message = JSON.parse(event.data); } catch { return; }
     if (message.kind === "ready") {
       stage = "connected, waiting for a reply";
-      outputRate = Number(message.outputRate) || outputRate;
-      inputRate = Number(message.inputRate) || inputRate;
-      // A call that connects and then hears nothing must say so, or it looks like a dead line.
-      setTimeout(() => {
-        if (finished || receivedBytes > 0) return;
-        handlers.onNotice?.(`连上了，但 25 秒内没有收到任何语音（上行已发 ${sentFrames} 帧，${muted ? "麦克风静音中" : "麦克风开着"}）`);
-      }, 25_000).unref?.();
+      outputRate = announcedRate(message.outputRate, outputRate);
+      // The first ready negotiates the uplink rate. Later ready frames cannot retune an already-running encoder.
+      if (!microphoneStarted) inputRate = announcedRate(message.inputRate, inputRate);
+      // Mute can be chosen while the provider is still opening. Tell the provider once it is listening.
+      if (!providerReady) {
+        providerReady = true;
+        if (muted && socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "mute", muted: true }));
+      }
+      armSilenceNotice();
       wakeAll();
       handlers.onReady({ provider: String(message.provider ?? ""), inputRate, outputRate });
+      if (microphoneStarted) return;
+      microphoneStarted = true;
       void startMicrophone().catch((error: unknown) => {
-        finished = true;
-        handlers.onEnded(error instanceof Error ? error.message : String(error));
+        if (finished) return;
+        const reason = error instanceof Error ? error.message : String(error);
+        shutdown();
+        try { socket.close(1000, "microphone unavailable"); } catch { /* already gone */ }
+        handlers.onEnded(reason);
       });
     } else if (message.kind === "transcript") {
       handlers.onCaption(message.role === "user" ? "user" : "assistant", String(message.text ?? ""));
@@ -172,14 +279,18 @@ export async function openDomesticAudio(
       silence();
       handlers.onInterrupted();
     } else if (message.kind === "ended") {
-      finished = true;
-      handlers.onEnded(`${String(message.reason ?? "The provider ended the call.")} — ${where()}`);
+      if (finished) return;
+      const reason = `${String(message.reason ?? "The provider ended the call.")} — ${where()}`;
+      shutdown();
+      handlers.onEnded(reason);
     }
   };
   socket.onerror = () => {
     if (finished) return;
-    finished = true;
-    handlers.onEnded(`The call's audio connection failed — ${where()}`);
+    const reason = `The call's audio connection failed — ${where()}`;
+    shutdown();
+    try { socket.close(); } catch { /* already gone */ }
+    handlers.onEnded(reason);
   };
   // Browsers only start a suspended context from inside a gesture.
   if (typeof window !== "undefined") {
@@ -187,37 +298,67 @@ export async function openDomesticAudio(
     window.addEventListener("keydown", wakeAll);
   }
 
+  /** Release every resource exactly once, whether the call ended normally, failed, or was hung up. */
   const shutdown = () => {
+    if (shutDown) return;
+    shutDown = true;
     finished = true;
     if (typeof window !== "undefined") {
       window.removeEventListener("pointerdown", wakeAll);
       window.removeEventListener("keydown", wakeAll);
     }
+    if (noticeTimer !== null) { clearTimeout(noticeTimer); noticeTimer = null; }
+    uplink?.stop();
+    packetizer?.reset();
+    resampler?.reset();
     silence();
-    for (const track of microphone?.getTracks() ?? []) track.stop();
+    stopMicrophone(microphone);
     microphone = null;
-    processor?.disconnect();
-    source?.disconnect();
-    void capture?.close().catch(() => undefined);
-    void player.close().catch(() => undefined);
+    if (processor) processor.onaudioprocess = null;
+    disconnectQuietly(processor);
+    disconnectQuietly(source);
+    disconnectQuietly(muteSink);
+    processor = null;
+    source = null;
+    muteSink = null;
+    closeQuietly(capture);
+    capture = null;
+    for (const node of playbackNodes) disconnectQuietly(node);
+    playbackNodes.length = 0;
+    playbackInput = null;
+    closeQuietly(player);
   };
   socket.onclose = () => {
     if (finished) { shutdown(); return; }
-    finished = true;
+    const reason = `The call ended — ${where()}`;
     shutdown();
-    handlers.onEnded(`The call ended — ${where()}`);
+    handlers.onEnded(reason);
   };
 
   return {
-    mute(next: boolean) { muted = next; },
+    mute(next: boolean) {
+      if (finished || next === muted) return;
+      muted = next;
+      // Seeduplex ends a call whose microphone goes silent without a mute commit; other providers ignore the control.
+      if (providerReady && socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "mute", muted: next }));
+      if (next) {
+        uplink?.pause();
+      } else {
+        uplink?.resume();
+      }
+      // Never let a partial pre-mute or pre-resume frame bridge into the next unmuted stretch.
+      resampler?.reset();
+      packetizer?.reset();
+    },
     interrupt() {
       silence();
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "interrupt" }));
     },
     hangUp() {
       if (finished) return;
-      if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "close" }));
-      finished = true;
+      try {
+        if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "close" }));
+      } catch { /* closing anyway */ }
       shutdown();
       try { socket.close(1000, "hung up"); } catch { /* already gone */ }
     },

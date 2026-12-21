@@ -244,3 +244,50 @@ describe("a model the organization turned off", () => {
     expect(menuOn("sonnet-5").current?.blocked).toBeUndefined();
   });
 });
+
+describe("models typed for another capability", () => {
+  const typed = engine("gateway", "openai-compat", "Gateway", "api", [
+    { id: "gpt-chat", label: "GPT Chat", modelType: "chat", typeSource: "adapter", availableTypes: ["chat", "realtime"], routable: true },
+    { id: "gpt-chat-2", label: "GPT Chat Two", modelType: "chat", typeSource: "adapter", availableTypes: ["chat", "realtime"], routable: true },
+    { id: "gpt-live", label: "GPT Live", modelType: "realtime", declaredType: "realtime", typeSource: "declared", availableTypes: ["chat", "realtime"], routable: true },
+    { id: "gpt-bad", label: "GPT Bad", modelType: "realtime", declaredType: "realtime", typeSource: "declared", availableTypes: ["chat"], routable: false },
+  ]);
+  const pick = (model: string) => ({ instanceId: "gateway", model });
+  const menuOn = (model: string, query = "", instance = typed) => simpleModelMenu({
+    instances: [instance], listed: [instance], selection: pick(model),
+    bot: { name: "Scout", selection: pick(model) }, query, expanded: new Set(["gateway"]), probing: new Set(), loading: false,
+  });
+
+  it("offers only chat models as candidates and never finds another type through search", () => {
+    const built = menuOn("gpt-chat");
+    const body = built.groups[0]!.body;
+    if (body.kind !== "models") throw new Error("expected the models");
+    expect(body.rows.map((row) => row.option.id)).toEqual(["gpt-chat-2"]);
+    // The group total includes the current chat model; only the other chat model is listed beneath it.
+    expect(body.total).toBe(2);
+  });
+
+  it("searches only chat candidates past the search threshold, never a realtime or unroutable row", () => {
+    const many = engine("gateway", "openai-compat", "Gateway", "api", [
+      ...Array.from({ length: SIMPLE_SEARCH_AFTER + 1 }, (_, index) => ({ id: `gpt-chat-${index}`, label: `GPT Chat ${index}`, modelType: "chat" as const, typeSource: "adapter" as const, availableTypes: ["chat", "realtime"] as ("chat" | "realtime")[], routable: true })),
+      { id: "gpt-live", label: "GPT Live", modelType: "realtime" as const, declaredType: "realtime" as const, typeSource: "declared" as const, availableTypes: ["chat", "realtime"] as ("chat" | "realtime")[], routable: true },
+      { id: "gpt-bad", label: "GPT Bad", modelType: "realtime" as const, declaredType: "realtime" as const, typeSource: "declared" as const, availableTypes: ["chat"] as ("chat" | "realtime")[], routable: false },
+    ]);
+    const live = menuOn("gpt-chat-0", "live", many);
+    expect(live.search).toBe(true);
+    expect(live.groups).toEqual([]);
+    expect(live.results).toBe(0);
+    expect(menuOn("gpt-chat-0", "bad", many).results).toBe(0);
+    expect(menuOn("gpt-chat-0", "chat", many).results).toBe(SIMPLE_SEARCH_AFTER + 1);
+  });
+
+  it("keeps an already-selected realtime model named and visible as unavailable, without switching the bot", () => {
+    const built = menuOn("gpt-live");
+    expect(built.current).toMatchObject({ warning: true, meta: "Unavailable · not a chat model" });
+    expect(built.current!.label).toContain("GPT Live");
+    expect(built.current!.blocked).toBeUndefined();
+    const body = built.groups[0]!.body;
+    if (body.kind !== "models") throw new Error("expected the remaining chat models");
+    expect(body.rows.map((row) => row.option.id)).toEqual(["gpt-chat", "gpt-chat-2"]);
+  });
+});

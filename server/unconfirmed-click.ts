@@ -1,4 +1,4 @@
-// cua-driver 0.28.2 (and its main branch in October 2026) checks after a Windows foreground click that the clicked window,
+// Older cua-driver builds (0.28.2 and main in October 2026) checked after a Windows foreground click that the clicked window,
 // or a window it owns, is in front (platform-windows/src/input/mouse.rs). A click that picks a menu item closes the menu,
 // and one that opens or closes a window moves the front elsewhere, so the check fails after the click was sent, and the
 // driver answers foreground_unavailable as if nothing happened: the bot then repeats the click or reports a failure.

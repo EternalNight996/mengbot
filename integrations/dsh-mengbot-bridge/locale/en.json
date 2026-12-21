@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "MengBot bridge",
+    "description": "Lets MengBot submit tasks to a fresh workspace in this DeepSeek Harness window and receive live session events over a token-protected loopback socket."
+  }
+}

@@ -9,8 +9,28 @@ import { useDisabledEngines } from "@/lib/engine-disable";
 import { configuredModelInstances, isClaudeAccount, isCustomOnly, modelsAwaitEngine, SIGN_IN_FAMILY_LABEL, signInFamily } from "@/lib/engine-rail";
 import { modelName, simpleModelMenu } from "@/lib/simple-model-menu";
 import { choiceIsSelected, modelChoices, modelSelectionForPick, takesTypedModels, withTypedModels, type ModelChoice } from "@/lib/model-choices";
-import { providerOn, withEnabledModels } from "@/lib/model-visibility";
+import { providerOn, withChatModels, withEnabledModels } from "@/lib/model-visibility";
+import { effectiveInstanceModelType, instanceModelTypeLabelKey, isChatModelOption } from "@/lib/model-types";
 export { modelSelectionForPick } from "@/lib/model-choices";
+
+/** Vendors that can surface through several local engines but deserve one rail mark. */
+function sameVendorFamily(instance: Pick<InstanceInfo, "driverKind" | "instanceId">): string {
+  if (["deepseekAgent", "dshDesktop", "dshGui"].includes(instance.driverKind) || instance.instanceId === "deepseek") return "deepseek";
+  return `instance:${instance.instanceId}`;
+}
+
+/** Collapse duplicate vendor marks, keeping the richest usable engine as that vendor's representative. */
+function vendorRailInstances(instances: InstanceInfo[]): InstanceInfo[] {
+  const chosen = new Map<string, InstanceInfo>();
+  for (const instance of instances) {
+    const key = sameVendorFamily(instance);
+    const previous = chosen.get(key);
+    if (!previous) { chosen.set(key, instance); continue; }
+    const score = (candidate: InstanceInfo) => (candidate.snapshot.state === "available" ? 100 : 0) + candidate.models.options.length;
+    if (score(instance) > score(previous)) chosen.set(key, instance);
+  }
+  return instances.filter((instance) => chosen.get(sameVendorFamily(instance)) === instance);
+}
 import { pickerPlacement, type PickerPlacement } from "@/lib/picker-placement";
 import type { Typeahead } from "@/lib/menu-keys";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
@@ -320,9 +340,11 @@ export function ModelPicker({
 
   const selection = bot.modelSelection;
   const refocusAfterPick = useRefocusAfterPick(menuRef, open, selection, query);
-  // A model switched off in Settings is not offered; the current one stays listed so the picker can still name it.
+  // A model switched off or typed for another capability is not offered; the current one stays listed
+  // only so the picker can name it and warn, never as a selectable chat fallback.
   const instances = withTypedModels(state.instances, selection, query)
-    .map((instance) => withEnabledModels(instance, instance.instanceId === selection.instanceId ? selection.model : undefined));
+    .map((instance) => withEnabledModels(instance, instance.instanceId === selection.instanceId ? selection.model : undefined))
+    .map((instance) => withChatModels(instance, instance.instanceId === selection.instanceId ? selection.model : undefined));
   const active = instances.find((instance) => instance.instanceId === selection.instanceId);
   // A switched-off provider is not offered here; the current one stays so the picker can still name it. The server's
   // switch counts first: a local flag that never reached the server must not hide a provider the bots still use.
@@ -342,12 +364,15 @@ export function ModelPicker({
   const showActiveAccount = (multipleClaudeAccounts && isClaudeAccount(active)) || Boolean(active?.snapshot.chatgptPlan);
   const claudeRailInstance = claudeAccounts.find((instance) => instance.instanceId === lastClaudeIdRef.current)
     ?? claudeAccounts.find((instance) => instance.instanceId === selection.instanceId) ?? claudeAccounts[0];
+  const railPickerInstances = vendorRailInstances(pickerInstances);
   const railInstance =
-    pickerInstances.find((instance) => instance.instanceId === (railId ?? selection.instanceId)) ?? pickerInstances[0];
+    railPickerInstances.find((instance) => instance.instanceId === (railId ?? selection.instanceId))
+    ?? railPickerInstances.find((instance) => active && sameVendorFamily(instance) === sameVendorFamily(active))
+    ?? railPickerInstances[0];
   const displayedInstanceId = railInstance?.instanceId;
   // A plan account discovers its allowed models only after sign-in: an empty catalog must still lead to cloud sign-in,
   // never local models.
-  const hasOfficialModels = Boolean(railInstance?.snapshot.chatgptPlan || railInstance?.models.options.some((option) => !option.custom));
+  const hasOfficialModels = Boolean(railInstance?.snapshot.chatgptPlan || railInstance?.models.options.some((option) => !option.custom && isChatModelOption(option)));
   const customOnly = isCustomOnly(railInstance);
   const { pane, setPane, loading: loadingList } = usePickerPane({ instanceId: displayedInstanceId, railId, hasOfficialModels, customOnly,
     reading: open && (loadingInstances || refreshingId !== null),
@@ -404,7 +429,7 @@ export function ModelPicker({
   };
 
   const openFor = (instance: InstanceInfo | undefined) => {
-    const official = instance?.models.options.filter((option) => !option.custom) ?? [];
+    const official = instance?.models.options.filter((option) => !option.custom && isChatModelOption(option)) ?? [];
     const selectedIsCustom = instance?.models.options.some(
       (option) => option.id === selection.model && option.custom,
     );
@@ -422,7 +447,7 @@ export function ModelPicker({
     }));
   };
   const lookForLocalIn = (instance: InstanceInfo) => {
-    if (offersLocalModels(instance, instance.models.options.filter((option) => option.custom).length)) lookForLocal(instance);
+    if (offersLocalModels(instance, instance.models.options.filter((option) => option.custom && isChatModelOption(option)).length)) lookForLocal(instance);
   };
 
   const openLocalModels = (instance: InstanceInfo) => {
@@ -444,7 +469,7 @@ export function ModelPicker({
     if (isClaudeAccount(instance)) lastClaudeIdRef.current = instance.instanceId;
     if (signInFamily(instance) === "openai") lastOpenaiIdRef.current = instance.instanceId;
     setRailId(instance.instanceId);
-    const official = instance.models.options.filter((option) => !option.custom);
+    const official = instance.models.options.filter((option) => !option.custom && isChatModelOption(option));
     setPane(isCustomOnly(instance) || (official.length === 0 && !instance.snapshot.chatgptPlan) ? "custom" : "main");
     resetList();
   };
@@ -536,8 +561,10 @@ export function ModelPicker({
     close(true);
   } : undefined;
 
-  const official = railInstance ? modelChoices(railInstance, railInstance.models.options.filter((option) => !option.custom)) : [];
-  const custom = railInstance?.models.options.filter((option) => option.custom) ?? [];
+  // Candidates are chat models only. A non-chat current selection stays in `active` for its name and
+  // warning, but is deliberately absent here so it cannot be picked or kept as a chat answer.
+  const official = railInstance ? modelChoices(railInstance, railInstance.models.options.filter((option) => !option.custom && isChatModelOption(option))) : [];
+  const custom = railInstance?.models.options.filter((option) => option.custom && isChatModelOption(option)) ?? [];
   const currentModel = selection.instanceId === railInstance?.instanceId
     ? official.find((option) => choiceIsSelected(option, selection))?.id : undefined;
   const filteredOfficial = filterCustomModels(official, query);
@@ -606,10 +633,13 @@ export function ModelPicker({
   };
 
   const currentOption = active?.models.options.find((option) => option.id === selection.model);
+  // The bot still names this model; its type simply cannot serve a chat turn. Never rewrite the selection here.
+  const typeMismatch = Boolean(currentOption && !isChatModelOption(currentOption));
+  const typeMismatchDetail = typeMismatch ? t("model.typeMismatchDetail", { type: t(instanceModelTypeLabelKey(effectiveInstanceModelType(currentOption))) }) : undefined;
   const attention = !active ? undefined
     : active.policy ? t("policy.managedBy", { organization: active.policy.organizationName })
       : needsCli(active) ? t("model.setupRequired")
-        : needsSignIn(active) && !isCustomOnly(active) && !currentOption?.custom ? t("model.signInRequired") : currentOption?.orgBlocked ? t("model.orgBlocked") : undefined;
+        : needsSignIn(active) && !isCustomOnly(active) && !currentOption?.custom ? t("model.signInRequired") : currentOption?.orgBlocked ? t("model.orgBlocked") : typeMismatch ? t("model.typeMismatch") : undefined;
   const summary = active
     ? `${active.displayName} · ${modelLabel(active, selection.model)}${
         modelProvider(active, selection.model) ? ` · ${modelProvider(active, selection.model)}` : ""
@@ -736,10 +766,15 @@ export function ModelPicker({
         <FollowBotModelRow name={profile.name} model={botModelName} follows={follows} onPick={pickBotModel} />
       )}
       <div className="flex min-h-0 min-w-0 flex-1">
-        {pickerInstances.length > 0 && <ModelEngineRail instances={pickerInstances} selectedInstance={railInstance} claudeInstance={claudeRailInstance} openaiInstance={openaiRailInstance} onSelect={selectRail}
+        {railPickerInstances.length > 0 && <ModelEngineRail instances={railPickerInstances} selectedInstance={railInstance} claudeInstance={claudeRailInstance} openaiInstance={openaiRailInstance} onSelect={selectRail}
           onAddApiKeys={remote ? undefined : openApiKeys} />}
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+          {typeMismatchDetail && (
+            <div role="alert" data-model-type-warning className="mx-3.5 mt-2.5 rounded-lg border border-warning/30 bg-warning/10 px-2.5 py-2 text-[12px] leading-4 text-warning">
+              {typeMismatchDetail}
+            </div>
+          )}
           {threadId && (
             <div className="shrink-0 border-b-[0.5px] border-ink/10 px-3.5 py-2">
               <div role="group" aria-label={t("model.scope.label")} className="flex gap-1">
@@ -1043,6 +1078,14 @@ export function ModelPicker({
         trigger
       )}
       {menu && floating ? createPortal(menu, document.body) : menu}
+      {typeMismatchDetail && !open && (
+        <div role="alert" data-model-type-warning
+          className={contained
+            ? "mt-2 rounded-lg border border-warning/30 bg-warning/10 px-2.5 py-1.5 text-[12px] leading-4 text-warning"
+            : "menu-surface absolute end-0 top-full z-30 mt-1 w-max max-w-[min(300px,calc(100vw-2rem))] rounded-lg border border-warning/30 px-2.5 py-1.5 text-[12px] leading-4 text-warning"}>
+          {typeMismatchDetail}
+        </div>
+      )}
       {!contained && changedBotModel && !open && ownModelThreads > 0 && (
         <div data-thread-models-notice role="status"
           className="menu-surface absolute right-0 top-full z-30 mt-1 flex w-max max-w-[min(300px,calc(100vw-2rem))] items-center gap-2 py-1.5 pl-3 pr-1.5 text-[13px] leading-[18px]">

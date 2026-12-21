@@ -3,7 +3,9 @@ import { saveConfig, syncCredentialEnv, type AppConfig } from "../config.ts";
 import { azureLiveEndpoint, LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY, openAiLiveEndpoint, type LiveEndpoint } from "./live-call.ts";
 import { liveDomesticNeedsKey, liveSavePatch, usableLiveKey, type LiveConfig as LiveConfigSection } from "./live-config.ts";
 import { domesticLiveProvider, isDomesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers.ts";
+import { seeduplexVoice } from "./live-seeduplex.ts";
 import { resolveAiModel } from "../ai-model-resolver.ts";
+import { availableSelfModelTypes, configuredBaseOfferedModelIds, declaredSelfModelType } from "../self-model-types.ts";
 
 export const LIVE_IDLE_MINUTES_DEFAULT = 5;
 
@@ -31,6 +33,14 @@ function apiBaseOf(root: string): string {
  * instance's own: the stored one, else whatever its `apiKeyEnv` names in the environment — this function
  * never reads a credentials file, so a key that is not in either place means "not configured".
  */
+type PinnedLiveModels = (instanceId: string) => readonly string[] | undefined;
+let pinnedLiveModels: PinnedLiveModels | null = null;
+
+/** Runtime registration: ids the live registry currently offers for an instance, or undefined when it is not loaded. */
+export function setPinnedLiveModelCatalog(resolver: PinnedLiveModels | null): void {
+  pinnedLiveModels = resolver;
+}
+
 export function pinnedCallTarget(cfg: AppConfig, env: NodeJS.ProcessEnv = process.env): PinnedCallTarget | null {
   const choice = cfg.ai?.caps?.call;
   if (choice?.mode !== "fixed" || !choice.modelId?.startsWith("own:")) return null;
@@ -41,6 +51,25 @@ export function pinnedCallTarget(cfg: AppConfig, env: NodeJS.ProcessEnv = proces
   const model = rest.slice(cut + 1);
   const instance = cfg.instances?.[instanceId];
   if (!instance || instance.enabled === false || instance.hidden === true) return null;
+  // Legacy pins saved before modelTypes existed keep working unchanged (no map at all). Once an instance carries typed
+  // overrides, realtime is only executable through an OpenAI-compatible API instance the pinned-call transport can dial
+  // and the pinned model must explicitly be `realtime`: explicit `chat` or an absent key (adapter chat default) never
+  // becomes a call.
+  if (instance.modelTypes !== undefined) {
+    if (!availableSelfModelTypes({ instanceId, driverKind: instance.driver, access: instance.access }).includes("realtime")) return null;
+    if (declaredSelfModelType(instance.modelTypes, model) !== "realtime") return null;
+    // Typed realtime must still be a model this instance currently offers and has not switched off. Configured offers
+    // (default/fixed lists/extras) stand on their own; a registry-discovered model persisted as typedModels must still be
+    // present in the live catalog when the runtime can see it. Removed/refreshed-away models stop dialing immediately.
+    const baseKnown = configuredBaseOfferedModelIds(instance).has(model);
+    const snapshotKnown = Boolean(instance.typedModels?.some((id) => id.trim() === model));
+    if (!baseKnown) {
+      if (!snapshotKnown) return null;
+      const live = pinnedLiveModels?.(instanceId);
+      if (live && !live.some((id) => id.trim() === model)) return null;
+    }
+    if (instance.disabledModels?.includes(model)) return null;
+  }
   const conf = (instance.config ?? {}) as { url?: unknown; baseUrl?: unknown; key?: unknown; apiKeyEnv?: unknown };
   const root = [conf.url, conf.baseUrl].find((value): value is string => typeof value === "string" && value.trim() !== "");
   if (!root) return null;
@@ -53,6 +82,11 @@ export function pinnedCallTarget(cfg: AppConfig, env: NodeJS.ProcessEnv = proces
 
 /** A saved Live key goes only to the provider and host it was saved for (`usableLiveKey`), and the OpenAI API key only ever to OpenAI. */
 export function liveCallKey(cfg: LiveConfig): { key: string; source: LiveKeySource } | null {
+  // Explicit Volcengine is a separate speech service, never the MengBot relay or an OpenAI-compatible instance.
+  if (cfg.live?.provider === "volcengine") {
+    const own = usableLiveKey(cfg.live);
+    return own ? { key: own, source: "live" } : null;
+  }
   // A pinned own call model dials its instance with that instance's key, not the OpenAI one.
   const pinned = pinnedCallTarget(cfg as AppConfig);
   if (pinned) return { key: pinned.key, source: "live" };
@@ -80,6 +114,8 @@ export function liveCallEndpoint(cfg: LiveConfig, env: NodeJS.ProcessEnv = proce
 
 /** The China-hosted provider a call would run on, with the address and model the settings saved. */
 export function liveDomesticSettings(cfg: AppConfig): { provider: DomesticLiveProviderId; name: string; endpoint: string; model: string } | null {
+  const native = domesticLiveProvider(cfg.live?.provider);
+  if (native?.protocol === "seeduplex") return { provider: native.id, name: native.name, endpoint: native.endpoint, model: native.model };
   const resolved = resolveAiModel(cfg, "call", "call");
   if (cfg.ai?.caps?.call?.mode === "fixed" && !resolved.ok) return null;
   if (resolved.ok && resolved.source === "mb" && resolved.gateway) {
@@ -101,6 +137,8 @@ export function liveDomesticSettings(cfg: AppConfig): { provider: DomesticLivePr
 }
 
 export function liveSetupProblem(cfg: LiveConfig): string | null {
+  // The explicit native provider has its own endpoint, model and dedicated speech key; automatic gateway selection does not apply.
+  if (cfg.live?.provider === "volcengine") return liveCallKey(cfg) ? null : liveDomesticNeedsKey(domesticLiveProvider("volcengine")!.name);
   // A pinned own instance never touches the gateway, so it is answered before the aggregate is consulted.
   if ((cfg as AppConfig).ai?.caps?.call?.mode === "fixed" && (cfg as AppConfig).ai?.caps?.call?.modelId?.startsWith("own:")) {
     return pinnedCallTarget(cfg as AppConfig) ? null : "固定的通话模型所在的实例不可用（实例被关闭、地址缺失或没有密钥）。";
@@ -150,20 +188,22 @@ export function liveSettingsForClient({ azureEndpoint: _endpoint, azureDeploymen
 export function liveSettingsFor(cfg: AppConfig): LiveSettings {
   const minutes = cfg.live?.idleMinutes;
   const key = liveCallKey(cfg);
-  const resolved = resolveAiModel(cfg, "call", "call");
-  const mb = resolved.ok && resolved.source === "mb" ? resolved : null;
+  const native = domesticLiveProvider(cfg.live?.provider);
+  const ownNative = native?.protocol === "seeduplex";
+  const resolved = ownNative ? null : resolveAiModel(cfg, "call", "call");
+  const mb = resolved && resolved.ok && resolved.source === "mb" ? resolved : null;
   const fixed = cfg.ai?.caps?.call?.mode === "fixed";
   const azure = cfg.live?.provider === "azure";
-  const domestic = mb ? domesticLiveProvider("mengbot") : domesticLiveProvider(cfg.live?.provider);
+  const domestic = ownNative ? native : mb ? domesticLiveProvider("mengbot") : native;
   return {
-    configured: fixed && !resolved.ok ? false : mb ? true : liveSetupProblem(cfg) === null,
+    configured: ownNative ? liveSetupProblem(cfg) === null : fixed && !resolved?.ok ? false : mb ? true : liveSetupProblem(cfg) === null,
     ...(key ? { keySource: key.source } : {}),
     ...(azure ? { provider: "azure" as const } : domestic ? { provider: domestic.id } : {}),
     ...(cfg.live?.azureEndpoint ? { azureEndpoint: cfg.live.azureEndpoint } : {}),
     ...(cfg.live?.azureDeployment ? { azureDeployment: cfg.live.azureDeployment } : {}),
-    ...(domestic ? { liveEndpoint: mb ? (mb.gateway?.baseUrl ?? "").replace(/^http/, "ws") + "/realtime" : cfg.live?.liveEndpoint ?? "" } : {}),
-    ...(domestic ? { liveModel: mb ? mb.model : cfg.live?.liveModel ?? "" } : {}),
-    voice: cfg.live?.voice ?? "",
+    ...(domestic ? { liveEndpoint: ownNative ? native?.endpoint ?? "" : mb ? (mb.gateway?.baseUrl ?? "").replace(/^http/, "ws") + "/realtime" : cfg.live?.liveEndpoint ?? "" } : {}),
+    ...(domestic ? { liveModel: ownNative ? native?.model ?? "" : mb ? mb.model : cfg.live?.liveModel ?? "" } : {}),
+    voice: ownNative ? seeduplexVoice(cfg.live?.voice) : cfg.live?.voice ?? "",
     readTypedReplies: cfg.live?.readTypedReplies ?? true,
     idleMinutes: Number.isInteger(minutes) && minutes! >= 1 && minutes! <= 60 ? minutes! : LIVE_IDLE_MINUTES_DEFAULT,
     ...(cfg.live?.roles && Object.keys(cfg.live.roles).length ? { roles: structuredClone(cfg.live.roles) } : {}),

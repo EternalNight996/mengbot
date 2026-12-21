@@ -1,0 +1,342 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  DEFAULT_PLAYBACK_SETTINGS,
+  MAX_PENDING_UPLINK_FRAMES,
+  Pcm16FramePacketizer,
+  StreamingLinearResampler,
+  UPLINK_FRAME_MS,
+  UplinkFramePacer,
+  dbToLinearGain,
+  resolvePlaybackSettings,
+  uplinkFrameBytes,
+  uplinkFrameSamples,
+  type PcmFrame,
+} from "./live-audio-dsp";
+
+function concatenate(chunks: Float32Array[]): number[] {
+  const result: number[] = [];
+  for (const chunk of chunks) result.push(...chunk);
+  return result;
+}
+
+describe("streaming capture resampling", () => {
+  it("converts an actual 48 kHz microphone to the declared 16 kHz rate, keeping phase across uneven blocks", () => {
+    const input = Float32Array.from({ length: 48_001 }, (_, index) => Math.sin(index * 0.013) * 0.8);
+    const resampler = new StreamingLinearResampler(48_000, 16_000);
+    const oneShot = resampler.process(input);
+    expect(oneShot.length).toBe(16_001);
+    for (let k = 0; k < oneShot.length; k++) expect(oneShot[k]).toBe(input[3 * k]);
+
+    const chunked = new StreamingLinearResampler(48_000, 16_000);
+    const sizes = [1, 7, 333, 1000, 1024, 17, 4096, 512];
+    const output: Float32Array[] = [];
+    let offset = 0;
+    let sizeIndex = 0;
+    while (offset < input.length) {
+      const size = sizes[sizeIndex++ % sizes.length]!;
+      output.push(chunked.process(input.subarray(offset, offset + size)));
+      offset += size;
+    }
+    expect(concatenate(output)).toEqual(Array.from(oneShot));
+  });
+
+  it("interpolates fractional ratios without drifting from the absolute sample position", () => {
+    const inputRate = 44_100;
+    const outputRate = 16_000;
+    const input = Float32Array.from({ length: 44_100 }, (_, index) => Math.sin(index * 0.071) * 0.7);
+    const reference: number[] = [];
+    for (let k = 0; ; k++) {
+      const position = (k * inputRate) / outputRate;
+      const left = Math.floor(position);
+      const fraction = position - left;
+      const right = fraction === 0 ? left : left + 1;
+      if (right >= input.length) break;
+      reference.push(fraction === 0 ? input[left]! : input[left]! + (input[right]! - input[left]!) * fraction);
+    }
+    expect(reference.length).toBe(16_000);
+    const resampler = new StreamingLinearResampler(inputRate, outputRate);
+    const oneShot = Array.from(resampler.process(input));
+    expect(oneShot.length).toBe(reference.length);
+    for (let index = 0; index < reference.length; index++) expect(oneShot[index]).toBeCloseTo(reference[index]!, 6);
+
+    const chunked = new StreamingLinearResampler(inputRate, outputRate);
+    const sizes = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987, 1024];
+    const output: Float32Array[] = [];
+    let offset = 0;
+    let sizeIndex = 0;
+    while (offset < input.length) {
+      const size = sizes[sizeIndex++ % sizes.length]!;
+      output.push(chunked.process(input.subarray(offset, offset + size)));
+      offset += size;
+    }
+    const pieces = concatenate(output);
+    expect(pieces.length).toBe(reference.length);
+    for (let index = 0; index < reference.length; index++) {
+      expect(pieces[index]).toBeCloseTo(reference[index]!, 6);
+      expect(pieces[index]).toBe(oneShot[index]);
+    }
+  });
+
+  it("carries the previous sample into an upsample across single-sample blocks", () => {
+    const resampler = new StreamingLinearResampler(8_000, 16_000);
+    const output: number[] = [];
+    for (const sample of [0, 1, 2, 3]) output.push(...resampler.process(Float32Array.of(sample)));
+    expect(output).toEqual([0, 0.5, 1, 1.5, 2, 2.5, 3]);
+  });
+
+  it("ignores empty blocks, resets without old history, and passes equal rates through unchanged", () => {
+    const resampler = new StreamingLinearResampler(8_000, 16_000);
+    expect(Array.from(resampler.process(Float32Array.of(0, 1)))).toEqual([0, 0.5, 1]);
+    expect(Array.from(resampler.process(new Float32Array(0)))).toEqual([]);
+    expect(Array.from(resampler.process(Float32Array.of(2, 3)))).toEqual([1.5, 2, 2.5, 3]);
+    resampler.reset();
+    expect(Array.from(resampler.process(Float32Array.of(2, 3)))).toEqual([2, 2.5, 3]);
+
+    const equal = new StreamingLinearResampler(16_000, 16_000);
+    const first = Float32Array.of(-1, -0.25, 0.125, 1);
+    const second = Float32Array.of(0.5, 0.75);
+    expect(Array.from(equal.process(first))).toEqual(Array.from(first));
+    expect(Array.from(equal.process(second))).toEqual(Array.from(second));
+  });
+
+  it("rejects rates that are not positive integers", () => {
+    for (const bad of [0, -16_000, 16_000.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => new StreamingLinearResampler(bad, 16_000)).toThrow(RangeError);
+      expect(() => new StreamingLinearResampler(48_000, bad)).toThrow(RangeError);
+    }
+  });
+});
+
+describe("fixed-size PCM16 uplink framing", () => {
+  it("makes 640-byte frames at 16 kHz and 960-byte frames at 24 kHz", () => {
+    expect(UPLINK_FRAME_MS).toBe(20);
+    expect(uplinkFrameSamples(16_000)).toBe(320);
+    expect(uplinkFrameBytes(16_000)).toBe(640);
+    expect(uplinkFrameSamples(24_000)).toBe(480);
+    expect(uplinkFrameBytes(24_000)).toBe(960);
+    for (const bad of [0, -1, 16_000.5, Number.NaN]) expect(() => uplinkFrameBytes(bad)).toThrow(RangeError);
+    expect(() => uplinkFrameSamples(16_000, 0)).toThrow(RangeError);
+  });
+
+  it("writes signed samples in little-endian order without depending on the machine", () => {
+    const packetizer = new Pcm16FramePacketizer(8);
+    const frames = packetizer.push(Int16Array.from([0x1234, -0x8000, 0x7fff, -1]));
+    expect(frames.length).toBe(1);
+    expect(Array.from(frames[0]!)).toEqual([0x34, 0x12, 0x00, 0x80, 0xff, 0x7f, 0xff, 0xff]);
+  });
+
+  it("accumulates uneven pushes into independent complete frames", () => {
+    const packetizer = new Pcm16FramePacketizer(6);
+    expect(packetizer.push(Int16Array.from([0x0102, 0x0304]))).toEqual([]);
+    expect(packetizer.pendingBytes).toBe(4);
+    const first = packetizer.push(Int16Array.from([0x0506, 0x0708, 0x090a, 0x0b0c]));
+    expect(first.map(frame => Array.from(frame))).toEqual([
+      [0x02, 0x01, 0x04, 0x03, 0x06, 0x05],
+      [0x08, 0x07, 0x0a, 0x09, 0x0c, 0x0b],
+    ]);
+    expect(packetizer.pendingBytes).toBe(0);
+    for (const frame of first) expect(frame.byteLength).toBe(6);
+  });
+
+  it("emits a partial final frame once with zero padding, and reset discards it", () => {
+    const packetizer = new Pcm16FramePacketizer(8);
+    packetizer.push(Int16Array.from([0x0102, 0x0304, 0x0506]));
+    expect(Array.from(packetizer.flush()!)).toEqual([0x02, 0x01, 0x04, 0x03, 0x06, 0x05, 0, 0]);
+    expect(packetizer.flush()).toBeNull();
+    expect(packetizer.pendingBytes).toBe(0);
+    const next = packetizer.push(Int16Array.from([7, 8, 9, 10]));
+    expect(next.map(frame => Array.from(frame))).toEqual([[7, 0, 8, 0, 9, 0, 10, 0]]);
+
+    packetizer.push(Int16Array.from([-1, -1, -1]));
+    packetizer.reset();
+    expect(packetizer.pendingBytes).toBe(0);
+    expect(packetizer.flush()).toBeNull();
+    const fresh = packetizer.push(Int16Array.from([1, 2, 3, 4]));
+    expect(Array.from(fresh[0]!)).toEqual([1, 0, 2, 0, 3, 0, 4, 0]);
+  });
+
+  it("splits 640 samples into two full 640-byte frames, and rejects malformed frame sizes", () => {
+    const packetizer = new Pcm16FramePacketizer(640);
+    const frames = packetizer.push(new Int16Array(640).fill(0x1234));
+    expect(frames.length).toBe(2);
+    expect(frames.every(frame => frame.byteLength === 640)).toBe(true);
+    expect(packetizer.pendingBytes).toBe(0);
+    for (const bad of [0, -2, 1, 3, 2.5, Number.NaN]) expect(() => new Pcm16FramePacketizer(bad)).toThrow(RangeError);
+  });
+});
+
+describe("paced uplink delivery", () => {
+  const frame = (value: number): PcmFrame => Uint8Array.of(value);
+
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("sends at most one queued frame per 20 ms interval, in FIFO order", () => {
+    vi.useFakeTimers();
+    const sent: number[] = [];
+    expect(MAX_PENDING_UPLINK_FRAMES).toBe(5);
+    const pacer = new UplinkFramePacer({ maxPendingFrames: 13, send: (bytes) => { sent.push(bytes[0]!); return true; } });
+    try {
+      expect(pacer.intervalMs).toBe(20);
+      expect(pacer.maxPendingFrames).toBe(13);
+      pacer.start();
+      pacer.enqueue(Array.from({ length: 13 }, (_, index) => frame(index)));
+      expect(sent).toEqual([]);
+      vi.advanceTimersByTime(19);
+      expect(sent).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(sent).toEqual([0]);
+      vi.advanceTimersByTime(19);
+      expect(sent).toEqual([0]);
+      vi.advanceTimersByTime(221);
+      expect(sent).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+      expect(pacer.pendingFrames).toBe(0);
+      expect(pacer.sentFrames).toBe(13);
+      vi.advanceTimersByTime(200);
+      expect(sent.length).toBe(13);
+    } finally { pacer.stop(); }
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("bounds the queue by dropping its oldest frames", () => {
+    vi.useFakeTimers();
+    const sent: number[] = [];
+    const pacer = new UplinkFramePacer({ maxPendingFrames: 3, send: (bytes) => { sent.push(bytes[0]!); } });
+    try {
+      pacer.start();
+      pacer.enqueue([0, 1, 2, 3, 4, 5].map(frame));
+      expect(pacer.pendingFrames).toBe(3);
+      vi.advanceTimersByTime(60);
+      expect(sent).toEqual([3, 4, 5]);
+      vi.advanceTimersByTime(100);
+      expect(sent).toEqual([3, 4, 5]);
+    } finally { pacer.stop(); }
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("pause clears the timer and stale audio; resume only sends newly captured frames", () => {
+    vi.useFakeTimers();
+    const sent: number[] = [];
+    const pacer = new UplinkFramePacer({ send: (bytes) => { sent.push(bytes[0]!); } });
+    try {
+      pacer.start();
+      pacer.enqueue([0, 1, 2, 3, 4].map(frame));
+      pacer.pause();
+      pacer.pause();
+      expect(pacer.pendingFrames).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
+      pacer.enqueue([6, 7].map(frame));
+      vi.advanceTimersByTime(100);
+      expect(sent).toEqual([]);
+      pacer.resume();
+      expect(pacer.pendingFrames).toBe(0);
+      expect(vi.getTimerCount()).toBe(1);
+      pacer.enqueue([8].map(frame));
+      vi.advanceTimersByTime(19);
+      expect(sent).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(sent).toEqual([8]);
+      vi.advanceTimersByTime(100);
+      expect(sent).toEqual([8]);
+      pacer.resume(); // already running: must not create a second interval
+      pacer.enqueue([9].map(frame));
+      vi.advanceTimersByTime(20);
+      expect(sent).toEqual([8, 9]);
+    } finally { pacer.stop(); }
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("stop is final, cancels the interval and ignores later enqueue or resume", () => {
+    vi.useFakeTimers();
+    const sent: number[] = [];
+    const pacer = new UplinkFramePacer({ send: (bytes) => { sent.push(bytes[0]!); } });
+    pacer.start();
+    pacer.enqueue([1, 2].map(frame));
+    pacer.stop();
+    pacer.stop();
+    pacer.resume();
+    pacer.enqueue([3].map(frame));
+    vi.advanceTimersByTime(200);
+    expect(sent).toEqual([]);
+    expect(pacer.pendingFrames).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not count rejected frames and keeps ticking after a transport error", () => {
+    vi.useFakeTimers();
+    const attempts: number[] = [];
+    const pacer = new UplinkFramePacer({
+      send: (bytes) => {
+        const value = bytes[0]!;
+        attempts.push(value);
+        if (value === 1) return false;
+        if (value === 2) throw new Error("socket closing");
+        return true;
+      },
+    });
+    try {
+      pacer.start();
+      pacer.enqueue([1, 2, 3].map(frame));
+      expect(() => vi.advanceTimersByTime(60)).not.toThrow();
+      expect(attempts).toEqual([1, 2, 3]);
+      expect(pacer.sentFrames).toBe(1);
+    } finally { pacer.stop(); }
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("rejects malformed pacing options and supports injected timers", () => {
+    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) expect(() => new UplinkFramePacer({ send() {}, intervalMs: bad })).toThrow(RangeError);
+    for (const bad of [0, -1, 1.5, Number.NaN]) expect(() => new UplinkFramePacer({ send() {}, maxPendingFrames: bad })).toThrow(RangeError);
+    let callback: (() => void) | null = null;
+    const clearInterval = vi.fn();
+    const pacer = new UplinkFramePacer({
+      send() {},
+      timers: { setInterval(next) { callback = next; return "timer-handle"; }, clearInterval },
+    });
+    pacer.start();
+    expect(callback).not.toBeNull();
+    pacer.stop();
+    expect(clearInterval).toHaveBeenCalledWith("timer-handle");
+    expect(clearInterval).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("downlink loudness settings", () => {
+  it("starts with a fixed +8 dB leveling gain into a -8 dBFS, 20:1 soft-knee limiter", () => {
+    expect(DEFAULT_PLAYBACK_SETTINGS).toEqual({
+      enabled: true,
+      gainDb: 8,
+      thresholdDb: -8,
+      kneeDb: 6,
+      ratio: 20,
+      attackSeconds: 0.003,
+      releaseSeconds: 0.15,
+    });
+    expect(Object.isFrozen(DEFAULT_PLAYBACK_SETTINGS)).toBe(true);
+    expect(resolvePlaybackSettings()).toEqual(DEFAULT_PLAYBACK_SETTINGS);
+    expect(dbToLinearGain(8)).toBeCloseTo(2.5118864315, 8);
+    expect(dbToLinearGain(0)).toBe(1);
+    expect(dbToLinearGain(-6)).toBeCloseTo(0.501187, 5);
+    // Static full-scale estimate, before attack overshoot: 0 dBFS + 8 dB boost, 16 dB over threshold at 20:1.
+    const predictedOutputDb = DEFAULT_PLAYBACK_SETTINGS.thresholdDb + (DEFAULT_PLAYBACK_SETTINGS.gainDb - DEFAULT_PLAYBACK_SETTINGS.thresholdDb) / DEFAULT_PLAYBACK_SETTINGS.ratio;
+    expect(predictedOutputDb).toBeCloseTo(-7.2, 8);
+  });
+
+  it("applies overrides, clamps unsafe values, and falls back on non-finite values", () => {
+    expect(resolvePlaybackSettings({ enabled: false, gainDb: 12, thresholdDb: -12, kneeDb: 3, ratio: 4, attackSeconds: 0.01, releaseSeconds: 0.25 })).toEqual({
+      enabled: false,
+      gainDb: 12,
+      thresholdDb: -12,
+      kneeDb: 3,
+      ratio: 4,
+      attackSeconds: 0.01,
+      releaseSeconds: 0.25,
+    });
+    expect(resolvePlaybackSettings({ gainDb: 999, thresholdDb: 5, kneeDb: 99, ratio: 99, attackSeconds: 9, releaseSeconds: 9 })).toEqual({
+      enabled: true, gainDb: 24, thresholdDb: 0, kneeDb: 40, ratio: 20, attackSeconds: 1, releaseSeconds: 1,
+    });
+    expect(resolvePlaybackSettings({ gainDb: -999, thresholdDb: -999, kneeDb: -1, ratio: -1, attackSeconds: -1, releaseSeconds: -1 })).toEqual({
+      enabled: true, gainDb: -24, thresholdDb: -100, kneeDb: 0, ratio: 1, attackSeconds: 0, releaseSeconds: 0,
+    });
+    expect(resolvePlaybackSettings({ gainDb: Number.NaN, thresholdDb: Number.POSITIVE_INFINITY, kneeDb: Number.NaN, ratio: Number.NEGATIVE_INFINITY, attackSeconds: Number.NaN, releaseSeconds: Number.NaN })).toEqual(DEFAULT_PLAYBACK_SETTINGS);
+  });
+});

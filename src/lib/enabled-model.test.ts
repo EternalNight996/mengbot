@@ -30,4 +30,31 @@ describe("a new bot never inherits a switched-off provider", () => {
       .toEqual({ instanceId: "kimi", model: "kimi-k2" });
     expect(keepEnabledSelection(template, new Set(["claude"]), null)).toBeUndefined();
   });
+
+  it("starts a new bot on the first chat model even when the provider default is typed for realtime calls", () => {
+    const gateway = {
+      instanceId: "gateway", snapshot: { state: "available" },
+      models: { default: "gpt-live", options: [
+        { id: "gpt-live", modelType: "realtime" as const, declaredType: "realtime" as const, typeSource: "declared" as const, availableTypes: ["chat", "realtime"] as ("chat" | "realtime")[], routable: true },
+        { id: "gpt-chat", modelType: "chat" as const, typeSource: "adapter" as const, availableTypes: ["chat", "realtime"] as ("chat" | "realtime")[], routable: true },
+      ] },
+    };
+    expect(firstEnabledSelection([gateway], new Set())).toEqual({ instanceId: "gateway", model: "gpt-chat" });
+    const onlyRealtime = { ...gateway, models: { default: "gpt-live", options: [gateway.models.options[0]!] } };
+    expect(firstEnabledSelection([onlyRealtime], new Set())).toBeNull();
+  });
+
+  it("does not inherit a default template that names a realtime model; it falls back to an enabled chat provider", () => {
+    const gateway = {
+      instanceId: "gateway", snapshot: { state: "available" },
+      models: { default: "gpt-live", options: [
+        { id: "gpt-live", modelType: "realtime" as const, declaredType: "realtime" as const, typeSource: "declared" as const, availableTypes: ["chat", "realtime"] as ("chat" | "realtime")[], routable: true },
+        { id: "gpt-chat", modelType: "chat" as const, typeSource: "adapter" as const, availableTypes: ["chat", "realtime"] as ("chat" | "realtime")[], routable: true },
+      ] },
+    };
+    const template = { instanceId: "gateway", model: "gpt-live" };
+    const fallback = { instanceId: "gateway", model: "gpt-chat" };
+    expect(keepEnabledSelection(template, new Set(), fallback, [gateway])).toEqual(fallback);
+    expect(keepEnabledSelection({ instanceId: "gateway", model: "gpt-chat" }, new Set(), null, [gateway])).toEqual({ instanceId: "gateway", model: "gpt-chat" });
+  });
 });

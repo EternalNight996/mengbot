@@ -10,9 +10,16 @@
 //   "openai-ws" the OpenAI Realtime event names over a WebSocket (session.update,
 //               input_audio_buffer.append, response.audio.delta ...), which several Chinese
 //               vendors publish as their realtime interface.
+//   "seeduplex" 豆包 Seeduplex (火山引擎): X-Api-Key auth, session.create → session.created,
+//               JSON text audio frames (base64 PCM16), response.output_audio.delta replies.
+//               Its wire shapes live in ./live-seeduplex.ts; do not treat it as openai-ws.
 import { WebSocket } from "ws";
 import { DOMESTIC_LIVE_PROVIDERS, domesticLiveProvider, type DomesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers.ts";
-import { liveRefusalText, parseRetryAfter } from "./live-contract.ts";
+import { liveRefusalText, parseRetryAfter, sanitizeUpstreamDetail } from "./live-contract.ts";
+import {
+  SEEDUPLEX_CLOSE_ACK_MS, readSeeduplexEvent, seeduplexAudioAppend, seeduplexCancel,
+  seeduplexGreetingCommit, seeduplexMuteFrame, seeduplexSessionClose, seeduplexSessionCreate, type SeeduplexEvent,
+} from "./live-seeduplex.ts";
 
 /** The slice of a WebSocket this module needs; a test passes a fake one. */
 export interface DomesticSocket {
@@ -77,6 +84,8 @@ export interface DomesticSession {
   thinking(text: string, delegationId?: string): void;
   /** The bot's answer is not coming: let the voice continue without it. */
   cancelDelegation(delegationId: string, reason?: string): void;
+  /** Microphone paused/resumed. Other protocols only see missing/returning frames; Seeduplex also needs its mute/unmute commits. */
+  setMuted?(muted: boolean): void;
   close(reason?: string): void;
 }
 
@@ -90,10 +99,13 @@ const OPEN = 1;
 const DEFAULT_TIMEOUT_MS = 12_000;
 
 export function domesticEndpoint(config: DomesticSessionConfig, provider = domesticLiveProvider(config.provider)): string {
+  // A native protocol is pinned to the vendor contract it was written for.
+  if (provider?.protocol === "seeduplex") return provider.endpoint;
   return (config.endpoint?.trim() || provider?.endpoint || "").trim();
 }
 
 export function domesticModel(config: DomesticSessionConfig, provider = domesticLiveProvider(config.provider)): string {
+  if (provider?.protocol === "seeduplex") return provider.model;
   return (config.model?.trim() || provider?.model || "").trim();
 }
 
@@ -109,6 +121,7 @@ export function domesticAddressProblem(config: DomesticSessionConfig): string | 
   const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost";
   if (url.protocol !== "wss:" && !(url.protocol === "ws:" && loopback)) return `${provider.name}'s address must start with wss://.`;
   if (url.username || url.password) return `${provider.name}'s address must not carry a username or password.`;
+  if (provider.protocol === "seeduplex" && (url.toString() !== provider.endpoint || url.search || url.hash)) return `${provider.name} uses its published Seeduplex address only.`;
   if (!domesticModel(config, provider)) return `Fill in ${provider.name}'s model id in Settings → API keys → Voice and calls.`;
   if (!config.key.trim()) return `Add ${provider.name}'s key in Settings → API keys → Voice and calls.`;
   return null;
@@ -118,6 +131,8 @@ export function domesticAddressProblem(config: DomesticSessionConfig): string | 
 export function domesticUrl(config: DomesticSessionConfig): string {
   const provider = domesticLiveProvider(config.provider)!;
   const address = domesticEndpoint(config, provider);
+  // Seeduplex takes the model inside session.create: no ?model= query, no key in the URL.
+  if (provider.protocol === "seeduplex") return address;
   const model = domesticModel(config, provider);
   const url = new URL(address);
   if (model && !url.searchParams.has("model")) url.searchParams.set("model", model);
@@ -125,6 +140,7 @@ export function domesticUrl(config: DomesticSessionConfig): string {
 }
 
 export function domesticHeaders(config: DomesticSessionConfig): Record<string, string> {
+  if (domesticLiveProvider(config.provider)?.protocol === "seeduplex") return { "X-Api-Key": config.key.trim() };
   return { authorization: `Bearer ${config.key.trim()}` };
 }
 
@@ -140,6 +156,9 @@ export function domesticOpeningFrame(config: DomesticSessionConfig): string {
       // The bot does the thinking: the voice asks for it, and speaks what comes back.
       ...(config.delegation ? { delegation: { type: "client" } } : {}),
     });
+  }
+  if (provider.protocol === "seeduplex") {
+    return JSON.stringify(seeduplexSessionCreate({ voice, ...(config.instructions?.trim() ? { instructions: config.instructions } : {}) }));
   }
   const session: Record<string, unknown> = {
     modalities: ["audio", "text"],
@@ -164,6 +183,7 @@ export function domesticGreetingFrame(text: string, eventId = "mengbot-greeting"
 
 /** Frames that carry a reply's audio, and the ones that end a reply, per protocol. */
 export function domesticAudioFrame(protocol: DomesticLiveProvider["protocol"], pcm: Buffer): string | Buffer {
+  if (protocol === "seeduplex") return seeduplexAudioAppend(pcm) ?? "";
   return protocol === "moss" ? pcm : JSON.stringify({ type: "input_audio_buffer.append", audio: pcm.toString("base64") });
 }
 
@@ -326,6 +346,107 @@ function domesticErrorText(event: Record<string, unknown>): string {
   return "The provider ended the session.";
 }
 
+interface RefusalResponse {
+  statusCode?: number;
+  headers?: Record<string, string | string[] | undefined>;
+  on?: (event: string, listener: (...args: unknown[]) => void) => unknown;
+  destroy?: () => void;
+}
+
+interface CapturedRefusal { status: number; retryAfter?: number; logId?: string; detail?: string; body: Promise<string | undefined> }
+interface RefusalState { current: CapturedRefusal | null }
+
+const headerText = (headers: RefusalResponse["headers"], name: string): string | undefined => {
+  const value = headers?.[name];
+  const first = Array.isArray(value) ? value[0] : value;
+  return typeof first === "string" ? first.trim() || undefined : undefined;
+};
+
+/** Log ids are opaque correlation ids; keep them to a harmless alphabet before they reach a log or a notice. */
+const safeLogId = (value: string | undefined): string | undefined => value?.replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 128) || undefined;
+
+/** Read at most 4 KiB of a refused handshake body, then release the response. Never logged or shown verbatim. */
+function readRefusalBody(response: RefusalResponse): Promise<string | undefined> {
+  if (typeof response.on !== "function") return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    let settled = false;
+    const chunks: Buffer[] = [];
+    let size = 0;
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { response.destroy?.(); } catch { /* already closed */ }
+      resolve(chunks.length ? Buffer.concat(chunks).toString("utf8") : undefined);
+    };
+    const timer = setTimeout(finish, 400);
+    timer.unref();
+    response.on!("data", (chunk) => {
+      if (settled) return;
+      const bytes = typeof chunk === "string" ? Buffer.from(chunk) : Buffer.from(chunk as Uint8Array);
+      const room = Math.max(0, 4096 - size);
+      if (room > 0) { chunks.push(bytes.subarray(0, room)); size += Math.min(room, bytes.length); }
+      if (size >= 4096) finish();
+    });
+    response.on!("end", finish);
+    response.on!("close", finish);
+    response.on!("error", finish);
+  });
+}
+
+/** Pull only a human explanation out of a bounded refusal body: no HTML, headers, request payloads or tokens. */
+export function refusalDetail(body: string | undefined): string | undefined {
+  const raw = body?.trim();
+  if (!raw) return undefined;
+  const fromJson = (value: unknown, depth: number): unknown => {
+    if (depth > 4 || !value || typeof value !== "object" || Array.isArray(value)) return undefined;
+    const record = value as Record<string, unknown>;
+    for (const key of ["message", "msg", "detail", "error_description"]) {
+      if (typeof record[key] === "string") return record[key];
+    }
+    for (const key of ["error", "data"]) {
+      const found = fromJson(record[key], depth + 1);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    const message = fromJson(parsed, 0);
+    if (typeof message === "string") return sanitizeUpstreamDetail(message);
+    if (typeof parsed === "string") return sanitizeUpstreamDetail(parsed);
+    return undefined;
+  } catch { /* plain-text refusal */ }
+  if (/^\s*</.test(raw)) return undefined;
+  return sanitizeUpstreamDetail(raw.slice(0, 600));
+}
+
+/** Captures a non-101 handshake and starts draining its short explanation without delaying observation of the refusal. */
+function watchRefusal(socket: DomesticSocket, provider: DomesticLiveProvider, log: (line: string) => void): RefusalState {
+  const state: RefusalState = { current: null };
+  const listener = (_request: unknown, response: RefusalResponse): void => {
+    if (state.current) return;
+    const status = response.statusCode ?? 0;
+    const retryAfter = parseRetryAfter(headerText(response.headers, "retry-after"));
+    const logId = safeLogId(headerText(response.headers, "x-tt-logid") ?? headerText(response.headers, "x-request-id"));
+    state.current = { status, ...(retryAfter !== undefined ? { retryAfter } : {}), ...(logId ? { logId } : {}), body: readRefusalBody(response) };
+    log(`[live] ${provider.name} refused handshake status=${status}${retryAfter !== undefined ? ` retryAfter=${retryAfter}` : ""}${logId ? ` logId=${logId}` : ""}`);
+  };
+  const emitter = socket as unknown as { on: (event: string, handler: (request: unknown, response: RefusalResponse) => void) => void };
+  emitter.on("unexpected-response", listener);
+  return state;
+}
+
+async function refusedReason(state: RefusalState, provider: DomesticLiveProvider): Promise<string | null> {
+  const captured = state.current;
+  if (!captured) return null;
+  const detail = await captured.body;
+  captured.detail = refusalDetail(detail);
+  // Only the gateway relays MengBot accounts; its 429 keeps the neutral gateway wording.
+  const context = provider.id === "mengbot" ? { ...(captured.detail ? { detail: captured.detail } : {}), ...(captured.logId ? { logId: captured.logId } : {}) } : { provider: provider.name, ...(captured.detail ? { detail: captured.detail } : {}), ...(captured.logId ? { logId: captured.logId } : {}) };
+  return liveRefusalText(captured.status, captured.retryAfter, context) ?? `${provider.name} refused the connection (HTTP ${captured.status || "unknown"}).`;
+}
+
 /** Opens a session and hands the app its audio and events. Rejects with words for the person when the vendor refuses. */
 export async function openDomesticSession(
   config: DomesticSessionConfig,
@@ -336,22 +457,18 @@ export async function openDomesticSession(
   if (!provider) throw new Error("That is not one of the China-hosted Live providers.");
   const problem = domesticAddressProblem(config);
   if (problem) throw new Error(problem);
+  // Seeduplex is a different wire protocol, not an OpenAI-compatible dialect: it has its own session lifecycle.
+  if (provider.protocol === "seeduplex") return openSeeduplexSession(config, provider, onEvent, deps);
   const connect = deps.connect ?? defaultConnect;
   const log = deps.log ?? (() => {});
   const socket = connect(domesticUrl(config), domesticHeaders(config));
-  // A refused handshake arrives as an HTTP response rather than an open socket: today that is the gateway's
-  // 429 for a second concurrent call, which the person has to read as such rather than as "could not reach".
-  let refusal: { status: number; retryAfter?: number } | null = null;
-  const onRefusal = (_request: unknown, response: { statusCode?: number; headers?: Record<string, string | string[] | undefined> }): void => {
-    const header = response.headers?.["retry-after"];
-    refusal = { status: response.statusCode ?? 0, retryAfter: parseRetryAfter(Array.isArray(header) ? header[0] : header) };
-  };
-  (socket as unknown as { on: (event: string, listener: typeof onRefusal) => void }).on("unexpected-response", onRefusal);
-  const opened = await waitForOpen(socket, DEFAULT_TIMEOUT_MS);
+  // A refused handshake is an HTTP response, not an open socket. It can be the gateway's 429, a vendor rate
+  // limit, missing quota or an ungranted resource: show the bounded explanation instead of guessing.
+  const refusal = watchRefusal(socket, provider, log);
+  const opened = await waitForOpen(socket, DEFAULT_TIMEOUT_MS, () => refusal.current);
   if (!opened.ok) {
-    try { socket.close(1000, "connect timeout"); } catch { /* already gone */ }
-    const refused = refusal as { status: number; retryAfter?: number } | null;
-    throw new Error((refused ? liveRefusalText(refused.status, refused.retryAfter) : null) ?? connectReason(provider, opened.reason));
+    try { socket.close(1000, "connect refused"); } catch { /* already gone */ }
+    throw new Error((await refusedReason(refusal, provider)) ?? connectReason(provider, opened.reason));
   }
   let closed = false;
   // MOSS names each audio chunk's run, turn and chunk before it sends it, and asks for them back in the receipts.
@@ -466,12 +583,272 @@ export async function openDomesticSession(
   };
 }
 
+/**
+ * 豆包 Seeduplex: one state machine for the documented native lifecycle.
+ *
+ *   ws open → session.create (text) → session.created ONLY → ready
+ *   ready → greeting speech_text_buffer.commit (optional) → JSON append frames / response.cancel / mute commits
+ *   close → session.close → wait for session.closed (bounded) → ws.close
+ *
+ * No MOSS voice/mic actions and no OpenAI session.update are sent here. Binary downlinks are not control
+ * frames in this protocol and are ignored. Captions are accumulated because the renderer replaces text.
+ */
+async function openSeeduplexSession(
+  config: DomesticSessionConfig,
+  provider: DomesticLiveProvider,
+  onEvent: (event: DomesticEvent) => void,
+  deps: DomesticDeps,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<DomesticSession> {
+  const MAX_TEXT = 16_000;
+  const connect = deps.connect ?? defaultConnect;
+  const log = deps.log ?? (() => {});
+  const endpoint = domesticEndpoint(config, provider);
+  const model = domesticModel(config, provider);
+  const socket = connect(domesticUrl(config), domesticHeaders(config));
+  const refusal = watchRefusal(socket, provider, log);
+  let logId: string | undefined;
+  (socket as unknown as { on: (event: string, listener: (response: RefusalResponse) => void) => void }).on("upgrade", (response) => {
+    logId = safeLogId(headerText(response.headers, "x-tt-logid") ?? headerText(response.headers, "x-request-id"));
+  });
+  let opened = false;
+  let ready = false;
+  let closed = false;
+  let closing = false;
+  let muted = false;
+  let finishClose: (() => void) | null = null;
+  let userText = "";
+  let assistantText = "";
+  let lastUser = "";
+  let lastAssistant = "";
+  let assistantResponseId: string | undefined;
+  let resolveReady!: () => void;
+  let rejectReady!: (error: Error) => void;
+  const readiness = new Promise<void>((resolve, reject) => { resolveReady = resolve; rejectReady = reject; });
+  void readiness.catch(() => { /* observed through the race below */ });
+  const errorReason = (event: Extract<SeeduplexEvent, { kind: "error" }>): string => {
+    const code = event.code ? `（错误码 ${event.code}${event.phase ? `，阶段 ${event.phase}` : ""}）` : "";
+    const silence = event.code === "45000003" ? " 输入长时间静默，服务已结束本次会话。" : "";
+    const trace = logId ? `（请求 ID：${logId}）` : "";
+    return `${provider.name} 结束了通话：${event.message}${code}${silence}${trace}`;
+  };
+  const refuseBeforeReady = (reason: string): void => {
+    if (closed) return;
+    closed = true;
+    rejectReady(new Error(reason));
+    try { socket.close(1000, "session refused"); } catch { /* already gone */ }
+  };
+  const emitCaption = (role: "user" | "assistant", text: string): void => {
+    if (role === "user") { if (text === lastUser) return; lastUser = text; }
+    else { if (text === lastAssistant) return; lastAssistant = text; }
+    onEvent({ kind: "transcript", role, text });
+  };
+  const resetAssistant = (nextId?: string): void => {
+    assistantText = "";
+    assistantResponseId = nextId;
+    emitCaption("assistant", "");
+  };
+  const clearCaptions = (): void => {
+    userText = ""; assistantText = ""; lastUser = ""; lastAssistant = ""; assistantResponseId = undefined;
+  };
+  const stopClosing = (): void => {
+    const finish = finishClose;
+    finishClose = null;
+    finish?.();
+  };
+  socket.on("message", (data, isBinary) => {
+    if (closed) return;
+    // Seeduplex carries JSON text control/audio on the downlink. A binary frame is not a control message.
+    if (isBinary) return;
+    const raw = typeof data === "string" ? data : Buffer.isBuffer(data) ? data.toString("utf8") : String(data);
+    const event = readSeeduplexEvent(raw);
+    if (!event) return;
+    if (closing) {
+      if (event.kind === "closed" || event.kind === "error") stopClosing();
+      return;
+    }
+    if (!ready) {
+      // Only session.created acknowledges readiness. Anything before it (including session.updated) is ignored,
+      // except a refusal or an explicit close so the caller is not left waiting for the full timeout.
+      if (event.kind === "ready") {
+        ready = true;
+        try {
+          const greeting = config.greeting?.trim();
+          if (greeting) {
+            const frame = seeduplexGreetingCommit(greeting);
+            if (frame) socket.send(frame);
+          }
+        } catch (error) {
+          closed = true;
+          rejectReady(new Error(`${provider.name} 无法开启会话：${error instanceof Error ? error.message : String(error)}`));
+          try { socket.close(1000, "session refused"); } catch { /* already gone */ }
+          return;
+        }
+        log(`[live] ${provider.name} session created${event.session ? ` id=${event.session.slice(0, 80)}` : ""}${logId ? ` logId=${logId}` : ""}`);
+        onEvent({ kind: "ready", session: event.session });
+        resolveReady();
+        return;
+      }
+      if (event.kind === "error") {
+        log(`[live] ${provider.name} refused session code=${event.code ?? "unknown"} phase=${event.phase ?? "unknown"}${logId ? ` logId=${logId}` : ""}`);
+        refuseBeforeReady(errorReason(event));
+      } else if (event.kind === "closed") {
+        refuseBeforeReady(`${provider.name} 在会话建立前关闭了连接。`);
+      }
+      return;
+    }
+    switch (event.kind) {
+      case "ready": return; // duplicate session.created is idempotent
+      case "audio": onEvent({ kind: "audio", pcm: event.pcm }); return;
+      case "transcript-start":
+        if (event.role === "user") userText = "";
+        else { assistantText = ""; assistantResponseId = undefined; emitCaption("assistant", ""); }
+        return;
+      case "response-start":
+        // A new response id starts a fresh caption. A first start (no text yet) does not clear anything useful.
+        if (event.responseId && assistantResponseId && event.responseId !== assistantResponseId) resetAssistant(event.responseId);
+        else if (!event.responseId && !assistantResponseId && assistantText) resetAssistant(undefined);
+        else if (event.responseId && !assistantResponseId) assistantResponseId = event.responseId;
+        return;
+      case "transcript": {
+        if (event.role === "user") {
+          if (event.final) {
+            if (event.text) { userText = event.text.slice(-MAX_TEXT); emitCaption("user", userText); }
+          } else {
+            userText = (userText + event.text).slice(-MAX_TEXT);
+            emitCaption("user", userText);
+          }
+        } else if (event.final) {
+          if (event.text) { assistantText = event.text.slice(-MAX_TEXT); emitCaption("assistant", assistantText); }
+        } else {
+          if (event.responseId && assistantResponseId && event.responseId !== assistantResponseId) resetAssistant(event.responseId);
+          else if (event.responseId && !assistantResponseId) assistantResponseId = event.responseId;
+          assistantText = (assistantText + event.text).slice(-MAX_TEXT);
+          emitCaption("assistant", assistantText);
+        }
+        return;
+      }
+      case "interrupted": clearCaptions(); onEvent({ kind: "interrupted" }); return;
+      case "closed": closed = true; onEvent({ kind: "ended", reason: `${provider.name} 已结束本次通话。` }); return;
+      case "error": {
+        const reason = errorReason(event);
+        log(`[live] ${provider.name} error code=${event.code ?? "unknown"} phase=${event.phase ?? "unknown"}${logId ? ` logId=${logId}` : ""}`);
+        closed = true;
+        try { socket.close(1000, "provider error"); } catch { /* already gone */ }
+        onEvent({ kind: "ended", reason });
+        return;
+      }
+      case "ignored": return;
+    }
+  });
+  socket.on("error", (error) => {
+    if (closed) return;
+    if (closing) { stopClosing(); return; }
+    if (!ready) { refuseBeforeReady(`无法连接 ${provider.name}：${error.message}`); return; }
+    closed = true;
+    log(`[live] ${provider.name} socket error: ${error.message}`);
+    onEvent({ kind: "ended", reason: `${provider.name} 中断了通话：${error.message}` });
+  });
+  socket.on("close", (code, reason) => {
+    if (closed) return;
+    if (closing) { stopClosing(); return; }
+    const text = reason.toString("utf8").trim();
+    if (!ready) { closed = true; rejectReady(new Error(`${provider.name} 在会话建立前关闭了连接（代码 ${code}）。`)); return; }
+    closed = true;
+    onEvent({ kind: "ended", reason: text || `${provider.name} 结束了通话（代码 ${code}）。` });
+  });
+  try {
+    const handshake = await waitForOpen(socket, timeoutMs, () => refusal.current);
+    if (!handshake.ok) {
+      const reason = (await refusedReason(refusal, provider)) ?? connectReason(provider, handshake.reason);
+      closed = true;
+      try { socket.close(1000, "connect refused"); } catch { /* already gone */ }
+      throw new Error(reason);
+    }
+    opened = true;
+    if (closed) throw new Error(`${provider.name} 在会话建立前断开了连接。`);
+    socket.send(domesticOpeningFrame(config));
+  } catch (error) {
+    closed = true;
+    try { socket.close(1000, "connect failed"); } catch { /* already gone */ }
+    throw error instanceof Error ? error : new Error(String(error));
+  }
+  const timer = setTimeout(() => {
+    refuseBeforeReady(`${provider.name} 已连接，但 ${Math.round(timeoutMs / 1000)} 秒内没有返回 session.created。请检查该语音 API Key 对应的应用是否已开通 Seeduplex，以及网络是否能收到下行消息。`);
+  }, timeoutMs);
+  timer.unref();
+  try {
+    await readiness;
+  } finally {
+    clearTimeout(timer);
+  }
+  const live = (): boolean => opened && ready && !closed && !closing && socket.readyState === OPEN;
+  return {
+    provider,
+    endpoint,
+    model,
+    sendPcm(pcm) {
+      if (!live() || muted) return;
+      const frame = seeduplexAudioAppend(pcm);
+      if (frame) socket.send(frame);
+    },
+    acknowledgePlayed() { /* Seeduplex has no per-chunk playback receipt. */ },
+    completeReply() { /* Seeduplex has no whole-reply playback receipt. */ },
+    interrupt() {
+      if (!live()) return;
+      socket.send(seeduplexCancel());
+    },
+    commentary() { /* Native Seeduplex has no bot delegation/commentary frames. */ },
+    thinking() { /* Native Seeduplex has no bot delegation/thinking frames. */ },
+    cancelDelegation() { /* Native Seeduplex has no bot delegation to cancel. */ },
+    setMuted(next) {
+      if (!live() || muted === next) return;
+      socket.send(seeduplexMuteFrame(next));
+      muted = next;
+    },
+    close(reason = "MengBot hung up") {
+      if (closed || closing) return;
+      if (!ready) {
+        closed = true;
+        try { socket.close(1000, reason.slice(0, 100)); } catch { /* already gone */ }
+        return;
+      }
+      closing = true;
+      let finished = false;
+      const finish = (): void => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(ackTimer);
+        closed = true;
+        closing = false;
+        try { socket.close(1000, reason.slice(0, 100)); } catch { /* already gone */ }
+      };
+      finishClose = finish;
+      // Let the vendor acknowledge the graceful end, but never hold a hang-up hostage to a silent socket.
+      const ackTimer = setTimeout(() => { if (finishClose === finish) stopClosing(); }, SEEDUPLEX_CLOSE_ACK_MS);
+      ackTimer.unref();
+      try { socket.send(seeduplexSessionClose()); } catch { stopClosing(); }
+    },
+  };
+}
+
 /** Whether this provider's address, model and key actually open a session: what the settings "Test" button asks. */
 export async function probeDomesticSession(config: DomesticSessionConfig, deps: DomesticDeps & { timeoutMs?: number } = {}): Promise<{ ok: true; latencyMs: number; provider: string } | { ok: false; reason: string }> {
   const problem = domesticAddressProblem(config);
   if (problem) return { ok: false, reason: problem };
   const startedAt = Date.now();
   const timeoutMs = deps.timeoutMs ?? 8_000;
+  const provider = domesticLiveProvider(config.provider)!;
+  if (provider.protocol === "seeduplex") {
+    // The probe must prove a real session was created, not just that a WebSocket opened. No greeting is spoken.
+    try {
+      const session = await openSeeduplexSession({ ...config, greeting: undefined }, provider, () => {}, deps, timeoutMs);
+      session.close("probe done");
+      return { ok: true, latencyMs: Date.now() - startedAt, provider: provider.name };
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+    }
+  }
   const connect = deps.connect ?? defaultConnect;
   let socket: DomesticSocket;
   try {
@@ -479,12 +856,12 @@ export async function probeDomesticSession(config: DomesticSessionConfig, deps: 
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error) };
   }
-  const provider = domesticLiveProvider(config.provider)!;
+  const refusal = watchRefusal(socket, provider, () => {});
   try {
     // Armed before the handshake so an answer that arrives immediately is not missed.
     const ready = waitForReady(socket, provider.protocol, timeoutMs);
-    const opened = await waitForOpen(socket, timeoutMs);
-    if (!opened.ok) return { ok: false, reason: connectReason(provider, opened.reason) };
+    const opened = await waitForOpen(socket, timeoutMs, () => refusal.current);
+    if (!opened.ok) return { ok: false, reason: (await refusedReason(refusal, provider)) ?? connectReason(provider, opened.reason) };
     socket.send(domesticOpeningFrame(config));
     const answer = await ready;
     if (!answer.ok) return answer;
@@ -501,13 +878,24 @@ function connectReason(provider: DomesticLiveProvider, reason: string): string {
     : reason;
 }
 
-function waitForOpen(socket: DomesticSocket, timeoutMs: number): Promise<{ ok: true } | { ok: false; reason: string }> {
+function waitForOpen(socket: DomesticSocket, timeoutMs: number, refused?: () => unknown): Promise<{ ok: true } | { ok: false; reason: string }> {
   if (socket.readyState === OPEN) return Promise.resolve({ ok: true });
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve({ ok: false, reason: "The provider did not answer in time. Check the address and the network." }), timeoutMs);
+    let settled = false;
+    const finish = (result: { ok: true } | { ok: false; reason: string }): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+    const timer = setTimeout(() => finish({ ok: false, reason: "The provider did not answer in time. Check the address and the network." }), timeoutMs);
     timer.unref();
-    socket.on("open", () => { clearTimeout(timer); resolve({ ok: true }); });
-    socket.on("error", (error) => { clearTimeout(timer); resolve({ ok: false, reason: `Could not reach the provider: ${error.message}` }); });
+    socket.on("open", () => finish({ ok: true }));
+    socket.on("error", (error) => finish({ ok: false, reason: `Could not reach the provider: ${error.message}` }));
+    if (refused) {
+      // ws reports a non-101 handshake only as unexpected-response; waiting for a later close would stall the notice.
+      (socket as unknown as { on: (event: string, listener: () => void) => void }).on("unexpected-response", () => finish({ ok: false, reason: "handshake refused" }));
+    }
   });
 }
 

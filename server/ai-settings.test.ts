@@ -30,7 +30,8 @@ describe("AI settings migration", () => {
     const caps = legacyCapabilityChoices(legacy);
     expect(caps!.image?.modelId).toBe("own:doubao-seedream-5.0-flash");
     expect(caps!.video?.modelId).toBe("own:seedance-1-0-pro");
-    expect(caps!.voice?.modelId).toBe("own:elevenlabs");
+    expect(caps!.tts?.modelId).toBe("own:elevenlabs");
+    expect(caps!.voice).toBeUndefined();
     expect(caps!.judge?.modelId).toBe("own:deepseek/deepseek-v4-flash");
     expect(caps!.call?.modelId).toBe("own:gpt-realtime");
     expect(legacyCapabilityChoices({} as AppConfig)).toEqual({});

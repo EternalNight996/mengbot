@@ -28,7 +28,8 @@ export function nestedKeyStatus(cfg: AppConfig) {
     workersAiToken: keyStatus(cfg.decider?.workersAiToken),
     openaiImageApiKey: keyStatus(cfg.imageGen?.key),
     customImageApiKey: keyStatus(cfg.imageGen?.customApiKey),
-    openaiLiveKey: keyStatus(usableLiveKey(cfg.live)),
+    openaiLiveKey: keyStatus(cfg.live?.provider === "volcengine" ? undefined : usableLiveKey(cfg.live)),
+    volcengineLiveKey: keyStatus(cfg.live?.provider === "volcengine" ? usableLiveKey(cfg.live) : undefined),
   };
 }
 

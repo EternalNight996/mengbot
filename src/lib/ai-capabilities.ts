@@ -1,16 +1,37 @@
 /**
- * The five model capabilities behind Settings → AI. A capability either stays automatic (the
+ * The seven model capabilities behind Settings → AI. A capability either stays automatic (the
  * first available model, MengBot aggregate before the person's own accounts) or pins one model.
+ * Reading aloud (tts) and voice input (asr) are configured separately: each owns its model list,
+ * entitlement and fixed choice.
  *
  * This module is deliberately pure: the screen, the tests and any future call-site resolver read
  * the same answer from the same inputs. No network here.
  */
 import type { ConfigStatus } from "@/state/store";
 import type { AggregateUsage } from "@/lib/aggregate-quota";
+import type { SpeechRoutingView } from "@/lib/speech-routing";
 import type { AiCapabilityChoice, AiCapabilityId, AiSettingsView } from "../../shared/ai-settings";
-import { aiModelName, aiModelSource } from "../../shared/ai-settings";
+import { aiModelName, aiModelSource, legacyVoiceSlotForModel } from "../../shared/ai-settings";
 import type { KeyId } from "@/components/keys/key-catalog";
 import type { LocaleKey } from "@/locales";
+
+/** Readiness projection for an aggregate model. Missing means legacy/unknown, never verified. */
+export type ModelReadinessState = "verified" | "degraded" | "unavailable" | "unknown";
+export interface ModelReadiness {
+  state: ModelReadinessState;
+  routeReady: boolean | null;
+  reason: string | null;
+  /** False for capabilities such as image/tts/asr/video/realtime that are not gateway-routed/model-diagnosed. */
+  applicable?: boolean;
+  reasonCodes?: string[];
+  lastRealSuccessAt?: string | number | null;
+  lastRealFailureAt?: string | number | null;
+  recent?: { windowHours?: number; success?: number | null; error?: number | null; [key: string]: unknown } | null;
+  observedAt?: string | number | null;
+  stale?: boolean;
+  source?: string;
+  [key: string]: unknown;
+}
 
 export interface AiModel {
   /** `mb:` or `own:` plus the provider's own model id; persisted as the override. */
@@ -33,6 +54,8 @@ export interface AiModel {
   upstreamOff?: boolean;
   /** That channel's reason, in the gateway's words. */
   upstreamReason?: string;
+  /** Server readiness projection. Only aggregate verified rows count as healthy for recommendation. */
+  readiness?: ModelReadiness;
   /** The vendor, for the row's icon. */
   vendor?: string;
   /** Short per-unit price from the gateway, e.g. "¥0.20/张". */
@@ -60,23 +83,77 @@ export interface AiCatalogModel {
   connected?: boolean;
   /** The gateway's own probe: false means the upstream channel is not open yet. */
   available?: boolean;
+  /** Always present on a current server; same value as `reason` for compatibility. */
+  availabilityReason?: string | null;
   /** Why that channel is closed, in the gateway's words ("上游未开通"). */
-  reason?: string;
+  reason?: string | null;
+  availabilityScope?: string;
+  upstreamHealth?: Record<string, unknown>;
+  /** Recent real-traffic readiness from apikey. Absent on legacy servers → unknown. */
+  readiness?: ModelReadiness;
   /** The vendor the gateway attributes the model to, for its icon ("deepseek", "bytedance"). */
   vendor?: string;
 }
 
+export interface AiCatalogCapabilities {
+  chat: AiCatalogModel[];
+  image: AiCatalogModel[];
+  video: AiCatalogModel[];
+  call: AiCatalogModel[];
+  /** Read aloud / speech synthesis. */
+  tts: AiCatalogModel[];
+  /** Voice input / transcription. */
+  asr: AiCatalogModel[];
+  judge: AiCatalogModel[];
+}
+
 export interface AiCatalogResponse {
   origin: "aggregate" | "static";
-  capabilities: {
-    chat: AiCatalogModel[];
-    image: AiCatalogModel[];
-    video: AiCatalogModel[];
-    call: AiCatalogModel[];
-    voice: { tts: AiCatalogModel[]; asr: AiCatalogModel[] };
-    judge: AiCatalogModel[];
-  };
+  capabilities: AiCatalogCapabilities;
   recent?: Array<{ at: number; capability: AiCapabilityId; operation: string; source: "mb" | "own" | "none"; model: string; reason: string; fallbackFrom?: string }>;
+}
+
+/** The historical wire shape nested read-aloud and voice-input under `voice`; read compatibility only. */
+export interface LegacyAiCatalogCapabilities {
+  chat?: AiCatalogModel[]; image?: AiCatalogModel[]; video?: AiCatalogModel[]; call?: AiCatalogModel[];
+  /** Optional split keys: a new server's own answer, or absent on an old one. */
+  tts?: AiCatalogModel[]; asr?: AiCatalogModel[];
+  voice?: { tts?: AiCatalogModel[]; asr?: AiCatalogModel[] }; judge?: AiCatalogModel[];
+}
+export interface LegacyAiCatalogResponse {
+  origin: "aggregate" | "static";
+  capabilities: LegacyAiCatalogCapabilities;
+  recent?: AiCatalogResponse["recent"];
+}
+export type AiCatalogInput = AiCatalogResponse | LegacyAiCatalogResponse;
+
+/** One shelf, accepting both the split response and an older server's nested `voice` buckets. */
+export function catalogRows(capabilities: AiCatalogCapabilities | LegacyAiCatalogCapabilities | undefined, capability: AiCapabilityId): AiCatalogModel[] {
+  const caps = capabilities as LegacyAiCatalogCapabilities | undefined;
+  const own = caps?.[capability];
+  // A new key wins whenever it is present (even as an empty list), so a server that sends both
+  // shapes never duplicates or resurrects legacy rows.
+  if (Array.isArray(own)) return own;
+  if (capability === "tts" || capability === "asr") {
+    const legacy = caps?.voice?.[capability];
+    if (Array.isArray(legacy)) return legacy;
+  }
+  return [];
+}
+
+/** Canonical seven-shelf view: legacy `voice.tts` / `voice.asr` become independent tts / asr shelves. */
+export function normalizeAiCatalog(catalog: AiCatalogInput | null | undefined): AiCatalogResponse | null {
+  if (!catalog || typeof catalog !== "object") return null;
+  const caps = catalog.capabilities as LegacyAiCatalogCapabilities | undefined;
+  const rows = (value: unknown): AiCatalogModel[] => Array.isArray(value) ? [...value as AiCatalogModel[]] : [];
+  return {
+    origin: catalog.origin === "static" ? "static" : "aggregate",
+    capabilities: {
+      chat: rows(caps?.chat), image: rows(caps?.image), video: rows(caps?.video), call: rows(caps?.call),
+      tts: rows(catalogRows(caps, "tts")), asr: rows(catalogRows(caps, "asr")), judge: rows(caps?.judge),
+    },
+    ...(Array.isArray(catalog.recent) ? { recent: catalog.recent } : {}),
+  };
 }
 
 export const CAPABILITY_LABEL_KEY: Record<AiCapabilityId, LocaleKey> = {
@@ -84,7 +161,8 @@ export const CAPABILITY_LABEL_KEY: Record<AiCapabilityId, LocaleKey> = {
   image: "settings.ai.capability.image",
   video: "settings.ai.capability.video",
   call: "settings.ai.capability.call",
-  voice: "settings.ai.capability.voice",
+  tts: "settings.ai.capability.tts",
+  asr: "settings.ai.capability.asr",
   judge: "settings.ai.capability.judge",
 };
 
@@ -93,7 +171,8 @@ export const CAPABILITY_DESCRIPTION_KEY: Record<AiCapabilityId, LocaleKey> = {
   image: "settings.ai.capability.image.desc",
   video: "settings.ai.capability.video.desc",
   call: "settings.ai.capability.call.desc",
-  voice: "settings.ai.capability.voice.desc",
+  tts: "settings.ai.capability.tts.desc",
+  asr: "settings.ai.capability.asr.desc",
   judge: "settings.ai.capability.judge.desc",
 };
 
@@ -102,20 +181,22 @@ export const CAPABILITY_ICON: Record<AiCapabilityId, string> = {
   image: "image",
   video: "video",
   call: "phone",
-  voice: "mic",
+  tts: "volume",
+  asr: "mic",
   judge: "scan",
 };
 
-/** The order the rows are shown in. */
-export const CAPABILITY_ORDER: readonly AiCapabilityId[] = ["chat", "image", "video", "call", "voice", "judge"];
+/** The order the rows are shown in: read-aloud and voice-input each have their own card. */
+export const CAPABILITY_ORDER: readonly AiCapabilityId[] = ["chat", "image", "video", "call", "tts", "asr", "judge"];
 
-/** The aggregate capability that has to be switched on for a MengBot model to be usable. */
+/** The aggregate entitlement that has to be switched on for a MengBot model to be usable. */
 export const AGGREGATE_CAPABILITY: Record<AiCapabilityId, string> = {
   chat: "chat",
   image: "image",
   video: "video",
   call: "realtime",
-  voice: "tts",
+  tts: "tts",
+  asr: "asr",
   judge: "decision",
 };
 
@@ -152,6 +233,54 @@ export function takeoverOffPatch(
   };
 }
 
+/**
+ * One frontend compatibility fold for a server view that still speaks the single `voice` slot.
+ * New tts/asr fields always win; only when neither exists does a legacy fixed/auto voice choice
+ * seed tts while asr starts automatic. The legacy key never travels back into a new save.
+ */
+export function normalizeAiSettingsView(raw: AiSettingsView): AiSettingsView {
+  type ChoiceMap = Record<string, AiCapabilityChoice>;
+  type TextMap = Record<string, string>;
+  const legacy = raw as unknown as { caps?: ChoiceMap; capsBeforeForce?: ChoiceMap; assigned?: TextMap; disabled?: string[] };
+  const withoutVoice = (source: ChoiceMap | undefined): ChoiceMap => { const next = { ...(source ?? {}) }; delete next.voice; return next; };
+  const fillLegacyChoice = (map: ChoiceMap, legacyChoice: AiCapabilityChoice | undefined) => {
+    if (!legacyChoice) return;
+    // Explicit new slots always survive; the legacy choice only fills slots still unset.
+    if (legacyChoice.mode === "auto") {
+      for (const slot of ["tts", "asr"] as const) if (map[slot] === undefined) map[slot] = { ...legacyChoice };
+      return;
+    }
+    const target = legacyVoiceSlotForModel(legacyChoice.modelId);
+    const other = target === "tts" ? "asr" : "tts";
+    if (map[target] === undefined) map[target] = legacyChoice;
+    if (map[other] === undefined) map[other] = { mode: "auto" };
+  };
+  const caps = withoutVoice(legacy.caps);
+  fillLegacyChoice(caps, legacy.caps?.voice);
+  const before = withoutVoice(legacy.capsBeforeForce);
+  fillLegacyChoice(before, legacy.capsBeforeForce?.voice);
+  const assigned = { ...(legacy.assigned ?? {}) };
+  const legacyAssigned = assigned.voice;
+  delete assigned.voice;
+  if (typeof legacyAssigned === "string" && legacyAssigned) {
+    const target = legacyVoiceSlotForModel(legacyAssigned);
+    if (assigned[target] === undefined) assigned[target] = legacyAssigned;
+  }
+  const rawDisabled = Array.isArray(legacy.disabled) ? legacy.disabled : [];
+  const disabled: AiCapabilityId[] = [];
+  for (const id of rawDisabled) {
+    if (id === "voice") { for (const slot of ["tts", "asr"] as const) if (!disabled.includes(slot)) disabled.push(slot); }
+    else if ((CAPABILITY_ORDER as readonly string[]).includes(id) && !disabled.includes(id as AiCapabilityId)) disabled.push(id as AiCapabilityId);
+  }
+  return {
+    ...raw,
+    caps: caps as AiSettingsView["caps"],
+    capsBeforeForce: before as AiSettingsView["capsBeforeForce"],
+    assigned: assigned as AiSettingsView["assigned"],
+    disabled,
+  };
+}
+
 export const AI_MODEL_CATALOG: readonly AiModel[] = [
   // Language / chat: the four stable MengBot aliases. The live catalogue replaces this list.
   { id: "mb:mengbot-deepseek-flash", capability: "chat", label: "mengbot-deepseek-flash", kind: "对话", source: "mengbot", provider: "MengBot 聚合", priority: 0, operation: "chat" },
@@ -177,15 +306,16 @@ export const AI_MODEL_CATALOG: readonly AiModel[] = [
   { id: "own:glm-realtime", capability: "call", label: "GLM Realtime", kind: "实时语音", source: "own", provider: "智谱", priority: 2, keyId: "liveDomestic" },
   { id: "own:minimax-realtime", capability: "call", label: "MiniMax Realtime", kind: "实时语音", source: "own", provider: "MiniMax", priority: 3, keyId: "liveDomestic" },
   { id: "own:moss-realtime", capability: "call", label: "MOSS Realtime", kind: "实时语音", source: "own", provider: "MOSS", priority: 4, keyId: "liveDomestic" },
-  // Speech
-  { id: "mb:minimax-speech-2.8-hd", capability: "voice", label: "MiniMax Speech 2.8 HD", kind: "语音合成", source: "mengbot", provider: "MengBot 聚合", priority: 0, why: "支持语音、余额可用、优先级最高" },
-  { id: "mb:minimax-speech-2.8-turbo", capability: "voice", label: "MiniMax Speech 2.8 Turbo", kind: "语音合成", source: "mengbot", provider: "MengBot 聚合", priority: 1 },
-  { id: "mb:wand-asr-v1", capability: "voice", label: "Wand ASR v1", kind: "录音转写", source: "mengbot", provider: "MengBot 聚合", priority: 2 },
-  { id: "own:elevenlabs", capability: "voice", label: "ElevenLabs", kind: "语音合成", source: "own", provider: "ElevenLabs", priority: 0, keyId: "elevenlabs" },
-  { id: "own:fish-audio", capability: "voice", label: "Fish Audio", kind: "语音合成", source: "own", provider: "Fish Audio", priority: 1, keyId: "fishAudio" },
-  { id: "own:gemini-tts", capability: "voice", label: "Gemini TTS", kind: "语音合成", source: "own", provider: "Gemini", priority: 2, keyId: "geminiTts" },
-  { id: "own:moss-tts", capability: "voice", label: "MOSS TTS", kind: "语音合成", source: "own", provider: "MOSS", priority: 3, keyId: "mossVoice" },
-  { id: "own:system-voice", capability: "voice", label: "System voice", labelKey: "settings.ai.fallback.systemVoice", kind: "system", kindKey: "settings.ai.kind.tts", source: "own", provider: "system", priority: 4 },
+  // Read aloud / speech synthesis (tts)
+  { id: "mb:minimax-speech-2.8-hd", capability: "tts", label: "MiniMax Speech 2.8 HD", kind: "语音合成", kindKey: "settings.ai.kind.tts", source: "mengbot", provider: "MengBot 聚合", priority: 0, operation: "tts", why: "支持语音合成、余额可用、优先级最高" },
+  { id: "mb:minimax-speech-2.8-turbo", capability: "tts", label: "MiniMax Speech 2.8 Turbo", kind: "语音合成", kindKey: "settings.ai.kind.tts", source: "mengbot", provider: "MengBot 聚合", priority: 1, operation: "tts" },
+  { id: "own:elevenlabs", capability: "tts", label: "ElevenLabs", kind: "语音合成", kindKey: "settings.ai.kind.tts", source: "own", provider: "ElevenLabs", priority: 0, operation: "tts", keyId: "elevenlabs" },
+  { id: "own:fish-audio", capability: "tts", label: "Fish Audio", kind: "语音合成", kindKey: "settings.ai.kind.tts", source: "own", provider: "Fish Audio", priority: 1, operation: "tts", keyId: "fishAudio" },
+  { id: "own:gemini-tts", capability: "tts", label: "Gemini TTS", kind: "语音合成", kindKey: "settings.ai.kind.tts", source: "own", provider: "Gemini", priority: 2, operation: "tts", keyId: "geminiTts" },
+  { id: "own:moss-tts", capability: "tts", label: "MOSS TTS", kind: "语音合成", kindKey: "settings.ai.kind.tts", source: "own", provider: "MOSS", priority: 3, operation: "tts", keyId: "mossVoice" },
+  { id: "own:system-voice", capability: "tts", label: "System voice", labelKey: "settings.ai.fallback.systemVoice", kind: "system", kindKey: "settings.ai.kind.tts", source: "own", provider: "system", priority: 4, operation: "tts" },
+  // Voice input / transcription (asr)
+  { id: "mb:wand-asr-v1", capability: "asr", label: "Wand ASR v1", kind: "录音转写", kindKey: "settings.ai.kind.asr", source: "mengbot", provider: "MengBot 聚合", priority: 0, operation: "asr", why: "支持语音转写、余额可用、优先级最高" },
   // Judgement and extraction
   { id: "mb:DeepSeek-V4.1-Flash", capability: "judge", label: "DeepSeek V4.1 Flash", kind: "判断 · 便宜快", source: "mengbot", provider: "MengBot 聚合", priority: 0, why: "支持判断与提取、余额可用、优先级最高" },
   { id: "mb:GLM-5.3-FlashX", capability: "judge", label: "GLM-5.3 FlashX", kind: "判断 · 快速", source: "mengbot", provider: "MengBot 聚合", priority: 1 },
@@ -212,6 +342,8 @@ export function modelForId(id: string, capability: AiCapabilityId): AiModel {
 
 export interface ModelAvailability extends AiModel {
   connected: boolean;
+  /** True only for an aggregate row with recent real-traffic verification. Own rows keep their own connection rule. */
+  verified?: boolean;
   /** A code when disconnected, or when the aggregate has not opened this capability. */
   note?: "balance" | "not-connected" | "plan-off" | "not-configured" | "unknown-fixed" | "upstream-off";
 }
@@ -222,8 +354,45 @@ function aggregateReady(usage: AggregateUsage | null | undefined): boolean {
 
 /** Whether one own model's provider has what it needs. Each branch names the exact credential the
  * row's “去配置” would open, never a fuzzy “something is configured”. */
-function ownModelConnected(model: AiModel, config: ConfigStatus | null | undefined): boolean {
+const SPEECH_OWN_PROVIDERS: Record<string, string> = {
+  "own:elevenlabs": "elevenlabs","own:fish-audio": "fish","own:gemini-tts": "gemini","own:moss-tts": "moss","own:system-voice": "system",
+};
+
+/** Read-aloud rows stay selectable while MengBot is the default when their self-configured TTS provider is available. */
+function ownTtsModelConnected(modelId: string, config: ConfigStatus | null | undefined, routing?: Pick<SpeechRoutingView, "tts" | "asr"> | null): boolean {
+  const provider = SPEECH_OWN_PROVIDERS[modelId];
+  if (!provider) return false;
+  const options = routing?.tts?.ownOptions ?? config?.tts?.ownOptions ?? [];
+  const exact = options.find((option) => option.id === modelId) ?? options.find((option) => option.provider === provider)
+    ?? (provider === "system" ? options.find((option) => option.provider === "local" || /system|sapi/i.test(option.id)) : undefined);
+  if (exact) return exact.ready;
+  const tts = routing?.tts ?? config?.tts;
+  const ownAvailable = routing?.tts?.ownAvailable ?? config?.tts?.ownAvailable;
+  if (provider === "system") return tts?.ready === true && tts.provider === "system";
+  if (ownAvailable === false) return false;
+  return tts?.ready === true && tts?.provider === provider;
+}
+
+/** Voice-input rows are judged only by the ASR route/options, never by the read-aloud provider. */
+function ownAsrModelConnected(model: AiModel, config: ConfigStatus | null | undefined, routing?: Pick<SpeechRoutingView, "tts" | "asr"> | null): boolean {
+  const options = routing?.asr?.ownOptions ?? config?.transcribe?.ownOptions ?? [];
+  const exact = options.find((option) => option.id === model.id)
+    ?? options.find((option) => option.provider === model.provider || (option.model && option.model === model.id.replace(/^own:/, "")));
+  if (exact) return exact.ready;
+  const asr = routing?.asr ?? config?.transcribe;
+  const ownAvailable = routing?.asr?.ownAvailable ?? config?.transcribe?.ownAvailable;
+  if (ownAvailable === false) return false;
+  return asr?.ready === true && asr?.provider === model.provider;
+}
+
+function ownModelConnected(model: AiModel, config: ConfigStatus | null | undefined, routing?: Pick<SpeechRoutingView, "tts" | "asr"> | null): boolean {
   if (!config) return false;
+  // Dynamically listed speech rows are judged against their own route, never a merged TTS/ASR pool.
+  if (model.capability === "asr") return ownAsrModelConnected(model, config, routing);
+  if (model.capability === "tts" && !SPEECH_OWN_PROVIDERS[model.id]) {
+    const exact = (routing?.tts?.ownOptions ?? config.tts?.ownOptions ?? []).find((option) => option.id === model.id || (option.model && option.model === model.id.replace(/^own:/, "")));
+    if (exact) return exact.ready;
+  }
   switch (model.id) {
     case "own:gpt-image-2": return config.imageGen?.openaiConfigured === true || config.openai?.configured === true;
     case "own:grok-imagine-image-2.0": return config.imageGen?.xaiConfigured === true || config.xai?.configured === true;
@@ -235,11 +404,11 @@ function ownModelConnected(model: AiModel, config: ConfigStatus | null | undefin
     case "own:glm-realtime": return config.live?.configured === true && config.live.provider === "zhipu";
     case "own:minimax-realtime": return config.live?.configured === true && config.live.provider === "minimax";
     case "own:moss-realtime": return config.live?.configured === true && config.live.provider === "moss";
-    case "own:elevenlabs": return config.tts?.ready === true && config.tts.provider === "elevenlabs";
-    case "own:fish-audio": return config.tts?.ready === true && config.tts.provider === "fish";
-    case "own:gemini-tts": return config.tts?.ready === true && config.tts.provider === "gemini";
-    case "own:moss-tts": return config.tts?.ready === true && config.tts.provider === "moss";
-    case "own:system-voice": return config.tts?.ready === true && config.tts.provider === "system";
+    case "own:elevenlabs":
+    case "own:fish-audio":
+    case "own:gemini-tts":
+    case "own:moss-tts":
+    case "own:system-voice": return ownTtsModelConnected(model.id, config, routing);
     case "own:deepseek": return config.decider?.configured === true && config.decider.provider === "jev" && config.deepseek?.configured === true;
     case "own:openrouter": return config.decider?.configured === true && config.decider.provider === "openrouter";
     case "own:workersai": return config.decider?.configured === true && config.decider.provider === "workersai";
@@ -248,29 +417,40 @@ function ownModelConnected(model: AiModel, config: ConfigStatus | null | undefin
   }
 }
 
-function modelAvailability(model: AiModel, config: ConfigStatus | null | undefined, usage: AggregateUsage | null | undefined): ModelAvailability {
+function modelAvailability(model: AiModel, config: ConfigStatus | null | undefined, usage: AggregateUsage | null | undefined, routing?: Pick<SpeechRoutingView, "tts" | "asr"> | null): ModelAvailability {
   // A model the server listed from a configured instance: only that server can see the instance, so its
   // answer is final. The local switch below only knows the built-in providers.
   // A row the server or the instance list already judged (own, or a subscription plan) keeps that answer; only the
   // aggregate shelf is re-judged here from the gateway's own usage.
   if (model.source !== "mengbot" && typeof model.connected === "boolean") {
-    return { ...model, connected: model.connected, ...(model.connected ? {} : { note: "not-configured" as const }) };
+    return { ...model, verified: false, connected: model.connected, ...(model.connected ? {} : { note: "not-configured" as const }) };
   }
   if (model.source === "mengbot") {
     if (!aggregateReady(usage)) {
-      return { ...model, connected: false, note: usage?.failure ? "balance" : "not-connected" };
+      return { ...model, verified: false, connected: false, note: usage?.failure ? "balance" : "not-connected" };
     }
-    // The gateway shelved it but its upstream channel is closed: list it, grey it, say why.
-    if (model.upstreamOff) return { ...model, connected: false, note: "upstream-off" };
+    const readiness = model.readiness ?? {
+      state: "unknown" as const,
+      routeReady: !model.upstreamOff,
+      applicable: model.operation === "chat" || model.operation === "judge",
+      reason: model.upstreamReason ?? (model.upstreamOff ? "上游暂不可用" : "尚未取得实测结果"),
+      source: "legacy",
+    };
+    const gatewayReadiness = readiness.applicable !== false && readiness.source !== "not_applicable";
+    // Degraded/unavailable or a non-routable unknown is not a choice, but only for gateway-applicable
+    // readiness. Image/tts/asr/video/realtime keep their legacy availability and local-adapter rules.
+    const blocked = model.upstreamOff || (gatewayReadiness && (readiness.state === "degraded" || readiness.state === "unavailable"
+      || (readiness.state === "unknown" && readiness.routeReady !== true)));
+    if (blocked) return { ...model, readiness, verified: false, connected: false, note: "upstream-off" };
     const capability = model.operation === "asr" ? "asr" : AGGREGATE_CAPABILITY[model.capability];
-    if (usage?.caps?.[capability] === true) return { ...model, connected: true };
+    if (usage?.caps?.[capability] === true) return { ...model, readiness, verified: gatewayReadiness && readiness.state === "verified", connected: true };
     // A plan that does not mention the capability says nothing about it; a catalogue row that the
     // gateway listed and priced is callable. Only an explicit false hides it.
-    if (usage?.caps && Object.hasOwn(usage.caps, capability)) return { ...model, connected: false, note: "plan-off" };
-    return { ...model, connected: true };
+    if (usage?.caps && Object.hasOwn(usage.caps, capability)) return { ...model, readiness, verified: false, connected: false, note: "plan-off" };
+    return { ...model, readiness, verified: gatewayReadiness && readiness.state === "verified", connected: true };
   }
-  const connected = ownModelConnected(model, config);
-  return { ...model, connected, ...(connected ? {} : { note: "not-configured" }) };
+  const connected = ownModelConnected(model, config, routing);
+  return { ...model, verified: false, connected, ...(connected ? {} : { note: "not-configured" }) };
 }
 
 /** Every model for a capability, connected first, then the catalog order. Disconnected rows stay
@@ -284,16 +464,62 @@ function kindOf(operation: AiModel["operation"]): { kind: string; kindKey: Local
   return operation === "image" ? { kind: "image", kindKey: "settings.ai.kind.image" } : { kind: "video", kindKey: "settings.ai.kind.video" };
 }
 
-function catalogModels(catalog: AiCatalogResponse, capability: AiCapabilityId): AiModel[] {
-  const groups: AiCatalogModel[] = (capability === "voice"
-    ? [...(catalog.capabilities.voice?.tts ?? []), ...(catalog.capabilities.voice?.asr ?? [])]
-    : catalog.capabilities[capability]) ?? [];
+/**
+ * Keep the server's readiness in a defensive shape. A server predating readiness stays selectable as
+ * an unknown legacy row when it was sellable, but is never promoted to verified.
+ */
+function readinessOf(entry: AiCatalogModel): ModelReadiness {
+  const raw = entry.readiness;
+  const fallbackReason = entry.availabilityReason || entry.reason || null;
+  const legacyRouteReady = entry.available !== false;
+  if (!raw || typeof raw !== "object") {
+    const gatewayApplicable = entry.operation === "chat" || entry.operation === "judge";
+    return {
+      state: "unknown",
+      routeReady: legacyRouteReady,
+      applicable: gatewayApplicable,
+      reason: gatewayApplicable ? (legacyRouteReady ? fallbackReason ?? "尚未取得实测结果" : fallbackReason ?? "网关未提供可用性状态") : fallbackReason,
+      source: "legacy",
+    };
+  }
+  const state: ModelReadinessState = raw.state === "verified" || raw.state === "degraded" || raw.state === "unavailable" || raw.state === "unknown"
+    ? raw.state : "unknown";
+  if (raw.applicable === false || raw.source === "not_applicable") {
+    return {
+      ...raw,
+      state,
+      routeReady: typeof raw.routeReady === "boolean" ? raw.routeReady : null,
+      applicable: false,
+      reason: typeof raw.reason === "string" && raw.reason.trim() ? raw.reason.trim() : null,
+    };
+  }
+  const routeReady = raw.routeReady === true;
+  return {
+    ...raw,
+    state,
+    routeReady,
+    applicable: true,
+    reason: typeof raw.reason === "string" && raw.reason.trim()
+      ? raw.reason.trim()
+      : state === "verified" ? null : fallbackReason ?? (routeReady ? "尚未取得实测结果" : "网关未提供可用性状态"),
+  };
+}
+
+function catalogModels(catalog: AiCatalogInput, capability: AiCapabilityId): AiModel[] {
+  // Read one shelf only. Legacy `voice.tts/asr` are mapped in catalogRows; tts never borrows asr or vice versa.
+  const groups: AiCatalogModel[] = catalogRows(catalog.capabilities, capability);
   // Judgement is a chat model asked a yes/no question: when the shelf has no decision rows of its own,
   // the conversation models are what would answer it, so offer them rather than an empty list.
-  const fallback = capability === "judge" && groups.length === 0 ? catalog.capabilities.chat ?? [] : null;
+  const fallback = capability === "judge" && groups.length === 0 ? (catalog.capabilities.chat ?? []) : null;
   return (fallback ?? groups).map((entry, index) => {
     const kind = kindOf(entry.operation);
     const source = entry.source === "own" ? "own" as const : "mengbot" as const;
+    const readiness = source === "mengbot" ? readinessOf(entry) : undefined;
+    const gatewayReadiness = readiness !== undefined && readiness.applicable !== false && readiness.source !== "not_applicable";
+    const upstreamOff = source === "mengbot" && (
+      entry.available === false || (gatewayReadiness && (readiness!.state === "degraded" || readiness!.state === "unavailable"
+        || (readiness!.state === "unknown" && readiness!.routeReady !== true)))
+    );
     return {
       id: entry.id,
       capability,
@@ -306,12 +532,43 @@ function catalogModels(catalog: AiCatalogResponse, capability: AiCapabilityId): 
       ...(fallback ? { operation: "chat" as const } : {}),
       ...(typeof entry.connected === "boolean" ? { connected: entry.connected } : {}),
       ...(entry.vendor ? { vendor: entry.vendor } : {}),
-      ...(entry.available === false ? { upstreamOff: true } : {}),
-      ...(entry.reason ? { upstreamReason: entry.reason } : {}),
-      priority: index,
+      ...(upstreamOff ? { upstreamOff: true } : {}),
+      // Gateway-applicable readiness owns the health reason. Non-applicable rows were closed by the
+      // legacy catalog/upstream check, so its concrete availability reason wins over the generic
+      // "not gateway routed" readiness explanation.
+      ...(upstreamOff ? { upstreamReason: gatewayReadiness
+        ? readiness?.reason ?? entry.availabilityReason ?? entry.reason ?? "上游暂不可用"
+        : entry.availabilityReason || entry.reason || readiness?.reason || "上游暂不可用" } : {}),
+      ...(readiness ? { readiness } : {}),
+      ...(entry.upstreamHealth ? { upstreamHealth: entry.upstreamHealth } : {}),
+      ...(entry.availabilityScope ? { availabilityScope: entry.availabilityScope } : {}),
+      // Product choice for Language & chat: put the preferred DeepSeek V4.1 Flash SKU first
+      // only after real traffic verifies it. Merely being listed/sellable must not recommend it.
+      // Other capabilities keep the gateway directory order.
+      priority: capability === "chat" && entry.id === "mb:deepseek-v4-1-flash-261214" && gatewayReadiness && readiness?.state === "verified" && !upstreamOff ? -1 : index,
       operation: entry.operation,
       ...(entry.price ? { priceLabel: entry.price } : {}),
     };
+  });
+}
+
+/** Dedicated speech adapters: TTS comes only from the read-aloud options and ASR only from voice-input options. */
+function speechOwnRows(capability: "tts" | "asr", config: ConfigStatus | null | undefined, routing?: Pick<SpeechRoutingView, "tts" | "asr"> | null): AiModel[] {
+  const options = capability === "tts"
+    ? routing?.tts?.ownOptions ?? config?.tts?.ownOptions ?? []
+    : routing?.asr?.ownOptions ?? config?.transcribe?.ownOptions ?? [];
+  const seen = new Set<string>();
+  return options.flatMap((option, index) => {
+    const id = option.id.startsWith("own:") ? option.id : `own:${option.id}`;
+    if (!option.id.trim() || seen.has(id)) return [];
+    seen.add(id);
+    return [{
+      id, capability, label: option.label || option.model || option.provider || id, source: "own" as const,
+      kind: capability === "tts" ? "speech" : "transcription",
+      kindKey: capability === "tts" ? "settings.ai.kind.tts" as const : "settings.ai.kind.asr" as const,
+      provider: option.label || option.provider || option.model || "", priority: 20 + index, connected: option.ready,
+      ...(option.provider ? { vendor: option.provider } : {}), operation: capability,
+    }];
   });
 }
 
@@ -319,8 +576,9 @@ export function capabilityModels(
   capability: AiCapabilityId,
   config: ConfigStatus | null | undefined,
   usage: AggregateUsage | null | undefined,
-  catalog?: AiCatalogResponse | null,
+  catalog?: AiCatalogInput | null,
   ownModels: readonly AiModel[] = [],
+  speechRouting?: Pick<SpeechRoutingView, "tts" | "asr"> | null,
 ): ModelAvailability[] {
   const offline = catalog?.origin === "static";
   const aggregate = catalog
@@ -330,19 +588,28 @@ export function capabilityModels(
     : capability === "image" ? "settings.ai.kind.image"
     : capability === "video" ? "settings.ai.kind.video"
       : capability === "call" ? "settings.ai.kind.call"
-        : capability === "judge" ? "settings.ai.kind.judge" : "settings.ai.kind.tts";
+        : capability === "tts" ? "settings.ai.kind.tts"
+          : capability === "asr" ? "settings.ai.kind.asr"
+            : "settings.ai.kind.judge";
+  const staticOwn = AI_MODEL_CATALOG.filter((model) => model.capability === capability && model.source === "own"
+    && !(capability === "image" && model.id === "own:custom-image" && config?.imageGen?.provider === "custom" && config.imageGen.customModel)
+    && !(capability === "video" && model.id === "own:custom-video" && config?.videoGen?.model));
+  // Live instance rows cover chat/realtime. Dedicated speech options fill the tts/asr shelves with the
+  // adapters this computer can actually dial; a catalogue/static row with the same id stays the single row.
+  const liveOwn = [
+    ...ownModels.filter((model) => model.capability === capability),
+    ...(capability === "tts" || capability === "asr" ? speechOwnRows(capability, config, speechRouting) : []),
+  ].filter((model, index, all) => !aggregate.some((row) => row.id === model.id) && !staticOwn.some((row) => row.id === model.id)
+    && all.findIndex((row) => row.id === model.id) === index);
   const listed = [
     ...aggregate,
-    ...AI_MODEL_CATALOG.filter((model) => model.capability === capability && model.source === "own"
-      && !(capability === "image" && model.id === "own:custom-image" && config?.imageGen?.provider === "custom" && config.imageGen.customModel)
-      && !(capability === "video" && model.id === "own:custom-video" && config?.videoGen?.model)),
-    // The models of the providers this window can really run. They are live rows, not catalogue
-    // entries: `own:<instanceId>/<model>` is the id the server resolves a pinned chat choice from.
-    ...ownModels.filter((model) => model.capability === capability && !aggregate.some((row) => row.id === model.id)),
+    ...staticOwn,
+    ...liveOwn,
   ].map((model) => modelAvailability({
     ...model,
-    kindKey: model.kindKey ?? (capability === "voice" && /asr|transcribe/i.test(model.id) ? "settings.ai.kind.asr" : defaultKind),
-  } as AiModel, config, usage));
+    // TTS and ASR are explicit capabilities now; never guess one from a model id inside a merged shelf.
+    kindKey: model.kindKey ?? defaultKind,
+  } as AiModel, config, usage, speechRouting));
   // The old screens saved the provider's own model id. If this build's catalog does not list it,
   // add it from the saved config instead of hiding a working connection behind "去配置".
   const saved = capability === "image" ? config?.imageGen?.customModel?.trim()
@@ -358,7 +625,13 @@ export function capabilityModels(
       });
     }
   }
-  return listed.sort((a, b) => Number(b.connected) - Number(a.connected) || a.priority - b.priority);
+  // Per-model switches in the unified registry remove a model from global choices and auto candidates.
+  // Existing conversations are not interrupted and provider credentials remain intact.
+  const switchedOff = new Set(config?.ai?.disabledModels ?? []);
+  const healthRank = (model: ModelAvailability) => model.source !== "mengbot" ? 0
+    : model.readiness?.state === "verified" || model.readiness?.source === "legacy"
+      || model.readiness?.applicable === false || model.readiness?.source === "not_applicable" ? 0 : 1;
+  return listed.filter((model) => !switchedOff.has(model.id)).sort((a, b) => Number(b.connected) - Number(a.connected) || healthRank(a) - healthRank(b) || a.priority - b.priority);
 }
 
 export type SelectionReason = "auto-mengbot" | "auto-own" | "fixed" | "unknown-fixed" | "fixed-unavailable" | "none";
@@ -407,7 +680,19 @@ export function resolveAiSelection(
     }
     return { status: "fixed", model: asListed, reason: "fixed" };
   }
-  const available = models.filter((model) => model.connected)
+  // Auto/head-choice only accepts aggregate rows verified by recent real traffic; own rows keep
+  // their existing configured/connected rule. Unknown aggregate rows stay manually selectable.
+  const verifiedOrOwn = models.filter((model) => model.connected && (model.source !== "mengbot"
+    || (model.readiness?.applicable !== false && model.readiness?.source !== "not_applicable" && model.readiness?.state === "verified")));
+  const hasVerifiedAggregate = verifiedOrOwn.some((model) => model.source === "mengbot");
+  // Non-gateway capabilities keep their legacy automatic rule. Legacy apikey rows without readiness
+  // do too for rolling upgrades; both stay unverified (no badge/head priority). Explicit gateway-
+  // applicable `unknown` from a current server never enters this fallback.
+  const legacyAggregate = hasVerifiedAggregate ? []
+    : models.filter((model) => model.connected && model.source === "mengbot" && (
+      model.readiness?.applicable === false || model.readiness?.source === "not_applicable"
+      || (model.readiness?.source === "legacy" && model.readiness.routeReady === true)));
+  const available = (hasVerifiedAggregate ? verifiedOrOwn : [...verifiedOrOwn, ...legacyAggregate])
     .sort((a, b) => SOURCE_ORDER[a.source] - SOURCE_ORDER[b.source] || a.priority - b.priority);
   if (available.length === 0) {
     return { status: "none", reason: "none" };

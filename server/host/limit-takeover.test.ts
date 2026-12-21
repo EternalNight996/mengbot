@@ -103,6 +103,19 @@ describe("which AI carries on while one is limited", () => {
   it("has none for an AI it doesn't know", () => {
     expect(takeover().instance.backups("kai", on("gone", "m"))).toEqual([]);
   });
+
+  it("never carries chat onto a realtime-typed default or chosen model, but still uses a chat-typed alternative", () => {
+    const primary = engine("primary", "openai-compat", ["primary-chat"], { modelTypes: { "primary-chat": "chat" } });
+    const realtimeDefault = engine("rt", "openai-compat", ["rt-default", "chat-alt"], { modelTypes: { "rt-default": "realtime", "chat-alt": "chat" } });
+    expect(takeover({ engines: () => [primary, realtimeDefault], chosen: () => [on("rt", "rt-default")] }).instance.backups("kai", on("primary", "primary-chat"))).toEqual([]);
+    // An explicit chat backup on the typed provider is still usable.
+    expect(takeover({ engines: () => [primary, realtimeDefault], chosen: () => [on("rt", "chat-alt")] }).instance.backups("kai", on("primary", "primary-chat"))).toEqual([on("rt", "chat-alt")]);
+    // Once the adapter default is ordinary chat, the automatic suggestion can use it.
+    const chatDefault = engine("rt", "openai-compat", ["chat-alt", "rt-default"], { modelTypes: { "rt-default": "realtime", "chat-alt": "chat" } });
+    expect(takeover({ engines: () => [primary, chatDefault] }).instance.backups("kai", on("primary", "primary-chat"))).toEqual([on("rt", "chat-alt")]);
+    // A disabled chat model is not a fallback either.
+    expect(takeover({ engines: () => [primary, { ...chatDefault, disabledModels: ["chat-alt"] }], chosen: () => [on("rt", "chat-alt")] }).instance.backups("kai", on("primary", "primary-chat"))).toEqual([]);
+  });
 });
 
 describe("a model's own limit", () => {

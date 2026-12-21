@@ -75,7 +75,7 @@ export function legacyCapabilityChoices(cfg: AppConfig): AiSettings["caps"] {
       deepseek: "deepseek-tts",
     };
     const model = providerModel[tts.provider];
-    if (model) caps.voice = fixed(`own:${model}`);
+    if (model) caps.tts = fixed(`own:${model}`);
   }
   const decider = cfg.decider;
   if (decider?.provider === "openrouter" && decider.openrouterModel?.trim()) {

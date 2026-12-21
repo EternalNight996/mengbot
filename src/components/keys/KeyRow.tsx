@@ -39,9 +39,9 @@ export function KeyStatusChip({ status }: { status: KeyStatus }) {
 
 /** A saved key is never echoed back as text: this shows the mask, and the eye beside it asks for the Cloud password
  * before revealing the value for a few seconds (KeyReveal). A key the server keeps is write-only by design. */
-export function MaskedKey({ saved, label, keyId }: { saved: SavedState; label: string; keyId?: KeyId }) {
+export function MaskedKey({ saved, label, keyId, slot: resolvedSlot }: { saved: SavedState; label: string; keyId?: KeyId; slot?: string }) {
   const [revealed, setRevealed] = useState<string | null>(null);
-  const slot = keyId ? keyEntry(keyId).target?.slot : undefined;
+  const slot = resolvedSlot ?? (keyId ? keyEntry(keyId).target?.slot : undefined);
   return (
     <span className="flex min-w-[min(100%,12rem)] flex-1 flex-col gap-1">
       <span className="flex min-w-0 items-center gap-1.5">
@@ -339,7 +339,7 @@ export function KeyRow({
 
   const masked = (
     <div className="flex flex-wrap items-center gap-2">
-      <MaskedKey saved={saved} label={label} keyId={entry.id} />
+            <MaskedKey saved={saved} label={label} keyId={entry.id} slot={target.slot} />
       <span className="flex shrink-0 items-center gap-2">
         <button ref={replaceRef} type="button" data-key-replace className="ui-button" disabled={busy !== null} onClick={startReplace}>{t("keys.row.replace")}</button>
         {!pointer && <button type="button" data-key-remove className="ui-button" disabled={busy !== null} onClick={() => void remove()}>{t("keys.row.remove")}</button>}

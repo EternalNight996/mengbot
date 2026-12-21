@@ -12,6 +12,7 @@ export const WORKSPACE_CREDENTIALS = [
   { section: "imageGen", field: "customApiKey", name: "customImageApiKey", env: "MB_CUSTOM_IMAGE_KEY" },
   { section: "videoGen", field: "apiKey", name: "videoGenApiKey", env: "MB_VIDEO_API_KEY" },
   { section: "live", field: "key", name: "openaiLiveKey", env: "MB_OPENAI_LIVE_KEY" },
+  { section: "live", field: "volcengineKey", name: "volcengineLiveKey", env: "MB_VOLCENGINE_LIVE_KEY" },
   { section: "treg", field: "key", name: "tregApiKey", env: "MB_TREG_KEY" },
   { section: "postiz", field: "key", name: "postizApiKey", env: "MB_POSTIZ_API_KEY" },
   { section: "opencodeGo", field: "apiKey", name: "opencodeGoApiKey", env: "OPENCODE_API_KEY" },

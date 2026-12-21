@@ -1,5 +1,6 @@
 // Append-only usage rows under <data>/usage/ (0600): bookkeeping never fails the turn, and rows never carry message text.
 import { personOf } from "./usage-attribution.ts";
+import { isLegacyMediaRow } from "./media-row.ts";
 import { readFileSync } from "node:fs";
 import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -88,6 +89,17 @@ export interface UsageGroup {
   units: Partial<Record<PriceUnit, number>>;
   /** The rows' money split by the same meters, so a group can say "12 分 30 秒 · $0.02/秒" instead of one bare total. */
   unitCostUsd: Partial<Record<PriceUnit, number>>;
+  /** Which bots and engines (instances) contributed rows to this group, for attribution on a model row. */
+  sources: UsageGroupSource[];
+  /** Older standalone picture/video rows in this group whose model or quantity was not recorded faithfully. */
+  legacyMedia: number;
+}
+
+export interface UsageGroupSource {
+  botId: string;
+  botName: string;
+  driverKind: string;
+  instanceId: string;
 }
 
 export interface UsageSummary {
@@ -393,7 +405,7 @@ function groupOf(row: UsageRow, groupBy: UsageGroupBy): { key: string; label: st
 }
 
 function emptyGroup(key: string, label: string): UsageGroup {
-  return { key, label, turns: 0, input: 0, output: 0, cachedInput: 0, costUsd: null, estimatedUsd: null, unpriced: 0, billableUsd: null, units: {}, unitCostUsd: {} };
+  return { key, label, turns: 0, input: 0, output: 0, cachedInput: 0, costUsd: null, estimatedUsd: null, unpriced: 0, billableUsd: null, units: {}, unitCostUsd: {}, sources: [], legacyMedia: 0 };
 }
 
 export function costSourceOf(row: Pick<UsageRow, "costUsd" | "costSource">): CostSource | null {
@@ -403,6 +415,12 @@ export function costSourceOf(row: Pick<UsageRow, "costUsd" | "costSource">): Cos
 
 function add(group: UsageGroup, row: UsageRow, prices: PriceList | null): void {
   group.turns += 1;
+  const botName = row.botName || row.botId;
+  const instanceId = row.instanceId || row.driverKind;
+  if (!group.sources.some((source) => source.botId === row.botId && source.driverKind === row.driverKind && source.instanceId === instanceId)) {
+    group.sources.push({ botId: row.botId, botName, driverKind: row.driverKind, instanceId });
+  }
+  if (isLegacyMediaRow(row)) group.legacyMedia += 1;
   // Tokens and seconds never share a counter: a group holding both keeps two figures, each in its own column.
   const meter = unitOf(row);
   const quantity = cleanUnits(row.units);

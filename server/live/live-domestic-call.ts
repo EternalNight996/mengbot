@@ -81,6 +81,8 @@ export class DomesticLiveCalls {
     this.#server.handleUpgrade(upgrade.req, upgrade.socket, upgrade.head, (ws) => {
       let session: DomesticSession | null = null;
       let finished = false;
+      // The renderer can mute while session.create is still in flight. Remember its latest choice for the session we open.
+      let pendingMuted: boolean | undefined;
       // 转写：只留「说定」的那一句（updated 会被 done 覆盖），按出现顺序排。
       const spoken: Array<{ role: "user" | "assistant"; text: string }> = [];
       const keepSpoken = (role: "user" | "assistant", text: string) => {
@@ -105,6 +107,24 @@ export class DomesticLiveCalls {
       const log = this.#deps.log ?? (() => {});
       log(`[live] bridge open bot=${target.botId} provider=${config.provider} model=${config.model || "default"}`);
       const open = this.#deps.open ?? ((next: DomesticSessionConfig, onEvent: (event: DomesticEvent) => void) => openDomesticSession(next, onEvent, { log }));
+      // Listen before awaiting open: the renderer may unload or hang up while the vendor is still handshaking.
+      ws.on("message", (data, isBinary) => {
+        if (isBinary) {
+          // Audio cannot be sent before the session exists; in particular, never replay stale microphone chunks after it opens.
+          session?.sendPcm(Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer));
+          return;
+        }
+        let control: { type?: unknown; muted?: unknown; context?: { runId?: string; turnId?: string; chunkId?: string } };
+        try { control = JSON.parse(String(data)); } catch { return; }
+        if (control.type === "ack") session?.acknowledgePlayed(control.context ?? {});
+        else if (control.type === "interrupt") session?.interrupt();
+        else if (control.type === "mute" && typeof control.muted === "boolean") {
+          if (session) session.setMuted?.(control.muted);
+          else pendingMuted = control.muted;
+        }
+        else if (control.type === "close") end("hung up");
+      });
+      ws.on("close", () => { finished = true; session?.close(); });
       void open(config, (event) => {
         if (finished) return;
         if (event.kind === "audio") send(event.pcm);
@@ -138,18 +158,11 @@ export class DomesticLiveCalls {
       }).then((opened) => {
         session = opened;
         if (finished) { opened.close(); return; }
-        ws.on("message", (data, isBinary) => {
-          if (isBinary) {
-            opened.sendPcm(Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer));
-            return;
-          }
-          let control: { type?: unknown; context?: { runId?: string; turnId?: string; chunkId?: string } };
-          try { control = JSON.parse(String(data)); } catch { return; }
-          if (control.type === "ack") opened.acknowledgePlayed(control.context ?? {});
-          else if (control.type === "interrupt") opened.interrupt();
-          else if (control.type === "close") end("hung up");
-        });
-        ws.on("close", () => { finished = true; session?.close(); });
+        if (pendingMuted !== undefined) {
+          const muted = pendingMuted;
+          pendingMuted = undefined;
+          opened.setMuted?.(muted);
+        }
       }).catch((error: unknown) => {
         end(error instanceof Error ? error.message : String(error));
       });

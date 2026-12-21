@@ -1,7 +1,7 @@
 // The descriptor and turn token travel in environment variables, never argv or logs.
 import { runMcpBridge } from "./mcp/mcp-bridge.ts";
 import { augmentedPath } from "./env/env-path.ts";
-import { localComputerCallQuery, localComputerRelay, localComputerResultLine } from "./local/local-computer-guidance.ts";
+import { localComputerCallQuery, localComputerRelay, localComputerResultLine, prepareLocalComputerCall } from "./local/local-computer-guidance.ts";
 import { journalUrl } from "./saved-steps/journal-tap.ts";
 
 const {
@@ -36,6 +36,7 @@ runMcpBridge({
   env: { ...childEnv, PATH: augmentedPath() },
   label: "Local Cua Driver",
   gate: { url: url!, token: token!, describe: localComputerCallQuery },
+  prepareCall: (call, driverVersion) => prepareLocalComputerCall(call, driverVersion),
   ...(journal === "1" ? { journal: { url: journalUrl(url!), token: token! } } : {}),
   rewriteResponse: localComputerResultLine,
   relay: localComputerRelay(platform ?? process.platform),

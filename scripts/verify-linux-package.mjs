@@ -72,12 +72,11 @@ function requireUpdaterTarget(resources, label) {
   const updateFile = path.join(resources, "app-update.yml");
   requireFile(updateFile);
   const update = readFileSync(updateFile, "utf8");
-  const github = /^owner: EternalNight996$/m.test(update) && /^repo: mengbot$/m.test(update);
-  // Production uses the generic market mirror (electron/updater-feed.mjs falls back to GitHub). Accept that feed
-  // when its URL is the official host; an internal/stale host must still fail.
-  const mirror = /^provider: generic$/m.test(update) && /^url: https:\/\/market\.mengbot\.vip\/files\/releases\/latest\/?$/m.test(update);
-  if (!github && !mirror) {
-    fail(`${label} app-update.yml does not point at EternalNight996/mengbot or the official generic mirror`);
+  const github = /^provider: github$/m.test(update)
+    && /^owner: EternalNight996$/m.test(update)
+    && /^repo: mengbot$/m.test(update);
+  if (!github) {
+    fail(`${label} app-update.yml must configure the official GitHub Releases feed (provider: github, owner: EternalNight996, repo: mengbot)`);
   }
 }
 

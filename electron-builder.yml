@@ -14,12 +14,13 @@ directories:
 # Pack the Electron already installed here instead of downloading it at pack time.
 electronDist: node_modules/electron/dist
 
-# Two feeds, the official mirror first: the build emits app-update.yml for the mirror, and electron/updater-feed.mjs
-# retries the same search on the public GitHub release repo when the mirror fails (empty latest/, a server mid-upload,
-# a blocked network). Both are read without a token, so an installed client never needs a credential to see a release.
+# One update channel: GitHub Releases of the public EternalNight996/mengbot repository. Public release assets need no
+# token. This emits the matching app-update.yml; electron/updater-feed.mjs configures the same GitHub provider at runtime.
+# Stable builds follow the latest release; prerelease builds select their alpha/beta release from the same feed.
 publish:
-  provider: generic
-  url: https://github.com/EternalNight996/mengbot/releases/latest/download/
+  provider: github
+  owner: EternalNight996
+  repo: mengbot
   channel: latest
 
 # electron-builder makes copied directories group-writable by default. The
@@ -156,6 +157,8 @@ mac:
     # ${arch} resolves per built arch — each bundle carries its own natives
     - from: dist-native/${arch}/cua-driver
       to: cua-driver
+    - from: dist-native/${arch}/cua-cursor-theme
+      to: cua-cursor-theme
     - from: dist-native/${arch}/cua-sdk
       to: cua-sdk
     - from: dist-native/cloudflared/darwin-${arch}/cloudflared
@@ -216,6 +219,10 @@ win:
       to: cua-driver.exe
     - from: dist-native/cua-win32-x64/cua-driver-background.exe
       to: cua-driver-background.exe
+    - from: dist-native/cua-win32-x64/cua-driver-uia.exe
+      to: cua-driver-uia.exe
+    - from: dist-native/cua-win32-x64/cua-cursor-theme.exe
+      to: cua-cursor-theme.exe
     - from: dist-native/cua-win32-x64/cua-sdk
       to: cua-sdk
   # No signing config yet (would go under win.signtoolOptions or

@@ -1,16 +1,17 @@
 import { capabilitiesAcceptImages, capabilitiesNeedImageOcr } from "@/lib/composer-image-capabilities";
 import { openExternalLink } from "@/lib/app-links";
 import { directMessageSent, roomMessageSent } from "@/lib/product-events";
-import { cloudDictationAvailable } from "@/lib/cloud-dictation";
 import { useComposerDictation } from "@/lib/use-composer-dictation";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import { Mic, Paperclip, Square, X } from "lucide-react";
+import { Camera, Check, LoaderCircle, Mic, Paperclip, Square, Volume2, VolumeX, X } from "lucide-react";
+import { quickShotBlobFromDataUrl } from "@/lib/quick-shot";
 import { useStore, visibleMessages, currentTaskBot, type Bot, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { useMenuMotion } from "./MenuMotion";
 import { ELEVATED_CARD, ELEVATED_FLOAT } from "./elevated";
 import { activeLocale, t } from "@/lib/i18n";
+import { speechRouteText, useSpeechRouting } from "@/lib/speech-routing";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { imeComposing, sendKeyLabel, sendsMessage, useSendKey } from "@/lib/send-key";
 import { alternateSend, alternateSendLabel, useFollowUpDefault } from "@/lib/follow-up"; import { followUpChoices, resolveFollowUp, type FollowUp } from "../../shared/follow-up";
@@ -141,6 +142,7 @@ export function Composer({
   const singleRow = useMediaQuery(PHONE_LAYOUT);
   // Simple mode on a wider screen: one pill holding a round +, the field, the mic and one round button in the bot's colour.
   const simpleDock = !advanced && !singleRow;
+  const speechRouting = useSpeechRouting(state.config);
   const sendKey = useSendKey(); const followUpDefault = useFollowUpDefault();
   const sendLabel = sendKeyLabel(sendKey);
   const remoteClient = window.ogb?.remoteClient?.active === true;
@@ -235,9 +237,11 @@ export function Composer({
     [text, editText, editAttachments],
   );
   // 本机系统识别优先；没有它但配了 MOSS 密钥时，麦克风改走云端转写。
-  const cloudDictation = !capabilities.dictation.available && cloudDictationAvailable(state.config);
-  const { recording, speechError, speechAction, toggle: toggleMic, stop: stopDictation } = useComposerDictation({
-    draftId, text, onText: editText, available: capabilities.dictation.available || cloudDictation, cloud: cloudDictation,
+  // The account's speech capability can arrive after the first render. Never hide or disable one-shot voice just
+  // because that cached status was still cold: the transcription route itself is authoritative and gives clear errors.
+  const cloudDictation = !capabilities.dictation.available;
+  const { recording, voicePhase, voiceLevel, voiceHeard, voiceElapsedMs, speechError, speechAction, toggle: toggleMic, stop: stopDictation } = useComposerDictation({
+    draftId, text, onText: editText, available: capabilities.dictation.available || cloudDictation, cloud: cloudDictation, needsSetup: !capabilities.dictation.available && !cloudDictation,
   });
   const [caret, setCaret] = useState(0);
   const shellRef = useRef<HTMLDivElement>(null);
@@ -511,6 +515,7 @@ export function Composer({
   }, [busy, pendingCount, steering]);
   const fileInput = useRef<HTMLInputElement>(null);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
+  const shotBusy = useRef(false);
   const modeBot = group ? undefined : bot;
   const { choice: approvalChoice, dialogs: approvalDialogs } = useThreadApproval(modeBot);
   const uploadImage = useCallback(async (file: File): Promise<Attachment | null> => {
@@ -556,6 +561,42 @@ export function Composer({
     }
     refocusInput();
   };
+
+  const acceptQuickShot = async (shot: { dataUrl: string } | null) => {
+    if (!shot?.dataUrl || locked || busy) return;
+    try {
+      const blob = quickShotBlobFromDataUrl(shot.dataUrl);
+      const file = new File([blob], `mengbot-screenshot-${Date.now()}.png`, { type: "image/png" });
+      const transfer = new DataTransfer(); transfer.items.add(file);
+      await pickFiles(transfer.files);
+    } catch { setAttachmentNotice(t("composer.quickShot.failed")); }
+  };
+  const acceptShotRef = useRef<(shot: { dataUrl: string } | null) => Promise<void>>(async () => {});
+  acceptShotRef.current = acceptQuickShot;
+
+  const captureShot = async () => {
+    if (shotBusy.current || locked || busy) return;
+    const api = window.ogb?.quickShot;
+    if (!api) { setAttachmentNotice(t("composer.quickShot.failed")); return; }
+    shotBusy.current = true;
+    try {
+      const shot = await api.capture();
+      // null means the person cancelled or closed the native snipping overlay; only an actual error shows a notice.
+      if (shot) await acceptShotRef.current(shot);
+    } catch { setAttachmentNotice(t("composer.quickShot.failed")); }
+    finally { shotBusy.current = false; }
+  };
+
+  // Alt+A opens a global native snipping overlay; its annotated result arrives here. Alt+V stays app-local for one-shot dictation.
+  useEffect(() => {
+    const bridge = window.ogb;
+    if (!bridge) return;
+    const offShot = bridge.quickShot?.onShortcut((shot) => { if (shot) void acceptShotRef.current(shot); });
+    const offVoice = bridge.onVoiceShortcut?.(() => {
+      if (!locked && !busy) toggleMic();
+    });
+    return () => { offShot?.(); offVoice?.(); };
+  }, [toggleMic, locked, busy, capabilities.dictation.available, cloudDictation]);
 
   const hasContent = Boolean(effectiveText.trim()) || attachments.length > 0;
   const onCall = useOnCall();
@@ -891,6 +932,18 @@ export function Composer({
               >
                 <Paperclip size={16} strokeWidth={1.75} absoluteStrokeWidth />
               </button>}
+              {!locked && !busy && window.ogb?.quickShot && (
+                <button
+                  type="button"
+                  onClick={() => { void captureShot(); }}
+                  aria-label={t("composer.quickShot.attach")}
+                  title={t("composer.quickShot.attach")}
+                  data-quick-shot-trigger
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-control hover:text-ink"
+                >
+                  <Camera size={16} strokeWidth={1.75} absoluteStrokeWidth />
+                </button>
+              )}
               {advanced && canLearn && <TeachTaskButton onClick={teachTask} />}
               {/* Simple mode shows a mode's chip only while it is on, so a choice made in the + menu or the bot panel stays in view. */}
               {goal && (advanced || goal.on) && <GoalToggle {...goal} compact={simpleDock} />}
@@ -1027,20 +1080,64 @@ export function Composer({
             <Square size={simpleDock ? 10 : 14} className="fill-current" />
           </button>
         )}
-        {!locked && !busy && (capabilities.dictation.available || cloudDictation) && (
+        {bot && !group && (
           <button
-            onClick={toggleMic}
-            aria-label={recording ? t("composer.dictation.stop") : t("composer.dictation.start")}
+            type="button"
+            onClick={() => dispatch({ type: "updateBot", botId: bot.id, patch: { speakReplies: !bot.speakReplies } })}
+            aria-label={bot.speakReplies ? t("composer.readAloud.disable") : t("composer.readAloud.enable")}
+            aria-pressed={Boolean(bot.speakReplies)}
+            title={`${bot.speakReplies ? t("composer.readAloud.onHint") : t("composer.readAloud.offHint")}${speechRouting.tts ? ` · ${t("speech.route.ttsShort")}: ${speechRouteText(speechRouting.tts)}` : ""}`}
+            data-read-aloud-toggle
             className={cn(
-              "flex shrink-0 items-center justify-center rounded-full",
+              "flex shrink-0 items-center justify-center rounded-full transition-colors",
               simpleDock ? "size-7" : "size-8",
-              recording
-                ? "animate-pulse bg-danger/20 text-danger"
+              bot.speakReplies ? "bg-accent/15 text-accent hover:bg-accent/25" : "bg-control text-ink-secondary hover:bg-raised-hover hover:text-ink",
+            )}
+          >
+            {bot.speakReplies ? <Volume2 size={14} aria-hidden="true" /> : <VolumeX size={14} aria-hidden="true" />}
+          </button>
+        )}
+        {!locked && !busy && (
+          <button
+            type="button"
+            onClick={toggleMic}
+            aria-label={`${recording ? t("composer.dictation.stop") : voicePhase === "transcribing" ? t("composer.dictation.transcribing") : t("composer.dictation.start")}${speechRouting.asr ? ` · ${t("speech.route.asrShort")}: ${speechRouteText(speechRouting.asr)}` : ""}`}
+            title={`${recording ? t("composer.dictation.stopHint") : voicePhase === "transcribing" ? t("composer.dictation.transcribing") : t("composer.dictation.hintHotkey")}${speechRouting.asr ? ` · ${t("speech.route.asrShort")}: ${speechRouteText(speechRouting.asr)}` : ""}`}
+            data-voice-input-trigger
+            data-voice-phase={voicePhase}
+            data-voice-heard={voiceHeard ? "true" : "false"}
+            className={cn(
+              "flex shrink-0 items-center justify-center rounded-full transition-colors",
+              recording || voicePhase === "starting" || voicePhase === "transcribing" || voicePhase === "done"
+                ? cn("gap-1.5 whitespace-nowrap px-2.5 text-[12px] font-medium", simpleDock ? "h-7" : "h-8")
+                : simpleDock ? "size-7" : "size-8",
+              recording ? "bg-danger/15 text-danger"
+                : voicePhase === "done" ? "bg-success/15 text-success"
+                : voicePhase === "starting" || voicePhase === "transcribing" ? "bg-raised text-ink-secondary"
                 : advanced || singleRow ? "text-ink-secondary hover:bg-raised hover:text-ink" : SIMPLE_CONTROL,
             )}
-            title={recording ? t("composer.dictation.stopHint") : t("composer.dictation.hint")}
           >
-            <Mic size={16} strokeWidth={1.75} absoluteStrokeWidth className="[&_rect]:fill-current" />
+            {recording ? (
+              <>
+                <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-danger" aria-hidden="true" />
+                <span className="flex h-4 shrink-0 items-center gap-[2px]" aria-hidden="true">
+                  {[0.55, 0.9, 1.15, 0.75, 0.45].map((factor, index) => (
+                    <span key={index} className="w-[2px] rounded-full bg-current" style={{ height: `${Math.max(3, Math.min(14, 3 + voiceLevel * 14 * factor))}px` }} />
+                  ))}
+                </span>
+                <span>{voiceHeard ? t("composer.dictation.heard") : t("composer.dictation.listening")}</span>
+                <span className="tabular-nums opacity-75">{`${String(Math.floor(voiceElapsedMs / 60_000)).padStart(2, "0")}:${String(Math.floor(voiceElapsedMs / 1_000) % 60).padStart(2, "0")}`}</span>
+                <Square size={9} className="shrink-0 fill-current" aria-hidden="true" />
+              </>
+            ) : voicePhase === "starting" ? (
+              <><LoaderCircle size={14} className="animate-spin" aria-hidden="true" /><span>{t("composer.dictation.opening")}</span></>
+            ) : voicePhase === "transcribing" ? (
+              <><LoaderCircle size={14} className="animate-spin" aria-hidden="true" /><span>{t("composer.dictation.transcribing")}</span></>
+            ) : voicePhase === "done" ? (
+              <><Check size={14} strokeWidth={2} aria-hidden="true" /><span>{t("composer.dictation.done")}</span></>
+            ) : (
+              <Mic size={16} strokeWidth={1.75} absoluteStrokeWidth className="[&_rect]:fill-current" />
+            )}
           </button>
         )}
         {callShown && bot && !group && <CallButton bot={bot} placement="composer" fill={advanced || singleRow ? undefined : slot.fill} ink={slot.ink} inverse={singleRow} />}

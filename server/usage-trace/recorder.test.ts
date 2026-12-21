@@ -215,4 +215,27 @@ describe("trace recorder", () => {
     const spans = (await readSpans(dir, daysBetween(T0, T0 + 30_000), new Set(["busy:t1"]))).get("busy:t1")!;
     expect(spans.filter((span) => span.kind === "tool")).toHaveLength(2_000);
   });
+
+  it("counts a media call once when the engine prefixes the tool name with agents_ and MengBot sends its receipt", async () => {
+    const dir = dataDir();
+    const recorder = createTraceRecorder({ dataDir: dir, now: () => T0 + 10_000 });
+    recorder.observe(started("bot", "t1", 0));
+    // Engine item first, then the server receipt: a failed video call counts as one tool and one failure.
+    recorder.observe(tool("bot", "t1", 1_000, "call_v1", "agents_generate_video"));
+    recorder.receipt("bot", { name: "generate_video", startedAt: T0 + 1_005, endedAt: T0 + 2_000, ok: false, error: "The gateway refused the request (HTTP 400)." });
+    recorder.observe(done("bot", "t1", 2_010, "call_v1", false, "engine failure text"));
+    // Receipt first (the engine event arrived late): a successful picture is still one tool, not two.
+    recorder.receipt("bot", { name: "generate_image", startedAt: T0 + 3_000, endedAt: T0 + 5_000, ok: true, detail: "1 picture" });
+    recorder.observe(tool("bot", "t1", 3_001, "call_i1", "agents_generate_image"));
+    recorder.observe(done("bot", "t1", 5_001, "call_i1", true));
+    recorder.observe(completed("bot", "t1", 6_000));
+    expect(recorder.settle("bot")).toMatchObject({ tools: 2, toolErrors: 1, outcome: { status: "ok" } });
+    await flushSpans(dir);
+    const tools = (await readSpans(dir, daysBetween(T0, T0), new Set(["bot:t1"]))).get("bot:t1")!.filter((span) => span.kind === "tool");
+    expect(tools).toHaveLength(2);
+    expect(tools.map((span) => span.kind === "tool" && [span.name, span.timedBy, span.status, span.startedAt - T0, span.endedAt! - T0, span.error])).toEqual([
+      ["agents_generate_video", "mengbot", "error", 1_005, 2_000, "The gateway refused the request (HTTP 400)."],
+      ["generate_image", "mengbot", "ok", 3_000, 5_000, undefined],
+    ]);
+  });
 });

@@ -8,6 +8,7 @@ import type {
 } from "../shared/runtime-events.ts";
 import type { ProviderIcon } from "../shared/provider-icon.ts";
 import type { ModelPriceView } from "../shared/model-price.ts";
+import type { AiSelfModelType } from "../shared/ai-model-types.ts";
 
 export type { CloudBackend, EffortLevel, ModelSelection } from "../shared/wire.ts";
 export type {
@@ -103,6 +104,11 @@ export interface InstanceConfig {
   disabledModels?: string[];
   /** Model ids typed by hand: not a vendor's own catalog, so switching the vendor off never touches them. */
   extraModels?: string[];
+  /** Explicit type per model id for generic self-configured instances; absent entries default to the adapter's `chat`. */
+  modelTypes?: Record<string, import("../shared/ai-model-types.ts").AiSelfModelType>;
+  /** Registry-discovered model ids (not default/manual extras) that carry an explicit declared type. Saved only after
+   *  the live registry offered them; lets pinned realtime/call listing recognise them without turning them into extras. */
+  typedModels?: string[];
   /** Left out of every model list, picker and automatic choice; the engine itself (its CLI and sign-in) is untouched. */
   hidden?: boolean;
   /** Picker group over the driver's default: an `openai-compat` instance on a provider's own key is "api". */
@@ -472,6 +478,15 @@ export interface ModelCatalog {
   options: Array<{
     id: string;
     label: string;
+    /** Effective generic self-model type (chat/realtime); absent on legacy/raw catalogs means adapter chat. */
+    modelType?: AiSelfModelType;
+    /** Present only when the person explicitly declared this model's type on its instance. */
+    declaredType?: AiSelfModelType;
+    typeSource?: "declared" | "adapter";
+    /** Types this provider can execute; absent on raw catalogs, treated as chat-capable. */
+    availableTypes?: AiSelfModelType[];
+    /** False when the effective declared type is not executable by this provider. */
+    routable?: boolean;
     custom?: boolean;
     loaded?: boolean;
     /** Upstream provider id (e.g. "zai"), shown as a badge so BYOK duplicates stay distinguishable. */

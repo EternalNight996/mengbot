@@ -2,15 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { aiSignInKey, type AiTestState } from "../../../shared/ai-ranking";
 import { engineReady } from "@/components/EngineLibrary";
 import { welcomeAi } from "@/lib/onboarding";
+import { firstChatModelId } from "@/lib/model-types";
 import { api, type InstanceInfo } from "@/state/store";
 
 type Answer = { ok?: boolean | null; error?: string } | undefined;
 type Known = { state: AiTestState; error?: string };
 
 const keyOf = (instance: InstanceInfo) => `${instance.instanceId}\n${aiSignInKey(instance.snapshot)}`;
-/** As the new-bot default sees it: an AI that offers no model yet (OpenCode still listing them) can't run a bot. */
+/** As the new-bot default sees it: an AI with no model yet, or only models of another type, can't start a chat bot. */
 const runs = (instance: InstanceInfo) =>
-  engineReady(instance) && Boolean(instance.models.default.trim() || instance.models.options.some((option) => option.id.trim()));
+  engineReady(instance) && Boolean(firstChatModelId(instance.models)?.trim());
 
 export type WelcomeAiNow = NonNullable<ReturnType<typeof welcomeAi<InstanceInfo>>> & {
   /** The plain reason its test failed, when it gave one (signed out, a used-up limit…). */

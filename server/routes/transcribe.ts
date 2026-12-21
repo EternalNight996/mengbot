@@ -10,7 +10,7 @@ import { transcriptionProvider } from "../transcribe-choice.ts";
 import { transcribe as transcribeMoss } from "../tts/moss.ts";
 import { transcribe as transcribeDeepSeek } from "../tts/deepseek.ts";
 import { transcribeOpenAiCompatible } from "../tts/openai-transcribe.ts";
-import { resolveAiModel } from "../ai-model-resolver.ts";
+import { fixedAppliesTo, resolveAiModel } from "../ai-model-resolver.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export { transcriptionProvider } from "../transcribe-choice.ts";
@@ -38,8 +38,12 @@ export function createTranscribeRoutes(deps: TranscribeRouteDeps): RouteHandler 
   return async ({ res, path, method, json, readBody, req }) => {
     if (path !== "/api/transcribe" || method !== "POST") return PASS;
     const cfg = deps.config();
-    const provider = transcriptionProvider(cfg);
-    const resolved = resolveAiModel(cfg, "voice", "asr");
+    const legacyProvider = transcriptionProvider(cfg);
+    const resolved = resolveAiModel(cfg, "asr");
+    // A fixed own:* pin may select a different configured ASR adapter than the legacy transcribe.provider.
+    // Only the resolver-approved adapter is dispatched, and only with that adapter's own credential.
+    const provider = resolved.ok && resolved.source === "own" && (resolved.provider === "openai-compatible" || resolved.provider === "moss" || resolved.provider === "deepseek")
+      ? resolved.provider : legacyProvider;
     const compatibleBase = cfg.transcribe?.baseUrl?.trim() ?? "";
     const compatibleKey = cfg.transcribe?.key?.trim() ?? "";
     const mossKey = cfg.tts?.mossKey?.trim() ?? "";
@@ -47,7 +51,7 @@ export function createTranscribeRoutes(deps: TranscribeRouteDeps): RouteHandler 
     const compatUsable = provider === "openai-compatible" ? Boolean(compatibleBase && compatibleKey)
       : provider === "deepseek" ? Boolean(deepSeekKey) : Boolean(mossKey);
     const useMb = resolved.ok && resolved.source === "mb";
-    if (!resolved.ok && cfg.ai?.caps?.voice?.mode === "fixed") {
+    if (!resolved.ok && fixedAppliesTo("asr", cfg)) {
       return json(res, 409, {
         error: resolved.code === "not-wired"
           ? "这个固定语音模型还没接入转写；请换一个模型或改回自动适配。"
@@ -90,7 +94,9 @@ export function createTranscribeRoutes(deps: TranscribeRouteDeps): RouteHandler 
         return runCompatible(audio, audioMime, {
           baseUrl: resolved.gateway.baseUrl,
           key: resolved.gateway.token,
-          model: asked ?? resolved.model,
+          // The aggregate transcription model is the resolved ASR one; a caller-supplied hint (or a TTS pin)
+          // can never turn this multipart request into speech synthesis or another speech model.
+          model: resolved.model,
         });
       }
       if (provider === "openai-compatible") {

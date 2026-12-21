@@ -43,7 +43,7 @@
 | **1** | **ASR 转写** | `server/vendor-bundles.ts:88-98` 认出 `openai-transcribe` 就 wired（slot `transcribeCompatKey`，写 `transcribe:{provider:"openai-compatible",baseUrl,model}`）；`server/tts/openai-transcribe.ts`、`server/transcribe-choice.ts`、`server/routes/transcribe.ts` 双分支；`server/config.ts:441,589,885` 有 `transcribe` 段与 `MB_TRANSCRIBE_*` env |
 | **2** | **按能力用量** | `server/gateway-account.ts:175` 调 `/usage?by=capability&period=month`（失败返回 null 不拖垮卡片）；`src/lib/aggregate-quota.ts:34,80,84`；`src/components/keys/AggregateQuotaCard.tsx:91` 渲染 |
 | **4** | **图片档位落地** | `server/avatar-image.ts:33` `const customModel = cfg.imageGen?.customModel`，出图用该字段而非写死 preset |
-| **5** | **音色下拉** | `server/tts/chatterbox.ts:70` 优先读 `{base}/audio/voices`（可带 bearer key），读不到才退回 `/models`；`chatterbox.test.ts:60` 直接断言打的是 `https://apikey.mengbot.com.cn/v1/audio/voices`；`VoiceSettings.tsx` 同步接入。3 个测试文件 **53 项全过** |
+| **5** | **音色下拉** | `server/tts/chatterbox.ts:70` 优先读 `{base}/audio/voices`（可带 bearer key），读不到才退回 `/models`；`chatterbox.test.ts:60` 直接断言打的是 `https://apikey.mengbot.com.cn/api/v1/audio/voices`；`VoiceSettings.tsx` 同步接入。3 个测试文件 **53 项全过** |
 
 > 说明：`/audio/voices` 优先、`/models` 兜底这个顺序是对的——我们网关的 `/models` 是模型清单，
 > 把 `mengbot-deepseek-flash` 塞进音色选择器比不给还糟。这条实现已经不会再犯。

@@ -69,7 +69,29 @@ describe("apply to every bot", () => {
     expect(plan.bots).toEqual([]);
   });
 
+  it("never plans a bot write when the chosen model is known degraded or unavailable", () => {
+    const blocked = planGlobalApply({ modelId: "mb:mengbot-deepseek-pro", instances: [account, harness], bots, eligible: false });
+    expect(blocked.target).toBeUndefined();
+    expect(blocked.bots).toEqual([]);
+    // Unknown-but-routable is a deliberate manual choice: caller passes true and only real bots change.
+    expect(planGlobalApply({ modelId: "mb:mengbot-deepseek-pro", instances: [account, harness], bots, eligible: true }).bots.map((bot) => bot.id)).toEqual(["a", "b"]);
+  });
+
   it("has no target for an automatic capability", () => {
     expect(planGlobalApply({ instances: [account, harness], bots }).bots).toEqual([]);
+  });
+
+  it("never lends a realtime-typed model to chat, while its chat sibling still applies", () => {
+    const gateway = instance({
+      instanceId: "gateway", access: "api",
+      models: { default: "gpt-live", options: [
+        { id: "gpt-live", label: "GPT Live", modelType: "realtime", declaredType: "realtime", typeSource: "declared", availableTypes: ["chat", "realtime"], routable: true },
+        { id: "gpt-chat", label: "GPT Chat", modelType: "chat", typeSource: "adapter", availableTypes: ["chat", "realtime"], routable: true },
+      ] },
+    });
+    expect(botSelectionForModel("own:gateway/gpt-live", [gateway])).toBeUndefined();
+    expect(botSelectionForModel("own:gateway/gpt-chat", [gateway])).toEqual(selection("gateway", "gpt-chat"));
+    expect(planGlobalApply({ modelId: "own:gateway/gpt-live", instances: [gateway], bots })).toEqual({ bots: [] });
+    expect(planGlobalApply({ modelId: "own:gateway/gpt-chat", instances: [gateway], bots }).target).toEqual(selection("gateway", "gpt-chat"));
   });
 });

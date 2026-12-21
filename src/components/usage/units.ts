@@ -3,6 +3,7 @@
 import { t } from "@/lib/i18n";
 import { formatTokens, hasFiniteCost } from "@/lib/usage";
 import { formatCost } from "@/lib/usage-trace";
+import type { TraceMedia } from "../../../shared/usage-trace";
 
 /** The unit names the server books (see PriceUnit in server/prices.ts); an unknown one still prints as "12 unit". */
 const WORDS = { second: "usage.unit.second", minute: "usage.unit.minute", character: "usage.unit.character", image: "usage.unit.image" } as const;
@@ -53,11 +54,36 @@ export function unitLine(unit: string, quantity: number, costUsd: number | null 
 export function unitLines(
   units: Partial<Record<string, number>> | undefined,
   unitCostUsd: Partial<Record<string, number>> | undefined,
+  /** When the whole group is pictures/clips, its seconds are requested video length and its pictures are generated images. */
+  mediaKind?: "image" | "video" | "mixed",
 ): string[] {
   const lines: string[] = [];
   for (const [unit, quantity] of Object.entries(units ?? {})) {
     if (typeof quantity !== "number" || !(quantity > 0)) continue;
-    lines.push(unitLine(unit, quantity, unitCostUsd?.[unit]));
+    const money = unitCostUsd?.[unit];
+    const media = (mediaKind === "image" || mediaKind === "mixed") && unit === "image" ? { kind: "image" as const, unit: "image" as const, units: quantity }
+      : (mediaKind === "video" || mediaKind === "mixed") && unit === "second" ? { kind: "video" as const, unit: "second" as const, units: quantity }
+        : undefined;
+    if (media) {
+      const rate = unitRate(unit, quantity, money);
+      lines.push(rate ? `${mediaUsageLine(media)} · ${rate}` : mediaUsageLine(media));
+    } else {
+      lines.push(unitLine(unit, quantity, money));
+    }
   }
   return lines;
+}
+
+function quantityText(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100);
+}
+
+/** A standalone media charge in words: a picture count, or a video's requested length (never the delivered clip's length). */
+export function mediaUsageLine(media: TraceMedia): string {
+  if (media.kind === "image") {
+    return media.units > 0 ? t("usage.media.images", { count: quantityText(media.units) }) : t("usage.media.quantityUnrecorded");
+  }
+  return media.units > 0
+    ? t("usage.media.videoRequested", { seconds: quantityText(media.units) })
+    : t("usage.media.videoUnrecorded");
 }

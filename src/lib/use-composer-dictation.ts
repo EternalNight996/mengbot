@@ -8,14 +8,20 @@ import { t } from "./i18n";
  * 听写的两条路：本机系统识别（macOS）优先；没有系统识别但配了 MOSS 密钥时，走云端转写。
  * 两条路的结束方式不同——系统识别边录边出字，云端是「停下再整段转」。
  */
-export function useComposerDictation({ draftId, text, onText, available, cloud = false }: {
+export function useComposerDictation({ draftId, text, onText, available, cloud = false, needsSetup = false }: {
   draftId: string;
   text: string;
   onText: (text: string) => void;
   available: boolean;
   cloud?: boolean;
+  needsSetup?: boolean;
 }) {
   const [recording, setRecording] = useState(false);
+  const [voicePhase, setVoicePhase] = useState<"idle" | "starting" | "listening" | "transcribing" | "done">("idle");
+  const [voiceLevel, setVoiceLevel] = useState(0);
+  const [voiceHeard, setVoiceHeard] = useState(false);
+  const [voiceElapsedMs, setVoiceElapsedMs] = useState(0);
+  const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [speechError, setSpeechError] = useState<ReactNode>(null);
   // 转写失败若是梦币不足，这一条给出能点的出路（402 的 topup_url 由服务端放在响应体里）。
   const [speechAction, setSpeechAction] = useState<{ label: string; href: string } | null>(null);
@@ -30,6 +36,8 @@ export function useComposerDictation({ draftId, text, onText, available, cloud =
 
   useEffect(() => {
     if (!recording) return;
+    // The cloud path is owned by MediaRecorder in startCloud/stopWatch; never also start native Apple speech for it.
+    if (cloud) return;
     const bridge = window.ogb;
     if (!bridge || session.current.draftId !== draftId) {
       setRecording(false);
@@ -83,23 +91,40 @@ export function useComposerDictation({ draftId, text, onText, available, cloud =
         void bridge.speechStop();
       }
     };
-  }, [recording, draftId, onText]);
+  }, [recording, draftId, onText, cloud]);
 
   const cloudSession = useRef<CloudRecorder | null>(null);
+  const finishCloudRef = useRef<() => void>(() => {});
+  const failureDetail = (error: unknown): string => {
+    const message = error instanceof Error
+      ? ((error as Error & { rawMessage?: string }).rawMessage ?? error.message)
+      : "";
+    if (/NotAllowedError|PermissionDenied|permission denied/i.test(message)) return t("composer.dictation.micDenied");
+    if (message === "recording-unsupported") return t("composer.dictation.unsupported");
+    if (/gateway is not answering|HTTP 50[234]|upstream_unavailable/i.test(message)) return t("composer.dictation.upstream");
+    return message ? t("composer.dictation.failedDetail", { error: message }) : t("composer.dictation.failed");
+  };
 
   const startCloud = useCallback(() => {
-    void startCloudRecording().then((recorder) => {
+    setSpeechError(null); setSpeechAction(null); setVoiceLevel(0); setVoiceHeard(false); setVoiceElapsedMs(0); setVoicePhase("starting");
+    void startCloudRecording(() => finishCloudRef.current(), (reading) => {
+      setVoiceLevel(reading.level);
+      setVoiceHeard(reading.heard);
+      setVoiceElapsedMs(reading.elapsedMs);
+    }).then((recorder) => {
       cloudSession.current = recorder;
       setSpeechError(null);
       setRecording(true);
+      setVoicePhase("listening");
     }).catch((error: unknown) => {
+      setVoicePhase("idle");
       const topUp = dictationTopUpUrl(error);
       if (topUp) {
         setSpeechError(t("composer.dictation.needCredit"));
         setSpeechAction({ label: t("composer.dictation.topUp"), href: topUp });
         return;
       }
-      setSpeechError(t("composer.dictation.failed"));
+      setSpeechError(failureDetail(error));
       setSpeechAction(null);
     });
   }, []);
@@ -108,16 +133,28 @@ export function useComposerDictation({ draftId, text, onText, available, cloud =
     const recorder = cloudSession.current;
     cloudSession.current = null;
     setRecording(false);
-    if (!recorder) return;
+    setVoiceLevel(0);
+    setVoiceElapsedMs(0);
+    if (!recorder) { setVoicePhase("idle"); return; }
+    setVoicePhase("transcribing");
     const base = session.current.base;
     void recorder.stop().then((spoken) => {
-      if (!spoken) return;
+      if (!spoken) {
+        setVoicePhase("idle");
+        setSpeechError(t("composer.dictation.empty"));
+        setSpeechAction(null);
+        return;
+      }
       // 转录只在停下来之后才有：接在进入听写时那段文字后面，不覆盖期间手动敲的内容。
       const prefix = draft.current.text !== base ? draft.current.text : base;
       const next = prefix ? `${prefix}${/\s$/.test(prefix) ? "" : " "}${spoken}` : spoken;
       draft.current.text = next;
       onText(next);
+      setVoicePhase("done");
+      if (doneTimer.current) clearTimeout(doneTimer.current);
+      doneTimer.current = setTimeout(() => { setVoicePhase((phase) => phase === "done" ? "idle" : phase); doneTimer.current = null; }, 1_300);
     }).catch((error: unknown) => {
+      setVoicePhase("idle");
       const body = (error as { body?: Record<string, unknown> } | null)?.body;
       const insufficient = body?.failure === "insufficient_balance" || body?.error === "insufficient_balance";
       if (insufficient) {
@@ -125,15 +162,22 @@ export function useComposerDictation({ draftId, text, onText, available, cloud =
         setSpeechAction({ label: t("composer.dictation.topUp"), href: typeof body?.topup_url === "string" && body.topup_url ? body.topup_url : GATEWAY_TOPUP_URL });
         return;
       }
-      setSpeechError(t("composer.dictation.failed"));
+      setSpeechError(failureDetail(error));
       setSpeechAction(null);
     });
   }, [onText]);
+  finishCloudRef.current = finishCloud;
 
   const toggle = () => {
-    if (cloud && !available) {
+    if (needsSetup) {
+      setSpeechError(t("composer.dictation.setup"));
+      setSpeechAction(null);
+      return;
+    }
+    if (cloud) {
       if (recording) finishCloud();
-      else {
+      else if (voicePhase === "idle" || voicePhase === "done") {
+        if (doneTimer.current) { clearTimeout(doneTimer.current); doneTimer.current = null; }
         session.current = { draftId, base: text };
         startCloud();
       }
@@ -152,7 +196,9 @@ export function useComposerDictation({ draftId, text, onText, available, cloud =
     const recorder = cloudSession.current;
     cloudSession.current = null;
     recorder?.cancel();
+    if (doneTimer.current) { clearTimeout(doneTimer.current); doneTimer.current = null; }
+    setVoiceLevel(0); setVoiceHeard(false); setVoiceElapsedMs(0); setVoicePhase("idle");
     stop();
   }, [stop]);
-  return { recording, speechError, speechAction, toggle, stop: stopAll };
+  return { recording, voicePhase, voiceLevel, voiceHeard, voiceElapsedMs, speechError, speechAction, toggle, stop: stopAll };
 }

@@ -2278,6 +2278,26 @@ function createWindow({ deferNavigation = false } = {}) {
     },
   });
   mainWindow = win; hiddenStart = false; chromeRail.attach(win);
+  // App-local voice hotkey: only fires while this local MengBot window owns the keyboard.
+  win.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown" || input.isAutoRepeat || !input.alt || input.control || input.shift || input.meta) return;
+    const key = String(input.key ?? "").toLowerCase();
+    if (key !== "v") return;
+    if (!senderIsLocal({ sender: win.webContents })) return;
+    event.preventDefault();
+    win.webContents.send("voice-input:toggle");
+  });
+  if (!quickShotHotkeyTried) {
+    quickShotHotkeyTried = true;
+    try {
+      const registered = globalShortcut.register("Alt+A", () => {
+        void openQuickShot().then((result) => {
+          if (result && mainWindow && !mainWindow.isDestroyed() && senderIsLocal({ sender: mainWindow.webContents })) mainWindow.webContents.send("quick-shot:captured", result);
+        });
+      });
+      if (!registered) slog("quick screenshot hotkey Alt+A is unavailable");
+    } catch (error) { slog(`quick screenshot hotkey failed: ${error?.message ?? error}`); }
+  }
   win.on("show", () => desktopTray?.windowShown(win));
   win.on("focus", () => {
     if (cloudAccount?.checkoutPending()) void cloudAccount.refresh().catch(() => {});
@@ -2549,6 +2569,93 @@ ipcMain.handle("screen:frame", localOnly("screen:frame", async () => {
   });
   return sources[0]?.thumbnail.toDataURL() ?? null;
 }));
+
+// WorkBuddy-style global snip: freeze the display under the pointer in a native topmost overlay. The person drags the
+// region by hand, annotates it, and the cropped PNG lands both on the OS clipboard and back in MengBot's composer.
+let quickShotHotkeyTried = false;
+let quickShotOpening = null;
+let quickShotActive = null;
+
+async function captureQuickDisplay(display) {
+  const width = Math.max(1, Math.round(display.size.width * display.scaleFactor));
+  const height = Math.max(1, Math.round(display.size.height * display.scaleFactor));
+  const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width, height }, fetchWindowIcons: false });
+  const source = sources.find((candidate) => candidate.display_id === String(display.id)) ?? sources[0];
+  if (!source || source.thumbnail.isEmpty()) return null;
+  const size = source.thumbnail.getSize();
+  return { dataUrl: source.thumbnail.toDataURL(), width: size.width, height: size.height };
+}
+
+function openQuickShot() {
+  if (quickShotActive) return quickShotActive.promise;
+  if (quickShotOpening) return quickShotOpening;
+  quickShotOpening = (async () => {
+    try {
+      if (process.platform !== "darwin" && process.platform !== "win32") return null;
+      const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      const capture = await captureQuickDisplay(display);
+      if (!capture) return null;
+      let resolvePending;
+      const promise = new Promise((resolve) => { resolvePending = resolve; });
+      const overlay = new BrowserWindow({
+        x: display.bounds.x, y: display.bounds.y, width: display.bounds.width, height: display.bounds.height,
+        frame: false, show: false, backgroundColor: "#000000", alwaysOnTop: true, skipTaskbar: true, fullscreen: true,
+        resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, hasShadow: false,
+        webPreferences: { preload: path.join(__dirname, "quick-shot-preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
+      });
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        if (quickShotActive?.window === overlay) quickShotActive = null;
+        quickShotOpening = null;
+        if (result?.dataUrl) {
+          try { clipboard.writeImage(nativeImage.createFromDataURL(result.dataUrl)); } catch (error) { slog(`quick screenshot clipboard failed: ${error?.message ?? error}`); }
+        }
+        if (!overlay.isDestroyed()) overlay.close();
+        resolvePending(result ?? null);
+      };
+      const session = { window: overlay, capture, finish, promise };
+      quickShotActive = session;
+      overlay.once("ready-to-show", () => {
+        if (overlay.isDestroyed()) return;
+        // A normal frameless window is clamped to the work area on Windows, which squeezes the full-display capture
+        // and leaves the real taskbar visible under a second frozen copy. True fullscreen owns the complete display.
+        overlay.setBounds(display.bounds);
+        overlay.setFullScreen(true);
+        overlay.setAlwaysOnTop(true, "screen-saver");
+        overlay.show();
+        overlay.focus();
+      });
+      overlay.on("closed", () => { if (!settled) { settled = true; if (quickShotActive === session) quickShotActive = null; quickShotOpening = null; resolvePending(null); } });
+      overlay.webContents.on("will-navigate", (event) => event.preventDefault());
+      void overlay.loadFile(path.join(__dirname, "quick-shot.html")).catch((error) => { slog(`quick screenshot overlay failed: ${error?.message ?? error}`); finish(null); });
+      return await promise;
+    } catch (error) { slog(`quick screenshot failed: ${error?.message ?? error}`); quickShotOpening = null; return null; }
+  })();
+  return quickShotOpening;
+}
+
+ipcMain.handle("quick-shot-window:init", (event) => {
+  const active = quickShotActive;
+  return active && event.sender === active.window.webContents ? active.capture : null;
+});
+ipcMain.handle("quick-shot-window:commit", (event, payload) => {
+  const active = quickShotActive;
+  if (!active || event.sender !== active.window.webContents) return false;
+  const dataUrl = typeof payload?.dataUrl === "string" ? payload.dataUrl : "";
+  if (!dataUrl.startsWith("data:image/png;base64,") || dataUrl.length > 60_000_000) return false;
+  active.finish({ dataUrl, width: Number(payload.width) || 0, height: Number(payload.height) || 0, annotations: Number(payload.annotations) || 0 });
+  return true;
+});
+ipcMain.handle("quick-shot-window:cancel", (event) => {
+  const active = quickShotActive;
+  if (!active || event.sender !== active.window.webContents) return false;
+  active.finish(null);
+  return true;
+});
+app.on("will-quit", () => { try { globalShortcut.unregister("Alt+A"); } catch {} try { globalShortcut.unregister("Alt+Space"); } catch {} });
+ipcMain.handle("screen:quick-shot", localOnly("screen:quick-shot", async () => openQuickShot()));
 
 // Renderer-controlled text must never become a process argument: the user reviews and pastes it.
 ipcMain.handle("engine:open-terminal", localOnly("engine:open-terminal", async (_event, command) => {
@@ -3200,6 +3307,36 @@ ipcMain.handle("credential:reveal", localOnly("credential:reveal", async (_event
   return revealSavedCredential(name, password);
 }));
 
+// The high-permission confirmation is still owned by the main process, but drawn by our own
+// local, sandboxed BrowserWindow instead of the sparse OS message box. The renderer that asks
+// for the grant can neither read nor click this page.
+let approvalConfirmPending = null;
+ipcMain.on("approval-confirm:respond", (event, response) => {
+  const pending = approvalConfirmPending;
+  if (!pending || event.sender !== pending.webContents) return;
+  pending.finish(response === 1 ? 1 : 0);
+});
+function confirmTrustedApproval(payload) {
+  return new Promise((resolve) => {
+    const modal = new BrowserWindow({
+      parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+      modal: true, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false,
+      width: 486, height: 302, show: false, backgroundColor: "#00000000", title: "切换审批模式",
+      webPreferences: { preload: path.join(__dirname, "approval-confirm-preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: false, spellcheck: false },
+    });
+    let done = false;
+    const finish = (response) => {
+      if (done) return; done = true; approvalConfirmPending = null;
+      if (!modal.isDestroyed()) modal.close();
+      resolve(response);
+    };
+    approvalConfirmPending = { webContents: modal.webContents, finish };
+    modal.once("closed", () => finish(0));
+    modal.webContents.once("did-finish-load", () => { if (modal.isDestroyed()) return; modal.webContents.send("approval-confirm:init", payload); modal.show(); modal.focus(); });
+    void modal.loadFile(path.join(__dirname, "approval-confirm.html")).catch(() => finish(0));
+  });
+}
+
 ipcMain.handle("approvals:set-trusted-mode", localOnly("approvals:set-trusted-mode", async (_event, botId, mode, options) => {
   // A separately launched dev server is outside this trust path: never degrade this grant to loopback HTTP.
   if (!app.isPackaged || !serverProc) {
@@ -3214,20 +3351,8 @@ ipcMain.handle("approvals:set-trusted-mode", localOnly("approvals:set-trusted-mo
       : mode === "full"
         ? "该模式下机器人可以直接执行命令、修改文件，不再逐次询问。"
         : "该模式使用自定义规则；请确认你了解这些规则会放行哪些操作。";
-    const prompt = {
-      type: "warning",
-      buttons: ["取消", "允许"],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true,
-      title: "切换审批模式",
-      message: "允许机器人 " + String(botId).slice(0, 120) + " 使用「" + label + "」？",
-      detail,
-    };
-    const answer = mainWindow && !mainWindow.isDestroyed()
-      ? await dialog.showMessageBox(mainWindow, prompt)
-      : await dialog.showMessageBox(prompt);
-    if (answer.response !== 1) throw new Error("已取消审批模式切换");
+    const answer = await confirmTrustedApproval({ label, detail, botId: String(botId).slice(0, 120) });
+    if (answer !== 1) throw new Error("已取消审批模式切换");
   }
   return trustedApprovalMode.request(serverProc, botId, mode, options);
 }));
@@ -3407,6 +3532,22 @@ app.whenReady().then(async () => {
   }
 registerSiteDomainIpc(ipcMain);
   registerCuaIpc();
+  // Global wake for the computer-control center. The hotkey only reveals the control surface;
+  // it never grants local-computer access or starts an automatic run by itself.
+  let computerWakeRegistered = false;
+  try {
+    computerWakeRegistered = globalShortcut.register("Alt+Space", () => {
+      const win = mainWindow;
+      if (!win || win.isDestroyed()) return;
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      win.webContents.send("computer-control:wake");
+    });
+  } catch { computerWakeRegistered = false; }
+  ipcMain.handle("computer-control:status", localOnly("computer-control:status", () => ({
+    accelerator: "Alt+Space", registered: computerWakeRegistered, platform: process.platform,
+  })));
   androidDevice.registerIpc(ipcMain);
   registerUpdaterIpc({ pageAllowed: updaterPageAllowed });
   desktopPrefs = createDesktopPrefs(jsonFile(path.join(app.getPath("userData"), "desktop-prefs.json")));

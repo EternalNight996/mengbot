@@ -23,7 +23,7 @@ export type CommandRunner = (
   timeout?: number,
 ) => Promise<{ stdout: string }>;
 
-export const CUA_DRIVER_VERSION = "0.37.0";
+export const CUA_DRIVER_VERSION = "0.76.7";
 export const BASE_IMAGE_REPOSITORY = "docker.io/trycua/xfce-cua";
 // Official multi-architecture Cua XFCE 0.1.0 manifest (amd64 + arm64).
 export const BASE_IMAGE_DIGEST = "sha256:274eb636f5cf3fc58f705916ee72b7a701270b3877369d08533a385c5325be9b";
@@ -31,7 +31,7 @@ export const BASE_IMAGE = `${BASE_IMAGE_REPOSITORY}@${BASE_IMAGE_DIGEST}`;
 // localhost/ is explicit: Podman prepends it to unqualified build tags and may then resolve the name on Docker Hub.
 // Image and container labels, not this mutable tag, decide compatibility.
 export const IMAGE_REPOSITORY = "localhost/mengbot/cua-local-vm";
-export const IMAGE_LAYER_VERSION = "8";
+export const IMAGE_LAYER_VERSION = "9";
 export const IMAGE_LAYER_LABEL = "com.mengbot.image-layer";
 export const IMAGE = `${IMAGE_REPOSITORY}:driver-${CUA_DRIVER_VERSION}-v${IMAGE_LAYER_VERSION}`;
 export const CONTAINER = "mengbot-computer";
@@ -105,12 +105,15 @@ export function localVmWorkspaceExists(target: LocalVmTarget): boolean {
 
 const LINUX_WHEELS = {
   x86_64: {
-    url: "https://files.pythonhosted.org/packages/3b/b0/97f6d8828b8a6ca3649ad7150ddbc23addde56f014c9bd407876484ecb8d/cua_driver-0.37.0-py3-none-manylinux_2_31_x86_64.whl",
-    sha256: "e530ee36226d99516ef7ec696ba31d516e487ae5e5effdd5e2610c56af3eee19",
+    // Upstream publishes the stable wheel on its signed GitHub release before
+    // PyPI's project index catches up; this digest is from that release's
+    // python-sdk-checksums.txt.
+    url: "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.76.7/cua_driver-0.76.7-py3-none-manylinux_2_31_x86_64.whl",
+    sha256: "13c50913fa6daeb941c0d884311f1d9920c54ec0b3fadbef8670d87468c9696e",
   },
   aarch64: {
-    url: "https://files.pythonhosted.org/packages/dc/33/81e2531353837f80358fbf56629a74f50d7f097af4b5f67626b0afce2d61/cua_driver-0.37.0-py3-none-manylinux_2_31_aarch64.whl",
-    sha256: "1a0103fd7fa5e9d51ee3ce26d502eb4187702282b3f4bcf1e9c09c6ce9f9d558",
+    url: "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.76.7/cua_driver-0.76.7-py3-none-manylinux_2_31_aarch64.whl",
+    sha256: "9a9a601e812f7fffd968ff3891cc3c9fc3d0bc144bec306febc2b1d2b9a45bce",
   },
 } as const;
 
@@ -984,11 +987,13 @@ async function stageCuaAssets(
   const { index } = await mirrorIndex();
   const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
   const wheel = LINUX_WHEELS[arch];
-  const wheelPath = wheel.url.replace("https://files.pythonhosted.org/", "");
+  const wheelMirrors = wheel.url.startsWith("https://files.pythonhosted.org/")
+    ? pythonHostedCandidates(wheel.url.slice("https://files.pythonhosted.org/".length), index)
+    : [wheel.url];
   const assets = [
     { name: "NotoSansCJKjp-Regular.otf", sha256: NOTO_FONT.sha256, urls: githubRawCandidates({ ...NOTO_CJK, path: NOTO_FONT.path }, index) },
     { name: "OFL.txt", sha256: NOTO_LICENSE.sha256, urls: githubRawCandidates({ ...NOTO_CJK, path: NOTO_LICENSE.path }, index) },
-    { name: "cua_driver.whl", sha256: wheel.sha256, urls: pythonHostedCandidates(wheelPath, index) },
+    { name: "cua_driver.whl", sha256: wheel.sha256, urls: wheelMirrors },
   ];
   for (const asset of assets) {
     state.detail = asset.name;

@@ -9,6 +9,7 @@ import { cloudDictationAvailable, transcribeAudio } from "@/lib/cloud-dictation"
 import { useStoreOrNull } from "@/state/store";
 import { speaker } from "@/lib/voice";
 import { cn } from "@/lib/cn";
+import { speechRouteText, useSpeechRouting } from "@/lib/speech-routing";
 
 export interface VoiceNoteAttachment {
   kind: "audio";
@@ -50,6 +51,7 @@ export function VoiceNoteBubble({
   const transcript = (attachment.text?.trim() || heard).trim();
   // A note is also drawn where there is no store (a preview, a unit harness); useStoreOrNull says so with null.
   const store = useStoreOrNull();
+  const speechRouting = useSpeechRouting(store?.state.config);
   const canTranscribe = !attachment.text?.trim() && cloudDictationAvailable(store?.state.config);
   const onLiveCall = isLiveCallRunning(useLiveMedia().phase);
 
@@ -145,6 +147,7 @@ export function VoiceNoteBubble({
           type="button"
           data-test-voice-note-hear=""
           disabled={hearing}
+          title={speechRouting.asr ? `${t(hearing ? "chat.voiceNote.hearing" : "chat.voiceNote.hear")} · ${t("speech.route.asrShort")}: ${speechRouteText(speechRouting.asr)}` : undefined}
           onClick={() => {
             if (hearing) return;
             setHearing(true);

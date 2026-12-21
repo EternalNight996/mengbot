@@ -508,8 +508,12 @@ export interface WireMessage extends HelperIntroField, SetupCardFields, WaitLine
   /** Renderers receive only the allowlisted /api/attachments URL. `file`
    * entries are opened through the message-scoped file route, never by path. */
   attachments?: Array<
-    | { kind: "image"; path: string; mime: string; name?: string }
-    | { kind: "file"; path: string; mime: string; name: string }
+    /** Generated pictures also carry the model that made them; older pictures omit the three optional fields. */
+    | { kind: "image"; path: string; mime: string; name?: string; model?: string; modelLabel?: string; source?: "mb" | "own" }
+    /** Generated videos also carry the model that actually made the clip. `model` is the exact id sent to the
+     * provider; `modelLabel` is its friendly name when known, and `source` says whether it came through the MengBot
+     * gateway or the workspace's own provider. Older clips and other files omit all three. */
+    | { kind: "file"; path: string; mime: string; name: string; model?: string; modelLabel?: string; source?: "mb" | "own" }
     /** `text` is the words the note speaks (secret-redacted when stored): clients show it behind a
      * collapsed transcript, never as message body, and the model's replay folds it back after `text`. */
     | { kind: "audio"; path: string; mime: string; durationMs?: number; text?: string }

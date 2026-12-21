@@ -1,9 +1,10 @@
 import type { InstanceInfo } from "@/state/store";
+import { isChatModelOption } from "./model-types";
 
 export function configuredModelInstances(instances: readonly InstanceInfo[], selectedInstanceId?: string): InstanceInfo[] {
   return instances.filter((instance) =>
     instance.instanceId === selectedInstanceId
-      || (instance.snapshot.state === "available" && (instance.models.options.length > 0 || instance.snapshot.chatgptPlan === true)));
+      || (instance.snapshot.state === "available" && (instance.models.options.some(isChatModelOption) || instance.snapshot.chatgptPlan === true)));
 }
 
 export function isCustomOnly(instance: { access?: InstanceInfo["access"] } | undefined): boolean {

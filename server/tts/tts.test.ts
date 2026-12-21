@@ -509,16 +509,20 @@ describe("built-in macOS voices", () => {
 
   const system = { provider: "system" as const, voice: "Albert" };
   const onMac = process.platform === "darwin";
+  const onWindows = process.platform === "win32";
+  const systemReady = onMac || onWindows;
 
   it("needs no key — only a picked voice — once selected", async () => {
     const { voiceConfigured, voiceReady, describeVoice } = await voice();
-    expect(voiceConfigured(cfg(system))).toBe(onMac);
-    expect(voiceReady(cfg({ provider: "system" }), "Albert")).toBe(onMac);
-    expect(voiceReady(cfg(system))).toBe(onMac);
+    expect(voiceConfigured(cfg(system))).toBe(systemReady);
+    expect(voiceReady(cfg({ provider: "system" }), "Albert")).toBe(systemReady);
+    expect(voiceReady(cfg(system))).toBe(systemReady);
+    // Windows SAPI has a default voice even before one is picked; macOS requires a name for say -v.
+    expect(voiceReady(cfg({ provider: "system" }))).toBe(onWindows);
     const described = describeVoice(cfg(system));
     expect(described).toEqual({
-      configured: onMac,
-      ready: onMac,
+      configured: systemReady,
+      ready: systemReady,
       voice: "Albert",
       provider: "system",
       baseUrl: "",
@@ -526,7 +530,7 @@ describe("built-in macOS voices", () => {
     });
   });
 
-  it("parses the say voice table, header junk and all", async () => {
+  it.skipIf(onWindows)("parses the say voice table, header junk and all", async () => {
     const { listVoices } = await voice();
     const record: string[][] = [];
     expect(await listVoices(cfg({ provider: "system" }), fakeSay(record))).toEqual([
@@ -537,7 +541,7 @@ describe("built-in macOS voices", () => {
     expect(record[0].slice(0, 2)).toEqual(["-v", "?"]);
   });
 
-  it("synthesizes to a WAV without any key or network", async () => {
+  it.skipIf(onWindows)("synthesizes to a WAV without any key or network", async () => {
     const { speak } = await voice();
     const record: string[][] = [];
     const audio = await speak(cfg({ provider: "system" }), "hello there", "Albert", fakeSay(record));
@@ -554,7 +558,7 @@ describe("built-in macOS voices", () => {
     await expect(access(dirname(args[1]))).rejects.toThrow();
   });
 
-  it("still demands a picked voice, and says so", async () => {
+  it.skipIf(onWindows)("still demands a picked voice, and says so", async () => {
     const { speak, NoVoiceConfigured } = await voice();
     expect(() => speak(cfg({ provider: "system" }), "hi", undefined, fakeSay([]))).toThrow(NoVoiceConfigured);
     expect(() => speak(cfg({ provider: "system" }), "hi", undefined, fakeSay([]))).toThrow(

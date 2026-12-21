@@ -19,6 +19,7 @@ import {
   type DomesticSessionConfig,
 } from "./live/live-domestic.ts";
 import { domesticLiveGreeting, domesticLiveInstructions } from "./live/live-domestic-call.ts";
+import { domesticLiveProvider } from "../shared/live-providers.ts";
 
 /** A socket that records what was sent and lets a test play the vendor's side. */
 class FakeSocket implements DomesticSocket {
@@ -72,9 +73,24 @@ describe("session addresses", () => {
     expect(domesticAddressProblem(MOSS)).toBeNull();
   });
 
-  it("says plainly that a provider this build cannot open is not wired yet", () => {
-    const reason = domesticAddressProblem({ provider: "volcengine", key: "k", endpoint: "", model: "x" });
-    expect(reason).toContain("App ID");
+  it("routes Volcengine to the native Seeduplex contract instead of legacy address fields", () => {
+    const volcengine: DomesticSessionConfig = { provider: "volcengine", key: "  k-volc  ", endpoint: "wss://legacy.example/realtime", model: "legacy-model" };
+    expect(domesticLiveProvider("volcengine")).toMatchObject({ protocol: "seeduplex", model: "1.2.6.1" });
+    expect(domesticAddressProblem(volcengine)).toBeNull();
+    // Saved legacy overrides neither redirect the key nor change the native model.
+    expect(domesticUrl(volcengine)).toBe("wss://openspeech.bytedance.com/api/v3/duplex/realtime/dialogue");
+    expect(domesticHeaders(volcengine)).toEqual({ "X-Api-Key": "k-volc" });
+    expect(JSON.parse(domesticOpeningFrame(volcengine))).toMatchObject({
+      type: "session.create",
+      session: {
+        model: "1.2.6.1",
+        audio: { input: { format: { type: "pcm", rate: 16000 } }, output: { format: { type: "pcm_s16le", rate: 24000 } } },
+      },
+    });
+    expect(domesticAddressProblem({ ...volcengine, key: "  " })).toContain("key");
+      // A saved legacy endpoint is ignored rather than rejected or dialed; native Seeduplex always pins its published address.
+    expect(domesticAddressProblem({ ...volcengine, endpoint: "wss://elsewhere.example/realtime" })).toBeNull();
+    expect(domesticUrl({ ...volcengine, endpoint: "wss://elsewhere.example/realtime" })).toBe("wss://openspeech.bytedance.com/api/v3/duplex/realtime/dialogue");
     // The others still follow the address rules.
     expect(domesticAddressProblem({ ...MOSS, endpoint: "" })).toBeNull();
   });

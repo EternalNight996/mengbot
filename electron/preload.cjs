@@ -276,9 +276,31 @@ const bridge = {
     disable: () => ipcRenderer.invoke("cua:linux-disable"),
     retry: () => ipcRenderer.invoke("cua:linux-retry"),
   },
+  /** Computer-control center. The global Alt+Space shortcut only wakes the UI. */
+  computerControl: {
+    status: () => ipcRenderer.invoke("computer-control:status"),
+    onWake: (cb) => {
+      const handler = () => cb();
+      ipcRenderer.on("computer-control:wake", handler);
+      return () => ipcRenderer.removeListener("computer-control:wake", handler);
+    },
+  },
   /** Arms exactly one display-media request from the current renderer frame. */
   beginScreenPreviewIntent: () => ipcRenderer.sendSync("screen:preview-intent"),
   screenFrame: () => ipcRenderer.invoke("screen:frame"),
+  quickShot: {
+    capture: () => ipcRenderer.invoke("screen:quick-shot"),
+    onShortcut: (cb) => {
+      const handler = (_event, result) => cb(result);
+      ipcRenderer.on("quick-shot:captured", handler);
+      return () => ipcRenderer.removeListener("quick-shot:captured", handler);
+    },
+  },
+  onVoiceShortcut: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on("voice-input:toggle", handler);
+    return () => ipcRenderer.removeListener("voice-input:toggle", handler);
+  },
   /** Physical USB devices only; network ADB is deliberately excluded. */
   androidDevice: {
     status: () => ipcRenderer.invoke("android-device:status"),

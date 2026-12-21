@@ -2106,6 +2106,17 @@ describe("live settings", () => {
       expect(loadConfig().live).toEqual({ key: "sk-from-keychain", readTypedReplies: false, voice: "cedar" });
       expect(JSON.parse(readFileSync(path, "utf8")).live).toEqual({ key: "", readTypedReplies: false, voice: "cedar" });
     });
+
+    it("saves and reloads per-model type overrides on the instance entry, and later instance patches merge without losing them", () => {
+      saveConfig({ instances: { mine: { driver: "openai-compat", displayName: "Mine", enabled: true, config: { url: "https://x.example/v1", model: "chat-a" }, extraModels: ["rt-a"], modelTypes: { "chat-a": "chat", "rt-a": "realtime" } } } });
+      expect(loadConfig().instances?.mine.modelTypes).toEqual({ "chat-a": "chat", "rt-a": "realtime" });
+      expect(JSON.parse(readFileSync(path, "utf8")).instances.mine.modelTypes).toEqual({ "chat-a": "chat", "rt-a": "realtime" });
+      saveConfig({ instances: { mine: { driver: "openai-compat", displayName: "Mine", enabled: true, extraModels: ["rt-a", "extra-b"], disabledModels: ["old"] } } });
+      const reloaded = loadConfig().instances?.mine;
+      expect(reloaded?.modelTypes).toEqual({ "chat-a": "chat", "rt-a": "realtime" });
+      expect(reloaded?.extraModels).toEqual(["rt-a", "extra-b"]);
+      expect(reloaded?.disabledModels).toEqual(["old"]);
+    });
   });
 });
 
@@ -2454,6 +2465,36 @@ describe("AI settings persistence never keeps a contradictory force takeover", (
     try {
       saveConfig({ ai: { forceTakeover: true, capsBeforeForce: {}, assigned: { image: "mb:image-fast" } } });
       expect(readAi()).toMatchObject({ takeover: false, forceTakeover: false, capsBeforeForce: {}, assigned: {}, revision: 1 });
+    } finally {
+      rmSync(aiPath(), { force: true });
+    }
+  });
+
+  it("persists legacy voice on the next AI save as independent tts/asr keys, keeps forced assignments, and restores the normalized snapshot", () => {
+    writeAi({
+      takeover: true, forceTakeover: true, revision: 1, migrationVersion: 1,
+      caps: { voice: { mode: "fixed", modelId: "mb:wand-asr-v1", updatedAt: 44 } },
+      capsBeforeForce: { voice: { mode: "fixed", modelId: "mb:minimax-speech-turbo", updatedAt: 33 } },
+      assigned: { voice: "mb:wand-asr-v1" },
+      disabled: ["voice"],
+    });
+    try {
+      saveConfig({ ai: { revision: 2 } });
+      const forced = readAi();
+      expect(forced.caps).toEqual({ tts: { mode: "auto" }, asr: { mode: "fixed", modelId: "mb:wand-asr-v1", updatedAt: 44 } });
+      expect(forced.capsBeforeForce).toEqual({ tts: { mode: "fixed", modelId: "mb:minimax-speech-turbo", updatedAt: 33 }, asr: { mode: "auto" } });
+      expect(forced.assigned).toEqual({ asr: "mb:wand-asr-v1" });
+      expect(forced.disabled).toEqual(["tts", "asr"]);
+      expect(JSON.stringify(forced)).not.toContain("voice");
+
+      // Turning force/takeover off restores the pre-force TTS pin into the new slot; reloading is idempotent.
+      saveConfig({ ai: { takeover: false } });
+      const restored = readAi();
+      expect(restored).toMatchObject({ takeover: false, forceTakeover: false, revision: 2, capsBeforeForce: {}, assigned: {}, caps: { tts: { mode: "fixed", modelId: "mb:minimax-speech-turbo" }, asr: { mode: "auto" } } });
+      expect(restored.disabled).toEqual(["tts", "asr"]);
+      expect(JSON.stringify(restored)).not.toContain("voice");
+      saveConfig({ ai: { revision: 2 } });
+      expect(readAi()).toEqual(restored);
     } finally {
       rmSync(aiPath(), { force: true });
     }

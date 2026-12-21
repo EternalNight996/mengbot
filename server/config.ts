@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { AI_SELF_MODEL_TYPES } from "../shared/ai-model-types.ts";
 import { normalizeImageGenerationUrl, type ImageGenerationConfig } from "../shared/image-generation.ts";
 import type { WrittenPrice } from "./prices.ts";
 import { botAvatarUrlSchema } from "../shared/bot-avatar.ts";
@@ -30,6 +31,7 @@ import { liveConfigSchema, liveConfigWithEnv, liveSettingEnv, type LiveConfig } 
 import { browserEngineConfigSchema, isValidCdpTarget, type BrowserEngineConfig } from "./browser/config.ts";
 import { roomContextSettings } from "./room/room-context-settings.ts";
 import { aiSettingsSchema, canonicalAiSettings, type AiSettings } from "../shared/ai-settings.ts";
+import { legacyVoiceSlotForConfig } from "./ai-model-resolver.ts";
 import { MAX_LOCAL_VM_IDLE_TIMEOUT_MINUTES, MAX_LOCAL_VM_MAX_INSTANCES, MIN_LOCAL_VM_IDLE_TIMEOUT_MINUTES, MIN_LOCAL_VM_MAX_INSTANCES } from "./local/local-vm-settings.ts";
 export * from "./local/local-vm-settings.ts";
 
@@ -273,6 +275,10 @@ const onboardingConfigSchema = z.object({
   hintsSeen: z.array(z.string().trim().min(1).max(60)).max(100).optional(),
   firstTurnAt: z.string().trim().max(40).optional(),
 }).strict();
+/** Explicit type overrides for generic self-configured instance models: `{ [modelId]: "chat" | "realtime" }`. */
+const instanceModelTypesSchema = z.record(z.string().trim().min(1).max(200), z.enum(AI_SELF_MODEL_TYPES))
+  .refine((value) => Object.keys(value).length <= 500, { message: "Too many model type overrides (maximum 500)." })
+  .optional();
 const instanceConfigSchema = z.object({
   driver: z.string().min(1),
   displayName: optionalText,
@@ -286,6 +292,8 @@ const instanceConfigSchema = z.object({
   enabled: z.boolean().optional(), hidden: z.boolean().optional(),
   disabledModels: z.array(z.string().trim().min(1).max(200)).max(500).optional(),
   extraModels: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
+  modelTypes: instanceModelTypesSchema,
+  typedModels: z.array(z.string().trim().min(1).max(200)).max(500).optional(),
   access: z.enum(["subscription", "custom", "api"]).optional(),
   config: z.json().optional(),
 });
@@ -992,6 +1000,7 @@ export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "ne
     [patch.imageGen?.customApiKey, "MB_CUSTOM_IMAGE_KEY"],
     [patch.videoGen?.apiKey, "MB_VIDEO_API_KEY"],
     [patch.live?.key, "MB_OPENAI_LIVE_KEY"],
+    [patch.live?.volcengineKey, "MB_VOLCENGINE_LIVE_KEY"],
   ];
   for (const [value, name] of secrets) {
     if (value === undefined) continue;
@@ -1094,7 +1103,8 @@ export function saveConfig(
     const current = jsonObjectSchema.safeParse(disk[key]);
     // A stored AI section from an older build may already contradict itself; clean it before the
     // patch is laid over it, so a later "takeover on" cannot silently revive a stale force flag.
-    const storedAi = key === "ai" && current.success ? canonicalAiSettings(current.data) : undefined;
+    const legacyVoiceOptions = { classifyLegacyVoice: (modelId: string) => legacyVoiceSlotForConfig(modelId, disk as unknown as AppConfig) };
+    const storedAi = key === "ai" && current.success ? canonicalAiSettings(current.data, legacyVoiceOptions) : undefined;
     const merged: JsonObject = storedAi ? storedAi as unknown as JsonObject : current.success ? { ...current.data } : {};
     if (key === "threads" && !current.success) merged.maxConcurrentPerBot = defaultBotThreads();
     Object.assign(merged, section, key === "browserEngine" && checkedPatch.browserEngine?.egress ? { egress: { ...jsonObjectSchema.safeParse(merged.egress).data, ...checkedPatch.browserEngine.egress } } : {}); // a partial egress patch keeps the stored allow-list
@@ -1107,7 +1117,7 @@ export function saveConfig(
     // turns takeover (or force) off must not leave forceTakeover/capsBeforeForce/assigned behind,
     // even when the stored file already held that leftover from an older build.
     if (key === "ai") {
-      disk[key] = (canonicalAiSettings(merged) ?? merged) as JsonObject;
+      disk[key] = (canonicalAiSettings(merged, legacyVoiceOptions) ?? merged) as JsonObject;
       continue;
     }
     disk[key] = merged;

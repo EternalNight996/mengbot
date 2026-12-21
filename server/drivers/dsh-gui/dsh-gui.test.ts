@@ -4,13 +4,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   composerDraftText, CuaCliError, DSH_GUI_DRIVER_KIND, DSH_GUI_DISPLAY_NAME, DshGuiDriver, GuiTurnError, createCuaCli, detectBlockingPrompt, enabledSendButton,
-  extractAssistantAnswer, isBlankNewConversation, isGenerating, isHarnessProcessName, mainComposer, parseCuaOutput, prepareGuiPrompt,
-  readTurnState, resolveCuaDriverPath, runGuiTurn, statusDone, visibleNewConversationButton, type CuaClient, type CuaWindowRecord, type WindowSnapshot,
+  extractAssistantAnswer, hasWorkspaceRow, isBlankNewConversation, isGenerating, isHarnessProcessName, mainComposer, nativeFolderPicker, parseCuaOutput,
+  prepareGuiPrompt, readTurnState, resolveCuaDriverPath, runGuiTurn, statusDone, visibleAddWorkspaceButton, visibleNewConversationButton,
+  type CuaClient, type CuaWindowRecord, type WindowSnapshot,
 } from "./index.ts";
 import {
-  FIXTURE_ANSWER, FIXTURE_PID, FIXTURE_PROMPT, FIXTURE_WINDOW_ID, blankSnapshot, finalSnapshot, generatingSnapshot, oldRunningSnapshot,
-  typedSnapshot, withExtraElement,
+  FIXTURE_ANSWER, FIXTURE_PID, FIXTURE_PROMPT, FIXTURE_WINDOW_ID, FIXTURE_WORKSPACE_NAME, blankSnapshot, finalSnapshot, folderPickerSnapshot,
+  generatingSnapshot, oldRunningSnapshot, typedSnapshot, withExtraElement, workspaceReadySnapshot,
 } from "./fixtures.ts";
+import { join } from "node:path";
 import { CLIENT_DRIVER_KINDS, CLIENT_DISPLAY_NAMES, isWiredClientKind } from "../../../shared/client-employee.ts";
 import { clientExecutionOf } from "../../../shared/client-execution.ts";
 
@@ -18,6 +20,11 @@ const ACT_NEW = { delivery: { mode: "background" }, effect: "unverifiable", rout
 const ACT_TYPE_BACKGROUND = { code: "background_unavailable", escalation: { reason: "background input is dropped by this surface; retry this action with delivery_mode:\"foreground\".", recommended: "foreground" }, event_kind: "text_input", suggestion: "Retry this action with delivery_mode:\"foreground\".", target_class: "Chrome_WidgetWin_1" };
 const ACT_TYPE_FOREGROUND = { delivery: { mode: "foreground" }, effect: "unverifiable", route: "global_input" };
 const ACT_SEND = { delivery: { mode: "background" }, effect: "unverifiable", route: "synthetic_events" };
+const ACT_SET_VALUE = { delivery: { mode: "background" }, effect: "verified", route: "uia_value_pattern" };
+const ACT_CONFIRM_FOLDER = { delivery: { mode: "background" }, effect: "unverifiable", route: "uia_invoke" };
+const WORKSPACE_ROOT = "C:\\mengbot-workspaces";
+const WORKSPACE_PATH = join(WORKSPACE_ROOT, FIXTURE_WORKSPACE_NAME);
+const workspace = { workspaceRoot: WORKSPACE_ROOT, workspaceName: FIXTURE_WORKSPACE_NAME };
 
 const WINDOWS: CuaWindowRecord[] = [
   { pid: 45532, window_id: 94899498, title: "Chrome", is_on_screen: true, minimized: false, z_index: 2 },
@@ -41,9 +48,14 @@ function fakeDriver(snapshots: WindowSnapshot[]) {
         return snapshot as T;
       }
       if (tool === "type_text") return (args.delivery_mode === "foreground" ? ACT_TYPE_FOREGROUND : ACT_TYPE_BACKGROUND) as T;
+      if (tool === "set_value") {
+        if (args.element_token === "p00000002:35") return ACT_SET_VALUE as T;
+        throw new Error(`unexpected set_value on ${String(args.element_token)}`);
+      }
       if (tool === "click") {
         const token = String(args.element_token ?? "");
-        if (token === "s00000001:3") return ACT_NEW as T;
+        if (token === "s00000001:15") return ACT_NEW as T;
+        if (token === "p00000004:36") return ACT_CONFIRM_FOLDER as T;
         if (token === "s00000003:134") return ACT_SEND as T;
         throw new Error(`unexpected click on ${token}`);
       }
@@ -53,7 +65,12 @@ function fakeDriver(snapshots: WindowSnapshot[]) {
   return { client, calls };
 }
 
-const fast = { pollIntervalMs: 1, newConversationTimeoutMs: 2_000, deliveryTimeoutMs: 2_000, timeoutMs: 5_000 };
+const fast = { pollIntervalMs: 1, workspaceTimeoutMs: 2_000, newConversationTimeoutMs: 2_000, deliveryTimeoutMs: 2_000, timeoutMs: 5_000, ...workspace, createWorkspaceDirectory: async () => {} };
+
+/** The four setup snapshots every successful turn now needs before it is allowed to type. */
+function workspaceSetup(): WindowSnapshot[] {
+  return [folderPickerSnapshot("E:\\", "p00000002"), folderPickerSnapshot(WORKSPACE_PATH, "p00000004"), workspaceReadySnapshot()];
+}
 
 /** A copy of a snapshot whose main composer holds the given text (what a person typing in the app leaves behind). */
 function withComposerValue(snapshot: WindowSnapshot, value: string): WindowSnapshot {
@@ -82,6 +99,18 @@ describe("GUI snapshot locators", () => {
     // Even a window titled like a new conversation with the chat composer is an old conversation, not a blank one.
     const oldStyledAsBlank = { ...finalSnapshot(), window_title: "DeepSeek Harness" };
     expect(isBlankNewConversation(oldStyledAsBlank)).toBe(false);
+  });
+
+  it("locates the add-workspace button, the native Select Folder controls, and the new workspace row", () => {
+    expect(visibleAddWorkspaceButton(oldRunningSnapshot())?.element_token).toBe("s00000001:15");
+    expect(visibleAddWorkspaceButton(blankSnapshot())?.label).toBe("添加工作区");
+    const picker = nativeFolderPicker(folderPickerSnapshot("E:\\", "p00000002"));
+    expect(picker).toMatchObject({ edit: { element_token: "p00000002:35", label: "文件夹:" }, confirm: { element_token: "p00000002:36" }, cancel: { label: "取消" } });
+    expect(nativeFolderPicker(blankSnapshot())).toBeNull();
+    expect(nativeFolderPicker(oldRunningSnapshot())).toBeNull();
+    expect(hasWorkspaceRow(workspaceReadySnapshot(), FIXTURE_WORKSPACE_NAME)).toBe(true);
+    expect(hasWorkspaceRow(workspaceReadySnapshot(), "some-other-folder")).toBe(false);
+    expect(hasWorkspaceRow(blankSnapshot(), FIXTURE_WORKSPACE_NAME)).toBe(false);
   });
 
   it("recognises generating and finished states in the main area only", () => {
@@ -135,86 +164,113 @@ describe("GUI snapshot locators", () => {
 });
 
 describe("runGuiTurn with a scripted cua-driver", () => {
-  it("creates a new conversation, types with the foreground escalation, verifies the value, sends, and reads the answer", async () => {
-    const { client, calls } = fakeDriver([oldRunningSnapshot(), blankSnapshot(), typedSnapshot(), finalSnapshot()]);
-    const result = await runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast });
+  it("creates a fresh workspace first, types with the foreground escalation, verifies the value, sends, and reads the answer", async () => {
+    const made: string[] = [];
+    const { client, calls } = fakeDriver([oldRunningSnapshot(), ...workspaceSetup(), typedSnapshot(), finalSnapshot()]);
+    const result = await runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast, createWorkspaceDirectory: async (folder) => { made.push(folder); } });
     expect(result.text).toBe(FIXTURE_ANSWER);
     expect(result).toMatchObject({ pid: FIXTURE_PID, windowId: FIXTURE_WINDOW_ID, sawGenerating: false, polls: 0 });
+    expect(made).toEqual([WORKSPACE_PATH]);
 
     expect(calls.map((call) => call.tool)).toEqual([
-      "get_window_state", "click", "get_window_state", "type_text", "type_text", "get_window_state", "click", "get_window_state",
+      "get_window_state", "click", "get_window_state", "set_value", "get_window_state", "click", "get_window_state",
+      "type_text", "type_text", "get_window_state", "click", "get_window_state",
     ]);
-    // The visible new-conversation button (not the small sidebar one), clicked in the background.
-    expect(calls[1]!.args).toMatchObject({ pid: FIXTURE_PID, window_id: FIXTURE_WINDOW_ID, element_token: "s00000001:3", session: "mengbot-dsh-gui" });
+    // The visible add-workspace plus, not either 新建会话 button.
+    expect(calls[1]!.args).toMatchObject({ pid: FIXTURE_PID, window_id: FIXTURE_WINDOW_ID, element_token: "s00000001:15", session: "mengbot-dsh-gui" });
     expect(calls[1]!.args).not.toHaveProperty("delivery_mode");
-    // The main composer, not the hidden search Edit.
-    expect(calls[3]!.args).toMatchObject({ element_token: "s00000002:124", text: FIXTURE_PROMPT });
+    // Point the native folder chooser at this turn's new empty folder and confirm the new-snapshot button.
+    expect(calls[3]!.args).toMatchObject({ pid: FIXTURE_PID, window_id: FIXTURE_WINDOW_ID, element_token: "p00000002:35", value: WORKSPACE_PATH, session: "mengbot-dsh-gui" });
     expect(calls[3]!.args).not.toHaveProperty("delivery_mode");
-    expect(calls[4]!.args).toMatchObject({ element_token: "s00000002:124", text: FIXTURE_PROMPT, delivery_mode: "foreground" });
-    // The enabled send button, never Enter and never the stop button.
-    expect(calls[6]!.args).toMatchObject({ element_token: "s00000003:134" });
-    expect(calls.some((call) => call.tool === "click" && call.args.element_token === "s00000001:1703")).toBe(false);
-    expect(calls.filter((call) => call.tool === "click")).toHaveLength(2);
+    expect(calls[5]!.args).toMatchObject({ element_token: "p00000004:36" });
+    // Only after DSH opened the new workspace's blank conversation is its main composer typed into.
+    expect(calls[7]!.args).toMatchObject({ element_token: "s00000003:124", text: FIXTURE_PROMPT });
+    expect(calls[7]!.args).not.toHaveProperty("delivery_mode");
+    expect(calls[8]!.args).toMatchObject({ element_token: "s00000003:124", text: FIXTURE_PROMPT, delivery_mode: "foreground" });
+    expect(calls[10]!.args).toMatchObject({ element_token: "s00000003:134" });
+    expect(calls.filter((call) => call.tool === "click" && ["s00000001:3", "s00000002:3"].includes(String(call.args.element_token)))).toHaveLength(0);
+    expect(calls.filter((call) => call.tool === "click").map((call) => call.args.element_token)).toEqual(["s00000001:15", "p00000004:36", "s00000003:134"]);
     expect(calls.filter((call) => call.tool === "type_text")).toHaveLength(2);
   });
 
   it("waits through a generating snapshot with 停止生成 and returns only after 已完成 disappears the stop button", async () => {
-    const { client } = fakeDriver([oldRunningSnapshot(), blankSnapshot(), typedSnapshot(), generatingSnapshot(), generatingSnapshot(), finalSnapshot()]);
+    const { client } = fakeDriver([oldRunningSnapshot(), ...workspaceSetup(), typedSnapshot(), generatingSnapshot(), generatingSnapshot(), finalSnapshot()]);
     const result = await runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast });
     expect(result.text).toBe(FIXTURE_ANSWER);
     expect(result.sawGenerating).toBe(true);
     expect(result.polls).toBe(2);
   });
 
-  it("does not click 新建会话 while a person has an unsent draft in the current composer", async () => {
-    const { client, calls } = fakeDriver([withComposerValue(oldRunningSnapshot(), "我正在写的问题")]);
-    await expect(runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast })).rejects.toMatchObject({ code: "window_in_use", stage: "discover" });
-    expect(calls.map((call) => call.tool)).toEqual(["get_window_state"]);
+  it("leaves an unsent draft in the existing conversation alone and still starts in a fresh workspace", async () => {
+    const made: string[] = [];
+    const previous = withComposerValue(oldRunningSnapshot(), "旧会话里的未发送草稿");
+    const { client, calls } = fakeDriver([previous, ...workspaceSetup(), typedSnapshot(), finalSnapshot()]);
+    const result = await runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast, createWorkspaceDirectory: async (folder) => { made.push(folder); } });
+    expect(result.text).toBe(FIXTURE_ANSWER);
+    expect(made).toEqual([WORKSPACE_PATH]);
+    // No action targets the old conversation's 新建会话 or composer; typing happens only after the new workspace opens blank.
+    expect(calls.filter((call) => call.tool === "click").map((call) => call.args.element_token)).toEqual(["s00000001:15", "p00000004:36", "s00000003:134"]);
+    expect(calls.filter((call) => call.tool === "type_text").every((call) => call.args.element_token === "s00000003:124")).toBe(true);
   });
 
-  it("stops untouched when someone starts typing into the new conversation before the driver does", async () => {
-    const { client, calls } = fakeDriver([oldRunningSnapshot(), withComposerValue(blankSnapshot(), "i \u200b")]);
-    await expect(runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast })).rejects.toMatchObject({ code: "window_in_use", stage: "new-conversation" });
+  it("stops untouched when someone starts typing into the new workspace conversation before the driver does", async () => {
+    const { client, calls } = fakeDriver([oldRunningSnapshot(), ...workspaceSetup().slice(0, 2), withComposerValue(workspaceReadySnapshot(), "i \u200b")]);
+    await expect(runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast })).rejects.toMatchObject({ code: "window_in_use", stage: "workspace-ready" });
     expect(calls.filter((call) => call.tool === "type_text")).toHaveLength(0);
-    expect(calls.filter((call) => call.tool === "click")).toHaveLength(1);
+    expect(calls.filter((call) => call.tool === "click").map((call) => call.args.element_token)).toEqual(["s00000001:15", "p00000004:36"]);
   });
 
-  it("refuses to type into an old conversation when 新建会话 does not lead to a blank new conversation", async () => {
-    const { client, calls } = fakeDriver([oldRunningSnapshot(), oldRunningSnapshot(), oldRunningSnapshot(), oldRunningSnapshot()]);
-    await expect(runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast, newConversationTimeoutMs: 15 })).rejects.toMatchObject({ code: "new_conversation_failed" });
+  it("never falls back to typing in the old conversation when the new workspace does not open a blank session", async () => {
+    const { client, calls } = fakeDriver([oldRunningSnapshot(), ...workspaceSetup().slice(0, 2), oldRunningSnapshot(), oldRunningSnapshot(), oldRunningSnapshot()]);
+    await expect(runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast, newConversationTimeoutMs: 15 })).rejects.toMatchObject({ code: "workspace_failed", stage: "workspace-ready" });
     expect(calls.some((call) => call.tool === "type_text")).toBe(false);
-    expect(calls.filter((call) => call.tool === "click")).toEqual([{ tool: "click", args: expect.objectContaining({ element_token: "s00000001:3" }) }]);
+    expect(calls.filter((call) => call.tool === "click").map((call) => call.args.element_token)).toEqual(["s00000001:15", "p00000004:36"]);
+  });
+
+  it("stops without typing when the native Select Folder dialog never opens", async () => {
+    const { client, calls } = fakeDriver([oldRunningSnapshot(), oldRunningSnapshot(), oldRunningSnapshot()]);
+    await expect(runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast, workspaceTimeoutMs: 15 })).rejects.toMatchObject({ code: "workspace_failed", stage: "workspace-picker" });
+    expect(calls.some((call) => call.tool === "type_text" || call.tool === "set_value")).toBe(false);
+    expect(calls.filter((call) => call.tool === "click").map((call) => call.args.element_token)).toEqual(["s00000001:15"]);
+  });
+
+  it("refuses to confirm the folder when the native edit does not hold the new workspace path", async () => {
+    const { client, calls } = fakeDriver([oldRunningSnapshot(), folderPickerSnapshot("E:\\", "p00000002"), folderPickerSnapshot("E:\\somewhere-else", "p00000004")]);
+    await expect(runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast })).rejects.toMatchObject({ code: "workspace_failed", stage: "workspace-path" });
+    expect(calls.filter((call) => call.tool === "set_value")).toHaveLength(1);
+    expect(calls.filter((call) => call.tool === "type_text")).toHaveLength(0);
+    expect(calls.filter((call) => call.tool === "click").map((call) => call.args.element_token)).toEqual(["s00000001:15"]);
   });
 
   it("refuses to send when the composer value read back differs from the prompt", async () => {
-    const { client, calls } = fakeDriver([oldRunningSnapshot(), blankSnapshot(), typedSnapshot(`${FIXTURE_PROMPT}X`), finalSnapshot()]);
+    const { client, calls } = fakeDriver([oldRunningSnapshot(), ...workspaceSetup(), typedSnapshot(`${FIXTURE_PROMPT}X`), finalSnapshot()]);
     await expect(runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast })).rejects.toMatchObject({ code: "input_mismatch" });
-    expect(calls.filter((call) => call.tool === "click").map((call) => call.args.element_token)).toEqual(["s00000001:3"]);
+    expect(calls.filter((call) => call.tool === "click").map((call) => call.args.element_token)).toEqual(["s00000001:15", "p00000004:36"]);
     expect(calls.filter((call) => call.tool === "type_text")).toHaveLength(2);
   });
 
   it("stops on a login / authorization dialog without typing or sending", async () => {
-    const dialog = withExtraElement(blankSnapshot(), { role: "Dialog", label: "登录", element_index: 900, frame: { x: 600, y: 300, w: 480, h: 260 } });
-    const { client, calls } = fakeDriver([oldRunningSnapshot(), dialog, dialog]);
-    await expect(runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast })).rejects.toMatchObject({ code: "blocked" });
+    const dialog = withExtraElement(workspaceReadySnapshot(), { role: "Dialog", label: "登录", element_index: 900, frame: { x: 600, y: 300, w: 480, h: 260 } });
+    const { client, calls } = fakeDriver([oldRunningSnapshot(), ...workspaceSetup().slice(0, 2), dialog]);
+    await expect(runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast })).rejects.toMatchObject({ code: "blocked", stage: "workspace-ready" });
     expect(calls.some((call) => call.tool === "type_text")).toBe(false);
-    expect(calls.filter((call) => call.tool === "click").map((call) => call.args.element_token)).toEqual(["s00000001:3"]);
+    expect(calls.filter((call) => call.tool === "click").map((call) => call.args.element_token)).toEqual(["s00000001:15", "p00000004:36"]);
   });
 
   it("times out while still generating and never resends the prompt", async () => {
-    const { client, calls } = fakeDriver([oldRunningSnapshot(), blankSnapshot(), typedSnapshot(), generatingSnapshot()]);
+    const { client, calls } = fakeDriver([oldRunningSnapshot(), ...workspaceSetup(), typedSnapshot(), generatingSnapshot()]);
     await expect(runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast, timeoutMs: 35, pollIntervalMs: 5 })).rejects.toMatchObject({ code: "timeout" });
-    expect(calls.filter((call) => call.tool === "click").map((call) => call.args.element_token)).toEqual(["s00000001:3", "s00000003:134"]);
+    expect(calls.filter((call) => call.tool === "click").map((call) => call.args.element_token)).toEqual(["s00000001:15", "p00000004:36", "s00000003:134"]);
     expect(calls.filter((call) => call.tool === "type_text")).toHaveLength(2);
   });
 
   it("aborts waiting when the turn is stopped, without sending anything else", async () => {
-    const { client, calls } = fakeDriver([oldRunningSnapshot(), blankSnapshot(), typedSnapshot(), generatingSnapshot()]);
+    const { client, calls } = fakeDriver([oldRunningSnapshot(), ...workspaceSetup(), typedSnapshot(), generatingSnapshot()]);
     const controller = new AbortController();
     const running = runGuiTurn({ prompt: FIXTURE_PROMPT, client, processNameOf, ...fast, timeoutMs: 5_000, signal: controller.signal });
     setTimeout(() => controller.abort(), 15);
     await expect(running).rejects.toMatchObject({ code: "aborted" });
-    expect(calls.filter((call) => call.tool === "click").map((call) => call.args.element_token)).toEqual(["s00000001:3", "s00000003:134"]);
+    expect(calls.filter((call) => call.tool === "click").map((call) => call.args.element_token)).toEqual(["s00000001:15", "p00000004:36", "s00000003:134"]);
     expect(calls.filter((call) => call.tool === "type_text")).toHaveLength(2);
   });
 });
@@ -241,6 +297,8 @@ describe("cua-driver CLI plumbing and the registered engine", () => {
     expect(DSH_GUI_DISPLAY_NAME).toBe("deepseek 桌面端");
     expect(DshGuiDriver.metadata).toEqual({ displayName: "deepseek 桌面端", access: "custom" });
     expect(DshGuiDriver.models).toEqual({ default: "gui", options: [{ id: "gui", label: "由 deepseek 桌面端决定" }] });
+    expect(DshGuiDriver.decodeConfig({ timeoutMs: 120_000, workspaceRoot: "  D:\\mengbot-workspaces  " })).toEqual({ timeoutMs: 120_000, workspaceRoot: "D:\\mengbot-workspaces" });
+    expect(() => DshGuiDriver.decodeConfig({ workspaceRoot: "   " })).toThrow("workspaceRoot must be a non-empty string");
     const instance = await DshGuiDriver.create({ instanceId: "dshGui", displayName: undefined, environment: {}, enabled: true, config: DshGuiDriver.defaultConfig() });
     try {
       expect(instance.driverKind).toBe("dshGui");

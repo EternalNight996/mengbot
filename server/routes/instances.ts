@@ -24,6 +24,8 @@ import { dshHome } from "../drivers/deepseek-credentials.ts";
 import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted/hosted-models.ts";
 import type { ProviderAuthSessions } from "../provider/provider-auth-sessions.ts";
 import { providerIconPatchSchema, withInstanceIcon } from "../provider/provider-icon.ts";
+import { availableSelfModelTypes, configuredBaseOfferedModelIds, isChatExecutableModel, retainedTypedModels } from "../self-model-types.ts";
+import type { AiSelfModelType } from "../../shared/ai-model-types.ts";
 import { isLoopbackHost, isProxied } from "../request-auth.ts";
 import type { SessionRegistry } from "../sessions.ts";
 import type { Store } from "../store.ts";
@@ -251,6 +253,20 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
         }
         if (action === "refresh-models") {
           if (!(await registry.refreshModels(instanceId))) return json(res, 404, { error: "unknown instance" });
+          // Registry-discovered models live only in the live catalog. After a refresh, drop any typedModels snapshot the
+          // catalog no longer offers so call listing and pinned dialing stop immediately; explicit config extras/defaults
+          // are ordinary configured offers and remain untouched.
+          const refreshed = registry.get(instanceId);
+          const current = cfg.instances?.[instanceId];
+          if (refreshed && current?.typedModels?.length) {
+            const offered = new Set([refreshed.models.default, ...refreshed.models.options.map((model) => model.id)].map((id) => id.trim()).filter(Boolean));
+            const retained = retainedTypedModels(current.modelTypes, current.typedModels, offered);
+            if (retained.length !== current.typedModels.length || retained.some((id, index) => id !== current.typedModels![index])) {
+              const nextEntry = { ...current };
+              if (retained.length) nextEntry.typedModels = retained; else delete nextEntry.typedModels;
+              await persistProviderInstance(instanceId, { ...(cfg.instances ?? {}), [instanceId]: nextEntry });
+            }
+          }
           return json(res, 200, { instances: await describeInstances() });
         }
         if (action === "install") {
@@ -384,6 +400,55 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
         if ((body.configDir !== undefined && entry.driver !== "claudeAgent") || (body.displayName !== undefined && !["claudeAgent", "codex"].includes(entry.driver))) {
           return json(res, 400, { error: "Account settings are available for Claude and ChatGPT accounts only." });
         }
+        // Validate the modelTypes patch and its relationship to the final model set BEFORE any store/config side effect
+        // (hidden/enabled/disabledModels/reassign all run below). A bad request must change nothing, not half-apply.
+        const typedInstance = { instanceId, driverKind: entry.driver, access: entry.access };
+        const requestedExtra = body.extraModels !== undefined
+          ? [...new Set(body.extraModels.map((id) => id.trim()).filter(Boolean))]
+          : [...(entry.extraModels ?? [])];
+        const removedExtra = body.extraModels !== undefined ? (entry.extraModels ?? []).filter((id) => !requestedExtra.includes(id)) : [];
+        // undefined = legacy instance that never had type governance; any existing map (even {}) stays an object marker.
+        let plannedModelTypes: Record<string, AiSelfModelType> | undefined = entry.modelTypes === undefined ? undefined : { ...entry.modelTypes };
+        if (removedExtra.length && plannedModelTypes) for (const id of removedExtra) delete plannedModelTypes[id];
+        // The live registry offer is checked NOW; the saved base configuration (default/fixed lists/final extras) is the
+        // other source of legitimate models. An old typedModels snapshot never authorises a new ghost edit by itself.
+        const target = registry.get(instanceId);
+        const registryOffered = new Set<string>([
+          ...(target?.models.default ? [target.models.default] : []),
+          ...((target?.models.options ?? []).map((model) => model.id)),
+        ].map((id) => id.trim()).filter(Boolean));
+        const configBaseFinal = configuredBaseOfferedModelIds({ ...entry, extraModels: requestedExtra });
+        if (body.modelTypes !== undefined) {
+          if (body.modelTypes === null) {
+            // Clearing never returns a governed instance to legacy undefined semantics.
+            if (entry.modelTypes !== undefined) plannedModelTypes = {};
+          } else {
+            const available = availableSelfModelTypes(typedInstance);
+            const finalModels = new Set<string>([...registryOffered, ...configBaseFinal]);
+            for (const [rawId, value] of Object.entries(body.modelTypes)) {
+              const id = rawId.trim();
+              if (!id) return json(res, 400, { error: "Model ids must not be empty." });
+              // Ghost keys are rejected, including on removal: the allowed set is the registry's current offer plus the
+              // default/manual extras in the final configuration (so extraModels and its type may arrive together).
+              if (!finalModels.has(id)) return json(res, 400, { error: `Model "${id}" is not offered by this provider.` });
+              if (value === "auto" || value === null) {
+                if (plannedModelTypes !== undefined) delete plannedModelTypes[id];
+                continue;
+              }
+              if (!available.includes(value)) return json(res, 400, { error: `Model type "${value}" is not available for this provider.` });
+              plannedModelTypes ??= {};
+              plannedModelTypes[id] = value;
+            }
+          }
+        }
+        // Persist only explicit declarations for registry-discovered models that are not already ordinary configured
+        // offers (default/fixed lists/extras). This lets ownRealtimeRows/pinnedCallTarget recognise them without changing
+        // default/config.model or adding them to extraModels (so they are never mislabelled manual/unassociated).
+        const plannedTypedModels = retainedTypedModels(
+          plannedModelTypes,
+          [...(entry.typedModels ?? []), ...Object.keys(plannedModelTypes ?? {})],
+          registryOffered.size ? registryOffered : undefined,
+        ).filter((id) => !configBaseFinal.has(id));
         if (body.hidden === true && providerInUse(instanceId)) {
           return json(res, 409, { error: "Choose another model for the bots and default model using this provider before hiding it." });
         }
@@ -452,8 +517,9 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           const previous = entry.disabledModels ?? [];
           const newlyOff = next.filter((id) => !previous.includes(id));
           if (newlyOff.length) {
-            const keep = offered.find((id) => !next.includes(id));
-            if (!keep) return json(res, 409, { error: "Keep at least one model switched on for this provider." });
+            // A model left on must still be executable ordinary chat: never move bots/defaults onto a realtime-typed or unroutable row.
+            const keep = offered.find((id) => !next.includes(id) && isChatExecutableModel({ ...typedInstance, modelTypes: plannedModelTypes }, id));
+            if (!keep) return json(res, 409, { error: "Keep at least one chat-capable model switched on for this provider." });
             const replacement = { instanceId, model: keep };
             store.moveSelections((selection) => selection.instanceId === instanceId && newlyOff.includes(selection.model), replacement);
             // The workspace default, the recovery backup and the new-bot template must not keep naming a model that is
@@ -489,12 +555,16 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
             const target = registry.get(instanceId);
             const offered = [...new Set([target?.models.default, ...(target?.models.options ?? []).map((model) => model.id), ...next]
               .filter((id): id is string => Boolean(id?.trim())))];
-            const keep = offered.find((id) => !removed.includes(id));
-            if (!keep) return json(res, 409, { error: "Keep at least one model for this provider." });
+            const keep = offered.find((id) => !removed.includes(id) && isChatExecutableModel({ ...typedInstance, modelTypes: plannedModelTypes }, id));
+            if (!keep) return json(res, 409, { error: "Keep at least one chat-capable model for this provider." });
             store.moveSelections((selection) => selection.instanceId === instanceId && removed.includes(selection.model), { instanceId, model: keep });
           }
           if (next.length) entry.extraModels = next; else delete entry.extraModels;
         }
+        // Apply the pre-validated map only after all checks succeeded. Empty {} is preserved for governed instances so
+        // deleting the last override does not silently restore legacy permissive realtime pinning.
+        if (plannedModelTypes !== undefined) entry.modelTypes = plannedModelTypes; else delete entry.modelTypes;
+        if (plannedTypedModels.length) entry.typedModels = plannedTypedModels; else delete entry.typedModels;
         if (body.apiKey !== undefined || body.clearApiKey === true) {
           if (!isAddedEndpoint(instanceId, entry)) {
             return json(res, 400, { error: "This provider's key is managed elsewhere." });
