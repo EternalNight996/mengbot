@@ -10,12 +10,84 @@
  * is a settings change, not a code change. An empty default means "fill in from
  * the vendor's own docs", never "no support". */
 
-export type DomesticLiveProviderId = "mengbot" | "moss" | "dashscope" | "zhipu" | "minimax" | "volcengine" | "xfyun";
+export type DomesticLiveProviderId = "mengbot" | "moss" | "dashscope" | "zhipu" | "minimax" | "volcengine" | "xfyun" | "doubao-duplex" | "doubao-realtime";
 
 /** "openai-ws": the vendor accepts the OpenAI Realtime WebSocket event names
  * (session.update / input_audio_buffer.append / response.audio.delta).
- * "moss": MOSS-Live's own attach_session / mic_state / playback protocol. */
-export type DomesticLiveProtocol = "openai-ws" | "moss";
+ * "moss": MOSS-Live's own attach_session / mic_state / playback protocol.
+ * "doubao-duplex": ByteDance Seeduplex 3.0 (wire model 1.2.6.1) — pure JSON text events over
+ *   session.create / input_audio_buffer.append / response.output_audio.delta. Audio in and out only.
+ * "doubao-realtime": Doubao-Seed-Realtime-1.0 (wire model 1.3.0.0) — the same JSON event family plus
+ *   JPEG camera frames through input_image_buffer.append. It is not OpenAI Realtime: the endpoint,
+ *   numeric model, auth and image envelope differ, so it must never be sent an OpenAI session.update. */
+export type DomesticLiveProtocol = "openai-ws" | "moss" | "doubao-duplex" | "doubao-realtime";
+
+/** The two managed Doubao routes reachable through the MengBot gateway. The desktop only ever holds the
+ * gateway key; the gateway injects the vendor's X-Api-Key upstream. */
+export type DoubaoLiveProtocol = "doubao-duplex" | "doubao-realtime";
+export type DoubaoLiveProviderId = "doubao-duplex" | "doubao-realtime";
+export interface DoubaoLivRoute {
+  readonly provider: DoubaoLiveProviderId;
+  readonly protocol: DoubaoLiveProtocol;
+  /** Path appended to the gateway's ws base (which already ends in /v1). */
+  readonly path: "/realtime/volc-duplex" | "/realtime/volc-realtime";
+  /** The official session.model string on the wire, never the catalogue's marketing id. */
+  readonly wireModel: "1.2.6.1" | "1.3.0.0";
+  /** Whether the official product accepts input_image_buffer.append JPEG frames. */
+  readonly video: boolean;
+}
+
+export const DOUBAO_DUPLEX_ROUTE: DoubaoLivRoute = {
+  provider: "doubao-duplex", protocol: "doubao-duplex", path: "/realtime/volc-duplex", wireModel: "1.2.6.1", video: false,
+};
+export const DOUBAO_REALTIME_ROUTE: DoubaoLivRoute = {
+  provider: "doubao-realtime", protocol: "doubao-realtime", path: "/realtime/volc-realtime", wireModel: "1.3.0.0", video: true,
+};
+
+/** Real transport names the main MengBot gateway publishes (catalogue entry, relays[].protocol and usage
+ * records): moss-live, seeduplex, seed-realtime. They are aliases of the desktop's internal driver names. */
+export const LIVE_PROTOCOL_ALIASES: Readonly<Record<string, DomesticLiveProtocol>> = Object.freeze({
+  "moss-live": "moss",
+  "seeduplex": "doubao-duplex",
+  "seed-realtime": "doubao-realtime",
+});
+
+/** Canonical internal protocol for a catalogue/model-hint value; undefined for blank or non-string input. */
+export function canonicalLiveProtocol(protocol: unknown): DomesticLiveProtocol | undefined {
+  if (typeof protocol !== "string") return undefined;
+  const raw = protocol.trim().toLowerCase();
+  if (!raw) return undefined;
+  const aliased = LIVE_PROTOCOL_ALIASES[raw];
+  if (aliased) return aliased;
+  return raw === "openai-ws" || raw === "moss" || raw === "doubao-duplex" || raw === "doubao-realtime" ? raw : undefined;
+}
+
+export function isDoubaoLiveProtocol(protocol: unknown): protocol is DoubaoLiveProtocol {
+  const canonical = protocol === "doubao-duplex" || protocol === "doubao-realtime" ? protocol : canonicalLiveProtocol(protocol);
+  return canonical === "doubao-duplex" || canonical === "doubao-realtime";
+}
+
+/** The gateway-owned realtime providers: the legacy MOSS relay and the two Doubao JSON routes. */
+export function isManagedLiveProvider(id: unknown): id is "mengbot" | DoubaoLiveProviderId {
+  return id === "mengbot" || id === "doubao-duplex" || id === "doubao-realtime";
+}
+
+/** Route a MengBot catalogue model to its official Doubao product, or null for the legacy MOSS relay.
+ * The canonical catalogue ids win. The bare wire ids are accepted too, because a catalogue may already
+ * hand us what goes into session.model. A vendor protocol hint only applies when the model is not a
+ * legacy MOSS id. */
+export function doubaoLivRouteFor(model: string | null | undefined, protocolHint?: string | null): DoubaoLivRoute | null {
+  const id = (model ?? "").trim().toLowerCase();
+  if (id === "doubao-seed-realtime-1.0") return DOUBAO_REALTIME_ROUTE;
+  if (id === "doubao-seed-duplex-1.2.6.1" || id === "1.2.6.1") return DOUBAO_DUPLEX_ROUTE;
+  if (id === "1.3.0.0") return DOUBAO_REALTIME_ROUTE;
+  if (id.startsWith("moss")) return null;
+  // Real gateway relay names (seed-realtime / seeduplex) and internal names both resolve to the same driver.
+  const hint = canonicalLiveProtocol(protocolHint);
+  if (hint === "doubao-realtime") return DOUBAO_REALTIME_ROUTE;
+  if (hint === "doubao-duplex") return DOUBAO_DUPLEX_ROUTE;
+  return null;
+}
 
 export interface DomesticLiveProvider {
   readonly id: DomesticLiveProviderId;
@@ -57,6 +129,37 @@ export const DOMESTIC_LIVE_PROVIDERS: readonly DomesticLiveProvider[] = [
     voices: [
       { id: "6c3152b1-1d4f-4e49-ade3-09f447712fec", label: "暖暖（女声）" },
       { id: "6cc93520-3207-4f7a-bca9-2d560b9c306b", label: "沐沐（男声）" },
+    ],
+  },
+  {
+    // Official Seeduplex product (Doubao realtime voice 3.0): pure JSON text frames, no video extension.
+    // The published voice ids below are the official demo examples; account entitlement is NOT verified.
+    id: "doubao-duplex",
+    name: "豆包实时语音 3.0（Seeduplex）",
+    protocol: "doubao-duplex",
+    endpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime/volc-duplex",
+    model: "1.2.6.1",
+    docsUrl: "https://docs.volcengine.com/docs/doubao-voice/end-to-end-real-time-voice-full-duplex-version?lang=zh",
+    inputRate: 16_000,
+    outputRate: 24_000,
+    voices: [
+      { id: "zh_female_xiaohe_jupiter_bigtts", label: "小何（女声，官方示例音色）" },
+      { id: "zh_male_xiaotian_jupiter_bigtts", label: "小天（男声，官方示例音色）" },
+    ],
+  },
+  {
+    // Official Doubao-Seed-Realtime-1.0: the same JSON event family plus JPEG camera frames (input only).
+    id: "doubao-realtime",
+    name: "豆包实时音视频 1.0（Doubao-Seed-Realtime）",
+    protocol: "doubao-realtime",
+    endpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime/volc-realtime",
+    model: "1.3.0.0",
+    docsUrl: "https://docs.volcengine.com/docs/doubao-voice/seedrealtime?lang=zh",
+    inputRate: 16_000,
+    outputRate: 24_000,
+    voices: [
+      { id: "zh_female_xiaohe_jupiter_bigtts", label: "小何（女声，官方示例音色）" },
+      { id: "zh_male_xiaotian_jupiter_bigtts", label: "小天（男声，官方示例音色）" },
     ],
   },
   {

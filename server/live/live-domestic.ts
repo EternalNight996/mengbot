@@ -11,8 +11,10 @@
 //               input_audio_buffer.append, response.audio.delta ...), which several Chinese
 //               vendors publish as their realtime interface.
 import { WebSocket } from "ws";
-import { DOMESTIC_LIVE_PROVIDERS, domesticLiveProvider, type DomesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers.ts";
-import { liveRefusalText, parseRetryAfter } from "./live-contract.ts";
+import { DOMESTIC_LIVE_PROVIDERS, domesticLiveProvider, isDoubaoLiveProtocol, type DomesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers.ts";
+import type { LiveRefusalCategory } from "./live-contract.ts";
+import { LiveHandshakeError, waitForHandshake } from "./live-handshake.ts";
+import { doubaoAudioFrame, doubaoCloseFrame, doubaoHeaders, doubaoOpeningFrame, doubaoUrl, openDoubaoSession, readDoubaoEvent } from "./doubao-realtime.ts";
 
 /** The slice of a WebSocket this module needs; a test passes a fake one. */
 export interface DomesticSocket {
@@ -55,7 +57,12 @@ export type DomesticEvent =
   | { kind: "ready"; session: string }
   | { kind: "delegation"; delegation: DomesticDelegation }
   | { kind: "audio"; pcm: Buffer; context?: { runId?: string; turnId?: string; chunkId?: string } }
-  | { kind: "transcript"; role: "user" | "assistant"; text: string }
+  /** `incremental` is only produced by the low-level Doubao reader; the session emits cumulative caption text. */
+  | { kind: "transcript"; role: "user" | "assistant"; text: string; incremental?: boolean }
+  /** Realtime: the server opened a reply (SPEAKING). */
+  | { kind: "speaking" }
+  /** Realtime: response.done / response.canceled returned the turn to LISTENING. */
+  | { kind: "listening" }
   | { kind: "interrupted" }
   | { kind: "ended"; reason: string };
 
@@ -65,6 +72,8 @@ export interface DomesticSession {
   readonly model: string;
   /** Microphone audio to send: mono PCM S16LE at `provider.inputRate`. */
   sendPcm(pcm: Buffer): void;
+  /** Camera uplink (Doubao Realtime only): one JPEG frame (<= 100 KB). Returns false when the protocol or session cannot take it. */
+  sendVideoFrame(jpeg: Buffer): boolean;
   /** The reply audio that just finished playing, so the vendor can free it. */
   acknowledgePlayed(context: DomesticAudioContext): void;
   /** The whole reply finished playing: the receipt that ends it. */
@@ -84,6 +93,12 @@ export interface DomesticDeps {
   /** Opens the socket; a test passes a fake one. */
   connect?: (url: string, headers: Record<string, string>) => DomesticSocket;
   log?: (line: string) => void;
+  /** Clock for camera frame spacing; a test passes a fake one. */
+  now?: () => number;
+  /** Override the camera frame gap for tests; values below 500 ms are clamped to the official 2 FPS ceiling. */
+  minVideoIntervalMs?: number;
+  /** How long session.close waits for session.closed before the socket is closed anyway. */
+  closeTimeoutMs?: number;
 }
 
 const OPEN = 1;
@@ -117,6 +132,8 @@ export function domesticAddressProblem(config: DomesticSessionConfig): string | 
 /** The query string a session is opened with: the model every protocol needs. */
 export function domesticUrl(config: DomesticSessionConfig): string {
   const provider = domesticLiveProvider(config.provider)!;
+  // Doubao's official JSON protocols carry the model in session.create instead of a query parameter.
+  if (isDoubaoLiveProtocol(provider.protocol)) return doubaoUrl(config);
   const address = domesticEndpoint(config, provider);
   const model = domesticModel(config, provider);
   const url = new URL(address);
@@ -125,6 +142,8 @@ export function domesticUrl(config: DomesticSessionConfig): string {
 }
 
 export function domesticHeaders(config: DomesticSessionConfig): Record<string, string> {
+  const provider = domesticLiveProvider(config.provider);
+  if (provider && isDoubaoLiveProtocol(provider.protocol)) return doubaoHeaders(config);
   return { authorization: `Bearer ${config.key.trim()}` };
 }
 
@@ -132,6 +151,7 @@ export function domesticHeaders(config: DomesticSessionConfig): Record<string, s
  * MOSS takes the model in the address's query string, so its frame carries only the action. */
 export function domesticOpeningFrame(config: DomesticSessionConfig): string {
   const provider = domesticLiveProvider(config.provider)!;
+  if (isDoubaoLiveProtocol(provider.protocol)) return doubaoOpeningFrame(config);
   const voice = config.voice?.trim();
   if (provider.protocol === "moss") {
     return JSON.stringify({
@@ -164,6 +184,7 @@ export function domesticGreetingFrame(text: string, eventId = "mengbot-greeting"
 
 /** Frames that carry a reply's audio, and the ones that end a reply, per protocol. */
 export function domesticAudioFrame(protocol: DomesticLiveProvider["protocol"], pcm: Buffer): string | Buffer {
+  if (isDoubaoLiveProtocol(protocol)) return doubaoAudioFrame(pcm);
   return protocol === "moss" ? pcm : JSON.stringify({ type: "input_audio_buffer.append", audio: pcm.toString("base64") });
 }
 
@@ -189,6 +210,8 @@ export function domesticInterruptFrame(
   protocol: DomesticLiveProvider["protocol"],
   context: DomesticAudioContext & { playedMs?: number } = {},
 ): string {
+  // Doubao: the current official demo deprecates client-sent response.cancel; the server sends response.canceled.
+  if (isDoubaoLiveProtocol(protocol)) return "";
   if (protocol !== "moss") return JSON.stringify({ type: "response.cancel" });
   return JSON.stringify({
     action: "playback.stopped",
@@ -222,6 +245,7 @@ const mossText = (data: Record<string, unknown>): string => (typeof data.text ==
 
 /** A JSON event from a vendor, read into what the app shows; null for an event it does not use. */
 export function readDomesticEvent(protocol: DomesticLiveProvider["protocol"], raw: unknown): DomesticEvent | null {
+  if (isDoubaoLiveProtocol(protocol)) return readDoubaoEvent(raw);
   if (typeof raw !== "string") return null;
   let event: Record<string, unknown>;
   try { event = JSON.parse(raw) as Record<string, unknown>; } catch { return null; }
@@ -336,22 +360,18 @@ export async function openDomesticSession(
   if (!provider) throw new Error("That is not one of the China-hosted Live providers.");
   const problem = domesticAddressProblem(config);
   if (problem) throw new Error(problem);
+  // The two Doubao products have their own official JSON driver; MOSS and OpenAI-style stay on the paths below.
+  if (isDoubaoLiveProtocol(provider.protocol)) return openDoubaoSession(config, onEvent, deps);
   const connect = deps.connect ?? defaultConnect;
   const log = deps.log ?? (() => {});
   const socket = connect(domesticUrl(config), domesticHeaders(config));
-  // A refused handshake arrives as an HTTP response rather than an open socket: today that is the gateway's
-  // 429 for a second concurrent call, which the person has to read as such rather than as "could not reach".
-  let refusal: { status: number; retryAfter?: number } | null = null;
-  const onRefusal = (_request: unknown, response: { statusCode?: number; headers?: Record<string, string | string[] | undefined> }): void => {
-    const header = response.headers?.["retry-after"];
-    refusal = { status: response.statusCode ?? 0, retryAfter: parseRetryAfter(Array.isArray(header) ? header[0] : header) };
-  };
-  (socket as unknown as { on: (event: string, listener: typeof onRefusal) => void }).on("unexpected-response", onRefusal);
-  const opened = await waitForOpen(socket, DEFAULT_TIMEOUT_MS);
+  // A refused handshake arrives as a non-101 HTTP response. Read a bounded body, classify it (gateway
+  // session limit vs gateway busy vs upstream 429 vs auth), and reject immediately instead of timing out.
+  const opened = await waitForHandshake(socket, DEFAULT_TIMEOUT_MS);
   if (!opened.ok) {
-    try { socket.close(1000, "connect timeout"); } catch { /* already gone */ }
-    const refused = refusal as { status: number; retryAfter?: number } | null;
-    throw new Error((refused ? liveRefusalText(refused.status, refused.retryAfter) : null) ?? connectReason(provider, opened.reason));
+    try { socket.close(1000, "connect refused"); } catch { /* already gone */ }
+    if (opened.diagnosis && opened.refusal) throw new LiveHandshakeError(opened.diagnosis, opened.refusal);
+    throw new Error(connectReason(provider, opened.reason));
   }
   let closed = false;
   // MOSS names each audio chunk's run, turn and chunk before it sends it, and asks for them back in the receipts.
@@ -413,6 +433,7 @@ export async function openDomesticSession(
       if (closed || socket.readyState !== OPEN) return;
       socket.send(domesticAudioFrame(provider.protocol, pcm));
     },
+    sendVideoFrame() { return false; },
     acknowledgePlayed(context) {
       // A receipt the page sends without the vendor's ids still names the chunk that just played.
       const frame = domesticAckFrame(provider.protocol, { ...heard, ...context });
@@ -466,8 +487,13 @@ export async function openDomesticSession(
   };
 }
 
+/** The settings "Test" button's answer. A refused handshake carries its structured diagnosis alongside the words. */
+export type DomesticProbeResult =
+  | { ok: true; latencyMs: number; provider: string }
+  | { ok: false; reason: string; category?: LiveRefusalCategory; status?: number; code?: string; retryAfter?: number; source?: "gateway" | "upstream" };
+
 /** Whether this provider's address, model and key actually open a session: what the settings "Test" button asks. */
-export async function probeDomesticSession(config: DomesticSessionConfig, deps: DomesticDeps & { timeoutMs?: number } = {}): Promise<{ ok: true; latencyMs: number; provider: string } | { ok: false; reason: string }> {
+export async function probeDomesticSession(config: DomesticSessionConfig, deps: DomesticDeps & { timeoutMs?: number } = {}): Promise<DomesticProbeResult> {
   const problem = domesticAddressProblem(config);
   if (problem) return { ok: false, reason: problem };
   const startedAt = Date.now();
@@ -483,13 +509,25 @@ export async function probeDomesticSession(config: DomesticSessionConfig, deps: 
   try {
     // Armed before the handshake so an answer that arrives immediately is not missed.
     const ready = waitForReady(socket, provider.protocol, timeoutMs);
-    const opened = await waitForOpen(socket, timeoutMs);
-    if (!opened.ok) return { ok: false, reason: connectReason(provider, opened.reason) };
+    // Registers unexpected-response before the handshake: a 429/5xx/auth refusal returns at once and classified.
+    const opened = await waitForHandshake(socket, timeoutMs);
+    if (!opened.ok) {
+      const diagnosis = opened.diagnosis;
+      if (!diagnosis) return { ok: false, reason: connectReason(provider, opened.reason) };
+      return {
+        ok: false, reason: diagnosis.text, category: diagnosis.category, status: diagnosis.status, source: diagnosis.source,
+        ...(diagnosis.code ? { code: diagnosis.code } : {}), ...(diagnosis.retryAfter !== undefined ? { retryAfter: diagnosis.retryAfter } : {}),
+      };
+    }
     socket.send(domesticOpeningFrame(config));
     const answer = await ready;
     if (!answer.ok) return answer;
     return { ok: true, latencyMs: Date.now() - startedAt, provider: provider.name };
   } finally {
+    // Nimble close for the JSON products: a polite session.close before the socket goes away.
+    if (isDoubaoLiveProtocol(provider.protocol) && socket.readyState === OPEN) {
+      try { socket.send(doubaoCloseFrame("event_probe_close")); } catch { /* already gone */ }
+    }
     try { socket.close(1000, "probe done"); } catch { /* already gone */ }
   }
 }
@@ -499,16 +537,6 @@ function connectReason(provider: DomesticLiveProvider, reason: string): string {
   return /\b(401|403)\b/.test(reason)
     ? `${provider.name} refused the connection (HTTP ${/\b(401|403)\b/.exec(reason)![1]}). Check the key in the vendor's console.`
     : reason;
-}
-
-function waitForOpen(socket: DomesticSocket, timeoutMs: number): Promise<{ ok: true } | { ok: false; reason: string }> {
-  if (socket.readyState === OPEN) return Promise.resolve({ ok: true });
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve({ ok: false, reason: "The provider did not answer in time. Check the address and the network." }), timeoutMs);
-    timer.unref();
-    socket.on("open", () => { clearTimeout(timer); resolve({ ok: true }); });
-    socket.on("error", (error) => { clearTimeout(timer); resolve({ ok: false, reason: `Could not reach the provider: ${error.message}` }); });
-  });
 }
 
 function waitForReady(socket: DomesticSocket, protocol: DomesticLiveProvider["protocol"], timeoutMs: number): Promise<{ ok: true } | { ok: false; reason: string }> {

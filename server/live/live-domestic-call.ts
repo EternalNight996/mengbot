@@ -114,6 +114,8 @@ export class DomesticLiveCalls {
           keepSpoken(event.role, event.text);
           send(JSON.stringify({ kind: "transcript", role: event.role, text: event.text }));
         }
+        else if (event.kind === "speaking") send(JSON.stringify({ kind: "speaking" }));
+        else if (event.kind === "listening") send(JSON.stringify({ kind: "listening" }));
         else if (event.kind === "interrupted") send(JSON.stringify({ kind: "interrupted" }));
         else if (event.kind === "delegation") {
           // The voice asked the bot to do the work: run the bot, then speak what it answered.
@@ -140,9 +142,11 @@ export class DomesticLiveCalls {
         if (finished) { opened.close(); return; }
         ws.on("message", (data, isBinary) => {
           if (isBinary) {
+            // Unchanged legacy uplink: raw binary frames are microphone PCM S16LE for whichever driver is open.
             opened.sendPcm(Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer));
             return;
           }
+          // Audio-only release: binary PCM is the only media uplink. Camera/video envelopes are not handled here.
           let control: { type?: unknown; context?: { runId?: string; turnId?: string; chunkId?: string } };
           try { control = JSON.parse(String(data)); } catch { return; }
           if (control.type === "ack") opened.acknowledgePlayed(control.context ?? {});

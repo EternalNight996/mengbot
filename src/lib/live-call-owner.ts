@@ -6,7 +6,7 @@
  * takeover — the realtime channel is its own capability and answers whenever the catalogue publishes it.
  */
 import { aiModelName } from "../../shared/ai-settings";
-import { domesticLiveProvider } from "../../shared/live-providers";
+import { domesticLiveProvider, isManagedLiveProvider } from "../../shared/live-providers";
 import type { LiveSettings } from "../../shared/wire";
 
 /**
@@ -43,7 +43,8 @@ export interface LiveCallOwnerInput {
  */
 export function mengbotLiveModel(input: LiveCallOwnerInput): string | null {
   if (!(input.transportOpen ?? mengbotLiveTransportOpen())) return null;
-  if (input.live?.provider !== "mengbot") return null;
+  // The gateway also owns the two Doubao JSON routes; their resolved provider ids are still MengBot models.
+  if (!isManagedLiveProvider(input.live?.provider)) return null;
   const resolved = input.live.liveModel?.trim();
   if (resolved) return resolved;
   const assigned = input.assignedCall?.trim() ?? "";

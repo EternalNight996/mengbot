@@ -10,6 +10,7 @@ import { defaultBundleSource, type BundleSource } from "./model-catalog/bundles-
 import { VENDOR_BUNDLES, type Capability, type CapabilityDefault, type CapabilityVoice, type VendorBundle } from "./model-catalog/capability-bundles.ts";
 import type { AiCapabilityId, AiCapabilityChoice, AiSpeechCapabilityId, AiStoredCapabilityId } from "../shared/ai-settings.ts";
 import { aiModelName, aiModelSource, canonicalAiSettings } from "../shared/ai-settings.ts";
+import { canonicalLiveProtocol, doubaoLivRouteFor } from "../shared/live-providers.ts";
 import { transcriptionProvider } from "./transcribe-choice.ts";
 import { asrOwnAdapters, legacySpeechOwnAvailable, localSystemSpeechAvailable, ttsCredentialAvailable, ttsOwnAdapters, ttsOwnModel, ttsProviderFromConfig } from "./speech-own-config.ts";
 import { selfModelRoutesAs } from "./self-model-types.ts";
@@ -150,7 +151,14 @@ export function aggregateEntries(operation: AiOperation): CatalogEntry[] {
   return models.flatMap(({ model, label, priceLabel }) => {
     if (!model || seen.has(model)) return [];
     seen.add(model);
-    return [{ id: `mb:${model}`, model, label, baseUrl: entry.baseUrl, ...(entry.protocol ? { protocol: entry.protocol } : {}), ...(priceLabel ? { priceLabel } : {}) }];
+    // Keep the driver metadata with each model. The real gateway lists several relays under one realtime
+    // capability: relays[].protocol uses the transport names moss-live / seeduplex / seed-realtime. Those are
+    // normalised to the internal moss / doubao-duplex / doubao-realtime; an explicit model route wins.
+    const relayProtocol = canonicalLiveProtocol(entry.relays?.find((relay) => relay.model === model)?.protocol);
+    const capabilityProtocol = canonicalLiveProtocol(entry.protocol);
+    const route = doubaoLivRouteFor(model, relayProtocol ?? capabilityProtocol);
+    const protocol = route?.protocol ?? relayProtocol ?? capabilityProtocol;
+    return [{ id: `mb:${model}`, model, label, baseUrl: entry.baseUrl, ...(protocol ? { protocol } : {}), ...(priceLabel ? { priceLabel } : {}) }];
   });
 }
 

@@ -34,8 +34,20 @@ export interface CapabilityDefault {
   tiers?: readonly CapabilityTier[];
   /** Every model id the gateway says this capability can serve. The first one is the default. */
   models?: readonly string[];
+  /** Per-model relay facts the real gateway publishes for realtime (protocol moss-live / seeduplex / seed-realtime).
+   * Protocol names are stored canonical (moss / doubao-duplex / doubao-realtime). */
+  relays?: readonly CapabilityRelay[];
   /** Voices a speech capability will accept, so the picker does not need a second request. */
   voices?: readonly CapabilityVoice[];
+}
+
+/** One model's relay on the gateway: which engine/protocol serves it and whether that relay is usable. */
+export interface CapabilityRelay {
+  model: string;
+  protocol?: string;
+  path?: string;
+  engine?: string;
+  available?: boolean;
 }
 
 /** A per-unit price, in the vendor's own unit (dreamcoin for our gateway) and the money it equals. */

@@ -17,11 +17,13 @@ import {
   type Capability,
   type CapabilityDefault,
   type CapabilityPrice,
+  type CapabilityRelay,
   type CapabilityTier,
   type CapabilityVoice,
   type VendorBundle,
 } from "./capability-bundles.ts";
 import { rechargeUrl } from "../../shared/account-endpoints.mjs";
+import { canonicalLiveProtocol } from "../../shared/live-providers.ts";
 
 /** Where the gateway publishes its catalogue. */
 export const DEFAULT_CATALOG_URL = "https://apikey.mengbot.com.cn/api/v1/catalog";
@@ -46,6 +48,8 @@ interface RemoteCapability {
   price?: unknown;
   tiers?: unknown;
   voices?: unknown;
+  /** Real gateway realtime entry: per-model relay facts (protocol moss-live / seeduplex / seed-realtime). */
+  relays?: unknown;
 }
 
 interface RemoteVendor {
@@ -60,7 +64,9 @@ const HTTPS = /^https:\/\//i;
 const WSS = /^wss:\/\//i;
 const LOCAL_HTTP = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i;
 
-/** The endpoint families a setting can express. Anything else is dropped rather than written as an unknown value. */
+/** The endpoint families a setting can express, canonical internal names plus the real names the main
+ * gateway publishes (moss-live, seeduplex, seed-realtime are stored as moss, doubao-duplex, doubao-realtime).
+ * Anything else is dropped rather than written as an unknown value. */
 const PROTOCOLS = new Set([
   "openai-chat",
   "openai-images",
@@ -70,7 +76,20 @@ const PROTOCOLS = new Set([
   "openai-transcribe",
   "openai-ws",
   "moss",
+  "moss-live",
+  // Official Doubao JSON protocols: Seeduplex 3.0 (audio) and Doubao-Seed-Realtime-1.0 (audio + JPEG camera in).
+  "doubao-duplex",
+  "doubao-realtime",
+  "seeduplex",
+  "seed-realtime",
 ]);
+
+/** An allowlisted protocol in its canonical internal spelling, or undefined when it is not one we speak. */
+function allowedProtocol(value: unknown): string | undefined {
+  const raw = text(value, 40);
+  if (!raw || !PROTOCOLS.has(raw.toLowerCase())) return undefined;
+  return canonicalLiveProtocol(raw);
+}
 
 /** A base address we are willing to write into a setting: TLS, or plain HTTP only for a loopback gateway. */
 function safeBaseUrl(value: unknown, realtime: boolean): string | null {
@@ -163,6 +182,32 @@ function voicesOf(input: unknown): CapabilityVoice[] | undefined {
   return out.length ? out : undefined;
 }
 
+/** Per-model relay facts from the real gateway's realtime entry. Unusable relays are kept (available:false)
+ * so the catalogue does not lose why a model is not selectable; unknown protocol names are dropped. */
+function relaysOf(input: unknown): CapabilityRelay[] | undefined {
+  if (!Array.isArray(input)) return undefined;
+  const out: CapabilityRelay[] = [];
+  const seen = new Set<string>();
+  for (const entry of input.slice(0, 64)) {
+    if (!entry || typeof entry !== "object") continue;
+    const raw = entry as Record<string, unknown>;
+    const model = text(raw.model, 120);
+    if (!model || seen.has(model)) continue;
+    seen.add(model);
+    const protocol = allowedProtocol(raw.protocol);
+    const path = text(raw.path, 200);
+    const engine = text(raw.engine, 40);
+    out.push({
+      model,
+      ...(protocol ? { protocol } : {}),
+      ...(path ? { path } : {}),
+      ...(engine ? { engine } : {}),
+      ...(typeof raw.available === "boolean" ? { available: raw.available } : {}),
+    });
+  }
+  return out.length ? out : undefined;
+}
+
 /** One vendor's capabilities, keeping only entries a setting can actually call. */
 function capabilitiesOf(input: unknown): Partial<Record<Capability, CapabilityDefault>> {
   const out: Partial<Record<Capability, CapabilityDefault>> = {};
@@ -175,20 +220,23 @@ function capabilitiesOf(input: unknown): Partial<Record<Capability, CapabilityDe
     const model = text(entry.model, 120);
     if (!baseUrl || !model) continue;
     const note = text(entry.note, 400);
-    const protocol = text(entry.protocol, 40);
+    // Real names are accepted and stored in the desktop's canonical spelling (seeduplex -> doubao-duplex, ...).
+    const protocol = allowedProtocol(entry.protocol);
     const price = priceOf(entry.price);
     const tiers = tiersOf(entry.tiers);
     const models = modelsOf(entry.models);
     const voices = voicesOf(entry.voices);
+    const relays = relaysOf(entry.relays);
     out[capability] = {
       baseUrl,
       model,
       auth: authOf(entry.auth),
-      ...(PROTOCOLS.has(protocol) ? { protocol } : {}),
+      ...(protocol ? { protocol } : {}),
       ...(note ? { note } : {}),
       ...(price ? { price } : {}),
       ...(tiers ? { tiers } : {}),
       ...(models ? { models } : {}),
+      ...(relays ? { relays } : {}),
       ...(voices ? { voices } : {}),
     };
   }

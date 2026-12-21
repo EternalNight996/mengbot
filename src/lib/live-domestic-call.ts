@@ -22,6 +22,8 @@ export interface DomesticAudio {
   mute(muted: boolean): void;
   /** The person interrupted: drop what is queued and tell the provider. */
   interrupt(): void;
+  /** Downlink playback gain only (never microphone capture): clamped to the safe range. */
+  setPlaybackGain(gain: number): void;
   hangUp(): void;
 }
 
@@ -31,6 +33,22 @@ export interface DomesticAudioDeps {
   socket?(url: string): WebSocket;
   /** Where the bridge lives; the same origin as the page by default. */
   path?: string;
+  /** Downlink playback gain. Default 1.6 (~+4.1 dB), clamped to [0.5, 2]. */
+  playbackGain?: number;
+}
+
+/** Conservative playback boost for the quiet downlink. Upstream still applies its own loudness setting. */
+export const PLAYBACK_GAIN_DEFAULT = 1.6;
+export const PLAYBACK_GAIN_MIN = 0.5;
+export const PLAYBACK_GAIN_MAX = 2;
+/** DynamicsCompressor settings used as a safety limiter after the playback gain, before the destination. */
+export const PLAYBACK_LIMITER = Object.freeze({ threshold: -8, knee: 6, ratio: 12, attack: 0.003, release: 0.25 });
+
+export function normalizePlaybackGain(value: unknown): number {
+  if (value === undefined || value === null) return PLAYBACK_GAIN_DEFAULT;
+  const gain = Number(value);
+  if (!Number.isFinite(gain)) return PLAYBACK_GAIN_DEFAULT;
+  return Math.min(PLAYBACK_GAIN_MAX, Math.max(PLAYBACK_GAIN_MIN, gain));
 }
 
 /** Float samples to the signed 16-bit little-endian bytes both protocols carry. */
@@ -76,6 +94,24 @@ export async function openDomesticAudio(
 
   const makeContext = deps.audioContext ?? ((options?: AudioContextOptions) => new AudioContext(options));
   const player = makeContext();
+  // Downlink playback only: every remote PCM chunk runs through this gain, then a compressor used as a
+  // safety limiter, then the speakers. The capture context's silent sink below is a different GainNode and is
+  // never touched by playback settings; uplink samples are read before that sink and stay unchanged.
+  const playbackGain = player.createGain();
+  playbackGain.gain.value = normalizePlaybackGain(deps.playbackGain);
+  let playbackLimiter: DynamicsCompressorNode | null = null;
+  if (typeof player.createDynamicsCompressor === "function") {
+    playbackLimiter = player.createDynamicsCompressor();
+    playbackLimiter.threshold.value = PLAYBACK_LIMITER.threshold;
+    playbackLimiter.knee.value = PLAYBACK_LIMITER.knee;
+    playbackLimiter.ratio.value = PLAYBACK_LIMITER.ratio;
+    playbackLimiter.attack.value = PLAYBACK_LIMITER.attack;
+    playbackLimiter.release.value = PLAYBACK_LIMITER.release;
+    playbackGain.connect(playbackLimiter);
+    playbackLimiter.connect(player.destination);
+  } else {
+    playbackGain.connect(player.destination);
+  }
   // A page that opens a call without a gesture gets a suspended context: no microphone frames and no sound.
   // Resume whenever the platform allows it, and again on the next pointer or key press.
   const wake = (context: AudioContext | null | undefined) => {
@@ -92,7 +128,6 @@ export async function openDomesticAudio(
   let capture: AudioContext | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
   let processor: ScriptProcessorNode | null = null;
-
   const silence = () => {
     for (const node of playing) { try { node.stop(); } catch { /* already stopped */ } }
     playing.clear();
@@ -106,7 +141,7 @@ export async function openDomesticAudio(
     buffer.copyToChannel(toFloat32(pcm), 0);
     const node = player.createBufferSource();
     node.buffer = buffer;
-    node.connect(player.destination);
+    node.connect(playbackGain);
     const startAt = Math.max(player.currentTime + 0.02, nextAt);
     node.start(startAt);
     nextAt = startAt + buffer.duration;
@@ -193,11 +228,14 @@ export async function openDomesticAudio(
       window.removeEventListener("pointerdown", wakeAll);
       window.removeEventListener("keydown", wakeAll);
     }
+    // Hang-up and a dropped socket both pass here: remote playback and microphone capture are released.
     silence();
     for (const track of microphone?.getTracks() ?? []) track.stop();
     microphone = null;
     processor?.disconnect();
     source?.disconnect();
+    try { playbackGain.disconnect(); } catch { /* already disconnected */ }
+    try { playbackLimiter?.disconnect(); } catch { /* already disconnected */ }
     void capture?.close().catch(() => undefined);
     void player.close().catch(() => undefined);
   };
@@ -209,10 +247,18 @@ export async function openDomesticAudio(
   };
 
   return {
-    mute(next: boolean) { muted = next; },
+    mute(next: boolean) {
+      muted = next;
+    },
     interrupt() {
       silence();
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "interrupt" }));
+    },
+    setPlaybackGain(next: number) {
+      const value = normalizePlaybackGain(next);
+      const param = playbackGain.gain;
+      if (typeof param.setTargetAtTime === "function") param.setTargetAtTime(value, player.currentTime, 0.015);
+      else param.value = value;
     },
     hangUp() {
       if (finished) return;

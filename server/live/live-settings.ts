@@ -2,7 +2,7 @@ import type { LiveKeySource, LiveSettings } from "../../shared/wire.ts";
 import { saveConfig, syncCredentialEnv, type AppConfig } from "../config.ts";
 import { azureLiveEndpoint, LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY, openAiLiveEndpoint, type LiveEndpoint } from "./live-call.ts";
 import { liveDomesticNeedsKey, liveSavePatch, usableLiveKey, type LiveConfig as LiveConfigSection } from "./live-config.ts";
-import { domesticLiveProvider, isDomesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers.ts";
+import { domesticLiveProvider, doubaoLivRouteFor, isDomesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers.ts";
 import { resolveAiModel } from "../ai-model-resolver.ts";
 import { availableSelfModelTypes, configuredBaseOfferedModelIds, declaredSelfModelType } from "../self-model-types.ts";
 
@@ -106,18 +106,23 @@ export function liveCallEndpoint(cfg: LiveConfig, env: NodeJS.ProcessEnv = proce
     : openAiLiveEndpoint(env);
 }
 
+/** Where a gateway-resolved call model dials. Legacy models keep the MOSS relay; the two official Doubao
+ * products get their own JSON protocols and gateway paths. The key is still the gateway key, never the vendor's. */
+function managedDomestic(resolved: { model: string; protocol?: string; gateway?: { baseUrl: string } }): { provider: DomesticLiveProviderId; name: string; endpoint: string; model: string } {
+  const base = (resolved.gateway?.baseUrl ?? "").replace(/^http/, "ws").replace(/\/+$/, "");
+  const route = doubaoLivRouteFor(resolved.model, resolved.protocol);
+  if (route) {
+    const provider = domesticLiveProvider(route.provider)!;
+    return { provider: route.provider, name: provider.name, endpoint: base + route.path, model: resolved.model };
+  }
+  return { provider: "mengbot", name: "MengBot", endpoint: base + "/realtime", model: resolved.model };
+}
+
 /** The China-hosted provider a call would run on, with the address and model the settings saved. */
 export function liveDomesticSettings(cfg: AppConfig): { provider: DomesticLiveProviderId; name: string; endpoint: string; model: string } | null {
   const resolved = resolveAiModel(cfg, "call", "call");
   if (cfg.ai?.caps?.call?.mode === "fixed" && !resolved.ok) return null;
-  if (resolved.ok && resolved.source === "mb" && resolved.gateway) {
-    return {
-      provider: "mengbot",
-      name: "MengBot",
-      endpoint: resolved.gateway.baseUrl.replace(/^http/, "ws") + "/realtime",
-      model: resolved.model,
-    };
-  }
+  if (resolved.ok && resolved.source === "mb" && resolved.gateway) return managedDomestic(resolved);
   const provider = domesticLiveProvider(cfg.live?.provider);
   if (!provider) return null;
   return {
@@ -144,9 +149,10 @@ export function liveSetupProblem(cfg: LiveConfig): string | null {
     return "固定的通话模型当前不可用；请换一个模型或改回自动适配。";
   }
   if (resolved.ok && resolved.source === "mb") {
-    // The gateway's relay counts as set up only when its provider entry says so. live-domestic refuses the same
+    // A managed provider counts as set up only when its provider entry says so. live-domestic refuses the same
     // session on the same flag, so this screen never reports "configured" for a call that would fail at the first frame.
-    return domesticLiveProvider("mengbot")?.unavailable ?? null;
+    const route = doubaoLivRouteFor(resolved.model, resolved.protocol);
+    return domesticLiveProvider(route?.provider ?? "mengbot")?.unavailable ?? null;
   }
   const domestic = domesticLiveProvider(cfg.live?.provider);
   if (domestic) {
@@ -179,17 +185,17 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
   const minutes = cfg.live?.idleMinutes;
   const key = liveCallKey(cfg);
   const resolved = resolveAiModel(cfg, "call", "call");
-  const mb = resolved.ok && resolved.source === "mb" ? resolved : null;
+  const mb = resolved.ok && resolved.source === "mb" && resolved.gateway ? managedDomestic(resolved) : null;
   const fixed = cfg.ai?.caps?.call?.mode === "fixed";
   const azure = cfg.live?.provider === "azure";
-  const domestic = mb ? domesticLiveProvider("mengbot") : domesticLiveProvider(cfg.live?.provider);
+  const domestic = mb ? domesticLiveProvider(mb.provider) : domesticLiveProvider(cfg.live?.provider);
   return {
     configured: fixed && !resolved.ok ? false : mb ? true : liveSetupProblem(cfg) === null,
     ...(key ? { keySource: key.source } : {}),
     ...(azure ? { provider: "azure" as const } : domestic ? { provider: domestic.id } : {}),
     ...(cfg.live?.azureEndpoint ? { azureEndpoint: cfg.live.azureEndpoint } : {}),
     ...(cfg.live?.azureDeployment ? { azureDeployment: cfg.live.azureDeployment } : {}),
-    ...(domestic ? { liveEndpoint: mb ? (mb.gateway?.baseUrl ?? "").replace(/^http/, "ws") + "/realtime" : cfg.live?.liveEndpoint ?? "" } : {}),
+    ...(domestic ? { liveEndpoint: mb ? mb.endpoint : cfg.live?.liveEndpoint ?? "" } : {}),
     ...(domestic ? { liveModel: mb ? mb.model : cfg.live?.liveModel ?? "" } : {}),
     voice: cfg.live?.voice ?? "",
     readTypedReplies: cfg.live?.readTypedReplies ?? true,

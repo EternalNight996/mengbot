@@ -12,7 +12,7 @@ import {
   type CapabilityVoice,
   type VendorBundle,
 } from "./model-catalog/capability-bundles.ts";
-import { domesticLiveProvider } from "../shared/live-providers.ts";
+import { canonicalLiveProtocol, domesticLiveProvider, doubaoLivRouteFor, isDoubaoLiveProtocol } from "../shared/live-providers.ts";
 
 /** How a capability is wired into the app: a config patch plus the vault slot its key belongs in, or why it is not. */
 export type CapabilityWiring =
@@ -56,11 +56,23 @@ export function capabilityWiring(bundle: VendorBundle, capability: Capability): 
       // the endpoint family is unconfirmed: once the gateway's catalogue names `openai-ws`, the transport is agreed and
       // the capability can be filled.
       const known = domesticLiveProvider(provider);
-      if (known?.unavailable && entry.protocol !== "openai-ws") return { status: "not-wired", reason: known.unavailable };
-      // Our gateway relays only the OpenAI event stream: an entry that does not announce that transport is not
-      // something this build can dial, however many models it lists.
-      if (provider === "mengbot" && entry.protocol !== "openai-ws") {
-        return { status: "not-wired", reason: "网关的实时语音还没有在目录里确认 transport（需要 protocol: openai-ws）。" };
+      // The real gateway publishes transport aliases moss-live / seeduplex / seed-realtime; remoteBundleFromCatalog
+      // already stores them canonically, and canonicalLiveProtocol keeps callers that build bundles by hand working.
+      const protocol = canonicalLiveProtocol(entry.protocol) ?? entry.protocol;
+      const knownTransport = protocol === "openai-ws" || protocol === "moss" || isDoubaoLiveProtocol(protocol);
+      if (known?.unavailable && !knownTransport) return { status: "not-wired", reason: known.unavailable };
+      // Our gateway relays MOSS and the official Doubao JSON products: an entry that does not announce one of those
+      // transports is not something this build can dial, however many models it lists.
+      if (provider === "mengbot" && !knownTransport) {
+        return { status: "not-wired", reason: "网关的实时语音还没有在目录里确认 transport（需要 protocol: openai-ws / moss-live / seeduplex / seed-realtime）。" };
+      }
+      if (provider === "mengbot" && isDoubaoLiveProtocol(protocol)) {
+        const route = doubaoLivRouteFor(entry.model, protocol);
+        if (route) {
+          // Gateway catalogue base is .../api/v1/realtime; the driver appends its own /realtime/volc-* suffix to the ws base.
+          const base = entry.baseUrl.replace(/\/+$/, "").replace(/\/realtime$/, "");
+          return { status: "wired", slot: "openaiLiveKey", patch: { live: { provider: route.provider, liveEndpoint: base + route.path, liveModel: entry.model } } };
+        }
       }
       return { status: "wired", slot: "openaiLiveKey", patch: { live: { provider, liveEndpoint: entry.baseUrl, liveModel: entry.model } } };
     }

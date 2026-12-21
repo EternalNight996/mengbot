@@ -1,0 +1,83 @@
+{
+  "catalog_version": 1,
+  "generated_at": "2026-12-21T13:40:00.000Z",
+  "vendors": [
+    {
+      "id": "mengbot",
+      "name": "MengBot 聚合",
+      "default": true,
+      "auth": "bearer",
+      "one_key": true,
+      "key_url": "https://apikey-admin.mengbot.com.cn/account",
+      "docs_url": "https://mengbot.com.cn/docs/capabilities",
+      "capabilities": {
+        "realtime": {
+          "base_url": "wss://apikey.mengbot.com.cn/api/v1/realtime",
+          "model": "moss-vl-realtime-1.0",
+          "auth": "bearer",
+          "protocol": "openai-ws",
+          "path": "",
+          "models": [
+            "moss-vl-realtime-1.0",
+            "doubao-seed-duplex-1.2.6.1",
+            "Doubao-Seed-Realtime-1.0"
+          ],
+          "relays": [
+            {
+              "model": "moss-vl-realtime-1.0",
+              "path": "/api/v1/realtime",
+              "engine": "moss",
+              "protocol": "moss-live",
+              "available": true
+            },
+            {
+              "model": "doubao-seed-duplex-1.2.6.1",
+              "path": "/api/v1/realtime/volc",
+              "engine": "volc",
+              "protocol": "seeduplex",
+              "available": true
+            },
+            {
+              "model": "Doubao-Seed-Realtime-1.0",
+              "path": "/api/v1/realtime/volc-realtime",
+              "engine": "volc",
+              "protocol": "seed-realtime",
+              "available": true
+            }
+          ]
+        }
+      },
+      "capability_status": {
+        "realtime": {
+          "status": "ok",
+          "checked_at": "2026-12-21T13:40:00.000Z",
+          "http_status": 200,
+          "models": {
+            "moss-vl-realtime-1.0": {
+              "available": true,
+              "engine": "moss",
+              "protocol": "moss-live",
+              "path": "/api/v1/realtime",
+              "billing": "active_standby"
+            },
+            "doubao-seed-duplex-1.2.6.1": {
+              "available": true,
+              "engine": "volc",
+              "protocol": "seeduplex",
+              "path": "/api/v1/realtime/volc",
+              "billing": "per_minute"
+            },
+            "Doubao-Seed-Realtime-1.0": {
+              "available": true,
+              "engine": "volc",
+              "protocol": "seed-realtime",
+              "path": "/api/v1/realtime/volc-realtime",
+              "billing": "per_minute"
+            }
+          }
+        }
+      },
+      "models_endpoint": "https://apikey.mengbot.com.cn/api/v1/models"
+    }
+  ]
+}
