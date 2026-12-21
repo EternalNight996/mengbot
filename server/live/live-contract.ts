@@ -76,11 +76,13 @@ function headerOf(headers: LiveRefusalInput["headers"], name: string): string | 
   return undefined;
 }
 
+/* oxlint-disable no-control-regex -- deliberately scrub terminal control characters from vendor refusal text */
 function cleanText(value: unknown, max: number): string {
   return typeof value === "string"
     ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max)
     : "";
 }
+/* oxlint-enable no-control-regex */
 
 function secondsOf(value: unknown): number | undefined {
   const parsed = typeof value === "number" ? value : Number(value);
