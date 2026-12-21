@@ -265,8 +265,11 @@ export function githubApi({ token, repository, apiUrl = "https://api.github.com"
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const { GH_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, SHA, VERSION } = process.env;
-  if (!GH_TOKEN || !GITHUB_REPOSITORY || !/^[0-9a-f]{40}$/.test(SHA ?? "") || !/^\d+\.\d+\.\d+$/.test(VERSION ?? "")) {
-    console.error("::error::release-ci needs GH_TOKEN, GITHUB_REPOSITORY, a full SHA and an X.Y.Z VERSION");
+  // Release tags also carry semver prerelease identifiers (for example 0.1.36-beta.16).
+  // The lane name and the full-matrix proof do not depend on a stable-only version.
+  const versionOk = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$/.test(VERSION ?? "");
+  if (!GH_TOKEN || !GITHUB_REPOSITORY || !/^[0-9a-f]{40}$/.test(SHA ?? "") || !versionOk) {
+    console.error("::error::release-ci needs GH_TOKEN, GITHUB_REPOSITORY, a full SHA and an X.Y.Z or X.Y.Z-prerelease VERSION");
     process.exit(1);
   }
   const result = await waitForReleaseCi({
