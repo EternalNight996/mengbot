@@ -1,7 +1,6 @@
 // macOS auto-update requires a signed app, so this runs only when packaged. electron-updater is vendored
 // because the packaged app ships no node_modules.
 import { app, clipboard, ipcMain } from "electron";
-import { updateFeedUrl } from "./site-domain-main.mjs";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -14,7 +13,7 @@ import {
 import { canInstallElevated, installPackageElevated } from "./elevated-install.mjs";
 import { releaseSingleInstanceLock } from "./single-instance.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
-import { GITHUB_FALLBACK_FEED, withFeedFallback } from "./updater-feed.mjs";
+import { configureUpdaterFeed } from "./updater-feed.mjs";
 import { createUpdaterCoordinator } from "./updater-coordinator.mjs";
 import { createQuietInstall, installFailed, launchAfter, LOOK_EVERY_MS, updateSeen } from "./update-when-quiet.mjs";
 
@@ -169,12 +168,8 @@ export function startUpdater(signals = null) {
   // The coordinator starts each download itself, so it owns macOS staging and quiet failures.
   autoUpdater.autoDownload = false;
   autoUpdater.logger = updaterLogger();
-  // Official feed first, GitHub second: a server whose latest/ is empty or mid-upload must not strand installs.
-  withFeedFallback(autoUpdater, {
-    fallback: GITHUB_FALLBACK_FEED,
-    primary: { provider: "generic", url: updateFeedUrl() },
-    log: (line) => autoUpdater.logger?.info?.(line),
-  });
+  // Public GitHub Releases are the only update source, for both stable and prerelease builds.
+  configureUpdaterFeed(autoUpdater);
 
   // Broadcast the install flavour before the first check so the banner never offers a restart it cannot deliver.
   const packageType = linuxPackageType({ readMarker: (file) => (existsSync(file) ? readFileSync(file, "utf8") : null) });

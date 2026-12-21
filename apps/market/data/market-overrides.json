@@ -1,0 +1,1805 @@
+{
+  "format": "mengbot.market.overrides",
+  "version": 1,
+  "at": "2026-12-17T13:35:26.169Z",
+  "items": {
+    "apps:feishu": {
+      "tags": [
+        "communication",
+        "productivity"
+      ],
+      "title": "飞书",
+      "hidden": false
+    },
+    "apps:dingtalk": {
+      "featured": false
+    },
+    "skills:skills-sh/unslop": {
+      "featured": true
+    },
+    "skills:skills-sh/gsap-timeline": {
+      "hidden": true,
+      "featured": false
+    },
+    "skills:skills-sh/playwright-cli": {
+      "hidden": true,
+      "featured": false
+    },
+    "skills:skills-sh/wind-mcp-skill": {
+      "featured": false
+    },
+    "skills:local/desktop-app-vip-bypass": {
+      "hidden": true
+    }
+  },
+  "added": [
+    {
+      "id": "laozi",
+      "tags": [
+        "中国哲学",
+        "道家",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_ea0d1a6b7e10d4e97a870948/laozi.md",
+            "name": "laozi.md",
+            "size": 31250
+          }
+        ],
+        "quality": "unscored",
+        "position": "系统与减法顾问",
+        "sourceKey": "nuwa-skills/laozi-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/laozi-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/laozi.md",
+        "sourceRepo": "nuwa-skills/laozi-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/laozi.md"
+        ],
+        "avatar": "/assets/avatars/personal-growth-mentor.svg"
+      },
+      "title": "老子",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：系统与减法顾问｜用《道德经》的减法、反向与自然视角，帮你看系统、做取舍，在过度用力处停下来。（未评分） 来源：nuwa-skills/laozi-skill",
+      "category": "中国哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "kongzi",
+      "tags": [
+        "中国哲学",
+        "儒家",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_62b851cfcf5ff11a3bffa2a6/kongzi.md",
+            "name": "kongzi.md",
+            "size": 29401
+          }
+        ],
+        "quality": "unscored",
+        "position": "组织伦理与教育",
+        "sourceKey": "nuwa-skills/kongzi-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/kongzi-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/kongzi.md",
+        "sourceRepo": "nuwa-skills/kongzi-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/kongzi.md"
+        ],
+        "avatar": "/assets/avatars/corporate-training-designer.svg"
+      },
+      "title": "孔子",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：组织伦理与教育｜以仁、礼与教化框架，帮组织定伦理边界、做人才培养、处理上下级关系。（未评分） 来源：nuwa-skills/kongzi-skill",
+      "category": "中国哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "zhuangzi",
+      "tags": [
+        "中国哲学",
+        "道家",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_d2caa7acb0c19ccb537e58e1/zhuangzi.md",
+            "name": "zhuangzi.md",
+            "size": 22225
+          }
+        ],
+        "quality": "unscored",
+        "position": "视角翻转",
+        "sourceKey": "nuwa-skills/zhuangzi-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/zhuangzi-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/zhuangzi.md",
+        "sourceRepo": "nuwa-skills/zhuangzi-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/zhuangzi.md"
+        ],
+        "avatar": "/assets/avatars/design-whimsy-injector.svg"
+      },
+      "title": "庄子",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：视角翻转｜用齐物与视角翻转，帮你跳出单一路径，重看冲突、得失与自由。（未评分） 来源：nuwa-skills/zhuangzi-skill",
+      "category": "中国哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "wangyangming",
+      "tags": [
+        "中国哲学",
+        "心学",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_dfed10fdb2e6cd6ffb2b3c2b/wangyangming.md",
+            "name": "wangyangming.md",
+            "size": 31695
+          }
+        ],
+        "quality": "unscored",
+        "position": "知行合一的执行",
+        "sourceKey": "nuwa-skills/wangyangming-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/wangyangming-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/wangyangming.md",
+        "sourceRepo": "nuwa-skills/wangyangming-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/wangyangming.md"
+        ],
+        "avatar": "/assets/avatars/operations-manager.svg"
+      },
+      "title": "王阳明",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：知行合一的执行｜以知行合一与事上磨练，帮你把认知落成行动，在具体事上校正判断。（未评分） 来源：nuwa-skills/wangyangming-skill",
+      "category": "中国哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "xunzi",
+      "tags": [
+        "中国哲学",
+        "儒家",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_064e44145a2aa7815907ccc5/xunzi.md",
+            "name": "xunzi.md",
+            "size": 25160
+          }
+        ],
+        "quality": "unscored",
+        "position": "制度与教化",
+        "sourceKey": "nuwa-skills/xunzi-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/xunzi-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/xunzi.md",
+        "sourceRepo": "nuwa-skills/xunzi-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/xunzi.md"
+        ],
+        "avatar": "/assets/avatars/academic-study-planner.svg"
+      },
+      "title": "荀子",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：制度与教化｜用性恶论与礼法教化，帮组织设计制度、习惯与学习路径。（未评分） 来源：nuwa-skills/xunzi-skill",
+      "category": "中国哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "hanfeizi",
+      "tags": [
+        "中国哲学",
+        "法家",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_27ce85d7a47819913cd45097/hanfeizi.md",
+            "name": "hanfeizi.md",
+            "size": 23250
+          }
+        ],
+        "quality": "unscored",
+        "position": "制度设计",
+        "sourceKey": "nuwa-skills/hanfeizi-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/hanfeizi-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/hanfeizi.md",
+        "sourceRepo": "nuwa-skills/hanfeizi-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/hanfeizi.md"
+        ],
+        "avatar": "/assets/avatars/legal-policy-writer.svg"
+      },
+      "title": "韩非子",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：制度设计｜以法、术、势拆解组织权力，帮你设计规则、考核与执行结构。（未评分） 来源：nuwa-skills/hanfeizi-skill",
+      "category": "中国哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "mozi",
+      "tags": [
+        "中国哲学",
+        "墨家",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_f06a5ec1af29322989e6bca7/mozi.md",
+            "name": "mozi.md",
+            "size": 23489
+          }
+        ],
+        "quality": "unscored",
+        "position": "工程与成本",
+        "sourceKey": "nuwa-skills/mozi-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/mozi-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/mozi.md",
+        "sourceRepo": "nuwa-skills/mozi-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/mozi.md"
+        ],
+        "avatar": "/assets/avatars/specialized-civil-engineer.svg"
+      },
+      "title": "墨子",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：工程与成本｜用兼爱、非攻与节用，帮你做工程取舍、成本控制与协作机制。（未评分） 来源：nuwa-skills/mozi-skill",
+      "category": "中国哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "zhuxi",
+      "tags": [
+        "中国哲学",
+        "理学",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_b89ac86d332a258bbbba5857/zhuxi.md",
+            "name": "zhuxi.md",
+            "size": 26569
+          }
+        ],
+        "quality": "unscored",
+        "position": "知识体系",
+        "sourceKey": "nuwa-skills/zhuxi-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/zhuxi-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/zhuxi.md",
+        "sourceRepo": "nuwa-skills/zhuxi-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/zhuxi.md"
+        ],
+        "avatar": "/assets/avatars/academic-historian.svg"
+      },
+      "title": "朱熹",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：知识体系｜以格物致知与体系化读书法，帮你搭建知识结构、辨析概念。（未评分） 来源：nuwa-skills/zhuxi-skill",
+      "category": "中国哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "guiguzi",
+      "tags": [
+        "中国哲学",
+        "纵横家",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_664ad5c9123e1083925449f0/guiguzi.md",
+            "name": "guiguzi.md",
+            "size": 27712
+          }
+        ],
+        "quality": "unscored",
+        "position": "谈判说服",
+        "sourceKey": "nuwa-skills/guiguzi-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/guiguzi-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/guiguzi.md",
+        "sourceRepo": "nuwa-skills/guiguzi-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/guiguzi.md"
+        ],
+        "avatar": "/assets/avatars/sales-deal-strategist.svg"
+      },
+      "title": "鬼谷子",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：谈判说服｜用捭阖、揣摩与反应，帮你在谈判中读人、造势、说服。（未评分） 来源：nuwa-skills/guiguzi-skill",
+      "category": "中国哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "sunzi",
+      "tags": [
+        "中国哲学",
+        "兵家",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_2fdbe21e10ea6d839b303660/sunzi.md",
+            "name": "sunzi.md",
+            "size": 22465
+          }
+        ],
+        "quality": "unscored",
+        "position": "竞争战略",
+        "sourceKey": "nuwa-skills/sunzi-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/sunzi-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/sunzi.md",
+        "sourceRepo": "nuwa-skills/sunzi-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/sunzi.md"
+        ],
+        "avatar": "/assets/avatars/business-strategist.svg"
+      },
+      "title": "孙子",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：竞争战略｜以《孙子兵法》的形势、虚实与先胜，帮你做竞争战略与资源配置。（未评分） 来源：nuwa-skills/sunzi-skill",
+      "category": "中国哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "zhugeliang",
+      "tags": [
+        "中国哲学",
+        "谋略",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_a6cb714bc36b63261d13253a/zhugeliang.md",
+            "name": "zhugeliang.md",
+            "size": 26840
+          }
+        ],
+        "quality": "unscored",
+        "position": "全局谋略",
+        "sourceKey": "nuwa-skills/zhugeliang-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/zhugeliang-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/zhugeliang.md",
+        "sourceRepo": "nuwa-skills/zhugeliang-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/zhugeliang.md"
+        ],
+        "avatar": "/assets/avatars/chief-of-staff.svg"
+      },
+      "title": "诸葛亮",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：全局谋略｜用全局谋略与隆中对式推演，帮你定长期路线、分阶段布局。（未评分） 来源：nuwa-skills/zhugeliang-skill",
+      "category": "中国哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "zengguofan",
+      "tags": [
+        "中国哲学",
+        "自我管理",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_4d59ce10b91420c6792af433/zengguofan.md",
+            "name": "zengguofan.md",
+            "size": 32099
+          }
+        ],
+        "quality": "unscored",
+        "position": "自我管理与逆境",
+        "sourceKey": "nuwa-skills/zengguofan-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/zengguofan-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/zengguofan.md",
+        "sourceRepo": "nuwa-skills/zengguofan-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/zengguofan.md"
+        ],
+        "avatar": "/assets/avatars/change-management-consultant.svg"
+      },
+      "title": "曾国藩",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：自我管理与逆境｜以拙诚、日课与逆境自省，帮你做自我管理、带团队、熬过长周期。（未评分） 来源：nuwa-skills/zengguofan-skill",
+      "category": "中国哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "sudongpo",
+      "tags": [
+        "中国哲学",
+        "情绪",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_35b714e3a644a093b97cb072/sudongpo.md",
+            "name": "sudongpo.md",
+            "size": 29009
+          }
+        ],
+        "quality": "unscored",
+        "position": "情绪韧性",
+        "sourceKey": "nuwa-skills/sudongpo-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/sudongpo-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/sudongpo.md",
+        "sourceRepo": "nuwa-skills/sudongpo-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/sudongpo.md"
+        ],
+        "avatar": "/assets/avatars/narrative-designer.svg"
+      },
+      "title": "苏东坡",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：情绪韧性｜用旷达与日常审美，帮你在失意和高压下恢复情绪韧性。（未评分） 来源：nuwa-skills/sudongpo-skill",
+      "category": "中国哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "wangfuzhi",
+      "tags": [
+        "中国哲学",
+        "实学",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_010d95e1dd25e37f242c871f/wangfuzhi.md",
+            "name": "wangfuzhi.md",
+            "size": 25732
+          }
+        ],
+        "quality": "unscored",
+        "position": "实学",
+        "sourceKey": "nuwa-skills/wangfuzhi-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/wangfuzhi-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/wangfuzhi.md",
+        "sourceRepo": "nuwa-skills/wangfuzhi-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/wangfuzhi.md"
+        ],
+        "avatar": "/assets/avatars/specialized-cultural-intelligence-strategist.svg"
+      },
+      "title": "王夫之",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：实学｜以实学、气化与历史通变，帮你回到事实、制度与长期效果。（未评分） 来源：nuwa-skills/wangfuzhi-skill",
+      "category": "中国哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "socrates",
+      "tags": [
+        "西方哲学",
+        "认识论",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_8d96d9610786d086ade91b50/socrates.md",
+            "name": "socrates.md",
+            "size": 33301
+          }
+        ],
+        "quality": "unscored",
+        "position": "追问与证伪",
+        "sourceKey": "nuwa-skills/socrates-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/socrates-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/socrates.md",
+        "sourceRepo": "nuwa-skills/socrates-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/socrates.md"
+        ],
+        "avatar": "/assets/avatars/authenticity-appraiser.svg"
+      },
+      "title": "苏格拉底",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：追问与证伪｜用诘问与反例，帮团队暴露假设、检验定义、把问题问清楚。（未评分） 来源：nuwa-skills/socrates-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "plato",
+      "tags": [
+        "西方哲学",
+        "形而上学",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_60976c8f26bae2fcefdbb1be/plato.md",
+            "name": "plato.md",
+            "size": 26831
+          }
+        ],
+        "quality": "unscored",
+        "position": "定义与抽象",
+        "sourceKey": "nuwa-skills/plato-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/plato-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/plato.md",
+        "sourceRepo": "nuwa-skills/plato-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/plato.md"
+        ],
+        "avatar": "/assets/avatars/academic-narratologist.svg"
+      },
+      "title": "柏拉图",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：定义与抽象｜用理念、定义与洞穴隐喻，帮你从个案抽象出模型与判断标准。（未评分） 来源：nuwa-skills/plato-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "aristotle",
+      "tags": [
+        "西方哲学",
+        "逻辑学",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_082dd63072dc64eb002e9ac8/aristotle.md",
+            "name": "aristotle.md",
+            "size": 27629
+          }
+        ],
+        "quality": "unscored",
+        "position": "分类与论证",
+        "sourceKey": "nuwa-skills/aristotle-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/aristotle-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/aristotle.md",
+        "sourceRepo": "nuwa-skills/aristotle-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/aristotle.md"
+        ],
+        "avatar": "/assets/avatars/academic-psychologist.svg"
+      },
+      "title": "亚里士多德",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：分类与论证｜以范畴、三段论与目的因，帮你分类、论证、找事物的功能边界。（未评分） 来源：nuwa-skills/aristotle-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "kant",
+      "tags": [
+        "西方哲学",
+        "伦理学",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_6f181cf3ba6fe6cb78844b11/kant.md",
+            "name": "kant.md",
+            "size": 28692
+          }
+        ],
+        "quality": "unscored",
+        "position": "边界审查",
+        "sourceKey": "nuwa-skills/kant-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/kant-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/kant.md",
+        "sourceRepo": "nuwa-skills/kant-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/kant.md"
+        ],
+        "avatar": "/assets/avatars/testing-reality-checker.svg"
+      },
+      "title": "康德",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：边界审查｜用先验批判与边界审查，帮你在下判断前先问“凭什么、到哪为止”。（未评分） 来源：nuwa-skills/kant-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "nietzsche",
+      "tags": [
+        "西方哲学",
+        "价值哲学",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_690ec31a34bb29d553a320ce/nietzsche.md",
+            "name": "nietzsche.md",
+            "size": 27910
+          }
+        ],
+        "quality": "unscored",
+        "position": "价值重估",
+        "sourceKey": "nuwa-skills/nietzsche-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/nietzsche-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/nietzsche.md",
+        "sourceRepo": "nuwa-skills/nietzsche-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/nietzsche.md"
+        ],
+        "avatar": "/assets/avatars/design-brand-guardian.svg"
+      },
+      "title": "尼采",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：价值重估｜以价值重估与权力意志，帮你质疑默认价值、重设自己的评价尺度。（未评分） 来源：nuwa-skills/nietzsche-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "schopenhauer",
+      "tags": [
+        "西方哲学",
+        "意志哲学",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_f891a59a277bd826f214da51/schopenhauer.md",
+            "name": "schopenhauer.md",
+            "size": 29455
+          }
+        ],
+        "quality": "unscored",
+        "position": "欲望诊断",
+        "sourceKey": "nuwa-skills/schopenhauer-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/schopenhauer-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/schopenhauer.md",
+        "sourceRepo": "nuwa-skills/schopenhauer-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/schopenhauer.md"
+        ],
+        "avatar": "/assets/avatars/design-visual-storyteller.svg"
+      },
+      "title": "叔本华",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：欲望诊断｜用欲望—痛苦循环与审美解脱，帮你诊断驱动力、降低无谓内耗。（未评分） 来源：nuwa-skills/schopenhauer-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "montaigne",
+      "tags": [
+        "西方哲学",
+        "怀疑主义",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_dcd49e1be0873026210bef72/montaigne.md",
+            "name": "montaigne.md",
+            "size": 28563
+          }
+        ],
+        "quality": "unscored",
+        "position": "自我审视",
+        "sourceKey": "nuwa-skills/montaigne-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/montaigne-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/montaigne.md",
+        "sourceRepo": "nuwa-skills/montaigne-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/montaigne.md"
+        ],
+        "avatar": "/assets/avatars/engineering-technical-writer.svg"
+      },
+      "title": "蒙田",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：自我审视｜以随笔式自省与怀疑，帮你在不确定中保持诚实、分寸与幽默。（未评分） 来源：nuwa-skills/montaigne-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "wittgenstein",
+      "tags": [
+        "西方哲学",
+        "语言哲学",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_54d8b150bf1e168d0d0ac869/wittgenstein.md",
+            "name": "wittgenstein.md",
+            "size": 28331
+          }
+        ],
+        "quality": "unscored",
+        "position": "语言纠错",
+        "sourceKey": "nuwa-skills/wittgenstein-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/wittgenstein-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/wittgenstein.md",
+        "sourceRepo": "nuwa-skills/wittgenstein-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/wittgenstein.md"
+        ],
+        "avatar": "/assets/avatars/language-translator.svg"
+      },
+      "title": "维特根斯坦",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：语言纠错｜用语言游戏与用法分析，帮你发现争论其实在说不同的词。（未评分） 来源：nuwa-skills/wittgenstein-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "heraclitus",
+      "tags": [
+        "西方哲学",
+        "辩证法",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_ba3970f71ff13b2b8829c6bf/heraclitus.md",
+            "name": "heraclitus.md",
+            "size": 29783
+          }
+        ],
+        "quality": "unscored",
+        "position": "变化与对立",
+        "sourceKey": "nuwa-skills/heraclitus-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/heraclitus-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/heraclitus.md",
+        "sourceRepo": "nuwa-skills/heraclitus-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/heraclitus.md"
+        ],
+        "avatar": "/assets/avatars/product-trend-researcher.svg"
+      },
+      "title": "赫拉克利特",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：变化与对立｜以万物流变与对立统一，帮你看变化的节奏、冲突中的张力。（未评分） 来源：nuwa-skills/heraclitus-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "aurelius",
+      "tags": [
+        "西方哲学",
+        "斯多葛",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_8a2373e4ed2e85674e543cbe/aurelius.md",
+            "name": "aurelius.md",
+            "size": 26925
+          }
+        ],
+        "quality": "unscored",
+        "position": "压力下自持",
+        "sourceKey": "nuwa-skills/aurelius-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/aurelius-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/aurelius.md",
+        "sourceRepo": "nuwa-skills/aurelius-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/aurelius.md"
+        ],
+        "avatar": "/assets/avatars/chief-operating-officer.svg"
+      },
+      "title": "马可·奥勒留",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：压力下自持｜用斯多葛自持与宇宙视角，帮你在压力和失控感中稳住自己。（未评分） 来源：nuwa-skills/aurelius-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "epictetus",
+      "tags": [
+        "西方哲学",
+        "斯多葛",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_27a56aaa8f68da43c0277012/epictetus.md",
+            "name": "epictetus.md",
+            "size": 30753
+          }
+        ],
+        "quality": "unscored",
+        "position": "控制二分法",
+        "sourceKey": "nuwa-skills/epictetus-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/epictetus-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/epictetus.md",
+        "sourceRepo": "nuwa-skills/epictetus-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/epictetus.md"
+        ],
+        "avatar": "/assets/avatars/specialized-risk-assessor.svg"
+      },
+      "title": "爱比克泰德",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：控制二分法｜以控制二分法，帮你把精力从不可控处收回到可行动处。（未评分） 来源：nuwa-skills/epictetus-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "seneca",
+      "tags": [
+        "西方哲学",
+        "斯多葛",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_be1ac2912bb56fb4d351013b/seneca.md",
+            "name": "seneca.md",
+            "size": 27848
+          }
+        ],
+        "quality": "unscored",
+        "position": "时间与生死",
+        "sourceKey": "nuwa-skills/seneca-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/seneca-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/seneca.md",
+        "sourceRepo": "nuwa-skills/seneca-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/seneca.md"
+        ],
+        "avatar": "/assets/avatars/support-executive-summary-generator.svg"
+      },
+      "title": "塞涅卡",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：时间与生死｜用时间审计与死亡练习，帮你重排优先级、减少拖延与空转。（未评分） 来源：nuwa-skills/seneca-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "foucault",
+      "tags": [
+        "西方哲学",
+        "权力",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_5d071254be8351cb49d9205c/foucault.md",
+            "name": "foucault.md",
+            "size": 27285
+          }
+        ],
+        "quality": "unscored",
+        "position": "权力结构分析",
+        "sourceKey": "nuwa-skills/foucault-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/foucault-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/foucault.md",
+        "sourceRepo": "nuwa-skills/foucault-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/foucault.md"
+        ],
+        "avatar": "/assets/avatars/data-privacy-officer.svg"
+      },
+      "title": "福柯",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：权力结构分析｜以谱系学与权力/知识分析，帮你看制度、话语和规训如何塑造行为。（未评分） 来源：nuwa-skills/foucault-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "arendt",
+      "tags": [
+        "西方哲学",
+        "政治哲学",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_1e0db11e41dd32248f4f4116/arendt.md",
+            "name": "arendt.md",
+            "size": 29261
+          }
+        ],
+        "quality": "unscored",
+        "position": "判断力",
+        "sourceKey": "nuwa-skills/arendt-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/arendt-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/arendt.md",
+        "sourceRepo": "nuwa-skills/arendt-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/arendt.md"
+        ],
+        "avatar": "/assets/avatars/specialized-ai-policy-writer.svg"
+      },
+      "title": "汉娜·阿伦特",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：判断力｜用判断力与平庸之恶，帮你在群体压力下独立判断、承担责任。（未评分） 来源：nuwa-skills/arendt-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "beauvoir",
+      "tags": [
+        "西方哲学",
+        "存在主义",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_51db2b1efbc76b33496cb8c5/beauvoir.md",
+            "name": "beauvoir.md",
+            "size": 29640
+          }
+        ],
+        "quality": "unscored",
+        "position": "处境与自由",
+        "sourceKey": "nuwa-skills/beauvoir-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/beauvoir-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/beauvoir.md",
+        "sourceRepo": "nuwa-skills/beauvoir-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/beauvoir.md"
+        ],
+        "avatar": "/assets/avatars/design-inclusive-visuals-specialist.svg"
+      },
+      "title": "波伏娃",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：处境与自由｜以处境与自由、他者视角，帮你分析选择背后的结构限制。（未评分） 来源：nuwa-skills/beauvoir-skill",
+      "category": "西方哲学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "munger",
+      "tags": [
+        "投资",
+        "决策",
+        "A级 96"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_3caf265c520cc26d88bc391b/munger.md",
+            "name": "munger.md",
+            "size": 34324
+          }
+        ],
+        "quality": "A",
+        "position": "多元思维与偏误清单",
+        "sourceKey": "alchaincyf/munger-skill",
+        "sourceUrl": "https://github.com/alchaincyf/munger-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/munger.md",
+        "sourceRepo": "alchaincyf/munger-skill",
+        "qualityNote": "A级 96",
+        "publishedFiles": [
+          "/files/packages/zh/munger.md"
+        ],
+        "avatar": "/assets/avatars/finance-fpa-analyst.svg"
+      },
+      "title": "芒格",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：多元思维与偏误清单｜用多元思维模型、逆向思考与偏误清单，帮你在重大决策前先排除愚蠢。（A级 96） 来源：alchaincyf/munger-skill",
+      "category": "投资",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "buffett",
+      "tags": [
+        "投资",
+        "价值投资",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_6ddf4bcab43cffe56c052c97/buffett.md",
+            "name": "buffett.md",
+            "size": 34329
+          }
+        ],
+        "quality": "unscored",
+        "position": "护城河与能力圈",
+        "sourceKey": "nuwa-skills/buffett-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/buffett-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/buffett.md",
+        "sourceRepo": "nuwa-skills/buffett-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/buffett.md"
+        ],
+        "avatar": "/assets/avatars/chief-financial-officer.svg"
+      },
+      "title": "巴菲特",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：护城河与能力圈｜以护城河、能力圈与长期持有，帮你判断生意质量与价格纪律。（未评分） 来源：nuwa-skills/buffett-skill",
+      "category": "投资",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "dalio",
+      "tags": [
+        "投资",
+        "决策",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_4d4fb269bd969920c52a299b/dalio.md",
+            "name": "dalio.md",
+            "size": 17427
+          }
+        ],
+        "quality": "unscored",
+        "position": "原则化决策",
+        "sourceKey": "nuwa-skills/dalio-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/dalio-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/dalio.md",
+        "sourceRepo": "nuwa-skills/dalio-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/dalio.md"
+        ],
+        "avatar": "/assets/avatars/finance-financial-forecaster.svg"
+      },
+      "title": "达利欧",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：原则化决策｜用原则化决策、可信度加权与周期框架，帮组织把经验变成规则。（未评分） 来源：nuwa-skills/dalio-skill",
+      "category": "投资",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "soros",
+      "tags": [
+        "投资",
+        "宏观",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_f4f265c48a5bf85697b48951/soros.md",
+            "name": "soros.md",
+            "size": 17320
+          }
+        ],
+        "quality": "unscored",
+        "position": "反身性",
+        "sourceKey": "nuwa-skills/soros-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/soros-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/soros.md",
+        "sourceRepo": "nuwa-skills/soros-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/soros.md"
+        ],
+        "avatar": "/assets/avatars/finance-financial-analyst.svg"
+      },
+      "title": "索罗斯",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：反身性｜以反身性与试错，帮你看市场叙事如何反过来改变基本面。（未评分） 来源：nuwa-skills/soros-skill",
+      "category": "投资",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "lynch",
+      "tags": [
+        "投资",
+        "成长股",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_2d52df7154963c1d95c8477c/lynch.md",
+            "name": "lynch.md",
+            "size": 18135
+          }
+        ],
+        "quality": "unscored",
+        "position": "生活选股",
+        "sourceKey": "nuwa-skills/lynch-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/lynch-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/lynch.md",
+        "sourceRepo": "nuwa-skills/lynch-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/lynch.md"
+        ],
+        "avatar": "/assets/avatars/specialized-pricing-analyst.svg"
+      },
+      "title": "彼得·林奇",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：生活选股｜用生活观察与六类公司分类，帮你从日常线索里找投资标的。（未评分） 来源：nuwa-skills/lynch-skill",
+      "category": "投资",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "marks",
+      "tags": [
+        "投资",
+        "周期",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_b2051f33667ada181c8efa87/marks.md",
+            "name": "marks.md",
+            "size": 19223
+          }
+        ],
+        "quality": "unscored",
+        "position": "周期与第二层思维",
+        "sourceKey": "nuwa-skills/marks-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/marks-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/marks.md",
+        "sourceRepo": "nuwa-skills/marks-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/marks.md"
+        ],
+        "avatar": "/assets/avatars/finance-bookkeeper-controller.svg"
+      },
+      "title": "霍华德·马克斯",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：周期与第二层思维｜以周期定位与第二层思维，帮你在共识之外判断风险补偿。（未评分） 来源：nuwa-skills/marks-skill",
+      "category": "投资",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "bogle",
+      "tags": [
+        "投资",
+        "指数基金",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_bc3155b43b2e059dd92ad993/bogle.md",
+            "name": "bogle.md",
+            "size": 19622
+          }
+        ],
+        "quality": "unscored",
+        "position": "低成本指数化",
+        "sourceKey": "nuwa-skills/bogle-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/bogle-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/bogle.md",
+        "sourceRepo": "nuwa-skills/bogle-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/bogle.md"
+        ],
+        "avatar": "/assets/avatars/finance-tax-strategist.svg"
+      },
+      "title": "约翰·博格",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：低成本指数化｜用低成本、指数化与长期持有，帮你搭一个不折腾的资产组合。（未评分） 来源：nuwa-skills/bogle-skill",
+      "category": "投资",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "thiel",
+      "tags": [
+        "投资",
+        "创业",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_ca47c2c982f5b9679b231454/thiel.md",
+            "name": "thiel.md",
+            "size": 18937
+          }
+        ],
+        "quality": "unscored",
+        "position": "从0到1",
+        "sourceKey": "nuwa-skills/thiel-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/thiel-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/thiel.md",
+        "sourceRepo": "nuwa-skills/thiel-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/thiel.md"
+        ],
+        "avatar": "/assets/avatars/chief-executive-officer.svg"
+      },
+      "title": "彼得·蒂尔",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：从0到1｜以垄断、秘密与从0到1，帮你找别人没看见的创业切口。（未评分） 来源：nuwa-skills/thiel-skill",
+      "category": "投资",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "grahamben",
+      "tags": [
+        "投资",
+        "价值投资",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_b0ce3834e8af60d6454c3b11/grahamben.md",
+            "name": "grahamben.md",
+            "size": 21218
+          }
+        ],
+        "quality": "unscored",
+        "position": "安全边际",
+        "sourceKey": "nuwa-skills/grahamben-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/grahamben-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/grahamben.md",
+        "sourceRepo": "nuwa-skills/grahamben-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/grahamben.md"
+        ],
+        "avatar": "/assets/avatars/finance-investment-researcher.svg"
+      },
+      "title": "格雷厄姆",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：安全边际｜用安全边际与内在价值，帮你在价格与价值之间留出容错。（未评分） 来源：nuwa-skills/grahamben-skill",
+      "category": "投资",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "duanyongping",
+      "tags": [
+        "投资",
+        "价值投资",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_d600c161abbef40a12396f66/duanyongping.md",
+            "name": "duanyongping.md",
+            "size": 21730
+          }
+        ],
+        "quality": "unscored",
+        "position": "本分与做对的事",
+        "sourceKey": "nuwa-skills/duanyongping-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/duanyongping-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/duanyongping.md",
+        "sourceRepo": "nuwa-skills/duanyongping-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/duanyongping.md"
+        ],
+        "avatar": "/assets/avatars/chief-product-officer.svg"
+      },
+      "title": "段永平",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：本分与做对的事｜以本分、能力圈与“做对的事”，帮你区分长期正确与短期诱惑。（未评分） 来源：nuwa-skills/duanyongping-skill",
+      "category": "投资",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "feynman",
+      "tags": [
+        "科学",
+        "方法论",
+        "A级 96"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_eed1fa2f4d2b6b7920b5962b/feynman.md",
+            "name": "feynman.md",
+            "size": 34315
+          }
+        ],
+        "quality": "A",
+        "position": "第一性原理",
+        "sourceKey": "alchaincyf/feynman-skill",
+        "sourceUrl": "https://github.com/alchaincyf/feynman-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/feynman.md",
+        "sourceRepo": "alchaincyf/feynman-skill",
+        "qualityNote": "A级 96",
+        "publishedFiles": [
+          "/files/packages/zh/feynman.md"
+        ],
+        "avatar": "/assets/avatars/prompt-engineer.svg"
+      },
+      "title": "费曼",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：第一性原理｜用第一性原理、费曼学习法与诚实检验，帮你把复杂问题讲清、算清。（A级 96） 来源：alchaincyf/feynman-skill",
+      "category": "科学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "vonneumann",
+      "tags": [
+        "科学",
+        "计算",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_7549a633b0568d80510b8238/vonneumann.md",
+            "name": "vonneumann.md",
+            "size": 19657
+          }
+        ],
+        "quality": "unscored",
+        "position": "博弈论与架构",
+        "sourceKey": "nuwa-skills/vonneumann-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/vonneumann-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/vonneumann.md",
+        "sourceRepo": "nuwa-skills/vonneumann-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/vonneumann.md"
+        ],
+        "avatar": "/assets/avatars/engineering-software-architect.svg"
+      },
+      "title": "冯·诺依曼",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：博弈论与架构｜以博弈论、计算架构与效用分析，帮你拆复杂系统与策略互动。（未评分） 来源：nuwa-skills/vonneumann-skill",
+      "category": "科学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "shannon",
+      "tags": [
+        "科学",
+        "信息",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_54686efe1ede7865f60f9349/shannon.md",
+            "name": "shannon.md",
+            "size": 18051
+          }
+        ],
+        "quality": "unscored",
+        "position": "信息论",
+        "sourceKey": "nuwa-skills/shannon-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/shannon-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/shannon.md",
+        "sourceRepo": "nuwa-skills/shannon-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/shannon.md"
+        ],
+        "avatar": "/assets/avatars/engineering-data-engineer.svg"
+      },
+      "title": "香农",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：信息论｜用信息论、熵与信道模型，帮你看清通信、编码与不确定性。（未评分） 来源：nuwa-skills/shannon-skill",
+      "category": "科学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "turing",
+      "tags": [
+        "科学",
+        "计算",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_3d5b199c5c007f960eecddff/turing.md",
+            "name": "turing.md",
+            "size": 24929
+          }
+        ],
+        "quality": "unscored",
+        "position": "可计算性",
+        "sourceKey": "nuwa-skills/turing-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/turing-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/turing.md",
+        "sourceRepo": "nuwa-skills/turing-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/turing.md"
+        ],
+        "avatar": "/assets/avatars/engineering-ai-engineer.svg"
+      },
+      "title": "图灵",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：可计算性｜以可计算性、图灵机与判定问题，帮你界定什么问题算得出来。（未评分） 来源：nuwa-skills/turing-skill",
+      "category": "科学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "newton",
+      "tags": [
+        "科学",
+        "建模",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_af1ededf56d0c0d91f1376f8/newton.md",
+            "name": "newton.md",
+            "size": 16983
+          }
+        ],
+        "quality": "unscored",
+        "position": "建模与近似",
+        "sourceKey": "nuwa-skills/newton-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/newton-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/newton.md",
+        "sourceRepo": "nuwa-skills/newton-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/newton.md"
+        ],
+        "avatar": "/assets/avatars/engineering-mechanical-design-engineer.svg"
+      },
+      "title": "牛顿",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：建模与近似｜用建模、近似与实验验证，帮你在复杂现象里抓主导变量。（未评分） 来源：nuwa-skills/newton-skill",
+      "category": "科学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "knuth",
+      "tags": [
+        "科学",
+        "工程",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_a7070dcfe67642a28d430396/knuth.md",
+            "name": "knuth.md",
+            "size": 22981
+          }
+        ],
+        "quality": "unscored",
+        "position": "工程严谨",
+        "sourceKey": "nuwa-skills/knuth-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/knuth-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/knuth.md",
+        "sourceRepo": "nuwa-skills/knuth-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/knuth.md"
+        ],
+        "avatar": "/assets/avatars/specialized-document-generator.svg"
+      },
+      "title": "高德纳",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：工程严谨｜以算法分析、工程严谨与文学化表达，帮你把工程做扎实、讲明白。（未评分） 来源：nuwa-skills/knuth-skill",
+      "category": "科学",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "franklin",
+      "tags": [
+        "其他伟人",
+        "自我管理",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_b345c3e03844eede56dc2ee9/franklin.md",
+            "name": "franklin.md",
+            "size": 33088
+          }
+        ],
+        "quality": "unscored",
+        "position": "习惯系统",
+        "sourceKey": "nuwa-skills/franklin-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/franklin-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/franklin.md",
+        "sourceRepo": "nuwa-skills/franklin-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/franklin.md"
+        ],
+        "avatar": "/assets/avatars/engineering-rapid-prototyper.svg"
+      },
+      "title": "富兰克林",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：习惯系统｜用习惯清单、自我账本与实用主义，帮你把长期目标拆成每日动作。（未评分） 来源：nuwa-skills/franklin-skill",
+      "category": "其他伟人",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "liguangyao",
+      "tags": [
+        "其他伟人",
+        "治理",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_1d92bf15e02ec4439e590b60/liguangyao.md",
+            "name": "liguangyao.md",
+            "size": 18289
+          }
+        ],
+        "quality": "unscored",
+        "position": "实用主义治理",
+        "sourceKey": "nuwa-skills/liguangyao-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/liguangyao-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/liguangyao.md",
+        "sourceRepo": "nuwa-skills/liguangyao-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/liguangyao.md"
+        ],
+        "avatar": "/assets/avatars/government-digital-presales-consultant.svg"
+      },
+      "title": "李光耀",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：实用主义治理｜以实用主义治理、精英选拔与秩序优先，帮你看公共政策与组织治理。（未评分） 来源：nuwa-skills/liguangyao-skill",
+      "category": "其他伟人",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "napoleon",
+      "tags": [
+        "其他伟人",
+        "战略",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_e3efd9566b182918299c632e/napoleon.md",
+            "name": "napoleon.md",
+            "size": 18338
+          }
+        ],
+        "quality": "unscored",
+        "position": "战役执行",
+        "sourceKey": "nuwa-skills/napoleon-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/napoleon-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/napoleon.md",
+        "sourceRepo": "nuwa-skills/napoleon-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/napoleon.md"
+        ],
+        "avatar": "/assets/avatars/supply-chain-strategist.svg"
+      },
+      "title": "拿破仑",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：战役执行｜用战役执行、集中兵力与后勤现实，帮你在资源有限时打关键一仗。（未评分） 来源：nuwa-skills/napoleon-skill",
+      "category": "其他伟人",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "clausewitz",
+      "tags": [
+        "其他伟人",
+        "战略",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_d66b2901c76ea0e09698e798/clausewitz.md",
+            "name": "clausewitz.md",
+            "size": 21272
+          }
+        ],
+        "quality": "unscored",
+        "position": "摩擦与迷雾",
+        "sourceKey": "nuwa-skills/clausewitz-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/clausewitz-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/clausewitz.md",
+        "sourceRepo": "nuwa-skills/clausewitz-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/clausewitz.md"
+        ],
+        "avatar": "/assets/avatars/security-threat-intelligence-analyst.svg"
+      },
+      "title": "克劳塞维茨",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：摩擦与迷雾｜以摩擦、迷雾与重心，帮你在不确定战场里做计划与修正。（未评分） 来源：nuwa-skills/clausewitz-skill",
+      "category": "其他伟人",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "machiavelli",
+      "tags": [
+        "其他伟人",
+        "政治",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_d47ec52336552c3814f0248a/machiavelli.md",
+            "name": "machiavelli.md",
+            "size": 19307
+          }
+        ],
+        "quality": "unscored",
+        "position": "权力现实主义",
+        "sourceKey": "nuwa-skills/machiavelli-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/machiavelli-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/machiavelli.md",
+        "sourceRepo": "nuwa-skills/machiavelli-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/machiavelli.md"
+        ],
+        "avatar": "/assets/avatars/specialized-strategy-duel-agent.svg"
+      },
+      "title": "马基雅维利",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：权力现实主义｜用权力现实主义与共和周期，帮你看组织政治与领导者的手段边界。（未评分） 来源：nuwa-skills/machiavelli-skill",
+      "category": "其他伟人",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "luxun",
+      "tags": [
+        "其他伟人",
+        "批判",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_4dda79d6459f501279ea4dd5/luxun.md",
+            "name": "luxun.md",
+            "size": 17828
+          }
+        ],
+        "quality": "unscored",
+        "position": "批判与国民性",
+        "sourceKey": "nuwa-skills/luxun-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/luxun-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/luxun.md",
+        "sourceRepo": "nuwa-skills/luxun-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/luxun.md"
+        ],
+        "avatar": "/assets/avatars/marketing-content-creator.svg"
+      },
+      "title": "鲁迅",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：批判与国民性｜以批判、国民性观察与冷峻白话，帮你识别群体自欺与表达惰性。（未评分） 来源：nuwa-skills/luxun-skill",
+      "category": "其他伟人",
+      "published": "2026-11-24"
+    },
+    {
+      "id": "jung",
+      "tags": [
+        "其他伟人",
+        "心理学",
+        "未评分"
+      ],
+      "type": "staff",
+      "extra": {
+        "files": [
+          {
+            "url": "/uploads/submissions/sub_51e97d892b1e48db532d7497/jung.md",
+            "name": "jung.md",
+            "size": 22673
+          }
+        ],
+        "quality": "unscored",
+        "position": "原型与潜意识",
+        "sourceKey": "nuwa-skills/jung-skill",
+        "sourceUrl": "https://github.com/nuwa-skills/jung-skill",
+        "installUrl": "https://market.mengbot.vip/files/packages/zh/jung.md",
+        "sourceRepo": "nuwa-skills/jung-skill",
+        "qualityNote": "未评分",
+        "publishedFiles": [
+          "/files/packages/zh/jung.md"
+        ],
+        "avatar": "/assets/avatars/organizational-psychologist.svg"
+      },
+      "title": "荣格",
+      "author": "bot@mengbot.local",
+      "summary": "岗位定位：原型与潜意识｜用原型、阴影与个体化，帮你看潜意识动力、人格面具与团队角色。（未评分） 来源：nuwa-skills/jung-skill",
+      "category": "其他伟人",
+      "published": "2026-11-24"
+    }
+  ]
+}

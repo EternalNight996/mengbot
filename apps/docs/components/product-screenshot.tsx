@@ -42,6 +42,9 @@ export function ProductScreenshot({
           loading="lazy"
           className={position === 'top' ? 'object-top' : 'object-center'}
         />
+        <span className="mengbot-product-shot-badge" aria-hidden="true">
+          界面示意 · Illustrative UI
+        </span>
       </div>
       {caption ? <figcaption>{caption}</figcaption> : null}
     </figure>

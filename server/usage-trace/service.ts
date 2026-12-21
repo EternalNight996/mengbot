@@ -2,9 +2,9 @@
 import type { TraceDetail, TraceList, TraceRootSummary } from "../../shared/usage-trace.ts";
 import type { WireMessage } from "../../shared/wire.ts";
 import { ledgerRows } from "./ledger.ts";
-import { addTotals, emptyTotals, linkTurns, summarizeRoot, subtree, traceTurn, type LiveBot, type TurnNode } from "./build.ts";
+import { addTotals, applyRecordedEvidence, emptyTotals, linkTurns, summarizeRoot, subtree, traceTurn, type LiveBot, type TurnNode } from "./build.ts";
 import type { TraceRecorder } from "./recorder.ts";
-import { daysBetween, readSpans } from "./spans.ts";
+import { daysBetween, readSpans, type SpanRecord } from "./spans.ts";
 
 export interface TraceServiceDeps {
   dataDir: string;
@@ -29,6 +29,8 @@ export function createTraceService(deps: TraceServiceDeps) {
   const now = deps.now ?? Date.now;
 
   function titleOf(root: TurnNode): string {
+    // A standalone picture/clip charge is named by its kind in the UI, not by whichever message happened to precede it.
+    if (root.media) return "";
     if (root.trigger?.kind === "routine") return root.trigger.label ?? root.trigger.routineId ?? "";
     const messages = deps.messages(root.threadId);
     const request = root.turnId ? messages.find((message) => message.turnId === root.turnId && message.requestMessageId)?.requestMessageId : undefined;
@@ -37,18 +39,30 @@ export function createTraceService(deps: TraceServiceDeps) {
     return asked?.text ? clip(asked.text) : "";
   }
 
-  /** Visible roots, newest first, each limited to the turns in threads the viewer may see. */
-  async function roots(from: number, to: number, visible: (threadId: string) => boolean): Promise<TurnNode[]> {
+  /** Visible roots for a range, with the spans they were judged by: recorded counts win over stale numbers in the ledger. */
+  async function view(from: number, to: number, visible: (threadId: string) => boolean): Promise<{ roots: TurnNode[]; spans: ReadonlyMap<string, SpanRecord[]> }> {
     const rows = await ledgerRows(deps.dataDir, from - LINK_SLACK_MS, to + LINK_SLACK_MS);
     const prune = (node: TurnNode) => { node.children = node.children.filter((child) => visible(child.threadId)); node.children.forEach(prune); };
-    return linkTurns(rows, deps.recorder.liveTurns(), deps.liveBot)
+    const roots = linkTurns(rows, deps.recorder.liveTurns(), deps.liveBot)
       .filter((root) => root.startedAt >= from && root.startedAt <= to && visible(root.threadId))
       .map((root) => { prune(root); return root; })
       .sort((a, b) => b.startedAt - a.startedAt);
+    const nodes = roots.flatMap(subtree);
+    const keys = new Set(nodes.filter((node) => node.turnId && !node.liveSpans).map((node) => node.key));
+    let spans: ReadonlyMap<string, SpanRecord[]> = new Map();
+    if (keys.size) {
+      const at = now();
+      const timedNodes = nodes.filter((node) => node.turnId && !node.media);
+      const start = Math.min(...timedNodes.map((node) => node.startedAt));
+      const end = Math.max(...timedNodes.map((node) => node.running ? at : node.endedAt ?? node.startedAt));
+      spans = await readSpans(deps.dataDir, daysBetween(start, end), keys);
+    }
+    applyRecordedEvidence(nodes, spans);
+    return { roots, spans };
   }
 
   async function list(range: { from: Date; to: Date }, page: { offset: number; limit: number }, visible: (threadId: string) => boolean): Promise<TraceList> {
-    const found = await roots(range.from.getTime(), range.to.getTime(), visible);
+    const { roots: found } = await view(range.from.getTime(), range.to.getTime(), visible);
     const totals = emptyTotals();
     const at = now();
     const summaries: TraceRootSummary[] = [];
@@ -66,14 +80,10 @@ export function createTraceService(deps: TraceServiceDeps) {
   async function detail(id: string, around: number | null, visible: (threadId: string) => boolean): Promise<TraceDetail | null> {
     const at = now();
     const center = around ?? at;
-    const found = await roots(center - LINK_SLACK_MS, Math.min(at, center + DAY_MS), visible);
+    const { roots: found, spans } = await view(center - LINK_SLACK_MS, Math.min(at, center + DAY_MS), visible);
     const key = id.startsWith("row~") ? `row:${decodeURIComponent(id.slice(4))}` : id.split("~").map(decodeURIComponent).join(":");
     const root = found.find((candidate) => subtree(candidate).some((node) => node.key === key));
     if (!root) return null;
-    const nodes = subtree(root);
-    const end = Math.max(...nodes.map((node) => node.running ? at : node.endedAt ?? node.startedAt));
-    const spans = await readSpans(deps.dataDir, daysBetween(Math.min(...nodes.map((node) => node.startedAt)), end),
-      new Set(nodes.filter((node) => node.turnId && !node.liveSpans).map((node) => node.key)));
     return { root: summarizeRoot(root, titleOf(root), at), turns: [traceTurn(root, spans)] };
   }
 

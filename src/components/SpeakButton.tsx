@@ -5,6 +5,7 @@ import { useSpeech } from "@/lib/voice/useSpeech";
 import type { ConfigStatus } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { speechRouteText, useSpeechRouting } from "@/lib/speech-routing";
 import { ACTION_ICON } from "@/components/MessageActions";
 
 type SpeakArgs = {
@@ -38,12 +39,15 @@ export function useSpeakAction({ text, botId, messageId, voiceId, tts, localVoic
 
 export function SpeakButton({ className, ...args }: SpeakArgs & { className?: string }) {
   const { ready, mine, preparing, label, toggle } = useSpeakAction(args);
+  const routing = useSpeechRouting({ tts: args.tts });
+  const routeText = routing.tts ? speechRouteText(routing.tts) : "";
+  const accessibleLabel = routeText ? `${label} · ${routeText}` : label;
   return (
     <button
       onClick={toggle}
       disabled={!ready}
-      aria-label={label}
-      title={label}
+      aria-label={accessibleLabel}
+      title={accessibleLabel}
       className={cn(
         "rounded-md p-1.5 text-ink-secondary transition-opacity hover:bg-raised hover:text-ink disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-ink-secondary",
         mine ? "text-accent opacity-100" : "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100",

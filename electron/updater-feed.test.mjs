@@ -1,54 +1,87 @@
-import { EventEmitter } from "node:events";
-import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
+import * as updaterFeed from "./updater-feed.mjs";
+import { OFFICIAL_UPDATE_FEED, configureUpdaterFeed } from "./updater-feed.mjs";
 
-import { GITHUB_FALLBACK_FEED, withFeedFallback } from "./updater-feed.mjs";
+const source = (relativePath) => readFileSync(new URL(relativePath, import.meta.url), "utf8");
 
-function fakeUpdater(failures) {
-  const updater = new EventEmitter();
-  updater.feeds = [];
-  let calls = 0;
-  updater.setFeedURL = vi.fn((feed) => { updater.feeds.push(feed); });
-  updater.checkForUpdates = vi.fn(async () => {
-    calls += 1;
-    if (failures.includes(calls)) throw new Error("HTTP 404 " + calls);
-    return { updateInfo: { version: "9.9.9" } };
-  });
-  return updater;
-}
-
-describe("two release feeds", () => {
-  it("keeps the official answer when it works", async () => {
-    const updater = fakeUpdater([]);
-    withFeedFallback(updater);
-    const result = await updater.checkForUpdates();
-    expect(result.updateInfo.version).toBe("9.9.9");
-    expect(updater.setFeedURL).not.toHaveBeenCalled();
+describe("official update feed", () => {
+  it("is the public GitHub repository only, with no credentials or overrides", () => {
+    expect(Object.keys(updaterFeed).sort()).toEqual(["OFFICIAL_UPDATE_FEED", "configureUpdaterFeed"]);
+    expect(OFFICIAL_UPDATE_FEED).toEqual({ provider: "github", owner: "EternalNight996", repo: "mengbot" });
+    expect(Object.keys(OFFICIAL_UPDATE_FEED)).toEqual(["provider", "owner", "repo"]);
+    expect(Object.isFrozen(OFFICIAL_UPDATE_FEED)).toBe(true);
+    for (const key of ["token", "private", "url", "channel", "releaseType"]) {
+      expect(Object.hasOwn(OFFICIAL_UPDATE_FEED, key), key).toBe(false);
+    }
   });
 
-  it("retries the same search on GitHub once the official feed fails", async () => {
-    const updater = fakeUpdater([1]);
-    const log = vi.fn();
-    withFeedFallback(updater, { log });
-    const result = await updater.checkForUpdates();
-    expect(result.updateInfo.version).toBe("9.9.9");
-    expect(updater.setFeedURL).toHaveBeenCalledTimes(1);
-    expect(updater.setFeedURL).toHaveBeenCalledWith(GITHUB_FALLBACK_FEED);
-    expect(log.mock.calls[0][0]).toContain("official update feed failed");
+  it("sets the feed once and leaves checking and error reporting to the original updater", async () => {
+    const failure = Object.assign(new Error("HTTP 410 Gone"), { name: "HttpError" });
+    const feeds = [];
+    const emitted = [];
+    const updater = {
+      setFeedURL(feed) { feeds.push(feed); },
+      checkForUpdates() {
+        this.emit("error", failure);
+        return Promise.reject(failure);
+      },
+      emit(event, ...args) { emitted.push([event, ...args]); },
+    };
+    const { setFeedURL, checkForUpdates, emit } = updater;
+
+    expect(configureUpdaterFeed(updater)).toBe(updater);
+    expect(feeds).toHaveLength(1);
+    expect(feeds[0]).toBe(OFFICIAL_UPDATE_FEED);
+    expect(updater.setFeedURL).toBe(setFeedURL);
+    expect(updater.checkForUpdates).toBe(checkForUpdates);
+    expect(updater.emit).toBe(emit);
+
+    // A failing check still reports its own error and rejects; nothing here retries or hides it.
+    await expect(updater.checkForUpdates()).rejects.toBe(failure);
+    expect(emitted).toEqual([["error", failure]]);
+    expect(feeds).toHaveLength(1);
   });
 
-  it("reports the GitHub failure when both feeds are down", async () => {
-    const updater = fakeUpdater([1, 2]);
-    withFeedFallback(updater);
-    await expect(updater.checkForUpdates()).rejects.toThrow("HTTP 404 2");
+  it("is configured before the coordinator is created, with no mirror, fallback or environment override left", () => {
+    const runtime = source("./updater.mjs");
+    expect(runtime).toMatch(/^import { configureUpdaterFeed } from "\.\/updater-feed\.mjs";$/m);
+    expect(runtime.match(/configureUpdaterFeed\(autoUpdater\);/g)).toHaveLength(1);
+    const configuredAt = runtime.indexOf("configureUpdaterFeed(autoUpdater);");
+    const coordinatedAt = runtime.indexOf("updaterCoordinator = createUpdaterCoordinator(autoUpdater");
+    expect(configuredAt).toBeGreaterThan(runtime.indexOf("autoUpdater.logger = updaterLogger();"));
+    expect(coordinatedAt).toBeGreaterThan(configuredAt);
+    expect(runtime).not.toMatch(/withFeedFallback|GITHUB_FALLBACK_FEED|updateFeedUrl|UPDATE_FEED_DOMAIN|MB_UPDATE_URL/);
+    expect(runtime).not.toMatch(/provider:\s*["']generic["']|market\.|files\/releases/i);
   });
 
-  it("tries the official feed again on the next search", async () => {
-    const updater = fakeUpdater([1]);
-    const primary = { provider: "generic", url: "https://market.mengbot.com.cn/files/releases/latest/" };
-    withFeedFallback(updater, { primary });
-    await updater.checkForUpdates();
-    expect(updater.feeds.at(-1)).toEqual(GITHUB_FALLBACK_FEED);
-    await updater.checkForUpdates();
-    expect(updater.feeds.at(-1)).toEqual(primary);
+  it("is independent of the site-domain setting", () => {
+    const siteDomain = source("./site-domain-main.mjs");
+    expect(siteDomain).not.toMatch(/\b(?:updateFeedUrl|UPDATE_FEED_DOMAIN|withFeedFallback|GITHUB_FALLBACK_FEED|MB_UPDATE_URL)\b/);
+    expect(siteDomain).not.toMatch(/market\.|files\/releases/i);
+    expect(siteDomain).toMatch(/^export function siteUrl\(/m);
+    expect(siteDomain).toMatch(/^export function registerSiteDomainIpc\(/m);
+  });
+
+  it("matches the single GitHub provider emitted into app-update.yml at package time", () => {
+    const builder = parse(source("../electron-builder.yml"));
+    expect(builder.publish).toEqual({ provider: "github", owner: "EternalNight996", repo: "mengbot", channel: "latest" });
+    expect({ provider: builder.publish.provider, owner: builder.publish.owner, repo: builder.publish.repo }).toEqual(OFFICIAL_UPDATE_FEED);
+    expect(builder.publish).not.toHaveProperty("url");
+    expect(builder.publish).not.toHaveProperty("token");
+  });
+
+  it("rejects a Linux package built for any feed other than the official GitHub provider", () => {
+    const verifier = source("../scripts/verify-linux-package.mjs");
+    const start = verifier.indexOf("function requireUpdaterTarget(");
+    const end = verifier.indexOf("\nfunction sha256(", start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const updaterTarget = verifier.slice(start, end);
+    expect(updaterTarget).toContain("/^provider: github$/m.test(update)");
+    expect(updaterTarget).toContain("/^owner: EternalNight996$/m.test(update)");
+    expect(updaterTarget).toContain("/^repo: mengbot$/m.test(update)");
+    expect(updaterTarget).not.toMatch(/provider:\s*generic|market\.|MB_UPDATE_URL|https?:\/\//i);
   });
 });

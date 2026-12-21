@@ -10,12 +10,12 @@ const SCREEN_WORK = [
   "start_session", "end_session", "verify_state", "invoke_menu",
 ];
 const DRIVER_BROWSER = ["page", "get_browser_state", "browser_prepare", "browser_navigate", "browser_click", "browser_type",
-  "browser_dialog", "browser_set_input_files", "browser_download", "browser_pointer"];
+  "browser_dialog", "browser_set_input_files", "browser_download", "browser_pointer", "browser_motion_policy", "browser_select"];
 
 describe("a turn's computer", () => {
-  it("lists the screen work of Windows' 57 driver tools beside the built-in browser, and none of the driver's upkeep", () => {
-    expect(CUA_DRIVER_WINDOWS_TOOLS).toHaveLength(57);
-    expect(CUA_DRIVER_WINDOWS_TOOLS.filter((name) => listsComputerTool(name, true))).toEqual(SCREEN_WORK);
+  it("lists the screen work of Windows' 63 driver tools beside the built-in browser, and none of the driver's upkeep", () => {
+    expect(CUA_DRIVER_WINDOWS_TOOLS).toHaveLength(63);
+    expect(CUA_DRIVER_WINDOWS_TOOLS.filter((name) => listsComputerTool(name, true)).sort()).toEqual([...SCREEN_WORK].sort());
   });
 
   it("keeps the driver's own browser only when no built-in browser is mounted", () => {

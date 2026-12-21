@@ -4,6 +4,7 @@ import { azureLiveEndpoint, LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY, openAiLiveEndpoint
 import { liveDomesticNeedsKey, liveSavePatch, usableLiveKey, type LiveConfig as LiveConfigSection } from "./live-config.ts";
 import { domesticLiveProvider, isDomesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers.ts";
 import { resolveAiModel } from "../ai-model-resolver.ts";
+import { availableSelfModelTypes, configuredBaseOfferedModelIds, declaredSelfModelType } from "../self-model-types.ts";
 
 export const LIVE_IDLE_MINUTES_DEFAULT = 5;
 
@@ -31,6 +32,14 @@ function apiBaseOf(root: string): string {
  * instance's own: the stored one, else whatever its `apiKeyEnv` names in the environment — this function
  * never reads a credentials file, so a key that is not in either place means "not configured".
  */
+type PinnedLiveModels = (instanceId: string) => readonly string[] | undefined;
+let pinnedLiveModels: PinnedLiveModels | null = null;
+
+/** Runtime registration: ids the live registry currently offers for an instance, or undefined when it is not loaded. */
+export function setPinnedLiveModelCatalog(resolver: PinnedLiveModels | null): void {
+  pinnedLiveModels = resolver;
+}
+
 export function pinnedCallTarget(cfg: AppConfig, env: NodeJS.ProcessEnv = process.env): PinnedCallTarget | null {
   const choice = cfg.ai?.caps?.call;
   if (choice?.mode !== "fixed" || !choice.modelId?.startsWith("own:")) return null;
@@ -41,6 +50,25 @@ export function pinnedCallTarget(cfg: AppConfig, env: NodeJS.ProcessEnv = proces
   const model = rest.slice(cut + 1);
   const instance = cfg.instances?.[instanceId];
   if (!instance || instance.enabled === false || instance.hidden === true) return null;
+  // Legacy pins saved before modelTypes existed keep working unchanged (no map at all). Once an instance carries typed
+  // overrides, realtime is only executable through an OpenAI-compatible API instance the pinned-call transport can dial
+  // and the pinned model must explicitly be `realtime`: explicit `chat` or an absent key (adapter chat default) never
+  // becomes a call.
+  if (instance.modelTypes !== undefined) {
+    if (!availableSelfModelTypes({ instanceId, driverKind: instance.driver, access: instance.access }).includes("realtime")) return null;
+    if (declaredSelfModelType(instance.modelTypes, model) !== "realtime") return null;
+    // Typed realtime must still be a model this instance currently offers and has not switched off. Configured offers
+    // (default/fixed lists/extras) stand on their own; a registry-discovered model persisted as typedModels must still be
+    // present in the live catalog when the runtime can see it. Removed/refreshed-away models stop dialing immediately.
+    const baseKnown = configuredBaseOfferedModelIds(instance).has(model);
+    const snapshotKnown = Boolean(instance.typedModels?.some((id) => id.trim() === model));
+    if (!baseKnown) {
+      if (!snapshotKnown) return null;
+      const live = pinnedLiveModels?.(instanceId);
+      if (live && !live.some((id) => id.trim() === model)) return null;
+    }
+    if (instance.disabledModels?.includes(model)) return null;
+  }
   const conf = (instance.config ?? {}) as { url?: unknown; baseUrl?: unknown; key?: unknown; apiKeyEnv?: unknown };
   const root = [conf.url, conf.baseUrl].find((value): value is string => typeof value === "string" && value.trim() !== "");
   if (!root) return null;

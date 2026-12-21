@@ -93,7 +93,7 @@ import { SecretRequestCard } from "./SecretRequestCard";
 import { SignInRequestCard } from "./SignInRequestCard";
 import { AutomationCaption, RoutineRunRow } from "./RoutineRunCard"; import { InboxAnswers, InboxCaption, RelayLabel } from "./InboxLine"; import { InboxCardSlot } from "./inbox/InboxCard";
 import { CallRecordRow } from "./CallRecordRow";
-import { AttachmentGallery, collectMessageFiles, replyAttachmentGroup, splitMessageAttachments } from "./AttachmentGallery";
+import { AttachmentGallery, collectMessageFiles, replyAttachmentGroup, splitMessageAttachments, stripInlineDeliveredMedia } from "./AttachmentGallery";
 import { ScreenFrame } from "./ScreenFrame";
 import { CompactionChip, DigestChip } from "./DigestChip";
 import { RenameTitle } from "./RenameTitle"; import { ChatHeadRole, chiefOfStaffBadge } from "./BotRole";
@@ -101,6 +101,7 @@ import { BotActivityPicker } from "./TaskPicker"; import { ChatHeadPill } from "
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
 import { ModelPicker } from "./ModelPicker";
 import { CapabilityModelsMenu } from "./CapabilityModelsMenu";
+import { ComputerControlCenter } from "./ComputerControlCenter";
 import { ChatHeaderMenu, ChatMoreMenu } from "./ChatMoreMenu"; import { TeamOwnHelperHeader, TeamPrivateFirstLine, TeamPrivateHeader, TeamSharedHeader } from "./TeamPrivateChatsLine";
 import { useChatFindRequests } from "@/lib/chat-find";
 import { CitationSelectionToolbar, SentCitations } from "./CitationUI";
@@ -131,7 +132,6 @@ import { appendComposerDraft, appendDraftAttachments, useReplyDraft } from "@/li
 import { localDay, transcriptLookups, type TranscriptLookups } from "@/lib/transcript-derivations"; import { DaySeparator } from "./DaySeparator";
 import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
 import { EmptyChat } from "./ChatEmptyState";
-import { AutoAssignExplanation } from "./AutoAssignExplanation";
 import { PinnedBanner } from "./ChatPinnedBanner";
 import { highlightCitationSource } from "@/lib/citations-dom";
 import { useCanWriteIn, useReactor } from "@/lib/cloud-guest";
@@ -295,6 +295,32 @@ function GatewayFailedRow({ kind, onRetry }: { kind: GatewayFailureKind; onRetry
       />
     );
   }
+  if (kind === "model_unavailable") {
+    return (
+      <ErrorRow
+        message={t("chat.error.gatewayModelUnavailable")}
+        onRetry={onRetry}
+        action={{ label: t("chat.error.gatewayKeyAction"), onClick: openSettings }}
+      />
+    );
+  }
+  if (kind === "catalog_unavailable") {
+    return (
+      <ErrorRow
+        message={t("chat.error.gatewayCatalogUnavailable")}
+        onRetry={onRetry}
+      />
+    );
+  }
+  if (kind === "gateway_no_candidate") {
+    return (
+      <ErrorRow
+        message={t("chat.error.gatewayNoCandidate")}
+        onRetry={onRetry}
+        action={{ label: t("chat.error.gatewayKeyAction"), onClick: openSettings }}
+      />
+    );
+  }
   return (
     <ErrorRow
       message={t("chat.error.gatewayCapability")}
@@ -396,7 +422,7 @@ const Bubble = memo(function Bubble({
   const speech = useSpeech();
   const speaking = speech.messageId === message.id && speech.status !== "idle";
   const rawText = peer ? peer.body : (message.text ?? "");
-  const text = user ? rawText : stripLeakedSystemHarnessMessages(rawText);
+  const text = user ? rawText : stripInlineDeliveredMedia(stripLeakedSystemHarnessMessages(rawText), message.attachments);
   const botMenu = useBotMessageMenu({
     text,
     botId,
@@ -468,7 +494,7 @@ const Bubble = memo(function Bubble({
       {canReact && !peer && <ReactAction threadId={threadId} message={message} />}
       {!simple && text && <CopyButton text={text} className={messageActionClass} />}
       {text && viewRaw && <RawToggleAction active onToggle={() => setViewRaw(false)} className={messageActionClass} />}
-      {text && speaking && <SpeakButton text={text} botId={botId} messageId={message.id} voiceId={voiceId} tts={tts} localVoice={localVoice} className={cn(messageActionClass, "text-accent")} />}
+      {text && <SpeakButton text={text} botId={botId} messageId={message.id} voiceId={voiceId} tts={tts} localVoice={localVoice} className={cn(messageActionClass, speaking && "text-accent")} />}
     </MessageActions>
   );
 
@@ -892,7 +918,6 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
 
   const { messages: allMessages, activeLeafId } = bot;
   const messages = useMemo(() => visibleMessages({ messages: allMessages, activeLeafId }), [allMessages, activeLeafId]);
-  const showNewAssignment = Boolean(bot.modelAssignment) && !bot.busy && !messages.some((message) => message.role === "user");
   const lookups = useMemo(() => transcriptLookups(allMessages, messages), [allMessages, messages]);
   const liveTools = useLiveToolIds(messages, bot);
   const recordedRun = useMemo(() => runSteps(messages, liveTools), [messages, liveTools]);
@@ -1186,6 +1211,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
               })()
             : <ModelPicker key={bot.threadId} bot={bot} threadId={bot.threadId} />)}
           {!phone && <CapabilityModelsMenu />}
+          {!phone && <ComputerControlCenter bot={bot} />}
           <LiveCallChip currentBotId={bot.id} onOpen={(botId, threadId) => openThread(dispatch, { botId, threadId }, state, showThreads)} />
           {!phoneMenu && <button
             data-tour="computer"
@@ -1280,11 +1306,6 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
               onReply={selectReply}
             />
           </ChatBusyContext></LiveToolsContext></ChatRowsContext.Provider>
-          {showNewAssignment && (
-            <div className="mx-auto w-full max-w-[640px] px-1">
-              <AutoAssignExplanation bot={bot} />
-            </div>
-          )}
           {stopNoticeDue(messages, stoppedAt, busy) && <CancelledTurnRow name={PERSON_STOPPED_TURN_NAME} />}
           {laterCount > 0 && (
             <div className="flex justify-center">

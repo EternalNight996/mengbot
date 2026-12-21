@@ -429,6 +429,19 @@ describe("quota switch", () => {
       expect(notices()).toContainEqual({ name: "notice: continuing on Codex after hitting quota", ok: true });
     });
 
+    it("refuses to switch a chat card onto an engine whose default is typed realtime", async () => {
+      engines.push(engine("rt", "openai-compat", "Realtime only", { models: { default: "rt-default", options: [{ id: "rt-default", label: "Realtime" }] } }));
+      deps.modelTypes = (instanceId) => instanceId === "rt" ? { "rt-default": "realtime" } : undefined;
+      quota = createQuotaSwitch(deps);
+      const card = (await failed(QUOTA, { messageId: said("continue by chat") }))!;
+      expect(card.card?.quotaSwitch?.engines.map((entry) => entry.instanceId)).toContain("rt");
+      await expect(answer(card, "Realtime only")).resolves.toBe("unavailable");
+      expect(gate).not.toHaveBeenCalled();
+      expect(resend).not.toHaveBeenCalled();
+      expect(thread().modelSelection).toEqual(defaultSelection());
+      expect(pending()).toBeDefined();
+    });
+
     it("resends a request spoken on a Live call as spoken, on the same call", async () => {
       // Spoken words never reach the log; the line sent again says it was spoken too.
       const card = (await failed(QUOTA, { messageId: said("book the usual table", { via: "call", callId: "call-7" }) }))!;

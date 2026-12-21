@@ -14,6 +14,8 @@ import type { WorkOrigin } from "./peer/peer-provenance.ts";
 import type { BotRecord, Message, Store, TaskRecord } from "./store.ts";
 import type { TurnStops } from "./turn/turn-outcome.ts";
 import { signedOutStop, type LimitTakeover, type TakeoverScope } from "./host/limit-takeover.ts";
+import type { AiSelfModelType } from "../shared/ai-model-types.ts";
+import { withTypedModelCatalog } from "./self-model-types.ts";
 
 export interface QuotaSwitchEngine {
   instanceId: string;
@@ -44,6 +46,8 @@ export interface QuotaSwitchDeps {
   takeover?: Pick<LimitTakeover, "backups" | "tell" | "moved">;
   /** A custom endpoint brings its own credential, so its sign-in state does not count. */
   access?: (instanceId: string) => EngineAccess | undefined;
+  /** Saved per-model type overrides for an instance; undefined means legacy adapter-chat behavior. */
+  modelTypes?: (instanceId: string) => Record<string, AiSelfModelType> | undefined;
   refusal?: (engine: QuotaSwitchEngine) => string | undefined;
   gate: (thread: BotRecord, selection: ModelSelection) => { ok: true; selection: ModelSelection } | { ok: false; error: string };
   reset?: (from: ModelSelection, to: ModelSelection) => Partial<TaskRecord> | undefined;
@@ -118,11 +122,14 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
     });
     if (!snapshot) return null;
     const access = deps.access?.(engine.instanceId);
-    return {
+    const modelTypes = deps.modelTypes?.(engine.instanceId);
+    const raw: SelectableInstance = {
       instanceId: engine.instanceId, driverKind: engine.driverKind, snapshot, models: engine.models, enabled: engine.enabled !== false,
       capabilities: { effortLevels: engine.adapter.capabilities.effortLevels, modelVariants: engine.adapter.capabilities.modelVariants === true },
       ...(access ? { access } : {}),
     };
+    if (modelTypes === undefined) return raw;
+    return { ...raw, modelTypes, models: withTypedModelCatalog({ instanceId: engine.instanceId, driverKind: engine.driverKind, access }, modelTypes, engine.models) };
   };
 
   /** One rule for the card and for the answer. */

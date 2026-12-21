@@ -21,9 +21,9 @@ const sdkPackage = JSON.parse(await readFile(join(sdkRoot, "package.json"), "utf
 const expectedVersion = String(sdkPackage.version);
 
 const release = {
-  version: "0.28.2",
-  file: "cua-driver-rs-0.28.2-windows-x86_64-binary.zip",
-  sha256: "1f4bfceeab64cb7f56be7aad774c3dc2d2910d1427e4be1d79939c706e8029ba",
+  version: "0.81.1",
+  file: "cua-driver-rs-0.81.1-windows-x86_64-binary.zip",
+  sha256: "32e385fdd8c4ec0af95bb87bf5f1a4552f5d0d98214fb6f6663124b466641471",
 };
 
 if (expectedVersion !== release.version) {
@@ -36,7 +36,7 @@ async function binaryVersion(candidate) {
   if (!candidate || !existsSync(candidate)) return null;
   try {
     const { stdout } = await run(candidate, ["--version"], { timeout: 5000, windowsHide: true });
-    // Some Windows shells wrap the version line in ANSI color codes and some builds spell it "version 0.28.2".
+    // Some Windows shells wrap the version line in ANSI color codes and some builds spell it "version 0.76.7".
     // oxlint-disable-next-line no-control-regex -- the ESC byte is what strips ANSI color codes
     const clean = String(stdout).replace(/\x1b\[[0-9;]*m/g, "");
     return clean.match(/cua-driver\s+(?:version\s+)?([\d.]+)/i)?.[1] ?? null;
@@ -114,6 +114,16 @@ await rm(stage, { recursive: true, force: true });
 await mkdir(stage, { recursive: true });
 await copyFile(binary, join(stage, "cua-driver.exe"));
 await writeFile(join(stage, "cua-driver-background.exe"), createBackgroundExecutable(await readFile(binary)));
+// 0.76 ships its UI Automation bridge and cursor overlay as separate
+// executables beside the driver. They must keep their upstream names in the
+// same resources directory: the CLI resolves them relative to itself.
+for (const helper of ["cua-driver-uia.exe", "cua-cursor-theme.exe"]) {
+  const source = join(dirname(binary), helper);
+  if (!existsSync(source)) {
+    throw new Error(`required CUA helper ${helper} is missing beside ${binary}`);
+  }
+  await copyFile(source, join(stage, helper));
+}
 
 const nativeDir = join(stage, "cua-sdk", "native");
 const winNativePackage = join(dependencyRoot, "@trycua", "cua-driver-win32-x64-msvc");

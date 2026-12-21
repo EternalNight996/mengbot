@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { resetDisabledEnginesForTests, setEngineDisabled } from "@/lib/engine-disable";
 import type { InstanceInfo } from "@/state/store";
-import { ownChatModelOptions } from "./own-model-options";
+import { ownChatModelOptions, ownModelOptions } from "./own-model-options";
 
 function instance(overrides: Partial<InstanceInfo> & { instanceId: string }): InstanceInfo {
   return {
@@ -52,5 +52,29 @@ describe("the own models a capability picker may list", () => {
   it("puts the provider's default model first", () => {
     const rows = ownChatModelOptions([instance({ instanceId: "deepseek", models: { default: "deepseek-v4-pro", options: [{ id: "deepseek-v4", label: "V4" }, { id: "deepseek-v4-pro", label: "V4 Pro" }] } })]);
     expect(rows.map((row) => row.id)).toEqual(["own:deepseek/deepseek-v4-pro", "own:deepseek/deepseek-v4"]);
+  });
+  it("offers typed self-configured models only in the capability their effective type can run", () => {
+    const rows = ownModelOptions([instance({
+      instanceId: "openai-compat-gateway", driverKind: "openai-compat", displayName: "My gateway", access: "api",
+      models: { default: "gpt-4o", options: [
+        { id: "gpt-4o", label: "GPT-4o", modelType: "chat", typeSource: "adapter", availableTypes: ["chat", "realtime"], routable: true },
+        { id: "gpt-realtime", label: "GPT Realtime", modelType: "realtime", declaredType: "realtime", typeSource: "declared", availableTypes: ["chat", "realtime"], routable: true },
+        // No explicit override: the effective type chosen by the adapter is what counts.
+        { id: "gpt-realtime-auto", label: "Realtime Auto", modelType: "realtime", typeSource: "adapter", availableTypes: ["chat", "realtime"], routable: true },
+        // An unsupported hand-edited declaration is neither a chat nor a call choice.
+        { id: "gpt-unsupported", label: "Unsupported", modelType: "realtime", declaredType: "realtime", typeSource: "declared", availableTypes: ["chat"], routable: false },
+      ] },
+    })]);
+    expect(rows.map((row) => ({ id: row.id, capability: row.capability, kind: row.kind, kindKey: row.kindKey, operation: row.operation }))).toEqual([
+      { id: "own:openai-compat-gateway/gpt-4o", capability: "chat", kind: "chat", kindKey: "settings.ai.kind.chat", operation: "chat" },
+      { id: "own:openai-compat-gateway/gpt-realtime", capability: "call", kind: "realtime", kindKey: "settings.ai.kind.call", operation: "call" },
+      { id: "own:openai-compat-gateway/gpt-realtime-auto", capability: "call", kind: "realtime", kindKey: "settings.ai.kind.call", operation: "call" },
+    ]);
+    expect(rows.filter((row) => row.capability === "chat").map((row) => row.id)).toEqual(["own:openai-compat-gateway/gpt-4o"]);
+    expect(rows.filter((row) => row.capability === "call").map((row) => row.id)).toEqual(["own:openai-compat-gateway/gpt-realtime", "own:openai-compat-gateway/gpt-realtime-auto"]);
+  });
+  it("falls back to an explicit declared type when the effective field is absent", () => {
+    const rows = ownModelOptions([instance({ instanceId: "local-realtime", driverKind: "openai-compat", access: "api", models: { default: "omni", options: [{ id: "omni", label: "Omni", declaredType: "realtime" }] } })]);
+    expect(rows).toMatchObject([{ id: "own:local-realtime/omni", capability: "call", operation: "call", kindKey: "settings.ai.kind.call" }]);
   });
 });

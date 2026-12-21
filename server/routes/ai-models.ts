@@ -4,25 +4,63 @@
 import { PASS, type RouteHandler } from "./table.ts";
 import { aggregateEntries, aiCatalogSnapshot, gatewayCredential, ownChatModels, recentAiSelections, warmAiCatalog } from "../ai-model-resolver.ts";
 import { loadConfig } from "../config.ts";
+import { configuredBaseOfferedModelIds, configuredOfferedModelIds, describeSelfModelType } from "../self-model-types.ts";
 
 /** The chat models the person configured themselves, listed only when they asked for one by name. */
 function ownChatRows(options: { includeAccountInstance?: boolean } = {}): Array<Record<string, unknown>> {
   try {
-    return ownChatModels(loadConfig())
+    const cfg = loadConfig();
+    return ownChatModels(cfg)
       // The app-managed account instance is not one of the person's own providers: it only exists
       // while a MengBot credential does, so a signed-out workspace never lists it as an own model.
       .filter((entry) => options.includeAccountInstance !== false || entry.instanceId !== "mengbotAccount")
-      .map((entry) => ({
-      id: entry.id,
-      model: entry.model,
-      label: entry.label,
-      provider: entry.instanceId,
-      operation: "chat" as const,
-      source: "own" as const,
-      connected: true,
-    }));
+      .map((entry) => {
+        const instance = cfg.instances?.[entry.instanceId];
+        const type = describeSelfModelType({ instanceId: entry.instanceId, driverKind: instance?.driver, access: instance?.access }, instance?.modelTypes, entry.model);
+        return {
+          id: entry.id,
+          model: entry.model,
+          label: entry.label,
+          provider: entry.instanceId,
+          operation: "chat" as const,
+          source: "own" as const,
+          connected: true,
+          ...type,
+        };
+      });
   } catch {
     // A config that cannot be read is not a reason to empty the aggregate's own list.
+    return [];
+  }
+}
+
+/** Generic self-configured models explicitly declared `realtime` on an instance that can really dial pinned calls. */
+function ownRealtimeRows(liveModels?: (instanceId: string) => readonly string[] | undefined): Array<Record<string, unknown>> {
+  try {
+    const cfg = loadConfig();
+    const rows: Array<Record<string, unknown>> = [];
+    for (const [instanceId, instance] of Object.entries(cfg.instances ?? {})) {
+      if (!instance || instance.enabled === false || instance.hidden === true) continue;
+      // Only models the saved configuration currently offers (default / manual extras / fixed lists) may be advertised;
+      // orphan keys left behind by edits or a changed catalog are ignored rather than dialed.
+      const knownModels = configuredOfferedModelIds(instance);
+      const baseModels = configuredBaseOfferedModelIds(instance);
+      const live = liveModels?.(instanceId);
+      for (const modelId of Object.keys(instance.modelTypes ?? {})) {
+        const model = modelId.trim();
+        if (!model || instance.disabledModels?.includes(model) || !knownModels.has(model)) continue;
+        // A registry-discovered model stored in typedModels is only advertised while the live registry still offers it.
+        if (!baseModels.has(model) && live && !live.some((id) => id.trim() === model)) continue;
+        const type = describeSelfModelType({ instanceId, driverKind: instance.driver, access: instance.access }, instance.modelTypes, model);
+        if (type.modelType !== "realtime" || !type.routable) continue;
+        rows.push({
+          id: `own:${instanceId}/${model}`, model, label: `${instance.displayName?.trim() || instanceId} · ${model}`,
+          provider: instanceId, operation: "call" as const, source: "own" as const, connected: true, ...type,
+        });
+      }
+    }
+    return rows.sort((a, b) => String(a.label).localeCompare(String(b.label)));
+  } catch {
     return [];
   }
 }
@@ -65,6 +103,61 @@ function offerPrice(item: Record<string, unknown>): string | undefined {
   const unitCny = money(price.cny);
   if (unitCny !== null) return `¥${unitCny.toFixed(2)}/${priceUnitLabel(price.unit)}`;
   return undefined;
+}
+
+type CatalogOperation = "chat" | "image" | "video" | "call" | "tts" | "asr" | "judge";
+
+function availabilityText(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/**
+ * One aggregate offer → one wire row. Pure so the wire contract is testable without credentials/fetch.
+ * `available` is always a boolean and is true only when apikey explicitly says true. Readiness/health
+ * objects are passed through untouched: this layer never upgrades an unprobed/legacy row to verified.
+ */
+export function catalogOfferRow(item: Record<string, unknown>, operation: CatalogOperation): Record<string, unknown> {
+  const model = typeof item.modelId === "string" ? item.modelId : "";
+  const available = item.available === true;
+  const reason = available
+    ? null
+    : availabilityText(item.availabilityReason) ?? availabilityText(item.reason)
+      ?? (item.available === false ? "网关判定当前不可售" : "网关未提供可用性状态");
+  const price = offerPrice(item);
+  return {
+    id: `mb:${model}`,
+    model,
+    label: typeof item.displayName === "string" && item.displayName ? item.displayName : model,
+    provider: "MengBot 聚合",
+    ...(typeof item.vendor === "string" && item.vendor ? { vendor: item.vendor } : {}),
+    operation,
+    ...(price ? { price } : {}),
+    available,
+    availabilityReason: reason,
+    reason,
+    ...(item.readiness !== undefined ? { readiness: item.readiness } : {}),
+    ...(item.availabilityScope !== undefined ? { availabilityScope: item.availabilityScope } : {}),
+    ...(item.upstreamHealth !== undefined ? { upstreamHealth: item.upstreamHealth } : {}),
+  };
+}
+
+/** A compiled/static fallback row is never evidence that the upstream was checked or is healthy. */
+export function staticCatalogRow(entry: Record<string, unknown>, operation: CatalogOperation, price?: string): Record<string, unknown> {
+  const reason = availabilityText(entry.reason) ?? "离线目录，可用性尚未确认";
+  const model = typeof entry.model === "string" ? entry.model : "";
+  return {
+    id: typeof entry.id === "string" ? entry.id : `mb:${model}`,
+    model,
+    label: typeof entry.label === "string" && entry.label ? entry.label : model,
+    provider: "MengBot 聚合",
+    operation,
+    ...(price ? { price } : {}),
+    ...(typeof entry.protocol === "string" && entry.protocol ? { protocol: entry.protocol } : {}),
+    available: false,
+    availabilityReason: reason,
+    reason,
+    readiness: { state: "unknown", routeReady: false, reason, source: "static" },
+  };
 }
 
 const OFFER_CAPABILITY: Record<string, "chat" | "image" | "video" | "call" | "voice" | "judge"> = {
@@ -115,7 +208,7 @@ async function loadPrices(): Promise<Record<string, string>> {
   }
 }
 
-export function createAiModelRoutes(): RouteHandler {
+export function createAiModelRoutes(options: { liveModels?: (instanceId: string) => readonly string[] | undefined } = {}): RouteHandler {
   return async ({ res, path, method, json }) => {
     if (method !== "GET" || path !== "/api/ai-models") return PASS;
     // Without a gateway credential (no connected MengBot account and no manual aggregate key) the
@@ -130,7 +223,7 @@ export function createAiModelRoutes(): RouteHandler {
           chat: ownChatRows({ includeAccountInstance: false }),
           image: [],
           video: [],
-          call: [],
+        call: ownRealtimeRows(options.liveModels),
           voice: { tts: [], asr: [] },
           judge: [],
         },
@@ -152,20 +245,7 @@ export function createAiModelRoutes(): RouteHandler {
         if (!target) continue;
         const bucket = target === "voice" ? (capability === "asr" ? "asr" : "tts") : target;
         const operation = target === "voice" ? (capability === "asr" ? "asr" : "tts") : target;
-        const price = offerPrice(item);
-        groups[bucket]?.push({
-          id: `mb:${model}`,
-          model,
-          label: typeof item.displayName === "string" && item.displayName ? item.displayName : model,
-          provider: "MengBot 聚合",
-          ...(typeof item.vendor === "string" && item.vendor ? { vendor: item.vendor } : {}),
-          operation,
-          ...(price ? { price } : {}),
-          // The gateway's own probe: false means the upstream channel is not open yet, and the reason
-          // says so. The client shows such a row greyed with that reason instead of pretending it is absent.
-          ...(item.available === false ? { available: false, ...(typeof item.availabilityReason === "string" && item.availabilityReason ? { reason: item.availabilityReason } : {}) } : {}),
-          sortWeight: Number(item.sortWeight ?? 0),
-        });
+        groups[bucket]?.push({ ...catalogOfferRow(item, operation), sortWeight: Number(item.sortWeight ?? 0) });
       }
       for (const list of Object.values(groups)) list.sort((a, b) => Number(b.sortWeight ?? 0) - Number(a.sortWeight ?? 0));
       const withoutWeight = (list: Array<Record<string, unknown>>) => list.map(({ sortWeight: _weight, ...entry }) => entry);
@@ -175,7 +255,7 @@ export function createAiModelRoutes(): RouteHandler {
           chat: [...withoutWeight(groups.chat), ...ownChatRows()],
           image: withoutWeight(groups.image),
           video: withoutWeight(groups.video),
-          call: withoutWeight(groups.call),
+          call: [...withoutWeight(groups.call), ...ownRealtimeRows(options.liveModels)],
           voice: { tts: withoutWeight(groups.tts), asr: withoutWeight(groups.asr) },
           judge: withoutWeight(groups.judge),
         },
@@ -187,16 +267,11 @@ export function createAiModelRoutes(): RouteHandler {
     const prices = await loadPrices();
     const { origin } = aiCatalogSnapshot();
     const list = (operation: "chat" | "image" | "video" | "call" | "tts" | "asr" | "judge") =>
-      aggregateEntries(operation).map((entry) => ({
-        id: entry.id,
-        model: entry.model,
-        label: entry.label,
-        provider: "MengBot 聚合",
+      aggregateEntries(operation).map((entry) => staticCatalogRow(
+        entry as unknown as Record<string, unknown>,
         operation,
-        ...(entry.priceLabel || prices[entry.model] ? { price: entry.priceLabel ?? prices[entry.model] } : {}),
-        ...(entry.protocol ? { protocol: entry.protocol } : {}),
-        ...((entry as { available?: boolean }).available === false ? { available: false } : {}),
-      }));
+        entry.priceLabel || prices[entry.model] ? entry.priceLabel ?? prices[entry.model] : undefined,
+      ));
     res.setHeader("cache-control", "no-store");
     return json(res, 200, {
       origin,
@@ -204,7 +279,7 @@ export function createAiModelRoutes(): RouteHandler {
         chat: [...list("chat"), ...ownChatRows()],
         image: list("image"),
         video: list("video"),
-        call: list("call"),
+        call: [...list("call"), ...ownRealtimeRows(options.liveModels)],
         voice: { tts: list("tts"), asr: list("asr") },
         judge: list("judge"),
       },

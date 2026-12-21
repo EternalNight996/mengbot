@@ -98,6 +98,7 @@ async function load(pageAllowed) {
   vi.resetModules();
   fixture.handlers.clear();
   const autoUpdater = new EventEmitter();
+  autoUpdater.setFeedURL = vi.fn();
   autoUpdater.checkForUpdates = vi.fn(async () => {
     autoUpdater.emit("checking-for-update");
     autoUpdater.emit("update-available", { version: "2.0.0" });
@@ -220,6 +221,8 @@ it("a downloaded update installs when the app quits, except a system package, wh
   const resourcesPath = process.resourcesPath;
   const appImage = process.env.APPIMAGE;
   const resources = mkdtempSync(join(tmpdir(), "mengbot-updater-package-"));
+  // startUpdater leaves forks without a packaged update config idle; this test exercises its real startup path.
+  writeFileSync(join(resources, "app-update.yml"), "provider: github\nowner: EternalNight996\nrepo: mengbot\n");
   try {
     for (const [os, marker, image, installsOnQuit] of [
       ["darwin", null, null, true],
@@ -238,6 +241,7 @@ it("a downloaded update installs when the app quits, except a system package, wh
       updater.startUpdater();
       expect(autoUpdater.autoInstallOnAppQuit, `${os} ${marker ?? image ?? ""}`).toBe(installsOnQuit);
       expect(autoUpdater.autoDownload).toBe(false);
+      expect(autoUpdater.setFeedURL).toHaveBeenCalledExactlyOnceWith({ provider: "github", owner: "EternalNight996", repo: "mengbot" });
     }
   } finally {
     Object.defineProperty(process, "platform", platform);
@@ -253,6 +257,7 @@ it("a downloaded update installs by itself at a quiet moment on macOS and Window
   const resourcesPath = process.resourcesPath;
   const appImage = process.env.APPIMAGE;
   const resources = mkdtempSync(join(tmpdir(), "mengbot-updater-quiet-"));
+  writeFileSync(join(resources, "app-update.yml"), "provider: github\nowner: EternalNight996\nrepo: mengbot\n");
   const quiet = { locked: () => true, idleMs: () => 0, typedAt: () => 0, shown: () => true, busy: () => null, work: async () => null, watch: () => {} };
   try {
     for (const [os, marker, image, installs] of [

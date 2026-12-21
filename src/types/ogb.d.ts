@@ -332,9 +332,21 @@ const __APP_VERSION__: string;
         disable(): Promise<LinuxLocalControlStatus>;
         retry(): Promise<LinuxLocalControlStatus>;
       };
+      /** Computer-control center: keyboard wake status and wake notifications. */
+      computerControl?: {
+        status(): Promise<{ accelerator: string; registered: boolean; platform: string }>;
+        onWake(cb: () => void): () => void;
+      };
       /** Arms one user-initiated display capture request from this frame. */
       beginScreenPreviewIntent(): boolean;
       screenFrame(): Promise<string | null>;
+      /** Global Alt+A: native topmost snip overlay. Resolves with the annotated PNG copied to the clipboard. */
+      quickShot?: {
+        capture(): Promise<{ dataUrl: string; width: number; height: number; annotations?: number } | null>;
+        onShortcut(cb: (result: { dataUrl: string; width: number; height: number; annotations?: number } | null) => void): () => void;
+      };
+      /** App-local Alt+V: toggle the composer microphone. */
+      onVoiceShortcut?(cb: () => void): () => void;
       androidDevice?: {
         status(): Promise<AndroidDeviceStatus>;
         frame(serial: string): Promise<{ serial: string; dataUrl: string }>;

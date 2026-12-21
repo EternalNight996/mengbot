@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'"><title>快捷截图</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;font-family:"Segoe UI","Microsoft YaHei",sans-serif;user-select:none}
+#base,#screen{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+#base{pointer-events:none}
+#screen{cursor:crosshair}
+#hint{position:fixed;left:50%;top:22px;transform:translateX(-50%);padding:8px 16px;border-radius:9px;background:rgba(20,24,32,.9);color:#fff;font-size:13px;box-shadow:0 5px 24px rgba(0,0,0,.35);pointer-events:none;white-space:nowrap}
+#bar{position:fixed;display:none;align-items:center;gap:4px;padding:6px 8px;border-radius:11px;background:rgba(24,28,36,.97);color:#fff;box-shadow:0 8px 28px rgba(0,0,0,.48);z-index:5;white-space:nowrap}
+button{all:unset;display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;padding:0 7px;border-radius:7px;color:#e8edf5;font-size:13px;cursor:pointer;box-sizing:border-box}
+button:hover{background:rgba(255,255,255,.13)} button.on{background:#1677ff;color:#fff}
+.sep{width:1px;height:20px;background:rgba(255,255,255,.18);margin:0 3px}
+.color{width:20px;min-width:20px;height:20px;border-radius:50%;padding:0;border:2px solid transparent}.color.on{border-color:#fff}
+.ok{background:#1677ff!important;color:#fff!important;font-weight:600;padding:0 13px}.danger:hover{background:#d9383a!important}
+</style></head><body>
+<img id="base" alt="" draggable="false"><canvas id="screen"></canvas><div id="hint">拖拽选择截图区域 · 右键或 Esc 取消</div>
+<div id="bar" aria-label="截图编辑工具">
+ <button data-tool="rect" title="矩形">▭</button><button data-tool="arrow" title="箭头">↗</button><button data-tool="pen" title="画笔">✎</button><button data-tool="text" title="文字">T</button>
+ <span class="sep"></span><button data-color="#ff3b30" class="color on" title="红色" style="background:#ff3b30"></button><button data-color="#ffcc00" class="color" title="黄色" style="background:#ffcc00"></button><button data-color="#34c759" class="color" title="绿色" style="background:#34c759"></button><button data-color="#ffffff" class="color" title="白色" style="background:#fff"></button>
+ <span class="sep"></span><button id="thin" title="细线">细</button><button id="thick" title="粗线">粗</button><span class="sep"></span><button id="undo" title="撤销 (Ctrl+Z)">撤销</button><button id="cancel" class="danger" title="取消 (右键 / Esc)">取消</button><button id="done" class="ok" title="复制并附加到 MengBot (Enter)">完成</button>
+</div>
+<script>
+(async()=>{
+ const capture=await window.quickShotNative.init(); if(!capture?.dataUrl)return;
+ const base=document.getElementById('base'),canvas=document.getElementById('screen'),ctx=canvas.getContext('2d'),bar=document.getElementById('bar'),hint=document.getElementById('hint');
+ base.src=capture.dataUrl;await base.decode();const W=base.naturalWidth,H=base.naturalHeight;canvas.width=W;canvas.height=H;
+ const cancel=()=>window.quickShotNative.cancel();
+ let rect=null,tool='rect',color='#ff3b30',line=Math.max(3,Math.round(W/520)),shapes=[],draft=null,drag=null;
+ const P=e=>{const b=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(W,(e.clientX-b.left)*W/b.width)),y:Math.max(0,Math.min(H,(e.clientY-b.top)*H/b.height))}};
+ const norm=(a,b)=>({x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)});
+ function arrow(s){const dx=s.x2-s.x1,dy=s.y2-s.y1,len=Math.hypot(dx,dy)||1,head=Math.max(11,s.width*3.6),ux=dx/len,uy=dy/len;ctx.beginPath();ctx.moveTo(s.x1,s.y1);ctx.lineTo(s.x2,s.y2);ctx.stroke();ctx.beginPath();ctx.moveTo(s.x2,s.y2);ctx.lineTo(s.x2-ux*head-uy*head*.55,s.y2-uy*head+ux*head*.55);ctx.lineTo(s.x2-ux*head+uy*head*.55,s.y2-uy*head-ux*head*.55);ctx.closePath();ctx.fill();}
+ function drawShape(s){
+  if(s.type==='pen'){ctx.beginPath();s.points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();return}
+  if(s.type==='text'){ctx.font='700 '+Math.max(18,s.width*7)+'px "Segoe UI","Microsoft YaHei",sans-serif';ctx.textBaseline='top';ctx.fillText(s.text,s.x,s.y);return}
+  ctx.lineWidth=s.width;ctx.lineJoin='round';ctx.lineCap='round';if(s.type==='arrow'){arrow(s);return}ctx.strokeRect(Math.min(s.x1,s.x2),Math.min(s.y1,s.y2),Math.abs(s.x2-s.x1),Math.abs(s.y2-s.y1));
+ }
+ function dimOutside(r){ctx.fillStyle='rgba(0,0,0,.58)';ctx.fillRect(0,0,W,r.y);ctx.fillRect(0,r.y+r.h,W,H-r.y-r.h);ctx.fillRect(0,r.y,r.x,r.h);ctx.fillRect(r.x+r.w,r.y,W-r.x-r.w,r.h)}
+ // Only the transparent annotation layer is repainted per frame; the frozen bitmap stays as a separate GPU-composited <img>.
+ function render(exportOnly=false){ctx.clearRect(0,0,W,H);const active=rect??draft;if(!active)return;
+  if(!exportOnly){dimOutside(active);if(!rect){ctx.strokeStyle='#4aa3ff';ctx.lineWidth=Math.max(2,W/900);ctx.strokeRect(active.x,active.y,active.w,active.h);return}}
+  ctx.save();ctx.beginPath();ctx.rect(active.x,active.y,active.w,active.h);ctx.clip();for(const s of shapes){ctx.strokeStyle=s.color;ctx.fillStyle=s.color;drawShape(s)}if(draft){ctx.strokeStyle=draft.color;ctx.fillStyle=draft.color;drawShape(draft)}ctx.restore();
+  if(!exportOnly){ctx.strokeStyle='#1677ff';ctx.lineWidth=Math.max(2,W/900);ctx.strokeRect(rect.x,rect.y,rect.w,rect.h)}
+ }
+ function placeBar(){const r=canvas.getBoundingClientRect(),sx=r.width/W,sy=r.height/H,left=Math.max(8,Math.min(r.width-640,rect.x*sx+rect.w*sx/2-300)),top=Math.min(r.height-52,rect.y*sy+rect.h*sy+10);bar.style.left=left+'px';bar.style.top=Math.max(8,top)+'px';bar.style.display='flex';}
+ let raf=0;const schedule=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;render()})};
+ canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;const p=P(e);canvas.setPointerCapture(e.pointerId);
+  if(!rect){drag=p;draft=null;schedule()}
+  else if(tool==='text'){if(p.x<rect.x||p.x>rect.x+rect.w||p.y<rect.y||p.y>rect.y+rect.h)return;const text=window.prompt('输入要标注的文字');if(text?.trim()){shapes.push({type:'text',x:p.x,y:p.y,text:text.trim(),color,width:line});schedule()}}
+  else{draft={type:tool,x1:p.x,y1:p.y,x2:p.x,y2:p.y,points:[p],color,width:line};schedule()}
+ });
+ canvas.addEventListener('pointermove',e=>{if(!drag&&!draft)return;const p=P(e);if(drag){draft=norm(drag,p)}else if(draft){draft.x2=p.x;draft.y2=p.y;if(draft.type==='pen')draft.points.push(p)}schedule()});
+ canvas.addEventListener('pointerup',e=>{if(drag){const r=norm(drag,P(e));drag=null;if(r.w>8&&r.h>8){rect=r;draft=null;hint.style.display='none';placeBar()}else draft=null;render();return}if(draft){if(Math.abs(draft.x2-draft.x1)+Math.abs(draft.y2-draft.y1)>2)shapes.push(draft);draft=null;schedule()}});
+ canvas.addEventListener('pointercancel',()=>{drag=null;draft=null;render()});
+ for(const b of bar.querySelectorAll('[data-tool]')){b.classList.toggle('on',b.dataset.tool===tool);b.addEventListener('click',()=>{tool=b.dataset.tool;bar.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('on',x===b))})}
+ for(const b of bar.querySelectorAll('.color'))b.addEventListener('click',()=>{color=b.dataset.color;bar.querySelectorAll('.color').forEach(x=>x.classList.toggle('on',x===b))});
+ function syncLine(){document.getElementById('thin').classList.toggle('on',line<=Math.max(4,Math.round(W/520)))};document.getElementById('thin').onclick=()=>{line=Math.max(3,Math.round(W/620));syncLine()};document.getElementById('thick').onclick=()=>{line=Math.max(7,Math.round(W/260));syncLine()};syncLine();
+ document.getElementById('undo').onclick=()=>{shapes.pop();render()};document.getElementById('cancel').onclick=cancel;
+ document.getElementById('done').onclick=()=>{if(!rect)return;render(true);const out=document.createElement('canvas');out.width=Math.round(rect.w);out.height=Math.round(rect.h);const oc=out.getContext('2d');oc.drawImage(base,rect.x,rect.y,rect.w,rect.h,0,0,out.width,out.height);oc.drawImage(canvas,rect.x,rect.y,rect.w,rect.h,0,0,out.width,out.height);window.quickShotNative.commit({dataUrl:out.toDataURL('image/png'),width:out.width,height:out.height,annotations:shapes.length})};
+ window.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();cancel()},true);
+ window.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel()}else if(e.key==='Enter'&&rect){e.preventDefault();document.getElementById('done').click()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();shapes.pop();render()}},true);
+})();
+</script></body></html>

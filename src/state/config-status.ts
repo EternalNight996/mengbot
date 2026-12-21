@@ -92,16 +92,43 @@ export interface ConfigStatus {
     configured: boolean;
     ready: boolean;
     voice: string;
-    provider?: "elevenlabs" | "fish" | "system" | "chatterbox" | "xai" | "gemini" | "moss" | "deepseek";
+    provider?: "elevenlabs" | "fish" | "system" | "chatterbox" | "xai" | "gemini" | "moss" | "deepseek" | "mengbot";
     baseUrl?: string;
     model?: string;
+    /** Effective routing for speech UI: where this voice really comes from, never a credential. */
+    source?: "mb" | "own" | "local" | "none";
+    platformLabel?: string;
+    modelLabel?: string;
+    voiceLabel?: string;
+    voices?: Array<{ id: string; label: string }>;
+    price?: string;
+    reason?: string;
+    /** Self-configured speech providers that remain selectable while MengBot is the default; never a credential. */
+    ownAvailable?: boolean;
+    ownOptions?: Array<{ id: string; provider: string; label: string; model?: string; ready: boolean }>;
+    ownReason?: string;
     /** Fish Audio speech model; present only while Fish is the provider. */
     fishModel?: "s2.1-pro" | "s2.1-pro-free";
     /** ElevenLabs voice comes with Cloud Pro; no key is saved. */
     included?: boolean;
   };
-  /** 语音输入走哪条转写路，以及它有没有钥匙。Absent from servers older than the DeepSeek ASR setting. */
-  transcribe?: { provider: "openai-compatible" | "moss" | "deepseek"; configured: boolean };
+  /** Effective transcription route (MengBot aggregate or a self-configured provider); never a credential. */
+  transcribe?: {
+    provider: "openai-compatible" | "moss" | "deepseek" | "mengbot";
+    configured: boolean;
+    ready?: boolean;
+    source?: "mb" | "own" | "local" | "none";
+    platformLabel?: string;
+    label?: string;
+    model?: string;
+    modelLabel?: string;
+    price?: string;
+    reason?: string;
+    /** Self-configured transcription providers that remain selectable while MengBot is the default. */
+    ownAvailable?: boolean;
+    ownOptions?: Array<{ id: string; provider: string; label: string; model?: string; ready: boolean }>;
+    ownReason?: string;
+  };
   /** The decision model: switches and whether a key is on file. The key
    * itself never comes back. `enabled` is the switch as it takes effect
    * (off while no key is saved). `included`: Cloud Pro's decisions, no key

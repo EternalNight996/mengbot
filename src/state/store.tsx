@@ -503,7 +503,8 @@ export interface InstanceInfo {
   aiTest?: import("../../shared/ai-ranking").AiTestState;
   /** Why it didn't answer, in plain words, when it said (signed out, a used-up limit…). */
   aiTestError?: string;
-  models: { default: string; options: Array<{ id: string; label: string; custom?: boolean; loaded?: boolean; provider?: string; vendor?: string; unassociated?: true; price?: ModelPriceView; variants?: ModelVariantOption[]; orgBlocked?: true }> };
+  /** `modelType`/`availableTypes` etc. are optional: older servers omit them, and every such row stays chat. */
+  models: { default: string; options: Array<{ id: string; label: string; custom?: boolean; loaded?: boolean; provider?: string; vendor?: string; unassociated?: true; price?: ModelPriceView; variants?: ModelVariantOption[]; orgBlocked?: true } & import("@/lib/model-types").InstanceModelTypeFields> };
   capabilities?: {
     computerMcp?: boolean;
     agentsMcp?: boolean;
@@ -2673,6 +2674,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               return makeNewBot(action, stateRef.current.bots, wrapped, showThreadsRef.current, undefined, {
                 disabled,
                 fallback: firstEnabledSelection(stateRef.current.instances, disabled),
+                instances: stateRef.current.instances,
               });
             })
             .catch(showError)

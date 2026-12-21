@@ -47,6 +47,12 @@ export interface MediaAttachment {
   url: string;
   mime: string;
   bytes: number;
+  /** Generated pictures and clips: the model id actually sent to the provider for this file. Absent on older attachments. */
+  model?: string;
+  /** Generated pictures and clips: the friendly name that came with that model, when one is known. */
+  modelLabel?: string;
+  /** Generated pictures and clips: where that model was resolved from, the MengBot gateway or the workspace's own provider. */
+  source?: "mb" | "own";
 }
 
 export type MediaResult =
@@ -287,8 +293,12 @@ async function generateImage(cfg: AppConfig, input: MediaRequest, send: typeof f
     : imageEndpoint(cfg, provider);
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (apiKey) headers.authorization = "Bearer " + apiKey;
-  const body = resolved.source === "mb" || provider === "openai"
-    ? { model: resolved.model, prompt, size, n: 1 }
+  // The MengBot gateway forwards the OpenAI/Ark image shape. Its default response is a URL; this app only accepts
+  // inline bytes from a generator, so explicitly ask the account gateway for base64 PNG/JPEG/WebP data.
+  const body = resolved.source === "mb"
+    ? { model: resolved.model, prompt, size, n: 1, response_format: "b64_json" }
+    : provider === "openai"
+      ? { model: resolved.model, prompt, size, n: 1 }
     : provider === "xai"
       ? { model: resolved.model, prompt, response_format: "b64_json", aspect_ratio: aspectRatioOf(size) }
       : { model: resolved.model, prompt, size, n: 1, response_format: "b64_json" };
@@ -314,7 +324,18 @@ async function generateImage(cfg: AppConfig, input: MediaRequest, send: typeof f
   }
   if (image.mime === "image/gif") return { ok: false, error: name + " returned a GIF, which this app does not show as a made picture." };
   const saved = saveImage(image.bytes, image.mime);
-  return { ok: true, attachment: { url: attachmentUrl(saved.path), mime: saved.mime, bytes: saved.bytes } };
+  // Every provider branch above sent `resolved.model`; the saved picture keeps that exact id for its message and usage.
+  return {
+    ok: true,
+    attachment: {
+      url: attachmentUrl(saved.path),
+      mime: saved.mime,
+      bytes: saved.bytes,
+      model: resolved.model,
+      ...(resolved.label ? { modelLabel: resolved.label } : {}),
+      source: resolved.source,
+    },
+  };
 }
 
 function videoSecondsOf(asked: number | undefined): number | undefined {
@@ -354,8 +375,21 @@ async function generateVideo(cfg: AppConfig, input: MediaRequest, send: typeof f
     }
     : { ...settings.video, model: resolved.model };
 
-  if (video.protocol === "openai-video") return await generateOpenAiVideo(video, headers, prompt, duration, deadline, send);
-  return await generateArkVideo(video, headers, prompt, duration, ratio, deadline, send);
+  const result = video.protocol === "openai-video"
+    ? await generateOpenAiVideo(video, headers, prompt, duration, deadline, send)
+    : await generateArkVideo(video, headers, prompt, duration, ratio, deadline, send);
+  if (!result.ok) return result;
+  // Both protocols send `video.model`, which is the resolved model for this request. Put that exact id on the saved
+  // clip so the message can name the model that made it, even when the settings change or a gateway model was chosen.
+  return {
+    ok: true,
+    attachment: {
+      ...result.attachment,
+      model: resolved.model,
+      ...(resolved.label ? { modelLabel: resolved.label } : {}),
+      source: resolved.source,
+    },
+  };
 }
 
 /** The shape every configuration written before `protocol` existed uses: an Ark task, polled until it names a clip. */

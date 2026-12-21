@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { AI_SELF_MODEL_TYPES } from "../../shared/ai-model-types.ts";
 import { DATA_DIR, persistableInstanceConfigs, type AppConfig } from "../config.ts";
 import type { InstanceConfig, InstanceConfigMap } from "../contracts.ts";
 import { CLAUDE_ACCOUNT_ENV_KEYS, resolveClaudeConfigDir } from "../drivers/claude.ts";
@@ -24,6 +25,13 @@ export const instanceSettingsSchema = z.object({
   disabledModels: z.array(z.string().trim().min(1).max(200)).max(500).optional(),
   /** Models typed by hand: they belong to no vendor, so a vendor switch never turns them off. */
   extraModels: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
+  /** Per-model explicit type overrides: `realtime`/`chat` set it, `"auto"` or `null` removes it (back to adapter chat).
+   *  Top-level `modelTypes: null` clears every override on this instance. Merged with saved overrides, never replaces them. */
+  modelTypes: z.union([
+    z.record(z.string().trim().min(1).max(200), z.union([z.enum(AI_SELF_MODEL_TYPES), z.literal("auto"), z.null()]))
+      .refine((value) => Object.keys(value).length <= 500, { message: "Too many model type overrides (maximum 500)." }),
+    z.null(),
+  ]).optional(),
   /** With enabled:false, move every bot and default off this provider instead of refusing while it is in use. */
   reassign: z.boolean().optional(),
   /** null goes back to the server's default wait. */

@@ -364,6 +364,50 @@ describe("Store", () => {
     expect(encoded).toContain('"text":"The spoken words"');
   });
 
+  it("round-trips a generated clip's actual model metadata when the reply is patched and reloaded", () => {
+    const store = new Store(selection);
+    const bot = store.createBot({}, { seedMessages: false });
+    const reply = store.appendMessage(bot.threadId, { role: "bot", kind: "text", text: "Made the clip." });
+    const clip = {
+      kind: "file" as const,
+      path: "/attachments/generated-video-42.mp4",
+      mime: "video/mp4",
+      name: "generated-video-42.mp4",
+      model: "gw-video-fast",
+      modelLabel: "Gateway Video Fast",
+      source: "mb" as const,
+    };
+    store.patchMessage(bot.threadId, reply.id, { attachments: [clip] });
+    const stored = new Store(selection).messagesFor(bot.threadId).find((message) => message.id === reply.id);
+    expect(stored?.attachments).toEqual([clip]);
+    const encoded = JSON.stringify(stored);
+    expect(encoded).toContain('"model":"gw-video-fast"');
+    expect(encoded).toContain('"modelLabel":"Gateway Video Fast"');
+    expect(encoded).toContain('"source":"mb"');
+  });
+
+  it("round-trips a generated picture's actual model metadata when the reply is patched and reloaded", () => {
+    const store = new Store(selection);
+    const bot = store.createBot({}, { seedMessages: false });
+    const reply = store.appendMessage(bot.threadId, { role: "bot", kind: "text", text: "Made the picture." });
+    const picture = {
+      kind: "image" as const,
+      path: "/attachments/generated-image-42.png",
+      mime: "image/png",
+      model: "seedream-image-v5.5-pro",
+      modelLabel: "Seedream 5.5 Pro",
+      source: "mb" as const,
+    };
+    store.patchMessage(bot.threadId, reply.id, { attachments: [picture] });
+    const stored = new Store(selection).messagesFor(bot.threadId).find((message) => message.id === reply.id);
+    expect(stored?.attachments).toEqual([picture]);
+    const encoded = JSON.stringify(stored);
+    expect(encoded).toContain('"kind":"image"');
+    expect(encoded).toContain('"model":"seedream-image-v5.5-pro"');
+    expect(encoded).toContain('"modelLabel":"Seedream 5.5 Pro"');
+    expect(encoded).toContain('"source":"mb"');
+  });
+
   it("keeps surface pin provenance server-private and round-trips it through bots.json", () => {
     const store = new Store(selection);
     const bot = store.createBot({}, { seedMessages: false });

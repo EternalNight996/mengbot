@@ -7,7 +7,7 @@ import { ProposalStatus } from "./ProposalStatus";
 import { ThreadModelsLine } from "../ThreadModelsLine";
 import { t } from "@/lib/i18n";
 import { Select } from "../Select";
-import { AutoAssignExplanation } from "../AutoAssignExplanation";
+import { firstChatModelId, isChatModelOption } from "@/lib/model-types";
 
 export function ModelSection({ bot }: { bot: Bot }) {
   const { state, dispatch } = useStore();
@@ -21,7 +21,6 @@ export function ModelSection({ bot }: { bot: Bot }) {
   const modelVariants = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId)?.capabilities?.modelVariants;
   return (
     <div className="flex flex-col gap-4">
-      {!draft && <AutoAssignExplanation bot={bot} />}
       <div className="rounded-xl bg-card p-4">
         {forced ? (
           <div data-model-forced className="flex items-start gap-3 rounded-xl border border-accent/30 bg-accent/10 px-3 py-3">
@@ -93,24 +92,30 @@ function KeepWarmRow({ bot, workspaceOn, onChange }: { bot: Bot; workspaceOn: bo
 export function FallbackChain({ bot, onChange }: { bot: Bot; onChange: (fallback: Bot["fallback"]) => void }) {
   const { state } = useStore();
   const chain = bot.fallback ?? [];
+  // Fallback models answer chat turns when the primary fails, so realtime-only providers are not candidates.
   const available = state.instances.filter(
     (instance) =>
       instance.snapshot.state === "available" &&
-      Boolean(instance.models.default.trim()) &&
+      Boolean(firstChatModelId(instance.models)) &&
       instance.instanceId !== bot.modelSelection.instanceId &&
       !chain.some((entry) => entry.instanceId === instance.instanceId),
   );
   const nameOf = (instanceId: string) => state.instances.find((instance) => instance.instanceId === instanceId)?.displayName ?? instanceId;
-  const modelsOf = (entry: NonNullable<Bot["fallback"]>[number]) => {
+  const modelsOf = (entry: NonNullable<Bot["fallback"]>[number]): Array<{ id: string; label: string; incompatibleType?: true }> => {
     const instance = state.instances.find((candidate) => candidate.instanceId === entry.instanceId);
-    const offered = instance?.models.options.filter((model) => !model.orgBlocked && (instance.snapshot.authenticated !== false || model.custom)) ?? [];
-    return offered.some((model) => model.id === entry.model) ? offered : [{ id: entry.model, label: entry.model }, ...offered];
+    const offered = instance?.models.options.filter((model) => !model.orgBlocked && isChatModelOption(model) && (instance.snapshot.authenticated !== false || model.custom)) ?? [];
+    if (offered.some((model) => model.id === entry.model)) return offered.map((model) => ({ id: model.id, label: model.label }));
+    const current = instance?.models.options.find((model) => model.id === entry.model);
+    // Keep an existing incompatible choice visible as the selected, disabled placeholder; never re-offer it.
+    if (current && !isChatModelOption(current)) return [{ id: current.id, label: current.label, incompatibleType: true }, ...offered.map((model) => ({ id: model.id, label: model.label }))];
+    return [{ id: entry.model, label: entry.model }, ...offered.map((model) => ({ id: model.id, label: model.label }))];
   };
 
   const add = (instanceId: string) => {
     const instance = state.instances.find((candidate) => candidate.instanceId === instanceId);
-    if (!instance || !instance.models.default.trim() || chain.length >= 5 || !available.includes(instance)) return;
-    onChange([...chain, { instanceId, model: instance.models.default }]);
+    const model = instance ? firstChatModelId(instance.models) : undefined;
+    if (!instance || !model || chain.length >= 5 || !available.includes(instance)) return;
+    onChange([...chain, { instanceId, model }]);
   };
 
   return (
@@ -128,7 +133,7 @@ export function FallbackChain({ bot, onChange }: { bot: Bot; onChange: (fallback
               <Select size="sm" className="max-w-[45%] shrink-0" value={entry.model}
                 aria-label={t("model.fallback.model", { name: nameOf(entry.instanceId) })}
                 onChange={(event) => onChange(chain.map((candidate) => candidate.instanceId === entry.instanceId ? { ...candidate, model: event.target.value } : candidate))}>
-                {modelsOf(entry).map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+                {modelsOf(entry).map((model) => <option key={model.id} value={model.id} disabled={model.incompatibleType}>{model.label}{model.incompatibleType ? ` · ${t("model.typeMismatch")}` : ""}</option>)}
               </Select>
               <button
                 type="button"

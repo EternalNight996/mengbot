@@ -47,7 +47,7 @@ import type { Postiz } from "../postiz/service.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { aiSettingsView, AI_MIGRATION_VERSION } from "../../shared/ai-settings.ts";
 import { aiRevisionConflict, backupBeforeMigration, migrateAiValue, restoreOldAiConfig } from "../ai-settings.ts";
-import { aggregateUsableCapabilityCount } from "../ai-model-resolver.ts";
+import { aggregateUsableCapabilityCount, legacyVoiceSlotForConfig } from "../ai-model-resolver.ts";
 
 export interface BusyFlag {
   get(): boolean;
@@ -139,6 +139,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           accountConnected: cfg.mengbotAccount?.connected === true,
           gatewayKeyConfigured: Boolean(cfg.openaiCompat?.key?.trim()) && Boolean(cfg.openaiCompat?.url?.trim()),
           aggregateUsableCapabilities: aggregateUsableCapabilityCount(),
+          classifyLegacyVoice: (modelId) => legacyVoiceSlotForConfig(modelId, cfg),
         }),
         ...(outcome.backupFile ? { backupFile: outcome.backupFile } : {}),
       });
@@ -161,6 +162,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           accountConnected: cfg.mengbotAccount?.connected === true,
           gatewayKeyConfigured: Boolean(cfg.openaiCompat?.key?.trim()) && Boolean(cfg.openaiCompat?.url?.trim()),
           aggregateUsableCapabilities: aggregateUsableCapabilityCount(),
+          classifyLegacyVoice: (modelId) => legacyVoiceSlotForConfig(modelId, cfg),
         }),
       });
     }

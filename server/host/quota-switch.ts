@@ -37,6 +37,7 @@ export function createQuotaSwitchHost(deps: QuotaSwitchHostDeps) {
   const quotaSwitch = createQuotaSwitch({
     store, coordinator, registry, turnStops, takeover,
     access: instanceId => providerConfigs()[instanceId]?.access ?? registry.access(instanceId),
+    modelTypes: instanceId => providerConfigs()[instanceId]?.modelTypes,
     refusal: policyModelRefusal,
     gate: (thread, selection) => checkedTaskModelSwitch(thread, selection, false, false, true),
     reset: (from, to) => hostedModels?.resetTask(from, to),

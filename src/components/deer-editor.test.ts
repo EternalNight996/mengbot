@@ -88,6 +88,9 @@ describe("clicking through MengBot's owl controls", () => {
     expect(pressed(view, "Use the 守夜 body")).toBe(false);
     expect(swatches(view)).toContain("#e78531");
     expect(swatches(view)).not.toContain("#66717e");
+    // The ten expression tiles follow the body the person just clicked: hexagon here, not the owl they left.
+    expect(view.querySelectorAll('[data-meng-mascot="hexagon"]')).toHaveLength(12); // preview + ten tiles + its own tile
+    expect(view.querySelectorAll('[data-meng-mascot="owl"]')).toHaveLength(1); // only the 守夜 body tile
 
     await press(view, "Use the 守夜 body");
     expect(patches[1]).toEqual({ mascotBody: "owl" });
@@ -95,6 +98,7 @@ describe("clicking through MengBot's owl controls", () => {
     expect(pressed(view, "Use the 守夜 body")).toBe(true);
     expect(pressed(view, "Use the Hexagon body")).toBe(false);
     expect(view.querySelector('[data-meng-mascot="owl"]')).not.toBeNull();
+    expect(view.querySelectorAll('[data-meng-mascot="owl"]')).toHaveLength(12); // preview + ten tiles + its own tile
   });
 
   it("recolours the owl live for blue, turns chrome into an explicit chrome owl, and keeps chrome while visiting another body", async () => {

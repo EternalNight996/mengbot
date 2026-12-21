@@ -1,5 +1,7 @@
 # iOS 上架准备清单（备案 + TestFlight）
 
+> **落位决定（2026-12-15）**：移动端不再单开仓库（`mengbot-app` 已归档删除），Android / iOS 客户端统一在**本仓 `apps/mobile/`** 内实现（Capacitor 壳，复用 `src/` 的响应式手机 UI、`shared/pairing-link.ts` 的 `mengbot://pair` 契约、`shared/phone-apps.ts` 的能力白名单）。后端 `/api/phones/*`、`/api/events`、审批 `respond` / 中断 `interrupt`、Cloudflare 托管隧道与 `cloudflare/control-plane/src/push.ts` 的 APNs 中继均已就绪，不需要为新客户端改服务端。壳的初始地址必须与备案域名 `app.mengbot.com.cn` 一致（旧 APK 里写死的 `app.mengbot.vip` 已 NXDOMAIN）。
+
 现状：App Store 上架前必须完成 **APP 备案**（工信部，2023-09 起强制，通过云服务商/接入商提交通道）。
 在备案完成之前，先用两条不需要商店的路径：
 

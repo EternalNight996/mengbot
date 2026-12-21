@@ -7,7 +7,7 @@ import type { BotSource } from "./analytics-allowlist";
 import { BotCreationDraft } from "./bot-creation-draft";
 import { isBotLimitRefusal } from "./bot-limit";
 import { createConfiguredBot } from "./create-configured-bot";
-import { keepEnabledSelection } from "./enabled-model";
+import { keepEnabledSelection, type InstanceLike } from "./enabled-model";
 import { t } from "./i18n";
 import { botCreated } from "./product-events";
 
@@ -57,6 +57,8 @@ export function announceNewBot(dispatch: (action: Action) => void, bot: Bot, war
 export interface EnabledModelChoice {
   disabled: ReadonlySet<string>;
   fallback: ModelSelection | null;
+  /** The live instance catalogs, when available, so a template naming a non-chat model is not inherited. */
+  instances?: readonly InstanceLike[];
 }
 
 async function createNewBot(section: string | undefined, bots: readonly Bot[], team: TeamPeople | null, request: typeof api, choice?: EnabledModelChoice) {
@@ -66,7 +68,7 @@ async function createNewBot(section: string | undefined, bots: readonly Bot[], t
   }
   const template = startingTemplate(await request<BotDefaultsAnswer>("/api/bot-defaults"), true);
   if (choice) {
-    const kept = keepEnabledSelection(template.profile.modelSelection, choice.disabled, choice.fallback);
+    const kept = keepEnabledSelection(template.profile.modelSelection, choice.disabled, choice.fallback, choice.instances);
     if (kept) template.profile.modelSelection = kept;
     else delete template.profile.modelSelection;
   }

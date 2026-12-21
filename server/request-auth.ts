@@ -404,9 +404,13 @@ export const CLIENT_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: Reg
   { methods: ["DELETE"], path: /^\/api\/attachments\/[\w.-]+$/ }, // only the uploader's, only while nothing uses it
   { methods: ["POST"], path: /^\/api\/files$/ },
   // voice: labels and audio, never the key
+  { methods: ["GET"], path: /^\/api\/(?:speech\/routing|tts\/routing|voice\/status)$/ },
+  // Unified self-configured model registry: identifiers, type and readiness only, never a credential or endpoint.
+  { methods: ["GET"], path: /^\/api\/self-models$/ },
   { methods: ["GET"], path: /^\/api\/tts\/voices$/ },
   { methods: ["POST"], path: /^\/api\/tts\/prepare$/ },
   { methods: ["POST"], path: /^\/api\/tts\/speak$/ },
+  { methods: ["POST"], path: /^\/api\/transcribe$/ },
   // routines: the input carries no cwd or permission field
   { methods: ["GET"], path: /^\/api\/routines$/ },
   { methods: ["POST"], path: /^\/api\/routines$/ },

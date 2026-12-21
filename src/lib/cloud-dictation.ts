@@ -40,11 +40,21 @@ export async function transcribeAudio(audio: Blob): Promise<string> {
   const bytes = new Uint8Array(await sendable.arrayBuffer());
   const base64 = bytes.byteLength ? base64FromBytes(bytes) : "";
   if (!base64) return "";
-  const answer = await api<{ text?: string }>("/api/transcribe", {
-    method: "POST",
-    body: JSON.stringify({ audio: base64, mime: sendable.type || audio.type || "audio/wav" }),
-  });
-  return String(answer?.text ?? "").trim();
+  const payload = JSON.stringify({ audio: base64, mime: sendable.type || audio.type || "audio/wav" });
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const answer = await api<{ text?: string }>("/api/transcribe", { method: "POST", body: payload });
+      return String(answer?.text ?? "").trim();
+    } catch (error) {
+      lastError = error;
+      const status = (error as { status?: unknown } | null)?.status;
+      const retryable = status === 408 || status === 429 || status === 502 || status === 503 || status === 504;
+      if (!retryable || attempt === 2) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 450 * (attempt + 1)));
+    }
+  }
+  throw lastError;
 }
 
 /**
@@ -65,8 +75,15 @@ export interface CloudRecorder {  /** 停止录音并返回识别出的文字；
   cancel(): void;
 }
 
-/** 开始录音。MediaRecorder 不存在就直接拒绝，让调用方显示「这台机器不支持」。 */
-export async function startCloudRecording(): Promise<CloudRecorder> {
+/** Live microphone reading shared with the composer meter. Values are normalized audio levels, not transcription. */
+export interface VoiceMeterReading { level: number; voiced: boolean; heard: boolean; silentMs: number; elapsedMs: number }
+export const CLOUD_DICTATION_PAUSE_MS = 1_600;
+export const CLOUD_DICTATION_MAX_MS = 120_000;
+export const CLOUD_SPEECH_RMS = 0.008;
+
+/** 开始录音。MediaRecorder 不存在就直接拒绝，让调用方显示「这台机器不支持」。
+ * 默认由人点击结束，不再凭音量猜测是否说完；安全上限默认 2 分钟。onAutoStop 只用于达到上限时收尾。 */
+export async function startCloudRecording(onAutoStop?: () => void, onMeter?: (reading: VoiceMeterReading) => void, options: { autoStopOnSilence?: boolean; maxMs?: number } = {}): Promise<CloudRecorder> {
   if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
     throw new Error("recording-unsupported");
   }
@@ -76,7 +93,35 @@ export async function startCloudRecording(): Promise<CloudRecorder> {
   let stopped = false;
   recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
   recorder.start();
-  const release = () => { for (const track of stream.getTracks()) track.stop(); };
+  let stopWatch: (() => void) | null = null;
+  if ((onAutoStop || onMeter) && typeof AudioContext !== "undefined" && typeof AnalyserNode !== "undefined") {
+    try {
+      const context = new AudioContext();
+      void context.resume().catch(() => {});
+      const analyser = context.createAnalyser(); analyser.fftSize = 512;
+      const source = context.createMediaStreamSource(stream); source.connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      const began = Date.now(); let lastVoice = 0; let fired = false; let heard = false;
+      const timer = setInterval(() => {
+        if (fired) return;
+        analyser.getFloatTimeDomainData(samples);
+        let energy = 0; for (const value of samples) energy += value * value;
+        const rms = Math.sqrt(energy / samples.length), now = Date.now();
+        const voiced = rms > CLOUD_SPEECH_RMS;
+        if (voiced) { lastVoice = now; heard = true; }
+        const silentMs = heard ? now - lastVoice : 0;
+        onMeter?.({ level: Math.min(1, rms / 0.12), voiced, heard, silentMs, elapsedMs: now - began });
+        // Silence never ends a take by default: people pause to think mid-sentence. Only the hard safety cap closes it.
+        if ((options.autoStopOnSilence === true && heard && silentMs > CLOUD_DICTATION_PAUSE_MS) || now - began > (options.maxMs ?? CLOUD_DICTATION_MAX_MS)) {
+          fired = true; clearInterval(timer);
+          void context.close().catch(() => {});
+          onAutoStop?.();
+        }
+      }, 80);
+      stopWatch = () => { fired = true; clearInterval(timer); void context.close().catch(() => {}); };
+    } catch { /* Level metering is optional: manual click-to-finish remains available. */ }
+  }
+  const release = () => { stopWatch?.(); for (const track of stream.getTracks()) track.stop(); };
   const finish = () => new Promise<Blob>((resolve) => {
     recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || "audio/webm" }));
   });

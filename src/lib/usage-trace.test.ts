@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { TraceDetail, TraceTurn } from "../../shared/usage-trace";
+import type { TraceDetail, TraceRootSummary, TraceTurn } from "../../shared/usage-trace";
 import { formatDuration, groupLabel, timeAxis, toolLabel, traceBadges, traceRows, usagePeriodRange } from "./usage-trace";
 
 vi.mock("@/state/store", async (original) => {
@@ -96,5 +96,72 @@ describe("trace helpers", () => {
     expect(html).toMatch(/text-danger[^>]*>Search the web/);
     expect(html).toContain("trace-bar-error");
     expect(html.match(/role="treeitem"/g)).toHaveLength(7);
+  });
+
+  it("marks an estimated run as a local estimate, never as paid, and explains the final bill", () => {
+    const estimated: TraceDetail = {
+      root: { ...detail.root, costUsd: 0.42, estimatedUsd: 0.42 },
+      turns: [{ ...chief, costUsd: 0.42, costSource: "estimated" }],
+    };
+    const html = renderToStaticMarkup(createElement(TraceWaterfall, { detail: estimated, now: T0 + 51_000 }));
+    expect(html).toContain("Local estimate (not paid)");
+    expect(html).toContain("~¥3.02");
+    expect(html).toContain("not provider charges");
+    expect(html).toContain("Final amounts follow the provider");
+    expect(html).toContain("trace-cost-note");
+  });
+
+  it("draws a finished video charge as its own successful, timed media row with requested seconds and an unpriced cost", () => {
+    const id = "doubao-seedance-2-5-flash-261115";
+    const media = { kind: "video" as const, unit: "second" as const, units: 4 };
+    const clipTurn: TraceTurn = {
+      kind: "turn", id: "row:clip", threadId: "thread", botId: "man", botName: "小满", model: id, driverKind: "video",
+      startedAt: T0 + 11_000, endedAt: T0 + 60_000, timed: true, status: "ok", costUsd: null,
+      tokens: { input: 0, cachedInput: 0, output: 0 }, usageStatus: "unavailable", media, children: [],
+    };
+    const clipRoot: TraceRootSummary = {
+      id: "row~clip", title: "", source: "owner", startedAt: T0 + 11_000, endedAt: T0 + 60_000, running: false, timed: true,
+      bots: [{ id: "man", name: "小满" }], usageStatus: "unavailable", durationMs: 49_000, costUsd: null, tokens: 0, input: 0,
+      cachedInput: 0, output: 0, steps: 0, tools: 0, errors: 0, estimatedUsd: 0, unpriced: 1, media,
+    };
+    const html = renderToStaticMarkup(createElement(TraceWaterfall, { detail: { root: clipRoot, turns: [clipTurn] }, now: T0 + 61_000 }));
+    for (const text of ["Video generation · standalone media charge", "小满", "Media charge", "Video 4s (requested length)", id,
+      "49s", "Unpriced", "unknown, not free", "not the delivered clip"]) expect(html).toContain(text);
+    expect(html).not.toContain("Partial");
+    expect(html).not.toContain("Not timed");
+    expect(html).not.toContain("trace-bar-error");
+    expect(html.match(/role="treeitem"/g)).toHaveLength(1);
+  });
+
+  it("never shows an untimed or legacy placeholder media record as partial, failed, or a real model", () => {
+    const older = { kind: "image" as const, unit: "image" as const, units: 1, legacy: "placeholder-model" as const };
+    const oldTurn: TraceTurn = {
+      kind: "turn", id: "row:old-image", threadId: "thread", botId: "meng", botName: "小梦", model: "seedream-image-v5.0-flash", driverKind: "image",
+      startedAt: T0, endedAt: T0, timed: false, status: "ok", costUsd: null,
+      tokens: { input: 0, cachedInput: 0, output: 0 }, usageStatus: "unavailable", media: older, children: [],
+    };
+    const oldRoot: TraceRootSummary = {
+      id: "row~old", title: "", source: "owner", startedAt: T0, endedAt: T0, running: false, timed: false, bots: [{ id: "meng", name: "小梦" }],
+      usageStatus: "unavailable", durationMs: 0, costUsd: null, tokens: 0, input: 0, cachedInput: 0, output: 0, steps: 0, tools: 0, errors: 0,
+      estimatedUsd: 0, unpriced: 1, media: older,
+    };
+    const html = renderToStaticMarkup(createElement(TraceWaterfall, { detail: { root: oldRoot, turns: [oldTurn] }, now: T0 + 1_000 }));
+    const text = html.replace(/<[^>]*>/g, " ");
+    for (const part of ["Image generation · standalone media charge", "Media charge", "1 image(s)", "Legacy placeholder value, not the actual model",
+      "Unpriced", "Time not recorded"]) expect(text).toContain(part);
+    expect(text).not.toContain("seedream-image-v5.0-flash");
+    expect(html).toContain("seedream-image-v5.0-flash");
+    for (const wrong of ["Partial", "Not timed", "trace-bar-error", "¥0"]) expect(html).not.toContain(wrong);
+    const missing = { kind: "video" as const, unit: "second" as const, units: 0, legacy: "incomplete" as const };
+    const missingHtml = renderToStaticMarkup(createElement(TraceWaterfall, {
+      detail: {
+        root: { ...oldRoot, media: missing, durationMs: 0, timed: false },
+        turns: [{ ...oldTurn, id: "row:old-video", model: "", driverKind: "video", media: missing }],
+      }, now: T0 + 1_000,
+    }));
+    const missingText = missingHtml.replace(/<[^>]*>/g, " ");
+    for (const part of ["Video generation · standalone media charge", "Video · requested length not recorded", "Model not recorded",
+      "Legacy record; model or quantity may be inaccurate", "Unpriced", "Time not recorded"]) expect(missingText).toContain(part);
+    for (const wrong of ["Partial", "Not timed", "trace-bar-error"]) expect(missingHtml).not.toContain(wrong);
   });
 });

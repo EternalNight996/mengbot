@@ -8,7 +8,7 @@ import { approvalModeFor, modelSwitchNeedsAsk, type ApprovalMode } from "../../s
 import { writeFileAtomic } from "../atomic.ts";
 import { recoveryCapabilityError } from "../automatic-recovery.ts";
 import type { InstanceConfigMap, ProviderAdapter, RuntimeEvent } from "../contracts.ts";
-import { readyToRun, selectDefaultModelSelection, type DefaultSelectionContext, type SelectableInstance } from "../default/default-model-selection.ts";
+import { isChatSelectableModel, modelAllowed, readyToRun, selectDefaultModelSelection, type DefaultSelectionContext, type SelectableInstance } from "../default/default-model-selection.ts";
 import { engineFailureKind } from "../drivers/engine-errors.ts";
 import { classifyError } from "../drivers/retry.ts";
 import { billsEachUse, failoverLine, limitBackupAllowed, signedOutLine, type LimitFailover } from "../limit/limit-failover.ts";
@@ -165,6 +165,8 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
       if (approval && modelSwitchNeedsAsk(approval, current.driverKind, engine.driverKind)) return false;
     }
     if (recoveryCapabilityError(current, engine)) return false;
+    // Failover is a chat-continuation: realtime-typed / unroutable / switched-off models never carry a bot's chat.
+    if (!modelAllowed(engine, selection.model) || !isChatSelectableModel(engine, selection.model)) return false;
     return engine.models.default === selection.model || engine.models.options.some((model) => model.id === selection.model);
   };
 
