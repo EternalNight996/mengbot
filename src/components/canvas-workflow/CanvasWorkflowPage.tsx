@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 
 import { useStore, type Action } from "@/state/store";
 
@@ -7,6 +6,8 @@ export const CANVAS_RUNTIME_SOURCE = "mengbot-canvas-runtime";
 
 const RUNTIME_SCRIPT_ATTRIBUTE = 'src="./runtime.js"';
 const BRIDGE_SCRIPT_ATTRIBUTE = 'src="./host-bridge.js"';
+const RUNTIME_HTML_TAG = '<html lang="zh-CN">';
+const EMBEDDED_RUNTIME_HTML_TAG = '<html lang="zh-CN" data-mengbot-embedded="true">';
 
 type RuntimeStatus = "loading" | "ready" | "error";
 
@@ -37,21 +38,23 @@ function escapeAttribute(value: string): string {
 /**
  * The runtime is injected as a sandboxed srcdoc document so the desktop server's HTML
  * response headers (frame-ancestors/X-Frame-Options, script-src 'self') cannot block it.
- * Its classic scripts stay external and resolve to this app's own deployment root.
+ * Its classic scripts stay external and resolve to this app's own deployment root. The marker
+ * lets the runtime hide its own navigation and let layout follow the host's main slot width.
  */
 export function canvasRuntimeDocument(template: string, baseUri: string): string {
-  if (!template.includes(RUNTIME_SCRIPT_ATTRIBUTE) || !template.includes(BRIDGE_SCRIPT_ATTRIBUTE)) {
-    throw new Error("The canvas workflow runtime template is missing its scripts.");
+  if (!template.includes(RUNTIME_SCRIPT_ATTRIBUTE) || !template.includes(BRIDGE_SCRIPT_ATTRIBUTE) || !template.includes(RUNTIME_HTML_TAG)) {
+    throw new Error("The canvas workflow runtime template is missing its scripts or embed marker.");
   }
   const asset = (file: string) => escapeAttribute(new URL(`./canvas-workflow/${file}`, baseUri).href);
   return template
+    .replace(RUNTIME_HTML_TAG, EMBEDDED_RUNTIME_HTML_TAG)
     .replace(RUNTIME_SCRIPT_ATTRIBUTE, `src="${asset("runtime.js")}"`)
     .replace(BRIDGE_SCRIPT_ATTRIBUTE, `src="${asset("host-bridge.js")}"`);
 }
 
 /**
- * The bundled canvas workflow runtime, isolated in a script-only sandbox over the whole
- * window. It is an interactive local demo: no bot, model, storage or publishing bridge.
+ * The bundled canvas workflow runtime, isolated in a script-only sandbox inside the real
+ * app's main-view slot. It is an interactive local demo: no bot, model, storage or publishing bridge.
  */
 export function CanvasWorkflowPage() {
   const { dispatch } = useStore();
@@ -105,13 +108,11 @@ export function CanvasWorkflowPage() {
     return () => window.removeEventListener("message", receive);
   }, [dispatch]);
 
-  if (typeof document === "undefined") return null;
-
-  return createPortal(
+  return (
     <section
       data-canvas-workflow=""
       aria-label="画布工作流"
-      className="fixed inset-0 z-[200] bg-[#121212] text-[#f5f5f5]"
+      className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#121212] text-[#f5f5f5]"
     >
       {status === "error" ? (
         <div role="alert" className="flex h-full w-full items-center justify-center p-6">
@@ -142,7 +143,6 @@ export function CanvasWorkflowPage() {
           正在加载画布工作流…
         </div>
       )}
-    </section>,
-    document.body,
+    </section>
   );
 }

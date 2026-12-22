@@ -16,7 +16,7 @@ import {
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const template = [
-  "<!doctype html><html><head><title>Canvas</title></head><body>",
+  '<!doctype html><html lang="zh-CN"><head><title>Canvas</title></head><body>',
   '<div id="app"></div>',
   '<script src="./runtime.js"></script>',
   '<script src="./host-bridge.js"></script>',
@@ -24,8 +24,10 @@ const template = [
 ].join("\n");
 
 describe("canvas workflow runtime helpers", () => {
-  it("resolves both runtime scripts against the app's deployment root", () => {
+  it("resolves both runtime scripts against the app's deployment root and marks the document embedded", () => {
+    expect(template).not.toContain("data-mengbot-embedded");
     const documentHtml = canvasRuntimeDocument(template, "http://127.0.0.1:5199/");
+    expect(documentHtml).toContain('<html lang="zh-CN" data-mengbot-embedded="true">');
     expect(documentHtml).toContain('src="http://127.0.0.1:5199/canvas-workflow/runtime.js"');
     expect(documentHtml).toContain('src="http://127.0.0.1:5199/canvas-workflow/host-bridge.js"');
     expect(documentHtml).not.toContain('src="./runtime.js"');
@@ -35,6 +37,7 @@ describe("canvas workflow runtime helpers", () => {
 
   it("rejects a response that is not the canvas runtime template", () => {
     expect(() => canvasRuntimeDocument("<html><body>not the runtime</body></html>", "http://127.0.0.1:5199/")).toThrow(/missing its scripts/);
+    expect(() => canvasRuntimeDocument(template.replace('<html lang="zh-CN">', "<html>"), "http://127.0.0.1:5199/")).toThrow(/embed marker/);
   });
 
   it("maps only supported runtime destinations to real store actions", () => {
@@ -87,16 +90,28 @@ describe("CanvasWorkflowPage", () => {
     vi.unstubAllGlobals();
   });
 
-  it("loads the runtime as a script-only sandboxed srcdoc iframe over the whole window", async () => {
+  it("loads the runtime as a script-only sandboxed srcdoc iframe inside the host main-view flow", async () => {
     await render();
     expect(fetchMock).toHaveBeenCalledWith(canvasRuntimeEntryUrl(document.baseURI));
-    const overlay = document.querySelector<HTMLElement>("[data-canvas-workflow]");
+    const page = document.querySelector<HTMLElement>("[data-canvas-workflow]");
     const iframe = frame();
-    expect(overlay).not.toBeNull();
+    expect(page).not.toBeNull();
+    expect(page?.parentElement).toBe(host);
+    expect(host.contains(page)).toBe(true);
+    for (const token of ["flex", "h-full", "min-h-0", "min-w-0", "flex-1", "flex-col", "overflow-hidden"]) {
+      expect(page?.classList.contains(token)).toBe(true);
+    }
+    for (const token of ["fixed", "inset-0", "z-[200]"]) {
+      expect(page?.classList.contains(token)).toBe(false);
+    }
+    expect(iframe?.parentElement).toBe(page);
     expect(iframe?.getAttribute("title")).toBe("画布工作流");
     expect(iframe?.getAttribute("sandbox")).toBe("allow-scripts");
-    expect(iframe?.getAttribute("srcDoc")).toContain(new URL("./canvas-workflow/runtime.js", document.baseURI).href);
-    expect(iframe?.getAttribute("srcDoc")).toContain(new URL("./canvas-workflow/host-bridge.js", document.baseURI).href);
+    expect(iframe?.getAttribute("srcDoc")).toContain('<html lang="zh-CN" data-mengbot-embedded="true">');
+    expect(iframe?.getAttribute("srcDoc")).toContain(`src="${new URL("./canvas-workflow/runtime.js", document.baseURI).href}"`);
+    expect(iframe?.getAttribute("srcDoc")).toContain(`src="${new URL("./canvas-workflow/host-bridge.js", document.baseURI).href}"`);
+    expect(iframe?.classList.contains("h-full")).toBe(true);
+    expect(iframe?.classList.contains("w-full")).toBe(true);
   });
 
   it("accepts navigation only from its own runtime frame", async () => {

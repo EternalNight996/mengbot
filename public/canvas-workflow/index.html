@@ -925,6 +925,26 @@ button:focus:not(:focus-visible){outline:none}
   .studio-foot{padding-top:9px;padding-bottom:9px}
 }
 
+/* ── embedded in the real MengBot shell ──────────────────────────────── */
+/* The host Sidebar is the only navigation. Standalone keeps the original three-column
+   layout; embedded hides the prototype sidebar and uses the host slot for workspace + chat. */
+html[data-mengbot-embedded="true"] .sidebar{display:none}
+html[data-mengbot-embedded="true"] .app{width:100%;height:100%;grid-template-columns:minmax(0,1fr) var(--chat-w)}
+html[data-mengbot-embedded="true"] .app.chat-closed{grid-template-columns:minmax(0,1fr)}
+html[data-mengbot-embedded="true"] .app .chat-panel{position:relative;inset:auto;width:auto;z-index:80;border-left:1px solid #1e2733;box-shadow:none;animation:none}
+html[data-mengbot-embedded="true"] .app.chat-closed .chat-panel{display:none}
+html[data-mengbot-embedded="true"] .app .chat-scrim,
+html[data-mengbot-embedded="true"] .app .chat-fab{display:none}
+html[data-mengbot-embedded="true"] .app .policy-menu{position:absolute;top:calc(100% + 8px);right:0}
+/* This 1500px slot breakpoint is mirrored by defaultChatOpen() in runtime.js. */
+@media (max-width:1499px){
+  html[data-mengbot-embedded="true"] .app{grid-template-columns:minmax(0,1fr)}
+  html[data-mengbot-embedded="true"] .app .chat-panel{position:fixed;inset:0 0 0 auto;width:min(366px,calc(100vw - 18px));z-index:90;border-left:1px solid #283649;box-shadow:-22px 0 60px rgba(0,0,0,.56);animation:chatSlide .24s cubic-bezier(.2,.8,.2,1) both}
+  html[data-mengbot-embedded="true"] .app.chat-closed .chat-panel{display:none}
+  html[data-mengbot-embedded="true"] .app .chat-scrim{display:none;position:fixed;inset:0;z-index:85;background:rgba(3,7,12,.55);backdrop-filter:blur(2px);animation:fadeIn .2s ease both}
+  html[data-mengbot-embedded="true"] .app:not(.chat-closed) .chat-scrim{display:block}
+}
+
 </style>
 </head>
 <body>

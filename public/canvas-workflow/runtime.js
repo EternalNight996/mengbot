@@ -562,7 +562,11 @@ function esc(value) {
 function normalizeText(value) { return String(value == null ? '' : value).replace(/\s+/g, ' ').trim(); }
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
 function nowTime() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
-function defaultChatOpen() { return window.innerWidth >= 1720; }
+function defaultChatOpen() {
+  /* Embedded panels have no prototype sidebar; 1500px of host slot matches the embed CSS breakpoint. */
+  if (document.documentElement.getAttribute('data-mengbot-embedded') === 'true') return window.innerWidth >= 1500;
+  return window.innerWidth >= 1720;
+}
 
 function createInitialState(epoch, speed, policy, chatOpen) {
   return {
