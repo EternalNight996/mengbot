@@ -10,7 +10,7 @@ import {
 import { api, liveCallFromFrame, nextLiveCallLookup, useStore, type Action, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import type { LiveCallState, LiveClient } from "../../shared/wire";
-import { LiveCallSettings } from "./LiveCallSettings";
+import { LiveRoleDialog } from "./LiveRoleDialog";
 import { OpenSystemSettings } from "./OpenSystemSettings";
 
 export type LiveCallBarView =
@@ -87,8 +87,7 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
   const { state, dispatch } = useStore();
   const media = useLiveMedia();
   const [now, setNow] = useState(() => Date.now());
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const [roleOpen, setRoleOpen] = useState(false);
   const gearRef = useRef<HTMLButtonElement>(null);
   const view = liveCallBarView({ bot, media, server: state.liveCall, now });
   const kind = view?.kind;
@@ -101,17 +100,8 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
   }, [kind]);
 
   useEffect(() => {
-    if (kind !== "local") setSettingsOpen(false);
+    if (kind !== "local") setRoleOpen(false);
   }, [kind]);
-
-  useEffect(() => {
-    if (!settingsOpen) return;
-    const close = (event: PointerEvent) => {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setSettingsOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [settingsOpen]);
 
   if (!view) return null;
   const button = "flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium transition-colors";
@@ -162,7 +152,6 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
   const hangUpChord = liveCallChord("hangUp", isMac);
   return (
     <div
-      ref={rootRef}
       role="region"
       aria-label={t("call.live.with", { name: bot.name })}
       className={cn(frame, "relative flex-wrap gap-x-2 gap-y-1 border-success/40")}
@@ -184,11 +173,13 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
         <button
           ref={gearRef}
           type="button"
-          aria-label={t("call.live.settings")}
-          aria-expanded={settingsOpen}
+          data-call-role-gear
+          aria-label={t("call.role.title")}
+          title={t("call.role.title")}
+          aria-expanded={roleOpen}
           aria-haspopup="dialog"
-          className={cn(button, settingsOpen ? "text-ink" : "text-ink-secondary hover:text-ink")}
-          onClick={() => setSettingsOpen((open) => !open)}
+          className={cn(button, roleOpen ? "text-ink" : "text-ink-secondary hover:text-ink")}
+          onClick={() => setRoleOpen(true)}
         >
           <Settings className="size-3.5" />
         </button>
@@ -216,15 +207,15 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
           <PhoneOff className="size-3.5" /> <span className="hidden sm:inline">{t("call.live.hangUp")}</span>
         </button>
       </span>
-      {settingsOpen && (
-        <div className="absolute bottom-full right-0 z-40 mb-2">
-          <LiveCallSettings
-            onClose={() => {
-              setSettingsOpen(false);
-              gearRef.current?.focus();
-            }}
-          />
-        </div>
+      {roleOpen && (
+        <LiveRoleDialog
+          botId={bot.id}
+          applyTiming="nextCall"
+          onClose={() => {
+            setRoleOpen(false);
+            gearRef.current?.focus();
+          }}
+        />
       )}
     </div>
   );

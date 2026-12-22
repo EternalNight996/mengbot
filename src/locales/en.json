@@ -7207,6 +7207,7 @@
   "call.role.customVoiceShort": "Paste a MOSS voice ID",
   "call.role.customVoicePlaceholder": "Paste a MOSS voice ID (UUID)",
   "call.role.voiceHint": "A new voice applies from the next sentence; a custom voice must be a UUID from the MOSS voice list.",
+  "call.role.voiceHintNextCall": "Saved changes apply from your next call; a custom voice must be a UUID from the MOSS voice list.",
   "call.role.voiceInvalid": "That custom voice ID is not valid: use the UUID from the MOSS voice list.",
   "call.role.greeting": "Opening line",
   "call.role.greetingHint": "The assistant says this before you speak; {name} becomes the character name above.",

@@ -74,7 +74,13 @@ describe("LiveCallBar", () => {
     void startLiveCall({ botId: bot.id, threadId: bot.threadId });
     const markup = render(createElement(LiveCallBar, { bot }));
     expect(markup).toContain("Live with Atlas · Connecting…");
-    expect(markup).toContain('aria-label="Call settings"');
+    expect(markup).toContain("data-call-role-gear");
+    expect(markup).toContain('aria-label="Call character"');
+    expect(markup).toContain('title="Call character"');
+    expect(markup).toContain('aria-haspopup="dialog"');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).not.toContain("Call settings");
+    expect(markup).not.toContain("data-call-role-dialog");
     expect(markup).toContain('aria-label="Mute"');
     expect(markup).toContain('aria-label="Hang up"');
   });

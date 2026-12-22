@@ -4268,6 +4268,7 @@
   "call.role.customVoiceShort": "貼上 MOSS 音色 ID",
   "call.role.customVoicePlaceholder": "貼上 MOSS 音色 ID（UUID）",
   "call.role.voiceHint": "切換後從下一句話開始生效；自訂音色需填 MOSS 音色列表裡的 UUID。",
+  "call.role.voiceHintNextCall": "儲存後從下一通電話開始生效；自訂音色需填 MOSS 音色清單裡的 UUID。",
   "call.role.voiceInvalid": "自訂音色 ID 格式不對：應為 MOSS 音色列表裡的 UUID。",
   "call.role.greeting": "開場白",
   "call.role.greetingHint": "打開通話後由 TA 先開口問候一句，再開始聽你說話；{name} 會替換為上面的角色名稱。",

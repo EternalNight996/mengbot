@@ -23,8 +23,16 @@ export const CALL_ROLE_PRESETS = [
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FIELD = "w-full rounded-lg border border-hairline/60 bg-inset px-3 py-2 text-[13px] text-ink outline-none focus:border-accent-border";
 
-/** 通话角色: one bot's name, style, voice and opening line for voice calls. Saved into config.live.roles[botId]. */
-export function LiveRoleDialog({ botId, onClose }: { botId: string; onClose: () => void }) {
+/**
+ * 通话角色: one bot's name, style, voice and opening line for voice calls. Saved into config.live.roles[botId].
+ * `applyTiming` only adjusts the voice hint: edits opened from the live-call bar are not hot-applied to the running call,
+ * they take effect from the next call. Bot settings keeps the default wording.
+ */
+export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance" }: {
+  botId: string;
+  onClose: () => void;
+  applyTiming?: "nextUtterance" | "nextCall";
+}) {
   const { state, dispatch } = useStore();
   const bot = state.bots.find((candidate) => candidate.id === botId);
   const live: LiveSettings = state.config?.live ?? { configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 };
@@ -146,7 +154,7 @@ export function LiveRoleDialog({ botId, onClose }: { botId: string; onClose: () 
               {voiceChoice === "__custom__" && (
                 <input data-call-role-custom-voice value={customVoice} maxLength={80} spellCheck={false} onChange={(event) => setCustomVoice(event.target.value)} placeholder={t("call.role.customVoicePlaceholder")} className={`${FIELD} font-mono text-[12px]`} />
               )}
-              <span className="text-[11px] text-ink-tertiary">{t("call.role.voiceHint")}</span>
+              <span className="text-[11px] text-ink-tertiary">{t(applyTiming === "nextCall" ? "call.role.voiceHintNextCall" : "call.role.voiceHint")}</span>
             </div>
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">

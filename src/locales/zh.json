@@ -7060,6 +7060,7 @@
   "call.role.customVoiceShort": "粘贴 MOSS 音色 ID",
   "call.role.customVoicePlaceholder": "粘贴 MOSS 音色 ID（UUID）",
   "call.role.voiceHint": "切换后从下一句话开始生效；自定义音色需填 MOSS 音色列表里的 UUID。",
+  "call.role.voiceHintNextCall": "保存后从下一通电话开始生效；自定义音色需填 MOSS 音色列表里的 UUID。",
   "call.role.voiceInvalid": "自定义音色 ID 格式不对：应为 MOSS 音色列表里的 UUID。",
   "call.role.greeting": "开场白",
   "call.role.greetingHint": "打开通话后由 TA 先开口问候一句，再开始听你说话；{name} 会替换为上面的角色名称。",
