@@ -7,6 +7,7 @@ import { api, useStore, type ConfigStatus } from "@/state/store";
 import { domesticLiveProvider } from "../../shared/live-providers";
 import type { LiveRole, LiveSettings } from "../../shared/live-call-wire";
 import { BotAvatar } from "./Avatar";
+import { botModel, modelVendor } from "./BotModelBadge";
 
 /** The opening line shown in a fresh call role until the person writes their own. */
 export const DEFAULT_CALL_GREETING = "您好，我是{name}，请问有什么可以帮到您？";
@@ -35,6 +36,11 @@ export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance" }
 }) {
   const { state, dispatch } = useStore();
   const bot = state.bots.find((candidate) => candidate.id === botId);
+  const model = bot ? botModel(bot, state.instances) : null;
+  const modelLabel = model?.label.trim() || bot?.modelSelection.model.trim() || "";
+  const modelDetail = model && bot
+    ? t("sidebar.bot.modelBadge", { model: modelLabel, engine: modelVendor(bot, state.instances) ?? model.instance.displayName })
+    : modelLabel;
   const live: LiveSettings = state.config?.live ?? { configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 };
   const stored: LiveRole = live.roles?.[botId] ?? {};
   const provider = domesticLiveProvider(live.provider);
@@ -86,12 +92,22 @@ export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance" }
   return createPortal(
     <div data-call-role-dialog className="fixed inset-0 z-[95] flex items-center justify-center bg-black/60 p-4">
       <div role="dialog" aria-modal="true" aria-label={t("call.role.title")} className="flex max-h-[92dvh] w-full max-w-[960px] flex-col overflow-hidden rounded-2xl border border-hairline/60 bg-panel shadow-2xl">
-        <div className="flex items-start justify-between gap-3 border-b border-hairline/50 px-6 py-4">
-          <div>
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-hairline/50 px-6 py-4">
+          <div className="min-w-0 flex-1 basis-48">
             <h2 className="text-[18px] font-semibold text-ink">{t("call.role.title")}</h2>
             <p className="mt-1 text-[12.5px] text-ink-secondary">{t("call.role.subtitle")}</p>
           </div>
-          <button type="button" data-call-role-close onClick={onClose} aria-label={t("common.close")} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-control hover:text-ink"><X size={18} /></button>
+          <div className="ml-auto flex min-w-0 max-w-full shrink-0 items-center gap-2">
+            {modelLabel && (
+              <span
+                data-call-role-model
+                title={modelDetail}
+                aria-label={modelDetail}
+                className="min-w-0 max-w-full rounded-full border border-hairline/60 bg-control/40 px-2.5 py-1 text-[11.5px] leading-4 break-words text-ink-secondary"
+              >{t("call.role.currentModel", { model: modelLabel })}</span>
+            )}
+            <button type="button" data-call-role-close onClick={onClose} aria-label={t("common.close")} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-control hover:text-ink"><X size={18} /></button>
+          </div>
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5 md:flex-row">
           <div className="flex w-full shrink-0 flex-col gap-3 md:w-[280px]">

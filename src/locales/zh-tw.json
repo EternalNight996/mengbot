@@ -4249,6 +4249,7 @@
   "call.live.roleOpen": "編輯",
   "call.role.title": "通話角色",
   "call.role.subtitle": "決定 TA 在電話裡的名字、個性、聲音和第一句話。每個機器人都可以有自己的角色。",
+  "call.role.currentModel": "目前模型 · {model}",
   "call.role.preview": "來電預覽",
   "call.role.greetingOn": "主動問候",
   "call.role.greetingOffPreview": "（開場白已關閉，接通後等您先開口）",

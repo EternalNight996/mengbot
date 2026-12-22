@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { endCall } from "@/lib/call";
 import { configureLiveMedia, hangUpLiveCall, resetLiveMedia, startLiveCall } from "@/lib/live-call-media";
-import { BotEditorStore, initialState, StoreProvider, type AppState, type Bot } from "@/state/store";
+import { BotEditorStore, initialState, StoreProvider, type AppState, type Bot, type InstanceInfo } from "@/state/store";
 import { domesticLiveProvider } from "../../shared/live-providers";
 import { LiveCallBar } from "./LiveCallBar";
 import { CALL_ROLE_PRESETS, DEFAULT_CALL_GREETING, LiveRoleDialog } from "./LiveRoleDialog";
@@ -22,9 +22,13 @@ const bot: Bot = {
   notifications: true,
   color: "green",
   unread: false,
-  modelSelection: { instanceId: "claude", model: "test" },
+  modelSelection: { instanceId: "claude", model: "opus-internal-7" },
   messages: [],
 };
+const chatModel = {
+  instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", snapshot: { state: "available" },
+  models: { default: "sonnet-internal-4-5", options: [{ id: "opus-internal-7", label: "Opus 4.1", vendor: "Anthropic" }] },
+} as InstanceInfo;
 const call = { callId: "c1", botId: bot.id, threadId: bot.threadId, client: "desktop", voice: "marin", startedAt: 5, status: "connecting" } as const;
 const onServerPage = () => ({ dictation: { available: false, engine: "none", onDevice: false, reasonCode: "remote-server" } }) as DesktopCapabilities;
 const blocked = async (): Promise<MediaStream> => { throw new DOMException("denied", "NotAllowedError"); };
@@ -110,8 +114,8 @@ const liveSettings = (roles?: Record<string, unknown>) => ({
   idleMinutes: 5,
   ...(roles ? { roles } : {}),
 });
-const storeWithLive = (live: unknown, dispatch = vi.fn()) => ({
-  state: { ...initialState, bots: [bot], config: { live } as AppState["config"] },
+const storeWithLive = (live: unknown, dispatch = vi.fn(), extra: Partial<AppState> = {}) => ({
+  state: { ...initialState, bots: [bot], ...extra, config: { live } as AppState["config"] },
   dispatch,
   flushBotPatches: async () => null,
   refreshInstances: async () => {},
@@ -141,7 +145,7 @@ describe("LiveCallBar's call character gear", () => {
     beginPendingCall();
     await renderRoleBar(storeWithLive(liveSettings({
       atlas: { name: "小梦", type: "advisor", prompt: "你是顾问", voice: storedVoice, greeting: "你好，我是{name}", greetingEnabled: true },
-    })));
+    }), vi.fn(), { instances: [chatModel] }));
     // The gear is still in the call bar and now names the dialog it opens.
     expect(gear().getAttribute("aria-label")).toBe("Call character");
     expect(gear().getAttribute("title")).toBe("Call character");
@@ -161,6 +165,10 @@ describe("LiveCallBar's call character gear", () => {
     expect(dialog.querySelector('[data-call-role-preset="advisor"]')?.getAttribute("aria-pressed")).toBe("true");
     expect(dialog.querySelector(`[data-call-role-voice="${storedVoice}"]`)?.getAttribute("aria-checked")).toBe("true");
     expect(dialog.querySelector("[data-call-role-preview-greeting]")?.textContent).toBe("你好，我是小梦");
+    // The call-bar entry shows the same current-model pill as the bot settings entry.
+    const modelPill = dialog.querySelector<HTMLElement>("[data-call-role-model]");
+    expect(modelPill?.textContent).toBe("Current model · Opus 4.1");
+    expect(modelPill?.getAttribute("title")).toBe("Model: Opus 4.1 (Anthropic)");
     // Opened mid-call, the role hints say changes take effect on the next call, not the next sentence.
     expect(dialog.textContent).toContain("Saved changes apply from your next call; a custom voice must be a UUID from the MOSS voice list.");
     expect(dialog.textContent).not.toContain("A new voice applies from the next sentence");
@@ -265,5 +273,6 @@ describe("LiveRoleDialog from bot settings", () => {
     expect(dialog).not.toBeNull();
     expect(dialog!.textContent).toContain("A new voice applies from the next sentence; a custom voice must be a UUID from the MOSS voice list.");
     expect(dialog!.textContent).not.toContain("Saved changes apply from your next call");
+    expect(dialog!.querySelector("[data-call-role-model]")?.textContent).toBe("Current model · opus-internal-7");
   });
 });

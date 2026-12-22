@@ -7188,6 +7188,7 @@
   "call.live.roleOpen": "Edit",
   "call.role.title": "Call character",
   "call.role.subtitle": "Choose the name, personality, voice and first words this bot uses on a call. Every bot can have its own character.",
+  "call.role.currentModel": "Current model · {model}",
   "call.role.preview": "Call preview",
   "call.role.greetingOn": "Greets first",
   "call.role.greetingOffPreview": "(Opening greeting is off — the call waits for you to speak first.)",

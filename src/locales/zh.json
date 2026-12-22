@@ -7041,6 +7041,7 @@
   "call.live.roleOpen": "编辑",
   "call.role.title": "通话角色",
   "call.role.subtitle": "决定 TA 在电话里的名字、性格、声音和第一句话。每个机器人都可以有自己的角色。",
+  "call.role.currentModel": "当前模型 · {model}",
   "call.role.preview": "来电预览",
   "call.role.greetingOn": "主动问候",
   "call.role.greetingOffPreview": "（开场白已关闭，接通后等您先开口）",
