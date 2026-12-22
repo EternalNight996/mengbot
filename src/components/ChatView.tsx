@@ -1380,13 +1380,16 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
           <JumpToLatestButton onClick={jumpToLatest} className="pointer-events-auto bottom-2" />
         </div>
       )}
-      <LiveCallBar bot={bot} />
       {canWrite === false ? (
-        <NewConversationInstead bot={bot} onNew={() => dispatch({ type: "newTask", botId: bot.id })} />
+        <>
+          <LiveCallBar bot={bot} />
+          <NewConversationInstead bot={bot} onNew={() => dispatch({ type: "newTask", botId: bot.id })} />
+        </>
       ) : (
       <Composer
         key={bot.threadId}
         bot={profile}
+        topSlot={<LiveCallBar bot={bot} attached />}
         replyTo={replyTo}
         onClearReply={clearReply}
         onConsumeReply={consumeReply}

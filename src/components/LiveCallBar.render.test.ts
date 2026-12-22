@@ -41,6 +41,7 @@ afterEach(() => {
 describe("LiveCallBar", () => {
   it("renders nothing without a call", () => {
     expect(render(createElement(LiveCallBar, { bot }))).toBe("");
+    expect(render(createElement(LiveCallBar, { bot, attached: true }))).toBe("");
   });
 
   it("shows the hint when the window blocked the call's audio", async () => {
@@ -91,6 +92,25 @@ describe("LiveCallBar", () => {
     void startLiveCall({ botId: bot.id, threadId: bot.threadId });
     const markup = render(createElement(LiveCallBar, { bot }));
     expect(markup).toMatch(/^<div role="region"[^>]* class="pointer-events-auto /);
+  });
+
+  it("becomes a full-width compact header layered over the composer's top edge when attached", () => {
+    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
+    configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
+    void startLiveCall({ botId: bot.id, threadId: bot.threadId });
+    const markup = render(createElement(LiveCallBar, { bot, attached: true }));
+    const tag = /^<div role="region"[^>]* class="([^"]+)"/.exec(markup);
+    expect(tag).not.toBeNull();
+    const classes = tag![1]!.split(" ");
+    expect(classes).toEqual(expect.arrayContaining([
+      "pointer-events-auto", "relative", "z-20", "-mb-1.5", "w-full", "rounded-2xl", "border", "bg-panel", "border-success/40", "shadow-lg",
+    ]));
+    expect(classes).not.toContain("mx-5");
+    expect(classes).not.toContain("mb-2");
+    expect(markup).toContain("Live with Atlas · Connecting…");
+    expect(markup).toContain("data-call-role-gear");
+    expect(markup).toContain('aria-label="Mute"');
+    expect(markup).toContain('aria-label="Hang up"');
   });
 
   it.each([
