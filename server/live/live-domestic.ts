@@ -17,6 +17,9 @@ import { WebSocket } from "ws";
 import { DOMESTIC_LIVE_PROVIDERS, domesticLiveProvider, type DomesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers.ts";
 import { liveRefusalText, parseRetryAfter, sanitizeUpstreamDetail } from "./live-contract.ts";
 import {
+  DOMESTIC_HISTORY_MESSAGE_CHARS, DOMESTIC_HISTORY_MESSAGES, type DomesticHistoryMessage,
+} from "./domestic-history.ts";
+import {
   SEEDUPLEX_CLOSE_ACK_MS, readSeeduplexEvent, seeduplexAudioAppend, seeduplexCancel,
   seeduplexGreetingCommit, seeduplexMuteFrame, seeduplexSessionClose, seeduplexSessionCreate, type SeeduplexEvent,
 } from "./live-seeduplex.ts";
@@ -46,6 +49,9 @@ export interface DomesticSessionConfig {
   delegation?: boolean;
   /** Said by the voice first, as soon as the session is attached: the opening greeting of the call. */
   greeting?: string;
+  /** A frozen snapshot of the chat before the call, replayed as plain messages to a new MOSS session.
+   * Built once by the caller (`domesticHistoryFrom`); never re-read or extended during the call. */
+  history?: readonly DomesticHistoryMessage[];
 }
 
 /** What the rest of the app hears from a vendor session. */
@@ -63,7 +69,14 @@ export type DomesticEvent =
   | { kind: "delegation"; delegation: DomesticDelegation }
   | { kind: "audio"; pcm: Buffer; context?: { runId?: string; turnId?: string; chunkId?: string } }
   | { kind: "transcript"; role: "user" | "assistant"; text: string }
-  | { kind: "interrupted" }
+  | { kind: "interrupted"; context?: { runId?: string; turnId?: string; chunkId?: string }; reason?: string }
+  /** Non-terminal: the provider reported a problem but the session stays up. */
+  | { kind: "warning"; code: string; reason: string; providerCode?: string }
+  /** MOSS socket dropped after the session was configured: the bridge may open a fresh vendor session. */
+  | { kind: "disconnected"; reason: string }
+  /** MOSS handshake receipts, consumed by the session and not forwarded to the page. */
+  | { kind: "voice_changed" }
+  | { kind: "configured" }
   | { kind: "ended"; reason: string };
 
 export interface DomesticSession {
@@ -77,7 +90,9 @@ export interface DomesticSession {
   /** The whole reply finished playing: the receipt that ends it. */
   completeReply(context: DomesticAudioContext): void;
   /** The person interrupted: stop the reply in flight, saying how much of the current chunk was heard. */
-  interrupt(playedMs?: number): void;
+  interrupt(playedMs?: number, context?: DomesticAudioContext): void;
+  /** The player had already stopped (after a vendor stop/interrupt) and reports what it actually played. */
+  reportStopped?(context: DomesticAudioContext, playedMs?: number): void;
   /** A progress line for the bot's work, said by the voice while it waits. */
   commentary(text: string, delegationId?: string, status?: "completed" | "in_progress" | "failed"): void;
   /** What the bot appended before it answered; the voice does not read it. */
@@ -93,6 +108,8 @@ export interface DomesticDeps {
   /** Opens the socket; a test passes a fake one. */
   connect?: (url: string, headers: Record<string, string>) => DomesticSocket;
   log?: (line: string) => void;
+  /** How long MOSS may take to confirm voice + configuration after the socket opened. */
+  handshakeTimeoutMs?: number;
 }
 
 const OPEN = 1;
@@ -194,28 +211,62 @@ export interface DomesticAudioContext {
   chunkId?: string;
 }
 
-/** MOSS needs telling what was heard: one chunk, or the whole reply once its last chunk played.
- * The OpenAI event stream keeps that itself, so it is a no-op there. */
-export function domesticAckFrame(protocol: DomesticLiveProvider["protocol"], context: DomesticAudioContext): string | null {
-  if (protocol !== "moss") return null;
-  const run_id = context.runId ?? "";
-  const turn_id = context.turnId ?? "";
-  return context.chunkId
-    ? JSON.stringify({ action: "playback.chunk.completed", run_id, turn_id, chunk_id: context.chunkId })
-    : JSON.stringify({ action: "playback.completed", run_id, turn_id });
+const contextId = (value: unknown): string => (typeof value === "string" ? value.trim().slice(0, 512) : "");
+
+/** Reads the chunk ids a page echoes back. Missing or blank fields are omitted; nothing is invented. */
+export function parseDomesticAudioContext(value: unknown): DomesticAudioContext | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const runId = contextId(record.runId);
+  const turnId = contextId(record.turnId);
+  const chunkId = contextId(record.chunkId);
+  const context: DomesticAudioContext = {
+    ...(runId ? { runId } : {}),
+    ...(turnId ? { turnId } : {}),
+    ...(chunkId ? { chunkId } : {}),
+  };
+  return Object.keys(context).length ? context : undefined;
 }
 
+const playedDuration = (playedMs: number | undefined): number =>
+  typeof playedMs === "number" && Number.isFinite(playedMs) ? Math.max(0, Math.round(playedMs)) : 0;
+
+/** MOSS needs telling what was heard: one chunk (run, turn and chunk ids), or the whole reply once its
+ * last chunk actually played (run and turn ids). Incomplete ids are never sent. The OpenAI event stream
+ * keeps this itself, so it is a no-op there. */
+export function domesticAckFrame(protocol: DomesticLiveProvider["protocol"], context: DomesticAudioContext): string | null {
+  if (protocol !== "moss") return null;
+  const run_id = contextId(context.runId);
+  const turn_id = contextId(context.turnId);
+  if (!run_id || !turn_id) return null;
+  if (context.chunkId !== undefined) {
+    const chunk_id = contextId(context.chunkId);
+    return chunk_id ? JSON.stringify({ action: "playback.chunk.completed", run_id, turn_id, chunk_id }) : null;
+  }
+  return JSON.stringify({ action: "playback.completed", run_id, turn_id });
+}
+
+/** MOSS stops playback through `playback.stopped` (never an OpenAI-style response.cancel); the other
+ * protocols cancel their reply. A stopped report needs the reply's run and turn ids. */
 export function domesticInterruptFrame(
   protocol: DomesticLiveProvider["protocol"],
   context: DomesticAudioContext & { playedMs?: number } = {},
-): string {
+): string | null {
   if (protocol !== "moss") return JSON.stringify({ type: "response.cancel" });
-  return JSON.stringify({
-    action: "playback.stopped",
-    run_id: context.runId ?? "",
-    turn_id: context.turnId ?? "",
-    played_audio_ms: Math.max(0, Math.round(context.playedMs ?? 0)),
-  });
+  const run_id = contextId(context.runId);
+  const turn_id = contextId(context.turnId);
+  if (!run_id || !turn_id) return null;
+  return JSON.stringify({ action: "playback.stopped", run_id, turn_id, played_audio_ms: playedDuration(context.playedMs) });
+}
+
+/** MOSS: add one plain history message to the session. Plain string content is the published wire
+ * shape for item.type="message"; adding it does not trigger a reply. Bounded again here so a caller
+ * cannot exceed the per-item limit or inject a tool/call item. */
+export function mossConversationItemFrame(message: { role: string; text: string }): string | null {
+  const role = message.role === "assistant" ? "assistant" : message.role === "user" ? "user" : null;
+  const content = typeof message.text === "string" ? message.text.trim().slice(0, DOMESTIC_HISTORY_MESSAGE_CHARS).trimEnd() : "";
+  if (!role || !content) return null;
+  return JSON.stringify({ action: "conversation.item.create", item: { type: "message", role, content } });
 }
 
 export function domesticMicFrame(enabled: boolean): string {
@@ -250,16 +301,37 @@ export function readDomesticEvent(protocol: DomesticLiveProvider["protocol"], ra
   if (protocol === "moss") {
     const { action, data } = mossAction(event);
     if (action === "session_attached") return { kind: "ready", session: typeof data.session_id === "string" ? data.session_id : "" };
-    // session.updated carries an error string, empty when the configuration took.
+    if (action === "voice_changed") return { kind: "voice_changed" };
+    // session.updated carries data.error, empty only when the configuration took. A non-empty value
+    // is a recoverable warning for the bridge; the session refuses to enable audio until one succeeds.
     if (action === "session.updated") {
       const error = typeof data.error === "string" ? data.error.trim() : "";
-      return error ? { kind: "ended", reason: error } : { kind: "ready", session: "" };
+      return error
+        ? { kind: "warning", code: "session_update_error", reason: sanitizeUpstreamDetail(error) ?? "The provider rejected the session configuration." }
+        : { kind: "configured" };
     }
-    // response.audio.stop ends playback now; response.interrupted ends the reply itself. Both stop the speaker.
-    if (action === "response.audio.stop" || action === "response.interrupted") return { kind: "interrupted" };
+    // response.audio.stop ends playback of the named reply now; response.interrupted is the final state
+    // of a reply that was already speaking. Neither ends the session.
+    if (action === "response.audio.stop" || action === "response.interrupted") {
+      const context = contextOf(data);
+      return {
+        kind: "interrupted",
+        reason: action === "response.audio.stop" ? "stop" : "interrupted",
+        ...(context ? { context } : {}),
+      };
+    }
     if (action === "session.closing") {
+      // Advance notice only: keep listening, the socket closes afterwards and the bridge reconnects.
+      const providerCode = typeof data.code === "string" || typeof data.code === "number"
+        ? String(data.code).replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, 32) || undefined
+        : undefined;
       const reason = typeof data.reason === "string" ? data.reason.trim() : "";
-      return reason ? { kind: "ended", reason } : null;
+      return {
+        kind: "warning",
+        code: "session_closing",
+        reason: sanitizeUpstreamDetail(reason) ?? "The provider announced it will close the connection.",
+        ...(providerCode ? { providerCode } : {}),
+      };
     }
     if (action === "input.transcript.updated" || action === "input.transcript.done" || action === "input.transcript.revised") {
       const text = mossText(data);
@@ -286,8 +358,17 @@ export function readDomesticEvent(protocol: DomesticLiveProvider["protocol"], ra
         },
       };
     }
-    if (action === "error") return { kind: "ended", reason: mossErrorText(data) };
-    // response.audio.context belongs to the next binary frame, not to an event of its own.
+    if (action === "error") {
+      const providerCode = mossErrorCode(data);
+      return {
+        kind: "warning",
+        code: "provider_error",
+        reason: sanitizeUpstreamDetail(mossErrorText(data)) ?? "The provider reported an error.",
+        ...(providerCode ? { providerCode } : {}),
+      };
+    }
+    // response.audio.context belongs to the next binary frame, response.audio.done/response.created/
+    // response.ended and conversation.item.created are handled by the MOSS session itself.
     return null;
   }
   if (type === "session.updated" || type === "session.created") {
@@ -306,10 +387,13 @@ export function readDomesticEvent(protocol: DomesticLiveProvider["protocol"], ra
 
 function contextOf(source: unknown): DomesticAudioContext | undefined {
   if (!isRecord(source)) return undefined;
+  const runId = contextId(source.run_id);
+  const turnId = contextId(source.turn_id);
+  const chunkId = contextId(source.chunk_id);
   const context: DomesticAudioContext = {
-    ...(typeof source.run_id === "string" ? { runId: source.run_id } : {}),
-    ...(typeof source.turn_id === "string" ? { turnId: source.turn_id } : {}),
-    ...(typeof source.chunk_id === "string" ? { chunkId: source.chunk_id } : {}),
+    ...(runId ? { runId } : {}),
+    ...(turnId ? { turnId } : {}),
+    ...(chunkId ? { chunkId } : {}),
   };
   return Object.keys(context).length ? context : undefined;
 }
@@ -334,6 +418,14 @@ function mossErrorText(data: Record<string, unknown>): string {
   if (isRecord(error) && typeof error.message === "string" && error.message.trim()) return error.message.trim();
   if (typeof data.message === "string" && data.message.trim()) return data.message.trim();
   return "The provider ended the session.";
+}
+
+/** The vendor's own error code, kept to a harmless alphabet: the only thing about an error that is logged. */
+function mossErrorCode(data: Record<string, unknown>): string | undefined {
+  const error = data.error;
+  const code = isRecord(error) ? error.code : undefined;
+  if (typeof code !== "string" && typeof code !== "number") return undefined;
+  return String(code).replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, 64) || undefined;
 }
 
 function domesticErrorText(event: Record<string, unknown>): string {
@@ -447,6 +539,409 @@ async function refusedReason(state: RefusalState, provider: DomesticLiveProvider
   return liveRefusalText(captured.status, captured.retryAfter, context) ?? `${provider.name} refused the connection (HTTP ${captured.status || "unknown"}).`;
 }
 
+type CompleteAudioContext = Required<DomesticAudioContext>;
+
+interface MossReplyChunk {
+  readonly context: CompleteAudioContext;
+  acked: boolean;
+  stopped: boolean;
+}
+
+interface MossReply {
+  readonly runId: string;
+  readonly turnId: string;
+  readonly chunks: Map<string, MossReplyChunk>;
+  /** response.audio.done arrived: every chunk has been sent, but the speaker may still be playing. */
+  done: boolean;
+  /** Stopped by the vendor or by the person: this reply can never earn playback.completed. */
+  interrupted: boolean;
+  completed: boolean;
+  /** We already sent playback.stopped for this reply; a later duplicate report is ignored. */
+  stopReported: boolean;
+}
+
+const mossReplyKey = (runId: string, turnId: string): string => `${runId}\u0000${turnId}`;
+
+/**
+ * MOSS-Live, following the published WebSocket contract:
+ *
+ *   attach_session → session_attached → change_voice (when a voice is chosen) → voice_changed
+ *     → session.update (when there are instructions) → session.updated with empty data.error
+ *     → history conversation.item.create (plain user/assistant messages) → greeting response.create
+ *     → mic_state true → only now is microphone PCM forwarded
+ *
+ * Downlink audio is paired with the preceding response.audio.context. A chunk earns
+ * playback.chunk.completed only when the page says that exact chunk finished; playback.completed is
+ * sent once, after response.audio.done and every chunk's acknowledgement. Interruptions send
+ * playback.stopped with the original run/turn ids and the played milliseconds, never a fake ack.
+ * After configuration a vendor error/warning leaves the session up. A dead socket is reported as
+ * `disconnected` so the bridge can open a fresh session; only a handshake that never completed is `ended`.
+ */
+async function openMossSession(
+  config: DomesticSessionConfig,
+  provider: DomesticLiveProvider,
+  onEvent: (event: DomesticEvent) => void,
+  deps: DomesticDeps,
+): Promise<DomesticSession> {
+  const connect = deps.connect ?? defaultConnect;
+  const log = deps.log ?? (() => {});
+  const socket = connect(domesticUrl(config), domesticHeaders(config));
+  const refusal = watchRefusal(socket, provider, log);
+  const opened = await waitForOpen(socket, DEFAULT_TIMEOUT_MS, () => refusal.current);
+  if (!opened.ok) {
+    try { socket.close(1000, "connect refused"); } catch { /* already gone */ }
+    throw new Error((await refusedReason(refusal, provider)) ?? connectReason(provider, opened.reason));
+  }
+
+  let state: "attaching" | "awaiting_voice" | "awaiting_config" | "ready" = "attaching";
+  let stopped = false;
+  let muted = false;
+  let sessionId = "";
+  let lastConfigError = "";
+  let pendingContext: CompleteAudioContext | undefined;
+  let latestReplyKey = "";
+  let handshakeTimer: ReturnType<typeof setTimeout> | null = null;
+  const replies = new Map<string, MossReply>();
+
+  const clearHandshakeTimer = (): void => {
+    if (handshakeTimer !== null) { clearTimeout(handshakeTimer); handshakeTimer = null; }
+  };
+  const sendFrame = (frame: string | null): boolean => {
+    if (!frame || stopped || socket.readyState !== OPEN) return false;
+    try { socket.send(frame); return true; } catch { return false; }
+  };
+  const failBeforeReady = (reason: string): void => {
+    if (stopped) return;
+    stopped = true;
+    clearHandshakeTimer();
+    onEvent({ kind: "ended", reason });
+    try { socket.close(1000, "session not configured"); } catch { /* already gone */ }
+  };
+  const detach = (reason: string): void => {
+    if (stopped) return;
+    const wasReady = state === "ready";
+    stopped = true;
+    clearHandshakeTimer();
+    const safe = sanitizeUpstreamDetail(reason) ?? "The provider closed the connection.";
+    if (wasReady) {
+      onEvent({ kind: "disconnected", reason: safe });
+    } else {
+      log(`[live] ${provider.name} disconnected before the session was configured`);
+      onEvent({ kind: "ended", reason: safe });
+    }
+  };
+  const enterReady = (): void => {
+    if (stopped || state === "ready") return;
+    state = "ready";
+    clearHandshakeTimer();
+    // The frozen startup snapshot goes in once per new vendor session, after configuration took and
+    // before the greeting / microphone. Adding plain message items does not ask the model to reply.
+    for (const message of (config.history ?? []).slice(0, DOMESTIC_HISTORY_MESSAGES)) {
+      sendFrame(mossConversationItemFrame(message));
+    }
+    // The assistant greets first: the app asks the voice to read the opening line aloud.
+    const greeting = config.greeting?.trim();
+    if (greeting) sendFrame(domesticGreetingFrame(greeting));
+    sendFrame(domesticMicFrame(true));
+    onEvent({ kind: "ready", session: sessionId });
+  };
+  const requestConfiguration = (): void => {
+    const instructions = config.instructions?.trim();
+    if (instructions) {
+      if (!sendFrame(domesticInstructionsFrame(instructions))) {
+        failBeforeReady(`${provider.name} connection closed before the session could be configured.`);
+        return;
+      }
+      state = "awaiting_config";
+      return;
+    }
+    enterReady();
+  };
+  const replyFor = (runId: string, turnId: string): MossReply => {
+    const key = mossReplyKey(runId, turnId);
+    let reply = replies.get(key);
+    if (!reply) {
+      reply = { runId, turnId, chunks: new Map(), done: false, interrupted: false, completed: false, stopReported: false };
+      replies.set(key, reply);
+    }
+    return reply;
+  };
+  const maybeComplete = (reply: MossReply): void => {
+    if (stopped || reply.completed || reply.interrupted || !reply.done || reply.chunks.size === 0) return;
+    for (const chunk of reply.chunks.values()) if (!chunk.acked) return;
+    // No chunk id: the reply-level receipt, earned only after response.audio.done and every real ack.
+    if (sendFrame(domesticAckFrame("moss", { runId: reply.runId, turnId: reply.turnId }))) reply.completed = true;
+  };
+  const openChunk = (reply: MossReply): MossReplyChunk | undefined => {
+    let found: MossReplyChunk | undefined;
+    for (const chunk of reply.chunks.values()) if (!chunk.acked && !chunk.stopped) found = chunk;
+    return found;
+  };
+  const reportPlaybackStopped = (reply: MossReply, chunkId: string | undefined, playedMs: number | undefined): boolean => {
+    if (stopped || reply.completed || reply.stopReported) return false;
+    if (!sendFrame(domesticInterruptFrame("moss", { runId: reply.runId, turnId: reply.turnId, playedMs }))) return false;
+    reply.stopReported = true;
+    reply.interrupted = true;
+    if (chunkId) {
+      const chunk = reply.chunks.get(chunkId);
+      if (chunk) chunk.stopped = true;
+    }
+    return true;
+  };
+
+  socket.on("message", (data, isBinary) => {
+    if (stopped) return;
+    if (isBinary) {
+      const pcm = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
+      const context = pendingContext;
+      pendingContext = undefined;
+      if (state !== "ready") return;
+      if (!context) { onEvent({ kind: "audio", pcm }); return; }
+      const reply = replyFor(context.runId, context.turnId);
+      // Audio of a stopped or already completed reply is queued sound that must not play after the stop.
+      if (reply.interrupted || reply.completed) return;
+      if (!reply.chunks.has(context.chunkId)) {
+        reply.chunks.set(context.chunkId, { context: { ...context }, acked: false, stopped: false });
+        latestReplyKey = mossReplyKey(reply.runId, reply.turnId);
+        maybeComplete(reply);
+      }
+      onEvent({ kind: "audio", pcm, context: { ...context } });
+      return;
+    }
+    const raw = typeof data === "string" ? data : Buffer.isBuffer(data) ? data.toString("utf8") : String(data);
+    let event: Record<string, unknown>;
+    try { event = JSON.parse(raw) as Record<string, unknown>; } catch { return; }
+    if (!isRecord(event)) return;
+    const { action, data: payload } = mossAction(event);
+    switch (action) {
+      case "response.audio.context": {
+        // Names only the binary frame that follows it. Incomplete ids are not a usable context.
+        const context = contextOf(payload);
+        pendingContext = context?.runId && context.turnId && context.chunkId
+          ? { runId: context.runId, turnId: context.turnId, chunkId: context.chunkId }
+          : undefined;
+        return;
+      }
+      case "session_attached": {
+        if (state !== "attaching") return;
+        sessionId = typeof payload.session_id === "string" ? payload.session_id : "";
+        let chosen = "";
+        if (provider.id === "mengbot") {
+          // Our gateway relays MOSS: pick the offered voice (warm female by default) before anyone speaks.
+          const asked = config.voice?.trim() ?? "";
+          // An offered voice or a MOSS voice id (uuid) chosen by the person; anything else falls back to the warm default.
+          chosen = provider.voices.some((option) => option.id === asked) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(asked) ? asked : (provider.voices[0]?.id ?? "");
+        }
+        if (chosen) {
+          if (!sendFrame(domesticVoiceFrame(chosen))) {
+            failBeforeReady(`${provider.name} connection closed before the voice could be chosen.`);
+            return;
+          }
+          state = "awaiting_voice";
+          return;
+        }
+        requestConfiguration();
+        return;
+      }
+      case "voice_changed": {
+        if (state !== "awaiting_voice") return;
+        const error = typeof payload.error === "string" ? payload.error.trim() : "";
+        if (error) {
+          onEvent({ kind: "warning", code: "voice_change_error", reason: sanitizeUpstreamDetail(error) ?? "The provider rejected the chosen voice." });
+        }
+        // The voice is cosmetic: a rejected choice must not keep the call from listening.
+        requestConfiguration();
+        return;
+      }
+      case "session.updated": {
+        const error = typeof payload.error === "string" ? payload.error.trim() : "";
+        if (error) {
+          const reason = sanitizeUpstreamDetail(error) ?? "The provider rejected the session configuration.";
+          lastConfigError = reason;
+          onEvent({ kind: "warning", code: "session_update_error", reason });
+          return;
+        }
+        if (state === "awaiting_config") { lastConfigError = ""; enterReady(); }
+        return;
+      }
+      case "error": {
+        const providerCode = mossErrorCode(payload);
+        log(`[live] ${provider.name} protocol error code=${providerCode ?? "unknown"} state=${state}`);
+        const reason = sanitizeUpstreamDetail(mossErrorText(payload)) ?? "The provider reported an error.";
+        // Before configuration the call could never have worked: say why, once. Afterwards a bad action
+        // (a rejected append, a reply control race) is a warning; the connection stays up.
+        if (state !== "ready") { failBeforeReady(reason); return; }
+        onEvent({ kind: "warning", code: "provider_error", reason, ...(providerCode ? { providerCode } : {}) });
+        return;
+      }
+      case "session.closing": {
+        const providerCode = typeof payload.code === "string" || typeof payload.code === "number"
+          ? String(payload.code).replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, 32) || undefined
+          : undefined;
+        log(`[live] ${provider.name} session closing code=${providerCode ?? "unknown"} state=${state}`);
+        const closing = readDomesticEvent("moss", raw);
+        if (closing) onEvent(closing);
+        return;
+      }
+      case "response.audio.done": {
+        // Every chunk has been sent, not necessarily played. Only real acknowledgements complete it.
+        const context = contextOf(payload);
+        const reply = context?.runId && context.turnId
+          // Created even if no chunk was registered yet: a late last chunk still completes correctly.
+          ? replyFor(context.runId, context.turnId)
+          : latestReplyKey ? replies.get(latestReplyKey) : undefined;
+        if (!reply) return;
+        reply.done = true;
+        maybeComplete(reply);
+        return;
+      }
+      case "response.audio.stop":
+      case "response.interrupted": {
+        // The reply is over for good; keep the connection and let the next reply speak normally.
+        const interrupted = readDomesticEvent("moss", raw);
+        if (!interrupted || interrupted.kind !== "interrupted") return;
+        const context = interrupted.context;
+        const reply = context?.runId && context.turnId
+          // A stop may name a reply whose first chunk has not arrived yet: remember it as interrupted
+          // so that any queued audio for it is dropped instead of playing after the stop.
+          ? replyFor(context.runId, context.turnId)
+          : latestReplyKey ? replies.get(latestReplyKey) : undefined;
+        if (reply) reply.interrupted = true;
+        onEvent(interrupted);
+        return;
+      }
+      default: {
+        // conversation.item.created, response.created, response.ended, input.speech.* and everything
+        // else that is not a playback receipt never end the call or fake a receipt.
+        const shared = readDomesticEvent("moss", raw);
+        if (shared && (shared.kind === "transcript" || shared.kind === "delegation")) onEvent(shared);
+        return;
+      }
+    }
+  });
+  socket.on("error", (error) => {
+    if (stopped) return;
+    log(`[live] ${provider.name} socket error state=${state}`);
+    detach(error instanceof Error ? error.message : String(error));
+  });
+  socket.on("close", (code, reason) => {
+    if (stopped) return;
+    const rawReason: unknown = reason;
+    const text = typeof rawReason === "string" ? rawReason.trim() : Buffer.isBuffer(rawReason) ? rawReason.toString("utf8").trim() : "";
+    detach(text || `${provider.name} closed the connection (code ${code}).`);
+  });
+  const handshakeTimeoutMs = deps.handshakeTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+  handshakeTimer = setTimeout(() => {
+    handshakeTimer = null;
+    if (stopped || state === "ready") return;
+    const reason = state === "awaiting_config" && lastConfigError
+      ? `${provider.name} rejected the session configuration: ${lastConfigError}`
+      : `${provider.name} did not confirm the session configuration in time.`;
+    failBeforeReady(reason);
+  }, Math.max(1, handshakeTimeoutMs));
+  handshakeTimer.unref();
+  // Listeners first, then the opening frame: a vendor that answers at once is still heard.
+  try { socket.send(domesticOpeningFrame(config)); } catch { failBeforeReady(`${provider.name} connection closed before attach_session could be sent.`); }
+
+  return {
+    provider,
+    endpoint: domesticEndpoint(config, provider),
+    model: domesticModel(config, provider),
+    sendPcm(pcm) {
+      // Real-time microphone audio is never queued or replayed: before configuration it is dropped.
+      if (stopped || muted || state !== "ready" || socket.readyState !== OPEN) return;
+      try { socket.send(domesticAudioFrame("moss", pcm)); } catch { /* the socket listener reports a broken link */ }
+    },
+    acknowledgePlayed(context) {
+      if (stopped) return;
+      const runId = contextId(context?.runId);
+      const turnId = contextId(context?.turnId);
+      const chunkId = contextId(context?.chunkId);
+      if (!runId || !turnId || !chunkId) return;
+      const reply = replies.get(mossReplyKey(runId, turnId));
+      const chunk = reply?.chunks.get(chunkId);
+      // Only a chunk this session really emitted, exactly once, and never one already reported stopped.
+      if (!reply || !chunk || chunk.acked || chunk.stopped) return;
+      if (!sendFrame(domesticAckFrame("moss", chunk.context))) return;
+      chunk.acked = true;
+      maybeComplete(reply);
+    },
+    completeReply(context) {
+      if (stopped) return;
+      const runId = contextId(context?.runId);
+      const turnId = contextId(context?.turnId);
+      if (!runId || !turnId) return;
+      const reply = replies.get(mossReplyKey(runId, turnId));
+      if (reply) maybeComplete(reply);
+    },
+    interrupt(playedMs = 0, context) {
+      if (stopped) return;
+      const runId = contextId(context?.runId);
+      const turnId = contextId(context?.turnId);
+      const chunkId = contextId(context?.chunkId);
+      let reply: MossReply | undefined;
+      let target: MossReplyChunk | undefined;
+      if (runId && turnId) {
+        reply = replies.get(mossReplyKey(runId, turnId));
+        if (!reply) return;
+        if (chunkId) {
+          target = reply.chunks.get(chunkId);
+          if (!target || target.acked || target.stopped) return;
+        } else {
+          target = openChunk(reply);
+          if (!target) return;
+        }
+      } else {
+        reply = latestReplyKey ? replies.get(latestReplyKey) : undefined;
+        target = reply ? openChunk(reply) : undefined;
+        if (!reply || !target) return;
+      }
+      reportPlaybackStopped(reply, target.context.chunkId, playedMs);
+    },
+    reportStopped(context, playedMs = 0) {
+      if (stopped) return;
+      const runId = contextId(context?.runId);
+      const turnId = contextId(context?.turnId);
+      if (!runId || !turnId) return;
+      const reply = replies.get(mossReplyKey(runId, turnId));
+      if (!reply) return;
+      reportPlaybackStopped(reply, contextId(context?.chunkId) || undefined, playedMs);
+    },
+    commentary(text, delegationId, status = "completed") {
+      if (stopped || state !== "ready") return;
+      const content = text.trim().slice(0, 2_000);
+      if (!content) return;
+      sendFrame(JSON.stringify({
+        action: "session.commentary.append", content, status,
+        ...(delegationId ? { delegation_id: delegationId } : {}),
+      }));
+    },
+    thinking(text, delegationId) {
+      if (stopped || state !== "ready") return;
+      const content = text.trim().slice(0, 2_000);
+      if (!content) return;
+      sendFrame(JSON.stringify({
+        action: "session.thinking.append", content,
+        ...(delegationId ? { delegation_id: delegationId } : {}),
+      }));
+    },
+    cancelDelegation(delegationId, reason) {
+      if (stopped || state !== "ready") return;
+      sendFrame(JSON.stringify({
+        action: "session.delegation.cancel", delegation_id: delegationId,
+        ...(reason?.trim() ? { reason: reason.trim().slice(0, 200) } : {}),
+      }));
+    },
+    setMuted(next) { muted = next; },
+    close(reason = "MengBot hung up") {
+      if (stopped) return;
+      stopped = true;
+      clearHandshakeTimer();
+      try { socket.close(1000, reason); } catch { /* already gone */ }
+    },
+  };
+}
+
 /** Opens a session and hands the app its audio and events. Rejects with words for the person when the vendor refuses. */
 export async function openDomesticSession(
   config: DomesticSessionConfig,
@@ -459,6 +954,8 @@ export async function openDomesticSession(
   if (problem) throw new Error(problem);
   // Seeduplex is a different wire protocol, not an OpenAI-compatible dialect: it has its own session lifecycle.
   if (provider.protocol === "seeduplex") return openSeeduplexSession(config, provider, onEvent, deps);
+  // MOSS-Live has its own attach/configure/receipt state machine, kept apart from the OpenAI-compatible path.
+  if (provider.protocol === "moss") return openMossSession(config, provider, onEvent, deps);
   const connect = deps.connect ?? defaultConnect;
   const log = deps.log ?? (() => {});
   const socket = connect(domesticUrl(config), domesticHeaders(config));
@@ -471,47 +968,21 @@ export async function openDomesticSession(
     throw new Error((await refusedReason(refusal, provider)) ?? connectReason(provider, opened.reason));
   }
   let closed = false;
-  // MOSS names each audio chunk's run, turn and chunk before it sends it, and asks for them back in the receipts.
-  let heard: DomesticAudioContext | undefined;
-  let next: DomesticAudioContext | undefined;
-  let microphone = false;
+  // OpenAI-compatible vendors: audio arrives as response.audio.delta events and playback state is theirs.
   socket.on("message", (data, isBinary) => {
     if (isBinary) {
-      const pcm = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
-      onEvent({ kind: "audio", pcm, ...(next ? { context: next } : {}) });
-      next = undefined;
+      onEvent({ kind: "audio", pcm: Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer) });
       return;
     }
-    const raw = typeof data === "string" ? data : String(data);
-    if (provider.protocol === "moss") {
-      const context = mossAudioContext(raw);
-      if (context) { next = context; heard = context; return; }
-    }
+    const raw = typeof data === "string" ? data : Buffer.isBuffer(data) ? data.toString("utf8") : String(data);
     const event = readDomesticEvent(provider.protocol, raw);
-    if (!event) return;
-    // MOSS takes the microphone switch and the session's instructions only once the session is attached.
-    if (provider.protocol === "moss" && event.kind === "ready" && !microphone) {
-      microphone = true;
-      // Our gateway relays MOSS: pick the offered voice (warm female by default) before anyone speaks.
-      if (provider.id === "mengbot") {
-        const asked = config.voice?.trim() ?? "";
-        // An offered voice or a MOSS voice id (uuid) chosen by the person; anything else falls back to the warm default.
-        const chosen = provider.voices.some((option) => option.id === asked) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(asked) ? asked : provider.voices[0]?.id;
-        if (chosen) socket.send(domesticVoiceFrame(chosen));
-      }
-      const instructions = config.instructions?.trim();
-      if (instructions) socket.send(domesticInstructionsFrame(instructions));
-      // The assistant greets first: the app asks the voice to read our opening line aloud, nobody has spoken yet.
-      const greeting = config.greeting?.trim();
-      if (greeting) socket.send(domesticGreetingFrame(greeting));
-      socket.send(domesticMicFrame(true));
-    }
-    onEvent(event);
+    if (event) onEvent(event);
   });
   socket.on("error", (error) => {
     if (closed) return;
     closed = true;
     log(`[live] ${provider.name} socket error: ${error.message}`);
+    try { socket.close(1000, "provider error"); } catch { /* already gone */ }
     onEvent({ kind: "ended", reason: `${provider.name} dropped the call: ${error.message}` });
   });
   socket.on("close", (code, reason) => {
@@ -530,54 +1001,20 @@ export async function openDomesticSession(
       if (closed || socket.readyState !== OPEN) return;
       socket.send(domesticAudioFrame(provider.protocol, pcm));
     },
-    acknowledgePlayed(context) {
-      // A receipt the page sends without the vendor's ids still names the chunk that just played.
-      const frame = domesticAckFrame(provider.protocol, { ...heard, ...context });
-      if (!frame || closed || socket.readyState !== OPEN) return;
-      socket.send(frame);
-    },
-    completeReply(context) {
-      // No chunk id: the reply's own receipt, sent once its last chunk has played.
-      const frame = domesticAckFrame(provider.protocol, { ...heard, ...context, chunkId: undefined });
-      if (!frame || closed || socket.readyState !== OPEN) return;
-      socket.send(frame);
-    },
-    interrupt(playedMs = 0) {
+    acknowledgePlayed() { /* Only MOSS has per-chunk playback receipts; openai-ws keeps playback state itself. */ },
+    completeReply() { /* Only MOSS has a reply-level playback receipt. */ },
+    interrupt(playedMs = 0, context) {
       if (closed || socket.readyState !== OPEN) return;
-      socket.send(domesticInterruptFrame(provider.protocol, { ...heard, playedMs }));
+      const frame = domesticInterruptFrame(provider.protocol, { ...context, playedMs });
+      if (frame) socket.send(frame);
     },
-    commentary(text, delegationId, status = "completed") {
-      if (provider.protocol !== "moss" || closed || socket.readyState !== OPEN) return;
-      const content = text.trim().slice(0, 2_000);
-      if (!content) return;
-      socket.send(JSON.stringify({
-        action: "session.commentary.append", content, status,
-        ...(delegationId ? { delegation_id: delegationId } : {}),
-      }));
-    },
-    thinking(text, delegationId) {
-      if (provider.protocol !== "moss" || closed || socket.readyState !== OPEN) return;
-      const content = text.trim().slice(0, 2_000);
-      if (!content) return;
-      socket.send(JSON.stringify({
-        action: "session.thinking.append", content,
-        ...(delegationId ? { delegation_id: delegationId } : {}),
-      }));
-    },
-    cancelDelegation(delegationId, reason) {
-      if (provider.protocol !== "moss" || closed || socket.readyState !== OPEN) return;
-      socket.send(JSON.stringify({
-        action: "session.delegation.cancel", delegation_id: delegationId,
-        ...(reason?.trim() ? { reason: reason.trim().slice(0, 200) } : {}),
-      }));
-    },
+    commentary() { /* OpenAI-compatible vendors have no bot delegation/commentary frames. */ },
+    thinking() { /* OpenAI-compatible vendors have no bot thinking frames. */ },
+    cancelDelegation() { /* OpenAI-compatible vendors have no bot delegation to cancel. */ },
     close(reason = "MengBot hung up") {
       if (closed) return;
       closed = true;
-      // MOSS ends a session by closing the socket; an unknown action would come back as an error first.
-      if (provider.protocol !== "moss") {
-        try { socket.send(JSON.stringify({ type: "close" })); } catch { /* already gone */ }
-      }
+      try { socket.send(JSON.stringify({ type: "close" })); } catch { /* already gone */ }
       try { socket.close(1000, reason); } catch { /* already gone */ }
     },
   };
@@ -908,6 +1345,10 @@ function waitForReady(socket: DomesticSocket, protocol: DomesticLiveProvider["pr
       const event = readDomesticEvent(protocol, typeof data === "string" ? data : String(data));
       if (!event) return;
       if (event.kind === "ready" || event.kind === "audio" || event.kind === "transcript") { clearTimeout(timer); resolve({ ok: true }); }
+      if (event.kind === "warning" && (event.code === "provider_error" || event.code === "session_closing")) {
+        clearTimeout(timer);
+        resolve({ ok: false, reason: event.reason });
+      }
       if (event.kind === "ended") { clearTimeout(timer); resolve({ ok: false, reason: event.reason }); }
     });
     socket.on("error", (error) => { clearTimeout(timer); resolve({ ok: false, reason: error.message }); });

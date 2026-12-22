@@ -215,6 +215,7 @@ import { createLiveSession, liveAttachUrl, liveHistoryFrom, LiveSessionError, ty
 import { LiveCallController, LiveCallSignedOutError, openLiveSocket } from "./live/live-call-controller.ts";
 import { liveCallSettings, liveDomesticSettings, liveSettingsFor, saveLiveSettings } from "./live/live-settings.ts";
 import { probeDomesticSession } from "./live/live-domestic.ts";
+import { domesticHistoryFrom } from "./live/domestic-history.ts";
 import { DomesticLiveCalls, domesticLiveGreeting, domesticLiveInstructions } from "./live/live-domestic-call.ts";
 import { createLiveDomesticRoutes } from "./routes/live-domestic.ts";
 import { azureLiveCallRefusal, liveScopeRefusal } from "./live/live-access.ts";
@@ -5473,7 +5474,7 @@ const domesticLiveCalls = new DomesticLiveCalls({
 });
 ROUTES.push(createLiveDomesticRoutes({
   upgrades,
-  config: (botId) => {
+  config: (botId, threadId) => {
     const domestic = liveDomesticSettings(cfg);
     if (!domestic) return null;
     // The voice model speaks as the bot whose call this is, so it is told that bot's name, job and description.
@@ -5486,6 +5487,9 @@ ROUTES.push(createLiveDomesticRoutes({
       key: liveCallSettings(cfg).key,
       voice: role?.voice?.trim() || cfg.live?.voice || "",
       instructions: domesticLiveInstructions(bot, role),
+      // Calls start without the vendor knowing this chat. Freeze the visible chat's ordinary text now,
+      // at call setup, and let the MOSS session replay that same snapshot into a new vendor session.
+      history: domesticHistoryFrom(store.activePath(threadId)),
       // It introduces itself by name before the person says anything (unless this bot's role turned that off).
       ...(role?.greetingEnabled === false ? {} : { greeting: domesticLiveGreeting(bot, role) }),
       // The bot does the work; the voice model asks for it and speaks the answer.

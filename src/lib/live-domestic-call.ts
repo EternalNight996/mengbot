@@ -20,6 +20,40 @@ export interface DomesticAudioInfo {
   outputRate: number;
 }
 
+/** Names one assistant audio chunk on the bridge (the provider's run/turn/chunk ids). */
+export interface DomesticAudioContext {
+  runId?: string;
+  turnId?: string;
+  chunkId?: string;
+}
+
+/** Non-terminal transport state reported by the bridge while it keeps the call open. */
+export interface DomesticAudioStatus {
+  state: "reconnecting" | "reconnected" | "failed";
+  reason?: string;
+  attempt?: number;
+  maxAttempts?: number;
+  delayMs?: number;
+}
+
+/** A recoverable provider/bridge warning: shown to the person, never a reason to end the call. */
+export interface DomesticAudioWarning {
+  code: string;
+  reason: string;
+  providerCode?: string;
+}
+
+/** Phrases that ask the assistant to stop speaking. `phrases` match inside an utterance, `wholeUtterance` only as the entire utterance. */
+export interface BargeInConfig {
+  phrases: readonly string[];
+  wholeUtterance: readonly string[];
+}
+
+export const DEFAULT_BARGE_IN_CONFIG: BargeInConfig = {
+  phrases: ["先打断", "打断一下", "打断", "先别说了", "别说了", "打住", "停一下", "先停一下", "暂停一下", "等一下", "等等", "等一等", "停一停"],
+  wholeUtterance: ["停", "先停", "暂停", "停停"],
+};
+
 export interface DomesticAudioHandlers {
   onReady(info: DomesticAudioInfo): void;
   onCaption(role: "user" | "assistant", text: string): void;
@@ -27,6 +61,10 @@ export interface DomesticAudioHandlers {
   onEnded(reason: string): void;
   /** Something the call should say about itself while it stays open: silent reception, for one. */
   onNotice?(text: string): void;
+  /** Reconnect progress. These states keep the microphone, player and socket alive. */
+  onStatus?(status: DomesticAudioStatus): void;
+  /** A recoverable provider problem. Never terminal: the call stays open until the person hangs up. */
+  onWarning?(warning: DomesticAudioWarning): void;
 }
 
 export interface DomesticAudio {
@@ -45,6 +83,24 @@ export interface DomesticAudioDeps {
   path?: string;
   /** Optional downlink level overrides. Omitted values use the conservative defaults in live-audio-dsp. */
   playback?: DomesticPlaybackSettings;
+  /** Overrides for the spoken phrases that interrupt the assistant locally. */
+  bargeIn?: Partial<BargeInConfig>;
+}
+
+/** Folds case, whitespace and punctuation away so “先打断！” and “先 打断” match the same phrase. */
+export function normalizeUtterance(text: string): string {
+  return typeof text === "string" ? text.replace(/[\s\p{P}\p{S}]+/gu, "").toLowerCase() : "";
+}
+
+/** True when a user's transcript asks the assistant to stop. Short cues such as “停” only count as a complete utterance. */
+export function isBargeInUtterance(text: string, config: BargeInConfig = DEFAULT_BARGE_IN_CONFIG): boolean {
+  const normalized = normalizeUtterance(text);
+  if (!normalized) return false;
+  if (config.wholeUtterance.some((cue) => normalizeUtterance(cue) === normalized)) return true;
+  return config.phrases.some((phrase) => {
+    const needle = normalizeUtterance(phrase);
+    return needle.length > 0 && normalized.includes(needle);
+  });
 }
 
 /** Float samples to the signed 16-bit little-endian bytes both protocols carry. */
@@ -74,6 +130,35 @@ function announcedRate(value: unknown, fallback: number): number {
   const numeric = Number(value);
   return Number.isFinite(numeric) && numeric > 0 ? Math.round(numeric) : fallback;
 }
+
+function wholeNumber(value: unknown): number | undefined {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric >= 0 ? Math.round(numeric) : undefined;
+}
+
+const contextField = (value: unknown): string => (typeof value === "string" ? value.trim().slice(0, 512) : "");
+
+/** Reads the ids a bridge control named. Missing or blank fields are omitted; ids are never invented here. */
+function parseAudioContext(value: unknown): DomesticAudioContext | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const context = cleanContext({ runId: contextField(record.runId), turnId: contextField(record.turnId), chunkId: contextField(record.chunkId) });
+  return context;
+}
+
+function cleanContext(input: { runId?: unknown; turnId?: unknown; chunkId?: unknown }): DomesticAudioContext | undefined {
+  const runId = contextField(input.runId);
+  const turnId = contextField(input.turnId);
+  const chunkId = contextField(input.chunkId);
+  const context: DomesticAudioContext = { ...(runId ? { runId } : {}), ...(turnId ? { turnId } : {}), ...(chunkId ? { chunkId } : {}) };
+  return Object.keys(context).length ? context : undefined;
+}
+
+const completeContext = (context: DomesticAudioContext | undefined): context is Required<DomesticAudioContext> =>
+  Boolean(context?.runId && context.turnId && context.chunkId);
+
+const replyKeyOf = (context: DomesticAudioContext | undefined): string | undefined =>
+  context?.runId && context.turnId ? `${context.runId}\u0000${context.turnId}` : undefined;
 
 /** Opens the call: one socket to the server, one microphone, one player. */
 export async function openDomesticAudio(
@@ -109,8 +194,42 @@ export async function openDomesticAudio(
     wake(player);
     wake(capture ?? undefined);
   };
+  const bargeInConfig: BargeInConfig = {
+    phrases: deps.bargeIn?.phrases ?? DEFAULT_BARGE_IN_CONFIG.phrases,
+    wholeUtterance: deps.bargeIn?.wholeUtterance ?? DEFAULT_BARGE_IN_CONFIG.wholeUtterance,
+  };
   let nextAt = player.currentTime;
-  const playing = new Set<AudioBufferSourceNode>();
+  interface PlaybackEntry {
+    node: AudioBufferSourceNode;
+    buffer: AudioBuffer;
+    context?: DomesticAudioContext;
+    /** When the player clock says this chunk starts sounding (it may be queued behind earlier chunks). */
+    startedAt: number;
+    durationMs: number;
+    generation: number;
+    completed: boolean;
+    suppressed: boolean;
+    stoppedPlayedMs: number;
+  }
+  /** Unfinished downlink chunks, in playback order. The first entry is the one currently sounding (or about to). */
+  const playing = new Map<AudioBufferSourceNode, PlaybackEntry>();
+  /** Recently finished or force-stopped chunks, used to answer a stop that arrives just after playback ended. */
+  const settled: PlaybackEntry[] = [];
+  const knownNodes: PlaybackEntry[] = [];
+  /** Bumped by every forced stop. Late callbacks from an older generation can never acknowledge. */
+  let playbackGeneration = 0;
+  /** `audio.context` names only the binary frame that follows it. */
+  let pendingAudioContext: DomesticAudioContext | undefined;
+  /** Once the bridge uses contextual audio, a bare binary is an orphan (or a stale legacy frame) and is not played. */
+  let contextualAudio = false;
+  /** Replies/chunks already stopped (locally or by the provider). Their late audio is dropped, never re-queued. */
+  const suppressedReplies = new Set<string>();
+  const suppressedChunks = new Set<string>();
+  /** Vendor stop notifications already answered; repeated stop/interrupted frames are idempotent. */
+  const handledInterrupts = new Set<string>();
+  /** Legacy id-less stops have no reply key; their resolved playback node still identifies a repeated event. */
+  const handledInterruptEntries = new WeakSet<PlaybackEntry>();
+  let lastReconnectingAttempt: number | undefined;
   let microphone: MediaStream | null = null;
   let capture: AudioContext | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
@@ -155,14 +274,69 @@ export async function openDomesticAudio(
     return playbackInput;
   };
 
-  const silence = () => {
-    for (const node of playing) { try { node.stop(); } catch { /* already stopped */ } }
-    playing.clear();
-    nextAt = player.currentTime;
+  const rememberKey = (set: Set<string>, key: string) => {
+    set.delete(key);
+    set.add(key);
+    while (set.size > 256) {
+      const oldest = set.values().next().value;
+      if (oldest === undefined) break;
+      set.delete(oldest);
+    }
+  };
+  const suppressContext = (context: DomesticAudioContext | undefined) => {
+    const reply = replyKeyOf(context);
+    if (reply) rememberKey(suppressedReplies, reply);
+    if (context?.chunkId) rememberKey(suppressedChunks, context.chunkId);
+  };
+  const isSuppressedContext = (context: DomesticAudioContext | undefined): boolean => {
+    if (!context) return false;
+    if (context.chunkId && suppressedChunks.has(context.chunkId)) return true;
+    const reply = replyKeyOf(context);
+    return Boolean(reply && suppressedReplies.has(reply));
+  };
+  const contextSnapshot = (entry: PlaybackEntry | undefined): DomesticAudioContext | undefined =>
+    entry?.context ? cleanContext(entry.context) : undefined;
+  const rememberSettled = (entry: PlaybackEntry) => {
+    settled.push(entry);
+    while (settled.length > 64) settled.shift();
   };
 
-  const play = (pcm: Int16Array) => {
+  /** Milliseconds actually heard from one chunk: never negative, never more than its buffer, zero for merely queued chunks. */
+  const playedMsOf = (entry: PlaybackEntry): number => {
+    if (entry.completed) return Math.round(entry.durationMs);
+    if (entry.suppressed) return Math.round(entry.stoppedPlayedMs);
+    const elapsed = (player.currentTime - entry.startedAt) * 1000;
+    const bounded = Number.isFinite(elapsed) ? Math.max(0, Math.min(entry.durationMs, elapsed)) : 0;
+    return Math.round(bounded);
+  };
+
+  /**
+   * Forced stop shared by local barge-in, vendor interruption and final shutdown. Every unfinished node is marked
+   * suppressed BEFORE its source is stopped, so the browser's later `onended` can never masquerade as natural completion.
+   * Returns the nodes that were still unfinished, in playback order, with their audible progress snapshotted.
+   */
+  const stopPlayback = (): PlaybackEntry[] => {
+    const stopped = Array.from(playing.values());
+    const played = new Map<PlaybackEntry, number>();
+    for (const entry of stopped) played.set(entry, playedMsOf(entry));
+    for (const entry of stopped) {
+      entry.suppressed = true;
+      entry.stoppedPlayedMs = played.get(entry) ?? 0;
+      suppressContext(entry.context);
+      try { entry.node.stop(); } catch { /* already stopped */ }
+    }
+    playing.clear();
+    playbackGeneration += 1;
+    nextAt = player.currentTime;
+    // A context whose binary had not arrived yet also belongs to the reply being abandoned.
+    pendingAudioContext = undefined;
+    if (stopped[0]) rememberSettled(stopped[0]);
+    return stopped;
+  };
+
+  const play = (pcm: Int16Array, context?: DomesticAudioContext) => {
     if (!pcm.length) return;
+    if (context && isSuppressedContext(context)) return;
     receivedBytes += pcm.length * 2;
     const buffer = player.createBuffer(1, pcm.length, outputRate);
     buffer.copyToChannel(toFloat32(pcm), 0);
@@ -172,13 +346,127 @@ export async function openDomesticAudio(
     const startAt = Math.max(player.currentTime + 0.02, nextAt);
     node.start(startAt);
     nextAt = startAt + buffer.duration;
-    playing.add(node);
-    node.onended = () => {
-      playing.delete(node);
-      if (finished || socket.readyState !== socket.OPEN) return;
-      // The provider frees a reply once it has been heard, so acknowledge after it plays.
-      socket.send(JSON.stringify({ type: "ack" }));
+    const entry: PlaybackEntry = {
+      node, buffer, context, startedAt: startAt, durationMs: buffer.duration * 1000,
+      generation: playbackGeneration, completed: false, suppressed: false, stoppedPlayedMs: 0,
     };
+    playing.set(node, entry);
+    knownNodes.push(entry);
+    while (knownNodes.length > 128) knownNodes.shift();
+    node.onended = () => {
+      // Duplicate onended, a forced stop, or a callback from an older playback generation: never an acknowledgement.
+      if (entry.completed || entry.suppressed || entry.generation !== playbackGeneration) return;
+      if (!playing.has(node)) return;
+      entry.completed = true;
+      playing.delete(node);
+      rememberSettled(entry);
+      if (finished || socket.readyState !== socket.OPEN) return;
+      // Only a naturally, completely played chunk earns its acknowledgement, echoing exactly the context it arrived with.
+      if (completeContext(entry.context)) {
+        socket.send(JSON.stringify({ type: "ack", context: { runId: entry.context.runId, turnId: entry.context.turnId, chunkId: entry.context.chunkId } }));
+      } else if (!entry.context) {
+        // Non-MOSS providers have no chunk ids; keep the old receipt for compatibility (the bridge ignores it).
+        socket.send(JSON.stringify({ type: "ack" }));
+      }
+    };
+  };
+
+  /**
+   * Works out whose playback a vendor stop refers to and how much of it was really heard. The vendor may name only
+   * run/turn; the chunk id comes from the node currently playing (or the one that just finished). With no usable
+   * ids at all the frame is omitted: empty ids are never sent.
+   */
+  const resolveInterruptedTarget = (incoming: DomesticAudioContext | undefined): { context?: DomesticAudioContext; playedMs: number; entry?: PlaybackEntry } => {
+    const active = Array.from(playing.values());
+    if (incoming?.chunkId) {
+      // An explicit chunk id is authoritative: do not substitute a different chunk of the same reply.
+      let target = active.find((entry) => entry.context?.chunkId === incoming.chunkId);
+      for (let index = knownNodes.length - 1; !target && index >= 0; index--) {
+        if (knownNodes[index]!.context?.chunkId === incoming.chunkId) target = knownNodes[index];
+      }
+      const context = cleanContext({
+        runId: incoming.runId ?? target?.context?.runId,
+        turnId: incoming.turnId ?? target?.context?.turnId,
+        chunkId: incoming.chunkId,
+      });
+      return { context, playedMs: target ? playedMsOf(target) : 0, ...(target ? { entry: target } : {}) };
+    }
+    if (incoming?.runId && incoming?.turnId) {
+      const reply = replyKeyOf(incoming);
+      const target = active.find((entry) => replyKeyOf(entry.context) === reply)
+        ?? [...settled].reverse().find((entry) => replyKeyOf(entry.context) === reply);
+      return {
+        context: cleanContext({ runId: incoming.runId, turnId: incoming.turnId, chunkId: target?.context?.chunkId }),
+        playedMs: target ? playedMsOf(target) : 0,
+        ...(target ? { entry: target } : {}),
+      };
+    }
+    // Old shape without ids: report on the oldest unfinished chunk, or on the chunk played most recently.
+    const target = active[0] ?? settled[settled.length - 1];
+    return { context: contextSnapshot(target), playedMs: target ? playedMsOf(target) : 0, ...(target ? { entry: target } : {}) };
+  };
+
+  /** The person (or a local keyword) interrupts: silence the old reply first, then tell the provider what was heard. */
+  const bargeIn = (reason: string) => {
+    if (finished) return;
+    void reason; // categorises the local trigger; the bridge's interrupt frame carries measured progress, not a reason.
+    const activeHead = playing.values().next().value as PlaybackEntry | undefined;
+    const context = contextSnapshot(activeHead);
+    const playedMs = activeHead ? playedMsOf(activeHead) : 0;
+    stopPlayback();
+    // Even a just-finished reply is remembered as stopped: late vendor audio for it must not start speaking again.
+    suppressContext(context ?? settled[settled.length - 1]?.context);
+    if (socket.readyState !== socket.OPEN) return;
+    const frame: { type: "interrupt"; playedMs: number; context?: DomesticAudioContext } = { type: "interrupt", playedMs };
+    if (context?.runId && context.turnId) frame.context = context;
+    socket.send(JSON.stringify(frame));
+  };
+
+  /** Vendor stop/interrupted: stop immediately, acknowledge the real progress once, and let the next reply play normally. */
+  const handleProviderInterrupted = (rawContext: unknown) => {
+    const incoming = parseAudioContext(rawContext);
+    const target = resolveInterruptedTarget(incoming);
+    const key = replyKeyOf(target.context) ?? target.context?.chunkId ?? replyKeyOf(incoming) ?? incoming?.chunkId;
+    if (key) {
+      if (handledInterrupts.has(key)) return;
+      rememberKey(handledInterrupts, key);
+    } else if (target.entry) {
+      if (handledInterruptEntries.has(target.entry)) return;
+      handledInterruptEntries.add(target.entry);
+    }
+    // Suppress the named reply too, in case its first audio frame has not reached the player yet.
+    suppressContext(incoming);
+    suppressContext(target.context);
+    stopPlayback();
+    suppressContext(target.context);
+    if (target.context?.runId && target.context.turnId && socket.readyState === socket.OPEN) {
+      const context: DomesticAudioContext = {
+        runId: target.context.runId,
+        turnId: target.context.turnId,
+        ...(target.context.chunkId ? { chunkId: target.context.chunkId } : {}),
+      };
+      socket.send(JSON.stringify({ type: "interrupt-ack", context, playedMs: Math.max(0, Math.round(target.playedMs)) }));
+    }
+    handlers.onInterrupted();
+  };
+
+  const reportReconnecting = (reason: unknown, attemptValue: unknown, maxValue: unknown, delayValue?: unknown) => {
+    const attempt = wholeNumber(attemptValue);
+    const maxAttempts = wholeNumber(maxValue);
+    const delayMs = wholeNumber(delayValue);
+    // The bridge sends a typed status frame immediately followed by its legacy reconnecting frame for the same attempt.
+    if (attempt !== undefined && lastReconnectingAttempt === attempt) return;
+    if (attempt !== undefined) lastReconnectingAttempt = attempt;
+    stage = "reconnecting to the provider";
+    // The call is still open; a "no audio yet" hint must not overwrite or outlive the reconnect hint.
+    if (noticeTimer !== null) { clearTimeout(noticeTimer); noticeTimer = null; }
+    handlers.onStatus?.({
+      state: "reconnecting",
+      ...(typeof reason === "string" && reason ? { reason } : {}),
+      ...(attempt !== undefined ? { attempt } : {}),
+      ...(maxAttempts !== undefined ? { maxAttempts } : {}),
+      ...(delayMs !== undefined ? { delayMs } : {}),
+    });
   };
 
   const stopMicrophone = (stream: MediaStream | null) => {
@@ -247,12 +535,21 @@ export async function openDomesticAudio(
 
   socket.onmessage = (event: MessageEvent) => {
     if (finished) return;
-    if (event.data instanceof ArrayBuffer) { play(new Int16Array(event.data)); return; }
+    if (event.data instanceof ArrayBuffer) {
+      // Bind the pending context to exactly this binary frame, whether or not it is played.
+      const context = pendingAudioContext;
+      pendingAudioContext = undefined;
+      // Contextual providers always name their audio. A bare frame here is an orphan or belongs to a stopped reply.
+      if (!context && contextualAudio) return;
+      play(new Int16Array(event.data), context);
+      return;
+    }
     if (typeof event.data !== "string") return;
-    let message: { kind?: unknown; provider?: unknown; inputRate?: unknown; outputRate?: unknown; role?: unknown; text?: unknown; reason?: unknown };
+    let message: Record<string, unknown>;
     try { message = JSON.parse(event.data); } catch { return; }
     if (message.kind === "ready") {
       stage = "connected, waiting for a reply";
+      lastReconnectingAttempt = undefined;
       outputRate = announcedRate(message.outputRate, outputRate);
       // The first ready negotiates the uplink rate. Later ready frames cannot retune an already-running encoder.
       if (!microphoneStarted) inputRate = announcedRate(message.inputRate, inputRate);
@@ -274,10 +571,47 @@ export async function openDomesticAudio(
         handlers.onEnded(reason);
       });
     } else if (message.kind === "transcript") {
-      handlers.onCaption(message.role === "user" ? "user" : "assistant", String(message.text ?? ""));
+      const role = message.role === "user" ? "user" : "assistant";
+      const text = String(message.text ?? "");
+      handlers.onCaption(role, text);
+      // Local barge-in is decided from the user's own partial/final transcript, without waiting for the model.
+      // It stops old playback and sends the interrupt frame only; the microphone, socket and call stay up.
+      if (role === "user" && isBargeInUtterance(text, bargeInConfig)) bargeIn("local-keyword");
+    } else if (message.kind === "audio.context") {
+      contextualAudio = true;
+      pendingAudioContext = parseAudioContext(message.context);
     } else if (message.kind === "interrupted") {
-      silence();
-      handlers.onInterrupted();
+      handleProviderInterrupted(message.context);
+    } else if (message.kind === "status") {
+      const state = String(message.state ?? "");
+      if (state === "reconnecting") {
+        reportReconnecting(message.reason, message.attempt, message.maxAttempts, message.delayMs);
+      } else if (state === "reconnected") {
+        lastReconnectingAttempt = undefined;
+        stage = "connected, waiting for a reply";
+        handlers.onStatus?.({ state: "reconnected" });
+      } else if (state === "failed") {
+        stage = "connection interrupted, keeping the call open";
+        if (noticeTimer !== null) { clearTimeout(noticeTimer); noticeTimer = null; }
+        handlers.onStatus?.({
+          state: "failed",
+          ...(typeof message.reason === "string" && message.reason ? { reason: message.reason } : {}),
+        });
+      }
+    } else if (message.kind === "reconnecting") {
+      reportReconnecting(message.reason, message.attempt, message.maxAttempts, message.delayMs);
+    } else if (message.kind === "warning") {
+      const reason = typeof message.reason === "string" ? message.reason : "";
+      const code = typeof message.code === "string" && message.code ? message.code : "provider_warning";
+      if (code === "reconnect_exhausted") {
+        stage = "connection interrupted, keeping the call open";
+        if (noticeTimer !== null) { clearTimeout(noticeTimer); noticeTimer = null; }
+      }
+      handlers.onWarning?.({
+        code,
+        reason,
+        ...(typeof message.providerCode === "string" && message.providerCode ? { providerCode: message.providerCode } : {}),
+      });
     } else if (message.kind === "ended") {
       if (finished) return;
       const reason = `${String(message.reason ?? "The provider ended the call.")} — ${where()}`;
@@ -311,7 +645,7 @@ export async function openDomesticAudio(
     uplink?.stop();
     packetizer?.reset();
     resampler?.reset();
-    silence();
+    stopPlayback();
     stopMicrophone(microphone);
     microphone = null;
     if (processor) processor.onaudioprocess = null;
@@ -351,8 +685,7 @@ export async function openDomesticAudio(
       packetizer?.reset();
     },
     interrupt() {
-      silence();
-      if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "interrupt" }));
+      bargeIn("local");
     },
     hangUp() {
       if (finished) return;

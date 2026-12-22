@@ -3,7 +3,7 @@ import type { AddressInfo, Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { domesticLiveProvider } from "../../shared/live-providers.ts";
-import { DomesticLiveCalls } from "./live-domestic-call.ts";
+import { DomesticLiveCalls, type DomesticHandoff } from "./live-domestic-call.ts";
 import type { DomesticAudioContext, DomesticEvent, DomesticSession, DomesticSessionConfig } from "./live-domestic.ts";
 
 /** A stand-in vendor session: records what the bridge asked of it, without any network or credential. */
@@ -15,6 +15,8 @@ class FakeSession implements DomesticSession {
   readonly acks: DomesticAudioContext[] = [];
   readonly completed: DomesticAudioContext[] = [];
   readonly interrupts: Array<number | undefined> = [];
+  readonly interruptContexts: Array<DomesticAudioContext | undefined> = [];
+  readonly stopped: Array<{ context: DomesticAudioContext; playedMs?: number }> = [];
   readonly commentaryCalls: Array<[string, string | undefined]> = [];
   readonly thinkingCalls: Array<[string, string | undefined]> = [];
   readonly cancelled: Array<[string, string | undefined]> = [];
@@ -23,7 +25,11 @@ class FakeSession implements DomesticSession {
   sendPcm(pcm: Buffer): void { this.pcm.push(Buffer.from(pcm)); }
   acknowledgePlayed(context: DomesticAudioContext): void { this.acks.push({ ...context }); }
   completeReply(context: DomesticAudioContext): void { this.completed.push({ ...context }); }
-  interrupt(playedMs?: number): void { this.interrupts.push(playedMs); }
+  interrupt(playedMs?: number, context?: DomesticAudioContext): void {
+    this.interrupts.push(playedMs);
+    this.interruptContexts.push(context ? { ...context } : undefined);
+  }
+  reportStopped(context: DomesticAudioContext, playedMs?: number): void { this.stopped.push({ context: { ...context }, playedMs }); }
   commentary(text: string, delegationId?: string): void { this.commentaryCalls.push([text, delegationId]); }
   thinking(text: string, delegationId?: string): void { this.thinkingCalls.push([text, delegationId]); }
   cancelDelegation(delegationId: string, reason?: string): void { this.cancelled.push([delegationId, reason]); }
@@ -33,6 +39,13 @@ class FakeSession implements DomesticSession {
 
 interface Frame { text?: string; binary?: Buffer }
 
+interface Opening {
+  onEvent: (event: DomesticEvent) => void;
+  settled: boolean;
+  resolve: (session: DomesticSession) => void;
+  reject: (error: Error) => void;
+}
+
 interface Rig {
   server: Server;
   port: number;
@@ -40,8 +53,10 @@ interface Rig {
   sessions: FakeSession[];
   clients: WebSocket[];
   configs: DomesticSessionConfig[];
+  openings: Opening[];
   ended: Array<{ reason: string; spoken: Array<{ role: string; text: string }> }>;
   emit: (event: DomesticEvent) => void;
+  emitFrom: (index: number, event: DomesticEvent) => void;
   pendingOpen: () => boolean;
   resolveOpen: () => FakeSession;
   rejectOpen: (error: Error) => void;
@@ -58,19 +73,29 @@ async function until(check: () => boolean, label: string, timeoutMs = 1_500): Pr
   }
 }
 
-async function rig(): Promise<Rig> {
-  let deliver: (event: DomesticEvent) => void = () => { throw new Error("vendor event sink not installed"); };
-  let settleOpen: ((session: DomesticSession) => void) | null = null;
-  let failOpen: ((error: Error) => void) | null = null;
+async function rig(options: {
+  delegate?: (handoff: DomesticHandoff) => Promise<string | null>;
+  retry?: { maxAttempts?: number; baseDelayMs?: number; maxDelayMs?: number };
+} = {}): Promise<Rig> {
   const sessions: FakeSession[] = [];
   const configs: DomesticSessionConfig[] = [];
+  const openings: Opening[] = [];
   const ended: Rig["ended"] = [];
+  const currentOpening = (): Opening | undefined => [...openings].reverse().find((opening) => !opening.settled);
   const calls = new DomesticLiveCalls({
     log: () => {},
+    ...(options.delegate ? { delegate: options.delegate } : {}),
+    ...(options.retry ? { retry: options.retry } : {}),
     open: (config, onEvent) => {
       configs.push(config);
-      deliver = onEvent;
-      return new Promise<DomesticSession>((resolve, reject) => { settleOpen = resolve; failOpen = reject; });
+      return new Promise<DomesticSession>((resolve, reject) => {
+        openings.push({
+          onEvent,
+          settled: false,
+          resolve: (session) => { resolve(session); },
+          reject: (error) => { reject(error); },
+        });
+      });
     },
   });
   const server = createServer((_request, response) => { response.statusCode = 404; response.end(); });
@@ -86,19 +111,32 @@ async function rig(): Promise<Rig> {
   });
   const port = (server.address() as AddressInfo).port;
   const instance: Rig = {
-    server, port, calls, sessions, clients, configs, ended,
-    emit: (event) => deliver(event),
-    pendingOpen: () => settleOpen !== null,
+    server, port, calls, sessions, clients, configs, openings, ended,
+    emit: (event) => {
+      const opening = openings.at(-1);
+      if (!opening) throw new Error("vendor event sink not installed");
+      opening.onEvent(event);
+    },
+    emitFrom: (index, event) => {
+      const opening = openings[index];
+      if (!opening) throw new Error(`opening ${index} does not exist`);
+      opening.onEvent(event);
+    },
+    pendingOpen: () => currentOpening() !== undefined,
     resolveOpen: () => {
-      if (!settleOpen) throw new Error("bridge did not call open");
+      const opening = currentOpening();
+      if (!opening) throw new Error("bridge did not call open");
+      opening.settled = true;
       const session = new FakeSession();
       sessions.push(session);
-      settleOpen(session);
+      opening.resolve(session);
       return session;
     },
     rejectOpen: (error) => {
-      if (!failOpen) throw new Error("bridge did not call open");
-      failOpen(error);
+      const opening = currentOpening();
+      if (!opening) throw new Error("bridge did not call open");
+      opening.settled = true;
+      opening.reject(error);
     },
     connect: async () => {
       const frames: Frame[] = [];
@@ -110,7 +148,7 @@ async function rig(): Promise<Rig> {
       ws.on("error", () => {});
       const closed = new Promise<void>((resolve) => ws.once("close", () => resolve()));
       await new Promise<void>((resolve, reject) => { ws.once("open", () => resolve()); ws.once("error", reject); });
-      await until(() => settleOpen !== null || failOpen !== null, "bridge to start opening the vendor session");
+      await until(() => openings.length > 0, "bridge to start opening the vendor session");
       return { ws, frames, ended: closed };
     },
   };
@@ -228,5 +266,188 @@ describe("DomesticLiveCalls established-call routing", () => {
     expect(events.filter((event) => event.kind === "ended")).toHaveLength(1);
     expect(r.ended).toEqual([{ reason: "vendor refused (HTTP 401)", spoken: [] }]);
     expect(r.sessions).toEqual([]);
+  });
+});
+
+const jsonFrames = (frames: Frame[]): Array<Record<string, unknown>> =>
+  frames.filter((frame) => frame.text !== undefined).map((frame) => JSON.parse(frame.text!) as Record<string, unknown>);
+
+describe("DomesticLiveCalls playback context and controls", () => {
+  it("sends each chunk's context before its binary frame and routes only validated receipts and interruptions", async () => {
+    const r = await rig();
+    const { ws, frames } = await r.connect();
+    r.emit({ kind: "ready", session: "s1" });
+    const opened = r.resolveOpen();
+    await pause(10);
+    const context = { runId: "r1", turnId: "t1", chunkId: "c1" };
+    r.emit({ kind: "audio", pcm: Buffer.from([1, 0]), context });
+    r.emit({ kind: "audio", pcm: Buffer.from([2, 0]) });
+    r.emit({ kind: "interrupted", context: { runId: "r1", turnId: "t1" }, reason: "stop" });
+    await until(() => jsonFrames(frames).some((message) => message.kind === "interrupted"), "audio context and interruption frames");
+    expect(frames.slice(1).map((frame) => frame.binary ? [...frame.binary] : JSON.parse(frame.text!))).toEqual([
+      { kind: "audio.context", context },
+      [1, 0],
+      [2, 0],
+      { kind: "interrupted", context: { runId: "r1", turnId: "t1" }, reason: "stop" },
+    ]);
+
+    ws.send(JSON.stringify({ type: "ack", context }));
+    ws.send(JSON.stringify({ type: "ack" }));
+    ws.send(JSON.stringify({ type: "ack", context: { runId: "", turnId: "", chunkId: "" } }));
+    ws.send(JSON.stringify({ type: "ack", context: "r1/t1/c1" }));
+    ws.send(JSON.stringify({ type: "interrupt", playedMs: 120, context }));
+    ws.send(JSON.stringify({ type: "interrupt-ack", context, playedMs: 40 }));
+    ws.send(JSON.stringify({ type: "interrupt-ack" }));
+    ws.send(JSON.stringify({ type: "interrupt-ack", context: {}, playedMs: 40 }));
+    await until(() => opened.stopped.length === 1, "stopped report to reach the vendor session");
+    await pause(10);
+    expect(opened.acks).toEqual([context]);
+    expect(opened.interrupts).toEqual([120]);
+    expect(opened.interruptContexts).toEqual([context]);
+    expect(opened.stopped).toEqual([{ context, playedMs: 40 }]);
+    expect(opened.commentaryCalls).toEqual([]);
+    expect(opened.closes).toEqual([]);
+  });
+
+  it("forwards provider warnings as non-terminal messages and keeps routing audio afterwards", async () => {
+    const r = await rig();
+    const { ws, frames } = await r.connect();
+    r.emit({ kind: "ready", session: "s1" });
+    const opened = r.resolveOpen();
+    await pause(10);
+    r.emit({ kind: "warning", code: "provider_error", reason: "bad frame", providerCode: "invalid_public_request" });
+    r.emit({ kind: "audio", pcm: Buffer.from([1, 2]) });
+    await until(() => jsonFrames(frames).some((message) => message.kind === "warning"), "warning to reach the renderer");
+    expect(jsonFrames(frames)).toContainEqual({
+      kind: "warning", code: "provider_error", reason: "bad frame", providerCode: "invalid_public_request",
+    });
+    expect(frames.some((frame) => frame.binary?.equals(Buffer.from([1, 2])))).toBe(true);
+    expect(jsonFrames(frames).some((message) => message.kind === "ended")).toBe(false);
+    expect(r.ended).toEqual([]);
+    expect(opened.closes).toEqual([]);
+    expect(ws.readyState).toBe(WebSocket.OPEN);
+  });
+});
+
+describe("DomesticLiveCalls reconnect inside one bridge", () => {
+  it("keeps the page socket, drops stale-generation events and delegation answers, and replays the same frozen config", async () => {
+    const handoffs: DomesticHandoff[] = [];
+    let answer: (value: string | null) => void = () => {};
+    const r = await rig({
+      delegate: (handoff) => {
+        handoffs.push(handoff);
+        return new Promise<string | null>((resolve) => { answer = resolve; });
+      },
+      retry: { maxAttempts: 3, baseDelayMs: 5, maxDelayMs: 20 },
+    });
+    const { ws, frames, ended } = await r.connect();
+    r.emit({ kind: "ready", session: "s1" });
+    const first = r.resolveOpen();
+    await pause(10);
+    r.emit({ kind: "delegation", delegation: { id: "d1", objective: "查一下账单", context: [{ role: "user", content: "帮我看看" }] } });
+    await until(() => handoffs.length === 1, "first delegation to start");
+    ws.send(Buffer.from([1, 1]), { binary: true });
+    await until(() => first.pcm.length === 1, "microphone audio to reach the first session");
+
+    // The vendor link drops after the session was ready: the page is told to wait, not that the call ended.
+    r.emit({ kind: "disconnected", reason: "network lost" });
+    await until(() => jsonFrames(frames).some((message) => message.kind === "reconnecting"), "reconnecting notice");
+    expect(jsonFrames(frames)).toContainEqual({ kind: "status", state: "reconnecting", reason: "network lost", attempt: 1, maxAttempts: 3 });
+    expect(jsonFrames(frames)).toContainEqual({ kind: "reconnecting", attempt: 1, maxAttempts: 3, delayMs: 5, reason: "network lost" });
+    expect(jsonFrames(frames).some((message) => message.kind === "ended")).toBe(false);
+    expect(r.ended).toEqual([]);
+    expect(ws.readyState).toBe(WebSocket.OPEN);
+    expect(first.closes).toEqual(["reconnecting"]);
+
+    // Audio during the backoff and handshake is discarded, never replayed into the next session.
+    ws.send(Buffer.from([9, 9]), { binary: true });
+    await until(() => r.openings.length === 2, "second vendor session to be requested");
+    expect(r.configs[1]).toBe(r.configs[0]);
+    expect(r.openings[1].onEvent).not.toBe(r.openings[0].onEvent);
+
+    // Events and the late answer of the old generation are stale: nothing reaches the page or new session.
+    const pageFramesBeforeStale = frames.length;
+    r.emitFrom(0, { kind: "audio", pcm: Buffer.from([0xee, 0xee]) });
+    r.emitFrom(0, { kind: "interrupted", reason: "stop" });
+    r.emitFrom(0, { kind: "warning", code: "provider_error", reason: "stale warning" });
+    r.emitFrom(0, { kind: "ended", reason: "stale end" });
+    r.emitFrom(0, { kind: "ready", session: "stale" });
+    r.emitFrom(0, { kind: "delegation", delegation: { id: "old", objective: "stale", context: [] } });
+    answer("旧回复不应说出去");
+    await pause(20);
+    expect(frames).toHaveLength(pageFramesBeforeStale);
+    expect(handoffs).toHaveLength(1);
+    expect(r.openings).toHaveLength(2);
+    expect(r.ended).toEqual([]);
+
+    // The new vendor session opens and becomes ready: the page sees recovery, then ready, and audio flows again.
+    const second = r.resolveOpen();
+    await pause(10);
+    ws.send(Buffer.from([2, 2]), { binary: true });
+    await until(() => second.pcm.length === 1, "microphone audio to reach the second session");
+    expect(second.pcm).toEqual([Buffer.from([2, 2])]);
+    r.emit({ kind: "ready", session: "s2" });
+    r.emit({ kind: "audio", pcm: Buffer.from([3, 0]), context: { runId: "r2", turnId: "t2", chunkId: "c2" } });
+    await until(() => jsonFrames(frames).filter((message) => message.kind === "ready").length === 2, "second ready frame");
+    await until(() => frames.some((frame) => frame.binary?.equals(Buffer.from([3, 0]))), "audio from the new session");
+    const messages = jsonFrames(frames);
+    const reconnectedAt = messages.findIndex((message) => message.kind === "status" && message.state === "reconnected");
+    expect(reconnectedAt).toBeGreaterThanOrEqual(0);
+    expect(messages[reconnectedAt + 1]).toEqual({ kind: "ready", provider: "火山引擎 豆包 Seeduplex", inputRate: 16000, outputRate: 24000 });
+    expect(messages).toContainEqual({ kind: "audio.context", context: { runId: "r2", turnId: "t2", chunkId: "c2" } });
+    expect(frames.some((frame) => frame.binary?.equals(Buffer.from([3, 0])))).toBe(true);
+    expect(messages.filter((message) => message.kind === "ready").map((message) => message.provider)).toEqual(["火山引擎 豆包 Seeduplex", "火山引擎 豆包 Seeduplex"]);
+    expect(messages.some((message) => message.kind === "warning")).toBe(false);
+
+    // Delegation on the new generation still works and speaks into the new session only.
+    r.emit({ kind: "delegation", delegation: { id: "d2", objective: "继续", context: [] } });
+    await until(() => handoffs.length === 2, "second delegation to start");
+    answer("新回复");
+    await until(() => second.commentaryCalls.length === 1, "new answer to reach the new session");
+    expect(second.commentaryCalls).toEqual([["新回复", "d2"]]);
+    expect(first.commentaryCalls).toEqual([]);
+    expect(first.cancelled).toEqual([]);
+
+    // Only the person hanging up ends the call.
+    ws.send(JSON.stringify({ type: "close" }));
+    await ended;
+    await pause(25);
+    expect(r.ended).toEqual([{ reason: "hung up", spoken: [] }]);
+    expect(jsonFrames(frames).filter((message) => message.kind === "ended")).toEqual([{ kind: "ended", reason: "hung up" }]);
+    expect(second.closes).toEqual([undefined]);
+    expect(first.closes).toEqual(["reconnecting"]);
+  });
+
+  it("keeps the page open with a clear non-terminal failure after reconnect attempts run out, and ends only on user close", async () => {
+    const r = await rig({ retry: { maxAttempts: 1, baseDelayMs: 5, maxDelayMs: 20 } });
+    const { ws, frames, ended } = await r.connect();
+    r.emit({ kind: "ready", session: "s1" });
+    const first = r.resolveOpen();
+    await pause(10);
+    // Even an ended event from a vendor session that had been ready is a drop, not the user hanging up.
+    r.emit({ kind: "ended", reason: "vendor closed the reply stream" });
+    await until(() => r.openings.length === 2, "one reconnect attempt");
+    r.rejectOpen(new Error("still unreachable"));
+    await until(() => jsonFrames(frames).some((message) => message.kind === "status" && message.state === "failed"), "failed status");
+    const messages = jsonFrames(frames);
+    expect(messages).toContainEqual({ kind: "status", state: "failed", reason: "still unreachable" });
+    expect(messages).toContainEqual({ kind: "warning", code: "reconnect_exhausted", reason: "still unreachable" });
+    expect(messages.some((message) => message.kind === "ended")).toBe(false);
+    expect(r.ended).toEqual([]);
+    expect(ws.readyState).toBe(WebSocket.OPEN);
+
+    // Microphone audio while failed is ignored, and nothing retries in a tight loop.
+    ws.send(Buffer.from([4, 4]), { binary: true });
+    await pause(25);
+    expect(r.openings).toHaveLength(2);
+    expect(first.pcm).toEqual([]);
+    expect(r.ended).toEqual([]);
+
+    ws.send(JSON.stringify({ type: "close" }));
+    await ended;
+    await pause(25);
+    expect(r.ended).toEqual([{ reason: "hung up", spoken: [] }]);
+    expect(jsonFrames(frames).filter((message) => message.kind === "ended")).toEqual([{ kind: "ended", reason: "hung up" }]);
+    expect(first.closes).toEqual(["reconnecting"]);
   });
 });

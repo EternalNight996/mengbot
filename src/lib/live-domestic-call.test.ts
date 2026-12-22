@@ -167,7 +167,7 @@ describe("the live call's capture and playback audio", () => {
     });
     let socket!: TestSocket;
     const socketFactory = vi.fn((_url: string) => { socket = new TestSocket(); return socket as unknown as WebSocket; });
-    const handlers = { onReady: vi.fn(), onCaption: vi.fn(), onInterrupted: vi.fn(), onEnded: vi.fn(), onNotice: vi.fn() };
+    const handlers = { onReady: vi.fn(), onCaption: vi.fn(), onInterrupted: vi.fn(), onEnded: vi.fn(), onNotice: vi.fn(), onStatus: vi.fn(), onWarning: vi.fn() };
     const { openDomesticAudio } = await import("./live-domestic-call");
     const audio = await openDomesticAudio(
       { botId: "bot1", threadId: "t1" }, handlers,
@@ -450,12 +450,16 @@ describe("the live call's capture and playback audio", () => {
     player.bufferSources[0]!.onended?.();
     expect(socket.messages).toEqual([{ type: "ack" }]);
     audio.interrupt();
-    expect(socket.messages).toEqual([{ type: "ack" }, { type: "interrupt" }]);
+    // No context was provided (legacy provider): the local interrupt reports measured progress without inventing ids.
+    expect(socket.messages).toEqual([{ type: "ack" }, { type: "interrupt", playedMs: 0 }]);
     expect(player.bufferSources[1]!.stop).toHaveBeenCalledTimes(1);
     expect(player.bufferSources[0]!.stop).toHaveBeenCalledTimes(0); // already finished and acknowledged
     expect(handlers.onInterrupted).not.toHaveBeenCalled(); // a local barge-in is sent to the provider, not reported back as a provider event
     socket.deliver({ kind: "interrupted" });
     expect(handlers.onInterrupted).toHaveBeenCalledTimes(1);
+    socket.deliver({ kind: "interrupted" }); // id-less legacy duplicates are idempotent too
+    expect(handlers.onInterrupted).toHaveBeenCalledTimes(1);
+    expect(socket.messages).toEqual([{ type: "ack" }, { type: "interrupt", playedMs: 0 }]);
     audio.hangUp();
   });
 
@@ -508,13 +512,279 @@ describe("the live call's capture and playback audio", () => {
     expect(Array.from(player.buffers[1]!.data)).toEqual(Array.from(toFloat32(Int16Array.from([300, 400]))));
     harness.audio.hangUp();
   });
+
+  it("binds each audio.context to the very next binary and acknowledges only natural completions with the original context", async () => {
+    const harness = await startHarness();
+    const { audio, socket, player, handlers } = harness;
+    await harness.connectMicrophone();
+    const firstContext = { runId: "run-1", turnId: "turn-1", chunkId: "chunk-1" };
+    const secondContext = { runId: "run-1", turnId: "turn-1", chunkId: "chunk-2" };
+
+    socket.deliver({ kind: "audio.context", context: firstContext });
+    socket.deliverBinary(new Int16Array(24_000)); // 1 s at 24 kHz
+    expect(player.bufferSources.length).toBe(1);
+    // One context names one frame: a bare follow-up cannot reuse it or become another receipt-less chunk.
+    socket.deliverBinary(new Int16Array(240));
+    expect(player.bufferSources.length).toBe(1);
+
+    socket.deliver({ kind: "audio.context", context: secondContext });
+    socket.deliverBinary(new Int16Array(12_000)); // 0.5 s
+    socket.deliverBinary(new Int16Array(120)); // orphan: the pending context is already consumed
+    expect(player.bufferSources.length).toBe(2);
+    expect(socket.messages).toEqual([]); // queued audio is not acknowledged
+
+    const first = player.bufferSources[0]!;
+    const second = player.bufferSources[1]!;
+    first.onended?.();
+    first.onended?.(); // a provider/fake may deliver the event twice
+    expect(socket.messages).toEqual([{ type: "ack", context: firstContext }]);
+    second.onended?.();
+    second.onended?.();
+    expect(socket.messages).toEqual([
+      { type: "ack", context: firstContext },
+      { type: "ack", context: secondContext },
+    ]);
+    expect(handlers.onEnded).not.toHaveBeenCalled();
+    expect(socket.messages.some((message) => message.type === "ack" && message.context === undefined)).toBe(false);
+    audio.hangUp();
+  });
+
+  it("stops on vendor interrupted, fills the chunk id from the playing node, reports real playedMs once and drops stale audio", async () => {
+    const harness = await startHarness();
+    const { audio, socket, player, handlers } = harness;
+    await harness.connectMicrophone();
+    const firstContext = { runId: "run-1", turnId: "turn-1", chunkId: "chunk-1" };
+    const secondContext = { runId: "run-1", turnId: "turn-1", chunkId: "chunk-2" };
+    const nextContext = { runId: "run-2", turnId: "turn-2", chunkId: "chunk-3" };
+    socket.deliver({ kind: "audio.context", context: firstContext });
+    socket.deliverBinary(new Int16Array(24_000)); // scheduled at 0.02 s, lasts 1 s
+    socket.deliver({ kind: "audio.context", context: secondContext });
+    socket.deliverBinary(new Int16Array(24_000)); // queued from 1.02 s, not heard yet
+    (player.context as unknown as { currentTime: number }).currentTime = 0.42;
+
+    // MOSS response.audio.stop names only run/turn; the page supplies the actual chunk and heard progress.
+    socket.deliver({ kind: "interrupted", reason: "stop", context: { runId: "run-1", turnId: "turn-1" } });
+    expect(player.bufferSources[0]!.stop).toHaveBeenCalledTimes(1);
+    expect(player.bufferSources[1]!.stop).toHaveBeenCalledTimes(1);
+    expect(socket.messages).toEqual([
+      { type: "interrupt-ack", context: firstContext, playedMs: 400 },
+    ]);
+    expect(handlers.onInterrupted).toHaveBeenCalledTimes(1);
+    expect(handlers.onEnded).not.toHaveBeenCalled();
+    expect(harness.tracks.every((track) => track.stop.mock.calls.length === 0)).toBe(true);
+    expect(player.close).not.toHaveBeenCalled();
+    expect(socket.close).not.toHaveBeenCalled();
+
+    // Browsers may still deliver onended for a stopped source: that is never an ack.
+    player.bufferSources[0]!.onended?.();
+    player.bufferSources[1]!.onended?.();
+    expect(socket.messages).toHaveLength(1);
+    // A repeated vendor event is idempotent: no second stop/ack.
+    socket.deliver({ kind: "interrupted", reason: "interrupted", context: firstContext });
+    socket.deliver({ kind: "interrupted", reason: "stop", context: { runId: "run-1", turnId: "turn-1" } });
+    expect(socket.messages).toHaveLength(1);
+    expect(handlers.onInterrupted).toHaveBeenCalledTimes(1);
+
+    // Old reply audio arriving late is ignored whether bare or still paired with a suppressed context.
+    socket.deliverBinary(new Int16Array(480));
+    socket.deliver({ kind: "audio.context", context: secondContext });
+    socket.deliverBinary(new Int16Array(480));
+    expect(player.bufferSources.length).toBe(2);
+    expect(player.buffers.length).toBe(2);
+
+    // The next reply plays normally; a duplicate stop for the old reply must not silence it.
+    socket.deliver({ kind: "audio.context", context: nextContext });
+    socket.deliverBinary(new Int16Array(12_000));
+    expect(player.bufferSources.length).toBe(3);
+    socket.deliver({ kind: "interrupted", context: firstContext });
+    expect(player.bufferSources[2]!.stop).not.toHaveBeenCalled();
+    expect(socket.messages).toHaveLength(1);
+    player.bufferSources[2]!.onended?.();
+    expect(socket.messages).toEqual([
+      { type: "interrupt-ack", context: firstContext, playedMs: 400 },
+      { type: "ack", context: nextContext },
+    ]);
+    expect(handlers.onInterrupted).toHaveBeenCalledTimes(1);
+    expect(handlers.onEnded).not.toHaveBeenCalled();
+    audio.hangUp();
+  });
+
+  it("answers a vendor stop after natural playback with the recorded chunk and its full heard duration", async () => {
+    const harness = await startHarness();
+    const { audio, socket, player, handlers } = harness;
+    await harness.connectMicrophone();
+    const context = { runId: "run-9", turnId: "turn-9", chunkId: "chunk-9" };
+    socket.deliver({ kind: "audio.context", context });
+    socket.deliverBinary(new Int16Array(24_000)); // 1 s
+    player.bufferSources[0]!.onended?.();
+    expect(socket.messages).toEqual([{ type: "ack", context }]);
+
+    socket.deliver({ kind: "interrupted", reason: "interrupted", context: { runId: "run-9", turnId: "turn-9" } });
+    expect(player.bufferSources[0]!.stop).not.toHaveBeenCalled();
+    expect(socket.messages).toEqual([
+      { type: "ack", context },
+      { type: "interrupt-ack", context, playedMs: 1000 },
+    ]);
+    expect(handlers.onInterrupted).toHaveBeenCalledTimes(1);
+    socket.deliver({ kind: "interrupted", context });
+    expect(socket.messages).toHaveLength(2);
+    audio.hangUp();
+  });
+
+  it("barges in on a partial user transcript immediately, keeps the microphone/call alive and ignores non-keywords or assistant text", async () => {
+    const harness = await startHarness();
+    const { audio, socket, player, handlers, capture } = harness;
+    await harness.connectMicrophone();
+    const oldContext = { runId: "run-1", turnId: "turn-1", chunkId: "chunk-1" };
+    const nextContext = { runId: "run-2", turnId: "turn-2", chunkId: "chunk-2" };
+    socket.deliver({ kind: "audio.context", context: oldContext });
+    socket.deliverBinary(new Int16Array(24_000)); // scheduled at 0.02 s, lasts 1 s
+    (player.context as unknown as { currentTime: number }).currentTime = 0.52;
+
+    socket.deliver({ kind: "transcript", role: "user", text: "先打断，" });
+    expect(handlers.onCaption).toHaveBeenLastCalledWith("user", "先打断，");
+    expect(player.bufferSources[0]!.stop).toHaveBeenCalledTimes(1);
+    expect(socket.messages).toEqual([{ type: "interrupt", playedMs: 500, context: oldContext }]);
+    expect(handlers.onEnded).not.toHaveBeenCalled();
+    expect(handlers.onInterrupted).not.toHaveBeenCalled(); // a local keyword is not reported back as a provider event
+    expect(player.close).not.toHaveBeenCalled();
+    expect(capture.close).not.toHaveBeenCalled();
+    expect(harness.tracks.every((track) => track.stop.mock.calls.length === 0)).toBe(true);
+    expect(socket.close).not.toHaveBeenCalled();
+
+    // A late browser onended for the stopped node neither acks nor ends the call.
+    player.bufferSources[0]!.onended?.();
+    expect(socket.messages).toHaveLength(1);
+    // Late audio for the old reply is not queued again, with or without its old context.
+    socket.deliver({ kind: "audio.context", context: oldContext });
+    socket.deliverBinary(new Int16Array(480));
+    socket.deliverBinary(new Int16Array(480));
+    expect(player.bufferSources.length).toBe(1);
+
+    // The microphone keeps sending fresh frames after the local barge-in.
+    const beforeUplink = socket.binaries.length;
+    capture.emit(tone(4800));
+    vi.advanceTimersByTime(20);
+    expect(socket.binaries.length).toBe(beforeUplink + 1);
+
+    // Words that merely contain “停” but are not an interruption request, and any assistant words, do nothing.
+    for (const text of ["停车", "停止", "停下脚步", "先停车", "我正在停车"]) {
+      socket.deliver({ kind: "transcript", role: "user", text });
+    }
+    expect(socket.messages).toHaveLength(1);
+
+    socket.deliver({ kind: "audio.context", context: nextContext });
+    socket.deliverBinary(new Int16Array(12_000));
+    expect(player.bufferSources.length).toBe(2);
+    expect(player.bufferSources[1]!.stop).not.toHaveBeenCalled();
+    // Assistant subtitles quoting a phrase never trigger local barge-in.
+    socket.deliver({ kind: "transcript", role: "assistant", text: "先打断" });
+    expect(player.bufferSources[1]!.stop).not.toHaveBeenCalled();
+    expect(socket.messages).toHaveLength(1);
+    // A later user utterance continues to be recognized and captioned without ending the call.
+    socket.deliver({ kind: "transcript", role: "user", text: "帮我查一下天气" });
+    expect(handlers.onCaption).toHaveBeenLastCalledWith("user", "帮我查一下天气");
+    expect(socket.messages).toHaveLength(1);
+    player.bufferSources[1]!.onended?.();
+    expect(socket.messages).toEqual([
+      { type: "interrupt", playedMs: 500, context: oldContext },
+      { type: "ack", context: nextContext },
+    ]);
+    expect(handlers.onEnded).not.toHaveBeenCalled();
+    audio.hangUp();
+  });
+
+  it("keeps the call, microphone and player alive across reconnect, repeated ready, failure and warnings; manual hang-up still closes", async () => {
+    const harness = await startHarness();
+    const { audio, socket, player, capture, handlers, tracks } = harness;
+    await harness.connectMicrophone();
+    expect(harness.audioContext).toHaveBeenCalledTimes(2);
+    const afterReconnect = { runId: "run-2", turnId: "turn-2", chunkId: "chunk-2" };
+    const afterFailed = { runId: "run-3", turnId: "turn-3", chunkId: "chunk-3" };
+
+    socket.deliver({ kind: "status", state: "reconnecting", reason: "upstream dropped", attempt: 1, maxAttempts: 5 });
+    socket.deliver({ kind: "reconnecting", attempt: 1, maxAttempts: 5, delayMs: 500, reason: "upstream dropped" });
+    expect(handlers.onStatus).toHaveBeenCalledTimes(1);
+    expect(handlers.onStatus).toHaveBeenLastCalledWith({ state: "reconnecting", reason: "upstream dropped", attempt: 1, maxAttempts: 5 });
+    socket.deliver({ kind: "status", state: "reconnecting", reason: "upstream dropped", attempt: 2, maxAttempts: 5 });
+    expect(handlers.onStatus).toHaveBeenCalledTimes(2);
+    expect(handlers.onStatus).toHaveBeenLastCalledWith({ state: "reconnecting", reason: "upstream dropped", attempt: 2, maxAttempts: 5 });
+
+    // Upstream is gone but the local call is not: microphone frames keep flowing (the bridge drops them if it must).
+    capture.emit(tone(4800));
+    vi.advanceTimersByTime(20);
+    expect(socket.binaries.length).toBe(1);
+    for (const gone of [socket, player, capture]) expect(gone.close).not.toHaveBeenCalled();
+    expect(tracks.every((track) => track.stop.mock.calls.length === 0)).toBe(true);
+    expect(handlers.onEnded).not.toHaveBeenCalled();
+
+    socket.deliver({ kind: "status", state: "reconnected" });
+    expect(handlers.onStatus).toHaveBeenLastCalledWith({ state: "reconnected" });
+    socket.deliver({ kind: "ready", provider: "MOSS-Live", inputRate: 24_000, outputRate: 24_000 });
+    await flushMicrotasks();
+    expect(handlers.onReady).toHaveBeenLastCalledWith({ provider: "MOSS-Live", inputRate: 16_000, outputRate: 24_000 });
+    expect(harness.audioContext).toHaveBeenCalledTimes(2); // no second AudioContext, no retuned encoder
+    expect(harness.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(tracks.every((track) => track.stop.mock.calls.length === 0)).toBe(true);
+    expect(handlers.onEnded).not.toHaveBeenCalled();
+
+    socket.deliver({ kind: "audio.context", context: afterReconnect });
+    socket.deliverBinary(new Int16Array(12_000));
+    player.bufferSources[0]!.onended?.();
+    expect(socket.messages).toEqual([{ type: "ack", context: afterReconnect }]);
+
+    // Exhausted retries are a visible non-terminal state: no close, no hang-up, no resource release.
+    socket.deliver({ kind: "status", state: "failed", reason: "upstream unavailable" });
+    socket.deliver({ kind: "warning", code: "reconnect_exhausted", reason: "upstream unavailable" });
+    expect(handlers.onStatus).toHaveBeenLastCalledWith({ state: "failed", reason: "upstream unavailable" });
+    expect(handlers.onWarning).toHaveBeenLastCalledWith({ code: "reconnect_exhausted", reason: "upstream unavailable" });
+    for (const code of ["provider_error", "session_update_error", "voice_change_error", "session_closing"]) {
+      socket.deliver({ kind: "warning", code, reason: "still recoverable", providerCode: "E-1" });
+    }
+    expect(handlers.onWarning).toHaveBeenLastCalledWith({ code: "session_closing", reason: "still recoverable", providerCode: "E-1" });
+    expect(socket.messages.some((message) => message.type === "close")).toBe(false);
+    for (const alive of [socket, player, capture]) expect(alive.close).not.toHaveBeenCalled();
+    expect(tracks.every((track) => track.stop.mock.calls.length === 0)).toBe(true);
+    expect(handlers.onEnded).not.toHaveBeenCalled();
+
+    // Audio and uplink still work after the exhausted state; only the person decides when to leave.
+    socket.deliver({ kind: "audio.context", context: afterFailed });
+    socket.deliverBinary(new Int16Array(12_000));
+    expect(player.bufferSources.length).toBe(2);
+    capture.emit(tone(4800));
+    vi.advanceTimersByTime(20);
+    expect(socket.binaries.length).toBe(2);
+    player.bufferSources[1]!.onended?.();
+    expect(socket.messages).toEqual([
+      { type: "ack", context: afterReconnect },
+      { type: "ack", context: afterFailed },
+    ]);
+
+    // One more chunk is still sounding when the person hangs up: shutdown force-stops it without a receipt.
+    const lastContext = { runId: "run-3", turnId: "turn-3", chunkId: "chunk-4" };
+    socket.deliver({ kind: "audio.context", context: lastContext });
+    socket.deliverBinary(new Int16Array(12_000));
+    expect(player.bufferSources.length).toBe(3);
+    audio.hangUp();
+    expect(socket.messages[socket.messages.length - 1]).toEqual({ type: "close" });
+    expect(socket.close).toHaveBeenCalledTimes(1);
+    expect(socket.close).toHaveBeenCalledWith(1000, "hung up");
+    expect(player.close).toHaveBeenCalledTimes(1);
+    expect(capture.close).toHaveBeenCalledTimes(1);
+    for (const track of tracks) expect(track.stop).toHaveBeenCalledTimes(1);
+    expect(player.bufferSources[2]!.stop).toHaveBeenCalledTimes(1);
+    expect(player.bufferSources[1]!.stop).not.toHaveBeenCalled(); // it finished naturally before the hang-up
+    player.bufferSources[2]!.onended?.(); // resource was force-stopped: its late onended cannot ack
+    expect(socket.messages).toHaveLength(3);
+    expect(handlers.onEnded).not.toHaveBeenCalled();
+  });
 });
 
 function socketFactoryUrl(factory: ReturnType<typeof vi.fn>): string {
   return String(factory.mock.calls[0]?.[0] ?? "");
 }
 
-import { domesticBridgeUrl, toFloat32, toPcm16 } from "./live-domestic-call";
+import { DEFAULT_BARGE_IN_CONFIG, domesticBridgeUrl, isBargeInUtterance, normalizeUtterance, toFloat32, toPcm16 } from "./live-domestic-call";
 
 describe("PCM for a China-hosted call", () => {
   it("turns float samples into signed 16-bit bytes and back", () => {
@@ -543,6 +813,38 @@ describe("the bridge address", () => {
     expect(url.searchParams.get("botId")).toBe("bot1");
     expect(url.searchParams.get("threadId")).toBe("t1");
     expect(url.protocol).toBe("ws:");
+  });
+});
+
+describe("spoken interruption cues", () => {
+  it("normalizes punctuation, symbols, whitespace and case", () => {
+    expect(normalizeUtterance(" 先 打 断！…")).toBe("先打断");
+    expect(normalizeUtterance("Stop, please!")).toBe("stopplease");
+    expect(normalizeUtterance("等等……")).toBe("等等");
+    expect(normalizeUtterance("")).toBe("");
+  });
+
+  it("matches barge-in phrases in partial user speech, including short whole-utterance cues", () => {
+    for (const text of ["先打断", "先打断，", "打断一下", "我想打断你", "先别说了", "别说了吧", "打住！", "停一下", "先停一下。", "暂停一下", "等一下", "等一下啊", "等等", "停", "停。", "先停", "暂停"]) {
+      expect(isBargeInUtterance(text), text).toBe(true);
+    }
+    expect(isBargeInUtterance("先 打 断！")).toBe(true);
+  });
+
+  it("does not mistake ordinary words containing 停 for an interruption request", () => {
+    for (const text of ["", "   ", "停车", "停止", "停下脚步", "先停车", "我正在停车", "他停了一下", "没有停"]) {
+      expect(isBargeInUtterance(text), text).toBe(false);
+    }
+    expect(DEFAULT_BARGE_IN_CONFIG.wholeUtterance).toContain("停");
+    expect(DEFAULT_BARGE_IN_CONFIG.phrases).not.toContain("停");
+  });
+
+  it("accepts configured phrases and whole-utterance cues", () => {
+    const custom = { phrases: ["安静一下"], wholeUtterance: ["够了"] };
+    expect(isBargeInUtterance("你先安静一下", custom)).toBe(true);
+    expect(isBargeInUtterance("够了！", custom)).toBe(true);
+    expect(isBargeInUtterance("够了啊", custom)).toBe(false);
+    expect(isBargeInUtterance("先打断", custom)).toBe(false);
   });
 });
 

@@ -5,7 +5,10 @@ import type { IncomingMessage } from "node:http";
 import type { Socket } from "node:net";
 import { WebSocketServer } from "ws";
 import { domesticLiveProvider } from "../../shared/live-providers.ts";
-import { openDomesticSession, type DomesticEvent, type DomesticSession, type DomesticSessionConfig } from "./live-domestic.ts";
+import {
+  openDomesticSession, parseDomesticAudioContext,
+  type DomesticAudioContext, type DomesticDelegation, type DomesticEvent, type DomesticSession, type DomesticSessionConfig,
+} from "./live-domestic.ts";
 
 /** What the voice model is told about the bot it speaks for: its name, its job, and that it answers as itself.
  * The vendor model is the one talking, so this is the whole persona the call has. */
@@ -60,6 +63,8 @@ export interface DomesticCallDeps {
   open?: (config: DomesticSessionConfig, onEvent: (event: DomesticEvent) => void) => Promise<DomesticSession>;
   /** Runs the app's bot for a spoken request: what it should say is spoken back; null cancels the delegation. */
   delegate?: (handoff: DomesticHandoff) => Promise<string | null>;
+  /** Automatic reconnect after a vendor session that was ready dropped. Defaults: 5 attempts, 500 ms doubling to 4 s. */
+  retry?: { maxAttempts?: number; baseDelayMs?: number; maxDelayMs?: number };
 }
 
 export class DomesticLiveCalls {
@@ -79,10 +84,26 @@ export class DomesticLiveCalls {
   ): void {
     const provider = domesticLiveProvider(config.provider);
     this.#server.handleUpgrade(upgrade.req, upgrade.socket, upgrade.head, (ws) => {
+      const log = this.#deps.log ?? (() => {});
+      const retry = {
+        maxAttempts: Math.max(0, this.#deps.retry?.maxAttempts ?? 5),
+        baseDelayMs: Math.max(1, this.#deps.retry?.baseDelayMs ?? 500),
+        maxDelayMs: Math.max(1, this.#deps.retry?.maxDelayMs ?? 4_000),
+      };
       let session: DomesticSession | null = null;
       let finished = false;
-      // The renderer can mute while session.create is still in flight. Remember its latest choice for the session we open.
-      let pendingMuted: boolean | undefined;
+      // Every open attempt and every abandonment gets a new generation. Events and delegation results
+      // carrying an older generation are stale and can neither reach the page nor end the new session.
+      let generation = 0;
+      /** The renderer's latest mute choice, applied to whatever vendor session opens next. */
+      let mutedChoice: boolean | undefined;
+      /** A drop is only retried once some vendor session actually became ready. */
+      let everReady = false;
+      /** Reconnect attempts spent since the last ready session. */
+      let retries = 0;
+      let retryTimer: ReturnType<typeof setTimeout> | null = null;
+      /** A reconnect notice went out; the next ready announces recovery before the normal ready frame. */
+      let awaitingReconnect = false;
       // 转写：只留「说定」的那一句（updated 会被 done 覆盖），按出现顺序排。
       const spoken: Array<{ role: "user" | "assistant"; text: string }> = [];
       const keepSpoken = (role: "user" | "assistant", text: string) => {
@@ -96,76 +117,189 @@ export class DomesticLiveCalls {
       const send = (data: string | Buffer) => {
         if (ws.readyState === ws.OPEN) ws.send(data);
       };
+      const clearRetryTimer = (): void => {
+        if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
+      };
+      /** The only paths to `ended`: the person hung up, or no vendor session could ever be opened. */
       const end = (reason: string) => {
         if (finished) return;
         finished = true;
+        generation += 1;
+        clearRetryTimer();
+        const current = session;
+        session = null;
         log(`[live] call ended: ${reason}`);
         send(JSON.stringify({ kind: "ended", reason }));
+        try { current?.close(); } catch { /* already gone */ }
         try { ws.close(1000, "ended"); } catch { /* already gone */ }
         onEnded(reason, spoken);
       };
-      const log = this.#deps.log ?? (() => {});
       log(`[live] bridge open bot=${target.botId} provider=${config.provider} model=${config.model || "default"}`);
       const open = this.#deps.open ?? ((next: DomesticSessionConfig, onEvent: (event: DomesticEvent) => void) => openDomesticSession(next, onEvent, { log }));
-      // Listen before awaiting open: the renderer may unload or hang up while the vendor is still handshaking.
-      ws.on("message", (data, isBinary) => {
-        if (isBinary) {
-          // Audio cannot be sent before the session exists; in particular, never replay stale microphone chunks after it opens.
-          session?.sendPcm(Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer));
+      const playedMsOf = (value: unknown): number | undefined =>
+        typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+
+      const handleDelegation = (gen: number, handoff: DomesticDelegation): void => {
+        const delegate = this.#deps.delegate;
+        if (!delegate) { session?.cancelDelegation(handoff.id, "no backend"); return; }
+        void delegate({
+          botId: target.botId, threadId: target.threadId, delegationId: handoff.id,
+          objective: handoff.objective, context: handoff.context,
+          timeoutMs: Math.min(handoff.timeoutMs ?? 15_000, 30_000),
+        }).then((answer) => {
+          // The call may have hung up or reconnected while the bot was thinking: the old handoff's
+          // answer belongs to a vendor session that no longer exists and is never spoken into a new one.
+          if (finished || gen !== generation) return;
+          if (answer && answer.trim()) session?.commentary(answer, handoff.id);
+          else session?.cancelDelegation(handoff.id, "no answer in time");
+        }).catch((error: unknown) => {
+          if (finished || gen !== generation) return;
+          log(`[live] delegation failed: ${error instanceof Error ? error.message : String(error)}`);
+          session?.cancelDelegation(handoff.id, "failed");
+        });
+      };
+
+      const scheduleReconnect = (reason: string): void => {
+        if (finished || retryTimer !== null) return;
+        generation += 1;
+        const dropped = session;
+        session = null;
+        if (dropped) { try { dropped.close("reconnecting"); } catch { /* already gone */ } }
+        if (retries >= retry.maxAttempts) {
+          // Out of automatic attempts: say so plainly, keep the page socket and microphone alive.
+          // This is an error state for the person to see or hang up from, never a silent hang-up.
+          awaitingReconnect = false;
+          log(`[live] upstream still unavailable after ${retries} reconnect attempts; keeping the call open`);
+          send(JSON.stringify({ kind: "status", state: "failed", reason }));
+          send(JSON.stringify({ kind: "warning", code: "reconnect_exhausted", reason }));
           return;
         }
-        let control: { type?: unknown; muted?: unknown; context?: { runId?: string; turnId?: string; chunkId?: string } };
-        try { control = JSON.parse(String(data)); } catch { return; }
-        if (control.type === "ack") session?.acknowledgePlayed(control.context ?? {});
-        else if (control.type === "interrupt") session?.interrupt();
-        else if (control.type === "mute" && typeof control.muted === "boolean") {
-          if (session) session.setMuted?.(control.muted);
-          else pendingMuted = control.muted;
-        }
-        else if (control.type === "close") end("hung up");
-      });
-      ws.on("close", () => { finished = true; session?.close(); });
-      void open(config, (event) => {
-        if (finished) return;
-        if (event.kind === "audio") send(event.pcm);
-        else if (event.kind === "ready") {
+        retries += 1;
+        awaitingReconnect = true;
+        const delayMs = Math.min(retry.maxDelayMs, retry.baseDelayMs * 2 ** (retries - 1));
+        log(`[live] upstream dropped (${reason}); reconnect attempt ${retries}/${retry.maxAttempts} in ${delayMs}ms`);
+        send(JSON.stringify({ kind: "status", state: "reconnecting", reason, attempt: retries, maxAttempts: retry.maxAttempts }));
+        send(JSON.stringify({ kind: "reconnecting", attempt: retries, maxAttempts: retry.maxAttempts, delayMs, reason }));
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          if (!finished) startSession();
+        }, delayMs);
+        (retryTimer as unknown as { unref?: () => void }).unref?.();
+      };
+
+      const onOpenFailure = (error: unknown): void => {
+        const reason = error instanceof Error ? error.message : String(error);
+        if (!everReady) { end(reason); return; }
+        scheduleReconnect(reason);
+      };
+
+      const handleUpstreamEvent = (gen: number, event: DomesticEvent): void => {
+        if (finished || gen !== generation) return;
+        if (event.kind === "audio") {
+          // The context travels immediately before its PCM frame as its own control message; legacy
+          // clients ignore the unknown kind and still receive the untouched binary audio.
+          if (event.context) send(JSON.stringify({ kind: "audio.context", context: event.context }));
+          send(event.pcm);
+        } else if (event.kind === "ready") {
+          everReady = true;
+          retries = 0;
+          if (awaitingReconnect) {
+            awaitingReconnect = false;
+            send(JSON.stringify({ kind: "status", state: "reconnected" }));
+          }
           send(JSON.stringify({ kind: "ready", provider: provider?.name ?? "", inputRate: provider?.inputRate ?? 16_000, outputRate: provider?.outputRate ?? 24_000 }));
         } else if (event.kind === "transcript") {
           keepSpoken(event.role, event.text);
           send(JSON.stringify({ kind: "transcript", role: event.role, text: event.text }));
+        } else if (event.kind === "interrupted") {
+          const context: DomesticAudioContext = {};
+          if (event.context?.runId) context.runId = event.context.runId;
+          if (event.context?.turnId) context.turnId = event.context.turnId;
+          if (event.context?.chunkId) context.chunkId = event.context.chunkId;
+          send(JSON.stringify({
+            kind: "interrupted",
+            ...(Object.keys(context).length ? { context } : {}),
+            ...(event.reason ? { reason: event.reason } : {}),
+          }));
+        } else if (event.kind === "warning") {
+          send(JSON.stringify({
+            kind: "warning", code: event.code, reason: event.reason,
+            ...(event.providerCode ? { providerCode: event.providerCode } : {}),
+          }));
+        } else if (event.kind === "delegation") {
+          handleDelegation(gen, event.delegation);
+        } else if (event.kind === "disconnected" || event.kind === "ended") {
+          // A vendor session that had been ready never ends the call by itself. Before the first
+          // ready, an ended event is the vendor's clear explanation of why no session could open.
+          if (!everReady) { end(event.reason); return; }
+          scheduleReconnect(event.reason);
         }
-        else if (event.kind === "interrupted") send(JSON.stringify({ kind: "interrupted" }));
-        else if (event.kind === "delegation") {
-          // The voice asked the bot to do the work: run the bot, then speak what it answered.
-          const handoff = event.delegation;
-          const delegate = this.#deps.delegate;
-          if (!delegate) { session?.cancelDelegation(handoff.id, "no backend"); return; }
-          void delegate({
-            botId: target.botId, threadId: target.threadId, delegationId: handoff.id,
-            objective: handoff.objective, context: handoff.context,
-            timeoutMs: Math.min(handoff.timeoutMs ?? 15_000, 30_000),
-          }).then((spoken) => {
-            if (finished) return;
-            if (spoken && spoken.trim()) session?.commentary(spoken, handoff.id);
-            else session?.cancelDelegation(handoff.id, "no answer in time");
-          }).catch((error: unknown) => {
-            if (finished) return;
-            this.#deps.log?.(`[live] delegation failed: ${error instanceof Error ? error.message : String(error)}`);
-            session?.cancelDelegation(handoff.id, "failed");
-          });
+        // voice_changed / configured are handshake receipts consumed inside the MOSS session.
+      };
+
+      const startSession = (): void => {
+        if (finished) return;
+        const gen = generation + 1;
+        generation = gen;
+        let opening: Promise<DomesticSession>;
+        try {
+          opening = open(config, (event) => handleUpstreamEvent(gen, event));
+        } catch (error) {
+          onOpenFailure(error);
+          return;
         }
-        else end(event.reason);
-      }).then((opened) => {
-        session = opened;
-        if (finished) { opened.close(); return; }
-        if (pendingMuted !== undefined) {
-          const muted = pendingMuted;
-          pendingMuted = undefined;
-          opened.setMuted?.(muted);
+        void Promise.resolve(opening).then((opened) => {
+          if (finished || gen !== generation) { try { opened.close(); } catch { /* already gone */ } return; }
+          session = opened;
+          if (mutedChoice !== undefined) {
+            try { opened.setMuted?.(mutedChoice); } catch { /* the session may already be gone */ }
+          }
+        }, (error: unknown) => {
+          if (finished || gen !== generation) return;
+          onOpenFailure(error);
+        });
+      };
+
+      // Listen before awaiting open: the renderer may unload or hang up while the vendor is still handshaking.
+      ws.on("message", (data, isBinary) => {
+        if (isBinary) {
+          // Audio cannot be sent before the session exists. While reconnecting `session` is null, and a
+          // new vendor session drops microphone frames until its own configuration has been confirmed.
+          session?.sendPcm(Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer));
+          return;
         }
-      }).catch((error: unknown) => {
-        end(error instanceof Error ? error.message : String(error));
+        let control: Record<string, unknown>;
+        try {
+          const parsed: unknown = JSON.parse(String(data));
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+          control = parsed as Record<string, unknown>;
+        } catch { return; }
+        if (control.type === "ack") {
+          // Receipts must carry the chunk ids the page was given; nothing is guessed or filled in here.
+          const context = parseDomesticAudioContext(control.context);
+          if (context) session?.acknowledgePlayed(context);
+        } else if (control.type === "interrupt") {
+          // The person interrupted: stop the reply and report how much of that chunk was actually heard.
+          session?.interrupt(playedMsOf(control.playedMs), parseDomesticAudioContext(control.context));
+        } else if (control.type === "interrupt-ack") {
+          // The player stopped after a vendor stop/interrupt and reports its real progress.
+          const context = parseDomesticAudioContext(control.context);
+          if (context) session?.reportStopped?.(context, playedMsOf(control.playedMs));
+        } else if (control.type === "mute" && typeof control.muted === "boolean") {
+          mutedChoice = control.muted;
+          session?.setMuted?.(control.muted);
+        } else if (control.type === "close") end("hung up");
       });
+      ws.on("close", () => {
+        if (finished) return;
+        finished = true;
+        generation += 1;
+        clearRetryTimer();
+        const current = session;
+        session = null;
+        try { current?.close(); } catch { /* already gone */ }
+      });
+      startSession();
     });
   }
 

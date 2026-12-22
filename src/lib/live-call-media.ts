@@ -11,6 +11,9 @@ import type { DomesticLiveProviderId } from "../../shared/live-providers";
 
 export type LiveMediaPhase = "idle" | "starting" | "live" | "ending" | "ended" | "failed";
 
+/** Transport health while the call itself keeps running. It is deliberately separate from the terminal `phase`. */
+export type LiveConnectionState = "online" | "reconnecting" | "warning" | "failed";
+
 export type LiveCallAction = "retry" | "open-in-browser";
 
 export function isLiveCallRunning(phase: LiveMediaPhase): boolean {
@@ -33,6 +36,9 @@ export interface LiveMediaState {
   hangingUp: boolean;
   /** The notice is the computer refusing the microphone: it comes with Open System Settings. */
   micSettings?: boolean;
+  /** Reconnect/provider health of a running call; never used to end or release it. */
+  connection?: LiveConnectionState;
+  connectionReason?: string | null;
 }
 
 export interface LiveMediaDeps {
@@ -50,6 +56,7 @@ export interface LiveMediaDeps {
 const IDLE: LiveMediaState = {
   phase: "idle", callId: null, botId: null, threadId: null, startedAt: null, muted: false,
   caption: "", heard: "", notice: null, needsKey: false, busyWith: null, action: null, hangingUp: false,
+  connection: "online", connectionReason: null,
 };
 const CAPTION_CHARS = 240;
 const HEARD_CHARS = 160;
@@ -191,11 +198,25 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
   serverAttached = false;
   set({ ...IDLE, phase: "starting", botId: target.botId, threadId: target.threadId });
   startCall(target.botId);
+  // Status hints belong to the live call bar's existing notice slot; they never replace the running phase.
+  let connectionHint: string | null = null;
+  const showConnectionHint = (text: string, connection: LiveConnectionState, reason: string | null) => {
+    connectionHint = text;
+    set({ connection, connectionReason: reason, notice: text });
+  };
+  const clearConnectionHint = () => {
+    if (connectionHint === null) return;
+    const mineHint = connectionHint;
+    connectionHint = null;
+    if (state.notice === mineHint) set({ notice: null });
+  };
   try {
     domesticAudio = await openDomesticAudio(target, {
       onReady() {
         if (mine !== generation) return;
-        set({ phase: "live", startedAt: Date.now() });
+        // A reconnect's repeated ready keeps the original start time and the already-running microphone.
+        clearConnectionHint();
+        set({ phase: "live", startedAt: state.startedAt ?? Date.now(), connection: "online", connectionReason: null });
       },
       onCaption(role, text) {
         if (mine !== generation) return;
@@ -205,6 +226,30 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
         if (mine !== generation) return;
         set({ caption: "", heard: "" });
       },
+      onStatus(status) {
+        if (mine !== generation) return;
+        if (status.state === "reconnecting") {
+          const progress = status.attempt !== undefined && status.maxAttempts !== undefined ? `（第 ${status.attempt}/${status.maxAttempts} 次）` : "";
+          showConnectionHint(`连接波动，正在重连…${progress}`, "reconnecting", status.reason ?? null);
+        } else if (status.state === "reconnected") {
+          clearConnectionHint();
+          set({ connection: "online", connectionReason: null });
+        } else if (status.state === "failed") {
+          showConnectionHint("连接暂时中断，仍在保留通话", "failed", status.reason ?? null);
+        }
+      },
+      onWarning(warning) {
+        if (mine !== generation) return;
+        if (warning.code === "reconnect_exhausted") {
+          showConnectionHint("连接暂时中断，仍在保留通话", "failed", warning.reason || state.connectionReason || null);
+          return;
+        }
+        // Keep the stronger "interrupted" state visible until the bridge reports ready again.
+        if (state.connection === "failed") return;
+        const detail = warning.reason.trim();
+        const text = detail ? `通话仍在继续（${warning.code}）：${detail}` : `通话仍在继续（${warning.code}）`;
+        showConnectionHint(text, "warning", detail || warning.code);
+      },
       onEnded(reason) {
         if (mine !== generation) return;
         domesticAudio = null;
@@ -212,6 +257,8 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
       },
       onNotice(text) {
         if (mine !== generation) return;
+        // A transient reception hint never hides reconnect/warning/failed status until the call is healthy again.
+        if (state.connection && state.connection !== "online") return;
         set({ notice: text });
       },
     });
