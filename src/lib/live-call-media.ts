@@ -250,9 +250,14 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
         const text = detail ? `通话仍在继续（${warning.code}）：${detail}` : `通话仍在继续（${warning.code}）`;
         showConnectionHint(text, "warning", detail || warning.code);
       },
-      onEnded(reason) {
+      onEnded(reason, meta) {
         if (mine !== generation) return;
         domesticAudio = null;
+        if (meta?.userInitiated) {
+          // An explicit spoken hang-up takes the normal ended path: no dropped notice, retry action or error UI.
+          finish({ text: t("call.live.ended"), dropped: false });
+          return;
+        }
         finish({ text: reason, dropped: true }, reason);
       },
       onNotice(text) {

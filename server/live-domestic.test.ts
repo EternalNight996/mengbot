@@ -11,6 +11,7 @@ import {
   domesticMicFrame,
   domesticOpeningFrame,
   domesticUrl,
+  MAX_PLAYED_AUDIO_MS,
   mossAudioContext,
   mossConversationItemFrame,
   openDomesticSession,
@@ -148,6 +149,17 @@ describe("frames", () => {
     expect(JSON.parse(domesticInterruptFrame("openai-ws")!)).toEqual({ type: "response.cancel" });
   });
 
+  it("rounds and clamps client-supplied played milliseconds to a sane bounded value", () => {
+    const ms = (playedMs: number | undefined): number =>
+      JSON.parse(domesticInterruptFrame("moss", { runId: "r", turnId: "t", playedMs })!).played_audio_ms as number;
+    expect(MAX_PLAYED_AUDIO_MS).toBe(600_000);
+    expect(ms(150.6)).toBe(151);
+    expect(ms(-50)).toBe(0);
+    expect(ms(Number.NaN)).toBe(0);
+    expect(ms(Number.POSITIVE_INFINITY)).toBe(0);
+    expect(ms(MAX_PLAYED_AUDIO_MS + 1_000_000)).toBe(MAX_PLAYED_AUDIO_MS);
+  });
+
   it("writes startup history as plain user/assistant messages that never ask for a reply", () => {
     expect(JSON.parse(mossConversationItemFrame({ role: "user", text: "  你好  " })!))
       .toEqual({ action: "conversation.item.create", item: { type: "message", role: "user", content: "你好" } });
@@ -195,12 +207,18 @@ describe("reading vendor events", () => {
   });
 
   it("reads MOSS's both transcripts, and keeps the audio context out of the event stream", () => {
+    expect(readDomesticEvent("moss", JSON.stringify({ action: "input.transcript.updated", data: { text: "你" } })))
+      .toEqual({ kind: "transcript", role: "user", text: "你", final: false, transcriptKind: "updated" });
     expect(readDomesticEvent("moss", JSON.stringify({ action: "input.transcript.done", data: { text: "你好" } })))
-      .toEqual({ kind: "transcript", role: "user", text: "你好" });
+      .toEqual({ kind: "transcript", role: "user", text: "你好", final: true, transcriptKind: "done" });
     expect(readDomesticEvent("moss", JSON.stringify({ action: "input.transcript.revised", data: { text: "你好呀", previous: "你好" } })))
-      .toEqual({ kind: "transcript", role: "user", text: "你好呀" });
+      .toEqual({ kind: "transcript", role: "user", text: "你好呀", final: false, transcriptKind: "revised" });
     expect(readDomesticEvent("moss", JSON.stringify({ action: "output.transcript.updated", data: { text: "在的" } })))
-      .toEqual({ kind: "transcript", role: "assistant", text: "在的" });
+      .toEqual({ kind: "transcript", role: "assistant", text: "在的", final: false, transcriptKind: "output.updated" });
+    expect(readDomesticEvent("moss", JSON.stringify({ action: "output.transcript.done", data: { text: "在的，请说。" } })))
+      .toEqual({ kind: "transcript", role: "assistant", text: "在的，请说。", final: false, transcriptKind: "output.done" });
+    // Empty MOSS captions are still ignored rather than emitted as an empty final utterance.
+    expect(readDomesticEvent("moss", JSON.stringify({ action: "input.transcript.done", data: { text: "" } }))).toBeNull();
     expect(readDomesticEvent("moss", JSON.stringify({ action: "response.audio.context", data: { run_id: "r", turn_id: "t", chunk_id: "c" } }))).toBeNull();
     expect(mossAudioContext(JSON.stringify({ action: "response.audio.context", data: { run_id: "r", turn_id: "t", chunk_id: "c" } })))
       .toEqual({ runId: "r", turnId: "t", chunkId: "c" });
@@ -610,6 +628,162 @@ describe("a session", () => {
     socket.pcm([4]);
     session.interrupt(80);
     expect(receipts().at(-1)).toEqual({ action: "playback.stopped", run_id: "r3", turn_id: "t3", played_audio_ms: 80 });
+  });
+
+  it("stops the current reply once when a local interrupt lands in the acknowledged gap, and never completes it", async () => {
+    const { socket, events, session, listeningAt } = await mossReady();
+    const receipts = () => vendorFrames(socket).slice(listeningAt - 1);
+    socket.json({ action: "response.audio.context", data: { run_id: "r1", turn_id: "t1", chunk_id: "c1" } });
+    socket.pcm([1, 2]);
+    // The first chunk finished and was acknowledged; the next chunk and response.audio.done are still missing.
+    session.acknowledgePlayed({ runId: "r1", turnId: "t1", chunkId: "c1" });
+    expect(receipts()).toEqual([{ action: "playback.chunk.completed", run_id: "r1", turn_id: "t1", chunk_id: "c1" }]);
+
+    // A local keyword / manual interrupt without context must still tell the vendor to stop the reply.
+    session.interrupt();
+    session.interrupt(0);
+    session.reportStopped?.({}, 0);
+    expect(receipts()).toEqual([
+      { action: "playback.chunk.completed", run_id: "r1", turn_id: "t1", chunk_id: "c1" },
+      { action: "playback.stopped", run_id: "r1", turn_id: "t1", played_audio_ms: 0 },
+    ]);
+
+    // The vendor's late done, late audio and late ack cannot complete or revive the stopped reply.
+    socket.json({ action: "response.audio.done", data: { run_id: "r1", turn_id: "t1" } });
+    socket.json({ action: "response.audio.context", data: { run_id: "r1", turn_id: "t1", chunk_id: "c2" } });
+    socket.pcm([3, 4]);
+    session.acknowledgePlayed({ runId: "r1", turnId: "t1", chunkId: "c2" });
+    socket.json({ action: "response.audio.done", data: { run_id: "r1", turn_id: "t1" } });
+    expect(events.filter((event) => event.kind === "audio")).toHaveLength(1);
+    expect(receipts()).toHaveLength(2);
+
+    // A new reply becomes current, speaks normally, ignores late old explicit ids, and completes.
+    socket.json({ action: "response.audio.context", data: { run_id: "r2", turn_id: "t2", chunk_id: "c1" } });
+    socket.pcm([5, 6]);
+    session.interrupt(0, { runId: "r1", turnId: "t1" });
+    session.reportStopped?.({ runId: "r1", turnId: "t1" }, 10);
+    expect(receipts()).toHaveLength(2);
+    session.acknowledgePlayed({ runId: "r2", turnId: "t2", chunkId: "c1" });
+    socket.json({ action: "response.audio.done", data: { run_id: "r2", turn_id: "t2" } });
+    expect(receipts().slice(2)).toEqual([
+      { action: "playback.chunk.completed", run_id: "r2", turn_id: "t2", chunk_id: "c1" },
+      { action: "playback.completed", run_id: "r2", turn_id: "t2" },
+    ]);
+    expect(events.filter((event) => event.kind === "ended" || event.kind === "disconnected")).toEqual([]);
+  });
+
+  it("accepts stop reports with ids but no chunk and falls back to the current reply when context is missing", async () => {
+    const { socket, session, listeningAt } = await mossReady();
+    const receipts = () => vendorFrames(socket).slice(listeningAt - 1);
+    socket.json({ action: "response.audio.context", data: { run_id: "r1", turn_id: "t1", chunk_id: "c1" } });
+    socket.pcm([1]);
+    session.acknowledgePlayed({ runId: "r1", turnId: "t1", chunkId: "c1" });
+    expect(receipts()).toHaveLength(1);
+
+    // A partial context is not guessed at; complete reply ids without a chunk are enough in the gap.
+    session.reportStopped?.({ runId: "r1" }, 99);
+    expect(receipts()).toHaveLength(1);
+    session.reportStopped?.({ runId: "r1", turnId: "t1" }, 42);
+    session.reportStopped?.({ runId: "r1", turnId: "t1" }, 42);
+    expect(receipts().at(-1)).toEqual({ action: "playback.stopped", run_id: "r1", turn_id: "t1", played_audio_ms: 42 });
+    expect(receipts()).toHaveLength(2);
+    socket.json({ action: "response.audio.done", data: { run_id: "r1", turn_id: "t1" } });
+    expect(receipts()).toHaveLength(2);
+
+    // response.created announces a new current reply before any chunk; a context-less stop report hits it.
+    socket.json({ action: "response.created", data: { run_id: "r2", turn_id: "t2" } });
+    session.reportStopped?.({}, 7);
+    session.reportStopped?.({}, 7);
+    expect(receipts().at(-1)).toEqual({ action: "playback.stopped", run_id: "r2", turn_id: "t2", played_audio_ms: 7 });
+    expect(receipts()).toHaveLength(3);
+    socket.json({ action: "response.audio.done", data: { run_id: "r2", turn_id: "t2" } });
+    expect(receipts()).toHaveLength(3);
+
+    // response.audio.started is another early reply signal; a huge client duration is clamped.
+    socket.json({ action: "response.audio.started", data: { run_id: "r3", turn_id: "t3" } });
+    session.interrupt(1e12);
+    expect(receipts().at(-1)).toEqual({ action: "playback.stopped", run_id: "r3", turn_id: "t3", played_audio_ms: MAX_PLAYED_AUDIO_MS });
+    expect(receipts()).toHaveLength(4);
+    session.reportStopped?.({}, 1);
+    expect(receipts()).toHaveLength(4);
+  });
+
+  it("logs only counts, codes and stop sources for history injection, warnings and gap stops", async () => {
+    const socket = new FakeSocket();
+    const events: DomesticEvent[] = [];
+    const logs: string[] = [];
+    const history = [{ role: "assistant" as const, text: "old secret alpha" }, { role: "user" as const, text: "new secret beta" }];
+    const opening = openDomesticSession(
+      { ...MOSS, instructions: "You are Pepper.", history },
+      (event) => events.push(event),
+      { connect: () => socket, log: (line) => logs.push(line) },
+    );
+    socket.open();
+    const session = await opening;
+    socket.json({ action: "session_attached", data: { session_id: "s" } });
+    socket.json({ action: "session.updated", data: { error: "" } });
+    const allLogs = () => logs.join("\n");
+    expect(allLogs()).toContain(`history injected count=2 chars=${history[0]!.text.length + history[1]!.text.length}`);
+    expect(allLogs()).not.toContain("old secret alpha");
+    expect(allLogs()).not.toContain("new secret beta");
+
+    socket.json({ action: "error", data: { type: "error", error: { code: "invalid_public_request", message: "private failure text sk-live-1234567890" } } });
+    socket.json({ action: "session.updated", data: { error: "bad config private failure text" } });
+    expect(allLogs()).toContain("warning code=provider_error providerCode=invalid_public_request");
+    expect(allLogs()).toContain("warning code=session_update_error");
+    expect(allLogs()).not.toContain("private failure text");
+    expect(allLogs()).not.toContain("sk-live-1234567890");
+
+    socket.json({ action: "response.audio.context", data: { run_id: "r1", turn_id: "t1", chunk_id: "c1" } });
+    socket.pcm([1, 2]);
+    session.acknowledgePlayed({ runId: "r1", turnId: "t1", chunkId: "c1" });
+    session.interrupt(0);
+    session.interrupt(0);
+    session.reportStopped?.({}, 0);
+    const stopLogs = () => logs.filter((line) => line.includes("playback stopped"));
+    expect(stopLogs()).toEqual(["[live] MOSS-Live playback stopped source=interrupt-gap playedMs=0 chunk=0"]);
+    socket.json({ action: "response.audio.done", data: { run_id: "r1", turn_id: "t1" } });
+    expect(stopLogs()).toHaveLength(1);
+    expect(events.filter((event) => event.kind === "ended" || event.kind === "disconnected")).toEqual([]);
+  });
+
+  it("marks only final user MOSS transcripts as final and keeps transcript text out of the logs", async () => {
+    const socket = new FakeSocket();
+    const events: DomesticEvent[] = [];
+    const logs: string[] = [];
+    const opening = openDomesticSession(
+      { ...MOSS, instructions: "You are Pepper." },
+      (event) => events.push(event),
+      { connect: () => socket, log: (line) => logs.push(line) },
+    );
+    socket.open();
+    await opening;
+    socket.json({ action: "session_attached", data: { session_id: "s" } });
+    socket.json({ action: "session.updated", data: { error: "" } });
+    const secret = "私密转写暗号 transcript-secret-987";
+    socket.json({ action: "input.transcript.updated", data: { text: "私密" } });
+    socket.json({ action: "input.transcript.done", data: { text: secret } });
+    socket.json({ action: "input.transcript.revised", data: { text: `${secret} 改`, previous: secret } });
+    socket.json({ action: "output.transcript.updated", data: { text: "助手中间字幕" } });
+    socket.json({ action: "output.transcript.done", data: { text: "助手最终字幕" } });
+    const transcripts = events.filter((event) => event.kind === "transcript");
+    expect(transcripts).toEqual([
+      { kind: "transcript", role: "user", text: "私密", final: false, transcriptKind: "updated" },
+      { kind: "transcript", role: "user", text: secret, final: true, transcriptKind: "done" },
+      { kind: "transcript", role: "user", text: `${secret} 改`, final: false, transcriptKind: "revised" },
+      { kind: "transcript", role: "assistant", text: "助手中间字幕", final: false, transcriptKind: "output.updated" },
+      { kind: "transcript", role: "assistant", text: "助手最终字幕", final: false, transcriptKind: "output.done" },
+    ]);
+    expect(transcripts.filter((event) => event.kind === "transcript" && event.final === true))
+      .toEqual([{ kind: "transcript", role: "user", text: secret, final: true, transcriptKind: "done" }]);
+    const logged = logs.join("\n");
+    expect(logged).not.toContain("私密转写暗号");
+    expect(logged).not.toContain("transcript-secret-987");
+    expect(logged).not.toContain("助手中间字幕");
+    expect(logged).not.toContain("助手最终字幕");
+    // The session is still alive and the final caption did not create a vendor receipt or end the call.
+    expect(events.filter((event) => event.kind === "ended" || event.kind === "disconnected")).toEqual([]);
+    expect(socket.sent.filter((frame) => !Buffer.isBuffer(frame) && String(frame).includes("playback.completed"))).toEqual([]);
   });
 
   it("forwards a vendor stop with its context, drops its late audio, and lets a later reply complete", async () => {

@@ -54,11 +54,26 @@ export const DEFAULT_BARGE_IN_CONFIG: BargeInConfig = {
   wholeUtterance: ["停", "先停", "暂停", "停停"],
 };
 
+/** Complete user sentences that explicitly ask to end the call. Matching is exact after trimming outer punctuation. */
+export interface HangUpConfig {
+  phrases: readonly string[];
+}
+
+export const DEFAULT_HANG_UP_CONFIG: HangUpConfig = {
+  phrases: ["结束通话", "结束吧", "挂断", "挂了吧", "不用聊了", "挂了"],
+};
+
+/** Why a call ended, when the page can tell more than "the transport closed". */
+export interface DomesticAudioEndMeta {
+  /** The person ended the call by an explicit final transcript; the normal ended UI applies, never the dropped/error one. */
+  userInitiated?: boolean;
+}
+
 export interface DomesticAudioHandlers {
   onReady(info: DomesticAudioInfo): void;
   onCaption(role: "user" | "assistant", text: string): void;
   onInterrupted(): void;
-  onEnded(reason: string): void;
+  onEnded(reason: string, meta?: DomesticAudioEndMeta): void;
   /** Something the call should say about itself while it stays open: silent reception, for one. */
   onNotice?(text: string): void;
   /** Reconnect progress. These states keep the microphone, player and socket alive. */
@@ -85,6 +100,8 @@ export interface DomesticAudioDeps {
   playback?: DomesticPlaybackSettings;
   /** Overrides for the spoken phrases that interrupt the assistant locally. */
   bargeIn?: Partial<BargeInConfig>;
+  /** Overrides for the complete sentences that explicitly end the call. */
+  hangUp?: Partial<HangUpConfig>;
 }
 
 /** Folds case, whitespace and punctuation away so “先打断！” and “先 打断” match the same phrase. */
@@ -100,6 +117,24 @@ export function isBargeInUtterance(text: string, config: BargeInConfig = DEFAULT
   return config.phrases.some((phrase) => {
     const needle = normalizeUtterance(phrase);
     return needle.length > 0 && normalized.includes(needle);
+  });
+}
+
+const trimOuterPunctuation = (text: string): string => text.trim().replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, "");
+
+/**
+ * True only when the whole user sentence is one of the explicit hang-up phrases. Any question mark rejects the
+ * sentence outright (even after “挂了吧”), and any extra word makes it longer than the configured phrase.
+ */
+export function isHangUpUtterance(text: string, config: HangUpConfig = DEFAULT_HANG_UP_CONFIG): boolean {
+  if (typeof text !== "string") return false;
+  const trimmed = text.trim();
+  if (!trimmed || /[?？]/u.test(trimmed)) return false;
+  const sentence = trimOuterPunctuation(trimmed).toLowerCase();
+  if (!sentence) return false;
+  return config.phrases.some((phrase) => {
+    const target = trimOuterPunctuation(phrase).toLowerCase();
+    return target.length > 0 && sentence === target;
   });
 }
 
@@ -198,6 +233,7 @@ export async function openDomesticAudio(
     phrases: deps.bargeIn?.phrases ?? DEFAULT_BARGE_IN_CONFIG.phrases,
     wholeUtterance: deps.bargeIn?.wholeUtterance ?? DEFAULT_BARGE_IN_CONFIG.wholeUtterance,
   };
+  const hangUpConfig: HangUpConfig = { phrases: deps.hangUp?.phrases ?? DEFAULT_HANG_UP_CONFIG.phrases };
   let nextAt = player.currentTime;
   interface PlaybackEntry {
     node: AudioBufferSourceNode;
@@ -574,9 +610,18 @@ export async function openDomesticAudio(
       const role = message.role === "user" ? "user" : "assistant";
       const text = String(message.text ?? "");
       handlers.onCaption(role, text);
-      // Local barge-in is decided from the user's own partial/final transcript, without waiting for the model.
-      // It stops old playback and sends the interrupt frame only; the microphone, socket and call stay up.
-      if (role === "user" && isBargeInUtterance(text, bargeInConfig)) bargeIn("local-keyword");
+      if (role === "user") {
+        // Only a final, done user transcript can end the call; partial, updated, revised and assistant text never can.
+        const finalDone = message.final === true && (message.transcriptKind === undefined || message.transcriptKind === "done");
+        if (finalDone && isHangUpUtterance(text, hangUpConfig)) {
+          // An explicit hang-up is the same normal end as the hang-up button, never a barge-in or a dropped call.
+          endBySpokenRequest();
+          return;
+        }
+        // Local barge-in is decided from the user's own partial/final transcript, without waiting for the model.
+        // It stops old playback and sends the interrupt frame only; the microphone, socket and call stay up.
+        if (isBargeInUtterance(text, bargeInConfig)) bargeIn("local-keyword");
+      }
     } else if (message.kind === "audio.context") {
       contextualAudio = true;
       pendingAudioContext = parseAudioContext(message.context);
@@ -669,6 +714,21 @@ export async function openDomesticAudio(
     handlers.onEnded(reason);
   };
 
+  /** One normal user-initiated teardown shared by the hang-up button and an explicit spoken hang-up request. */
+  const hangUpAsUser = () => {
+    if (finished) return;
+    try {
+      if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "close" }));
+    } catch { /* closing anyway */ }
+    shutdown();
+    try { socket.close(1000, "hung up"); } catch { /* already gone */ }
+  };
+  const endBySpokenRequest = () => {
+    if (finished) return;
+    hangUpAsUser();
+    handlers.onEnded("user hung up", { userInitiated: true });
+  };
+
   return {
     mute(next: boolean) {
       if (finished || next === muted) return;
@@ -688,12 +748,7 @@ export async function openDomesticAudio(
       bargeIn("local");
     },
     hangUp() {
-      if (finished) return;
-      try {
-        if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "close" }));
-      } catch { /* closing anyway */ }
-      shutdown();
-      try { socket.close(1000, "hung up"); } catch { /* already gone */ }
+      hangUpAsUser();
     },
   };
 }

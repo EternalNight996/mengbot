@@ -76,6 +76,7 @@ async function until(check: () => boolean, label: string, timeoutMs = 1_500): Pr
 async function rig(options: {
   delegate?: (handoff: DomesticHandoff) => Promise<string | null>;
   retry?: { maxAttempts?: number; baseDelayMs?: number; maxDelayMs?: number };
+  log?: (line: string) => void;
 } = {}): Promise<Rig> {
   const sessions: FakeSession[] = [];
   const configs: DomesticSessionConfig[] = [];
@@ -83,7 +84,7 @@ async function rig(options: {
   const ended: Rig["ended"] = [];
   const currentOpening = (): Opening | undefined => [...openings].reverse().find((opening) => !opening.settled);
   const calls = new DomesticLiveCalls({
-    log: () => {},
+    log: options.log ?? (() => {}),
     ...(options.delegate ? { delegate: options.delegate } : {}),
     ...(options.retry ? { retry: options.retry } : {}),
     open: (config, onEvent) => {
@@ -299,12 +300,19 @@ describe("DomesticLiveCalls playback context and controls", () => {
     ws.send(JSON.stringify({ type: "interrupt-ack", context, playedMs: 40 }));
     ws.send(JSON.stringify({ type: "interrupt-ack" }));
     ws.send(JSON.stringify({ type: "interrupt-ack", context: {}, playedMs: 40 }));
-    await until(() => opened.stopped.length === 1, "stopped report to reach the vendor session");
+    ws.send(JSON.stringify({ type: "interrupt-ack", context: "r1/t1/c1", playedMs: 50 }));
+    await until(() => opened.stopped.length === 3, "stopped reports to reach the vendor session");
     await pause(10);
     expect(opened.acks).toEqual([context]);
     expect(opened.interrupts).toEqual([120]);
     expect(opened.interruptContexts).toEqual([context]);
-    expect(opened.stopped).toEqual([{ context, playedMs: 40 }]);
+    expect(opened.stopped).toEqual([
+      { context, playedMs: 40 },
+      // Context-less stop reports are forwarded as an empty context so MOSS can fall back to its
+      // current open reply; a malformed non-object context above is ignored.
+      { context: {}, playedMs: undefined },
+      { context: {}, playedMs: 40 },
+    ]);
     expect(opened.commentaryCalls).toEqual([]);
     expect(opened.closes).toEqual([]);
   });
@@ -327,11 +335,44 @@ describe("DomesticLiveCalls playback context and controls", () => {
     expect(opened.closes).toEqual([]);
     expect(ws.readyState).toBe(WebSocket.OPEN);
   });
+
+  it("forwards transcript finality metadata intact and never marks assistant output as final", async () => {
+    const r = await rig();
+    const { ws, frames } = await r.connect();
+    r.emit({ kind: "ready", session: "s1" });
+    const opened = r.resolveOpen();
+    await pause(10);
+    r.emit({ kind: "transcript", role: "user", text: "结束通话", final: true, transcriptKind: "done" });
+    r.emit({ kind: "transcript", role: "user", text: "结束", final: false, transcriptKind: "updated" });
+    r.emit({ kind: "transcript", role: "user", text: "结束通话", final: false, transcriptKind: "revised" });
+    r.emit({ kind: "transcript", role: "assistant", text: "好的", final: false, transcriptKind: "output.done" });
+    // A session should never produce an assistant final, and the bridge refuses to promote one anyway.
+    r.emit({ kind: "transcript", role: "assistant", text: "强制", final: true, transcriptKind: "output.updated" });
+    // A legacy caption without metadata keeps its old frame exactly (other providers).
+    r.emit({ kind: "transcript", role: "user", text: "旧形状" });
+    await until(() => jsonFrames(frames).filter((message) => message.kind === "transcript").length === 6, "transcript frames");
+    const transcripts = jsonFrames(frames).filter((message) => message.kind === "transcript");
+    expect(transcripts).toEqual([
+      { kind: "transcript", role: "user", text: "结束通话", final: true, transcriptKind: "done" },
+      { kind: "transcript", role: "user", text: "结束", final: false, transcriptKind: "updated" },
+      { kind: "transcript", role: "user", text: "结束通话", final: false, transcriptKind: "revised" },
+      { kind: "transcript", role: "assistant", text: "好的", final: false, transcriptKind: "output.done" },
+      { kind: "transcript", role: "assistant", text: "强制", final: false, transcriptKind: "output.updated" },
+      { kind: "transcript", role: "user", text: "旧形状" },
+    ]);
+    expect(transcripts.some((message) => message.role === "assistant" && message.final === true)).toBe(false);
+    // The final caption is only forwarded; the bridge does not hang up on its own.
+    expect(jsonFrames(frames).some((message) => message.kind === "ended")).toBe(false);
+    expect(r.ended).toEqual([]);
+    expect(opened.closes).toEqual([]);
+    expect(ws.readyState).toBe(WebSocket.OPEN);
+  });
 });
 
 describe("DomesticLiveCalls reconnect inside one bridge", () => {
   it("keeps the page socket, drops stale-generation events and delegation answers, and replays the same frozen config", async () => {
     const handoffs: DomesticHandoff[] = [];
+    const logs: string[] = [];
     let answer: (value: string | null) => void = () => {};
     const r = await rig({
       delegate: (handoff) => {
@@ -339,6 +380,7 @@ describe("DomesticLiveCalls reconnect inside one bridge", () => {
         return new Promise<string | null>((resolve) => { answer = resolve; });
       },
       retry: { maxAttempts: 3, baseDelayMs: 5, maxDelayMs: 20 },
+      log: (line) => logs.push(line),
     });
     const { ws, frames, ended } = await r.connect();
     r.emit({ kind: "ready", session: "s1" });
@@ -398,6 +440,13 @@ describe("DomesticLiveCalls reconnect inside one bridge", () => {
     expect(frames.some((frame) => frame.binary?.equals(Buffer.from([3, 0])))).toBe(true);
     expect(messages.filter((message) => message.kind === "ready").map((message) => message.provider)).toEqual(["火山引擎 豆包 Seeduplex", "火山引擎 豆包 Seeduplex"]);
     expect(messages.some((message) => message.kind === "warning")).toBe(false);
+    // Reconnect diagnostics are attempt counts and delays only, never the provider's reason text.
+    expect(logs).toEqual(expect.arrayContaining([
+      "[live] reconnect attempt=1/3 delayMs=5",
+      "[live] reconnect start attempt=1/3",
+      "[live] reconnect result=ok attempts=1",
+    ]));
+    expect(logs.join("\n")).not.toContain("network lost");
 
     // Delegation on the new generation still works and speaks into the new session only.
     r.emit({ kind: "delegation", delegation: { id: "d2", objective: "继续", context: [] } });
@@ -419,7 +468,8 @@ describe("DomesticLiveCalls reconnect inside one bridge", () => {
   });
 
   it("keeps the page open with a clear non-terminal failure after reconnect attempts run out, and ends only on user close", async () => {
-    const r = await rig({ retry: { maxAttempts: 1, baseDelayMs: 5, maxDelayMs: 20 } });
+    const logs: string[] = [];
+    const r = await rig({ retry: { maxAttempts: 1, baseDelayMs: 5, maxDelayMs: 20 }, log: (line) => logs.push(line) });
     const { ws, frames, ended } = await r.connect();
     r.emit({ kind: "ready", session: "s1" });
     const first = r.resolveOpen();
@@ -432,6 +482,13 @@ describe("DomesticLiveCalls reconnect inside one bridge", () => {
     const messages = jsonFrames(frames);
     expect(messages).toContainEqual({ kind: "status", state: "failed", reason: "still unreachable" });
     expect(messages).toContainEqual({ kind: "warning", code: "reconnect_exhausted", reason: "still unreachable" });
+    expect(logs).toEqual(expect.arrayContaining([
+      "[live] reconnect attempt=1/1 delayMs=5",
+      "[live] reconnect start attempt=1/1",
+      "[live] reconnect result=failed attempts=1 maxAttempts=1 keepingOpen=1",
+    ]));
+    expect(logs.join("\n")).not.toContain("still unreachable");
+    expect(logs.join("\n")).not.toContain("vendor closed the reply stream");
     expect(messages.some((message) => message.kind === "ended")).toBe(false);
     expect(r.ended).toEqual([]);
     expect(ws.readyState).toBe(WebSocket.OPEN);

@@ -778,13 +778,138 @@ describe("the live call's capture and playback audio", () => {
     expect(socket.messages).toHaveLength(3);
     expect(handlers.onEnded).not.toHaveBeenCalled();
   });
+
+  it("takes the normal user hang-up path exactly once for an explicit final done user transcript", async () => {
+    const harness = await startHarness();
+    const { audio, socket, player, capture, tracks, handlers } = harness;
+    await harness.connectMicrophone();
+    const context = { runId: "run-1", turnId: "turn-1", chunkId: "chunk-1" };
+    socket.deliver({ kind: "audio.context", context });
+    socket.deliverBinary(new Int16Array(24_000)); // still sounding when the user says goodbye
+
+    // Partial updates of the same words never hang up, never become a barge-in and keep the reply playing.
+    socket.deliver({ kind: "transcript", role: "user", text: "结束通话" });
+    socket.deliver({ kind: "transcript", role: "user", text: "结束通话", final: false, transcriptKind: "updated" });
+    expect(handlers.onCaption).toHaveBeenLastCalledWith("user", "结束通话");
+    expect(handlers.onEnded).not.toHaveBeenCalled();
+    expect(player.bufferSources[0]!.stop).not.toHaveBeenCalled();
+    expect(socket.messages).toEqual([]);
+    expect(socket.close).not.toHaveBeenCalled();
+
+    socket.deliver({ kind: "transcript", role: "user", text: " 结束通话！ ", final: true, transcriptKind: "done" });
+    expect(handlers.onEnded).toHaveBeenCalledTimes(1);
+    expect(handlers.onEnded).toHaveBeenCalledWith("user hung up", { userInitiated: true });
+    expect(socket.messages).toEqual([{ type: "close" }]); // no interrupt / interrupt-ack for a hang-up command
+    expect(socket.send).toHaveBeenCalledTimes(1);
+    expect(socket.close).toHaveBeenCalledTimes(1);
+    expect(socket.close).toHaveBeenCalledWith(1000, "hung up");
+    expect(player.bufferSources[0]!.stop).toHaveBeenCalledTimes(1);
+    expect(player.close).toHaveBeenCalledTimes(1);
+    expect(capture.close).toHaveBeenCalledTimes(1);
+    expect(capture.processor.onaudioprocess).toBeNull();
+    for (const track of tracks) expect(track.stop).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(handlers.onInterrupted).not.toHaveBeenCalled();
+
+    // Late callbacks and repeated done frames are idempotent: no second close, ack, caption or ended event.
+    player.bufferSources[0]!.onended?.();
+    socket.deliver({ kind: "transcript", role: "user", text: "结束通话", final: true, transcriptKind: "done" });
+    socket.deliver({ kind: "audio.context", context });
+    socket.deliverBinary(new Int16Array(480));
+    socket.onclose?.();
+    socket.onerror?.();
+    audio.hangUp();
+    expect(handlers.onEnded).toHaveBeenCalledTimes(1);
+    expect(handlers.onCaption).toHaveBeenCalledTimes(3);
+    expect(socket.messages).toEqual([{ type: "close" }]);
+    expect(socket.send).toHaveBeenCalledTimes(1);
+    expect(socket.close).toHaveBeenCalledTimes(1);
+    expect(player.bufferSources.length).toBe(1);
+    expect(player.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores final-looking hang-up text unless it is a final done user transcript matching the whole sentence", async () => {
+    const harness = await startHarness();
+    const { audio, socket, player, capture, handlers } = harness;
+    await harness.connectMicrophone();
+    socket.deliver({ kind: "audio.context", context: { runId: "run-1", turnId: "turn-1", chunkId: "chunk-1" } });
+    socket.deliverBinary(new Int16Array(12_000));
+
+    // Even a final done user transcript containing a negation, question, reversed phrase or extra content is only speech.
+    for (const text of ["不要结束", "别挂", "别挂断", "不用挂", "结束了吗？", "什么时候结束", "结束什么", "挂了吗", "挂什么", "不用聊了吗", "还没结束", "先别挂", "不要结束通话", "可以结束通话吗", "挂了吧？", "好的，结束通话，谢谢"]) {
+      socket.deliver({ kind: "transcript", role: "user", text, final: true, transcriptKind: "done" });
+    }
+    // A positive phrase is ignored when it is not a final done user transcript.
+    for (const frame of [
+      { kind: "transcript", role: "user", text: "结束通话" },
+      { kind: "transcript", role: "user", text: "结束通话", final: false, transcriptKind: "done" },
+      { kind: "transcript", role: "user", text: "结束通话", final: "true", transcriptKind: "done" },
+      { kind: "transcript", role: "user", text: "结束通话", final: 1, transcriptKind: "done" },
+      { kind: "transcript", role: "user", text: "结束通话", final: true, transcriptKind: "updated" },
+      { kind: "transcript", role: "user", text: "结束通话", final: true, transcriptKind: "revised" },
+      { kind: "transcript", role: "assistant", text: "结束通话", final: true, transcriptKind: "done" },
+      { kind: "transcript", role: "system", text: "结束通话", final: true },
+    ]) {
+      socket.deliver(frame);
+    }
+    expect(handlers.onEnded).not.toHaveBeenCalled();
+    expect(socket.close).not.toHaveBeenCalled();
+    expect(socket.messages).toEqual([]);
+    expect(player.close).not.toHaveBeenCalled();
+    expect(capture.close).not.toHaveBeenCalled();
+    for (const track of harness.tracks) expect(track.stop).not.toHaveBeenCalled();
+    expect(player.bufferSources[0]!.stop).not.toHaveBeenCalled(); // no false barge-in either
+    expect(harness.tracks.every((track) => track.stop.mock.calls.length === 0)).toBe(true);
+
+    // A real final phrase still ends the call after all those ignored frames.
+    socket.deliver({ kind: "transcript", role: "user", text: "挂了吧？", final: true, transcriptKind: "done" });
+    expect(handlers.onEnded).not.toHaveBeenCalled();
+    socket.deliver({ kind: "transcript", role: "user", text: "挂了吧。", final: true, transcriptKind: "done" });
+    expect(handlers.onEnded).toHaveBeenCalledTimes(1);
+    expect(handlers.onEnded).toHaveBeenCalledWith("user hung up", { userInitiated: true });
+    expect(socket.messages).toEqual([{ type: "close" }]);
+    expect(player.bufferSources[0]!.stop).toHaveBeenCalledTimes(1);
+    audio.hangUp();
+  });
+
+  it("still treats a final barge-in cue as only an interruption, never as a hang-up", async () => {
+    const harness = await startHarness();
+    const { audio, socket, player, handlers } = harness;
+    await harness.connectMicrophone();
+    const oldContext = { runId: "run-1", turnId: "turn-1", chunkId: "chunk-1" };
+    const nextContext = { runId: "run-2", turnId: "turn-2", chunkId: "chunk-2" };
+    socket.deliver({ kind: "audio.context", context: oldContext });
+    socket.deliverBinary(new Int16Array(24_000));
+
+    socket.deliver({ kind: "transcript", role: "user", text: "先打断！", final: true, transcriptKind: "done" });
+    expect(handlers.onEnded).not.toHaveBeenCalled();
+    expect(socket.close).not.toHaveBeenCalled();
+    expect(socket.readyState).toBe(socket.OPEN);
+    expect(player.close).not.toHaveBeenCalled();
+    expect(player.bufferSources[0]!.stop).toHaveBeenCalledTimes(1);
+    expect(socket.messages).toEqual([{ type: "interrupt", playedMs: 0, context: oldContext }]);
+
+    // Local barge-in keeps the call and microphone alive, so the next reply is played normally.
+    socket.deliver({ kind: "audio.context", context: nextContext });
+    socket.deliverBinary(new Int16Array(12_000));
+    expect(player.bufferSources.length).toBe(2);
+    player.bufferSources[1]!.onended?.();
+    expect(socket.messages).toEqual([
+      { type: "interrupt", playedMs: 0, context: oldContext },
+      { type: "ack", context: nextContext },
+    ]);
+    expect(handlers.onEnded).not.toHaveBeenCalled();
+    audio.hangUp();
+  });
 });
 
 function socketFactoryUrl(factory: ReturnType<typeof vi.fn>): string {
   return String(factory.mock.calls[0]?.[0] ?? "");
 }
 
-import { DEFAULT_BARGE_IN_CONFIG, domesticBridgeUrl, isBargeInUtterance, normalizeUtterance, toFloat32, toPcm16 } from "./live-domestic-call";
+import {
+  DEFAULT_BARGE_IN_CONFIG, DEFAULT_HANG_UP_CONFIG, domesticBridgeUrl, isBargeInUtterance, isHangUpUtterance, normalizeUtterance, toFloat32, toPcm16,
+} from "./live-domestic-call";
 
 describe("PCM for a China-hosted call", () => {
   it("turns float samples into signed 16-bit bytes and back", () => {
@@ -845,6 +970,40 @@ describe("spoken interruption cues", () => {
     expect(isBargeInUtterance("够了！", custom)).toBe(true);
     expect(isBargeInUtterance("够了啊", custom)).toBe(false);
     expect(isBargeInUtterance("先打断", custom)).toBe(false);
+  });
+});
+
+describe("explicit spoken hang-up cues", () => {
+  it("matches only a whole affirmative final sentence from the six conservative phrases", () => {
+    for (const text of ["结束通话", "结束吧", "挂断", "挂了吧", "不用聊了", "挂了"]) {
+      expect(isHangUpUtterance(text), text).toBe(true);
+    }
+    for (const text of ["  结束通话。 ", "结束吧！", "“挂断”", "挂了吧...", "不用聊了。", "挂了\t", " 「 挂了 」 "]) {
+      expect(isHangUpUtterance(text), text).toBe(true);
+    }
+    expect(DEFAULT_HANG_UP_CONFIG.phrases).toEqual(["结束通话", "结束吧", "挂断", "挂了吧", "不用聊了", "挂了"]);
+  });
+
+  it("never hangs up on negations, questions, reversed orders or sentences with extra content", () => {
+    const rejected = [
+      "不要结束", "别挂", "别挂断", "不用挂", "不结束", "结束了吗", "结束了吗？", "什么时候结束", "结束什么",
+      "挂了吗", "挂了吗？", "挂什么", "不用聊了吗", "不用聊了吗？", "还没结束", "先别挂", "不要结束通话",
+      "结束通话吗", "可以结束通话吗", "挂了吧？", "挂了吧？ ", " “挂了吧？” ", "挂了?", "挂了吧?。", "结束通话？？",
+      "好的，结束通话，谢谢", "结束通话吧", "我想结束通话", "先别结束通话", "挂了。谢谢", "挂了，拜拜", "不用聊了吧",
+      "那你挂了吧", "要不结束吧", "还没挂断", "别结束吧", "不用结束通话", "结束通话好吗", "",
+    ];
+    for (const text of rejected) expect(isHangUpUtterance(text), text).toBe(false);
+  });
+
+  it("keeps hang-up commands disjoint from barge-in cues and accepts configured phrases", () => {
+    for (const phrase of DEFAULT_HANG_UP_CONFIG.phrases) expect(isBargeInUtterance(phrase), phrase).toBe(false);
+    for (const cue of ["先打断", "打断", "停一下", "停", "先停", "打住", "别说了", "等一下", "暂停"]) {
+      expect(isHangUpUtterance(cue), cue).toBe(false);
+    }
+    const custom = { phrases: ["就这样吧"] };
+    expect(isHangUpUtterance("就这样吧。", custom)).toBe(true);
+    expect(isHangUpUtterance("就这样吧？", custom)).toBe(false);
+    expect(isHangUpUtterance("结束通话", custom)).toBe(false);
   });
 });
 

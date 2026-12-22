@@ -29,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   resetLiveMedia();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 async function startDomestic(): Promise<DomesticAudioHandlers> {
@@ -112,5 +113,30 @@ describe("a China-hosted call's non-terminal transport states", () => {
     handlers.onEnded("provider refused the session");
     expect(liveMedia()).toMatchObject({ phase: "failed", notice: "provider refused the session", action: "retry" });
     expect(isLiveCallRunning(liveMedia().phase)).toBe(false);
+  });
+
+  it("finishes a user-initiated spoken hang-up as a normal ended call, never as dropped or failed", async () => {
+    vi.useFakeTimers();
+    const handlers = await startDomestic();
+    handlers.onReady({ provider: "MOSS-Live", inputRate: 16_000, outputRate: 24_000 });
+    handlers.onCaption("assistant", "something");
+    handlers.onCaption("user", "结束了");
+    setLiveMuted(true);
+    expect(liveMedia()).toMatchObject({ phase: "live", muted: true, caption: "something", heard: "结束了" });
+
+    // The transport already sent close and released its resources; it reports the explicit user-initiated end.
+    handlers.onEnded("user hung up", { userInitiated: true });
+    expect(liveMedia()).toMatchObject({
+      phase: "ended", notice: "Call ended.", action: null, hangingUp: false,
+      connection: "online", connectionReason: null, muted: false, caption: "", heard: "",
+    });
+    expect(liveMedia().notice).not.toMatch(/drop|fail|error/i);
+    expect(isLiveCallRunning(liveMedia().phase)).toBe(false);
+    expect(fakes.audio.hangUp).not.toHaveBeenCalled(); // no second close/hang-up of an already released transport
+    expect(fakes.open).toHaveBeenCalledTimes(1);
+
+    // The normal ended notice clears itself; no retry action or error state is left behind.
+    vi.advanceTimersByTime(4_100);
+    expect(liveMedia()).toMatchObject({ phase: "idle", notice: null, action: null });
   });
 });

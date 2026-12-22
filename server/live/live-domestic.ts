@@ -68,7 +68,13 @@ export type DomesticEvent =
   | { kind: "ready"; session: string }
   | { kind: "delegation"; delegation: DomesticDelegation }
   | { kind: "audio"; pcm: Buffer; context?: { runId?: string; turnId?: string; chunkId?: string } }
-  | { kind: "transcript"; role: "user" | "assistant"; text: string }
+  | {
+    kind: "transcript"; role: "user" | "assistant"; text: string;
+    /** True only for MOSS's final user transcript (`input.transcript.done`); never for assistant output. */
+    final?: boolean;
+    /** MOSS event that produced this caption; absent for other providers. */
+    transcriptKind?: "updated" | "done" | "revised" | "output.updated" | "output.done";
+  }
   | { kind: "interrupted"; context?: { runId?: string; turnId?: string; chunkId?: string }; reason?: string }
   /** Non-terminal: the provider reported a problem but the session stays up. */
   | { kind: "warning"; code: string; reason: string; providerCode?: string }
@@ -228,8 +234,11 @@ export function parseDomesticAudioContext(value: unknown): DomesticAudioContext 
   return Object.keys(context).length ? context : undefined;
 }
 
+/** A chunk is seconds, not hours: a client-supplied partial duration above ten minutes is clamped, and
+ * negative, fractional-negative, NaN or missing values become 0. */
+export const MAX_PLAYED_AUDIO_MS = 600_000;
 const playedDuration = (playedMs: number | undefined): number =>
-  typeof playedMs === "number" && Number.isFinite(playedMs) ? Math.max(0, Math.round(playedMs)) : 0;
+  typeof playedMs === "number" && Number.isFinite(playedMs) ? Math.min(MAX_PLAYED_AUDIO_MS, Math.max(0, Math.round(playedMs))) : 0;
 
 /** MOSS needs telling what was heard: one chunk (run, turn and chunk ids), or the whole reply once its
  * last chunk actually played (run and turn ids). Incomplete ids are never sent. The OpenAI event stream
@@ -259,12 +268,15 @@ export function domesticInterruptFrame(
   return JSON.stringify({ action: "playback.stopped", run_id, turn_id, played_audio_ms: playedDuration(context.playedMs) });
 }
 
+/** The exact plain-text content a history item carries; also what the count-only diagnostic measures. */
+const mossMessageContent = (text: unknown): string =>
+  typeof text === "string" ? text.trim().slice(0, DOMESTIC_HISTORY_MESSAGE_CHARS).trimEnd() : "";
 /** MOSS: add one plain history message to the session. Plain string content is the published wire
  * shape for item.type="message"; adding it does not trigger a reply. Bounded again here so a caller
  * cannot exceed the per-item limit or inject a tool/call item. */
 export function mossConversationItemFrame(message: { role: string; text: string }): string | null {
   const role = message.role === "assistant" ? "assistant" : message.role === "user" ? "user" : null;
-  const content = typeof message.text === "string" ? message.text.trim().slice(0, DOMESTIC_HISTORY_MESSAGE_CHARS).trimEnd() : "";
+  const content = mossMessageContent(message.text);
   if (!role || !content) return null;
   return JSON.stringify({ action: "conversation.item.create", item: { type: "message", role, content } });
 }
@@ -335,11 +347,16 @@ export function readDomesticEvent(protocol: DomesticLiveProvider["protocol"], ra
     }
     if (action === "input.transcript.updated" || action === "input.transcript.done" || action === "input.transcript.revised") {
       const text = mossText(data);
-      return text ? { kind: "transcript", role: "user", text } : null;
+      if (!text) return null;
+      const transcriptKind = action === "input.transcript.done" ? "done" as const : action === "input.transcript.revised" ? "revised" as const : "updated" as const;
+      return { kind: "transcript", role: "user", text, final: transcriptKind === "done", transcriptKind };
     }
     if (action === "output.transcript.updated" || action === "output.transcript.done") {
       const text = mossText(data);
-      return text ? { kind: "transcript", role: "assistant", text } : null;
+      if (!text) return null;
+      const transcriptKind = action === "output.transcript.done" ? "output.done" as const : "output.updated" as const;
+      // Assistant captions are never final: only the person's own final utterance can end the call.
+      return { kind: "transcript", role: "assistant", text, final: false, transcriptKind };
     }
     if (action === "session.delegation.created") {
       const delegation = data.delegation as Record<string, unknown> | undefined;
@@ -599,7 +616,7 @@ async function openMossSession(
   let sessionId = "";
   let lastConfigError = "";
   let pendingContext: CompleteAudioContext | undefined;
-  let latestReplyKey = "";
+  let currentReplyKey = "";
   let handshakeTimer: ReturnType<typeof setTimeout> | null = null;
   const replies = new Map<string, MossReply>();
 
@@ -636,9 +653,16 @@ async function openMossSession(
     clearHandshakeTimer();
     // The frozen startup snapshot goes in once per new vendor session, after configuration took and
     // before the greeting / microphone. Adding plain message items does not ask the model to reply.
+    let historyCount = 0;
+    let historyChars = 0;
     for (const message of (config.history ?? []).slice(0, DOMESTIC_HISTORY_MESSAGES)) {
-      sendFrame(mossConversationItemFrame(message));
+      const frame = mossConversationItemFrame(message);
+      if (!frame || !sendFrame(frame)) continue;
+      historyCount += 1;
+      historyChars += mossMessageContent(message.text).length;
     }
+    // Diagnostics carry counts only: never the chat text, a transcription or audio.
+    log(`[live] ${provider.name} history injected count=${historyCount} chars=${historyChars}`);
     // The assistant greets first: the app asks the voice to read the opening line aloud.
     const greeting = config.greeting?.trim();
     if (greeting) sendFrame(domesticGreetingFrame(greeting));
@@ -677,15 +701,23 @@ async function openMossSession(
     for (const chunk of reply.chunks.values()) if (!chunk.acked && !chunk.stopped) found = chunk;
     return found;
   };
-  const reportPlaybackStopped = (reply: MossReply, chunkId: string | undefined, playedMs: number | undefined): boolean => {
+  const reportPlaybackStopped = (
+    reply: MossReply,
+    chunkId: string | undefined,
+    playedMs: number | undefined,
+    source: "interrupt" | "interrupt-gap" | "interrupt-ack" | "interrupt-ack-gap",
+  ): boolean => {
     if (stopped || reply.completed || reply.stopReported) return false;
-    if (!sendFrame(domesticInterruptFrame("moss", { runId: reply.runId, turnId: reply.turnId, playedMs }))) return false;
+    const duration = playedDuration(playedMs);
+    if (!sendFrame(domesticInterruptFrame("moss", { runId: reply.runId, turnId: reply.turnId, playedMs: duration }))) return false;
     reply.stopReported = true;
     reply.interrupted = true;
     if (chunkId) {
       const chunk = reply.chunks.get(chunkId);
       if (chunk) chunk.stopped = true;
     }
+    // Counts and source only; the vendor ids and any spoken text never go to the log.
+    log(`[live] ${provider.name} playback stopped source=${source} playedMs=${duration} chunk=${chunkId ? 1 : 0}`);
     return true;
   };
 
@@ -697,12 +729,16 @@ async function openMossSession(
       pendingContext = undefined;
       if (state !== "ready") return;
       if (!context) { onEvent({ kind: "audio", pcm }); return; }
-      const reply = replyFor(context.runId, context.turnId);
+      const key = mossReplyKey(context.runId, context.turnId);
+      const firstSignal = !replies.has(key);
+      const reply = replies.get(key) ?? replyFor(context.runId, context.turnId);
       // Audio of a stopped or already completed reply is queued sound that must not play after the stop.
       if (reply.interrupted || reply.completed) return;
+      // Only a new reply (or more audio of the current one) becomes current; late audio of an older
+      // reply never steals the pointer from the reply that is speaking now.
+      if (firstSignal || !currentReplyKey || currentReplyKey === key) currentReplyKey = key;
       if (!reply.chunks.has(context.chunkId)) {
         reply.chunks.set(context.chunkId, { context: { ...context }, acked: false, stopped: false });
-        latestReplyKey = mossReplyKey(reply.runId, reply.turnId);
         maybeComplete(reply);
       }
       onEvent({ kind: "audio", pcm, context: { ...context } });
@@ -717,9 +753,15 @@ async function openMossSession(
       case "response.audio.context": {
         // Names only the binary frame that follows it. Incomplete ids are not a usable context.
         const context = contextOf(payload);
-        pendingContext = context?.runId && context.turnId && context.chunkId
-          ? { runId: context.runId, turnId: context.turnId, chunkId: context.chunkId }
-          : undefined;
+        if (context?.runId && context.turnId && context.chunkId) {
+          pendingContext = { runId: context.runId, turnId: context.turnId, chunkId: context.chunkId };
+          const key = mossReplyKey(context.runId, context.turnId);
+          // The first context of a reply is its arrival signal when no response.created preceded it.
+          if (!replies.has(key)) { replyFor(context.runId, context.turnId); currentReplyKey = key; }
+          else if (!currentReplyKey) currentReplyKey = key;
+        } else {
+          pendingContext = undefined;
+        }
         return;
       }
       case "session_attached": {
@@ -747,6 +789,7 @@ async function openMossSession(
         if (state !== "awaiting_voice") return;
         const error = typeof payload.error === "string" ? payload.error.trim() : "";
         if (error) {
+          log(`[live] ${provider.name} warning code=voice_change_error state=${state}`);
           onEvent({ kind: "warning", code: "voice_change_error", reason: sanitizeUpstreamDetail(error) ?? "The provider rejected the chosen voice." });
         }
         // The voice is cosmetic: a rejected choice must not keep the call from listening.
@@ -758,6 +801,7 @@ async function openMossSession(
         if (error) {
           const reason = sanitizeUpstreamDetail(error) ?? "The provider rejected the session configuration.";
           lastConfigError = reason;
+          log(`[live] ${provider.name} warning code=session_update_error state=${state}`);
           onEvent({ kind: "warning", code: "session_update_error", reason });
           return;
         }
@@ -766,11 +810,15 @@ async function openMossSession(
       }
       case "error": {
         const providerCode = mossErrorCode(payload);
-        log(`[live] ${provider.name} protocol error code=${providerCode ?? "unknown"} state=${state}`);
         const reason = sanitizeUpstreamDetail(mossErrorText(payload)) ?? "The provider reported an error.";
         // Before configuration the call could never have worked: say why, once. Afterwards a bad action
         // (a rejected append, a reply control race) is a warning; the connection stays up.
-        if (state !== "ready") { failBeforeReady(reason); return; }
+        if (state !== "ready") {
+          log(`[live] ${provider.name} protocol error code=${providerCode ?? "unknown"} state=${state}`);
+          failBeforeReady(reason);
+          return;
+        }
+        log(`[live] ${provider.name} warning code=provider_error providerCode=${providerCode ?? "unknown"} state=${state}`);
         onEvent({ kind: "warning", code: "provider_error", reason, ...(providerCode ? { providerCode } : {}) });
         return;
       }
@@ -778,9 +826,21 @@ async function openMossSession(
         const providerCode = typeof payload.code === "string" || typeof payload.code === "number"
           ? String(payload.code).replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, 32) || undefined
           : undefined;
-        log(`[live] ${provider.name} session closing code=${providerCode ?? "unknown"} state=${state}`);
+        log(`[live] ${provider.name} warning code=session_closing providerCode=${providerCode ?? "unknown"} state=${state}`);
         const closing = readDomesticEvent("moss", raw);
         if (closing) onEvent(closing);
+        return;
+      }
+      case "response.created":
+      case "response.audio.started": {
+        // Both name the reply now being produced, before its first audio chunk. Remember it as the
+        // current reply so an interrupt in the gap before the first chunk still names real ids.
+        const runId = contextId(payload.run_id);
+        const turnId = contextId(payload.turn_id);
+        if (runId && turnId) {
+          replyFor(runId, turnId);
+          currentReplyKey = mossReplyKey(runId, turnId);
+        }
         return;
       }
       case "response.audio.done": {
@@ -789,7 +849,7 @@ async function openMossSession(
         const reply = context?.runId && context.turnId
           // Created even if no chunk was registered yet: a late last chunk still completes correctly.
           ? replyFor(context.runId, context.turnId)
-          : latestReplyKey ? replies.get(latestReplyKey) : undefined;
+          : currentReplyKey ? replies.get(currentReplyKey) : undefined;
         if (!reply) return;
         reply.done = true;
         maybeComplete(reply);
@@ -805,13 +865,13 @@ async function openMossSession(
           // A stop may name a reply whose first chunk has not arrived yet: remember it as interrupted
           // so that any queued audio for it is dropped instead of playing after the stop.
           ? replyFor(context.runId, context.turnId)
-          : latestReplyKey ? replies.get(latestReplyKey) : undefined;
+          : currentReplyKey ? replies.get(currentReplyKey) : undefined;
         if (reply) reply.interrupted = true;
         onEvent(interrupted);
         return;
       }
       default: {
-        // conversation.item.created, response.created, response.ended, input.speech.* and everything
+        // conversation.item.created, response.ended, input.speech.* and everything
         // else that is not a playback receipt never end the call or fake a receipt.
         const shared = readDomesticEvent("moss", raw);
         if (shared && (shared.kind === "transcript" || shared.kind === "delegation")) onEvent(shared);
@@ -879,33 +939,51 @@ async function openMossSession(
       const runId = contextId(context?.runId);
       const turnId = contextId(context?.turnId);
       const chunkId = contextId(context?.chunkId);
-      let reply: MossReply | undefined;
-      let target: MossReplyChunk | undefined;
       if (runId && turnId) {
-        reply = replies.get(mossReplyKey(runId, turnId));
+        // Explicit ids stay precise: they never fall through to the current reply.
+        const reply = replies.get(mossReplyKey(runId, turnId));
         if (!reply) return;
         if (chunkId) {
-          target = reply.chunks.get(chunkId);
+          const target = reply.chunks.get(chunkId);
           if (!target || target.acked || target.stopped) return;
-        } else {
-          target = openChunk(reply);
-          if (!target) return;
+          reportPlaybackStopped(reply, target.context.chunkId, playedMs, "interrupt");
+          return;
         }
-      } else {
-        reply = latestReplyKey ? replies.get(latestReplyKey) : undefined;
-        target = reply ? openChunk(reply) : undefined;
-        if (!reply || !target) return;
+        const target = openChunk(reply);
+        // With every sent chunk already acknowledged the reply is in the gap before done / the next
+        // chunk: report playback.stopped for the reply itself instead of dropping the interrupt.
+        reportPlaybackStopped(reply, target?.context.chunkId, playedMs, target ? "interrupt" : "interrupt-gap");
+        return;
       }
-      reportPlaybackStopped(reply, target.context.chunkId, playedMs);
+      // A partial context names no reply; never guess a different one.
+      if (runId || turnId || chunkId) return;
+      // No context (local keyword / manual interrupt): fall back to the current open reply, even when
+      // all of its chunks were acknowledged and it is only waiting for response.audio.done.
+      const reply = currentReplyKey ? replies.get(currentReplyKey) : undefined;
+      if (!reply) return;
+      const target = openChunk(reply);
+      reportPlaybackStopped(reply, target?.context.chunkId, playedMs, target ? "interrupt" : "interrupt-gap");
     },
     reportStopped(context, playedMs = 0) {
       if (stopped) return;
       const runId = contextId(context?.runId);
       const turnId = contextId(context?.turnId);
-      if (!runId || !turnId) return;
-      const reply = replies.get(mossReplyKey(runId, turnId));
-      if (!reply) return;
-      reportPlaybackStopped(reply, contextId(context?.chunkId) || undefined, playedMs);
+      const chunkId = contextId(context?.chunkId);
+      let reply: MossReply | undefined;
+      if (runId && turnId) {
+        reply = replies.get(mossReplyKey(runId, turnId));
+        if (!reply) return;
+      } else if (runId || turnId || chunkId) {
+        return;
+      } else {
+        // A stop report that lost its context still belongs to the current open reply (gap case).
+        reply = currentReplyKey ? replies.get(currentReplyKey) : undefined;
+        if (!reply) return;
+      }
+      // Prefer the named chunk; otherwise the chunk still being played, or none when the reply is in
+      // the acknowledged gap. reportPlaybackStopped refuses completed or already-stopped replies.
+      const targetChunk = chunkId ? undefined : openChunk(reply);
+      reportPlaybackStopped(reply, chunkId || targetChunk?.context.chunkId, playedMs, (chunkId || targetChunk) ? "interrupt-ack" : "interrupt-ack-gap");
     },
     commentary(text, delegationId, status = "completed") {
       if (stopped || state !== "ready") return;

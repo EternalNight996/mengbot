@@ -169,7 +169,8 @@ export class DomesticLiveCalls {
           // Out of automatic attempts: say so plainly, keep the page socket and microphone alive.
           // This is an error state for the person to see or hang up from, never a silent hang-up.
           awaitingReconnect = false;
-          log(`[live] upstream still unavailable after ${retries} reconnect attempts; keeping the call open`);
+          log(`[live] reconnect result=failed attempts=${retries} maxAttempts=${retry.maxAttempts} keepingOpen=1`);
+          log(`[live] warning code=reconnect_exhausted attempts=${retries} keepingOpen=1`);
           send(JSON.stringify({ kind: "status", state: "failed", reason }));
           send(JSON.stringify({ kind: "warning", code: "reconnect_exhausted", reason }));
           return;
@@ -177,12 +178,16 @@ export class DomesticLiveCalls {
         retries += 1;
         awaitingReconnect = true;
         const delayMs = Math.min(retry.maxDelayMs, retry.baseDelayMs * 2 ** (retries - 1));
-        log(`[live] upstream dropped (${reason}); reconnect attempt ${retries}/${retry.maxAttempts} in ${delayMs}ms`);
+        // Diagnostics: attempt counts and delays only, never the provider's reason text.
+        log(`[live] reconnect attempt=${retries}/${retry.maxAttempts} delayMs=${delayMs}`);
         send(JSON.stringify({ kind: "status", state: "reconnecting", reason, attempt: retries, maxAttempts: retry.maxAttempts }));
         send(JSON.stringify({ kind: "reconnecting", attempt: retries, maxAttempts: retry.maxAttempts, delayMs, reason }));
         retryTimer = setTimeout(() => {
           retryTimer = null;
-          if (!finished) startSession();
+          if (!finished) {
+            log(`[live] reconnect start attempt=${retries}/${retry.maxAttempts}`);
+            startSession();
+          }
         }, delayMs);
         (retryTimer as unknown as { unref?: () => void }).unref?.();
       };
@@ -201,16 +206,26 @@ export class DomesticLiveCalls {
           if (event.context) send(JSON.stringify({ kind: "audio.context", context: event.context }));
           send(event.pcm);
         } else if (event.kind === "ready") {
+          const recoveredAfter = retries;
           everReady = true;
           retries = 0;
           if (awaitingReconnect) {
             awaitingReconnect = false;
+            log(`[live] reconnect result=ok attempts=${recoveredAfter}`);
             send(JSON.stringify({ kind: "status", state: "reconnected" }));
           }
           send(JSON.stringify({ kind: "ready", provider: provider?.name ?? "", inputRate: provider?.inputRate ?? 16_000, outputRate: provider?.outputRate ?? 24_000 }));
         } else if (event.kind === "transcript") {
           keepSpoken(event.role, event.text);
-          send(JSON.stringify({ kind: "transcript", role: event.role, text: event.text }));
+          // Pass MOSS finality metadata through intact so the page can decide whether a final user
+          // utterance is a hang-up request. Other providers omit both fields and keep their old frames.
+          // Defensive: assistant captions are never final, even if a session handed one over as final.
+          const final = event.role === "assistant" && event.final === true ? false : event.final;
+          send(JSON.stringify({
+            kind: "transcript", role: event.role, text: event.text,
+            ...(final !== undefined ? { final } : {}),
+            ...(event.transcriptKind !== undefined ? { transcriptKind: event.transcriptKind } : {}),
+          }));
         } else if (event.kind === "interrupted") {
           const context: DomesticAudioContext = {};
           if (event.context?.runId) context.runId = event.context.runId;
@@ -283,8 +298,12 @@ export class DomesticLiveCalls {
           session?.interrupt(playedMsOf(control.playedMs), parseDomesticAudioContext(control.context));
         } else if (control.type === "interrupt-ack") {
           // The player stopped after a vendor stop/interrupt and reports its real progress.
-          const context = parseDomesticAudioContext(control.context);
-          if (context) session?.reportStopped?.(context, playedMsOf(control.playedMs));
+          // Missing, null, empty or partial context objects still reach the session: MOSS falls back
+          // to its current open reply when no ids were supplied (a gap after the last acknowledged chunk).
+          // A malformed non-object context is ignored rather than treated as "no context".
+          const rawContext = control.context;
+          const validShape = rawContext === undefined || rawContext === null || (typeof rawContext === "object" && !Array.isArray(rawContext));
+          if (validShape) session?.reportStopped?.(parseDomesticAudioContext(rawContext) ?? {}, playedMsOf(control.playedMs));
         } else if (control.type === "mute" && typeof control.muted === "boolean") {
           mutedChoice = control.muted;
           session?.setMuted?.(control.muted);
