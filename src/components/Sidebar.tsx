@@ -1,7 +1,7 @@
 import { OrganizationIdentity } from "./OrganizationIdentity";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { createPortal } from "react-dom";
-import { Archive, Bot as BotIcon, Check, ChevronRight, ClipboardCopy, Cloud, Crown, FolderPlus, Globe, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, Phone, Pin, Plus, Search, TextQuote, Trash2, Users, UsersRound, X, Zap } from "lucide-react";
+import { Archive, Bot as BotIcon, Check, ChevronRight, ClipboardCopy, Cloud, Crown, FolderPlus, Globe, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, Phone, Pin, Plus, Search, TextQuote, Trash2, Users, UsersRound, Workflow, X, Zap } from "lucide-react";
 import { api, useStore, formatTime, visibleMessages, currentTaskBot, botOpensTo, openBot, openThread, type Action, type AppState, type Bot, type BotProject, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { approvalModeFor } from "../../shared/approval-mode";
 import { liveActivityLabel } from "@/lib/live-activity";
@@ -1276,6 +1276,12 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
             role="menuitem" data-plus-tool="automations" className={plusItem}
           >
             <Zap size={16} className="text-ink-secondary" />{t("sidebar.nav.automations")}
+          </button>
+          <button
+            onClick={() => { setPlusOpen(false); dispatch({ type: "showCanvasWorkflow" }); }}
+            role="menuitem" data-plus-tool="canvas-workflow" className={plusItem}
+          >
+            <Workflow size={16} className="text-ink-secondary" />{t("sidebar.nav.canvasWorkflow")}
           </button>
           <button
             onClick={() => { setPlusOpen(false); dispatch({ type: "showTeamMap" }); }}

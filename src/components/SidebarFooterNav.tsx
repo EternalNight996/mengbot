@@ -1,4 +1,4 @@
-import { Cloud, FolderOpen, Globe, UsersRound, Zap } from "lucide-react";
+import { Cloud, FolderOpen, Globe, UsersRound, Workflow, Zap } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useAppTriggers } from "@/lib/app-triggers";
@@ -195,6 +195,15 @@ export function SidebarFooterNav({
     tone="amber"
     onClick={() => dispatch({ type: "showRoutines", view: "list" })}
   />;
+  const canvasWorkflowRow = <NavRow
+    id="canvas-workflow"
+    label={t("sidebar.nav.canvasWorkflow")}
+    iconsOnly={iconsOnly}
+    active={state.activeView === "canvas-workflow"}
+    icon={() => <Workflow size={glyphSize} />}
+    tone="sky"
+    onClick={() => dispatch({ type: "showCanvasWorkflow" })}
+  />;
   const filesRow = useCloudFilesReady() && <NavRow
     id="files"
     label={t("sidebar.nav.files")}
@@ -235,6 +244,7 @@ export function SidebarFooterNav({
     <>
       {mallRow}
       {automationsRow}
+      {canvasWorkflowRow}
       {(
         <NavRow
           id="team-map"

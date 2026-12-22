@@ -81,6 +81,7 @@ export const TriggersPage = lazyScreen("TriggersPage", async () => (await import
 export const SettingsModal = lazyScreen("SettingsModal", async () => (await import("./SettingsModal")).SettingsModal);
 export const TeamMapPage = lazyScreen("TeamMapPage", async () => (await import("./TeamMapPage")).TeamMapPage);
 export const CloudConsolePage = lazyScreen("CloudConsolePage", async () => (await import("./cloud-console/CloudConsolePanel")).CloudConsolePage);
+export const CanvasWorkflowPage = lazyScreen("CanvasWorkflowPage", async () => (await import("./canvas-workflow/CanvasWorkflowPage")).CanvasWorkflowPage);
 
 // Rarely opened, so never fetched ahead. The team library is what brings the YAML parser in.
 export const CloudAddDialog = lazyScreen("CloudAddDialog", async () => (await import("./CloudAddDialog")).CloudAddDialog);

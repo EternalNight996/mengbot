@@ -1513,6 +1513,7 @@
   "sidebar.connectionsToFinish": "需在「應用程式 → MCP 伺服器」中完成的連線：{count}",
   "sidebar.presetsImported": "已加入「新增機器人」的預設組態：{count}",
   "sidebar.nav.automations": "自動化",
+  "sidebar.nav.canvasWorkflow": "畫布工作流",
   "sidebar.nav.connectedApps": "已連線的應用程式",
   "sidebar.appSettings": "應用程式設定",
   "sidebar.tools": "工具",

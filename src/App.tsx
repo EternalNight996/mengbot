@@ -24,7 +24,7 @@ import { GroupView } from "@/components/GroupView";
 import { PHONE_LAYOUT, SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQuery } from "@/lib/use-media-query";
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
-  ActivityPanel, BotSettingsDialog, CloudAddDialog, CloudConsolePage, ComputerPanel, FilesView, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
+  ActivityPanel, BotSettingsDialog, CanvasWorkflowPage, CloudAddDialog, CloudConsolePage, ComputerPanel, FilesView, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
   MarketHubPanel, NewBotDialog, PluginsPanel, preloadScreens, RemoteAgentSettingsPanel, RemoteDesktopPanel, RoomPanel, SettingsModal,
   TeamMapPage, TriggersPage,
 } from "@/components/lazy-screens";
@@ -426,7 +426,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           menuButtonRef.current?.focus();
         }}
       /></div>}
-      {state.activeView === "cloud-console" ? (
+      {state.activeView === "canvas-workflow" ? (
+        <CanvasWorkflowPage />
+      ) : state.activeView === "cloud-console" ? (
         <CloudConsolePage />
       ) : state.activeView === "team-map" ? (
         <TeamMapPage />

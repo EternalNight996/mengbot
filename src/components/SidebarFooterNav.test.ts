@@ -62,13 +62,14 @@ describe("sidebar footer places", () => {
     expect(render("comfortable").html).toContain('data-sidebar-nav="cloud-console"');
   });
 
-  it("leads Advanced mode's places with Automations, then Command center, with Apps beside the profile instead", () => {
+  it("leads Advanced mode's places with Automations, Canvas workflows, then Command center, with Apps beside the profile instead", () => {
     fixture.advanced = true;
     const { html } = render("comfortable");
-    const order = ["automations", "team-map"].map((id) => html.indexOf(`data-sidebar-nav="${id}"`));
+    const order = ["automations", "canvas-workflow", "team-map"].map((id) => html.indexOf(`data-sidebar-nav="${id}"`));
     expect(order.every((index) => index >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(html).toContain(">Automations</span>");
+    expect(html).toContain(">Canvas workflows</span>");
     expect(html).not.toContain('data-sidebar-nav="routines"');
     expect(html).not.toContain('data-sidebar-nav="triggers"');
     expect(html).not.toContain('data-sidebar-nav="apps"');
@@ -78,6 +79,7 @@ describe("sidebar footer places", () => {
     const { html } = render("comfortable");
     expect(html).toContain('data-tour="tools"');
     expect(html).toContain('data-sidebar-nav="automations"');
+    expect(html).toContain('data-sidebar-nav="canvas-workflow"');
     expect(html).toContain('>Command center</span>');
   });
 
@@ -87,6 +89,9 @@ describe("sidebar footer places", () => {
     expect(html).toContain('aria-label="Automations" title="Automations"');
     expect(html).toContain('aria-label="Command center" title="Command center"');
     expect(html.indexOf('data-sidebar-nav="automations"')).toBeLessThan(html.indexOf('data-sidebar-nav="team-map"'));
+    expect(html).toContain('aria-label="Canvas workflows" title="Canvas workflows"');
+    expect(html.indexOf('data-sidebar-nav="automations"')).toBeLessThan(html.indexOf('data-sidebar-nav="canvas-workflow"'));
+    expect(html.indexOf('data-sidebar-nav="canvas-workflow"')).toBeLessThan(html.indexOf('data-sidebar-nav="team-map"'));
     // The market has one fixed bottom entry; the Tools column no longer repeats it.
     expect(html).not.toContain('data-sidebar-nav="apps"');
   });
@@ -103,6 +108,18 @@ describe("sidebar footer places", () => {
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "showRoutines", view: "list" });
     fixture.state.activeView = "routines";
     expect(render("comfortable").html).toMatch(/data-sidebar-nav="automations"[^>]*aria-current="page"/);
+  });
+
+  it("opens Canvas workflows from Tools, between Automations and Command center, and marks it current while open", () => {
+    fixture.advanced = true;
+    const { nodes: tree, html } = render("comfortable");
+    expect(html.indexOf('data-sidebar-nav="automations"')).toBeLessThan(html.indexOf('data-sidebar-nav="canvas-workflow"'));
+    expect(html.indexOf('data-sidebar-nav="canvas-workflow"')).toBeLessThan(html.indexOf('data-sidebar-nav="team-map"'));
+    const row = tree.find((node) => node.props.id === "canvas-workflow" && typeof node.props.onClick === "function")!;
+    (row.props.onClick as () => void)();
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "showCanvasWorkflow" });
+    fixture.state.activeView = "canvas-workflow";
+    expect(render("comfortable").html).toMatch(/data-sidebar-nav="canvas-workflow"[^>]*aria-current="page"/);
   });
 
   it("leads Tools with the built-in mall page, which the person's own panels never replace", () => {
@@ -290,4 +307,3 @@ describe("tools layout", () => {
     }
   });
 });
-

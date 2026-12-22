@@ -1,4 +1,4 @@
-import { Cloud, FolderOpen, Globe, LayoutGrid, Puzzle, Search, Store, UsersRound, X, Zap } from "lucide-react";
+import { Cloud, FolderOpen, Globe, LayoutGrid, Puzzle, Search, Store, UsersRound, Workflow, X, Zap } from "lucide-react";
 import { openMarketHub } from "@/lib/market-hub";
 import { MALL_WEB_PANEL } from "@/lib/web-panels";
 import { useWebPanels } from "@/lib/web-panel-preferences";
@@ -56,6 +56,13 @@ export function SidebarPhoneBar({ query, onQuery, onClose }: {
       active: state.activeView === "routines",
       attention: automationsNeedYou,
       onSelect: () => dispatch({ type: "showRoutines", view: "list" }),
+    },
+    {
+      key: "canvas-workflow",
+      label: t("sidebar.nav.canvasWorkflow"),
+      icon: <Workflow size={18} />,
+      active: state.activeView === "canvas-workflow",
+      onSelect: () => dispatch({ type: "showCanvasWorkflow" }),
     },
     {
       key: "team-map",

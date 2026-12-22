@@ -2651,6 +2651,7 @@
   "sidebar.presetsImported": "Preset bots added to New bot: {count}",
   "sidebar.nav.teamMap": "Command center",
   "sidebar.nav.automations": "Automations",
+  "sidebar.nav.canvasWorkflow": "Canvas workflows",
   "sidebar.nav.connectedApps": "Connected apps",
   "sidebar.connectApps": "Connect apps",
   "sidebar.appSettings": "App settings",
