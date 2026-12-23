@@ -16,6 +16,7 @@ import {
   type AuthKind,
   type Capability,
   type CapabilityDefault,
+  type CapabilityModelRoute,
   type CapabilityPrice,
   type CapabilityTier,
   type CapabilityVoice,
@@ -46,6 +47,9 @@ interface RemoteCapability {
   price?: unknown;
   tiers?: unknown;
   voices?: unknown;
+  /** Per-model relay transport (realtime). `relays` is the older array form of the same declaration. */
+  model_routes?: unknown;
+  relays?: unknown;
 }
 
 interface RemoteVendor {
@@ -70,6 +74,9 @@ const PROTOCOLS = new Set([
   "openai-transcribe",
   "openai-ws",
   "moss",
+  "moss-live",
+  "seeduplex",
+  "seed-realtime",
 ]);
 
 /** A base address we are willing to write into a setting: TLS, or plain HTTP only for a loopback gateway. */
@@ -163,6 +170,56 @@ function voicesOf(input: unknown): CapabilityVoice[] | undefined {
   return out.length ? out : undefined;
 }
 
+/** A relay path the client may later append to the gateway origin: relative, bounded, no query or fragment. */
+const RELAY_PATH = /^\/[A-Za-z0-9._~/-]{1,299}$/;
+function relayPathOf(value: unknown): string | undefined {
+  const path = text(value, 300);
+  const traversal = path.split("/").some((segment) => segment === "." || segment === "..");
+  return RELAY_PATH.test(path) && !path.includes("//") && !traversal ? path : undefined;
+}
+
+/** One model-level transport declaration; null when it does not even name a model and a protocol. */
+function modelRouteOf(model: string, value: unknown): [string, CapabilityModelRoute] | null {
+  if (!model || !value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  const protocol = text(raw.protocol, 40);
+  if (!protocol) return null;
+  const path = relayPathOf(raw.path);
+  const wireModel = text(raw.wire_model ?? raw.wireModel, 120);
+  const reason = text(raw.reason, 300);
+  return [model, {
+    protocol,
+    ...(path ? { path } : {}),
+    ...(wireModel ? { wireModel } : {}),
+    // Readiness is never inferred: only an explicit boolean true from the gateway is available.
+    available: raw.available === true,
+    ...(reason ? { reason } : {}),
+  }];
+}
+
+/** Per-model routes from `model_routes` (keyed by model), or from the `relays` array older gateway builds sent. */
+function modelRoutesOf(entry: RemoteCapability): Readonly<Record<string, CapabilityModelRoute>> | undefined {
+  const out: Record<string, CapabilityModelRoute> = {};
+  const add = (route: [string, CapabilityModelRoute] | null): void => {
+    if (route && !out[route[0]]) out[route[0]] = route[1];
+  };
+  const routes = entry.model_routes;
+  if (routes && typeof routes === "object" && !Array.isArray(routes)) {
+    for (const [key, value] of Object.entries(routes as Record<string, unknown>).slice(0, 200)) {
+      const raw = value as Record<string, unknown> | null;
+      // The map key is the public model id the client asks for; the route's own `model` is the same id when present.
+      add(modelRouteOf(text(key, 120) || text(raw?.model, 120), value));
+    }
+  }
+  if (!Object.keys(out).length && Array.isArray(entry.relays)) {
+    for (const value of entry.relays.slice(0, 200)) {
+      const raw = value as Record<string, unknown> | null;
+      add(modelRouteOf(text(raw?.model, 120), value));
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** One vendor's capabilities, keeping only entries a setting can actually call. */
 function capabilitiesOf(input: unknown): Partial<Record<Capability, CapabilityDefault>> {
   const out: Partial<Record<Capability, CapabilityDefault>> = {};
@@ -180,6 +237,7 @@ function capabilitiesOf(input: unknown): Partial<Record<Capability, CapabilityDe
     const tiers = tiersOf(entry.tiers);
     const models = modelsOf(entry.models);
     const voices = voicesOf(entry.voices);
+    const modelRoutes = modelRoutesOf(entry);
     out[capability] = {
       baseUrl,
       model,
@@ -190,6 +248,7 @@ function capabilitiesOf(input: unknown): Partial<Record<Capability, CapabilityDe
       ...(tiers ? { tiers } : {}),
       ...(models ? { models } : {}),
       ...(voices ? { voices } : {}),
+      ...(modelRoutes ? { modelRoutes } : {}),
     };
   }
   return out;

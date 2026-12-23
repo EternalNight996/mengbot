@@ -4,6 +4,8 @@ import { azureLiveEndpoint, LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY, openAiLiveEndpoint
 import { liveDomesticNeedsKey, liveSavePatch, usableLiveKey, type LiveConfig as LiveConfigSection } from "./live-config.ts";
 import { domesticLiveProvider, isDomesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers.ts";
 import { seeduplexVoice } from "./live-seeduplex.ts";
+import { gatewayRelayUrl, gatewayRealtimeDriver } from "./gateway-realtime.ts";
+import type { DomesticGatewayTransport } from "./live-domestic.ts";
 import { resolveAiModel } from "../ai-model-resolver.ts";
 import { availableSelfModelTypes, configuredBaseOfferedModelIds, declaredSelfModelType } from "../self-model-types.ts";
 
@@ -112,19 +114,48 @@ export function liveCallEndpoint(cfg: LiveConfig, env: NodeJS.ProcessEnv = proce
     : openAiLiveEndpoint(env);
 }
 
+/** Where a China-hosted call would go: the provider the page shows, its relay address and model, and — when the
+ * resolved model runs over a MengBot gateway relay that speaks a vendor protocol — the internal gateway transport. */
+export interface DomesticLiveTarget {
+  provider: DomesticLiveProviderId;
+  name: string;
+  endpoint: string;
+  model: string;
+  gateway?: DomesticGatewayTransport;
+}
+
 /** The China-hosted provider a call would run on, with the address and model the settings saved. */
-export function liveDomesticSettings(cfg: AppConfig): { provider: DomesticLiveProviderId; name: string; endpoint: string; model: string } | null {
+export function liveDomesticSettings(cfg: AppConfig): DomesticLiveTarget | null {
   const native = domesticLiveProvider(cfg.live?.provider);
   if (native?.protocol === "seeduplex") return { provider: native.id, name: native.name, endpoint: native.endpoint, model: native.model };
   const resolved = resolveAiModel(cfg, "call", "call");
   if (cfg.ai?.caps?.call?.mode === "fixed" && !resolved.ok) return null;
   if (resolved.ok && resolved.source === "mb" && resolved.gateway) {
-    return {
-      provider: "mengbot",
-      name: "MengBot",
-      endpoint: resolved.gateway.baseUrl.replace(/^http/, "ws") + "/realtime",
-      model: resolved.model,
-    };
+    // The relay is chosen by the resolved model's catalogue transport, never by a model-name prefix. The
+    // resolver only returns ok for relays this build can drive, but re-check here so an unknown protocol
+    // can never fall into another protocol's state machine.
+    const driver = gatewayRealtimeDriver(resolved.protocol);
+    if (driver === "seeduplex") {
+      // Gateway relay forwarding 豆包 Seeduplex: same JSON-event state machine as the vendor-direct provider,
+      // dialled at the route the catalogue declared and naming the vendor's wire model in session.create.
+      const endpoint = gatewayRelayUrl(resolved.gateway.baseUrl, resolved.relayPath);
+      const wireModel = resolved.wireModel?.trim() ?? "";
+      if (!endpoint || !wireModel) return null;
+      return {
+        provider: "mengbot",
+        name: "MengBot",
+        endpoint,
+        model: resolved.model,
+        gateway: { protocol: "seeduplex", endpoint, wireModel, name: "MengBot 聚合 · Seeduplex" },
+      };
+    }
+    if (driver === "moss") {
+      // MOSS-Live relay: unchanged MOSS state machine. Use the declared relay path when present; older catalogues
+      // have none and keep the aggregate's original /realtime suffix.
+      const endpoint = gatewayRelayUrl(resolved.gateway.baseUrl, resolved.relayPath) ?? `${resolved.gateway.baseUrl.replace(/^http/, "ws")}/realtime`;
+      return { provider: "mengbot", name: "MengBot", endpoint, model: resolved.model };
+    }
+    return null;
   }
   const provider = domesticLiveProvider(cfg.live?.provider);
   if (!provider) return null;
@@ -156,7 +187,10 @@ export function liveSetupProblem(cfg: LiveConfig): string | null {
   if (resolved.ok && resolved.source === "mb") {
     // The gateway's relay counts as set up only when its provider entry says so. live-domestic refuses the same
     // session on the same flag, so this screen never reports "configured" for a call that would fail at the first frame.
-    return domesticLiveProvider("mengbot")?.unavailable ?? null;
+    const relayProblem = domesticLiveProvider("mengbot")?.unavailable ?? null;
+    if (relayProblem) return relayProblem;
+    // A resolved model without a route this build can dial (for example a relay protocol it has no driver for) is not set up.
+    return liveDomesticSettings(cfg as AppConfig) !== null ? null : "当前解析到的实时模型没有客户端可用的网关线路，请换一个模型或改回自动适配。";
   }
   const domestic = domesticLiveProvider(cfg.live?.provider);
   if (domestic) {
@@ -195,15 +229,20 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
   const fixed = cfg.ai?.caps?.call?.mode === "fixed";
   const azure = cfg.live?.provider === "azure";
   const domestic = ownNative ? native : mb ? domesticLiveProvider("mengbot") : native;
+  // The aggregate relay speaks the protocol of the resolved model: a Seeduplex call has its own audio rates and
+  // voice list, never MOSS UUID voices. `liveModel` stays the gateway's commercial model id for the settings row.
+  const mbTarget = mb ? liveDomesticSettings(cfg) : null;
+  const gatewaySeeduplex = mbTarget?.gateway?.protocol === "seeduplex";
+  const mbConfigured = mb !== null && mbTarget !== null && (domesticLiveProvider("mengbot")?.unavailable ?? null) === null;
   return {
-    configured: ownNative ? liveSetupProblem(cfg) === null : fixed && !resolved?.ok ? false : mb ? true : liveSetupProblem(cfg) === null,
+    configured: ownNative ? liveSetupProblem(cfg) === null : fixed && !resolved?.ok ? false : mb ? mbConfigured : liveSetupProblem(cfg) === null,
     ...(key ? { keySource: key.source } : {}),
     ...(azure ? { provider: "azure" as const } : domestic ? { provider: domestic.id } : {}),
     ...(cfg.live?.azureEndpoint ? { azureEndpoint: cfg.live.azureEndpoint } : {}),
     ...(cfg.live?.azureDeployment ? { azureDeployment: cfg.live.azureDeployment } : {}),
-    ...(domestic ? { liveEndpoint: ownNative ? native?.endpoint ?? "" : mb ? (mb.gateway?.baseUrl ?? "").replace(/^http/, "ws") + "/realtime" : cfg.live?.liveEndpoint ?? "" } : {}),
+    ...(domestic ? { liveEndpoint: ownNative ? native?.endpoint ?? "" : mb ? mbTarget?.endpoint ?? "" : cfg.live?.liveEndpoint ?? "" } : {}),
     ...(domestic ? { liveModel: ownNative ? native?.model ?? "" : mb ? mb.model : cfg.live?.liveModel ?? "" } : {}),
-    voice: ownNative ? seeduplexVoice(cfg.live?.voice) : cfg.live?.voice ?? "",
+    voice: ownNative || gatewaySeeduplex ? seeduplexVoice(cfg.live?.voice) : cfg.live?.voice ?? "",
     readTypedReplies: cfg.live?.readTypedReplies ?? true,
     idleMinutes: Number.isInteger(minutes) && minutes! >= 1 && minutes! <= 60 ? minutes! : LIVE_IDLE_MINUTES_DEFAULT,
     ...(cfg.live?.roles && Object.keys(cfg.live.roles).length ? { roles: structuredClone(cfg.live.roles) } : {}),

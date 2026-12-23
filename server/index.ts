@@ -5482,8 +5482,11 @@ ROUTES.push(createLiveDomesticRoutes({
     const role = bot ? cfg.live?.roles?.[bot.id] : undefined;
     return {
       provider: domestic.provider,
-      endpoint: domestic.endpoint || cfg.live?.liveEndpoint || "",
-      model: domestic.model || cfg.live?.liveModel || "",
+      // A resolved gateway model always dials the relay the catalogue declared; only a saved vendor-direct
+      // provider may fall back to the user-editable endpoint/model.
+      endpoint: domestic.endpoint || (domestic.gateway ? "" : cfg.live?.liveEndpoint || ""),
+      model: domestic.model || (domestic.gateway ? "" : cfg.live?.liveModel || ""),
+      ...(domestic.gateway ? { gateway: domestic.gateway } : {}),
       key: liveCallSettings(cfg).key,
       voice: role?.voice?.trim() || cfg.live?.voice || "",
       instructions: domesticLiveInstructions(bot, role),
@@ -5543,6 +5546,7 @@ ROUTES.push(createLiveRoutes({
       provider: domestic.provider,
       endpoint: domestic.endpoint,
       model: domestic.model,
+      ...(domestic.gateway ? { gateway: domestic.gateway } : {}),
       key: liveCallSettings(cfg).key,
       voice: cfg.live?.voice ?? "",
     };

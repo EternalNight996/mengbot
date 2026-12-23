@@ -1,0 +1,135 @@
+import { afterEach, describe, expect, it } from "vitest";
+import type { AppConfig } from "./config.ts";
+import { setAiCatalogForTesting } from "./ai-model-resolver.ts";
+import { VENDOR_BUNDLES, type CapabilityDefault, type CapabilityModelRoute, type VendorBundle } from "./model-catalog/capability-bundles.ts";
+import { liveCallSettings, liveDomesticSettings, liveSettingsFor, liveSettingsForClient, liveSetupProblem } from "./live/live-settings.ts";
+import { SEEDUPLEX_DEFAULT_VOICE } from "./live/live-seeduplex.ts";
+
+const MOSS_MODEL = "moss-vl-realtime-1.0";
+const DUPLEX_MODEL = "doubao-seed-duplex-1.2.6.1";
+const SEED_REALTIME_MODEL = "doubao-seed-realtime-1.0";
+const MOSS_VOICE = "6c3152b1-1d4f-4e49-ade3-09f447712fec";
+const SEEDUPLEX_VOICE = "zh_female_xiaohe_jupiter_bigtts";
+
+const ROUTES: Readonly<Record<string, CapabilityModelRoute>> = {
+  [MOSS_MODEL]: { protocol: "moss-live", path: "/api/v1/realtime", available: true },
+  [DUPLEX_MODEL]: { protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: true },
+  [SEED_REALTIME_MODEL]: { protocol: "seed-realtime", path: "/api/v1/realtime/volc-realtime", wireModel: "1.3.0.0", available: false, reason: "上游未授权" },
+};
+
+function gatewayCatalog(realtime: Partial<CapabilityDefault> = {}): VendorBundle[] {
+  return [{
+    id: "mengbot", name: "MengBot 聚合", keyUrl: "", docsUrl: "",
+    capabilities: {
+      realtime: {
+        baseUrl: "wss://apikey.mengbot.com.cn/api/v1/realtime",
+        model: MOSS_MODEL, auth: "bearer", protocol: "moss-live",
+        models: [DUPLEX_MODEL, MOSS_MODEL], modelRoutes: ROUTES,
+        ...realtime,
+      },
+    },
+  }, ...VENDOR_BUNDLES];
+}
+
+function config(options: { caps?: Record<string, unknown>; live?: Record<string, unknown> } = {}): AppConfig {
+  return {
+    mengbotAccount: { connected: true, token: "mb-gateway-token", baseUrl: "https://apikey.mengbot.com.cn/api/v1" },
+    ai: { takeover: false, caps: options.caps ?? {} },
+    live: { provider: "mengbot", voice: "", ...options.live },
+  } as unknown as AppConfig;
+}
+
+const fixedCall = (model: string) => ({ call: { mode: "fixed", modelId: `mb:${model}` } });
+const GATEWAY_DUPLEX_URL = "wss://apikey.mengbot.com.cn/api/v1/realtime/volc-duplex";
+
+afterEach(() => setAiCatalogForTesting(VENDOR_BUNDLES, "static"));
+
+describe("a fixed aggregate Seeduplex model runs on the gateway Seeduplex relay", () => {
+  it("targets the declared route with gateway auth and the wire model, not the MOSS relay", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    const cfg = config({ caps: fixedCall(DUPLEX_MODEL) });
+    expect(liveDomesticSettings(cfg)).toEqual({
+      provider: "mengbot", name: "MengBot", endpoint: GATEWAY_DUPLEX_URL, model: DUPLEX_MODEL,
+      gateway: { protocol: "seeduplex", endpoint: GATEWAY_DUPLEX_URL, wireModel: "1.2.6.1", name: "MengBot 聚合 · Seeduplex" },
+    });
+    const settings = liveCallSettings(cfg);
+    expect(settings).toMatchObject({
+      key: "mb-gateway-token", endpoint: null, setupProblem: null,
+      configured: true, keySource: "live", provider: "mengbot",
+      liveEndpoint: GATEWAY_DUPLEX_URL, liveModel: DUPLEX_MODEL,
+    });
+    // liveCallSettings is the server-side start read and carries the key; what the page receives never does.
+    expect(JSON.stringify(liveSettingsFor(cfg))).not.toContain("mb-gateway-token");
+    expect(JSON.stringify(liveSettingsForClient(liveSettingsFor(cfg)))).not.toContain("mb-gateway-token");
+  });
+
+  it("also applies when the saved provider choice is the aggregate (provider=mengbot)", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    const target = liveDomesticSettings(config({ caps: fixedCall(DUPLEX_MODEL), live: { provider: "mengbot" } }));
+    expect(target?.gateway).toEqual({ protocol: "seeduplex", endpoint: GATEWAY_DUPLEX_URL, wireModel: "1.2.6.1", name: "MengBot 聚合 · Seeduplex" });
+    expect(target?.endpoint).toBe(GATEWAY_DUPLEX_URL);
+  });
+
+  it("reports Seeduplex voices only, never forwarding a saved MOSS UUID to the Seeduplex session", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    expect(liveSettingsFor(config({ caps: fixedCall(DUPLEX_MODEL), live: { voice: MOSS_VOICE } })).voice).toBe(SEEDUPLEX_DEFAULT_VOICE);
+    expect(liveSettingsFor(config({ caps: fixedCall(DUPLEX_MODEL), live: { voice: SEEDUPLEX_VOICE } })).voice).toBe(SEEDUPLEX_VOICE);
+  });
+});
+
+describe("the aggregate MOSS relay is unchanged", () => {
+  it("keeps the MOSS target, URL, commercial model and saved voice for a fixed or automatic MOSS model", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    for (const cfg of [config({ caps: fixedCall(MOSS_MODEL), live: { voice: MOSS_VOICE } }), config({ live: { voice: MOSS_VOICE } })]) {
+      const target = liveDomesticSettings(cfg);
+      expect(target).toEqual({ provider: "mengbot", name: "MengBot", endpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime", model: MOSS_MODEL });
+      expect(target).not.toHaveProperty("gateway");
+      expect(liveSettingsFor(cfg)).toMatchObject({ configured: true, provider: "mengbot", liveEndpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime", liveModel: MOSS_MODEL, voice: MOSS_VOICE });
+    }
+  });
+});
+
+describe("real relays this build cannot run are never reported as ready", () => {
+  it("fails setup for the ungranted seed-realtime model instead of falling back to MOSS", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    const cfg = config({ caps: fixedCall(SEED_REALTIME_MODEL) });
+    expect(liveDomesticSettings(cfg)).toBeNull();
+    const settings = liveCallSettings(cfg);
+    expect(settings.setupProblem).toEqual(expect.any(String));
+    expect(settings.configured).toBe(false);
+    expect(liveSetupProblem(cfg)).toEqual(expect.any(String));
+    expect(liveSettingsFor(cfg).configured).toBe(false);
+  });
+
+  it("fails setup for an aggregate call model that is absent from the catalogue", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    const cfg = config({ caps: fixedCall("doubao-seed-asr-realtime-2.0") });
+    expect(liveDomesticSettings(cfg)).toBeNull();
+    expect(liveSetupProblem(cfg)).toEqual(expect.any(String));
+    expect(liveSettingsFor(cfg).configured).toBe(false);
+  });
+
+  it("keeps an automatic call on the gateway default MOSS relay, not on a non-executable relay", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    expect(liveDomesticSettings(config())?.model).toBe(MOSS_MODEL);
+  });
+});
+
+describe("the vendor-direct Volcengine Seeduplex provider is untouched by gateway routing", () => {
+  it("keeps its own address, published wire model and dedicated speech key even when a gateway Seeduplex model is available", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    const cfg = config({
+      caps: fixedCall(DUPLEX_MODEL),
+      live: { provider: "volcengine", volcengineKey: "volc-speech-secret", keyFor: "domestic:openspeech.bytedance.com", voice: SEEDUPLEX_VOICE },
+    });
+    expect(liveDomesticSettings(cfg)).toEqual({
+      provider: "volcengine", name: "火山引擎 豆包 Seeduplex",
+      endpoint: "wss://openspeech.bytedance.com/api/v3/duplex/realtime/dialogue", model: "1.2.6.1",
+    });
+    expect(liveDomesticSettings(cfg)).not.toHaveProperty("gateway");
+    expect(liveCallSettings(cfg)).toMatchObject({
+      key: "volc-speech-secret", endpoint: null, setupProblem: null, configured: true, provider: "volcengine",
+      liveEndpoint: "wss://openspeech.bytedance.com/api/v3/duplex/realtime/dialogue", liveModel: "1.2.6.1", voice: SEEDUPLEX_VOICE,
+    });
+  });
+});

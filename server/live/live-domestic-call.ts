@@ -4,9 +4,8 @@
 import type { IncomingMessage } from "node:http";
 import type { Socket } from "node:net";
 import { WebSocketServer } from "ws";
-import { domesticLiveProvider } from "../../shared/live-providers.ts";
 import {
-  openDomesticSession, parseDomesticAudioContext,
+  domesticEffectiveProvider, openDomesticSession, parseDomesticAudioContext,
   type DomesticAudioContext, type DomesticDelegation, type DomesticEvent, type DomesticSession, type DomesticSessionConfig,
 } from "./live-domestic.ts";
 
@@ -82,7 +81,9 @@ export class DomesticLiveCalls {
     target: { botId: string; threadId: string },
     onEnded: (reason: string, spoken?: readonly { role: "user" | "assistant"; text: string }[]) => void = () => {},
   ): void {
-    const provider = domesticLiveProvider(config.provider);
+    // What the page is told about audio rates and provider name must be the transport actually opened:
+    // a gateway Seeduplex call downlinks 24 kHz, unlike the aggregate's MOSS relay (48 kHz).
+    const provider = domesticEffectiveProvider(config);
     this.#server.handleUpgrade(upgrade.req, upgrade.socket, upgrade.head, (ws) => {
       const log = this.#deps.log ?? (() => {});
       const retry = {

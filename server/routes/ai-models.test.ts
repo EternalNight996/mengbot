@@ -1,9 +1,11 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR } from "../config.ts";
-import { catalogOfferRow, createAiModelRoutes, priceUnitLabel, staticCatalogRow } from "./ai-models.ts";
+import { setAiCatalogForTesting } from "../ai-model-resolver.ts";
+import { VENDOR_BUNDLES, type VendorBundle } from "../model-catalog/capability-bundles.ts";
+import { catalogOfferRow, createAiModelRoutes, priceUnitLabel, staticCatalogRow, withClientReadiness } from "./ai-models.ts";
 
 describe("the word after a price", () => {
   it("names the unit the gateway declared, and falls back to 次", () => {
@@ -221,5 +223,84 @@ describe("aggregate offer rows keep sales state and real-traffic readiness separ
     const row = staticCatalogRow({ id: "mb:old", model: "old", label: "Old", available: true }, "chat", "¥1/次");
     expect(row).toMatchObject({ id: "mb:old", available: false, availabilityReason: "离线目录，可用性尚未确认", reason: "离线目录，可用性尚未确认", price: "¥1/次" });
     expect(row.readiness).toMatchObject({ state: "unknown", routeReady: false, source: "static" });
+  });
+});
+
+describe("offers the gateway sells but this client cannot yet run stay visible and disabled", () => {
+  const gateway: VendorBundle[] = [{
+    id: "mengbot", name: "MengBot 聚合", keyUrl: "", docsUrl: "",
+    capabilities: {
+      chat: { baseUrl: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-deepseek-flash", auth: "bearer", protocol: "openai-chat" },
+      realtime: {
+        baseUrl: "wss://apikey.mengbot.com.cn/api/v1/realtime", model: "moss-vl-realtime-1.0", auth: "bearer", protocol: "moss-live",
+        models: ["doubao-seed-duplex-1.2.6.1", "moss-vl-realtime-1.0"],
+        modelRoutes: {
+          "moss-vl-realtime-1.0": { protocol: "moss-live", path: "/api/v1/realtime", available: true },
+          "doubao-seed-duplex-1.2.6.1": { protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: true },
+          "doubao-seed-realtime-1.0": { protocol: "seed-realtime", path: "/api/v1/realtime/volc-realtime", wireModel: "1.3.0.0", available: false, reason: "上游未授权" },
+        },
+      },
+      tts: { baseUrl: "https://apikey.mengbot.com.cn/api/v1", model: "minimax-speech-2.8-hd", auth: "bearer", protocol: "openai-speech", models: ["minimax-speech-2.8-hd"], voices: [{ id: "female-shaonv", label: "女声·少女" }] },
+      asr: { baseUrl: "https://apikey.mengbot.com.cn/api/v1", model: "wand-asr-v1", auth: "bearer", protocol: "openai-transcribe", models: ["wand-asr-v1"] },
+    },
+  }, ...VENDOR_BUNDLES];
+  const verified = { state: "verified", routeReady: true, reason: null, source: "traffic" };
+  const offer = (model: string, extra: Record<string, unknown> = {}) => ({ modelId: model, displayName: model, available: true, availabilityReason: null, readiness: verified, ...extra });
+
+  afterEach(() => setAiCatalogForTesting(VENDOR_BUNDLES, "static"));
+
+  it("keeps executable realtime relays ready and refuses every offer the client cannot drive", () => {
+    setAiCatalogForTesting(gateway, "aggregate");
+    const moss = catalogOfferRow(offer("moss-vl-realtime-1.0"), "call");
+    expect(moss).toMatchObject({ model: "moss-vl-realtime-1.0", available: true, availabilityReason: null });
+    expect(moss.readiness).toBe(verified);
+    const duplex = catalogOfferRow(offer("doubao-seed-duplex-1.2.6.1", { capability: "realtime", x_protocol: "seeduplex", x_realtime: { path: "/api/v1/realtime/volc-duplex", wire_model: "1.2.6.1" } }), "call");
+    expect(duplex).toMatchObject({ model: "doubao-seed-duplex-1.2.6.1", available: true });
+    expect(duplex.readiness).toBe(verified);
+
+    // The gateway's own offers say listed/available and may even carry a verified readiness: the client still cannot run them.
+    const seedRealtime = catalogOfferRow(offer("doubao-seed-realtime-1.0", { x_protocol: "seed-realtime" }), "call");
+    expect(seedRealtime).toMatchObject({ id: "mb:doubao-seed-realtime-1.0", available: false, reason: expect.stringContaining("seed-realtime") });
+    expect(seedRealtime.availabilityReason).toBe(seedRealtime.reason);
+    expect(seedRealtime.readiness).toMatchObject({ state: "unavailable", routeReady: false, applicable: true, source: "client" });
+    // An ASR-named realtime offer is not a call model even though the gateway marked it available.
+    const seedAsr = catalogOfferRow(offer("seed-asr-realtime-2.0", { x_protocol: "openai-ws" }), "call");
+    expect(seedAsr).toMatchObject({ available: false });
+    expect(seedAsr.readiness).toMatchObject({ state: "unavailable" });
+    expect(JSON.stringify(seedAsr)).not.toContain("verified");
+    // Not in the catalogue at all: still listed, still disabled, with a reason.
+    const unknown = catalogOfferRow(offer("future-realtime-9"), "call");
+    expect(unknown).toMatchObject({ model: "future-realtime-9", available: false, readiness: { state: "unavailable", source: "client" } });
+    expect(String(unknown.reason)).toContain("尚未接入");
+    // A gateway refusal on an executable relay is never upgraded.
+    const refused = catalogOfferRow({ ...offer("doubao-seed-duplex-1.2.6.1"), available: false, availabilityReason: "待定价" }, "call");
+    expect(refused).toMatchObject({ available: false, availabilityReason: "待定价", reason: "待定价" });
+  });
+
+  it("refuses speech offers the model catalogue has not published for execution, without a hardcoded new-model allowlist", () => {
+    setAiCatalogForTesting(gateway, "aggregate");
+    const tts = (model: string) => catalogOfferRow(offer(model), "tts");
+    const asr = (model: string) => catalogOfferRow(offer(model), "asr");
+    expect(tts("minimax-speech-2.8-hd")).toMatchObject({ available: true, availabilityReason: null });
+    expect(asr("wand-asr-v1")).toMatchObject({ available: true, availabilityReason: null });
+    for (const model of ["doubao-seed-tts-3.0", "seed-tts-2.0"]) {
+      const row = tts(model);
+      expect(row, model).toMatchObject({ id: `mb:${model}`, available: false, readiness: { state: "unavailable", source: "client" } });
+      expect(String(row.reason), model).toMatch(/语音合成/);
+      expect(String(row.availabilityReason), model).toBe(row.reason);
+    }
+    for (const model of ["volc.bigtts.asr.v2", "seed-asr-realtime-2.0"]) {
+      const row = asr(model);
+      expect(row, model).toMatchObject({ id: `mb:${model}`, available: false, readiness: { state: "unavailable", source: "client" } });
+      expect(String(row.reason), model).toMatch(/语音识别/);
+    }
+  });
+
+  it("leaves chat (and other untouched operations) exactly as the gateway reported them", () => {
+    setAiCatalogForTesting(gateway, "aggregate");
+    const chat = catalogOfferRow(offer("mengbot-deepseek-flash"), "chat");
+    // withClientReadiness is a no-op for chat and never mutates the row.
+    expect(withClientReadiness(chat, "chat")).toBe(chat);
+    expect(withClientReadiness(chat, "chat")).toMatchObject({ available: true, readiness: verified });
   });
 });

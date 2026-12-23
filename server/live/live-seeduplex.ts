@@ -35,14 +35,16 @@ export function seeduplexVoice(voice: string | undefined): string {
 const newEventId = (): string => `evt_${randomUUID()}`;
 const cleanText = (value: string | undefined, max: number): string => (value ?? "").replaceAll("\u0000", "").trim().slice(0, max);
 
-/** session.create: the first event after the socket opens. Minimal documented schema only. */
-export function seeduplexSessionCreate(input: { instructions?: string; voice?: string } = {}, eventId: string = newEventId()): Record<string, unknown> {
+/** session.create: the first event after the socket opens. Minimal documented schema only.
+ * `model` is the wire model the vendor expects; native calls omit it and get the published 1.2.6.1. A gateway
+ * relay passes the `wire_model` its catalogue declared for the chosen model instead. */
+export function seeduplexSessionCreate(input: { instructions?: string; voice?: string; model?: string } = {}, eventId: string = newEventId()): Record<string, unknown> {
   const instructions = cleanText(input.instructions, 8_000);
   return {
     type: "session.create",
     event_id: eventId,
     session: {
-      model: SEEDUPLEX_MODEL,
+      model: cleanText(input.model, 120) || SEEDUPLEX_MODEL,
       ...(instructions ? { instructions } : {}),
       audio: {
         input: { format: { type: "pcm", rate: SEEDUPLEX_INPUT_RATE } },

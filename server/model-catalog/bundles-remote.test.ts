@@ -113,3 +113,61 @@ describe("which catalogue URL a build uses", () => {
     expect(catalogUrlOf({ MB_CAPABILITY_CATALOG_URL: "http://127.0.0.1:9000/v1/catalog" } as NodeJS.ProcessEnv)).toBe("http://127.0.0.1:9000/v1/catalog");
   });
 });
+
+describe("realtime relays: model-level protocol, path, wire model and availability", () => {
+  // Shape published by the gateway's /v1/catalog (realtime-protocols.mjs + catalog.mjs): one capability,
+  // several relays. `models` lists only what is sellable; `relays`/`model_routes` declare every relay.
+  const relayCapability = {
+    base_url: "wss://apikey.mengbot.com.cn/api/v1/realtime",
+    model: "moss-vl-realtime-1.0",
+    auth: "bearer",
+    protocol: "moss-live",
+    route: "/api/v1/realtime",
+    models: ["doubao-seed-duplex-1.2.6.1", "moss-vl-realtime-1.0"],
+    relays: [
+      { model: "moss-vl-realtime-1.0", engine: "moss", driver: "moss-live", protocol: "moss-live", path: "/api/v1/realtime", available: true, supports: { audio: true, video: false } },
+      { model: "doubao-seed-duplex-1.2.6.1", official_name: "Seeduplex", engine: "volc", driver: "seeduplex", protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wire_model: "1.2.6.1", available: true, supports: { audio: true, video: false } },
+      { model: "doubao-seed-realtime-1.0", official_name: "Doubao-Seed-Realtime-1.0", engine: "volc-realtime", driver: "volc-realtime", protocol: "seed-realtime", path: "/api/v1/realtime/volc-realtime", wire_model: "1.3.0.0", available: false, reason: "上游未授权", supports: { audio: true, video: true } },
+    ],
+    model_routes: {
+      "moss-vl-realtime-1.0": { model: "moss-vl-realtime-1.0", protocol: "moss-live", path: "/api/v1/realtime", available: true },
+      "doubao-seed-duplex-1.2.6.1": { model: "doubao-seed-duplex-1.2.6.1", protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wire_model: "1.2.6.1", available: true },
+      "doubao-seed-realtime-1.0": { model: "doubao-seed-realtime-1.0", protocol: "seed-realtime", path: "/api/v1/realtime/volc-realtime", wire_model: "1.3.0.0", available: false, reason: "上游未授权" },
+    },
+  };
+
+  it("keeps the capability protocol and every model's relay declaration", () => {
+    const realtime = remoteBundleFromCatalog(catalog({ realtime: relayCapability }))!.capabilities.realtime!;
+    // "moss-live" used to be dropped by the endpoint-family whitelist.
+    expect(realtime.protocol).toBe("moss-live");
+    expect(realtime.models).toEqual(["doubao-seed-duplex-1.2.6.1", "moss-vl-realtime-1.0"]);
+    expect(realtime.modelRoutes).toEqual({
+      "moss-vl-realtime-1.0": { protocol: "moss-live", path: "/api/v1/realtime", available: true },
+      "doubao-seed-duplex-1.2.6.1": { protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: true },
+      "doubao-seed-realtime-1.0": { protocol: "seed-realtime", path: "/api/v1/realtime/volc-realtime", wireModel: "1.3.0.0", available: false, reason: "上游未授权" },
+    });
+  });
+
+  it("still reads relays from the older array form when model_routes is absent", () => {
+    const { model_routes: _dropped, ...legacyShape } = relayCapability;
+    const realtime = remoteBundleFromCatalog(catalog({ realtime: legacyShape }))!.capabilities.realtime!;
+    expect(Object.keys(realtime.modelRoutes ?? {}).sort()).toEqual(["doubao-seed-duplex-1.2.6.1", "doubao-seed-realtime-1.0", "moss-vl-realtime-1.0"]);
+    expect(realtime.modelRoutes?.["doubao-seed-duplex-1.2.6.1"]).toMatchObject({ protocol: "seeduplex", wireModel: "1.2.6.1", available: true });
+  });
+
+  it("never infers availability, and drops relay paths that are not safe gateway-relative paths", () => {
+    const realtime = remoteBundleFromCatalog(catalog({
+      realtime: {
+        base_url: "wss://apikey.mengbot.com.cn/api/v1/realtime", model: "moss-vl-realtime-1.0", protocol: "moss-live",
+        model_routes: {
+          "moss-vl-realtime-1.0": { protocol: "moss-live", path: "/api/v1/realtime", available: "true" },
+          "evil.example/x": { protocol: "seeduplex", path: "//evil.example/x", wire_model: "1.2.6.1", available: true },
+          "evil2.example/x": { protocol: "seeduplex", path: "https://evil.example/x", wire_model: "1.2.6.1", available: true },
+        },
+      },
+    }))!.capabilities.realtime!;
+    expect(realtime.modelRoutes?.["moss-vl-realtime-1.0"]).toEqual({ protocol: "moss-live", path: "/api/v1/realtime", available: false });
+    expect(realtime.modelRoutes?.["evil.example/x"]).toEqual({ protocol: "seeduplex", wireModel: "1.2.6.1", available: true });
+    expect(realtime.modelRoutes?.["evil2.example/x"]).toEqual({ protocol: "seeduplex", wireModel: "1.2.6.1", available: true });
+  });
+});

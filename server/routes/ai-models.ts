@@ -113,8 +113,8 @@ function availabilityText(value: unknown): string | null {
 
 /**
  * One aggregate offer → one wire row. Pure so the wire contract is testable without credentials/fetch.
- * `available` is always a boolean and is true only when apikey explicitly says true. Readiness/health
- * objects are passed through untouched: this layer never upgrades an unprobed/legacy row to verified.
+ * `available` is always a boolean and is true only when apikey explicitly says true AND this build can run
+ * the model (see withClientReadiness). Readiness/health objects are never upgraded here.
  */
 export function catalogOfferRow(item: Record<string, unknown>, operation: CatalogOperation): Record<string, unknown> {
   const model = typeof item.modelId === "string" ? item.modelId : "";
@@ -124,7 +124,7 @@ export function catalogOfferRow(item: Record<string, unknown>, operation: Catalo
     : availabilityText(item.availabilityReason) ?? availabilityText(item.reason)
       ?? (item.available === false ? "网关判定当前不可售" : "网关未提供可用性状态");
   const price = offerPrice(item);
-  return {
+  return withClientReadiness({
     id: `mb:${model}`,
     model,
     label: typeof item.displayName === "string" && item.displayName ? item.displayName : model,
@@ -138,7 +138,7 @@ export function catalogOfferRow(item: Record<string, unknown>, operation: Catalo
     ...(item.readiness !== undefined ? { readiness: item.readiness } : {}),
     ...(item.availabilityScope !== undefined ? { availabilityScope: item.availabilityScope } : {}),
     ...(item.upstreamHealth !== undefined ? { upstreamHealth: item.upstreamHealth } : {}),
-  };
+  }, operation);
 }
 
 /** A compiled/static fallback row is never evidence that the upstream was checked or is healthy. */
@@ -163,6 +163,41 @@ export function staticCatalogRow(entry: Record<string, unknown>, operation: Cata
 const OFFER_CAPABILITY: Record<string, "chat" | "image" | "video" | "call" | "voice" | "judge"> = {
   chat: "chat", image: "image", video: "video", realtime: "call", tts: "voice", asr: "voice", decision: "judge",
 };
+
+/** Operations where the offers shelf alone is not enough: this build must also be able to run the model. */
+const CLIENT_EXECUTABLE_OFFER_OPERATIONS: ReadonlySet<CatalogOperation> = new Set(["call", "tts", "asr"]);
+
+const NOT_INTEGRATED_REASON = {
+  call: "客户端尚未接入该实时模型（网关可执行目录中没有该线路）",
+  tts: "客户端尚未验证该语音合成模型（网关模型目录未发布可执行线路与音色）",
+  asr: "客户端尚未验证该语音识别模型（网关模型目录未发布可执行线路）",
+} as const;
+
+/**
+ * Keeps a gateway offer row visible but marks it unavailable when this build cannot actually run it.
+ * The offers table says what the gateway sells; only the resolver's executable catalogue says what the client
+ * can dial. Realtime needs a model-level route whose protocol this build drives and which the gateway declares
+ * available; speech needs a catalogued model whose protocol the existing adapter speaks. Chat, image, video and
+ * judgement rows are left exactly as the gateway reported them, so chat enumeration is unchanged.
+ */
+export function withClientReadiness(row: Record<string, unknown>, operation: CatalogOperation): Record<string, unknown> {
+  if (!CLIENT_EXECUTABLE_OFFER_OPERATIONS.has(operation)) return row;
+  const model = typeof row.model === "string" ? row.model : "";
+  const entry = aggregateEntries(operation).find((item) => item.model === model);
+  let reason: string | null = null;
+  if (!entry) reason = NOT_INTEGRATED_REASON[operation as keyof typeof NOT_INTEGRATED_REASON];
+  else if (entry.unavailableReason) reason = entry.unavailableReason;
+  // An executable model keeps the gateway's own availability and reason (a gateway "not yet" is never upgraded here).
+  if (reason === null) return row;
+  return {
+    ...row,
+    available: false,
+    availabilityReason: reason,
+    reason,
+    // Never leave a gateway "verified"/healthy badge on a row this build cannot run.
+    readiness: { state: "unavailable", routeReady: false, applicable: true, reason, source: "client", observedAt: null, stale: false },
+  };
+}
 
 /** The same offers table the pricing page renders; this is what makes the client count match it. */
 async function loadOffers(): Promise<Record<string, unknown>[] | null> {
@@ -268,7 +303,7 @@ export function createAiModelRoutes(options: { liveModels?: (instanceId: string)
     const { origin } = aiCatalogSnapshot();
     const list = (operation: "chat" | "image" | "video" | "call" | "tts" | "asr" | "judge") =>
       aggregateEntries(operation).map((entry) => staticCatalogRow(
-        entry as unknown as Record<string, unknown>,
+        { ...(entry as unknown as Record<string, unknown>), ...(entry.unavailableReason ? { reason: entry.unavailableReason } : {}) },
         operation,
         entry.priceLabel || prices[entry.model] ? entry.priceLabel ?? prices[entry.model] : undefined,
       ));

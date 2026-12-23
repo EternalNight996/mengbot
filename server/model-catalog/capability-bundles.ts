@@ -36,6 +36,23 @@ export interface CapabilityDefault {
   models?: readonly string[];
   /** Voices a speech capability will accept, so the picker does not need a second request. */
   voices?: readonly CapabilityVoice[];
+  /** Per-model transport, when one capability is served by several endpoint families (realtime relays).
+   * Keyed by the gateway's model id; only `available: true` from the gateway counts as routable. */
+  modelRoutes?: Readonly<Record<string, CapabilityModelRoute>>;
+}
+
+/** What the gateway declares for one model inside a multi-transport capability (`model_routes` / `relays`). */
+export interface CapabilityModelRoute {
+  /** Endpoint family the gateway forwards for this model: "moss-live", "seeduplex", "seed-realtime", "openai-ws", … */
+  protocol: string;
+  /** Gateway-relative relay path, e.g. "/api/v1/realtime/volc-duplex". Never an absolute URL. */
+  path?: string;
+  /** Model id the vendor protocol carries in its own first frame (Seeduplex `session.create.session.model`). */
+  wireModel?: string;
+  /** Gateway-declared availability: only an explicit `true` counts. */
+  available: boolean;
+  /** Gateway's reason when the route is not available (for example the upstream resource is not granted). */
+  reason?: string;
 }
 
 /** A per-unit price, in the vendor's own unit (dreamcoin for our gateway) and the money it equals. */

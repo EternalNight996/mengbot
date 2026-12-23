@@ -14,6 +14,7 @@ import { transcriptionProvider } from "./transcribe-choice.ts";
 import { asrOwnAdapters, legacySpeechOwnAvailable, localSystemSpeechAvailable, ttsCredentialAvailable, ttsOwnAdapters, ttsOwnModel, ttsProviderFromConfig } from "./speech-own-config.ts";
 import { selfModelRoutesAs } from "./self-model-types.ts";
 import { usableLiveKey } from "./live/live-config.ts";
+import { classifyGatewayRealtime, type GatewayRealtimeTransport } from "./live/gateway-realtime.ts";
 
 export type AiOperation = "chat" | "image" | "video" | "call" | "tts" | "asr" | "judge";
 
@@ -49,6 +50,10 @@ export interface ResolvedAiModel {
   provider?: string;
   /** Video only: the endpoint family the model speaks. */
   protocol?: string;
+  /** Realtime over the gateway only: the relay path the gateway declared for this model. */
+  relayPath?: string;
+  /** Realtime over the gateway only: the wire model id the client driver must name in its own first frame. */
+  wireModel?: string;
   /** A fallback that happened before this answer, for the 24h trail. */
   fallback?: { from: string; to: string; reason: AiReasonCode };
 }
@@ -64,13 +69,17 @@ export interface AiResolveFailure {
 
 export type AiResolution = ResolvedAiModel | AiResolveFailure;
 
-interface CatalogEntry {
+export interface CatalogEntry {
   id: string;
   model: string;
   label: string;
   baseUrl: string;
   protocol?: string;
   priceLabel?: string;
+  /** Realtime only: the model-level transport the gateway declared and whether this build can drive it. */
+  transport?: GatewayRealtimeTransport;
+  /** Set when this build cannot execute the entry for its operation; the text is fit for the settings screen. */
+  unavailableReason?: string;
 }
 
 interface OwnEntry {
@@ -147,11 +156,36 @@ export function aggregateEntries(operation: AiOperation): CatalogEntry[] {
   for (const model of entry.models ?? []) {
     if (!models.some((row) => row.model === model)) models.push({ model, label: model, priceLabel: basePrice });
   }
+  // Relays the gateway declares but cannot currently sell (for example an ungranted upstream) are left out of
+  // `models`. Keep them in the catalogue view with their real route/availability so they are reported as
+  // unavailable with a reason instead of vanishing or looking ready.
+  for (const model of Object.keys(entry.modelRoutes ?? {})) {
+    if (!models.some((row) => row.model === model)) models.push({ model, label: model, priceLabel: basePrice });
+  }
   const seen = new Set<string>();
   return models.flatMap(({ model, label, priceLabel }) => {
     if (!model || seen.has(model)) return [];
     seen.add(model);
-    return [{ id: `mb:${model}`, model, label, baseUrl: entry.baseUrl, ...(entry.protocol ? { protocol: entry.protocol } : {}), ...(priceLabel ? { priceLabel } : {}) }];
+    const row: CatalogEntry = { id: `mb:${model}`, model, label, baseUrl: entry.baseUrl, ...(priceLabel ? { priceLabel } : {}) };
+    if (operation === "call") {
+      // Realtime relays are model-level: one gateway capability carries MOSS-Live, Seeduplex and others that must never
+      // share a wire protocol. Unsupported or unavailable models stay listed with a reason; only entries without one route.
+      const transport = classifyGatewayRealtime({ model: entry.model, protocol: entry.protocol, modelRoutes: entry.modelRoutes }, model);
+      return [{
+        ...row,
+        ...(transport.protocol ? { protocol: transport.protocol } : {}),
+        transport,
+        ...(transport.executable ? {} : { unavailableReason: transport.reason ?? "当前客户端无法执行该实时线路" }),
+      }];
+    }
+    if (operation === "tts" || operation === "asr") {
+      // Each speech adapter speaks exactly one endpoint family; a catalogue entry that declares another is not executable.
+      const expected = operation === "tts" ? "openai-speech" : "openai-transcribe";
+      if (entry.protocol && entry.protocol !== expected) {
+        return [{ ...row, protocol: entry.protocol, unavailableReason: `当前客户端尚不支持该${operation === "tts" ? "语音合成" : "语音识别"}协议（${entry.protocol}）` }];
+      }
+    }
+    return [{ ...row, ...(entry.protocol ? { protocol: entry.protocol } : {}) }];
   });
 }
 
@@ -230,7 +264,8 @@ export function forcedChatSelection(cfg: AppConfig): ModelSelection | null {
 
 /** How many of the five capabilities the aggregate can currently serve. Zero must turn takeover off. */
 export function aggregateUsableCapabilityCount(): number {
-  return (["image", "video", "call", "tts", "asr", "judge"] as const).filter((operation) => aggregateEntries(operation).length > 0).length;
+  // Only entries this build can actually execute count: a listed-but-unrouted realtime relay or an unsupported speech protocol is not a usable capability.
+  return (["image", "video", "call", "tts", "asr", "judge"] as const).filter((operation) => aggregateEntries(operation).some((entry) => entry.unavailableReason === undefined)).length;
 }
 
 export function gatewayCredential(cfg: AppConfig): GatewayCredential | null {
@@ -399,13 +434,33 @@ function mbResolution(capability: AiCapabilityId, operation: AiOperation, entry:
   const gateway = gatewayCredential(cfg);
   if (!gateway) return fail(capability, operation, "unavailable", "no-gateway", entry.id);
   remember({ at: Date.now(), capability, operation, source: "mb", model: entry.model, reason });
-  return { ok: true, capability, operation, source: "mb", model: entry.model, label: entry.label, reason, gateway, ...(entry.protocol ? { protocol: entry.protocol } : {}), ...(fallback ? { fallback } : {}) };
+  return {
+    ok: true, capability, operation, source: "mb", model: entry.model, label: entry.label, reason, gateway,
+    ...(entry.protocol ? { protocol: entry.protocol } : {}),
+    ...(entry.transport?.path ? { relayPath: entry.transport.path } : {}),
+    ...(entry.transport?.wireModel ? { wireModel: entry.transport.wireModel } : {}),
+    ...(fallback ? { fallback } : {}),
+  };
 }
 
 function ownResolution(capability: AiCapabilityId, operation: AiOperation, entry: OwnEntry, reason: AiReasonCode, fallback?: { from: string; to: string; reason: AiReasonCode }): AiResolution {
   if (!entry.available) return fail(capability, operation, "unavailable", "fixed-unavailable", entry.id);
   remember({ at: Date.now(), capability, operation, source: "own", model: entry.model, reason, ...(fallback ? { fallbackFrom: fallback.from } : {}) });
   return { ok: true, capability, operation, source: "own", model: entry.model, label: entry.label, reason, provider: entry.provider, ...(fallback ? { fallback } : {}) };
+}
+
+/**
+ * A pinned aggregate realtime model that cannot run: absent from the catalogue or speaking a protocol this build
+ * has no driver for is `not-wired`; a supported protocol whose gateway route is declared unavailable is
+ * `fixed-unavailable`. Either way it never silently becomes another model or another protocol.
+ */
+function fixedCallFailure(capability: AiCapabilityId, operation: AiOperation, fixedId: string, name: string, allMb: readonly CatalogEntry[]): AiResolveFailure {
+  const catalog = allMb.find((entry) => entry.model === name);
+  if (!catalog) return fail(capability, operation, "not-wired", "not-wired", fixedId);
+  const transport = catalog.transport;
+  if (!transport?.driver) return fail(capability, operation, "not-wired", "not-wired", fixedId);
+  if (!transport.available) return fail(capability, operation, "unavailable", "fixed-unavailable", fixedId);
+  return fail(capability, operation, "not-wired", "not-wired", fixedId);
 }
 
 /** True when a legacy voice pin structurally names an ASR model; all other legacy pins keep the TTS meaning. */
@@ -434,7 +489,9 @@ export function resolveAiModel(cfg: AppConfig, requested: AiStoredCapabilityId, 
   const legacyVoiceOrigin = (capability === "tts" || capability === "asr") && cfg.ai?.caps?.[capability] === undefined
     && rawLegacyVoice?.mode === "fixed" && Boolean(fixedId) && rawLegacyVoice.modelId === fixedId;
   const own = ownEntries(operation, cfg);
-  const mb = aggregateEntries(operation);
+  const allMb = aggregateEntries(operation);
+  // Only entries this build can actually execute take part in automatic selection, forced takeover and fallbacks.
+  const mb = allMb.filter((entry) => entry.unavailableReason === undefined);
   const fallbackOrder = ai?.takeover === true;
   const forced = fallbackOrder && ai?.forceTakeover === true && !ai?.disabled?.includes(capability);
   // An explicit local system voice is never a cloud capability, on any platform and even under force takeover.
@@ -458,15 +515,26 @@ export function resolveAiModel(cfg: AppConfig, requested: AiStoredCapabilityId, 
     if ((capability === "tts" || capability === "asr") && fixedId?.startsWith("mb:") && !fixedMb && !legacyVoiceOrigin) {
       return fail(capability, operation, "not-wired", "not-wired", fixedId);
     }
+    // A pinned aggregate realtime model the client cannot drive is never silently replaced by another relay/protocol.
+    if (capability === "call" && fixedId?.startsWith("mb:") && !fixedMb) {
+      return fixedCallFailure(capability, operation, fixedId, aiModelName(fixedId), allMb);
+    }
     return mbResolution(capability, operation, fixedMb ?? assigned ?? mb[0], cfg, "takeover-mengbot");
   }
 
   if (fixedId) {
     if (aiModelSource(fixedId) === "mengbot") {
       const name = aiModelName(fixedId);
-      const catalog = mb.find((entry) => entry.model === name);
+      const catalog = allMb.find((entry) => entry.model === name);
+      // A pinned realtime model runs only when the catalogue declares a route this build can speak and the gateway says it is available.
+      if (capability === "call") {
+        if (!catalog || catalog.unavailableReason !== undefined) return fixedCallFailure(capability, operation, fixedId, name, allMb);
+        return mbResolution(capability, operation, catalog, cfg, "fixed");
+      }
       // A new speech slot only executes models its operation really publishes. Never guess a cross-operation model.
       if (!catalog && (capability === "tts" || capability === "asr") && !legacyVoiceOrigin) return fail(capability, operation, "not-wired", "not-wired", fixedId);
+      // A published speech model whose declared protocol no existing adapter speaks is not wired either.
+      if (catalog?.unavailableReason && (capability === "tts" || capability === "asr") && !legacyVoiceOrigin) return fail(capability, operation, "not-wired", "not-wired", fixedId);
       if (!catalog) return mbResolution(capability, operation, { id: fixedId, model: name, label: name, baseUrl: "" }, cfg, "fixed");
       return mbResolution(capability, operation, catalog, cfg, "fixed");
     }
@@ -513,10 +581,11 @@ export function resolveAiModel(cfg: AppConfig, requested: AiStoredCapabilityId, 
     return fail(capability, operation, "no-model", "no-model");
   }
 
-  // Realtime is its own gateway capability, not chat takeover: when MengBot publishes an openai-ws call channel and
+  // Realtime is its own gateway capability, not chat takeover: when MengBot publishes an executable call relay and
   // the account is connected, a call uses it even while chat takeover is off. A fixed call model was handled above.
   if (capability === "call" && !ai?.disabled?.includes("call") && gatewayCredential(cfg)) {
-    const preferredCall = mb.find((entry) => entry.protocol === "openai-ws") ?? mb[0];
+    // `mb` is already limited to executable relays, in catalogue order (the gateway's default relay first).
+    const preferredCall = mb[0];
     if (preferredCall) return mbResolution(capability, operation, preferredCall, cfg, "takeover-mengbot");
   }
   const ownEntry = own.find((entry) => entry.available);

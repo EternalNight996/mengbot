@@ -52,6 +52,26 @@ export interface DomesticSessionConfig {
   /** A frozen snapshot of the chat before the call, replayed as plain messages to a new MOSS session.
    * Built once by the caller (`domesticHistoryFrom`); never re-read or extended during the call. */
   history?: readonly DomesticHistoryMessage[];
+  /** Internal: set only when the resolved call model is served by a MengBot gateway relay with its own wire
+   * protocol. Built by the server from the model catalogue; never read from the saved config or a request. */
+  gateway?: DomesticGatewayTransport;
+}
+
+/**
+ * A MengBot gateway relay for a resolved realtime model. The gateway authenticates the app with the existing
+ * gateway token (`Authorization: Bearer …`) and forwards the vendor's frames transparently; the client still
+ * speaks the vendor protocol itself (Seeduplex JSON events), naming the vendor's wire model in its first frame.
+ */
+export interface DomesticGatewayTransport {
+  /** Vendor wire protocol the relay forwards: "moss" (the existing aggregate relay) or "seeduplex". */
+  protocol: "moss" | "seeduplex";
+  /** The gateway relay URL built from the catalogue's declared route path. The only address a gateway Seeduplex
+   * session may dial; a saved or caller-supplied endpoint can never replace it. */
+  endpoint?: string;
+  /** Model id the vendor protocol carries in its own first frame (Seeduplex `session.create.session.model`). */
+  wireModel?: string;
+  /** Display name for logs and error lines. */
+  name?: string;
 }
 
 /** What the rest of the app hears from a vendor session. */
@@ -121,21 +141,54 @@ export interface DomesticDeps {
 const OPEN = 1;
 const DEFAULT_TIMEOUT_MS = 12_000;
 
-export function domesticEndpoint(config: DomesticSessionConfig, provider = domesticLiveProvider(config.provider)): string {
+/**
+ * The provider a session actually speaks to, after applying the internal gateway relay transport. Native providers
+ * are returned unchanged. A gateway Seeduplex relay keeps the aggregate provider id (so saved settings and the
+ * provider enum do not grow) but speaks the Seeduplex state machine, with that protocol's audio rates and the
+ * wire model the catalogue declared for the chosen model.
+ */
+export function domesticEffectiveProvider(config: DomesticSessionConfig): DomesticLiveProvider | undefined {
+  const base = domesticLiveProvider(config.provider);
+  if (!base) return undefined;
+  const gateway = config.gateway;
+  if (!gateway) return base;
+  // A gateway relay only exists on the aggregate provider; never borrow it for a vendor-direct session.
+  if (base.id !== "mengbot") return undefined;
+  if (gateway.protocol === "moss") return base;
+  const seeduplex = domesticLiveProvider("volcengine")!;
+  return {
+    ...base,
+    protocol: "seeduplex",
+    name: gateway.name?.trim() || "MengBot 聚合 · Seeduplex",
+    // The gateway relay address is the one liveDomesticSettings built from the catalogue's declared route path;
+    // it is never replaced by the aggregate provider's MOSS default, a saved endpoint or a caller-supplied one.
+    endpoint: (gateway.endpoint ?? "").trim(),
+    model: (gateway.wireModel ?? "").trim(),
+    inputRate: seeduplex.inputRate,
+    outputRate: seeduplex.outputRate,
+    voices: seeduplex.voices,
+    unavailable: undefined,
+  };
+}
+
+export function domesticEndpoint(config: DomesticSessionConfig, provider = domesticEffectiveProvider(config)): string {
   // A native protocol is pinned to the vendor contract it was written for.
   if (provider?.protocol === "seeduplex") return provider.endpoint;
   return (config.endpoint?.trim() || provider?.endpoint || "").trim();
 }
 
-export function domesticModel(config: DomesticSessionConfig, provider = domesticLiveProvider(config.provider)): string {
+export function domesticModel(config: DomesticSessionConfig, provider = domesticEffectiveProvider(config)): string {
   if (provider?.protocol === "seeduplex") return provider.model;
   return (config.model?.trim() || provider?.model || "").trim();
 }
 
 /** The address the key may be sent to: the saved one, or the vendor's published default. */
 export function domesticAddressProblem(config: DomesticSessionConfig): string | null {
-  const provider = domesticLiveProvider(config.provider);
-  if (!provider) return "That is not one of the China-hosted Live providers.";
+  const provider = domesticEffectiveProvider(config);
+  if (!provider) {
+    if (config.gateway) return "Seeduplex 网关线路只能通过 MengBot 聚合通话使用。";
+    return "That is not one of the China-hosted Live providers.";
+  }
   if (provider.unavailable) return provider.unavailable;
   const endpoint = domesticEndpoint(config, provider);
   if (!endpoint) return `Fill in ${provider.name}'s WebSocket address in Settings → API keys → Voice and calls.`;
@@ -144,15 +197,23 @@ export function domesticAddressProblem(config: DomesticSessionConfig): string | 
   const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost";
   if (url.protocol !== "wss:" && !(url.protocol === "ws:" && loopback)) return `${provider.name}'s address must start with wss://.`;
   if (url.username || url.password) return `${provider.name}'s address must not carry a username or password.`;
-  if (provider.protocol === "seeduplex" && (url.toString() !== provider.endpoint || url.search || url.hash)) return `${provider.name} uses its published Seeduplex address only.`;
-  if (!domesticModel(config, provider)) return `Fill in ${provider.name}'s model id in Settings → API keys → Voice and calls.`;
+  if (provider.protocol === "seeduplex" && (url.toString() !== provider.endpoint || url.search || url.hash)) {
+    return config.gateway
+      ? `${provider.name} 只能使用网关为该模型声明的 Seeduplex 线路地址。`
+      : `${provider.name} uses its published Seeduplex address only.`;
+  }
+  if (!domesticModel(config, provider)) {
+    return config.gateway
+      ? `${provider.name} 的网关线路缺少 Seeduplex 模型标识（wire model）。`
+      : `Fill in ${provider.name}'s model id in Settings → API keys → Voice and calls.`;
+  }
   if (!config.key.trim()) return `Add ${provider.name}'s key in Settings → API keys → Voice and calls.`;
   return null;
 }
 
 /** The query string a session is opened with: the model every protocol needs. */
 export function domesticUrl(config: DomesticSessionConfig): string {
-  const provider = domesticLiveProvider(config.provider)!;
+  const provider = domesticEffectiveProvider(config)!;
   const address = domesticEndpoint(config, provider);
   // Seeduplex takes the model inside session.create: no ?model= query, no key in the URL.
   if (provider.protocol === "seeduplex") return address;
@@ -163,14 +224,19 @@ export function domesticUrl(config: DomesticSessionConfig): string {
 }
 
 export function domesticHeaders(config: DomesticSessionConfig): Record<string, string> {
-  if (domesticLiveProvider(config.provider)?.protocol === "seeduplex") return { "X-Api-Key": config.key.trim() };
+  const provider = domesticEffectiveProvider(config);
+  if (provider?.protocol === "seeduplex") {
+    // Only the vendor-direct Seeduplex session sends the speech key as X-Api-Key. A gateway relay authenticates
+    // the MengBot gateway token exactly as the other gateway relays do, and never forwards it as X-Api-Key.
+    return config.gateway ? { authorization: `Bearer ${config.key.trim()}` } : { "X-Api-Key": config.key.trim() };
+  }
   return { authorization: `Bearer ${config.key.trim()}` };
 }
 
 /** The first frame each protocol sends: MOSS asks to attach a session, OpenAI-compatible vendors take a session.update.
  * MOSS takes the model in the address's query string, so its frame carries only the action. */
 export function domesticOpeningFrame(config: DomesticSessionConfig): string {
-  const provider = domesticLiveProvider(config.provider)!;
+  const provider = domesticEffectiveProvider(config)!;
   const voice = config.voice?.trim();
   if (provider.protocol === "moss") {
     return JSON.stringify({
@@ -181,7 +247,7 @@ export function domesticOpeningFrame(config: DomesticSessionConfig): string {
     });
   }
   if (provider.protocol === "seeduplex") {
-    return JSON.stringify(seeduplexSessionCreate({ voice, ...(config.instructions?.trim() ? { instructions: config.instructions } : {}) }));
+    return JSON.stringify(seeduplexSessionCreate({ voice, model: domesticModel(config, provider), ...(config.instructions?.trim() ? { instructions: config.instructions } : {}) }));
   }
   const session: Record<string, unknown> = {
     modalities: ["audio", "text"],
@@ -1026,8 +1092,8 @@ export async function openDomesticSession(
   onEvent: (event: DomesticEvent) => void,
   deps: DomesticDeps = {},
 ): Promise<DomesticSession> {
-  const provider = domesticLiveProvider(config.provider);
-  if (!provider) throw new Error("That is not one of the China-hosted Live providers.");
+  const provider = domesticEffectiveProvider(config);
+  if (!provider) throw new Error(config.gateway ? "Seeduplex 网关线路只能通过 MengBot 聚合通话使用。" : "That is not one of the China-hosted Live providers.");
   const problem = domesticAddressProblem(config);
   if (problem) throw new Error(problem);
   // Seeduplex is a different wire protocol, not an OpenAI-compatible dialect: it has its own session lifecycle.
@@ -1289,7 +1355,10 @@ async function openSeeduplexSession(
     throw error instanceof Error ? error : new Error(String(error));
   }
   const timer = setTimeout(() => {
-    refuseBeforeReady(`${provider.name} 已连接，但 ${Math.round(timeoutMs / 1000)} 秒内没有返回 session.created。请检查该语音 API Key 对应的应用是否已开通 Seeduplex，以及网络是否能收到下行消息。`);
+    const hint = config.gateway
+      ? "请检查 MengBot 网关是否已开放该 Seeduplex 线路、账户额度是否充足，以及网络是否能收到下行消息。"
+      : "请检查该语音 API Key 对应的应用是否已开通 Seeduplex，以及网络是否能收到下行消息。";
+    refuseBeforeReady(`${provider.name} 已连接，但 ${Math.round(timeoutMs / 1000)} 秒内没有返回 session.created。${hint}`);
   }, timeoutMs);
   timer.unref();
   try {
@@ -1353,7 +1422,8 @@ export async function probeDomesticSession(config: DomesticSessionConfig, deps: 
   if (problem) return { ok: false, reason: problem };
   const startedAt = Date.now();
   const timeoutMs = deps.timeoutMs ?? 8_000;
-  const provider = domesticLiveProvider(config.provider)!;
+  const provider = domesticEffectiveProvider(config);
+  if (!provider) return { ok: false, reason: "That is not one of the China-hosted Live providers." };
   if (provider.protocol === "seeduplex") {
     // The probe must prove a real session was created, not just that a WebSocket opened. No greeting is spoken.
     try {
