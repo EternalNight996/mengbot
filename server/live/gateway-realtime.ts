@@ -79,6 +79,13 @@ export function classifyGatewayRealtime(source: RealtimeCatalogSource, model: st
     wireModel = declared.wireModel?.trim() || undefined;
     available = declared.available === true;
     declaredReason = declared.reason?.trim() || undefined;
+  } else if (!source.modelRoutes && model === GATEWAY_SEEDUPLEX_MODEL) {
+    // An older or partial catalogue that lists the known Seeduplex model but carries no per-model routes at all:
+    // the same exact-id fallback applies. The MOSS-only legacy rule below must never hand a Seeduplex model to MOSS.
+    protocol = KNOWN_SEEDUPLEX_ROUTE.protocol;
+    path = KNOWN_SEEDUPLEX_ROUTE.path;
+    wireModel = KNOWN_SEEDUPLEX_ROUTE.wireModel;
+    available = true;
   } else if (!source.modelRoutes) {
     // Pre-relay catalogues: the aggregate only ever served MOSS-Live, and the oldest ones carried no protocol at all.
     // Every model the gateway listed there was served by that one relay, so the old behaviour is kept for this shape only.

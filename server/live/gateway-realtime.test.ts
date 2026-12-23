@@ -83,6 +83,16 @@ describe("which gateway realtime relays this client can drive", () => {
     expect(classifyGatewayRealtime({ model: "moss-vl-realtime-1.0", protocol: "openai-ws" }, "moss-vl-realtime-1.0")).toMatchObject({ driver: "moss", executable: true });
     // But a per-model route that explicitly says seeduplex/seed-realtime for that id is obeyed, never overridden.
     expect(classifyGatewayRealtime({ model: "moss-vl-realtime-1.0", protocol: "openai-ws", modelRoutes: { "moss-vl-realtime-1.0": { protocol: "seed-realtime", available: true } } }, "moss-vl-realtime-1.0")).toMatchObject({ protocol: "seed-realtime", executable: false });
+    // A route-less or partial catalogue that lists the known Seeduplex model must never hand it to the MOSS relay.
+    for (const legacy of [
+      { model: "doubao-seed-duplex-1.2.6.1" },
+      { model: "doubao-seed-duplex-1.2.6.1", protocol: "moss-live" },
+      { model: "doubao-seed-duplex-1.2.6.1", protocol: "moss" },
+    ]) {
+      expect(classifyGatewayRealtime(legacy, "doubao-seed-duplex-1.2.6.1")).toEqual({
+        protocol: "seeduplex", driver: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: true, executable: true,
+      });
+    }
   });
 });
 
