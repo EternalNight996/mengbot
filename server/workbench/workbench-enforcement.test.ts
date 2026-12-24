@@ -20,6 +20,7 @@ import { gateServer } from "../mcp/mcp-gate-config.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { waitForExit } from "../testing/cleanup.ts";
 import { childEnv } from "../testing/mengbot-env.ts";
+import { buildSystemPrompt } from "../system-prompt.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import { TOOL_SCOPE_SUPPORT } from "../../shared/tool-scope-support.ts";
 
@@ -43,6 +44,20 @@ function shotImageScope() {
   const policy = resolveWorkbenchTurnPolicy(parsed.binding, registry, { engine: "claudeAgent", baseScope: undefined });
   if (!policy.ok) throw new Error(policy.error);
   return policy.policy.scope!;
+}
+
+function officialBinding(taskId: string) {
+  const context = resolveWorkbenchContext(workbench, { taskId });
+  if (!context.ok || !context.context.task) throw new Error(`${taskId} task missing`);
+  const role = context.context.role;
+  const parsed = parseWorkbenchBinding({
+    schemaVersion: WORKBENCH_BINDING_SCHEMA_VERSION, workbenchId: workbench.id, workbenchVersion: workbench.version,
+    taskId, taskTitle: context.context.task.title,
+    ...(role ? { role: { id: role.id, name: role.name, title: role.title, instructions: role.instructions } } : {}),
+    tools: [...context.context.tools], boundAt: 1,
+  });
+  if (!parsed.ok) throw new Error(parsed.error);
+  return parsed.binding;
 }
 
 type Server = { command: string; args: string[]; env: Record<string, string> };
@@ -100,6 +115,31 @@ describe("workbench policy reaches real MCP enforcement points", () => {
 
   it("the official shot-image task compiles to native tools plus only generate_image", () => {
     expect(shotImageScope()).toEqual({ allow: ["native:*", GENERATE_IMAGE] });
+  });
+
+  it("puts each tool task's official operating instructions into the real system prompt's stable half", () => {
+    const expected: Record<string, string[]> = {
+      "shot-video": ["generate_video", "2 to 20 seconds", "Shot description:", "9:16 vertical and 5 seconds"],
+      "shot-image": ["generate_image", "1024x1536", "Shot description:"],
+      voiceover: ["send_voice_note", "1,000 characters"],
+    };
+    for (const [taskId, keywords] of Object.entries(expected)) {
+      const binding = officialBinding(taskId);
+      const resolved = resolveWorkbenchTurnPolicy(binding, registry, { engine: "claudeAgent", baseScope: undefined });
+      expect(resolved.ok, taskId).toBe(true);
+      if (!resolved.ok) continue;
+      // This is the builder and the part id chat.ts hands it as { id: "workbench", label: "Workbench", text }.
+      const prompt = buildSystemPrompt("You are a test assistant.", "", [{ id: "workbench", label: "Workbench", text: resolved.policy.prompt }]);
+      expect(prompt.sections.some((section) => section.id === "workbench"), taskId).toBe(true);
+      for (const keyword of keywords) {
+        expect(prompt.stable, `${taskId} stable: ${keyword}`).toContain(keyword);
+        expect(prompt.text, `${taskId} total: ${keyword}`).toContain(keyword);
+        expect(prompt.volatile, `${taskId} volatile`).not.toContain(keyword);
+      }
+      // The general role wording remains, but the prompt resolves the conflict explicitly in favour of the task.
+      expect(prompt.stable, taskId).toMatch(/task instructions take precedence/i);
+      expect(prompt.stable, taskId).toContain(workbench.home.experts.find((expert) => expert.id === binding.role?.id)!.instructions);
+    }
   });
 
   it("the spawned gate lists the declared action, refuses every undeclared action and offers no bridge tools", async () => {

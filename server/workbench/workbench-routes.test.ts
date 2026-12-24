@@ -6,7 +6,9 @@ import { Readable } from "node:stream";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createOfficialWorkbenchRegistry } from "../../shared/workbench/registry.ts";
 import { workbenchHostFacts } from "../../shared/workbench/host.ts";
-import { parseWorkbenchBinding } from "../../shared/workbench/binding.ts";
+import { parseWorkbenchBinding, type WorkbenchTaskBinding } from "../../shared/workbench/binding.ts";
+import { resolveWorkbenchTurnPolicy } from "../../shared/workbench/enforcement.ts";
+import { resolveWorkbenchContext } from "../../shared/workbench/context.ts";
 import { officialWorkbenchCopy } from "./official.ts";
 import { DATA_DIR } from "../config.ts";
 import { Store, type TaskRecord } from "../store.ts";
@@ -253,6 +255,59 @@ describe("workbench routes", () => {
     expect(created).toHaveLength(1);
   });
 
+  it("preflight and launch use the same resolver as beginTurn: a bot narrowing native tools is refused on an mcp-only engine", async () => {
+    const handler = createWorkbenchRoutes(deps());
+    bots[0].toolScope = { allow: ["native:read_file"] };
+    engine.value = "claudeAgent";
+    let reply = await exchange(handler, "GET", `/api/workbenches/tasks?workbenchId=${WORKBENCH_ID}&botId=bot-a`);
+    expect(reply.body.tasks.script).toMatchObject({ ok: false, code: "tool_policy_invalid" });
+    expect(reply.body.tasks.script.error).toContain("narrows native tools");
+    reply = await launch(handler, { workbenchId: WORKBENCH_ID, taskId: CHAT_TASK, botId: "bot-a" });
+    expect(reply).toMatchObject({ status: 409, body: { code: "tool_policy_invalid" } });
+    expect(created).toHaveLength(0);
+    // The same selection is enforceable by a native-and-mcp engine, so there the task can start.
+    engine.value = "grokAgent";
+    reply = await exchange(handler, "GET", `/api/workbenches/tasks?workbenchId=${WORKBENCH_ID}&botId=bot-a`);
+    expect(reply.body.tasks.script).toEqual({ ok: true });
+    reply = await launch(handler, { workbenchId: WORKBENCH_ID, taskId: CHAT_TASK, botId: "bot-a" });
+    expect(reply.status).toBe(200);
+    expect(created).toHaveLength(1);
+  });
+
+  it("projects the engine of the task that would actually be reopened, not only the bot's current selection", async () => {
+    const context = resolveWorkbenchContext(workbench, { taskId: CHAT_TASK });
+    if (!context.ok || !context.context.task) throw new Error("script task missing");
+    const role = context.context.role;
+    const binding = parseWorkbenchBinding({
+      schemaVersion: 1, workbenchId: WORKBENCH_ID, workbenchVersion: workbench.version, taskId: CHAT_TASK,
+      taskTitle: context.context.task.title,
+      ...(role ? { role: { id: role.id, name: role.name, title: role.title, instructions: role.instructions } } : {}),
+      tools: [...context.context.tools], boundAt: 1,
+    });
+    if (!binding.ok) throw new Error(binding.error);
+    bots[0].tasks = [{ threadId: "existing-script", archivedAt: undefined, workbench: binding.binding, modelSelection: { instanceId: "gui", model: "gui-model" } }];
+    const seen: Array<{ threadId: string } | undefined> = [];
+    const handler = createWorkbenchRoutes({
+      ...deps(),
+      // The shared projection in index.ts would yield this engine for the task's own model selection.
+      engineOf: (_bot, task) => { seen.push(task ? { threadId: task.threadId } : undefined); return task ? "dshGui" : "claudeAgent"; },
+    });
+    let reply = await exchange(handler, "GET", `/api/workbenches/tasks?workbenchId=${WORKBENCH_ID}&botId=bot-a`);
+    expect(reply.body.tasks.script).toMatchObject({ ok: false, code: "engine_unsupported", engine: "dshGui" });
+    expect(reply.body.tasks.storyboard).toEqual({ ok: true });
+    expect(seen).toContainEqual({ threadId: "existing-script" });
+    expect(seen).toContainEqual(undefined);
+    reply = await launch(handler, { workbenchId: WORKBENCH_ID, taskId: CHAT_TASK, botId: "bot-a" });
+    expect(reply).toMatchObject({ status: 409, body: { code: "engine_unsupported", engine: "dshGui" } });
+    expect(created).toHaveLength(0);
+    // An archived task is never reopened, so its stale model selection must not drive the projection.
+    bots[0].tasks = [{ ...bots[0].tasks[0]!, archivedAt: 123 }];
+    seen.length = 0;
+    reply = await exchange(handler, "GET", `/api/workbenches/tasks?workbenchId=${WORKBENCH_ID}&botId=bot-a`);
+    expect(reply.body.tasks.script).toEqual({ ok: true });
+    expect(seen).not.toContainEqual({ threadId: "existing-script" });
+  });
+
   it("chat-only tasks bind no media tool and do not consult provider availability", async () => {
     availability = {};
     const reply = await launch(createWorkbenchRoutes(deps()), { workbenchId: WORKBENCH_ID, taskId: CHAT_TASK, botId: "bot-a" });
@@ -269,11 +324,12 @@ describe("workbench routes", () => {
 
 describe("Store.createBoundWorkbenchTask", () => {
   const defaultSelection = () => ({ instanceId: "claude", model: "test-model" });
-  const binding = (taskId: string) => {
-    const parsed = parseWorkbenchBinding({ schemaVersion: 1, workbenchId: WORKBENCH_ID, workbenchVersion: workbench.version, taskId, taskTitle: `Host ${taskId}`, role: { id: "role", name: "Role", title: "Role title", instructions: "Official guidance." }, tools: ["mcp:agents:generate_image"], boundAt: 1234 });
+  const binding = (taskId: string, overrides: Partial<WorkbenchTaskBinding> = {}) => {
+    const parsed = parseWorkbenchBinding({ schemaVersion: 1, workbenchId: WORKBENCH_ID, workbenchVersion: workbench.version, taskId, taskTitle: `Host ${taskId}`, role: { id: "role", name: "Role", title: "Role title", instructions: "Official guidance." }, tools: ["mcp:agents:generate_image"], boundAt: 1234, ...overrides });
     if (!parsed.ok) throw new Error(parsed.error);
     return parsed.binding;
   };
+  const freshBot = (name: string) => store.createBot({ name }, { seedMessages: false }).id;
   let store: Store;
   let botId: string;
   beforeAll(() => {
@@ -325,5 +381,59 @@ describe("Store.createBoundWorkbenchTask", () => {
     const ordinary = store.createTask(botId, "Ordinary chat", false)!;
     expect(ordinary.workbench).toBeUndefined();
     expect(store.createBoundWorkbenchTask("no-such-bot", binding("script"))).toBeNull();
+  });
+
+  it("reopens on a later stamp, but a changed version, role, tools or title creates a new task and leaves the old binding untouched", () => {
+    const fresh = freshBot("Changed plan bot");
+    const current = binding("shot-image");
+    const first = store.createBoundWorkbenchTask(fresh, current)!;
+    // Same semantic binding: boundAt is bookkeeping only, so this is the same task reopened.
+    const again = store.createBoundWorkbenchTask(fresh, { ...current, boundAt: current.boundAt + 60_000 })!;
+    expect(again.threadId).toBe(first.threadId);
+    const changes: Array<[string, Partial<WorkbenchTaskBinding>]> = [
+      ["version", { workbenchVersion: "1.1.0" }],
+      ["role instructions", { role: { ...current.role!, instructions: "Updated official guidance." } }],
+      ["role name", { role: { ...current.role!, name: "Renamed role" } }],
+      ["tools", { tools: ["mcp:agents:generate_video"] }],
+      ["task title", { taskTitle: "Renamed official task" }],
+    ];
+    const threads = new Set([first.threadId]);
+    for (const [label, change] of changes) {
+      const next = store.createBoundWorkbenchTask(fresh, { ...current, ...change })!;
+      expect(threads.has(next.threadId), label).toBe(false);
+      threads.add(next.threadId);
+      expect(next.workbench, label).toEqual({ ...current, ...change });
+    }
+    // The original task was never rebound in place: it still carries the old plan and fails closed.
+    const original = store.bot(fresh)!.tasks!.find((task) => task.threadId === first.threadId)!;
+    expect(original.workbench).toEqual(current);
+    const stale = resolveWorkbenchTurnPolicy({ ...current, workbenchVersion: "1.1.0" }, registry, { engine: "claudeAgent", baseScope: undefined });
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) expect(stale.error).toContain("changed version");
+    // And the stale persisted task itself (old version) still cannot run under the installed manifest.
+    const staleBot = freshBot("Stale plan bot");
+    const oldVersion = binding("shot-image", { workbenchVersion: "0.9.0" });
+    const oldTask = store.createBoundWorkbenchTask(staleBot, oldVersion)!;
+    const replacement = store.createBoundWorkbenchTask(staleBot, binding("shot-image"))!;
+    expect(replacement.threadId).not.toBe(oldTask.threadId);
+    const persistedOld = store.bot(staleBot)!.tasks!.find((task) => task.threadId === oldTask.threadId)!;
+    expect(persistedOld.workbench).toEqual(oldVersion);
+    expect(resolveWorkbenchTurnPolicy(persistedOld.workbench, registry, { engine: "claudeAgent", baseScope: undefined }).ok).toBe(false);
+  });
+
+  it("never reopens an archived task, even when its binding still matches", () => {
+    const fresh = freshBot("Archived plan bot");
+    const current = binding("script");
+    const first = store.createBoundWorkbenchTask(fresh, current)!;
+    store.patchTask(fresh, first.threadId, { archivedAt: 1_700_000_500_000 });
+    const reopened = store.createBoundWorkbenchTask(fresh, { ...current, boundAt: current.boundAt + 10 })!;
+    expect(reopened.threadId).not.toBe(first.threadId);
+    expect(reopened.archivedAt).toBeUndefined();
+    expect(reopened.workbench).toEqual({ ...current, boundAt: current.boundAt + 10 });
+    const tasks = store.bot(fresh)!.tasks!;
+    expect(tasks.find((task) => task.threadId === first.threadId)!.archivedAt).toBe(1_700_000_500_000);
+    expect(tasks.find((task) => task.threadId === first.threadId)!.workbench).toEqual(current);
+    // The new task is the one a further launch reopens.
+    expect(store.createBoundWorkbenchTask(fresh, current)!.threadId).toBe(reopened.threadId);
   });
 });

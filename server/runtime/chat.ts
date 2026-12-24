@@ -61,7 +61,7 @@ import { sharedSignIn } from "../admin/admin-activity.ts";
 import { aiSettingsView } from "../../shared/ai-settings.ts";
 import { aggregateUsableCapabilityCount, forcedChatSelection, legacyVoiceSlotForConfig } from "../ai-model-resolver.ts";
 import { chatModelTypeRefusal } from "../self-model-types.ts";
-import { CLIENT_DRIVER_KINDS, clientEmployeeKindOf } from "../../shared/client-employee.ts";
+import { projectTurnEngine } from "../turn-engine-projection.ts";
 import { createUsageAttribution } from "../usage/usage-attribution.ts";
 import { ledgerCost } from "../model/model-prices.ts";
 import { operatorPrices, usageTrace, usageAccountingEnabled, planCaps, groupUsageReader, turnUsage, turnPromptBytes } from "./usage.ts";
@@ -321,7 +321,7 @@ import { createMcpConfig } from "../host/mcp-config.ts";
 import { brokerPath } from "../bot-box/broker-probe.ts";
 import * as composio from "../composio.ts";
 import * as tts from "../tts/index.ts";
-import { resolveWorkbenchTurnPolicy, type WorkbenchTurnPolicy } from "../../shared/workbench/enforcement.ts";
+import { resolveWorkbenchTurnPolicy, workbenchConfinementRefusal, type WorkbenchTurnPolicy } from "../../shared/workbench/enforcement.ts";
 import { workbenchRegistry } from "../workbench/official.ts";
 import * as vps from "../vps/vps-computer.ts";
 import * as boat from "../boat.ts";
@@ -3163,24 +3163,9 @@ export async function beginTurn(
   limitFailovers.restore(botId, threadId);
   let bot = store.projectBotForTask(botId, threadId);
   if (!bot) throw Object.assign(new Error("no such task"), { status: 404 });
-  const forcedChat = forcedChatSelection(cfg);
-  if (forcedChat) bot = { ...bot, modelSelection: forcedChat };
-  // A client employee works in its client, whatever the model picker or an old record says: the turn always goes to
-  // the desktop app's own engine. The model stays the one it already used when the app offers it.
-  const employeeClient = clientEmployeeKindOf(bot);
-  if (employeeClient) {
-    const clientInstance = registry.get(CLIENT_DRIVER_KINDS[employeeClient]);
-    if (clientInstance) {
-      const optionIds = (clientInstance.models?.options ?? []).map((option) => option.id);
-      const keep = optionIds.includes(bot.modelSelection.model);
-      const model = keep
-        ? bot.modelSelection.model
-        : optionIds.find((id) => id.startsWith("deepseek-account/")) ?? clientInstance.models?.default ?? optionIds[0] ?? bot.modelSelection.model;
-      if (bot.modelSelection.instanceId !== clientInstance.instanceId || bot.modelSelection.model !== model) {
-        bot = { ...bot, modelSelection: { instanceId: clientInstance.instanceId, model } };
-      }
-    }
-  }
+  // A forced chat takeover replaces the selection; a client employee always runs on its desktop client's engine
+  // (keeping the model it already used when the app offers it). Shared with the workbench launch preflight.
+  bot = projectTurnEngine(bot, cfg, (id) => registry.get(id));
   // Execution-layer type gate: a bot/task may explicitly point at an instance model without going through ownChatModels.
   // A model declared realtime (or otherwise not routable as chat) must never be sent as an ordinary chat request.
   const chatTypeRefusal = chatModelTypeRefusal(cfg.instances?.[bot.modelSelection.instanceId], bot.modelSelection.model);
@@ -3238,6 +3223,17 @@ export async function beginTurn(
   }
   guestDrivenTurns.delete(threadId);
   const guestConfined = cloudGuestDriven(threadId) || cloudGuestDrivenHandoff(opts?.coordination?.id) || botApiThread(threadId);
+  // A fenced turn filters the system parts down to its own allow-list, which would silently drop the host's
+  // workbench instructions while the tool policy still applied. Refuse such a bound turn explicitly instead of
+  // running the task without its official requirements; ordinary tasks keep their existing confinement rules.
+  if (workbenchPolicy) {
+    const withheld = workbenchConfinementRefusal({
+      guestDriven: cloudGuestDriven(threadId) || cloudGuestDrivenHandoff(opts?.coordination?.id),
+      readAndDraftFence: proactive.fence.confines(threadId),
+      botApi: botApiThread(threadId),
+    });
+    if (withheld) throw Object.assign(new Error(withheld), { status: 409, code: "workbench" });
+  }
   if (guestConfined && instance.adapter.capabilities.guestTurns !== "confined") {
     throw Object.assign(new Error(botApiThread(threadId) ? BOT_API_ENGINE_REFUSAL : guestEngineRefusal(threadId)), { status: 409, code: "guest_engine" });
   }

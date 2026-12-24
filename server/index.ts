@@ -367,6 +367,7 @@ import { createBotMemoryRoutes } from "./routes/bot-memory.ts";
 import { createWorkbenchRoutes } from "./routes/workbenches.ts";
 import { WorkbenchPrefsStore } from "./workbench/prefs.ts";
 import { workbenchRegistry } from "./workbench/official.ts";
+import { projectTurnEngine } from "./turn-engine-projection.ts";
 import { createBotCreateRoutes } from "./routes/bots-create.ts";
 import { createTeamOwnerRoutes } from "./routes/team-owners.ts";
 import { createBotSettingsRoutes } from "./routes/bot-settings.ts";
@@ -5545,9 +5546,12 @@ ROUTES.push(createWorkbenchRoutes({
   prefs: new WorkbenchPrefsStore(DATA_DIR),
   bots: () => store.bots,
   bot: (id) => store.bot(id),
-  engineOf: (bot) => {
-    const instanceId = bot.modelSelection?.instanceId;
-    return instanceId ? registry.get(instanceId)?.driverKind : undefined;
+  engineOf: (bot, task) => {
+    // The same projection beginTurn applies: task model selection (for the task that would be reopened),
+    // then forced chat takeover / client employee, then the loaded instance that would actually run.
+    const base = bot as unknown as BotRecord;
+    const projected = projectTurnEngine({ ...base, modelSelection: task?.modelSelection ?? base.modelSelection }, cfg, (id) => registry.get(id));
+    return registry.get(projected.modelSelection.instanceId)?.driverKind;
   },
   toolAvailability: (bot) => ({
     "mcp:agents:generate_image": imageChatAvailable(cfg),

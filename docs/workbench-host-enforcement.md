@@ -5,7 +5,7 @@
 ## 1. 绑定与持久化
 
 - `WorkbenchTaskBinding v1`（`shared/workbench/binding.ts`）字段固定为 `schemaVersion=1, workbenchId, workbenchVersion, taskId, taskTitle, role?{id,name,title,instructions}, tools[], boundAt`，未知字段、错误版本、非数据形状一律拒绝。
-- 绑定只由宿主写入。`Store.createBoundWorkbenchTask` 把 `workbench` 与真实任务放在同一次 bots.json 原子提交里；同一 bot 下相同 `(workbenchId, taskId)` 复用已有任务，不重复建线程。
+- 绑定只由宿主写入。`Store.createBoundWorkbenchTask` 把 `workbench` 与真实任务放在同一次 bots.json 原子提交里。只有**未归档**且持久化绑定与本次官方 plan 语义完全一致（`schemaVersion/workbenchId/workbenchVersion/taskId/taskTitle/role{id,name,title,instructions}/tools`，不含 `boundAt`）的旧任务才会被复用（幂等重开）；版本、角色指引、工具或任务标题任一变化、绑定损坏/带未知字段、任务已归档时都**新建**绑定任务，旧任务不被静默改绑，继续按自身旧绑定在每轮 fail-closed。
 - 绑定不在 `TASK_PATCH_FIELDS` 里，`patchTask`/`patchBot` 以及客户端消息都无法修改或清除它。`WireTask.workbench` 随任务快照下发给客户端，工作台横幅只读这个字段。
 - 绑定内容是启动时的官方清单快照（角色、任务标题、工具选择器）。每轮执行前重新对已安装官方清单核对 `workbenchId/version/taskId/role/tools`；清单升级、角色指引被改、任务被删、字段被篡改都会拒绝该轮（409 `code=workbench`），不会沿用旧快照。
 - 宿主使用的英文官方文案（角色指引、任务标题、提示词）由 `server/workbench/official-copy.ts` 以纯数据持有，不读取 `src/locales/en.json`：打包后的服务端只保留 `server.*` 语言键，读语言包会让宿主文案在打包版丢失，同时会触发 locale 守卫测试。`workbench-policy.test.ts` 校验该副本与 `en.json` 的英文原文逐键一致；浏览器端仍按当前语言显示，宿主策略文本不依赖客户端翻译。
@@ -16,7 +16,7 @@
 |---|---|---|
 | GET | `/api/workbenches/prefs` | 返回已安装工作台的宿主开关 `{enabled:{id:boolean}}`，缺省为启用。 |
 | PUT | `/api/workbenches/prefs` | 严格 `{workbenchId:string, enabled:boolean}`，原子写入 `DATA_DIR/workbench-prefs.json`，返回新的完整映射。 |
-| GET | `/api/workbenches/tasks?workbenchId=&botId=` | 启动预检（只读）：用与启动完全相同的判定，逐任务返回 `{ok:true}` 或 `{ok:false, code, error, engine?, missing?}`。 |
+| GET | `/api/workbenches/tasks?workbenchId=&botId=` | 启动预检（只读）：用与启动完全相同的判定（含语义复用判断、同一引擎投影与同一 `resolveWorkbenchTurnPolicy`），逐任务返回 `{ok:true}` 或 `{ok:false, code, error, engine?, missing?}`。 |
 | POST | `/api/workbenches/tasks` | 严格 `{workbenchId, taskId, botId?}`；客户端不能传 `role/tools/system/scope/version`。成功返回 `{botId, threadId, task}`，任务已带宿主绑定。 |
 
 启动判定顺序：工作台已安装 → 宿主开关启用 → 官方任务存在 → 助手可承载（存在、未迁移、非云客户端、有线程）→ 引擎在下方白名单内 → 官方工具表可编译 → 助手持久化的 `toolScope` 合法且与任务策略可合取 → 任务声明的 `mcp:agents:*` 工具当前确实可用（供应商/语音已配置，且未被助手自己的选择排除）。
@@ -27,10 +27,18 @@
 
 `server/runtime/chat.ts` 的 `beginTurn`：
 
-1. 任务带 `task.workbench` 时调用 `resolveWorkbenchTurnPolicy`（`shared/workbench/enforcement.ts`）重算：校验绑定 → 引擎白名单 → 已安装官方清单 → 任务/角色/工具一致 → `compileWorkbenchToolScope` → `conjoinToolScopes(bot.toolScope, required)`。任何一步失败抛 409 `code=workbench`，本轮不启动。
-2. 成功的 `prompt` 来自宿主绑定的官方角色，放在 `buildSystemPrompt` 的稳定区（`{ id: "workbench", label: "Workbench" }`），不读草稿、不读客户端文本。普通任务没有这个 part，提示词与派发输入保持原样。
+1. 任务带 `task.workbench` 时调用 `resolveWorkbenchTurnPolicy`（`shared/workbench/enforcement.ts`）重算：校验绑定 → 引擎白名单 → 已安装官方清单 → 任务标题/角色/工具一致 → `compileWorkbenchToolScope` → `conjoinToolScopes(bot.toolScope, required)`（含 native 收窄在仅 MCP 引擎上不可执行时的拒绝）。任何一步失败抛 409 `code=workbench`，本轮不启动。
+2. 成功的 `prompt` 来自宿主绑定的官方角色**和已安装官方 `task.prompt`（任务真正的操作要求）**，放在 `buildSystemPrompt` 的稳定区（`{ id: "workbench", label: "Workbench" }`），不读草稿、不读客户端文本。提示词包含官方任务标题、角色快照、逐字官方任务指令，以及优先规则：具体任务启用某工具时，任务指令优先于角色里“仅文字/仅规划”之类的通用措辞，只在任务要求的确认之后按任务描述使用该工具；未启用任何媒体工具的任务则明确不得声称生成。工具不可用/被拒时仍须如实说明，不虚构结果。普通任务没有这个 part，提示词与派发输入保持原样。
 3. 生效的 `toolScope` 只放进本次 `SendTurnInput`，不回写 `bot.toolScope`。
 4. 运行中的 steer 走 `steerThread → loopingEngine(threadId)?.steer`，进入已经挂载好本次门控的运行中回合/会话，不会以原始 bot 选择另起一轮。
+
+**受限回合**：`confined` 类回合（guest-driven、read-and-draft/主动任务 fence、bot API 线程）的系统提示词只保留各自 allow-list。若一个带 workbench 绑定的任务落到这类回合，`beginTurn` 在过滤之前显式拒绝（409 `code=workbench`，`workbenchConfinementRefusal`），不会静默丢掉宿主任务指令后继续跑；普通任务的受限策略不变，也未把 `workbench` 加入任何 fence allow-list。
+
+### 预检与回合的引擎投影一致
+
+`server/turn-engine-projection.ts::projectTurnEngine` 是 `beginTurn` 与工作台启动 API/预检共用的唯一引擎投影：先取任务自己的 `modelSelection`（如有，且仅当该任务会被重开），再应用强制聊天接管 `forcedChatSelection`，最后是客户端员工固定到其桌面客户端引擎的规则（保留客户端仍提供的模型）。`beginTurn` 直接调用它；`server/index.ts` 的 `engineOf(bot, reusableTask)` 也调用它并取 `registry.get(projected.modelSelection.instanceId)?.driverKind`，未加载/未知实例得到 `undefined` → `engine_unsupported`。预检与 POST 还直接调用与回合相同的 `resolveWorkbenchTurnPolicy`，因此 native 收窄被拒、非法/过期的 bot 工具选择、清单不一致都会在预检阶段如实拒绝（`tool_policy_invalid`）；预检 ok 的引擎/工具策略部分不会在首轮被同一 resolver 再拒。
+
+仍未纳入启动预检的回合级拒绝（与引擎/工作台策略无关的既有安全与运行时检查）：线程/助手忙碌、线程或预算上限、审批授权确认中、`managed policy` 模型拒绝、模型类型不可聊天、供应商实例正在更新、运行时工具配置在预检之后发生变化等。这些由 `beginTurn` 在真正派发时按原逻辑拒绝（非 workbench 成功路径），不构成静默降级。
 
 ### 工具合取（`shared/workbench/policy.ts`）
 

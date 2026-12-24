@@ -89,3 +89,32 @@ export function parseWorkbenchBinding(value: unknown): Parsed {
     },
   };
 }
+
+/**
+ * Semantic equality of two already-validated bindings. `boundAt` is bookkeeping and deliberately
+ * ignored: the same official workbench task bound again at a later time is the same binding.
+ */
+export function workbenchBindingsEquivalent(left: WorkbenchTaskBinding, right: WorkbenchTaskBinding): boolean {
+  if (left.schemaVersion !== right.schemaVersion || left.workbenchId !== right.workbenchId
+    || left.workbenchVersion !== right.workbenchVersion || left.taskId !== right.taskId
+    || left.taskTitle !== right.taskTitle) return false;
+  if (left.role === undefined || right.role === undefined) {
+    if (left.role !== undefined || right.role !== undefined) return false;
+  } else if (left.role.id !== right.role.id || left.role.name !== right.role.name
+    || left.role.title !== right.role.title || left.role.instructions !== right.role.instructions) {
+    return false;
+  }
+  return left.tools.length === right.tools.length && left.tools.every((tool, index) => tool === right.tools[index]);
+}
+
+/**
+ * Whether a persisted task binding can be reopened for a freshly validated plan binding.
+ * The persisted value is strictly parsed first (unknown or malformed fields never match), and
+ * only the semantic fields count — a stale version, changed role guidance, changed tools or a
+ * changed task title means "not the same task any more", so the caller creates a new task
+ * instead of silently rebinding or reopening a broken thread.
+ */
+export function isReusableWorkbenchBinding(existing: unknown, next: WorkbenchTaskBinding): boolean {
+  const parsed = parseWorkbenchBinding(existing);
+  return parsed.ok && workbenchBindingsEquivalent(parsed.binding, next);
+}

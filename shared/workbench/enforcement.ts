@@ -70,21 +70,58 @@ export function workbenchEngineRefusal(engine: unknown): string {
   return `Workbench tasks cannot start on ${label}: this engine cannot enforce the host's tool policy for the agents tools. Choose a supported engine before opening a workbench task.`;
 }
 
-/** Stable system-prompt part generated from the bound official role. No draft or client text is involved. */
-export function workbenchSystemPrompt(binding: WorkbenchTaskBinding): string {
+/**
+ * Stable system-prompt part generated from the verified official task and role. Both the task
+ * instructions (`task.prompt`) and the role guidance come from the installed official manifest
+ * resolved by the host; no draft or client text is involved. The task's own operational
+ * requirements are authoritative for this conversation, including when a general role wording
+ * (for example "text only") would otherwise contradict a tool the task explicitly enables.
+ */
+export function workbenchSystemPrompt(binding: WorkbenchTaskBinding, task: Pick<WorkbenchTask, "title" | "prompt">): string {
   const lines = [
     "## Workbench task (bound by the host)",
     "",
-    `This conversation is bound by the MengBot host to workbench task "${binding.taskTitle}" (${binding.taskId}) of workbench ${binding.workbenchId}@${binding.workbenchVersion}.`,
+    `This conversation is bound by the MengBot host to workbench task "${task.title}" (${binding.taskId}) of workbench ${binding.workbenchId}@${binding.workbenchVersion}.`,
   ];
   if (binding.role) {
-    lines.push("", `Your role for this task is ${binding.role.name} — ${binding.role.title}.`, "", binding.role.instructions.trim());
+    lines.push(
+      "",
+      "### Role",
+      "",
+      `Your role for this task is ${binding.role.name} — ${binding.role.title}.`,
+      "",
+      binding.role.instructions.trim(),
+    );
   }
+  // A task that enables a media tool may sit under a general role whose wording says "text only"; say explicitly
+  // which wins, and only present the tool-precedence rule to tasks that actually enable a tool.
+  const toolPrecedence = binding.tools.length > 0
+    ? "- Where the general role description is broader or more cautious than the task instructions (for example, when the role says it plans or writes text only, while this task explicitly instructs you to call generate_image, generate_video or send_voice_note after confirming the details), the task instructions take precedence for that action. Use a tool only when this task enables it and only in the way the task instructions describe, including any confirmation they require."
+    : "- This task enables no assistant media tool. Do not claim to generate images, video or voice notes; if the general role description is broader, the task instructions take precedence for this conversation.";
   lines.push(
     "",
-    "The host enforces this task's tool policy on every turn. Only the actions allowed for this binding are available; do not claim to have used a capability that was refused or is unavailable. If the task needs something you cannot do, say so plainly and tell the user what is missing.",
+    `### Official task instructions for "${task.title}"`,
+    "",
+    task.prompt.trim(),
+    "",
+    "### Precedence and boundaries",
+    "",
+    "- The official task instructions above are the host's authoritative requirements for this specific task. Follow them for this conversation.",
+    toolPrecedence,
+    "- The host enforces this task's tool policy on every turn. Only the actions allowed for this binding are available; do not claim to have used a capability that was refused or is unavailable. If the task needs something you cannot do, or a tool named in the task instructions is unavailable or refused, say so plainly and tell the user what is missing, then continue with what you can do in text.",
   );
   return lines.join("\n");
+}
+
+/** Why a bound workbench turn cannot run inside a confined/API-fenced thread, or undefined when it may. */
+export function workbenchConfinementRefusal(confinement: { guestDriven: boolean; readAndDraftFence: boolean; botApi: boolean }): string | undefined {
+  if (confinement.botApi) {
+    return "This workbench-bound conversation cannot run on a bot API thread: that fence withholds the host's workbench instructions, so the task would run without its official requirements. Start the task in a normal conversation.";
+  }
+  if (confinement.guestDriven || confinement.readAndDraftFence) {
+    return "This workbench-bound conversation cannot run as a confined, guest-driven or read-and-draft turn: that fence withholds the host's workbench instructions, so the task would run without its official requirements. Start the task in a normal conversation.";
+  }
+  return undefined;
 }
 
 export interface WorkbenchTurnPolicy {
@@ -125,6 +162,9 @@ export function resolveWorkbenchTurnPolicy(
   if (!context.ok) return { ok: false, error: context.error };
   const task = context.context.task;
   if (!task) return { ok: false, error: "The workbench task bound to this conversation no longer exists." };
+  if (task.title !== binding.taskTitle) {
+    return { ok: false, error: "The workbench task title recorded on this task no longer matches the installed official task." };
+  }
   const role = context.context.role;
   if ((role?.id ?? undefined) !== (binding.role?.id ?? undefined)) {
     return { ok: false, error: "The workbench role recorded on this task no longer matches the official task." };
@@ -144,5 +184,5 @@ export function resolveWorkbenchTurnPolicy(
     const support = TOOL_SCOPE_SUPPORT[options.engine as keyof typeof TOOL_SCOPE_SUPPORT];
     if (support !== "native-and-mcp") return { ok: false, error: `${options.engine}: this bot's tool selection narrows native tools, which the selected engine cannot enforce for workbench tasks.` };
   }
-  return { ok: true, policy: { binding, workbench, task, scope: conjoined.scope, prompt: workbenchSystemPrompt(binding) } };
+  return { ok: true, policy: { binding, workbench, task, scope: conjoined.scope, prompt: workbenchSystemPrompt(binding, task) } };
 }
