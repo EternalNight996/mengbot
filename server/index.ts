@@ -366,6 +366,7 @@ import { createBotPresetRoutes } from "./routes/bot-presets.ts"; import { create
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts";
 import { createWorkbenchRoutes } from "./routes/workbenches.ts";
 import { WorkbenchPrefsStore } from "./workbench/prefs.ts";
+import { WorkbenchProjectsStore } from "./workbench/projects.ts";
 import { workbenchRegistry } from "./workbench/official.ts";
 import { projectTurnEngine } from "./turn-engine-projection.ts";
 import { createBotCreateRoutes } from "./routes/bots-create.ts";
@@ -5544,8 +5545,13 @@ ROUTES.push(createDeepSeekToolRoutes({ config: () => cfg }));
 ROUTES.push(createWorkbenchRoutes({
   registry: workbenchRegistry,
   prefs: new WorkbenchPrefsStore(DATA_DIR),
+  projects: new WorkbenchProjectsStore(DATA_DIR),
   bots: () => store.bots,
   bot: (id) => store.bot(id),
+  // Same Team Cloud visibility projection the request gate uses: restricted bots and another person's
+  // private conversations are indistinguishable from ids that do not exist.
+  visibleFor: (auth) => visibleTo(viewerFor(auth)),
+  artifactMessages: (threadId) => store.activeArtifactMessages(threadId),
   engineOf: (bot, task) => {
     // The same projection beginTurn applies: task model selection (for the task that would be reopened),
     // then forced chat takeover / client employee, then the loaded instance that would actually run.
@@ -5558,7 +5564,8 @@ ROUTES.push(createWorkbenchRoutes({
     "mcp:agents:generate_video": videoGenerationAvailable(cfg),
     "mcp:agents:send_voice_note": tts.voiceReady(cfg, bot.voice) && bot.voiceNotes !== false,
   }),
-  createBoundTask: (botId, binding, title) => store.createBoundWorkbenchTask(botId, binding, title),
+  createBoundTask: (botId, binding, title, reuseThreadId) => store.createBoundWorkbenchTask(botId, binding, title, reuseThreadId),
+  deleteTask: (botId, threadId) => store.deleteTask(botId, threadId),
 }));
 ROUTES.push(createLiveRoutes({
   calls: liveCalls,

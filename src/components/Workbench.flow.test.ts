@@ -3,7 +3,9 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { WorkbenchPrefsSnapshot, WorkbenchTaskCheck } from "@/lib/workbench-api";
+import type {
+  WorkbenchArtifactPage, WorkbenchPrefsSnapshot, WorkbenchProject, WorkbenchProjectSession, WorkbenchTaskCheck,
+} from "@/lib/workbench-api";
 
 const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), state: {} as Record<string, unknown> }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }) }));
@@ -16,6 +18,13 @@ const host = vi.hoisted(() => {
     setEnabled: vi.fn(),
     launch: vi.fn(),
     check: vi.fn(),
+    listProjects: vi.fn(),
+    createProject: vi.fn(),
+    renameProject: vi.fn(),
+    deleteProject: vi.fn(),
+    addSession: vi.fn(),
+    removeSession: vi.fn(),
+    listArtifacts: vi.fn(),
     snapshot: () => api.prefs,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -37,6 +46,13 @@ vi.mock("@/lib/workbench-api", async (importOriginal) => {
     setWorkbenchEnabled: host.setEnabled,
     launchWorkbenchTask: host.launch,
     checkWorkbenchTasks: host.check,
+    listWorkbenchProjects: host.listProjects,
+    createWorkbenchProject: host.createProject,
+    renameWorkbenchProject: host.renameProject,
+    deleteWorkbenchProject: host.deleteProject,
+    addWorkbenchProjectSession: host.addSession,
+    removeWorkbenchProjectSession: host.removeSession,
+    listWorkbenchProjectArtifacts: host.listArtifacts,
     subscribeWorkbenchPrefs: host.subscribe,
     workbenchPrefsSnapshot: host.snapshot,
   };
@@ -96,6 +112,13 @@ beforeEach(() => {
   host.setEnabled.mockReset();
   host.launch.mockReset();
   host.check.mockReset().mockResolvedValue(ALL_OK);
+  host.listProjects.mockReset().mockResolvedValue([]);
+  host.createProject.mockReset();
+  host.renameProject.mockReset();
+  host.deleteProject.mockReset().mockResolvedValue(undefined);
+  host.addSession.mockReset();
+  host.removeSession.mockReset();
+  host.listArtifacts.mockReset().mockResolvedValue({ artifacts: [], hasMore: false, nextCursor: null });
   host.setPrefs(prefs());
 });
 
@@ -321,5 +344,379 @@ describe("workbench session bar reads the server binding, not the draft", () => 
     expect(bar).not.toBeNull();
     expect(bar!.textContent).toContain("No tools needed");
     expect(bar!.textContent).not.toContain("Role:");
+  });
+});
+
+function project(overrides: Partial<WorkbenchProject> = {}): WorkbenchProject {
+  return {
+    id: "prj_launch0001", workbenchId: SHORT_VIDEO, name: "Autumn launch", createdAt: 1_700_000_000_000, updatedAt: 1_700_000_100_000,
+    sessions: [], ...overrides,
+  };
+}
+
+function projectSession(overrides: Partial<WorkbenchProjectSession> = {}): WorkbenchProjectSession {
+  return {
+    botId: "flow-bot", threadId: "thread-work", addedAt: 1_700_000_050_000, botName: "Muse",
+    title: "Write a short video script", taskTitle: "Write a short video script", roleName: "Director",
+    busy: false, activity: "idle", ...overrides,
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+function typeInto(input: HTMLInputElement | HTMLSelectElement, value: string): void {
+  const prototype = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(prototype, "value")!.set!;
+  act(() => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+  });
+}
+
+function submit(form: HTMLFormElement | null): void {
+  expect(form, "form under test is rendered").not.toBeNull();
+  act(() => { form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+}
+
+function homeWithTasks(tasks: Array<Record<string, unknown>>, botOverrides: Record<string, unknown> = {}): void {
+  fixture.state = {
+    workbenchFocus: { view: "home", workbenchId: SHORT_VIDEO },
+    bots: [{ id: "flow-bot", name: "Muse", threadId: "flow-thread", busy: false, activity: "idle", tasks, ...botOverrides }],
+    deletingBots: {}, selectedId: "flow-bot",
+  };
+}
+
+describe("workbench projects use only real host records", () => {
+  it("loads projects, distinguishes loading from empty, and shows real counts and update time", async () => {
+    setHome();
+    const pending = deferred<WorkbenchProject[]>();
+    host.listProjects.mockReturnValueOnce(pending.promise);
+    mount(createElement(WorkbenchPage));
+    await flush();
+    expect(host.listProjects).toHaveBeenCalledWith(SHORT_VIDEO);
+    expect(document.querySelector("[data-workbench-projects-loading]")).not.toBeNull();
+    expect(document.querySelector("[data-workbench-projects-empty]")).toBeNull();
+    await act(async () => { pending.resolve([project({ sessions: [projectSession()] })]) });
+    await flush();
+    const card = document.querySelector('[data-workbench-project="prj_launch0001"]');
+    expect(card?.textContent ?? "").toContain("Autumn launch");
+    expect(card?.textContent ?? "").toContain("1 bound conversations");
+    expect(card?.textContent ?? "").toContain("Updated");
+    expect(document.querySelector("[data-workbench-projects-loading]")).toBeNull();
+    // No project is selected until the person opens one, so ordinary launches stay project-less.
+    expect(document.querySelector("[data-workbench-project-detail]")).toBeNull();
+  });
+
+  it("shows a controlled project-load error and an honest empty state only after a successful empty answer", async () => {
+    setHome();
+    host.listProjects.mockResolvedValueOnce([]);
+    mount(createElement(WorkbenchPage));
+    await flush();
+    expect(document.querySelector("[data-workbench-projects-empty]")).not.toBeNull();
+    expect(document.querySelector("[data-workbench-projects-error]")).toBeNull();
+
+    for (const root of roots.splice(0)) act(() => root.unmount());
+    for (const container of containers.splice(0)) container.remove();
+    host.listProjects.mockReset().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce([project()]);
+    mount(createElement(WorkbenchPage));
+    await flush();
+    expect(document.querySelector("[data-workbench-projects-error]")?.textContent ?? "").toContain("Couldn't complete the project request");
+    expect(document.querySelector("[data-workbench-projects-empty]")).toBeNull();
+    expect(document.querySelector("[data-workbench-project]")).toBeNull();
+    click(document.querySelector("[data-workbench-projects-retry]"));
+    await flush();
+    expect(host.listProjects).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[data-workbench-project="prj_launch0001"]')).not.toBeNull();
+    expect(document.querySelector("[data-workbench-projects-error]")).toBeNull();
+  });
+
+  it("creates a project through the host, waits for the saved answer, and never adds one optimistically on failure", async () => {
+    setHome();
+    const pending = deferred<WorkbenchProject>();
+    host.createProject.mockReturnValueOnce(pending.promise);
+    mount(createElement(WorkbenchPage));
+    await flush();
+    typeInto(document.querySelector<HTMLInputElement>("[data-workbench-project-name-input]")!, "  Winter cut  ");
+    submit(document.querySelector<HTMLFormElement>("[data-workbench-project-create-form]"));
+    expect(host.createProject).toHaveBeenCalledTimes(1);
+    expect(host.createProject).toHaveBeenCalledWith({ workbenchId: SHORT_VIDEO, name: "Winter cut" });
+    expect(document.querySelector("[data-workbench-project]")).toBeNull();
+    expect(document.querySelector<HTMLButtonElement>("[data-workbench-project-create]")!.disabled).toBe(true);
+    // A second submit while saving does nothing.
+    submit(document.querySelector<HTMLFormElement>("[data-workbench-project-create-form]"));
+    expect(host.createProject).toHaveBeenCalledTimes(1);
+    await act(async () => { pending.resolve(project({ id: "prj_winter0001", name: "Winter cut" })) });
+    await flush();
+    expect(document.querySelector('[data-workbench-project="prj_winter0001"]')?.textContent ?? "").toContain("Winter cut");
+    expect(document.querySelector("[data-workbench-project-detail] h3")?.textContent).toBe("Winter cut");
+    expect(document.querySelector<HTMLInputElement>("[data-workbench-project-name-input]")!.value).toBe("");
+
+    const { ApiError } = await import("@/state/api");
+    host.createProject.mockRejectedValueOnce(new ApiError("limit", 409, { code: "project_limit" }));
+    typeInto(document.querySelector<HTMLInputElement>("[data-workbench-project-name-input]")!, "Too many");
+    submit(document.querySelector<HTMLFormElement>("[data-workbench-project-create-form]"));
+    await flush();
+    expect(document.querySelectorAll("[data-workbench-project]")).toHaveLength(1);
+    expect(document.querySelector("[data-workbench-project-action-error]")?.textContent ?? "").toContain("maximum of 50 projects");
+    expect(document.querySelectorAll("[data-workbench-project]")[0]!.textContent).toContain("Winter cut");
+  });
+
+  it("shows real role, title and runtime-derived status, opens the bound thread and removes only membership", async () => {
+    host.listProjects.mockResolvedValue([project({ sessions: [
+      projectSession({ threadId: "thread-work", title: "Snapshot title", busy: false, activity: "idle", roleName: "Director" }),
+      projectSession({ threadId: "thread-wait", title: "Needs approval", roleName: "Storyboard artist", activity: "waiting-on-you" }),
+      projectSession({ threadId: "thread-idle", title: "Idle notes", roleName: null }),
+    ] })]);
+    const extraBinding = {
+      schemaVersion: 1, workbenchId: SHORT_VIDEO, workbenchVersion: "1.0.0", taskId: "storyboard", taskTitle: "Break it into a storyboard",
+      role: { id: "storyboardArtist", name: "Storyboard artist", title: "Shot planning", instructions: "Host guidance" }, tools: [], boundAt: 1,
+    };
+    homeWithTasks([
+      { threadId: "thread-work", title: "Live working title", busy: true, activity: "working", updatedAt: 10, workbench: { ...extraBinding, role: { ...extraBinding.role, name: "Director" } } },
+      { threadId: "thread-wait", title: "Needs approval", busy: false, activity: "waiting-on-you", updatedAt: 9 },
+      { threadId: "thread-idle", title: "Idle notes", busy: false, activity: "idle", updatedAt: 8 },
+      { threadId: "thread-extra", title: "Fresh storyboard", busy: false, activity: "idle", updatedAt: 7, workbench: extraBinding },
+    ]);
+    const updated = project({ sessions: [
+      projectSession({ threadId: "thread-work", title: "Live working title", busy: true, activity: "working" }),
+      projectSession({ threadId: "thread-wait", title: "Needs approval", roleName: "Storyboard artist", activity: "waiting-on-you" }),
+      projectSession({ threadId: "thread-extra", title: "Fresh storyboard", roleName: "Storyboard artist" }),
+    ] });
+    host.removeSession.mockResolvedValueOnce(updated);
+    host.addSession.mockResolvedValueOnce(project({ sessions: [...updated.sessions, projectSession({ threadId: "thread-idle", title: "Idle notes" })] }));
+    mount(createElement(WorkbenchPage));
+    await flush();
+    click(document.querySelector('[data-workbench-project="prj_launch0001"] [data-workbench-project-open]'));
+    await flush();
+    const detail = document.querySelector('[data-workbench-project-detail="prj_launch0001"]');
+    expect(detail).not.toBeNull();
+    const work = detail!.querySelector('[data-workbench-project-session="thread-work"]')!;
+    expect(work.textContent).toContain("Live working title");
+    expect(work.querySelector("[data-workbench-session-role]")?.textContent).toBe("Role: Director");
+    expect(work.querySelector("[data-workbench-session-status]")?.getAttribute("data-workbench-session-status")).toBe("working");
+    expect(work.querySelector("[data-workbench-session-status]")?.textContent).toBe("Working");
+    expect(detail!.querySelector('[data-workbench-project-session="thread-wait"] [data-workbench-session-status]')?.getAttribute("data-workbench-session-status")).toBe("waiting");
+    expect(detail!.querySelector('[data-workbench-project-session="thread-idle"] [data-workbench-session-status]')?.getAttribute("data-workbench-session-status")).toBe("idle");
+    expect(detail!.querySelector('[data-workbench-project-session="thread-idle"] [data-workbench-session-role]')?.textContent).toBe("No specialist role");
+    // No fake progress percentages or invented stages.
+    expect(detail!.textContent ?? "").not.toMatch(/\d+\s*%/);
+
+    click(work.querySelector("[data-workbench-open-session]"));
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "flow-bot", threadId: "thread-work" });
+
+    // Adding an existing bound conversation from this workbench uses the host answer.
+    typeInto(detail!.querySelector<HTMLSelectElement>("[data-workbench-project-add-session-select]")!, "flow-bot:thread-extra");
+    click(detail!.querySelector("[data-workbench-project-add-session-button]"));
+    await flush();
+    expect(host.addSession).toHaveBeenCalledWith({ workbenchId: SHORT_VIDEO, projectId: "prj_launch0001", botId: "flow-bot", threadId: "thread-extra" });
+    expect(detail!.querySelector('[data-workbench-project-session="thread-extra"]')?.textContent ?? "").toContain("Fresh storyboard");
+
+    click(detail!.querySelector('[data-workbench-project-session="thread-idle"] [data-workbench-remove-session]'));
+    await flush();
+    expect(host.removeSession).toHaveBeenCalledWith({ workbenchId: SHORT_VIDEO, projectId: "prj_launch0001", botId: "flow-bot", threadId: "thread-idle" });
+    expect(document.querySelector('[data-workbench-project-session="thread-idle"]')).toBeNull();
+    // The underlying real task is untouched by removing it from organization only.
+    expect((fixture.state.bots as Array<{ tasks: Array<{ threadId: string }> }>)[0]!.tasks.some((task) => task.threadId === "thread-idle")).toBe(true);
+  });
+
+  it("renames and deletes only after host success, keeps data on failure, and states that conversations are retained", async () => {
+    setHome();
+    host.listProjects.mockResolvedValue([project({ sessions: [projectSession()] })]);
+    const { ApiError } = await import("@/state/api");
+    mount(createElement(WorkbenchPage));
+    await flush();
+    click(document.querySelector("[data-workbench-project-open]"));
+    await flush();
+    click(document.querySelector("[data-workbench-project-rename]"));
+    const input = document.querySelector<HTMLInputElement>("[data-workbench-project-rename-input]")!;
+    expect(input.value).toBe("Autumn launch");
+    typeInto(input, "Winter launch");
+    const renamePending = deferred<WorkbenchProject>();
+    host.renameProject.mockReturnValueOnce(renamePending.promise);
+    submit(document.querySelector("[data-workbench-project-rename-form]"));
+    expect(host.renameProject).toHaveBeenCalledWith({ workbenchId: SHORT_VIDEO, projectId: "prj_launch0001", name: "Winter launch" });
+    // Still the old host value while saving.
+    expect(document.querySelector("[data-workbench-project]")?.textContent ?? "").toContain("Autumn launch");
+    await act(async () => { renamePending.resolve(project({ name: "Winter launch", updatedAt: 1_700_000_200_000 })) });
+    await flush();
+    expect(document.querySelector("[data-workbench-project]")?.textContent ?? "").toContain("Winter launch");
+    expect(document.querySelector("[data-workbench-project-detail] h3")?.textContent).toBe("Winter launch");
+
+    // A failed rename keeps the saved name and surfaces the refusal; it never adopts the draft.
+    click(document.querySelector("[data-workbench-project-rename]"));
+    typeInto(document.querySelector<HTMLInputElement>("[data-workbench-project-rename-input]")!, "Draft only");
+    host.renameProject.mockRejectedValueOnce(new ApiError("bad", 400, { code: "project_name_invalid" }));
+    submit(document.querySelector("[data-workbench-project-rename-form]"));
+    await flush();
+    expect(document.querySelector("[data-workbench-project]")?.textContent ?? "").toContain("Winter launch");
+    expect(document.querySelector("[data-workbench-project-action-error]")?.textContent ?? "").toContain("1 to 80 characters");
+    click(document.querySelector("[data-workbench-project-rename-form] button[type=button]"));
+
+    click(document.querySelector("[data-workbench-project-delete]"));
+    const confirm = document.querySelector("[data-workbench-project-delete-confirm]");
+    expect(confirm?.textContent ?? "").toContain("removes only the project organization record");
+    expect(confirm?.textContent ?? "").toContain("stay exactly as they are");
+    expect(confirm?.textContent ?? "").toContain("never deletes conversations");
+    host.deleteProject.mockRejectedValueOnce(new ApiError("write", 500, { code: "projects_write_failed" }));
+    click(confirm!.querySelector("[data-workbench-project-delete-confirm-button]"));
+    await flush();
+    expect(host.deleteProject).toHaveBeenCalledWith({ workbenchId: SHORT_VIDEO, projectId: "prj_launch0001" });
+    expect(document.querySelector('[data-workbench-project="prj_launch0001"]')).not.toBeNull();
+    expect(document.querySelector("[data-workbench-project-action-error]")?.textContent ?? "").toContain("couldn't save the project book");
+    host.deleteProject.mockResolvedValueOnce(undefined);
+    click(document.querySelector("[data-workbench-project-delete-confirm-button]"));
+    await flush();
+    expect(document.querySelector('[data-workbench-project="prj_launch0001"]')).toBeNull();
+    expect(document.querySelector("[data-workbench-project-detail]")).toBeNull();
+    expect(document.querySelector("[data-workbench-projects-empty]")).not.toBeNull();
+  });
+
+  it("launches a quick task into the selected project, clears project context on request, and never pretends a failed launch opened", async () => {
+    setHome();
+    const selected = project({ sessions: [projectSession()] });
+    host.listProjects.mockResolvedValue([selected]);
+    const pending = deferred<unknown>();
+    host.launch.mockReturnValueOnce(pending.promise);
+    mount(createElement(WorkbenchPage));
+    await flush();
+    click(document.querySelector("[data-workbench-project-open]"));
+    await flush();
+    expect(document.querySelector("[data-workbench-launch-project]")?.textContent ?? "").toContain("Autumn launch");
+    const card = document.querySelector<HTMLButtonElement>('[data-workbench-task="script"]')!;
+    click(card);
+    expect(host.launch).toHaveBeenCalledTimes(1);
+    expect(host.launch).toHaveBeenCalledWith({ workbenchId: SHORT_VIDEO, taskId: "script", botId: "flow-bot", projectId: "prj_launch0001" });
+    expect(card.disabled).toBe(true);
+    await act(async () => { pending.resolve({ botId: "flow-bot", threadId: "thread-bound-project", projectId: "prj_launch0001", task: { threadId: "thread-bound-project" } }) });
+    await flush();
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "flow-bot", threadId: "thread-bound-project" });
+
+    // Refuse a host refusal or write failure: no navigation, visible error, preflight and projects refreshed.
+    fixture.dispatch.mockReset();
+    const { ApiError } = await import("@/state/api");
+    host.launch.mockRejectedValueOnce(new ApiError("attach", 500, { code: "project_attach_failed" }));
+    click(document.querySelector<HTMLButtonElement>('[data-workbench-task="storyboard"]')!);
+    await flush();
+    expect(fixture.dispatch).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-workbench-launch-error]")?.textContent ?? "").toContain("rolled back");
+    expect(host.check.mock.calls.length).toBeGreaterThan(1);
+    expect(host.listProjects.mock.calls.length).toBeGreaterThan(1);
+
+    // Clearing the context returns to the compatible project-less launch body.
+    click(document.querySelector("[data-workbench-launch-project-clear]"));
+    await flush();
+    expect(document.querySelector("[data-workbench-launch-project]")).toBeNull();
+    host.launch.mockResolvedValueOnce({ botId: "flow-bot", threadId: "thread-plain", task: { threadId: "thread-plain" } });
+    click(document.querySelector<HTMLButtonElement>('[data-workbench-task="script"]')!);
+    await flush();
+    const last = host.launch.mock.calls.at(-1)![0] as Record<string, unknown>;
+    expect(last).toEqual({ workbenchId: SHORT_VIDEO, taskId: "script", botId: "flow-bot" });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "flow-bot", threadId: "thread-plain" });
+  });
+
+  const IMAGE_ARTIFACT = {
+    id: "thread-work:m1:0", messageId: "m1", threadId: "thread-work", botId: "flow-bot", at: 1_700_000_300_000,
+    kind: "image" as const, origin: "generated" as const, mime: "image/png", displayName: "generated-scene.png",
+    attachmentName: "generated-scene.png", model: "image-model-1", modelLabel: "Image One", source: "mb" as const,
+  };
+  const VIDEO_ARTIFACT = {
+    id: "thread-work:m2:0", messageId: "m2", threadId: "thread-work", botId: "flow-bot", at: 1_700_000_200_000,
+    kind: "video" as const, origin: "generated" as const, mime: "video/mp4", displayName: "generated-clip.mp4",
+    attachmentName: "generated-clip-abc.mp4", model: "video-model-1", source: "own" as const,
+  };
+  const VOICE_ARTIFACT = {
+    id: "thread-work:m3:0", messageId: "m3", threadId: "thread-work", botId: "flow-bot", at: 1_700_000_100_000,
+    kind: "audio" as const, origin: "voice" as const, mime: "audio/mpeg", displayName: "voice-note-abc.mp3",
+    attachmentName: "voice-note-abc.mp3", text: "Approved narration.",
+  };
+  const OTHER_ARTIFACT = {
+    id: "thread-work:m4:0", messageId: "m4", threadId: "thread-work", botId: "flow-bot", at: 1_700_000_050_000,
+    kind: "other" as const, origin: "other" as const, mime: "application/pdf", displayName: "report.pdf", attachmentName: "report-abc.pdf",
+  };
+
+  it("renders only host-returned completed media, labels generated vs voice, excludes other attachments, opens source, and pages with the cursor", async () => {
+    setHome();
+    host.listProjects.mockResolvedValue([project({ sessions: [projectSession()] })]);
+    const first = deferred<WorkbenchArtifactPage>();
+    host.listArtifacts.mockReturnValueOnce(first.promise).mockResolvedValueOnce({
+      artifacts: [{ ...IMAGE_ARTIFACT, id: "thread-work:m0:0", messageId: "m0", at: 1_700_000_000_000, attachmentName: "older-scene.png", displayName: "older-scene.png" }],
+      hasMore: false, nextCursor: null,
+    });
+    mount(createElement(WorkbenchPage));
+    await flush();
+    click(document.querySelector("[data-workbench-project-open]"));
+    await flush();
+    expect(host.listArtifacts).toHaveBeenCalledWith({ workbenchId: SHORT_VIDEO, projectId: "prj_launch0001", limit: 12 });
+    expect(document.querySelector("[data-workbench-artifacts-loading]")).not.toBeNull();
+    expect(document.querySelector("[data-workbench-artifacts-empty]")).toBeNull();
+    expect(document.querySelectorAll("[data-workbench-artifact]")).toHaveLength(0);
+    await act(async () => { first.resolve({ artifacts: [IMAGE_ARTIFACT, VIDEO_ARTIFACT, VOICE_ARTIFACT, OTHER_ARTIFACT], hasMore: true, nextCursor: "cursor-page-2" }) });
+    await flush();
+    expect(document.querySelector("[data-workbench-artifacts-loading]")).toBeNull();
+    expect(document.querySelectorAll("[data-workbench-artifact]")).toHaveLength(3);
+    const image = document.querySelector(`[data-workbench-artifact="${IMAGE_ARTIFACT.id}"]`)!;
+    expect(image.getAttribute("data-artifact-kind")).toBe("image");
+    expect(image.getAttribute("data-artifact-origin")).toBe("generated");
+    expect(image.textContent).toContain("Generated image");
+    expect(image.textContent).toContain("Image One");
+    expect(image.querySelector("img")?.getAttribute("src")).toBe("/api/attachments/generated-scene.png");
+    const video = document.querySelector(`[data-workbench-artifact="${VIDEO_ARTIFACT.id}"]`)!;
+    expect(video.textContent).toContain("Generated clip");
+    expect(video.textContent).toContain("video-model-1");
+    expect(video.querySelector("[data-workbench-artifact-preview]")).not.toBeNull();
+    const voice = document.querySelector(`[data-workbench-artifact="${VOICE_ARTIFACT.id}"]`)!;
+    expect(voice.textContent).toContain("Voice note");
+    expect(voice.textContent).toContain("Approved narration.");
+    expect(document.querySelector(`[data-workbench-artifact="${OTHER_ARTIFACT.id}"]`)).toBeNull();
+    expect(document.querySelector("[data-workbench-artifacts-other]")?.textContent ?? "").toContain("1 other attachment");
+    // No absolute host path ever enters the DOM.
+    expect(document.querySelector("[data-workbench-artifacts]")!.innerHTML).not.toContain("DATA_DIR");
+    expect(document.querySelector("[data-workbench-artifacts]")!.innerHTML).not.toContain("C:\\");
+
+    click(video.querySelector("[data-workbench-artifact-open]"));
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "flow-bot", threadId: "thread-work" });
+    click(document.querySelector("[data-workbench-artifacts-more]"));
+    await flush();
+    expect(host.listArtifacts).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, projectId: "prj_launch0001", limit: 12, before: "cursor-page-2" });
+    expect(document.querySelectorAll("[data-workbench-artifact]")).toHaveLength(4);
+    expect(document.querySelector("[data-workbench-artifacts-more]")).toBeNull();
+  });
+
+  it("shows artifact loading errors with retry, an honest empty gallery while a task runs, and refreshes after live store updates", async () => {
+    homeWithTasks([{ threadId: "thread-work", title: "Working on a shot", busy: true, activity: "working", updatedAt: 1 }]);
+    host.listProjects.mockResolvedValue([project({ sessions: [projectSession({ busy: true, activity: "working" })] })]);
+    const { ApiError } = await import("@/state/api");
+    host.listArtifacts.mockReset()
+      .mockRejectedValueOnce(new ApiError("corrupt", 500, { code: "projects_corrupt" }))
+      .mockResolvedValueOnce({ artifacts: [], hasMore: false, nextCursor: null })
+      .mockResolvedValueOnce({ artifacts: [IMAGE_ARTIFACT], hasMore: false, nextCursor: null });
+    mount(createElement(WorkbenchPage));
+    await flush();
+    click(document.querySelector("[data-workbench-project-open]"));
+    await flush();
+    expect(document.querySelector("[data-workbench-artifacts-error]")?.textContent ?? "").toContain("project book is unreadable");
+    expect(document.querySelector("[data-workbench-artifacts-empty]")).toBeNull();
+    click(document.querySelector("[data-workbench-artifacts-retry]"));
+    await flush();
+    // The task is still working, but only completed host media exists: no synthetic progress card.
+    expect(document.querySelector('[data-workbench-project-session="thread-work"] [data-workbench-session-status]')?.textContent).toBe("Working");
+    expect(document.querySelector("[data-workbench-artifacts-empty]")).not.toBeNull();
+    expect(document.querySelectorAll("[data-workbench-artifact]")).toHaveLength(0);
+    expect(document.querySelector("[data-workbench-artifacts-empty]")?.textContent ?? "").toContain("no placeholder");
+
+    // SSE/store update: task completion changes busy/activity/updatedAt; artifacts reload from the host.
+    homeWithTasks([{ threadId: "thread-work", title: "Working on a shot", busy: false, activity: "idle", updatedAt: 2 }]);
+    await act(async () => {
+      roots.at(-1)!.render(createElement(WorkbenchPage));
+    });
+    await flush();
+    expect(host.listArtifacts).toHaveBeenCalledTimes(3);
+    expect(document.querySelectorAll("[data-workbench-artifact]")).toHaveLength(1);
+    expect(document.querySelector('[data-workbench-project-session="thread-work"] [data-workbench-session-status]')?.textContent).toBe("Idle");
   });
 });

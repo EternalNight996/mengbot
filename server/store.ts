@@ -22,6 +22,7 @@ import { newId, type ModelSelection } from "./contracts.ts";
 import type { NewBotAssignment } from "../shared/auto-assign.ts";
 import type { ModelAssignment } from "../shared/auto-assign.ts";
 import { isReusableWorkbenchBinding, type WorkbenchTaskBinding } from "../shared/workbench/binding.ts";
+import type { ArtifactPathMessage } from "./workbench/artifacts.ts";
 import { pickBotName } from "./names.ts";
 import { bodyForNewBot, pickNewBotBody, rotationColor } from "./bot/bot-look.ts";
 import { redactBotAuthored } from "./message/message-redaction.ts";
@@ -1223,6 +1224,15 @@ export class Store {
     return path.reverse();
   }
 
+  /**
+   * Durable active path projected for the workbench artifact reader. Unlike activePath this does not
+   * load or copy whole message objects for a cold thread; SQLite walks parent links and returns only
+   * attachment/turn metadata. Used by GET /api/workbenches/projects/:id/artifacts.
+   */
+  activeArtifactMessages(threadId: string): ArtifactPathMessage[] {
+    return mdb.readActiveArtifactMessages(threadId, messagesFile(threadId));
+  }
+
   markTerminalAssistantMessage(threadId: string, turnId: string): Message | null {
     const path = this.activePath(threadId);
     for (let i = path.length - 1; i >= 0; i -= 1) {
@@ -2356,11 +2366,18 @@ export class Store {
    * failing closed on its own turns. There is no general setter: ordinary patches and messages
    * cannot change or remove a binding. Returns null when the bot does not exist.
    */
-  createBoundWorkbenchTask(botId: string, binding: WorkbenchTaskBinding, title?: string): TaskRecord | null {
+  createBoundWorkbenchTask(botId: string, binding: WorkbenchTaskBinding, title?: string, reuseThreadId?: string | null): TaskRecord | null {
     const bot = this.bot(botId);
     if (!bot) return null;
-    const existing = (bot.tasks ?? []).find((candidate) => candidate.archivedAt === undefined
-      && isReusableWorkbenchBinding(candidate.workbench, binding));
+    // The route resolves which existing task is visible to this viewer. When it passes an explicit
+    // target (or null for "none"), never fall back to an arbitrary persisted task: on Team Cloud the
+    // first semantic match in bots.json could be someone else's private conversation.
+    const existing = reuseThreadId === undefined
+      ? (bot.tasks ?? []).find((candidate) => candidate.archivedAt === undefined && isReusableWorkbenchBinding(candidate.workbench, binding))
+      : reuseThreadId === null
+        ? undefined
+        : (bot.tasks ?? []).find((candidate) => candidate.threadId === reuseThreadId && candidate.archivedAt === undefined
+          && isReusableWorkbenchBinding(candidate.workbench, binding));
     if (existing) return existing;
     const task = this.buildTask(bot, title ?? binding.taskTitle);
     task.workbench = structuredClone(binding);

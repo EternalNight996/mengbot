@@ -10,19 +10,22 @@ import {
   Video,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import type { LocaleKey } from "@/locales";
 import { t } from "@/lib/i18n";
 import {
   checkWorkbenchTasks,
   launchWorkbenchTask,
+  listWorkbenchProjects,
   loadWorkbenchPrefs,
   setWorkbenchEnabled,
   subscribeWorkbenchPrefs,
   workbenchCheckMessage,
   workbenchErrorMessage,
+  workbenchProjectErrorMessage,
   workbenchPrefsSnapshot,
+  type WorkbenchProject,
   type WorkbenchPrefsSnapshot,
   type WorkbenchTaskCheck,
 } from "@/lib/workbench-api";
@@ -30,6 +33,7 @@ import { officialWorkbenchRegistry, pickWorkbenchAssistant } from "@/lib/workben
 import { cn } from "@/lib/cn";
 import { useStore } from "@/state/store";
 import { WORKBENCH_HOST_CAPABILITIES, workbenchToolShortName, type WorkbenchPackage } from "../../shared/workbench/index.ts";
+import { WorkbenchProjects, type WorkbenchProjectsLoadState } from "./WorkbenchProjects";
 
 const WORKBENCH_ICONS: Record<string, LucideIcon> = {
   clapperboard: Clapperboard,
@@ -216,7 +220,50 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
   const [launching, setLaunching] = useState<string | null>(null);
   const launchingRef = useRef(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [projectsLoad, setProjectsLoad] = useState<WorkbenchProjectsLoadState>({ status: "loading", projects: [], error: null });
+  const [projectsToken, setProjectsToken] = useState(0);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const capabilities = WORKBENCH_HOST_CAPABILITIES.filter((capability) => workbench.capabilities.includes(capability.id));
+
+  // Projects live in the host's local project book, scoped to this official workbench. Nothing is
+  // invented client-side: the list is replaced only by a successful host answer.
+  useEffect(() => {
+    let cancelled = false;
+    setProjectsLoad((previous) => ({ status: "loading", projects: previous.projects, error: null }));
+    listWorkbenchProjects(workbench.id).then((projects) => {
+      if (!cancelled) setProjectsLoad({ status: "ready", projects, error: null });
+    }, (error: unknown) => {
+      if (!cancelled) setProjectsLoad((previous) => ({ status: "error", projects: previous.projects, error: workbenchProjectErrorMessage(error) }));
+    });
+    return () => { cancelled = true; };
+  }, [workbench.id, projectsToken]);
+
+  const retryProjects = useCallback(() => setProjectsToken((value) => value + 1), []);
+  const selectProject = useCallback((id: string | null) => setSelectedProjectId(id), []);
+  const projectSaved = useCallback((saved: WorkbenchProject) => {
+    setProjectsLoad((previous) => {
+      const projects = [saved, ...previous.projects.filter((project) => project.id !== saved.id)]
+        .sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+      return { status: "ready", projects, error: null };
+    });
+  }, []);
+  const projectDeleted = useCallback((projectId: string) => {
+    setProjectsLoad((previous) => ({
+      status: "ready",
+      projects: previous.projects.filter((project) => project.id !== projectId),
+      error: null,
+    }));
+    setSelectedProjectId((current) => current === projectId ? null : current);
+  }, []);
+
+  const selectedProject = projectsLoad.projects.find((project) => project.id === selectedProjectId) ?? null;
+  // SSE/store updates reach this component through state.bots. A completion flips busy/activity or
+  // advances updatedAt, which reloads only the selected project's real completed artifacts.
+  const projectsRefreshKey = selectedProject ? selectedProject.sessions.map((session) => {
+    const bot = state.bots.find((candidate) => candidate.id === session.botId);
+    const task = bot?.tasks?.find((candidate) => candidate.threadId === session.threadId);
+    return `${session.botId}:${session.threadId}:${task?.busy === true}:${task?.activity ?? ""}:${task?.updatedAt ?? ""}:${task?.title ?? ""}`;
+  }).join("|") : "";
 
   // Ask the host, ahead of any click, which task cards can actually start for this assistant.
   useEffect(() => {
@@ -240,7 +287,10 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
     setLaunching(taskId);
     setFailure(null);
     try {
-      const opened = await launchWorkbenchTask({ workbenchId: workbench.id, taskId, botId: assistant.id });
+      const opened = await launchWorkbenchTask({
+        workbenchId: workbench.id, taskId, botId: assistant.id,
+        ...(selectedProjectId ? { projectId: selectedProjectId } : {}),
+      });
       // The host created (or reopened) the bound task. Open that real conversation; the chat view
       // then reads the binding from the server snapshot, never from a client-side draft.
       dispatch({ type: "switchTask", botId: opened.botId, threadId: opened.threadId });
@@ -248,6 +298,7 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
       setFailure(workbenchErrorMessage(error));
       // The world may have changed since the preflight: ask the host again.
       setReloadToken((value) => value + 1);
+      setProjectsToken((value) => value + 1);
     } finally {
       launchingRef.current = false;
       setLaunching(null);
@@ -322,6 +373,19 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
               className="rounded-lg border border-danger/30 px-2.5 py-1 text-[12px] font-medium"
             >
               {t("workbench.prefs.retry")}
+            </button>
+          </div>
+        )}
+        {selectedProject && (
+          <div data-workbench-launch-project className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent/10 px-3.5 py-2.5 text-[12px] text-ink-secondary">
+            <span>{t("workbench.projects.launchContext", { name: selectedProject.name })}</span>
+            <button
+              type="button"
+              data-workbench-launch-project-clear
+              onClick={() => setSelectedProjectId(null)}
+              className="rounded-lg border border-hairline/50 px-2.5 py-1 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              {t("workbench.projects.launchWithout")}
             </button>
           </div>
         )}
@@ -435,12 +499,18 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
             </div>
           </section>
 
-          <section data-workbench-projects>
-            <SectionTitle>{t("workbench.home.projects.title")}</SectionTitle>
-            <div className="mt-2.5 rounded-xl border border-dashed border-hairline/60 bg-card/60 px-4 py-4 text-[12px] leading-relaxed text-ink-secondary">
-              {t("workbench.home.projects.empty")}
-            </div>
-          </section>
+          <WorkbenchProjects
+            workbench={workbench}
+            projects={projectsLoad.projects}
+            status={projectsLoad.status}
+            error={projectsLoad.error}
+            selectedId={selectedProjectId}
+            onSelect={selectProject}
+            onRetry={retryProjects}
+            onSaved={projectSaved}
+            onDeleted={projectDeleted}
+            refreshKey={projectsRefreshKey}
+          />
 
           <section data-workbench-boundary className="rounded-xl border border-hairline/40 bg-card px-4 py-3.5">
             <SectionTitle>{t("workbench.home.boundary.title")}</SectionTitle>

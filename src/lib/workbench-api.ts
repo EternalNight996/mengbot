@@ -19,10 +19,11 @@ export interface WorkbenchLaunchAnswer {
   botId: string;
   threadId: string;
   task: { threadId: string; title?: string };
+  projectId?: string;
 }
 
 /** Host-refused reasons and how the person should read them. */
-function refusalMessage(code: string, detail: { engine?: string | null; missing?: string[] } = {}): string {
+function refusalMessage(code: string, detail: { engine?: string | null; missing?: string[] } = {}, fallback = t("workbench.launch.failed")): string {
   switch (code) {
     case "workbench_disabled":
       return t("workbench.launch.disabled");
@@ -34,8 +35,29 @@ function refusalMessage(code: string, detail: { engine?: string | null; missing?
       return t("workbench.launch.toolPolicyInvalid");
     case "bot_unavailable":
       return t("workbench.launch.botUnavailable");
+    case "project_name_invalid":
+      return t("workbench.projects.error.nameInvalid");
+    case "project_limit":
+      return t("workbench.projects.error.projectLimit");
+    case "session_limit":
+      return t("workbench.projects.error.sessionLimit");
+    case "session_other_project":
+      return t("workbench.projects.error.sessionOtherProject");
+    case "session_invalid":
+      return t("workbench.projects.error.sessionInvalid");
+    case "session_unavailable":
+      return t("workbench.projects.error.sessionUnavailable");
+    case "project_unknown":
+    case "project_not_found":
+      return t("workbench.projects.error.projectUnknown");
+    case "projects_corrupt":
+      return t("workbench.projects.error.corrupt");
+    case "projects_write_failed":
+      return t("workbench.projects.error.writeFailed");
+    case "project_attach_failed":
+      return t("workbench.projects.error.attachFailed");
     default:
-      return t("workbench.launch.failed");
+      return fallback;
   }
 }
 
@@ -46,6 +68,14 @@ export function workbenchErrorMessage(error: unknown): string {
     return refusalMessage(body.code, { engine: body.engine, missing: Array.isArray(body.missing) ? body.missing.filter((item): item is string => typeof item === "string") : [] });
   }
   return t("workbench.launch.failed");
+}
+
+/** Localized explanation for a failed project/book/artifact operation (never an optimistic success message). */
+export function workbenchProjectErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.body && typeof error.body.code === "string") {
+    return refusalMessage(error.body.code, {}, t("workbench.projects.failed"));
+  }
+  return t("workbench.projects.failed");
 }
 
 /** Localized reason why a preflighted task cannot start (empty when it can). */
@@ -139,10 +169,14 @@ export async function setWorkbenchEnabled(id: string, enabled: boolean): Promise
  * Asks the host to open a real conversation bound to an official workbench task. The host picks
  * the role, tools and system prompt; this request carries only ids.
  */
-export async function launchWorkbenchTask(input: { workbenchId: string; taskId: string; botId?: string }): Promise<WorkbenchLaunchAnswer> {
+export async function launchWorkbenchTask(input: { workbenchId: string; taskId: string; botId?: string; projectId?: string }): Promise<WorkbenchLaunchAnswer> {
   const answer = await api<WorkbenchLaunchAnswer>("/api/workbenches/tasks", {
     method: "POST",
-    body: JSON.stringify({ workbenchId: input.workbenchId, taskId: input.taskId, ...(input.botId ? { botId: input.botId } : {}) }),
+    body: JSON.stringify({
+      workbenchId: input.workbenchId, taskId: input.taskId,
+      ...(input.botId ? { botId: input.botId } : {}),
+      ...(input.projectId ? { projectId: input.projectId } : {}),
+    }),
   });
   if (!answer || typeof answer.botId !== "string" || typeof answer.threadId !== "string") {
     throw new Error("The host returned an invalid workbench launch answer.");
@@ -171,4 +205,161 @@ export async function checkWorkbenchTasks(input: { workbenchId: string; botId?: 
     };
   }
   return tasks;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Project book, live member view and completed real media.
+
+export interface WorkbenchProjectSession {
+  botId: string;
+  threadId: string;
+  addedAt: number;
+  botName: string;
+  /** Current task title and the official task title from the host binding. */
+  title: string;
+  taskTitle: string;
+  roleName: string | null;
+  /** Runtime truth from the host: only these fields drive the UI's working/waiting/idle label. */
+  busy: boolean;
+  activity: "working" | "waiting-on-you" | "idle" | "no-signal" | "dead" | "parked.computer";
+}
+
+export interface WorkbenchProject {
+  id: string;
+  workbenchId: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  /** Only visible, live, open bound tasks. Deleted/archived/invisible references are already omitted by the host. */
+  sessions: WorkbenchProjectSession[];
+}
+
+export interface WorkbenchArtifact {
+  id: string;
+  messageId: string;
+  threadId: string;
+  botId: string;
+  at: number;
+  kind: "image" | "video" | "audio" | "other";
+  origin: "generated" | "voice" | "other";
+  mime: string;
+  displayName: string;
+  /** Basename only: the UI builds the existing preview/file requests from this, never from an absolute path. */
+  attachmentName: string;
+  model?: string;
+  modelLabel?: string;
+  source?: "mb" | "own";
+  text?: string;
+}
+
+export interface WorkbenchArtifactPage {
+  artifacts: WorkbenchArtifact[];
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
+const ACTIVITIES = new Set<WorkbenchProjectSession["activity"]>(["working", "waiting-on-you", "idle", "no-signal", "dead", "parked.computer"]);
+const ARTIFACT_KINDS = new Set<WorkbenchArtifact["kind"]>(["image", "video", "audio", "other"]);
+const ARTIFACT_ORIGINS = new Set<WorkbenchArtifact["origin"]>(["generated", "voice", "other"]);
+
+function text(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+function parseProject(value: unknown): WorkbenchProject {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("The host returned an invalid workbench project.");
+  const raw = value as Record<string, unknown>;
+  if (!text(raw.id) || !text(raw.workbenchId) || typeof raw.name !== "string" || typeof raw.createdAt !== "number" || typeof raw.updatedAt !== "number" || !Array.isArray(raw.sessions)) {
+    throw new Error("The host returned an invalid workbench project.");
+  }
+  const sessions: WorkbenchProjectSession[] = raw.sessions.map((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error("The host returned an invalid workbench project session.");
+    const session = entry as Record<string, unknown>;
+    if (!text(session.botId) || !text(session.threadId) || typeof session.addedAt !== "number" || typeof session.botName !== "string"
+      || typeof session.title !== "string" || typeof session.taskTitle !== "string" || typeof session.busy !== "boolean"
+      || typeof session.activity !== "string" || !ACTIVITIES.has(session.activity as WorkbenchProjectSession["activity"])
+      || !(session.roleName === null || typeof session.roleName === "string")) {
+      throw new Error("The host returned an invalid workbench project session.");
+    }
+    return {
+      botId: session.botId, threadId: session.threadId, addedAt: session.addedAt, botName: session.botName,
+      title: session.title, taskTitle: session.taskTitle, roleName: session.roleName,
+      busy: session.busy, activity: session.activity as WorkbenchProjectSession["activity"],
+    };
+  });
+  return { id: raw.id, workbenchId: raw.workbenchId, name: raw.name, createdAt: raw.createdAt, updatedAt: raw.updatedAt, sessions };
+}
+
+function parseProjectAnswer(answer: { project?: unknown } | null | undefined): WorkbenchProject {
+  if (!answer || typeof answer !== "object") throw new Error("The host returned an invalid workbench project.");
+  return parseProject(answer.project);
+}
+
+export async function listWorkbenchProjects(workbenchId: string): Promise<WorkbenchProject[]> {
+  const query = new URLSearchParams({ workbenchId });
+  const answer = await api<{ projects?: unknown }>(`/api/workbenches/projects?${query.toString()}`);
+  if (!answer || !Array.isArray(answer.projects)) throw new Error("The host returned an invalid workbench projects answer.");
+  return answer.projects.map(parseProject);
+}
+
+export async function createWorkbenchProject(input: { workbenchId: string; name: string }): Promise<WorkbenchProject> {
+  return parseProjectAnswer(await api<{ project?: unknown }>("/api/workbenches/projects", {
+    method: "POST", body: JSON.stringify({ workbenchId: input.workbenchId, name: input.name }),
+  }));
+}
+
+export async function renameWorkbenchProject(input: { workbenchId: string; projectId: string; name: string }): Promise<WorkbenchProject> {
+  return parseProjectAnswer(await api<{ project?: unknown }>(`/api/workbenches/projects/${encodeURIComponent(input.projectId)}`, {
+    method: "PATCH", body: JSON.stringify({ workbenchId: input.workbenchId, name: input.name }),
+  }));
+}
+
+export async function deleteWorkbenchProject(input: { workbenchId: string; projectId: string }): Promise<void> {
+  const query = new URLSearchParams({ workbenchId: input.workbenchId });
+  await api<{ ok?: unknown }>(`/api/workbenches/projects/${encodeURIComponent(input.projectId)}?${query.toString()}`, { method: "DELETE" });
+}
+
+export async function addWorkbenchProjectSession(input: { workbenchId: string; projectId: string; botId: string; threadId: string }): Promise<WorkbenchProject> {
+  return parseProjectAnswer(await api<{ project?: unknown }>(`/api/workbenches/projects/${encodeURIComponent(input.projectId)}/sessions`, {
+    method: "POST", body: JSON.stringify({ workbenchId: input.workbenchId, botId: input.botId, threadId: input.threadId }),
+  }));
+}
+
+export async function removeWorkbenchProjectSession(input: { workbenchId: string; projectId: string; botId: string; threadId: string }): Promise<WorkbenchProject> {
+  const query = new URLSearchParams({ workbenchId: input.workbenchId, botId: input.botId, threadId: input.threadId });
+  return parseProjectAnswer(await api<{ project?: unknown }>(`/api/workbenches/projects/${encodeURIComponent(input.projectId)}/sessions?${query.toString()}`, { method: "DELETE" }));
+}
+
+function parseArtifact(value: unknown): WorkbenchArtifact {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("The host returned an invalid workbench artifact.");
+  const raw = value as Record<string, unknown>;
+  if (!text(raw.id) || !text(raw.messageId) || !text(raw.threadId) || !text(raw.botId) || typeof raw.at !== "number"
+    || typeof raw.kind !== "string" || !ARTIFACT_KINDS.has(raw.kind as WorkbenchArtifact["kind"])
+    || typeof raw.origin !== "string" || !ARTIFACT_ORIGINS.has(raw.origin as WorkbenchArtifact["origin"])
+    || !text(raw.mime) || typeof raw.displayName !== "string" || !text(raw.attachmentName)) {
+    throw new Error("The host returned an invalid workbench artifact.");
+  }
+  return {
+    id: raw.id, messageId: raw.messageId, threadId: raw.threadId, botId: raw.botId, at: raw.at,
+    kind: raw.kind as WorkbenchArtifact["kind"], origin: raw.origin as WorkbenchArtifact["origin"],
+    mime: raw.mime, displayName: raw.displayName, attachmentName: raw.attachmentName,
+    ...(typeof raw.model === "string" ? { model: raw.model } : {}),
+    ...(typeof raw.modelLabel === "string" ? { modelLabel: raw.modelLabel } : {}),
+    ...(raw.source === "mb" || raw.source === "own" ? { source: raw.source } : {}),
+    ...(typeof raw.text === "string" ? { text: raw.text } : {}),
+  };
+}
+
+export async function listWorkbenchProjectArtifacts(input: { workbenchId: string; projectId: string; limit?: number; before?: string }): Promise<WorkbenchArtifactPage> {
+  const query = new URLSearchParams({ workbenchId: input.workbenchId });
+  if (input.limit !== undefined) query.set("limit", String(input.limit));
+  if (input.before) query.set("before", input.before);
+  const answer = await api<{ artifacts?: unknown; hasMore?: unknown; nextCursor?: unknown }>(`/api/workbenches/projects/${encodeURIComponent(input.projectId)}/artifacts?${query.toString()}`);
+  if (!answer || !Array.isArray(answer.artifacts) || typeof answer.hasMore !== "boolean"
+    || !(answer.nextCursor === null || typeof answer.nextCursor === "string")) {
+    throw new Error("The host returned an invalid workbench artifacts answer.");
+  }
+  const artifacts = answer.artifacts.map(parseArtifact);
+  if (answer.hasMore && !answer.nextCursor) throw new Error("The host returned an invalid workbench artifacts answer.");
+  return { artifacts, hasMore: answer.hasMore, nextCursor: answer.nextCursor as string | null };
 }

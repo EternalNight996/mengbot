@@ -14,6 +14,8 @@ import { DATA_DIR } from "../config.ts";
 import { Store, type TaskRecord } from "../store.ts";
 const BOTS_FILE = "bots.json";
 import { WorkbenchPrefsStore } from "./prefs.ts";
+import { WorkbenchProjectsStore } from "./projects.ts";
+import { SEES_EVERYTHING, VisibleSet } from "../bot/bot-visibility.ts";
 import { createWorkbenchRoutes, type WorkbenchBotLike, type WorkbenchRouteDeps } from "../routes/workbenches.ts";
 
 const WORKBENCH_ID = "official-short-video";
@@ -80,10 +82,14 @@ describe("workbench routes", () => {
   let nextThread = 0;
   const deps = (): WorkbenchRouteDeps => ({
     registry, prefs: prefs(), bots: () => bots, bot: (id) => bots.find((bot) => bot.id === id),
+    projects: new WorkbenchProjectsStore(join(tempDir, "routes-projects")),
+    visibleFor: () => new VisibleSet(bots as never, [], SEES_EVERYTHING),
+    artifactMessages: () => [],
     engineOf: () => engine.value, toolAvailability: () => availability,
     createBoundTask: (botId, binding, title) => { created.push({ botId, binding, title }); nextThread += 1; return { threadId: `thread-new-${nextThread}` }; },
+    deleteTask: () => null,
   });
-  afterEach(() => { rmSync(join(tempDir, "routes"), { recursive: true, force: true }); bots.splice(0, bots.length, { id: "bot-a", threadId: "thread-a", modelSelection: { instanceId: "claude" }, voiceNotes: false }); created.length = 0; engine.value = "claudeAgent"; availability = { "mcp:agents:generate_image": true, "mcp:agents:generate_video": false, "mcp:agents:send_voice_note": false }; });
+  afterEach(() => { rmSync(join(tempDir, "routes"), { recursive: true, force: true }); rmSync(join(tempDir, "routes-projects"), { recursive: true, force: true }); bots.splice(0, bots.length, { id: "bot-a", threadId: "thread-a", modelSelection: { instanceId: "claude" }, voiceNotes: false }); created.length = 0; engine.value = "claudeAgent"; availability = { "mcp:agents:generate_image": true, "mcp:agents:generate_video": false, "mcp:agents:send_voice_note": false }; });
   const launch = (handler: ReturnType<typeof createWorkbenchRoutes>, body: unknown) => exchange(handler, "POST", "/api/workbenches/tasks", body);
 
   it("passes through other paths and methods", async () => {

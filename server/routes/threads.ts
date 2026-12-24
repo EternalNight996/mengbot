@@ -189,10 +189,17 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (streamsMessageImage && (!rawReference || !/^\d+$/.test(rawReference))) {
         return json(res, 400, { error: "ref must identify a rendered image" });
       }
-      const href = method === "POST"
+      let href = method === "POST"
         ? (typeof body.path === "string" ? body.path : "")
         : messageImageTargetAt(messageText, Number(rawReference));
       if (!href) return json(res, 400, { error: "path is required" });
+      // Workbench artifact DTOs never disclose absolute DATA_DIR paths. For a bot message they may
+      // name an attachment by its attachment-store basename instead; resolve that only when exactly
+      // one attachment on this exact message has the name. Full transcript paths keep working.
+      if (method === "POST" && message.role === "bot" && !href.includes("/") && !href.includes("\\")) {
+        const named = (message.attachments ?? []).filter((attachment) => attachment.path.split(/[\\/]/).at(-1) === href);
+        if (named.length === 1) href = named[0]!.path;
+      }
 
       let roots: string[];
       let downloadName: string | undefined;

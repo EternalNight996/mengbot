@@ -12,6 +12,7 @@ import { ensureMemoryIndex } from "../message/message-db-memory-index.ts";
 import { MessageSearchWorker } from "../message/message-search-worker.ts";
 import { searchMessagesInDatabase, type SearchHit } from "../message/message-search-query.ts";
 import type { Notification, NotificationLogEntry } from "../../shared/notification.ts";
+import type { ArtifactPathMessage } from "../workbench/artifacts.ts";
 export type { SearchHit } from "../message/message-search-query.ts";
 
 const DB_FILE = () => join(DATA_DIR, "messages.db");
@@ -410,6 +411,61 @@ export function readThreadTail(threadId: string, legacyFile: string, limit: numb
     return { messages: rows.map(rowToMessage), activeLeafId: state?.active_leaf_id ?? null, hasMore };
   }
   return importLegacy(threadId, legacyFile);
+}
+
+/**
+ * The durable active path in compact form for the workbench artifact read model.
+ *
+ * Only the fields needed to classify attachments are returned: the walk is a recursive lookup by
+ * (thread_id, id) over parentId inside the stored JSON, and the final projection extracts attachments,
+ * turn outcome and failed-turn markers without copying message prose, cards, screens or other large fields.
+ * `UNION` (not `UNION ALL`) makes a damaged parent cycle terminate. The returned rows are oldest first,
+ * exactly the active branch of the persisted conversation. A thread that exists only as a legacy JSON
+ * transcript takes the one-time import path.
+ */
+export function readActiveArtifactMessages(threadId: string, legacyFile: string): ArtifactPathMessage[] {
+  const activeLeaf = () => prepared(ACTIVE_LEAF).get(threadId) as { active_leaf_id: string | null } | undefined;
+  let state = activeLeaf();
+  if (!state?.active_leaf_id) {
+    const hasRows = db().prepare("SELECT 1 FROM messages WHERE thread_id = ? LIMIT 1").get(threadId);
+    if (!hasRows) {
+      readThread(threadId, legacyFile);
+      state = activeLeaf();
+    }
+  }
+  const leaf = state?.active_leaf_id;
+  if (!leaf) return [];
+  const rows = db().prepare(
+    "WITH RECURSIVE path(id, parent_id) AS (" +
+      "SELECT id, json_extract(json, '$.parentId') FROM messages WHERE thread_id = ? AND id = ? " +
+      "UNION " +
+      "SELECT m.id, json_extract(m.json, '$.parentId') FROM messages m JOIN path ON m.thread_id = ? AND m.id = path.parent_id" +
+    ") SELECT m.id AS id, m.at AS at, m.role AS role, m.kind AS kind, " +
+      "CASE WHEN json_type(m.json, '$.attachments') = 'array' THEN json_extract(m.json, '$.attachments') ELSE NULL END AS attachments, " +
+      "json_extract(m.json, '$.parentId') AS parentId, json_extract(m.json, '$.turnId') AS turnId, " +
+      "json_extract(m.json, '$.turnSucceeded') AS turnSucceeded, json_extract(m.json, '$.tool.name') AS toolName, " +
+      "json_extract(m.json, '$.tool.ok') AS toolOk " +
+      "FROM path JOIN messages m ON m.thread_id = ? AND m.id = path.id",
+  ).all(threadId, leaf, threadId, threadId) as Array<{
+    id: string; at: number; role: string; kind: string; attachments: string | null; parentId: string | null;
+    turnId: string | null; turnSucceeded: unknown; toolName: string | null; toolOk: unknown;
+  }>;
+  const booleanOrNull = (value: unknown): boolean | null => value === 1 || value === true ? true : value === 0 || value === false ? false : null;
+  return rows.reverse().map((row) => {
+    let attachments: unknown;
+    if (typeof row.attachments === "string") {
+      try { attachments = JSON.parse(row.attachments); } catch { attachments = undefined; }
+    }
+    return {
+      id: row.id, at: row.at, role: row.role, kind: row.kind,
+      parentId: row.parentId ?? null,
+      ...(attachments !== undefined ? { attachments } : {}),
+      ...(row.turnId ? { turnId: row.turnId } : {}),
+      turnSucceeded: booleanOrNull(row.turnSucceeded),
+      toolName: row.toolName,
+      toolOk: booleanOrNull(row.toolOk),
+    };
+  });
 }
 
 function importLegacy(threadId: string, legacyFile: string): ThreadRows {

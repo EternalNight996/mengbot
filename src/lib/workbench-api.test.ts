@@ -142,3 +142,92 @@ describe("host launch client", () => {
     expect(client.workbenchErrorMessage(new Error("offline"))).toContain("Couldn't start this workbench task");
   });
 });
+
+describe("host project and artifact client", () => {
+  const session = {
+    botId: "bot-1", threadId: "thread-1", addedAt: 1_700_000_000_000, botName: "Muse", title: "Script", taskTitle: "Write a short video script",
+    roleName: "Director", busy: false, activity: "idle",
+  };
+  const project = { id: "prj_12345678", workbenchId: ID, name: "Launch", createdAt: 1_700_000_000_000, updatedAt: 1_700_000_100_000, sessions: [session] };
+  const artifact = {
+    id: "thread-1:m1:0", messageId: "m1", threadId: "thread-1", botId: "bot-1", at: 1_700_000_200_000,
+    kind: "video", origin: "generated", mime: "video/mp4", displayName: "clip.mp4", attachmentName: "clip-abc.mp4", model: "video-1", source: "own",
+  };
+
+  it("sends projectId only when requested and keeps the launch body ids-only", async () => {
+    apiMock.mockResolvedValueOnce({ botId: "bot-1", threadId: "thread-bound", projectId: "prj_12345678", task: { threadId: "thread-bound", title: "Script" } });
+    const client = await fresh();
+    const opened = await client.launchWorkbenchTask({ workbenchId: ID, taskId: "script", botId: "bot-1", projectId: "prj_12345678" });
+    expect(opened.projectId).toBe("prj_12345678");
+    const sent = JSON.parse((apiMock.mock.calls[0]![1] as { body: string }).body);
+    expect(sent).toEqual({ workbenchId: ID, taskId: "script", botId: "bot-1", projectId: "prj_12345678" });
+    expect(Object.keys(sent).sort()).toEqual(["botId", "projectId", "taskId", "workbenchId"]);
+  });
+
+  it("lists and parses real project/session DTOs strictly and builds CRUD/member requests", async () => {
+    apiMock.mockResolvedValueOnce({ projects: [project] });
+    const client = await fresh();
+    expect(await client.listWorkbenchProjects(ID)).toEqual([project]);
+    expect(apiMock).toHaveBeenLastCalledWith(`/api/workbenches/projects?workbenchId=${ID}`);
+
+    apiMock.mockResolvedValueOnce({ project });
+    expect(await client.createWorkbenchProject({ workbenchId: ID, name: "Launch" })).toEqual(project);
+    expect(apiMock).toHaveBeenLastCalledWith("/api/workbenches/projects", { method: "POST", body: JSON.stringify({ workbenchId: ID, name: "Launch" }) });
+
+    apiMock.mockResolvedValueOnce({ project: { ...project, name: "Renamed" } });
+    expect((await client.renameWorkbenchProject({ workbenchId: ID, projectId: project.id, name: "Renamed" })).name).toBe("Renamed");
+    expect(apiMock).toHaveBeenLastCalledWith(`/api/workbenches/projects/${project.id}`, { method: "PATCH", body: JSON.stringify({ workbenchId: ID, name: "Renamed" }) });
+
+    apiMock.mockResolvedValueOnce({ ok: true });
+    await client.deleteWorkbenchProject({ workbenchId: ID, projectId: project.id });
+    expect(apiMock).toHaveBeenLastCalledWith(`/api/workbenches/projects/${project.id}?workbenchId=${ID}`, { method: "DELETE" });
+
+    apiMock.mockResolvedValueOnce({ project });
+    await client.addWorkbenchProjectSession({ workbenchId: ID, projectId: project.id, botId: "bot-1", threadId: "thread-1" });
+    expect(apiMock).toHaveBeenLastCalledWith(`/api/workbenches/projects/${project.id}/sessions`, {
+      method: "POST", body: JSON.stringify({ workbenchId: ID, botId: "bot-1", threadId: "thread-1" }),
+    });
+    apiMock.mockResolvedValueOnce({ project: { ...project, sessions: [] } });
+    expect((await client.removeWorkbenchProjectSession({ workbenchId: ID, projectId: project.id, botId: "bot-1", threadId: "thread-1" })).sessions).toEqual([]);
+    expect(apiMock).toHaveBeenLastCalledWith(`/api/workbenches/projects/${project.id}/sessions?workbenchId=${ID}&botId=bot-1&threadId=thread-1`, { method: "DELETE" });
+
+    apiMock.mockResolvedValueOnce({ projects: [{ ...project, sessions: [{ ...session, activity: "invented" }] }] });
+    await expect(client.listWorkbenchProjects(ID)).rejects.toThrow("invalid workbench project session");
+    apiMock.mockResolvedValueOnce({ project: { ...project, name: 4 } });
+    await expect(client.createWorkbenchProject({ workbenchId: ID, name: "x" })).rejects.toThrow("invalid workbench project");
+  });
+
+  it("reads artifact pages with a bounded cursor request, keeps only safe fields, and rejects malformed answers", async () => {
+    apiMock.mockResolvedValueOnce({ artifacts: [artifact], hasMore: true, nextCursor: "cur-2" });
+    const client = await fresh();
+    const page = await client.listWorkbenchProjectArtifacts({ workbenchId: ID, projectId: "prj_12345678", limit: 12, before: "cur-1" });
+    expect(page).toEqual({ artifacts: [artifact], hasMore: true, nextCursor: "cur-2" });
+    expect(apiMock).toHaveBeenLastCalledWith(`/api/workbenches/projects/prj_12345678/artifacts?workbenchId=${ID}&limit=12&before=cur-1`);
+    // Even a hostile extra field cannot smuggle an absolute path into the typed client object.
+    apiMock.mockResolvedValueOnce({ artifacts: [{ ...artifact, path: "/home/person/.mengbot/x.mp4" }], hasMore: false, nextCursor: null });
+    const clean = await client.listWorkbenchProjectArtifacts({ workbenchId: ID, projectId: "prj_12345678" });
+    expect(clean.artifacts[0]).not.toHaveProperty("path");
+    expect(JSON.stringify(clean)).not.toContain("/home/person");
+    for (const bad of [
+      { artifacts: "no", hasMore: false, nextCursor: null },
+      { artifacts: [], hasMore: true, nextCursor: null },
+      { artifacts: [{ ...artifact, kind: "made-up" }], hasMore: false, nextCursor: null },
+      { artifacts: [artifact], hasMore: false },
+    ]) {
+      apiMock.mockResolvedValueOnce(bad);
+      await expect(client.listWorkbenchProjectArtifacts({ workbenchId: ID, projectId: "prj_12345678" })).rejects.toThrow("invalid workbench");
+    }
+  });
+
+  it("turns project refusals into specific honest messages and never throws from the formatter", async () => {
+    const { ApiError } = await import("@/state/api");
+    const client = await fresh();
+    expect(client.workbenchProjectErrorMessage(new ApiError("x", 409, { code: "session_other_project" }))).toContain("already belongs to another project");
+    expect(client.workbenchProjectErrorMessage(new ApiError("x", 500, { code: "projects_corrupt" }))).toContain("unreadable");
+    expect(client.workbenchProjectErrorMessage(new ApiError("x", 500, { code: "projects_write_failed" }))).toContain("couldn't save the project book");
+    expect(client.workbenchProjectErrorMessage(new ApiError("x", 500, { code: "project_attach_failed" }))).toContain("rolled back");
+    expect(client.workbenchProjectErrorMessage(new ApiError("x", 404, { code: "session_unavailable" }))).toContain("not available to you");
+    expect(client.workbenchProjectErrorMessage(new Error("offline"))).toContain("Couldn't complete the project request");
+    expect(client.workbenchErrorMessage(new ApiError("x", 409, { code: "session_other_project" }))).toContain("another project");
+  });
+});
