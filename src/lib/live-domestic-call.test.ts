@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { dbToLinearGain, type NoiseSuppressionLevel } from "./live-audio-dsp";
+import { resetLiveAudioPreferences, setLiveAudioPreferences } from "./live-audio-prefs";
 
 interface RecordedEdge { from: unknown; to: unknown; kind: string }
+interface AudioPreferenceOverrides { noiseSuppression?: NoiseSuppressionLevel; micGainPercent?: number; playbackVolumePercent?: number }
+// Legacy tests feed calibrated tones and assert exact PCM, so they pin the gate off and neutral gains unless they opt in.
+const LEGACY_AUDIO_PREFERENCES: AudioPreferenceOverrides = { noiseSuppression: "off", micGainPercent: 100, playbackVolumePercent: 100 };
 
 function createPlayer(options: { withCompressor?: boolean; failAtCompressor?: boolean } = {}) {
   const edges: RecordedEdge[] = [];
@@ -145,7 +150,7 @@ describe("the live call's capture and playback audio", () => {
     vi.useRealTimers();
   });
 
-  async function startHarness(options: { withCompressor?: boolean; failAtCompressor?: boolean; captureRate?: number; micMode?: "resolve" | "reject" | "pending"; playback?: { enabled?: boolean; gainDb?: number; thresholdDb?: number; kneeDb?: number; ratio?: number; attackSeconds?: number; releaseSeconds?: number } } = {}) {
+  async function startHarness(options: { withCompressor?: boolean; failAtCompressor?: boolean; captureRate?: number; micMode?: "resolve" | "reject" | "pending"; playback?: { enabled?: boolean; volume?: number; gainDb?: number; thresholdDb?: number; kneeDb?: number; ratio?: number; attackSeconds?: number; releaseSeconds?: number }; audioPreferences?: AudioPreferenceOverrides | null } = {}) {
     vi.useFakeTimers();
     const player = createPlayer(options);
     const capture = createCapture(options.captureRate ?? 48_000);
@@ -169,11 +174,14 @@ describe("the live call's capture and playback audio", () => {
     const socketFactory = vi.fn((_url: string) => { socket = new TestSocket(); return socket as unknown as WebSocket; });
     const handlers = { onReady: vi.fn(), onCaption: vi.fn(), onInterrupted: vi.fn(), onEnded: vi.fn(), onNotice: vi.fn(), onStatus: vi.fn(), onWarning: vi.fn() };
     const { openDomesticAudio } = await import("./live-domestic-call");
+    // undefined -> isolated legacy defaults (gate off); null -> follow the real local preference store; object -> pin overrides.
+    const pinnedAudio = options.audioPreferences === null ? undefined : { ...LEGACY_AUDIO_PREFERENCES, ...(options.audioPreferences ?? {}) };
     const audio = await openDomesticAudio(
       { botId: "bot1", threadId: "t1" }, handlers,
       {
         socket: socketFactory, audioContext, getUserMedia,
         ...(options.playback ? { playback: options.playback } : {}),
+        ...(pinnedAudio ? { audioPreferences: pinnedAudio } : {}),
       },
     );
     cleanups.push(() => audio.hangUp());
@@ -899,6 +907,100 @@ describe("the live call's capture and playback audio", () => {
       { type: "ack", context: nextContext },
     ]);
     expect(handlers.onEnded).not.toHaveBeenCalled();
+    audio.hangUp();
+  });
+
+  it("gates low-level capture, opens on nearby speech, applies microphone gain before encoding and hard-limits clipping", async () => {
+    const harness = await startHarness({ audioPreferences: { noiseSuppression: "standard", micGainPercent: 200, playbackVolumePercent: 100 } });
+    const { audio, socket, capture } = harness;
+    await harness.connectMicrophone();
+    const floor = dbToLinearGain(-24);
+    const frameOf = (samples: Float32Array) => {
+      const before = socket.binaries.length;
+      capture.emit(samples);
+      vi.advanceTimersByTime(100); // 4800 samples at 48 kHz -> 1600 at 16 kHz -> five 20 ms frames
+      expect(socket.binaries.length).toBe(before + 5);
+      return decodeLittleEndian(socket.binaries[before + 4]!); // last frame: any soft onset has settled
+    };
+    const near = (decoded: number[], expected: number) => {
+      expect(decoded.length).toBe(320);
+      for (const sample of decoded) expect(Math.abs(sample - expected)).toBeLessThanOrEqual(1);
+    };
+
+    // -60 dBFS room noise: standard gate floor (-24 dB) then 2.0x microphone gain.
+    const gated = frameOf(new Float32Array(4800).fill(0.001));
+    const expectedGated = 0.001 * floor * 2 * 0x7fff;
+    expect(expectedGated).toBeGreaterThan(3);
+    near(gated, Math.round(expectedGated));
+    expect(Math.max(...gated.map(Math.abs))).toBeLessThan(0.001 * 2 * 0x7fff * 0.1); // far quieter than ungated 2x
+
+    // Nearby speech (-8 dBFS): the gate opens and 0.4 x 2.0x = 0.8 passes through linearly.
+    capture.emit(new Float32Array(4800).fill(0.4)); // warm-up word lets the soft gate attack settle before measuring
+    vi.advanceTimersByTime(100);
+    near(frameOf(new Float32Array(4800).fill(0.4)), Math.round(0.4 * 2 * 0x7fff));
+    // A hot microphone with 2.0x gain saturates at full scale instead of wrapping to a negative PCM value.
+    const clipped = frameOf(new Float32Array(4800).fill(0.8));
+    expect(Math.min(...clipped)).toBe(0x7fff);
+    expect(Math.max(...clipped)).toBe(0x7fff);
+
+    audio.hangUp();
+  });
+
+  it("follows stored local preferences by default and applies gain, gate and playback-volume slider changes to a running call without reopening audio", async () => {
+    resetLiveAudioPreferences();
+    cleanups.push(() => resetLiveAudioPreferences());
+    const harness = await startHarness({ audioPreferences: null });
+    const { audio, socket, capture, player } = harness;
+    await harness.connectMicrophone();
+    const floor = dbToLinearGain(-24);
+    const basePlayback = dbToLinearGain(8);
+    const emitLowAndReadLastFrame = () => {
+      const before = socket.binaries.length;
+      capture.emit(new Float32Array(4800).fill(0.001));
+      vi.advanceTimersByTime(100);
+      expect(socket.binaries.length).toBe(before + 5);
+      return decodeLittleEndian(socket.binaries[before + 4]!);
+    };
+    const near = (decoded: number[], expected: number) => {
+      for (const sample of decoded) expect(Math.abs(sample - expected)).toBeLessThanOrEqual(1);
+    };
+
+    // Fresh install: the stored default is the standard gate at 1.0x gain, so room noise is already attenuated.
+    near(emitLowAndReadLastFrame(), Math.round(0.001 * floor * 0x7fff));
+
+    // Sliders move during a call: 200% microphone gain takes effect on the very next captured block.
+    setLiveAudioPreferences({ micGainPercent: 200, playbackVolumePercent: 50 });
+    near(emitLowAndReadLastFrame(), Math.round(0.001 * floor * 2 * 0x7fff));
+
+    // First downlink chunk builds the shared chain with the current 50% playback volume.
+    socket.deliverBinary(Int16Array.from([100, -100]));
+    expect(player.gainNodes.length).toBe(1);
+    expect(player.gainNodes[0]!.gain.value).toBeCloseTo(basePlayback * 0.5, 8);
+    const firstBuffer = player.buffers[0]!;
+
+    // Moving volume to 150% only changes the existing gain node: same graph, same buffer sample rate and samples.
+    setLiveAudioPreferences({ playbackVolumePercent: 150, noiseSuppression: "off" });
+    expect(player.gainNodes.length).toBe(1);
+    expect(player.gainNodes[0]!.gain.value).toBeCloseTo(basePlayback * 1.5, 8);
+    expect(player.buffers[0]).toBe(firstBuffer);
+    expect(player.buffers[0]!.sampleRate).toBe(24_000);
+    expect(player.bufferSources.length).toBe(1);
+    // With the gate switched off live, the same low-level hum passes through at 2.0x gain.
+    near(emitLowAndReadLastFrame(), Math.round(0.001 * 2 * 0x7fff));
+
+    // Back to the standard gate, half gain and muted playback.
+    setLiveAudioPreferences({ noiseSuppression: "standard", micGainPercent: 50, playbackVolumePercent: 0 });
+    expect(player.gainNodes[0]!.gain.value).toBe(0);
+    near(emitLowAndReadLastFrame(), Math.round(0.001 * floor * 0.5 * 0x7fff));
+    setLiveAudioPreferences({ playbackVolumePercent: 100 });
+    expect(player.gainNodes[0]!.gain.value).toBeCloseTo(basePlayback, 8);
+
+    // Nothing was reconstructed or retuned by any slider move.
+    expect(harness.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(harness.audioContext).toHaveBeenCalledTimes(2);
+    expect(player.close).not.toHaveBeenCalled();
+    expect(capture.close).not.toHaveBeenCalled();
+    expect(socket.close).not.toHaveBeenCalled();
     audio.hangUp();
   });
 });

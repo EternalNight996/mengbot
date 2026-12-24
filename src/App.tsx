@@ -84,6 +84,7 @@ import { useChiefStepOpen } from "@/lib/default-bot";
 import { SESSION_ENDED_REASON, useSessionEnded } from "@/lib/session-ended";
 import { PairPage } from "./pair/PairPage";
 import { WebPanelPage } from "@/components/WebPanelPage";
+import { AiVoicePage } from "@/components/AiVoicePage";
 
 function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const { state, dispatch } = useStore();
@@ -426,7 +427,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           menuButtonRef.current?.focus();
         }}
       /></div>}
-      {state.activeView === "workbench" ? (
+      {state.activeView === "ai-voice" ? (
+        <AiVoicePage />
+      ) : state.activeView === "workbench" ? (
         <WorkbenchPage />
       ) : state.activeView === "canvas-workflow" ? (
         <CanvasWorkflowPage />

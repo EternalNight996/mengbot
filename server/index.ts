@@ -215,7 +215,12 @@ import { createLiveSession, liveAttachUrl, liveHistoryFrom, LiveSessionError, ty
 import { LiveCallController, LiveCallSignedOutError, openLiveSocket } from "./live/live-call-controller.ts";
 import { liveCallSettings, liveDomesticSettings, liveSettingsFor, saveLiveSettings } from "./live/live-settings.ts";
 import { probeDomesticSession } from "./live/live-domestic.ts";
-import { domesticHistoryFrom } from "./live/domestic-history.ts";
+import { assembleCallContext } from "./live/call-context.ts";
+import { buildCallInstructions } from "./live/call-instructions.ts";
+import { createCallTranscriptWriteback } from "./live/call-writeback.ts";
+import { seeduplexBridgeTools } from "./live/live-bridge-tool.ts";
+import { liveVoiceTrackFor, resolveLiveRole } from "../shared/live-role.ts";
+import { resolveLiveCallMemory } from "../shared/live-memory.ts";
 import { DomesticLiveCalls, domesticLiveGreeting, domesticLiveInstructions } from "./live/live-domestic-call.ts";
 import { createLiveDomesticRoutes } from "./routes/live-domestic.ts";
 import { azureLiveCallRefusal, liveScopeRefusal } from "./live/live-access.ts";
@@ -231,7 +236,7 @@ import { callTitleExcerpt } from "./thread/thread-title.ts";
 import { generateThreadTitle, llmThreadTitlesEnabled } from "./thread/thread-title-generate.ts";
 
 
-import { supportsWorkspaceFiles, appendMemoryLog, memoryLogPath, memorySystemPrompt, memorySourceLabel, searchMemoryFiles, readMemoryOnlyFromRegularFiles, workspaceDir } from "./workspace.ts";
+import { supportsWorkspaceFiles, appendMemoryLog, loadMemory, memoryLogPath, memorySystemPrompt, memorySourceLabel, searchMemoryFiles, readMemoryOnlyFromRegularFiles, workspaceDir } from "./workspace.ts";
 import { listMemoryTopics, readMemoryFile, readMemoryTopic, writeMemoryFile, writeMemoryTopic } from "./workspace.ts";
 import { endMemoryTurn, flushAllMemoryJournals, journalTurnWrite } from "./memory/memory-journal.ts";
 import { readSections, sectionContextSystemPrompt, readSectionContext, writeSectionContext } from "./section-context.ts";
@@ -5449,6 +5454,13 @@ ROUTES.push(createDataRoutes({
 }));
 /** 每通国内实时通话说过的话，按 threadId 暂存到通话行落库为止（最多一行，通话结束即消费）。 */
 const liveCallSpoken = new Map<string, Array<{ role: "user" | "assistant"; text: string }>>();
+/** How often a spoken request's delegate looks for the bot's terminal answer. */
+const LIVE_ANSWER_POLL_MS = 500;
+/** Hang-up write-back of a finished domestic call's transcript (Seeduplex only; idempotent per callId). */
+const writeCallTranscript = createCallTranscriptWriteback({
+  appendMessage: (threadId, message) => store.appendMessage(threadId, message),
+  scrub: redactSecretsInText,
+});
 
 // The audio channel of a China-hosted Live call: the vendor socket is opened here, with the key
 // this machine saved, and the page only ever sees PCM frames and captions.
@@ -5456,22 +5468,41 @@ const domesticLiveCalls = new DomesticLiveCalls({
   log: (line) => console.warn(line),
   // The voice hands the work to the bot that owns the chat: its own engine, tools, memory and approvals run a normal
   // turn, and whatever it answers is spoken back into the call.
-  delegate: async ({ botId, threadId, objective, timeoutMs }) => {
+  delegate: async ({ botId, threadId, objective, timeoutMs, callId }) => {
     const auth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
-    const before = store.messagesFor(threadId).length;
-    await acceptDirectSend({
+    const receipt = await acceptDirectSend({
       botId, threadId, text: objective,
       sendId: `live-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
       sender: messageSender(auth),
       trigger: usageTriggerFor(auth),
       via: "call",
+      ...(callId ? { callId } : {}),
       personPresent: true,
+      // A spoken request that arrives while the bot is busy waits as its own queued message, so the reply can be matched
+      // to this request by its request message id. (A steered line would share the running turn and its request id.)
+      followUp: "queue",
     });
+    if (!("queued" in receipt) && receipt.steered) {
+      console.warn("[live] call request was steered into a running turn; its reply cannot be matched to this request");
+      return null;
+    }
+    // The request message this answer must point at: the message just accepted, or, for a queued request, the user row
+    // that appears later carrying the queue id.
+    let requestMessageId: string | undefined = "message" in receipt ? receipt.message.id : undefined;
+    const queueId: string | undefined = "queued" in receipt ? receipt.queueId : undefined;
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      const answer = store.messagesFor(threadId).slice(before)
-        .find((message) => message.role === "bot" && message.kind === "text" && typeof message.text === "string" && message.text.trim());
+      await new Promise((resolve) => setTimeout(resolve, LIVE_ANSWER_POLL_MS));
+      const messages = store.messagesFor(threadId);
+      if (requestMessageId === undefined && queueId) {
+        const queuedRow = messages.find((message) => message.role === "user" && message.kind === "text" && message.queueId === queueId);
+        if (queuedRow) requestMessageId = queuedRow.id;
+      }
+      if (requestMessageId === undefined) continue;
+      // Only the bot's terminal text answering THIS request counts: progress notes, other tasks' answers and a bot's
+      // unsolicited messages never get spoken back as the result.
+      const answer = messages.find((message) => message.role === "bot" && message.kind === "text" && message.turnTerminal === true
+        && message.requestMessageId === requestMessageId && typeof message.text === "string" && message.text.trim());
       if (answer?.text) return answer.text;
     }
     return null;
@@ -5485,6 +5516,37 @@ ROUTES.push(createLiveDomesticRoutes({
     // The voice model speaks as the bot whose call this is, so it is told that bot's name, job and description.
     const bot = botId ? store.bot(botId) : null;
     const role = bot ? cfg.live?.roles?.[bot.id] : undefined;
+    // Which voice line the call actually runs on, by wire protocol: the per-track character wins over legacy fields and
+    // a voice from the other track is dropped (resolveLiveRole). Both the call start and the tests use this resolver.
+    const track = liveVoiceTrackFor(domestic.provider, domestic.gateway?.protocol);
+    const effectiveRole = resolveLiveRole(role, track);
+    const memory = resolveLiveCallMemory(role?.memory);
+    const chatThread = threadId || bot?.threadId || "";
+    // Background notes come from the very stores text chat reads (memory.md): the bot's MEMORY.md, the user's profile /
+    // team memory and shared notes. Only when includeLongTerm is on and the bot's memory is enabled. Read-only.
+    const longTerm = memory.includeLongTerm && bot && bot.memoryEnabled !== false && chatThread
+      ? {
+          profile: userProfileSystemPrompt(teamHost.profileFor(chatThread, cfg.profile)),
+          memory: loadMemory(teamHost.layer(bot.id, chatThread))?.text ?? "",
+          teamMemory: teamMemory.systemPrompt(bot.section),
+          sharedNotes: teamHost.sharedNotesPrompt(bot.id, chatThread),
+        }
+      : null;
+    // This call's starting context: complete exchanges of this chat's active branch, newest kept by turns/characters,
+    // plus the latest applicable compaction summary. A new call always starts from this fresh snapshot; nothing is
+    // cleared from the stores, and this call's temporary vendor session is never resumed by the next call.
+    const context = assembleCallContext({ path: chatThread ? store.activePath(chatThread) : [], memory: role?.memory, longTerm });
+    // "Let the bot act for me during this call": per bot, off unless the server sees exactly true. Seeduplex only.
+    const allowCallActions = track === "seeduplex" && Boolean(bot) && cfg.live?.allowCallActions?.[bot!.id] === true;
+    const tools = allowCallActions ? seeduplexBridgeTools(true) : undefined;
+    const instructions = track === "seeduplex"
+      ? buildCallInstructions({ protocol: "seeduplex", bot, role: effectiveRole, context, toolsEnabled: Boolean(tools) })
+      : track === "moss"
+        ? buildCallInstructions({ protocol: "moss", bot, role: effectiveRole, context })
+        // Other domestic vendors keep the original instructions; only the unified history source applies to them too.
+        : domesticLiveInstructions(bot, effectiveRole);
+    // Counts only: never the chat text, the memory notes or a greeting.
+    console.warn(`[live] call context bot=${bot?.id ?? "-"} track=${track ?? "-"} turns=${context.stats.turns} historyChars=${context.stats.historyChars} droppedTurns=${context.stats.droppedTurns} summary=${context.stats.summaryChars} backgroundChars=${context.stats.backgroundChars} tools=${tools ? 1 : 0}`);
     return {
       provider: domestic.provider,
       // A resolved gateway model always dials the relay the catalogue declared; only a saved vendor-direct
@@ -5493,21 +5555,36 @@ ROUTES.push(createLiveDomesticRoutes({
       model: domestic.model || (domestic.gateway ? "" : cfg.live?.liveModel || ""),
       ...(domestic.gateway ? { gateway: domestic.gateway } : {}),
       key: liveCallSettings(cfg).key,
-      voice: role?.voice?.trim() || cfg.live?.voice || "",
-      instructions: domesticLiveInstructions(bot, role),
-      // Calls start without the vendor knowing this chat. Freeze the visible chat's ordinary text now,
-      // at call setup, and let the MOSS session replay that same snapshot into a new vendor session.
-      history: domesticHistoryFrom(store.activePath(threadId)),
+      voice: effectiveRole.voice?.trim() || cfg.live?.voice || "",
+      instructions,
+      history: context.history,
+      // Tools are declared only while the bridge is allowed; otherwise the model is told it cannot act for the person.
+      ...(tools ? { tools, allowCallActions: true } : {}),
+      // Whether the finished call's transcript is written back into this chat (Seeduplex; idempotent per callId).
+      rememberCall: memory.rememberCall,
       // It introduces itself by name before the person says anything (unless this bot's role turned that off).
-      ...(role?.greetingEnabled === false ? {} : { greeting: domesticLiveGreeting(bot, role) }),
+      ...(effectiveRole.greetingEnabled === false ? {} : { greeting: domesticLiveGreeting(bot, effectiveRole) }),
       // The bot does the work; the voice model asks for it and speaks the answer.
       delegation: true,
     };
   },
-  accept: (upgrade, config, target) => domesticLiveCalls.accept(upgrade, config, target, (_reason, spoken) => {
+  accept: (upgrade, config, target) => domesticLiveCalls.accept(upgrade, config, target, (_reason, spoken, meta) => {
     // 通话结束时把那通电话说过的句子留给这条通话消息（recordCall 在结束流程里跑，读这里）。
     if (spoken?.length) liveCallSpoken.set(target.threadId, spoken.slice());
     else liveCallSpoken.delete(target.threadId);
+    // Seeduplex 没有后端 turn：rememberCall 开启时，把最终转写写回同一会话（普通 user/bot 文本行，via:"call" + callId），
+    // 后续文字聊天和下一次通话都能读到。MOSS 的委托问答早已由正常 turn 落库，这里不重复写。按 callId 幂等。
+    if (meta && spoken?.length) {
+      try {
+        const saved = writeCallTranscript({
+          threadId: target.threadId, callId: meta.callId, protocol: meta.protocol,
+          rememberCall: config.rememberCall === true, spoken,
+        });
+        if (saved.written) console.warn(`[live] call transcript written back lines=${saved.written}`);
+      } catch (error) {
+        console.warn(`[live] call transcript write-back failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
   }),
 }));
 // Live model lists for the picture connection: the vendor's own list, asked with the key this machine saved.

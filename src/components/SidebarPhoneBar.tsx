@@ -1,4 +1,4 @@
-import { Cloud, FolderOpen, Globe, LayoutGrid, Puzzle, Search, Store, UsersRound, Workflow, X, Zap } from "lucide-react";
+import { AudioLines, Cloud, FolderOpen, Globe, LayoutGrid, Puzzle, Search, Store, UsersRound, Workflow, X, Zap } from "lucide-react";
 import { openMarketHub } from "@/lib/market-hub";
 import { MALL_WEB_PANEL } from "@/lib/web-panels";
 import { useWebPanels } from "@/lib/web-panel-preferences";
@@ -56,6 +56,13 @@ export function SidebarPhoneBar({ query, onQuery, onClose }: {
       active: state.activeView === "routines",
       attention: automationsNeedYou,
       onSelect: () => dispatch({ type: "showRoutines", view: "list" }),
+    },
+    {
+      key: "ai-voice",
+      label: t("sidebar.nav.aiVoice"),
+      icon: <AudioLines size={18} />,
+      active: state.activeView === "ai-voice",
+      onSelect: () => dispatch({ type: "showAiVoice" }),
     },
     {
       key: "workbenches",

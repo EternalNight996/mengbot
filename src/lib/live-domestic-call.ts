@@ -9,10 +9,22 @@ import {
   UPLINK_FRAME_MS,
   UplinkFramePacer,
   createPlaybackLevelChain,
+  applyUplinkGain,
+  liveCaptureConstraints,
+  NearFieldVoiceGate,
+  micGainToLinear,
+  playbackVolumeToLinear,
   uplinkFrameBytes,
   type PlaybackLevelChain,
   type DomesticPlaybackSettings,
 } from "./live-audio-dsp";
+import {
+  DEFAULT_LIVE_AUDIO_PREFERENCES,
+  liveAudioPreferences,
+  normalizeLiveAudioPreferences,
+  subscribeLiveAudioPreferences,
+  type LiveAudioPreferences,
+} from "./live-audio-prefs";
 
 export interface DomesticAudioInfo {
   provider: string;
@@ -98,6 +110,12 @@ export interface DomesticAudioDeps {
   path?: string;
   /** Optional downlink level overrides. Omitted values use the conservative defaults in live-audio-dsp. */
   playback?: DomesticPlaybackSettings;
+  /**
+   * Explicit capture/playback preference overrides for embedding and tests. Omitted fields use the built-in
+   * defaults, and stored preference changes are not followed. Leave undefined in the app: the call then reads
+   * the local preferences once on open and applies every later slider change live.
+   */
+  audioPreferences?: Partial<LiveAudioPreferences>;
   /** Overrides for the spoken phrases that interrupt the assistant locally. */
   bargeIn?: Partial<BargeInConfig>;
   /** Overrides for the complete sentences that explicitly end the call. */
@@ -207,6 +225,15 @@ export async function openDomesticAudio(
   let inputRate = 16_000;
   let outputRate = 24_000;
   let muted = false;
+  // Capture-side preferences: local only, never sent anywhere. An explicit override pins them for this call.
+  const preferenceOverride = deps.audioPreferences;
+  let preferences: LiveAudioPreferences = preferenceOverride
+    ? normalizeLiveAudioPreferences(preferenceOverride, DEFAULT_LIVE_AUDIO_PREFERENCES)
+    : liveAudioPreferences();
+  let uplinkGain = micGainToLinear(preferences.micGainPercent);
+  let gate: NearFieldVoiceGate | null = null;
+  // An explicit playback.volume (tests or a custom embedding) wins over the local playback slider.
+  const pinnedPlaybackVolume = deps.playback?.volume !== undefined;
   let providerReady = false;
   let finished = false;
   let shutDown = false;
@@ -283,10 +310,23 @@ export async function openDomesticAudio(
   const playbackInputNode = (): AudioNode => {
     if (playbackInput) return playbackInput;
     // A failed or disabled loudness stage leaves the player on the legacy direct-to-destination path.
-    playbackChain = createPlaybackLevelChain(player, deps.playback);
+    playbackChain = createPlaybackLevelChain(player, {
+      ...(deps.playback ?? {}),
+      ...(pinnedPlaybackVolume ? {} : { volume: playbackVolumeToLinear(preferences.playbackVolumePercent) }),
+    });
     playbackInput = playbackChain?.input ?? player.destination;
     return playbackInput;
   };
+  // Slider changes reach an already-running call without reopening the microphone, socket or player.
+  const applyPreferences = (next: LiveAudioPreferences) => {
+    if (finished) return;
+    preferences = next;
+    uplinkGain = micGainToLinear(next.micGainPercent);
+    gate?.setLevel(next.noiseSuppression);
+    if (!pinnedPlaybackVolume) playbackChain?.setVolume(playbackVolumeToLinear(next.playbackVolumePercent));
+  };
+  // The store notifies without arguments; read its current snapshot so the call always applies the latest set.
+  const unsubscribePreferences = preferenceOverride ? null : subscribeLiveAudioPreferences(() => applyPreferences(liveAudioPreferences()));
 
   const rememberKey = (set: Set<string>, key: string) => {
     set.delete(key);
@@ -497,7 +537,7 @@ export async function openDomesticAudio(
   const startMicrophone = async () => {
     stage = "asking for the microphone";
     const getUserMedia = deps.getUserMedia ?? ((constraints: MediaStreamConstraints) => navigator.mediaDevices.getUserMedia(constraints));
-    const stream = await getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const stream = await getUserMedia(liveCaptureConstraints());
     if (finished) { stopMicrophone(stream); return; }
     microphone = stream;
     stage = "recording the microphone";
@@ -508,6 +548,8 @@ export async function openDomesticAudio(
     const actualCaptureRate = Number.isInteger(captureContext.sampleRate) && captureContext.sampleRate > 0 ? captureContext.sampleRate : inputRate;
     // The context may refuse the requested rate. Keep the protocol rate and convert the hardware rate to it.
     resampler = new StreamingLinearResampler(actualCaptureRate, inputRate);
+    // One gate per call. It reads the raw capture level before the user microphone gain is applied.
+    gate = new NearFieldVoiceGate(preferences.noiseSuppression, actualCaptureRate);
     packetizer = new Pcm16FramePacketizer(uplinkFrameBytes(inputRate));
     uplink = new UplinkFramePacer({
       intervalMs: UPLINK_FRAME_MS,
@@ -523,7 +565,11 @@ export async function openDomesticAudio(
     processor = captureContext.createScriptProcessor(512, 1, 1);
     processor.onaudioprocess = (event) => {
       if (muted || finished || !resampler || !packetizer || !uplink || socket.readyState !== socket.OPEN) return;
-      const resampled = resampler.process(event.inputBuffer.getChannelData(0));
+      const input = event.inputBuffer.getChannelData(0);
+      // Near-field gate first (thresholds see the raw microphone level), then the user gain with clipping protection.
+      if (gate) gate.process(input);
+      applyUplinkGain(input, uplinkGain);
+      const resampled = resampler.process(input);
       const frames = packetizer.push(toPcm16(resampled));
       if (frames.length) uplink.enqueue(frames);
     };
@@ -660,6 +706,7 @@ export async function openDomesticAudio(
     if (shutDown) return;
     shutDown = true;
     finished = true;
+    unsubscribePreferences?.();
     if (typeof window !== "undefined") {
       window.removeEventListener("pointerdown", wakeAll);
       window.removeEventListener("keydown", wakeAll);
@@ -671,6 +718,8 @@ export async function openDomesticAudio(
     stopPlayback();
     stopMicrophone(microphone);
     microphone = null;
+    gate?.reset();
+    gate = null;
     if (processor) processor.onaudioprocess = null;
     disconnectQuietly(processor);
     disconnectQuietly(source);
@@ -721,6 +770,7 @@ export async function openDomesticAudio(
       // Never let a partial pre-mute or pre-resume frame bridge into the next unmuted stretch.
       resampler?.reset();
       packetizer?.reset();
+      gate?.reset();
     },
     interrupt() {
       bargeIn("local");

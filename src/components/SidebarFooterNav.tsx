@@ -1,4 +1,4 @@
-import { Cloud, FolderOpen, Globe, LayoutGrid, UsersRound, Workflow, Zap } from "lucide-react";
+import { AudioLines, Cloud, FolderOpen, Globe, LayoutGrid, UsersRound, Workflow, Zap } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useAppTriggers } from "@/lib/app-triggers";
@@ -242,6 +242,16 @@ export function SidebarFooterNav({
 
   const rows = (
     <>
+      <NavRow
+        id="ai-voice"
+        label={t("sidebar.nav.aiVoice")}
+        tourId="nav-ai-voice"
+        iconsOnly={iconsOnly}
+        active={state.activeView === "ai-voice"}
+        icon={() => <AudioLines size={glyphSize} />}
+        tone="sky"
+        onClick={() => dispatch({ type: "showAiVoice" })}
+      />
       <NavRow
         id="workbenches"
         label={t("sidebar.nav.workbenches")}

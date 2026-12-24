@@ -26,12 +26,18 @@ const bot = (modelSelection: Bot["modelSelection"]): Bot => ({
   id: "atlas", threadId: "t", name: "Atlas", title: "", description: "", color: "green",
   notifications: true, unread: false, messages: [], modelSelection,
 });
-const live = { configured: true, provider: "mengbot", voice: "", readTypedReplies: true, idleMinutes: 5 };
+const SEED_ACTIVE = {
+  track: "seeduplex",
+  providerName: "MengBot 聚合 · Seeduplex",
+  model: "doubao-seed-duplex-1.2.6.1",
+  voices: [] as Array<{ id: string; label: string }>,
+} as const;
+const baseLive = { configured: true, provider: "mengbot", voice: "", readTypedReplies: true, idleMinutes: 5 } as const;
 
 let host: HTMLDivElement;
 let root: Root;
 
-const mount = async (candidate: Bot, instances: InstanceInfo[]) => {
+const mount = async (candidate: Bot, instances: InstanceInfo[], live: unknown = { ...baseLive, activeVoice: { ...SEED_ACTIVE, voices: [] } }) => {
   const value = {
     state: { ...initialState, bots: [candidate], instances, config: { live } as AppState["config"] },
     dispatch: vi.fn(),
@@ -56,47 +62,58 @@ afterEach(() => {
   host.remove();
 });
 
-describe("LiveRoleDialog's current model pill", () => {
-  it("shows the bot's actual model by its readable picker name in the header, left of the close button", async () => {
+describe("LiveRoleDialog's header voice model pill", () => {
+  it("shows the real active voice model from the service, never the bot's chat model", async () => {
     const dialog = await mount(bot({ instanceId: "claude", model: "opus-internal-7" }), [claude]);
     const pill = modelPill(dialog);
     expect(pill).not.toBeNull();
-    expect(pill!.textContent).toBe("Current model · Opus 4.1");
+    expect(pill!.textContent).toBe("Voice model · doubao-seed-duplex-1.2.6.1");
+    expect(pill!.textContent).not.toContain("Opus");
     expect(pill!.textContent).not.toContain("opus-internal-7");
-    expect(pill!.getAttribute("title")).toBe("Model: Opus 4.1 (Anthropic)");
-    expect(pill!.getAttribute("aria-label")).toBe("Model: Opus 4.1 (Anthropic)");
+    expect(pill!.getAttribute("title")).toBe("MengBot 聚合 · Seeduplex · doubao-seed-duplex-1.2.6.1");
+    expect(pill!.getAttribute("aria-label")).toBe("MengBot 聚合 · Seeduplex · doubao-seed-duplex-1.2.6.1");
+    // Even with a rich chat model selection installed, the pill ignores it.
+    expect(dialog.textContent).not.toContain("Current model");
+    expect(dialog.textContent).not.toContain("Sonnet 4.5");
 
-    const header = dialog.querySelector<HTMLElement>('[role="dialog"] > div')!;
+    const header = dialog.querySelector<HTMLElement>('[role="dialog"] > header')!;
     expect(header.className).toContain("flex-wrap");
     const close = header.querySelector<HTMLButtonElement>("[data-call-role-close]")!;
     const order = [...header.querySelectorAll("[data-call-role-model], [data-call-role-close]")]
       .map((element) => (element.hasAttribute("data-call-role-model") ? "model" : "close"));
     expect(order).toEqual(["model", "close"]);
     expect(pill!.parentElement).toBe(close.parentElement);
-    // A long name can wrap inside the pill; the title block can wrap below it and the close button never shrinks.
+    // A long model name can wrap inside the pill; the close button never shrinks.
     expect(pill!.className).toContain("max-w-full");
     expect(pill!.className).toContain("break-words");
     expect(close.className).toContain("shrink-0");
   });
 
-  it("names the engine's default model when the bot has not chosen one", async () => {
-    const dialog = await mount(bot({ instanceId: "claude", model: "" }), [claude]);
-    expect(modelPill(dialog)?.textContent).toBe("Current model · Sonnet 4.5");
-    expect(modelPill(dialog)?.getAttribute("title")).toBe("Model: Sonnet 4.5 (Claude)");
+  it("follows the active line: on a MOSS call it names the MOSS realtime model", async () => {
+    const dialog = await mount(bot({ instanceId: "claude", model: "" }), [claude], {
+      ...baseLive, activeVoice: { track: "moss", providerName: "MengBot 聚合实时语音", model: "moss-vl-realtime-1.0", voices: [] },
+    } as never);
+    expect(modelPill(dialog)?.textContent).toBe("Voice model · moss-vl-realtime-1.0");
+    expect(modelPill(dialog)?.getAttribute("title")).toBe("MengBot 聚合实时语音 · moss-vl-realtime-1.0");
   });
 
-  it("falls back to the saved raw model id when the engine is not installed", async () => {
-    const dialog = await mount(bot({ instanceId: "uninstalled-engine", model: "private-preview-77b" }), [claude]);
-    expect(modelPill(dialog)?.textContent).toBe("Current model · private-preview-77b");
-    expect(modelPill(dialog)?.getAttribute("title")).toBe("private-preview-77b");
-    expect(modelPill(dialog)?.getAttribute("aria-label")).toBe("private-preview-77b");
+  it("falls back to the saved effective liveModel when the service has no active voice descriptor yet", async () => {
+    const dialog = await mount(bot({ instanceId: "claude", model: "opus-internal-7" }), [claude], {
+      ...baseLive, liveModel: "doubao-seed-duplex-1.2.6.1",
+    } as never);
+    expect(modelPill(dialog)?.textContent).toBe("Voice model · doubao-seed-duplex-1.2.6.1");
   });
 
-  it("shows no empty pill when there is no model information at all, while the role form still renders", async () => {
-    const dialog = await mount(bot({ instanceId: "uninstalled-engine", model: "" }), []);
+  it("shows no empty pill when there is no voice model information at all, while the settings still render", async () => {
+    const dialog = await mount(bot({ instanceId: "claude", model: "opus-internal-7" }), [claude], {
+      ...baseLive, provider: "openai",
+    } as never);
     expect(modelPill(dialog)).toBeNull();
-    expect(dialog.querySelector("h2")?.textContent).toBe("Call character");
-    expect(dialog.querySelector("[data-call-role-name]")).not.toBeNull();
+    expect(dialog.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe("Call settings");
+    expect(dialog.querySelector("h2")?.textContent).toBe("Call settings");
+    expect(dialog.querySelector('[data-call-role-tab="basic"]')).not.toBeNull();
+    expect(dialog.querySelector("[data-live-sound-card]")).not.toBeNull();
     expect(dialog.querySelector("[data-call-role-close]")).not.toBeNull();
+    expect(dialog.querySelector("[data-call-role-save]")).not.toBeNull();
   });
 });

@@ -66,20 +66,69 @@ export type LiveProviderChoice = LiveProvider | DomesticLiveProviderId;
 /** `live`: the key saved for Live calls only; `openai`: the OpenAI API key from Settings → API keys, used when there is no `live` key. */
 export type LiveKeySource = "live" | "openai";
 
-/** One bot's character in a voice call: how it introduces itself, its style, voice and opening line. */
-export interface LiveRole {
+/** Which kind of voice line a domestic realtime call runs on, by wire protocol rather than by provider id:
+ * "seeduplex" is 豆包 Seeduplex (火山引擎 direct or a MengBot gateway relay), "moss" is MOSS-Live (native or the aggregate relay). */
+export type LiveVoiceTrack = "moss" | "seeduplex";
+
+/** One bot's character values for one voice track. Same fields as the legacy top-level {@link LiveRole} fields. */
+export interface LiveTrackRole {
   /** The name it uses on a call; empty follows the bot's own name. */
   name?: string;
   /** Preset id shown as the selected chip ("gentle", "advisor", "energetic", "calm", "custom"). */
   type?: string;
-  /** Speaking style and persona rules, appended to what the voice model is told. */
+  /** Speaking style and persona rules the voice model is told to keep. */
   prompt?: string;
-  /** MOSS voice id for this bot. Empty uses the offered warm default. */
+  /** Voice id for this track's line: a 豆包 Seeduplex official voice on the seeduplex track, a MOSS voice on the moss track. */
   voice?: string;
   /** Opening line template; {name} is replaced by the call name. */
   greeting?: string;
   /** False silences the opening greeting for this bot. */
   greetingEnabled?: boolean;
+}
+
+/**
+ * How much of the past a call carries into its fresh vendor session, and what it leaves behind (per bot, saved in
+ * `live.roles[botId].memory`). Omitted fields take the defaults of `resolveLiveCallMemory`:
+ * historyTurns 15 (0..20), historyChars 12000 (0..30000), includeLongTerm true, rememberCall true.
+ * A new call always starts a brand-new temporary vendor context; none of these settings ever clears long-term memory or the chat store.
+ */
+export interface LiveCallMemory {
+  /** Complete user/assistant exchanges of this chat's active branch the call starts with. 0 = none. Default 15, range 0..20
+   * (Seeduplex accepts at most 20 turns / 40 items of initial history in one injection, always paired). */
+  historyTurns?: number;
+  /** Total character budget (UTF-16 characters, not bytes) for that history; oldest whole turns are dropped first. Default 12000, range 0..30000. 0 = none. */
+  historyChars?: number;
+  /** Include this bot's saved long-term memory (MEMORY.md), the user's profile / team memory as background notes. Default true. */
+  includeLongTerm?: boolean;
+  /** This call should be remembered: when it ends, what was said is written back into this conversation so text chat and the next call can read it. Default true.
+   * It never means "wipe": turning it off only stops the write-back of this call's transcript. */
+  rememberCall?: boolean;
+}
+
+/** One bot's character in a voice call: how it introduces itself, its style, voice and opening line. */
+export interface LiveRole extends LiveTrackRole {
+  /** Per-track characters keyed by wire protocol. When present on the call's track it wins over the legacy top-level
+   * fields below, field by field. A voice that does not belong to the active track is dropped, never sent to it. */
+  tracks?: Partial<Record<LiveVoiceTrack, LiveTrackRole>>;
+  /** How much context this bot's calls carry and whether a call is written back. */
+  memory?: LiveCallMemory;
+}
+
+/** One voice a track offers: its wire id and the label people see. */
+export interface LiveVoiceOption {
+  readonly id: string;
+  readonly label: string;
+}
+
+/** Read-only description of the voice line calls run on right now (from the saved provider / resolved call model). */
+export interface LiveActiveVoice {
+  readonly track: LiveVoiceTrack;
+  /** The service actually speaking: e.g. "火山引擎 豆包 Seeduplex", "MengBot 聚合 · Seeduplex", "MengBot 聚合实时语音" or "MOSS-Live". */
+  readonly providerName: string;
+  /** The real speech model on that line: e.g. "doubao-seed-duplex-1.2.6.1" / "1.2.6.1" or "moss-vl-realtime-1.0". */
+  readonly model: string;
+  /** Voices this track accepts: the official volcengine voices for seeduplex, the mengbot MOSS voices for moss. */
+  readonly voices: readonly LiveVoiceOption[];
 }
 
 /** Non-secret Live settings, as GET /api/config and PATCH /api/live/settings report them. */
@@ -102,4 +151,10 @@ export interface LiveSettings {
   idleMinutes: number;
   /** Per-bot call characters, keyed by bot id. */
   roles?: Record<string, LiveRole>;
+  /** Read-only: which voice line calls run on now and what it offers. Absent for OpenAI, Azure and openai-ws vendors. */
+  activeVoice?: LiveActiveVoice;
+  /** Per-bot "allow the bot to act for me during a call" switch, keyed by bot id: `{ [botId]: true }` enables that one bot.
+   * Absent, or any value other than `true`, means off. Server-enforced: when off, no tools are offered to the voice model and
+   * any tool call that still arrives is refused without running anything. */
+  allowCallActions?: Record<string, boolean>;
 }

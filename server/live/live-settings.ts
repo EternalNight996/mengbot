@@ -1,4 +1,5 @@
-import type { LiveKeySource, LiveSettings } from "../../shared/wire.ts";
+import type { LiveActiveVoice, LiveKeySource, LiveSettings } from "../../shared/wire.ts";
+import { liveTrackVoices, liveVoiceTrackFor } from "../../shared/live-role.ts";
 import { saveConfig, syncCredentialEnv, type AppConfig } from "../config.ts";
 import { azureLiveEndpoint, LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY, openAiLiveEndpoint, type LiveEndpoint } from "./live-call.ts";
 import { liveDomesticNeedsKey, liveSavePatch, usableLiveKey, type LiveConfig as LiveConfigSection } from "./live-config.ts";
@@ -219,6 +220,30 @@ export function liveSettingsForClient({ azureEndpoint: _endpoint, azureDeploymen
   return settings;
 }
 
+/** Read-only voice descriptor for the line calls actually run on now; undefined for OpenAI/Azure/openai-ws vendors. */
+function activeVoiceFor(target: DomesticLiveTarget | null): LiveActiveVoice | undefined {
+  if (!target) return undefined;
+  const track = liveVoiceTrackFor(target.provider, target.gateway?.protocol);
+  if (!track) return undefined;
+  if (track === "seeduplex") {
+    const seed = domesticLiveProvider("volcengine")!;
+    const gateway = target.gateway?.protocol === "seeduplex";
+    return {
+      track,
+      providerName: gateway ? (target.gateway?.name?.trim() || "MengBot 聚合 · Seeduplex") : seed.name,
+      model: target.model.trim() || seed.model,
+      voices: liveTrackVoices("seeduplex"),
+    };
+  }
+  const moss = domesticLiveProvider("mengbot")!;
+  return {
+    track,
+    providerName: target.provider === "mengbot" ? moss.name : target.name,
+    model: target.model.trim() || moss.model,
+    voices: liveTrackVoices("moss"),
+  };
+}
+
 export function liveSettingsFor(cfg: AppConfig): LiveSettings {
   const minutes = cfg.live?.idleMinutes;
   const key = liveCallKey(cfg);
@@ -234,6 +259,10 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
   const mbTarget = mb ? liveDomesticSettings(cfg) : null;
   const gatewaySeeduplex = mbTarget?.gateway?.protocol === "seeduplex";
   const mbConfigured = mb !== null && mbTarget !== null && (domesticLiveProvider("mengbot")?.unavailable ?? null) === null;
+  // The voice line calls would actually open now, and what that line offers: used by the settings UI for the voice list.
+  const voiceTarget = ownNative ? liveDomesticSettings(cfg) : mb ? mbTarget : domestic ? liveDomesticSettings(cfg) : null;
+  const activeVoice = activeVoiceFor(voiceTarget);
+  const allowCallActions = cfg.live?.allowCallActions;
   return {
     configured: ownNative ? liveSetupProblem(cfg) === null : fixed && !resolved?.ok ? false : mb ? mbConfigured : liveSetupProblem(cfg) === null,
     ...(key ? { keySource: key.source } : {}),
@@ -246,5 +275,8 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
     readTypedReplies: cfg.live?.readTypedReplies ?? true,
     idleMinutes: Number.isInteger(minutes) && minutes! >= 1 && minutes! <= 60 ? minutes! : LIVE_IDLE_MINUTES_DEFAULT,
     ...(cfg.live?.roles && Object.keys(cfg.live.roles).length ? { roles: structuredClone(cfg.live.roles) } : {}),
+    ...(activeVoice ? { activeVoice } : {}),
+    // Per-bot action permission map, echoed so the UI can show and edit it. Absent = off for every bot.
+    ...(allowCallActions && Object.keys(allowCallActions).length ? { allowCallActions: { ...allowCallActions } } : {}),
   };
 }

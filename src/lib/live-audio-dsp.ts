@@ -258,10 +258,260 @@ export class UplinkFramePacer {
   }
 }
 
+// ── Uplink capture: near-field voice gate and microphone gain ────────────────────────────────────────────────
+
+/** Strength of the local near-field voice gate applied to microphone audio before it is sent. */
+export type NoiseSuppressionLevel = "off" | "weak" | "standard" | "strong";
+
+/** Selectable strengths. `standard` is the default. */
+export const NOISE_SUPPRESSION_LEVELS: readonly NoiseSuppressionLevel[] = Object.freeze(["off", "weak", "standard", "strong"]);
+export const DEFAULT_NOISE_SUPPRESSION_LEVEL: NoiseSuppressionLevel = "standard";
+
+/** Accepts only a known level; anything else (missing, wrong type, unknown string) returns `fallback`. */
+export function normalizeNoiseSuppressionLevel(value: unknown, fallback: NoiseSuppressionLevel = DEFAULT_NOISE_SUPPRESSION_LEVEL): NoiseSuppressionLevel {
+  return typeof value === "string" && (NOISE_SUPPRESSION_LEVELS as readonly string[]).includes(value) ? (value as NoiseSuppressionLevel) : fallback;
+}
+
+/** Resolved parameters of one gate strength. Levels are RMS dBFS; attenuation is negative dB. */
+export interface NearFieldGateProfile {
+  /** Smoothed input level at which a closed gate opens. */
+  readonly openThresholdDb: number;
+  /** Lower level at which an open gate may close; the gap is hysteresis so speech does not chatter. */
+  readonly closeThresholdDb: number;
+  /** Gain applied while fully closed (negative dB). Far-field sound is made quiet, not erased. */
+  readonly attenuationDb: number;
+  /** Smoothing time constant for the gate opening. Short enough to keep word onsets. */
+  readonly attackMs: number;
+  /** How long the gate stays open after the level falls below the closing threshold. */
+  readonly holdMs: number;
+  /** Smoothing time constant for the gate closing. Slow so word tails are not chopped. */
+  readonly releaseMs: number;
+  /** Level-detector rise time constant. Brief clicks barely move an RMS estimate. */
+  readonly detectorAttackMs: number;
+  /** Level-detector fall time constant. */
+  readonly detectorReleaseMs: number;
+}
+
+// Thresholds are RMS dBFS of the raw microphone signal. The default (standard) sits below close-talk speech
+// and above typical fan/room rumble; strong asks for a louder nearby voice. These are starting points for
+// real-device listening tests, not calibrated per-microphone values.
+const NEAR_FIELD_GATE_PROFILES: Readonly<Record<Exclude<NoiseSuppressionLevel, "off">, NearFieldGateProfile>> = Object.freeze({
+  weak: Object.freeze({ openThresholdDb: -48, closeThresholdDb: -54, attenuationDb: -10, attackMs: 4, holdMs: 80, releaseMs: 120, detectorAttackMs: 4, detectorReleaseMs: 40 }),
+  standard: Object.freeze({ openThresholdDb: -38, closeThresholdDb: -44, attenuationDb: -24, attackMs: 8, holdMs: 140, releaseMs: 180, detectorAttackMs: 5, detectorReleaseMs: 60 }),
+  strong: Object.freeze({ openThresholdDb: -30, closeThresholdDb: -36, attenuationDb: -40, attackMs: 12, holdMs: 200, releaseMs: 260, detectorAttackMs: 6, detectorReleaseMs: 80 }),
+});
+
+/** Parameters for a strength, or null for `off` (the processor is a plain passthrough). Unknown values use the default strength. */
+export function nearFieldGateProfile(level: NoiseSuppressionLevel): NearFieldGateProfile | null {
+  const normalized = normalizeNoiseSuppressionLevel(level);
+  return normalized === "off" ? null : NEAR_FIELD_GATE_PROFILES[normalized];
+}
+
+/** One-pole smoothing step for a time constant in milliseconds. */
+function smoothingStep(tauMs: number, sampleRate: number): number {
+  if (!(tauMs > 0)) return 1;
+  return 1 - Math.exp(-1000 / (tauMs * sampleRate));
+}
+
+/**
+ * Level-threshold noise gate / downward expander for near-field speech. It estimates the short-term RMS of
+ * the raw microphone signal, opens when that level reaches the profile's open threshold, stays open through
+ * the hold time and hysteresis band, and otherwise fades to the profile's attenuation. Gain changes are
+ * smoothed with one-pole attack/release, so quiet background is faded rather than hard-switched and word
+ * onsets and tails are not chopped. RMS detection plus a short attack also blunts brief keyboard transients.
+ *
+ * `process()` transforms a capture block in place and returns it. It is deterministic and DOM-free so the
+ * exact behaviour can be unit-tested; the call pipeline owns one instance per call and feeds every block.
+ */
+export class NearFieldVoiceGate {
+  private level: NoiseSuppressionLevel;
+  private profile: NearFieldGateProfile | null = null;
+  private readonly sampleRate: number;
+  private meanSquare = 0;
+  private gain = 1;
+  private open = false;
+  private holdRemaining = 0;
+  private openPower = 0;
+  private closePower = 0;
+  private floorGain = 1;
+  private attackStep = 1;
+  private releaseStep = 1;
+  private detectorAttackStep = 1;
+  private detectorReleaseStep = 1;
+  private holdSamples = 0;
+
+  constructor(level: NoiseSuppressionLevel = DEFAULT_NOISE_SUPPRESSION_LEVEL, sampleRate = 48_000) {
+    if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new RangeError("sampleRate must be positive");
+    this.sampleRate = sampleRate;
+    this.level = normalizeNoiseSuppressionLevel(level);
+    this.applyProfile();
+  }
+
+  /** The strength currently in use. */
+  get currentLevel(): NoiseSuppressionLevel { return this.level; }
+  /** Linear gate gain applied to the most recent sample. */
+  get currentGain(): number { return this.gain; }
+  /** True while the gate is passing the signal at (or fading towards) unity gain. */
+  get isOpen(): boolean { return this.open; }
+
+  /** Switch strength mid-call. Changing it resets the envelope so the new threshold starts cleanly; off is a passthrough. */
+  setLevel(level: NoiseSuppressionLevel): void {
+    const normalized = normalizeNoiseSuppressionLevel(level, this.level);
+    if (normalized === this.level) return;
+    this.level = normalized;
+    this.applyProfile();
+  }
+
+  /** Start a fresh stream (mute, resume, teardown): envelope and gain return to the closed state. */
+  reset(): void {
+    this.meanSquare = 0;
+    this.open = false;
+    this.holdRemaining = 0;
+    this.gain = this.profile ? dbToLinearGain(this.profile.attenuationDb) : 1;
+  }
+
+  private applyProfile(): void {
+    this.profile = nearFieldGateProfile(this.level);
+    const profile = this.profile;
+    if (!profile) { this.reset(); return; }
+    this.openPower = dbToLinearGain(profile.openThresholdDb) ** 2;
+    this.closePower = dbToLinearGain(profile.closeThresholdDb) ** 2;
+    this.floorGain = dbToLinearGain(profile.attenuationDb);
+    this.attackStep = smoothingStep(profile.attackMs, this.sampleRate);
+    this.releaseStep = smoothingStep(profile.releaseMs, this.sampleRate);
+    this.detectorAttackStep = smoothingStep(profile.detectorAttackMs, this.sampleRate);
+    this.detectorReleaseStep = smoothingStep(profile.detectorReleaseMs, this.sampleRate);
+    this.holdSamples = Math.max(0, Math.round((profile.holdMs / 1000) * this.sampleRate));
+    this.reset();
+  }
+
+  /** Gate one block of mono float samples in place. The same array is returned for convenient chaining. */
+  process(samples: Float32Array): Float32Array {
+    if (!this.profile) return samples;
+    let meanSquare = this.meanSquare;
+    let gain = this.gain;
+    let open = this.open;
+    let holdRemaining = this.holdRemaining;
+    const { openPower, closePower, floorGain, attackStep, releaseStep, holdSamples } = this;
+    const detectorAttackStep = this.detectorAttackStep;
+    const detectorReleaseStep = this.detectorReleaseStep;
+    for (let index = 0; index < samples.length; index++) {
+      const sample = samples[index]!;
+      const power = sample * sample;
+      meanSquare += (power - meanSquare) * (power > meanSquare ? detectorAttackStep : detectorReleaseStep);
+      if (!open) {
+        if (meanSquare >= openPower) { open = true; holdRemaining = holdSamples; }
+      } else if (meanSquare >= closePower) {
+        holdRemaining = holdSamples;
+      } else {
+        if (holdRemaining > 0) holdRemaining -= 1;
+        if (holdRemaining <= 0) open = false;
+      }
+      const target = open ? 1 : floorGain;
+      gain += (target - gain) * (target > gain ? attackStep : releaseStep);
+      samples[index] = sample * gain;
+    }
+    this.meanSquare = meanSquare;
+    this.gain = gain;
+    this.open = open;
+    this.holdRemaining = holdRemaining;
+    return samples;
+  }
+}
+
+// ── User-facing gain and volume scales ──────────────────────────────────────────────────────────────────────
+// Percent values are what sliders and local preferences store; linear values are what audio math consumes.
+
+export const MIC_GAIN_PERCENT_MIN = 50;
+export const MIC_GAIN_PERCENT_MAX = 200;
+export const MIC_GAIN_PERCENT_DEFAULT = 100;
+export const MIC_GAIN_MIN = MIC_GAIN_PERCENT_MIN / 100;
+export const MIC_GAIN_MAX = MIC_GAIN_PERCENT_MAX / 100;
+export const MIC_GAIN_DEFAULT = MIC_GAIN_PERCENT_DEFAULT / 100;
+export const PLAYBACK_VOLUME_PERCENT_MIN = 0;
+export const PLAYBACK_VOLUME_PERCENT_MAX = 150;
+export const PLAYBACK_VOLUME_PERCENT_DEFAULT = 100;
+export const PLAYBACK_VOLUME_MIN = PLAYBACK_VOLUME_PERCENT_MIN / 100;
+export const PLAYBACK_VOLUME_MAX = PLAYBACK_VOLUME_PERCENT_MAX / 100;
+export const PLAYBACK_VOLUME_DEFAULT = PLAYBACK_VOLUME_PERCENT_DEFAULT / 100;
+
+/** Non-finite input falls back to the neutral default; finite input is clamped to [min, max]. */
+function boundedGain(value: number, fallback: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, typeof value === "number" && Number.isFinite(value) ? value : fallback));
+}
+
+/** Clamp a microphone gain multiplier to 0.5–2.0. Invalid values become 1.0. */
+export function clampMicGain(gain: number): number {
+  return boundedGain(gain, MIC_GAIN_DEFAULT, MIC_GAIN_MIN, MIC_GAIN_MAX);
+}
+
+/** Clamp a playback volume multiplier to 0–1.5. Invalid values become 1.0 (100%). */
+export function clampPlaybackVolume(volume: number): number {
+  return boundedGain(volume, PLAYBACK_VOLUME_DEFAULT, PLAYBACK_VOLUME_MIN, PLAYBACK_VOLUME_MAX);
+}
+
+/** Clamp a microphone gain slider percentage to a whole number in 50–200. Invalid values become 100. */
+export function clampMicGainPercent(percent: number): number {
+  return Math.round(boundedGain(percent, MIC_GAIN_PERCENT_DEFAULT, MIC_GAIN_PERCENT_MIN, MIC_GAIN_PERCENT_MAX));
+}
+
+/** Clamp a playback volume slider percentage to a whole number in 0–150. Invalid values become 100. */
+export function clampPlaybackVolumePercent(percent: number): number {
+  return Math.round(boundedGain(percent, PLAYBACK_VOLUME_PERCENT_DEFAULT, PLAYBACK_VOLUME_PERCENT_MIN, PLAYBACK_VOLUME_PERCENT_MAX));
+}
+
+/** Microphone gain slider percentage (50–200) to the linear multiplier used before PCM16 conversion. */
+export function micGainToLinear(percent: number): number { return clampMicGainPercent(percent) / 100; }
+
+/** Linear microphone gain multiplier to the slider percentage a UI shows. */
+export function micGainToPercent(gain: number): number { return Math.round(clampMicGain(gain) * 100); }
+
+/** Playback volume slider percentage (0–150) to the linear playback multiplier. */
+export function playbackVolumeToLinear(percent: number): number { return clampPlaybackVolumePercent(percent) / 100; }
+
+/** Linear playback multiplier to the slider percentage a UI shows. */
+export function playbackVolumeToPercent(volume: number): number { return Math.round(clampPlaybackVolume(volume) * 100); }
+
+/**
+ * Scale one block of gated microphone samples by the user's microphone gain in place. The multiplier is clamped
+ * to 0.5–2.0 and every output sample is hard-limited to [-1, 1], so boosting a loud voice saturates safely
+ * instead of wrapping around when it becomes PCM16. Returns the same array.
+ */
+export function applyUplinkGain(samples: Float32Array, gain: number): Float32Array {
+  const linear = clampMicGain(gain);
+  for (let index = 0; index < samples.length; index++) {
+    const scaled = samples[index]! * linear;
+    samples[index] = scaled > 1 ? 1 : scaled < -1 ? -1 : scaled;
+  }
+  return samples;
+}
+
+/**
+ * The browser's own voice cleanup requested for every microphone capture (domestic and WebRTC calls).
+ * Echo cancellation, noise suppression and automatic gain control already remove much room noise before
+ * the page's near-field gate and microphone gain see the signal. An optional device id is a preference,
+ * not a hard requirement, so a vanished device falls back to the system default rather than failing the call.
+ */
+export function liveCaptureAudioConstraints(microphoneDeviceId?: string): MediaTrackConstraints {
+  return {
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+    ...(microphoneDeviceId ? { deviceId: { ideal: microphoneDeviceId } } : {}),
+  };
+}
+
+/** Complete getUserMedia constraints for a live call's microphone. */
+export function liveCaptureConstraints(microphoneDeviceId?: string): MediaStreamConstraints {
+  return { audio: liveCaptureAudioConstraints(microphoneDeviceId) };
+}
+
 /** Downlink level controls. Gain is fixed broadband gain; the compressor only turns peaks down. */
 export interface DomesticPlaybackSettings {
   /** Set false to keep the legacy direct-to-destination playback graph. */
   enabled?: boolean;
+  /** User playback volume as a linear multiplier (0–1.5, default 1 = 100%). It scales the leveling gain before the limiter, so boosting stays inside the limiter instead of clipping at the destination. */
+  volume?: number;
   /** Fixed gain before the limiter, in dB. Default +8 dB is about 2.51x amplitude. */
   gainDb?: number;
   /** Limiter threshold in dBFS. Default -8 dBFS. */
@@ -278,6 +528,7 @@ export interface DomesticPlaybackSettings {
 
 export interface ResolvedDomesticPlaybackSettings {
   readonly enabled: boolean;
+  readonly volume: number;
   readonly gainDb: number;
   readonly thresholdDb: number;
   readonly kneeDb: number;
@@ -293,6 +544,7 @@ export interface ResolvedDomesticPlaybackSettings {
  */
 export const DEFAULT_PLAYBACK_SETTINGS: Readonly<ResolvedDomesticPlaybackSettings> = Object.freeze({
   enabled: true,
+  volume: 1,
   gainDb: 8,
   thresholdDb: -8,
   kneeDb: 6,
@@ -311,6 +563,7 @@ export function resolvePlaybackSettings(settings: DomesticPlaybackSettings = {})
   const defaults = DEFAULT_PLAYBACK_SETTINGS;
   return {
     enabled: settings.enabled ?? defaults.enabled,
+    volume: clampPlaybackVolume(settings.volume ?? defaults.volume),
     gainDb: boundedSetting(settings.gainDb, defaults.gainDb, -24, 24),
     thresholdDb: boundedSetting(settings.thresholdDb, defaults.thresholdDb, -100, 0),
     kneeDb: boundedSetting(settings.kneeDb, defaults.kneeDb, 0, 40),
@@ -329,13 +582,15 @@ export interface PlaybackLevelChain {
   readonly input: AudioNode;
   /** The nodes this stage created (leveling gain and limiter), disconnected together by `dispose()`. */
   readonly nodes: readonly AudioNode[];
+  /** Change the user playback volume live, without rebuilding the graph or touching the sample rate. Clamped to 0–1.5; ignored after `dispose()`. */
+  setVolume(volume: number): void;
   /** Disconnect every node in this stage. Idempotent; never touches the caller's AudioContext or sources. */
   dispose(): void;
 }
 
 /**
  * Builds the same downlink loudness path for every spoken voice:
- * source → leveling gain (+8 dB by default) → DynamicsCompressor acting as a soft limiter → context.destination.
+ * source → leveling gain ((+8 dB by default) × user playback volume) → DynamicsCompressor acting as a soft limiter → context.destination.
  *
  * The caller owns the context and every source feeding `input`. Returns null when the stage is disabled,
  * the context cannot build it, or any wiring step throws; in that case every node already created is disconnected
@@ -352,7 +607,13 @@ export function createPlaybackLevelChain(context: AudioContext, settings: Domest
   try {
     const leveling = context.createGain();
     nodes.push(leveling);
-    leveling.gain.value = dbToLinearGain(levels.gainDb);
+    const levelingGain = dbToLinearGain(levels.gainDb);
+    let disposed = false;
+    const applyVolume = (volume: number) => {
+      if (disposed) return;
+      leveling.gain.value = levelingGain * clampPlaybackVolume(volume);
+    };
+    applyVolume(levels.volume);
     const limiter = context.createDynamicsCompressor();
     nodes.push(limiter);
     limiter.threshold.value = levels.thresholdDb;
@@ -362,10 +623,12 @@ export function createPlaybackLevelChain(context: AudioContext, settings: Domest
     limiter.release.value = levels.releaseSeconds;
     leveling.connect(limiter);
     limiter.connect(context.destination);
-    let disposed = false;
     return {
       input: leveling,
       nodes,
+      setVolume(volume: number) {
+        applyVolume(volume);
+      },
       dispose() {
         if (disposed) return;
         disposed = true;

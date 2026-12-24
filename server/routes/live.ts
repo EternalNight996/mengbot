@@ -17,7 +17,7 @@ export interface LiveRouteDeps {
   probeDomestic?: (config: DomesticSessionConfig) => Promise<{ ok: true; latencyMs: number; provider: string } | { ok: false; reason: string }>;
   resolveTarget(botId: string, threadId: string | undefined): { botId: string; botName: string; threadId: string } | null;
   settings(): LiveSettings;
-  saveSettings(patch: { provider?: LiveProviderChoice; azureEndpoint?: string; azureDeployment?: string; liveEndpoint?: string; liveModel?: string; voice?: string; readTypedReplies?: boolean; idleMinutes?: number; roles?: Record<string, LiveRole> }): Promise<LiveSettings>;
+  saveSettings(patch: { provider?: LiveProviderChoice; azureEndpoint?: string; azureDeployment?: string; liveEndpoint?: string; liveModel?: string; voice?: string; readTypedReplies?: boolean; idleMinutes?: number; roles?: Record<string, LiveRole>; allowCallActions?: Record<string, boolean> }): Promise<LiveSettings>;
 }
 
 const id = z.string().regex(/^[\w-]{1,120}$/);
@@ -46,6 +46,8 @@ const settingsBody = z.object({
   readTypedReplies: z.boolean().optional(),
   idleMinutes: z.number().int().min(1).max(60).optional(),
   roles: liveRoleMapSchema.optional(),
+  // Per-bot "allow the bot to act for me during a call" map, keyed by bot id. Absent/not true = off. Server-enforced.
+  allowCallActions: z.record(z.string().regex(/^[\w-]{1,120}$/), z.boolean()).optional(),
 }).strict();
 
 const DEVICE_ID = /^[\w-]{1,128}$/;

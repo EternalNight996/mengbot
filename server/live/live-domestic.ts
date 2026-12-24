@@ -16,12 +16,14 @@
 import { WebSocket } from "ws";
 import { DOMESTIC_LIVE_PROVIDERS, domesticLiveProvider, type DomesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers.ts";
 import { liveRefusalText, parseRetryAfter, sanitizeUpstreamDetail } from "./live-contract.ts";
+import { bridgeToolResultContent } from "./live-bridge-tool.ts";
 import {
-  DOMESTIC_HISTORY_MESSAGE_CHARS, DOMESTIC_HISTORY_MESSAGES, type DomesticHistoryMessage,
+  DOMESTIC_HISTORY_MESSAGE_CHARS, type DomesticHistoryMessage,
 } from "./domestic-history.ts";
 import {
   SEEDUPLEX_CLOSE_ACK_MS, readSeeduplexEvent, seeduplexAudioAppend, seeduplexCancel,
-  seeduplexGreetingCommit, seeduplexMuteFrame, seeduplexSessionClose, seeduplexSessionCreate, type SeeduplexEvent,
+  seeduplexGreetingCommit, seeduplexHistoryFrame, seeduplexMuteFrame, seeduplexSessionClose, seeduplexSessionCreate,
+  seeduplexToolResultsFrame, type SeeduplexEvent, type SeeduplexToolCall,
 } from "./live-seeduplex.ts";
 
 /** The slice of a WebSocket this module needs; a test passes a fake one. */
@@ -49,9 +51,19 @@ export interface DomesticSessionConfig {
   delegation?: boolean;
   /** Said by the voice first, as soon as the session is attached: the opening greeting of the call. */
   greeting?: string;
-  /** A frozen snapshot of the chat before the call, replayed as plain messages to a new MOSS session.
-   * Built once by the caller (`domesticHistoryFrom`); never re-read or extended during the call. */
+  /** A frozen snapshot of the chat before the call, built once by the caller through the unified assembler
+   * (`assembleCallContext`, server/live/call-context.ts): paired user/assistant exchanges, oldest first. MOSS replays each
+   * as a plain message item; Seeduplex sends them as one conversation.item.create (pairs, <= 20 turns / 40 items) after
+   * session.created and before the greeting. Never re-read or extended during the call. */
   history?: readonly DomesticHistoryMessage[];
+  /** Seeduplex only, server-built: the function tools to declare in session.create. Absent/empty = no tools key at all. */
+  tools?: readonly unknown[];
+  /** Seeduplex only, server-enforced: true only when this bot's "allow call actions" switch is on. When absent/false the
+   * bridge refuses every tool call without running anything, even if one arrives. */
+  allowCallActions?: boolean;
+  /** Per-bot call memory switch (resolved from live.roles[botId].memory.rememberCall): whether the finished call's
+   * transcript is written back into the conversation. Read by the server's hang-up handler. */
+  rememberCall?: boolean;
   /** Internal: set only when the resolved call model is served by a MengBot gateway relay with its own wire
    * protocol. Built by the server from the model catalogue; never read from the saved config or a request. */
   gateway?: DomesticGatewayTransport;
@@ -87,6 +99,8 @@ export interface DomesticDelegation {
 export type DomesticEvent =
   | { kind: "ready"; session: string }
   | { kind: "delegation"; delegation: DomesticDelegation }
+  /** Seeduplex: the model asked for one or more function calls (response.function_call_arguments.done). Never emitted by MOSS. */
+  | { kind: "tool-call"; calls: SeeduplexToolCall[]; responseId?: string }
   | { kind: "audio"; pcm: Buffer; context?: { runId?: string; turnId?: string; chunkId?: string } }
   | {
     kind: "transcript"; role: "user" | "assistant"; text: string;
@@ -104,6 +118,14 @@ export type DomesticEvent =
   | { kind: "voice_changed" }
   | { kind: "configured" }
   | { kind: "ended"; reason: string };
+
+/** One function call's outcome, reported back to Seeduplex as a role:"tool" item carrying the same call_id. */
+export interface DomesticToolResult {
+  callId: string;
+  ok: boolean;
+  /** Result text when ok, error text otherwise. The driver serializes it as JSON {ok:true,result} / {ok:false,error}. */
+  text: string;
+}
 
 export interface DomesticSession {
   readonly provider: DomesticLiveProvider;
@@ -127,6 +149,9 @@ export interface DomesticSession {
   cancelDelegation(delegationId: string, reason?: string): void;
   /** Microphone paused/resumed. Other protocols only see missing/returning frames; Seeduplex also needs its mute/unmute commits. */
   setMuted?(muted: boolean): void;
+  /** Seeduplex only: report the aggregated results of one response's tool calls as a single conversation.item.create with
+   * role:"tool" items. A no-op when the session is not live. MOSS and openai-ws sessions do not implement it. */
+  submitToolResults?(results: readonly DomesticToolResult[]): void;
   close(reason?: string): void;
 }
 
@@ -247,7 +272,12 @@ export function domesticOpeningFrame(config: DomesticSessionConfig): string {
     });
   }
   if (provider.protocol === "seeduplex") {
-    return JSON.stringify(seeduplexSessionCreate({ voice, model: domesticModel(config, provider), ...(config.instructions?.trim() ? { instructions: config.instructions } : {}) }));
+    return JSON.stringify(seeduplexSessionCreate({
+      voice, model: domesticModel(config, provider),
+      ...(config.instructions?.trim() ? { instructions: config.instructions } : {}),
+      // Only the server-built bridge tool list ever reaches here; absent when "allow call actions" is off.
+      ...(Array.isArray(config.tools) && config.tools.length ? { tools: config.tools } : {}),
+    }));
   }
   const session: Record<string, unknown> = {
     modalities: ["audio", "text"],
@@ -719,9 +749,11 @@ async function openMossSession(
     clearHandshakeTimer();
     // The frozen startup snapshot goes in once per new vendor session, after configuration took and
     // before the greeting / microphone. Adding plain message items does not ask the model to reply.
+    // The slice is already bounded by the unified assembler (call-context.ts): paired user/assistant exchanges,
+    // configured turns and characters; it is replayed whole so a pair is never cut in half.
     let historyCount = 0;
     let historyChars = 0;
-    for (const message of (config.history ?? []).slice(0, DOMESTIC_HISTORY_MESSAGES)) {
+    for (const message of config.history ?? []) {
       const frame = mossConversationItemFrame(message);
       if (!frame || !sendFrame(frame)) continue;
       historyCount += 1;
@@ -1254,6 +1286,20 @@ async function openSeeduplexSession(
       if (event.kind === "ready") {
         ready = true;
         try {
+          // Initial history goes in after session.created and before the opening greeting: one conversation.item.create
+          // of paired user/assistant items (never timestamps), so the model already knows the chat and long-term notes.
+          const history = config.history ?? [];
+          if (history.length) {
+            const frame = seeduplexHistoryFrame(history);
+            if (frame) {
+              socket.send(frame);
+              const sent = JSON.parse(frame) as { items?: Array<{ content?: Array<{ text?: string }> }> };
+              const items = sent.items ?? [];
+              const chars = items.reduce((total, item) => total + (item.content?.[0]?.text?.length ?? 0), 0);
+              // Diagnostics carry counts only, never the chat text.
+              log(`[live] ${provider.name} history injected count=${items.length} chars=${chars}`);
+            }
+          }
           const greeting = config.greeting?.trim();
           if (greeting) {
             const frame = seeduplexGreetingCommit(greeting);
@@ -1319,6 +1365,9 @@ async function openSeeduplexSession(
         onEvent({ kind: "ended", reason });
         return;
       }
+      case "tool-call":
+        onEvent({ kind: "tool-call", calls: event.calls, ...(event.responseId ? { responseId: event.responseId } : {}) });
+        return;
       case "ignored": return;
     }
   });
@@ -1385,6 +1434,14 @@ async function openSeeduplexSession(
     commentary() { /* Native Seeduplex has no bot delegation/commentary frames. */ },
     thinking() { /* Native Seeduplex has no bot delegation/thinking frames. */ },
     cancelDelegation() { /* Native Seeduplex has no bot delegation to cancel. */ },
+    submitToolResults(results) {
+      if (!live() || !Array.isArray(results) || !results.length) return;
+      try {
+        // One event, several role:"tool" items: parallel calls of one response are reported together, keyed by call_id.
+        const frame = seeduplexToolResultsFrame(results.map((result) => ({ callId: result.callId, content: bridgeToolResultContent(result) })));
+        if (frame) socket.send(frame);
+      } catch { /* the socket listener reports a broken link; the results are simply not delivered */ }
+    },
     setMuted(next) {
       if (!live() || muted === next) return;
       socket.send(seeduplexMuteFrame(next));
@@ -1427,7 +1484,8 @@ export async function probeDomesticSession(config: DomesticSessionConfig, deps: 
   if (provider.protocol === "seeduplex") {
     // The probe must prove a real session was created, not just that a WebSocket opened. No greeting is spoken.
     try {
-      const session = await openSeeduplexSession({ ...config, greeting: undefined }, provider, () => {}, deps, timeoutMs);
+      // A probe only proves a session can be created: no greeting, no history injection and no tools are sent.
+      const session = await openSeeduplexSession({ ...config, greeting: undefined, history: undefined, tools: undefined, instructions: undefined }, provider, () => {}, deps, timeoutMs);
       session.close("probe done");
       return { ok: true, latencyMs: Date.now() - startedAt, provider: provider.name };
     } catch (error) {

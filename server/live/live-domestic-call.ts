@@ -1,13 +1,22 @@
 // The renderer's side of a China-hosted Live call: microphone audio goes up this socket, the
 // provider's reply audio comes down it, and the vendor socket itself is opened here in the server,
 // so the API key never reaches a page.
+import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Socket } from "node:net";
 import { WebSocketServer } from "ws";
 import {
   domesticEffectiveProvider, openDomesticSession, parseDomesticAudioContext,
-  type DomesticAudioContext, type DomesticDelegation, type DomesticEvent, type DomesticSession, type DomesticSessionConfig,
+  type DomesticAudioContext, type DomesticDelegation, type DomesticEvent, type DomesticSession, type DomesticSessionConfig, type DomesticToolResult,
 } from "./live-domestic.ts";
+import type { SeeduplexToolCall } from "./live-seeduplex.ts";
+import { MENGBOT_OPERATE_TOOL_NAME, parseBridgeRequest } from "./live-bridge-tool.ts";
+
+/** How long one Seeduplex function call may wait for the bot's answer before the bridge reports a timeout to the model. */
+export const DEFAULT_LIVE_TOOL_TIMEOUT_MS = 30_000;
+export const MAX_LIVE_TOOL_TIMEOUT_MS = 120_000;
+/** Extra time (capped) the bridge waits beyond the handoff timeout so a delegate that enforces its own deadline can answer first. */
+const TOOL_TIMEOUT_GRACE_MS = 1_000;
 
 /** What the voice model is told about the bot it speaks for: its name, its job, and that it answers as itself.
  * The vendor model is the one talking, so this is the whole persona the call has. */
@@ -54,6 +63,22 @@ export interface DomesticHandoff {
   objective: string;
   context: Array<{ role: string; content: string }>;
   timeoutMs: number;
+  /** The bridge's id for this whole call (one per pickup of the renderer socket), for callId metadata on stored rows. */
+  callId?: string;
+  /** Present when the handoff is a Seeduplex function call through the action bridge rather than a MOSS delegation. */
+  tool?: string;
+}
+
+/** What the bridge reports when a domestic call is over, exactly once per accepted renderer socket. */
+export interface DomesticCallEnd {
+  /** A fresh id for this call; never reused by the next call. */
+  callId: string;
+  /** The protocol the call actually spoke (after the gateway transport is applied). */
+  protocol: DomesticSession["provider"]["protocol"] | undefined;
+  providerId: string;
+  startedAt: number;
+  endedAt: number;
+  reason: string;
 }
 
 export interface DomesticCallDeps {
@@ -64,6 +89,8 @@ export interface DomesticCallDeps {
   delegate?: (handoff: DomesticHandoff) => Promise<string | null>;
   /** Automatic reconnect after a vendor session that was ready dropped. Defaults: 5 attempts, 500 ms doubling to 4 s. */
   retry?: { maxAttempts?: number; baseDelayMs?: number; maxDelayMs?: number };
+  /** How long one Seeduplex function call may run the bot before the model is told it timed out. Default 30 s, capped at 120 s. */
+  toolTimeoutMs?: number;
 }
 
 export class DomesticLiveCalls {
@@ -79,7 +106,7 @@ export class DomesticLiveCalls {
     upgrade: DomesticUpgrade,
     config: DomesticSessionConfig,
     target: { botId: string; threadId: string },
-    onEnded: (reason: string, spoken?: readonly { role: "user" | "assistant"; text: string }[]) => void = () => {},
+    onEnded: (reason: string, spoken?: readonly { role: "user" | "assistant"; text: string }[], meta?: DomesticCallEnd) => void = () => {},
   ): void {
     // What the page is told about audio rates and provider name must be the transport actually opened:
     // a gateway Seeduplex call downlinks 24 kHz, unlike the aggregate's MOSS relay (48 kHz).
@@ -91,8 +118,17 @@ export class DomesticLiveCalls {
         baseDelayMs: Math.max(1, this.#deps.retry?.baseDelayMs ?? 500),
         maxDelayMs: Math.max(1, this.#deps.retry?.maxDelayMs ?? 4_000),
       };
+      // A new accepted renderer socket is always a brand-new call: fresh callId, fresh spoken transcript, no vendor
+      // session id carried over. Long-term memory and the chat store are never touched here.
+      const callId = `livecall-${randomUUID()}`;
+      const startedAt = Date.now();
       let session: DomesticSession | null = null;
       let finished = false;
+      /** Seeduplex call_ids already claimed in this call; a replayed or repeated done event never runs twice. */
+      const claimedToolCalls = new Set<string>();
+      const toolTimeoutMs = Math.min(MAX_LIVE_TOOL_TIMEOUT_MS, Math.max(10, Math.round(this.#deps.toolTimeoutMs ?? DEFAULT_LIVE_TOOL_TIMEOUT_MS)));
+      /** The bridge gives up slightly after the handoff timeout so the delegate's own timeout answer (if any) arrives first. */
+      const toolDeadlineMs = toolTimeoutMs + Math.min(TOOL_TIMEOUT_GRACE_MS, Math.max(50, toolTimeoutMs));
       // Every open attempt and every abandonment gets a new generation. Events and delegation results
       // carrying an older generation are stale and can neither reach the page nor end the new session.
       let generation = 0;
@@ -121,8 +157,13 @@ export class DomesticLiveCalls {
       const clearRetryTimer = (): void => {
         if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
       };
-      /** The only paths to `ended`: the person hung up, or no vendor session could ever be opened. */
-      const end = (reason: string) => {
+      /**
+       * The single finishing path of a call: the person hung up ({type:"close"}), the renderer socket closed or crashed
+       * (connection-lost), or no vendor session could ever be opened. Idempotent: whichever happens first runs the
+       * hang-up handling (onEnded, once) and every later path is a no-op. `fromRendererSocket` means the page socket is
+       * already gone, so nothing is sent or closed on it.
+       */
+      const end = (reason: string, options: { fromRendererSocket?: boolean } = {}) => {
         if (finished) return;
         finished = true;
         generation += 1;
@@ -130,10 +171,17 @@ export class DomesticLiveCalls {
         const current = session;
         session = null;
         log(`[live] call ended: ${reason}`);
-        send(JSON.stringify({ kind: "ended", reason }));
+        if (!options.fromRendererSocket) {
+          send(JSON.stringify({ kind: "ended", reason }));
+          try { ws.close(1000, "ended"); } catch { /* already gone */ }
+        }
         try { current?.close(); } catch { /* already gone */ }
-        try { ws.close(1000, "ended"); } catch { /* already gone */ }
-        onEnded(reason, spoken);
+        try {
+          onEnded(reason, spoken, { callId, protocol: provider?.protocol, providerId: config.provider, startedAt, endedAt: Date.now(), reason });
+        } catch (error) {
+          // A failing hang-up handler must never take the bridge down or hide the ended notice.
+          log(`[live] call end handler failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
       };
       log(`[live] bridge open bot=${target.botId} provider=${config.provider} model=${config.model || "default"}`);
       const open = this.#deps.open ?? ((next: DomesticSessionConfig, onEvent: (event: DomesticEvent) => void) => openDomesticSession(next, onEvent, { log }));
@@ -147,6 +195,7 @@ export class DomesticLiveCalls {
           botId: target.botId, threadId: target.threadId, delegationId: handoff.id,
           objective: handoff.objective, context: handoff.context,
           timeoutMs: Math.min(handoff.timeoutMs ?? 15_000, 30_000),
+          callId,
         }).then((answer) => {
           // The call may have hung up or reconnected while the bot was thinking: the old handoff's
           // answer belongs to a vendor session that no longer exists and is never spoken into a new one.
@@ -157,6 +206,93 @@ export class DomesticLiveCalls {
           if (finished || gen !== generation) return;
           log(`[live] delegation failed: ${error instanceof Error ? error.message : String(error)}`);
           session?.cancelDelegation(handoff.id, "failed");
+        });
+      };
+
+      /**
+       * Seeduplex function calling: the model handed one or more calls (response.function_call_arguments.done) to the app.
+       * Every call is checked against the server-side gate and the single allowlisted bridge tool, executed through the
+       * existing delegate (the bot's normal engine turn), and all results of this event are aggregated into ONE
+       * submitToolResults call keyed by the vendor's call_id — success, refusal, failure and timeout alike, so the model
+       * can always finish its reply honestly. Duplicate call_ids never run twice; a generation change or hang-up while
+       * the bot works drops the stale results instead of sending them into another vendor session.
+       */
+      const handleToolCalls = (gen: number, calls: readonly SeeduplexToolCall[]): void => {
+        if (finished || gen !== generation) return;
+        const submit = (results: ReadonlyArray<DomesticToolResult | undefined>): void => {
+          if (finished || gen !== generation) return;
+          const final = results.filter((result): result is DomesticToolResult => result !== undefined && Boolean(result.callId));
+          if (!final.length) return;
+          try { session?.submitToolResults?.(final); } catch (error) { log(`[live] tool results could not be sent: ${error instanceof Error ? error.message : String(error)}`); }
+        };
+        // Server-enforced: tools are declared only when this bot's switch was on at call setup. Even if a tool-call event
+        // arrives otherwise (stale frame, misbehaving relay), nothing is executed and the model is told it was refused.
+        const allowed = config.allowCallActions === true && Array.isArray(config.tools) && config.tools.length > 0;
+        const results: Array<DomesticToolResult | undefined> = new Array(calls.length);
+        const pending: Array<{ slot: number; call: SeeduplexToolCall; request: string }> = [];
+        for (let index = 0; index < calls.length; index += 1) {
+          const call = calls[index]!;
+          if (finished || gen !== generation) return;
+          if (!call.callId || claimedToolCalls.has(call.callId)) continue;
+          claimedToolCalls.add(call.callId);
+          if (!allowed) {
+            results[index] = { callId: call.callId, ok: false, text: "这通电话没有开启“允许代我操作”，所以不能替你执行任何操作。请直接告诉用户：需要先在设置里开启这个开关，目前只能正常聊天，不能代办；不要假装已经做了。" };
+            continue;
+          }
+          if (call.name !== MENGBOT_OPERATE_TOOL_NAME) {
+            results[index] = { callId: call.callId, ok: false, text: `这通电话只能通过 ${MENGBOT_OPERATE_TOOL_NAME} 代办用户的请求，其他工具不能使用。` };
+            continue;
+          }
+          const parsed = parseBridgeRequest(call.arguments);
+          if (!parsed.ok) {
+            results[index] = { callId: call.callId, ok: false, text: parsed.error };
+            continue;
+          }
+          pending.push({ slot: index, call, request: parsed.request });
+        }
+        if (!pending.length) { submit(results); return; }
+        const delegate = this.#deps.delegate;
+        const runOne = async (item: { slot: number; call: SeeduplexToolCall; request: string }): Promise<DomesticToolResult> => {
+          const id = item.call.callId;
+          if (!delegate) return { callId: id, ok: false, text: "机器人后端当前不可用，无法代办这次请求。" };
+          log(`[live] tool call start id=${id.slice(0, 48)} timeoutMs=${toolTimeoutMs}`);
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            const deadline = new Promise<{ timedOut: true }>((resolve) => {
+              timer = setTimeout(() => resolve({ timedOut: true }), toolDeadlineMs);
+              (timer as unknown as { unref?: () => void }).unref?.();
+            });
+            const work = Promise.resolve().then(() => delegate({
+              botId: target.botId, threadId: target.threadId, delegationId: id,
+              objective: item.request, context: [], timeoutMs: toolTimeoutMs,
+              callId, tool: MENGBOT_OPERATE_TOOL_NAME,
+            })).then((value) => ({ value }), (error: unknown) => ({ error }));
+            const outcome = await Promise.race([work, deadline]);
+            if (finished || gen !== generation) return { callId: id, ok: false, text: "这次通话已经结束，请求结果未回传。" };
+            if ("timedOut" in outcome) {
+              log(`[live] tool call timeout id=${id.slice(0, 48)}`);
+              return { callId: id, ok: false, text: "执行超时，没有在限定时间内拿到结果，这次请求可能没有完成。请如实告诉用户还没有办成，不要声称已经完成。" };
+            }
+            if ("error" in outcome) {
+              log(`[live] tool call failed: ${outcome.error instanceof Error ? outcome.error.message : String(outcome.error)}`);
+              return { callId: id, ok: false, text: "执行时出错了，这次请求没有完成。" };
+            }
+            const text = typeof outcome.value === "string" ? outcome.value.trim() : "";
+            if (!text) {
+              log(`[live] tool call no answer id=${id.slice(0, 48)}`);
+              return { callId: id, ok: false, text: "这次请求没有拿到结果（可能超时或被中断），请不要说已经完成。" };
+            }
+            log(`[live] tool call done id=${id.slice(0, 48)} chars=${text.length}`);
+            return { callId: id, ok: true, text };
+          } finally {
+            if (timer !== undefined) clearTimeout(timer);
+          }
+        };
+        // Parallel calls run together; their results go back together in one frame once all have settled.
+        void Promise.all(pending.map(runOne)).then((settled) => {
+          if (finished || gen !== generation) return;
+          for (let index = 0; index < pending.length; index += 1) results[pending[index]!.slot] = settled[index];
+          submit(results);
         });
       };
 
@@ -244,6 +380,8 @@ export class DomesticLiveCalls {
           }));
         } else if (event.kind === "delegation") {
           handleDelegation(gen, event.delegation);
+        } else if (event.kind === "tool-call") {
+          handleToolCalls(gen, event.calls);
         } else if (event.kind === "disconnected" || event.kind === "ended") {
           // A vendor session that had been ready never ends the call by itself. Before the first
           // ready, an ended event is the vendor's clear explanation of why no session could open.
@@ -312,12 +450,9 @@ export class DomesticLiveCalls {
       });
       ws.on("close", () => {
         if (finished) return;
-        finished = true;
-        generation += 1;
-        clearRetryTimer();
-        const current = session;
-        session = null;
-        try { current?.close(); } catch { /* already gone */ }
+        // The page socket went away without a hang-up frame (tab crashed, network lost, process killed): still finish
+        // the call exactly once, so rememberCall writes the transcript back and nothing leaks.
+        end("connection-lost", { fromRendererSocket: true });
       });
       startSession();
     });

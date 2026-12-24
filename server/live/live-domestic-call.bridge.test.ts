@@ -1,0 +1,417 @@
+// Seeduplex function-calling bridge tests: fake vendor sessions over a real loopback WebSocket page socket.
+// No vendor, gateway, credential or real call is involved.
+import { createServer, type Server } from "node:http";
+import type { AddressInfo, Socket } from "node:net";
+import { afterEach, describe, expect, it } from "vitest";
+import { WebSocket } from "ws";
+import { domesticLiveProvider } from "../../shared/live-providers.ts";
+import { MENGBOT_OPERATE_TOOL } from "./live-bridge-tool.ts";
+import { DomesticLiveCalls, type DomesticCallEnd, type DomesticHandoff } from "./live-domestic-call.ts";
+import type { DomesticAudioContext, DomesticEvent, DomesticSession, DomesticSessionConfig, DomesticToolResult } from "./live-domestic.ts";
+
+class FakeSession implements DomesticSession {
+  readonly provider = domesticLiveProvider("volcengine")!;
+  readonly endpoint = this.provider.endpoint;
+  readonly model = this.provider.model;
+  readonly toolResults: DomesticToolResult[][] = [];
+  readonly commentaryCalls: Array<[string, string | undefined]> = [];
+  readonly cancelled: Array<[string, string | undefined]> = [];
+  readonly closes: Array<string | undefined> = [];
+  sendPcm(): void {}
+  acknowledgePlayed(_context: DomesticAudioContext): void {}
+  completeReply(_context: DomesticAudioContext): void {}
+  interrupt(): void {}
+  commentary(text: string, delegationId?: string): void { this.commentaryCalls.push([text, delegationId]); }
+  thinking(): void {}
+  cancelDelegation(delegationId: string, reason?: string): void { this.cancelled.push([delegationId, reason]); }
+  submitToolResults(results: readonly DomesticToolResult[]): void {
+    this.toolResults.push(results.map((result) => ({ ...result })));
+  }
+  close(reason?: string): void { this.closes.push(reason); }
+}
+
+interface Opening { onEvent: (event: DomesticEvent) => void; settled: boolean; resolve: (session: DomesticSession) => void; reject: (error: Error) => void }
+interface Frame { text?: string; binary?: Buffer }
+interface Ended { reason: string; spoken: Array<{ role: string; text: string }>; meta?: DomesticCallEnd }
+
+const OPEN_CONFIG: DomesticSessionConfig = {
+  provider: "volcengine", model: "1.2.6.1", key: "fake-loopback-only", voice: "zh_female_xiaohe_jupiter_bigtts",
+  tools: [MENGBOT_OPERATE_TOOL], allowCallActions: true, rememberCall: true,
+};
+const OFF_CONFIG: DomesticSessionConfig = { provider: "volcengine", model: "1.2.6.1", key: "fake-loopback-only" };
+
+interface Rig {
+  server: Server;
+  clients: WebSocket[];
+  calls: DomesticLiveCalls;
+  sessions: FakeSession[];
+  openings: Opening[];
+  ended: Ended[];
+  logs: string[];
+  configs: DomesticSessionConfig[];
+  config: DomesticSessionConfig;
+  emit: (event: DomesticEvent) => void;
+  emitFrom: (index: number, event: DomesticEvent) => void;
+  resolveOpen: () => FakeSession;
+  connect: () => Promise<{ ws: WebSocket; frames: Frame[]; closed: Promise<void> }>;
+}
+
+const rigs: Rig[] = [];
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+async function until(check: () => boolean, label: string, timeoutMs = 2_000): Promise<void> {
+  const started = Date.now();
+  while (!check()) {
+    if (Date.now() - started > timeoutMs) throw new Error(`Timed out waiting for ${label}`);
+    await pause(5);
+  }
+}
+const jsonFrames = (frames: Frame[]): Array<Record<string, unknown>> => frames.filter((frame) => frame.text !== undefined).map((frame) => JSON.parse(frame.text!) as Record<string, unknown>);
+
+async function rig(options: {
+  config?: DomesticSessionConfig;
+  delegate?: (handoff: DomesticHandoff) => Promise<string | null>;
+  toolTimeoutMs?: number;
+  retry?: { maxAttempts?: number; baseDelayMs?: number; maxDelayMs?: number };
+} = {}): Promise<Rig> {
+  const sessions: FakeSession[] = [];
+  const openings: Opening[] = [];
+  const ended: Ended[] = [];
+  const logs: string[] = [];
+  const configs: DomesticSessionConfig[] = [];
+  const config = options.config ?? OPEN_CONFIG;
+  const currentOpening = (): Opening | undefined => [...openings].reverse().find((opening) => !opening.settled);
+  const calls = new DomesticLiveCalls({
+    log: (line) => logs.push(line),
+    ...(options.delegate ? { delegate: options.delegate } : {}),
+    ...(options.toolTimeoutMs !== undefined ? { toolTimeoutMs: options.toolTimeoutMs } : {}),
+    ...(options.retry ? { retry: options.retry } : {}),
+    open: (next, onEvent) => {
+      configs.push(next);
+      return new Promise<DomesticSession>((resolve, reject) => {
+        openings.push({ onEvent, settled: false, resolve, reject });
+      });
+    },
+  });
+  const server: Server = createServer((_request, response) => { response.statusCode = 404; response.end(); });
+  const clients: WebSocket[] = [];
+  server.on("upgrade", (request, socket, head) => {
+    calls.accept({ req: request, socket: socket as Socket, head }, config, { botId: "bot-test", threadId: "thread-test" }, (reason, spoken, meta) => {
+      ended.push({ reason, spoken: (spoken ?? []).map((line) => ({ ...line })), ...(meta ? { meta: { ...meta } } : {}) });
+    });
+  });
+  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+  const port = (server.address() as AddressInfo).port;
+  const instance: Rig = {
+    server, clients, calls, sessions, openings, ended, logs, configs, config,
+    emit: (event) => {
+      const opening = openings.at(-1);
+      if (!opening) throw new Error("vendor event sink not installed");
+      opening.onEvent(event);
+    },
+    emitFrom: (index, event) => {
+      const opening = openings[index];
+      if (!opening) throw new Error(`opening ${index} does not exist`);
+      opening.onEvent(event);
+    },
+    resolveOpen: () => {
+      const opening = currentOpening();
+      if (!opening) throw new Error("bridge did not call open");
+      opening.settled = true;
+      const session = new FakeSession();
+      sessions.push(session);
+      opening.resolve(session);
+      return session;
+    },
+    connect: async () => {
+      const frames: Frame[] = [];
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/live`);
+      clients.push(ws);
+      ws.on("message", (data, isBinary) => {
+        frames.push(isBinary ? { binary: Buffer.from(data as Buffer) } : { text: String(data) });
+      });
+      ws.on("error", () => {});
+      const closed = new Promise<void>((resolve) => ws.once("close", () => resolve()));
+      await new Promise<void>((resolve, reject) => { ws.once("open", () => resolve()); ws.once("error", reject); });
+      await until(() => openings.length > 0, "bridge to start opening the vendor session");
+      return { ws, frames, closed };
+    },
+  };
+  rigs.push(instance);
+  return instance;
+}
+
+/** Opens a ready session on the newest opening. */
+async function ready(r: Rig, id = "s-test"): Promise<FakeSession> {
+  r.emit({ kind: "ready", session: id });
+  const session = r.resolveOpen();
+  await pause(10);
+  return session;
+}
+
+const toolCall = (...calls: Array<{ callId: string; name?: string; arguments: string }>): DomesticEvent => ({
+  kind: "tool-call",
+  calls: calls.map((call) => ({ callId: call.callId, name: call.name ?? "mengbot_operate", arguments: call.arguments })),
+});
+const request = (text: string): string => JSON.stringify({ request: text });
+
+afterEach(async () => {
+  for (const instance of rigs.splice(0)) {
+    for (const opening of instance.openings) if (!opening.settled) { opening.settled = true; opening.resolve(new FakeSession()); }
+    for (const client of instance.clients) client.terminate();
+    instance.calls.close();
+    await new Promise<void>((resolve) => instance.server.close(() => resolve()));
+  }
+  await pause(5);
+});
+/** Settles a rig's pending vendor open so its timers/sockets are quiet; the server is closed in afterEach. */
+async function cleanup(r: Rig): Promise<void> {
+  for (const opening of r.openings) if (!opening.settled) { opening.settled = true; opening.resolve(new FakeSession()); }
+  await pause(1);
+}
+
+describe("allowCallActions defaults to off and is enforced in the bridge", () => {
+  it("never calls the bot and answers the model honestly when tools were not declared (config off / absent)", async () => {
+    for (const config of [OFF_CONFIG, { ...OPEN_CONFIG, allowCallActions: undefined }, { ...OPEN_CONFIG, allowCallActions: false }]) {
+      const handoffs: DomesticHandoff[] = [];
+      const r = await rig({ config, delegate: async (handoff) => { handoffs.push(handoff); return "不应执行"; } });
+      const { frames } = await r.connect();
+      const session = await ready(r);
+      r.emit(toolCall({ callId: "call_1", arguments: request("帮我给张三发消息") }));
+      await until(() => session.toolResults.length === 1, "refusal result to reach the model");
+      expect(handoffs).toEqual([]);
+      expect(session.toolResults[0]).toEqual([{ callId: "call_1", ok: false, text: expect.stringContaining("没有开启") }]);
+      expect(session.toolResults[0]![0]!.text).toContain("不要假装已经做了");
+      expect(session.commentaryCalls).toEqual([]);
+      expect(jsonFrames(frames).filter((frame) => frame.kind === "ready")).toHaveLength(1);
+      await cleanup(r);
+    }
+  });
+
+  it("with the switch on: executes the allowlisted tool through delegate with the bridge's callId and returns ok:true once", async () => {
+    const handoffs: DomesticHandoff[] = [];
+    const r = await rig({ toolTimeoutMs: 250, delegate: async (handoff) => { handoffs.push(handoff); return "已发给张三：会议改到三点。"; } });
+    const { frames } = await r.connect();
+    const session = await ready(r);
+    r.emit(toolCall({ callId: "call_ok", arguments: request("  帮我给张三发消息，说会议改到三点  ") }));
+    await until(() => session.toolResults.length === 1, "success result");
+    expect(handoffs).toHaveLength(1);
+    expect(handoffs[0]).toMatchObject({
+      botId: "bot-test", threadId: "thread-test", delegationId: "call_ok", objective: "帮我给张三发消息，说会议改到三点",
+      context: [], timeoutMs: 250, tool: "mengbot_operate",
+    });
+    expect(handoffs[0]!.callId).toMatch(/^livecall-/);
+    expect(session.toolResults).toEqual([[{ callId: "call_ok", ok: true, text: "已发给张三：会议改到三点。" }]]);
+    expect(session.commentaryCalls).toEqual([]);
+    // Tool call traffic never leaks onto the renderer socket as captions or audio.
+    expect(jsonFrames(frames).map((frame) => frame.kind)).toEqual(["ready"]);
+    expect(r.ended).toEqual([]);
+    await cleanup(r);
+  });
+});
+
+describe("call_id pairing, aggregation and honest failures", () => {
+  it("runs parallel calls and reports every result in original order in ONE aggregated submit, refusing unknown tools and bad arguments without running them", async () => {
+    const handoffs: DomesticHandoff[] = [];
+    const r = await rig({
+      toolTimeoutMs: 500,
+      delegate: async (handoff) => {
+        handoffs.push(handoff);
+        await pause(handoff.objective === "第一件事" ? 25 : 1);
+        return `完成：${handoff.objective}`;
+      },
+    });
+    await r.connect();
+    const session = await ready(r);
+    r.emit(toolCall(
+      { callId: "c_unknown", name: "run_shell", arguments: request("rm -rf /") },
+      { callId: "c_bad_json", arguments: "not json" },
+      { callId: "c_no_request", arguments: "{}" },
+      { callId: "c_ok1", arguments: request("第一件事") },
+      { callId: "c_ok2", arguments: request("第二件事") },
+    ));
+    await until(() => session.toolResults.length === 1, "aggregated results");
+    expect(handoffs.map((handoff) => handoff.objective)).toEqual(["第一件事", "第二件事"]);
+    expect(handoffs.every((handoff) => handoff.tool === "mengbot_operate" && handoff.callId === handoffs[0]!.callId)).toBe(true);
+    expect(handoffs[0]!.delegationId).toBe("c_ok1");
+    expect(handoffs[1]!.delegationId).toBe("c_ok2");
+    const results = session.toolResults[0]!;
+    expect(results.map((result) => [result.callId, result.ok])).toEqual([
+      ["c_unknown", false], ["c_bad_json", false], ["c_no_request", false], ["c_ok1", true], ["c_ok2", true],
+    ]);
+    expect(results[0]!.text).toContain("mengbot_operate");
+    expect(results[1]!.text).toContain("参数格式不正确");
+    expect(results[2]!.text).toContain("没有说明要机器人做什么");
+    expect(results[3]!.text).toBe("完成：第一件事");
+    expect(results[4]!.text).toBe("完成：第二件事");
+    await pause(20);
+    expect(session.toolResults).toHaveLength(1); // one submit for the whole response, never one per call
+    // The raw spoken request never reaches diagnostics.
+    expect(r.logs.join("\n")).not.toContain("第一件事");
+    expect(r.logs.join("\n")).not.toContain("rm -rf");
+    await cleanup(r);
+  });
+
+  it("deduplicates by call_id: a replayed done event never executes or submits again, and only new calls in a mixed event run", async () => {
+    const handoffs: DomesticHandoff[] = [];
+    const r = await rig({ delegate: async (handoff) => { handoffs.push(handoff); return `好：${handoff.objective}`; } });
+    await r.connect();
+    const session = await ready(r);
+    r.emit(toolCall({ callId: "c1", arguments: request("第一次") }));
+    await until(() => session.toolResults.length === 1, "first result");
+    // Exact replay, then a conflicting replay reusing the same id with different arguments: neither may run.
+    r.emit(toolCall({ callId: "c1", arguments: request("第一次") }));
+    r.emit(toolCall({ callId: "c1", arguments: request("被篡改的重放") }));
+    await pause(30);
+    expect(handoffs.map((handoff) => handoff.objective)).toEqual(["第一次"]);
+    expect(session.toolResults).toHaveLength(1);
+    // Mixed event: the known id is skipped, the new one runs and only its result is submitted for this event.
+    r.emit(toolCall({ callId: "c1", arguments: request("第一次") }, { callId: "c2", arguments: request("第二次") }));
+    await until(() => session.toolResults.length === 2, "second result");
+    expect(handoffs.map((handoff) => handoff.objective)).toEqual(["第一次", "第二次"]);
+    expect(session.toolResults[1]).toEqual([{ callId: "c2", ok: true, text: "好：第二次" }]);
+    await cleanup(r);
+  });
+
+  it("reports timeout, empty answer and thrown delegate errors as ok:false results instead of leaving the model waiting", async () => {
+    const r = await rig({
+      toolTimeoutMs: 40,
+      delegate: async (handoff) => {
+        if (handoff.objective === "挂起") return await new Promise<string | null>(() => {});
+        if (handoff.objective === "空") return null;
+        if (handoff.objective === "空白") return "   ";
+        throw new Error("engine exploded with secret detail");
+      },
+    });
+    await r.connect();
+    const session = await ready(r);
+    r.emit(toolCall(
+      { callId: "c_hang", arguments: request("挂起") },
+      { callId: "c_null", arguments: request("空") },
+      { callId: "c_blank", arguments: request("空白") },
+      { callId: "c_throw", arguments: request("抛错") },
+      { callId: "c_denied", arguments: request("抛错") },
+    ));
+    await until(() => session.toolResults.length === 1, "failure results", 1_500);
+    const results = session.toolResults[0]!;
+    expect(results.map((result) => [result.callId, result.ok])).toEqual([
+      ["c_hang", false], ["c_null", false], ["c_blank", false], ["c_throw", false], ["c_denied", false],
+    ]);
+    expect(results[0]!.text).toContain("执行超时");
+    expect(results[0]!.text).toContain("不要声称已经完成");
+    expect(results[1]!.text).toContain("没有拿到结果");
+    expect(results[2]!.text).toContain("没有拿到结果");
+    expect(results[3]!.text).toContain("执行时出错");
+    expect(results[3]!.text).not.toContain("secret detail");
+    expect(r.logs.some((line) => line.includes("tool call timeout"))).toBe(true);
+    expect(r.logs.some((line) => line.includes("tool call failed"))).toBe(true);
+    expect(r.logs.join("\n")).not.toContain("挂起");
+    await cleanup(r);
+  });
+});
+
+describe("generation guard and hang-up finalization", () => {
+  it("drops results that finish after the vendor session was replaced, and executes on the new generation normally", async () => {
+    let release: (value: string | null) => void = () => {};
+    const handoffs: DomesticHandoff[] = [];
+    const r = await rig({
+      toolTimeoutMs: 500,
+      retry: { maxAttempts: 3, baseDelayMs: 5, maxDelayMs: 20 },
+      delegate: (handoff) => { handoffs.push(handoff); return new Promise<string | null>((resolve) => { release = resolve; }); },
+    });
+    await r.connect();
+    const first = await ready(r, "s1");
+    r.emit(toolCall({ callId: "c_old", arguments: request("旧会话里的请求") }));
+    await until(() => handoffs.length === 1, "old tool call to start");
+    // Vendor link drops after ready: the bridge opens a new vendor session (new generation, same call).
+    r.emit({ kind: "disconnected", reason: "network lost" });
+    await until(() => r.openings.length === 2, "reconnect opening");
+    const second = r.resolveOpen();
+    await pause(10);
+    // The old generation's answer arrives late: it must never be submitted into the new vendor session.
+    release("旧结果不应回传");
+    await pause(30);
+    expect(first.toolResults).toEqual([]);
+    expect(second.toolResults).toEqual([]);
+    r.emit({ kind: "ready", session: "s2" });
+    r.emit(toolCall({ callId: "c_new", arguments: request("新会话里的请求") }));
+    await until(() => handoffs.length === 2, "new tool call to start");
+    expect(handoffs[1]!.callId).toBe(handoffs[0]!.callId); // same call, same callId for metadata
+    expect(handoffs[1]!.delegationId).toBe("c_new");
+    release("新结果");
+    await until(() => second.toolResults.length === 1, "new result");
+    expect(second.toolResults).toEqual([[{ callId: "c_new", ok: true, text: "新结果" }]]);
+    expect(first.toolResults).toEqual([]);
+    await cleanup(r);
+  });
+
+  it("ends exactly once on hang-up: late tool results are dropped, the final transcript is handed over with fresh call metadata", async () => {
+    let release: (value: string | null) => void = () => {};
+    const handoffs: DomesticHandoff[] = [];
+    const r = await rig({ toolTimeoutMs: 500, delegate: (handoff) => { handoffs.push(handoff); return new Promise<string | null>((resolve) => { release = resolve; }); } });
+    const { ws, frames } = await r.connect();
+    const session = await ready(r);
+    r.emit({ kind: "transcript", role: "user", text: "帮我订明天去上海的机票" });
+    r.emit({ kind: "transcript", role: "assistant", text: "好的，我看一下。" });
+    r.emit(toolCall({ callId: "c1", arguments: request("订明天去上海的机票") }));
+    await until(() => handoffs.length === 1, "tool call to start");
+    ws.send(JSON.stringify({ type: "close" }));
+    await until(() => r.ended.length === 1, "call to end");
+    await pause(10);
+    expect(session.toolResults).toEqual([]);
+    expect(r.ended).toHaveLength(1);
+    const ended = r.ended[0]!;
+    expect(ended.reason).toBe("hung up");
+    expect(ended.spoken).toEqual([{ role: "user", text: "帮我订明天去上海的机票" }, { role: "assistant", text: "好的，我看一下。" }]);
+    expect(ended.meta).toMatchObject({ protocol: "seeduplex", providerId: "volcengine", reason: "hung up" });
+    expect(ended.meta?.callId).toMatch(/^livecall-/);
+    expect(ended.meta!.endedAt).toBeGreaterThanOrEqual(ended.meta!.startedAt);
+    expect(jsonFrames(frames).filter((frame) => frame.kind === "ended")).toEqual([{ kind: "ended", reason: "hung up" }]);
+    // The bot finishes after the hang-up: nothing is sent to the closed vendor session and nobody is notified twice.
+    release("已订好，航班号 MU5101");
+    await pause(40);
+    expect(session.toolResults).toEqual([]);
+    expect(r.ended).toHaveLength(1);
+    expect(r.logs.some((line) => line.includes("tool call done"))).toBe(false);
+    await cleanup(r);
+  });
+
+  it("an abnormal renderer socket close still finishes the call once; the next call is brand new (fresh callId, fresh spoken, no vendor session reused)", async () => {
+    const handoffs: DomesticHandoff[] = [];
+    const r = await rig({ delegate: async (handoff) => { handoffs.push(handoff); return "在的"; } });
+    // First call: page socket is terminated without any hang-up frame.
+    const first = await r.connect();
+    const session1 = await ready(r, "s-one");
+    r.emit({ kind: "transcript", role: "user", text: "第一通电话说的话" });
+    await until(() => first.frames.some((frame) => frame.text?.includes("第一通电话说的话")), "first caption");
+    first.ws.terminate();
+    await until(() => r.ended.length === 1, "abnormal close to finish the call");
+    await pause(20);
+    expect(r.ended).toHaveLength(1);
+    expect(r.ended[0]).toMatchObject({ reason: "connection-lost", spoken: [{ role: "user", text: "第一通电话说的话" }], meta: { reason: "connection-lost", protocol: "seeduplex", providerId: "volcengine" } });
+    expect(r.ended[0]!.meta?.callId).toMatch(/^livecall-/);
+    expect(session1.closes).toEqual([undefined]); // vendor session closed, not left dangling
+    expect(session1.toolResults).toEqual([]);
+
+    // Second call on the same bridge: a brand-new accept, fresh callId, fresh spoken, its own vendor session.
+    const second = await r.connect();
+    expect(r.openings).toHaveLength(2);
+    expect(r.openings[1]!.onEvent).not.toBe(r.openings[0]!.onEvent);
+    const session2 = await ready(r, "s-two");
+    expect(session2).not.toBe(session1);
+    r.emit({ kind: "transcript", role: "user", text: "第二通电话说的话" });
+    r.emit(toolCall({ callId: "c_second", arguments: request("第二通的请求") }));
+    await until(() => session2.toolResults.length === 1, "second call tool result");
+    expect(handoffs).toHaveLength(1);
+    expect(handoffs[0]!.callId).not.toBe(r.ended[0]!.meta?.callId); // the handoff belongs to the second call, not the first
+    second.ws.send(JSON.stringify({ type: "close" }));
+    await until(() => r.ended.length === 2, "second call to end");
+    await pause(20);
+    expect(r.ended).toHaveLength(2);
+    expect(r.ended[1]!.reason).toBe("hung up");
+    expect(r.ended[1]!.spoken).toEqual([{ role: "user", text: "第二通电话说的话" }]);
+    expect(r.ended[1]!.meta?.callId).not.toBe(r.ended[0]!.meta?.callId);
+    expect(r.ended[1]!.meta?.callId).toBe(handoffs[0]!.callId);
+    expect(session1.toolResults).toEqual([]);
+    await cleanup(r);
+  });
+});

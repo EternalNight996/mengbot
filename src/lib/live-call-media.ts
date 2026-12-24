@@ -7,6 +7,7 @@ import { endCall, startCall } from "./call";
 import { desktopCapabilitiesNow } from "./desktop";
 import { t } from "./i18n";
 import { openDomesticAudio, type DomesticAudio } from "./live-domestic-call";
+import { liveCaptureConstraints } from "./live-audio-dsp";
 import type { DomesticLiveProviderId } from "../../shared/live-providers";
 
 export type LiveMediaPhase = "idle" | "starting" | "live" | "ending" | "ended" | "failed";
@@ -291,7 +292,8 @@ export async function startLiveCall(target: { botId: string; threadId: string },
   set({ ...IDLE, phase: "starting", botId: target.botId, threadId: target.threadId });
   startCall(target.botId);
   try {
-    const stream = await deps.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    // Same browser voice cleanup the domestic pipeline requests: echo cancellation, noise suppression, AGC.
+    const stream = await deps.getUserMedia(liveCaptureConstraints());
     if (mine !== generation) return void stream.getTracks().forEach((track) => track.stop());
     microphone = stream;
     for (const track of stream.getAudioTracks()) track.enabled = !state.muted;

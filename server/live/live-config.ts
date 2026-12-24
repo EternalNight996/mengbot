@@ -2,6 +2,7 @@
 import { z } from "zod";
 import type { LiveRole } from "../../shared/live-call-wire.ts";
 import { domesticLiveProvider, DOMESTIC_LIVE_PROVIDERS, isDomesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers.ts";
+import { LIVE_CALL_HISTORY_CHARS_MAX, LIVE_CALL_HISTORY_TURNS_MAX } from "../../shared/live-memory.ts";
 
 export const LIVE_KEY_NEEDS_ENDPOINT = "Save the Azure endpoint first: a Live key works only with the endpoint it was saved for.";
 /** A China-hosted provider's key is tied to its address too, so the address is asked for before the key. */
@@ -13,14 +14,30 @@ const PROVIDER_IDS = ["openai", "azure", ...DOMESTIC_LIVE_PROVIDERS.map((provide
 const NOWHERE = "nowhere";
 
 /** Live calls: `key` is a key for Live calls only; with `provider` "openai" (the default) a call without one uses `openai.key`, with "azure" it is the Azure resource's key and is required. `keyFor` says where `key` may go (`liveKeyTarget`): the server sets it when the key is saved and never takes it from a request; absent, the key is from before Azure was offered, so OpenAI's. `azureEndpoint` is the resource URL and `azureDeployment` the gpt-live-1 deployment name. `voice` is a GPT-Live voice. */
-/** One bot's call character. Bounded and trimmed; unknown fields are rejected. */
-export const liveRoleSchema = z.object({
+/** One bot's call character for one voice track (or the legacy top-level shape). Bounded and trimmed; unknown fields are rejected. */
+export const liveTrackRoleSchema = z.object({
   name: z.string().trim().max(80).optional(),
   type: z.string().trim().max(40).regex(/^[\w-]*$/).optional(),
   prompt: z.string().max(8_000).optional(),
+  // Seeduplex official voices (zh_female_..._bigtts) and MOSS UUIDs both fit [\w.-].
   voice: z.string().trim().max(80).regex(/^[\w.-]*$/).optional(),
   greeting: z.string().max(2_000).optional(),
   greetingEnabled: z.boolean().optional(),
+}).strict();
+
+/** Per-call memory: how many turns / characters of this chat's active branch, long-term background, and whether the call is written back. */
+export const liveCallMemorySchema = z.object({
+  historyTurns: z.number().int().min(0).max(LIVE_CALL_HISTORY_TURNS_MAX).optional(),
+  historyChars: z.number().int().min(0).max(LIVE_CALL_HISTORY_CHARS_MAX).optional(),
+  includeLongTerm: z.boolean().optional(),
+  rememberCall: z.boolean().optional(),
+}).strict();
+
+/** One bot's call character. Bounded and trimmed; unknown fields are rejected. Legacy top-level fields stay as the fallback
+ * for `tracks`; `memory` is this bot's call-memory configuration. */
+export const liveRoleSchema = liveTrackRoleSchema.extend({
+  tracks: z.object({ moss: liveTrackRoleSchema.optional(), seeduplex: liveTrackRoleSchema.optional() }).strict().optional(),
+  memory: liveCallMemorySchema.optional(),
 }).strict();
 
 export const liveRoleMapSchema = z.record(z.string().regex(/^[\w-]{1,120}$/), liveRoleSchema);
@@ -40,8 +57,11 @@ export const liveConfigSchema = z.object({
   voice: z.string().trim().max(80).regex(/^[\w.-]*$/, "a Live voice is a voice id with letters, digits, '.', '_' and '-'").optional(),
   readTypedReplies: z.boolean().optional(),
   idleMinutes: z.number().int().min(1).max(60).optional(),
-  // Per-bot call characters (name, speaking style, voice, opening line). Keyed by bot id.
+  // Per-bot call characters (name, speaking style, voice, opening line, per-track values, memory). Keyed by bot id.
   roles: liveRoleMapSchema.optional(),
+  // Per-bot "allow the bot to act for me during a call" switch, keyed by bot id. Absent or not `true` = off (the default).
+  // Server-enforced: no tools are offered to the voice model and any stray tool call is refused.
+  allowCallActions: z.record(z.string().regex(/^[\w-]{1,120}$/), z.boolean()).optional(),
 });
 
 export interface LiveConfig {
@@ -57,6 +77,8 @@ export interface LiveConfig {
   readTypedReplies?: boolean;
   idleMinutes?: number;
   roles?: Record<string, LiveRole>;
+  /** Per-bot (`{ [botId]: true }`) permission for the bot to act for the person during a call. Absent = off for every bot. */
+  allowCallActions?: Record<string, boolean>;
 }
 
 /** Where a key saved now may go: "openai", "azure:<host>", or "domestic:<host>"; null while a host is chosen with no endpoint to tie the key to. */

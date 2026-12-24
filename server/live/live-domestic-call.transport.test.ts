@@ -177,7 +177,9 @@ describe("DomesticLiveCalls transport lifecycle before the vendor session resolv
     const late = r.resolveOpen();
     await pause(25);
     expect(late.closes).toEqual([undefined]);
-    expect(r.ended).toEqual([]);
+    // A renderer socket that goes away without a hang-up frame still finishes the call exactly once (so rememberCall
+    // can write the transcript back); the late vendor session is closed and nothing is sent to the dead page.
+    expect(r.ended).toEqual([{ reason: "connection-lost", spoken: [] }]);
   });
 
   it("ends the call when the renderer hangs up before the vendor opens, then closes exactly one late session", async () => {
