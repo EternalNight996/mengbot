@@ -1,148 +1,174 @@
+// The canvas workflow tool is the hosted MXAI workbench, not a bundled demo.
+//
+// The vendor's real product is loaded straight from https://www.mxai.cn/home/ in its own
+// cross-origin frame. MengBot does not fetch or rewrite its document, does not inject scripts
+// into it, and has no postMessage bridge with it. Whatever session the person already has in
+// that frame's own cookie jar is between them and MXAI; this shell only gives it a slot.
+import { ExternalLink, Home, RotateCw, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { useStore, type Action } from "@/state/store";
+import { MXAI_WORKBENCH_URL } from "../../../shared/mxai-workbench.mjs";
+import { openExternalLink } from "@/lib/app-links";
+import { t } from "@/lib/i18n";
+import { useStore } from "@/state/store";
 
-export const CANVAS_RUNTIME_SOURCE = "mengbot-canvas-runtime";
+export { MXAI_WORKBENCH_URL };
 
-const RUNTIME_SCRIPT_ATTRIBUTE = 'src="./runtime.js"';
-const BRIDGE_SCRIPT_ATTRIBUTE = 'src="./host-bridge.js"';
-const RUNTIME_HTML_TAG = '<html lang="zh-CN">';
-const EMBEDDED_RUNTIME_HTML_TAG = '<html lang="zh-CN" data-mengbot-embedded="true">';
-
-type RuntimeStatus = "loading" | "ready" | "error";
-
-/** The real app action for a tool the user picked inside the embedded canvas runtime. */
-export function canvasWorkflowNavigation(view: unknown): Action | null {
-  switch (view) {
-    case "team-map":
-      return { type: "showTeamMap" };
-    case "routines":
-      return { type: "showRoutines", view: "list" };
-    case "files":
-      return { type: "showFiles" };
-    case "cloud-console":
-      return { type: "showCloudConsole" };
-    default:
-      return null;
-  }
-}
-
-export function canvasRuntimeEntryUrl(baseUri: string): string {
-  return new URL("./canvas-workflow/index.html", baseUri).href;
-}
-
-function escapeAttribute(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
-}
+/** How long a frame may go without a load event before the shell offers a way out. */
+export const MXAI_WORKBENCH_LOAD_TIMEOUT_MS = 30_000;
 
 /**
- * The runtime is injected as a sandboxed srcdoc document so the desktop server's HTML
- * response headers (frame-ancestors/X-Frame-Options, script-src 'self') cannot block it.
- * Its classic scripts stay external and resolve to this app's own deployment root. The marker
- * lets the runtime hide its own navigation and let layout follow the host's main slot width.
+ * The least this remote, cross-origin product needs to be itself:
+ * - scripts, same-origin: its SPA bundle and its own cookies/localStorage (login session);
+ * - forms: sign-in and plain form submissions;
+ * - popups, popups-to-escape-sandbox: OAuth / pay / help windows it opens are third-party pages
+ *   that must not inherit this frame's sandbox;
+ * - downloads: exports it hands to the browser.
+ * Deliberately absent: top navigation (the workbench may never steer the MengBot window),
+ * modals, pointer lock, presentation and storage access.
  */
-export function canvasRuntimeDocument(template: string, baseUri: string): string {
-  if (!template.includes(RUNTIME_SCRIPT_ATTRIBUTE) || !template.includes(BRIDGE_SCRIPT_ATTRIBUTE) || !template.includes(RUNTIME_HTML_TAG)) {
-    throw new Error("The canvas workflow runtime template is missing its scripts or embed marker.");
-  }
-  const asset = (file: string) => escapeAttribute(new URL(`./canvas-workflow/${file}`, baseUri).href);
-  return template
-    .replace(RUNTIME_HTML_TAG, EMBEDDED_RUNTIME_HTML_TAG)
-    .replace(RUNTIME_SCRIPT_ATTRIBUTE, `src="${asset("runtime.js")}"`)
-    .replace(BRIDGE_SCRIPT_ATTRIBUTE, `src="${asset("host-bridge.js")}"`);
-}
+export const MXAI_WORKBENCH_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads";
+
+/** Permissions Policy delegated to the frame; the host's own permission handlers still decide each request. */
+export const MXAI_WORKBENCH_ALLOW = "fullscreen; autoplay; clipboard-write; encrypted-media";
+
+type FrameStatus = "loading" | "loaded" | "timeout" | "error";
 
 /**
- * The bundled canvas workflow runtime, isolated in a script-only sandbox inside the real
- * app's main-view slot. It is an interactive local demo: no bot, model, storage or publishing bridge.
+ * Dedicated embed shell for the MXAI online workbench.
+ *
+ * The frame is mounted immediately so it can actually load. A status layer covers it until the
+ * frame's load event, then gets out of the way for good. Load only means the frame fired its
+ * load event — it says nothing about whether MXAI is logged in or finished rendering.
  */
 export function CanvasWorkflowPage() {
   const { dispatch } = useStore();
-  const frameRef = useRef<HTMLIFrameElement>(null);
-  const [documentHtml, setDocumentHtml] = useState<string | null>(null);
-  const [status, setStatus] = useState<RuntimeStatus>("loading");
   const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState<FrameStatus>("loading");
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
 
+  // React does not wire `error` on an iframe element, so listen to the node itself. A failed
+  // navigation does not always emit it either; the timeout above stays the dependable signal.
   useEffect(() => {
-    let live = true;
-    setStatus("loading");
-    setDocumentHtml(null);
-    const load = async () => {
-      try {
-        const response = await fetch(canvasRuntimeEntryUrl(document.baseURI));
-        if (!response.ok) throw new Error(`Canvas runtime request failed with ${response.status}.`);
-        const template = await response.text();
-        const next = canvasRuntimeDocument(template, document.baseURI);
-        if (live) setDocumentHtml(next);
-      } catch {
-        if (live) setStatus("error");
-      }
-    };
-    void load();
-    return () => {
-      live = false;
-    };
+    const node = frameRef.current;
+    if (!node) return;
+    const onFrameError = () => setStatus("error");
+    node.addEventListener("error", onFrameError);
+    return () => node.removeEventListener("error", onFrameError);
   }, [attempt]);
 
   useEffect(() => {
-    const receive = (event: MessageEvent) => {
-      const frame = frameRef.current;
-      if (!frame || event.source !== frame.contentWindow) return;
-      const data: unknown = event.data;
-      if (!data || typeof data !== "object") return;
-      const message = data as { source?: unknown; type?: unknown; view?: unknown };
-      if (message.source !== CANVAS_RUNTIME_SOURCE) return;
-      if (message.type === "ready") {
-        setStatus("ready");
-        return;
-      }
-      if (message.type === "error") {
-        setStatus("error");
-        return;
-      }
-      if (message.type !== "navigate") return;
-      const action = canvasWorkflowNavigation(message.view);
-      if (action) dispatch(action);
-    };
-    window.addEventListener("message", receive);
-    return () => window.removeEventListener("message", receive);
-  }, [dispatch]);
+    if (status !== "loading") return;
+    const timer = window.setTimeout(() => {
+      setStatus((current) => (current === "loading" ? "timeout" : current));
+    }, MXAI_WORKBENCH_LOAD_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [attempt, status]);
+
+  // A new key is the only way this shell asks for a fresh load: it drops the old document and
+  // its state, so every retry/reload starts from the same honest "loading" state.
+  const reload = () => {
+    setStatus("loading");
+    setAttempt((value) => value + 1);
+  };
+  const openInBrowser = () => {
+    void openExternalLink(MXAI_WORKBENCH_URL).catch(() => undefined);
+  };
+
+  // Main hands each app window a private frame name; the app's frame guard only lets that frame
+  // load a foreign page (electron/app-frame-guard.mjs). Absent in a plain browser.
+  const frameName = window.ogb?.webPanelFrame;
+  const stalled = status === "timeout" || status === "error";
 
   return (
     <section
       data-canvas-workflow=""
+      data-canvas-workflow-status={status}
       aria-label="画布工作流"
-      className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#121212] text-[#f5f5f5]"
+      aria-busy={status === "loading"}
+      className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink"
     >
-      {status === "error" ? (
-        <div role="alert" className="flex h-full w-full items-center justify-center p-6">
-          <div className="max-w-sm rounded-2xl border border-white/10 bg-[#181e28] p-6 text-center">
-            <p className="text-[15px] font-medium">画布工作流暂时无法加载</p>
-            <p className="mt-2 text-sm text-white/60">请重试，当前工作区不会受影响。</p>
-            <button
-              type="button"
-              onClick={() => setAttempt((value) => value + 1)}
-              className="mt-4 rounded-lg bg-[#1084fe] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b94ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#459ffe]"
-            >
-              重试
-            </button>
-          </div>
-        </div>
-      ) : documentHtml ? (
+      <header className="flex shrink-0 items-center gap-2 border-b border-hairline/40 bg-app px-4 py-2.5">
+        <Sparkles size={16} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+        <h1 className="min-w-0 truncate text-[14px] font-semibold text-ink">MXAI 工作台</h1>
+        <span className="shrink-0 rounded-full border border-hairline/60 px-2 py-0.5 text-[11px] leading-4 text-ink-secondary">在线版</span>
+        <div className="min-w-0 flex-1" />
+        <button
+          type="button"
+          data-canvas-workflow-reload=""
+          className="ui-icon-button shrink-0"
+          aria-label={t("webPanels.page.reload")}
+          title={t("webPanels.page.reload")}
+          onClick={reload}
+        >
+          <RotateCw size={16} aria-hidden="true" />
+        </button>
+        <button type="button" data-canvas-workflow-open-external="" className="ui-button shrink-0" onClick={openInBrowser}>
+          <ExternalLink size={14} aria-hidden="true" />
+          {t("webPanels.page.openInBrowser")}
+        </button>
+        <button
+          type="button"
+          data-canvas-workflow-back=""
+          className="ui-button shrink-0"
+          onClick={() => dispatch({ type: "showChat" })}
+        >
+          <Home size={14} aria-hidden="true" />
+          {t("webPanels.page.backHome")}
+        </button>
+      </header>
+
+      <div className="relative min-h-0 min-w-0 flex-1">
         <iframe
+          key={attempt}
           ref={frameRef}
           data-canvas-workflow-frame=""
-          title="画布工作流"
-          srcDoc={documentHtml}
-          sandbox="allow-scripts"
-          referrerPolicy="no-referrer"
-          className="block h-full w-full border-0 bg-[#121212]"
+          src={MXAI_WORKBENCH_URL}
+          name={frameName}
+          title="MXAI 工作台"
+          sandbox={MXAI_WORKBENCH_SANDBOX}
+          allow={MXAI_WORKBENCH_ALLOW}
+          onLoad={() => setStatus("loaded")}
+          className="block h-full w-full border-0 bg-app"
         />
-      ) : (
-        <div role="status" className="flex h-full w-full items-center justify-center text-sm text-white/60">
-          正在加载画布工作流…
-        </div>
-      )}
+
+        {status === "loading" ? (
+          <div
+            data-canvas-workflow-loading=""
+            role="status"
+            aria-live="polite"
+            className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-app px-6 text-center"
+          >
+            <span className="size-5 animate-spin rounded-full border-2 border-hairline border-t-ink-secondary motion-reduce:animate-none" aria-hidden="true" />
+            <p className="text-sm text-ink-secondary">正在加载 MXAI 工作台…</p>
+          </div>
+        ) : null}
+
+        {stalled ? (
+          <div
+            data-canvas-workflow-error={status}
+            role="alert"
+            className="absolute inset-0 flex items-center justify-center bg-app/95 p-6 backdrop-blur-sm"
+          >
+            <div className="max-w-sm rounded-2xl border border-hairline/60 bg-app p-6 text-center shadow-lg">
+              <p className="text-[15px] font-medium text-ink">
+                {status === "timeout" ? "MXAI 工作台加载较慢或未能完成" : "MXAI 工作台未能加载"}
+              </p>
+              <p className="mt-2 text-sm text-ink-secondary">可以重试，或在浏览器中打开。</p>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <button type="button" data-canvas-workflow-retry="" className="ui-button ui-button-primary" onClick={reload}>
+                  <RotateCw size={14} aria-hidden="true" />
+                  重试
+                </button>
+                <button type="button" data-canvas-workflow-open-external="" className="ui-button" onClick={openInBrowser}>
+                  <ExternalLink size={14} aria-hidden="true" />
+                  {t("webPanels.page.openInBrowser")}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }

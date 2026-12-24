@@ -58,6 +58,7 @@ import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs
 import { appPermissionHandlers, externalLinkFailureMessage, externalLinkUrl } from "./app-permissions.mjs";
 import { appFrameNavigationAllowed, createPanelFrameLookup, isAppLink } from "./app-frame-guard.mjs";
 import { writeClipboardText } from "./clipboard-write.mjs";
+import { MXAI_WORKBENCH_ORIGIN } from "../shared/mxai-workbench.mjs";
 import {
   ensureManagedComposioCredentials,
   managedComposioAccess,
@@ -3647,6 +3648,8 @@ registerSiteDomainIpc(ipcMain);
     activeRemoteMicrophone: () => activeEnvironment(environmentsState)?.microphone === true,
     askRemoteMicrophone,
     homeOrigin: () => homeWindow.placeOrigin(),
+    // The vendor's workbench, framed in the main view; see embeddedWorkbenchPermissionAllowed.
+    workbenchOrigin: () => MXAI_WORKBENCH_ORIGIN,
   });
   session.defaultSession.setPermissionRequestHandler(appPermissions.request);
   session.defaultSession.setPermissionCheckHandler(appPermissions.check);

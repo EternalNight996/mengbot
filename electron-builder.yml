@@ -37,6 +37,7 @@ files:
   # 桌面主进程与服务端共用的协议/规则模块（2026-11-17 从 electron/*.mjs 上移到 shared/runtime）
   - shared/runtime/**
   - shared/account-device.mjs
+  - shared/mxai-workbench.mjs
   - "!shared/runtime/**/*.test.*"
   - "!electron/**/*.test.*"
   - "!electron/**/*.node-test.mjs"
