@@ -286,7 +286,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   // Opening another page (Tools row, bottom tab, settings) still gets the drawer out of the way on both.
   useEffect(() => {
     setDrawerOpen(false);
-  }, [state.activeView, state.pluginsOpen, state.settingsOpen]);
+    // Switching workspace can change the context while the view stays "chat" (for example closing the 商城 overlay);
+    // the phone drawer still has to get out of the way.
+  }, [state.activeView, state.activeWorkspaceId, state.pluginsOpen, state.settingsOpen]);
 
   useEffect(() => {
     if (state.activeView === "routines" && previousViewRef.current !== "routines") {

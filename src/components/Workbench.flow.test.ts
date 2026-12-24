@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   WorkbenchArtifactPage, WorkbenchPrefsSnapshot, WorkbenchProject, WorkbenchProjectSession, WorkbenchTaskCheck,
 } from "@/lib/workbench-api";
+import { isWorkspaceMember, resetWorkspaceMembersForTests } from "@/lib/workspace-preferences";
 
 const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), state: {} as Record<string, unknown> }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }) }));
@@ -190,6 +191,8 @@ describe("workbench home starts real host-bound conversations", () => {
 
   it("launches through the host once, ignores a second click while in flight, then opens the returned bound thread", async () => {
     setHome();
+    localStorage.clear();
+    resetWorkspaceMembersForTests();
     let release!: (value: unknown) => void;
     host.launch.mockReturnValue(new Promise((resolve) => { release = resolve; }));
     mount(createElement(WorkbenchPage));
@@ -204,11 +207,17 @@ describe("workbench home starts real host-bound conversations", () => {
     click(card);
     expect(host.launch).toHaveBeenCalledTimes(1);
     expect(fixture.dispatch).not.toHaveBeenCalled();
+    // Launching is not confirmed yet, so the workbench is not optimistically joined either.
+    expect(isWorkspaceMember(SHORT_VIDEO)).toBe(false);
 
     await act(async () => { release({ botId: "flow-bot", threadId: "bound-thread", task: { threadId: "bound-thread" } }); });
     await flush();
     expect(fixture.dispatch).toHaveBeenCalledTimes(1);
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "flow-bot", threadId: "bound-thread" });
+    // The host-confirmed launch joins the workbench to the workspace list (the real store keeps the switcher on it).
+    expect(isWorkspaceMember(SHORT_VIDEO)).toBe(true);
+    localStorage.clear();
+    resetWorkspaceMembersForTests();
   });
 
   it("shows a host refusal visibly and never pretends the task opened", async () => {

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CloudFilesState } from "../../electron/cloud-sync.mjs";
 import { setLocale } from "@/lib/i18n";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
+import { addWorkspaceMember, resetWorkspaceMembersForTests } from "@/lib/workspace-preferences";
 import { BotEditorStore, initialState, type AppState, type useStore } from "@/state/store";
 
 const mode = vi.hoisted(() => ({ advanced: false }));
@@ -19,66 +20,68 @@ const dispatch = vi.fn(), off = vi.fn();
 function bridge(phase: CloudFilesState["phase"]) {
   window.ogb = { cloudAccount: { files: { state: vi.fn().mockResolvedValue(files(phase)), onState: (callback: typeof emit) => { emit = callback; return off; } } } } as unknown as typeof window.ogb;
 }
+/** Cloud files joined and selected: the workspace where the Files built-in tool row is its own only entry. */
+const filesWorkspace: Partial<AppState> = { activeView: "files", activeWorkspaceId: "tool:files" };
 async function render(density: SidebarDensity = "comfortable", state: Partial<AppState> = {}, rail = false) {
   const store = { state: { ...initialState, ...state }, dispatch } as unknown as ReturnType<typeof useStore>;
   act(() => root.unmount());
   root = createRoot(host);
   await act(async () => root.render(createElement(BotEditorStore, { value: store, children: createElement(SidebarFooterNav, { density, rail }) })));
 }
-const row = () => host.querySelector<HTMLButtonElement>('[data-sidebar-nav="files"]');
+const row = () => host.querySelector<HTMLButtonElement>('[data-sidebar-nav="tool:files"]');
 
 beforeEach(() => {
   setLocale("en");
   mode.advanced = false; dispatch.mockReset(); off.mockReset();
+  localStorage.clear(); resetWorkspaceMembersForTests();
+  addWorkspaceMember("tool:files");
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); delete window.ogb; localStorage.removeItem("mengbot.sidebarToolsVisible.v1"); });
+afterEach(() => { act(() => root.unmount()); host.remove(); delete window.ogb; localStorage.clear(); resetWorkspaceMembersForTests(); });
 
-it("leaves Files out of Simple mode's rail, since the account menu holds it", async () => {
+it("keeps Files off the rail even when joined and ready: the rail switches through its compact top switcher", async () => {
   bridge("idle");
-  await render("icons", {}, true);
+  await render("icons", filesWorkspace, true);
   expect(row()).toBeNull();
 });
 
-it("shows Files in Simple mode's icon column once My Cloud is Ready, and opens it", async () => {
-  // Simple mode hides the Tools column by default; this is the person turning it on.
-  localStorage.setItem("mengbot.sidebarToolsVisible.v1", "1");
+it("shows the joined Files tool in the icons density once My Cloud is Ready, active and re-selectable", async () => {
   bridge("idle");
-  await render("icons");
+  await render("icons", filesWorkspace);
   expect(row()!.getAttribute("aria-label")).toBe("Files");
+  expect(row()!.getAttribute("aria-current")).toBe("page");
   await act(async () => row()!.click());
-  expect(dispatch).toHaveBeenCalledWith({ type: "showFiles" });
+  expect(dispatch).toHaveBeenCalledWith({ type: "selectWorkspace", id: "tool:files" });
 });
 
-it("hides Files without a Ready My Cloud, and shows it when main says My Cloud is Ready", async () => {
-  mode.advanced = true;
+it("never lists Files while My Cloud is not Ready, shows it when main reports Ready and hides it again otherwise", async () => {
   bridge("unavailable");
-  await render();
+  await render("comfortable", filesWorkspace);
   expect(row()).toBeNull();
+  // Unavailable means the workspace falls back to the default three entries.
+  expect([...host.querySelectorAll<HTMLElement>("[data-sidebar-nav]")].map((node) => node.dataset.sidebarNav)).toEqual(["mengbot", "automations", "workspace-hub"]);
   await act(async () => emit(files("syncing")));
   expect(row()).toBeTruthy();
   await act(async () => emit(files("unavailable")));
   expect(row()).toBeNull();
   delete window.ogb;
-  await render();
+  await render("comfortable", filesWorkspace);
   expect(row()).toBeNull();
 });
 
-it("keeps Files while signed out or offline, so the page can say what to do", async () => {
-  mode.advanced = true;
+it("keeps the joined Files tool while signed out or offline, so the page can say what to do", async () => {
   bridge("signed-out");
-  await render();
+  await render("comfortable", filesWorkspace);
   expect(row()).toBeTruthy();
   await act(async () => emit(files("offline")));
   expect(row()).toBeTruthy();
 });
 
-it("in Advanced mode, Files is a row under Tools after Team map, highlighted while open", async () => {
-  mode.advanced = true;
+it("shows Files as the selected tool's own row with no old toolbar around it, and unsubscribes on unmount", async () => {
   bridge("idle");
-  await render("comfortable", { activeView: "files" });
-  const html = host.innerHTML;
-  expect(html.indexOf('data-sidebar-nav="team-map"')).toBeLessThan(html.indexOf('data-sidebar-nav="files"'));
+  await render("comfortable", filesWorkspace);
+  expect([...host.querySelectorAll<HTMLElement>("[data-sidebar-nav]")].map((node) => node.dataset.sidebarNav)).toEqual(["tool:files"]);
+  expect(host.innerHTML).not.toContain('data-sidebar-nav="team-map"');
   expect(row()!.getAttribute("aria-current")).toBe("page");
   act(() => root.unmount());
   expect(off).toHaveBeenCalledOnce();

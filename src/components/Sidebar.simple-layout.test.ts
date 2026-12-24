@@ -315,9 +315,16 @@ describe("Simple-mode sidebar layout", () => {
     const top = () => render().tree.find((node) => node.props["data-sidebar-rail-top"] !== undefined)!;
     const plus = () => nodes(top().props.children).find((node) => node.type === "button" && node.props["aria-label"] === "New or share")!;
     expect(plus().props.className).toEqual(expect.stringContaining("size-9"));
-    (plus().props.onClick as () => void)();
+    // Sidebar is invoked as a plain function in this layout test, so React never attaches the + button's ref:
+    // hand togglePlus the same measured rect the DOM would give it.
+    const measured = { getBoundingClientRect: () => ({ top: 8, bottom: 40, left: 12, right: 44, width: 32, height: 32 }), contains: () => false };
+    const button = plus();
+    (button.props.ref as ((node: unknown) => void) | undefined)?.(measured);
+    (button.props.onClick as () => void)();
     const menu = nodes(top().props.children).find((node) => /\bmin-w-\[200px\]/.test(node.props.className ?? ""))!;
-    expect(menu.props.className).toEqual(expect.stringContaining("left-full top-0"));
+    // The rail's menu is portalled at fixed coordinates beside the measured + button (rect.top, rect.right + 16).
+    expect(menu.props.className).toEqual(expect.stringContaining("fixed"));
+    expect(menu.props.style).toMatchObject({ top: 8, left: 60 });
     expect(menu.props.className).toEqual(expect.stringContaining("rounded-[var(--radius-menu)]"));
     const item = (label: string) => nodes(top().props.children).find((node) => node.type === "button" && nodes(node.props.children).concat(node).some((part) => Children.toArray(part.props.children).includes(label)));
     expect(item("Create department"), "Simple makes a department from its bots, by dragging one onto another or from a bot's menu").toBeUndefined();
@@ -333,7 +340,10 @@ describe("Simple-mode sidebar layout", () => {
     fixture.state = { ...fixture.state, bots: [bot("atlas", { chiefOfStaff: true }), bot("bea")] };
     const openMenu = () => {
       const plus = () => render().tree.find((node) => node.type === "button" && node.props["aria-label"] === "New or share")!;
-      (plus().props.onClick as () => void)();
+      const measured = { getBoundingClientRect: () => ({ top: 8, bottom: 40, left: 12, right: 44, width: 32, height: 32 }), contains: () => false };
+      const button = plus();
+      (button.props.ref as ((node: unknown) => void) | undefined)?.(measured);
+      (button.props.onClick as () => void)();
       const tree = render().tree;
       return (label: string) => tree.find((node) => node.type === "button" && nodes(node.props.children).concat(node).some((part) => Children.toArray(part.props.children).includes(label)));
     };

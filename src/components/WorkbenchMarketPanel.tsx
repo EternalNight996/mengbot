@@ -3,6 +3,7 @@ import { Check, LayoutGrid, Loader2, RefreshCw } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { loadWorkbenchCatalog, useWorkbenchCatalog } from "@/lib/workbench-catalog";
+import { addWorkspaceMember } from "@/lib/workspace-preferences";
 import {
   fetchWorkbenchMarket,
   isWorkbenchMarketUnavailable,
@@ -337,6 +338,10 @@ function MarketView({ query }: { query: string }) {
     setNotice(null);
     try {
       const result = await mutateWorkbenchRelease(kind, { id: item.id, version });
+      // The host confirmed the install: the new workbench joins the workspace list right away, so the
+      // top-left switcher (subscribed to both the membership store and the catalog) offers it.
+      // Updates, rollbacks and activations of an existing workbench never add a new member here.
+      if (kind === "install") addWorkspaceMember(item.id);
       if (!mountedRef.current) {
         // The panel closed mid-flight; the host still changed state, so keep the shared catalog fresh.
         void loadWorkbenchCatalog(true);

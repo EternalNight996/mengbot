@@ -1,5 +1,5 @@
-import { AudioLines, Cloud, FolderOpen, Globe, LayoutGrid, UsersRound, Workflow, Zap } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Cloud } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useAppTriggers } from "@/lib/app-triggers";
 import { automationsFrom, hasUnseenProblemRun } from "@/lib/automations";
@@ -8,78 +8,61 @@ import { useCloudFilesReady } from "@/lib/cloud-files";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { openMarketHub, useMarketHub } from "@/lib/market-hub";
-import { MALL_WEB_PANEL } from "@/lib/web-panels";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
+import { useWorkbenchPrefs } from "@/lib/workbench-api";
+import { useWorkbenchCatalog } from "@/lib/workbench-catalog";
+import {
+  WORKSPACE_TONE_CLASS,
+  runWorkspaceRow,
+  workspaceAvailability,
+  workspaceRows,
+  type WorkspaceRow,
+} from "@/lib/workspace-entries";
+import { useWorkspaceMembers } from "@/lib/workspace-preferences";
 import { useStore } from "@/state/store";
 import type { CloudAccountState } from "../../electron/cloud-account.mjs";
 
 import { MarketIcon } from "./MarketIcon";
-import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { UpdateIndicator } from "./UpdateIndicator";
+import { WorkspaceIcon } from "./WorkspaceIcon";
 
-
-/** A row's icon sits on its own tinted tile: four tools read as four things, not four grey glyphs. */
-type NavTone = "amber" | "violet" | "sky" | "teal" | "slate";
-const NAV_TONE: Record<NavTone, string> = {
-  amber: "bg-amber-500/15 text-amber-500",
-  violet: "bg-violet-500/15 text-violet-500",
-  sky: "bg-sky-500/15 text-sky-500",
-  teal: "bg-teal-500/15 text-teal-500",
-  slate: "bg-slate-500/15 text-slate-500",
-};
-
-function NavRow({
-  id,
-  label,
-  icon,
-  tone,
-  active = false,
-  attention = false,
-  iconsOnly,
-  rail = false,
-  tourId,
-  ariaLabel,
-  onClick,
-}: {
-  id: string;
-  label: string;
-  active?: boolean;
-  attention?: boolean;
-  icon: (active: boolean) => ReactNode;
-  tone?: NavTone;
+/** A workspace tool row: its icon sits on a tinted tile, and its label, active state and click all come from the derived row. */
+function NavRow({ row, iconsOnly, attention, glyphSize, onClick }: {
+  row: WorkspaceRow;
   iconsOnly: boolean;
-  rail?: boolean;
-  tourId?: string;
-  /** A label a screen reader always hears, even where the row shows its words (the Market's fixed entry). */
-  ariaLabel?: string;
+  attention: boolean;
+  glyphSize: number;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      data-tour={tourId}
-      data-sidebar-nav={id}
+      data-tour={row.tourId}
+      data-sidebar-nav={row.navId}
+      data-workspace-row={row.navId}
       onClick={onClick}
-      aria-label={ariaLabel ?? (iconsOnly ? label : undefined)}
-      title={ariaLabel ?? (iconsOnly ? label : undefined)}
-      aria-current={active ? "page" : undefined}
+      aria-label={iconsOnly ? row.label : undefined}
+      title={iconsOnly ? row.label : row.subtitle}
+      aria-current={row.active ? "page" : undefined}
       className={cn(
         "relative flex items-center rounded-xl transition-colors",
-        rail ? "size-9 shrink-0 justify-center" : iconsOnly ? "mx-auto size-[46px] shrink-0 justify-center" : "w-full min-h-9 gap-3 px-3 py-1.5 text-left",
-        active ? "bg-raised text-ink" : "text-ink hover:bg-raised/50",
+        iconsOnly ? "mx-auto size-[46px] shrink-0 justify-center" : "w-full min-h-9 gap-3 px-3 py-1.5 text-left",
+        row.active ? "bg-raised text-ink" : "text-ink hover:bg-raised/50",
       )}
     >
       <span className={cn(
         "flex size-6 shrink-0 items-center justify-center rounded-[7px] transition-colors",
-        tone ? NAV_TONE[tone] : "text-ink-secondary",
-        active && "ring-1 ring-current/30",
-      )}>{icon(active)}</span>
-      {!iconsOnly && <span className="flex-1 truncate text-[14px] font-medium leading-5">{label}</span>}
+        WORKSPACE_TONE_CLASS[row.tone],
+        row.active && "ring-1 ring-current/30",
+      )}>
+        <WorkspaceIcon name={row.icon} size={glyphSize} />
+      </span>
+      {!iconsOnly && <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-5">{row.label}</span>}
       {attention && (
         <span
-          data-testid="routines-attention"
-          className={cn("size-2 shrink-0 rounded-full bg-danger", iconsOnly && (rail ? "absolute right-1 top-1" : "absolute right-2 top-2"))}
+          data-testid={row.attention ? "routines-attention" : "cloud-console-attention"}
+          className={cn("size-2 shrink-0 rounded-full bg-danger", iconsOnly && "absolute right-2 top-2")}
         />
       )}
     </button>
@@ -166,157 +149,60 @@ function useCloudAttention(): boolean {
   return attention;
 }
 
+/**
+ * The tools column, derived from the selected workspace:
+ * - the default MengBot workspace lists exactly [MengBot, 自动化, 工作空间];
+ * - a real workbench lists its home plus its manifest's task cards;
+ * - a built-in tool or pinned page lists only itself.
+ * The old hard-coded toolbar (AI语音/工作台/开箱商城/画布工作流/指挥中心/云端管理台/商城/files/pinned pages)
+ * no longer lives here: those tools are built-in entries of the workspace hub and appear here only once joined.
+ * The rows are always visible (no folded "Tools" header) so the default workspace really shows its three entries.
+ */
 export function SidebarFooterNav({
   density,
   rail = false,
-  collapsed = false,
-  onToggleCollapsed,
 }: {
   density: SidebarDensity;
+  /** Kept for callers: the rail has its own footer and switches workspaces through the compact top switcher. */
   rail?: boolean;
+  /** Legacy folding props are accepted but ignored: the workspace rows stay visible. */
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
 }) {
   const { state, dispatch } = useStore();
   const webPanels = useWebPanels();
+  const members = useWorkspaceMembers();
+  const catalog = useWorkbenchCatalog();
+  const prefs = useWorkbenchPrefs();
+  const filesReady = useCloudFilesReady();
   const iconsOnly = density === "icons";
-  // 工具栏常驻：不再跟「高级模式」绑定，也不因为侧栏折叠而消失——这是产品要求"一直在"的那条。
-  const glyphSize = iconsOnly && !rail ? 17 : 15;
+  const glyphSize = iconsOnly ? 17 : 15;
   const automationsNeedYou = useAutomationsNeedYou();
   const cloudAttention = useCloudAttention();
-  const automationsRow = <NavRow
-    id="automations"
-    label={t("sidebar.nav.automations")}
-    tourId="nav-automations"
-    iconsOnly={iconsOnly}
-    active={state.activeView === "routines"}
-    attention={automationsNeedYou}
-    icon={() => <Zap size={glyphSize} />}
-    tone="amber"
-    onClick={() => dispatch({ type: "showRoutines", view: "list" })}
-  />;
-  const canvasWorkflowRow = <NavRow
-    id="canvas-workflow"
-    label={t("sidebar.nav.canvasWorkflow")}
-    iconsOnly={iconsOnly}
-    active={state.activeView === "canvas-workflow"}
-    icon={() => <Workflow size={glyphSize} />}
-    tone="sky"
-    onClick={() => dispatch({ type: "showCanvasWorkflow" })}
-  />;
-  const filesRow = useCloudFilesReady() && <NavRow
-    id="files"
-    label={t("sidebar.nav.files")}
-    iconsOnly={iconsOnly}
-    rail={rail}
-    active={state.activeView === "files"}
-    icon={() => <FolderOpen size={glyphSize} />}
-    tone="sky"
-    onClick={() => dispatch({ type: "showFiles" })}
-  />;
-  // Only a desktop that talks to Cloud has a console to open; a remote page has no account bridge here.
-  const cloudConsoleRow = !rail && !window.ogb?.remoteClient?.active && window.ogb?.cloudAccount && <NavRow
-    id="cloud-console"
-    label={t("sidebar.nav.cloudConsole")}
-    iconsOnly={iconsOnly}
-    active={state.activeView === "cloud-console"}
-    attention={cloudAttention}
-    icon={() => <Cloud size={glyphSize} />}
-    tone="teal"
-    onClick={() => dispatch({ type: "showCloudConsole" })}
-  />;
-  // The Tools column is always here; Simple mode merely starts it folded (lib/sidebar-defaults).
+  const rows = workspaceRows({
+    members, catalog, prefs, webPanels,
+    availability: workspaceAvailability(filesReady),
+    activeWorkspaceId: state.activeWorkspaceId,
+    activeView: state.activeView,
+    workbenchFocus: state.workbenchFocus,
+  });
   if (rail) return null;
-
-  // The mall this build ships for: the first place in Tools, above the person's own pinned pages, and never
-  // removable — it is the one page every window has without setting anything up.
-  const mallRow = <NavRow
-    id={`web-panel-${MALL_WEB_PANEL.id}`}
-    label={MALL_WEB_PANEL.name}
-    iconsOnly={iconsOnly}
-    active={state.activeView === "web-panel" && state.webPanelId === MALL_WEB_PANEL.id}
-    icon={() => <Globe size={glyphSize} />}
-    tone="slate"
-    onClick={() => dispatch({ type: "showWebPanel", id: MALL_WEB_PANEL.id })}
-  />;
-
-  const rows = (
-    <>
-      <NavRow
-        id="ai-voice"
-        label={t("sidebar.nav.aiVoice")}
-        tourId="nav-ai-voice"
-        iconsOnly={iconsOnly}
-        active={state.activeView === "ai-voice"}
-        icon={() => <AudioLines size={glyphSize} />}
-        tone="sky"
-        onClick={() => dispatch({ type: "showAiVoice" })}
-      />
-      <NavRow
-        id="workbenches"
-        label={t("sidebar.nav.workbenches")}
-        iconsOnly={iconsOnly}
-        active={state.activeView === "workbench"}
-        icon={() => <LayoutGrid size={glyphSize} />}
-        tone="violet"
-        onClick={() => dispatch({ type: "showWorkbenches" })}
-      />
-      {mallRow}
-      {automationsRow}
-      {canvasWorkflowRow}
-      {(
-        <NavRow
-          id="team-map"
-          label={t("sidebar.nav.teamMap")}
-          tourId="team-tools"
-          iconsOnly={iconsOnly}
-          active={state.activeView === "team-map"}
-          icon={() => <UsersRound size={glyphSize} />}
-          tone="violet"
-          onClick={() => dispatch({ type: "showTeamMap" })}
-        />
-      )}
-      {filesRow}
-      {cloudConsoleRow}
-      {/* The market is a storefront, not a setting: one row here, and the panel it opens carries its own tools. */}
-      <NavRow
-        id="market"
-        label={t("sidebar.nav.market")}
-        iconsOnly={iconsOnly}
-        active={false}
-        icon={() => <MarketIcon size={glyphSize} />}
-        tone="amber"
-        onClick={() => openMarketHub("templates")}
-      />
-      {webPanels.map((panel) => (
-        <NavRow
-          key={panel.id}
-          id={`web-panel-${panel.id}`}
-          label={panel.name}
-          iconsOnly={iconsOnly}
-          active={state.activeView === "web-panel" && state.webPanelId === panel.id}
-          icon={() => <Globe size={glyphSize} />}
-          tone="slate"
-          onClick={() => dispatch({ type: "showWebPanel", id: panel.id })}
-        />
-      ))}
-    </>
-  );
-
+  const rendered = rows.map((row) => (
+    <NavRow
+      key={row.navId}
+      row={row}
+      iconsOnly={iconsOnly}
+      glyphSize={glyphSize}
+      attention={(row.attention === true && automationsNeedYou) || (row.navId === "tool:cloud-console" && cloudAttention)}
+      onClick={() => runWorkspaceRow(row, dispatch)}
+    />
+  ));
   if (iconsOnly) {
-    return <nav data-tour="tools" aria-label={t("sidebar.tools")} className="flex flex-col items-center gap-1">{rows}</nav>;
+    return <nav data-tour="tools" aria-label={t("sidebar.tools")} className="flex flex-col items-center gap-1">{rendered}</nav>;
   }
   return (
     <div data-tour="tools">
-      <SidebarSectionHeader
-        name={t("sidebar.tools")}
-        collapsed={collapsed}
-        alert={collapsed && automationsNeedYou}
-        onToggle={onToggleCollapsed}
-        reorderable={false}
-        dragging={false}
-      />
-      {!collapsed && <nav aria-label={t("sidebar.tools")} data-tools-layout="rows" className="flex flex-col gap-0.5">{rows}</nav>}
+      <nav aria-label={t("sidebar.tools")} data-tools-layout="rows" className="flex flex-col gap-0.5">{rendered}</nav>
     </div>
   );
 }

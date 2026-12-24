@@ -99,6 +99,9 @@ describe("sidebar top row", () => {
     lights: row.indexOf("data-traffic-light-space"),
     slot: row.indexOf("data-sidebar-top-slot"),
     spacer: row.indexOf("data-sidebar-top-spacer"),
+    // The product workspace switcher leads the slot; the native device switcher stays at its right (inline pill).
+    workspace: row.indexOf("data-sidebar-top-workspace"),
+    productSwitcher: row.indexOf('data-workspace-switcher="full"'),
     switcher: row.indexOf('data-workspace-switcher="inline"'),
     buttons: row.indexOf("data-sidebar-top-buttons"),
   });
@@ -109,18 +112,21 @@ describe("sidebar top row", () => {
     const html = render();
     const row = topRow(html);
     expect(row).toMatch(/^data-sidebar-top-row="true" class="[^"]*\bitems-center\b[^"]*\bh-12\b[^"]*" style="-webkit-app-region:drag"/);
-    const { lights, slot, spacer, switcher, buttons } = order(row);
+    const { lights, slot, spacer, workspace, productSwitcher, switcher, buttons } = order(row);
     expect(lights).toBe(-1);
     expect(slot).toBeGreaterThan(-1);
-    expect(spacer).toBeGreaterThan(slot);
-    expect(switcher).toBeGreaterThan(spacer);
+    expect(spacer).toBe(-1);
+    expect(workspace).toBeGreaterThan(slot);
+    expect(productSwitcher).toBeGreaterThan(workspace);
+    expect(switcher).toBeGreaterThan(productSwitcher);
     expect(buttons).toBeGreaterThan(switcher);
     expect(row.slice(buttons).match(/<button/g)).toHaveLength(1);
     const rowClasses = classesOf(row, "data-sidebar-top-row");
     expect(rowClasses).toEqual(expect.arrayContaining(["relative", "pl-4", "pr-2"]));
     expect(rowClasses).not.toContain("px-4");
     expect(classesOf(row, "data-sidebar-top-slot")).toEqual(expect.arrayContaining(["@container/sidebar-top", "min-w-0", "flex-1"]));
-    expect(row).toContain('<div data-sidebar-top-spacer="true" class="min-w-0 flex-1 @min-[96px]/sidebar-top:min-w-6"></div>');
+    expect(row).toContain('<div data-sidebar-top-workspace="true" class="flex min-w-0 flex-1 items-center"><button type="button" data-workspace-switcher="full"');
+    expect(row).toContain('aria-label="Switch to: MengBot Home"');
     const switcherClasses = classesOf(row, "data-sidebar-top-switcher");
     expect(switcherClasses).toEqual(expect.arrayContaining(["min-w-0", "max-w-[140px]"]));
     expect(switcherClasses).not.toContain("flex-1");
@@ -140,7 +146,12 @@ describe("sidebar top row", () => {
     const row = topRow(html);
     expect(row, "the bot tiles rise into the rest of the corner: no drag region, no clicks but the buttons'").toMatch(/^data-sidebar-top-row="corner" class="[^"]*\bpointer-events-none\b[^"]*\bh-\[34px\][^"]*\bitems-start\b[^"]*">/);
     expect(classesOf(row, "data-sidebar-top-row")).toEqual(expect.arrayContaining(["justify-end", "px-1.5", "pt-1.5"]));
-    expect(row).not.toContain("data-workspace-switcher");
+    // The framed corner holds the product workspace switcher (clickable inside the pointer-events-none corner) ...
+    expect(row).toContain('data-workspace-switcher="full"');
+    expect(row).toContain('aria-label="Switch to: MengBot Home"');
+    expect(row).not.toContain('data-workspace-switcher="inline"');
+    expect(row).not.toContain("data-sidebar-rail-top");
+    // ... and never the native device/server pill in Simple mode.
     expect(html).not.toContain("Switch server:");
     const { lights, slot, buttons } = order(row);
     expect(lights).toBe(-1);
@@ -166,10 +177,12 @@ describe("sidebar top row", () => {
       expect(row).not.toContain("data-traffic-light-space");
       expect(row).not.toContain("bg-[#ff5f57]");
       expect(classesOf(row, "data-sidebar-top-row")).toEqual(expect.arrayContaining(["relative", "h-12", "pl-4", "pr-2"]));
-      const { slot, spacer, switcher, buttons } = order(row);
+      const { slot, spacer, workspace, productSwitcher, switcher, buttons } = order(row);
       expect(slot).toBeGreaterThan(-1);
-      expect(spacer).toBeGreaterThan(slot);
-      expect(switcher).toBeGreaterThan(spacer);
+      expect(spacer).toBe(-1);
+      expect(workspace).toBeGreaterThan(slot);
+      expect(productSwitcher).toBeGreaterThan(workspace);
+      expect(switcher).toBeGreaterThan(productSwitcher);
       expect(buttons).toBeGreaterThan(switcher);
       expect(html.match(/Switch server:/g)).toHaveLength(1);
     },
@@ -219,7 +232,10 @@ describe("sidebar top row", () => {
     const top = html.slice(html.indexOf("data-sidebar-top-row"), html.indexOf("data-sidebar-rail-footer"));
     expect(top).not.toContain("data-traffic-light-space");
     expect(top).not.toContain("data-sidebar-top-buttons");
-    expect(top).not.toContain("data-workspace-switcher");
+    // The rail switches workspaces through the compact top-left trigger (its dropdown portals outside the rail).
+    expect(top).toContain('data-workspace-switcher="compact"');
+    expect(top).not.toContain('data-workspace-switcher="full"');
+    expect(top.indexOf('data-workspace-switcher="compact"')).toBeLessThan(top.indexOf('aria-label="Search bots and messages"'));
     expect(top.indexOf('aria-label="Search bots and messages"')).toBeLessThan(top.indexOf('aria-label="New or share"'));
     expect(top).toMatch(/data-sidebar-rail-top="true" class="flex flex-col items-center gap-2 pt-1"/);
     expect(top).toMatch(/aria-label="New or share" class="[^"]*\bsize-9\b[^"]*\brounded-full\b/);
@@ -337,13 +353,15 @@ describe("sidebar head and foot", () => {
       const list = at('data-scroll-fade-frame=""');
       const foot = at('data-glass-bar="bottom"');
       const automations = at('data-sidebar-nav="automations"');
-      const places = at('data-sidebar-nav="team-map"');
+      // The tools column is derived from the default workspace now: MengBot, Automations, Workspace hub.
+      const hub = at('data-sidebar-nav="workspace-hub"');
       expect(head).toBeLessThan(topRow);
       expect(topRow).toBeLessThan(search);
       expect(search).toBeLessThan(list);
       expect(list).toBeLessThan(foot);
       expect(foot).toBeLessThan(automations);
-      expect(automations).toBeLessThan(places);
+      expect(automations).toBeLessThan(hub);
+      expect(html).not.toContain('data-sidebar-nav="team-map"');
       expect(html.match(/data-sidebar-nav="automations"/g)).toHaveLength(1);
       expect(html.match(/data-glass-frame=""/g)).toHaveLength(1);
       expect(at("data-glass-frame")).toBeLessThan(head);

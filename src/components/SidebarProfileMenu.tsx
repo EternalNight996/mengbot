@@ -7,7 +7,6 @@ import {
   CircleUserRound,
   Cloud,
   Download,
-  FolderOpen,
   Gauge,
   Info,
   HelpCircle,
@@ -19,9 +18,6 @@ import {
   Settings as SettingsIcon,
   Smartphone,
   UserRound,
-  UsersRound,
-  Workflow,
-  Zap,
 } from "lucide-react";
 
 import { accountMenuItems, AccountsSheet, cloudRowLabel, cloudSignIn, signOutProblem, signOutSuccessToast, useAccounts } from "./AccountMenu";
@@ -42,7 +38,6 @@ import { useCloudPlanSnapshot } from "./CloudTrialNotice";
 import type { WorkspacePlace } from "./DesktopWorkspaceSwitcher";
 import { railShown, usePlaces } from "@/lib/places";
 import { useAutomationsNeedYou } from "./SidebarFooterNav";
-import { useCloudFilesReady } from "@/lib/cloud-files";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { ShortcutHint } from "./ShortcutHint";
 import { useSidebarPhoneStatus } from "./SidebarPhoneButton";
@@ -380,23 +375,15 @@ export function phoneMenuItems({
   ];
 }
 
-export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onCanvasWorkflow, onTeamMap, onFiles, archived }: {
-  activeView: string;
-  automationsNeedYou: boolean;
-  onAutomations: () => void;
-  onCanvasWorkflow: () => void;
-  onTeamMap: () => void;
-  /** set once My Cloud's files are ready to open */
-  onFiles?: () => void;
-  archived?: ArchivedBots;
-}): SidebarMenuItem[] {
-  return [
-    { key: "automations", label: t("sidebar.nav.automations"), icon: <Zap size={16} />, active: activeView === "routines", attention: automationsNeedYou, onSelect: onAutomations },
-    { key: "canvas-workflow", label: t("sidebar.nav.canvasWorkflow"), icon: <Workflow size={16} />, active: activeView === "canvas-workflow", onSelect: onCanvasWorkflow },
-    { key: "team-map", label: t("sidebar.nav.teamMap"), icon: <UsersRound size={16} />, active: activeView === "team-map", onSelect: onTeamMap },
-    ...(onFiles ? [{ key: "files", label: t("sidebar.nav.files"), icon: <FolderOpen size={16} />, active: activeView === "files", onSelect: onFiles }] : []),
-    ...(archived?.count ? [{ key: "archived", label: t("sidebar.archived.title"), icon: <Archive size={16} />, value: String(archived.count), onSelect: archived.open }] : []),
-  ];
+/**
+ * Simple mode's avatar menu no longer carries its own copy of the old tools toolbar. The tools are
+ * joined workspace entries now (hub → 加入工作空间, or the default workspace's three base entries),
+ * so the only extra account row kept here is the archived-bots entry, which is not a tool.
+ */
+export function toolMenuItems({ archived }: { archived?: ArchivedBots }): SidebarMenuItem[] {
+  return archived?.count
+    ? [{ key: "archived", label: t("sidebar.archived.title"), icon: <Archive size={16} />, value: String(archived.count), onSelect: archived.open }]
+    : [];
 }
 
 /** The account button's name: the person, then whatever its dot is raised for, then the move to My Cloud while it goes.
@@ -678,7 +665,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const connectTo = (destination: PhoneDestination) => selectPhoneDestination(destination, { bridge: cloudPhone.bridge, dispatch });
   const remote = window.ogb?.remoteClient?.active === true;
   const besideRail = railShown(usePlaces());
-  const filesReady = useCloudFilesReady();
   const cloudAccount = !remote && Boolean(window.ogb?.cloudAccount || (window.ogb?.cloudPlan && state.config?.cloudHome === true));
   const openCloudAccount = () => dispatch({ type: "toggleAppSettings", open: true, section: "cloudAccount" });
   const move = useAccountMove(state.config?.cloudHome === true, { onOpen: openCloudAccount, onPairPhone: () => dispatch(phonePairingSettingsAction()) });
@@ -762,15 +748,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     account: accountEntry,
     accounts: authItems,
     ...(account ? { simple: {
-      tools: toolMenuItems({
-        activeView: state.activeView,
-        automationsNeedYou: account.automationsNeedYou,
-        onAutomations: () => dispatch({ type: "showRoutines", view: "list" }),
-        onCanvasWorkflow: () => dispatch({ type: "showCanvasWorkflow" }),
-        onTeamMap: () => dispatch({ type: "showTeamMap" }),
-        onFiles: filesReady ? () => dispatch({ type: "showFiles" }) : undefined,
-        archived: account.archived,
-      }),
+      tools: toolMenuItems({ archived: account.archived }),
       places: placeMenuItems(account.place, { owner: account.owner, name: state.config?.team?.name, besideRail, onCloudSettings: openCloudAccount }),
     } } : {}),
     onUsage: () => dispatch({ type: "toggleAppSettings", open: true, section: "usage" }),

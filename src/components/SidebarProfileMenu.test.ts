@@ -432,7 +432,8 @@ describe("profileMenuItems", () => {
 
 describe("Simple mode's account menu", () => {
   const noop = () => {};
-  const tools = toolMenuItems({ activeView: "routines", automationsNeedYou: true, onAutomations: noop, onCanvasWorkflow: noop, onTeamMap: noop });
+  // The avatar menu keeps no copy of the old tools toolbar: those are joined workspace entries now.
+  const tools = toolMenuItems({});
   const place = (patch: Partial<Parameters<typeof placeMenuItems>[0]> = {}) => ({
     bridge: { state: async () => ({ local: true, name: "This computer" }), menu: async () => {} },
     current: { local: true, name: "This computer" },
@@ -457,13 +458,14 @@ describe("Simple mode's account menu", () => {
     return all;
   }, []);
 
-  it("leads with usage, the phone app, support and Settings, then Automations, Canvas workflows and Team map, then where this window is and Cloud", () => {
+  it("leads with usage, the phone app, support and Settings, then where this window is and Cloud — no old tool rows", () => {
     const items = build();
     expect(groups(items)).toEqual([
       ["usage", "phone-app", "support", "settings"],
-      ["automations", "canvas-workflow", "team-map"],
       ["place", "switch-place", "account"],
     ]);
+    const keys = items.map((item) => item.key);
+    for (const old of ["automations", "canvas-workflow", "team-map", "files", "ai-voice", "mall", "market", "workbenches"]) expect(keys).not.toContain(old);
     expect(items.find((item) => item.key === "support")!.submenu!.map((item) => item.key)).toEqual(["help", "feedback", "shortcuts", "about", "update"]);
   });
 
@@ -501,13 +503,22 @@ describe("Simple mode's account menu", () => {
     expect(items[0]!.chevron).toBeUndefined();
   });
 
-  it("adds Files once My Cloud's files are ready and Archived bots while there are any, after Team map", () => {
+  it("keeps only the non-tool Archived bots row while there are archived bots", () => {
     const open = vi.fn();
-    const items = toolMenuItems({ activeView: "files", automationsNeedYou: false, onAutomations: noop, onCanvasWorkflow: noop, onTeamMap: noop, onFiles: noop, archived: { count: 3, open } });
-    expect(items.map((item) => [item.key, item.active, item.value])).toEqual([["automations", false, undefined], ["canvas-workflow", false, undefined], ["team-map", false, undefined], ["files", true, undefined], ["archived", undefined, "3"]]);
-    items[4]!.onSelect();
+    const items = toolMenuItems({ archived: { count: 3, open } });
+    expect(items.map((item) => [item.key, item.value])).toEqual([["archived", "3"]]);
+    items[0]!.onSelect();
     expect(open).toHaveBeenCalledOnce();
-    expect(toolMenuItems({ activeView: "chat", automationsNeedYou: false, onAutomations: noop, onCanvasWorkflow: noop, onTeamMap: noop, archived: { count: 0, open } }).map((item) => item.key)).toEqual(["automations", "canvas-workflow", "team-map"]);
+    expect(toolMenuItems({ archived: { count: 0, open } })).toEqual([]);
+    expect(toolMenuItems({})).toEqual([]);
+  });
+  it("keeps the Archived bots row in the simple account menu after Settings", () => {
+    const items = build({ simple: { tools: toolMenuItems({ archived: { count: 2, open: noop } }), places: placeMenuItems(place(), { owner: null, onCloudSettings: noop }) } });
+    expect(groups(items)).toEqual([
+      ["usage", "phone-app", "support", "settings"],
+      ["archived"],
+      ["place", "switch-place", "account"],
+    ]);
   });
 
   it("names the account button after the person and whatever its dot is raised for", () => {
@@ -545,7 +556,6 @@ describe("Simple mode's account menu", () => {
     expect(groups(build({ move }))).toEqual([
       ["cloud-move"],
       ["usage", "phone-app", "support", "settings"],
-      ["automations", "canvas-workflow", "team-map"],
       ["place", "switch-place", "account"],
     ]);
     expect(groups(build({ move, update, updateTop: { label: "Update ready", action: "Restart" } })).slice(0, 2)).toEqual([["cloud-move"], ["update"]]);
@@ -580,18 +590,8 @@ describe("Simple mode's account menu", () => {
     expect(renderToStaticMarkup(createElement(InitialsAvatar, { initials: "AL", size: 50 }))).toContain("font-size:19px");
   });
 
-  it("marks Automations open and needing attention, and Canvas workflows and Team map plain", () => {
-    expect(tools.map((item) => [item.key, item.active, item.attention])).toEqual([["automations", true, true], ["canvas-workflow", false, undefined], ["team-map", false, undefined]]);
-  });
-
-  it("opens Canvas workflows from the Tools list, after Automations and before Team map", () => {
-    const onCanvasWorkflow = vi.fn();
-    const items = toolMenuItems({ activeView: "canvas-workflow", automationsNeedYou: false, onAutomations: noop, onCanvasWorkflow, onTeamMap: noop });
-    const row = items.find((item) => item.key === "canvas-workflow")!;
-    expect(row.label).toBe("Canvas workflows");
-    expect(row.active).toBe(true);
-    row.onSelect();
-    expect(onCanvasWorkflow).toHaveBeenCalledOnce();
+  it("no longer exports the old tools list from the avatar menu at all", () => {
+    expect(tools).toEqual([]);
   });
 
   it("ticks the current place and switches through the same native menu as the server pill", () => {

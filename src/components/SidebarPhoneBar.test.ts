@@ -7,7 +7,9 @@ type PhoneBarItem = { key: string; label?: string; active?: boolean; onSelect: (
 
 const fixture = vi.hoisted(() => ({
   dispatch: vi.fn(),
-  state: { activeView: "chat", bots: [], groups: [] } as { activeView: string; bots: unknown[]; groups: unknown[] },
+  state: { activeView: "chat", activeWorkspaceId: "mengbot", workbenchFocus: { view: "gallery" }, bots: [], groups: [] } as {
+    activeView: string; activeWorkspaceId?: string; workbenchFocus?: { view: string }; bots: unknown[]; groups: unknown[];
+  },
   items: [] as PhoneBarItem[],
 }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }) }));
@@ -29,7 +31,7 @@ vi.mock("./SidebarPopoverMenu", () => ({
 import { SidebarPhoneBar } from "./SidebarPhoneBar";
 
 function phoneTools(activeView = "chat") {
-  fixture.state = { activeView, bots: [], groups: [] };
+  fixture.state = { activeView, activeWorkspaceId: "mengbot", workbenchFocus: { view: "gallery" }, bots: [], groups: [] };
   renderToStaticMarkup(createElement(SidebarPhoneBar, { query: "", onQuery: () => {} }));
   return fixture.items;
 }
@@ -39,20 +41,33 @@ beforeEach(() => {
   fixture.items = [];
 });
 
-describe("the phone's Tools menu", () => {
-  it("offers Canvas workflows between Automations and Command center", () => {
+describe("the phone's workspace menu", () => {
+  it("derives the default workspace's three entries from the shared model, not the old toolbar", () => {
     const items = phoneTools();
-    const keys = items.map((item) => item.key);
-    expect(keys.indexOf("canvas-workflow")).toBeGreaterThan(keys.indexOf("automations"));
-    expect(keys.indexOf("canvas-workflow")).toBeLessThan(keys.indexOf("team-map"));
-    expect(items.find((item) => item.key === "canvas-workflow")?.label).toBe("Canvas workflows");
+    expect(items.map((item) => item.key)).toEqual(["mengbot", "automations", "workspace-hub"]);
+    expect(items.map((item) => item.label)).toEqual(["MengBot", "Automations", "Workbench hub"]);
+    for (const old of ["mall", "ai-voice", "workbenches", "canvas-workflow", "team-map", "files", "apps", "market"]) {
+      expect(items.map((item) => item.key)).not.toContain(old);
+    }
   });
 
-  it("opens the canvas workflow through the store and marks its row current while open", () => {
-    const row = phoneTools().find((item) => item.key === "canvas-workflow")!;
+  it("opens Automations through the existing action and marks its row current there", () => {
+    const row = phoneTools().find((item) => item.key === "automations")!;
     expect(row.active).toBe(false);
     row.onSelect();
-    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "showCanvasWorkflow" });
-    expect(phoneTools("canvas-workflow").find((item) => item.key === "canvas-workflow")?.active).toBe(true);
+    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "showRoutines", view: "list" });
+    expect(phoneTools("routines").find((item) => item.key === "automations")?.active).toBe(true);
+  });
+
+  it("opens the workspace hub from the phone and marks it current on its page", () => {
+    const row = phoneTools().find((item) => item.key === "workspace-hub")!;
+    row.onSelect();
+    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "showWorkbenches" });
+    expect(phoneTools("workbench").find((item) => item.key === "workspace-hub")?.active).toBe(true);
+  });
+
+  it("returns to the default MengBot workspace from its first row", () => {
+    phoneTools().find((item) => item.key === "mengbot")!.onSelect();
+    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "selectWorkspace", id: "mengbot" });
   });
 });

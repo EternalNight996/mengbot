@@ -79,16 +79,15 @@ function plusMenu(admin: boolean | null) {
 }
 
 describe("the sidebar's + menu", () => {
-  it("offers a new bot and the tools to someone who can make one, and while that isn't known yet", () => {
-    // 工具入口（开箱商城 / 自动化 / 画布工作流 / 指挥中心）对所有人生效：Simple 模式会把工具列藏起来，这里是唯一入口。
+  it("offers only the non-tool creation actions to someone who can make a bot, and while that isn't known yet", () => {
     for (const admin of [true, null]) {
-      expect(plusMenu(admin)).toEqual([
-        "New bot", "New group chat", "开箱商城", "Automations", "Canvas workflows", "Command center",
-      ]);
+      expect(plusMenu(admin)).toEqual(["New bot", "New group chat"]);
     }
   });
 
-  it("offers no new bot or team to a User, but keeps the tools reachable", () => {
-    expect(plusMenu(false)).toEqual(["New group chat", "开箱商城", "Automations", "Canvas workflows", "Command center"]);
+  it("offers no new bot to a User and keeps no old tool shortcuts in the + menu", () => {
+    expect(plusMenu(false)).toEqual(["New group chat"]);
+    // The old tool shortcuts (开箱商城 / 自动化 / 画布工作流 / 指挥中心 / 云端管理台) live in the workspace hub now.
+    expect(fixture.openHub).not.toHaveBeenCalled();
   });
 });

@@ -1,7 +1,7 @@
 import { OrganizationIdentity } from "./OrganizationIdentity";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { createPortal } from "react-dom";
-import { Archive, Bot as BotIcon, Check, ChevronRight, ClipboardCopy, Cloud, Crown, FolderPlus, Globe, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, Phone, Pin, Plus, Search, TextQuote, Trash2, Users, UsersRound, Workflow, X, Zap } from "lucide-react";
+import { Archive, Bot as BotIcon, Check, ChevronRight, ClipboardCopy, Crown, FolderPlus, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, Phone, Pin, Plus, Search, TextQuote, Trash2, Users, X } from "lucide-react";
 import { api, useStore, formatTime, visibleMessages, currentTaskBot, botOpensTo, openBot, openThread, type Action, type AppState, type Bot, type BotProject, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { approvalModeFor } from "../../shared/approval-mode";
 import { liveActivityLabel } from "@/lib/live-activity";
@@ -100,7 +100,7 @@ import { useLiveMedia } from "@/lib/live-call-media";
 import { LiveCallPill, liveBadgeFor } from "./LiveCallPill";
 import { ShortcutHint } from "./ShortcutHint";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { MALL_WEB_PANEL } from "@/lib/web-panels";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { myDefaultBot, useViewerEmail, useWelcomingBot } from "@/lib/default-bot";
 import { PinnedBotRoster, PinnedCircleThreadSection } from "./PinnedCircleThreads";
 import { archiveBotWithNotice, onArchiveNotice } from "./bot-archive";
@@ -1048,7 +1048,12 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
       if (plusButtonRef.current?.contains(target) || plusMenuRef.current?.contains(target)) return;
       closePlus();
     };
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") closePlus(); };
+    const onKey = (event: KeyboardEvent) => {
+      // Escape closes the + menu and belongs to it (an editor that already handled Escape is left alone).
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      closePlus();
+    };
     // The anchor is a screen position: any scroll or resize would leave the menu floating away from its button.
     const onLayout = () => closePlus();
     window.addEventListener("pointerdown", onDown);
@@ -1263,40 +1268,10 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
           >
             <FolderPlus size={16} className="text-ink-secondary" /> {t("team.create")}
           </button>}
-          {!remoteClient && <>
-          {/* The Tools column's places, reachable here too — the only way in when Simple mode hides the column. */}
-          <button
-            onClick={() => { setPlusOpen(false); dispatch({ type: "showWebPanel", id: MALL_WEB_PANEL.id }); }}
-            role="menuitem" data-plus-tool="mall" className={plusItem}
-          >
-            <Globe size={16} className="text-ink-secondary" />{MALL_WEB_PANEL.name}
-          </button>
-          <button
-            onClick={() => { setPlusOpen(false); dispatch({ type: "showRoutines", view: "list" }); }}
-            role="menuitem" data-plus-tool="automations" className={plusItem}
-          >
-            <Zap size={16} className="text-ink-secondary" />{t("sidebar.nav.automations")}
-          </button>
-          <button
-            onClick={() => { setPlusOpen(false); dispatch({ type: "showCanvasWorkflow" }); }}
-            role="menuitem" data-plus-tool="canvas-workflow" className={plusItem}
-          >
-            <Workflow size={16} className="text-ink-secondary" />{t("sidebar.nav.canvasWorkflow")}
-          </button>
-          <button
-            onClick={() => { setPlusOpen(false); dispatch({ type: "showTeamMap" }); }}
-            role="menuitem" data-plus-tool="team-map" className={plusItem}
-          >
-            <UsersRound size={16} className="text-ink-secondary" />{t("sidebar.nav.teamMap")}
-          </button>
-          {window.ogb?.cloudAccount && window.ogb?.remoteClient?.active !== true && <button
-            onClick={() => { setPlusOpen(false); dispatch({ type: "showCloudConsole" }); }}
-            role="menuitem" data-plus-tool="cloud-console" className={plusItem}
-          >
-            <Cloud size={16} className="text-ink-secondary" />{t("sidebar.nav.cloudConsole")}
-          </button>}
-          <div aria-hidden className="my-1 h-px bg-hairline/60" />
-          {advanced && archivedBots.length > 0 && (
+          {/* The old tool shortcuts are gone: tools are joined workspace entries now (工作空间 hub / top-left switcher).
+              Only non-tool creation and account actions stay in this menu. */}
+          {!remoteClient && advanced && archivedBots.length > 0 && (<>
+            <div aria-hidden className="my-1 h-px bg-hairline/60" />
             <button
               onClick={() => {
                 setPlusOpen(false);
@@ -1309,8 +1284,7 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
               <span className="flex-1">{t("sidebar.archived.title")}</span>
               <span className="text-[12px] text-ink-secondary">{archivedBots.length}</span>
             </button>
-          )}
-          </>}
+          </>)}
         </div>,
         document.body,
     )}
@@ -1361,14 +1335,15 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
           <div aria-hidden="true" data-traffic-light-space className={density === "icons" ? "h-5 w-full" : "w-[72px] shrink-0 md:w-[calc(72px_-_var(--rail-beside,0px))]"} />
         ) : null}{!phone && !framed && <ChromeRailToggle advanced={advanced} icons={density === "icons"} style={windowNoDragStyle} />}
         {rail && <div data-sidebar-rail-top className="flex flex-col items-center gap-2 pt-1" style={windowNoDragStyle}>
+          <WorkspaceSwitcher variant="compact" />
           <button type="button" onClick={railSearch} aria-label={t("sidebar.searchAria")} title={t("sidebar.searchAria")} className={SIMPLE_TOP_BUTTON}>
             <Search size={18} strokeWidth={1.5} aria-hidden="true" />
           </button>
           <div className="relative flex">{plusControl}</div>
         </div>}
-        {density !== "icons" && (simpleDesk ? <div data-sidebar-top-slot className="min-w-0 flex-1" /> : (
+        {density !== "icons" && (simpleDesk ? <div data-sidebar-top-slot className="flex min-w-0 flex-1 items-center"><WorkspaceSwitcher /></div> : (
           <div data-sidebar-top-slot className={cn("@container/sidebar-top flex min-w-0 flex-1 items-center", simple && "justify-end")}>
-            {!simple && <div data-sidebar-top-spacer className="min-w-0 flex-1 @min-[96px]/sidebar-top:min-w-6" />}
+            {!simple && <div data-sidebar-top-workspace className="flex min-w-0 flex-1 items-center"><WorkspaceSwitcher /></div>}
             <div data-sidebar-top-switcher className={simple ? "flex min-w-0 items-center" : "flex min-w-0 max-w-[140px] items-center"}>
               <DesktopWorkspaceSwitcher inline pill={simple} cloudHome={state.config?.cloudHome === true} place={state.config?.team?.name} owner={cloudOwner} howTo={state.cloudHowTo} onMenuClosed={endHowTo} />
             </div>
@@ -1394,6 +1369,7 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
         </div>}
       </div>
 
+      {density === "icons" && !rail && <div data-sidebar-top-compact-workspace className="mt-1 flex justify-center"><WorkspaceSwitcher variant="compact" /></div>}
       {density === "icons" && !rail && <DesktopWorkspaceSwitcher compact cloudHome={state.config?.cloudHome === true} place={state.config?.team?.name} owner={cloudOwner} howTo={state.cloudHowTo} onMenuClosed={endHowTo} />}
       <OrganizationIdentity compact={density === "icons"} />
       {phone ? null : simple ? searchShown && <SidebarSearchPill query={query} onQuery={setQuery} onClose={closeSearch} /> : <div className={cn("pt-1 pb-3", density === "icons" ? "hidden" : "px-3")}>

@@ -1,10 +1,12 @@
-import { AudioLines, Cloud, FolderOpen, Globe, LayoutGrid, Puzzle, Search, Store, UsersRound, Workflow, X, Zap } from "lucide-react";
-import { openMarketHub } from "@/lib/market-hub";
-import { MALL_WEB_PANEL } from "@/lib/web-panels";
-import { useWebPanels } from "@/lib/web-panel-preferences";
+import { LayoutGrid, Search, X } from "lucide-react";
 
 import { useCloudFilesReady } from "@/lib/cloud-files";
 import { t } from "@/lib/i18n";
+import { useWebPanels } from "@/lib/web-panel-preferences";
+import { useWorkbenchPrefs } from "@/lib/workbench-api";
+import { useWorkbenchCatalog } from "@/lib/workbench-catalog";
+import { runWorkspaceRow, workspaceAvailability, workspaceRows } from "@/lib/workspace-entries";
+import { useWorkspaceMembers } from "@/lib/workspace-preferences";
 import { useStore } from "@/state/store";
 import { botUnreadCount } from "@/lib/bot-unread";
 
@@ -14,8 +16,14 @@ import { CloudUsageCard } from "./CloudUsageMeter";
 import { useAutomationsNeedYou } from "./SidebarFooterNav";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { UpdateIndicator } from "./UpdateIndicator";
+import { WorkspaceIcon } from "./WorkspaceIcon";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
-/** The phone's bottom bar: a round button for the tools that are rows in the desktop sidebar, and a search pill. */
+/**
+ * The phone's bottom bar: a workspace switcher, a menu with the current workspace's tools and a search pill.
+ * The menu is derived from the same workspace model as the desktop tools column, so it never keeps a
+ * second stale list of the old toolbar; the old phone-only "apps" entry is the "应用与插件" built-in tool.
+ */
 export function SidebarPhoneBar({ query, onQuery, onClose }: {
   query: string;
   onQuery: (query: string) => void;
@@ -40,91 +48,32 @@ export function SidebarPhoneBar({ query, onQuery, onClose }: {
   const automationsNeedYou = useAutomationsNeedYou();
   const filesReady = useCloudFilesReady();
   const webPanels = useWebPanels();
-  const cloudConsole = Boolean(window.ogb?.cloudAccount) && window.ogb?.remoteClient?.active !== true;
-  const items: SidebarMenuItem[] = [
-    {
-      key: "mall",
-      label: MALL_WEB_PANEL.name,
-      icon: <Store size={18} />,
-      active: state.activeView === "web-panel" && state.webPanelId === MALL_WEB_PANEL.id,
-      onSelect: () => dispatch({ type: "showWebPanel", id: MALL_WEB_PANEL.id }),
-    },
-    {
-      key: "automations",
-      label: t("sidebar.nav.automations"),
-      icon: <Zap size={18} />,
-      active: state.activeView === "routines",
-      attention: automationsNeedYou,
-      onSelect: () => dispatch({ type: "showRoutines", view: "list" }),
-    },
-    {
-      key: "ai-voice",
-      label: t("sidebar.nav.aiVoice"),
-      icon: <AudioLines size={18} />,
-      active: state.activeView === "ai-voice",
-      onSelect: () => dispatch({ type: "showAiVoice" }),
-    },
-    {
-      key: "workbenches",
-      label: t("sidebar.nav.workbenches"),
-      icon: <LayoutGrid size={18} />,
-      active: state.activeView === "workbench",
-      onSelect: () => dispatch({ type: "showWorkbenches" }),
-    },
-    {
-      key: "canvas-workflow",
-      label: t("sidebar.nav.canvasWorkflow"),
-      icon: <Workflow size={18} />,
-      active: state.activeView === "canvas-workflow",
-      onSelect: () => dispatch({ type: "showCanvasWorkflow" }),
-    },
-    {
-      key: "team-map",
-      label: t("sidebar.nav.teamMap"),
-      icon: <UsersRound size={18} />,
-      active: state.activeView === "team-map",
-      onSelect: () => dispatch({ type: "showTeamMap" }),
-    },
-    ...(filesReady ? [{
-      key: "files",
-      label: t("sidebar.nav.files"),
-      icon: <FolderOpen size={18} />,
-      active: state.activeView === "files",
-      onSelect: () => dispatch({ type: "showFiles" }),
-    }] : []),
-    {
-      key: "apps",
-      label: t("sidebar.nav.apps"),
-      icon: <Puzzle size={18} />,
-      active: state.pluginsOpen,
-      onSelect: () => dispatch({ type: "togglePlugins", open: true }),
-    },
-    {
-      key: "market",
-      label: t("sidebar.nav.market"),
-      icon: <Store size={18} />,
-      active: false,
-      onSelect: () => openMarketHub("templates"),
-    },
-    ...webPanels.map((panel) => ({
-      key: "web-panel-" + panel.id,
-      label: panel.name,
-      icon: <Globe size={18} />,
-      active: state.activeView === "web-panel" && state.webPanelId === panel.id,
-      onSelect: () => dispatch({ type: "showWebPanel", id: panel.id }),
-    })),
-    ...(cloudConsole ? [{
-      key: "cloud-console",
-      label: t("sidebar.nav.cloudConsole"),
-      icon: <Cloud size={18} />,
-      active: state.activeView === "cloud-console",
-      onSelect: () => dispatch({ type: "showCloudConsole" }),
-    }] : []),
-  ];
+  const members = useWorkspaceMembers();
+  const catalog = useWorkbenchCatalog();
+  const prefs = useWorkbenchPrefs();
+  const rows = workspaceRows({
+    members, catalog, prefs, webPanels,
+    availability: workspaceAvailability(filesReady),
+    activeWorkspaceId: state.activeWorkspaceId,
+    activeView: state.activeView,
+    workbenchFocus: state.workbenchFocus,
+  });
+  const items: SidebarMenuItem[] = rows.map((row) => ({
+    key: row.navId,
+    label: row.label,
+    ...(row.subtitle ? { subtitle: row.subtitle } : {}),
+    icon: <WorkspaceIcon name={row.icon} size={18} />,
+    active: row.active,
+    attention: row.attention === true && automationsNeedYou,
+    onSelect: () => runWorkspaceRow(row, dispatch),
+  }));
   return (
     <div data-sidebar-phone-bar className="px-3 pt-1">
       <CloudRoomCard />
       <CloudUsageCard />
+      <div data-sidebar-phone-workspace className="flex min-w-0 items-center pt-2">
+        <WorkspaceSwitcher />
+      </div>
       <div className="flex items-center gap-2 not-first:mt-2">
         <SidebarPopoverMenu
           items={items}
@@ -154,14 +103,14 @@ export function SidebarPhoneBar({ query, onQuery, onClose }: {
               type="button"
               onClick={() => onQuery("")}
               aria-label={t("sidebar.searchClose")}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+              className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
               <X size={15} aria-hidden="true" />
             </button>
           )}
           <UpdateIndicator />
         </div>
-        </div>
+      </div>
       <MobileTabBar className="-mx-3" active={tab} unread={unread} waiting={waiting} onSelect={selectTab} />
     </div>
   );

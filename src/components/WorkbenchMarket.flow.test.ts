@@ -62,6 +62,7 @@ vi.mock("./WorkbenchProjects", async () => {
 
 import { ApiError } from "@/state/api";
 import { resetWorkbenchCatalogForTests } from "@/lib/workbench-catalog";
+import { isWorkspaceMember, resetWorkspaceMembersForTests } from "@/lib/workspace-preferences";
 import { officialWorkbenchRegistry } from "@/lib/workbench-host";
 import { WorkbenchMarketPanel } from "./WorkbenchMarketPanel";
 import { WorkbenchPage } from "./WorkbenchPage";
@@ -817,5 +818,49 @@ describe("workbench market shelf actions", () => {
     expect(rollback?.textContent).toBe("Roll back to bundled v1.0.0");
     expect(q("[data-workbench-market-action='install']")).toBeNull();
     expect(q("[data-workbench-market-action='activate']")).toBeNull();
+  });
+});
+
+describe("confirmed market installs join the workspace list", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetWorkspaceMembersForTests();
+  });
+  afterEach(() => {
+    localStorage.clear();
+    resetWorkspaceMembersForTests();
+  });
+
+  const freshPodcast = () => marketItem({
+    id: "official-podcast", title: "Podcast studio", summary: "Outline an episode from a rough idea.", latestVersion: "1.0.0",
+    versions: [version("1.0.0")],
+  });
+
+  it("adds a market-only workbench only after the host confirms the install", async () => {
+    const release = deferred<unknown>();
+    marketQueue = [{ value: marketAnswer(freshPodcast()) }];
+    releaseQueue = [{ value: release.promise }];
+    mount(createElement(WorkbenchMarketPanel));
+    await flush();
+    expect(isWorkspaceMember("official-podcast")).toBe(false);
+    click(q("[data-workbench-market-action='install']"));
+    // In flight: no optimistic membership.
+    expect(releaseCalls("install")).toHaveLength(1);
+    expect(isWorkspaceMember("official-podcast")).toBe(false);
+    await act(async () => { release.resolve({ ok: true, id: "official-podcast", version: "1.0.0", idempotent: false }); });
+    await flush();
+    expect(isWorkspaceMember("official-podcast")).toBe(true);
+    expect(JSON.parse(localStorage.getItem("mengbot.workspace-members.v1")!)).toEqual({ version: 1, added: ["official-podcast"] });
+  });
+
+  it("never adds a workbench whose install the host refused or could not confirm", async () => {
+    marketQueue = [{ value: marketAnswer(freshPodcast()) }];
+    releaseQueue = [{ error: new ApiError("release invalid", 422, { code: "release_invalid", error: "bad signature" }) }];
+    mount(createElement(WorkbenchMarketPanel));
+    await flush();
+    click(q("[data-workbench-market-action='install']"));
+    await flush();
+    expect(q("[data-workbench-market-action-error]")).not.toBeNull();
+    expect(isWorkspaceMember("official-podcast")).toBe(false);
   });
 });

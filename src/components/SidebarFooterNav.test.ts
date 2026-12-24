@@ -2,6 +2,8 @@ import { Children, createElement, isValidElement, type ReactElement, type ReactN
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SidebarDensity, SidebarToolsLayout } from "@/lib/sidebar-preferences";
+import type { WorkbenchCatalogEntry, WorkbenchCatalogSnapshot } from "@/lib/workbench-catalog";
+import type { WorkbenchPrefsSnapshot } from "@/lib/workbench-api";
 
 const fixture = vi.hoisted(() => ({
   advanced: false,
@@ -9,6 +11,10 @@ const fixture = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
   toolsLayout: "rows" as SidebarToolsLayout,
   panels: [] as { id: string; name: string; url: string }[],
+  members: [] as string[],
+  catalog: { status: "ready", entries: [], error: null, refreshing: false } as WorkbenchCatalogSnapshot,
+  prefs: { status: "ready", enabled: {}, pending: {}, error: null } as WorkbenchPrefsSnapshot,
+  filesReady: false,
   openHub: vi.fn(),
 }));
 vi.mock("@/lib/market-hub", () => ({
@@ -24,6 +30,10 @@ vi.mock("@/lib/sidebar-preferences", async (importOriginal) => ({
   useSidebarToolsLayout: () => fixture.toolsLayout,
 }));
 vi.mock("@/lib/web-panel-preferences", () => ({ useWebPanels: () => fixture.panels }));
+vi.mock("@/lib/workspace-preferences", () => ({ useWorkspaceMembers: () => fixture.members }));
+vi.mock("@/lib/workbench-catalog", () => ({ useWorkbenchCatalog: () => fixture.catalog }));
+vi.mock("@/lib/workbench-api", () => ({ useWorkbenchPrefs: () => fixture.prefs }));
+vi.mock("@/lib/cloud-files", () => ({ useCloudFilesReady: () => fixture.filesReady }));
 vi.mock("./UpdateIndicator", () => ({ UpdateIndicator: () => null }));
 import { SidebarBottomButtons, SidebarFooterNav, SidebarMarketButton } from "./SidebarFooterNav";
 
@@ -42,214 +52,225 @@ function render(density: SidebarDensity, { toolsLayout = "rows", ...extra }: { c
   const html = renderToStaticMarkup(createElement(Capture));
   return { html, nodes: nodes(tree) };
 }
+const navIds = (html: string) => [...html.matchAll(/data-sidebar-nav="([^"]+)"/g)].map((match) => match[1]);
+const clickRow = (tree: ReactElement<Props>[], navId: string) => {
+  // SidebarFooterNav renders its internal NavRow elements; the derived row carries the stable nav id and the handler.
+  const node = tree.find((candidate) => (candidate.props.row as { navId?: string } | undefined)?.navId === navId && typeof candidate.props.onClick === "function");
+  (node!.props.onClick as () => void)();
+};
+
+const marketEntry: WorkbenchCatalogEntry = {
+  origin: "market",
+  active: true,
+  manifest: {
+    format: "mengbot.workbench", formatVersion: 1, id: "official-podcast", name: "Podcast studio", tagline: "Plan episodes.", icon: "mic", version: "1.0.0",
+    host: ">=0.1.36 <1.0.0", source: { kind: "official" }, permissions: [], capabilities: [], tools: [],
+    home: {
+      hero: { title: "Podcast", subtitle: "Plan episodes" },
+      quickGroups: [{ id: "plan", title: "Plan on paper", tasks: [{ id: "outline", title: "Outline an episode", description: "Draft the outline.", prompt: "Outline it" }, { id: "script", title: "Write the script", description: "Write it.", prompt: "Write it" }] }],
+      experts: [],
+    },
+  },
+} as unknown as WorkbenchCatalogEntry;
+
+const SHORT_VIDEO_OLD_IDS = ["ai-voice", "web-panel-mall", "canvas-workflow", "team-map", "files", "cloud-console", "market", "workbenches", "web-panel-panel-1"];
 
 beforeEach(() => {
   fixture.advanced = false;
   fixture.dispatch.mockReset();
-  fixture.state = { activeView: "chat", routines: [{ id: "daily", name: "Daily", botId: "scout", enabled: true }], webhooks: [], bots: [{ id: "scout" }], routineRuns: [], pluginsOpen: false };
+  fixture.state = { activeView: "chat", activeWorkspaceId: "mengbot", workbenchFocus: { view: "gallery" }, routines: [{ id: "daily", name: "Daily", botId: "scout", enabled: true }], webhooks: [], bots: [{ id: "scout" }], routineRuns: [], pluginsOpen: false };
   fixture.toolsLayout = "rows";
   fixture.panels = [];
+  fixture.members = [];
+  fixture.catalog = { status: "ready", entries: [], error: null, refreshing: false };
+  fixture.prefs = { status: "ready", enabled: {}, pending: {}, error: null };
+  fixture.filesReady = false;
   fixture.openHub.mockReset();
   vi.stubGlobal("window", {});
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("sidebar footer places", () => {
-  it("offers the Cloud console in the Tools column only when this desktop has a Cloud account", () => {
-    fixture.advanced = true;
-    expect(render("comfortable").html).not.toContain('data-sidebar-nav="cloud-console"');
-    vi.stubGlobal("window", { ogb: { cloudAccount: {} } });
-    expect(render("comfortable").html).toContain('data-sidebar-nav="cloud-console"');
+describe("the workspace tools column: default MengBot workspace", () => {
+  it("shows exactly MengBot, Automations and Workspace — even when the catalog lists an enabled built-in workbench", () => {
+    fixture.catalog = { status: "ready", entries: [marketEntry], error: null, refreshing: false };
+    fixture.prefs = { status: "ready", enabled: { "official-podcast": true }, pending: {}, error: null };
+    for (const advanced of [false, true]) {
+      fixture.advanced = advanced;
+      const { html } = render("comfortable");
+      expect(navIds(html)).toEqual(["mengbot", "automations", "workspace-hub"]);
+      expect(html).toContain(">MengBot</span>");
+      expect(html).toContain(">Automations</span>");
+      expect(html).toContain(">Workbench hub</span>");
+      expect(html).not.toContain("Podcast studio");
+      for (const old of SHORT_VIDEO_OLD_IDS) expect(html).not.toContain(`data-sidebar-nav="${old}"`);
+    }
   });
 
-  it("leads Advanced mode's places with Automations, Canvas workflows, then Command center, with Apps beside the profile instead", () => {
-    fixture.advanced = true;
-    const { html } = render("comfortable");
-    const order = ["automations", "canvas-workflow", "team-map"].map((id) => html.indexOf(`data-sidebar-nav="${id}"`));
-    expect(order.every((index) => index >= 0)).toBe(true);
-    expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(html).toContain(">Automations</span>");
-    expect(html).toContain(">Canvas workflows</span>");
-    expect(html).not.toContain('data-sidebar-nav="routines"');
-    expect(html).not.toContain('data-sidebar-nav="triggers"');
-    expect(html).not.toContain('data-sidebar-nav="apps"');
-  });
-
-  it("lists the Tools places in Simple mode too: the column is always here, only its fold differs by mode", () => {
-    const { html } = render("comfortable");
-    expect(html).toContain('data-tour="tools"');
-    expect(html).toContain('data-sidebar-nav="automations"');
-    expect(html).toContain('data-sidebar-nav="canvas-workflow"');
-    expect(html).toContain('>Command center</span>');
-  });
-
-  it.each([false, true])("puts Automations on the avatars-only density ahead of Command center when Tools is on (advanced: %s)", (advanced) => {
-    fixture.advanced = advanced;
-    const html = render("icons").html;
-    expect(html).toContain('aria-label="Automations" title="Automations"');
-    expect(html).toContain('aria-label="Command center" title="Command center"');
-    expect(html.indexOf('data-sidebar-nav="automations"')).toBeLessThan(html.indexOf('data-sidebar-nav="team-map"'));
-    expect(html).toContain('aria-label="Canvas workflows" title="Canvas workflows"');
-    expect(html.indexOf('data-sidebar-nav="automations"')).toBeLessThan(html.indexOf('data-sidebar-nav="canvas-workflow"'));
-    expect(html.indexOf('data-sidebar-nav="canvas-workflow"')).toBeLessThan(html.indexOf('data-sidebar-nav="team-map"'));
-    // The market has one fixed bottom entry; the Tools column no longer repeats it.
-    expect(html).not.toContain('data-sidebar-nav="apps"');
-  });
-
-  it("keeps no Tools column on Simple mode's rail: the market has its own bottom entry", () => {
-    const html = renderToStaticMarkup(createElement(() => SidebarFooterNav({ density: "icons", rail: true })));
-    expect(html).toBe("");
-  });
-
-  it("opens the Automations page through the store, and marks it current while open", () => {
-    fixture.advanced = true;
-    const { nodes: tree } = render("comfortable");
-    (tree.find((node) => node.props.id === "automations" && typeof node.props.onClick === "function")!.props.onClick as () => void)();
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "showRoutines", view: "list" });
-    fixture.state.activeView = "routines";
-    expect(render("comfortable").html).toMatch(/data-sidebar-nav="automations"[^>]*aria-current="page"/);
-  });
-
-  it("opens Canvas workflows from Tools, between Automations and Command center, and marks it current while open", () => {
-    fixture.advanced = true;
-    const { nodes: tree, html } = render("comfortable");
-    expect(html.indexOf('data-sidebar-nav="automations"')).toBeLessThan(html.indexOf('data-sidebar-nav="canvas-workflow"'));
-    expect(html.indexOf('data-sidebar-nav="canvas-workflow"')).toBeLessThan(html.indexOf('data-sidebar-nav="team-map"'));
-    const row = tree.find((node) => node.props.id === "canvas-workflow" && typeof node.props.onClick === "function")!;
-    (row.props.onClick as () => void)();
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "showCanvasWorkflow" });
-    fixture.state.activeView = "canvas-workflow";
-    expect(render("comfortable").html).toMatch(/data-sidebar-nav="canvas-workflow"[^>]*aria-current="page"/);
-  });
-
-  it("leads Tools with the built-in mall page, which the person's own panels never replace", () => {
-    fixture.advanced = true;
-    const { html, nodes: tree } = render("comfortable");
-    expect(html).toContain('data-sidebar-nav="web-panel-mall"');
-    expect(html.indexOf('data-sidebar-nav="web-panel-mall"')).toBeLessThan(html.indexOf('data-sidebar-nav="automations"'));
-    expect(html).toContain(">开箱商城</span>");
-    expect(html).not.toMatch(/data-sidebar-nav="web-panel-mall"[^>]*aria-current="page"/);
-    fixture.state = { ...fixture.state, activeView: "web-panel", webPanelId: "mall" };
-    expect(render("comfortable").html).toMatch(/data-sidebar-nav="web-panel-mall"[^>]*aria-current="page"/);
-    const row = tree.find((node) => node.props.id === "web-panel-mall" && typeof node.props.onClick === "function")!;
-    (row.props.onClick as () => void)();
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "showWebPanel", id: "mall" });
-  });
-
-  it("adds a row per pinned web panel after Command center", () => {
-    fixture.panels = [{ id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" }];
-    fixture.state = { ...fixture.state, activeView: "web-panel", webPanelId: "panel-1" };
-    fixture.advanced = true;
-    const { html, nodes: tree } = render("comfortable");
-    expect(html.indexOf('data-sidebar-nav="web-panel-panel-1"')).toBeGreaterThan(html.indexOf('data-sidebar-nav="team-map"'));
-    expect(html).toContain(">Fleet board</span>");
-    expect(html).toMatch(/aria-current="page"[^>]*>[\s\S]*Fleet board/);
-    const row = tree.find((node) => node.props.id === "web-panel-panel-1" && typeof node.props.onClick === "function")!;
-    (row.props.onClick as () => void)();
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "showWebPanel", id: "panel-1" });
-  });
-
-
-  it("keeps the guided tour's anchors on the rows", () => {
-    fixture.advanced = true;
+  it("keeps the guided tour's anchors on the tools container and the Automations row", () => {
     const { html } = render("comfortable");
     expect(html).toContain('data-tour="tools"');
     expect(html).toMatch(/data-tour="nav-automations" data-sidebar-nav="automations"/);
   });
 
+  it("opens Automations through the existing action and marks it current while that page is open", () => {
+    const { nodes: tree } = render("comfortable");
+    clickRow(tree, "automations");
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "showRoutines", view: "list" });
+    fixture.state = { ...fixture.state, activeView: "routines" };
+    expect(render("comfortable").html).toMatch(/data-sidebar-nav="automations"[^>]*aria-current="page"/);
+  });
+
+  it("opens the workspace hub and marks it current on the hub (gallery) page, not on a workbench home", () => {
+    const { nodes: tree } = render("comfortable");
+    clickRow(tree, "workspace-hub");
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "showWorkbenches" });
+    fixture.state = { ...fixture.state, activeView: "workbench", workbenchFocus: { view: "gallery" } };
+    expect(render("comfortable").html).toMatch(/data-sidebar-nav="workspace-hub"[^>]*aria-current="page"/);
+    fixture.state = { ...fixture.state, workbenchFocus: { view: "home", workbenchId: "official-podcast" } };
+    expect(render("comfortable").html).not.toMatch(/data-sidebar-nav="workspace-hub"[^>]*aria-current="page"/);
+  });
+
+  it("returns to the default workspace (and chat) from MengBot", () => {
+    fixture.members = ["tool:market"];
+    fixture.state = { ...fixture.state, activeWorkspaceId: "tool:market", activeView: "chat" };
+    // Not the default workspace any more: the base rows are not shown for a tool context.
+    expect(render("comfortable").html).not.toContain('data-sidebar-nav="mengbot"');
+    fixture.state = { ...fixture.state, activeWorkspaceId: "mengbot", activeView: "chat" };
+    const { nodes: tree } = render("comfortable");
+    clickRow(tree, "mengbot");
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "selectWorkspace", id: "mengbot" });
+    expect(render("comfortable").html).toMatch(/data-sidebar-nav="mengbot"[^>]*aria-current="page"/);
+  });
+
+  it("keeps the rows visible in Simple mode even when the old Tools section was folded — no Tools header swallows the three entries", () => {
+    fixture.advanced = false;
+    const open = render("comfortable").html;
+    const folded = render("comfortable", { collapsed: true }).html;
+    expect(navIds(folded)).toEqual(["mengbot", "automations", "workspace-hub"]);
+    expect(folded).toBe(open);
+    expect(folded).not.toContain(">Tools<");
+    expect(folded).not.toContain("aria-expanded");
+  });
+
   it("carries the dot for an unseen failed run on Automations, and clears it once seen", () => {
     fixture.advanced = true;
-    fixture.state.routineRuns = [{ id: "r", routineId: "daily", status: "failed", scheduledFor: 1 }];
+    fixture.state = { ...fixture.state, routineRuns: [{ id: "r", routineId: "daily", status: "failed", scheduledFor: 1 }] };
     const html = render("comfortable").html;
     expect(html.indexOf('data-testid="routines-attention"')).toBeGreaterThan(html.indexOf('data-sidebar-nav="automations"'));
-    fixture.state.routineRuns = [{ id: "r", routineId: "daily", status: "failed", scheduledFor: 1, seenAt: 1 }];
+    fixture.state = { ...fixture.state, routineRuns: [{ id: "r", routineId: "daily", status: "failed", scheduledFor: 1, seenAt: 1 }] };
     expect(render("comfortable").html).not.toContain('data-testid="routines-attention"');
   });
 
-  it("leaves the dot off for a failed run whose automation or bot is gone, since Automations has nothing to open and clear", () => {
+  it("leaves the dot off for a failed run whose automation or bot is gone, and keeps it for a webhook that still needs you", () => {
     fixture.advanced = true;
-    fixture.state.routineRuns = [{ id: "r", routineId: "deleted-hook", webhookId: "deleted-hook", status: "failed", scheduledFor: 1 }];
+    fixture.state = { ...fixture.state, routineRuns: [{ id: "r", routineId: "deleted-hook", webhookId: "deleted-hook", status: "failed", scheduledFor: 1 }] };
     expect(render("comfortable").html).not.toContain('data-testid="routines-attention"');
-    fixture.state.webhooks = [{ id: "deleted-hook", name: "Orders", botId: "scout", enabled: true }];
+    fixture.state = { ...fixture.state, webhooks: [{ id: "deleted-hook", name: "Orders", botId: "scout", enabled: true }] };
     expect(render("comfortable").html).toContain('data-testid="routines-attention"');
-    fixture.state.bots = [];
+    fixture.state = { ...fixture.state, bots: [], botsLoaded: true, hydrated: true, groups: [], deletingBots: {} };
+    // With no bot left to open the automation for, the dot is not raised.
     expect(render("comfortable").html).not.toContain('data-testid="routines-attention"');
-  });
-
-  it("shows Command center as its own row in Advanced mode, with no Tools menu", () => {
-    fixture.advanced = true;
-    const { nodes: tree, html } = render("comfortable");
-    expect(html).toContain(">Command center</span>");
-    expect(html).not.toContain("aria-haspopup");
-    const row = tree.find((node) => node.props.id === "team-map")!;
-    (row.props.onClick as () => void)();
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showTeamMap" });
-  });
-
-  it("draws icons with tooltips in the avatars-only density", () => {
-    fixture.advanced = true;
-    const { html } = render("icons");
-    for (const label of ["Automations", "Command center"]) {
-      expect(html).toContain(`aria-label="${label}" title="${label}"`);
-      expect(html).not.toContain(`>${label}</span>`);
-    }
   });
 });
 
-describe("Tools header", () => {
-  it("labels the places with a Tools header, expanded by default", () => {
-    fixture.advanced = true;
+describe("the tools column for a selected joined workspace", () => {
+  it("shows only the selected built-in tool's own active row, never the old toolbar or the default entries", () => {
+    fixture.members = ["tool:ai-voice", "tool:market"];
+    fixture.state = { ...fixture.state, activeWorkspaceId: "tool:ai-voice", activeView: "ai-voice" };
+    const { html, nodes: tree } = render("comfortable");
+    expect(navIds(html)).toEqual(["tool:ai-voice"]);
+    expect(html).toContain(">AI voice</span>");
+    expect(html).toMatch(/data-sidebar-nav="tool:ai-voice"[^>]*aria-current="page"/);
+    expect(html).not.toContain('data-sidebar-nav="mengbot"');
+    clickRow(tree, "tool:ai-voice");
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "selectWorkspace", id: "tool:ai-voice" });
+  });
+
+  it("opens the marketplace overlay again from its own active tool row", () => {
+    fixture.members = ["tool:market"];
+    fixture.state = { ...fixture.state, activeWorkspaceId: "tool:market", activeView: "chat" };
+    const { html, nodes: tree } = render("comfortable");
+    expect(navIds(html)).toEqual(["tool:market"]);
+    expect(html).toContain(">Marketplace</span>");
+    clickRow(tree, "tool:market");
+    expect(fixture.dispatch).toHaveBeenNthCalledWith(1, { type: "selectWorkspace", id: "tool:market" });
+    expect(fixture.openHub).toHaveBeenCalledExactlyOnceWith("templates");
+  });
+
+  it("shows a pinned custom web page as its own active tool row", () => {
+    fixture.panels = [{ id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" }];
+    fixture.members = ["web:panel-1"];
+    fixture.state = { ...fixture.state, activeWorkspaceId: "web:panel-1", activeView: "web-panel", webPanelId: "panel-1" };
+    const { html, nodes: tree } = render("comfortable");
+    expect(navIds(html)).toEqual(["web:panel-1"]);
+    expect(html).toContain(">Fleet board</span>");
+    expect(html).toMatch(/data-sidebar-nav="web:panel-1"[^>]*aria-current="page"/);
+    clickRow(tree, "web:panel-1");
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "selectWorkspace", id: "web:panel-1" });
+  });
+
+  it("derives a real workbench's tools from its manifest: home plus one clickable row per task", () => {
+    fixture.members = ["official-podcast"];
+    fixture.catalog = { status: "ready", entries: [marketEntry], error: null, refreshing: false };
+    fixture.state = { ...fixture.state, activeWorkspaceId: "workbench:official-podcast", activeView: "workbench", workbenchFocus: { view: "home", workbenchId: "official-podcast" } };
+    const { html, nodes: tree } = render("comfortable");
+    expect(navIds(html)).toEqual(["workbench-home", "workbench-task-outline", "workbench-task-script"]);
+    expect(html).toContain(">Workbench home</span>");
+    expect(html).toContain(">Outline an episode</span>");
+    expect(html).toContain(">Write the script</span>");
+    expect(html).toMatch(/data-sidebar-nav="workbench-home"[^>]*aria-current="page"/);
+    for (const old of SHORT_VIDEO_OLD_IDS) expect(html).not.toContain(`data-sidebar-nav="${old}"`);
+    clickRow(tree, "workbench-home");
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "showWorkbench", id: "official-podcast" });
+    clickRow(tree, "workbench-task-script");
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "openWorkspaceTask", workbenchId: "official-podcast", taskId: "script" });
+  });
+
+  it("marks the focused task row current when the home was opened from that task", () => {
+    fixture.members = ["official-podcast"];
+    fixture.catalog = { status: "ready", entries: [marketEntry], error: null, refreshing: false };
+    fixture.state = { ...fixture.state, activeWorkspaceId: "workbench:official-podcast", activeView: "workbench", workbenchFocus: { view: "home", workbenchId: "official-podcast", taskId: "outline" } };
     const { html } = render("comfortable");
-    expect(html).toContain(">Tools<");
-    expect(html).toContain('aria-expanded="true"');
-    expect(html.indexOf(">Tools<")).toBeLessThan(html.indexOf('data-sidebar-nav="automations"'));
-    for (const id of ["automations", "team-map"]) expect(html).toContain(`data-sidebar-nav="${id}"`);
+    expect(html).toMatch(/data-sidebar-nav="workbench-task-outline"[^>]*aria-current="page"/);
+    expect(html).not.toMatch(/data-sidebar-nav="workbench-home"[^>]*aria-current="page"/);
   });
 
-  it("keeps the Tools label and hides the rows when collapsed", () => {
-    fixture.advanced = true;
-    const { html } = render("comfortable", { collapsed: true });
-    expect(html).toContain(">Tools<");
-    expect(html).toContain('aria-expanded="false"');
-    for (const id of ["automations", "team-map"]) expect(html).not.toContain(`data-sidebar-nav="${id}"`);
+  it("never shows a disabled workbench's tools: its workspace falls back to the base rows", () => {
+    fixture.members = ["official-podcast"];
+    fixture.catalog = { status: "ready", entries: [marketEntry], error: null, refreshing: false };
+    fixture.prefs = { status: "ready", enabled: { "official-podcast": false }, pending: {}, error: null };
+    fixture.state = { ...fixture.state, activeWorkspaceId: "workbench:official-podcast", activeView: "workbench", workbenchFocus: { view: "home", workbenchId: "official-podcast" } };
+    expect(navIds(render("comfortable").html)).toEqual(["mengbot", "automations", "workspace-hub"]);
   });
 
-  it("toggles through the header", () => {
-    fixture.advanced = true;
-    const onToggleCollapsed = vi.fn();
-    const { nodes: tree } = render("comfortable", { onToggleCollapsed });
-    const header = tree.find((node) => typeof node.props.onToggle === "function")!;
-    (header.props.onToggle as () => void)();
-    expect(onToggleCollapsed).toHaveBeenCalledTimes(1);
+  it("shows only currently available built-in tools; Files waits for My Cloud files to be ready", () => {
+    fixture.members = ["tool:files", "tool:mall"];
+    fixture.filesReady = false;
+    fixture.state = { ...fixture.state, activeWorkspaceId: "tool:mall", activeView: "web-panel", webPanelId: "mall" };
+    expect(navIds(render("comfortable").html)).toEqual(["tool:mall"]);
+    fixture.filesReady = true;
+    fixture.state = { ...fixture.state, activeWorkspaceId: "tool:files", activeView: "files" };
+    const { html } = render("comfortable");
+    expect(navIds(html)).toEqual(["tool:files"]);
+    expect(html).toContain(">Files</span>");
+  });
+});
+
+describe("avatars-only density", () => {
+  it.each([false, true])("draws the default three rows as icon-only buttons with labels and tooltips (advanced: %s)", (advanced) => {
+    fixture.advanced = advanced;
+    const { html } = render("icons");
+    expect(navIds(html)).toEqual(["mengbot", "automations", "workspace-hub"]);
+    for (const label of ["MengBot", "Automations", "Workbench hub"]) {
+      expect(html).toContain(`aria-label="${label}" title="${label}"`);
+      expect(html).not.toContain(`>${label}</span>`);
+    }
+    expect(html).toContain('class="flex flex-col items-center gap-1"');
   });
 
-  it("shows the failed-run dot on the header only while collapsed", () => {
-    fixture.advanced = true;
-    fixture.state.routineRuns = [{ id: "r", routineId: "daily", status: "failed", scheduledFor: 1 }];
-    const collapsed = render("comfortable", { collapsed: true }).html;
-    expect(collapsed).toContain('data-testid="section-alert"');
-    expect(collapsed).not.toContain('data-testid="routines-attention"');
-    const expanded = render("comfortable").html;
-    expect(expanded).not.toContain('data-testid="section-alert"');
-    expect(expanded).toContain('data-testid="routines-attention"');
-  });
-
-  it("shows no dot on a collapsed header when nothing needs you", () => {
-    fixture.advanced = true;
-    expect(render("comfortable", { collapsed: true }).html).not.toContain('data-testid="section-alert"');
-  });
-
-  it("draws no Tools header in the avatars-only density, and one in both modes with labels", () => {
-    fixture.advanced = true;
-    expect(render("icons").html).not.toContain(">Tools<");
-    fixture.advanced = false;
-    expect(render("comfortable").html).toContain(">Tools<");
-  });
-
-  it("keeps the guided tour's tools anchor on the header and rows together", () => {
-    fixture.advanced = true;
-    expect(render("comfortable").html).toContain('data-tour="tools"');
-    expect(render("comfortable", { collapsed: true }).html).toContain('data-tour="tools"');
+  it("keeps no Tools column on Simple mode's rail: the market has its own bottom entry and the compact switcher is on top", () => {
+    const html = renderToStaticMarkup(createElement(() => SidebarFooterNav({ density: "icons", rail: true })));
+    expect(html).toBe("");
   });
 });
 
@@ -260,7 +281,7 @@ function renderBottom() {
   return { html, nodes: nodes(tree) };
 }
 describe("the bottom bar beside the profile", () => {
-  it.each([false, true])("carries the marketplace alone: Automations and Command center are Tools rows in Advanced and account menu items in Simple (advanced: %s)", (advanced) => {
+  it.each([false, true])("carries the marketplace alone, never old tool rows (advanced: %s)", (advanced) => {
     fixture.advanced = advanced;
     const { html } = renderBottom();
     expect(html).not.toContain('data-sidebar-nav="automations"');
@@ -285,22 +306,14 @@ describe("the marketplace beside the profile", () => {
 });
 
 describe("tools layout", () => {
-
-  it("icons density draws its own column, not the rows list", () => {
-    fixture.advanced = true;
-    const rows = render("icons").html;
-    expect(render("icons", { toolsLayout: "toolbar" }).html).toBe(rows);
-    expect(rows).toContain('class="flex flex-col items-center gap-1"');
-  });
-
-  it("rows layout renders exactly as before", () => {
+  it("rows layout keeps the tools anchor and labelled non-icon rows", () => {
     fixture.advanced = true;
     const unset = render("comfortable").html;
     expect(render("comfortable", { toolsLayout: "rows" }).html).toBe(unset);
     expect(unset).toContain('<div data-tour="tools">');
     expect(unset).toContain('data-tools-layout="rows"');
     expect(unset).not.toContain("flex-row");
-    for (const label of ["Automations", "Command center"]) {
+    for (const label of ["Automations", "Workbench hub"]) {
       expect(unset).toContain(`>${label}</span>`);
       expect(unset).not.toContain(`title="${label}"`);
       expect(unset).not.toContain(`aria-label="${label}"`);

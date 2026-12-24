@@ -5,6 +5,7 @@
 // or stores an execution switch in browser storage: the UI only reads host state and asks the host
 // to open a real, bound conversation.
 import { ApiError, api } from "@/state/api";
+import { useEffect, useSyncExternalStore } from "react";
 import { t } from "./i18n";
 
 export interface WorkbenchTaskCheck {
@@ -126,6 +127,17 @@ export function workbenchPrefsSnapshot(): WorkbenchPrefsSnapshot {
 export function subscribeWorkbenchPrefs(listener: () => void): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
+}
+
+/**
+ * Shared host-switch hook: subscribes to the module snapshot and asks the host once per mount.
+ * The sidebar switcher, the workspace hub and every workbench home read the same answer, so a
+ * disabled workbench disappears from the switcher as soon as the host says so.
+ */
+export function useWorkbenchPrefs(): WorkbenchPrefsSnapshot {
+  const current = useSyncExternalStore(subscribeWorkbenchPrefs, workbenchPrefsSnapshot, workbenchPrefsSnapshot);
+  useEffect(() => { void loadWorkbenchPrefs(); }, []);
+  return current;
 }
 
 /**

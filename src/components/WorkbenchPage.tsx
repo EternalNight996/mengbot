@@ -1,10 +1,12 @@
 import {
   ArrowLeft,
+  Check,
   Clapperboard,
   FileText,
   Image as ImageIcon,
   LayoutGrid,
   Mic,
+  Plus,
   Sparkles,
   UsersRound,
   Video,
@@ -32,6 +34,19 @@ import {
 import { pickWorkbenchAssistant, workbenchForDisplay } from "@/lib/workbench-host";
 import { loadWorkbenchCatalog, useWorkbenchCatalog } from "@/lib/workbench-catalog";
 import { cn } from "@/lib/cn";
+import { useCloudFilesReady } from "@/lib/cloud-files";
+import { openMarketHub } from "@/lib/market-hub";
+import { useWebPanels } from "@/lib/web-panel-preferences";
+import { addWorkspaceMember, removeWorkspaceMember, useWorkspaceMembers } from "@/lib/workspace-preferences";
+import {
+  WORKSPACE_TONE_CLASS,
+  openWorkspace,
+  workspaceAvailability,
+  workspaceHubToolEntries,
+  workspaceOptions,
+  type WorkspaceHubToolEntry,
+  type WorkspaceOption,
+} from "@/lib/workspace-entries";
 import { useStore } from "@/state/store";
 import {
   WORKBENCH_HOST_CAPABILITIES,
@@ -40,6 +55,7 @@ import {
   type WorkbenchPackage,
 } from "../../shared/workbench/index.ts";
 import { WorkbenchProjects, type WorkbenchProjectsLoadState } from "./WorkbenchProjects";
+import { WorkspaceIcon } from "./WorkspaceIcon";
 
 // A Map, not a plain object: icon keys come from a manifest, so values such as "__proto__" or
 // "toString" must miss the whitelist instead of resolving to inherited properties and crashing.
@@ -127,7 +143,14 @@ function EnabledSwitch({ workbench, prefs }: { workbench: WorkbenchPackage; pref
   );
 }
 
-function GalleryCard({ workbench, origin, prefs, stale }: { workbench: WorkbenchPackage; origin: "builtin" | "market"; prefs: WorkbenchPrefsSnapshot; stale: boolean }) {
+function GalleryCard({ workbench, origin, prefs, stale, added }: {
+  workbench: WorkbenchPackage;
+  origin: "builtin" | "market";
+  prefs: WorkbenchPrefsSnapshot;
+  stale: boolean;
+  /** Whether this workbench is joined to the workspace list (a navigation preference, not a host switch). */
+  added: boolean;
+}) {
   const { dispatch } = useStore();
   const enabled = prefs.status === "ready" && prefs.enabled[workbench.id] !== false;
   return (
@@ -135,6 +158,7 @@ function GalleryCard({ workbench, origin, prefs, stale }: { workbench: Workbench
       data-workbench-card={workbench.id}
       data-workbench-origin={origin}
       data-workbench-card-version={workbench.version}
+      data-workbench-added={added ? "true" : "false"}
       className="flex flex-col gap-3 rounded-xl border border-hairline/40 bg-card p-4 transition-colors hover:bg-raised/40"
     >
       <div className="flex items-start gap-3">
@@ -167,14 +191,184 @@ function GalleryCard({ workbench, origin, prefs, stale }: { workbench: Workbench
             {switchLabel(prefs, enabled)}
           </span>
         </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Joining is independent of the host's enabled switch: it only adds the workbench to the
+              switcher and tools column. Removing never uninstalls, disables or deletes anything. */}
+          <button
+            type="button"
+            data-workbench-join={workbench.id}
+            aria-pressed={added}
+            disabled={stale}
+            onClick={() => {
+              if (added) removeWorkspaceMember(workbench.id);
+              else addWorkspaceMember(workbench.id);
+            }}
+            className={cn(
+              "rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55",
+              added ? "border-hairline/60 text-ink-secondary hover:bg-raised hover:text-ink" : "border-accent/50 text-accent hover:bg-accent/10",
+            )}
+          >
+            {t(added ? "workspace.hub.leave" : "workspace.hub.join")}
+          </button>
+          <button
+            type="button"
+            data-workbench-open={workbench.id}
+            disabled={stale}
+            onClick={() => {
+              // Entering joins too (idempotent with the store wrapper's membership record for showWorkbench).
+              addWorkspaceMember(workbench.id);
+              dispatch({ type: "showWorkbench", id: workbench.id });
+            }}
+            className="rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+          >
+            {t("workbench.gallery.open")}
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/** One joined entry in the hub's "我的工作台": a real workbench, a built-in tool or a pinned page. */
+function JoinedWorkspaceCard({ option }: { option: WorkspaceOption }) {
+  const { dispatch } = useStore();
+  return (
+    <article
+      data-workspace-joined-item={option.activeId}
+      data-workspace-joined-kind={option.kind}
+      className="flex items-start gap-3 rounded-xl border border-hairline/40 bg-card p-4 transition-colors hover:bg-raised/40"
+    >
+      <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", WORKSPACE_TONE_CLASS[option.tone])}>
+        <WorkspaceIcon name={option.icon} size={22} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="min-w-0 truncate text-[15px] font-semibold text-ink">{option.name}</h3>
+          <span className="rounded-full bg-control px-2 py-0.5 text-[11px] font-medium text-ink-secondary">{option.hint}</span>
+        </div>
+        <p className="mt-1 text-[12px] leading-relaxed text-ink-secondary">{option.description}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-workspace-enter={option.activeId}
+            aria-label={t("workspace.hub.openNamed", { name: option.name })}
+            onClick={() => openWorkspace(option.activeId, dispatch)}
+            className="rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            {t("workbench.gallery.open")}
+          </button>
+          <button
+            type="button"
+            data-workspace-leave={option.memberKey}
+            aria-label={t("workspace.hub.removeNamed", { name: option.name })}
+            onClick={() => removeWorkspaceMember(option.memberKey)}
+            className="rounded-lg border border-hairline/60 px-3 py-1.5 text-[13px] font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            {t("workspace.hub.leave")}
+          </button>
+          <span className="text-[12px] text-ink-tertiary">{t("workspace.hub.addedHint")}</span>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/** One card in "内置工具（原工具栏迁入）": an old toolbar tool or a pinned page, addable and enterable. */
+function HubToolCard({ entry, added }: { entry: WorkspaceHubToolEntry; added: boolean }) {
+  const { dispatch } = useStore();
+  const primary = "rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+  const secondary = "rounded-lg border border-hairline/60 px-3 py-1.5 text-[13px] font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+  return (
+    <article
+      data-workspace-tool-card={entry.memberKey}
+      data-workspace-tool-added={added ? "true" : "false"}
+      className="flex flex-col gap-3 rounded-xl border border-hairline/40 bg-card p-4 transition-colors hover:bg-raised/40"
+    >
+      <div className="flex items-start gap-3">
+        <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", WORKSPACE_TONE_CLASS[entry.tone])}>
+          <WorkspaceIcon name={entry.icon} size={20} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="min-w-0 truncate text-[15px] font-semibold text-ink">{entry.name}</h3>
+            <span className="rounded-full bg-control px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
+              {t(entry.badge === "web" ? "workspace.hub.webBadge" : "workspace.hub.builtinBadge")}
+            </span>
+          </div>
+          {added && (
+            <p className="mt-0.5 flex items-center gap-1 text-[12px] text-success">
+              <Check size={12} aria-hidden="true" />{t("workspace.hub.addedHint")}
+            </p>
+          )}
+        </div>
+      </div>
+      <p className="flex-1 text-[13px] leading-relaxed text-ink-secondary">{entry.description}</p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {added ? (
+          <>
+            <button
+              type="button"
+              data-workspace-tool-open={entry.memberKey}
+              aria-label={t("workspace.hub.openNamed", { name: entry.name })}
+              onClick={() => openWorkspace(entry.activeId, dispatch)}
+              className={primary}
+            >
+              {t("workbench.gallery.open")}
+            </button>
+            <button
+              type="button"
+              data-workspace-tool-leave={entry.memberKey}
+              aria-label={t("workspace.hub.removeNamed", { name: entry.name })}
+              onClick={() => removeWorkspaceMember(entry.memberKey)}
+              className={secondary}
+            >
+              {t("workspace.hub.remove")}
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              data-workspace-tool-join={entry.memberKey}
+              aria-label={t("workspace.hub.joinNamed", { name: entry.name })}
+              onClick={() => addWorkspaceMember(entry.memberKey)}
+              className={primary}
+            >
+              {t("workspace.hub.join")}
+            </button>
+            <button
+              type="button"
+              data-workspace-tool-open={entry.memberKey}
+              aria-label={t("workspace.hub.openNamed", { name: entry.name })}
+              onClick={() => openWorkspace(entry.activeId, dispatch)}
+              className={secondary}
+            >
+              {t("workbench.gallery.open")}
+            </button>
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
+
+/** The hub's route to the workbench market tab in the existing app market overlay. */
+function AddMoreWorkbenchCard() {
+  return (
+    <article data-workspace-add-more className="flex flex-col gap-2 rounded-xl border border-dashed border-hairline/70 bg-card/40 p-4">
+      <div className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+        <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-full border border-dashed border-hairline text-ink-secondary"><Plus size={14} /></span>
+        {t("workspace.hub.addMore")}
+      </div>
+      <p className="flex-1 text-[12px] leading-relaxed text-ink-secondary">{t("workspace.hub.addMoreHint")}</p>
+      <div>
         <button
           type="button"
-          data-workbench-open={workbench.id}
-          disabled={stale}
-          onClick={() => dispatch({ type: "showWorkbench", id: workbench.id })}
-          className="rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+          data-workspace-open-market=""
+          onClick={() => openMarketHub("workbenches")}
+          className="rounded-lg border border-hairline/60 bg-card px-3 py-1.5 text-[13px] font-medium text-ink transition-colors hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
-          {t("workbench.gallery.open")}
+          {t("workspace.hub.addMoreAction")}
         </button>
       </div>
     </article>
@@ -210,22 +404,34 @@ function CatalogError({ retained, blocked = false, refreshing = false }: { retai
   );
 }
 
+/**
+ * "工作空间" hub. It replaces the old workbench gallery page as the destination of the default
+ * workspace's 工作空间 entry: the same host-catalog gallery cards and EnabledSwitch stay for real
+ * workbenches, with joined items and the old toolbar's tools (built-in entries) on the same page.
+ */
 function WorkbenchGallery() {
   // The host's active catalog is the only source of gallery cards: bundled built-ins, an active
   // signed market release replacing one, and market-only official workbenches all arrive here.
   const catalog = useWorkbenchCatalog();
   const prefs = useHostPrefs();
+  const members = useWorkspaceMembers();
+  const webPanels = useWebPanels();
+  const filesReady = useCloudFilesReady();
+  const availability = workspaceAvailability(filesReady);
+  const memberSet = new Set(members);
   const hasEntries = catalog.entries.length > 0;
   const initialLoading = !hasEntries && (catalog.status === "idle" || catalog.status === "loading");
   // Entries kept across a failed or in-flight refresh are the last answer, not confirmed active
   // versions. They stay visible for orientation but cannot be opened as if they were current.
   const stale = catalog.status === "error" || catalog.refreshing;
+  const joined = workspaceOptions({ members, catalog, prefs, webPanels, availability });
+  const hubTools = workspaceHubToolEntries({ webPanels, availability });
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div data-workspace-hub="" className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 animate-pop-in">
         <header>
-          <h1 className="text-[20px] font-semibold tracking-[-0.01em] text-ink">{t("workbench.gallery.title")}</h1>
-          <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-ink-secondary">{t("workbench.gallery.subtitle")}</p>
+          <h1 className="text-[20px] font-semibold tracking-[-0.01em] text-ink">{t("workspace.hub.title")}</h1>
+          <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-ink-secondary">{t("workspace.hub.subtitle")}</p>
         </header>
         {prefs.status === "error" && (
           <div role="alert" data-workbench-prefs-error className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">
@@ -246,18 +452,36 @@ function WorkbenchGallery() {
             {t("workbench.catalog.refreshing")}
           </div>
         )}
-        {initialLoading && (
-          <div role="status" data-workbench-catalog-loading className="mt-6 rounded-xl border border-hairline/40 bg-card px-4 py-6 text-center text-[13px] text-ink-secondary">
-            {t("workbench.catalog.loading")}
+
+        <section data-workspace-hub-mine className="mt-6">
+          <div className="flex items-baseline justify-between gap-2">
+            <SectionTitle>{t("workspace.hub.mine")}</SectionTitle>
+            <span data-workspace-joined-count className="text-[12px] text-ink-tertiary">{t("workspace.hub.mineCount", { count: joined.length })}</span>
           </div>
-        )}
-        {catalog.status === "ready" && !hasEntries && (
-          <div data-workbench-empty className="mt-6 rounded-xl border border-hairline/40 bg-card px-4 py-6 text-center text-[13px] text-ink-secondary">
-            {t("workbench.gallery.empty")}
-          </div>
-        )}
-        {hasEntries && (
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          {joined.length > 0 ? (
+            <div className="mt-3 grid gap-3 lg:grid-cols-2">
+              {joined.map((option) => <JoinedWorkspaceCard key={option.activeId} option={option} />)}
+            </div>
+          ) : (
+            <div data-workspace-hub-mine-empty className="mt-3 rounded-xl border border-dashed border-hairline/60 bg-card/50 px-4 py-4 text-[13px] leading-relaxed text-ink-secondary">
+              {t("workspace.hub.mineEmpty")}
+            </div>
+          )}
+        </section>
+
+        <section data-workspace-hub-all className="mt-8">
+          <SectionTitle>{t("workspace.hub.all")}</SectionTitle>
+          {initialLoading && (
+            <div role="status" data-workbench-catalog-loading className="mt-4 rounded-xl border border-hairline/40 bg-card px-4 py-6 text-center text-[13px] text-ink-secondary">
+              {t("workbench.catalog.loading")}
+            </div>
+          )}
+          {catalog.status === "ready" && !hasEntries && (
+            <div data-workbench-empty className="mt-4 rounded-xl border border-hairline/40 bg-card px-4 py-6 text-center text-[13px] text-ink-secondary">
+              {t("workbench.gallery.empty")}
+            </div>
+          )}
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {catalog.entries.map((entry) => (
               <GalleryCard
                 key={entry.manifest.id}
@@ -265,11 +489,28 @@ function WorkbenchGallery() {
                 origin={entry.origin}
                 prefs={prefs}
                 stale={stale}
+                added={memberSet.has(entry.manifest.id)}
               />
             ))}
+            <AddMoreWorkbenchCard />
           </div>
-        )}
-        <p className="mt-5 text-[12px] leading-relaxed text-ink-tertiary">{t("workbench.gallery.officialOnly")}</p>
+        </section>
+
+        <section data-workspace-hub-builtins className="mt-8">
+          <SectionTitle>{t("workspace.hub.builtins")}</SectionTitle>
+          <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-ink-secondary">{t("workspace.hub.builtinsNote")}</p>
+          {hubTools.length > 0 ? (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {hubTools.map((entry) => <HubToolCard key={entry.memberKey} entry={entry} added={memberSet.has(entry.memberKey)} />)}
+            </div>
+          ) : (
+            <div data-workspace-hub-builtins-empty className="mt-3 rounded-xl border border-hairline/40 bg-card px-4 py-6 text-center text-[13px] text-ink-secondary">
+              {t("workspace.hub.builtinsEmpty")}
+            </div>
+          )}
+        </section>
+
+        <p className="mt-6 text-[12px] leading-relaxed text-ink-tertiary">{t("workbench.gallery.officialOnly")}</p>
       </div>
     </div>
   );
@@ -283,11 +524,14 @@ type CheckState =
   | { status: "idle" | "loading" | "error"; tasks: Record<string, WorkbenchTaskCheck> }
   | { status: "ready"; tasks: Record<string, WorkbenchTaskCheck> };
 
-function WorkbenchHomeView({ workbench, selectedProjectId, onSelectProject }: {
+function WorkbenchHomeView({ workbench, selectedProjectId, onSelectProject, focusTaskId, focusTaskNonce = 0 }: {
   workbench: WorkbenchPackage;
   /** The project chosen for this workbench id, kept by the page across active-version updates. */
   selectedProjectId: string | null;
   onSelectProject: (workbenchId: string, id: string | null) => void;
+  /** A task row picked from the tools column: enter the home with that task card highlighted in view. */
+  focusTaskId?: string;
+  focusTaskNonce?: number;
 }) {
   const { state, dispatch } = useStore();
   const prefs = useHostPrefs();
@@ -300,6 +544,8 @@ function WorkbenchHomeView({ workbench, selectedProjectId, onSelectProject }: {
   const [launching, setLaunching] = useState<string | null>(null);
   const launchingRef = useRef(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
+  const homeRef = useRef<HTMLDivElement>(null);
   const [projectsLoad, setProjectsLoad] = useState<WorkbenchProjectsLoadState>({ status: "loading", projects: [], error: null });
   const [projectsToken, setProjectsToken] = useState(0);
   // Derived from the manifest's own capability list: a market release may advertise a capability the
@@ -383,6 +629,21 @@ function WorkbenchHomeView({ workbench, selectedProjectId, onSelectProject }: {
     return () => { cancelled = true; };
   }, [workbench.id, workbench.version, assistantId, prefsReady, enabled, reloadToken, targetProjectId]);
 
+  // A task row in the tools column navigates here with focusTaskId. Bring that card into view and
+  // highlight it briefly; launching still goes through the card's own host preflight and startTask.
+  useEffect(() => {
+    if (!focusTaskId) return;
+    const cards = homeRef.current?.querySelectorAll<HTMLElement>("[data-workbench-task]") ?? [];
+    const target = Array.from(cards).find((card) => card.dataset.workbenchTask === focusTaskId);
+    if (!target) return;
+    setHighlightedTaskId(focusTaskId);
+    target.scrollIntoView?.({ block: "center" });
+    const timer = window.setTimeout(() => {
+      setHighlightedTaskId((current) => (current === focusTaskId ? null : current));
+    }, 3600);
+    return () => window.clearTimeout(timer);
+  }, [focusTaskId, focusTaskNonce]);
+
   const startTask = async (taskId: string) => {
     if (launchingRef.current || !assistant || !enabled) return;
     if (checks.status !== "ready" || checks.tasks[taskId]?.ok !== true) return;
@@ -394,6 +655,9 @@ function WorkbenchHomeView({ workbench, selectedProjectId, onSelectProject }: {
         workbenchId: workbench.id, taskId, botId: assistant.id,
         ...(targetProjectId ? { projectId: targetProjectId } : {}),
       });
+      // Launching a workbench keeps it joined to the workspace (idempotent); the top-left switcher
+      // keeps showing this workbench while the bound conversation opens in chat.
+      addWorkspaceMember(workbench.id);
       // The host created (or reopened) the bound task. Open that real conversation; the chat view
       // then reads the binding from the server snapshot, never from a client-side draft.
       dispatch({ type: "switchTask", botId: opened.botId, threadId: opened.threadId });
@@ -409,7 +673,7 @@ function WorkbenchHomeView({ workbench, selectedProjectId, onSelectProject }: {
   };
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div ref={homeRef} className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 animate-pop-in">
         <button
           type="button"
@@ -523,10 +787,14 @@ function WorkbenchHomeView({ workbench, selectedProjectId, onSelectProject }: {
                       key={task.id}
                       type="button"
                       data-workbench-task={task.id}
+                      data-workbench-task-highlighted={highlightedTaskId === task.id ? "true" : undefined}
                       disabled={!canStart}
                       aria-busy={busy}
                       onClick={() => void startTask(task.id)}
-                      className="flex flex-col gap-1.5 rounded-xl border border-hairline/40 bg-card px-3.5 py-3 text-left transition-colors hover:border-accent/40 hover:bg-raised/50 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:border-hairline/40 disabled:hover:bg-card"
+                      className={cn(
+                        "flex flex-col gap-1.5 rounded-xl border border-hairline/40 bg-card px-3.5 py-3 text-left transition-colors hover:border-accent/40 hover:bg-raised/50 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:border-hairline/40 disabled:hover:bg-card",
+                        highlightedTaskId === task.id && "border-accent ring-2 ring-accent/40",
+                      )}
                     >
                       <span className="text-[14px] font-medium text-ink">{task.title}</span>
                       <span className="text-[13px] leading-relaxed text-ink-secondary">{task.description}</span>
@@ -688,6 +956,8 @@ export function WorkbenchPage() {
           workbench={workbenchForDisplay(entry.manifest, entry.origin)}
           selectedProjectId={selectedProjects[entry.manifest.id] ?? null}
           onSelectProject={selectProject}
+          focusTaskId={focus.taskId}
+          focusTaskNonce={focus.taskNonce ?? 0}
         />
       ) : loading ? (
         <div className="min-h-0 flex-1 overflow-y-auto">

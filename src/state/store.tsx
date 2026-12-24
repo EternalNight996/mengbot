@@ -37,6 +37,8 @@ import type { ModelVariantOption, RuntimeEvent } from "../../shared/runtime-even
 import type { MengColor, MengMotion } from "@/lib/mascot";
 import type { BotAvatarCrop } from "../../shared/bot-avatar";
 import { approvalModeFor, type ApprovalMode } from "../../shared/approval-mode";
+import { addWorkspaceMember } from "@/lib/workspace-preferences";
+import { WORKSPACE_DEFAULT_ID, workspaceActiveIdForWebPanel, workspaceActiveIdForWorkbench, workspaceMembershipKeyForAction, workspaceSelectTarget } from "@/lib/workspace-entries";
 import { askResetBridge, desktopCapabilitiesNow } from "@/lib/desktop"; import { isBotLimitRefusal, stoppedAtBotLimit } from "@/lib/bot-limit";
 import { sameModelSelection } from "../../shared/thread-model";
 import type { BotBodyId } from "../../shared/bot-body";
@@ -596,8 +598,10 @@ export interface AppState {
   liveCallLookupSeq: number;
   selectedId: string;
   activeView: "chat" | "cloud-console" | "team-map" | "routines" | "files" | "web-panel" | "canvas-workflow" | "workbench" | "ai-voice";
+  /** Which workspace the top-left switcher has selected: "mengbot" (default), "workbench:<manifest id>", "tool:<builtin id>" or "web:<panel id>". */
+  activeWorkspaceId: string;
   /** Which workbench screen is open: the built-in gallery or one workbench's home. */
-  workbenchFocus: { view: "gallery" } | { view: "home"; workbenchId: string };
+  workbenchFocus: { view: "gallery" } | { view: "home"; workbenchId: string; taskId?: string; taskNonce?: number };
   /** Folders a finished move left on this computer, for Files to offer sharing. */
   filesSuggest: string[] | null; webPanelId?: string;
   routines: Routine[];
@@ -685,6 +689,8 @@ export type Action =
   | { type: "showAiVoice" }
   | { type: "showFiles"; suggest?: string[] }
   | { type: "showChat" }
+  | { type: "selectWorkspace"; id: string }
+  | { type: "openWorkspaceTask"; workbenchId: string; taskId: string }
   | { type: "routinesHydrated"; routines: Routine[]; runs: RoutineRun[]; since?: number }
   | { type: "routinesLoadFailed" } | { type: "routineRunsLoaded"; runs: RoutineRun[]; from?: number; to?: number }
   | { type: "routinePatched"; routine: Routine }
@@ -1015,6 +1021,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         activeView: "routines",
+        activeWorkspaceId: WORKSPACE_DEFAULT_ID,
         routinesFocus: { section: action.section, view: action.view, botId: action.botId, routineId: action.routineId, runStatus: action.runStatus, nonce: state.routinesFocus.nonce + 1 },
         settingsOpen: false,
         computerOpen: false,
@@ -1025,30 +1032,67 @@ export function reducer(state: AppState, action: Action): AppState {
         pluginsOpen: false,
       };
     case "showChat":
-      return state.activeView === "chat" ? state : { ...state, activeView: "chat" };
+      // Already in chat: keep the current workspace context (for example a workbench task conversation).
+      return state.activeView === "chat" ? state : { ...state, activeView: "chat", activeWorkspaceId: WORKSPACE_DEFAULT_ID };
     case "showCanvasWorkflow":
       return {
-        ...state, activeView: "canvas-workflow", filesSuggest: null,
+        ...state, activeView: "canvas-workflow", activeWorkspaceId: "tool:canvas-workflow", filesSuggest: null,
         settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false,
       };
     case "showCloudConsole":
       return {
-        ...state, activeView: "cloud-console", filesSuggest: null,
+        ...state, activeView: "cloud-console", activeWorkspaceId: "tool:cloud-console", filesSuggest: null,
         settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false,
       };
     case "showWorkbenches":
       return {
-        ...state, activeView: "workbench", workbenchFocus: { view: "gallery" }, filesSuggest: null,
+        ...state, activeView: "workbench", activeWorkspaceId: WORKSPACE_DEFAULT_ID, workbenchFocus: { view: "gallery" }, filesSuggest: null,
         settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
       };
     case "showWorkbench":
       return {
-        ...state, activeView: "workbench", workbenchFocus: { view: "home", workbenchId: action.id }, filesSuggest: null,
+        ...state, activeView: "workbench", activeWorkspaceId: workspaceActiveIdForWorkbench(action.id), workbenchFocus: { view: "home", workbenchId: action.id }, filesSuggest: null,
         settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
       };
+    case "openWorkspaceTask":
+      // Clicking a task row in the tools column reuses the workbench home: it enters that home and
+      // highlights the task card, where the existing host preflight decides whether it can start.
+      return {
+        ...state, activeView: "workbench", activeWorkspaceId: workspaceActiveIdForWorkbench(action.workbenchId),
+        workbenchFocus: {
+          view: "home", workbenchId: action.workbenchId, taskId: action.taskId,
+          taskNonce: (state.workbenchFocus.view === "home" && state.workbenchFocus.workbenchId === action.workbenchId ? state.workbenchFocus.taskNonce ?? 0 : 0) + 1,
+        },
+        filesSuggest: null,
+        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
+      };
+    case "selectWorkspace": {
+      const id = action.id;
+      if (id === WORKSPACE_DEFAULT_ID) {
+        return {
+          ...state, activeWorkspaceId: WORKSPACE_DEFAULT_ID, activeView: "chat", filesSuggest: null,
+          settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
+        };
+      }
+      if (id.startsWith("workbench:")) {
+        const workbenchId = id.slice("workbench:".length);
+        if (!workbenchId) return state;
+        return {
+          ...state, activeWorkspaceId: id, activeView: "workbench", workbenchFocus: { view: "home", workbenchId }, filesSuggest: null,
+          settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
+        };
+      }
+      const target = workspaceSelectTarget(id);
+      if (!target) return state;
+      return {
+        ...state, activeWorkspaceId: id, activeView: target.activeView, filesSuggest: null,
+        ...(target.webPanelId !== undefined ? { webPanelId: target.webPanelId } : {}),
+        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
+      };
+    }
     case "showAiVoice":
       return {
-        ...state, activeView: "ai-voice", filesSuggest: null,
+        ...state, activeView: "ai-voice", activeWorkspaceId: "tool:ai-voice", filesSuggest: null,
         settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
       };
     case "showTeamMap":
@@ -1056,6 +1100,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         activeView: action.type === "showFiles" ? "files" : action.type === "showWebPanel" ? "web-panel" : "team-map",
+        activeWorkspaceId: action.type === "showFiles" ? "tool:files" : action.type === "showWebPanel" ? workspaceActiveIdForWebPanel(action.id) : "tool:team-map",
         filesSuggest: action.type === "showFiles" && action.suggest?.length ? action.suggest : null, webPanelId: action.type === "showWebPanel" ? action.id : state.webPanelId,
         settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false,
       };
@@ -1938,6 +1983,7 @@ export const initialState: AppState = {
   liveCallLookupSeq: 0,
   selectedId: "",
   activeView: "chat",
+  activeWorkspaceId: WORKSPACE_DEFAULT_ID,
   workbenchFocus: { view: "gallery" },
   routines: [],
   routineRuns: [], routineRunsSince: null,
@@ -2341,7 +2387,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
 
     const wrapped: React.Dispatch<Action> = (action) => {
-      if (["select", "newTask", "switchTask", "newGroupTask", "switchGroupTask", "showChat", "showRoutines", "showTeamMap", "showCloudConsole", "showCanvasWorkflow", "showWorkbenches", "showWorkbench", "showAiVoice", "showFiles", "showWebPanel"].includes(action.type)) selectionRevision.current++;
+      if (["select", "newTask", "switchTask", "newGroupTask", "switchGroupTask", "showChat", "showRoutines", "showTeamMap", "showCloudConsole", "showCanvasWorkflow", "showWorkbenches", "showWorkbench", "showAiVoice", "showFiles", "showWebPanel", "selectWorkspace", "openWorkspaceTask"].includes(action.type)) selectionRevision.current++;
+      // Opening or launching a workspace entry joins it to the workspace list (idempotent, never on plain chat switches).
+      const workspaceMember = workspaceMembershipKeyForAction(action);
+      if (workspaceMember) addWorkspaceMember(workspaceMember);
       // Pin before any await or optimistic state change.
       action = pinBotThreadAction(action, stateRef.current.bots);
       if (action.type === "taskSwitched") action = { ...action, bot: withTaskWrites(action.bot) as Bot };
