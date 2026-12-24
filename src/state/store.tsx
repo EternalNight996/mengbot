@@ -17,7 +17,6 @@ import { reorderStable } from "../../shared/bot-order";
 import type { ModelPriceView } from "../../shared/model-price";
 import { withOneChief } from "../../shared/bot-owner";
 import { DATA_ROUTES, type DataSheet, type DataTable } from "../../shared/data-surface";
-import type { WorkbenchSessionMeta } from "../../shared/workbench/index.ts";
 import type { NotificationLogEntry } from "../../shared/notification";
 import { isNotificationFeedAction, reduceNotificationFeed, type NotificationFeedAction } from "./notification-feed";
 import { readDisabledEngines } from "@/lib/engine-disable";
@@ -223,7 +222,7 @@ export interface ModelSelection {
   variant?: string;
 }
 
-export interface Task extends Pick<WireTask, "private" | "setupRequest" | "inbox" | "openAsks"> {
+export interface Task extends Pick<WireTask, "private" | "setupRequest" | "inbox" | "openAsks" | "workbench"> {
   waitingForTeammates?: boolean; sharedChat?: true;
   threadId: string;
   routineRunId?: string;
@@ -599,11 +598,6 @@ export interface AppState {
   activeView: "chat" | "cloud-console" | "team-map" | "routines" | "files" | "web-panel" | "canvas-workflow" | "workbench";
   /** Which workbench screen is open: the built-in gallery or one workbench's home. */
   workbenchFocus: { view: "gallery" } | { view: "home"; workbenchId: string };
-  /**
-   * The workbench task most recently placed into a conversation's draft.
-   * Guidance itself lives in the draft text; this only records where it was launched.
-   */
-  workbenchSession: (WorkbenchSessionMeta & { botId: string; threadId: string; launchedAt: number }) | null;
   /** Folders a finished move left on this computer, for Files to offer sharing. */
   filesSuggest: string[] | null; webPanelId?: string;
   routines: Routine[];
@@ -688,7 +682,6 @@ export type Action =
   | { type: "showTeamMap" } | { type: "showCloudConsole" } | { type: "showCanvasWorkflow" } | { type: "showWebPanel"; id: string }
   | { type: "showWorkbenches" }
   | { type: "showWorkbench"; id: string }
-  | { type: "openWorkbenchTask"; botId: string; threadId: string; context: WorkbenchSessionMeta }
   | { type: "showFiles"; suggest?: string[] }
   | { type: "showChat" }
   | { type: "routinesHydrated"; routines: Routine[]; runs: RoutineRun[]; since?: number }
@@ -1044,19 +1037,12 @@ export function reducer(state: AppState, action: Action): AppState {
       };
     case "showWorkbenches":
       return {
-        ...state, activeView: "workbench", workbenchFocus: { view: "gallery" }, workbenchSession: null, filesSuggest: null,
+        ...state, activeView: "workbench", workbenchFocus: { view: "gallery" }, filesSuggest: null,
         settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
       };
     case "showWorkbench":
       return {
-        ...state, activeView: "workbench", workbenchFocus: { view: "home", workbenchId: action.id }, workbenchSession: null, filesSuggest: null,
-        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
-      };
-    case "openWorkbenchTask":
-      return {
-        ...state, activeView: "chat", selectedId: action.botId,
-        workbenchSession: { ...action.context, botId: action.botId, threadId: action.threadId, launchedAt: Date.now() },
-        filesSuggest: null,
+        ...state, activeView: "workbench", workbenchFocus: { view: "home", workbenchId: action.id }, filesSuggest: null,
         settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
       };
     case "showTeamMap":
@@ -1947,7 +1933,6 @@ export const initialState: AppState = {
   selectedId: "",
   activeView: "chat",
   workbenchFocus: { view: "gallery" },
-  workbenchSession: null,
   routines: [],
   routineRuns: [], routineRunsSince: null,
   routinesLoadState: "loading",
@@ -2350,7 +2335,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
 
     const wrapped: React.Dispatch<Action> = (action) => {
-      if (["select", "newTask", "switchTask", "newGroupTask", "switchGroupTask", "showChat", "showRoutines", "showTeamMap", "showCloudConsole", "showCanvasWorkflow", "showWorkbenches", "showWorkbench", "openWorkbenchTask", "showFiles", "showWebPanel"].includes(action.type)) selectionRevision.current++;
+      if (["select", "newTask", "switchTask", "newGroupTask", "switchGroupTask", "showChat", "showRoutines", "showTeamMap", "showCloudConsole", "showCanvasWorkflow", "showWorkbenches", "showWorkbench", "showFiles", "showWebPanel"].includes(action.type)) selectionRevision.current++;
       // Pin before any await or optimistic state change.
       action = pinBotThreadAction(action, stateRef.current.bots);
       if (action.type === "taskSwitched") action = { ...action, bot: withTaskWrites(action.bot) as Bot };

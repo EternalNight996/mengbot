@@ -9333,8 +9333,36 @@
   "selfModels.masterSaveFailed": "Could not save the master switch. Check the settings connection and try again.",
   "call.role.entryHint": "Name, personality, voice and opening line",
   "sidebar.nav.workbenches": "Workbenches",
+  "workbench.prefs.loading": "Loading workbench switches from the host…",
+
+  "workbench.prefs.loadFailed": "Couldn't load the workbench switches from the host. Nothing can be started until this succeeds.",
+
+  "workbench.prefs.retry": "Try again",
+
+  "workbench.gallery.stateLoading": "Loading…",
+
+  "workbench.gallery.stateError": "Unavailable",
+
+  "workbench.gallery.saveFailed": "Couldn't save this switch: {reason} The switch was not changed.",
+
+  "workbench.launch.engineUnsupported": "This task can't start on {engine}: that engine doesn't enforce the host's workbench tool policy for assistant actions. Choose a supported engine for this assistant.",
+
+  "workbench.launch.unknownEngine": "this assistant's engine",
+
+  "workbench.launch.toolsUnavailable": "This assistant can't use the tools this task needs: {tools}. Configure that service for the assistant or choose another assistant.",
+
+  "workbench.launch.toolPolicyInvalid": "This assistant's own tool selection can't be combined with this workbench task. Check its Access settings.",
+
+  "workbench.launch.botUnavailable": "This assistant can't host a workbench conversation. Choose another assistant.",
+
+  "workbench.launch.preflightFailed": "Couldn't check which tasks can start on this assistant.",
+
+  "workbench.launch.starting": "Starting… opening a host-bound conversation",
+
+  "workbench.session.enforced": "Host-enforced: on every turn only these assistant tools are allowed; other assistant actions are refused. This policy can't be closed from the browser — choose an ordinary conversation for normal chat.",
+
   "workbench.gallery.title": "Workbenches",
-  "workbench.gallery.subtitle": "Start from a prepared task, then shape it with your assistant in chat.",
+  "workbench.gallery.subtitle": "Start from a prepared task card. The host opens a real conversation for it, with the role and the tool policy it enforces on every turn.",
   "workbench.gallery.builtIn": "Built in",
   "workbench.gallery.version": "v{version}",
   "workbench.gallery.enabled": "Enabled",
@@ -9347,23 +9375,23 @@
   "workbench.home.back": "All workbenches",
   "workbench.home.version": "Version {version}",
   "workbench.home.notFound": "This workbench isn't available on this host.",
-  "workbench.home.disabledNotice": "This workbench is turned off. Enable it to start a task.",
+  "workbench.home.disabledNotice": "This workbench is turned off on the host. Enable it to start a new task. Conversations already bound to it keep their policy until they are deleted.",
   "workbench.home.capabilities": "What the assistant can do here",
   "workbench.home.mode.chat": "In chat",
   "workbench.home.mode.tool": "Assistant tool",
   "workbench.home.experts": "Expert roles",
   "workbench.home.chatOnly": "Chat only",
-  "workbench.home.toolHint": "Assistant tools run only when the assistant is connected and that service is set up for it. Otherwise nothing is generated.",
+  "workbench.home.toolHint": "A task card only starts when the assistant's engine enforces the host's tool policy for these actions and the matching service is configured. Otherwise the card stays disabled and says why.",
   "workbench.home.projects.title": "Projects and recent chats",
-  "workbench.home.projects.empty": "This workbench has no projects or recent chats of its own yet. Starting a task places its guidance in the draft for the assistant you have open.",
-  "workbench.home.boundary.title": "How this workbench reaches the assistant",
-  "workbench.home.boundary.body": "Starting a task writes the workbench, its role and the tools it may guide into your message draft. It shapes only that conversation's request: it does not change engine permissions or other conversations, and it does not lock tools. Listed tools still need to be set up for the assistant.",
-  "workbench.launch.failed": "Couldn't place this task in the draft. Open a regular chat first and try again.",
-  "workbench.launch.noAssistant": "No assistant is available to talk to yet. Create or finish setting up an assistant first.",
-  "workbench.launch.disabled": "Enable this workbench before starting one of its tasks.",
+  "workbench.home.projects.empty": "Projects are not part of this workbench yet. Each task you start opens its own host-bound conversation, which then appears in that assistant's thread list.",
+  "workbench.home.boundary.title": "What the host enforces",
+  "workbench.home.boundary.body": "Starting a task asks the host to create or reopen a conversation bound to this official workbench task. The host writes the role guidance into the system prompt and enforces the task's tool policy on every turn: only the listed assistant tools are allowed, other assistant actions are refused, and the assistant's own tool selection still applies on top. Engine-native tools keep that engine's own approval policy, so this is not a complete sandbox. Turning the workbench off stops new launches; conversations already bound keep the same policy.",
+  "workbench.launch.failed": "Couldn't start this workbench task. Try again; if it keeps failing, check the assistant's engine and tool settings.",
+  "workbench.launch.noAssistant": "No assistant can host a task yet. Create or finish setting up an assistant first.",
+  "workbench.launch.disabled": "This workbench is turned off on the host. Enable it before starting a new task.",
   "workbench.launch.draftTooLong": "The message draft is too long to add this task. Send or shorten it first.",
   "workbench.session.label": "Workbench",
-  "workbench.session.aria": "Workbench guidance in this draft",
+  "workbench.session.aria": "Host-enforced workbench task for this conversation",
   "workbench.session.role": "Role: {role}",
   "workbench.session.task": "Task: {task}",
   "workbench.session.tools": "Tools: {tools}",

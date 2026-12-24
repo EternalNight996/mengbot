@@ -24,7 +24,11 @@ export function formatWorkbenchIssues(issues: readonly WorkbenchIssue[]): string
 export class WorkbenchRegistry {
   private readonly packages = new Map<string, WorkbenchPackage>();
 
-  constructor(readonly host: WorkbenchHostFacts) {}
+  readonly host: WorkbenchHostFacts;
+
+  constructor(host: WorkbenchHostFacts) {
+    this.host = host;
+  }
 
   /**
    * Validates and registers a manifest.

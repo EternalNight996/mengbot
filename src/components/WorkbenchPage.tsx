@@ -10,21 +10,23 @@ import {
   Video,
   type LucideIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import type { LocaleKey } from "@/locales";
-import { currentDraftText, replaceComposerDraftText } from "@/lib/drafts";
 import { t } from "@/lib/i18n";
 import {
+  checkWorkbenchTasks,
   launchWorkbenchTask,
-  officialWorkbenchRegistry,
-  pickWorkbenchAssistant,
+  loadWorkbenchPrefs,
   setWorkbenchEnabled,
-  useWorkbenchEnabled,
-  workbenchDraftId,
-  workbenchLaunchFailureKey,
-  type WorkbenchLaunchFailure,
-} from "@/lib/workbench-host";
+  subscribeWorkbenchPrefs,
+  workbenchCheckMessage,
+  workbenchErrorMessage,
+  workbenchPrefsSnapshot,
+  type WorkbenchPrefsSnapshot,
+  type WorkbenchTaskCheck,
+} from "@/lib/workbench-api";
+import { officialWorkbenchRegistry, pickWorkbenchAssistant } from "@/lib/workbench-host";
 import { cn } from "@/lib/cn";
 import { useStore } from "@/state/store";
 import { WORKBENCH_HOST_CAPABILITIES, workbenchToolShortName, type WorkbenchPackage } from "../../shared/workbench/index.ts";
@@ -45,36 +47,77 @@ function WorkbenchGlyph({ name, size = 20 }: { name: string; size?: number }) {
   return <Glyph size={size} aria-hidden="true" />;
 }
 
-function EnabledSwitch({ workbench, className }: { workbench: WorkbenchPackage; className?: string }) {
-  const enabled = useWorkbenchEnabled(workbench.id);
+/** Host switches, read from the server. Loading starts once per mount and is shared across callers. */
+function useHostPrefs(): WorkbenchPrefsSnapshot {
+  const snapshot = useSyncExternalStore(subscribeWorkbenchPrefs, workbenchPrefsSnapshot, workbenchPrefsSnapshot);
+  useEffect(() => {
+    void loadWorkbenchPrefs();
+  }, []);
+  return snapshot;
+}
+
+function switchLabel(prefs: WorkbenchPrefsSnapshot, enabled: boolean): string {
+  if (prefs.status === "error") return t("workbench.gallery.stateError");
+  if (prefs.status !== "ready") return t("workbench.gallery.stateLoading");
+  return enabled ? t("workbench.gallery.enabled") : t("workbench.gallery.disabled");
+}
+
+function EnabledSwitch({ workbench, prefs }: { workbench: WorkbenchPackage; prefs: WorkbenchPrefsSnapshot }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ready = prefs.status === "ready";
+  const enabled = ready && prefs.enabled[workbench.id] !== false;
+  // Never pretend a switch moved: it only changes when the host's saved answer says so.
+  const busy = !ready || saving || Boolean(prefs.pending[workbench.id]);
+  const toggle = async () => {
+    if (busy) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await setWorkbenchEnabled(workbench.id, !enabled);
+    } catch (failure) {
+      const reason = failure instanceof Error ? failure.message : String(failure);
+      setError(t("workbench.gallery.saveFailed", { reason }));
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={enabled}
-      aria-label={`${enabled ? t("workbench.gallery.disable") : t("workbench.gallery.enable")} ${workbench.name}`}
-      data-workbench-toggle={workbench.id}
-      onClick={() => setWorkbenchEnabled(workbench.id, !enabled)}
-      className={cn(
-        "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
-        enabled ? "bg-success" : "bg-control",
-        className,
-      )}
-    >
-      <span
-        aria-hidden="true"
+    <span className="inline-flex flex-col gap-1">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        aria-busy={busy}
+        aria-label={`${enabled ? t("workbench.gallery.disable") : t("workbench.gallery.enable")} ${workbench.name}`}
+        data-workbench-toggle={workbench.id}
+        disabled={busy}
+        onClick={() => void toggle()}
         className={cn(
-          "inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform",
-          enabled ? "translate-x-[18px]" : "translate-x-[3px]",
+          "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+          enabled ? "bg-success" : "bg-control",
         )}
-      />
-    </button>
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform",
+            enabled ? "translate-x-[18px]" : "translate-x-[3px]",
+          )}
+        />
+      </button>
+      {error && (
+        <span role="alert" data-workbench-toggle-error={workbench.id} className="max-w-[260px] text-[11px] leading-snug text-danger">
+          {error}
+        </span>
+      )}
+    </span>
   );
 }
 
-function GalleryCard({ workbench }: { workbench: WorkbenchPackage }) {
+function GalleryCard({ workbench, prefs }: { workbench: WorkbenchPackage; prefs: WorkbenchPrefsSnapshot }) {
   const { dispatch } = useStore();
-  const enabled = useWorkbenchEnabled(workbench.id);
+  const enabled = prefs.status === "ready" && prefs.enabled[workbench.id] !== false;
   return (
     <article
       data-workbench-card={workbench.id}
@@ -95,9 +138,12 @@ function GalleryCard({ workbench }: { workbench: WorkbenchPackage }) {
       <p className="flex-1 text-[13px] leading-relaxed text-ink-secondary">{workbench.tagline}</p>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <EnabledSwitch workbench={workbench} />
-          <span className={cn("text-[12px] font-medium", enabled ? "text-success" : "text-ink-tertiary")}>
-            {enabled ? t("workbench.gallery.enabled") : t("workbench.gallery.disabled")}
+          <EnabledSwitch workbench={workbench} prefs={prefs} />
+          <span
+            data-workbench-enabled-state={workbench.id}
+            className={cn("text-[12px] font-medium", prefs.status !== "ready" ? "text-ink-tertiary" : enabled ? "text-success" : "text-ink-tertiary")}
+          >
+            {switchLabel(prefs, enabled)}
           </span>
         </div>
         <button
@@ -114,6 +160,7 @@ function GalleryCard({ workbench }: { workbench: WorkbenchPackage }) {
 
 function WorkbenchGallery() {
   const workbenches = officialWorkbenchRegistry().list();
+  const prefs = useHostPrefs();
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 animate-pop-in">
@@ -121,13 +168,26 @@ function WorkbenchGallery() {
           <h1 className="text-[20px] font-semibold tracking-[-0.01em] text-ink">{t("workbench.gallery.title")}</h1>
           <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-ink-secondary">{t("workbench.gallery.subtitle")}</p>
         </header>
+        {prefs.status === "error" && (
+          <div role="alert" data-workbench-prefs-error className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">
+            <span>{t("workbench.prefs.loadFailed")}</span>
+            <button
+              type="button"
+              data-workbench-prefs-retry
+              onClick={() => void loadWorkbenchPrefs(true)}
+              className="rounded-lg border border-danger/30 px-2.5 py-1 text-[12px] font-medium"
+            >
+              {t("workbench.prefs.retry")}
+            </button>
+          </div>
+        )}
         {workbenches.length === 0 ? (
           <div className="mt-6 rounded-xl border border-hairline/40 bg-card px-4 py-6 text-center text-[13px] text-ink-secondary">
             {t("workbench.gallery.empty")}
           </div>
         ) : (
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            {workbenches.map((workbench) => <GalleryCard key={workbench.id} workbench={workbench} />)}
+            {workbenches.map((workbench) => <GalleryCard key={workbench.id} workbench={workbench} prefs={prefs} />)}
           </div>
         )}
         <p className="mt-5 text-[12px] leading-relaxed text-ink-tertiary">{t("workbench.gallery.officialOnly")}</p>
@@ -140,35 +200,58 @@ function SectionTitle({ children }: { children: ReactNode }) {
   return <h2 className="text-[14px] font-semibold text-ink">{children}</h2>;
 }
 
+type CheckState =
+  | { status: "idle" | "loading" | "error"; tasks: Record<string, WorkbenchTaskCheck> }
+  | { status: "ready"; tasks: Record<string, WorkbenchTaskCheck> };
+
 function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
   const { state, dispatch } = useStore();
-  const enabled = useWorkbenchEnabled(workbench.id);
-  const [failure, setFailure] = useState<WorkbenchLaunchFailure | "noAssistant" | null>(null);
+  const prefs = useHostPrefs();
+  const prefsReady = prefs.status === "ready";
+  const enabled = prefsReady && prefs.enabled[workbench.id] !== false;
   const assistant = pickWorkbenchAssistant(state.bots, state.deletingBots, state.selectedId);
+  const assistantId = assistant?.id;
+  const [checks, setChecks] = useState<CheckState>({ status: "idle", tasks: {} });
+  const [reloadToken, setReloadToken] = useState(0);
+  const [launching, setLaunching] = useState<string | null>(null);
+  const launchingRef = useRef(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const capabilities = WORKBENCH_HOST_CAPABILITIES.filter((capability) => workbench.capabilities.includes(capability.id));
 
-  const startTask = (taskId: string) => {
-    if (!assistant) {
-      setFailure("noAssistant");
+  // Ask the host, ahead of any click, which task cards can actually start for this assistant.
+  useEffect(() => {
+    if (!assistantId || !prefsReady) {
+      setChecks({ status: "idle", tasks: {} });
       return;
     }
-    const draftId = workbenchDraftId(assistant.id, assistant.threadId);
-    const result = launchWorkbenchTask({
-      existingDraft: currentDraftText(draftId),
-      workbenchId: workbench.id,
-      taskId,
-      enabled,
-    });
-    if (!result.ok) {
-      setFailure(result.reason);
-      return;
-    }
-    if (!replaceComposerDraftText(draftId, result.text)) {
-      setFailure("draftTooLong");
-      return;
-    }
+    let cancelled = false;
+    setChecks({ status: "loading", tasks: {} });
+    checkWorkbenchTasks({ workbenchId: workbench.id, botId: assistantId }).then(
+      (tasks) => { if (!cancelled) setChecks({ status: "ready", tasks }); },
+      () => { if (!cancelled) setChecks({ status: "error", tasks: {} }); },
+    );
+    return () => { cancelled = true; };
+  }, [workbench.id, assistantId, prefsReady, enabled, reloadToken]);
+
+  const startTask = async (taskId: string) => {
+    if (launchingRef.current || !assistant || !enabled) return;
+    if (checks.status !== "ready" || checks.tasks[taskId]?.ok !== true) return;
+    launchingRef.current = true;
+    setLaunching(taskId);
     setFailure(null);
-    dispatch({ type: "openWorkbenchTask", botId: assistant.id, threadId: assistant.threadId, context: result.session });
+    try {
+      const opened = await launchWorkbenchTask({ workbenchId: workbench.id, taskId, botId: assistant.id });
+      // The host created (or reopened) the bound task. Open that real conversation; the chat view
+      // then reads the binding from the server snapshot, never from a client-side draft.
+      dispatch({ type: "switchTask", botId: opened.botId, threadId: opened.threadId });
+    } catch (error) {
+      setFailure(workbenchErrorMessage(error));
+      // The world may have changed since the preflight: ask the host again.
+      setReloadToken((value) => value + 1);
+    } finally {
+      launchingRef.current = false;
+      setLaunching(null);
+    }
   };
 
   return (
@@ -196,19 +279,50 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
           </div>
         </header>
 
-        {!enabled && (
-          <div role="status" className="mt-4 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-[13px] text-warning">
+        {prefs.status === "error" && (
+          <div role="alert" data-workbench-prefs-error className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">
+            <span>{t("workbench.prefs.loadFailed")}</span>
+            <button
+              type="button"
+              data-workbench-prefs-retry
+              onClick={() => void loadWorkbenchPrefs(true)}
+              className="rounded-lg border border-danger/30 px-2.5 py-1 text-[12px] font-medium"
+            >
+              {t("workbench.prefs.retry")}
+            </button>
+          </div>
+        )}
+        {prefs.status !== "ready" && prefs.status !== "error" && (
+          <div role="status" data-workbench-prefs-loading className="mt-4 rounded-xl border border-hairline/40 bg-card px-3.5 py-2.5 text-[13px] text-ink-secondary">
+            {t("workbench.prefs.loading")}
+          </div>
+        )}
+        {prefsReady && !enabled && (
+          <div role="status" data-workbench-disabled-notice className="mt-4 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-[13px] text-warning">
             {t("workbench.home.disabledNotice")}
           </div>
         )}
         {failure && (
-          <div role="alert" className="mt-4 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">
-            {t(workbenchLaunchFailureKey(failure))}
+          <div role="alert" data-workbench-launch-error className="mt-4 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">
+            {failure}
           </div>
         )}
         {!assistant && (
-          <div role="status" className="mt-4 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-[13px] text-warning">
+          <div role="status" data-workbench-no-assistant className="mt-4 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-[13px] text-warning">
             {t("workbench.launch.noAssistant")}
+          </div>
+        )}
+        {assistant && prefsReady && checks.status === "error" && (
+          <div role="alert" data-workbench-preflight-error className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">
+            <span>{t("workbench.launch.preflightFailed")}</span>
+            <button
+              type="button"
+              data-workbench-preflight-retry
+              onClick={() => setReloadToken((value) => value + 1)}
+              className="rounded-lg border border-danger/30 px-2.5 py-1 text-[12px] font-medium"
+            >
+              {t("workbench.prefs.retry")}
+            </button>
           </div>
         )}
 
@@ -224,13 +338,27 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
                 {group.tasks.map((task) => {
                   const role = task.roleId ? workbench.home.experts.find((expert) => expert.id === task.roleId) : undefined;
                   const tools = (task.tools ?? workbench.tools).map(workbenchToolShortName);
+                  const check = checks.status === "ready" ? checks.tasks[task.id] : undefined;
+                  const busy = launching === task.id;
+                  const canStart = Boolean(assistant && enabled && check?.ok === true) && launching === null;
+                  // Why the card is disabled, in the person's words. Empty while a check is still in flight.
+                  const blockedReason = !assistant
+                    ? t("workbench.launch.noAssistant")
+                    : prefsReady && !enabled
+                      ? t("workbench.launch.disabled")
+                      : checks.status === "error"
+                        ? t("workbench.launch.preflightFailed")
+                        : checks.status === "ready"
+                          ? (check ? workbenchCheckMessage(check) : t("workbench.launch.failed"))
+                          : "";
                   return (
                     <button
                       key={task.id}
                       type="button"
                       data-workbench-task={task.id}
-                      disabled={!enabled || !assistant}
-                      onClick={() => startTask(task.id)}
+                      disabled={!canStart}
+                      aria-busy={busy}
+                      onClick={() => void startTask(task.id)}
                       className="flex flex-col gap-1.5 rounded-xl border border-hairline/40 bg-card px-3.5 py-3 text-left transition-colors hover:border-accent/40 hover:bg-raised/50 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:border-hairline/40 disabled:hover:bg-card"
                     >
                       <span className="text-[14px] font-medium text-ink">{task.title}</span>
@@ -249,6 +377,12 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
                           ))
                         )}
                       </span>
+                      {busy && (
+                        <span role="status" data-workbench-starting className="text-[12px] font-medium text-accent">{t("workbench.launch.starting")}</span>
+                      )}
+                      {!busy && !canStart && blockedReason && (
+                        <span role="status" data-workbench-blocked-reason={task.id} className="text-[12px] leading-snug text-warning">{blockedReason}</span>
+                      )}
                     </button>
                   );
                 })}
@@ -319,8 +453,8 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
 }
 
 /**
- * The built-in workbench workspace: gallery of installed official workbenches,
- * and each workbench's declarative home with task cards that seed the chat draft.
+ * The built-in workbench workspace: gallery of installed official workbenches, and each
+ * workbench's declarative home whose task cards ask the host to open a bound conversation.
  */
 export function WorkbenchPage() {
   const { state, dispatch } = useStore();

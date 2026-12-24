@@ -4,6 +4,7 @@
 import type { DataBroadcast } from "./data-surface.ts";
 import type { ApprovalMode } from "./approval-mode.ts";
 import type { ToolScope } from "./tool-scope.ts";
+import type { WorkbenchTaskBinding } from "./workbench/binding.ts";
 import type { CommandAllowlistCandidate } from "./command-allowlist.ts";
 import type { TurnDigest } from "./digest.ts";
 import type { BotAvatarCrop, MascotFaceColor } from "./bot-avatar.ts";
@@ -137,6 +138,11 @@ export interface BotMovedTo {
 /** One task = one conversation with its own context, thread and provider
  * session. */
 export interface WireTask extends InboxTask {
+  /**
+   * Server-written workbench binding. Present only on tasks opened through the host workbench API;
+   * absent on ordinary tasks (which keep the plain chat behaviour). Never accepted from a client patch.
+   */
+  workbench?: WorkbenchTaskBinding;
   /** Outstanding handoffs, not an active provider turn. */
   waitingForTeammates?: boolean;
   threadId: string;

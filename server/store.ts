@@ -21,6 +21,7 @@ import type { Destination } from "./surface.ts";
 import { newId, type ModelSelection } from "./contracts.ts";
 import type { NewBotAssignment } from "../shared/auto-assign.ts";
 import type { ModelAssignment } from "../shared/auto-assign.ts";
+import type { WorkbenchTaskBinding } from "../shared/workbench/binding.ts";
 import { pickBotName } from "./names.ts";
 import { bodyForNewBot, pickNewBotBody, rotationColor } from "./bot/bot-look.ts";
 import { redactBotAuthored } from "./message/message-redaction.ts";
@@ -2339,6 +2340,30 @@ export class Store {
     this.commitBotChange(bot, "the new thread", () => {
       bot.tasks = [task, ...(bot.tasks ?? [])];
       if (activate) this.mirrorActiveTask(bot, task);
+    });
+    this.emit({ type: "bot", botId });
+    return task;
+  }
+
+  /**
+   * Creates (or reopens) the real task for a host-bound workbench task.
+   *
+   * The binding is written in the same bot commit as the new task, so a failed save leaves no
+   * half-bound task behind. An existing task with the same workbench + task binding is reopened
+   * instead of duplicating it. There is no general setter: ordinary patches and messages cannot
+   * change or remove a binding. Returns null when the bot does not exist.
+   */
+  createBoundWorkbenchTask(botId: string, binding: WorkbenchTaskBinding, title?: string): TaskRecord | null {
+    const bot = this.bot(botId);
+    if (!bot) return null;
+    const existing = (bot.tasks ?? []).find((candidate) => candidate.workbench?.schemaVersion === 1
+      && candidate.workbench.workbenchId === binding.workbenchId && candidate.workbench.taskId === binding.taskId);
+    if (existing) return existing;
+    const task = this.buildTask(bot, title ?? binding.taskTitle);
+    task.workbench = structuredClone(binding);
+    this.commitBotChange(bot, "the new workbench thread", () => {
+      bot.tasks = [task, ...(bot.tasks ?? [])];
+      this.mirrorActiveTask(bot, task);
     });
     this.emit({ type: "bot", botId });
     return task;

@@ -321,6 +321,8 @@ import { createMcpConfig } from "../host/mcp-config.ts";
 import { brokerPath } from "../bot-box/broker-probe.ts";
 import * as composio from "../composio.ts";
 import * as tts from "../tts/index.ts";
+import { resolveWorkbenchTurnPolicy, type WorkbenchTurnPolicy } from "../../shared/workbench/enforcement.ts";
+import { workbenchRegistry } from "../workbench/official.ts";
 import * as vps from "../vps/vps-computer.ts";
 import * as boat from "../boat.ts";
 import * as checkpoints from "../checkpoints.ts";
@@ -3222,7 +3224,18 @@ export async function beginTurn(
   }
   const policyRefusal = policyModelRefusal(instance);
   if (policyRefusal) throw Object.assign(new Error(policyRefusal), { status: 409, code: "managed_policy" });
-  const toolScope = toolScopeForTurn(bot.id);
+  // Host-enforced workbench binding: a bound task's effective scope is recomputed from the installed official
+  // manifest on every turn and can only narrow the bot's persisted selection. Failure refuses the turn (409).
+  let workbenchPolicy: WorkbenchTurnPolicy | undefined;
+  let toolScope: ReturnType<typeof toolScopeForTurn>;
+  if (task.workbench !== undefined) {
+    const bound = resolveWorkbenchTurnPolicy(task.workbench, workbenchRegistry, { engine: instance.driverKind, baseScope: toolScopeForTurn(bot.id) });
+    if (!bound.ok) throw Object.assign(new Error(bound.error), { status: 409, code: "workbench" });
+    workbenchPolicy = bound.policy;
+    toolScope = bound.policy.scope;
+  } else {
+    toolScope = toolScopeForTurn(bot.id);
+  }
   guestDrivenTurns.delete(threadId);
   const guestConfined = cloudGuestDriven(threadId) || cloudGuestDrivenHandoff(opts?.coordination?.id) || botApiThread(threadId);
   if (guestConfined && instance.adapter.capabilities.guestTurns !== "confined") {
@@ -3995,6 +4008,7 @@ export async function beginTurn(
       const confined = proactive.fence.confines(threadId), apiFenced = botApiThread(threadId); if (confined || apiFenced) for (const key of Object.keys(integrations) as Array<keyof typeof integrations>) if (!(apiFenced ? BOT_API_TOOLS : READ_AND_DRAFT_TOOLS).has(key)) delete integrations[key];
       const prompt = buildSystemPrompt(persona, liveBot?.soul ?? bot.soul ?? "", [
         gearPart((liveBot ?? bot).gear),
+  ...(workbenchPolicy ? [{ id: "workbench", label: "Workbench", text: workbenchPolicy.prompt }] : []),
         { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(teamHost.profileFor(threadId, cfg.profile)) }, { id: "people", label: "People", text: teamMessages.prompt(bot.id, threadId, Boolean(integrations.agents)) }, { id: "long-waits", label: "Waiting on the person", text: teammatePrompts.personBehind(bot.id, threadId) ? teamMessages.longWaits(threadId) : "" },
         { id: "setup", label: "Setup", text: setupSystemPrompt(setupMode, {
           skills: skillAuthoring, chief: Boolean((liveBot ?? bot).chiefOfStaff),

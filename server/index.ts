@@ -364,6 +364,9 @@ import { holdBodyDeadline } from "./body-deadline.ts";
 import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
 import { createBotPresetRoutes } from "./routes/bot-presets.ts"; import { createWorkspaceBannerRoutes, workspaceBannerStore } from "./routes/workspace-banner.ts";
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts";
+import { createWorkbenchRoutes } from "./routes/workbenches.ts";
+import { WorkbenchPrefsStore } from "./workbench/prefs.ts";
+import { workbenchRegistry } from "./workbench/official.ts";
 import { createBotCreateRoutes } from "./routes/bots-create.ts";
 import { createTeamOwnerRoutes } from "./routes/team-owners.ts";
 import { createBotSettingsRoutes } from "./routes/bot-settings.ts";
@@ -415,7 +418,7 @@ import { capFromPlan, mergeCaps } from "../shared/cap.ts";
 import { findAntigravityLeftovers, removeAntigravityLeftovers } from "./drivers/antigravity-temp.ts";
 import { createLiveRoutes } from "./routes/live.ts";
 import { createModelListRoutes } from "./routes/image-models.ts";
-import { createMediaGenerator, mediaSettings } from "./media-generation.ts";
+import { createMediaGenerator, imageChatAvailable, mediaSettings, videoGenerationAvailable } from "./media-generation.ts";
 import { createVendorBundleRoutes } from "./routes/vendor-bundles.ts";
 import { createAiModelRoutes } from "./routes/ai-models.ts";
 import { createSelfModelRoutes } from "./routes/self-models.ts";
@@ -5536,6 +5539,23 @@ ROUTES.push(createTranscribeRoutes({
 }));
 // DeepSeek 应用 API：联网搜索 / 抓取 / OCR（本机代理，钥匙只有服务端知道）。
 ROUTES.push(createDeepSeekToolRoutes({ config: () => cfg }));
+// Host-enforced workbench bindings: persisted enable switches and task launch into a real bot/thread.
+ROUTES.push(createWorkbenchRoutes({
+  registry: workbenchRegistry,
+  prefs: new WorkbenchPrefsStore(DATA_DIR),
+  bots: () => store.bots,
+  bot: (id) => store.bot(id),
+  engineOf: (bot) => {
+    const instanceId = bot.modelSelection?.instanceId;
+    return instanceId ? registry.get(instanceId)?.driverKind : undefined;
+  },
+  toolAvailability: (bot) => ({
+    "mcp:agents:generate_image": imageChatAvailable(cfg),
+    "mcp:agents:generate_video": videoGenerationAvailable(cfg),
+    "mcp:agents:send_voice_note": tts.voiceReady(cfg, bot.voice) && bot.voiceNotes !== false,
+  }),
+  createBoundTask: (botId, binding, title) => store.createBoundWorkbenchTask(botId, binding, title),
+}));
 ROUTES.push(createLiveRoutes({
   calls: liveCalls,
   // The China-hosted provider the settings page would open a call on, with the key this machine saved.

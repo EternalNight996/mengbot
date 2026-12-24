@@ -9333,8 +9333,36 @@
   "selfModels.masterSaveFailed": "总开关保存失败，请检查设置连接后重试。",
   "call.role.entryHint": "名字、性格、音色与开场白",
   "sidebar.nav.workbenches": "工作台",
+  "workbench.prefs.loading": "正在从宿主读取工作台开关…",
+
+  "workbench.prefs.loadFailed": "没能从宿主读取工作台开关；读取成功前无法启动任何任务。",
+
+  "workbench.prefs.retry": "重试",
+
+  "workbench.gallery.stateLoading": "读取中…",
+
+  "workbench.gallery.stateError": "不可用",
+
+  "workbench.gallery.saveFailed": "保存开关失败：{reason} 开关状态未改变。",
+
+  "workbench.launch.engineUnsupported": "这个任务无法在 {engine} 上启动：该引擎不会执行宿主的工作台工具策略。请为此助手选择受支持的引擎。",
+
+  "workbench.launch.unknownEngine": "该助手当前的引擎",
+
+  "workbench.launch.toolsUnavailable": "当前助手无法使用这个任务需要的工具：{tools}。请为助手配置对应服务，或换一个助手。",
+
+  "workbench.launch.toolPolicyInvalid": "该助手自己的工具选择无法与本工作台任务合并，请检查它的访问权限设置。",
+
+  "workbench.launch.botUnavailable": "这个助手无法承载工作台会话，请换一个助手。",
+
+  "workbench.launch.preflightFailed": "没能检查该助手可以启动哪些任务。",
+
+  "workbench.launch.starting": "正在启动… 宿主正在打开绑定会话",
+
+  "workbench.session.enforced": "宿主强制执行：每一轮只允许上面这些助手工具，其他助手动作会被拒绝；此策略不能在浏览器里关闭。普通聊天请新建或切换到普通对话。",
+
   "workbench.gallery.title": "工作台",
-  "workbench.gallery.subtitle": "从现成的任务开始，再和助手在对话里一起把内容打磨成形。",
+  "workbench.gallery.subtitle": "从现成的任务卡开始：由宿主为它打开一条真实会话，并在每一轮执行其中的角色与工具策略。",
   "workbench.gallery.builtIn": "内置",
   "workbench.gallery.version": "v{version}",
   "workbench.gallery.enabled": "已启用",
@@ -9347,23 +9375,23 @@
   "workbench.home.back": "全部工作台",
   "workbench.home.version": "版本 {version}",
   "workbench.home.notFound": "当前应用里找不到这个工作台。",
-  "workbench.home.disabledNotice": "这个工作台已停用，启用后才能开始任务。",
+  "workbench.home.disabledNotice": "这个工作台已在宿主上停用。启用后才能开始新任务；已绑定它的会话仍按原策略运行，直到被删除。",
   "workbench.home.capabilities": "助手在这里能做什么",
   "workbench.home.mode.chat": "对话完成",
   "workbench.home.mode.tool": "助手工具",
   "workbench.home.experts": "专家角色",
   "workbench.home.chatOnly": "纯对话",
-  "workbench.home.toolHint": "只有当助手已接入并为它配置好对应服务时，工具才会运行；否则不会生成任何内容。",
+  "workbench.home.toolHint": "只有当助手的引擎能执行宿主的工具策略、且对应服务已配置好时，任务卡才能启动；否则卡片会保持禁用并说明原因。",
   "workbench.home.projects.title": "项目与最近会话",
-  "workbench.home.projects.empty": "这个工作台目前还没有自己的项目或最近会话。开始任务时，引导会写入你当前打开的助手草稿里。",
-  "workbench.home.boundary.title": "工作台怎样把任务交给助手",
-  "workbench.home.boundary.body": "开始任务会把工作台、它的角色与可引导使用的工具写入你的消息草稿。它只影响这条会话的请求：不改引擎权限、不影响其他会话，也不锁定工具；列出的工具仍需助手自己配置好对应服务。",
-  "workbench.launch.failed": "没能把任务放进草稿，请先打开一个普通对话再试。",
-  "workbench.launch.noAssistant": "还没有可以对话的助手，请先创建或完成配置一个助手。",
-  "workbench.launch.disabled": "请先启用这个工作台，再开始它的任务。",
+  "workbench.home.projects.empty": "这个工作台暂不管理项目。你每开始一个任务，宿主都会打开一条独立的绑定会话，之后它会出现在该助手的会话列表里。",
+  "workbench.home.boundary.title": "宿主实际执行了什么",
+  "workbench.home.boundary.body": "开始任务时，宿主会创建或重新打开一条绑定到该官方任务的会话：角色指引由宿主写入系统提示词，工具策略每一轮都在宿主侧执行——只允许本任务列出的助手工具，其他助手动作一律拒绝，助手自身保存的工具选择同时生效。引擎原生工具仍遵循该引擎自己的审批策略，因此这不是完整沙箱。停用工作台只会阻止新任务启动；已绑定的会话继续按同一策略运行。",
+  "workbench.launch.failed": "没能启动这个工作台任务，请重试；若一直失败，请检查助手的引擎与工具配置。",
+  "workbench.launch.noAssistant": "还没有可以承载任务的助手，请先创建或完成配置一个助手。",
+  "workbench.launch.disabled": "这个工作台已在宿主上停用，请先启用后再开始新任务。",
   "workbench.launch.draftTooLong": "消息草稿太长，放不下这个任务，请先发送或删减。",
   "workbench.session.label": "工作台",
-  "workbench.session.aria": "此草稿中的工作台引导",
+  "workbench.session.aria": "此会话中由宿主强制执行的工作台任务",
   "workbench.session.role": "角色：{role}",
   "workbench.session.task": "任务：{task}",
   "workbench.session.tools": "工具：{tools}",
