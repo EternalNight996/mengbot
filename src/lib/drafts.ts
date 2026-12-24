@@ -739,3 +739,26 @@ export function useComposerDraft(
   );
   return [text, setText, attachments, setAttachments];
 }
+
+/**
+ * The text currently stored for a conversation's composer draft.
+ * Reads the store without subscribing; for use in event handlers.
+ */
+export function currentDraftText(id: string): string {
+  return getDraft(getStore(), id);
+}
+
+/**
+ * Replace a conversation's draft text (a workbench launch or removing its
+ * guidance) while keeping the person's pending attachments and channel mode.
+ * Goes through the restore path so an already open composer picks it up.
+ * Returns false, changing nothing, when the text would exceed the draft limit.
+ */
+export function replaceComposerDraftText(id: string, text: string): boolean {
+  const store = getStore();
+  if (draftTooLarge(text)) return false;
+  const attachments = getDraftAttachments(store, id);
+  const channelMode = getDraftChannelMode(store, id);
+  markDraftEdited(id);
+  return restoreComposerDraft(id, { text, attachments, channelMode });
+}

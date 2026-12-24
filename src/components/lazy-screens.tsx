@@ -82,6 +82,7 @@ export const SettingsModal = lazyScreen("SettingsModal", async () => (await impo
 export const TeamMapPage = lazyScreen("TeamMapPage", async () => (await import("./TeamMapPage")).TeamMapPage);
 export const CloudConsolePage = lazyScreen("CloudConsolePage", async () => (await import("./cloud-console/CloudConsolePanel")).CloudConsolePage);
 export const CanvasWorkflowPage = lazyScreen("CanvasWorkflowPage", async () => (await import("./canvas-workflow/CanvasWorkflowPage")).CanvasWorkflowPage);
+export const WorkbenchPage = lazyScreen("WorkbenchPage", async () => (await import("./WorkbenchPage")).WorkbenchPage);
 
 // Rarely opened, so never fetched ahead. The team library is what brings the YAML parser in.
 export const CloudAddDialog = lazyScreen("CloudAddDialog", async () => (await import("./CloudAddDialog")).CloudAddDialog);
@@ -94,7 +95,7 @@ export const MarketHubPanel = lazyScreen("MarketHubPanel", async () => (await im
 // Most opened first: a Cloud page fetches these in this order.
 const SCREENS = [
   SettingsModal, BotSettingsDialog, PluginsPanel, ComputerPanel, TriggersPage, ActivityPanel, FilesView, InspectorPanel, KeyboardShortcutsModal,
-  LocalVmWorkspace, NewBotDialog, RemoteAgentSettingsPanel, RemoteDesktopPanel, RoomPanel, TeamMapPage, CloudConsolePage,
+  LocalVmWorkspace, NewBotDialog, RemoteAgentSettingsPanel, RemoteDesktopPanel, RoomPanel, TeamMapPage, CloudConsolePage, CanvasWorkflowPage, WorkbenchPage,
 ];
 
 if (typeof location !== "undefined" && new URLSearchParams(location.search).has("desktop-settings")) {

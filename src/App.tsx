@@ -26,7 +26,7 @@ import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
   ActivityPanel, BotSettingsDialog, CanvasWorkflowPage, CloudAddDialog, CloudConsolePage, ComputerPanel, FilesView, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
   MarketHubPanel, NewBotDialog, PluginsPanel, preloadScreens, RemoteAgentSettingsPanel, RemoteDesktopPanel, RoomPanel, SettingsModal,
-  TeamMapPage, TriggersPage,
+  TeamMapPage, TriggersPage, WorkbenchPage,
 } from "@/components/lazy-screens";
 import { closeHireDialog, useHireDialog } from "@/lib/hire-dialog";
 import { closeEmployeeDialog, useEmployeeDialog } from "@/lib/employee-dialog";
@@ -426,7 +426,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           menuButtonRef.current?.focus();
         }}
       /></div>}
-      {state.activeView === "canvas-workflow" ? (
+      {state.activeView === "workbench" ? (
+        <WorkbenchPage />
+      ) : state.activeView === "canvas-workflow" ? (
         <CanvasWorkflowPage />
       ) : state.activeView === "cloud-console" ? (
         <CloudConsolePage />

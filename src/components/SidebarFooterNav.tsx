@@ -1,4 +1,4 @@
-import { Cloud, FolderOpen, Globe, UsersRound, Workflow, Zap } from "lucide-react";
+import { Cloud, FolderOpen, Globe, LayoutGrid, UsersRound, Workflow, Zap } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useAppTriggers } from "@/lib/app-triggers";
@@ -242,6 +242,15 @@ export function SidebarFooterNav({
 
   const rows = (
     <>
+      <NavRow
+        id="workbenches"
+        label={t("sidebar.nav.workbenches")}
+        iconsOnly={iconsOnly}
+        active={state.activeView === "workbench"}
+        icon={() => <LayoutGrid size={glyphSize} />}
+        tone="violet"
+        onClick={() => dispatch({ type: "showWorkbenches" })}
+      />
       {mallRow}
       {automationsRow}
       {canvasWorkflowRow}

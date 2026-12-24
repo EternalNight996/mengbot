@@ -108,6 +108,7 @@ import { CitationSelectionToolbar, SentCitations } from "./CitationUI";
 import { SpeakButton } from "./SpeakButton";
 import { CallOverlay } from "./CallView";
 import { LiveCallBar } from "./LiveCallBar";
+import { WorkbenchSessionBar } from "./WorkbenchSessionBar";
 import { LiveCallChip } from "./LiveCallPill";
 import { effectivePlace, toolPlace, type EffectivePlace } from "@/lib/place";
 import { cn } from "@/lib/cn";
@@ -1389,7 +1390,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
       <Composer
         key={bot.threadId}
         bot={profile}
-        topSlot={<LiveCallBar bot={bot} attached />}
+        topSlot={<><WorkbenchSessionBar bot={bot} /><LiveCallBar bot={bot} attached /></>}
         replyTo={replyTo}
         onClearReply={clearReply}
         onConsumeReply={consumeReply}

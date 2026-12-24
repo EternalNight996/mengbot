@@ -58,6 +58,13 @@ export function SidebarPhoneBar({ query, onQuery, onClose }: {
       onSelect: () => dispatch({ type: "showRoutines", view: "list" }),
     },
     {
+      key: "workbenches",
+      label: t("sidebar.nav.workbenches"),
+      icon: <LayoutGrid size={18} />,
+      active: state.activeView === "workbench",
+      onSelect: () => dispatch({ type: "showWorkbenches" }),
+    },
+    {
       key: "canvas-workflow",
       label: t("sidebar.nav.canvasWorkflow"),
       icon: <Workflow size={18} />,
