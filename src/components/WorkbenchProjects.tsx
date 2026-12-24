@@ -89,9 +89,14 @@ function ProjectArtifacts({ workbenchId, projectId, refreshKey }: ArtifactsProps
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
   const moreRef = useRef(false);
+  // Every initial reload (project, refreshKey, manual token, unmount) advances this generation.
+  // Both first-page and load-more responses check it before touching state, so a late response
+  // from project A or from before a refresh can never append to or replace project B's cursor.
+  const generationRef = useRef(0);
 
   useEffect(() => {
-    let cancelled = false;
+    generationRef.current += 1;
+    const generation = generationRef.current;
     setStatus("loading");
     setArtifacts([]);
     setHasMore(false);
@@ -101,26 +106,30 @@ function ProjectArtifacts({ workbenchId, projectId, refreshKey }: ArtifactsProps
     moreRef.current = false;
     setLoadingMore(false);
     listWorkbenchProjectArtifacts({ workbenchId, projectId, limit: 12 }).then((page) => {
-      if (cancelled) return;
+      if (generationRef.current !== generation) return;
       setArtifacts(page.artifacts);
       setHasMore(page.hasMore);
       setNextCursor(page.nextCursor);
       setStatus("ready");
     }, (failure: unknown) => {
-      if (cancelled) return;
+      if (generationRef.current !== generation) return;
       setError(workbenchProjectErrorMessage(failure));
       setStatus("error");
     });
-    return () => { cancelled = true; };
+    return () => {
+      if (generationRef.current === generation) generationRef.current += 1;
+    };
   }, [workbenchId, projectId, refreshKey, token]);
 
   const loadMore = async () => {
     if (moreRef.current || !nextCursor) return;
+    const generation = generationRef.current;
     moreRef.current = true;
     setLoadingMore(true);
     setMoreError(null);
     try {
       const page = await listWorkbenchProjectArtifacts({ workbenchId, projectId, limit: 12, before: nextCursor });
+      if (generationRef.current !== generation) return;
       setArtifacts((current) => {
         const seen = new Set(current.map((artifact) => artifact.id));
         return [...current, ...page.artifacts.filter((artifact) => !seen.has(artifact.id))];
@@ -128,10 +137,13 @@ function ProjectArtifacts({ workbenchId, projectId, refreshKey }: ArtifactsProps
       setHasMore(page.hasMore);
       setNextCursor(page.nextCursor);
     } catch (failure) {
+      if (generationRef.current !== generation) return;
       setMoreError(workbenchProjectErrorMessage(failure));
     } finally {
-      moreRef.current = false;
-      setLoadingMore(false);
+      if (generationRef.current === generation) {
+        moreRef.current = false;
+        setLoadingMore(false);
+      }
     }
   };
 
@@ -702,7 +714,7 @@ export function WorkbenchProjects({
                 </div>
               </div>
 
-              <ProjectArtifacts workbenchId={workbench.id} projectId={liveSelected.id} refreshKey={refreshKey} />
+              <ProjectArtifacts key={`${workbench.id}:${liveSelected.id}`} workbenchId={workbench.id} projectId={liveSelected.id} refreshKey={refreshKey} />
             </section>
           )}
         </>

@@ -256,13 +256,20 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
     setSelectedProjectId((current) => current === projectId ? null : current);
   }, []);
 
-  const selectedProject = projectsLoad.projects.find((project) => project.id === selectedProjectId) ?? null;
-  // SSE/store updates reach this component through state.bots. A completion flips busy/activity or
-  // advances updatedAt, which reloads only the selected project's real completed artifacts.
+  // Only a currently ready host answer authorizes launch/preflight context. While projects are
+  // reloading or their refresh failed, a retained id is not trusted as a target project.
+  const selectedProject = projectsLoad.status === "ready"
+    ? projectsLoad.projects.find((project) => project.id === selectedProjectId) ?? null
+    : null;
+  const targetProjectId = selectedProject?.id ?? null;
+  // SSE/store updates reach this component through state.bots. Reload completed media only when the
+  // real task lifecycle/title changes (busy, activity, title). updatedAt advances during streaming
+  // and is deliberately not part of this key, so normal token/activity churn does not refetch the
+  // gallery; a finished turn flips busy/activity and does. Manual refresh remains available.
   const projectsRefreshKey = selectedProject ? selectedProject.sessions.map((session) => {
     const bot = state.bots.find((candidate) => candidate.id === session.botId);
     const task = bot?.tasks?.find((candidate) => candidate.threadId === session.threadId);
-    return `${session.botId}:${session.threadId}:${task?.busy === true}:${task?.activity ?? ""}:${task?.updatedAt ?? ""}:${task?.title ?? ""}`;
+    return `${session.botId}:${session.threadId}:${task?.busy === true}:${task?.activity ?? ""}:${task?.title ?? ""}`;
   }).join("|") : "";
 
   // Ask the host, ahead of any click, which task cards can actually start for this assistant.
@@ -273,12 +280,12 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
     }
     let cancelled = false;
     setChecks({ status: "loading", tasks: {} });
-    checkWorkbenchTasks({ workbenchId: workbench.id, botId: assistantId }).then(
+    checkWorkbenchTasks({ workbenchId: workbench.id, botId: assistantId, ...(targetProjectId ? { projectId: targetProjectId } : {}) }).then(
       (tasks) => { if (!cancelled) setChecks({ status: "ready", tasks }); },
       () => { if (!cancelled) setChecks({ status: "error", tasks: {} }); },
     );
     return () => { cancelled = true; };
-  }, [workbench.id, assistantId, prefsReady, enabled, reloadToken]);
+  }, [workbench.id, assistantId, prefsReady, enabled, reloadToken, targetProjectId]);
 
   const startTask = async (taskId: string) => {
     if (launchingRef.current || !assistant || !enabled) return;
@@ -289,7 +296,7 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
     try {
       const opened = await launchWorkbenchTask({
         workbenchId: workbench.id, taskId, botId: assistant.id,
-        ...(selectedProjectId ? { projectId: selectedProjectId } : {}),
+        ...(targetProjectId ? { projectId: targetProjectId } : {}),
       });
       // The host created (or reopened) the bound task. Open that real conversation; the chat view
       // then reads the binding from the server snapshot, never from a client-side draft.

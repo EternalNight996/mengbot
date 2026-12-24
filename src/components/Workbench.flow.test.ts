@@ -587,6 +587,8 @@ describe("workbench projects use only real host records", () => {
     click(document.querySelector("[data-workbench-project-open]"));
     await flush();
     expect(document.querySelector("[data-workbench-launch-project]")?.textContent ?? "").toContain("Autumn launch");
+    // Preflight for a selected project uses the same target project authority as launch.
+    expect(host.check).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, botId: "flow-bot", projectId: "prj_launch0001" });
     const card = document.querySelector<HTMLButtonElement>('[data-workbench-task="script"]')!;
     click(card);
     expect(host.launch).toHaveBeenCalledTimes(1);
@@ -599,7 +601,7 @@ describe("workbench projects use only real host records", () => {
     // Refuse a host refusal or write failure: no navigation, visible error, preflight and projects refreshed.
     fixture.dispatch.mockReset();
     const { ApiError } = await import("@/state/api");
-    host.launch.mockRejectedValueOnce(new ApiError("attach", 500, { code: "project_attach_failed" }));
+    host.launch.mockRejectedValueOnce(new ApiError("attach", 500, { code: "project_attach_failed", rollback: "complete" }));
     click(document.querySelector<HTMLButtonElement>('[data-workbench-task="storyboard"]')!);
     await flush();
     expect(fixture.dispatch).not.toHaveBeenCalled();
@@ -617,6 +619,7 @@ describe("workbench projects use only real host records", () => {
     const last = host.launch.mock.calls.at(-1)![0] as Record<string, unknown>;
     expect(last).toEqual({ workbenchId: SHORT_VIDEO, taskId: "script", botId: "flow-bot" });
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "flow-bot", threadId: "thread-plain" });
+    expect(host.check).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, botId: "flow-bot" });
   });
 
   const IMAGE_ARTIFACT = {
@@ -709,6 +712,15 @@ describe("workbench projects use only real host records", () => {
     expect(document.querySelectorAll("[data-workbench-artifact]")).toHaveLength(0);
     expect(document.querySelector("[data-workbench-artifacts-empty]")?.textContent ?? "").toContain("no placeholder");
 
+    // Streaming updates only `updatedAt`: neither busy/activity nor title changed, so the gallery is
+    // not refetched on every SSE token chunk.
+    homeWithTasks([{ threadId: "thread-work", title: "Working on a shot", busy: true, activity: "working", updatedAt: 99 }]);
+    await act(async () => {
+      roots.at(-1)!.render(createElement(WorkbenchPage));
+    });
+    await flush();
+    expect(host.listArtifacts).toHaveBeenCalledTimes(2);
+
     // SSE/store update: task completion changes busy/activity/updatedAt; artifacts reload from the host.
     homeWithTasks([{ threadId: "thread-work", title: "Working on a shot", busy: false, activity: "idle", updatedAt: 2 }]);
     await act(async () => {
@@ -718,5 +730,159 @@ describe("workbench projects use only real host records", () => {
     expect(host.listArtifacts).toHaveBeenCalledTimes(3);
     expect(document.querySelectorAll("[data-workbench-artifact]")).toHaveLength(1);
     expect(document.querySelector('[data-workbench-project-session="thread-work"] [data-workbench-session-status]')?.textContent).toBe("Idle");
+  });
+
+  it("discards a late load-more response from project A after switching to project B, and B's own cursor still pages", async () => {
+    setHome();
+    const projectA = project({ id: "prj_race_a000", name: "Project A", sessions: [projectSession({ threadId: "thread-a" })] });
+    const projectB = project({ id: "prj_race_b000", name: "Project B", sessions: [projectSession({ threadId: "thread-b", title: "B conversation" })] });
+    host.listProjects.mockResolvedValue([projectA, projectB]);
+    const oldMore = deferred<WorkbenchArtifactPage>();
+    const artifactAFirst = { ...IMAGE_ARTIFACT, id: "a-first", threadId: "thread-a", messageId: "a-m1", attachmentName: "a-first.png", displayName: "a-first.png" };
+    const artifactALate = { ...IMAGE_ARTIFACT, id: "a-old-more", threadId: "thread-a", messageId: "a-m2", attachmentName: "a-old-more.png", displayName: "a-old-more.png" };
+    const artifactBFirst = { ...VIDEO_ARTIFACT, id: "b-first", threadId: "thread-b", messageId: "b-m1", attachmentName: "b-first.mp4", displayName: "b-first.mp4" };
+    const artifactBMore = { ...IMAGE_ARTIFACT, id: "b-more", threadId: "thread-b", messageId: "b-m2", attachmentName: "b-more.png", displayName: "b-more.png" };
+    host.listArtifacts.mockImplementation((input: { projectId?: string; before?: string }) => {
+      if (input.projectId === projectA.id && !input.before) return Promise.resolve({ artifacts: [artifactAFirst], hasMore: true, nextCursor: "cursor-a-1" });
+      if (input.projectId === projectA.id && input.before === "cursor-a-1") return oldMore.promise;
+      if (input.projectId === projectB.id && !input.before) return Promise.resolve({ artifacts: [artifactBFirst], hasMore: true, nextCursor: "cursor-b-1" });
+      if (input.projectId === projectB.id && input.before === "cursor-b-1") return Promise.resolve({ artifacts: [artifactBMore], hasMore: false, nextCursor: null });
+      return Promise.reject(new Error(`unexpected artifact request ${JSON.stringify(input)}`));
+    });
+    mount(createElement(WorkbenchPage));
+    await flush();
+    click(document.querySelector(`[data-workbench-project="${projectA.id}"] [data-workbench-project-open]`));
+    await flush();
+    expect(document.querySelector(`[data-workbench-artifact="${artifactAFirst.id}"]`)).not.toBeNull();
+    click(document.querySelector("[data-workbench-artifacts-more]"));
+    expect(host.listArtifacts).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, projectId: projectA.id, limit: 12, before: "cursor-a-1" });
+    expect(document.querySelector<HTMLButtonElement>("[data-workbench-artifacts-more]")?.disabled).toBe(true);
+
+    // Switch to B while A's older page is still in flight; B's first page arrives independently.
+    click(document.querySelector(`[data-workbench-project="${projectB.id}"] [data-workbench-project-open]`));
+    await flush();
+    expect(document.querySelector(`[data-workbench-project-detail="${projectB.id}"]`)).not.toBeNull();
+    expect(document.querySelector(`[data-workbench-artifact="${artifactBFirst.id}"]`)).not.toBeNull();
+    expect(document.querySelector(`[data-workbench-artifact="${artifactAFirst.id}"]`)).toBeNull();
+
+    // A resolves late: neither its artifact nor its cursor may touch B's mounted gallery.
+    await act(async () => { oldMore.resolve({ artifacts: [artifactALate], hasMore: true, nextCursor: "cursor-a-stale" }); });
+    await flush();
+    expect(document.querySelector(`[data-workbench-artifact="${artifactALate.id}"]`)).toBeNull();
+    expect(document.querySelectorAll("[data-workbench-artifact]")).toHaveLength(1);
+    expect(document.querySelector(`[data-workbench-artifact="${artifactBFirst.id}"]`)).not.toBeNull();
+    const more = document.querySelector<HTMLButtonElement>("[data-workbench-artifacts-more]");
+    expect(more?.disabled).toBe(false);
+
+    // B's original cursor is intact and pages normally.
+    click(more);
+    await flush();
+    expect(host.listArtifacts).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, projectId: projectB.id, limit: 12, before: "cursor-b-1" });
+    expect(document.querySelector(`[data-workbench-artifact="${artifactBMore.id}"]`)).not.toBeNull();
+    expect(document.querySelector(`[data-workbench-artifact="${artifactALate.id}"]`)).toBeNull();
+    expect(document.querySelectorAll("[data-workbench-artifact]")).toHaveLength(2);
+  });
+
+  it("discards a late load-more response from before a same-project refresh, keeping only refreshed media and its own cursor", async () => {
+    setHome();
+    const projectA = project({ sessions: [projectSession({ threadId: "thread-work" })] });
+    host.listProjects.mockResolvedValue([projectA]);
+    const staleMore = deferred<WorkbenchArtifactPage>();
+    const refreshedFirst = { ...IMAGE_ARTIFACT, id: "refreshed-first", messageId: "new-m1", attachmentName: "refreshed-first.png", displayName: "refreshed-first.png" };
+    const refreshedMore = { ...IMAGE_ARTIFACT, id: "refreshed-more", messageId: "new-m2", attachmentName: "refreshed-more.png", displayName: "refreshed-more.png" };
+    const staleMoreArtifact = { ...IMAGE_ARTIFACT, id: "stale-more", messageId: "old-m2", attachmentName: "stale-more.png", displayName: "stale-more.png" };
+    let initial = true;
+    host.listArtifacts.mockImplementation((input: { before?: string }) => {
+      if (!input.before && initial) {
+        initial = false;
+        return Promise.resolve({ artifacts: [IMAGE_ARTIFACT], hasMore: true, nextCursor: "cursor-before-refresh" });
+      }
+      if (input.before === "cursor-before-refresh") return staleMore.promise;
+      if (!input.before) return Promise.resolve({ artifacts: [refreshedFirst], hasMore: true, nextCursor: "cursor-after-refresh" });
+      if (input.before === "cursor-after-refresh") return Promise.resolve({ artifacts: [refreshedMore], hasMore: false, nextCursor: null });
+      return Promise.reject(new Error(`unexpected artifact request ${JSON.stringify(input)}`));
+    });
+    mount(createElement(WorkbenchPage));
+    await flush();
+    click(document.querySelector("[data-workbench-project-open]"));
+    await flush();
+    click(document.querySelector("[data-workbench-artifacts-more]"));
+    expect(host.listArtifacts).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, projectId: projectA.id, limit: 12, before: "cursor-before-refresh" });
+
+    // Same project, live store completion changes refreshKey while the older page is pending.
+    homeWithTasks([{ threadId: "thread-work", title: "Completed title", busy: false, activity: "idle", updatedAt: 2 }]);
+    await act(async () => { roots.at(-1)!.render(createElement(WorkbenchPage)); });
+    await flush();
+    expect(document.querySelector(`[data-workbench-artifact="${refreshedFirst.id}"]`)).not.toBeNull();
+    expect(document.querySelector(`[data-workbench-artifact="${IMAGE_ARTIFACT.id}"]`)).toBeNull();
+    expect(document.querySelector<HTMLButtonElement>("[data-workbench-artifacts-more]")?.disabled).toBe(false);
+
+    // The pre-refresh page resolves late and is discarded, including its cursor.
+    await act(async () => { staleMore.resolve({ artifacts: [staleMoreArtifact], hasMore: true, nextCursor: "cursor-before-refresh-stale" }); });
+    await flush();
+    expect(document.querySelector(`[data-workbench-artifact="${staleMoreArtifact.id}"]`)).toBeNull();
+    expect(document.querySelectorAll("[data-workbench-artifact]")).toHaveLength(1);
+    click(document.querySelector("[data-workbench-artifacts-more]"));
+    await flush();
+    expect(host.listArtifacts).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, projectId: projectA.id, limit: 12, before: "cursor-after-refresh" });
+    expect(document.querySelector(`[data-workbench-artifact="${refreshedMore.id}"]`)).not.toBeNull();
+    expect(document.querySelector(`[data-workbench-artifact="${staleMoreArtifact.id}"]`)).toBeNull();
+    expect(document.querySelectorAll("[data-workbench-artifact]")).toHaveLength(2);
+  });
+
+  it("treats the host rollback field as authoritative for project launch failures", async () => {
+    setHome();
+    host.listProjects.mockResolvedValue([project({ sessions: [projectSession()] })]);
+    const { ApiError } = await import("@/state/api");
+    mount(createElement(WorkbenchPage));
+    await flush();
+    click(document.querySelector("[data-workbench-project-open]"));
+    await flush();
+    const cases = [
+      { rollback: "complete", includes: ["rolled back", "not left behind"], excludes: ["still exists"] },
+      { rollback: "failed", includes: ["still exists", "not added to the project"], excludes: ["was rolled back"] },
+      { rollback: "not_needed", includes: ["left unchanged", "not moved"], excludes: ["rolled back"] },
+    ] as const;
+    for (const testCase of cases) {
+      fixture.dispatch.mockReset();
+      host.launch.mockRejectedValueOnce(new ApiError("attach", 500, { code: "project_attach_failed", rollback: testCase.rollback }));
+      click(document.querySelector<HTMLButtonElement>('[data-workbench-task="script"]')!);
+      await flush();
+      expect(fixture.dispatch, testCase.rollback).not.toHaveBeenCalled();
+      const message = document.querySelector("[data-workbench-launch-error]")?.textContent ?? "";
+      for (const expected of testCase.includes) expect(message, `${testCase.rollback}: ${expected}`).toContain(expected);
+      for (const forbidden of testCase.excludes) expect(message, `${testCase.rollback}: not ${forbidden}`).not.toContain(forbidden);
+      // The host re-check and project reload finish before the next attempt; the selected project is still valid.
+      expect(document.querySelector<HTMLButtonElement>('[data-workbench-task="script"]')!.disabled).toBe(false);
+      expect(host.check).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, botId: "flow-bot", projectId: "prj_launch0001" });
+    }
+  });
+
+  it("never sends a retained selected project id while projects are refreshing or after their refresh failed", async () => {
+    setHome();
+    const selected = project({ sessions: [projectSession()] });
+    host.listProjects.mockResolvedValue([selected]);
+    mount(createElement(WorkbenchPage));
+    await flush();
+    click(document.querySelector("[data-workbench-project-open]"));
+    await flush();
+    expect(document.querySelector("[data-workbench-launch-project]")).not.toBeNull();
+    const pending = deferred<WorkbenchProject[]>();
+    host.listProjects.mockReturnValueOnce(pending.promise);
+    click(document.querySelector("[data-workbench-projects-refresh]"));
+    await flush();
+    // Loading with retained rows: old detail may still be visible, but it is not launch authority.
+    expect(document.querySelector("[data-workbench-launch-project]")).toBeNull();
+    expect(host.check).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, botId: "flow-bot" });
+    await act(async () => { pending.reject(new Error("offline")); });
+    await flush();
+    expect(document.querySelector("[data-workbench-projects-error]")).not.toBeNull();
+    expect(document.querySelector("[data-workbench-launch-project]")).toBeNull();
+    expect(host.check).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, botId: "flow-bot" });
+    host.launch.mockResolvedValueOnce({ botId: "flow-bot", threadId: "thread-without-project", task: { threadId: "thread-without-project" } });
+    click(document.querySelector<HTMLButtonElement>('[data-workbench-task="script"]')!);
+    await flush();
+    expect(host.launch).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, taskId: "script", botId: "flow-bot" });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "flow-bot", threadId: "thread-without-project" });
   });
 });

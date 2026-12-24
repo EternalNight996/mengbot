@@ -34,6 +34,16 @@ export interface WorkbenchProjectsDocument {
   projects: WorkbenchProjectRecord[];
 }
 
+/**
+ * Optional structural liveness supplied by the host route. Members for which `isLive` is false
+ * (deleted/archived task, missing bot, binding from another workbench) do not count against the
+ * 100-member limit or conflict with a new membership. They are pruned only as part of a successful
+ * add; viewer-invisible but structurally live members are deliberately retained and still count.
+ */
+export interface WorkbenchSessionPolicy {
+  isLive?: (session: WorkbenchProjectSession) => boolean;
+}
+
 export type WorkbenchProjectErrorCode =
   | "project_name_invalid"
   | "project_not_found"
@@ -169,7 +179,9 @@ export class WorkbenchProjectsStore {
       text = readFileSync(this.path, "utf8");
     } catch (error) {
       if ((error as { code?: unknown } | null)?.code === "ENOENT") return { schemaVersion: WORKBENCH_PROJECTS_SCHEMA_VERSION, projects: [] };
-      throw new WorkbenchProjectError("projects_corrupt", `The workbench projects file could not be read: ${error instanceof Error ? error.message : String(error)}`);
+      // Filesystem error details can contain the absolute DATA_DIR path; log them only on the host.
+      console.error("[workbench projects] could not read the project book:", error);
+      throw new WorkbenchProjectError("projects_corrupt", "The workbench projects file could not be read. It was left unchanged; check the host logs or repair the file.");
     }
     let parsed: unknown;
     try {
@@ -237,31 +249,42 @@ export class WorkbenchProjectsStore {
    * Checks whether a session can be added without writing. Pass `undefined` as threadId for a task that
    * is about to be created: its fresh thread id cannot collide with an existing membership or consume a slot.
    */
-  checkAddSession(workbenchId: string, projectId: string, botId: string, threadId?: string): "add" | "unchanged" {
+  checkAddSession(workbenchId: string, projectId: string, botId: string, threadId?: string, policy: WorkbenchSessionPolicy = {}): "add" | "unchanged" {
     if (!opaqueId(botId) || (threadId !== undefined && !opaqueId(threadId))) {
       throw new WorkbenchProjectError("session_invalid", "A valid botId and threadId are required.");
     }
     const document = this.read();
     const project = this.requireProject(document, workbenchId, projectId);
+    const isLive = policy.isLive ?? (() => true);
+    const liveCount = project.sessions.filter(isLive).length;
     if (threadId !== undefined) {
-      const existing = document.projects.find((candidate) => candidate.sessions.some((session) => session.botId === botId && session.threadId === threadId));
+      const existing = document.projects.find((candidate) => candidate.sessions.some((session) => isLive(session) && session.botId === botId && session.threadId === threadId));
       if (existing && existing.id !== project.id) {
         throw new WorkbenchProjectError("session_other_project", "This conversation already belongs to another project; it was not moved.");
       }
       if (existing) return "unchanged";
     }
-    if (project.sessions.length >= MAX_SESSIONS_PER_PROJECT) {
+    if (liveCount >= MAX_SESSIONS_PER_PROJECT) {
       throw new WorkbenchProjectError("session_limit", `A project can hold at most ${MAX_SESSIONS_PER_PROJECT} conversations.`);
     }
     return "add";
   }
 
-  /** Idempotent within one project; refuses to steal a session already in another project (409 at the route). */
-  addSession(workbenchId: string, projectId: string, input: { botId: string; threadId: string }): { project: WorkbenchProjectRecord; added: boolean } {
-    const intent = this.checkAddSession(workbenchId, projectId, input?.botId, input?.threadId);
+  /**
+   * Idempotent within one project; refuses to steal a session already in another project (409 at the
+   * route). With a liveness policy, structurally dead members are pruned from the document in the
+   * same atomic write before the new member is appended; viewer visibility is never consulted here.
+   */
+  addSession(workbenchId: string, projectId: string, input: { botId: string; threadId: string }, policy: WorkbenchSessionPolicy = {}): { project: WorkbenchProjectRecord; added: boolean } {
+    const intent = this.checkAddSession(workbenchId, projectId, input?.botId, input?.threadId, policy);
     const document = this.read();
-    const project = this.requireProject(document, workbenchId, projectId);
+    let project = this.requireProject(document, workbenchId, projectId);
     if (intent === "unchanged") return { project: cloneProject(project), added: false };
+    if (policy.isLive) {
+      const isLive = policy.isLive;
+      for (const candidate of document.projects) candidate.sessions = candidate.sessions.filter(isLive);
+      project = this.requireProject(document, workbenchId, projectId);
+    }
     const at = this.now();
     project.sessions.push({ botId: input.botId, threadId: input.threadId, addedAt: at });
     project.updatedAt = at;
@@ -297,7 +320,9 @@ export class WorkbenchProjectsStore {
       mkdirSync(this.dataDir, { recursive: true });
       writeFileAtomic(this.path, `${JSON.stringify(checked, null, 2)}\n`, { mode: 0o600 });
     } catch (error) {
-      throw new WorkbenchProjectError("projects_write_failed", `The workbench projects file could not be saved: ${error instanceof Error ? error.message : String(error)}`);
+      // ENOSPC/EACCES messages often embed the attachment/project path; never copy them into the API body.
+      console.error("[workbench projects] could not write the project book:", error);
+      throw new WorkbenchProjectError("projects_write_failed", "The workbench projects file could not be saved. Check host storage permissions or free space, then try again.");
     }
   }
 }

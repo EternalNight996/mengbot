@@ -9504,5 +9504,8 @@
   "workbench.projects.error.projectUnknown": "That project no longer exists in this workbench.",
   "workbench.projects.error.corrupt": "The host's project book is unreadable. It was left untouched: repair or move the projects file on the host before managing projects.",
   "workbench.projects.error.writeFailed": "The host couldn't save the project book. Nothing was assumed saved; try again.",
-  "workbench.projects.error.attachFailed": "The project membership could not be saved. A newly created task was rolled back; a reused task was left unchanged."
+  "workbench.projects.error.attachFailedRolledBack": "The project membership could not be saved. The newly created task was rolled back, so it was not left behind.",
+  "workbench.projects.error.attachFailedRollbackFailed": "The project membership could not be saved, and the new task could not be rolled back. The new task still exists but was not added to the project; check your conversations before retrying.",
+  "workbench.projects.error.attachFailedReused": "The project membership could not be saved. The reused conversation and its task were left unchanged and were not moved to another project.",
+  "workbench.projects.error.attachFailed": "The project membership could not be saved, and the host could not confirm whether a newly created task was rolled back. Refresh the project and your conversations before retrying."
 }

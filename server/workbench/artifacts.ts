@@ -22,6 +22,10 @@ export interface ArtifactPathMessage {
   kind: string;
   attachments?: unknown;
   turnId?: string | null;
+  requestMessageId?: string | null;
+  steered?: boolean | null;
+  aside?: boolean | null;
+  peerAsk?: boolean | null;
   turnSucceeded?: boolean | null;
   toolName?: string | null;
   toolOk?: boolean | number | null;
@@ -113,33 +117,59 @@ function isFailedTurnActivity(row: ArtifactPathMessage): boolean {
 }
 
 /**
- * Messages in a failed turn never contribute. A turn is a run of bot rows after one user row:
- * an explicit `turnSucceeded: false` or a failed-turn activity row (`error: ...`) marks the whole run
- * as failed, because attachments may have landed on an earlier assistant row before the failure row.
- * A later success signal in the same run clears it only when no failure follows; a new user row starts
- * a fresh turn (a retry after an earlier failure is therefore eligible).
+ * Messages in a failed turn never contribute.
+ *
+ * A turn is grouped by its real request: a regular user row opens `request:<userId>`; bot rows join
+ * the group named by their projected `requestMessageId`, else by an already-seen `turnId`, else the
+ * currently open request. Steered user rows (and peer/aside injections) are transparent: they were
+ * sent INTO the running turn and must not split the earlier bot output away from the failure row
+ * that arrives after them. A failure is sticky for the request: explicit `turnSucceeded:false` or a
+ * failed-turn activity row (`error: ...`) excludes every attachment landed for that request, even if
+ * a later signal in the same request claims success. A new regular user row is a fresh request (a
+ * retry after failure is therefore eligible). Rows with no terminal stamp and no failure remain
+ * eligible for legacy/ordinary completed turns.
  */
 function failedMessageIds(messages: readonly ArtifactPathMessage[]): Set<string> {
-  const failed = new Set<string>();
-  let run: ArtifactPathMessage[] = [];
-  let outcome: boolean | undefined;
-  const flush = () => {
-    if (outcome === false) for (const row of run) failed.add(row.id);
-    run = [];
-    outcome = undefined;
+  const buckets = new Map<string, { failed: boolean }>();
+  const messageGroup = new Map<string, string>();
+  const turnGroups = new Map<string, string>();
+  let current: string | null = null;
+  let anonymous = 0;
+  const ensure = (key: string) => {
+    let bucket = buckets.get(key);
+    if (!bucket) buckets.set(key, bucket = { failed: false });
+    return bucket;
   };
   for (const row of messages) {
     if (row.role === "user") {
-      flush();
+      // Mid-turn injections are not request boundaries: steer-queue lines and peer/aside context.
+      if (row.steered === true || row.aside === true || row.peerAsk === true) continue;
+      current = `request:${row.id}`;
+      ensure(current);
       continue;
     }
     if (row.role !== "bot") continue;
-    run.push(row);
-    if (row.kind === "text" && row.turnSucceeded === true) outcome = true;
-    else if (row.kind === "text" && row.turnSucceeded === false) outcome = false;
-    if (isFailedTurnActivity(row)) outcome = false;
+    const request = typeof row.requestMessageId === "string" && row.requestMessageId ? row.requestMessageId : null;
+    const turn = typeof row.turnId === "string" && row.turnId ? row.turnId : null;
+    let key: string | undefined;
+    if (request && buckets.has(`request:${request}`)) key = `request:${request}`;
+    if (!key && turn) key = turnGroups.get(turn);
+    if (!key && request) key = `request:${request}`;
+    if (!key) {
+      if (!current) {
+        anonymous += 1;
+        current = `anonymous:${anonymous}`;
+      }
+      key = current;
+    }
+    const bucket = ensure(key);
+    messageGroup.set(row.id, key);
+    if (turn && !turnGroups.has(turn)) turnGroups.set(turn, key);
+    if (row.kind === "text" && row.turnSucceeded === false) bucket.failed = true;
+    if (isFailedTurnActivity(row)) bucket.failed = true;
   }
-  flush();
+  const failed = new Set<string>();
+  for (const [id, key] of messageGroup) if (buckets.get(key)?.failed) failed.add(id);
   return failed;
 }
 

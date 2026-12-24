@@ -9504,5 +9504,8 @@
   "workbench.projects.error.projectUnknown": "这个项目已不在当前工作台中。",
   "workbench.projects.error.corrupt": "宿主上的项目簿无法读取，原文件未被改动。请先在宿主上修复或移走项目文件，再管理项目。",
   "workbench.projects.error.writeFailed": "宿主没能保存项目簿，本次操作没有被当作成功，请重试。",
-  "workbench.projects.error.attachFailed": "项目成员关系没有保存成功。新建的任务已回滚；复用的任务保持原样，没有被改绑。"
+  "workbench.projects.error.attachFailedRolledBack": "项目成员关系没有保存成功。新建的任务已回滚，没有留在会话列表里。",
+  "workbench.projects.error.attachFailedRollbackFailed": "项目成员关系没有保存成功，而且新任务未能回滚。新任务仍然存在，但没有归入这个项目；请先检查会话列表再重试。",
+  "workbench.projects.error.attachFailedReused": "项目成员关系没有保存成功。被复用的会话及其任务保持原样，没有被移动或改绑。",
+  "workbench.projects.error.attachFailed": "项目成员关系没有保存成功，宿主无法确认新任务是否已回滚。请先刷新项目和会话列表，再决定是否重试。"
 }

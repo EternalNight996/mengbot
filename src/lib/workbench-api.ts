@@ -23,7 +23,7 @@ export interface WorkbenchLaunchAnswer {
 }
 
 /** Host-refused reasons and how the person should read them. */
-function refusalMessage(code: string, detail: { engine?: string | null; missing?: string[] } = {}, fallback = t("workbench.launch.failed")): string {
+function refusalMessage(code: string, detail: { engine?: string | null; missing?: string[]; rollback?: unknown } = {}, fallback = t("workbench.launch.failed")): string {
   switch (code) {
     case "workbench_disabled":
       return t("workbench.launch.disabled");
@@ -55,6 +55,10 @@ function refusalMessage(code: string, detail: { engine?: string | null; missing?
     case "projects_write_failed":
       return t("workbench.projects.error.writeFailed");
     case "project_attach_failed":
+      // Never claim cleanup the host did not confirm: the response's rollback field is authoritative.
+      if (detail.rollback === "complete") return t("workbench.projects.error.attachFailedRolledBack");
+      if (detail.rollback === "failed") return t("workbench.projects.error.attachFailedRollbackFailed");
+      if (detail.rollback === "not_needed") return t("workbench.projects.error.attachFailedReused");
       return t("workbench.projects.error.attachFailed");
     default:
       return fallback;
@@ -64,8 +68,8 @@ function refusalMessage(code: string, detail: { engine?: string | null; missing?
 /** Localized explanation for a failed launch (ApiError from the host, or a network/unknown error). */
 export function workbenchErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.body && typeof error.body.code === "string") {
-    const body = error.body as { code: string; engine?: string | null; missing?: unknown };
-    return refusalMessage(body.code, { engine: body.engine, missing: Array.isArray(body.missing) ? body.missing.filter((item): item is string => typeof item === "string") : [] });
+    const body = error.body as { code: string; engine?: string | null; missing?: unknown; rollback?: unknown };
+    return refusalMessage(body.code, { engine: body.engine, missing: Array.isArray(body.missing) ? body.missing.filter((item): item is string => typeof item === "string") : [], rollback: body.rollback });
   }
   return t("workbench.launch.failed");
 }
@@ -73,7 +77,8 @@ export function workbenchErrorMessage(error: unknown): string {
 /** Localized explanation for a failed project/book/artifact operation (never an optimistic success message). */
 export function workbenchProjectErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.body && typeof error.body.code === "string") {
-    return refusalMessage(error.body.code, {}, t("workbench.projects.failed"));
+    const rollback = (error.body as { rollback?: unknown }).rollback;
+    return refusalMessage(error.body.code, { rollback }, t("workbench.projects.failed"));
   }
   return t("workbench.projects.failed");
 }
@@ -185,9 +190,10 @@ export async function launchWorkbenchTask(input: { workbenchId: string; taskId: 
 }
 
 /** Reads, per task card, whether the host would start it right now for this assistant. Never creates anything. */
-export async function checkWorkbenchTasks(input: { workbenchId: string; botId?: string }): Promise<Record<string, WorkbenchTaskCheck>> {
+export async function checkWorkbenchTasks(input: { workbenchId: string; botId?: string; projectId?: string }): Promise<Record<string, WorkbenchTaskCheck>> {
   const query = new URLSearchParams({ workbenchId: input.workbenchId });
   if (input.botId) query.set("botId", input.botId);
+  if (input.projectId) query.set("projectId", input.projectId);
   const answer = await api<{ tasks?: unknown }>(`/api/workbenches/tasks?${query.toString()}`);
   if (!answer || !answer.tasks || typeof answer.tasks !== "object" || Array.isArray(answer.tasks)) {
     throw new Error("The host returned an invalid workbench preflight answer.");

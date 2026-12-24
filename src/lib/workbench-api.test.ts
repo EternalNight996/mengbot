@@ -225,9 +225,29 @@ describe("host project and artifact client", () => {
     expect(client.workbenchProjectErrorMessage(new ApiError("x", 409, { code: "session_other_project" }))).toContain("already belongs to another project");
     expect(client.workbenchProjectErrorMessage(new ApiError("x", 500, { code: "projects_corrupt" }))).toContain("unreadable");
     expect(client.workbenchProjectErrorMessage(new ApiError("x", 500, { code: "projects_write_failed" }))).toContain("couldn't save the project book");
-    expect(client.workbenchProjectErrorMessage(new ApiError("x", 500, { code: "project_attach_failed" }))).toContain("rolled back");
+    expect(client.workbenchProjectErrorMessage(new ApiError("x", 500, { code: "project_attach_failed", rollback: "complete" }))).toContain("rolled back");
+    const failedRollback = client.workbenchProjectErrorMessage(new ApiError("x", 500, { code: "project_attach_failed", rollback: "failed" }));
+    expect(failedRollback).toContain("still exists");
+    expect(failedRollback).toContain("not added to the project");
+    expect(failedRollback).not.toContain("was rolled back");
+    const reused = client.workbenchProjectErrorMessage(new ApiError("x", 500, { code: "project_attach_failed", rollback: "not_needed" }));
+    expect(reused).toContain("left unchanged");
+    expect(reused).not.toContain("rolled back");
+    const unknown = client.workbenchProjectErrorMessage(new ApiError("x", 500, { code: "project_attach_failed" }));
+    expect(unknown).toContain("could not confirm");
     expect(client.workbenchProjectErrorMessage(new ApiError("x", 404, { code: "session_unavailable" }))).toContain("not available to you");
     expect(client.workbenchProjectErrorMessage(new Error("offline"))).toContain("Couldn't complete the project request");
     expect(client.workbenchErrorMessage(new ApiError("x", 409, { code: "session_other_project" }))).toContain("another project");
+    expect(client.workbenchErrorMessage(new ApiError("x", 500, { code: "project_attach_failed", rollback: "failed" }))).toContain("still exists");
+  });
+
+  it("asks preflight for the target project only when one is selected", async () => {
+    apiMock.mockResolvedValueOnce({ tasks: { script: { ok: true } } });
+    const client = await fresh();
+    await client.checkWorkbenchTasks({ workbenchId: ID, botId: "bot-1", projectId: "prj_12345678" });
+    expect(apiMock).toHaveBeenLastCalledWith(`/api/workbenches/tasks?workbenchId=${ID}&botId=bot-1&projectId=prj_12345678`);
+    apiMock.mockResolvedValueOnce({ tasks: {} });
+    await client.checkWorkbenchTasks({ workbenchId: ID, botId: "bot-1" });
+    expect(apiMock).toHaveBeenLastCalledWith(`/api/workbenches/tasks?workbenchId=${ID}&botId=bot-1`);
   });
 });

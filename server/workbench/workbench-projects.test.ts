@@ -1,9 +1,9 @@
 // Workbench project book, host project/artifact routes and visibility enforcement.
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createOfficialWorkbenchRegistry } from "../../shared/workbench/registry.ts";
 import { workbenchHostFacts } from "../../shared/workbench/host.ts";
 import { parseWorkbenchBinding, type WorkbenchTaskBinding } from "../../shared/workbench/binding.ts";
@@ -141,6 +141,29 @@ describe("WorkbenchProjectsStore", () => {
     expectCode(() => store.checkAddSession(WB, target.id, "bot-a"), "session_limit");
   });
 
+  it("counts only structurally live members under a liveness policy and prunes dead references atomically on add", () => {
+    const store = new WorkbenchProjectsStore(join(tempDir, "live-policy"));
+    const project = store.create(WB, "Mostly stale");
+    const other = store.create(WB, "Keep live");
+    // Seed the raw maximum with doomed members using the default (no policy) path.
+    for (let i = 0; i < MAX_SESSIONS_PER_PROJECT; i += 1) store.addSession(WB, project.id, { botId: "bot-a", threadId: `dead-${i}` });
+    store.addSession(WB, other.id, { botId: "bot-b", threadId: "live-other-project" });
+    const isLive = (session: { threadId: string }) => session.threadId.startsWith("live-");
+    expectCode(() => store.addSession(WB, project.id, { botId: "bot-a", threadId: "live-0" }), "session_limit");
+    expect(store.checkAddSession(WB, project.id, "bot-a", "live-0", { isLive })).toBe("add");
+    const added = store.addSession(WB, project.id, { botId: "bot-a", threadId: "live-0" }, { isLive });
+    expect(added.added).toBe(true);
+    expect(added.project.sessions.map((session) => session.threadId)).toEqual(["live-0"]);
+    // Another project's live membership is untouched and still conflicts with a steal attempt.
+    expect(store.get(WB, other.id)!.sessions.map((session) => session.threadId)).toEqual(["live-other-project"]);
+    expectCode(() => store.addSession(WB, project.id, { botId: "bot-b", threadId: "live-other-project" }, { isLive }), "session_other_project");
+    // Fill the effective limit with live members; a dead raw member no longer grants extra capacity.
+    for (let i = 1; i < MAX_SESSIONS_PER_PROJECT; i += 1) store.addSession(WB, project.id, { botId: "bot-a", threadId: `live-${i}` }, { isLive });
+    expect(store.get(WB, project.id)!.sessions).toHaveLength(MAX_SESSIONS_PER_PROJECT);
+    expectCode(() => store.addSession(WB, project.id, { botId: "bot-a", threadId: "live-overflow" }, { isLive }), "session_limit");
+    expect(store.get(WB, project.id)!.sessions).toHaveLength(MAX_SESSIONS_PER_PROJECT);
+  });
+
   it("treats a missing file as empty but never treats a corrupt book as empty or overwrites it", () => {
     const dir = join(tempDir, "corrupt");
     const store = new WorkbenchProjectsStore(dir);
@@ -259,6 +282,48 @@ describe("real artifact extraction and deterministic pagination", () => {
     expect(all.map((artifact) => [artifact.kind, artifact.origin])).toEqual([["other", "other"], ["other", "other"], ["other", "other"]]);
   });
 
+  it("keeps a steered user row transparent: a runtime error without turnSucceeded excludes the earlier unattributed image, while a separate successful retry is included", () => {
+    const generated = (id: string) => [{ kind: "image", path: `/private/${id}.png`, mime: "image/png", model: "image-model", source: "mb" }];
+    const rows: ArtifactPathMessage[] = [
+      msg({ id: "u1", at: 1, role: "user" }),
+      msg({ id: "b-generating", at: 2, attachments: generated("failed-steer") }), // no turnSucceeded yet
+      msg({ id: "u-steer", at: 3, role: "user", steered: true }), // injected INTO the still-running turn
+      msg({ id: "error-activity", at: 4, kind: "activity", toolName: "error: provider disconnected", toolOk: false }),
+      msg({ id: "u2", at: 10, role: "user" }),
+      msg({ id: "b-retry", at: 11, turnSucceeded: true, attachments: generated("successful-retry") }),
+    ];
+    const artifacts = extractThreadArtifacts("bot-a", "thread-a", rows);
+    expect(artifacts.map((artifact) => artifact.messageId)).toEqual(["b-retry"]);
+    expect(artifacts[0]).toMatchObject({ kind: "image", origin: "generated", attachmentName: "successful-retry.png" });
+    // Even without a following retry, the original request stays excluded.
+    expect(extractThreadArtifacts("bot-a", "thread-a", rows.slice(0, 4))).toEqual([]);
+  });
+
+  it("groups failed activities by requestMessageId / turnId, treats peer/aside injections as transparent, and keeps failure sticky inside one request", () => {
+    const attachments = (suffix: string) => [{ kind: "image", path: `/private/${suffix}.png`, mime: "image/png", model: "image-model" }];
+    const rows: ArtifactPathMessage[] = [
+      // An old-style standalone bot attachment before any user row still belongs to its own anonymous group.
+      msg({ id: "legacy", at: 0, attachments: attachments("legacy") }),
+      // A late failure attributed to request u1 reaches through an unrelated newer request u2.
+      msg({ id: "u1", at: 1, role: "user" }),
+      msg({ id: "b1", at: 2, requestMessageId: "u1", turnId: "t1", attachments: attachments("req1") }),
+      msg({ id: "u-peer", at: 3, role: "user", peerAsk: true }),
+      msg({ id: "u-aside", at: 4, role: "user", aside: true }),
+      msg({ id: "u2", at: 5, role: "user" }),
+      msg({ id: "b2", at: 6, requestMessageId: "u2", turnId: "t2", turnSucceeded: true, attachments: attachments("req2") }),
+      msg({ id: "err1", at: 7, requestMessageId: "u1", kind: "activity", toolName: "error: late failure for u1", toolOk: false }),
+      // Failure is sticky for the same request even if a later row tries to stamp success.
+      msg({ id: "b1-late", at: 8, requestMessageId: "u1", turnId: "t1", turnSucceeded: true, attachments: attachments("req1-late") }),
+      // A failure looked up by its provider turn id poisons an earlier unattributed row of that turn.
+      msg({ id: "u3", at: 9, role: "user" }),
+      msg({ id: "b3", at: 10, turnId: "t3", attachments: attachments("turn3") }),
+      msg({ id: "err3", at: 11, turnId: "t3", kind: "activity", toolName: "error: t3 died", toolOk: false }),
+    ];
+    const artifacts = extractThreadArtifacts("bot-a", "thread-a", rows);
+    expect(artifacts.map((artifact) => artifact.messageId)).toEqual(["b2", "legacy"]);
+    expect(artifacts.map((artifact) => artifact.attachmentName)).toEqual(["req2.png", "legacy.png"]);
+  });
+
   function imageMessage(threadId: string, id: string, at: number): ArtifactPathMessage {
     return msg({ id, at, attachments: [{ kind: "image", path: `/private/${threadId}-${id}.png`, mime: "image/png", model: "image-model", source: "mb" }] });
   }
@@ -333,6 +398,9 @@ describe("real artifact extraction and deterministic pagination", () => {
     const fresh = new Store(() => ({ instanceId: "claude", model: "test-model" }));
     const rows = fresh.activeArtifactMessages(thread);
     expect(rows.length).toBe(132);
+    // Compact projection is oldest-first like activePath, independent of SQLite's CTE row order.
+    expect(rows[0]).toMatchObject({ role: "user", kind: "text" });
+    expect(rows[1]).toMatchObject({ role: "bot", kind: "text", turnSucceeded: true });
     const artifacts = extractThreadArtifacts(bot.id, thread, rows);
     expect(artifacts).toHaveLength(1);
     expect(artifacts[0]).toMatchObject({ kind: "video", origin: "generated", messageId: rows.find((row) => row.attachments)!.id, attachmentName: "active-branch.mp4" });
@@ -343,6 +411,37 @@ describe("real artifact extraction and deterministic pagination", () => {
     const back = extractThreadArtifacts(bot.id, thread, cold.activeArtifactMessages(thread));
     expect(back).toHaveLength(1);
     expect(back[0]).toMatchObject({ kind: "image", attachmentName: "first-branch.png" });
+    closeMessageDb();
+    rmSync(DATA_DIR, { recursive: true, force: true });
+  });
+
+  it("projects steered/request attribution from SQLite so a mid-turn steer cannot hide a runtime failure, and includes only the later successful retry", () => {
+    closeMessageDb();
+    rmSync(DATA_DIR, { recursive: true, force: true });
+    const store = new Store(() => ({ instanceId: "claude", model: "test-model" }));
+    const bot = store.createBot({ name: "Steer bot" }, { seedMessages: false });
+    const thread = bot.threadId;
+    const image = (name: string) => [{ kind: "image" as const, path: `/private/${name}.png`, mime: "image/png", model: "image-model", source: "mb" as const }];
+    const firstUser = store.appendMessage(thread, { role: "user", kind: "text", text: "generate" });
+    const failedBot = store.appendMessage(thread, { role: "bot", kind: "text", text: "draft", requestMessageId: firstUser.id, attachments: image("failed-after-steer") });
+    const steer = store.appendMessage(thread, { role: "user", kind: "text", text: "change direction", steered: true });
+    store.appendMessage(thread, { role: "bot", kind: "activity", tool: { name: "error: provider disconnected", ok: false } });
+    closeMessageDb();
+    const cold = new Store(() => ({ instanceId: "claude", model: "test-model" }));
+    const rows = cold.activeArtifactMessages(thread);
+    expect(rows.find((row) => row.id === steer.id)).toMatchObject({ role: "user", steered: true });
+    expect(rows.find((row) => row.id === failedBot.id)).toMatchObject({ requestMessageId: firstUser.id });
+    expect(rows.find((row) => row.kind === "activity")).toMatchObject({ toolName: "error: provider disconnected", toolOk: false });
+    expect(extractThreadArtifacts(bot.id, thread, rows)).toEqual([]);
+
+    // A new regular user request is a real retry boundary; only its completed image is eligible.
+    store.appendMessage(thread, { role: "user", kind: "text", text: "try again" });
+    const retryBot = store.appendMessage(thread, { role: "bot", kind: "text", text: "done", turnSucceeded: true, attachments: image("retry-success") });
+    closeMessageDb();
+    const again = new Store(() => ({ instanceId: "claude", model: "test-model" }));
+    const included = extractThreadArtifacts(bot.id, thread, again.activeArtifactMessages(thread));
+    expect(included).toHaveLength(1);
+    expect(included[0]).toMatchObject({ messageId: retryBot.id, kind: "image", origin: "generated", attachmentName: "retry-success.png" });
     closeMessageDb();
     rmSync(DATA_DIR, { recursive: true, force: true });
   });
@@ -615,25 +714,124 @@ describe("workbench project and artifact routes", () => {
     expect(readFileSync(path, "utf8")).toBe("{broken");
   });
 
+  it("lets a project at the raw 100-member limit accept a live member after archived/deleted references, while retaining and counting invisible live members", async () => {
+    const { handler } = setup();
+    addTask("bot-a", "thread-valid");
+    addTask("bot-a", "thread-valid-2");
+    const launchProject = projects.create(WB, "100 stale launch");
+    for (let i = 0; i < 100; i += 1) projects.addSession(WB, launchProject.id, { botId: "bot-a", threadId: `launch-stale-${i}` });
+    viewer = { kind: "member", email: "member@example.com" };
+    let reply = await exchange(handler, "GET", `/api/workbenches/projects?workbenchId=${WB}`);
+    expect(reply.status).toBe(200);
+    for (const project of reply.body.projects) expect(project.sessions).toEqual([]);
+
+    // Launch into a project whose raw book is full of dead references: live capacity is zero, so
+    // the host creates and organizes a fresh bound task and prunes only the dead references.
+    reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a", projectId: launchProject.id });
+    expect(reply.status).toBe(200);
+    expect(created).toHaveLength(1);
+    const launchedThread = reply.body.threadId as string;
+    expect(projects.get(WB, launchProject.id)!.sessions.map((session) => session.threadId)).toEqual([launchedThread]);
+
+    // Now seed the two explicit-add projects at the raw maximum.
+    const staleProject = projects.create(WB, "100 stale");
+    const ghostProject = projects.create(WB, "Ghost + invisible");
+    addTask("bot-a", "thread-archived-old", { archivedAt: 123 });
+    addTask("bot-secret", "thread-hidden-live");
+    // 99 nonexistent references + one archived task.
+    for (let i = 0; i < 99; i += 1) projects.addSession(WB, staleProject.id, { botId: "bot-a", threadId: `deleted-thread-${i}` });
+    projects.addSession(WB, staleProject.id, { botId: "bot-a", threadId: "thread-archived-old" });
+    expect(projects.get(WB, staleProject.id)!.sessions).toHaveLength(MAX_SESSIONS_PER_PROJECT);
+    // An invisible-to-member but structurally live member plus 99 stale references.
+    projects.addSession(WB, ghostProject.id, { botId: "bot-secret", threadId: "thread-hidden-live" });
+    for (let i = 0; i < 99; i += 1) projects.addSession(WB, ghostProject.id, { botId: "bot-a", threadId: `ghost-deleted-${i}` });
+
+    // Explicit add: dead references do not consume capacity and are pruned in the same atomic write.
+    reply = await exchange(handler, "POST", `/api/workbenches/projects/${staleProject.id}/sessions`, { workbenchId: WB, botId: "bot-a", threadId: "thread-valid" });
+    expect(reply.status).toBe(200);
+    expect(reply.body.added).toBe(true);
+    expect(reply.body.project.sessions.map((session: any) => session.threadId)).toEqual(["thread-valid"]);
+    expect(projects.get(WB, staleProject.id)!.sessions.map((session) => session.threadId)).toEqual(["thread-valid"]);
+
+    // The hidden live member is NOT pruned as stale; it remains stored and occupies one live slot,
+    // while the 99 dead references are removed and the new visible member can be added.
+    reply = await exchange(handler, "POST", `/api/workbenches/projects/${ghostProject.id}/sessions`, { workbenchId: WB, botId: "bot-a", threadId: "thread-valid-2" });
+    expect(reply.status).toBe(200);
+    expect(reply.body.added).toBe(true);
+    expect(reply.body.project.sessions.map((session: any) => session.threadId)).toEqual(["thread-valid-2"]);
+    expect(projects.get(WB, ghostProject.id)!.sessions.map((session) => session.threadId).sort()).toEqual(["thread-hidden-live", "thread-valid-2"]);
+
+    // Successful adds never prune another project's live members.
+    expect(projects.get(WB, launchProject.id)!.sessions.map((session) => session.threadId)).toEqual([launchedThread]);
+    expect(projects.get(WB, ghostProject.id)!.sessions.map((session) => session.threadId).sort()).toEqual(["thread-hidden-live", "thread-valid-2"]);
+    expect(projects.get(WB, staleProject.id)!.sessions.map((session) => session.threadId)).toEqual(["thread-valid"]);
+  });
+
+  it("never exposes DATA_DIR or filesystem error details in API responses when reading or writing the project book fails", async () => {
+    const { handler, deps } = setup();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      // A directory where the JSON file is expected makes readFileSync fail with an OS-level error
+      // whose message contains the real absolute path. The public body must be a fixed code/message.
+      const unreadableRoot = join(tempDir, "unreadable-secret-root");
+      mkdirSync(join(unreadableRoot, WORKBENCH_PROJECTS_FILE), { recursive: true });
+      deps.projects = new WorkbenchProjectsStore(unreadableRoot);
+      let reply = await exchange(handler, "GET", `/api/workbenches/projects?workbenchId=${WB}`);
+      expect(reply).toMatchObject({ status: 500, body: { code: "projects_corrupt" } });
+      expect(reply.body.error).toContain("could not be read");
+      expect(reply.body.error).not.toContain(unreadableRoot);
+      expect(reply.body.error).not.toContain(tempDir);
+      expect(JSON.stringify(reply.body)).not.toContain("unreadable-secret-root");
+      expect(JSON.stringify(reply.body)).not.toContain(WORKBENCH_PROJECTS_FILE);
+      expect(logged).toHaveBeenCalled();
+
+      // A regular file where the data directory should be makes mkdir/write fail (EACCES/ENOTDIR/
+      // ENOSPC class). Its OS message would embed that path; the API must still be path-free.
+      logged.mockClear();
+      const blockedRoot = join(tempDir, "blocked-secret-dir");
+      writeFileSync(blockedRoot, "not a directory");
+      deps.projects = new WorkbenchProjectsStore(blockedRoot);
+      reply = await exchange(handler, "POST", "/api/workbenches/projects", { workbenchId: WB, name: "Cannot save" });
+      expect(reply).toMatchObject({ status: 500, body: { code: "projects_write_failed" } });
+      expect(reply.body.error).toContain("could not be saved");
+      expect(reply.body.error).not.toContain(blockedRoot);
+      expect(reply.body.error).not.toContain(tempDir);
+      expect(reply.body.error).not.toContain("ENOTDIR");
+      expect(reply.body.error).not.toContain("EACCES");
+      expect(logged).toHaveBeenCalled();
+      expect(existsSync(blockedRoot)).toBe(true);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it("launches into a project, appends the real bound session once, and keeps ordinary launches compatible", async () => {
     const { handler } = setup();
     const project = projects.create(WB, "Story one");
+    // An ordinary, project-less launch keeps the old behavior and belongs to no project.
     let reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a" });
     expect(reply.status).toBe(200);
     expect(reply.body).not.toHaveProperty("projectId");
     expect(projects.get(WB, project.id)!.sessions).toEqual([]);
     expect(created).toHaveLength(1);
+    const ordinaryThread = reply.body.threadId as string;
 
+    // Launching the same official task INTO a project does not reopen or move the project-less
+    // conversation: only a task already organized in the target project may be reused.
     reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a", projectId: project.id });
     expect(reply.status).toBe(200);
     const boundThread = reply.body.threadId as string;
+    expect(boundThread).not.toBe(ordinaryThread);
     expect(reply.body.projectId).toBe(project.id);
-    expect(created).toHaveLength(1); // the existing non-archived bound task was reopened, not duplicated
+    expect(created).toHaveLength(2);
+    expect(created[1]!.reuseThreadId).toBeNull();
     expect(projects.get(WB, project.id)!.sessions).toEqual([{ botId: "bot-a", threadId: boundThread, addedAt: expect.any(Number) }]);
+    expect(projects.get(WB, project.id)!.sessions.some((session) => session.threadId === ordinaryThread)).toBe(false);
     // Reopening into the same project is idempotent.
     reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a", projectId: project.id });
     expect(reply.status).toBe(200);
     expect(reply.body.threadId).toBe(boundThread);
+    expect(created).toHaveLength(2);
     expect(projects.get(WB, project.id)!.sessions).toHaveLength(1);
     // The project view reports the real bound task title and host role.
     reply = await exchange(handler, "GET", `/api/workbenches/projects?workbenchId=${WB}`);
@@ -644,6 +842,7 @@ describe("workbench project and artifact routes", () => {
     // Starting another official task into the same project adds a second real session.
     reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "shot-image", botId: "bot-a", projectId: project.id });
     expect(reply.status).toBe(200);
+    expect(created).toHaveLength(3);
     expect(projects.get(WB, project.id)!.sessions).toHaveLength(2);
     // Forged fields remain rejected, including attempts to choose role/tools or move a task.
     for (const patch of [{ role: "admin" }, { tools: [] }, { project: project.id }, { name: "x" }]) {
@@ -654,27 +853,96 @@ describe("workbench project and artifact routes", () => {
     expect(reply.status).toBe(400);
   });
 
-  it("refuses to move an existing bound task into another project and never creates on a bad projectId", async () => {
+  it("keeps each project's same-bound tasks independent: A and B get different threads, each reopens idempotently, archived members are replaced, and explicit stealing stays 409", async () => {
     const { handler } = setup();
     const one = projects.create(WB, "One");
     const two = projects.create(WB, "Two");
     let reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a", projectId: one.id });
     expect(reply.status).toBe(200);
-    const threadId = reply.body.threadId as string;
+    const threadOne = reply.body.threadId as string;
     expect(created).toHaveLength(1);
+    expect(created[0]!.reuseThreadId).toBeNull();
+
+    // B does not fail with session_other_project: it gets its own real bound thread, and A keeps its own.
     reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a", projectId: two.id });
+    expect(reply.status).toBe(200);
+    const threadTwo = reply.body.threadId as string;
+    expect(threadTwo).not.toBe(threadOne);
+    expect(created).toHaveLength(2);
+    expect(created[1]!.reuseThreadId).toBeNull();
+    expect(projects.get(WB, one.id)!.sessions.map((session) => session.threadId)).toEqual([threadOne]);
+    expect(projects.get(WB, two.id)!.sessions.map((session) => session.threadId)).toEqual([threadTwo]);
+    // Each project's repeated launch reuses only its own thread.
+    reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a", projectId: one.id });
+    expect(reply.status).toBe(200);
+    expect(reply.body.threadId).toBe(threadOne);
+    reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a", projectId: two.id });
+    expect(reply.status).toBe(200);
+    expect(reply.body.threadId).toBe(threadTwo);
+    expect(created).toHaveLength(2);
+
+    // An explicit membership request still cannot steal A's conversation into B.
+    reply = await exchange(handler, "POST", `/api/workbenches/projects/${two.id}/sessions`, { workbenchId: WB, botId: "bot-a", threadId: threadOne });
     expect(reply).toMatchObject({ status: 409, body: { code: "session_other_project" } });
-    expect(projects.get(WB, one.id)!.sessions[0]!.threadId).toBe(threadId);
-    expect(projects.get(WB, two.id)!.sessions).toEqual([]);
-    expect(created).toHaveLength(1);
+    expect(projects.get(WB, one.id)!.sessions.map((session) => session.threadId)).toEqual([threadOne]);
+    expect(projects.get(WB, two.id)!.sessions.map((session) => session.threadId)).toEqual([threadTwo]);
+    expect(created).toHaveLength(2);
+
+    // Archiving B's member makes it stale. Launching into B creates a fresh thread for B only;
+    // A's live member is never pruned or reused, and B's stale membership is actually replaced.
+    bots.find((bot) => bot.id === "bot-a")!.tasks.find((task) => task.threadId === threadTwo)!.archivedAt = 9_999;
+    reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a", projectId: two.id });
+    expect(reply.status).toBe(200);
+    const threadTwoReplacement = reply.body.threadId as string;
+    expect(threadTwoReplacement).not.toBe(threadOne);
+    expect(threadTwoReplacement).not.toBe(threadTwo);
+    expect(created).toHaveLength(3);
+    expect(created[2]!.reuseThreadId).toBeNull();
+    expect(projects.get(WB, two.id)!.sessions.map((session) => session.threadId)).toEqual([threadTwoReplacement]);
+    expect(projects.get(WB, one.id)!.sessions.map((session) => session.threadId)).toEqual([threadOne]);
+    // The replacement is idempotent too.
+    reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a", projectId: two.id });
+    expect(reply.status).toBe(200);
+    expect(reply.body.threadId).toBe(threadTwoReplacement);
+    expect(created).toHaveLength(3);
+
+    // Bad project and invisible bot still create nothing.
     reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "shot-image", botId: "bot-a", projectId: "prj_missing" });
     expect(reply).toMatchObject({ status: 404, body: { code: "project_unknown" } });
-    expect(created).toHaveLength(1);
-    // An invisible bot cannot create a task even when a valid project is named.
+    expect(created).toHaveLength(3);
     viewer = { kind: "member", email: "member@example.com" };
     reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "shot-image", botId: "bot-secret", projectId: one.id });
     expect(reply).toMatchObject({ status: 404, body: { code: "bot_unavailable" } });
-    expect(created).toHaveLength(1);
+    expect(created).toHaveLength(3);
+  });
+
+  it("preflight and launch project the engine of the member that would actually be reused in the target project", async () => {
+    const { handler, deps } = setup();
+    const one = projects.create(WB, "One");
+    const two = projects.create(WB, "Two");
+    let reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a", projectId: one.id });
+    const threadOne = reply.body.threadId as string;
+    reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a", projectId: two.id });
+    const threadTwo = reply.body.threadId as string;
+    expect(created).toHaveLength(2);
+    deps.engineOf = (_bot, task) => task?.threadId === threadOne ? "dshGui" : "claudeAgent";
+
+    reply = await exchange(handler, "GET", `/api/workbenches/tasks?workbenchId=${WB}&botId=bot-a&projectId=${one.id}`);
+    expect(reply.status).toBe(200);
+    expect(reply.body.tasks.script).toMatchObject({ ok: false, code: "engine_unsupported", engine: "dshGui" });
+    reply = await exchange(handler, "GET", `/api/workbenches/tasks?workbenchId=${WB}&botId=bot-a&projectId=${two.id}`);
+    expect(reply.status).toBe(200);
+    expect(reply.body.tasks.script).toEqual({ ok: true });
+    // Launching into A must refuse using the same projection; nothing new is created.
+    reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a", projectId: one.id });
+    expect(reply).toMatchObject({ status: 409, body: { code: "engine_unsupported", engine: "dshGui" } });
+    expect(created).toHaveLength(2);
+    expect(projects.get(WB, one.id)!.sessions.map((session) => session.threadId)).toEqual([threadOne]);
+    expect(projects.get(WB, two.id)!.sessions.map((session) => session.threadId)).toEqual([threadTwo]);
+    // Invalid projectId is refused by preflight with the same code as launch.
+    reply = await exchange(handler, "GET", `/api/workbenches/tasks?workbenchId=${WB}&botId=bot-a&projectId=prj_missing`);
+    expect(reply).toMatchObject({ status: 404, body: { code: "project_unknown" } });
+    expect((await exchange(handler, "GET", `/api/workbenches/tasks?workbenchId=${WB}&projectId=`)).status).toBe(400);
   });
 
   it("rolls back a brand-new task when the membership write fails, but never deletes a reused task", async () => {
@@ -688,9 +956,10 @@ describe("workbench project and artifact routes", () => {
     expect(bots.find((bot) => bot.id === "bot-a")!.tasks).toEqual([]);
     expect(projects.get(WB, project.id)!.sessions).toEqual([]);
 
-    // Create a real bound task first, then let adding its existing thread fail: no delete, no mutation.
+    // Create a real bound task already in the project, then let a repeated launch's membership
+    // write fail: the reused task is not deleted or modified, and the response says not_needed.
     projects.addSession = originalAdd;
-    reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a" });
+    reply = await exchange(handler, "POST", "/api/workbenches/tasks", { workbenchId: WB, taskId: "script", botId: "bot-a", projectId: project.id });
     expect(reply.status).toBe(200);
     const existingThread = reply.body.threadId as string;
     const tasksBefore = bots.find((bot) => bot.id === "bot-a")!.tasks.length;
@@ -701,7 +970,7 @@ describe("workbench project and artifact routes", () => {
     expect(deleted).toEqual([]);
     expect(bots.find((bot) => bot.id === "bot-a")!.tasks).toHaveLength(tasksBefore);
     expect(bots.find((bot) => bot.id === "bot-a")!.tasks.some((task) => task.threadId === existingThread)).toBe(true);
-    expect(projects.get(WB, project.id)!.sessions).toEqual([]);
+    expect(projects.get(WB, project.id)!.sessions.map((session) => session.threadId)).toEqual([existingThread]);
   });
 
   it("reports rollback failed instead of claiming cleanup when the task store cannot remove the new task", async () => {

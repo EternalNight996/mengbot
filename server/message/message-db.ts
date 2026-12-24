@@ -443,15 +443,31 @@ export function readActiveArtifactMessages(threadId: string, legacyFile: string)
     ") SELECT m.id AS id, m.at AS at, m.role AS role, m.kind AS kind, " +
       "CASE WHEN json_type(m.json, '$.attachments') = 'array' THEN json_extract(m.json, '$.attachments') ELSE NULL END AS attachments, " +
       "json_extract(m.json, '$.parentId') AS parentId, json_extract(m.json, '$.turnId') AS turnId, " +
+      "json_extract(m.json, '$.requestMessageId') AS requestMessageId, json_extract(m.json, '$.steered') AS steered, " +
+      "json_extract(m.json, '$.aside') AS aside, json_extract(m.json, '$.peerAsk') IS NOT NULL AS peerAsk, " +
       "json_extract(m.json, '$.turnSucceeded') AS turnSucceeded, json_extract(m.json, '$.tool.name') AS toolName, " +
       "json_extract(m.json, '$.tool.ok') AS toolOk " +
       "FROM path JOIN messages m ON m.thread_id = ? AND m.id = path.id",
   ).all(threadId, leaf, threadId, threadId) as Array<{
     id: string; at: number; role: string; kind: string; attachments: string | null; parentId: string | null;
-    turnId: string | null; turnSucceeded: unknown; toolName: string | null; toolOk: unknown;
+    turnId: string | null; requestMessageId: string | null; steered: unknown; aside: unknown; peerAsk: unknown;
+    turnSucceeded: unknown; toolName: string | null; toolOk: unknown;
   }>;
   const booleanOrNull = (value: unknown): boolean | null => value === 1 || value === true ? true : value === 0 || value === false ? false : null;
-  return rows.reverse().map((row) => {
+  // A CTE has no guaranteed row order. Walk the returned parent links from the active leaf back to
+  // the root ourselves, guard against a damaged cycle, then reverse into the oldest-first contract
+  // the artifact classifier relies on to attribute later failure rows to earlier attachments.
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const ordered: typeof rows = [];
+  const visited = new Set<string>();
+  let cursor = byId.get(leaf);
+  while (cursor && !visited.has(cursor.id)) {
+    visited.add(cursor.id);
+    ordered.push(cursor);
+    cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
+  }
+  ordered.reverse();
+  return ordered.map((row) => {
     let attachments: unknown;
     if (typeof row.attachments === "string") {
       try { attachments = JSON.parse(row.attachments); } catch { attachments = undefined; }
@@ -461,6 +477,10 @@ export function readActiveArtifactMessages(threadId: string, legacyFile: string)
       parentId: row.parentId ?? null,
       ...(attachments !== undefined ? { attachments } : {}),
       ...(row.turnId ? { turnId: row.turnId } : {}),
+      ...(row.requestMessageId ? { requestMessageId: row.requestMessageId } : {}),
+      steered: booleanOrNull(row.steered),
+      aside: booleanOrNull(row.aside),
+      peerAsk: booleanOrNull(row.peerAsk),
       turnSucceeded: booleanOrNull(row.turnSucceeded),
       toolName: row.toolName,
       toolOk: booleanOrNull(row.toolOk),

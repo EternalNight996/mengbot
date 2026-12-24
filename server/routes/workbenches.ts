@@ -94,6 +94,8 @@ interface LaunchPlan {
   bot: WorkbenchBotLike;
   /** The exact visible, non-archived task the store may reopen; undefined means a new task will be created. */
   reusable: WorkbenchTaskLike | undefined;
+  /** The verified target project when launching into one. */
+  project?: WorkbenchProjectRecord;
 }
 
 function refuse(status: number, code: string, error: string, extra?: Record<string, unknown>): Refusal {
@@ -108,7 +110,7 @@ function refusalBody(refusal: Refusal): Record<string, unknown> {
  * The single launch decision shared by the POST that creates the bound task and the GET preflight
  * the UI reads before enabling task cards. Pure read: never writes prefs, tasks or bindings.
  */
-function planLaunch(deps: WorkbenchRouteDeps, auth: RequestAuth, workbenchId: string, taskId: string, botId: string | undefined): LaunchPlan | Refusal {
+function planLaunch(deps: WorkbenchRouteDeps, auth: RequestAuth, workbenchId: string, taskId: string, botId: string | undefined, targetProjectId?: string): LaunchPlan | Refusal {
   const visible = deps.visibleFor(auth);
   const found = deps.registry.resolve(workbenchId);
   if (!found.ok) return refuse(404, "workbench_unknown", "No such workbench is installed.");
@@ -116,6 +118,10 @@ function planLaunch(deps: WorkbenchRouteDeps, auth: RequestAuth, workbenchId: st
   if (!deps.prefs.isEnabled(workbench.id)) {
     return refuse(409, "workbench_disabled", "This workbench is turned off. Turn it on before starting a new task; existing bound conversations keep working.");
   }
+  // A launch into a project is scoped to that project. Project-book errors are thrown and mapped
+  // by the route (projects_corrupt/projects_unavailable); a missing project refuses before any task work.
+  const targetProject = targetProjectId !== undefined ? deps.projects.get(workbench.id, targetProjectId) : null;
+  if (targetProjectId !== undefined && !targetProject) return refuse(404, "project_unknown", "No such project exists in this workbench.");
   const context = resolveWorkbenchContext(workbench, { taskId });
   if (!context.ok || !context.context.task) return refuse(404, "task_unknown", "No such task exists in this workbench.");
   const task = context.context.task;
@@ -146,10 +152,17 @@ function planLaunch(deps: WorkbenchRouteDeps, auth: RequestAuth, workbenchId: st
   };
   const checked = parseWorkbenchBinding(candidate);
   if (!checked.ok) return refuse(500, "binding_invalid", `The host could not form a valid binding: ${checked.error}`);
-  // Exactly the task the store would reopen (same semantic binding, not archived) that this viewer may see.
+  // Exactly the task the store may reopen (same semantic binding, not archived) that this viewer may see.
   // A hidden private task with the same binding is never selected and never drives the engine projection.
+  // When launching into a project, only a task that is ALREADY a member of that target project may be
+  // reused. A same-binding task organized in another project (or in no project) is never reopened or
+  // moved: a fresh bound task is created for the target and the store receives reuseThreadId: null.
+  const targetMembers = targetProject
+    ? new Set(targetProject.sessions.filter((session) => session.botId === bot.id).map((session) => session.threadId))
+    : null;
   const reusable = (bot.tasks ?? []).find((existing) => existing.archivedAt === undefined
     && visible.thread(existing.threadId)
+    && (!targetMembers || targetMembers.has(existing.threadId))
     && isReusableWorkbenchBinding(existing.workbench, checked.binding));
   const engine = deps.engineOf(bot, reusable);
   if (!workbenchEngineSupported(engine)) {
@@ -170,7 +183,7 @@ function planLaunch(deps: WorkbenchRouteDeps, auth: RequestAuth, workbenchId: st
   if (missing.length > 0) {
     return refuse(409, "tools_unavailable", `The selected assistant cannot use the tools this task needs: ${missing.join(", ")}. Configure the provider or choose another assistant.`, { missing });
   }
-  return { ok: true, workbench, task, role, tools: officialTools, binding: checked.binding, bot, reusable };
+  return { ok: true, workbench, task, role, tools: officialTools, binding: checked.binding, bot, reusable, ...(targetProject ? { project: targetProject } : {}) };
 }
 
 /** Every task card the official manifest offers, in declaration order. */
@@ -200,6 +213,21 @@ interface WorkbenchProjectView {
 }
 
 const ACTIVITIES = new Set(["working", "waiting-on-you", "idle", "no-signal", "dead", "parked.computer"]);
+
+/**
+ * Structural liveness of a project member, independent of the current viewer. Used only for capacity
+ * and conflict accounting and opportunistic pruning: deleted/archived tasks and foreign-workbench
+ * bindings stop consuming slots, while a valid member that is merely invisible to this viewer stays
+ * in the book and continues to belong to the project.
+ */
+function isLiveProjectSession(deps: WorkbenchRouteDeps, workbenchId: string, session: { botId: string; threadId: string }): boolean {
+  const bot = deps.bot(session.botId);
+  if (!bot) return false;
+  const task = (bot.tasks ?? []).find((candidate) => candidate.threadId === session.threadId);
+  if (!task || task.archivedAt !== undefined) return false;
+  const binding = parseWorkbenchBinding(task.workbench);
+  return binding.ok && binding.binding.workbenchId === workbenchId;
+}
 
 /**
  * Resolves one stored membership against live host state and the viewer's visibility. Deleted tasks,
@@ -310,15 +338,24 @@ export function createWorkbenchRoutes(deps: WorkbenchRouteDeps): RouteHandler {
       const query = url ?? new URL(req.url ?? "/", "http://127.0.0.1");
       const workbenchId = query.searchParams.get("workbenchId") ?? "";
       const botId = query.searchParams.get("botId") ?? undefined;
+      const projectId = query.searchParams.get("projectId");
       if (!workbenchId) {
-        return json(res, 400, refusalBody(refuse(400, "bad_request", "Expected workbenchId and an optional botId query parameter.")));
+        return json(res, 400, refusalBody(refuse(400, "bad_request", "Expected workbenchId and optional botId/projectId query parameters.")));
+      }
+      if (projectId !== null && !nonEmptyString(projectId, 80)) {
+        return json(res, 400, refusalBody(refuse(400, "bad_request", "projectId must be a non-empty project id.")));
       }
       const found = deps.registry.resolve(workbenchId);
       if (!found.ok) return json(res, 404, refusalBody(refuse(404, "workbench_unknown", "No such workbench is installed.")));
       const tasks: Record<string, Record<string, unknown>> = {};
-      for (const taskId of taskIds(found.workbench)) {
-        const plan = planLaunch(deps, auth, found.workbench.id, taskId, botId === "" ? undefined : botId);
-        tasks[taskId] = plan.ok ? { ok: true } : { ok: false, ...refusalBody(plan) };
+      try {
+        for (const taskId of taskIds(found.workbench)) {
+          const plan = planLaunch(deps, auth, found.workbench.id, taskId, botId === "" ? undefined : botId, projectId ?? undefined);
+          if (!plan.ok && plan.code === "project_unknown") return json(res, plan.status, refusalBody(plan));
+          tasks[taskId] = plan.ok ? { ok: true } : { ok: false, ...refusalBody(plan) };
+        }
+      } catch (error) {
+        return sendProjectFailure(res, error);
       }
       return json(res, 200, { tasks });
     }
@@ -331,17 +368,23 @@ export function createWorkbenchRoutes(deps: WorkbenchRouteDeps): RouteHandler {
         || (record.projectId !== undefined && !nonEmptyString(record.projectId, 80))) {
         return json(res, 400, refusalBody(refuse(400, "bad_request", "Expected {\"workbenchId\": string, \"taskId\": string, \"botId\"?: string, \"projectId\"?: string}.")));
       }
-      const plan = planLaunch(deps, auth, record.workbenchId, record.taskId, record.botId);
+      const projectId = record.projectId as string | undefined;
+      let plan: LaunchPlan | Refusal;
+      try {
+        plan = planLaunch(deps, auth, record.workbenchId, record.taskId, record.botId, projectId);
+      } catch (error) {
+        return sendProjectFailure(res, error);
+      }
       if (!plan.ok) return json(res, plan.status, refusalBody(plan));
 
-      const projectId = record.projectId as string | undefined;
       if (projectId !== undefined) {
         // Validate before creating anything: project belongs to this workbench, membership is allowed
         // for this exact bot/thread (or a fresh thread will be created), and capacity/corruption is known.
         try {
-          const project = deps.projects.get(plan.workbench.id, projectId);
-          if (!project) return json(res, 404, refusalBody(refuse(404, "project_unknown", "No such project exists in this workbench.")));
-          deps.projects.checkAddSession(plan.workbench.id, projectId, plan.bot.id, plan.reusable?.threadId);
+          if (!plan.project) return json(res, 404, refusalBody(refuse(404, "project_unknown", "No such project exists in this workbench.")));
+          deps.projects.checkAddSession(plan.workbench.id, projectId, plan.bot.id, plan.reusable?.threadId, {
+            isLive: (session) => isLiveProjectSession(deps, plan.workbench.id, session),
+          });
         } catch (error) {
           return sendProjectFailure(res, error);
         }
@@ -356,7 +399,9 @@ export function createWorkbenchRoutes(deps: WorkbenchRouteDeps): RouteHandler {
 
       if (projectId !== undefined) {
         try {
-          deps.projects.addSession(plan.workbench.id, projectId, { botId: plan.bot.id, threadId: created.threadId });
+          deps.projects.addSession(plan.workbench.id, projectId, { botId: plan.bot.id, threadId: created.threadId }, {
+            isLive: (session) => isLiveProjectSession(deps, plan.workbench.id, session),
+          });
         } catch (error) {
           // Only a task created by this request is rolled back. A reused task was never modified by
           // the store's reopen path, so it stays exactly as it was before the failed organization write.
@@ -371,7 +416,8 @@ export function createWorkbenchRoutes(deps: WorkbenchRouteDeps): RouteHandler {
               console.error("[workbench projects] could not roll back a new bound task:", rollbackError);
             }
           }
-          const message = error instanceof Error ? error.message : "The project membership could not be saved.";
+          const message = error instanceof WorkbenchProjectError ? error.message : "The project membership could not be saved.";
+          if (!(error instanceof WorkbenchProjectError)) console.error("[workbench projects] membership write failed:", error);
           return json(res, 500, { code: "project_attach_failed", error: message, rollback });
         }
       }
@@ -469,7 +515,9 @@ export function createWorkbenchRoutes(deps: WorkbenchRouteDeps): RouteHandler {
           if (!task || task.archivedAt !== undefined || !binding?.ok || binding.binding.workbenchId !== workbenchId) {
             return json(res, 409, { code: "session_invalid", error: "Only an open conversation bound to this workbench can be added to its project." });
           }
-          const saved = deps.projects.addSession(workbenchId, projectId, { botId, threadId });
+          const saved = deps.projects.addSession(workbenchId, projectId, { botId, threadId }, {
+            isLive: (session) => isLiveProjectSession(deps, workbenchId, session),
+          });
           return json(res, 200, { project: projectView(deps, visible, saved.project), added: saved.added });
         } catch (error) {
           return sendProjectFailure(res, error);
