@@ -169,10 +169,19 @@ describe("workbench market error mapping", () => {
     expect(isWorkbenchMarketUnavailable(new Error("offline"))).toBe(false);
   });
 
-  it("maps a bare 403 to the administrator message and unknown failures to a generic no-change message", () => {
+  it("maps a bare 403 to the administrator message and unknown failures to an unconfirmed-outcome message, never a no-change promise", () => {
     expect(workbenchMarketErrorMessage(new ApiError("forbidden", 403, { error: "nope" }))).toMatch(/Administrator access is required/);
-    expect(workbenchMarketErrorMessage(new ApiError("boom", 500, { code: "something_else" }))).toMatch(/didn't complete\. Nothing was changed/);
-    expect(workbenchMarketErrorMessage(new Error("socket closed"))).toMatch(/didn't complete\. Nothing was changed/);
+    // A lost response or a network failure can happen after the host committed: the generic copy
+    // must stay honest that the outcome is unconfirmed and that an idempotent retry is safe.
+    for (const error of [new ApiError("boom", 500, { code: "something_else" }), new Error("socket closed")]) {
+      const message = workbenchMarketErrorMessage(error);
+      expect(message).toMatch(/may or may not have applied it/);
+      expect(message).toMatch(/Refresh to see the current state/);
+      expect(message).toMatch(/idempotent/);
+      expect(message).not.toMatch(/Nothing was changed/i);
+      expect(message).not.toContain("boom");
+      expect(message).not.toContain("socket closed");
+    }
   });
 });
 
@@ -199,6 +208,24 @@ describe("workbench market action plan", () => {
     expect(plan.install).toBeNull();
     expect(plan.activate).toBeNull();
     expect(plan.rollbacks).toEqual([{ version: "1.1.0", builtin: false }, { version: "1.0.0", builtin: true }]);
+  });
+
+  it("keeps a delisted but verified active install as active and still offers rollback to the bundled baseline", () => {
+    const plan = workbenchMarketActionPlan(item({
+      installed: true, active: true, activeVersion: "2.0.0", activeSource: "market", builtinVersion: "1.0.0", latestVersion: "1.5.0", updateAvailable: false,
+      // The index no longer lists the active 2.0.0 at all: only the bundled baseline remains listed.
+      versions: [version("1.0.0", { builtin: true, usable: true })],
+    }));
+    expect(plan.install).toBeNull();
+    expect(plan.activate).toBeNull();
+    expect(plan.rollbacks).toEqual([{ version: "1.0.0", builtin: true }]);
+
+    // A delisted active release with a still-listed, verified older install offers both lower targets.
+    const withLower = workbenchMarketActionPlan(item({
+      installed: true, active: true, activeVersion: "2.0.0", activeSource: "market", builtinVersion: "1.0.0", latestVersion: "1.5.0", updateAvailable: false,
+      versions: [version("1.0.0", { builtin: true, usable: true }), version("1.5.0", { installed: true, usable: true })],
+    }));
+    expect(withLower).toEqual({ install: null, activate: null, rollbacks: [{ version: "1.5.0", builtin: false }, { version: "1.0.0", builtin: true }] });
   });
 
   it("offers rollback to the bundled baseline even when the index does not list that version", () => {

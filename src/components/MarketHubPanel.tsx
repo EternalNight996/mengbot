@@ -363,6 +363,12 @@ export function MarketHubPanel() {
         </div>}
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-7 pt-4 sm:px-8">
+          {/* The Workbenches tab is a self-contained screen: neither the community libraries nor their
+              cross-tab global search, counts, empty states or local sections take part while it is open.
+              Its own search filters only the host-backed workbench list. */}
+          {tab === "workbenches" ? (
+            <WorkbenchMarketPanel query={search} source={source} />
+          ) : <>
           {source === "market" && searching && (
             <p data-hub-global-search className="mb-4 text-[12px] text-ink-secondary">{t("marketHub.globalSearchHint")}</p>
           )}
@@ -476,8 +482,6 @@ export function MarketHubPanel() {
               onDetails={(entry) => setDocEntry({ entry })} />
           </>}
 
-          {tab === "workbenches" && <WorkbenchMarketPanel query={search} source={source} />}
-
           {source === "local" && tab === "skills" && <LocalSection
             id="skills" kind="skills" title={t("marketHub.tab.skills")} rows={installedSkillRows}
             actionLabel={t("marketHub.openSkills")} onAction={() => openLocalSkills()} />}
@@ -504,6 +508,7 @@ export function MarketHubPanel() {
           {source === "local" && tab === "mcp" && <LocalSection
             id="mcp" kind="mcp" title={t("marketHub.tab.mcp")} rows={installedMcpRows}
             actionLabel={t("marketHub.openMcp")} onAction={() => { closeMarketHub(); dispatch({ type: "togglePlugins", open: true, surface: "mcp" }); }} />}
+          </>}
         </div>
       </div>
       <MarketSubmitDialog open={submitOpen} initial={resubmit} onClose={() => { setSubmitOpen(false); setResubmit(null); }} />

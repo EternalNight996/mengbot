@@ -80,8 +80,17 @@ function MarketCard({ item, pending, failure, onAction, onRetry }: MarketCardPro
   const plan = workbenchMarketActionPlan(item);
   const brokenRecords = item.versions.filter((version) => version.installed && !version.usable);
   const usableInstalled = item.versions.filter((version) => version.installed && version.usable);
-  const installedButUnusable = item.installed && usableInstalled.length === 0;
   const active = item.active && item.activeVersion !== null && item.activeSource !== null;
+  // A market-active version is already verified by the host even when the index no longer lists it
+  // (delisted after install). It must never be counted as a damaged record just because it is absent
+  // from `versions`, and its rollback targets are limited to what the index still lists plus the
+  // bundled baseline, which is all this API exposes.
+  const activeMarketInstalled = active && item.activeSource === "market";
+  const activeDelisted = activeMarketInstalled && !item.versions.some((version) => version.version === item.activeVersion);
+  // "All records unusable" is only claimed when the index actually lists installed records as
+  // unusable and no verified record (listed or the active local install) exists. Unlisted records
+  // are unknown, not broken.
+  const installedButUnusable = item.installed && !activeMarketInstalled && usableInstalled.length === 0 && brokenRecords.length > 0;
   const updating = item.activeVersion !== null;
 
   interface CardAction {
@@ -126,7 +135,8 @@ function MarketCard({ item, pending, failure, onAction, onRetry }: MarketCardPro
       data-workbench-market-active={active ? "true" : "false"}
       data-workbench-market-installed={item.installed ? "true" : "false"}
       data-workbench-market-update={item.updateAvailable ? "true" : "false"}
-      data-workbench-market-usable={brokenRecords.length === 0 ? "true" : "false"}
+      data-workbench-market-usable={installedButUnusable ? "false" : "true"}
+      data-workbench-market-delisted={activeDelisted ? "true" : "false"}
       className="flex min-w-0 flex-col gap-2 rounded-xl border border-hairline/40 bg-card p-4"
     >
       <div className="flex items-start gap-3">
@@ -178,6 +188,12 @@ function MarketCard({ item, pending, failure, onAction, onRetry }: MarketCardPro
       {installedButUnusable && (
         <p role="status" data-workbench-market-unusable className="rounded-lg bg-warning/10 px-3 py-2 text-[12px] leading-relaxed text-warning">
           {t("workbench.market.integrityWarning")}
+        </p>
+      )}
+
+      {activeDelisted && item.activeVersion !== null && (
+        <p data-workbench-market-delisted className="rounded-lg bg-accent/10 px-3 py-2 text-[12px] leading-relaxed text-ink-secondary">
+          {t("workbench.market.delistedActive", { version: item.activeVersion })}
         </p>
       )}
 
@@ -350,7 +366,11 @@ function MarketView({ query }: { query: string }) {
   const refresh = (): void => {
     setFailure(null);
     setNotice(null);
+    // A manual refresh re-reads both authorities: the market shelf AND the host's active workbench
+    // catalog, so changes made elsewhere (another window, an administrator's recovery or reset)
+    // show up here and in an open gallery instead of leaving last session's active version on screen.
     void loadMarket();
+    void loadWorkbenchCatalog(true);
   };
 
   const needle = query.trim().toLowerCase();

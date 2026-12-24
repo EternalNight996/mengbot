@@ -62,6 +62,7 @@ vi.mock("./WorkbenchProjects", async () => {
 
 import { ApiError } from "@/state/api";
 import { resetWorkbenchCatalogForTests } from "@/lib/workbench-catalog";
+import { officialWorkbenchRegistry } from "@/lib/workbench-host";
 import { WorkbenchMarketPanel } from "./WorkbenchMarketPanel";
 import { WorkbenchPage } from "./WorkbenchPage";
 
@@ -112,6 +113,7 @@ interface ManifestFixture {
   tagline?: string;
   version?: string;
   icon?: string;
+  groupIcon?: string;
   capabilities?: string[];
   tasks?: TaskFixture[];
   experts?: Array<{ id: string; name: string; title?: string; description?: string }>;
@@ -139,6 +141,7 @@ function manifest(fixtureInput: ManifestFixture = {}): WorkbenchPackage {
         id: "plan",
         title: "Plan on paper",
         description: "Plain chat, no tool called.",
+        ...(fixtureInput.groupIcon ? { icon: fixtureInput.groupIcon } : {}),
         tasks: tasks.map((task) => ({
           id: task.id,
           title: task.title,
@@ -166,7 +169,9 @@ const PODCAST = manifest({
   name: "Podcast studio",
   tagline: "Outline an episode from a rough idea.",
   version: "2.1.0",
-  icon: "not-in-the-whitelist",
+  // Inherited Object.prototype names must miss the icon whitelist safely on both the card and a group.
+  icon: "__proto__",
+  groupIcon: "toString",
   capabilities: ["script.plan", "future.capability"],
   tasks: [{ id: "episode-outline", title: "Outline an episode", description: "A running order", roleId: "producer" }],
   experts: [{ id: "producer", name: "Producer", title: "Show runner", description: "Shapes episodes." }],
@@ -353,7 +358,8 @@ describe("workbench gallery follows the host snapshot", () => {
     expect(card?.textContent ?? "").toContain("Podcast studio");
     expect(card?.textContent ?? "").toContain("Official market release");
     expect(card?.textContent ?? "").toContain("Outline an episode from a rough idea.");
-    expect(card?.querySelector("svg")).not.toBeNull();
+    // "__proto__" (and similar inherited names) must fall back to the bundled layout glyph, not crash.
+    expect(card?.querySelector("svg")?.getAttribute("class") ?? "").toContain("lucide-layout-grid");
   });
 
   it("opens a market-only workbench home whose dynamic task cards launch through the host", async () => {
@@ -371,6 +377,8 @@ describe("workbench gallery follows the host snapshot", () => {
     expect(host.check).toHaveBeenCalledWith({ workbenchId: "official-podcast", botId: "flow-bot" });
     expect(q("h1")?.textContent).toBe("From idea to a shootable plan");
     expect(q("[data-workbench-group='plan']")?.textContent ?? "").toContain("Plan on paper");
+    // A hostile group icon key ("toString") also falls back safely instead of resolving an inherited value.
+    expect(q("[data-workbench-group='plan'] svg")?.getAttribute("class") ?? "").toContain("lucide-layout-grid");
     expect(q("[data-workbench-capabilities]")?.textContent ?? "").toContain("future.capability");
     expect(q("[data-workbench-experts]")?.textContent ?? "").toContain("Producer");
     const task = q<HTMLButtonElement>("[data-workbench-task='episode-outline']");
@@ -395,7 +403,7 @@ describe("workbench gallery follows the host snapshot", () => {
 
     pending.reject(new Error("offline"));
     await flush();
-    expect(q("[data-workbench-catalog-error]")?.textContent ?? "").toContain("Couldn't load the workbench list from the host");
+    expect(q("[data-workbench-catalog-error]")?.textContent ?? "").toContain("Couldn't refresh the workbench list from the host, so this workbench can't be opened or started right now");
     expect(q("[data-workbench-not-found]")).toBeNull();
 
     click(q("[data-workbench-catalog-retry]"));
@@ -632,5 +640,182 @@ describe("workbench market shelf actions", () => {
     expect(actions).toHaveLength(1);
     expect(actions[0]?.getAttribute("data-workbench-market-action")).toBe("install");
     expect(actions[0]?.textContent).toBe("Install v1.0.0");
+  });
+
+  it("blocks an open home while a post-install catalog refresh is delayed, then shows a blocking error with retry and only preflights the new version after recovery", async () => {
+    fixture.state = {
+      workbenchFocus: { view: "home", workbenchId: ID },
+      bots: [{ id: "flow-bot", threadId: "flow-thread", tasks: [] }],
+      deletingBots: {},
+      selectedId: "flow-bot",
+    };
+    const refresh = deferred<unknown>();
+    catalogQueue = [
+      { value: { workbenches: [builtinEntry()] } },
+      { value: refresh.promise },
+      { value: { workbenches: [marketEntry(MARKET_V2)] } },
+    ];
+    marketQueue = [{ value: marketAnswer(UPDATABLE) }, { value: marketAnswer(INSTALLED_ACTIVE) }];
+    releaseQueue = [{ value: { ok: true, id: ID, version: "2.0.0", idempotent: false } }];
+    mount(createElement(Harness));
+    await flush();
+    // The v1 home is open and preflighted before anything changes. (Built-in copy is the bundled display overlay.)
+    const bundledTaskTitle = officialWorkbenchRegistry("en").list()[0]!.home.quickGroups
+      .flatMap((group) => group.tasks).find((task) => task.id === "script")!.title;
+    expect(q("h1")?.textContent).toBe(officialWorkbenchRegistry("en").list()[0]!.home.hero.title);
+    expect(document.body.textContent ?? "").toContain("Version 1.0.0");
+    expect(q("[data-workbench-task='script']")?.textContent ?? "").toContain(bundledTaskTitle);
+    expect(host.check).toHaveBeenCalledTimes(1);
+    expect(host.check).toHaveBeenLastCalledWith({ workbenchId: ID, botId: "flow-bot" });
+
+    click(q("[data-workbench-market-action='install']"));
+    await flush();
+    // The host confirmed 2.0.0 and the market view already shows it, while the catalog refresh is still delayed.
+    expect(releaseCalls("install")).toHaveLength(1);
+    expect(q("[data-workbench-market-active-line]")?.textContent).toBe("Active: v2.0.0 (installed from the market)");
+    expect(q("[data-workbench-home-refreshing]")).not.toBeNull();
+    // The old v1 home is no longer presented as current or startable: no version line, no task cards, no preflight.
+    expect(document.body.textContent ?? "").not.toContain("Version 1.0.0");
+    expect(document.body.textContent ?? "").not.toContain(bundledTaskTitle);
+    expect(qa("[data-workbench-task]")).toHaveLength(0);
+    expect(q("[data-workbench-catalog-error]")).toBeNull();
+    expect(host.check).toHaveBeenCalledTimes(1);
+
+    await act(async () => { refresh.reject(new Error("catalog offline")); });
+    await flush();
+    // The market stays updated; the home is now a blocking catalog error with an enabled retry.
+    expect(q("[data-workbench-market-active-line]")?.textContent).toBe("Active: v2.0.0 (installed from the market)");
+    expect(q("[data-workbench-home-catalog-error]")).not.toBeNull();
+    expect(q("[data-workbench-catalog-error]")?.textContent ?? "").toContain("Couldn't refresh the workbench list from the host, so this workbench can't be opened or started right now");
+    const retry = q<HTMLButtonElement>("[data-workbench-catalog-retry]");
+    expect(retry).not.toBeNull();
+    expect(retry?.disabled).toBe(false);
+    expect(q("[data-workbench-home-refreshing]")).toBeNull();
+    expect(document.body.textContent ?? "").not.toContain("Version 1.0.0");
+    expect(document.body.textContent ?? "").not.toContain(bundledTaskTitle);
+    expect(qa("[data-workbench-task]")).toHaveLength(0);
+    expect(host.check).toHaveBeenCalledTimes(1);
+
+    click(retry);
+    await flush();
+    expect(apiCalls("/api/workbenches")).toHaveLength(3);
+    expect(q("[data-workbench-catalog-error]")).toBeNull();
+    expect(document.body.textContent ?? "").toContain("Short video studio 2");
+    expect(document.body.textContent ?? "").toContain("Version 2.0.0");
+    expect(q("[data-workbench-task='script']")?.textContent ?? "").toContain("Write a viral script");
+    expect(host.check).toHaveBeenCalledTimes(2);
+    expect(host.check).toHaveBeenLastCalledWith({ workbenchId: ID, botId: "flow-bot" });
+  });
+
+  it("marks gallery cards outdated while a post-install catalog refresh is pending or failed, blocks opening them, and re-enables only after retry succeeds", async () => {
+    galleryState();
+    const refresh = deferred<unknown>();
+    catalogQueue = [
+      { value: { workbenches: [builtinEntry()] } },
+      { value: refresh.promise },
+      { value: { workbenches: [marketEntry(MARKET_V2)] } },
+    ];
+    marketQueue = [{ value: marketAnswer(UPDATABLE) }, { value: marketAnswer(INSTALLED_ACTIVE) }];
+    releaseQueue = [{ value: { ok: true, id: ID, version: "2.0.0", idempotent: false } }];
+    mount(createElement(Harness));
+    await flush();
+    expect(q<HTMLButtonElement>("[data-workbench-open='official-short-video']")?.disabled).toBe(false);
+
+    click(q("[data-workbench-market-action='install']"));
+    await flush();
+    expect(q("[data-workbench-catalog-refreshing]")).not.toBeNull();
+    expect(q("[data-workbench-card='official-short-video'] [data-workbench-badge='stale']")).not.toBeNull();
+    expect(q<HTMLButtonElement>("[data-workbench-open='official-short-video']")?.disabled).toBe(true);
+    // Still the last answer (v1) during the refresh; it is explicitly marked outdated, not current.
+    expect(q("[data-workbench-card='official-short-video']")?.getAttribute("data-workbench-card-version")).toBe("1.0.0");
+
+    await act(async () => { refresh.reject(new Error("catalog offline")); });
+    await flush();
+    expect(q("[data-workbench-catalog-error]")).not.toBeNull();
+    expect(q<HTMLButtonElement>("[data-workbench-open='official-short-video']")?.disabled).toBe(true);
+    expect(q("[data-workbench-catalog-refreshing]")).toBeNull();
+    const retry = q<HTMLButtonElement>("[data-workbench-catalog-retry]");
+    expect(retry?.disabled).toBe(false);
+
+    click(retry);
+    await flush();
+    expect(q("[data-workbench-catalog-error]")).toBeNull();
+    expect(q("[data-workbench-badge='stale']")).toBeNull();
+    expect(q("[data-workbench-card='official-short-video']")?.getAttribute("data-workbench-card-version")).toBe("2.0.0");
+    expect(q<HTMLButtonElement>("[data-workbench-open='official-short-video']")?.disabled).toBe(false);
+  });
+
+  it("re-reads both the market and the active catalog on manual Refresh so changes made elsewhere appear in the gallery", async () => {
+    galleryState();
+    catalogQueue = [{ value: { workbenches: [builtinEntry()] } }, { value: { workbenches: [marketEntry(MARKET_V2)] } }];
+    marketQueue = [{ value: marketAnswer(UPDATABLE) }, { value: marketAnswer(INSTALLED_ACTIVE) }];
+    mount(createElement(Harness));
+    await flush();
+    expect(q("[data-workbench-card='official-short-video']")?.getAttribute("data-workbench-card-version")).toBe("1.0.0");
+    expect(q("[data-workbench-market-active-line]")?.textContent).toBe("Active: v1.0.0 (bundled)");
+    expect(apiCalls("/api/workbenches")).toHaveLength(1);
+
+    click(q("[data-workbench-market-refresh]"));
+    await flush();
+    expect(releaseCalls("install")).toHaveLength(0);
+    expect(apiCalls("/api/workbenches/market")).toHaveLength(2);
+    expect(apiCalls("/api/workbenches")).toHaveLength(2);
+    // Another window or an administrator changed the active release: both views show the host's current answer.
+    expect(q("[data-workbench-market-active-line]")?.textContent).toBe("Active: v2.0.0 (installed from the market)");
+    expect(q("[data-workbench-card='official-short-video']")?.getAttribute("data-workbench-card-version")).toBe("2.0.0");
+    expect(q("[data-workbench-card='official-short-video']")?.getAttribute("data-workbench-origin")).toBe("market");
+  });
+
+  it("reports a lost response as an unconfirmed outcome, never as 'nothing was changed', and a refresh shows what the host actually did", async () => {
+    galleryState();
+    catalogQueue = [{ value: { workbenches: [builtinEntry()] } }, { value: { workbenches: [marketEntry(MARKET_V2)] } }];
+    marketQueue = [{ value: marketAnswer(UPDATABLE) }, { value: marketAnswer(INSTALLED_ACTIVE) }];
+    releaseQueue = [{ error: new Error("socket closed") }];
+    mount(createElement(Harness));
+    await flush();
+    click(q("[data-workbench-market-action='install']"));
+    await flush();
+    const alert = q("[data-workbench-market-action-error]");
+    expect(alert?.textContent ?? "").toContain("may or may not have applied it");
+    expect(alert?.textContent ?? "").toContain("Refresh to see the current state");
+    expect(alert?.textContent ?? "").toContain("idempotent");
+    expect(alert?.textContent ?? "").not.toContain("Nothing was changed");
+    expect(alert?.textContent ?? "").not.toContain("socket closed");
+    // The host may have committed after all: the gallery keeps showing the last confirmed snapshot until refreshed.
+    expect(q("[data-workbench-card='official-short-video']")?.getAttribute("data-workbench-card-version")).toBe("1.0.0");
+    expect(apiCalls("/api/workbenches")).toHaveLength(1);
+    // Manual Refresh re-reads both authorities; the host in fact committed 2.0.0.
+    click(q("[data-workbench-market-refresh]"));
+    await flush();
+    expect(q("[data-workbench-market-active-line]")?.textContent).toBe("Active: v2.0.0 (installed from the market)");
+    expect(q("[data-workbench-card='official-short-video']")?.getAttribute("data-workbench-card-version")).toBe("2.0.0");
+    expect(q("[data-workbench-market-action-error]")).toBeNull();
+  });
+
+  it("does not call a delisted but verified active install damaged, explains it, and still offers rollback to the bundled baseline", async () => {
+    galleryState();
+    const delisted = marketItem({
+      installed: true, active: true, activeVersion: "2.0.0", activeSource: "market", builtinVersion: "1.0.0", latestVersion: "1.0.0", updateAvailable: false,
+      // The index no longer lists the active 2.0.0 at all: only the bundled baseline remains listed.
+      versions: [version("1.0.0", { builtin: true, usable: true })],
+    });
+    catalogQueue = [{ value: { workbenches: [marketEntry(MARKET_V2)] } }];
+    marketQueue = [{ value: marketAnswer(delisted) }];
+    mount(createElement(Harness));
+    await flush();
+    const card = q("[data-workbench-market-item='official-short-video']");
+    expect(card?.getAttribute("data-workbench-market-active")).toBe("true");
+    expect(card?.getAttribute("data-workbench-market-installed")).toBe("true");
+    expect(card?.getAttribute("data-workbench-market-delisted")).toBe("true");
+    expect(q("[data-workbench-market-unusable]")).toBeNull();
+    expect(qa("[data-workbench-market-version-badge='broken']")).toHaveLength(0);
+    expect(q("[data-workbench-market-delisted]")?.textContent ?? "").toContain("verified local install that the market no longer lists");
+    expect(q("[data-workbench-market-delisted]")?.textContent ?? "").toContain("stays usable as the active version");
+    expect(q("[data-workbench-market-active-line]")?.textContent).toBe("Active: v2.0.0 (installed from the market)");
+    const rollback = q<HTMLButtonElement>("[data-workbench-market-action='rollback']");
+    expect(rollback?.getAttribute("data-workbench-market-target")).toBe("1.0.0");
+    expect(rollback?.textContent).toBe("Roll back to bundled v1.0.0");
+    expect(q("[data-workbench-market-action='install']")).toBeNull();
+    expect(q("[data-workbench-market-action='activate']")).toBeNull();
   });
 });

@@ -248,3 +248,16 @@ state.json               {format:"mengbot.workbench.state",formatVersion:1,workb
 - 执行反馈：点击后按钮 `aria-busy`、禁用市场按钮并在 ref 防重复；只有宿主返回 `{ok:true,id,version,idempotent}` 才显示成功，随后并行刷新 `GET /api/workbenches`（强制）与 `GET /api/workbenches/market`。失败不改任何本地状态，在卡片内显示本地化原因与「重试」。成功后订阅同一 catalog 快照的画廊/已打开 home 随之显示新 active。
 - i18n：新外壳文案仅加入 `src/locales/en.json` 与 `zh.json`；其余语言经 `t()` 回退英文。宿主 manifest/索引 title/summary 不经过 `t()`。
 - 测试与验证：新增 `src/lib/workbench-catalog.test.ts`、`src/lib/workbench-market.test.ts`、`src/components/WorkbenchMarket.flow.test.ts`（happy-dom，真实 catalog + market 客户端 + 真实画廊/市场面板，仅脚本化 `api`/prefs）；`Workbench.flow.test.ts` 改用宿主快照 mock；`MarketHubPanel.test.ts` 增加页签用例。定向 11 个测试文件 143 用例通过；`tsc -b --force`、`tsc -p tsconfig.server.json`、`vite build` 通过；改动文件 `oxlint --deny-warnings` 0 warning。`i18n:check` 在改动前已有大量旧 key 的 stale 翻译（非本轮引入），新增 key 仅 en/zh 是既定回退策略。未在真实 Electron 窗口里手工点验，UI 闭环由上述 happy-dom 流程测试和构建覆盖。
+
+### 10.1 复核加固（第二轮 UI 提交）
+
+- **刷新中/失败时不再把旧 active 当当前版本**：`WorkbenchPage` 的 home 在 catalog `status:"error"` 或 `refreshing:true` 时不再挂载 `WorkbenchHomeView`——不显示旧版本号/旧任务卡、不发预检、不可启动；刷新中显示阻断提示，失败显示阻断错误与重试（`workbench.home.catalogError`），重试成功后才按新 manifest 重新挂载并预检。画廊在 refresh 期间或失败后把保留的旧卡片标为「已过期 / Outdated」并禁用「打开」，刷新失败横幅可重试；只有成功刷新后才恢复可打开。安装/回滚/成功后的强制刷新若被延迟或拒绝，不会再出现「市场显示已更新、home 仍按旧版可启动」。
+- **商城「工作台」页签完全隔离旧商城搜索**：`MarketHubPanel` 在 `tab === "workbenches"` 时整块只渲染 `WorkbenchMarketPanel`，不进入社区 skills/apps/templates/mcp 的 `hasMatches`/全局搜索分支，也不显示 `marketHub.globalSearchHint`；搜索框只按工作台自身 `title/summary/id` 过滤，无匹配显示工作台自己的「无匹配」而不是旧商城卡片/空态。
+- **手动 Refresh 同时刷新两个权威**：市场页签的手动刷新按钮与错误/不可用重试现在并行 `loadMarket()` 与 `loadWorkbenchCatalog(true)`，另一窗口或管理员操作导致的外部 active 变化会同时反映到市场卡片与已打开的画廊。
+- **会话条只按冻结绑定 + 当前确认匹配命名**：`WorkbenchSessionBar` 的 task 标题、role、tools 始终取自 `task.workbench`；工作台名仅当 catalog 为已确认的 ready（非 loading/refreshing/error）且存在 `id` 与 `workbenchVersion` 完全一致的 active entry 时取该 manifest 的展示名（内置可走纯展示 overlay）。升级后旧绑定、回滚后新绑定、market-only 非 active 绑定一律显示中性「Workbench」，不显示 raw id 或旧内置名。绑定会话在 catalog `idle` 时触发一次共享加载，普通会话不触发。
+- **已下架但本机有效的 active release**：若 `activeSource:"market"` 的 active 版本不在索引 `versions` 中，卡片明确说明它是已验签的有效本机安装并继续可用，不把它计入「全部损坏」；`versions` 中有效旧已装版本与内置基线仍作为回滚按钮给出（索引未返回的其它已装旧版不可枚举，这是既有 API 边界）。「全部记录不可验证」提示仅在索引确实列出 `installed && !usable` 记录且没有有效 active 时出现。
+- **通用失败文案不承诺无变更**：`workbench.market.error.failed` 用于无错误码的网络断开/响应丢失/畸形应答，文案说明宿主可能已应用也可能没有、请刷新确认当前状态、重复提交同一版本是幂等安全的；不再说「Nothing was changed」。
+- **损坏记录恢复文案**：不提供普通 UI 一键 reset/修复；说明文件保留、需恢复受信签名密钥或由管理员处理本机安装库，或安装健康版本，且不承诺普通安装一定修复损坏记录。
+- **图标白名单与原型键安全**：`WORKBENCH_ICONS` 改为 `Map` 查找，manifest 的 `icon`/group `icon` 为 `__proto__`、`toString` 等任何字符串都不会命中继承属性，未知值回退 `layout-grid`。
+- **active 更新保留项目选择**：选中的项目 id 提升到 `WorkbenchPage` 按 workbench id 保存；版本更新导致的 home 重挂载不再清空选择，仍存在的项目在项目书加载完成后继续作为预检/启动的 `projectId`；只有项目书刷新成功且该项目已不存在时才清除。项目加载中/失败时仍不把保留的 id 当作可信启动上下文。
+- 测试补充：catalog 延迟/拒绝刷新后的 home 阻断与重试恢复、画廊过期禁用与恢复、手动 Refresh 双刷新、通用断连文案与刷新后看到已提交结果、delisted active 不误报与基线回滚、会话条 builtin/market-only/升级/回滚/刷新中/错误/idle 触发加载、`__proto__`/`toString` 图标回退、项目选择跨版本保留与项目消失后清除、工作台页签搜索隔离（真实 `WorkbenchMarketPanel` + mocked host client）。

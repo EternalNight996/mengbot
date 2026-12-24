@@ -81,6 +81,8 @@ vi.mock("@/lib/workbench-catalog", async () => {
   const { useSyncExternalStore } = await import("react");
   return {
     useWorkbenchCatalog: () => useSyncExternalStore(catalogHost.subscribe, catalogHost.getSnapshot, catalogHost.getSnapshot),
+    subscribeWorkbenchCatalog: catalogHost.subscribe,
+    workbenchCatalogSnapshot: catalogHost.getSnapshot,
     loadWorkbenchCatalog: catalogHost.load,
   };
 });
@@ -378,6 +380,106 @@ describe("workbench session bar reads the server binding, not the draft", () => 
     expect(bar!.textContent).toContain("No tools needed");
     expect(bar!.textContent).not.toContain("Role:");
   });
+
+  it("shows the built-in name only for a binding whose frozen version matches the confirmed active catalog", () => {
+    fixture.state = { bots: [{ id: "bot-1", threadId: "bound-thread", tasks: [{ threadId: "bound-thread", workbench: binding }] }] };
+    mount(createElement(WorkbenchSessionBar, { bot: { id: "bot-1", threadId: "bound-thread" } }));
+    const bar = document.querySelector('[data-workbench-session="official-short-video"]');
+    expect(bar?.getAttribute("data-workbench-session-name")).toBe("Short video studio");
+    expect(bar?.textContent).toContain("Workbench · Short video studio");
+    // A ready catalog already answers; no extra host read is needed.
+    expect(catalogHost.load).not.toHaveBeenCalled();
+  });
+
+  it("names a market-only workbench from the active catalog and keeps its frozen task, role and tools", () => {
+    const podcast = { ...officialWorkbenchRegistry("en").list()[0]!, id: "official-podcast", name: "Podcast studio", version: "2.0.0" };
+    catalogHost.setSnapshot({ status: "ready", entries: [{ manifest: podcast, origin: "market", active: true, digest: "d", rawSha256: "e".repeat(64) }], error: null, refreshing: false });
+    fixture.state = { bots: [{ id: "bot-4", threadId: "bound-thread", tasks: [{ threadId: "bound-thread", workbench: {
+      ...binding, workbenchId: "official-podcast", workbenchVersion: "2.0.0", taskId: "episode-outline", taskTitle: "Outline an episode",
+      role: { id: "producer", name: "Producer", title: "Show runner", instructions: "Host guidance" }, tools: [],
+    } }] }] };
+    mount(createElement(WorkbenchSessionBar, { bot: { id: "bot-4", threadId: "bound-thread" } }));
+    const bar = document.querySelector('[data-workbench-session="official-podcast"]');
+    expect(bar?.getAttribute("data-workbench-session-name")).toBe("Podcast studio");
+    expect(bar?.textContent).toContain("Workbench · Podcast studio");
+    expect(bar?.textContent).not.toContain("official-podcast");
+    expect(bar?.textContent).toContain("Role: Producer");
+    expect(bar?.textContent).toContain("Task: Outline an episode");
+    expect(bar?.textContent).toContain("No tools needed");
+  });
+
+  it("uses the neutral label for an old binding after an upgrade, never the old bundled name or the new name", () => {
+    const builtin = officialWorkbenchRegistry("en").list()[0]!;
+    const upgraded = { ...builtin, version: "2.0.0", name: "Short video studio 2" };
+    catalogHost.setSnapshot({ status: "ready", entries: [{ manifest: upgraded, origin: "market", active: true, digest: "d", rawSha256: "e".repeat(64) }], error: null, refreshing: false });
+    fixture.state = { bots: [{ id: "bot-5", threadId: "old-thread", tasks: [{ threadId: "old-thread", workbench: binding }] }] };
+    mount(createElement(WorkbenchSessionBar, { bot: { id: "bot-5", threadId: "old-thread" } }));
+    const bar = document.querySelector('[data-workbench-session="official-short-video"]');
+    expect(bar?.getAttribute("data-workbench-session-name")).toBe("");
+    expect(bar?.querySelector("span")?.textContent).toBe("Workbench");
+    expect(bar?.textContent).not.toContain("Short video studio");
+    expect(bar?.textContent).not.toContain("official-short-video");
+    // The conversation still shows exactly the frozen binding it was created with.
+    expect(bar?.textContent).toContain("Task: Generate one shot image");
+    expect(bar?.textContent).toContain("Role: Storyboard artist");
+    expect(bar?.textContent).toContain("Tools: generate_image");
+  });
+
+  it("names a new binding after an upgrade and returns to neutral for a binding left on the rolled-back version", () => {
+    const builtin = officialWorkbenchRegistry("en").list()[0]!;
+    const upgraded = { ...builtin, version: "2.0.0", name: "Short video studio 2" };
+    const newBinding = { ...binding, workbenchVersion: "2.0.0", taskTitle: "Write a viral script", role: { id: "director", name: "Director", title: "Story lead", instructions: "v2 guidance" }, tools: [] };
+    catalogHost.setSnapshot({ status: "ready", entries: [{ manifest: upgraded, origin: "market", active: true, digest: "d", rawSha256: "e".repeat(64) }], error: null, refreshing: false });
+    fixture.state = { bots: [{ id: "bot-6", threadId: "new-thread", tasks: [{ threadId: "new-thread", workbench: newBinding }] }] };
+    mount(createElement(WorkbenchSessionBar, { bot: { id: "bot-6", threadId: "new-thread" } }));
+    const upgradedBar = document.querySelector('[data-workbench-session="official-short-video"]');
+    expect(upgradedBar?.getAttribute("data-workbench-session-name")).toBe("Short video studio 2");
+    expect(upgradedBar?.textContent).toContain("Workbench · Short video studio 2");
+    expect(upgradedBar?.textContent).toContain("Task: Write a viral script");
+
+    // Roll back: the catalog reports the bundled 1.0.0 again; the v2 binding is no longer active.
+    act(() => catalogHost.setSnapshot({ status: "ready", entries: [{ manifest: builtin, origin: "builtin", active: true }], error: null, refreshing: false }));
+    expect(upgradedBar?.getAttribute("data-workbench-session-name")).toBe("");
+    expect(upgradedBar?.textContent).not.toContain("Short video studio");
+    expect(upgradedBar?.textContent).toContain("Task: Write a viral script");
+    expect(upgradedBar?.textContent).toContain("Role: Director");
+  });
+
+  it("does not take a name from a loading, refreshing or failed catalog", () => {
+    const builtin = officialWorkbenchRegistry("en").list()[0]!;
+    const upgraded = { ...builtin, version: "2.0.0", name: "Short video studio 2" };
+    catalogHost.setSnapshot({ status: "error", entries: [{ manifest: builtin, origin: "builtin", active: true }], error: "offline", refreshing: false });
+    fixture.state = { bots: [{ id: "bot-7", threadId: "thread-1", tasks: [{ threadId: "thread-1", workbench: binding }] }] };
+    mount(createElement(WorkbenchSessionBar, { bot: { id: "bot-7", threadId: "thread-1" } }));
+    const bar = () => document.querySelector('[data-workbench-session="official-short-video"]');
+    expect(bar()?.getAttribute("data-workbench-session-name")).toBe("");
+    // A refresh in flight may already be answering for another active version: still neutral.
+    act(() => catalogHost.setSnapshot({ status: "ready", entries: [{ manifest: builtin, origin: "builtin", active: true }], error: null, refreshing: true }));
+    expect(bar()?.getAttribute("data-workbench-session-name")).toBe("");
+    // Only a confirmed ready answer names the version it lists.
+    act(() => catalogHost.setSnapshot({ status: "ready", entries: [{ manifest: builtin, origin: "builtin", active: true }], error: null, refreshing: false }));
+    expect(bar()?.getAttribute("data-workbench-session-name")).toBe("Short video studio");
+    // Upgrade: the old binding is neutral again, not the old built-in name and not the new name.
+    act(() => catalogHost.setSnapshot({ status: "ready", entries: [{ manifest: upgraded, origin: "market", active: true, digest: "d" }], error: null, refreshing: false }));
+    expect(bar()?.getAttribute("data-workbench-session-name")).toBe("");
+    expect(bar()?.textContent).not.toContain("Short video studio");
+  });
+
+  it("asks the host for the catalog once for a bound conversation without one, and never for an ordinary one", () => {
+    catalogHost.setSnapshot({ status: "idle", entries: [], error: null, refreshing: false });
+    fixture.state = { bots: [{ id: "bot-8", threadId: "bound-8", tasks: [{ threadId: "bound-8", workbench: binding }] }] };
+    mount(createElement(WorkbenchSessionBar, { bot: { id: "bot-8", threadId: "bound-8" } }));
+    expect(catalogHost.load).toHaveBeenCalledTimes(1);
+    expect(catalogHost.load).toHaveBeenCalledWith();
+    expect(document.querySelector('[data-workbench-session="official-short-video"]')?.getAttribute("data-workbench-session-name")).toBe("");
+
+    catalogHost.load.mockClear();
+    fixture.state = { bots: [{ id: "bot-9", threadId: "plain-9", tasks: [{ threadId: "plain-9" }] }] };
+    mount(createElement(WorkbenchSessionBar, { bot: { id: "bot-9", threadId: "plain-9" } }));
+    expect(catalogHost.load).not.toHaveBeenCalled();
+    // Only the first (bound) conversation has a bar; the ordinary one added none.
+    expect(document.querySelectorAll("[data-workbench-session]")).toHaveLength(1);
+  });
 });
 
 function project(overrides: Partial<WorkbenchProject> = {}): WorkbenchProject {
@@ -652,6 +754,50 @@ describe("workbench projects use only real host records", () => {
     const last = host.launch.mock.calls.at(-1)![0] as Record<string, unknown>;
     expect(last).toEqual({ workbenchId: SHORT_VIDEO, taskId: "script", botId: "flow-bot" });
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "flow-bot", threadId: "thread-plain" });
+    expect(host.check).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, botId: "flow-bot" });
+  });
+
+  it("keeps a selected project across an active-version update and clears it only when the refreshed project book no longer has it", async () => {
+    setHome();
+    const selected = project({ sessions: [projectSession()] });
+    host.listProjects.mockResolvedValue([selected]);
+    mount(createElement(WorkbenchPage));
+    await flush();
+    click(document.querySelector("[data-workbench-project-open]"));
+    await flush();
+    expect(document.querySelector("[data-workbench-launch-project]")?.textContent ?? "").toContain("Autumn launch");
+    // Preflight ran once without a project and again for the project now selected.
+    expect(host.check).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, botId: "flow-bot", projectId: "prj_launch0001" });
+    const callsAfterSelection = host.check.mock.calls.length;
+
+    // The host activates an upgraded release: the catalog snapshot changes for the same workbench id.
+    const builtin = officialWorkbenchRegistry("en").list()[0]!;
+    const upgraded = { ...builtin, version: "2.0.0", name: "Short video studio 2" };
+    act(() => catalogHost.setSnapshot({
+      status: "ready", error: null, refreshing: false,
+      entries: [{ manifest: upgraded, origin: "market", active: true, digest: "d", rawSha256: "e".repeat(64) }],
+    }));
+    await flush();
+    // The home was remounted for v2 (fresh version line and preflight), but the project choice survived.
+    expect(document.body.textContent ?? "").toContain("Short video studio 2");
+    expect(document.body.textContent ?? "").toContain("Version 2.0.0");
+    expect(document.querySelector("[data-workbench-launch-project]")?.textContent ?? "").toContain("Autumn launch");
+    // Remounting for v2 ran a fresh preflight once the project book answered, and it carried the kept selection.
+    expect(host.check.mock.calls.length).toBeGreaterThan(callsAfterSelection);
+    expect(host.check).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, botId: "flow-bot", projectId: "prj_launch0001" });
+    host.launch.mockResolvedValueOnce({ botId: "flow-bot", threadId: "thread-upgraded", projectId: "prj_launch0001", task: { threadId: "thread-upgraded" } });
+    click(document.querySelector<HTMLButtonElement>('[data-workbench-task="script"]'));
+    await flush();
+    expect(host.launch).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, taskId: "script", botId: "flow-bot", projectId: "prj_launch0001" });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "flow-bot", threadId: "thread-upgraded" });
+
+    // Later the host reports that the project no longer exists: the kept choice is cleared, not reused.
+    host.listProjects.mockResolvedValue([]);
+    const { ApiError } = await import("@/state/api");
+    host.launch.mockRejectedValueOnce(new ApiError("attach", 500, { code: "project_attach_failed", rollback: "complete" }));
+    click(document.querySelector<HTMLButtonElement>('[data-workbench-task="storyboard"]'));
+    await flush();
+    expect(document.querySelector("[data-workbench-launch-project]")).toBeNull();
     expect(host.check).toHaveBeenLastCalledWith({ workbenchId: SHORT_VIDEO, botId: "flow-bot" });
   });
 

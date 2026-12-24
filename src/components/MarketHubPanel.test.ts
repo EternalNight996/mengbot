@@ -15,6 +15,7 @@ const fixture = vi.hoisted(() => ({
   dispatch: vi.fn(),
   api: vi.fn(),
   openExternal: vi.fn(),
+  fetchWorkbench: vi.fn(),
 }));
 
 vi.mock("@/lib/template-market", () => ({ loadMarketTemplates: fixture.loadTemplates, marketTemplateMatches: fixture.matches }));
@@ -32,13 +33,19 @@ vi.mock("./ReadyBotGallery", () => ({
     createElement("div", { "data-builtin-gallery": "", "data-search": search ?? "" },
       createElement("button", { type: "button", "data-builtin-add": "", onClick: () => onAdded?.({ id: "new-bot", name: "Fern" }) }, "Add built-in")),
 }));
-vi.mock("./WorkbenchMarketPanel", async () => {
-  const React = await import("react");
-  return {
-    WorkbenchMarketPanel: ({ query, source }: { query?: string; source?: string }) =>
-      React.createElement("div", { "data-workbench-market-panel": `${source ?? "market"}:${query ?? ""}` }),
-  };
-});
+// The real Workbenches shelf is mounted in this suite; only its host clients are scripted, so these
+// tests prove the hub's own tab gating and search never let the old community libraries leak in.
+vi.mock("@/lib/workbench-market", () => ({
+  fetchWorkbenchMarket: fixture.fetchWorkbench,
+  isWorkbenchMarketUnavailable: () => false,
+  mutateWorkbenchRelease: vi.fn(),
+  workbenchMarketActionPlan: () => ({ install: null, activate: null, rollbacks: [] }),
+  workbenchMarketErrorMessage: () => "error",
+}));
+vi.mock("@/lib/workbench-catalog", () => ({
+  useWorkbenchCatalog: () => ({ status: "ready", entries: [], error: null, refreshing: false }),
+  loadWorkbenchCatalog: vi.fn(() => Promise.resolve()),
+}));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return {
@@ -114,6 +121,26 @@ async function render() {
   flushSync(() => root.render(createElement(MarketHubPanel)));
   await act(async () => {});
 }
+async function settle() {
+  await act(async () => {
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+  });
+}
+
+/** One official, free, declarative workbench as the host-backed shelf would list it. */
+const workbenchMarketItem = {
+  id: "official-short-video",
+  title: "Short video studio",
+  summary: "Shape an idea into a shootable plan.",
+  versions: [{ version: "1.0.0", rawSha256: "a".repeat(64), bytes: 2048, installed: false, active: true, builtin: true, usable: true }],
+  installed: false,
+  active: true,
+  activeVersion: "1.0.0",
+  activeSource: "builtin",
+  builtinVersion: "1.0.0",
+  latestVersion: "1.0.0",
+  updateAvailable: false,
+};
 const q = (selector: string) => document.querySelector<HTMLElement>(selector);
 const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("button")];
 const button = (label: string) => buttons().find((candidate) => candidate.textContent === label || candidate.getAttribute("aria-label") === label)!;
@@ -153,6 +180,8 @@ beforeEach(() => {
   fixture.api.mockResolvedValue({ package: { agents: [] } });
   fixture.openExternal.mockReset();
   fixture.openExternal.mockResolvedValue(undefined);
+  fixture.fetchWorkbench.mockReset();
+  fixture.fetchWorkbench.mockResolvedValue({ available: true, workbenches: [workbenchMarketItem] });
 });
 afterEach(() => {
   flushSync(() => root.unmount());
@@ -360,21 +389,57 @@ describe("the one app market", () => {
   it("adds a separate Workbenches tab that mounts the host-backed shelf and hides community submission entries", async () => {
     openMarketHub("workbenches");
     await render();
+    await settle();
     const tab = q('[data-hub-tab="workbenches"]');
     expect(tab?.textContent).toBe("Workbenches");
     expect(tab?.getAttribute("aria-selected")).toBe("true");
-    // The independent shelf component receives the search and the market/local source choice.
-    expect(q("[data-workbench-market-panel]")?.getAttribute("data-workbench-market-panel")).toBe("market:");
+    // The real independent shelf renders from the host-backed market client.
+    expect(q("[data-workbench-market]")).not.toBeNull();
+    expect(q("[data-workbench-market-item='official-short-video']")?.textContent ?? "").toContain("Short video studio");
     expect(q("[data-hub-submit]")).toBeNull();
     expect(q("[data-hub-my-submissions]")).toBeNull();
     expect(q("[data-hub-community-repo]")).toBeNull();
     // The community shelves are not rendered under the workbench tab.
+    expect(document.querySelectorAll("[data-market-template]")).toHaveLength(0);
     expect(q("[data-hub-tab=\"skills\"]")?.getAttribute("aria-selected")).toBe("false");
     expect(q("[data-hub-tab=\"templates\"]")).not.toBeNull();
     expect(q("[data-hub-tab=\"mcp\"]")).not.toBeNull();
     // Switching back to an existing shelf restores its own content and submission entry unchanged.
     flushSync(() => q('[data-hub-tab="templates"]')!.click());
-    expect(q("[data-workbench-market-panel]")).toBeNull();
+    await settle();
+    expect(q("[data-workbench-market]")).toBeNull();
     expect(q("[data-hub-submit]")).not.toBeNull();
+    expect(q('[data-market-template="staff:ao-role-academic-anthropologist"]')).not.toBeNull();
+  });
+
+  it("keeps community search results and cards out of the Workbenches tab: searching '飞书' only filters the host workbench shelf", async () => {
+    openMarketHub("workbenches");
+    await render();
+    await settle();
+    const input = q('input[aria-label="Search everything"]') as HTMLInputElement;
+    expect(input).not.toBeNull();
+    const type = (value: string) => {
+      flushSync(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    type("飞书");
+    await settle();
+    // The community app fixture is named 飞书, but no old card, global hint or old empty state may render here.
+    expect(q('[data-market-template="apps:feishu"]')).toBeNull();
+    expect(document.querySelectorAll("[data-market-template]")).toHaveLength(0);
+    expect(q("[data-hub-global-search]")).toBeNull();
+    // The workbench shelf stays present and applies the query to its own content only.
+    expect(q("[data-workbench-market]")).not.toBeNull();
+    expect(q("[data-workbench-market-item]")).toBeNull();
+    expect(q("[data-workbench-market-nomatch]")).not.toBeNull();
+    expect(q("[data-workbench-market-empty]")).toBeNull();
+    // A query matching the workbench shows it; still nothing from the old market.
+    type("Short video");
+    await settle();
+    expect(q("[data-workbench-market-item='official-short-video']")).not.toBeNull();
+    expect(document.querySelectorAll("[data-market-template]")).toHaveLength(0);
+    expect(q("[data-hub-global-search]")).toBeNull();
   });
 });

@@ -41,19 +41,21 @@ import {
 } from "../../shared/workbench/index.ts";
 import { WorkbenchProjects, type WorkbenchProjectsLoadState } from "./WorkbenchProjects";
 
-const WORKBENCH_ICONS: Record<string, LucideIcon> = {
-  clapperboard: Clapperboard,
-  "file-text": FileText,
-  mic: Mic,
-  image: ImageIcon,
-  video: Video,
-  sparkles: Sparkles,
-  "users-round": UsersRound,
-  "layout-grid": LayoutGrid,
-};
+// A Map, not a plain object: icon keys come from a manifest, so values such as "__proto__" or
+// "toString" must miss the whitelist instead of resolving to inherited properties and crashing.
+const WORKBENCH_ICONS = new Map<string, LucideIcon>([
+  ["clapperboard", Clapperboard],
+  ["file-text", FileText],
+  ["mic", Mic],
+  ["image", ImageIcon],
+  ["video", Video],
+  ["sparkles", Sparkles],
+  ["users-round", UsersRound],
+  ["layout-grid", LayoutGrid],
+]);
 
 function WorkbenchGlyph({ name, size = 20 }: { name: string; size?: number }) {
-  const Glyph = WORKBENCH_ICONS[name] ?? LayoutGrid;
+  const Glyph = WORKBENCH_ICONS.get(name) ?? LayoutGrid;
   return <Glyph size={size} aria-hidden="true" />;
 }
 
@@ -125,7 +127,7 @@ function EnabledSwitch({ workbench, prefs }: { workbench: WorkbenchPackage; pref
   );
 }
 
-function GalleryCard({ workbench, origin, prefs }: { workbench: WorkbenchPackage; origin: "builtin" | "market"; prefs: WorkbenchPrefsSnapshot }) {
+function GalleryCard({ workbench, origin, prefs, stale }: { workbench: WorkbenchPackage; origin: "builtin" | "market"; prefs: WorkbenchPrefsSnapshot; stale: boolean }) {
   const { dispatch } = useStore();
   const enabled = prefs.status === "ready" && prefs.enabled[workbench.id] !== false;
   return (
@@ -145,6 +147,11 @@ function GalleryCard({ workbench, origin, prefs }: { workbench: WorkbenchPackage
             <span className="rounded-full bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent">
               {t(origin === "market" ? "workbench.gallery.fromMarket" : "workbench.gallery.builtIn")}
             </span>
+            {stale && (
+              <span data-workbench-badge="stale" className="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning">
+                {t("workbench.gallery.stale")}
+              </span>
+            )}
           </div>
           <p className="mt-0.5 text-[12px] text-ink-tertiary">{t("workbench.gallery.version", { version: workbench.version })}</p>
         </div>
@@ -162,8 +169,10 @@ function GalleryCard({ workbench, origin, prefs }: { workbench: WorkbenchPackage
         </div>
         <button
           type="button"
+          data-workbench-open={workbench.id}
+          disabled={stale}
           onClick={() => dispatch({ type: "showWorkbench", id: workbench.id })}
-          className="rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90"
+          className="rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
         >
           {t("workbench.gallery.open")}
         </button>
@@ -172,16 +181,28 @@ function GalleryCard({ workbench, origin, prefs }: { workbench: WorkbenchPackage
   );
 }
 
-/** Shared alert for a catalog read/refresh that did not answer, with a retry that asks the host again. */
-function CatalogError({ retained }: { retained: boolean }) {
+/**
+ * Shared alert for a catalog read/refresh that did not answer, with a retry that asks the host again.
+ * `blocked` is the workbench page's own wording: a stale entry may not be opened or started until
+ * the host confirms the current active version again.
+ */
+function CatalogError({ retained, blocked = false, refreshing = false }: { retained: boolean; blocked?: boolean; refreshing?: boolean }) {
+  const message = blocked ? "workbench.home.catalogError" : retained ? "workbench.catalog.refreshFailed" : "workbench.catalog.loadFailed";
   return (
-    <div role="alert" data-workbench-catalog-error className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">
-      <span>{t(retained ? "workbench.catalog.refreshFailed" : "workbench.catalog.loadFailed")}</span>
+    <div
+      role="alert"
+      data-workbench-catalog-error
+      data-workbench-catalog-error-scope={blocked ? "workbench" : "catalog"}
+      className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger"
+    >
+      <span>{t(message)}</span>
       <button
         type="button"
         data-workbench-catalog-retry
+        disabled={refreshing}
+        aria-busy={refreshing}
         onClick={() => void loadWorkbenchCatalog(true)}
-        className="rounded-lg border border-danger/30 px-2.5 py-1 text-[12px] font-medium"
+        className="rounded-lg border border-danger/30 px-2.5 py-1 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-55"
       >
         {t("workbench.catalog.retry")}
       </button>
@@ -196,6 +217,9 @@ function WorkbenchGallery() {
   const prefs = useHostPrefs();
   const hasEntries = catalog.entries.length > 0;
   const initialLoading = !hasEntries && (catalog.status === "idle" || catalog.status === "loading");
+  // Entries kept across a failed or in-flight refresh are the last answer, not confirmed active
+  // versions. They stay visible for orientation but cannot be opened as if they were current.
+  const stale = catalog.status === "error" || catalog.refreshing;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 animate-pop-in">
@@ -216,7 +240,12 @@ function WorkbenchGallery() {
             </button>
           </div>
         )}
-        {catalog.status === "error" && <CatalogError retained={hasEntries} />}
+        {catalog.status === "error" && <CatalogError retained={hasEntries} refreshing={catalog.refreshing} />}
+        {catalog.refreshing && catalog.status === "ready" && (
+          <div role="status" data-workbench-catalog-refreshing className="mt-4 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-[13px] text-warning">
+            {t("workbench.catalog.refreshing")}
+          </div>
+        )}
         {initialLoading && (
           <div role="status" data-workbench-catalog-loading className="mt-6 rounded-xl border border-hairline/40 bg-card px-4 py-6 text-center text-[13px] text-ink-secondary">
             {t("workbench.catalog.loading")}
@@ -235,6 +264,7 @@ function WorkbenchGallery() {
                 workbench={workbenchForDisplay(entry.manifest, entry.origin)}
                 origin={entry.origin}
                 prefs={prefs}
+                stale={stale}
               />
             ))}
           </div>
@@ -253,7 +283,12 @@ type CheckState =
   | { status: "idle" | "loading" | "error"; tasks: Record<string, WorkbenchTaskCheck> }
   | { status: "ready"; tasks: Record<string, WorkbenchTaskCheck> };
 
-function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
+function WorkbenchHomeView({ workbench, selectedProjectId, onSelectProject }: {
+  workbench: WorkbenchPackage;
+  /** The project chosen for this workbench id, kept by the page across active-version updates. */
+  selectedProjectId: string | null;
+  onSelectProject: (workbenchId: string, id: string | null) => void;
+}) {
   const { state, dispatch } = useStore();
   const prefs = useHostPrefs();
   const prefsReady = prefs.status === "ready";
@@ -267,7 +302,6 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [projectsLoad, setProjectsLoad] = useState<WorkbenchProjectsLoadState>({ status: "loading", projects: [], error: null });
   const [projectsToken, setProjectsToken] = useState(0);
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   // Derived from the manifest's own capability list: a market release may advertise a capability the
   // bundled packages do not use. Known ids get their localized label; unknown ids stay plain text.
   const capabilities = workbench.capabilities.map((id) => {
@@ -295,7 +329,13 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
   }, [workbench.id, projectsToken]);
 
   const retryProjects = useCallback(() => setProjectsToken((value) => value + 1), []);
-  const selectProject = useCallback((id: string | null) => setSelectedProjectId(id), []);
+  const selectProject = useCallback((id: string | null) => onSelectProject(workbench.id, id), [onSelectProject, workbench.id]);
+  // A selection kept across a version update is only valid while the host still lists that project.
+  // If the refreshed project book no longer contains it, clear the choice instead of keeping it silently.
+  useEffect(() => {
+    if (projectsLoad.status !== "ready" || selectedProjectId === null) return;
+    if (!projectsLoad.projects.some((project) => project.id === selectedProjectId)) selectProject(null);
+  }, [projectsLoad, selectedProjectId, selectProject]);
   const projectSaved = useCallback((saved: WorkbenchProject) => {
     setProjectsLoad((previous) => {
       const projects = [saved, ...previous.projects.filter((project) => project.id !== saved.id)]
@@ -309,8 +349,8 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
       projects: previous.projects.filter((project) => project.id !== projectId),
       error: null,
     }));
-    setSelectedProjectId((current) => current === projectId ? null : current);
-  }, []);
+    if (selectedProjectId === projectId) selectProject(null);
+  }, [selectedProjectId, selectProject]);
 
   // Only a currently ready host answer authorizes launch/preflight context. While projects are
   // reloading or their refresh failed, a retained id is not trusted as a target project.
@@ -445,7 +485,7 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
             <button
               type="button"
               data-workbench-launch-project-clear
-              onClick={() => setSelectedProjectId(null)}
+              onClick={() => selectProject(null)}
               className="rounded-lg border border-hairline/50 px-2.5 py-1 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               {t("workbench.projects.launchWithout")}
@@ -592,6 +632,12 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
 export function WorkbenchPage() {
   const { state, dispatch } = useStore();
   const catalog = useWorkbenchCatalog();
+  // Project choice belongs to the workbench id, not to one mounted home: an active-version update
+  // remounts the home, and a still-existing selected project must stay selected for launches.
+  const [selectedProjects, setSelectedProjects] = useState<Record<string, string | null>>({});
+  const selectProject = useCallback((workbenchId: string, id: string | null) => {
+    setSelectedProjects((previous) => (previous[workbenchId] === id ? previous : { ...previous, [workbenchId]: id }));
+  }, []);
   const focus = state.workbenchFocus;
   if (focus.view === "gallery") {
     return (
@@ -602,6 +648,12 @@ export function WorkbenchPage() {
   }
   const entry = catalog.entries.find((candidate) => candidate.manifest.id === focus.workbenchId);
   const loading = catalog.status === "idle" || catalog.status === "loading";
+  // A retained entry is the last good answer, not a confirmation of the current active version.
+  // While a refresh is in flight or after it failed, this page is blocked: no stale task cards, no
+  // preflight, no launch against a version the host may already have replaced. Only a successful
+  // refresh clears this state and mounts the home for whatever the host now reports as active.
+  const catalogFailed = catalog.status === "error";
+  const catalogUnsettled = catalogFailed || catalog.refreshing;
   const backButton = (
     <button
       type="button"
@@ -613,12 +665,29 @@ export function WorkbenchPage() {
   );
   return (
     <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink animate-workspace-in">
-      {entry ? (
+      {catalogUnsettled ? (
+        <div className="min-h-0 flex-1 overflow-y-auto" data-workbench-home-unsettled>
+          <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-8 animate-pop-in">
+            {catalogFailed ? (
+              <div data-workbench-home-catalog-error>
+                <CatalogError retained={catalog.entries.length > 0} blocked refreshing={catalog.refreshing} />
+              </div>
+            ) : (
+              <div role="status" data-workbench-home-refreshing className="mt-4 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-[13px] leading-relaxed text-warning">
+                {t("workbench.home.catalogRefreshing")}
+              </div>
+            )}
+            {backButton}
+          </div>
+        </div>
+      ) : entry ? (
         // A new active version or content gets a fresh home: its preflight, projects and task cards
         // must come from the manifest the host would bind now, not from the version opened earlier.
         <WorkbenchHomeView
           key={`${entry.manifest.id}@${entry.manifest.version}:${entry.rawSha256 ?? entry.digest ?? entry.origin}`}
           workbench={workbenchForDisplay(entry.manifest, entry.origin)}
+          selectedProjectId={selectedProjects[entry.manifest.id] ?? null}
+          onSelectProject={selectProject}
         />
       ) : loading ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -626,13 +695,6 @@ export function WorkbenchPage() {
             <div role="status" data-workbench-catalog-loading className="rounded-xl border border-hairline/40 bg-card px-4 py-5 text-[13px] text-ink-secondary">
               {t("workbench.catalog.loading")}
             </div>
-            {backButton}
-          </div>
-        </div>
-      ) : catalog.status === "error" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-8 animate-pop-in">
-            <CatalogError retained={false} />
             {backButton}
           </div>
         </div>
