@@ -107,10 +107,12 @@ export function buildWorkbenchMarketChannel(input: {
   const items = [...byId.keys()].sort().map((id) => {
     const list = byId.get(id)!;
     list.sort((left, right) => compareSemver(parseSemver(left.manifest.version)!, parseSemver(right.manifest.version)!));
+    const latest = list[list.length - 1]!;
     return {
       id,
-      title: list[0]!.manifest.name,
-      summary: list[0]!.manifest.tagline,
+      // Channel metadata follows the newest release; older versions remain individually signed.
+      title: latest.manifest.name,
+      summary: latest.manifest.tagline,
       versions: list.map((release) => ({
         version: release.manifest.version,
         rawSha256: release.rawSha256,

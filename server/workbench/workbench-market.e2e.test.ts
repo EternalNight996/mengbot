@@ -10,6 +10,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   unlinkSync,
   writeFileSync,
@@ -25,6 +26,7 @@ import { validateWorkbenchPackage, type WorkbenchHostFacts, type WorkbenchPackag
 import { resolveWorkbenchTurnPolicy } from "../../shared/workbench/enforcement.ts";
 import { workbenchHostFacts } from "../../shared/workbench/host.ts";
 import { createOfficialWorkbenchPackages, SHORT_VIDEO_WORKBENCH_ID } from "../../shared/workbench/official.ts";
+import { createOfficialWorkbenchRegistry, createWorkbenchRegistry } from "../../shared/workbench/registry.ts";
 import { createWorkbenchRoutes, type WorkbenchRouteDeps } from "../routes/workbenches.ts";
 import { SEES_EVERYTHING, VisibleSet } from "../bot/bot-visibility.ts";
 import { officialWorkbenchCopy } from "./official.ts";
@@ -40,6 +42,7 @@ import { workbenchReleasePath } from "./market.ts";
 import { WORKBENCH_MARKET_URL_ENV, WORKBENCH_TRUSTED_KEYS_ENV, createWorkbenchRuntime, type WorkbenchRuntime } from "./runtime-core.ts";
 import { WorkbenchPrefsStore } from "./prefs.ts";
 import { WorkbenchProjectsStore } from "./projects.ts";
+import { createWorkbenchStore, type WorkbenchStoreFaults } from "./store.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -96,6 +99,35 @@ function runtimeAt(dir = dataDir(), env: Record<string, string | undefined> = {}
   });
 }
 
+/** A fresh runtime whose bundled catalog is supplied explicitly (baseline-upgrade/host-facts scenarios). */
+function runtimeWithBuiltins(
+  dir: string,
+  appVersion: string,
+  manifests: readonly WorkbenchPackage[],
+  env: Record<string, string | undefined> = {},
+): WorkbenchRuntime {
+  const facts = workbenchHostFacts(appVersion);
+  const registry = createWorkbenchRegistry(facts);
+  for (const manifest of manifests) {
+    const checked = validateWorkbenchPackage(manifest, facts);
+    if (!checked.ok) throw new Error("custom bundled fixture is invalid for its host facts");
+    registry.registerOrThrow(checked.value);
+  }
+  return createWorkbenchRuntime({ dataDir: dir, appVersion, env: { ...defaultEnv(), ...env }, builtins: registry });
+}
+
+/** Store with real disk/crypto and explicit transaction fault hooks, sharing the E2E data directory. */
+function storeWithFaults(dir: string, faults: WorkbenchStoreFaults) {
+  const builtins = createOfficialWorkbenchRegistry(FACTS, officialWorkbenchCopy);
+  return createWorkbenchStore({
+    dataDir: dir,
+    facts: FACTS,
+    builtins: new Map(builtins.list().map((workbench) => [workbench.id, workbench])),
+    trustedKeys: { [KEY_ID]: publicPem },
+    faults,
+  });
+}
+
 function harness(runtime: WorkbenchRuntime, dir: string) {
   const bots: any[] = [{ id: "bot-a", threadId: "thread-a", modelSelection: { instanceId: "claude" }, voiceNotes: false }];
   let nextThread = 0;
@@ -133,7 +165,9 @@ function harness(runtime: WorkbenchRuntime, dir: string) {
   return { handler: createWorkbenchRoutes(deps), bots };
 }
 
-async function exchange(handler: ReturnType<typeof createWorkbenchRoutes>, method: string, path: string, body?: unknown) {
+const ADMIN_AUTH = { kind: "loopback", scopes: ["admin", "client"] };
+
+async function exchange(handler: ReturnType<typeof createWorkbenchRoutes>, method: string, path: string, body?: unknown, auth: unknown = ADMIN_AUTH) {
   let result: { status: number; body: any } | undefined;
   const res = {
     writeHead(status: number) { result = { status, body: undefined }; return this; },
@@ -141,7 +175,7 @@ async function exchange(handler: ReturnType<typeof createWorkbenchRoutes>, metho
   };
   const req = body === undefined ? Readable.from([]) : Readable.from([Buffer.from(JSON.stringify(body))]);
   const url = new URL(path, "http://localhost");
-  const outcome = await handler({ req, res, path: url.pathname, method, url, auth: {} } as never);
+  const outcome = await handler({ req, res, path: url.pathname, method, url, auth } as never);
   return { outcome, ...(result ?? { status: 0, body: undefined }) };
 }
 
@@ -271,6 +305,9 @@ beforeAll(async () => {
   originalIndex = readFileSync(join(channelDir, "files", "workbenches", "index.json"));
   originalIndexBody = JSON.parse(originalIndex.toString("utf8"));
   expect(originalIndexBody.items.map((item: any) => item.id)).toEqual([SHORT, STORY]);
+  // Channel metadata reflects the newest signed release, not the lowest version.
+  expect(originalIndexBody.items.find((item: any) => item.id === SHORT).title).toBe("update-two studio");
+  expect(originalIndexBody.items.find((item: any) => item.id === STORY).title).toBe("story-two studio");
 
   server = createServer((req, res) => {
     void (async () => {
@@ -657,11 +694,11 @@ describe("signed workbench market: rejection and fail-closed behavior", () => {
     overrideIndex(withEntry(altered110, { replace: true }));
     overrideEntry(altered110);
     let reply = await installViaApi(handler, SHORT, "1.1.0");
-    expect(reply).toMatchObject({ status: 409, body: { code: "downgrade_not_allowed" } });
+    expect(reply).toMatchObject({ status: 409, body: { code: "version_conflict" } });
     overrides.clear();
     // Direct store call with same version as active but altered content.
     const direct = await runtime.store.install(Buffer.from(altered110.bytes), { id: SHORT, version: "1.1.0" });
-    expect(direct).toMatchObject({ ok: false, code: "downgrade_not_allowed" });
+    expect(direct).toMatchObject({ ok: false, code: "version_conflict" });
 
     // Try same-active-version replacement through the store for an active 1.2.0 first installed baseline.
     const dir2 = dataDir();
@@ -747,8 +784,8 @@ describe("signed workbench market: local storage integrity and interrupted write
     expect(existsSync(join(workbenchDir, `${interrupted.rawSha256}.pending.json`))).toBe(false);
   });
 
-  it("fails closed on corrupt state, corrupt active/old blobs and orphan or unexpected blob paths", async () => {
-    // Corrupt state file: metadata/store unavailable, bundled fallback is not silently substituted.
+  it("keeps built-ins available when installed state is structurally corrupt, and isolates a corrupt old blob", async () => {
+    // Structurally corrupt state: only the installed store is invalid; bundled catalog stays usable.
     let dir = dataDir();
     let runtime = runtimeAt(dir);
     let { handler } = harness(runtime, dir);
@@ -758,22 +795,28 @@ describe("signed workbench market: local storage integrity and interrupted write
     const statePath = join(dir, "workbenches", "state.json");
     writeFileSync(statePath, '{"format":"mengbot.workbench.state","formatVersion":1,"workbenches":');
     let reply = await exchange(handler, "GET", "/api/workbenches");
-    expect(reply).toMatchObject({ status: 503, body: { code: "store_invalid" } });
+    expect(reply.status).toBe(200);
+    expect(reply.body.workbenches[0]).toMatchObject({ origin: "builtin", manifest: { version: "1.0.0", name: builtinManifest.name } });
     expectNoLeak(reply.body, dir);
     expect((await exchange(handler, "GET", "/api/workbenches/market")).status).toBe(503);
-    expect(runtime.catalog.resolve(SHORT).ok).toBe(false);
+    expect((await exchange(handler, "GET", "/api/workbenches/market")).body.code).toBe("store_invalid");
+    expect(runtime.catalog.resolve(SHORT)).toMatchObject({ ok: true, workbench: { version: "1.0.0", name: builtinManifest.name } });
+    expect(runtime.catalog.resolveBound(SHORT, "1.0.0").ok).toBe(true);
     expect(runtime.catalog.resolveBound(SHORT, "1.1.0").ok).toBe(false);
     expect(await installViaApi(handler, SHORT, "1.2.0")).toMatchObject({ status: 503, body: { code: "store_invalid" } });
     expect(readFileSync(blobPath(dir, record.rawSha256)).equals(blobBefore)).toBe(true);
     expect((await exchange(handler, "POST", "/api/workbenches/rollback", { id: SHORT, version: "1.0.0" })).status).toBe(503);
+    expect((await exchange(handler, "POST", "/api/workbenches/activate", { id: SHORT, version: "1.1.0" })).status).toBe(503);
 
-    // Corrupt an older installed blob after an update: rollback refuses, active pointer/state stays 1.2.0.
+    // Corrupt an older installed blob after an update: only that old version is isolated.
     dir = dataDir();
     runtime = runtimeAt(dir);
-    ({ handler } = harness(runtime, dir));
+    const healthy = harness(runtime, dir);
+    handler = healthy.handler;
     expect(await installViaApi(handler, SHORT, "1.1.0")).toMatchObject({ status: 200 });
     const rec110 = diskState(dir).workbenches[SHORT].versions["1.1.0"];
     expect(await installViaApi(handler, SHORT, "1.2.0")).toMatchObject({ status: 200 });
+    const binding120 = await launch(handler, healthy.bots, "1.2.0");
     const stateBefore = readFileSync(join(dir, "workbenches", "state.json"));
     const oldPath = blobPath(dir, rec110.rawSha256);
     const oldBytes = readFileSync(oldPath);
@@ -781,12 +824,28 @@ describe("signed workbench market: local storage integrity and interrupted write
     const corrupted = readFileSync(oldPath);
     const reopened = runtimeAt(dir);
     const { handler: handler2 } = harness(reopened, dir);
-    expect((await exchange(handler2, "GET", "/api/workbenches")).status).toBe(503);
-    expect(await exchange(handler2, "POST", "/api/workbenches/rollback", { id: SHORT, version: "1.1.0" })).toMatchObject({ status: 503, body: { code: "store_invalid" } });
+    reply = await exchange(handler2, "GET", "/api/workbenches");
+    expect(reply.status).toBe(200);
+    expect(reply.body.workbenches[0].manifest).toMatchObject({ version: "1.2.0", name: "update-two studio" });
+    expect(reopened.catalog.resolveBound(SHORT, "1.1.0").ok).toBe(false);
+    expect(reopened.catalog.resolveBound(SHORT, "1.2.0")).toMatchObject({ ok: true, workbench: { version: "1.2.0", name: "update-two studio" } });
+    expect(await exchange(handler2, "POST", "/api/workbenches/rollback", { id: SHORT, version: "1.1.0" })).toMatchObject({ status: 422, body: { code: "installed_version_invalid" } });
+    expect(await exchange(handler2, "POST", "/api/workbenches/activate", { id: SHORT, version: "1.1.0" })).toMatchObject({ status: 422, body: { code: "installed_version_invalid" } });
     expect(readFileSync(join(dir, "workbenches", "state.json")).equals(stateBefore)).toBe(true);
     expect(readFileSync(oldPath).equals(corrupted)).toBe(true);
+    // A different healthy version can still be installed and rolled back while the bad record remains isolated.
+    const fresh = signedRaw({ id: SHORT, version: "1.3.0", marker: "healthy-130" });
+    overrideIndex(withEntry(fresh));
+    overrideEntry(fresh);
+    expect(await installViaApi(handler2, SHORT, "1.3.0")).toMatchObject({ status: 200 });
+    expect(diskState(dir).workbenches[SHORT].active).toBe("1.3.0");
+    expect(diskState(dir).workbenches[SHORT].versions["1.1.0"]).toEqual(rec110);
+    expect(readFileSync(oldPath).equals(corrupted)).toBe(true);
+    overrides.clear();
+    expect(await exchange(handler2, "POST", "/api/workbenches/rollback", { id: SHORT, version: "1.2.0" })).toMatchObject({ status: 200, body: { ok: true, version: "1.2.0" } });
+    expectPolicyResolves(reopened, binding120, "update-two");
 
-    // Orphan final blob and unexpected entries are abnormal stores, never silently adopted.
+    // Orphan final blob is a structural store error, but never disables built-ins.
     dir = dataDir();
     runtime = runtimeAt(dir);
     ({ handler } = harness(runtime, dir));
@@ -795,12 +854,340 @@ describe("signed workbench market: local storage integrity and interrupted write
     const orphanName = `${sha256Hex(Buffer.from("orphan"))}.json`;
     const orphanPath = join(dir, "workbenches", "blobs", orphanName);
     copyFileSync(blobPath(dir, installedRec.rawSha256), orphanPath);
-    expect((await exchange(handler, "GET", "/api/workbenches")).status).toBe(503);
-    expect(runtimeAt(dir).catalog.resolve(SHORT).ok).toBe(false);
+    reply = await exchange(handler, "GET", "/api/workbenches");
+    expect(reply.status).toBe(200);
+    expect(reply.body.workbenches[0]).toMatchObject({ origin: "builtin", manifest: { version: "1.0.0" } });
+    expect((await exchange(handler, "GET", "/api/workbenches/market")).status).toBe(503);
+    expect(runtimeAt(dir).catalog.resolveBound(SHORT, "1.1.0").ok).toBe(false);
     unlinkSync(orphanPath);
     expect(runtimeAt(dir).catalog.resolve(SHORT)).toMatchObject({ ok: true, workbench: { version: "1.1.0" } });
     // An unexpected directory (even with a hash-like name) is rejected.
     mkdirSync(join(dir, "workbenches", "blobs", `${"b".repeat(64)}.json`));
     expect(runtimeAt(dir).store.snapshot()).toMatchObject({ ok: false, code: "store_invalid" });
+  });
+});
+
+describe("installed-workbench fault isolation, recovery and pending cleanup", () => {
+  it("keeps built-ins active across baseline upgrades, preserves compatible old bound releases, and fails closed on equal-version ambiguity", async () => {
+    const dir = dataDir();
+    const initial = runtimeAt(dir);
+    const installed999 = signedRaw({ id: SHORT, version: "9.9.9", marker: "installed-999" });
+    expect(await initial.store.install(Buffer.from(installed999.bytes), { id: SHORT, version: "9.9.9" })).toMatchObject({ ok: true });
+    const oldHarness = harness(initial, dir);
+    const oldBinding = await launch(oldHarness.handler, oldHarness.bots, "9.9.9");
+    expectPolicyResolves(initial, oldBinding, "installed-999");
+    const stateBefore = readFileSync(join(dir, "workbenches", "state.json"));
+    const blob999 = readFileSync(blobPath(dir, installed999.rawSha256));
+
+    // Baseline reaches the same version with different content: built-in is active, legacy
+    // version-only binding to that exact id+version is ambiguous and fails closed.
+    const equalDifferent = runtimeWithBuiltins(dir, "0.1.36", [manifestFor(SHORT, "9.9.9", "bundled-999")]);
+    let root = await exchange(harness(equalDifferent, dir).handler, "GET", "/api/workbenches");
+    expect(root).toMatchObject({ status: 200, body: { workbenches: [{ origin: "builtin", manifest: { version: "9.9.9", name: "bundled-999 studio" } }] } });
+    expect(equalDifferent.catalog.resolveBound(SHORT, "9.9.9").ok).toBe(false);
+    expect(resolveWorkbenchTurnPolicy(oldBinding, equalDifferent.catalog, { engine: "claudeAgent", baseScope: undefined }).ok).toBe(false);
+    expect(readFileSync(join(dir, "workbenches", "state.json")).equals(stateBefore)).toBe(true);
+    expect(readFileSync(blobPath(dir, installed999.rawSha256)).equals(blob999)).toBe(true);
+
+    // Equal version with byte-for-byte identical canonical content is not ambiguous.
+    const equalSame = runtimeWithBuiltins(dir, "0.1.36", [manifestFor(SHORT, "9.9.9", "installed-999")]);
+    root = await exchange(harness(equalSame, dir).handler, "GET", "/api/workbenches");
+    expect(root.body.workbenches[0]).toMatchObject({ origin: "builtin", manifest: { version: "9.9.9", name: "installed-999 studio" } });
+    expect(equalSame.catalog.resolveBound(SHORT, "9.9.9")).toMatchObject({ ok: true, workbench: { name: "installed-999 studio" } });
+    expectPolicyResolves(equalSame, oldBinding, "installed-999");
+
+    // New baseline is strictly higher: it is active for new tasks, while the verified old signed
+    // release remains usable only through its frozen binding (not for new launches).
+    const newer = runtimeWithBuiltins(dir, "0.1.36", [manifestFor(SHORT, "10.0.0", "bundled-1000")]);
+    const newerHarness = harness(newer, dir);
+    root = await exchange(newerHarness.handler, "GET", "/api/workbenches");
+    expect(root.body.workbenches[0]).toMatchObject({ origin: "builtin", manifest: { version: "10.0.0", name: "bundled-1000 studio" } });
+    expect(newer.catalog.resolveBound(SHORT, "9.9.9")).toMatchObject({ ok: true, workbench: { version: "9.9.9", name: "installed-999 studio" } });
+    expectPolicyResolves(newer, oldBinding, "installed-999");
+    const newBinding = await launch(newerHarness.handler, newerHarness.bots, "10.0.0");
+    expectPolicyResolves(newer, newBinding, "bundled-1000");
+    // A strictly higher signed update is still allowed over the new baseline.
+    const update101 = signedRaw({ id: SHORT, version: "10.1.0", marker: "installed-1010" });
+    expect(await newer.store.install(Buffer.from(update101.bytes), { id: SHORT, version: "10.1.0" })).toMatchObject({ ok: true });
+    root = await exchange(newerHarness.handler, "GET", "/api/workbenches");
+    expect(root.body.workbenches[0]).toMatchObject({ origin: "market", manifest: { version: "10.1.0", name: "installed-1010 studio" } });
+    expectPolicyResolves(newer, oldBinding, "installed-999");
+  });
+
+  it("keeps built-ins usable when installed keys are missing or wrong, preserves data, and restores installed active when trust returns", async () => {
+    const dir = dataDir();
+    const runtime = runtimeAt(dir);
+    const { handler, bots } = harness(runtime, dir);
+    expect(await installViaApi(handler, SHORT, "1.1.0")).toMatchObject({ status: 200 });
+    const binding110 = await launch(handler, bots, "1.1.0");
+    const stateBefore = readFileSync(join(dir, "workbenches", "state.json"));
+    const record = diskState(dir).workbenches[SHORT].versions["1.1.0"];
+    const blobBefore = readFileSync(blobPath(dir, record.rawSha256));
+    const other = generateKeyPairSync("ed25519");
+    const wrongPem = other.publicKey.export({ type: "spki", format: "pem" }).toString();
+
+    for (const env of [
+      { [WORKBENCH_TRUSTED_KEYS_ENV]: undefined },
+      { [WORKBENCH_TRUSTED_KEYS_ENV]: JSON.stringify({ [KEY_ID]: wrongPem }) },
+      { [WORKBENCH_TRUSTED_KEYS_ENV]: "not-json" },
+    ]) {
+      const isolated = runtimeAt(dir, env);
+      const view = harness(isolated, dir);
+      const root = await exchange(view.handler, "GET", "/api/workbenches");
+      expect(root).toMatchObject({ status: 200, body: { workbenches: [{ origin: "builtin", manifest: { version: "1.0.0", name: builtinManifest.name } }] } });
+      expect(isolated.catalog.resolveBound(SHORT, "1.0.0").ok).toBe(true);
+      expect(isolated.catalog.resolveBound(SHORT, "1.1.0").ok).toBe(false);
+      expect(resolveWorkbenchTurnPolicy(binding110, isolated.catalog, { engine: "claudeAgent", baseScope: undefined }).ok).toBe(false);
+      expect(readFileSync(join(dir, "workbenches", "state.json")).equals(stateBefore)).toBe(true);
+      expect(readFileSync(blobPath(dir, record.rawSha256)).equals(blobBefore)).toBe(true);
+      const market = await exchange(view.handler, "GET", "/api/workbenches/market");
+      if (isolated.marketConfigured) {
+        // With a valid but wrong trusted key the market can still browse via bundled data; the
+        // installed record is visibly unusable, never active.
+        expect(market.status).toBe(200);
+        const item = market.body.workbenches.find((entry: any) => entry.id === SHORT);
+        expect(item).toMatchObject({ activeSource: "builtin", activeVersion: "1.0.0" });
+        expect(item.versions.find((entry: any) => entry.version === "1.1.0")).toMatchObject({ installed: true, usable: false, active: false });
+      } else {
+        expect(market).toMatchObject({ status: 503, body: { code: "market_unavailable" } });
+      }
+    }
+
+    const restored = runtimeAt(dir);
+    expect((await exchange(harness(restored, dir).handler, "GET", "/api/workbenches")).body.workbenches[0]).toMatchObject({
+      origin: "market", manifest: { version: "1.1.0", name: "update-one studio" }, rawSha256: record.rawSha256,
+    });
+    expectPolicyResolves(restored, binding110, "update-one");
+    expect(readFileSync(join(dir, "workbenches", "state.json")).equals(stateBefore)).toBe(true);
+  });
+
+  it("isolates a host-facts-incompatible installed version while another verified installed version stays active", async () => {
+    const dir = dataDir();
+    const oldHost = runtimeAt(dir);
+    const incompatible = manifestFor(SHORT, "1.1.0", "incompatible-host");
+    incompatible.host = ">=0.1.36 <0.2.0";
+    const signedIncompatible = signWorkbenchRelease({ manifest: incompatible, facts: FACTS, privateKey, keyId: KEY_ID });
+    expect(await oldHost.store.install(Buffer.from(signedIncompatible.bytes), { id: SHORT, version: "1.1.0" })).toMatchObject({ ok: true });
+    const oldView = harness(oldHost, dir);
+    expect(await installViaApi(oldView.handler, SHORT, "1.2.0")).toMatchObject({ status: 200 });
+    const compatibleRecord = diskState(dir).workbenches[SHORT].versions["1.2.0"];
+    const stateBefore = readFileSync(join(dir, "workbenches", "state.json"));
+
+    // Same data on a newer host: 1.1.0's host range is no longer compatible; 1.2.0 still is.
+    const newerHost = createWorkbenchRuntime({
+      dataDir: dir, appVersion: "0.2.0", env: defaultEnv(),
+      builtins: createOfficialWorkbenchRegistry(workbenchHostFacts("0.2.0"), officialWorkbenchCopy),
+    });
+    const view = harness(newerHost, dir);
+    const root = await exchange(view.handler, "GET", "/api/workbenches");
+    expect(root.body.workbenches[0]).toMatchObject({ origin: "market", manifest: { version: "1.2.0", name: "update-two studio" } });
+    expect(newerHost.catalog.resolveBound(SHORT, "1.1.0").ok).toBe(false);
+    expect(newerHost.catalog.resolveBound(SHORT, "1.2.0")).toMatchObject({ ok: true, workbench: { version: "1.2.0" } });
+    const market = await exchange(view.handler, "GET", "/api/workbenches/market");
+    const versions = market.body.workbenches.find((item: any) => item.id === SHORT).versions;
+    expect(versions.find((entry: any) => entry.version === "1.1.0")).toMatchObject({ installed: true, usable: false, active: false });
+    expect(versions.find((entry: any) => entry.version === "1.2.0")).toMatchObject({ installed: true, usable: true, active: true });
+    expect(readFileSync(join(dir, "workbenches", "state.json")).equals(stateBefore)).toBe(true);
+    expect(diskState(dir).workbenches[SHORT].versions["1.2.0"]).toEqual(compatibleRecord);
+  });
+
+  it("reset-installed atomically quarantines only workbenches, keeps unrelated data, and restores built-ins and future installs", async () => {
+    const dir = dataDir();
+    const runtime = runtimeAt(dir);
+    const { handler, bots } = harness(runtime, dir);
+    expect(await installViaApi(handler, SHORT, "1.1.0")).toMatchObject({ status: 200 });
+    const binding110 = await launch(handler, bots, "1.1.0");
+    const record = diskState(dir).workbenches[SHORT].versions["1.1.0"];
+    const oldBlob = readFileSync(blobPath(dir, record.rawSha256));
+    const statePath = join(dir, "workbenches", "state.json");
+    const corruptState = Buffer.from('{"format":"mengbot.workbench.state","broken":');
+    writeFileSync(statePath, corruptState);
+    // Files outside DATA_DIR/workbenches are sentinels: reset must not touch them.
+    const sentinels: Record<string, Buffer> = {
+      "bots.json": Buffer.from('{"bots":["keep-me"]}\n'),
+      "messages.sqlite": Buffer.from("message-data-sentinel"),
+      "workbench-projects.json": Buffer.from('{"projects":["keep-me"]}\n'),
+      "workbench-prefs.json": Buffer.from('{"version":1,"enabled":{"official-short-video":false}}\n'),
+      "attachments/sentinel.bin": Buffer.from("attachment-sentinel"),
+    };
+    for (const [name, data] of Object.entries(sentinels)) {
+      mkdirSync(dirname(join(dir, name)), { recursive: true });
+      writeFileSync(join(dir, name), data);
+    }
+
+    // Non-admin cannot reset; corrupted bytes stay untouched.
+    const denied = await exchange(handler, "POST", "/api/workbenches/reset-installed", undefined, { kind: "session", scopes: ["client"] });
+    expect(denied).toMatchObject({ status: 403, body: { code: "admin_required" } });
+    expect(readFileSync(statePath).equals(corruptState)).toBe(true);
+    expect(readFileSync(join(dir, "bots.json")).equals(sentinels["bots.json"]!)).toBe(true);
+
+    const reset = await exchange(handler, "POST", "/api/workbenches/reset-installed");
+    expect(reset).toMatchObject({ status: 200, body: { ok: true, reset: true, backupCreated: true } });
+    expectNoLeak(reset.body, dir);
+    expect(JSON.stringify(reset.body)).not.toContain("quarantine");
+    expect(existsSync(join(dir, "workbenches"))).toBe(false);
+    const backups = readdirSync(dir).filter((name) => name.startsWith("workbenches.quarantine-"));
+    expect(backups).toHaveLength(1);
+    const backup = join(dir, backups[0]!);
+    expect(readFileSync(join(backup, "state.json")).equals(corruptState)).toBe(true);
+    expect(readFileSync(join(backup, "blobs", `${record.rawSha256}.json`)).equals(oldBlob)).toBe(true);
+    for (const [name, data] of Object.entries(sentinels)) expect(readFileSync(join(dir, name)).equals(data)).toBe(true);
+
+    // Current runtime (no restart) immediately sees built-ins and an empty installed store.
+    let root = await exchange(handler, "GET", "/api/workbenches");
+    expect(root.body.workbenches).toHaveLength(1);
+    expect(root.body.workbenches[0]).toMatchObject({ origin: "builtin", manifest: { version: "1.0.0", name: builtinManifest.name } });
+    expect(runtime.catalog.resolve(SHORT)).toMatchObject({ ok: true, workbench: { version: "1.0.0" } });
+    expect(resolveWorkbenchTurnPolicy(binding110, runtime.catalog, { engine: "claudeAgent", baseScope: undefined }).ok).toBe(false);
+    const market = await exchange(handler, "GET", "/api/workbenches/market");
+    expect(market.status).toBe(200);
+    expect(market.body.workbenches.find((item: any) => item.id === SHORT)).toMatchObject({
+      installed: false, activeSource: "builtin", activeVersion: "1.0.0", builtinVersion: "1.0.0",
+    });
+    // Idempotent when there is nothing installed; no second backup is made.
+    expect(await exchange(handler, "POST", "/api/workbenches/reset-installed")).toMatchObject({ status: 200, body: { ok: true, reset: false, backupCreated: false } });
+    expect(readdirSync(dir).filter((name) => name.startsWith("workbenches.quarantine-"))).toHaveLength(1);
+    // The same runtime accepts a fresh install; a fresh runtime on disk sees it too.
+    expect(await installViaApi(handler, SHORT, "1.1.0")).toMatchObject({ status: 200 });
+    root = await exchange(harness(runtimeAt(dir), dir).handler, "GET", "/api/workbenches");
+    expect(root.body.workbenches[0]).toMatchObject({ origin: "market", manifest: { version: "1.1.0" } });
+  });
+
+  it("cleans stale pending intents for a re-signed same version with or without an old final blob", async () => {
+    for (const leaveBlob of [false, true]) {
+      const dir = dataDir();
+      const runtime = runtimeAt(dir);
+      const { handler } = harness(runtime, dir);
+      expect(await installViaApi(handler, SHORT, "1.1.0")).toMatchObject({ status: 200 });
+      const rec110 = diskState(dir).workbenches[SHORT].versions["1.1.0"];
+      const old110 = readFileSync(blobPath(dir, rec110.rawSha256));
+      const oldAttempt = signedRaw({ id: SHORT, version: "1.2.0", marker: "update-two" });
+      const reSigned = signedRaw({ id: SHORT, version: "1.2.0", marker: "resigned-two" });
+      expect(reSigned.rawSha256).not.toBe(oldAttempt.rawSha256);
+      const workbenchDir = join(dir, "workbenches");
+      const oldPending = join(workbenchDir, `${oldAttempt.rawSha256}.pending.json`);
+      writeFileSync(oldPending, JSON.stringify({
+        format: "mengbot.workbench.pending", formatVersion: 1,
+        id: SHORT, version: "1.2.0", rawSha256: oldAttempt.rawSha256,
+      }));
+      if (leaveBlob) writeFileSync(blobPath(dir, oldAttempt.rawSha256), oldAttempt.bytes);
+      const reopened = runtimeAt(dir);
+      const view = harness(reopened, dir);
+      expect((await exchange(view.handler, "GET", "/api/workbenches")).body.workbenches[0].manifest.version).toBe("1.1.0");
+      expect(reopened.catalog.resolveBound(SHORT, "1.2.0").ok).toBe(false);
+
+      overrideIndex(withEntry(reSigned, { replace: true }));
+      overrideEntry(reSigned);
+      expect(await installViaApi(view.handler, SHORT, "1.2.0")).toMatchObject({ status: 200, body: { ok: true, version: "1.2.0" } });
+      overrides.clear();
+      expect(existsSync(oldPending)).toBe(false);
+      expect(existsSync(blobPath(dir, oldAttempt.rawSha256))).toBe(false);
+      expect(readFileSync(blobPath(dir, rec110.rawSha256)).equals(old110)).toBe(true);
+      const state = diskState(dir).workbenches[SHORT];
+      expect(state.active).toBe("1.2.0");
+      expect(Object.keys(state.versions).sort()).toEqual(["1.1.0", "1.2.0"]);
+      expect(state.versions["1.2.0"].rawSha256).toBe(reSigned.rawSha256);
+
+      const finalRuntime = runtimeAt(dir);
+      const snap = finalRuntime.store.snapshot();
+      expect(snap.ok).toBe(true);
+      const root = await exchange(harness(finalRuntime, dir).handler, "GET", "/api/workbenches");
+      expect(root.body.workbenches[0]).toMatchObject({ origin: "market", manifest: { version: "1.2.0", name: "resigned-two studio" } });
+      expect(finalRuntime.catalog.resolveBound(SHORT, "1.1.0")).toMatchObject({ ok: true, workbench: { version: "1.1.0", name: "update-one studio" } });
+    }
+  });
+
+  it("keeps pending with the blob when state write and blob unlink fail; removes both when cleanup succeeds", async () => {
+    for (const rejectUnlink of [true, false]) {
+      const dir = dataDir();
+      let failStateWrite = false;
+      let blockBlobUnlink = rejectUnlink;
+      const signed110 = signedRaw({ id: SHORT, version: "1.1.0", marker: "update-one" });
+      const signed120 = signedRaw({ id: SHORT, version: "1.2.0", marker: "update-two" });
+      const store = storeWithFaults(dir, {
+        beforeStateWrite: () => { if (failStateWrite) throw new Error("injected state write failure"); },
+        unlink: (path) => {
+          if (blockBlobUnlink && path.endsWith(`${signed120.rawSha256}.json`)) throw new Error("injected blob unlink failure");
+          unlinkSync(path);
+        },
+      });
+      expect(await store.install(Buffer.from(signed110.bytes), { id: SHORT, version: "1.1.0" })).toMatchObject({ ok: true });
+      const stateBefore = readFileSync(join(dir, "workbenches", "state.json"));
+      failStateWrite = true;
+      const failed = await store.install(Buffer.from(signed120.bytes), { id: SHORT, version: "1.2.0" });
+      expect(failed).toMatchObject({ ok: false, code: "store_unavailable", status: 503 });
+      const pendingPath = join(dir, "workbenches", `${signed120.rawSha256}.pending.json`);
+      const finalBlob = blobPath(dir, signed120.rawSha256);
+      if (rejectUnlink) {
+        expect(existsSync(pendingPath)).toBe(true);
+        expect(existsSync(finalBlob)).toBe(true);
+      } else {
+        expect(existsSync(pendingPath)).toBe(false);
+        expect(existsSync(finalBlob)).toBe(false);
+      }
+      expect(readFileSync(join(dir, "workbenches", "state.json")).equals(stateBefore)).toBe(true);
+      // Either way the store stays structurally valid and the old active stays usable; partial bytes never activate.
+      const healthy = runtimeAt(dir);
+      const healthyView = harness(healthy, dir);
+      expect((await exchange(healthyView.handler, "GET", "/api/workbenches")).body.workbenches[0].manifest.version).toBe("1.1.0");
+      expect(healthy.catalog.resolveBound(SHORT, "1.2.0").ok).toBe(false);
+      const snap = healthy.store.snapshot();
+      expect(snap.ok).toBe(true);
+      if (snap.ok) expect(snap.snapshot.byId.get(SHORT)?.versions.has("1.2.0")).toBe(false);
+
+      failStateWrite = false;
+      blockBlobUnlink = false;
+      expect(await store.install(Buffer.from(signed120.bytes), { id: SHORT, version: "1.2.0" })).toMatchObject({ ok: true });
+      expect(existsSync(pendingPath)).toBe(false);
+      expect(existsSync(finalBlob)).toBe(true);
+      const restarted = runtimeAt(dir);
+      const root = await exchange(harness(restarted, dir).handler, "GET", "/api/workbenches");
+      expect(root.body.workbenches[0]).toMatchObject({ origin: "market", manifest: { version: "1.2.0", name: "update-two studio" } });
+    }
+  });
+
+  it("activates a verified higher installed version offline, including recovery from a corrupt active blob, but never uses activate as rollback", async () => {
+    const dir = dataDir();
+    const runtime = runtimeAt(dir);
+    const { handler } = harness(runtime, dir);
+    expect(await installViaApi(handler, SHORT, "1.1.0")).toMatchObject({ status: 200 });
+    expect(await installViaApi(handler, SHORT, "1.2.0")).toMatchObject({ status: 200 });
+    expect(await exchange(handler, "POST", "/api/workbenches/rollback", { id: SHORT, version: "1.1.0" })).toMatchObject({ status: 200 });
+
+    // No market URL/keys on this runtime: activation is purely local and needs no network.
+    const offline = runtimeAt(dir, { [WORKBENCH_MARKET_URL_ENV]: undefined });
+    expect(offline.marketConfigured).toBe(false);
+    const offlineView = harness(offline, dir);
+    expect((await exchange(offlineView.handler, "GET", "/api/workbenches")).body.workbenches[0].manifest.version).toBe("1.1.0");
+    expect(await exchange(offlineView.handler, "POST", "/api/workbenches/activate", { id: SHORT, version: "1.2.0" }, { kind: "session", scopes: ["client"] })).toMatchObject({ status: 403, body: { code: "admin_required" } });
+    expect(await exchange(offlineView.handler, "POST", "/api/workbenches/activate", { id: SHORT, version: "1.2.0", extra: true })).toMatchObject({ status: 400, body: { code: "bad_request" } });
+    expect(await exchange(offlineView.handler, "POST", "/api/workbenches/activate", { id: SHORT, version: "1.2.0" })).toMatchObject({ status: 200, body: { ok: true, id: SHORT, version: "1.2.0", idempotent: false } });
+    expect(diskState(dir).workbenches[SHORT].active).toBe("1.2.0");
+    let root = await exchange(offlineView.handler, "GET", "/api/workbenches");
+    expect(root.body.workbenches[0]).toMatchObject({ origin: "market", manifest: { version: "1.2.0", name: "update-two studio" } });
+    expect(await exchange(offlineView.handler, "POST", "/api/workbenches/activate", { id: SHORT, version: "1.2.0" })).toMatchObject({ status: 200, body: { idempotent: true } });
+    expect(await exchange(offlineView.handler, "POST", "/api/workbenches/activate", { id: SHORT, version: "1.1.0" })).toMatchObject({ status: 409, body: { code: "rollback_not_allowed" } });
+    expect(await exchange(offlineView.handler, "POST", "/api/workbenches/rollback", { id: SHORT, version: "1.1.0" })).toMatchObject({ status: 200 });
+    expect(await exchange(offlineView.handler, "POST", "/api/workbenches/activate", { id: SHORT, version: "9.9.9" })).toMatchObject({ status: 404, body: { code: "version_not_installed" } });
+
+    // Corrupt the stored active 1.2.0: effective active falls back to builtin, 1.1.0 remains valid
+    // and can be activated offline to recover without deleting the bad blob or using the network.
+    const rec120 = diskState(dir).workbenches[SHORT].versions["1.2.0"];
+    expect(await exchange(offlineView.handler, "POST", "/api/workbenches/activate", { id: SHORT, version: "1.2.0" })).toMatchObject({ status: 200 });
+    const badActive = blobPath(dir, rec120.rawSha256);
+    writeFileSync(badActive, Buffer.concat([readFileSync(badActive), Buffer.from(" ")]));
+    const recovered = runtimeAt(dir, { [WORKBENCH_MARKET_URL_ENV]: undefined });
+    const recoveredView = harness(recovered, dir);
+    root = await exchange(recoveredView.handler, "GET", "/api/workbenches");
+    expect(root.body.workbenches[0]).toMatchObject({ origin: "builtin", manifest: { version: "1.0.0" } });
+    expect(recovered.catalog.resolveBound(SHORT, "1.2.0").ok).toBe(false);
+    expect(recovered.catalog.resolveBound(SHORT, "1.1.0")).toMatchObject({ ok: true, workbench: { version: "1.1.0" } });
+    expect(await exchange(recoveredView.handler, "POST", "/api/workbenches/rollback", { id: SHORT, version: "1.1.0" })).toMatchObject({ status: 409, body: { code: "rollback_not_allowed" } });
+    expect(await exchange(recoveredView.handler, "POST", "/api/workbenches/activate", { id: SHORT, version: "1.2.0" })).toMatchObject({ status: 422, body: { code: "installed_version_invalid" } });
+    expect(await exchange(recoveredView.handler, "POST", "/api/workbenches/activate", { id: SHORT, version: "1.1.0" })).toMatchObject({ status: 200, body: { ok: true, version: "1.1.0" } });
+    root = await exchange(recoveredView.handler, "GET", "/api/workbenches");
+    expect(root.body.workbenches[0]).toMatchObject({ origin: "market", manifest: { version: "1.1.0", name: "update-one studio" } });
+    const restarted = runtimeAt(dir, { [WORKBENCH_MARKET_URL_ENV]: undefined });
+    expect((await exchange(harness(restarted, dir).handler, "GET", "/api/workbenches")).body.workbenches[0].manifest.version).toBe("1.1.0");
   });
 });

@@ -3,7 +3,8 @@
 // version of an existing task, so upgrades and rollbacks never rebind old conversations.
 import type { WorkbenchPackage } from "../../shared/workbench/contract.ts";
 import type { WorkbenchRegistry, WorkbenchResolveResult } from "../../shared/workbench/registry.ts";
-import type { WorkbenchStore, WorkbenchStoreSnapshot } from "./store.ts";
+import { canonicalJson } from "../../shared/package-format.ts";
+import { effectiveInstalledActive, type WorkbenchStore, type WorkbenchStoreSnapshot } from "./store.ts";
 
 export interface WorkbenchCatalogEntry {
   manifest: WorkbenchPackage;
@@ -28,8 +29,6 @@ export interface WorkbenchCatalogPort {
   snapshot?(): WorkbenchCatalogSnapshotResult;
 }
 
-const CATALOG_UNAVAILABLE = "The installed workbench state failed integrity verification.";
-
 export class WorkbenchCatalog implements WorkbenchCatalogPort {
   private readonly builtins: WorkbenchRegistry;
   private readonly store: WorkbenchStore;
@@ -41,7 +40,9 @@ export class WorkbenchCatalog implements WorkbenchCatalogPort {
 
   snapshot(): WorkbenchCatalogSnapshotResult {
     const loaded = this.store.snapshot();
-    if (!loaded.ok) return { ok: false, code: loaded.code, error: CATALOG_UNAVAILABLE };
+    // The bundled catalog is independent of installed storage. Structural corruption of the
+    // optional installed store never makes built-ins disappear or become inactive.
+    if (!loaded.ok) return { ok: true, workbenches: this.entries(new Map()) };
     return { ok: true, workbenches: this.entries(loaded.snapshot.byId) };
   }
 
@@ -51,14 +52,15 @@ export class WorkbenchCatalog implements WorkbenchCatalogPort {
     for (const builtin of this.builtins.list()) {
       builtinIds.add(builtin.id);
       const record = installed.get(builtin.id);
-      const active = record?.active ? record.versions.get(record.active) : undefined;
+      // Invalid, missing-key, host-incompatible, or <= baseline installed records are ignored here.
+      const active = effectiveInstalledActive(record, builtin);
       if (active) {
         entries.push({
-          manifest: active.package,
+          manifest: active.installed.package,
           origin: "market",
           active: true,
-          digest: active.sha256,
-          rawSha256: active.rawSha256,
+          digest: active.installed.sha256,
+          rawSha256: active.installed.rawSha256,
         });
       } else {
         entries.push({ manifest: builtin, origin: "builtin", active: true });
@@ -67,15 +69,14 @@ export class WorkbenchCatalog implements WorkbenchCatalogPort {
     for (const id of [...installed.keys()].sort()) {
       if (builtinIds.has(id)) continue;
       const record = installed.get(id)!;
-      if (!record.active) continue;
-      const active = record.versions.get(record.active);
+      const active = effectiveInstalledActive(record, undefined);
       if (!active) continue;
       entries.push({
-        manifest: active.package,
+        manifest: active.installed.package,
         origin: "market",
         active: true,
-        digest: active.sha256,
-        rawSha256: active.rawSha256,
+        digest: active.installed.sha256,
+        rawSha256: active.installed.rawSha256,
       });
     }
     return entries;
@@ -91,17 +92,40 @@ export class WorkbenchCatalog implements WorkbenchCatalogPort {
 
   resolveBound(id: string, version: string): WorkbenchResolveResult {
     const loaded = this.store.snapshot();
-    if (!loaded.ok) return { ok: false, error: CATALOG_UNAVAILABLE };
+    // With structurally unreadable installed state, only the bundled catalog can be trusted. The
+    // installed bytes remain quarantined for administrator recovery; they are never executed.
+    if (!loaded.ok) return this.builtins.resolveBound(id, version);
     const installed = loaded.snapshot.byId.get(id)?.versions.get(version);
-    if (installed) return { ok: true, workbench: installed.package };
-    return this.builtins.resolveBound(id, version);
+    const bundled = this.builtins.resolveBound(id, version);
+    if (!installed) return bundled;
+    if (installed.status !== "valid") {
+      return {
+        ok: false,
+        error: `The workbench release bound to this task (${id}@${version}) is installed but failed verification or host compatibility, so this conversation cannot run it.`,
+      };
+    }
+    if (bundled.ok) {
+      // Bindings freeze id+version only. If an installed signed release and a new bundled baseline
+      // share that version, never guess: identical content is safe, different content fails closed
+      // instead of silently swapping the old task to the bundled manifest (or a new task to the old).
+      if (canonicalJson(installed.package) !== canonicalJson(bundled.workbench)) {
+        return {
+          ok: false,
+          error: `The workbench version bound to this task (${id}@${version}) exists as both an installed signed release and a different bundled baseline, so its content is ambiguous and cannot be used.`,
+        };
+      }
+      return bundled;
+    }
+    // Verified old installed versions below a newer baseline remain available only for frozen
+    // bindings. New tasks use the bundled baseline through resolve().
+    return { ok: true, workbench: installed.package };
   }
 
   has(id: string): boolean {
     return this.resolve(id).ok;
   }
 
-  /** Active installed workbenches in snapshot order; an invalid store yields no usable entries. */
+  /** Effective active workbenches in snapshot order; built-ins remain present if installed storage is invalid. */
   list(): readonly WorkbenchPackage[] {
     const current = this.snapshot();
     return current.ok ? current.workbenches.map((entry) => entry.manifest) : [];

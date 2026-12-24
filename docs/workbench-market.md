@@ -101,7 +101,7 @@ pnpm workbench:pack --manifest .\a.json --out D:\signed\a.json --key-id official
 }
 ```
 
-索引本身不是信任根：它只负责发现。host 严格限制：索引 ≤ 256 KiB；items ≤ 128；每项 versions 1..64；未知字段、重复 id/版本/路径、非法 semver/hash/大小、非规范 path（含路径穿越或外部 URL）整体拒绝。下载的 release 还必须核对索引声明的 `bytes`、`rawSha256`、规范路径、canonical payload 摘要、Ed25519 签名、keyId、manifest 合法性，以及 manifest 的 id/version 与请求和索引一致。只有 host 配置的 base 能发起请求，客户端只传 id 和 strict semver version，不能传 URL/路径。
+发布工具生成索引时，每个 id 的 `title`/`summary` 取该批签名清单中 semver 最新版本的 `name`/`tagline`；`versions` 按 semver 升序。索引本身不是信任根：它只负责发现。host 严格限制：索引 ≤ 256 KiB；items ≤ 128；每项 versions 1..64；未知字段、重复 id/版本/路径、非法 semver/hash/大小、非规范 path（含路径穿越或外部 URL）整体拒绝。下载的 release 还必须核对索引声明的 `bytes`、`rawSha256`、规范路径、canonical payload 摘要、Ed25519 签名、keyId、manifest 合法性，以及 manifest 的 id/version 与请求和索引一致。只有 host 配置的 base 能发起请求，客户端只传 id 和 strict semver version，不能传 URL/路径。
 
 网络约束（`server/workbench/market.ts`）：只 GET、`redirect:"error"`、超时可配置（默认 8s）、非 2xx 拒绝、流式读取限大小（索引 256 KiB、单包 512 KiB）；不把原始异常、URL、文件系统路径、公钥/签名材料回显给客户端。
 
@@ -115,21 +115,22 @@ state.json               {format:"mengbot.workbench.state",formatVersion:1,workb
 <rawSha256>.pending.json 仅安装事务期间的崩溃恢复意图，不是可用版本
 ```
 
-- 每次目录解析、回滚和启动后读取都重新读取并复验已引用的每个 blob：原始 hash、规范化、摘要、签名/受信 key、manifest contract、id/version/摘要/keyId 与 state 一致。`state.json` 严格校验字段、semver、内置版本下限、active 引用等。
-- 安装顺序：校验 → 原子写 pending 意图 → 原子写不可变 blob → 原子 rename `state.json` → 删除 pending。绝不修改旧版本 blob。若写 state 失败则旧 state 保留并尽力清理新 blob/pending；若进程在 blob 已落盘、state 尚未替换时中断，pending 解释这个未提交 blob：旧 active 仍可用，未提交字节**不会被认领、列出或绑定**。没有 pending 解释的最终 blob 视为孤儿并整库 fail-closed；临时 `.tmp` 文件被忽略直至新操作替换。
-- 损坏 state/blob、缺失 blob、孤儿、非普通文件/目录、意外目录项路径异常等使存储不可用并 fail-closed；不会悄悄退回内置版本来掩盖篡改，也不在错误体里暴露 `DATA_DIR`。
-- 同 id+version：摘要相同 → 幂等成功（无状态变化）；摘要不同 → `version_conflict`。内置 id 不能安装等于或低于内置版本；只能安装严格更高的 semver 更新，内置版本始终保留为回滚基线。market-only official id 首次可安装任意严格 semver，之后 `/install` 只能严格升级。
-- `/rollback` 只能切到当前仍完整验签的**更旧**已安装版本，或内置 id 的 bundled 基线；不能用它升回较新的已安装版（用 `/install` 重新激活，同版同摘要幂等）。market-only 无内置基线时不能回滚到不存在版本。不改写任何任务绑定快照。
+- **故障隔离，不再连坐**：`state.json` 只做结构校验（字段、格式版本、semver 形状、记录形状）；不再把当前内置版本下限或 active 指向的记录是否存在当作整库结构条件。每个已装记录独立读取/复验：原始 hash、规范化、摘要、Ed25519 签名与**当前**受信 key、manifest contract 与当前 host facts、id/version/摘要/keyId 与 state 一致。任何一项失败只把该版本标为 `invalid`（原因内部归类为缺 blob、坏 blob、key 不可信、签名、manifest/host 不兼容、state 失配），不阻止其他有效版本解析/安装/回滚/激活，也不删除其字节。`state.json` 本身不可解析/字段非法、意外目录项、非普通文件/目录、无 pending 解释的孤儿等才是结构性 `store_invalid`；此时仅已装库不可用，**内置 catalog 始终独立可用**。
+- **缺/错 key**：所有已装记录因当前受信 key 不可验证时只是逐版本不可用；内置仍正常，`DATA_DIR/workbenches` 状态与 blob 不改。把正确公钥重新注入并重启 host 后，同一数据自动恢复验签与原先 active；无需重装。
+- 安装顺序：校验 → 原子写 pending 意图 → 原子写不可变 blob → 原子 rename `state.json` → 清理 pending。绝不改写其他版本 blob。若写 state 失败：只有确认新 blob 已不存在才允许删除 pending；若 blob 删除失败则**保留 pending 与 blob 两者**，由 pending 解释未提交 blob，旧 active 仍可用且未提交字节不被认领、列出或绑定。若进程在 blob 已落盘、state 尚未替换时中断，同样由 pending 解释；临时 `.tmp` 文件忽略。成功提交后清理同一 `(id,version)` 的旧 pending：包含旧 blob 遗留则一并移除，无法移除时保留成对文件并按过期意图忽略，绝不再让整库永久 invalid。没有 pending 解释的最终 blob 才视为结构性孤儿。
+- 有效 active 计算（新任务/画廊）：内置 id 只接受**当前验签且 host 兼容、版本严格高于当前内置基线**的 active 记录；active 为空、指向无效/缺失记录、版本低于或等于新内置基线、或 key 暂时不可信时，有效 active 回退当前内置版本。market-only id 无内置 fallback，active 无效时暂时没有 active（可用离线 `/activate` 选另一个已验签版本恢复）。
+- 同 id+version：已有记录摘要相同且仍有效 → 幂等；摘要不同（即使旧记录已损坏）→ `version_conflict`，绝不静默换内容。已有记录损坏但摘要/原始 raw hash 完全一致时，可在文件验签/兼容后修复该 blob 并重新激活，不改其他版本。新装内置 id 必须严格高于当前内置版本；market-only official id 首次任意严格 semver，之后 `/install`/`/activate` 不降级。
+- `/rollback` 只能切到当前仍完整验签且高于内置基线的**更旧**已安装版本，或内置 id 的 bundled 基线；不能用它升回较新版本；目标损坏返回 422 `installed_version_invalid`。`/activate` 是独立的离线恢复/升级入口（见 API）：只激活已完整验签且高于当前有效 active 的已装版本；降级只能走 `/rollback`。不改写任何任务绑定快照。
 
 实现：`server/workbench/store.ts`。语义版本只接受既有契约的严格 `x.y.z`（无 prerelease/build 标签）。
 
 ## 5. 动态目录与固定版本绑定
 
 - `server/workbench/catalog.ts` 的 `WorkbenchCatalog` 是 host 的动态权威：
-  - `resolve(id)`（新任务、启动/预检、画廊快照）：有验签通过的已安装 active 则用它，否则用 bundled builtin；market-only 需 active 已安装。
-  - `resolveBound(id, version)`：先按冻结版本在所有已安装且完整验签的版本里解析，再解析版本恰好相等的 builtin。升级/回滚后旧线程继续用旧版本，不 silently rebind。
-  - `snapshot()` 返回当前 active 全量 manifest 快照；存储异常时失败而不是给部分/降级结果。
-- `shared/workbench/enforcement.ts` 的 `resolveWorkbenchTurnPolicy` 改用 `resolveBound(binding.workbenchId,binding.workbenchVersion)`，之后照旧核对任务/角色/工具/标题并生成 turn scope；`server/runtime/chat.ts` 用动态 runtime catalog。旧绑定若不完整或对应版本丢失/损坏仍 fail-closed。
+  - `resolve(id)`（新任务、启动/预检、画廊快照）：使用有效 active（见上）；无有效已装版本时用 bundled builtin。**已装库结构性 invalid 时仍返回 bundled，不抛错、不隐藏内置。**
+  - `resolveBound(id, version)`：按冻结版本解析。内置绑定在已装库结构损坏时仍可解析 bundled；正常结构下按记录独立判断：该版本已装记录存在但 `invalid`（坏 blob/不可信 key/host facts 不兼容/state 失配）→ **fail-closed**，即使 bundled 也有同版本也不回退；记录有效且只有已装版本 → 用它（包括低于新内置基线的兼容旧签名版，仅供旧绑定）；已装记录与 bundled 恰好同版本且 canonical manifest 完全相同 → 安全返回 bundled；同版本但内容不同 → 版本绑定没有内容指纹可区分，**一律 fail-closed（ambiguous）**，不静默换内容。没有已装记录时才返回版本匹配的 bundled。
+  - `snapshot()` 返回当前有效 active 全量 manifest 快照；已装库结构损坏时返回全部 bundled 条目，而非错误或空目录。
+- `shared/workbench/enforcement.ts` 的 `resolveWorkbenchTurnPolicy` 改用 `resolveBound(binding.workbenchId,binding.workbenchVersion)`，之后照旧核对任务/角色/工具/标题并生成 turn scope；`server/runtime/chat.ts` 用动态 runtime catalog。旧绑定对应版本损坏/不兼容/同版本内容歧义时仍 fail-closed，其他版本与其他工作台不受影响。
 - 工作台任务启动/预检绑定 active 版本；升级后新任务绑定新版，旧任务保留原版；回滚 active 只影响新任务/画廊，旧绑定（包括已回滚离开的新版）只要验证完整仍可解析。
 - 启停仍由 `WorkbenchPrefsStore`（`workbench-prefs.json`）持久化；仅门禁新启动/预检，不阻止已有绑定会话继续运行，不覆盖用户选择。无需重启进程即可看到新 active。
 - 路由和聊天宿主都以动态 catalog 为准；首阶段客户端画廊仍可能读 compiled builtins，UI 代理接下方快照后切换。
@@ -148,13 +149,13 @@ state.json               {format:"mengbot.workbench.state",formatVersion:1,workb
     rawSha256?: string;                // 仅 market active：原始签名文件字节 SHA-256
   }
   ```
-  顺序：内置/被更新的官方 id（active 替代 builtin 项），随后按 id 排序的 market-only active。被回滚到内置基线时该项 `origin:"builtin"`、无摘要；旧已安装版本仍保留供旧绑定使用。
+  顺序：内置/被更新的官方 id（有效 active 替代 builtin 项），随后按 id 排序的 market-only 有效 active。被回滚到内置基线、active 无效/缺 key/低于等于新内置基线时该项 `origin:"builtin"`、无摘要；旧已安装版本字节仍保留，兼容且非歧义的版本仅供旧冻结绑定解析。已装库结构损坏时本接口仍 `200` 返回全部内置工作台。
 - `GET /api/workbenches/market` → `200 {"available":true,"workbenches":[MarketItem…]}`。host 每次代取真实静态索引并标注本地状态：
   ```ts
   interface MarketItem {
     id: string; title: string; summary: string;
     versions: { version:string; rawSha256:string; bytes:number;
-                installed:boolean; active:boolean; builtin:boolean }[];
+                installed:boolean; active:boolean; builtin:boolean; usable:boolean }[];
     installed: boolean;                // 至少有一个 market 版本已安装
     active: boolean;                   // 有 active 版本（含内置基线）
     activeVersion: string | null;
@@ -164,38 +165,67 @@ state.json               {format:"mengbot.workbench.state",formatVersion:1,workb
     updateAvailable: boolean;          // latest 严格高于当前 activeVersion
   }
   ```
-  `installed` 表示已安装记录；active 标志逐版本给出。回滚到 builtin 时若索引没列出 builtin 版本，`activeVersion` 仍为 builtin 版本、但索引内版本均 `active:false`，UI 以 `activeSource/activeVersion` 为准。不返回任意 URL/路径；不缓存安装状态。
+  `installed` 表示存在已安装记录（即使当前损坏/缺 key）；`usable` 表示该版本现在能生效（记录已验签且 host 兼容，或它就是 bundled 版本）；`active` 只标当前有效 active。缺 key/坏 blob/host 不兼容的记录会 `installed:true, usable:false, active:false`，内置仍 active。回滚到 builtin 时若索引没列出 builtin 版本，`activeVersion` 仍为 builtin 版本、但索引内版本均 `active:false`，UI 以 `activeSource/activeVersion` 为准。不返回任意 URL/路径；不缓存安装状态。市场索引需要可用受信通道；未配置/无有效 key 时 503 `market_unavailable`，已装库结构损坏时 503 `store_invalid`；均不影响 `GET /api/workbenches` 显示内置。
 - `POST /api/workbenches/install`，body **只能是** `{"id":"<lower-kebab>","version":"<strict x.y.z>"}`（其他字段/类型/`latest`/路径/URL → 400 `bad_request`）。版本必须存在于刚取得的受信索引中，否则 404 `release_not_found`。成功 `200 {"ok":true,"id":…,"version":…,"idempotent":boolean}`。
 - `POST /api/workbenches/rollback`，同一 strict body，纯本地不触网。成功 `200 {"ok":true,"id":…,"version":…,"idempotent":boolean}`。
+- `POST /api/workbenches/activate`，同一 strict body；**需管理员 scope**，纯本地不触网、不需要市场配置。只可激活仍完整验签且严格高于当前有效 active 的已装版本（内置 id 还必须高于当前内置基线）；成功 `200 {"ok":true,"id":…,"version":…,"idempotent":boolean}`。它可用于离线切回已装的更高版，或在原 active blob 损坏、有效 active 已回退 builtin 时激活另一个仍有效的已装版本恢复；较旧目标返回 409 `rollback_not_allowed`（降级用 `/rollback`），损坏目标 422 `installed_version_invalid`，缺失 404 `version_not_installed`。
+- `POST /api/workbenches/reset-installed`，无请求体；**需管理员 scope**。仅处理 `DATA_DIR/workbenches`：若存在，将其原子 rename 到同父目录的隔离备份 `workbenches.quarantine-<timestamp>-<random>`，不递归删除、不碰 `bots.json`、消息、projects、`workbench-prefs.json`、附件等外部数据。成功 `200 {"ok":true,"reset":boolean,"backupCreated":boolean}`（目录不存在时两者 false）；响应不含任何绝对路径。成功后当前 runtime/store/catalog 立即以空已装库工作，内置正常，可重新安装。rename 失败返回 503 `store_unavailable` 且不退回删除；不会自动恢复旧备份。
 
 常见错误状态/码：
 
 | HTTP | code | 含义 |
 |---|---|---|
 | 400 | `bad_request` | body 非严格 `{id,version}` 或格式不合法 |
+| 403 | `admin_required` | `/activate` 或 `/reset-installed` 缺少管理员 scope |
 | 404 | `release_not_found` | 索引/市场没有该 id+version |
 | 422 | `release_invalid` | 下载字节、大小、hash、canonical、签名、keyId、manifest、id/version 任一不符 |
+| 422 | `installed_version_invalid` | rollback/activate 选中的已装版本验签、blob、state 或 host facts 校验失败 |
 | 502 | `market_invalid` | 配置的市场返回坏索引（字段/路径/重复/超限等） |
 | 503 | `market_unavailable` | 未配置受信 base/key，或上游/超时/非 2xx/流中断 |
 | 409 | `version_conflict` | 同版不同摘要、低于/等于内置版本、与已装记录冲突 |
 | 409 | `downgrade_not_allowed` | `/install` 试图降到当前 active 以下 |
 | 409 | `rollback_not_allowed` | 回滚目标不是更旧版本（或 market-only 无基线可用） |
 | 404 | `version_not_installed` | 回滚目标既不是已装版本也不是内置基线 |
-| 503 | `store_invalid` / `store_unavailable` | 本地目录完整性失败/存储不可写；不会回显路径或原始异常 |
+| 503 | `store_invalid` / `store_unavailable` | 已装库结构完整性失败/存储不可写；`GET /api/workbenches` 仍返回 bundled，`/reset-installed` 可恢复结构损坏；不会回显路径或原始异常 |
 
 既有 `/api/workbenches/prefs`、`/tasks`（GET 预检/POST 启动）、`/projects…`、artifacts API 保持原形状与 Team Cloud visibility。安装只影响本机全局可用的工作台目录。
 
 ## 7. 给画廊/商城 UI 代理的接口注意点
 
 - 动态数据源：`GET /api/workbenches` 的 `entry.manifest` 直接替代客户端 compiled builtins 作为「已可用工作台」快照；保留 `origin/active/digest/rawSha256` 用于标识来源。不要把 manifest 当第二套 i18n key 解析：包内是具体规范文案。
-- 市场页读 `GET /api/workbenches/market`；安装按钮只提交 `{id,version}`，成功后刷新以上两个 GET（以及需要时任务预检）。回滚成功同样刷新快照/市场标注。
-- 市场不可用（503/502）显示真实不可用/重试，不显示“已安装”；`updateAvailable` 只表示有更高版本可装。索引可能没有内置版本条目，逐版本 `active` 可能全 false，以 `activeSource/activeVersion` 为准。
+- 市场页读 `GET /api/workbenches/market`；安装按钮只提交 `{id,version}`，成功后刷新以上两个 GET（以及需要时任务预检）。回滚、管理员激活或重置成功同样刷新快照/市场标注。
+- 市场不可用（503/502）显示真实不可用/重试，不显示“已安装”；`installed:true` 但 `usable:false` 表示本机记录当前验签/host 不兼容（例如缺 key），不要显示成可用 active，也不要自动卸载。`updateAvailable` 只表示有更高版本可装。索引可能没有内置版本条目，逐版本 `active` 可能全 false，以 `activeSource/activeVersion` 为准。
+- `/rollback` 只向下；需要离线切回已安装的更高版本时由管理员调用 `POST /api/workbenches/activate`（body 同 `{id,version}`）。`/reset-installed` 是管理员恢复入口，不是普通卸载按钮；UI 可不在普通市场页暴露，或明确二次确认并仅对管理员显示。
 - 任务启动/预检/绑定/运行时仍由 host 决定；UI 不应提交版本、工具、角色或作用域。旧任务列表仍显示其冻结标题/角色，升级/回滚不要求也不允许重绑。
 - 当前轮未改任何商城/画廊 UI、旧 pay market 类型或 `apps/market` 构建；没有新增上传/审核/付费/第三方代码入口。
 
-## 8. 验证与尚未具备的生产条件
+## 8. 运维恢复 Runbook
 
-`server/workbench/workbench-market.e2e.test.ts` 使用真实 CLI 发布器、运行时临时生成 Ed25519 keypair、真实 Node HTTP server（127.0.0.1 随机端口）、真实磁盘临时 `DATA_DIR` 与真实网络栈，覆盖：发现/安装/重启重新验签/偏好门禁/严格更新/内置和市场独占 ID 回滚/冻结绑定、篡改原始字节/签名/keyId/envelope/manifest 未知字段/id/version 不匹配、索引坏 JSON/路径穿越/外部 URL/未知字段/重复/超限/大小或哈希不符、同版改内容/覆盖 builtin/降级、非 2xx/重定向/超时、临时写残留、崩溃 pending 恢复、坏 state/坏旧 blob/孤儿/异常路径与错误体不泄漏路径。现有 workbench contract/runtime/policy/enforcement/projects/routes 测试同步回归。
+### 8.1 密钥轮换 / 缺 key
+
+1. 旧公钥在轮换窗口内继续保留于 `MB_WORKBENCH_TRUSTED_KEYS`，同时加入新公钥；重启 host 让信任配置生效。用新私钥/keyId 签新版本并发布；已装旧签名在旧公钥仍在时可验证，新装版本用新公钥验证。
+2. 只有确认不再需要验证对应旧已装版本后，才从受信映射移除旧公钥。若只是漏配/配错 key：内置仍可用，数据完全不删；恢复正确公钥并重启即可让原已装 active 回归。不要用 reset 处理单纯缺 key，否则会把可恢复的已装版本移动进隔离备份。
+3. 已装版本 `keyId` 不在当前受信映射时只隔离该版本；绑定旧任务的 turn fail-closed，不会退回同版本 bundled 或执行未验证内容。
+
+### 8.2 内置基线上调
+
+- 新 bundled 版本严格高于已装 active：正常重启后新任务/画廊用新 builtin；已装高版仍可用。若内置升到与某个已装签名版本相同：有效 active 总是 bundled（绝不同版覆盖）；兼容的旧签名版本低于基线时只供其冻结绑定解析。同版本若 bundled 与旧签名内容不同，该 id+version 的旧式绑定（仅含 id+version，无内容指纹）按歧义 fail-closed，其他版本/工作台继续。若确认要让该内置版本可启动新任务，管理员先在评审后执行 `reset-installed`（隔离旧已装）或发布一个与旧签名内容完全一致的 bundled（canonical manifest 相同才视作无歧义）；不要手改 state 把旧记录丢掉。
+- 内置升到更高新版本使旧已装记录低于/等于基线时，`state.json` 保留旧记录与 blob，不因旧版不再 active 而报结构损坏；旧绑定是否可运行仅取决于该旧版本当前仍验签且 host facts 兼容、且不与 bundled 同版本异内容。
+
+### 8.3 单个已装记录损坏 / host facts 不兼容
+
+- 坏签名、缺/坏 blob、key 暂不可信、host 范围/能力不兼容：只有该版本标记无效，旧绑定 fail-closed；其他有效版本、内置、市场发现及新装健康版本继续。`rollback`/`activate` 到无效目标返回 422 `installed_version_invalid` 且不改 state。
+- 若无效的是原 active：内置 id 自动回退 bundled；market-only 无 active。可离线 `/activate` 另一个已验签且高于内置基线的已装版本恢复；或安装严格更高健康版；或对同一版本、同一摘要与 raw bytes 的签名包重装修复 blob。不可修复时用管理员 reset，将整个旧库移入隔离备份后重装。
+
+### 8.4 结构性损坏 / 不可恢复库
+
+- 症状：`GET /api/workbenches` 仍返回 bundled（正常），但 `GET /api/workbenches/market`、`/install`、`/rollback`、`/activate` 对已装库返回 503 `store_invalid`；常见原因是 `state.json` 非 JSON/字段非法、意外路径/目录、无 pending 解释的孤儿 blob。已装绑定无法确认时不执行，内置继续可用。
+- 管理员（host `/activate`/`/reset-installed` 需 admin scope）调用 `POST /api/workbenches/reset-installed`（无 body）。store 在互斥锁内只对 `DATA_DIR/workbenches` 做同父目录原子 rename 到 `workbenches.quarantine-<timestamp>-<random>`，不删除；响应 `{ok:true,reset:true,backupCreated:true}` 不含路径。失败则 503 且不会删数据。
+- 成功后当前进程无需重启：catalog 立即看到空已装库并正常提供内置；市场可重新安装。旧已装版本冻结的绑定在重装对应同版同内容前保持 fail-closed。`bots.json`、消息库、projects、`workbench-prefs.json`、附件等均未被 reset 触碰；需要人工取证/恢复时在主机文件系统找到隔离备份目录另行处理，不要直接把损坏目录放回运行路径。`reset-installed` 再次调用且无已装目录时幂等返回 `reset:false,backupCreated:false`。
+
+## 9. 验证与尚未具备的生产条件
+
+`server/workbench/workbench-market.e2e.test.ts` 使用真实 CLI 发布器、运行时临时生成 Ed25519 keypair、真实 Node HTTP server（127.0.0.1 随机端口）、真实磁盘临时 `DATA_DIR` 与真实网络栈。除原有签名/市场/升级回滚/篡改/索引/超时/路径攻击外，新增真实磁盘+新 runtime 覆盖：内置基线升到同版异内容（active 回 bundled、歧义旧绑定 fail-closed、同内容不歧义）、更高基线（旧兼容签名仅冻结绑定可用、新任务用新内置）、缺/错 key（内置可用、数据不变、恢复 key 自动恢复 active）、host facts 不兼容单版本隔离且其他有效版继续、坏旧 blob 时安装/回滚其他版本不受阻、管理员 reset 原子隔离并保留外部哨兵文件、pending 无/有旧 blob 两态重签清理、写 state 与 blob 删除故障注入（两者保留或两者清理、重启有效）、离线 `/activate` 与坏 active 恢复、CLI 索引 title/summary 取最新版。现有 workbench contract/runtime/policy/enforcement/projects/routes 测试同步回归。
 
 **上线前仍缺（本轮明确未做）**：
 

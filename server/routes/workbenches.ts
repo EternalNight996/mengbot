@@ -331,10 +331,12 @@ export function createWorkbenchRoutes(deps: WorkbenchRouteDeps): RouteHandler {
     const isMarket = path === "/api/workbenches/market";
     const isInstall = path === "/api/workbenches/install";
     const isRollback = path === "/api/workbenches/rollback";
+    const isActivate = path === "/api/workbenches/activate";
+    const isReset = path === "/api/workbenches/reset-installed";
     const isPrefs = path === "/api/workbenches/prefs";
     const isTasks = path === "/api/workbenches/tasks";
     const isProjects = path === "/api/workbenches/projects" || path.startsWith("/api/workbenches/projects/");
-    if (!isRoot && !isMarket && !isInstall && !isRollback && !isPrefs && !isTasks && !isProjects) return PASS;
+    if (!isRoot && !isMarket && !isInstall && !isRollback && !isActivate && !isReset && !isPrefs && !isTasks && !isProjects) return PASS;
 
     if (isRoot) {
       if (method !== "GET") return json(res, 405, { code: "method_not_allowed", error: "Use GET for workbenches." });
@@ -373,6 +375,28 @@ export function createWorkbenchRoutes(deps: WorkbenchRouteDeps): RouteHandler {
       const result = await deps.store.rollback(record.id, record.version);
       if (!result.ok) return json(res, result.status, { code: result.code, error: result.error });
       return json(res, 200, { ok: true, id: result.id, version: result.version, idempotent: result.idempotent });
+    }
+
+    if (isActivate) {
+      if (method !== "POST") return json(res, 405, { code: "method_not_allowed", error: "Use POST to activate an installed workbench release." });
+      if (!auth.scopes.includes("admin")) return json(res, 403, { code: "admin_required", error: "Administrator access is required to activate an installed workbench." });
+      const record = await readRecord(req);
+      if (!record || Object.keys(record).some((key) => key !== "id" && key !== "version") || !validReleaseTarget(record)) {
+        return json(res, 400, { code: "bad_request", error: "Expected {\"id\": string, \"version\": string}." });
+      }
+      if (!deps.store) return json(res, 503, { code: "store_unavailable", error: "Workbench installation storage is not available right now." });
+      const result = await deps.store.activate(record.id, record.version);
+      if (!result.ok) return json(res, result.status, { code: result.code, error: result.error });
+      return json(res, 200, { ok: true, id: result.id, version: result.version, idempotent: result.idempotent });
+    }
+
+    if (isReset) {
+      if (method !== "POST") return json(res, 405, { code: "method_not_allowed", error: "Use POST to reset the installed workbench store." });
+      if (!auth.scopes.includes("admin")) return json(res, 403, { code: "admin_required", error: "Administrator access is required to reset installed workbenches." });
+      if (!deps.store) return json(res, 503, { code: "store_unavailable", error: "Workbench installation storage is not available right now." });
+      const result = await deps.store.resetInstalled();
+      if (!result.ok) return json(res, result.status, { code: result.code, error: result.error });
+      return json(res, 200, { ok: true, reset: result.reset, backupCreated: result.backupCreated });
     }
 
     if (isPrefs && method === "GET") {

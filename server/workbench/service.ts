@@ -3,7 +3,7 @@
 import { compareSemver, parseSemver } from "../../shared/workbench/contract.ts";
 import type { WorkbenchRegistry } from "../../shared/workbench/registry.ts";
 import { WorkbenchMarketError, type WorkbenchMarketChannel } from "./market.ts";
-import { workbenchStoreMessage, workbenchStoreStatus, type WorkbenchStore } from "./store.ts";
+import { effectiveInstalledActive, workbenchStoreMessage, workbenchStoreStatus, type WorkbenchStore } from "./store.ts";
 
 export interface WorkbenchMarketVersionView {
   version: string;
@@ -12,6 +12,8 @@ export interface WorkbenchMarketVersionView {
   installed: boolean;
   active: boolean;
   builtin: boolean;
+  /** True when this version can actually be active: a verified installed record, or the bundled version. */
+  usable: boolean;
 }
 
 export interface WorkbenchMarketItemView {
@@ -78,8 +80,10 @@ export function createWorkbenchMarketService(input: {
       const workbenches = index.items.map((item): WorkbenchMarketItemView => {
         const record = local.snapshot.byId.get(item.id);
         const bundled = builtins.resolve(item.id);
-        const builtinVersion = bundled.ok ? bundled.workbench.version : null;
-        const activeInstalled = record?.active ?? null;
+        const builtin = bundled.ok ? bundled.workbench : undefined;
+        const builtinVersion = builtin?.version ?? null;
+        const effective = effectiveInstalledActive(record, builtin);
+        const activeInstalled = effective?.version ?? null;
         const activeVersion = activeInstalled ?? builtinVersion;
         const activeSource: "builtin" | "market" | null = activeInstalled ? "market" : builtinVersion ? "builtin" : null;
         let latest = item.versions[0]!;
@@ -90,14 +94,18 @@ export function createWorkbenchMarketService(input: {
           id: item.id,
           title: item.title,
           summary: item.summary,
-          versions: item.versions.map((entry) => ({
-            version: entry.version,
-            rawSha256: entry.rawSha256,
-            bytes: entry.bytes,
-            installed: record?.versions.has(entry.version) ?? false,
-            active: entry.version === activeVersion,
-            builtin: entry.version === builtinVersion,
-          })),
+          versions: item.versions.map((entry) => {
+            const installedRecord = record?.versions.get(entry.version);
+            return {
+              version: entry.version,
+              rawSha256: entry.rawSha256,
+              bytes: entry.bytes,
+              installed: installedRecord !== undefined,
+              active: entry.version === activeVersion,
+              builtin: entry.version === builtinVersion,
+              usable: installedRecord ? installedRecord.status === "valid" : entry.version === builtinVersion,
+            };
+          }),
           installed: (record?.versions.size ?? 0) > 0,
           active: activeVersion !== null,
           activeVersion,
