@@ -6,6 +6,7 @@ import {
   pickWorkbenchAssistant,
   hostAppVersion,
   workbenchDraftId,
+  workbenchForDisplay,
 } from "./workbench-host";
 
 const registry = () => officialWorkbenchRegistry("en");
@@ -38,6 +39,44 @@ describe("workbench host facts", () => {
     const module = await import("./workbench-host");
     for (const removed of ["workbenchStateStore", "setWorkbenchEnabled", "useWorkbenchEnabled", "launchWorkbenchTask", "workbenchEnvelopeCopy"]) {
       expect(module).not.toHaveProperty(removed);
+    }
+  });
+});
+
+describe("workbenchForDisplay", () => {
+  it("never rewrites a market manifest: its signed canonical copy is shown as plain data", () => {
+    const marketManifest = officialWorkbenchRegistry("en").list()[0]!;
+    expect(workbenchForDisplay(marketManifest, "market", "zh")).toBe(marketManifest);
+  });
+
+  it("overlays only built-in descriptive copy when id and version match, keeping host ids, tools and prompts", async () => {
+    const { loadLocale } = await import("./i18n");
+    await loadLocale("zh");
+    try {
+      const hostSnapshot = officialWorkbenchRegistry("en").list()[0]!;
+      const translated = officialWorkbenchRegistry("zh").list()[0]!;
+      const shown = workbenchForDisplay(hostSnapshot, "builtin", "zh");
+      expect(shown.name).toBe(translated.name);
+      expect(shown.name).not.toBe(hostSnapshot.name);
+      expect(shown.tagline).toBe(translated.tagline);
+      expect(shown.home.hero.title).toBe(translated.home.hero.title);
+      expect(shown.home.quickGroups[0]!.title).toBe(translated.home.quickGroups[0]!.title);
+      expect(shown.home.quickGroups[0]!.tasks[0]!.title).toBe(translated.home.quickGroups[0]!.tasks[0]!.title);
+      expect(shown.home.experts[0]!.name).toBe(translated.home.experts[0]!.name);
+      // Everything binding-relevant stays exactly the host snapshot's own data.
+      for (const field of ["id", "version", "icon", "host", "tools", "capabilities", "permissions", "source"] as const) {
+        expect(shown[field]).toEqual(hostSnapshot[field]);
+      }
+      expect(shown.home.quickGroups.map((group) => [group.id, group.tasks.map((task) => [task.id, task.roleId, task.prompt, task.tools])]))
+        .toEqual(hostSnapshot.home.quickGroups.map((group) => [group.id, group.tasks.map((task) => [task.id, task.roleId, task.prompt, task.tools])]));
+      expect(shown.home.experts.map((expert) => [expert.id, expert.instructions]))
+        .toEqual(hostSnapshot.home.experts.map((expert) => [expert.id, expert.instructions]));
+
+      // A different active version (for example a market release) is never overlaid with bundled copy.
+      const newer = { ...hostSnapshot, version: "9.9.9", name: "Canonical newer copy" };
+      expect(workbenchForDisplay(newer, "builtin", "zh")).toBe(newer);
+    } finally {
+      await loadLocale("en");
     }
   });
 });

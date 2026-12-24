@@ -29,10 +29,16 @@ import {
   type WorkbenchPrefsSnapshot,
   type WorkbenchTaskCheck,
 } from "@/lib/workbench-api";
-import { officialWorkbenchRegistry, pickWorkbenchAssistant } from "@/lib/workbench-host";
+import { pickWorkbenchAssistant, workbenchForDisplay } from "@/lib/workbench-host";
+import { loadWorkbenchCatalog, useWorkbenchCatalog } from "@/lib/workbench-catalog";
 import { cn } from "@/lib/cn";
 import { useStore } from "@/state/store";
-import { WORKBENCH_HOST_CAPABILITIES, workbenchToolShortName, type WorkbenchPackage } from "../../shared/workbench/index.ts";
+import {
+  WORKBENCH_HOST_CAPABILITIES,
+  WORKBENCH_HOST_TOOLS,
+  workbenchToolShortName,
+  type WorkbenchPackage,
+} from "../../shared/workbench/index.ts";
 import { WorkbenchProjects, type WorkbenchProjectsLoadState } from "./WorkbenchProjects";
 
 const WORKBENCH_ICONS: Record<string, LucideIcon> = {
@@ -119,12 +125,14 @@ function EnabledSwitch({ workbench, prefs }: { workbench: WorkbenchPackage; pref
   );
 }
 
-function GalleryCard({ workbench, prefs }: { workbench: WorkbenchPackage; prefs: WorkbenchPrefsSnapshot }) {
+function GalleryCard({ workbench, origin, prefs }: { workbench: WorkbenchPackage; origin: "builtin" | "market"; prefs: WorkbenchPrefsSnapshot }) {
   const { dispatch } = useStore();
   const enabled = prefs.status === "ready" && prefs.enabled[workbench.id] !== false;
   return (
     <article
       data-workbench-card={workbench.id}
+      data-workbench-origin={origin}
+      data-workbench-card-version={workbench.version}
       className="flex flex-col gap-3 rounded-xl border border-hairline/40 bg-card p-4 transition-colors hover:bg-raised/40"
     >
       <div className="flex items-start gap-3">
@@ -134,7 +142,9 @@ function GalleryCard({ workbench, prefs }: { workbench: WorkbenchPackage; prefs:
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-[16px] font-semibold text-ink">{workbench.name}</h2>
-            <span className="rounded-full bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent">{t("workbench.gallery.builtIn")}</span>
+            <span className="rounded-full bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent">
+              {t(origin === "market" ? "workbench.gallery.fromMarket" : "workbench.gallery.builtIn")}
+            </span>
           </div>
           <p className="mt-0.5 text-[12px] text-ink-tertiary">{t("workbench.gallery.version", { version: workbench.version })}</p>
         </div>
@@ -162,9 +172,30 @@ function GalleryCard({ workbench, prefs }: { workbench: WorkbenchPackage; prefs:
   );
 }
 
+/** Shared alert for a catalog read/refresh that did not answer, with a retry that asks the host again. */
+function CatalogError({ retained }: { retained: boolean }) {
+  return (
+    <div role="alert" data-workbench-catalog-error className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">
+      <span>{t(retained ? "workbench.catalog.refreshFailed" : "workbench.catalog.loadFailed")}</span>
+      <button
+        type="button"
+        data-workbench-catalog-retry
+        onClick={() => void loadWorkbenchCatalog(true)}
+        className="rounded-lg border border-danger/30 px-2.5 py-1 text-[12px] font-medium"
+      >
+        {t("workbench.catalog.retry")}
+      </button>
+    </div>
+  );
+}
+
 function WorkbenchGallery() {
-  const workbenches = officialWorkbenchRegistry().list();
+  // The host's active catalog is the only source of gallery cards: bundled built-ins, an active
+  // signed market release replacing one, and market-only official workbenches all arrive here.
+  const catalog = useWorkbenchCatalog();
   const prefs = useHostPrefs();
+  const hasEntries = catalog.entries.length > 0;
+  const initialLoading = !hasEntries && (catalog.status === "idle" || catalog.status === "loading");
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 animate-pop-in">
@@ -185,13 +216,27 @@ function WorkbenchGallery() {
             </button>
           </div>
         )}
-        {workbenches.length === 0 ? (
-          <div className="mt-6 rounded-xl border border-hairline/40 bg-card px-4 py-6 text-center text-[13px] text-ink-secondary">
+        {catalog.status === "error" && <CatalogError retained={hasEntries} />}
+        {initialLoading && (
+          <div role="status" data-workbench-catalog-loading className="mt-6 rounded-xl border border-hairline/40 bg-card px-4 py-6 text-center text-[13px] text-ink-secondary">
+            {t("workbench.catalog.loading")}
+          </div>
+        )}
+        {catalog.status === "ready" && !hasEntries && (
+          <div data-workbench-empty className="mt-6 rounded-xl border border-hairline/40 bg-card px-4 py-6 text-center text-[13px] text-ink-secondary">
             {t("workbench.gallery.empty")}
           </div>
-        ) : (
+        )}
+        {hasEntries && (
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            {workbenches.map((workbench) => <GalleryCard key={workbench.id} workbench={workbench} prefs={prefs} />)}
+            {catalog.entries.map((entry) => (
+              <GalleryCard
+                key={entry.manifest.id}
+                workbench={workbenchForDisplay(entry.manifest, entry.origin)}
+                origin={entry.origin}
+                prefs={prefs}
+              />
+            ))}
           </div>
         )}
         <p className="mt-5 text-[12px] leading-relaxed text-ink-tertiary">{t("workbench.gallery.officialOnly")}</p>
@@ -223,7 +268,18 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
   const [projectsLoad, setProjectsLoad] = useState<WorkbenchProjectsLoadState>({ status: "loading", projects: [], error: null });
   const [projectsToken, setProjectsToken] = useState(0);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const capabilities = WORKBENCH_HOST_CAPABILITIES.filter((capability) => workbench.capabilities.includes(capability.id));
+  // Derived from the manifest's own capability list: a market release may advertise a capability the
+  // bundled packages do not use. Known ids get their localized label; unknown ids stay plain text.
+  const capabilities = workbench.capabilities.map((id) => {
+    const known = WORKBENCH_HOST_CAPABILITIES.find((capability) => capability.id === id);
+    const capabilityTools = known ? known.tools : WORKBENCH_HOST_TOOLS.filter((tool) => tool.capabilityId === id).map((tool) => tool.selector);
+    return {
+      id,
+      label: known ? t(known.labelKey as LocaleKey) : id,
+      mode: known ? known.mode : capabilityTools.length > 0 ? "tool" as const : "chat" as const,
+      tools: capabilityTools,
+    };
+  });
 
   // Projects live in the host's local project book, scoped to this official workbench. Nothing is
   // invented client-side: the list is replaced only by a successful host answer.
@@ -285,7 +341,7 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
       () => { if (!cancelled) setChecks({ status: "error", tasks: {} }); },
     );
     return () => { cancelled = true; };
-  }, [workbench.id, assistantId, prefsReady, enabled, reloadToken, targetProjectId]);
+  }, [workbench.id, workbench.version, assistantId, prefsReady, enabled, reloadToken, targetProjectId]);
 
   const startTask = async (taskId: string) => {
     if (launchingRef.current || !assistant || !enabled) return;
@@ -467,7 +523,7 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
               {capabilities.map((capability) => (
                 <div key={capability.id} className="flex items-start justify-between gap-3 rounded-xl border border-hairline/40 bg-card px-3.5 py-2.5">
                   <div className="min-w-0">
-                    <div className="text-[13px] font-medium text-ink">{t(capability.labelKey as LocaleKey)}</div>
+                    <div className="text-[13px] font-medium text-ink">{capability.label}</div>
                     {capability.tools.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1.5">
                         {capability.tools.map((tool) => (
@@ -535,7 +591,7 @@ function WorkbenchHomeView({ workbench }: { workbench: WorkbenchPackage }) {
  */
 export function WorkbenchPage() {
   const { state, dispatch } = useStore();
-  const registry = officialWorkbenchRegistry();
+  const catalog = useWorkbenchCatalog();
   const focus = state.workbenchFocus;
   if (focus.view === "gallery") {
     return (
@@ -544,24 +600,49 @@ export function WorkbenchPage() {
       </main>
     );
   }
-  const resolved = registry.resolve(focus.workbenchId);
+  const entry = catalog.entries.find((candidate) => candidate.manifest.id === focus.workbenchId);
+  const loading = catalog.status === "idle" || catalog.status === "loading";
+  const backButton = (
+    <button
+      type="button"
+      onClick={() => dispatch({ type: "showWorkbenches" })}
+      className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white"
+    >
+      <ArrowLeft size={14} aria-hidden="true" />{t("workbench.home.back")}
+    </button>
+  );
   return (
     <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink animate-workspace-in">
-      {resolved.ok ? (
-        <WorkbenchHomeView key={resolved.workbench.id} workbench={resolved.workbench} />
+      {entry ? (
+        // A new active version or content gets a fresh home: its preflight, projects and task cards
+        // must come from the manifest the host would bind now, not from the version opened earlier.
+        <WorkbenchHomeView
+          key={`${entry.manifest.id}@${entry.manifest.version}:${entry.rawSha256 ?? entry.digest ?? entry.origin}`}
+          workbench={workbenchForDisplay(entry.manifest, entry.origin)}
+        />
+      ) : loading ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-8 animate-pop-in">
+            <div role="status" data-workbench-catalog-loading className="rounded-xl border border-hairline/40 bg-card px-4 py-5 text-[13px] text-ink-secondary">
+              {t("workbench.catalog.loading")}
+            </div>
+            {backButton}
+          </div>
+        </div>
+      ) : catalog.status === "error" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-8 animate-pop-in">
+            <CatalogError retained={false} />
+            {backButton}
+          </div>
+        </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-8 animate-pop-in">
-            <div role="alert" className="rounded-xl border border-hairline/40 bg-card px-4 py-5 text-[13px] text-ink-secondary">
+            <div role="alert" data-workbench-not-found className="rounded-xl border border-hairline/40 bg-card px-4 py-5 text-[13px] text-ink-secondary">
               {t("workbench.home.notFound")}
             </div>
-            <button
-              type="button"
-              onClick={() => dispatch({ type: "showWorkbenches" })}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white"
-            >
-              <ArrowLeft size={14} aria-hidden="true" />{t("workbench.home.back")}
-            </button>
+            {backButton}
           </div>
         </div>
       )}

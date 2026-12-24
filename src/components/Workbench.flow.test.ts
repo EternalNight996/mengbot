@@ -58,9 +58,40 @@ vi.mock("@/lib/workbench-api", async (importOriginal) => {
   };
 });
 
+const catalogHost = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  interface Snapshot { status: "idle" | "loading" | "ready" | "error"; entries: unknown[]; error: string | null; refreshing: boolean }
+  const state = {
+    snapshot: { status: "ready", entries: [], error: null, refreshing: false } as Snapshot,
+    load: vi.fn((_force?: boolean) => Promise.resolve()),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    getSnapshot: () => state.snapshot,
+    setSnapshot(next: Snapshot) {
+      state.snapshot = next;
+      for (const listener of listeners) listener();
+    },
+  };
+  return state;
+});
+
+vi.mock("@/lib/workbench-catalog", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return {
+    useWorkbenchCatalog: () => useSyncExternalStore(catalogHost.subscribe, catalogHost.getSnapshot, catalogHost.getSnapshot),
+    loadWorkbenchCatalog: catalogHost.load,
+  };
+});
+
 import { replaceComposerDraftText, currentDraftText } from "@/lib/drafts";
+import { officialWorkbenchRegistry } from "@/lib/workbench-host";
 import { WorkbenchPage } from "./WorkbenchPage";
 import { WorkbenchSessionBar } from "./WorkbenchSessionBar";
+
+/** The host's bundled catalog, exactly as `GET /api/workbenches` would list it. */
+const BUILTIN_CATALOG = officialWorkbenchRegistry("en").list().map((manifest) => ({ manifest, origin: "builtin" as const, active: true as const }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -108,6 +139,8 @@ function setHome(botId = "flow-bot", threadId = "flow-thread"): void {
 
 beforeEach(() => {
   fixture.dispatch.mockReset();
+  catalogHost.load.mockClear();
+  catalogHost.setSnapshot({ status: "ready", entries: BUILTIN_CATALOG, error: null, refreshing: false });
   host.load.mockClear();
   host.setEnabled.mockReset();
   host.launch.mockReset();

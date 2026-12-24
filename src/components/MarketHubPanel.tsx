@@ -7,6 +7,7 @@ import { MarketTemplateCard } from "./MarketTemplateCard";
 import { MarketEntryDialog } from "./MarketEntryDialog";
 import { MarketSubmitDialog } from "./MarketSubmitDialog";
 import { MarketSubmissionsDialog } from "./MarketSubmissionsDialog";
+import { WorkbenchMarketPanel } from "./WorkbenchMarketPanel";
 import { ReadyBotGallery } from "./ReadyBotGallery";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { api, useStore } from "@/state/store";
@@ -49,6 +50,7 @@ const TAB_LABELS = {
   apps: "marketHub.tab.apps",
   templates: "marketHub.tab.templates",
   mcp: "marketHub.tab.mcp",
+  workbenches: "marketHub.tab.workbenches",
 } as const;
 
 type LibraryState =
@@ -265,6 +267,8 @@ export function MarketHubPanel() {
       if (kinds.some((kind) => libraries[kind].phase !== "ready")) return null;
       return kinds.reduce((sum, kind) => sum + (libraries[kind].phase === "ready" ? libraries[kind].list.total : 0), 0);
     }
+    // Official workbenches are a separate host-owned shelf: their count is not part of the community market libraries.
+    if (value === "workbenches") return null;
     const current = libraries[value];
     // The apps tab carries the apps this build ships above the market's own, so the badge counts both.
     if (value === "apps") return current.phase === "ready" ? current.list.total + BUILTIN_APPS.length : null;
@@ -300,20 +304,23 @@ export function MarketHubPanel() {
             </div>
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0 sm:justify-end">
-            <button type="button" data-hub-my-submissions onClick={() => setSubmissionsOpen(true)}
-              className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink">
-              {t("marketHub.mySubmissions")}
-            </button>
-            <button type="button" data-hub-submit disabled={submitBusy} onClick={() => void openSubmit()}
-              className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-50">
-              {submitBusy ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} aria-hidden="true" />}
-              {t("marketHub.submit")}
-            </button>
-            <button type="button" data-hub-community-repo onClick={() => void openExternalLink(MARKET_URL)}
-              aria-label={t("marketHub.communityRepositoryAria")}
-              className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink">
-              {t("marketHub.communityRepository")}<ArrowUpRight size={12} aria-hidden="true" />
-            </button>
+            {/* Workbenches are official-only and distributed by the host: no community submission or repository entry here. */}
+            {tab !== "workbenches" && <>
+              <button type="button" data-hub-my-submissions onClick={() => setSubmissionsOpen(true)}
+                className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink">
+                {t("marketHub.mySubmissions")}
+              </button>
+              <button type="button" data-hub-submit disabled={submitBusy} onClick={() => void openSubmit()}
+                className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-50">
+                {submitBusy ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} aria-hidden="true" />}
+                {t("marketHub.submit")}
+              </button>
+              <button type="button" data-hub-community-repo onClick={() => void openExternalLink(MARKET_URL)}
+                aria-label={t("marketHub.communityRepositoryAria")}
+                className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink">
+                {t("marketHub.communityRepository")}<ArrowUpRight size={12} aria-hidden="true" />
+              </button>
+            </>}
             <div className="flex rounded-xl bg-raised/70 p-0.5" role="group" aria-label={t("marketHub.sourceAria")}>
               <button type="button" data-hub-source="market" aria-pressed={source === "market"} onClick={() => setSource("market")}
                 className={source === "market" ? "rounded-[10px] bg-card px-3 py-1 text-[12px] font-medium text-ink shadow-sm" : "rounded-[10px] px-3 py-1 text-[12px] text-ink-secondary hover:text-ink"}>
@@ -331,7 +338,7 @@ export function MarketHubPanel() {
 
         <div className="flex flex-wrap items-center gap-3 px-4 sm:px-8">
           <div className="flex w-full max-w-full overflow-x-auto rounded-xl bg-raised/70 p-1 sm:w-fit" role="tablist" aria-label={t("marketHub.tabsAria")}>
-            {(["templates", "skills", "apps", "mcp"] as const).map((value) => {
+            {(["templates", "skills", "apps", "mcp", "workbenches"] as const).map((value) => {
               const count = tabCount(value);
               return <button key={value} type="button" role="tab" aria-selected={tab === value} data-hub-tab={value}
                 onClick={() => selectMarketHubTab(value)}
@@ -468,6 +475,8 @@ export function MarketHubPanel() {
               onAdd={(entry) => void addMcp(entry)}
               onDetails={(entry) => setDocEntry({ entry })} />
           </>}
+
+          {tab === "workbenches" && <WorkbenchMarketPanel query={search} source={source} />}
 
           {source === "local" && tab === "skills" && <LocalSection
             id="skills" kind="skills" title={t("marketHub.tab.skills")} rows={installedSkillRows}

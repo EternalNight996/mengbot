@@ -2,8 +2,8 @@
 // palette. Window chrome, not workspace data, so it lives here instead of the workspace reducer.
 import { useSyncExternalStore } from "react";
 
-/** The four places the panel keeps together: templates (workflow packs first), skills, apps and MCP servers. */
-export type MarketHubTab = "skills" | "apps" | "templates" | "mcp";
+/** The shelves the panel keeps together: templates, skills, apps, MCP servers, and official declarative workbenches. */
+export type MarketHubTab = "skills" | "apps" | "templates" | "mcp" | "workbenches";
 
 export interface MarketHubState {
   open: boolean;

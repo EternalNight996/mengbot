@@ -32,6 +32,13 @@ vi.mock("./ReadyBotGallery", () => ({
     createElement("div", { "data-builtin-gallery": "", "data-search": search ?? "" },
       createElement("button", { type: "button", "data-builtin-add": "", onClick: () => onAdded?.({ id: "new-bot", name: "Fern" }) }, "Add built-in")),
 }));
+vi.mock("./WorkbenchMarketPanel", async () => {
+  const React = await import("react");
+  return {
+    WorkbenchMarketPanel: ({ query, source }: { query?: string; source?: string }) =>
+      React.createElement("div", { "data-workbench-market-panel": `${source ?? "market"}:${query ?? ""}` }),
+  };
+});
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return {
@@ -155,10 +162,10 @@ afterEach(() => {
 });
 
 describe("the one app market", () => {
-  it("offers templates, skills, apps and MCP servers, starting on employee templates", async () => {
+  it("offers templates, skills, apps, MCP servers and the separate workbench shelf, starting on employee templates", async () => {
     await render();
     expect(q("[data-market-hub]")).not.toBeNull();
-    expect([...document.querySelectorAll("[data-hub-tab]")].map((tab) => tab.getAttribute("data-hub-tab"))).toEqual(["templates", "skills", "apps", "mcp"]);
+    expect([...document.querySelectorAll("[data-hub-tab]")].map((tab) => tab.getAttribute("data-hub-tab"))).toEqual(["templates", "skills", "apps", "mcp", "workbenches"]);
     expect(q("[data-hub-tab=\"templates\"]")!.getAttribute("aria-selected")).toBe("true");
     expect(q("[data-hub-source=\"market\"]")!.getAttribute("aria-pressed")).toBe("true");
     // One kind at a time, chosen from its own tabs; employee templates lead and are the default.
@@ -348,5 +355,26 @@ describe("the one app market", () => {
     flushSync(() => q("[data-hub-local-action=\"templates\"]")!.click());
     window.removeEventListener("mengbot:open-team-library", opened);
     expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds a separate Workbenches tab that mounts the host-backed shelf and hides community submission entries", async () => {
+    openMarketHub("workbenches");
+    await render();
+    const tab = q('[data-hub-tab="workbenches"]');
+    expect(tab?.textContent).toBe("Workbenches");
+    expect(tab?.getAttribute("aria-selected")).toBe("true");
+    // The independent shelf component receives the search and the market/local source choice.
+    expect(q("[data-workbench-market-panel]")?.getAttribute("data-workbench-market-panel")).toBe("market:");
+    expect(q("[data-hub-submit]")).toBeNull();
+    expect(q("[data-hub-my-submissions]")).toBeNull();
+    expect(q("[data-hub-community-repo]")).toBeNull();
+    // The community shelves are not rendered under the workbench tab.
+    expect(q("[data-hub-tab=\"skills\"]")?.getAttribute("aria-selected")).toBe("false");
+    expect(q("[data-hub-tab=\"templates\"]")).not.toBeNull();
+    expect(q("[data-hub-tab=\"mcp\"]")).not.toBeNull();
+    // Switching back to an existing shelf restores its own content and submission entry unchanged.
+    flushSync(() => q('[data-hub-tab="templates"]')!.click());
+    expect(q("[data-workbench-market-panel]")).toBeNull();
+    expect(q("[data-hub-submit]")).not.toBeNull();
   });
 });

@@ -133,7 +133,7 @@ state.json               {format:"mengbot.workbench.state",formatVersion:1,workb
 - `shared/workbench/enforcement.ts` 的 `resolveWorkbenchTurnPolicy` 改用 `resolveBound(binding.workbenchId,binding.workbenchVersion)`，之后照旧核对任务/角色/工具/标题并生成 turn scope；`server/runtime/chat.ts` 用动态 runtime catalog。旧绑定对应版本损坏/不兼容/同版本内容歧义时仍 fail-closed，其他版本与其他工作台不受影响。
 - 工作台任务启动/预检绑定 active 版本；升级后新任务绑定新版，旧任务保留原版；回滚 active 只影响新任务/画廊，旧绑定（包括已回滚离开的新版）只要验证完整仍可解析。
 - 启停仍由 `WorkbenchPrefsStore`（`workbench-prefs.json`）持久化；仅门禁新启动/预检，不阻止已有绑定会话继续运行，不覆盖用户选择。无需重启进程即可看到新 active。
-- 路由和聊天宿主都以动态 catalog 为准；首阶段客户端画廊仍可能读 compiled builtins，UI 代理接下方快照后切换。
+- 路由和聊天宿主都以动态 catalog 为准；客户端画廊/工作台 home 已改为按下方快照渲染（见第 10 节）。
 
 ## 6. Host HTTP API（均已走宿主认证；稳定错误体 `{code,error}`）
 
@@ -232,4 +232,19 @@ state.json               {format:"mengbot.workbench.state",formatVersion:1,workb
 1. 生成并离线保管真实 Ed25519 生产签名私钥（仓库外），确定 keyId 与轮换策略；
 2. 把对应公钥通过 `MB_WORKBENCH_TRUSTED_KEYS` 注入生产 host，把真实 HTTPS 静态市场 base 配入 `MB_WORKBENCH_MARKET_URL`；
 3. 用生产私钥实际构建官方渠道、评审真正要发布的版本清单，并部署静态 `files/` 到受信 CDN/站点（需另行批准；本轮无网络发布/上传）；
-4. UI 画廊从 compiled builtins 切到动态快照（后续 UI 代理）；客户端本地化如需保留，仅做纯视觉标签，不要改变 host 持有/校验的规范文案与绑定。
+4. ~~UI 画廊从 compiled builtins 切到动态快照~~（已完成，见第 10 节）；真正上线仍需完成上面 1–3 的生产密钥/渠道配置。
+
+## 10. 客户端 UI 接入（应用商城「工作台」页签 + 动态画廊）
+
+- 客户端目录层 `src/lib/workbench-catalog.ts`：`GET /api/workbenches` 是唯一「已可用工作台」来源。按最小 shape 严格解析（manifest 的 id/name/tagline/icon/version/capabilities/tools/home.hero/groups/tasks/experts 等），畸形应答进入 `error` 而不是空列表；快照 `{status, entries, error, refreshing}` 可订阅（`useWorkbenchCatalog`）和强制刷新（`loadWorkbenchCatalog(true)`）。首次加载、失败、成功空列表三态分开；刷新失败保留上次成功条目并显示可重试横幅。
+- `WorkbenchPage.tsx`：画廊卡片、各工作台 home、任务卡、角色、能力与图标都来自 snapshot 的 active manifest；home 以 id+version+digest/rawSha256 为 key，active 变化后重新挂载并按新 manifest 重新预检/加载项目。图标只映射白名单 8 个 lucide 图标，未知或不允许的 key 回退 `layout-grid`。内置中文翻译只由 `workbenchForDisplay` 在 `origin:"builtin"` 且 id+version 与内置一致时覆盖描述性文案；id、task/role id、tools、prompt 等仍取 host 快照。市场 release 原文按纯数据展示，绝不走 `t()`。任务的启动/预检/绑定/开关仍只走既有 `workbench-api.ts`，客户端不提交版本/角色/工具；已绑定会话条继续只读 `task.workbench` 冻结快照，升级/回滚不重绑旧任务。
+- 应用商城新增独立页签「工作台」（`marketHub.tab.workbenches`，`MarketHubTab = skills|apps|templates|mcp|workbenches`），组件 `WorkbenchMarketPanel.tsx`，不复用旧 `MarketItemKind`/`market-install.ts` 安装分支。该页签下隐藏社区投稿/我的投稿/社区仓库入口；顶部保留既有「市场/本地」切换与搜索，本地侧列出宿主当前 active 目录。
+- 市场侧客户端 `src/lib/workbench-market.ts`：只新增 `GET /api/workbenches/market` 与 `POST /api/workbenches/{install,rollback,activate}`（请求体仅 `{id,version}`）。`available:false` 或 503 `market_unavailable` 显示「未配置或不可达，内置仍可用」；`market_invalid`、`store_invalid`、`store_unavailable`、403 `admin_required`、409/422/404 等错误码映射为本地化说明并保留重试。普通界面不提供 `reset-installed`。
+- 卡片展示 `title`/`summary`（纯文本）、`latestVersion`、`builtinVersion`、`activeVersion`/`activeSource`、`updateAvailable`、整体 `installed` 及逐版本 `installed/builtin/usable/active` 标记。按钮由 `workbenchMarketActionPlan` 按真实 flags + 严格 semver 推导：
+  - `install vX`：仅当 `latestVersion` 在索引中没有任何本机记录（`!installed`）且严格高于当前 active（或无 active）；有 active 时文案为「更新到 vX」。
+  - `activate vX`：仅 `installed && usable` 且严格高于 active 与内置基线的最高已装版本（纯离线；从内置基线恢复已装新版走它）。
+  - `rollback vX`：仅 `activeSource:"market"` 时，目标为 active 之下、内置基线之上的有效已装版本，或内置基线本身（即使索引未列出该版本，只要 `builtinVersion` 更低也可回滚）；每个合格目标一个按钮。
+  - `installed:true && usable:false`：版本行明确标注「损坏或不可验证」，卡片说明本地记录当前不可用；正常按钮不会以它为目标（不激活、不回滚、不重复安装）。
+- 执行反馈：点击后按钮 `aria-busy`、禁用市场按钮并在 ref 防重复；只有宿主返回 `{ok:true,id,version,idempotent}` 才显示成功，随后并行刷新 `GET /api/workbenches`（强制）与 `GET /api/workbenches/market`。失败不改任何本地状态，在卡片内显示本地化原因与「重试」。成功后订阅同一 catalog 快照的画廊/已打开 home 随之显示新 active。
+- i18n：新外壳文案仅加入 `src/locales/en.json` 与 `zh.json`；其余语言经 `t()` 回退英文。宿主 manifest/索引 title/summary 不经过 `t()`。
+- 测试与验证：新增 `src/lib/workbench-catalog.test.ts`、`src/lib/workbench-market.test.ts`、`src/components/WorkbenchMarket.flow.test.ts`（happy-dom，真实 catalog + market 客户端 + 真实画廊/市场面板，仅脚本化 `api`/prefs）；`Workbench.flow.test.ts` 改用宿主快照 mock；`MarketHubPanel.test.ts` 增加页签用例。定向 11 个测试文件 143 用例通过；`tsc -b --force`、`tsc -p tsconfig.server.json`、`vite build` 通过；改动文件 `oxlint --deny-warnings` 0 warning。`i18n:check` 在改动前已有大量旧 key 的 stale 翻译（非本轮引入），新增 key 仅 en/zh 是既定回退策略。未在真实 Electron 窗口里手工点验，UI 闭环由上述 happy-dom 流程测试和构建覆盖。

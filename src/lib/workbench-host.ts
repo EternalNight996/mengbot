@@ -37,6 +37,54 @@ export function officialWorkbenchRegistry(locale: string = activeLocale()): Work
   return registry;
 }
 
+/**
+ * Display-only copy for one host catalog entry.
+ *
+ * - Market releases are returned untouched: their canonical text is plain data from the signed
+ *   package, never an i18n key.
+ * - A bundled built-in may reuse the existing translation keys as a visual overlay, but only for
+ *   descriptive text and only when the bundled id and version match the host snapshot. Ids, task and
+ *   role identifiers, tools, prompts and every other field still come from the host snapshot, so
+ *   nothing shown here can change what the host binds or enforces.
+ */
+export function workbenchForDisplay(
+  manifest: WorkbenchPackage,
+  origin: "builtin" | "market",
+  locale: string = activeLocale(),
+): WorkbenchPackage {
+  if (origin !== "builtin") return manifest;
+  const bundled = officialWorkbenchRegistry(locale).resolve(manifest.id);
+  if (!bundled.ok || bundled.workbench.version !== manifest.version) return manifest;
+  const copy = bundled.workbench;
+  const copyGroup = new Map(copy.home.quickGroups.map((group) => [group.id, group] as const));
+  const copyTask = new Map(copy.home.quickGroups.flatMap((group) => group.tasks.map((task) => [task.id, task] as const)));
+  const copyExpert = new Map(copy.home.experts.map((expert) => [expert.id, expert] as const));
+  return {
+    ...manifest,
+    name: copy.name,
+    tagline: copy.tagline,
+    home: {
+      hero: { title: copy.home.hero.title, subtitle: copy.home.hero.subtitle },
+      quickGroups: manifest.home.quickGroups.map((group) => {
+        const localGroup = copyGroup.get(group.id);
+        return {
+          ...group,
+          ...(localGroup ? { title: localGroup.title } : {}),
+          ...(localGroup?.description !== undefined ? { description: localGroup.description } : {}),
+          tasks: group.tasks.map((task) => {
+            const localTask = copyTask.get(task.id);
+            return localTask ? { ...task, title: localTask.title, description: localTask.description } : task;
+          }),
+        };
+      }),
+      experts: manifest.home.experts.map((expert) => {
+        const localExpert = copyExpert.get(expert.id);
+        return localExpert ? { ...expert, name: localExpert.name, title: localExpert.title, description: localExpert.description } : expert;
+      }),
+    },
+  };
+}
+
 export interface WorkbenchAssistantCandidate {
   id: string;
   threadId: string;
