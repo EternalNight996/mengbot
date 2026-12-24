@@ -58,8 +58,10 @@ it("never lists Files while My Cloud is not Ready, shows it when main reports Re
   bridge("unavailable");
   await render("comfortable", filesWorkspace);
   expect(row()).toBeNull();
-  // Unavailable means the workspace falls back to the default three entries.
-  expect([...host.querySelectorAll<HTMLElement>("[data-sidebar-nav]")].map((node) => node.dataset.sidebarNav)).toEqual(["mengbot", "automations", "workspace-hub"]);
+  // Unavailable means the workspace falls back to the default workspace, which draws no rows at all.
+  expect([...host.querySelectorAll<HTMLElement>("[data-sidebar-nav]")].map((node) => node.dataset.sidebarNav)).toEqual([]);
+  expect(host.innerHTML).not.toContain('data-sidebar-nav="files"');
+  expect(host.innerHTML).not.toContain('data-sidebar-nav="automations"');
   await act(async () => emit(files("syncing")));
   expect(row()).toBeTruthy();
   await act(async () => emit(files("unavailable")));

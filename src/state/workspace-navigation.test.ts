@@ -54,6 +54,7 @@ describe("workspace navigation state", () => {
   });
 
   it.each([
+    ["tool:automations", "routines"],
     ["tool:mall", "web-panel"],
     ["tool:canvas-workflow", "canvas-workflow"],
     ["tool:team-map", "team-map"],
@@ -95,9 +96,12 @@ describe("workspace navigation state", () => {
     expect(next.workbenchFocus).toEqual({ view: "home", workbenchId: SHORT_VIDEO });
   });
 
-  it("the workspace hub and Automations belong to the default workspace; old tool routes record their tool id", () => {
+  it("the workspace hub stays on the default workspace and the legacy showRoutines keeps working; Automations as a built-in tool records its tool workspace", () => {
     expect(reducer(busy, { type: "showWorkbenches" })).toMatchObject({ activeWorkspaceId: "mengbot", activeView: "workbench", workbenchFocus: { view: "gallery" } });
     expect(reducer(busy, { type: "showRoutines", view: "list" })).toMatchObject({ activeWorkspaceId: "mengbot", activeView: "routines" });
+    // Choosing the built-in Automations tool (hub card / switcher) joins tool:automations and opens the real routines page.
+    expect(reducer(busy, { type: "selectWorkspace", id: "tool:automations" })).toMatchObject({ activeWorkspaceId: "tool:automations", activeView: "routines", workbenchFocus: busy.workbenchFocus, selectedId: "bot-1", pluginsOpen: false, appSettingsOpen: false });
+    expect(workspaceMembershipKeyForAction({ type: "selectWorkspace", id: "tool:automations" })).toBe("tool:automations");
     expect(reducer(busy, { type: "showCanvasWorkflow" })).toMatchObject({ activeWorkspaceId: "tool:canvas-workflow", activeView: "canvas-workflow" });
     expect(reducer(busy, { type: "showTeamMap" })).toMatchObject({ activeWorkspaceId: "tool:team-map", activeView: "team-map" });
     expect(reducer(busy, { type: "showCloudConsole" })).toMatchObject({ activeWorkspaceId: "tool:cloud-console", activeView: "cloud-console" });

@@ -90,6 +90,24 @@ describe("WorkspaceSwitcher trigger and menu", () => {
     expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(button.getAttribute("aria-label")).toBe("Switch to: MengBot Home");
     expect(button.textContent).toContain("MengBot Home");
+    // The default workspace mark is the official logo image, never the old text initial "M".
+    expect(button.textContent).not.toContain("M ");
+    const mark = button.querySelector<HTMLElement>('[data-workspace-mark="mengbot"]')!;
+    expect(mark).not.toBeNull();
+    expect(mark.textContent).toBe("");
+    const logo = mark.querySelector<HTMLImageElement>("img")!;
+    expect(logo).not.toBeNull();
+    expect(logo.getAttribute("src")).toBe("/app-icon.svg");
+    expect(logo.getAttribute("alt")).toBe("");
+    expect(logo.hasAttribute("draggable")).toBe(true);
+    // The trigger is a non-shrinking pill whose name never truncates.
+    expect(button.className).toContain("shrink-0");
+    expect(button.className).not.toContain("min-w-0");
+    expect(button.className).not.toContain("max-w-full");
+    const name = button.querySelector<HTMLElement>("[data-workspace-name]")!;
+    expect(name.textContent).toBe("MengBot Home");
+    expect(name.className).toContain("whitespace-nowrap");
+    expect(name.className).not.toContain("truncate");
     expect(menu()).toBeNull();
 
     await click(button);
@@ -162,7 +180,12 @@ describe("WorkspaceSwitcher trigger and menu", () => {
     expect(button.dataset.workspaceSwitcher).toBe("compact");
     expect(button.getAttribute("aria-label")).toBe("Switch to: MengBot Home");
     expect(button.getAttribute("title")).toBe("MengBot Home");
-    expect(button.textContent).toBe("M");
+    // Compact keeps only the official logo: no text initial, no workspace name label.
+    expect(button.textContent).toBe("");
+    expect(button.querySelector("[data-workspace-name]")).toBeNull();
+    const compactLogo = button.querySelector<HTMLImageElement>('[data-workspace-mark="mengbot"] img')!;
+    expect(compactLogo).not.toBeNull();
+    expect(compactLogo.getAttribute("src")).toBe("/app-icon.svg");
     await click(button);
     expect(menu()).not.toBeNull();
     expect(option("mengbot")).not.toBeNull();

@@ -1,7 +1,7 @@
 // The product model behind the top-left "workspace" switcher and the tools column.
 //
 // Everything the sidebar lists is derived here from one place:
-//   - the default MengBot workspace always offers exactly three base entries;
+//   - the default MengBot workspace adds no tool rows of its own;
 //   - real workbenches are official WorkbenchPackage manifests from the host catalog, never faked;
 //   - the old toolbar tools are kept as built-in tool entries with stable ids and their original
 //     actions, plus the person's pinned web pages.
@@ -61,6 +61,7 @@ export const WORKSPACE_TONE_CLASS: Record<WorkspaceTone, string> = {
 // Built-in tools: every old toolbar entry, kept with a stable id, icon, label and target.
 
 export type BuiltinToolId =
+  | "automations"
   | "mall"
   | "canvas-workflow"
   | "team-map"
@@ -73,7 +74,7 @@ export type WorkspaceOverlay = "market" | "plugins";
 
 export interface BuiltinToolDefinition {
   id: BuiltinToolId;
-  /** Stable membership key, e.g. "tool:ai-voice". */
+  /** Stable membership key, e.g. "tool:mall". */
   memberKey: string;
   /** Value stored in AppState.activeWorkspaceId while this tool is open. */
   activeId: string;
@@ -84,7 +85,7 @@ export interface BuiltinToolDefinition {
   /** Extra availability condition mirroring the old toolbar. */
   requires?: "cloud-console" | "files-ready";
   /** The existing page this tool opens. */
-  view: "canvas-workflow" | "team-map" | "cloud-console" | "files" | "web-panel" | "chat";
+  view: "routines" | "canvas-workflow" | "team-map" | "cloud-console" | "files" | "web-panel" | "chat";
   webPanelId?: string;
   /** Global overlay opened on top of the page (商城浮层 / 插件面板). */
   overlay?: WorkspaceOverlay;
@@ -96,6 +97,7 @@ function builtinTool(definition: Omit<BuiltinToolDefinition, "memberKey" | "acti
 
 /** In the order the hub lists them: the old desktop toolbar's tools, then the phone-only apps entry. */
 export const BUILTIN_TOOLS: readonly BuiltinToolDefinition[] = [
+  builtinTool({ id: "automations", labelKey: "sidebar.nav.automations", descriptionKey: "workspace.tool.automations.description", icon: "zap", tone: "amber", view: "routines" }),
   builtinTool({ id: "mall", labelKey: "workspace.tool.mall", descriptionKey: "workspace.tool.mall.description", icon: "store", tone: "slate", view: "web-panel", webPanelId: MALL_WEB_PANEL.id }),
   builtinTool({ id: "canvas-workflow", labelKey: "sidebar.nav.canvasWorkflow", descriptionKey: "workspace.tool.canvas-workflow.description", icon: "workflow", tone: "sky", view: "canvas-workflow" }),
   builtinTool({ id: "team-map", labelKey: "sidebar.nav.teamMap", descriptionKey: "workspace.tool.team-map.description", icon: "users-round", tone: "violet", view: "team-map" }),
@@ -177,7 +179,7 @@ export function workspaceHubToolEntries(input: { webPanels: readonly WebPanel[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The default workspace's fixed base entries: MengBot, 自动化, 工作空间.
+// Legacy default-workspace entry metadata. The UI no longer renders these rows: 自动化 is a built-in hub tool and the hub is reached from the workspace switcher.
 
 export type WorkspaceBaseId = "mengbot" | "automations" | "workspace-hub";
 
@@ -490,45 +492,9 @@ function workbenchRows(entry: WorkbenchCatalogEntry, input: WorkspaceRowsInput):
   return rows;
 }
 
-function baseRows(input: WorkspaceRowsInput, resolved: ResolvedWorkspace): WorkspaceRow[] {
-  const isDefault = resolved.kind === "default";
-  return WORKSPACE_BASE_ENTRIES.map((entry) => {
-    if (entry.id === "mengbot") {
-      return {
-        navId: entry.navId,
-        label: t(entry.labelKey),
-        icon: entry.icon,
-        tone: entry.tone,
-        active: isDefault && input.activeView === "chat",
-        action: { type: "selectWorkspace", id: WORKSPACE_DEFAULT_ID } as Action,
-      };
-    }
-    if (entry.id === "automations") {
-      return {
-        navId: entry.navId,
-        label: t(entry.labelKey),
-        icon: entry.icon,
-        tone: entry.tone,
-        active: isDefault && input.activeView === "routines",
-        attention: entry.attention === true,
-        tourId: entry.tourId,
-        action: { type: "showRoutines", view: "list" } as Action,
-      };
-    }
-    return {
-      navId: entry.navId,
-      label: t(entry.labelKey),
-      icon: entry.icon,
-      tone: entry.tone,
-      active: isDefault && input.activeView === "workbench" && input.workbenchFocus.view === "gallery",
-      action: { type: "showWorkbenches" } as Action,
-    };
-  });
-}
-
 /**
  * The rows the tools column, the phone menu and the rail-list all render.
- * - default workspace: exactly [MengBot, 自动化, 工作空间];
+ * - default workspace: no rows (the ordinary chat/bot list stays untouched);
  * - a real workbench: its home plus one row per quickGroups task (clicking focuses that task card);
  * - a built-in tool or pinned page: only that tool's own row.
  */
@@ -538,8 +504,7 @@ export function workspaceRows(input: WorkspaceRowsInput): WorkspaceRow[] {
     const parsed = parseWorkspaceActiveId(input.activeWorkspaceId);
     const workbenchId = resolved.option?.workbenchId ?? (parsed.kind === "workbench" ? parsed.id : undefined);
     const entry = workbenchId ? input.catalog.entries.find((candidate) => candidate.manifest.id === workbenchId) : undefined;
-    if (entry) return workbenchRows(entry, input);
-    return baseRows(input, resolved);
+    return entry ? workbenchRows(entry, input) : [];
   }
   if ((resolved.kind === "tool" || resolved.kind === "web") && resolved.option) {
     const option = resolved.option;
@@ -549,12 +514,15 @@ export function workspaceRows(input: WorkspaceRowsInput): WorkspaceRow[] {
       icon: option.icon,
       tone: option.tone,
       active: true,
+      // Automations keeps its "needs you" dot after moving from the removed base row to a built-in tool.
+      ...(option.toolId === "automations" ? { attention: true } : {}),
       subtitle: option.hint,
       action: { type: "selectWorkspace", id: option.activeId },
       overlay: workspaceOverlayForActiveId(option.activeId),
     }];
   }
-  return baseRows(input, resolved);
+  // The default MengBot workspace has no bottom tool rows: its left column is the ordinary chat/bot list.
+  return [];
 }
 
 // ---------------------------------------------------------------------------------------------------------------

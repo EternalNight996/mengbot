@@ -55,15 +55,16 @@ describe("AI voice lives in Settings, not in the workspace tools column", () => 
   it.each(["comfortable", "icons"] as const)("is absent from the default MengBot workspace even after the old member key was joined (density: %s)", async (density) => {
     addWorkspaceMember("tool:ai-voice");
     await renderNav({}, density);
-    expect(navIds()).toEqual(["mengbot", "automations", "workspace-hub"]);
+    expect(navIds()).toEqual([]);
     expect(host.querySelector('[data-sidebar-nav="tool:ai-voice"]')).toBeNull();
     expect(host.textContent).not.toContain("AI voice");
+    expect(host.textContent).not.toContain("Automations");
   });
 
-  it.each(["comfortable", "icons"] as const)("falls back to the default three entries for a stale tool:ai-voice selection instead of showing a tool row (density: %s)", async (density) => {
+  it.each(["comfortable", "icons"] as const)("falls back to the empty default tools nav for a stale tool:ai-voice selection instead of showing a tool row (density: %s)", async (density) => {
     addWorkspaceMember("tool:ai-voice");
     await renderNav({ activeView: "ai-voice" as AppState["activeView"], activeWorkspaceId: "tool:ai-voice" }, density);
-    expect(navIds()).toEqual(["mengbot", "automations", "workspace-hub"]);
+    expect(navIds()).toEqual([]);
     expect(host.querySelector('[data-sidebar-nav="tool:ai-voice"]')).toBeNull();
     expect(host.textContent).not.toContain("AI voice");
   });
@@ -79,7 +80,7 @@ describe("AI voice lives in Settings, not in the workspace tools column", () => 
     expect(options.map((option) => option.activeId)).toEqual(["tool:team-map"]);
     expect(options.some((option) => option.name === "AI voice")).toBe(false);
     const entries = workspaceHubToolEntries({ webPanels: [], availability: { cloudConsole: true, filesReady: true } });
-    expect(entries.map((entry) => entry.memberKey)).toEqual(["tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"]);
+    expect(entries.map((entry) => entry.memberKey)).toEqual(["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"]);
     expect(entries.some((entry) => entry.activeId === "tool:ai-voice" || entry.name === "AI voice")).toBe(false);
     expect(builtinToolById("ai-voice")).toBeUndefined();
   });

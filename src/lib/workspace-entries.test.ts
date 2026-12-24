@@ -65,7 +65,7 @@ beforeEach(() => setLocale("en"));
 afterEach(() => setLocale("en"));
 
 describe("the default MengBot workspace", () => {
-  it("is one stable id with exactly three centralized base entries in order: MengBot, 自动化, 工作空间", () => {
+  it("keeps the legacy base-entry metadata (MengBot, 自动化, 工作空间) without rendering it as rows", () => {
     expect(WORKSPACE_DEFAULT_ID).toBe("mengbot");
     expect(WORKSPACE_BASE_ENTRIES.map((entry) => entry.id)).toEqual(["mengbot", "automations", "workspace-hub"]);
     setLocale("zh");
@@ -79,24 +79,21 @@ describe("the default MengBot workspace", () => {
     expect(resolved.icon).toBe("mengbot-workspace");
   });
 
-  it("derives exactly [MengBot, 自动化, 工作空间] for the default workspace, with their existing actions and tour anchor", () => {
-    const rows = workspaceRows(rowsInput());
-    expect(rows.map((row) => row.navId)).toEqual(["mengbot", "automations", "workspace-hub"]);
-    expect(rows.map((row) => row.label)).toEqual(["MengBot", "Automations", "Workbench hub"]);
-    expect(rows.map((row) => row.icon)).toEqual(["sparkles", "zap", "layout-grid"]);
-    expect(rows[0]).toMatchObject({ active: true, action: { type: "selectWorkspace", id: "mengbot" } });
-    expect(rows[1]).toMatchObject({ active: false, attention: true, tourId: "nav-automations", action: { type: "showRoutines", view: "list" } });
-    expect(rows[2]).toMatchObject({ active: false, action: { type: "showWorkbenches" } });
+  it("renders no workspace rows for the default workspace, even when built-ins, pinned pages or legacy base member keys exist", () => {
+    expect(workspaceRows(rowsInput())).toEqual([]);
     // Joined built-ins never leak into the default workspace's rows.
-    const withTools = workspaceRows(rowsInput({ members: ["tool:team-map", "tool:market", "official-short-video", "web:panel-1"] }));
-    expect(withTools.map((row) => row.navId)).toEqual(["mengbot", "automations", "workspace-hub"]);
+    expect(workspaceRows(rowsInput({ members: ["tool:team-map", "tool:market", "official-short-video", "web:panel-1"] }))).toEqual([]);
+    // Old bare base keys are not workspace members and never bring the removed rows back.
+    expect(workspaceRows(rowsInput({ members: ["mengbot", "automations", "workspace-hub"] }))).toEqual([]);
+    expect(workspaceOptions(input({ members: ["mengbot", "automations", "workspace-hub"] }))).toEqual([]);
   });
 
-  it("marks Automations and the Workspace hub current on their own pages only", () => {
-    expect(workspaceRows(rowsInput({ activeView: "routines" }))[1]!.active).toBe(true);
-    expect(workspaceRows(rowsInput({ activeView: "workbench", workbenchFocus: { view: "gallery" } }))[2]!.active).toBe(true);
-    // A workbench home belongs to that workbench's workspace, not to the hub entry.
-    expect(workspaceRows(rowsInput({ activeView: "workbench", workbenchFocus: { view: "home", workbenchId: OFFICIAL.id } }))[2]!.active).toBe(false);
+  it("adds no rows while Automations, the hub gallery or a workbench home is active without a joined tool workspace", () => {
+    // Automations is a built-in hub tool now: the routines page alone does not create a bottom row.
+    expect(workspaceRows(rowsInput({ activeView: "routines" }))).toEqual([]);
+    // The hub gallery is reached from the switcher, never from a bottom row.
+    expect(workspaceRows(rowsInput({ activeView: "workbench", workbenchFocus: { view: "gallery" } }))).toEqual([]);
+    expect(workspaceRows(rowsInput({ activeView: "workbench", workbenchFocus: { view: "home", workbenchId: OFFICIAL.id } }))).toEqual([]);
   });
 });
 
@@ -149,9 +146,9 @@ describe("joined workspaces listed under the default one", () => {
   it("hides built-in tools whose conditions are not met (Cloud console, Files) and keeps the rest", () => {
     const members = BUILTIN_TOOLS.map((tool) => tool.memberKey);
     const all = workspaceOptions(input({ members })).map((option) => option.activeId);
-    expect(all).toEqual(["tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"]);
+    expect(all).toEqual(["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"]);
     const bare = workspaceOptions(input({ members, availability: { cloudConsole: false, filesReady: false } })).map((option) => option.activeId);
-    expect(bare).toEqual(["tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:market", "tool:apps"]);
+    expect(bare).toEqual(["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:market", "tool:apps"]);
     expect(builtinToolsFor({ cloudConsole: true, filesReady: false }).map((tool) => tool.id)).not.toContain("files");
     expect(builtinToolsFor({ cloudConsole: false, filesReady: true }).map((tool) => tool.id)).toContain("files");
   });
@@ -218,9 +215,16 @@ describe("rows for a selected workspace", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ navId: "tool:team-map", label: "Command center", icon: "users-round", tone: "violet", active: true, action: { type: "selectWorkspace", id: "tool:team-map" } });
     expect(rows[0]!.overlay).toBeUndefined();
-    // A stale tool:ai-voice selection is not a workspace: fall back to the default workspace's base rows.
+    // Automations, migrated from the old base row to a built-in hub tool, is the first joined tool row.
+    const automations = workspaceRows(rowsInput({ members: ["tool:automations"], activeWorkspaceId: "tool:automations", activeView: "routines" }));
+    expect(automations).toHaveLength(1);
+    expect(automations[0]).toMatchObject({ navId: "tool:automations", label: "Automations", icon: "zap", tone: "amber", active: true, attention: true, action: { type: "selectWorkspace", id: "tool:automations" } });
+    // Other tool rows carry no automations attention flag.
+    expect(rows[0]!.attention).toBeUndefined();
+    expect(automations[0]!.overlay).toBeUndefined();
+    // A stale tool:ai-voice selection is not a workspace and the default workspace has no rows to fall back to.
     const stale = workspaceRows(rowsInput({ members: ["tool:ai-voice", "tool:market"], activeWorkspaceId: "tool:ai-voice", activeView: "ai-voice" }));
-    expect(stale.map((row) => row.navId)).toEqual(["mengbot", "automations", "workspace-hub"]);
+    expect(stale).toEqual([]);
     const market = workspaceRows(rowsInput({ members: ["tool:market"], activeWorkspaceId: "tool:market", activeView: "chat" }));
     expect(market[0]).toMatchObject({ navId: "tool:market", label: "Marketplace", overlay: "market", active: true });
     const apps = workspaceRows(rowsInput({ members: ["tool:apps"], activeWorkspaceId: "tool:apps", activeView: "chat" }));
@@ -258,7 +262,7 @@ describe("rows for a selected workspace", () => {
     expect(rows[3]!.subtitle).toBe("Produce");
   });
 
-  it("keeps workbench rows from a retained entry while the catalog is unsettled, but falls back to the base rows when disabled", () => {
+  it("keeps workbench rows from a retained entry while the catalog is unsettled, but renders no rows when the workbench falls back as disabled", () => {
     const pending = workspaceRows(rowsInput({
       members: [OFFICIAL.id], catalog: { ...READY, status: "error" }, activeWorkspaceId: "workbench:official-short-video", activeView: "workbench",
       workbenchFocus: { view: "home", workbenchId: OFFICIAL.id },
@@ -268,15 +272,19 @@ describe("rows for a selected workspace", () => {
       members: [OFFICIAL.id], prefs: { ...PREFS, enabled: { [OFFICIAL.id]: false } }, activeWorkspaceId: "workbench:official-short-video", activeView: "workbench",
       workbenchFocus: { view: "home", workbenchId: OFFICIAL.id },
     }));
-    expect(disabled.map((row) => row.navId)).toEqual(["mengbot", "automations", "workspace-hub"]);
+    expect(disabled).toEqual([]);
   });
 });
 
 describe("built-in tool entries migrated from the old toolbar", () => {
   it("keeps every old tool with a stable id, label, icon, target and overlay", () => {
     expect(BUILTIN_TOOLS.map((tool) => tool.memberKey)).toEqual([
-      "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps",
+      "tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps",
     ]);
+    // Automations keeps its feature, migrated from the removed base row to the first built-in hub tool.
+    expect(builtinToolById("automations")).toMatchObject({ memberKey: "tool:automations", activeId: "tool:automations", labelKey: "sidebar.nav.automations", descriptionKey: "workspace.tool.automations.description", view: "routines", icon: "zap", tone: "amber" });
+    expect(builtinToolById("automations")!.requires).toBeUndefined();
+    expect(builtinToolById("automations")!.overlay).toBeUndefined();
     // AI voice moved to Settings → AI → AI语音 and is no longer a built-in workspace tool.
     expect(builtinToolById("ai-voice")).toBeUndefined();
     const legacyAiVoiceId: string = "ai-voice";
@@ -294,6 +302,7 @@ describe("built-in tool entries migrated from the old toolbar", () => {
 
   it("maps each built-in tool id to its existing activeView / overlay target", () => {
     expect(workspaceSelectTarget("tool:ai-voice")).toBeNull();
+    expect(workspaceSelectTarget("tool:automations")).toEqual({ activeView: "routines" });
     expect(workspaceSelectTarget("tool:mall")).toEqual({ activeView: "web-panel", webPanelId: "mall" });
     expect(workspaceSelectTarget("tool:canvas-workflow")).toEqual({ activeView: "canvas-workflow" });
     expect(workspaceSelectTarget("tool:team-map")).toEqual({ activeView: "team-map" });
@@ -308,6 +317,7 @@ describe("built-in tool entries migrated from the old toolbar", () => {
     expect(workspaceActiveIdForWebPanel("panel-1")).toBe("web:panel-1");
     expect(workspaceOverlayForActiveId("tool:market")).toBe("market");
     expect(workspaceOverlayForActiveId("tool:apps")).toBe("plugins");
+    expect(workspaceOverlayForActiveId("tool:automations")).toBeUndefined();
     expect(workspaceOverlayForActiveId("tool:ai-voice")).toBeUndefined();
     expect(workspaceOverlayForActiveId("tool:unknown")).toBeUndefined();
   });
@@ -315,18 +325,22 @@ describe("built-in tool entries migrated from the old toolbar", () => {
   it("lists all available built-ins plus every pinned custom page for the hub", () => {
     const entries = workspaceHubToolEntries({ webPanels: WEB_PANELS, availability: AVAILABLE });
     expect(entries.map((entry) => entry.memberKey)).toEqual([...BUILTIN_TOOLS.map((tool) => tool.memberKey), "web:panel-1", "web:panel-2"]);
+    expect(entries[0]).toMatchObject({ memberKey: "tool:automations", activeId: "tool:automations", name: "Automations", description: "Scheduled tasks, triggers and run history.", badge: "builtin", icon: "zap", tone: "amber" });
     expect(entries.find((entry) => entry.memberKey === "tool:team-map")).toMatchObject({ activeId: "tool:team-map", name: "Command center", badge: "builtin", icon: "users-round" });
     expect(entries.find((entry) => entry.memberKey === "tool:ai-voice")).toBeUndefined();
     expect(entries.find((entry) => entry.memberKey === "web:panel-1")).toMatchObject({ activeId: "web:panel-1", name: "Fleet board", description: "Open a pinned custom web page.", badge: "web", icon: "globe", panelId: "panel-1" });
     // The built-in mall is the "mall" tool, never duplicated as a pinned page.
     expect(entries.filter((entry) => entry.badge === "web" && entry.memberKey === "web:mall")).toEqual([]);
     const limited = workspaceHubToolEntries({ webPanels: [], availability: { cloudConsole: false, filesReady: false } });
-    expect(limited.map((entry) => entry.memberKey)).toEqual(["tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:market", "tool:apps"]);
+    expect(limited.map((entry) => entry.memberKey)).toEqual(["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:market", "tool:apps"]);
     expect(builtinToolsFor({ cloudConsole: true, filesReady: true }).map((tool) => tool.id)).not.toContain("ai-voice");
   });
 
   it("navigates through the shared openWorkspace helper: one selectWorkspace action, then the overlay where needed", () => {
     const dispatch = vi.fn();
+    openWorkspace("tool:automations", dispatch);
+    expect(dispatch.mock.calls).toEqual([[{ type: "selectWorkspace", id: "tool:automations" }]]);
+    dispatch.mockClear();
     openWorkspace("tool:team-map", dispatch);
     expect(dispatch.mock.calls).toEqual([[{ type: "selectWorkspace", id: "tool:team-map" }]]);
     dispatch.mockClear();
@@ -337,13 +351,15 @@ describe("built-in tool entries migrated from the old toolbar", () => {
     expect(dispatch.mock.calls).toEqual([[{ type: "selectWorkspace", id: "web:panel-1" }]]);
   });
 
-  it("runs a tool row's action and reopens the marketplace overlay for the market tool", () => {
+  it("runs a tool row's action: Automations selects its tool workspace, and the marketplace overlay reopens for the market tool", () => {
     const dispatch = vi.fn();
+    const automationRows = workspaceRows(rowsInput({ members: ["tool:automations"], activeWorkspaceId: "tool:automations", activeView: "routines" }));
+    runWorkspaceRow(automationRows[0]!, dispatch);
+    expect(dispatch).toHaveBeenLastCalledWith({ type: "selectWorkspace", id: "tool:automations" });
+    expect(dispatch).toHaveBeenCalledTimes(1);
     const rows = workspaceRows(rowsInput({ members: ["tool:market"], activeWorkspaceId: "tool:market", activeView: "chat" }));
     runWorkspaceRow(rows[0]!, dispatch);
-    expect(dispatch).toHaveBeenCalledWith({ type: "selectWorkspace", id: "tool:market" });
-    runWorkspaceRow(workspaceRows(rowsInput())[1]!, dispatch);
-    expect(dispatch).toHaveBeenLastCalledWith({ type: "showRoutines", view: "list" });
+    expect(dispatch).toHaveBeenLastCalledWith({ type: "selectWorkspace", id: "tool:market" });
   });
 });
 
@@ -361,6 +377,7 @@ describe("membership side effects of existing navigation actions", () => {
       [{ type: "showWorkbench", id: OFFICIAL.id }, OFFICIAL.id],
       [{ type: "openWorkspaceTask", workbenchId: OFFICIAL.id, taskId: "script" }, OFFICIAL.id],
       [{ type: "selectWorkspace", id: "workbench:official-podcast" }, "official-podcast"],
+      [{ type: "selectWorkspace", id: "tool:automations" }, "tool:automations"],
       [{ type: "selectWorkspace", id: "tool:market" }, "tool:market"],
       [{ type: "selectWorkspace", id: "web:panel-2" }, "web:panel-2"],
       [{ type: "selectWorkspace", id: "mengbot" }, null],
@@ -376,6 +393,7 @@ describe("membership side effects of existing navigation actions", () => {
   it("recognizes real workbench member keys versus tool and pinned-page keys", () => {
     expect(isWorkbenchMemberKey("official-podcast")).toBe(true);
     expect(isWorkbenchMemberKey("tool:ai-voice")).toBe(false);
+    expect(isWorkbenchMemberKey("tool:automations")).toBe(false);
     expect(isWorkbenchMemberKey("web:panel-1")).toBe(false);
     expect(isWorkbenchMemberKey("mengbot")).toBe(false);
     expect(workspaceActiveIdForWorkbench("official-podcast")).toBe("workbench:official-podcast");

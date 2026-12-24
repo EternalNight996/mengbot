@@ -11,6 +11,12 @@ const fixture = vi.hoisted(() => ({
     activeView: string; activeWorkspaceId?: string; workbenchFocus?: { view: string }; bots: unknown[]; groups: unknown[];
   },
   items: [] as PhoneBarItem[],
+  html: "",
+  members: [] as readonly string[],
+}));
+vi.mock("@/lib/workspace-preferences", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/workspace-preferences")>(),
+  useWorkspaceMembers: () => fixture.members,
 }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }) }));
 vi.mock("@/lib/market-hub", () => ({ openMarketHub: vi.fn() }));
@@ -30,44 +36,50 @@ vi.mock("./SidebarPopoverMenu", () => ({
 
 import { SidebarPhoneBar } from "./SidebarPhoneBar";
 
-function phoneTools(activeView = "chat") {
-  fixture.state = { activeView, activeWorkspaceId: "mengbot", workbenchFocus: { view: "gallery" }, bots: [], groups: [] };
-  renderToStaticMarkup(createElement(SidebarPhoneBar, { query: "", onQuery: () => {} }));
+function phoneTools(activeView = "chat", activeWorkspaceId = "mengbot") {
+  fixture.state = { activeView, activeWorkspaceId, workbenchFocus: { view: "gallery" }, bots: [], groups: [] };
+  fixture.html = renderToStaticMarkup(createElement(SidebarPhoneBar, { query: "", onQuery: () => {} }));
   return fixture.items;
 }
 
 beforeEach(() => {
   fixture.dispatch.mockReset();
   fixture.items = [];
+  fixture.html = "";
+  fixture.members = [];
 });
 
 describe("the phone's workspace menu", () => {
-  it("derives the default workspace's three entries from the shared model, not the old toolbar", () => {
-    const items = phoneTools();
-    expect(items.map((item) => item.key)).toEqual(["mengbot", "automations", "workspace-hub"]);
-    expect(items.map((item) => item.label)).toEqual(["MengBot", "Automations", "Workbench hub"]);
-    for (const old of ["mall", "ai-voice", "workbenches", "canvas-workflow", "team-map", "files", "apps", "market"]) {
-      expect(items.map((item) => item.key)).not.toContain(old);
+  it("derives no tool entries for the default workspace on chat, routines or the hub gallery, never the old toolbar or base rows", () => {
+    expect(phoneTools()).toEqual([]);
+    expect(phoneTools("routines")).toEqual([]);
+    expect(phoneTools("workbench")).toEqual([]);
+    // The bar itself stays: workspace switch row, tools trigger and search remain, only the menu's tool rows are empty.
+    expect(fixture.html).toContain("data-sidebar-phone-workspace");
+    expect(fixture.html).toContain('data-workspace-switcher="full"');
+    expect(fixture.html).toContain('data-workspace-mark="mengbot"');
+    expect(fixture.html).toContain('src="/app-icon.svg"');
+    expect(fixture.html).toContain('placeholder="Search"');
+    for (const old of ["mengbot", "automations", "workspace-hub", "mall", "ai-voice", "web-panel-mall", "canvas-workflow", "team-map", "files", "apps", "market"]) {
+      expect(fixture.items.map((item) => item.key)).not.toContain(old);
     }
   });
 
-  it("opens Automations through the existing action and marks its row current there", () => {
-    const row = phoneTools().find((item) => item.key === "automations")!;
-    expect(row.active).toBe(false);
+  it("lists Automations only as the joined built-in tool's own row, selected with selectWorkspace and current in its tool workspace", () => {
+    fixture.members = ["tool:automations"];
+    // Viewing routines in the default workspace still draws no row.
+    expect(phoneTools("routines")).toEqual([]);
+    const row = phoneTools("routines", "tool:automations").find((item) => item.key === "tool:automations")!;
+    expect(row).toBeTruthy();
+    expect(row.label).toBe("Automations");
+    expect(row.active).toBe(true);
     row.onSelect();
-    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "showRoutines", view: "list" });
-    expect(phoneTools("routines").find((item) => item.key === "automations")?.active).toBe(true);
+    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "selectWorkspace", id: "tool:automations" });
   });
 
-  it("opens the workspace hub from the phone and marks it current on its page", () => {
-    const row = phoneTools().find((item) => item.key === "workspace-hub")!;
-    row.onSelect();
-    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "showWorkbenches" });
-    expect(phoneTools("workbench").find((item) => item.key === "workspace-hub")?.active).toBe(true);
-  });
-
-  it("returns to the default MengBot workspace from its first row", () => {
-    phoneTools().find((item) => item.key === "mengbot")!.onSelect();
-    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "selectWorkspace", id: "mengbot" });
+  it("lists no workspace hub or MengBot rows on the hub gallery or the default workspace; those are reached from the switcher, not the tools menu", () => {
+    expect(phoneTools("workbench")).toEqual([]);
+    expect(phoneTools("chat", "mengbot")).toEqual([]);
+    expect(fixture.dispatch).not.toHaveBeenCalled();
   });
 });

@@ -352,17 +352,15 @@ describe("sidebar head and foot", () => {
       const search = at('aria-label="Search bots and messages"');
       const list = at('data-scroll-fade-frame=""');
       const foot = at('data-glass-bar="bottom"');
-      const automations = at('data-sidebar-nav="automations"');
-      // The tools column is derived from the default workspace now: MengBot, Automations, Workspace hub.
-      const hub = at('data-sidebar-nav="workspace-hub"');
+      // The tools column is still mounted below the foot, but the default workspace draws no workspace rows in it.
+      const tools = at('data-tour="tools"');
       expect(head).toBeLessThan(topRow);
       expect(topRow).toBeLessThan(search);
       expect(search).toBeLessThan(list);
       expect(list).toBeLessThan(foot);
-      expect(foot).toBeLessThan(automations);
-      expect(automations).toBeLessThan(hub);
+      expect(foot).toBeLessThan(tools);
       expect(html).not.toContain('data-sidebar-nav="team-map"');
-      expect(html.match(/data-sidebar-nav="automations"/g)).toHaveLength(1);
+      for (const old of ["mengbot", "automations", "workspace-hub", "tool:automations"]) expect(html).not.toContain(`data-sidebar-nav="${old}"`);
       expect(html.match(/data-glass-frame=""/g)).toHaveLength(1);
       expect(at("data-glass-frame")).toBeLessThan(head);
     },
@@ -382,12 +380,14 @@ describe("sidebar foot in Simple mode", () => {
     expect(foot.match(/data-app-face="/g)).toBeNull();
   });
 
-  it("keeps one Automations row in the foot and no Routines row in Advanced mode, and still one Apps", () => {
+  it("keeps no Automations, Routines or Apps row in the foot for the default workspace in Advanced mode; Automations lives in the hub as a tool", () => {
     fixture.advanced = true;
     const html = render();
     expect(html).not.toContain('data-sidebar-nav="routines"');
-    expect(html.match(/data-sidebar-nav="automations"/g)).toHaveLength(1);
-    expect(html.indexOf('data-sidebar-nav="automations"')).toBeGreaterThan(html.indexOf('data-glass-bar="bottom"'));
+    expect(html).not.toContain('data-sidebar-nav="automations"');
+    expect(html).not.toContain('data-sidebar-nav="tool:automations"');
+    expect(html).toContain('data-tour="tools"');
+    expect(html.indexOf('data-tour="tools"')).toBeGreaterThan(html.indexOf('data-glass-bar="bottom"'));
     expect(html).not.toContain('data-sidebar-nav="apps"');
   });
 });

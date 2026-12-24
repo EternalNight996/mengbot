@@ -51,16 +51,16 @@ export function WorkspaceIcon({ name, size = 18 }: { name: WorkspaceIconName; si
   return <Glyph size={size} />;
 }
 
-/** The default MengBot workspace's mark: a soft blue tile with the product initial. */
+/** The default MengBot workspace's mark: the official MengBot logo (the same artwork as the app icon). */
 export function WorkspaceMark({ size = 26 }: { size?: number }) {
   return (
     <span
       aria-hidden="true"
       data-workspace-mark="mengbot"
-      className="flex shrink-0 items-center justify-center rounded-[8px] bg-gradient-to-br from-sky-400 to-blue-600 font-bold leading-none text-white shadow-sm"
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.5) }}
+      className="flex shrink-0 items-center justify-center overflow-hidden rounded-[8px]"
+      style={{ width: size, height: size }}
     >
-      M
+      <img src="/app-icon.svg" alt="" draggable={false} className="h-full w-full object-cover" />
     </span>
   );
 }

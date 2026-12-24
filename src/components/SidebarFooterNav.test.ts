@@ -73,7 +73,7 @@ const marketEntry: WorkbenchCatalogEntry = {
   },
 } as unknown as WorkbenchCatalogEntry;
 
-const SHORT_VIDEO_OLD_IDS = ["ai-voice", "web-panel-mall", "canvas-workflow", "team-map", "files", "cloud-console", "market", "workbenches", "web-panel-panel-1"];
+const SHORT_VIDEO_OLD_IDS = ["ai-voice", "web-panel-mall", "canvas-workflow", "team-map", "files", "cloud-console", "market", "workbenches", "web-panel-panel-1", "automations", "mengbot", "workspace-hub"];
 
 beforeEach(() => {
   fixture.advanced = false;
@@ -91,79 +91,94 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the workspace tools column: default MengBot workspace", () => {
-  it("shows exactly MengBot, Automations and Workspace — even when the catalog lists an enabled built-in workbench", () => {
+  it("renders an empty tools nav for the default workspace — no MengBot, Automations or Workspace rows — even when the catalog lists an enabled built-in workbench", () => {
     fixture.catalog = { status: "ready", entries: [marketEntry], error: null, refreshing: false };
     fixture.prefs = { status: "ready", enabled: { "official-podcast": true }, pending: {}, error: null };
     for (const advanced of [false, true]) {
       fixture.advanced = advanced;
       const { html } = render("comfortable");
-      expect(navIds(html)).toEqual(["mengbot", "automations", "workspace-hub"]);
-      expect(html).toContain(">MengBot</span>");
-      expect(html).toContain(">Automations</span>");
-      expect(html).toContain(">Workbench hub</span>");
+      expect(navIds(html)).toEqual([]);
+      expect(html).toContain('<div data-tour="tools">');
+      expect(html).toContain('<nav aria-label="Tools" data-tools-layout="rows"');
+      expect(html).not.toContain(">MengBot</span>");
+      expect(html).not.toContain(">Automations</span>");
+      expect(html).not.toContain(">Workbench hub</span>");
       expect(html).not.toContain("Podcast studio");
       for (const old of SHORT_VIDEO_OLD_IDS) expect(html).not.toContain(`data-sidebar-nav="${old}"`);
     }
   });
 
-  it("keeps the guided tour's anchors on the tools container and the Automations row", () => {
+  it("keeps only the tour's tools-container anchor: the old nav-automations row anchor is gone", () => {
     const { html } = render("comfortable");
     expect(html).toContain('data-tour="tools"');
-    expect(html).toMatch(/data-tour="nav-automations" data-sidebar-nav="automations"/);
+    expect(html).not.toContain('data-tour="nav-automations"');
+    expect(html).not.toContain('data-sidebar-nav="automations"');
   });
 
-  it("opens Automations through the existing action and marks it current while that page is open", () => {
-    const { nodes: tree } = render("comfortable");
-    clickRow(tree, "automations");
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "showRoutines", view: "list" });
+  it("shows Automations only as the joined built-in tool's own row, selected through selectWorkspace and never from the default workspace", () => {
+    // Merely viewing the routines page in the default workspace draws no bottom row.
     fixture.state = { ...fixture.state, activeView: "routines" };
-    expect(render("comfortable").html).toMatch(/data-sidebar-nav="automations"[^>]*aria-current="page"/);
+    expect(navIds(render("comfortable").html)).toEqual([]);
+    // Choosing the built-in Automations tool joins tool:automations and shows its single active row.
+    fixture.members = ["tool:automations"];
+    fixture.state = { ...fixture.state, activeWorkspaceId: "tool:automations", activeView: "routines" };
+    const { html, nodes: tree } = render("comfortable");
+    expect(navIds(html)).toEqual(["tool:automations"]);
+    expect(html).toContain(">Automations</span>");
+    expect(html).toMatch(/data-sidebar-nav="tool:automations"[^>]*aria-current="page"/);
+    expect(html).not.toContain('data-sidebar-nav="mengbot"');
+    clickRow(tree, "tool:automations");
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "selectWorkspace", id: "tool:automations" });
   });
 
-  it("opens the workspace hub and marks it current on the hub (gallery) page, not on a workbench home", () => {
-    const { nodes: tree } = render("comfortable");
-    clickRow(tree, "workspace-hub");
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "showWorkbenches" });
-    fixture.state = { ...fixture.state, activeView: "workbench", workbenchFocus: { view: "gallery" } };
-    expect(render("comfortable").html).toMatch(/data-sidebar-nav="workspace-hub"[^>]*aria-current="page"/);
-    fixture.state = { ...fixture.state, workbenchFocus: { view: "home", workbenchId: "official-podcast" } };
-    expect(render("comfortable").html).not.toMatch(/data-sidebar-nav="workspace-hub"[^>]*aria-current="page"/);
+  it("has no Workspace hub row on the hub gallery or on a workbench home — the hub is reached from the top switcher", () => {
+    for (const workbenchFocus of [{ view: "gallery" }, { view: "home", workbenchId: "official-podcast" }] as const) {
+      fixture.state = { ...fixture.state, activeView: "workbench", workbenchFocus };
+      const html = render("comfortable").html;
+      expect(navIds(html)).toEqual([]);
+      expect(html).not.toContain('data-sidebar-nav="workspace-hub"');
+    }
   });
 
-  it("returns to the default workspace (and chat) from MengBot", () => {
+  it("has no MengBot row to return to: a tool context shows only its own row and the default workspace shows none", () => {
     fixture.members = ["tool:market"];
     fixture.state = { ...fixture.state, activeWorkspaceId: "tool:market", activeView: "chat" };
-    // Not the default workspace any more: the base rows are not shown for a tool context.
-    expect(render("comfortable").html).not.toContain('data-sidebar-nav="mengbot"');
+    const inTool = render("comfortable").html;
+    expect(navIds(inTool)).toEqual(["tool:market"]);
+    expect(inTool).not.toContain('data-sidebar-nav="mengbot"');
     fixture.state = { ...fixture.state, activeWorkspaceId: "mengbot", activeView: "chat" };
-    const { nodes: tree } = render("comfortable");
-    clickRow(tree, "mengbot");
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "selectWorkspace", id: "mengbot" });
-    expect(render("comfortable").html).toMatch(/data-sidebar-nav="mengbot"[^>]*aria-current="page"/);
+    const home = render("comfortable").html;
+    expect(navIds(home)).toEqual([]);
+    expect(home).not.toContain('data-sidebar-nav="mengbot"');
+    expect(fixture.dispatch).not.toHaveBeenCalled();
   });
 
-  it("keeps the rows visible in Simple mode even when the old Tools section was folded — no Tools header swallows the three entries", () => {
+  it("renders the same empty nav in Simple mode with legacy folded props — no Tools header swallows anything", () => {
     fixture.advanced = false;
     const open = render("comfortable").html;
     const folded = render("comfortable", { collapsed: true }).html;
-    expect(navIds(folded)).toEqual(["mengbot", "automations", "workspace-hub"]);
+    expect(navIds(folded)).toEqual([]);
     expect(folded).toBe(open);
+    expect(folded).toContain('data-tour="tools"');
     expect(folded).not.toContain(">Tools<");
     expect(folded).not.toContain("aria-expanded");
   });
 
-  it("carries the dot for an unseen failed run on Automations, and clears it once seen", () => {
+  it("carries the dot for an unseen failed run on the joined Automations tool row, and clears it once seen", () => {
     fixture.advanced = true;
-    fixture.state = { ...fixture.state, routineRuns: [{ id: "r", routineId: "daily", status: "failed", scheduledFor: 1 }] };
+    fixture.members = ["tool:automations"];
+    fixture.state = { ...fixture.state, activeWorkspaceId: "tool:automations", activeView: "routines", routineRuns: [{ id: "r", routineId: "daily", status: "failed", scheduledFor: 1 }] };
     const html = render("comfortable").html;
-    expect(html.indexOf('data-testid="routines-attention"')).toBeGreaterThan(html.indexOf('data-sidebar-nav="automations"'));
+    expect(html).toContain('data-sidebar-nav="tool:automations"');
+    expect(html.indexOf('data-testid="routines-attention"')).toBeGreaterThan(html.indexOf('data-sidebar-nav="tool:automations"'));
     fixture.state = { ...fixture.state, routineRuns: [{ id: "r", routineId: "daily", status: "failed", scheduledFor: 1, seenAt: 1 }] };
     expect(render("comfortable").html).not.toContain('data-testid="routines-attention"');
   });
 
   it("leaves the dot off for a failed run whose automation or bot is gone, and keeps it for a webhook that still needs you", () => {
     fixture.advanced = true;
-    fixture.state = { ...fixture.state, routineRuns: [{ id: "r", routineId: "deleted-hook", webhookId: "deleted-hook", status: "failed", scheduledFor: 1 }] };
+    fixture.members = ["tool:automations"];
+    fixture.state = { ...fixture.state, activeWorkspaceId: "tool:automations", activeView: "routines", routineRuns: [{ id: "r", routineId: "deleted-hook", webhookId: "deleted-hook", status: "failed", scheduledFor: 1 }] };
     expect(render("comfortable").html).not.toContain('data-testid="routines-attention"');
     fixture.state = { ...fixture.state, webhooks: [{ id: "deleted-hook", name: "Orders", botId: "scout", enabled: true }] };
     expect(render("comfortable").html).toContain('data-testid="routines-attention"');
@@ -186,12 +201,12 @@ describe("the tools column for a selected joined workspace", () => {
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "selectWorkspace", id: "tool:team-map" });
   });
 
-  it("never shows an AI voice tool row: the former tool key is not a workspace, even as a lingering member or stale selection", () => {
+  it("never shows an AI voice tool row: the former tool key falls back to the empty default nav, even as a lingering member or stale selection", () => {
     fixture.members = ["tool:ai-voice", "tool:market"];
     fixture.state = { ...fixture.state, activeWorkspaceId: "tool:ai-voice", activeView: "ai-voice" };
     for (const density of ["comfortable", "icons"] as const) {
       const { html } = render(density);
-      expect(navIds(html), density).toEqual(["mengbot", "automations", "workspace-hub"]);
+      expect(navIds(html), density).toEqual([]);
       expect(html, density).not.toContain("tool:ai-voice");
       expect(html, density).not.toContain("AI voice");
     }
@@ -246,12 +261,12 @@ describe("the tools column for a selected joined workspace", () => {
     expect(html).not.toMatch(/data-sidebar-nav="workbench-home"[^>]*aria-current="page"/);
   });
 
-  it("never shows a disabled workbench's tools: its workspace falls back to the base rows", () => {
+  it("never shows a disabled workbench's tools: its workspace falls back to the empty default nav", () => {
     fixture.members = ["official-podcast"];
     fixture.catalog = { status: "ready", entries: [marketEntry], error: null, refreshing: false };
     fixture.prefs = { status: "ready", enabled: { "official-podcast": false }, pending: {}, error: null };
     fixture.state = { ...fixture.state, activeWorkspaceId: "workbench:official-podcast", activeView: "workbench", workbenchFocus: { view: "home", workbenchId: "official-podcast" } };
-    expect(navIds(render("comfortable").html)).toEqual(["mengbot", "automations", "workspace-hub"]);
+    expect(navIds(render("comfortable").html)).toEqual([]);
   });
 
   it("shows only currently available built-in tools; Files waits for My Cloud files to be ready", () => {
@@ -268,15 +283,16 @@ describe("the tools column for a selected joined workspace", () => {
 });
 
 describe("avatars-only density", () => {
-  it.each([false, true])("draws the default three rows as icon-only buttons with labels and tooltips (advanced: %s)", (advanced) => {
+  it.each([false, true])("draws an empty icon-only tools nav for the default workspace, with no old row buttons (advanced: %s)", (advanced) => {
     fixture.advanced = advanced;
     const { html } = render("icons");
-    expect(navIds(html)).toEqual(["mengbot", "automations", "workspace-hub"]);
+    expect(navIds(html)).toEqual([]);
+    expect(html).toContain('<nav data-tour="tools" aria-label="Tools" class="flex flex-col items-center gap-1"></nav>');
     for (const label of ["MengBot", "Automations", "Workbench hub"]) {
-      expect(html).toContain(`aria-label="${label}" title="${label}"`);
+      expect(html).not.toContain(`aria-label="${label}"`);
+      expect(html).not.toContain(`title="${label}"`);
       expect(html).not.toContain(`>${label}</span>`);
     }
-    expect(html).toContain('class="flex flex-col items-center gap-1"');
   });
 
   it("keeps no Tools column on Simple mode's rail: the market has its own bottom entry and the compact switcher is on top", () => {
@@ -317,15 +333,16 @@ describe("the marketplace beside the profile", () => {
 });
 
 describe("tools layout", () => {
-  it("rows layout keeps the tools anchor and labelled non-icon rows", () => {
+  it("rows layout keeps the tools anchor and an empty rows nav for the default workspace", () => {
     fixture.advanced = true;
     const unset = render("comfortable").html;
     expect(render("comfortable", { toolsLayout: "rows" }).html).toBe(unset);
     expect(unset).toContain('<div data-tour="tools">');
     expect(unset).toContain('data-tools-layout="rows"');
     expect(unset).not.toContain("flex-row");
+    expect(navIds(unset)).toEqual([]);
     for (const label of ["Automations", "Workbench hub"]) {
-      expect(unset).toContain(`>${label}</span>`);
+      expect(unset).not.toContain(`>${label}</span>`);
       expect(unset).not.toContain(`title="${label}"`);
       expect(unset).not.toContain(`aria-label="${label}"`);
     }

@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 import { api, useStore, type Bot, type ConfigStatus } from "@/state/store";
 import type { LocaleKey } from "@/locales";
 import type { LiveSettings } from "../../shared/live-call-wire";
+import { Select } from "./Select";
 import { ReadSection } from "./live-settings/ReadSection";
 import { VoiceSection } from "./live-settings/VoiceSection";
 import { useLiveSettingsDraft } from "./live-settings/useLiveSettingsDraft";
@@ -129,11 +130,10 @@ function AiVoiceEditor({ bot, bots, onSelectBot, tab, onTab, embedded, rootClass
 
           <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             <label htmlFor="ai-voice-bot" className="text-[12px] font-medium text-ink-secondary">{t("call.aiVoice.bot")}</label>
-            <select id="ai-voice-bot" data-ai-voice-bot value={bot.id} onChange={(event) => onSelectBot(event.target.value)}
-              aria-label={t("call.aiVoice.bot")}
-              className="max-w-full rounded-lg border border-hairline/60 bg-inset px-3 py-1.5 text-[13px] text-ink outline-none focus:border-accent-border">
+            <Select id="ai-voice-bot" data-ai-voice-bot value={bot.id} onChange={(event) => onSelectBot(event.target.value)}
+              aria-label={t("call.aiVoice.bot")} size="sm" className="max-w-[280px] min-w-[150px]">
               {bots.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
-            </select>
+            </Select>
             <span className="text-[11.5px] text-ink-tertiary">{t("call.aiVoice.botHint")}</span>
           </div>
 

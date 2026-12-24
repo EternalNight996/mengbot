@@ -103,8 +103,20 @@ describe("AI voice page", () => {
     expect(page.textContent).toContain("One page for the voice that speaks on calls and the voice that reads text aloud.");
     expect(document.querySelector("[data-call-role-dialog]")).toBeNull();
     const botSelect = q<HTMLSelectElement>(page, "[data-ai-voice-bot]")!;
+    expect(botSelect.tagName).toBe("SELECT");
+    expect(botSelect.id).toBe("ai-voice-bot");
     expect(botSelect.value).toBe("atlas");
     expect([...botSelect.options].map((o) => o.textContent)).toEqual(["Atlas", "Luna"]);
+    // The Bot picker is the shared styled Select: a native select with appearance-none, a menu-coloured option list and a chevron in its wrapper.
+    expect(botSelect.className).toContain("appearance-none");
+    expect(botSelect.className).toContain("[&_option]:bg-menu");
+    expect(botSelect.className).toContain("[&_option]:text-ink");
+    expect(botSelect.className).toContain("py-1.5");
+    const botSelectShell = botSelect.parentElement!;
+    expect(botSelectShell.tagName).toBe("DIV");
+    expect(botSelectShell.className).toContain("relative");
+    expect(botSelectShell.className).toContain("max-w-[280px]");
+    expect(botSelectShell.querySelector("svg")).not.toBeNull();
     // Two tabs, Voice settings first.
     expect([...page.querySelectorAll("[data-ai-voice-tab]")].map((el) => el.getAttribute("data-ai-voice-tab"))).toEqual(["voice", "read"]);
     expect(option(page, "data-ai-voice-tab", "voice")?.getAttribute("aria-selected")).toBe("true");

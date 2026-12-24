@@ -5363,6 +5363,7 @@
   "workspace.tool.mall": "開箱商城",
   "workspace.tool.apps": "應用與外掛",
   "workspace.tool.ai-voice.description": "為機器人選擇通話音色與朗讀音色。",
+  "workspace.tool.automations.description": "定時任務、觸發條件與執行記錄。",
   "workspace.tool.mall.description": "開啟內建的開箱商城網頁。",
   "workspace.tool.canvas-workflow.description": "在線上畫布編排工作流程。",
   "workspace.tool.team-map.description": "查看團隊、分組、機器人與電腦的全景。",

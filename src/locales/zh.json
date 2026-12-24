@@ -9713,6 +9713,7 @@
   "workspace.tool.mall": "开箱商城",
   "workspace.tool.apps": "应用与插件",
   "workspace.tool.ai-voice.description": "为机器人选择通话音色与朗读音色。",
+  "workspace.tool.automations.description": "定时任务、触发条件与运行记录。",
   "workspace.tool.mall.description": "打开内置的开箱商城网页。",
   "workspace.tool.canvas-workflow.description": "在在线画布上编排工作流。",
   "workspace.tool.team-map.description": "查看团队、分组、机器人与电脑的全景。",
