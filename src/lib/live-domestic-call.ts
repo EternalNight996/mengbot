@@ -8,9 +8,9 @@ import {
   StreamingLinearResampler,
   UPLINK_FRAME_MS,
   UplinkFramePacer,
-  dbToLinearGain,
-  resolvePlaybackSettings,
+  createPlaybackLevelChain,
   uplinkFrameBytes,
+  type PlaybackLevelChain,
   type DomesticPlaybackSettings,
 } from "./live-audio-dsp";
 
@@ -278,35 +278,13 @@ export async function openDomesticAudio(
 
   // One optional loudness stage per player, shared by every assistant chunk so its gain detector stays continuous.
   // source -> leveling gain -> compressor acting as a soft limiter -> destination.
-  const playbackLevels = resolvePlaybackSettings(deps.playback);
-  const playbackNodes: AudioNode[] = [];
+  let playbackChain: PlaybackLevelChain | null = null;
   let playbackInput: AudioNode | null = null;
   const playbackInputNode = (): AudioNode => {
     if (playbackInput) return playbackInput;
-    const destination = player.destination;
-    if (playbackLevels.enabled && typeof player.createGain === "function" && typeof player.createDynamicsCompressor === "function") {
-      try {
-        const leveling = player.createGain();
-        leveling.gain.value = dbToLinearGain(playbackLevels.gainDb);
-        const limiter = player.createDynamicsCompressor();
-        limiter.threshold.value = playbackLevels.thresholdDb;
-        limiter.knee.value = playbackLevels.kneeDb;
-        limiter.ratio.value = playbackLevels.ratio;
-        limiter.attack.value = playbackLevels.attackSeconds;
-        limiter.release.value = playbackLevels.releaseSeconds;
-        // Track both before wiring, so a throw halfway through is undone by the catch below.
-        playbackNodes.push(leveling, limiter);
-        leveling.connect(limiter);
-        limiter.connect(destination);
-        playbackInput = leveling;
-        return playbackInput;
-      } catch {
-        // Never trade the call's audio for a failed enhancement: undo partial wiring and use the legacy path.
-        for (const node of playbackNodes) { try { node.disconnect(); } catch { /* already detached */ } }
-        playbackNodes.length = 0;
-      }
-    }
-    playbackInput = destination;
+    // A failed or disabled loudness stage leaves the player on the legacy direct-to-destination path.
+    playbackChain = createPlaybackLevelChain(player, deps.playback);
+    playbackInput = playbackChain?.input ?? player.destination;
     return playbackInput;
   };
 
@@ -702,8 +680,8 @@ export async function openDomesticAudio(
     muteSink = null;
     closeQuietly(capture);
     capture = null;
-    for (const node of playbackNodes) disconnectQuietly(node);
-    playbackNodes.length = 0;
+    playbackChain?.dispose();
+    playbackChain = null;
     playbackInput = null;
     closeQuietly(player);
   };

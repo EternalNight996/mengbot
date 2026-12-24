@@ -322,3 +322,58 @@ export function resolvePlaybackSettings(settings: DomesticPlaybackSettings = {})
 
 /** Decibels to linear amplitude. */
 export function dbToLinearGain(db: number): number { return 10 ** (db / 20); }
+
+/** One built loudness stage: feed `input`, and call `dispose()` when the player that owns it is torn down. */
+export interface PlaybackLevelChain {
+  /** The leveling gain every source connects to. */
+  readonly input: AudioNode;
+  /** The nodes this stage created (leveling gain and limiter), disconnected together by `dispose()`. */
+  readonly nodes: readonly AudioNode[];
+  /** Disconnect every node in this stage. Idempotent; never touches the caller's AudioContext or sources. */
+  dispose(): void;
+}
+
+/**
+ * Builds the same downlink loudness path for every spoken voice:
+ * source → leveling gain (+8 dB by default) → DynamicsCompressor acting as a soft limiter → context.destination.
+ *
+ * The caller owns the context and every source feeding `input`. Returns null when the stage is disabled,
+ * the context cannot build it, or any wiring step throws; in that case every node already created is disconnected
+ * and the caller must fall back to direct playback instead of connecting a source to a half-built chain.
+ */
+export function createPlaybackLevelChain(context: AudioContext, settings: DomesticPlaybackSettings = {}): PlaybackLevelChain | null {
+  const levels = resolvePlaybackSettings(settings);
+  if (!levels.enabled) return null;
+  if (!context || typeof context.createGain !== "function" || typeof context.createDynamicsCompressor !== "function") return null;
+  const nodes: AudioNode[] = [];
+  const disconnectAll = () => {
+    for (const node of [...nodes].reverse()) { try { node.disconnect(); } catch { /* already detached */ } }
+  };
+  try {
+    const leveling = context.createGain();
+    nodes.push(leveling);
+    leveling.gain.value = dbToLinearGain(levels.gainDb);
+    const limiter = context.createDynamicsCompressor();
+    nodes.push(limiter);
+    limiter.threshold.value = levels.thresholdDb;
+    limiter.knee.value = levels.kneeDb;
+    limiter.ratio.value = levels.ratio;
+    limiter.attack.value = levels.attackSeconds;
+    limiter.release.value = levels.releaseSeconds;
+    leveling.connect(limiter);
+    limiter.connect(context.destination);
+    let disposed = false;
+    return {
+      input: leveling,
+      nodes,
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        disconnectAll();
+      },
+    };
+  } catch {
+    disconnectAll();
+    return null;
+  }
+}

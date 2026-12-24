@@ -1,20 +1,29 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VoiceProbeSample } from "../../../shared/voice-latency-probe";
 
 import { Speaker } from "./index";
+import { DEFAULT_PLAYBACK_SETTINGS, dbToLinearGain, resolvePlaybackSettings } from "../live-audio-dsp";
 
 class FakeAudio {
   static latest: FakeAudio | null = null;
+  static instances: FakeAudio[] = [];
+  static rejectNextPlay = false;
 
   src: string;
   onended: (() => void) | null = null;
   onerror: (() => void) | null = null;
   pause = vi.fn();
-  play = vi.fn(async () => {});
+  play = vi.fn(async () => {
+    if (FakeAudio.rejectNextPlay) {
+      FakeAudio.rejectNextPlay = false;
+      throw new Error("play was refused");
+    }
+  });
 
   constructor(src: string) {
     this.src = src;
     FakeAudio.latest = this;
+    FakeAudio.instances.push(this);
   }
 }
 
@@ -648,5 +657,537 @@ describe("local system voice stream", () => {
     second.cancel();
     expect(speaker.state).toEqual({ status: "idle" });
     expect(synth.cancel.mock.calls.length).toBe(cancelsBefore + 1);
+  });
+});
+
+type FakeMethodMode = "ok" | "missing" | "throw";
+
+interface FakeVoiceContextOptions {
+  state?: string;
+  resumeMode?: FakeMethodMode;
+  resume?: (context: FakeVoiceAudioContext) => Promise<void>;
+  gainMode?: FakeMethodMode;
+  compressorMode?: FakeMethodMode;
+  mediaSourceMode?: FakeMethodMode;
+  limiterConnectThrows?: boolean;
+  sourceConnectThrows?: boolean;
+  closeRejects?: boolean;
+}
+
+class FakeGainNode {
+  gain = { value: 1 };
+  connectedTo: unknown = null;
+  connect = vi.fn((to: unknown) => { this.connectedTo = to; });
+  disconnect = vi.fn();
+}
+
+class FakeLimiterNode {
+  threshold = { value: -24 };
+  knee = { value: 30 };
+  ratio = { value: 12 };
+  attack = { value: 0.003 };
+  release = { value: 0.25 };
+  connectedTo: unknown = null;
+  connect = vi.fn((to: unknown) => {
+    if (FakeVoiceAudioContext.options.limiterConnectThrows) throw new Error("limiter wiring failed");
+    this.connectedTo = to;
+  });
+  disconnect = vi.fn();
+}
+
+class FakeMediaSourceNode {
+  connectedTo: unknown = null;
+  connect = vi.fn((to: unknown) => {
+    if (FakeVoiceAudioContext.options.sourceConnectThrows) throw new Error("media source wiring failed");
+    this.connectedTo = to;
+  });
+  disconnect = vi.fn();
+  constructor(readonly media: unknown) {}
+}
+
+/** An AudioContext stand-in that records the real graph shape and can fail at each individual browser step. */
+class FakeVoiceAudioContext {
+  static options: FakeVoiceContextOptions = {};
+  static instances: FakeVoiceAudioContext[] = [];
+  state: string;
+  readonly destination = { kind: "destination" };
+  readonly gains: FakeGainNode[] = [];
+  readonly limiters: FakeLimiterNode[] = [];
+  readonly mediaSources: FakeMediaSourceNode[] = [];
+  resume: ReturnType<typeof vi.fn> | undefined;
+  close: ReturnType<typeof vi.fn>;
+  createGain: ReturnType<typeof vi.fn> | undefined;
+  createDynamicsCompressor: ReturnType<typeof vi.fn> | undefined;
+  createMediaElementSource: ReturnType<typeof vi.fn> | undefined;
+  sampleRate = 48_000;
+  currentTime = 0;
+
+  constructor() {
+    const options = FakeVoiceAudioContext.options;
+    this.state = options.state ?? "running";
+    this.resume = vi.fn(() => {
+      if (options.resumeMode === "throw") throw new Error("resume failed");
+      return options.resume ? options.resume(this) : Promise.resolve();
+    });
+    this.close = vi.fn(async () => {
+      this.state = "closed";
+      if (options.closeRejects) throw new Error("close failed");
+    });
+    this.createGain = vi.fn(() => {
+      if (options.gainMode === "throw") throw new Error("createGain failed");
+      const node = new FakeGainNode();
+      this.gains.push(node);
+      return node;
+    });
+    this.createDynamicsCompressor = vi.fn(() => {
+      if (options.compressorMode === "throw") throw new Error("createDynamicsCompressor failed");
+      const node = new FakeLimiterNode();
+      this.limiters.push(node);
+      return node;
+    });
+    this.createMediaElementSource = vi.fn((media: unknown) => {
+      if (options.mediaSourceMode === "throw") throw new Error("createMediaElementSource failed");
+      const node = new FakeMediaSourceNode(media);
+      this.mediaSources.push(node);
+      return node;
+    });
+    if (options.resumeMode === "missing") this.resume = undefined;
+    if (options.gainMode === "missing") this.createGain = undefined;
+    if (options.compressorMode === "missing") this.createDynamicsCompressor = undefined;
+    if (options.mediaSourceMode === "missing") this.createMediaElementSource = undefined;
+    FakeVoiceAudioContext.instances.push(this);
+  }
+}
+
+describe("Web Audio loudness for network speech", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    FakeAudio.latest = null;
+    FakeAudio.instances.length = 0;
+    FakeAudio.rejectNextPlay = false;
+    FakeVoiceAudioContext.instances = [];
+    FakeVoiceAudioContext.options = {};
+    vi.stubGlobal("Audio", FakeAudio);
+    vi.stubGlobal("AudioContext", FakeVoiceAudioContext);
+    let urlCount = 0;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
+      urlCount += 1;
+      return `blob:voice-${urlCount}`;
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  function installSpeech(utterances: string[] = ["Hello."]): void {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) =>
+        String(input).endsWith("/prepare")
+          ? json({ ready: true, utterances })
+          : new Response(new Blob(["mp3"]), { status: 200 }),
+      ),
+    );
+  }
+
+  function expectGraphDisposed(context: FakeVoiceAudioContext): void {
+    expect(context.close).toHaveBeenCalledTimes(1);
+    for (const node of [...context.gains, ...context.limiters, ...context.mediaSources]) {
+      expect(node.disconnect).toHaveBeenCalledTimes(1);
+    }
+  }
+
+  it("routes network speech through the live call's +8 dB gain and soft limiter, then disconnects and closes on natural end", async () => {
+    installSpeech();
+    const speaker = new Speaker();
+    const speaking = speaker.speak("Hello.");
+    await vi.waitFor(() => expect(FakeAudio.latest).not.toBeNull());
+    const context = FakeVoiceAudioContext.instances[0]!;
+    const audio = FakeAudio.latest!;
+    const gain = context.gains[0]!;
+    const limiter = context.limiters[0]!;
+    const source = context.mediaSources[0]!;
+    const defaults = resolvePlaybackSettings();
+
+    // Exactly the same DSP defaults and values as a China-hosted Live call.
+    expect(defaults).toEqual(DEFAULT_PLAYBACK_SETTINGS);
+    expect(gain.gain.value).toBeCloseTo(2.5118864315, 8);
+    expect(gain.gain.value).toBeCloseTo(dbToLinearGain(defaults.gainDb), 10);
+    expect(limiter.threshold.value).toBe(defaults.thresholdDb);
+    expect(limiter.knee.value).toBe(defaults.kneeDb);
+    expect(limiter.ratio.value).toBe(defaults.ratio);
+    expect(limiter.attack.value).toBe(defaults.attackSeconds);
+    expect(limiter.release.value).toBe(defaults.releaseSeconds);
+    expect([limiter.threshold.value, limiter.knee.value, limiter.ratio.value, limiter.attack.value, limiter.release.value]).toEqual([-8, 6, 20, 0.003, 0.15]);
+
+    // audio element → media source → leveling gain → soft limiter → destination, with no direct bypass.
+    expect(source.media).toBe(audio);
+    expect(context.createMediaElementSource).toHaveBeenCalledTimes(1);
+    expect(context.createMediaElementSource).toHaveBeenCalledWith(audio);
+    expect(source.connect).toHaveBeenCalledTimes(1);
+    expect(source.connect).toHaveBeenCalledWith(gain);
+    expect(gain.connect).toHaveBeenCalledTimes(1);
+    expect(gain.connect).toHaveBeenCalledWith(limiter);
+    expect(limiter.connect).toHaveBeenCalledTimes(1);
+    expect(limiter.connect).toHaveBeenCalledWith(context.destination);
+    expect(context.gains).toHaveLength(1);
+    expect(context.limiters).toHaveLength(1);
+    expect(context.mediaSources).toHaveLength(1);
+    expect(context.resume).not.toHaveBeenCalled(); // already running
+    expect(audio.src).toBe("blob:voice-1");
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(FakeAudio.instances).toEqual([audio]); // enhanced directly, no fallback element
+
+    const ended = audio.onended;
+    ended?.();
+    await expect(speaking).resolves.toBeUndefined();
+    expect(speaker.state).toEqual({ status: "idle" });
+    expect(audio.onended).toBeNull();
+    expect(audio.onerror).toBeNull();
+    expect(audio.pause).toHaveBeenCalledTimes(1);
+    expect(audio.src).toBe("");
+    expect(source.disconnect).toHaveBeenCalledTimes(1);
+    expect(gain.disconnect).toHaveBeenCalledTimes(1);
+    expect(limiter.disconnect).toHaveBeenCalledTimes(1);
+    expect(context.close).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:voice-1");
+
+    // A duplicated or late callback cannot settle or tear down twice.
+    ended?.();
+    audio.onerror?.();
+    expect(context.close).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+  });
+
+  it("attempts resume on a suspended context and uses the enhanced graph once it is running", async () => {
+    FakeVoiceAudioContext.options = {
+      state: "suspended",
+      resume: async (context) => {
+        context.state = "running";
+      },
+    };
+    installSpeech();
+    const speaker = new Speaker();
+    const speaking = speaker.speak("Hello.");
+    await vi.waitFor(() => expect(FakeAudio.latest).not.toBeNull());
+    const context = FakeVoiceAudioContext.instances[0]!;
+    expect(context.resume).toHaveBeenCalledTimes(1);
+    expect(context.mediaSources).toHaveLength(1);
+    expect(context.mediaSources[0]!.media).toBe(FakeAudio.latest);
+    expect(context.mediaSources[0]!.connect).toHaveBeenCalledWith(context.gains[0]);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    FakeAudio.latest!.onended?.();
+    await expect(speaking).resolves.toBeUndefined();
+    expect(speaker.state).toEqual({ status: "idle" });
+    expectGraphDisposed(context);
+  });
+
+  it("falls back to untouched native audio when context.resume rejects, closing the unused graph", async () => {
+    FakeVoiceAudioContext.options = { state: "suspended", resume: () => Promise.reject(new Error("NotAllowedError")) };
+    installSpeech();
+    const speaker = new Speaker();
+    const speaking = speaker.speak("Hello.");
+    await vi.waitFor(() => expect(FakeAudio.latest).not.toBeNull());
+    const context = FakeVoiceAudioContext.instances[0]!;
+    const direct = FakeAudio.latest!;
+    expect(context.resume).toHaveBeenCalledTimes(1);
+    expect(context.createMediaElementSource).not.toHaveBeenCalled();
+    expect(FakeAudio.instances).toEqual([direct]);
+    expect(direct.src).toBe("blob:voice-1");
+    expect(direct.play).toHaveBeenCalledTimes(1);
+    expectGraphDisposed(context);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+    direct.onended?.();
+    await expect(speaking).resolves.toBeUndefined();
+    expect(speaker.state).toEqual({ status: "idle" });
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:voice-1");
+    expect(context.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to native audio when a suspended context never resumes promptly", async () => {
+    FakeVoiceAudioContext.options = { state: "suspended", resume: () => new Promise<void>(() => {}) };
+    installSpeech();
+    const speaker = new Speaker();
+    const speaking = speaker.speak("Hello.");
+    await vi.waitFor(() => expect(FakeAudio.latest).not.toBeNull(), { timeout: 1_500 });
+    const context = FakeVoiceAudioContext.instances[0]!;
+    const direct = FakeAudio.latest!;
+    expect(context.resume).toHaveBeenCalledTimes(1);
+    expect(context.createMediaElementSource).not.toHaveBeenCalled();
+    expect(direct.src).toBe("blob:voice-1");
+    expect(direct.play).toHaveBeenCalledTimes(1);
+    expectGraphDisposed(context);
+    direct.onended?.();
+    await expect(speaking).resolves.toBeUndefined();
+    expect(speaker.state).toEqual({ status: "idle" });
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+  });
+
+  it("discards a captured media element and starts a fresh direct Audio element when wiring after takeover throws", async () => {
+    FakeVoiceAudioContext.options = { sourceConnectThrows: true };
+    installSpeech();
+    const speaker = new Speaker();
+    const speaking = speaker.speak("Hello.");
+    await vi.waitFor(() => expect(FakeAudio.instances).toHaveLength(2));
+    const context = FakeVoiceAudioContext.instances[0]!;
+    const [captured, direct] = FakeAudio.instances as [FakeAudio, FakeAudio];
+    expect(context.createMediaElementSource).toHaveBeenCalledTimes(1);
+    expect(context.createMediaElementSource).toHaveBeenCalledWith(captured);
+    expect(context.mediaSources[0]!.media).toBe(captured);
+    expect(context.mediaSources[0]!.disconnect).toHaveBeenCalledTimes(1);
+    expect(captured.pause).toHaveBeenCalledTimes(1);
+    expect(captured.src).toBe("");
+    expect(captured.onended).toBeNull();
+    expect(captured.onerror).toBeNull();
+    expect(direct).toBe(FakeAudio.latest);
+    expect(direct.src).toBe("blob:voice-1");
+    expect(direct.play).toHaveBeenCalledTimes(1);
+    expect(context.gains[0]!.disconnect).toHaveBeenCalledTimes(1);
+    expect(context.limiters[0]!.disconnect).toHaveBeenCalledTimes(1);
+    expect(context.close).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+    direct.onended?.();
+    await expect(speaking).resolves.toBeUndefined();
+    expect(speaker.state).toEqual({ status: "idle" });
+    expect(captured.play).not.toHaveBeenCalled(); // wiring failed before the captured element was ever started
+    expect(captured.onended).toBeNull();
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(context.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("rebuilds an untouched direct Audio element when play() rejects in the Web Audio path", async () => {
+    FakeAudio.rejectNextPlay = true;
+    installSpeech();
+    const speaker = new Speaker();
+    const speaking = speaker.speak("Hello.");
+    await vi.waitFor(() => expect(FakeAudio.instances).toHaveLength(2));
+    const context = FakeVoiceAudioContext.instances[0]!;
+    const [enhanced, direct] = FakeAudio.instances as [FakeAudio, FakeAudio];
+    expect(enhanced.play).toHaveBeenCalledTimes(1);
+    expect(enhanced.pause).toHaveBeenCalledTimes(1);
+    expect(enhanced.src).toBe("");
+    expect(enhanced.onended).toBeNull();
+    expect(direct).toBe(FakeAudio.latest);
+    expect(direct.src).toBe("blob:voice-1");
+    expect(direct.play).toHaveBeenCalledTimes(1);
+    expect(context.createMediaElementSource).toHaveBeenCalledWith(enhanced);
+    expectGraphDisposed(context);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+    direct.onended?.();
+    await expect(speaking).resolves.toBeUndefined();
+    expect(speaker.state).toEqual({ status: "idle" });
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(context.close).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["AudioContext is unavailable", () => { vi.stubGlobal("AudioContext", undefined); }],
+    ["AudioContext construction throws", () => { vi.stubGlobal("AudioContext", class { constructor() { throw new Error("construction failed"); } }); }],
+    ["createGain is missing", () => { FakeVoiceAudioContext.options = { gainMode: "missing" }; }],
+    ["createDynamicsCompressor is missing", () => { FakeVoiceAudioContext.options = { compressorMode: "missing" }; }],
+    ["createGain throws", () => { FakeVoiceAudioContext.options = { gainMode: "throw" }; }],
+    ["createDynamicsCompressor throws", () => { FakeVoiceAudioContext.options = { compressorMode: "throw" }; }],
+    ["limiter wiring throws", () => { FakeVoiceAudioContext.options = { limiterConnectThrows: true }; }],
+    ["createMediaElementSource is missing", () => { FakeVoiceAudioContext.options = { mediaSourceMode: "missing" }; }],
+    ["createMediaElementSource throws", () => { FakeVoiceAudioContext.options = { mediaSourceMode: "throw" }; }],
+    ["resume throws synchronously", () => { FakeVoiceAudioContext.options = { state: "suspended", resumeMode: "throw" }; }],
+    ["closing the failed context rejects", () => { FakeVoiceAudioContext.options = { sourceConnectThrows: true, closeRejects: true }; }],
+  ])("still plays direct native audio when %s", async (_failure, prepare) => {
+    prepare();
+    installSpeech();
+    const speaker = new Speaker();
+    const speaking = speaker.speak("Hello.");
+    await vi.waitFor(() => expect(FakeAudio.latest).not.toBeNull());
+    const direct = FakeAudio.latest!;
+    expect(direct.src).toBe("blob:voice-1");
+    expect(direct.play).toHaveBeenCalledTimes(1);
+    for (const context of FakeVoiceAudioContext.instances) {
+      expect(context.close).toHaveBeenCalledTimes(1);
+      expect(context.createMediaElementSource?.mock.calls.every(([media]) => media !== direct) ?? true).toBe(true);
+      for (const node of [...context.gains, ...context.limiters, ...context.mediaSources]) {
+        expect(node.disconnect).toHaveBeenCalledTimes(1);
+      }
+    }
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    direct.onended?.();
+    await expect(speaking).resolves.toBeUndefined();
+    expect(speaker.state).toEqual({ status: "idle" });
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:voice-1");
+  });
+
+  it("stop silences and disposes the enhanced graph once while resolving the original speak promise", async () => {
+    installSpeech();
+    const speaker = new Speaker();
+    const speaking = speaker.speak("Hello.");
+    await vi.waitFor(() => expect(FakeAudio.latest).not.toBeNull());
+    const context = FakeVoiceAudioContext.instances[0]!;
+    const audio = FakeAudio.latest!;
+    const ended = audio.onended;
+    const errored = audio.onerror;
+
+    speaker.stop();
+    await expect(speaking).resolves.toBeUndefined();
+    expect(speaker.state).toEqual({ status: "idle" });
+    expect(audio.onended).toBeNull();
+    expect(audio.onerror).toBeNull();
+    expect(audio.pause).toHaveBeenCalledTimes(1);
+    expect(audio.src).toBe("");
+    expectGraphDisposed(context);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+
+    // Late callbacks from the stopped element and repeated stop() are inert.
+    ended?.();
+    errored?.();
+    speaker.stop();
+    expect(context.close).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(audio.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it("an audio error disposes the enhanced graph once and keeps the original failure result", async () => {
+    installSpeech();
+    const speaker = new Speaker();
+    const speaking = speaker.speak("Hello.");
+    await vi.waitFor(() => expect(FakeAudio.latest).not.toBeNull());
+    const context = FakeVoiceAudioContext.instances[0]!;
+    const audio = FakeAudio.latest!;
+    const ended = audio.onended;
+    const errored = audio.onerror;
+
+    errored?.();
+    await expect(speaking).resolves.toBeUndefined();
+    expect(speaker.state).toEqual({ status: "idle", error: "The generated voice clip couldn't be played." });
+    expect(audio.pause).toHaveBeenCalledTimes(1);
+    expect(audio.src).toBe("");
+    expectGraphDisposed(context);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+
+    errored?.();
+    ended?.();
+    expect(context.close).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(speaker.state).toEqual({ status: "idle", error: "The generated voice clip couldn't be played." });
+  });
+
+  it("gives every streamed block its own graph and closes the previous one before playing the next", async () => {
+    installSpeech(["First block.", "Second block."]);
+    const speaker = new Speaker();
+    const stream = speaker.begin({ messageId: "reply" });
+    stream.push("First block.");
+    stream.push("Second block.");
+    const drained = stream.end();
+    await vi.waitFor(() => expect(FakeAudio.instances).toHaveLength(1));
+    const firstAudio = FakeAudio.instances[0]!;
+    const firstContext = FakeVoiceAudioContext.instances[0]!;
+    firstAudio.onended?.();
+    await vi.waitFor(() => expect(FakeAudio.instances).toHaveLength(2));
+    const secondAudio = FakeAudio.instances[1]!;
+    const secondContext = FakeVoiceAudioContext.instances[1]!;
+    expect(secondContext).not.toBe(firstContext);
+    expectGraphDisposed(firstContext);
+    expect(firstAudio.src).toBe("");
+    expect(secondContext.close).not.toHaveBeenCalled();
+    expect(secondContext.gains[0]!.gain.value).toBeCloseTo(dbToLinearGain(8), 8);
+    expect(secondContext.mediaSources[0]!.media).toBe(secondAudio);
+    expect(secondContext.gains[0]!.connect).toHaveBeenCalledWith(secondContext.limiters[0]);
+    expect(secondContext.limiters[0]!.connect).toHaveBeenCalledWith(secondContext.destination);
+    expect(secondContext.mediaSources[0]!.connect).toHaveBeenCalledWith(secondContext.gains[0]);
+
+    secondAudio.onended?.();
+    await drained;
+    expect(speaker.state).toEqual({ status: "idle" });
+    expect(FakeVoiceAudioContext.instances).toEqual([firstContext, secondContext]); // one fresh context per block, no accumulation
+    expectGraphDisposed(secondContext);
+    expect(secondAudio.src).toBe("");
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+    expect(URL.revokeObjectURL).toHaveBeenNthCalledWith(1, "blob:voice-1");
+    expect(URL.revokeObjectURL).toHaveBeenNthCalledWith(2, "blob:voice-2");
+  });
+
+  it("a newer speak stops and disposes the previous block before starting enhanced playback", async () => {
+    installSpeech(["Clip."]);
+    const speaker = new Speaker();
+    const first = speaker.speak("First.");
+    await vi.waitFor(() => expect(FakeAudio.instances).toHaveLength(1));
+    const firstAudio = FakeAudio.instances[0]!;
+    const firstContext = FakeVoiceAudioContext.instances[0]!;
+
+    const second = speaker.speak("Second.");
+    await expect(first).resolves.toBeUndefined();
+    await vi.waitFor(() => expect(FakeAudio.instances).toHaveLength(2));
+    const secondAudio = FakeAudio.latest!;
+    const secondContext = FakeVoiceAudioContext.instances[1]!;
+    expect(secondAudio).not.toBe(firstAudio);
+    expect(secondContext).not.toBe(firstContext);
+    expect(firstAudio.pause).toHaveBeenCalledTimes(1);
+    expect(firstAudio.src).toBe("");
+    expectGraphDisposed(firstContext);
+    expect(secondContext.close).not.toHaveBeenCalled();
+    expect(secondAudio.play).toHaveBeenCalledTimes(1);
+    expect(secondContext.mediaSources[0]!.media).toBe(secondAudio);
+    expect(speaker.state).toMatchObject({ status: "speaking", caption: "Clip." });
+
+    secondAudio.onended?.();
+    await expect(second).resolves.toBeUndefined();
+    expect(speaker.state).toEqual({ status: "idle" });
+    expectGraphDisposed(secondContext);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+  });
+
+  it("claimExternalVoice disposes the current enhanced playback before taking the voice", async () => {
+    installSpeech();
+    const speaker = new Speaker();
+    const speaking = speaker.speak("Hello.");
+    await vi.waitFor(() => expect(FakeAudio.latest).not.toBeNull());
+    const context = FakeVoiceAudioContext.instances[0]!;
+    const audio = FakeAudio.latest!;
+    const pauseHolder = vi.fn();
+
+    speaker.claimExternalVoice(pauseHolder);
+    await expect(speaking).resolves.toBeUndefined();
+    expect(speaker.state).toEqual({ status: "idle" });
+    expect(pauseHolder).not.toHaveBeenCalled();
+    expect(audio.pause).toHaveBeenCalledTimes(1);
+    expect(audio.src).toBe("");
+    expectGraphDisposed(context);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+  });
+
+  it("stopping while resume is pending releases the graph and never creates late audio", async () => {
+    let resume!: () => void;
+    const pending = new Promise<void>((resolve) => { resume = resolve; });
+    FakeVoiceAudioContext.options = { state: "suspended", resume: () => pending };
+    installSpeech();
+    const speaker = new Speaker();
+    const speaking = speaker.speak("Hello.");
+    await vi.waitFor(() => expect(FakeVoiceAudioContext.instances).toHaveLength(1));
+    const context = FakeVoiceAudioContext.instances[0]!;
+    expect(FakeAudio.latest).toBeNull(); // no element is touched while waiting to resume
+    expect(context.resume).toHaveBeenCalledTimes(1);
+
+    speaker.stop();
+    await expect(speaking).resolves.toBeUndefined();
+    expect(speaker.state).toEqual({ status: "idle" });
+    expect(context.createMediaElementSource).not.toHaveBeenCalled();
+    expectGraphDisposed(context);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+    resume();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(FakeAudio.latest).toBeNull();
+    expect(context.close).toHaveBeenCalledTimes(1);
+    expect(context.gains[0]!.disconnect).toHaveBeenCalledTimes(1);
   });
 });

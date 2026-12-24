@@ -6,6 +6,7 @@ import {
   StreamingLinearResampler,
   UPLINK_FRAME_MS,
   UplinkFramePacer,
+  createPlaybackLevelChain,
   dbToLinearGain,
   resolvePlaybackSettings,
   uplinkFrameBytes,
@@ -338,5 +339,110 @@ describe("downlink loudness settings", () => {
       enabled: true, gainDb: -24, thresholdDb: -100, kneeDb: 0, ratio: 1, attackSeconds: 0, releaseSeconds: 0,
     });
     expect(resolvePlaybackSettings({ gainDb: Number.NaN, thresholdDb: Number.POSITIVE_INFINITY, kneeDb: Number.NaN, ratio: Number.NEGATIVE_INFINITY, attackSeconds: Number.NaN, releaseSeconds: Number.NaN })).toEqual(DEFAULT_PLAYBACK_SETTINGS);
+  });
+});
+
+describe("shared playback level chain", () => {
+  function fakeLevelContext(options: { failGain?: boolean; failCompressor?: boolean; failLimiterConnect?: boolean } = {}) {
+    const events: string[] = [];
+    const destination = { name: "destination" };
+    const gain: Record<string, any> = { gain: { value: 0 } };
+    const limiter: Record<string, any> = {
+      threshold: { value: 0 }, knee: { value: 0 }, ratio: { value: 0 }, attack: { value: 0 }, release: { value: 0 },
+    };
+    gain.connect = vi.fn((to: unknown) => { events.push("connect:gain"); gain.to = to; });
+    gain.disconnect = vi.fn(() => { events.push("disconnect:gain"); });
+    limiter.connect = vi.fn((to: unknown) => {
+      events.push("connect:limiter");
+      if (options.failLimiterConnect) throw new Error("limiter wiring failed");
+      limiter.to = to;
+    });
+    limiter.disconnect = vi.fn(() => { events.push("disconnect:limiter"); });
+    const context: Record<string, any> = {
+      destination,
+      createGain: vi.fn(() => {
+        events.push("create:gain");
+        if (options.failGain) throw new Error("gain failed");
+        return gain;
+      }),
+      createDynamicsCompressor: vi.fn(() => {
+        events.push("create:limiter");
+        if (options.failCompressor) throw new Error("limiter failed");
+        return limiter;
+      }),
+    };
+    return { context: context as unknown as AudioContext, gain, limiter, destination, events };
+  }
+
+  it("wires gain → limiter → destination with the same defaults as the live call and disposes idempotently", () => {
+    const { context, gain, limiter, destination, events } = fakeLevelContext();
+    const chain = createPlaybackLevelChain(context);
+    expect(chain).not.toBeNull();
+    expect(chain!.input).toBe(gain);
+    expect(chain!.nodes).toEqual([gain, limiter]);
+    expect(gain.gain.value).toBeCloseTo(2.5118864315, 8);
+    expect(gain.gain.value).toBeCloseTo(dbToLinearGain(DEFAULT_PLAYBACK_SETTINGS.gainDb), 10);
+    expect(limiter.threshold.value).toBe(DEFAULT_PLAYBACK_SETTINGS.thresholdDb);
+    expect(limiter.knee.value).toBe(DEFAULT_PLAYBACK_SETTINGS.kneeDb);
+    expect(limiter.ratio.value).toBe(DEFAULT_PLAYBACK_SETTINGS.ratio);
+    expect(limiter.attack.value).toBe(DEFAULT_PLAYBACK_SETTINGS.attackSeconds);
+    expect(limiter.release.value).toBe(DEFAULT_PLAYBACK_SETTINGS.releaseSeconds);
+    expect([limiter.threshold.value, limiter.knee.value, limiter.ratio.value, limiter.attack.value, limiter.release.value]).toEqual([-8, 6, 20, 0.003, 0.15]);
+    expect(gain.to).toBe(limiter);
+    expect(limiter.to).toBe(destination);
+    expect(events).toEqual(["create:gain", "create:limiter", "connect:gain", "connect:limiter"]);
+
+    chain!.dispose();
+    chain!.dispose();
+    expect(gain.disconnect).toHaveBeenCalledTimes(1);
+    expect(limiter.disconnect).toHaveBeenCalledTimes(1);
+    expect(events.slice(4)).toEqual(["disconnect:limiter", "disconnect:gain"]);
+  });
+
+  it("applies explicit overrides and builds nothing when loudness processing is disabled", () => {
+    const custom = fakeLevelContext();
+    const chain = createPlaybackLevelChain(custom.context, {
+      gainDb: 12, thresholdDb: -10, kneeDb: 3, ratio: 4, attackSeconds: 0.01, releaseSeconds: 0.2,
+    });
+    expect(chain).not.toBeNull();
+    expect(custom.gain.gain.value).toBeCloseTo(10 ** (12 / 20), 8);
+    expect(custom.limiter.threshold.value).toBe(-10);
+    expect(custom.limiter.knee.value).toBe(3);
+    expect(custom.limiter.ratio.value).toBe(4);
+    expect(custom.limiter.attack.value).toBe(0.01);
+    expect(custom.limiter.release.value).toBe(0.2);
+
+    const disabled = fakeLevelContext();
+    expect(createPlaybackLevelChain(disabled.context, { enabled: false })).toBeNull();
+    expect(disabled.context.createGain).not.toHaveBeenCalled();
+    expect(disabled.context.createDynamicsCompressor).not.toHaveBeenCalled();
+    expect(disabled.events).toEqual([]);
+  });
+
+  it("returns null without touching missing Web Audio factories", () => {
+    const missingGain = { destination: {}, createDynamicsCompressor: vi.fn() } as unknown as AudioContext;
+    expect(createPlaybackLevelChain(missingGain)).toBeNull();
+    expect((missingGain as unknown as { createDynamicsCompressor: ReturnType<typeof vi.fn> }).createDynamicsCompressor).not.toHaveBeenCalled();
+    const missingCompressor = { destination: {}, createGain: vi.fn() } as unknown as AudioContext;
+    expect(createPlaybackLevelChain(missingCompressor)).toBeNull();
+    expect((missingCompressor as unknown as { createGain: ReturnType<typeof vi.fn> }).createGain).not.toHaveBeenCalled();
+  });
+
+  it("disconnects already-created nodes and returns null when a factory or wiring step throws", () => {
+    const gainThrows = fakeLevelContext({ failGain: true });
+    expect(createPlaybackLevelChain(gainThrows.context)).toBeNull();
+    expect(gainThrows.gain.disconnect).not.toHaveBeenCalled();
+    expect(gainThrows.limiter.disconnect).not.toHaveBeenCalled();
+
+    const limiterThrows = fakeLevelContext({ failCompressor: true });
+    expect(createPlaybackLevelChain(limiterThrows.context)).toBeNull();
+    expect(limiterThrows.gain.disconnect).toHaveBeenCalledTimes(1);
+    expect(limiterThrows.limiter.disconnect).not.toHaveBeenCalled();
+
+    const wiringThrows = fakeLevelContext({ failLimiterConnect: true });
+    expect(createPlaybackLevelChain(wiringThrows.context)).toBeNull();
+    expect(wiringThrows.gain.disconnect).toHaveBeenCalledTimes(1);
+    expect(wiringThrows.limiter.disconnect).toHaveBeenCalledTimes(1);
+    expect(wiringThrows.events.slice(-2)).toEqual(["disconnect:limiter", "disconnect:gain"]);
   });
 });

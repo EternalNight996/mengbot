@@ -2,6 +2,7 @@
 
 import { localSystemVoiceActive, remoteSystemVoice, resolveLocalSystemVoice } from "@/lib/local-voice";
 import { recordBlockTiming, recordPrepared, recordSpeakEnter } from "../voice-latency-probe";
+import { createPlaybackLevelChain, type PlaybackLevelChain } from "../live-audio-dsp";
 
 export type SpeechStatus = "idle" | "preparing" | "speaking";
 
@@ -44,6 +45,46 @@ type TtsErrorBody = { error?: string };
 
 const IDLE: SpeechSnapshot = { status: "idle" };
 const PREFETCH_WINDOW = 3;
+/** A suspended context that cannot resume promptly falls back to untouched native audio instead of staying silent. */
+const RESUME_TIMEOUT_MS = 250;
+
+type AudioContextConstructor = new (options?: AudioContextOptions) => AudioContext;
+
+function audioContextConstructor(): AudioContextConstructor | null {
+  const scope = globalThis as typeof globalThis & { webkitAudioContext?: AudioContextConstructor };
+  if (typeof scope.AudioContext === "function") return scope.AudioContext;
+  if (typeof window !== "undefined" && typeof window.AudioContext === "function") return window.AudioContext;
+  return typeof scope.webkitAudioContext === "function" ? scope.webkitAudioContext : null;
+}
+
+/** Waits for a suspended AudioContext to start, but never leaves speech waiting forever on a blocked resume. */
+function resumePlaybackContext(context: AudioContext): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("The audio output did not resume in time."));
+    }, RESUME_TIMEOUT_MS);
+    const ok = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(error);
+    };
+    try {
+      Promise.resolve(context.resume()).then(ok, fail);
+    } catch (error) {
+      fail(error);
+    }
+  });
+}
 
 export class Speaker {
   private snapshot: SpeechSnapshot = IDLE;
@@ -51,6 +92,9 @@ export class Speaker {
   private token = 0;
   private audio: HTMLAudioElement | null = null;
   private objectUrl: string | null = null;
+  private playbackSource: MediaElementAudioSourceNode | null = null;
+  private playbackChain: PlaybackLevelChain | null = null;
+  private playbackContext: AudioContext | null = null;
   private settlePlayback: ((finished: boolean) => void) | null = null;
   private request: AbortController | null = null;
   private localUtterance: SpeechSynthesisUtterance | null = null;
@@ -107,15 +151,40 @@ export class Speaker {
     };
   }
 
-  private teardownAudio() {
-    if (this.audio) {
-      this.audio.pause();
-      this.audio.src = "";
-      this.audio = null;
+  /** Detach only the Web Audio graph. The speaker owns this context, so it is closed here exactly once. */
+  private releasePlaybackGraph() {
+    const source = this.playbackSource;
+    this.playbackSource = null;
+    if (source) {
+      try { source.disconnect(); } catch { /* already detached */ }
     }
+    const chain = this.playbackChain;
+    this.playbackChain = null;
+    chain?.dispose();
+    const context = this.playbackContext;
+    this.playbackContext = null;
+    if (context) {
+      try {
+        const closing = context.close?.();
+        void Promise.resolve(closing).catch(() => undefined);
+      } catch { /* already closed */ }
+    }
+  }
+
+  private teardownAudio() {
+    const audio = this.audio;
+    this.audio = null;
+    if (audio) {
+      audio.onended = null;
+      audio.onerror = null;
+      try { audio.pause(); } catch { /* already stopped */ }
+      try { audio.src = ""; } catch { /* already detached */ }
+    }
+    this.releasePlaybackGraph();
     if (this.objectUrl) {
-      URL.revokeObjectURL(this.objectUrl);
+      const url = this.objectUrl;
       this.objectUrl = null;
+      URL.revokeObjectURL(url);
     }
   }
 
@@ -390,33 +459,104 @@ export class Speaker {
       if (!live()) return resolve(false);
       this.teardownAudio();
       const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      this.audio = audio;
       this.objectUrl = url;
       let settled = false;
       const done = (ok: boolean) => {
         if (settled) return;
         settled = true;
-        audio.onended = null;
-        audio.onerror = null;
         if (probeMessageId !== undefined && probeBlock !== undefined) {
           recordBlockTiming(probeMessageId, probeBlock, "audioEnd");
         }
-        if (this.settlePlayback === done) this.settlePlayback = null;
-        if (this.audio === audio) this.teardownAudio();
+        const wasCurrent = this.settlePlayback === done;
+        if (wasCurrent) this.settlePlayback = null;
+        if (wasCurrent) this.teardownAudio();
         resolve(ok);
       };
       this.settlePlayback = done;
-      audio.onended = () => done(true);
-      audio.onerror = () => done(false);
-      audio.play().then(
-        () => {
-          if (probeMessageId !== undefined && probeBlock !== undefined) {
-            recordBlockTiming(probeMessageId, probeBlock, "audioStart");
+      const started = () => {
+        if (!settled && probeMessageId !== undefined && probeBlock !== undefined) {
+          recordBlockTiming(probeMessageId, probeBlock, "audioStart");
+        }
+      };
+      const wire = (audio: HTMLAudioElement) => {
+        audio.onended = () => done(true);
+        audio.onerror = () => done(false);
+      };
+      const discard = (audio: HTMLAudioElement | null) => {
+        if (!audio) return;
+        audio.onended = null;
+        audio.onerror = null;
+        try { audio.pause(); } catch { /* already stopped */ }
+        try { audio.src = ""; } catch { /* already detached */ }
+      };
+      /** The untouched native element: used when Web Audio is unavailable or its graph could not be completed. */
+      const startDirect = () => {
+        if (settled || !live()) return;
+        let direct: HTMLAudioElement;
+        try {
+          direct = new Audio(url);
+        } catch {
+          done(false);
+          return;
+        }
+        this.audio = direct;
+        wire(direct);
+        let playing: Promise<void>;
+        try {
+          playing = Promise.resolve(direct.play());
+        } catch {
+          done(false);
+          return;
+        }
+        playing.then(started, () => done(false));
+      };
+      /**
+       * A media element handed to createMediaElementSource can never output directly again. If anything after that
+       * point fails, discard it and its context, then start a fresh, untouched Audio element on the same object URL.
+       */
+      const fallbackToDirect = () => {
+        if (settled) return;
+        const candidate = this.audio;
+        this.audio = null;
+        discard(candidate);
+        this.releasePlaybackGraph();
+        startDirect();
+      };
+      const startEnhanced = async () => {
+        try {
+          const Context = audioContextConstructor();
+          if (!Context) {
+            startDirect();
+            return;
           }
-        },
-        () => done(false),
-      );
+          const context = new Context();
+          this.playbackContext = context;
+          const state = context.state as string | undefined;
+          if (state === "closed") throw new Error("The audio context is closed.");
+          // Build the exact same +8 dB → soft limiter chain as the live call before touching the media element.
+          const chain = createPlaybackLevelChain(context);
+          if (!chain) throw new Error("Audio processing is unavailable.");
+          this.playbackChain = chain;
+          if (typeof context.createMediaElementSource !== "function") throw new Error("Audio processing is unavailable.");
+          if (state === "suspended" || state === "interrupted") {
+            if (typeof context.resume !== "function") throw new Error("Audio output cannot resume.");
+            await resumePlaybackContext(context);
+            if (settled || !live()) return;
+          }
+          const candidate = new Audio(url);
+          this.audio = candidate;
+          wire(candidate);
+          const source = context.createMediaElementSource(candidate);
+          this.playbackSource = source;
+          source.connect(chain.input);
+          await Promise.resolve(candidate.play());
+          started();
+        } catch {
+          if (settled || !live()) return;
+          fallbackToDirect();
+        }
+      };
+      void startEnhanced();
     });
   }
 }
