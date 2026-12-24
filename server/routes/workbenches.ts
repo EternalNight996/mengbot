@@ -11,10 +11,12 @@ import { isReusableWorkbenchBinding, parseWorkbenchBinding, WORKBENCH_BINDING_SC
 import { resolveWorkbenchContext } from "../../shared/workbench/context.ts";
 import { resolveWorkbenchTurnPolicy, workbenchEngineRefusal, workbenchEngineSupported } from "../../shared/workbench/enforcement.ts";
 import { allowsTool } from "../../shared/tool-scope.ts";
-import type { WorkbenchExpert, WorkbenchPackage, WorkbenchTask } from "../../shared/workbench/contract.ts";
-import type { WorkbenchRegistry } from "../../shared/workbench/registry.ts";
+import { parseSemver, type WorkbenchExpert, type WorkbenchPackage, type WorkbenchTask } from "../../shared/workbench/contract.ts";
+import type { WorkbenchCatalogEntry, WorkbenchCatalogPort, WorkbenchCatalogSnapshotResult } from "../workbench/catalog.ts";
 import type { WorkbenchPrefsStore } from "../workbench/prefs.ts";
 import { WorkbenchProjectError, type WorkbenchProjectRecord, type WorkbenchProjectsStore } from "../workbench/projects.ts";
+import type { WorkbenchMarketService } from "../workbench/service.ts";
+import type { WorkbenchStore } from "../workbench/store.ts";
 import {
   collectProjectArtifacts, decodeArtifactCursor, DEFAULT_ARTIFACT_PAGE_LIMIT, MAX_ARTIFACT_PAGE_LIMIT,
   type ArtifactPathMessage,
@@ -47,7 +49,11 @@ export interface WorkbenchBotLike {
 }
 
 export interface WorkbenchRouteDeps {
-  registry: WorkbenchRegistry;
+  registry: WorkbenchCatalogPort;
+  /** Dynamic market browse/install service; omitted by older embedded tests and read-only hosts. */
+  market?: WorkbenchMarketService;
+  /** Local immutable installation store, used by the no-network rollback endpoint. */
+  store?: WorkbenchStore;
   prefs: WorkbenchPrefsStore;
   projects: WorkbenchProjectsStore;
   bots(): readonly WorkbenchBotLike[];
@@ -294,6 +300,21 @@ function nonEmptyString(value: unknown, max = 200): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f-\u009f]/.test(value);
 }
 
+const WORKBENCH_ID_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+function validReleaseTarget(record: Record<string, unknown>): record is { id: string; version: string } {
+  return typeof record.id === "string" && record.id.length <= 64 && WORKBENCH_ID_PATTERN.test(record.id)
+    && typeof record.version === "string" && record.version.length <= 32 && parseSemver(record.version) !== undefined;
+}
+
+function catalogSnapshot(registry: WorkbenchCatalogPort): WorkbenchCatalogSnapshotResult {
+  if (typeof registry.snapshot === "function") return registry.snapshot();
+  return {
+    ok: true,
+    workbenches: registry.list().map((manifest): WorkbenchCatalogEntry => ({ manifest, origin: "builtin", active: true })),
+  };
+}
+
 export function createWorkbenchRoutes(deps: WorkbenchRouteDeps): RouteHandler {
   async function readRecord(req: Parameters<RouteHandler>[0]["req"]): Promise<Record<string, unknown> | null> {
     let body: unknown;
@@ -306,10 +327,53 @@ export function createWorkbenchRoutes(deps: WorkbenchRouteDeps): RouteHandler {
   }
 
   return async ({ req, res, path, method, url, auth }) => {
+    const isRoot = path === "/api/workbenches";
+    const isMarket = path === "/api/workbenches/market";
+    const isInstall = path === "/api/workbenches/install";
+    const isRollback = path === "/api/workbenches/rollback";
     const isPrefs = path === "/api/workbenches/prefs";
     const isTasks = path === "/api/workbenches/tasks";
     const isProjects = path === "/api/workbenches/projects" || path.startsWith("/api/workbenches/projects/");
-    if (!isPrefs && !isTasks && !isProjects) return PASS;
+    if (!isRoot && !isMarket && !isInstall && !isRollback && !isPrefs && !isTasks && !isProjects) return PASS;
+
+    if (isRoot) {
+      if (method !== "GET") return json(res, 405, { code: "method_not_allowed", error: "Use GET for workbenches." });
+      const current = catalogSnapshot(deps.registry);
+      if (!current.ok) return json(res, 503, { code: current.code, error: current.error });
+      return json(res, 200, { workbenches: current.workbenches });
+    }
+
+    if (isMarket) {
+      if (method !== "GET") return json(res, 405, { code: "method_not_allowed", error: "Use GET for the workbench market." });
+      if (!deps.market) return json(res, 503, { code: "market_unavailable", error: "The workbench market is not available right now." });
+      const result = await deps.market.browse();
+      if (!result.ok) return json(res, result.status, { code: result.code, error: result.error });
+      return json(res, 200, result.market);
+    }
+
+    if (isInstall) {
+      if (method !== "POST") return json(res, 405, { code: "method_not_allowed", error: "Use POST to install a workbench release." });
+      const record = await readRecord(req);
+      if (!record || Object.keys(record).some((key) => key !== "id" && key !== "version") || !validReleaseTarget(record)) {
+        return json(res, 400, { code: "bad_request", error: "Expected {\"id\": string, \"version\": string}." });
+      }
+      if (!deps.market) return json(res, 503, { code: "market_unavailable", error: "The workbench market is not available right now." });
+      const result = await deps.market.install(record.id, record.version);
+      if (!result.ok) return json(res, result.status, { code: result.code, error: result.error });
+      return json(res, 200, { ok: true, id: result.id, version: result.version, idempotent: result.idempotent });
+    }
+
+    if (isRollback) {
+      if (method !== "POST") return json(res, 405, { code: "method_not_allowed", error: "Use POST to roll back a workbench." });
+      const record = await readRecord(req);
+      if (!record || Object.keys(record).some((key) => key !== "id" && key !== "version") || !validReleaseTarget(record)) {
+        return json(res, 400, { code: "bad_request", error: "Expected {\"id\": string, \"version\": string}." });
+      }
+      if (!deps.store) return json(res, 503, { code: "store_unavailable", error: "Workbench installation storage is not available right now." });
+      const result = await deps.store.rollback(record.id, record.version);
+      if (!result.ok) return json(res, result.status, { code: result.code, error: result.error });
+      return json(res, 200, { ok: true, id: result.id, version: result.version, idempotent: result.idempotent });
+    }
 
     if (isPrefs && method === "GET") {
       const stored = deps.prefs.read().enabled;

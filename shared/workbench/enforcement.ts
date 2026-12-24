@@ -145,15 +145,17 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
  */
 export function resolveWorkbenchTurnPolicy(
   value: unknown,
-  registry: Pick<WorkbenchRegistry, "resolve">,
+  registry: Pick<WorkbenchRegistry, "resolveBound">,
   options: { engine: unknown; baseScope: unknown },
 ): WorkbenchPolicyResolution {
   const parsed = parseWorkbenchBinding(value);
   if (!parsed.ok) return { ok: false, error: parsed.error };
   const binding = parsed.binding;
   if (!workbenchEngineSupported(options.engine)) return { ok: false, error: workbenchEngineRefusal(options.engine) };
-  const found = registry.resolve(binding.workbenchId);
-  if (!found.ok) return { ok: false, error: `The workbench bound to this task is not installed: ${found.error}` };
+  // Resolve the exact version frozen into the binding, never the current active version: an update
+  // or rollback must leave an existing conversation on the manifest it was bound to.
+  const found = registry.resolveBound(binding.workbenchId, binding.workbenchVersion);
+  if (!found.ok) return { ok: false, error: `The workbench bound to this task changed version or its exact release is not installed: ${found.error}` };
   const workbench = found.workbench;
   if (workbench.version !== binding.workbenchVersion) {
     return { ok: false, error: `The workbench bound to this task changed version (${binding.workbenchVersion} -> ${workbench.version}); it cannot run under the new manifest without being bound again.` };

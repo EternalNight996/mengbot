@@ -322,7 +322,7 @@ import { brokerPath } from "../bot-box/broker-probe.ts";
 import * as composio from "../composio.ts";
 import * as tts from "../tts/index.ts";
 import { resolveWorkbenchTurnPolicy, workbenchConfinementRefusal, type WorkbenchTurnPolicy } from "../../shared/workbench/enforcement.ts";
-import { workbenchRegistry } from "../workbench/official.ts";
+import { workbenchRegistry } from "../workbench/runtime.ts";
 import * as vps from "../vps/vps-computer.ts";
 import * as boat from "../boat.ts";
 import * as checkpoints from "../checkpoints.ts";

@@ -367,7 +367,7 @@ import { createBotMemoryRoutes } from "./routes/bot-memory.ts";
 import { createWorkbenchRoutes } from "./routes/workbenches.ts";
 import { WorkbenchPrefsStore } from "./workbench/prefs.ts";
 import { WorkbenchProjectsStore } from "./workbench/projects.ts";
-import { workbenchRegistry } from "./workbench/official.ts";
+import { workbenchMarket, workbenchRegistry, workbenchRuntime } from "./workbench/runtime.ts";
 import { projectTurnEngine } from "./turn-engine-projection.ts";
 import { createBotCreateRoutes } from "./routes/bots-create.ts";
 import { createTeamOwnerRoutes } from "./routes/team-owners.ts";
@@ -5544,6 +5544,8 @@ ROUTES.push(createDeepSeekToolRoutes({ config: () => cfg }));
 // Host-enforced workbench bindings: persisted enable switches and task launch into a real bot/thread.
 ROUTES.push(createWorkbenchRoutes({
   registry: workbenchRegistry,
+  market: workbenchMarket,
+  store: workbenchRuntime.store,
   prefs: new WorkbenchPrefsStore(DATA_DIR),
   projects: new WorkbenchProjectsStore(DATA_DIR),
   bots: () => store.bots,

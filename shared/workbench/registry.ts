@@ -69,6 +69,18 @@ export class WorkbenchRegistry {
     return { ok: true, workbench };
   }
 
+  /**
+   * Resolves the exact package version a task was bound to. A static registry only has its
+   * bundled version; the host's dynamic catalog additionally keeps every verified installed version.
+   */
+  resolveBound(id: string, version: string): WorkbenchResolveResult {
+    const workbench = this.packages.get(id);
+    if (!workbench || workbench.version !== version) {
+      return { ok: false, error: `Workbench "${id}"@${version} is not installed on this host.` };
+    }
+    return { ok: true, workbench };
+  }
+
   /** Installed workbenches in registration order. */
   list(): readonly WorkbenchPackage[] {
     return [...this.packages.values()];
