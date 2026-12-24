@@ -35,13 +35,15 @@ export interface WorkbenchProjectsDocument {
 }
 
 /**
- * Optional structural liveness supplied by the host route. Members for which `isLive` is false
- * (deleted/archived task, missing bot, binding from another workbench) do not count against the
- * 100-member limit or conflict with a new membership. They are pruned only as part of a successful
- * add; viewer-invisible but structurally live members are deliberately retained and still count.
+ * Optional structural liveness supplied by the host route. `projectWorkbenchId` is the workbench
+ * that owns the project being checked or cleaned — never the workbench of whichever request happens
+ * to trigger cleanup. Members for which `isLive` is false (deleted/archived task, missing bot,
+ * binding from another workbench) do not count against the 100-member limit or conflict with a new
+ * membership. They are pruned only as part of a successful add; viewer-invisible but structurally
+ * live members are deliberately retained and still count.
  */
 export interface WorkbenchSessionPolicy {
-  isLive?: (session: WorkbenchProjectSession) => boolean;
+  isLive?: (session: WorkbenchProjectSession, projectWorkbenchId: string) => boolean;
 }
 
 export type WorkbenchProjectErrorCode =
@@ -256,9 +258,10 @@ export class WorkbenchProjectsStore {
     const document = this.read();
     const project = this.requireProject(document, workbenchId, projectId);
     const isLive = policy.isLive ?? (() => true);
-    const liveCount = project.sessions.filter(isLive).length;
+    const liveCount = project.sessions.filter((session) => isLive(session, project.workbenchId)).length;
     if (threadId !== undefined) {
-      const existing = document.projects.find((candidate) => candidate.sessions.some((session) => isLive(session) && session.botId === botId && session.threadId === threadId));
+      const existing = document.projects.find((candidate) => candidate.sessions.some((session) =>
+        isLive(session, candidate.workbenchId) && session.botId === botId && session.threadId === threadId));
       if (existing && existing.id !== project.id) {
         throw new WorkbenchProjectError("session_other_project", "This conversation already belongs to another project; it was not moved.");
       }
@@ -282,7 +285,11 @@ export class WorkbenchProjectsStore {
     if (intent === "unchanged") return { project: cloneProject(project), added: false };
     if (policy.isLive) {
       const isLive = policy.isLive;
-      for (const candidate of document.projects) candidate.sessions = candidate.sessions.filter(isLive);
+      // Each project is validated against its own workbench. A request adding to WB1 must never
+      // judge (and clear) WB2's valid members with WB1's binding rules.
+      for (const candidate of document.projects) {
+        candidate.sessions = candidate.sessions.filter((session) => isLive(session, candidate.workbenchId));
+      }
       project = this.requireProject(document, workbenchId, projectId);
     }
     const at = this.now();

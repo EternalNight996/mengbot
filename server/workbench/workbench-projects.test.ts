@@ -164,6 +164,36 @@ describe("WorkbenchProjectsStore", () => {
     expect(store.get(WB, project.id)!.sessions).toHaveLength(MAX_SESSIONS_PER_PROJECT);
   });
 
+  it("judges every project's members against that project's own workbench during conflict lookup and cleanup", () => {
+    const store = new WorkbenchProjectsStore(join(tempDir, "two-workbenches"));
+    const second = "another-workbench";
+    const firstProject = store.create(WB, "First workbench project");
+    const secondProject = store.create(second, "Second workbench project");
+    store.addSession(WB, firstProject.id, { botId: "bot-a", threadId: "wb1-live-existing" });
+    store.addSession(WB, firstProject.id, { botId: "bot-a", threadId: "wb1-dead-archived" });
+    store.addSession(second, secondProject.id, { botId: "bot-b", threadId: "wb2-live-existing" });
+    store.addSession(second, secondProject.id, { botId: "bot-b", threadId: "wb2-dead-archived" });
+    // Liveness is structural and depends on the workbench that owns the project. The callback's
+    // second argument is the candidate project's workbench, not the requesting workbench.
+    const isLive = (session: { threadId: string }, projectWorkbenchId: string) =>
+      session.threadId.includes("-live-") && session.threadId.startsWith(projectWorkbenchId === WB ? "wb1-" : "wb2-");
+
+    // Conflict lookup: WB2's live member is live under WB2, so WB1 cannot claim it. The old
+    // requesting-workbench closure would have judged it dead, cleared WB2, and added it to WB1.
+    expectCode(() => store.addSession(WB, firstProject.id, { botId: "bot-b", threadId: "wb2-live-existing" }, { isLive }), "session_other_project");
+    expect(store.get(second, secondProject.id)!.sessions.map((session) => session.threadId)).toContain("wb2-live-existing");
+    expect(store.get(WB, firstProject.id)!.sessions.map((session) => session.threadId)).not.toContain("wb2-live-existing");
+
+    const saved = store.addSession(WB, firstProject.id, { botId: "bot-a", threadId: "wb1-live-new" }, { isLive });
+    expect(saved.added).toBe(true);
+    // WB1: its own dead reference is gone and the new live member is present.
+    expect(store.get(WB, firstProject.id)!.sessions.map((session) => session.threadId).sort()).toEqual(["wb1-live-existing", "wb1-live-new"]);
+    // WB2: its valid member survives WB1's add; only WB2's own genuinely dead reference is cleaned.
+    expect(store.get(second, secondProject.id)!.sessions.map((session) => session.threadId)).toEqual(["wb2-live-existing"]);
+    // A fresh store sees the same durable document.
+    expect(new WorkbenchProjectsStore(join(tempDir, "two-workbenches")).get(second, secondProject.id)!.sessions.map((session) => session.threadId)).toEqual(["wb2-live-existing"]);
+  });
+
   it("treats a missing file as empty but never treats a corrupt book as empty or overwrites it", () => {
     const dir = join(tempDir, "corrupt");
     const store = new WorkbenchProjectsStore(dir);
@@ -765,6 +795,36 @@ describe("workbench project and artifact routes", () => {
     expect(projects.get(WB, launchProject.id)!.sessions.map((session) => session.threadId)).toEqual([launchedThread]);
     expect(projects.get(WB, ghostProject.id)!.sessions.map((session) => session.threadId).sort()).toEqual(["thread-hidden-live", "thread-valid-2"]);
     expect(projects.get(WB, staleProject.id)!.sessions.map((session) => session.threadId)).toEqual(["thread-valid"]);
+  });
+
+  it("adding to WB1 keeps WB2's valid members intact and cleans only members objectively invalid for their own workbench", async () => {
+    const { handler } = setup();
+    const secondWorkbench = "another-workbench";
+    const firstBinding = bindingFor("shot-image", WB);
+    const secondBinding = bindingFor("shot-image", secondWorkbench);
+    addTask("bot-a", "wb1-existing", { workbench: firstBinding });
+    addTask("bot-a", "wb1-archived", { workbench: firstBinding, archivedAt: 11 });
+    addTask("bot-a", "wb1-new", { workbench: firstBinding });
+    addTask("bot-a", "wb2-live", { workbench: secondBinding });
+    addTask("bot-a", "wb2-archived", { workbench: secondBinding, archivedAt: 22 });
+    const firstProject = projects.create(WB, "WB1 project");
+    const secondProject = projects.create(secondWorkbench, "WB2 project");
+    projects.addSession(WB, firstProject.id, { botId: "bot-a", threadId: "wb1-existing" });
+    projects.addSession(WB, firstProject.id, { botId: "bot-a", threadId: "wb1-archived" });
+    projects.addSession(secondWorkbench, secondProject.id, { botId: "bot-a", threadId: "wb2-live" });
+    projects.addSession(secondWorkbench, secondProject.id, { botId: "bot-a", threadId: "wb2-archived" });
+
+    const reply = await exchange(handler, "POST", `/api/workbenches/projects/${firstProject.id}/sessions`, { workbenchId: WB, botId: "bot-a", threadId: "wb1-new" });
+    expect(reply.status).toBe(200);
+    expect(reply.body.added).toBe(true);
+    expect(reply.body.project.sessions.map((session: any) => session.threadId).sort()).toEqual(["wb1-existing", "wb1-new"]);
+    // WB1 cleanup: own archived member removed, valid + new retained.
+    expect(projects.get(WB, firstProject.id)!.sessions.map((session) => session.threadId).sort()).toEqual(["wb1-existing", "wb1-new"]);
+    // WB2 cleanup under WB2's binding: its valid member survives WB1's request, only its archived member goes.
+    expect(projects.get(secondWorkbench, secondProject.id)!.sessions.map((session) => session.threadId)).toEqual(["wb2-live"]);
+    // Persisted bytes agree with the in-memory view.
+    const reloaded = new WorkbenchProjectsStore(join(tempDir, "routes-projects"));
+    expect(reloaded.get(secondWorkbench, secondProject.id)!.sessions.map((session) => session.threadId)).toEqual(["wb2-live"]);
   });
 
   it("never exposes DATA_DIR or filesystem error details in API responses when reading or writing the project book fails", async () => {

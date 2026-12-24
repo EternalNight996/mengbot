@@ -383,7 +383,7 @@ export function createWorkbenchRoutes(deps: WorkbenchRouteDeps): RouteHandler {
         try {
           if (!plan.project) return json(res, 404, refusalBody(refuse(404, "project_unknown", "No such project exists in this workbench.")));
           deps.projects.checkAddSession(plan.workbench.id, projectId, plan.bot.id, plan.reusable?.threadId, {
-            isLive: (session) => isLiveProjectSession(deps, plan.workbench.id, session),
+            isLive: (session, projectWorkbenchId) => isLiveProjectSession(deps, projectWorkbenchId, session),
           });
         } catch (error) {
           return sendProjectFailure(res, error);
@@ -400,7 +400,7 @@ export function createWorkbenchRoutes(deps: WorkbenchRouteDeps): RouteHandler {
       if (projectId !== undefined) {
         try {
           deps.projects.addSession(plan.workbench.id, projectId, { botId: plan.bot.id, threadId: created.threadId }, {
-            isLive: (session) => isLiveProjectSession(deps, plan.workbench.id, session),
+            isLive: (session, projectWorkbenchId) => isLiveProjectSession(deps, projectWorkbenchId, session),
           });
         } catch (error) {
           // Only a task created by this request is rolled back. A reused task was never modified by
@@ -516,7 +516,7 @@ export function createWorkbenchRoutes(deps: WorkbenchRouteDeps): RouteHandler {
             return json(res, 409, { code: "session_invalid", error: "Only an open conversation bound to this workbench can be added to its project." });
           }
           const saved = deps.projects.addSession(workbenchId, projectId, { botId, threadId }, {
-            isLive: (session) => isLiveProjectSession(deps, workbenchId, session),
+            isLive: (session, projectWorkbenchId) => isLiveProjectSession(deps, projectWorkbenchId, session),
           });
           return json(res, 200, { project: projectView(deps, visible, saved.project), added: saved.added });
         } catch (error) {
