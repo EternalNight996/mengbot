@@ -546,6 +546,7 @@ export type AppSettingsSection =
   | "appearance"
   | "experimental"
   | "ai"
+  | "aiVoice"
   | "connections"
   | "decisionModel"
   | "engines"
@@ -1091,9 +1092,10 @@ export function reducer(state: AppState, action: Action): AppState {
       };
     }
     case "showAiVoice":
+      // AI voice is a configuration page, not a workspace: the legacy action now lands in Settings → AI → AI语音.
       return {
-        ...state, activeView: "ai-voice", activeWorkspaceId: "tool:ai-voice", filesSuggest: null,
-        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
+        ...state, appSettingsOpen: true, appSettingsSection: "aiVoice", filesSuggest: null,
+        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, pluginsOpen: false,
       };
     case "showTeamMap":
     case "showFiles": case "showWebPanel":

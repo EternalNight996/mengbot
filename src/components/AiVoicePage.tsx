@@ -18,11 +18,11 @@ const TABS: ReadonlyArray<{ id: AiVoiceTab; label: LocaleKey }> = [
   { id: "read", label: "call.aiVoice.tab.read" },
 ];
 
-function AiVoiceHeading() {
+function AiVoiceHeading({ embedded = false }: { embedded?: boolean }) {
   return (
     <>
-      <nav aria-label={t("call.aiVoice.breadcrumbLabel")} className="text-[12px] text-ink-tertiary">{t("call.aiVoice.breadcrumb")}</nav>
-      <header className="mt-3 flex items-start gap-3.5">
+      {!embedded && <nav aria-label={t("call.aiVoice.breadcrumbLabel")} className="text-[12px] text-ink-tertiary">{t("call.aiVoice.breadcrumb")}</nav>}
+      <header className={embedded ? "flex items-start gap-3.5" : "mt-3 flex items-start gap-3.5"}>
         <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent/12 text-accent"><AudioLines size={24} aria-hidden="true" /></span>
         <div className="min-w-0 flex-1">
           <h1 className="text-[20px] font-semibold tracking-[-0.01em] text-ink">{t("call.aiVoice.title")}</h1>
@@ -37,7 +37,7 @@ function AiVoiceHeading() {
  * AI语音: the page behind the sidebar's AI voice entry. It edits the very same live settings and local audio preferences
  * as the Call settings dialog through the shared sections, so a save on either side shows up on the other.
  */
-export function AiVoicePage() {
+export function AiVoicePage({ embedded = false }: { embedded?: boolean } = {}) {
   const { state } = useStore();
   const bots = state.bots ?? [];
   const fallback = bots.find((candidate) => candidate.id === state.selectedId) ?? bots[0];
@@ -45,31 +45,39 @@ export function AiVoicePage() {
   const [tab, setTab] = useState<AiVoiceTab>("voice");
   const bot = (pickedId ? bots.find((candidate) => candidate.id === pickedId) : undefined) ?? fallback;
 
+  const rootClass = embedded ? "flex min-w-0 flex-col text-ink" : "flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink animate-workspace-in";
+  const scrollClass = embedded ? "" : "min-h-0 flex-1 overflow-y-auto";
+  const innerClass = embedded ? "mx-auto w-full max-w-4xl pb-1" : "mx-auto w-full max-w-4xl px-4 py-6 sm:px-8 animate-pop-in";
+  const Root = embedded ? "div" : "main";
   if (!bot) {
     return (
-      <main data-ai-voice-page className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink animate-workspace-in">
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-8 animate-pop-in">
-            <AiVoiceHeading />
+      <Root data-ai-voice-page className={rootClass}>
+        <div className={scrollClass}>
+          <div className={innerClass}>
+            <AiVoiceHeading embedded={embedded} />
             <div data-ai-voice-empty className="mt-6 rounded-2xl border border-hairline/50 bg-card/60 px-5 py-6">
               <div className="text-[14px] font-semibold text-ink">{t("call.aiVoice.emptyTitle")}</div>
               <p className="mt-1.5 max-w-xl text-[12.5px] leading-6 text-ink-secondary">{t("call.aiVoice.emptyBody")}</p>
             </div>
           </div>
         </div>
-      </main>
+      </Root>
     );
   }
 
-  return <AiVoiceEditor key={bot.id} bot={bot} bots={bots} onSelectBot={setPickedId} tab={tab} onTab={setTab} />;
+  return <AiVoiceEditor key={bot.id} bot={bot} bots={bots} onSelectBot={setPickedId} tab={tab} onTab={setTab} embedded={embedded} rootClass={rootClass} scrollClass={scrollClass} innerClass={innerClass} />;
 }
 
-function AiVoiceEditor({ bot, bots, onSelectBot, tab, onTab }: {
+function AiVoiceEditor({ bot, bots, onSelectBot, tab, onTab, embedded, rootClass, scrollClass, innerClass }: {
   bot: Bot;
   bots: Bot[];
   onSelectBot: (botId: string) => void;
   tab: AiVoiceTab;
   onTab: (tab: AiVoiceTab) => void;
+  embedded: boolean;
+  rootClass: string;
+  scrollClass: string;
+  innerClass: string;
 }) {
   const { state, dispatch } = useStore();
   const live: LiveSettings = state.config?.live ?? EMPTY_LIVE_SETTINGS;
@@ -111,11 +119,13 @@ function AiVoiceEditor({ bot, bots, onSelectBot, tab, onTab }: {
           ? <span role="status" data-ai-voice-status="saved" className="text-success">{t("call.aiVoice.saved")}</span>
           : <span data-ai-voice-status="clean" className="text-ink-tertiary">{t("call.aiVoice.note")}</span>;
 
+  // Same root switch as the empty state above: the editor is used standalone (main) or embedded inside Settings (div).
+  const Root = embedded ? "div" : "main";
   return (
-    <main data-ai-voice-page data-ai-voice-bot-id={bot.id} className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink animate-workspace-in">
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-8 animate-pop-in">
-          <AiVoiceHeading />
+    <Root data-ai-voice-page data-ai-voice-bot-id={bot.id} className={rootClass}>
+      <div className={scrollClass}>
+        <div className={innerClass}>
+          <AiVoiceHeading embedded={embedded} />
 
           <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             <label htmlFor="ai-voice-bot" className="text-[12px] font-medium text-ink-secondary">{t("call.aiVoice.bot")}</label>
@@ -153,8 +163,8 @@ function AiVoiceEditor({ bot, bots, onSelectBot, tab, onTab }: {
         </div>
       </div>
 
-      <footer className="shrink-0 border-t border-hairline/50 bg-panel/80 px-4 py-3 sm:px-8">
-        <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-3">
+      <footer className={embedded ? "mt-4 shrink-0 border-t border-hairline/50 py-3" : "shrink-0 border-t border-hairline/50 bg-panel/80 px-4 py-3 sm:px-8"}>
+        <div className={embedded ? "flex w-full flex-wrap items-center justify-between gap-3" : "mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-3"}>
           <div className="min-w-0 flex-1 text-[11.5px] leading-5">{status}</div>
           <button type="button" data-ai-voice-save disabled={saving || !voicesOk || !patch} onClick={() => void save()}
             className="ui-button-primary shrink-0 rounded-lg bg-accent px-5 py-2 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-40">
@@ -162,6 +172,6 @@ function AiVoiceEditor({ bot, bots, onSelectBot, tab, onTab }: {
           </button>
         </div>
       </footer>
-    </main>
+    </Root>
   );
 }

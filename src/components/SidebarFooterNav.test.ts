@@ -175,15 +175,26 @@ describe("the workspace tools column: default MengBot workspace", () => {
 
 describe("the tools column for a selected joined workspace", () => {
   it("shows only the selected built-in tool's own active row, never the old toolbar or the default entries", () => {
+    fixture.members = ["tool:team-map", "tool:market"];
+    fixture.state = { ...fixture.state, activeWorkspaceId: "tool:team-map", activeView: "team-map" };
+    const { html, nodes: tree } = render("comfortable");
+    expect(navIds(html)).toEqual(["tool:team-map"]);
+    expect(html).toContain(">Command center</span>");
+    expect(html).toMatch(/data-sidebar-nav="tool:team-map"[^>]*aria-current="page"/);
+    expect(html).not.toContain('data-sidebar-nav="mengbot"');
+    clickRow(tree, "tool:team-map");
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "selectWorkspace", id: "tool:team-map" });
+  });
+
+  it("never shows an AI voice tool row: the former tool key is not a workspace, even as a lingering member or stale selection", () => {
     fixture.members = ["tool:ai-voice", "tool:market"];
     fixture.state = { ...fixture.state, activeWorkspaceId: "tool:ai-voice", activeView: "ai-voice" };
-    const { html, nodes: tree } = render("comfortable");
-    expect(navIds(html)).toEqual(["tool:ai-voice"]);
-    expect(html).toContain(">AI voice</span>");
-    expect(html).toMatch(/data-sidebar-nav="tool:ai-voice"[^>]*aria-current="page"/);
-    expect(html).not.toContain('data-sidebar-nav="mengbot"');
-    clickRow(tree, "tool:ai-voice");
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "selectWorkspace", id: "tool:ai-voice" });
+    for (const density of ["comfortable", "icons"] as const) {
+      const { html } = render(density);
+      expect(navIds(html), density).toEqual(["mengbot", "automations", "workspace-hub"]);
+      expect(html, density).not.toContain("tool:ai-voice");
+      expect(html, density).not.toContain("AI voice");
+    }
   });
 
   it("opens the marketplace overlay again from its own active tool row", () => {

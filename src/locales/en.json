@@ -6654,6 +6654,7 @@
   "skills.write.problem.taken": "This bot already has a skill with that name.",
   "skills.write.problem.description": "Add a one-line description.",
   "skills.write.problem.instructions": "Add the instructions the bot should follow.",
+  "settings.section.aiVoice": "AI voice",
   "settings.section.skills": "Skills",
   "skills.library.title": "Skills library",
   "skills.library.subtitle": "Skills every bot can be assigned from, browsed and imported locally. Nothing is fetched from the network.",

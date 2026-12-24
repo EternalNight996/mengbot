@@ -61,7 +61,7 @@ import { WorkbenchPage } from "./WorkbenchPage";
 const OFFICIAL = createOfficialWorkbenchPackages((key) => key)[0] as WorkbenchPackage;
 const OFFICIAL_ID = OFFICIAL.id;
 const OFFICIAL_ENTRY: WorkbenchCatalogEntry = { origin: "builtin", active: true, manifest: OFFICIAL };
-const ALL_TOOL_KEYS = ["tool:ai-voice", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"];
+const ALL_TOOL_KEYS = ["tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"];
 const FLEET = { id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" };
 
 let hostEl: HTMLDivElement;
@@ -147,10 +147,13 @@ describe("the workspace hub page", () => {
   it("lists all built-in tools available under current conditions plus every pinned page, never duplicating the mall", async () => {
     fixture.panels = [FLEET];
     await mount();
-    expect(qa("[data-workspace-tool-card]").map((card) => card.dataset.workspaceToolCard)).toEqual(["tool:ai-voice", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:apps", "web:panel-1"]);
-    expect(toolCard("tool:ai-voice")?.textContent).toContain("AI voice");
-    expect(toolCard("tool:ai-voice")?.textContent).toContain("Pick call and read-aloud voices for your bots.");
-    expect(toolCard("tool:ai-voice")?.textContent).toContain("Built-in tool");
+    expect(qa("[data-workspace-tool-card]").map((card) => card.dataset.workspaceToolCard)).toEqual(["tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:apps", "web:panel-1"]);
+    expect(toolCard("tool:team-map")?.textContent).toContain("Command center");
+    expect(toolCard("tool:team-map")?.textContent).toContain("See teams, groups, bots and computers at a glance.");
+    expect(toolCard("tool:team-map")?.textContent).toContain("Built-in tool");
+    // AI voice is a Settings page now, never a built-in tool card in the workspace hub.
+    expect(toolCard("tool:ai-voice")).toBeNull();
+    expect(q("[data-workspace-hub]")?.textContent).not.toContain("AI voice");
     // Files needs My Cloud files to be ready.
     expect(toolCard("tool:files")).toBeNull();
     fixture.filesReady = true;
@@ -165,7 +168,8 @@ describe("the workspace hub page", () => {
     await mount();
     expect(toolCard("tool:cloud-console")).toBeNull();
     expect(toolCard("tool:files")).not.toBeNull();
-    expect(toolCard("tool:ai-voice")).not.toBeNull();
+    expect(toolCard("tool:team-map")).not.toBeNull();
+    expect(toolCard("tool:ai-voice")).toBeNull();
   });
 
   it("joins and leaves a real workbench without uninstalling or disabling it, and Enter joins then opens it", async () => {
@@ -198,14 +202,14 @@ describe("the workspace hub page", () => {
 
   it("removing a joined workbench from the joined card, or a built-in tool from its card, keeps the host state intact", async () => {
     addWorkspaceMember(OFFICIAL_ID);
-    addWorkspaceMember("tool:ai-voice");
+    addWorkspaceMember("tool:team-map");
     await mount();
-    expect(qa("[data-workspace-joined-item]").map((item) => item.getAttribute("data-workspace-joined-item"))).toEqual(["workbench:official-short-video", "tool:ai-voice"]);
+    expect(qa("[data-workspace-joined-item]").map((item) => item.getAttribute("data-workspace-joined-item"))).toEqual(["workbench:official-short-video", "tool:team-map"]);
     expect(q("[data-workspace-joined-count]")?.textContent).toBe("2 joined");
     // Built-in card already joined: shows Enter + Remove (not Add).
-    expect(toolCard("tool:ai-voice")?.getAttribute("data-workspace-tool-added")).toBe("true");
-    expect(toolCard("tool:ai-voice")?.querySelector("[data-workspace-tool-join]")).toBeNull();
-    expect(toolCard("tool:ai-voice")?.querySelector("[data-workspace-tool-leave]")).not.toBeNull();
+    expect(toolCard("tool:team-map")?.getAttribute("data-workspace-tool-added")).toBe("true");
+    expect(toolCard("tool:team-map")?.querySelector("[data-workspace-tool-join]")).toBeNull();
+    expect(toolCard("tool:team-map")?.querySelector("[data-workspace-tool-leave]")).not.toBeNull();
     expect(toolCard("tool:market")?.getAttribute("data-workspace-tool-added")).toBe("false");
 
     await click(q('[data-workspace-leave="official-short-video"]'));
@@ -214,11 +218,11 @@ describe("the workspace hub page", () => {
     expect(q("[data-workbench-card='official-short-video']")).not.toBeNull();
     expect(fixture.dispatch).not.toHaveBeenCalled();
 
-    await click(toolCard("tool:ai-voice")?.querySelector("[data-workspace-tool-leave]"));
-    expect(isWorkspaceMember("tool:ai-voice")).toBe(false);
+    await click(toolCard("tool:team-map")?.querySelector("[data-workspace-tool-leave]"));
+    expect(isWorkspaceMember("tool:team-map")).toBe(false);
     expect(qa("[data-workspace-joined-item]")).toHaveLength(0);
-    expect(toolCard("tool:ai-voice")?.getAttribute("data-workspace-tool-added")).toBe("false");
-    expect(toolCard("tool:ai-voice")?.querySelector("[data-workspace-tool-join]")).not.toBeNull();
+    expect(toolCard("tool:team-map")?.getAttribute("data-workspace-tool-added")).toBe("false");
+    expect(toolCard("tool:team-map")?.querySelector("[data-workspace-tool-join]")).not.toBeNull();
     expect(host.prefs.status).toBe("ready");
     expect(fixture.dispatch).not.toHaveBeenCalled();
   });
@@ -266,11 +270,11 @@ describe("the workspace hub page", () => {
       }
     }
     // Enter on an already-joined tool row (joined section) uses the same mapping.
-    addWorkspaceMember("tool:ai-voice");
+    addWorkspaceMember("tool:team-map");
     await mount();
     fixture.dispatch.mockReset();
-    await click(q('[data-workspace-enter="tool:ai-voice"]'));
-    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "selectWorkspace", id: "tool:ai-voice" });
+    await click(q('[data-workspace-enter="tool:team-map"]'));
+    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "selectWorkspace", id: "tool:team-map" });
   });
 });
 
@@ -281,33 +285,38 @@ describe("the workspace hub stays usable when the host has nothing or fails", ()
     expect(q("[data-workbench-empty]")).not.toBeNull();
     expect(q("[data-workspace-add-more]")).not.toBeNull();
     expect(qa("[data-workbench-card]")).toHaveLength(0);
-    expect(toolCard("tool:ai-voice")).not.toBeNull();
+    expect(toolCard("tool:team-map")).not.toBeNull();
     expect(toolCard("tool:market")).not.toBeNull();
-    await click(toolCard("tool:ai-voice")?.querySelector('[data-workspace-tool-join="tool:ai-voice"]'));
-    expect(isWorkspaceMember("tool:ai-voice")).toBe(true);
-    expect(q("[data-workspace-joined-item='tool:ai-voice']")).not.toBeNull();
+    expect(toolCard("tool:ai-voice")).toBeNull();
+    await click(toolCard("tool:team-map")?.querySelector('[data-workspace-tool-join="tool:team-map"]'));
+    expect(isWorkspaceMember("tool:team-map")).toBe(true);
+    expect(q("[data-workspace-joined-item='tool:team-map']")).not.toBeNull();
   });
 
   it("shows the catalog failure with retry while built-in tools and their actions keep working", async () => {
     fixture.catalogAnswer = { error: new Error("offline") };
     await remount();
     expect(q("[data-workbench-catalog-error]")).not.toBeNull();
-    expect(toolCard("tool:ai-voice")).not.toBeNull();
+    expect(toolCard("tool:team-map")).not.toBeNull();
     await click(toolCard("tool:canvas-workflow")?.querySelector('[data-workspace-tool-open="tool:canvas-workflow"]'));
     expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "selectWorkspace", id: "tool:canvas-workflow" });
-    await click(toolCard("tool:ai-voice")?.querySelector('[data-workspace-tool-join="tool:ai-voice"]'));
-    expect(isWorkspaceMember("tool:ai-voice")).toBe(true);
+    await click(toolCard("tool:team-map")?.querySelector('[data-workspace-tool-join="tool:team-map"]'));
+    expect(isWorkspaceMember("tool:team-map")).toBe(true);
   });
 
   it("keeps built-in tools and pinned pages joined even when host switches failed to load", async () => {
     fixture.catalogAnswer = { value: { workbenches: [OFFICIAL_ENTRY] } };
     host.setPrefs({ status: "error", enabled: {}, pending: {}, error: "boom" });
+    addWorkspaceMember("tool:team-map");
+    // A lingering key from when AI voice was a tool is ignored: it never becomes a joined item or card.
     addWorkspaceMember("tool:ai-voice");
     await mount();
     expect(q("[data-workbench-prefs-error]")).not.toBeNull();
-    expect(q("[data-workspace-joined-item='tool:ai-voice']")).not.toBeNull();
+    expect(q("[data-workspace-joined-item='tool:team-map']")).not.toBeNull();
+    expect(q("[data-workspace-joined-item='tool:ai-voice']")).toBeNull();
     expect(q("[data-workspace-joined-item='workbench:official-short-video']")).toBeNull();
-    expect(toolCard("tool:ai-voice")?.querySelector("[data-workspace-tool-open]")).not.toBeNull();
+    expect(toolCard("tool:team-map")?.querySelector("[data-workspace-tool-open]")).not.toBeNull();
+    expect(toolCard("tool:ai-voice")).toBeNull();
     expect(q("[data-workbench-card='official-short-video']")?.getAttribute("data-workbench-added")).toBe("false");
   });
 });

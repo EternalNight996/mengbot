@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { workspaceMembershipKeyForAction } from "@/lib/workspace-entries";
 import { initialState, reducer, type AppState, type Bot } from "./store";
 
 const SHORT_VIDEO = "official-short-video";
@@ -53,7 +54,6 @@ describe("workspace navigation state", () => {
   });
 
   it.each([
-    ["tool:ai-voice", "ai-voice"],
     ["tool:mall", "web-panel"],
     ["tool:canvas-workflow", "canvas-workflow"],
     ["tool:team-map", "team-map"],
@@ -82,7 +82,8 @@ describe("workspace navigation state", () => {
   });
 
   it("ignores unknown or malformed workspace selections without changing state", () => {
-    for (const id of ["", "garbage", "workbench:", "tool:unknown", "tool:", "web:"]) {
+    // tool:ai-voice is no longer a built-in tool: a stale selection is ignored exactly like any unknown tool.
+    for (const id of ["", "garbage", "workbench:", "tool:ai-voice", "tool:unknown", "tool:", "web:"]) {
       expect(reducer(busy, { type: "selectWorkspace", id }), id).toBe(busy);
     }
   });
@@ -97,13 +98,30 @@ describe("workspace navigation state", () => {
   it("the workspace hub and Automations belong to the default workspace; old tool routes record their tool id", () => {
     expect(reducer(busy, { type: "showWorkbenches" })).toMatchObject({ activeWorkspaceId: "mengbot", activeView: "workbench", workbenchFocus: { view: "gallery" } });
     expect(reducer(busy, { type: "showRoutines", view: "list" })).toMatchObject({ activeWorkspaceId: "mengbot", activeView: "routines" });
-    expect(reducer(busy, { type: "showAiVoice" })).toMatchObject({ activeWorkspaceId: "tool:ai-voice", activeView: "ai-voice" });
     expect(reducer(busy, { type: "showCanvasWorkflow" })).toMatchObject({ activeWorkspaceId: "tool:canvas-workflow", activeView: "canvas-workflow" });
     expect(reducer(busy, { type: "showTeamMap" })).toMatchObject({ activeWorkspaceId: "tool:team-map", activeView: "team-map" });
     expect(reducer(busy, { type: "showCloudConsole" })).toMatchObject({ activeWorkspaceId: "tool:cloud-console", activeView: "cloud-console" });
     expect(reducer(busy, { type: "showFiles", suggest: ["x"] })).toMatchObject({ activeWorkspaceId: "tool:files", activeView: "files", filesSuggest: ["x"] });
     expect(reducer(busy, { type: "showWebPanel", id: "mall" })).toMatchObject({ activeWorkspaceId: "tool:mall", activeView: "web-panel", webPanelId: "mall" });
     expect(reducer(busy, { type: "showWebPanel", id: "panel-1" })).toMatchObject({ activeWorkspaceId: "web:panel-1", activeView: "web-panel", webPanelId: "panel-1" });
+  });
+
+  it("legacy showAiVoice opens Settings on the AI voice section without switching workspace, view or bot and closes other overlays", () => {
+    const next = reducer(busy, { type: "showAiVoice" });
+    expect(next.appSettingsOpen).toBe(true);
+    expect(next.appSettingsSection).toBe("aiVoice");
+    // Still inside whatever workspace the person was using; nothing is recorded as a tool workspace.
+    expect(next.activeWorkspaceId).toBe(busy.activeWorkspaceId);
+    expect(next.activeView).toBe(busy.activeView);
+    expect(next.workbenchFocus).toEqual(busy.workbenchFocus);
+    expect(next.selectedId).toBe("bot-1");
+    expect(next.filesSuggest).toBeNull();
+    for (const flag of ["settingsOpen", "computerOpen", "inspectorOpen", "activityOpen", "notificationsOpen", "pluginsOpen"] as const) expect(next[flag]).toBe(false);
+    // Same landing from the fresh initial state: the default workspace stays selected.
+    const fresh = reducer(initialState, { type: "showAiVoice" });
+    expect(fresh).toMatchObject({ appSettingsOpen: true, appSettingsSection: "aiVoice", activeWorkspaceId: "mengbot", activeView: "chat", selectedId: initialState.selectedId });
+    // The store's membership wrapper joins only actions with a member key; showAiVoice has none.
+    expect(workspaceMembershipKeyForAction({ type: "showAiVoice" })).toBeNull();
   });
 
   it("opening a task from the tools column enters its workbench home with the task focused and bumps the focus nonce", () => {

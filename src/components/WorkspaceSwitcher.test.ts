@@ -127,19 +127,19 @@ describe("WorkspaceSwitcher trigger and menu", () => {
   });
 
   it("opens from the keyboard with ArrowDown and moves between menu items with the arrow keys", async () => {
-    addWorkspaceMember("tool:ai-voice");
+    addWorkspaceMember("tool:team-map");
     addWorkspaceMember("tool:market");
     await mount();
     await act(async () => { trigger().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })); });
     const popup = menu()!;
     expect(popup).not.toBeNull();
     const first = option("mengbot")!;
-    const second = option("tool:ai-voice")!;
+    const second = option("tool:team-map")!;
     const press = async (key: string) => { await act(async () => { popup.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); }); };
     second.focus();
     // Every menuitem takes part: each option is followed by its own × remove action.
     await press("ArrowDown");
-    expect(document.activeElement).toBe(document.querySelector('[data-workspace-remove="tool:ai-voice"]'));
+    expect(document.activeElement).toBe(document.querySelector('[data-workspace-remove="tool:team-map"]'));
     await press("ArrowDown");
     expect(document.activeElement).toBe(option("tool:market"));
     await press("ArrowDown");
@@ -175,44 +175,47 @@ describe("WorkspaceSwitcher lists joined workspaces live", () => {
     await click(trigger());
     expect(items()).toEqual([]);
 
-    await act(async () => { addWorkspaceMember(OFFICIAL_ID); addWorkspaceMember("tool:ai-voice"); addWorkspaceMember("web:panel-1"); addWorkspaceMember("tool:files"); addWorkspaceMember("tool:cloud-console"); addWorkspaceMember("missing-workbench"); });
-    // web:panel-1 is not a stored pinned page yet; Files needs My Cloud files; Cloud console needs an account bridge; missing-workbench is unknown.
-    expect(items()).toEqual(["workbench:official-short-video", "tool:ai-voice"]);
+    await act(async () => { addWorkspaceMember(OFFICIAL_ID); addWorkspaceMember("tool:team-map"); addWorkspaceMember("tool:ai-voice"); addWorkspaceMember("web:panel-1"); addWorkspaceMember("tool:files"); addWorkspaceMember("tool:cloud-console"); addWorkspaceMember("missing-workbench"); });
+    // tool:ai-voice is Settings now, not a workspace; web:panel-1 is not a stored pinned page yet; Files needs My Cloud files; Cloud console needs an account bridge; missing-workbench is unknown.
+    expect(items()).toEqual(["workbench:official-short-video", "tool:team-map"]);
 
     fixture.panels = [{ id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" }];
     fixture.filesReady = true;
     await mount();
-    expect(items()).toEqual(["workbench:official-short-video", "tool:ai-voice", "web:panel-1", "tool:files"]);
+    expect(items()).toEqual(["workbench:official-short-video", "tool:team-map", "web:panel-1", "tool:files"]);
     expect(option("workbench:official-short-video")!.textContent).toContain(OFFICIAL_NAME);
     expect(option("workbench:official-short-video")!.textContent).toContain("Built-in workbench · Joined");
-    expect(option("tool:ai-voice")!.textContent).toContain("AI voice");
-    expect(option("tool:ai-voice")!.textContent).toContain("Built-in tool · Joined");
+    expect(option("tool:team-map")!.textContent).toContain("Command center");
+    expect(option("tool:team-map")!.textContent).toContain("Built-in tool · Joined");
+    // The old AI voice tool key is never listed nor removable as a workspace, even though it lingers in stored membership.
+    expect(option("tool:ai-voice")).toBeNull();
     expect(option("web:panel-1")!.textContent).toContain("Fleet board");
     expect(option("web:panel-1")!.textContent).toContain("Pinned page · Joined");
     expect(option("tool:files")!.textContent).toContain("Files");
     expect(menu()!.querySelector("[data-workspace-empty]")).toBeNull();
-    expect(document.querySelector('[data-workspace-remove="tool:ai-voice"]')).not.toBeNull();
+    expect(document.querySelector('[data-workspace-remove="tool:team-map"]')).not.toBeNull();
+    expect(document.querySelector('[data-workspace-remove="tool:ai-voice"]')).toBeNull();
     expect(document.querySelector('[data-workspace-remove="workbench:official-short-video"]')).toBeNull();
     expect(document.querySelector('[data-workspace-remove="official-short-video"]')).not.toBeNull();
   });
 
   it("hides real workbenches when the host disables them, the catalog is unsettled, or prefs failed — never claiming they are available", async () => {
     addWorkspaceMember(OFFICIAL_ID);
-    addWorkspaceMember("tool:ai-voice");
+    addWorkspaceMember("tool:team-map");
     fixture.prefs = { ...fixture.prefs, enabled: { [OFFICIAL_ID]: false } };
     await mount();
     await click(trigger());
-    expect(items()).toEqual(["tool:ai-voice"]);
+    expect(items()).toEqual(["tool:team-map"]);
     fixture.prefs = { ...fixture.prefs, enabled: {}, status: "error" };
     await mount();
-    expect(items()).toEqual(["tool:ai-voice"]);
+    expect(items()).toEqual(["tool:team-map"]);
     fixture.prefs = { ...fixture.prefs, status: "ready" };
     fixture.catalog = { ...fixture.catalog, refreshing: true };
     await mount();
-    expect(items()).toEqual(["tool:ai-voice"]);
+    expect(items()).toEqual(["tool:team-map"]);
     fixture.catalog = { ...fixture.catalog, refreshing: false, status: "error" };
     await mount();
-    expect(items()).toEqual(["tool:ai-voice"]);
+    expect(items()).toEqual(["tool:team-map"]);
     expect(menu()!.querySelector("[data-workspace-pending]")).not.toBeNull();
   });
 });
@@ -220,7 +223,7 @@ describe("WorkspaceSwitcher lists joined workspaces live", () => {
 describe("WorkspaceSwitcher switching", () => {
   it("selects the default workspace, a real workbench, built-in tools (opening overlays) and pinned pages through the store", async () => {
     addWorkspaceMember(OFFICIAL_ID);
-    addWorkspaceMember("tool:ai-voice");
+    addWorkspaceMember("tool:team-map");
     addWorkspaceMember("tool:market");
     addWorkspaceMember("web:panel-1");
     fixture.panels = [{ id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" }];
@@ -232,8 +235,8 @@ describe("WorkspaceSwitcher switching", () => {
     expect(menu()).toBeNull();
 
     await click(trigger());
-    await click(option("tool:ai-voice"));
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "selectWorkspace", id: "tool:ai-voice" });
+    await click(option("tool:team-map"));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "selectWorkspace", id: "tool:team-map" });
     expect(fixture.openHub).not.toHaveBeenCalled();
 
     await click(trigger());
@@ -253,7 +256,7 @@ describe("WorkspaceSwitcher switching", () => {
 
   it("shows the active joined workspace's name and check mark in the trigger and menu", async () => {
     addWorkspaceMember(OFFICIAL_ID);
-    addWorkspaceMember("tool:ai-voice");
+    addWorkspaceMember("tool:team-map");
     fixture.state = { activeWorkspaceId: "workbench:official-short-video", activeView: "workbench", workbenchFocus: { view: "home", workbenchId: OFFICIAL_ID } };
     await mount();
     expect(trigger().textContent).toContain(OFFICIAL_NAME);
@@ -261,12 +264,12 @@ describe("WorkspaceSwitcher switching", () => {
     await click(trigger());
     expect(option("workbench:official-short-video")!.getAttribute("aria-checked")).toBe("true");
     expect(option("mengbot")!.getAttribute("aria-checked")).toBe("false");
-    expect(option("tool:ai-voice")!.getAttribute("aria-checked")).toBe("false");
+    expect(option("tool:team-map")!.getAttribute("aria-checked")).toBe("false");
 
-    fixture.state = { activeWorkspaceId: "tool:ai-voice", activeView: "ai-voice" };
+    fixture.state = { activeWorkspaceId: "tool:team-map", activeView: "team-map" };
     await mount();
-    expect(trigger().textContent).toContain("AI voice");
-    expect(option("tool:ai-voice")!.getAttribute("aria-checked")).toBe("true");
+    expect(trigger().textContent).toContain("Command center");
+    expect(option("tool:team-map")!.getAttribute("aria-checked")).toBe("true");
     expect(option("mengbot")!.getAttribute("aria-checked")).toBe("false");
   });
 
@@ -281,13 +284,13 @@ describe("WorkspaceSwitcher switching", () => {
 
 describe("WorkspaceSwitcher removal and fallbacks", () => {
   it("removes a joined tool with its × without navigating, and keeps the menu open", async () => {
-    addWorkspaceMember("tool:ai-voice");
+    addWorkspaceMember("tool:team-map");
     addWorkspaceMember("tool:market");
     fixture.state = { activeWorkspaceId: "mengbot", activeView: "chat", workbenchFocus: { view: "gallery" } };
     await mount();
     await click(trigger());
-    await click(document.querySelector('[data-workspace-remove="tool:ai-voice"]'));
-    expect(isWorkspaceMember("tool:ai-voice")).toBe(false);
+    await click(document.querySelector('[data-workspace-remove="tool:team-map"]'));
+    expect(isWorkspaceMember("tool:team-map")).toBe(false);
     expect(items()).toEqual(["tool:market"]);
     expect(menu()).not.toBeNull();
     expect(fixture.dispatch).not.toHaveBeenCalled();
@@ -341,10 +344,22 @@ describe("WorkspaceSwitcher removal and fallbacks", () => {
     expect(trigger().textContent).toContain("MengBot Home");
     expect(trigger().dataset.workspaceActive).toBe("mengbot");
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "selectWorkspace", id: "mengbot" });
-    fixture.state = { activeWorkspaceId: "tool:ai-voice", activeView: "ai-voice" };
+    fixture.state = { activeWorkspaceId: "tool:team-map", activeView: "team-map" };
     await freshMount();
     expect(trigger().textContent).toContain("MengBot Home");
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "selectWorkspace", id: "mengbot" });
+  });
+
+  it("falls back to the default for a stale tool:ai-voice selection, even when the old member key is still stored", async () => {
+    addWorkspaceMember("tool:ai-voice");
+    fixture.state = { activeWorkspaceId: "tool:ai-voice", activeView: "ai-voice" };
+    await freshMount();
+    expect(trigger().textContent).toContain("MengBot Home");
+    expect(trigger().dataset.workspaceActive).toBe("mengbot");
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "selectWorkspace", id: "mengbot" });
+    await click(trigger());
+    expect(option("tool:ai-voice")).toBeNull();
+    expect(items()).toEqual([]);
   });
 
   it("keeps a workbench context while the catalog failed: shows its retained name, no reset, hidden from options with a status note", async () => {

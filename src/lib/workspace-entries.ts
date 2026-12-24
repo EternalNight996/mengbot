@@ -61,7 +61,6 @@ export const WORKSPACE_TONE_CLASS: Record<WorkspaceTone, string> = {
 // Built-in tools: every old toolbar entry, kept with a stable id, icon, label and target.
 
 export type BuiltinToolId =
-  | "ai-voice"
   | "mall"
   | "canvas-workflow"
   | "team-map"
@@ -85,7 +84,7 @@ export interface BuiltinToolDefinition {
   /** Extra availability condition mirroring the old toolbar. */
   requires?: "cloud-console" | "files-ready";
   /** The existing page this tool opens. */
-  view: "ai-voice" | "canvas-workflow" | "team-map" | "cloud-console" | "files" | "web-panel" | "chat";
+  view: "canvas-workflow" | "team-map" | "cloud-console" | "files" | "web-panel" | "chat";
   webPanelId?: string;
   /** Global overlay opened on top of the page (商城浮层 / 插件面板). */
   overlay?: WorkspaceOverlay;
@@ -97,7 +96,6 @@ function builtinTool(definition: Omit<BuiltinToolDefinition, "memberKey" | "acti
 
 /** In the order the hub lists them: the old desktop toolbar's tools, then the phone-only apps entry. */
 export const BUILTIN_TOOLS: readonly BuiltinToolDefinition[] = [
-  builtinTool({ id: "ai-voice", labelKey: "sidebar.nav.aiVoice", descriptionKey: "workspace.tool.ai-voice.description", icon: "audio-lines", tone: "sky", view: "ai-voice" }),
   builtinTool({ id: "mall", labelKey: "workspace.tool.mall", descriptionKey: "workspace.tool.mall.description", icon: "store", tone: "slate", view: "web-panel", webPanelId: MALL_WEB_PANEL.id }),
   builtinTool({ id: "canvas-workflow", labelKey: "sidebar.nav.canvasWorkflow", descriptionKey: "workspace.tool.canvas-workflow.description", icon: "workflow", tone: "sky", view: "canvas-workflow" }),
   builtinTool({ id: "team-map", labelKey: "sidebar.nav.teamMap", descriptionKey: "workspace.tool.team-map.description", icon: "users-round", tone: "violet", view: "team-map" }),
@@ -605,7 +603,6 @@ export function runWorkspaceRow(row: WorkspaceRow, dispatch: (action: Action) =>
  */
 export function workspaceMembershipKeyForAction(action: Action): string | null {
   switch (action.type) {
-    case "showAiVoice": return "tool:ai-voice";
     case "showCanvasWorkflow": return "tool:canvas-workflow";
     case "showTeamMap": return "tool:team-map";
     case "showCloudConsole": return "tool:cloud-console";

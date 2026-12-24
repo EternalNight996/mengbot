@@ -88,7 +88,7 @@ describe("the default MengBot workspace", () => {
     expect(rows[1]).toMatchObject({ active: false, attention: true, tourId: "nav-automations", action: { type: "showRoutines", view: "list" } });
     expect(rows[2]).toMatchObject({ active: false, action: { type: "showWorkbenches" } });
     // Joined built-ins never leak into the default workspace's rows.
-    const withTools = workspaceRows(rowsInput({ members: ["tool:ai-voice", "tool:market", "official-short-video", "web:panel-1"] }));
+    const withTools = workspaceRows(rowsInput({ members: ["tool:team-map", "tool:market", "official-short-video", "web:panel-1"] }));
     expect(withTools.map((row) => row.navId)).toEqual(["mengbot", "automations", "workspace-hub"]);
   });
 
@@ -102,16 +102,16 @@ describe("the default MengBot workspace", () => {
 
 describe("joined workspaces listed under the default one", () => {
   it("shows joined entries in membership order, real workbenches first joined or interleaved exactly as added", () => {
-    const options = workspaceOptions(input({ members: ["tool:ai-voice", OFFICIAL.id, "web:panel-1", "official-podcast"] }));
+    const options = workspaceOptions(input({ members: ["tool:team-map", OFFICIAL.id, "web:panel-1", "official-podcast"] }));
     expect(options.map((option) => [option.kind, option.activeId, option.memberKey, option.name])).toEqual([
-      ["tool", "tool:ai-voice", "tool:ai-voice", "AI voice"],
+      ["tool", "tool:team-map", "tool:team-map", "Command center"],
       ["workbench", "workbench:official-short-video", "official-short-video", "Short video studio"],
       ["web", "web:panel-1", "web:panel-1", "Fleet board"],
       ["workbench", "workbench:official-podcast", "official-podcast", "Podcast studio"],
     ]);
     expect(options[1]).toMatchObject({ icon: "clapperboard", tone: "amber", hint: "Built-in workbench · Joined", workbenchId: OFFICIAL.id });
     expect(options[2]).toMatchObject({ icon: "globe", hint: "Pinned page · Joined", panelId: "panel-1" });
-    expect(options[0]).toMatchObject({ icon: "audio-lines", hint: "Built-in tool · Joined", toolId: "ai-voice" });
+    expect(options[0]).toMatchObject({ icon: "users-round", tone: "violet", hint: "Built-in tool · Joined", toolId: "team-map" });
   });
 
   it("localizes the bundled workbench through i18n only for the matching builtin; market copy stays as signed data", () => {
@@ -130,15 +130,17 @@ describe("joined workspaces listed under the default one", () => {
   });
 
   it("hides unknown, removed, disabled and unsettled real workbenches without throwing, while built-in tools stay", () => {
-    const members = ["official-gone", OFFICIAL.id, "tool:ai-voice", "web:panel-1"];
-    expect(workspaceOptions(input({ members })).map((option) => option.activeId)).toEqual(["workbench:official-short-video", "tool:ai-voice", "web:panel-1"]);
-    expect(workspaceOptions(input({ members, prefs: { ...PREFS, enabled: { [OFFICIAL.id]: false } } })).map((option) => option.activeId)).toEqual(["tool:ai-voice", "web:panel-1"]);
+    const members = ["official-gone", OFFICIAL.id, "tool:team-map", "web:panel-1"];
+    expect(workspaceOptions(input({ members })).map((option) => option.activeId)).toEqual(["workbench:official-short-video", "tool:team-map", "web:panel-1"]);
+    expect(workspaceOptions(input({ members, prefs: { ...PREFS, enabled: { [OFFICIAL.id]: false } } })).map((option) => option.activeId)).toEqual(["tool:team-map", "web:panel-1"]);
     for (const catalog of [{ ...READY, status: "loading" as const }, { ...READY, status: "idle" as const }, { ...READY, status: "error" as const }, { ...READY, refreshing: true }]) {
-      expect(workspaceOptions(input({ members, catalog })).map((option) => option.activeId), catalog.status + String(catalog.refreshing)).toEqual(["tool:ai-voice", "web:panel-1"]);
+      expect(workspaceOptions(input({ members, catalog })).map((option) => option.activeId), catalog.status + String(catalog.refreshing)).toEqual(["tool:team-map", "web:panel-1"]);
     }
     for (const prefs of [{ ...PREFS, status: "idle" as const }, { ...PREFS, status: "loading" as const }, { ...PREFS, status: "error" as const }]) {
-      expect(workspaceOptions(input({ members, prefs })).map((option) => option.activeId), prefs.status).toEqual(["tool:ai-voice", "web:panel-1"]);
+      expect(workspaceOptions(input({ members, prefs })).map((option) => option.activeId), prefs.status).toEqual(["tool:team-map", "web:panel-1"]);
     }
+    // The former AI voice tool key survives in old preferences but is no longer a workspace option.
+    expect(workspaceOptions(input({ members: ["tool:ai-voice"] }))).toEqual([]);
     // A removed pinned page disappears; invalid-looking non-member keys never become options.
     expect(workspaceOptions(input({ members: ["web:panel-9", "official-podcast"] })).map((option) => option.activeId)).toEqual(["workbench:official-podcast"]);
     expect(workspaceOptions(input({ members: ["workbench:official-podcast", "mengbot", "not a key"] }))).toEqual([]);
@@ -147,9 +149,9 @@ describe("joined workspaces listed under the default one", () => {
   it("hides built-in tools whose conditions are not met (Cloud console, Files) and keeps the rest", () => {
     const members = BUILTIN_TOOLS.map((tool) => tool.memberKey);
     const all = workspaceOptions(input({ members })).map((option) => option.activeId);
-    expect(all).toEqual(["tool:ai-voice", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"]);
+    expect(all).toEqual(["tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"]);
     const bare = workspaceOptions(input({ members, availability: { cloudConsole: false, filesReady: false } })).map((option) => option.activeId);
-    expect(bare).toEqual(["tool:ai-voice", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:market", "tool:apps"]);
+    expect(bare).toEqual(["tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:market", "tool:apps"]);
     expect(builtinToolsFor({ cloudConsole: true, filesReady: false }).map((tool) => tool.id)).not.toContain("files");
     expect(builtinToolsFor({ cloudConsole: false, filesReady: true }).map((tool) => tool.id)).toContain("files");
   });
@@ -170,13 +172,16 @@ describe("resolving the active workspace", () => {
     expect(parseWorkspaceActiveId(undefined)).toEqual({ kind: "default" });
     expect(parseWorkspaceActiveId("mengbot")).toEqual({ kind: "default" });
     expect(parseWorkspaceActiveId("workbench:official-podcast")).toEqual({ kind: "workbench", id: "official-podcast" });
+    expect(parseWorkspaceActiveId("tool:team-map")).toEqual({ kind: "tool", id: "team-map" });
+    // Syntactically a tool id, but no longer backed by any built-in tool definition.
     expect(parseWorkspaceActiveId("tool:ai-voice")).toEqual({ kind: "tool", id: "ai-voice" });
+    expect(builtinToolById("ai-voice")).toBeUndefined();
     expect(parseWorkspaceActiveId("web:panel-1")).toEqual({ kind: "web", id: "panel-1" });
     for (const bad of ["workbench:", "tool:", "web:", "Workbench:x", "nonsense"]) expect(parseWorkspaceActiveId(bad)).toEqual({ kind: "unknown" });
   });
 
   it("returns the joined option for an active workspace", () => {
-    const resolved = resolveWorkspace({ ...input({ members: ["tool:ai-voice", "official-podcast"] }), activeWorkspaceId: "workbench:official-podcast" });
+    const resolved = resolveWorkspace({ ...input({ members: ["tool:team-map", "official-podcast"] }), activeWorkspaceId: "workbench:official-podcast" });
     expect(resolved).toMatchObject({ kind: "workbench", name: "Podcast studio", icon: "mic", pending: false, fallback: false });
     expect(resolved.option?.activeId).toBe("workbench:official-podcast");
   });
@@ -185,8 +190,11 @@ describe("resolving the active workspace", () => {
     expect(resolveWorkspace({ ...input({ members: [OFFICIAL.id], prefs: { ...PREFS, enabled: { [OFFICIAL.id]: false } } }), activeWorkspaceId: "workbench:official-short-video" })).toMatchObject({ kind: "default", fallback: true });
     expect(resolveWorkspace({ ...input({ members: [OFFICIAL.id] }), activeWorkspaceId: "workbench:official-gone" })).toMatchObject({ kind: "default", fallback: true });
     expect(resolveWorkspace({ ...input({ members: ["tool:files"], availability: { cloudConsole: true, filesReady: false } }), activeWorkspaceId: "tool:files" })).toMatchObject({ kind: "default", fallback: true });
+    expect(resolveWorkspace({ ...input({ members: [] }), activeWorkspaceId: "tool:team-map" })).toMatchObject({ kind: "default", fallback: true });
+    expect(resolveWorkspace({ ...input({ members: ["tool:team-map"] }), activeWorkspaceId: "tool:team-map" })).toMatchObject({ kind: "tool", fallback: false, name: "Command center" });
+    // AI voice is a Settings page now: a stale tool:ai-voice selection always falls back, even if the old member key lingers.
     expect(resolveWorkspace({ ...input({ members: [] }), activeWorkspaceId: "tool:ai-voice" })).toMatchObject({ kind: "default", fallback: true });
-    expect(resolveWorkspace({ ...input({ members: ["tool:ai-voice"] }), activeWorkspaceId: "tool:ai-voice" })).toMatchObject({ kind: "tool", fallback: false, name: "AI voice" });
+    expect(resolveWorkspace({ ...input({ members: ["tool:ai-voice"] }), activeWorkspaceId: "tool:ai-voice" })).toMatchObject({ kind: "default", fallback: true });
     expect(resolveWorkspace({ ...input({ members: [] }), activeWorkspaceId: "web:panel-1" })).toMatchObject({ kind: "default", fallback: true });
     expect(resolveWorkspace({ ...input({ members: ["web:panel-1"] }), activeWorkspaceId: "web:panel-1" })).toMatchObject({ kind: "web", fallback: false, name: "Fleet board" });
     expect(resolveWorkspace({ ...input(), activeWorkspaceId: "garbage" })).toMatchObject({ kind: "default", fallback: true });
@@ -206,10 +214,13 @@ describe("resolving the active workspace", () => {
 
 describe("rows for a selected workspace", () => {
   it("shows only the selected built-in tool's own active row, with the overlay it reopens", () => {
-    const rows = workspaceRows(rowsInput({ members: ["tool:ai-voice", "tool:market"], activeWorkspaceId: "tool:ai-voice", activeView: "ai-voice" }));
+    const rows = workspaceRows(rowsInput({ members: ["tool:team-map", "tool:market"], activeWorkspaceId: "tool:team-map", activeView: "team-map" }));
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ navId: "tool:ai-voice", label: "AI voice", icon: "audio-lines", tone: "sky", active: true, action: { type: "selectWorkspace", id: "tool:ai-voice" } });
+    expect(rows[0]).toMatchObject({ navId: "tool:team-map", label: "Command center", icon: "users-round", tone: "violet", active: true, action: { type: "selectWorkspace", id: "tool:team-map" } });
     expect(rows[0]!.overlay).toBeUndefined();
+    // A stale tool:ai-voice selection is not a workspace: fall back to the default workspace's base rows.
+    const stale = workspaceRows(rowsInput({ members: ["tool:ai-voice", "tool:market"], activeWorkspaceId: "tool:ai-voice", activeView: "ai-voice" }));
+    expect(stale.map((row) => row.navId)).toEqual(["mengbot", "automations", "workspace-hub"]);
     const market = workspaceRows(rowsInput({ members: ["tool:market"], activeWorkspaceId: "tool:market", activeView: "chat" }));
     expect(market[0]).toMatchObject({ navId: "tool:market", label: "Marketplace", overlay: "market", active: true });
     const apps = workspaceRows(rowsInput({ members: ["tool:apps"], activeWorkspaceId: "tool:apps", activeView: "chat" }));
@@ -264,9 +275,13 @@ describe("rows for a selected workspace", () => {
 describe("built-in tool entries migrated from the old toolbar", () => {
   it("keeps every old tool with a stable id, label, icon, target and overlay", () => {
     expect(BUILTIN_TOOLS.map((tool) => tool.memberKey)).toEqual([
-      "tool:ai-voice", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps",
+      "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps",
     ]);
-    expect(builtinToolById("ai-voice")).toMatchObject({ memberKey: "tool:ai-voice", activeId: "tool:ai-voice", labelKey: "sidebar.nav.aiVoice", view: "ai-voice", icon: "audio-lines", tone: "sky" });
+    // AI voice moved to Settings → AI → AI语音 and is no longer a built-in workspace tool.
+    expect(builtinToolById("ai-voice")).toBeUndefined();
+    const legacyAiVoiceId: string = "ai-voice";
+    expect(BUILTIN_TOOLS.some((tool) => tool.id === legacyAiVoiceId || tool.memberKey === "tool:ai-voice")).toBe(false);
+    expect(BUILTIN_TOOLS.map((tool) => tool.id as string)).not.toContain("ai-voice");
     expect(builtinToolById("mall")).toMatchObject({ labelKey: "workspace.tool.mall", view: "web-panel", webPanelId: "mall", icon: "store" });
     expect(builtinToolById("canvas-workflow")).toMatchObject({ view: "canvas-workflow", icon: "workflow", tone: "sky" });
     expect(builtinToolById("team-map")).toMatchObject({ view: "team-map", icon: "users-round", tone: "violet" });
@@ -278,7 +293,7 @@ describe("built-in tool entries migrated from the old toolbar", () => {
   });
 
   it("maps each built-in tool id to its existing activeView / overlay target", () => {
-    expect(workspaceSelectTarget("tool:ai-voice")).toEqual({ activeView: "ai-voice" });
+    expect(workspaceSelectTarget("tool:ai-voice")).toBeNull();
     expect(workspaceSelectTarget("tool:mall")).toEqual({ activeView: "web-panel", webPanelId: "mall" });
     expect(workspaceSelectTarget("tool:canvas-workflow")).toEqual({ activeView: "canvas-workflow" });
     expect(workspaceSelectTarget("tool:team-map")).toEqual({ activeView: "team-map" });
@@ -294,23 +309,26 @@ describe("built-in tool entries migrated from the old toolbar", () => {
     expect(workspaceOverlayForActiveId("tool:market")).toBe("market");
     expect(workspaceOverlayForActiveId("tool:apps")).toBe("plugins");
     expect(workspaceOverlayForActiveId("tool:ai-voice")).toBeUndefined();
+    expect(workspaceOverlayForActiveId("tool:unknown")).toBeUndefined();
   });
 
   it("lists all available built-ins plus every pinned custom page for the hub", () => {
     const entries = workspaceHubToolEntries({ webPanels: WEB_PANELS, availability: AVAILABLE });
     expect(entries.map((entry) => entry.memberKey)).toEqual([...BUILTIN_TOOLS.map((tool) => tool.memberKey), "web:panel-1", "web:panel-2"]);
-    expect(entries.find((entry) => entry.memberKey === "tool:ai-voice")).toMatchObject({ activeId: "tool:ai-voice", name: "AI voice", badge: "builtin", icon: "audio-lines" });
+    expect(entries.find((entry) => entry.memberKey === "tool:team-map")).toMatchObject({ activeId: "tool:team-map", name: "Command center", badge: "builtin", icon: "users-round" });
+    expect(entries.find((entry) => entry.memberKey === "tool:ai-voice")).toBeUndefined();
     expect(entries.find((entry) => entry.memberKey === "web:panel-1")).toMatchObject({ activeId: "web:panel-1", name: "Fleet board", description: "Open a pinned custom web page.", badge: "web", icon: "globe", panelId: "panel-1" });
     // The built-in mall is the "mall" tool, never duplicated as a pinned page.
     expect(entries.filter((entry) => entry.badge === "web" && entry.memberKey === "web:mall")).toEqual([]);
     const limited = workspaceHubToolEntries({ webPanels: [], availability: { cloudConsole: false, filesReady: false } });
-    expect(limited.map((entry) => entry.memberKey)).toEqual(["tool:ai-voice", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:market", "tool:apps"]);
+    expect(limited.map((entry) => entry.memberKey)).toEqual(["tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:market", "tool:apps"]);
+    expect(builtinToolsFor({ cloudConsole: true, filesReady: true }).map((tool) => tool.id)).not.toContain("ai-voice");
   });
 
   it("navigates through the shared openWorkspace helper: one selectWorkspace action, then the overlay where needed", () => {
     const dispatch = vi.fn();
-    openWorkspace("tool:ai-voice", dispatch);
-    expect(dispatch.mock.calls).toEqual([[{ type: "selectWorkspace", id: "tool:ai-voice" }]]);
+    openWorkspace("tool:team-map", dispatch);
+    expect(dispatch.mock.calls).toEqual([[{ type: "selectWorkspace", id: "tool:team-map" }]]);
     dispatch.mockClear();
     openWorkspace("workbench:official-podcast", dispatch);
     expect(dispatch.mock.calls).toEqual([[{ type: "selectWorkspace", id: "workbench:official-podcast" }]]);
@@ -332,7 +350,8 @@ describe("built-in tool entries migrated from the old toolbar", () => {
 describe("membership side effects of existing navigation actions", () => {
   it("maps every old tool route to its stable member key and never joins on plain navigation", () => {
     const cases: Array<[Action, string | null]> = [
-      [{ type: "showAiVoice" }, "tool:ai-voice"],
+      // AI voice is a Settings page: the legacy navigation action must never join a workspace.
+      [{ type: "showAiVoice" }, null],
       [{ type: "showCanvasWorkflow" }, "tool:canvas-workflow"],
       [{ type: "showTeamMap" }, "tool:team-map"],
       [{ type: "showCloudConsole" }, "tool:cloud-console"],
