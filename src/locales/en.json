@@ -8978,6 +8978,8 @@
   "marketHub.marketTemplates": "Templates on the market",
   "marketHub.builtinApps": "Built-in apps",
   "marketHub.marketApps": "Apps on the market",
+  "marketHub.workbenchAll": "All workbenches",
+  "marketHub.workbenchOfficial": "Official",
   "marketHub.connector": "Installs through the connector: {slug}",
   "marketHub.builtinAdded": "Added {name}.",
   "templates.addTeamAria": "Add the {name} team",

@@ -8,6 +8,7 @@ import { MarketEntryDialog } from "./MarketEntryDialog";
 import { MarketSubmitDialog } from "./MarketSubmitDialog";
 import { MarketSubmissionsDialog } from "./MarketSubmissionsDialog";
 import { WorkbenchMarketPanel } from "./WorkbenchMarketPanel";
+import { MarketWorkbenchShelf } from "./MarketWorkbenchShelf";
 import { ReadyBotGallery } from "./ReadyBotGallery";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { api, useStore } from "@/state/store";
@@ -16,6 +17,7 @@ import { BUILTIN_APPS } from "@/lib/builtin-apps";
 import { t } from "@/lib/i18n";
 import { showToast } from "@/lib/toast";
 import { closeMarketHub, selectMarketHubTab, useMarketHub, type MarketHubTab } from "@/lib/market-hub";
+import { addWorkspaceMember } from "@/lib/workspace-preferences";
 import {
   installItem,
   installedIds,
@@ -363,6 +365,10 @@ export function MarketHubPanel() {
         </div>}
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-7 pt-4 sm:px-8">
+          {/* The default page (Templates, market side, no search) leads with the real workbench shelf, so official
+              workbenches are visible on open without hunting for a tab. It keeps its own host-backed loading,
+              error and empty states; the community template shelves below are unchanged. */}
+          {source === "market" && tab === "templates" && !searching && <MarketWorkbenchShelf onOpenWorkbench={openWorkbench} />}
           {/* The Workbenches tab is a self-contained screen: neither the community libraries nor their
               cross-tab global search, counts, empty states or local sections take part while it is open.
               Its own search filters only the host-backed workbench list. */}
@@ -526,6 +532,14 @@ export function MarketHubPanel() {
   function openBuiltinApp(panelId: string): void {
     closeMarketHub();
     dispatch({ type: "showWebPanel", id: panelId });
+  }
+
+  /** A workbench the host confirms as active: the market closes and its home opens through the same navigation
+   * the workbench gallery uses. Joining is the same idempotent workspace side effect as entering from the gallery. */
+  function openWorkbench(id: string): void {
+    addWorkspaceMember(id);
+    closeMarketHub();
+    dispatch({ type: "showWorkbench", id });
   }
 
   function skillEntryTitle(name: string): string {

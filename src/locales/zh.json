@@ -8972,6 +8972,8 @@
   "marketHub.marketTemplates": "市场模版",
   "marketHub.builtinApps": "内置应用",
   "marketHub.marketApps": "市场应用",
+  "marketHub.workbenchAll": "全部工作台",
+  "marketHub.workbenchOfficial": "官方",
   "marketHub.connector": "通过本地连接器安装：{slug}",
   "marketHub.builtinAdded": "已添加 {name}。",
   "templates.market.count": "市场共 {count} 个",

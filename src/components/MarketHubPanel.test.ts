@@ -16,6 +16,8 @@ const fixture = vi.hoisted(() => ({
   api: vi.fn(),
   openExternal: vi.fn(),
   fetchWorkbench: vi.fn(),
+  workbenchCatalog: { status: "ready", entries: [] as object[], error: null as string | null, refreshing: false },
+  loadWorkbenchCatalog: vi.fn(),
 }));
 
 vi.mock("@/lib/template-market", () => ({ loadMarketTemplates: fixture.loadTemplates, marketTemplateMatches: fixture.matches }));
@@ -43,8 +45,9 @@ vi.mock("@/lib/workbench-market", () => ({
   workbenchMarketErrorMessage: () => "error",
 }));
 vi.mock("@/lib/workbench-catalog", () => ({
-  useWorkbenchCatalog: () => ({ status: "ready", entries: [], error: null, refreshing: false }),
-  loadWorkbenchCatalog: vi.fn(() => Promise.resolve()),
+  // The host catalog snapshot is scripted per test: the real shelf renders whatever it reports.
+  useWorkbenchCatalog: () => fixture.workbenchCatalog,
+  loadWorkbenchCatalog: fixture.loadWorkbenchCatalog,
 }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
@@ -63,6 +66,7 @@ vi.mock("@/state/store", async (importOriginal) => {
 const { MarketHubPanel } = await import("./MarketHubPanel");
 const { openMarketHub, resetMarketHubForTests } = await import("@/lib/market-hub");
 const { setLocale } = await import("@/lib/i18n");
+const { isWorkspaceMember, resetWorkspaceMembersForTests } = await import("@/lib/workspace-preferences");
 
 const skillEntry = {
   id: "skills-sh/playwright-cli",
@@ -141,6 +145,25 @@ const workbenchMarketItem = {
   latestVersion: "1.0.0",
   updateAvailable: false,
 };
+
+/** One manifest as the host catalog (`/api/workbenches`) returns it. The id is deliberately not a bundled built-in, so
+ * display-copy overlay leaves the fixture's own name and tagline untouched. */
+function catalogManifest(overrides: Record<string, unknown> = {}) {
+  return {
+    format: "mengbot.workbench", formatVersion: 1, id: "official-sample-studio", name: "Sample studio",
+    tagline: "Turn a brief into a shot list.", icon: "clapperboard", version: "1.2.3", host: ">=0.1.36 <1.0.0",
+    source: { kind: "official" }, permissions: ["chat.context"], capabilities: ["script.plan"], tools: [],
+    home: { hero: { title: "Sample studio", subtitle: "Start from an idea." }, quickGroups: [], experts: [] },
+    ...overrides,
+  };
+}
+
+/** One active catalog entry: bundled built-in unless `origin` says it is an active signed market release. */
+function catalogEntry(manifest: Record<string, unknown> = {}, origin: "builtin" | "market" = "builtin") {
+  return { manifest: catalogManifest(manifest), origin, active: true };
+}
+
+const readyCatalog = (entries: object[], refreshing = false) => ({ status: "ready", entries, error: null, refreshing });
 const q = (selector: string) => document.querySelector<HTMLElement>(selector);
 const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("button")];
 const button = (label: string) => buttons().find((candidate) => candidate.textContent === label || candidate.getAttribute("aria-label") === label)!;
@@ -182,11 +205,18 @@ beforeEach(() => {
   fixture.openExternal.mockResolvedValue(undefined);
   fixture.fetchWorkbench.mockReset();
   fixture.fetchWorkbench.mockResolvedValue({ available: true, workbenches: [workbenchMarketItem] });
+  fixture.workbenchCatalog = { status: "ready", entries: [], error: null, refreshing: false };
+  fixture.loadWorkbenchCatalog.mockReset();
+  fixture.loadWorkbenchCatalog.mockResolvedValue(undefined);
+  localStorage.clear();
+  resetWorkspaceMembersForTests();
 });
 afterEach(() => {
   flushSync(() => root.unmount());
   host.remove();
   resetMarketHubForTests();
+  localStorage.clear();
+  resetWorkspaceMembersForTests();
   setLocale("en");
 });
 
@@ -441,5 +471,202 @@ describe("the one app market", () => {
     expect(q("[data-workbench-market-item='official-short-video']")).not.toBeNull();
     expect(document.querySelectorAll("[data-market-template]")).toHaveLength(0);
     expect(q("[data-hub-global-search]")).toBeNull();
+  });
+});
+describe("the default page's workbench shelf", () => {
+  it("shows real host workbenches on open, above employee templates, with no tab click or search", async () => {
+    fixture.workbenchCatalog = readyCatalog([catalogEntry()]);
+    await render();
+    await settle();
+    // Still the ordinary default page: Templates tab, market side, empty search box.
+    expect(q('[data-hub-tab="templates"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(q('[data-hub-source="market"]')!.getAttribute("aria-pressed")).toBe("true");
+    expect((q('input[aria-label="Search everything"]') as HTMLInputElement).value).toBe("");
+    const shelf = q("[data-hub-workbenches]")!;
+    expect(shelf).not.toBeNull();
+    expect(shelf.textContent).toContain("Workbenches");
+    // A workbench the host confirms as active: its real catalog copy and the existing Open action.
+    const activeCard = q('[data-hub-workbench-card="official-sample-studio"]')!;
+    expect(activeCard.textContent).toContain("Sample studio");
+    expect(activeCard.textContent).toContain("Turn a brief into a shot list.");
+    expect(activeCard.textContent).toContain("Built in");
+    expect(activeCard.textContent).toContain("v1.2.3");
+    expect(q('[data-hub-workbench-open="official-sample-studio"]')?.textContent).toBe("Open");
+    // A market-listed official workbench this host has not activated: no fake Open button, it routes to the real shelf.
+    const marketCard = q('[data-hub-workbench-market-card="official-short-video"]')!;
+    expect(marketCard.textContent).toContain("Short video studio");
+    expect(marketCard.textContent).toContain("Shape an idea into a shootable plan.");
+    expect(marketCard.textContent).toContain("Official");
+    expect(marketCard.textContent).toContain("Latest v1.0.0");
+    expect(q('[data-hub-workbench-market-open="official-short-video"]')?.textContent).toBe("Open workbench market");
+    expect(q('[data-hub-workbench-open="official-short-video"]')).toBeNull();
+    // The default page's existing employee templates stay below it, untouched.
+    const staff = q('[data-market-template="staff:ao-role-academic-anthropologist"]')!;
+    expect(staff.textContent).toContain("人类学家");
+    expect(shelf.compareDocumentPosition(q('[data-hub-template-kind-tab="staff"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("opens a host-confirmed workbench directly through the existing workbench navigation", async () => {
+    fixture.workbenchCatalog = readyCatalog([catalogEntry()]);
+    await render();
+    await settle();
+    flushSync(() => q('[data-hub-workbench-open="official-sample-studio"]')!.click());
+    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "showWorkbench", id: "official-sample-studio" });
+    // Entering joins the workbench to the workspace list, exactly like entering from the workbench gallery.
+    expect(isWorkspaceMember("official-sample-studio")).toBe(true);
+  });
+
+  it("shows an active signed market release as an openable catalog card", async () => {
+    fixture.workbenchCatalog = readyCatalog([catalogEntry({ id: "official-podcast", name: "Podcast studio", tagline: "Outline an episode." }, "market")]);
+    fixture.fetchWorkbench.mockResolvedValue({ available: true, workbenches: [] });
+    await render();
+    await settle();
+    const card = q('[data-hub-workbench-card="official-podcast"]')!;
+    expect(card.textContent).toContain("Podcast studio");
+    expect(card.textContent).toContain("Official market release");
+    flushSync(() => q('[data-hub-workbench-open="official-podcast"]')!.click());
+    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "showWorkbench", id: "official-podcast" });
+    expect(isWorkspaceMember("official-podcast")).toBe(true);
+  });
+
+  it("shows a workbench active on this host once: the catalog card wins over the market listing for the same id", async () => {
+    fixture.workbenchCatalog = readyCatalog([catalogEntry({ id: "official-short-video", name: "Short video studio" })]);
+    await render();
+    await settle();
+    expect(q('[data-hub-workbench-card="official-short-video"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-hub-workbench-market-card]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-hub-workbench-open]')).toHaveLength(1);
+  });
+
+  it("routes a market-only workbench to the existing Workbenches tab, where its real release controls live", async () => {
+    await render();
+    await settle();
+    expect(fixture.workbenchCatalog.entries).toHaveLength(0);
+    expect(q('[data-hub-workbench-market-card="official-short-video"]')).not.toBeNull();
+    flushSync(() => q('[data-hub-workbench-market-open="official-short-video"]')!.click());
+    await settle();
+    expect(q('[data-hub-tab="workbenches"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(q("[data-hub-workbenches]")).toBeNull();
+    expect(q("[data-workbench-market]")).not.toBeNull();
+    expect(q('[data-workbench-market-item="official-short-video"]')?.textContent).toContain("Short video studio");
+    expect(fixture.dispatch).not.toHaveBeenCalled();
+  });
+
+  it("opens the Workbenches tab from the shelf's All workbenches link without fabricating a workbench", async () => {
+    fixture.workbenchCatalog = readyCatalog([catalogEntry()]);
+    await render();
+    await settle();
+    flushSync(() => q("[data-hub-workbenches-all]")!.click());
+    await settle();
+    expect(q('[data-hub-tab="workbenches"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(q("[data-workbench-market]")).not.toBeNull();
+    expect(q("[data-workbench-market-item='official-short-video']")).not.toBeNull();
+    expect(fixture.dispatch).not.toHaveBeenCalled();
+  });
+
+  it("stays in a real loading state, with no placeholder workbench, while both host reads are pending", async () => {
+    fixture.workbenchCatalog = { status: "loading", entries: [], error: null, refreshing: false };
+    fixture.fetchWorkbench.mockReturnValue(new Promise(() => {}));
+    await render();
+    expect(q("[data-hub-workbenches-loading]")?.textContent).toContain("Loading workbenches from the host");
+    expect(document.querySelectorAll("[data-hub-workbench-card]")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-hub-workbench-market-card]")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-hub-workbench-open]")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-hub-workbench-market-open]")).toHaveLength(0);
+    expect(q("[data-hub-workbenches-empty]")).toBeNull();
+    expect(q("[data-hub-workbenches-error]")).toBeNull();
+  });
+
+  it("reports an empty host catalog and an empty market as empty, with no cards and a working route to the tab", async () => {
+    fixture.fetchWorkbench.mockResolvedValue({ available: true, workbenches: [] });
+    await render();
+    await settle();
+    expect(q("[data-hub-workbenches-empty]")?.textContent).toBe("The host reports no available workbench right now.");
+    expect(document.querySelectorAll("[data-hub-workbench-card]")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-hub-workbench-market-card]")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-hub-workbench-open]")).toHaveLength(0);
+    // The tab link is navigation, not a fake workbench: it still reaches the real shelf's own empty state.
+    flushSync(() => q("[data-hub-workbenches-all]")!.click());
+    await settle();
+    expect(q('[data-hub-tab="workbenches"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(q("[data-workbench-market-empty]")).not.toBeNull();
+  });
+
+  it("says the host catalog failed instead of showing it as empty, and retries the catalog", async () => {
+    fixture.workbenchCatalog = { status: "error", entries: [], error: "host unreachable", refreshing: false };
+    fixture.fetchWorkbench.mockResolvedValue({ available: true, workbenches: [] });
+    await render();
+    await settle();
+    expect(q('[data-hub-workbenches-error="catalog"]')?.textContent).toContain("Couldn't load the workbench list from the host");
+    expect(q("[data-hub-workbenches-empty]")).toBeNull();
+    expect(document.querySelectorAll("[data-hub-workbench-card]")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-hub-workbench-open]")).toHaveLength(0);
+    flushSync(() => q('[data-hub-workbenches-retry="catalog"]')!.click());
+    expect(fixture.loadWorkbenchCatalog).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("marks workbenches retained from a failed catalog refresh as Outdated and does not let them open", async () => {
+    fixture.workbenchCatalog = { status: "error", entries: [catalogEntry()], error: "host unreachable", refreshing: false };
+    fixture.fetchWorkbench.mockResolvedValue({ available: true, workbenches: [] });
+    await render();
+    await settle();
+    expect(q('[data-hub-workbenches-error="catalog"]')?.textContent).toContain("Couldn't refresh the workbench list");
+    const card = q('[data-hub-workbench-card="official-sample-studio"]')!;
+    expect(card.getAttribute("data-hub-workbench-stale")).toBe("true");
+    expect(card.textContent).toContain("Outdated");
+    const open = q('[data-hub-workbench-open="official-sample-studio"]') as HTMLButtonElement;
+    expect(open.disabled).toBe(true);
+    flushSync(() => open.click());
+    expect(fixture.dispatch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the market shelf's own unavailable and failed answers distinct from an empty list", async () => {
+    fixture.fetchWorkbench.mockResolvedValueOnce({ available: false, workbenches: [] });
+    await render();
+    await settle();
+    expect(q("[data-hub-workbenches-unavailable]")?.textContent).toContain("workbench market isn't configured or can't be reached");
+    expect(q("[data-hub-workbenches-empty]")).toBeNull();
+    expect(document.querySelectorAll("[data-hub-workbench-card]")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-hub-workbench-market-card]")).toHaveLength(0);
+    // Retrying re-reads the host through the same shared market client.
+    fixture.fetchWorkbench.mockResolvedValueOnce({ available: true, workbenches: [workbenchMarketItem] });
+    flushSync(() => q('[data-hub-workbenches-retry="market"]')!.click());
+    await settle();
+    expect(fixture.fetchWorkbench).toHaveBeenCalledTimes(2);
+    expect(q('[data-hub-workbench-market-card="official-short-video"]')).not.toBeNull();
+    expect(q("[data-hub-workbenches-unavailable]")).toBeNull();
+  });
+
+  it("reports a failed market read as an error, never as an empty shelf", async () => {
+    fixture.fetchWorkbench.mockRejectedValue(new Error("host refused"));
+    await render();
+    await settle();
+    expect(q('[data-hub-workbenches-error="market"]')).not.toBeNull();
+    expect(q("[data-hub-workbenches-empty]")).toBeNull();
+    expect(document.querySelectorAll("[data-hub-workbench-market-card]")).toHaveLength(0);
+  });
+
+  it("hides the shelf while a global search is typed, so search results stay the community libraries as before", async () => {
+    fixture.workbenchCatalog = readyCatalog([catalogEntry()]);
+    await render();
+    await settle();
+    expect(q("[data-hub-workbenches]")).not.toBeNull();
+    const input = q('input[aria-label="Search everything"]') as HTMLInputElement;
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "飞书");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle();
+    expect(q("[data-hub-workbenches]")).toBeNull();
+    expect(q("[data-hub-global-search]")).not.toBeNull();
+    expect(q('[data-market-template="apps:feishu"]')).not.toBeNull();
+    // Clearing the query brings the shelf back on the default page.
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle();
+    expect(q("[data-hub-workbenches]")).not.toBeNull();
+    expect(document.querySelectorAll("[data-hub-workbench-card]")).toHaveLength(1);
   });
 });

@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, LayoutGrid, Loader2, RefreshCw } from "lucide-react";
 
 import { t } from "@/lib/i18n";
+import { useWorkbenchMarket } from "@/lib/use-workbench-market";
 import { loadWorkbenchCatalog, useWorkbenchCatalog } from "@/lib/workbench-catalog";
 import { addWorkspaceMember } from "@/lib/workspace-preferences";
 import {
-  fetchWorkbenchMarket,
-  isWorkbenchMarketUnavailable,
   mutateWorkbenchRelease,
   workbenchMarketActionPlan,
   workbenchMarketErrorMessage,
@@ -23,12 +22,6 @@ import {
  * and after a confirmed mutation refreshes both the market view and the shared workbench catalog so
  * an open gallery or workbench home switches to the new active version.
  */
-
-type MarketState =
-  | { status: "loading" }
-  | { status: "ready"; items: WorkbenchMarketItem[] }
-  | { status: "unavailable" }
-  | { status: "error"; message: string };
 
 interface PendingAction {
   key: string;
@@ -300,7 +293,9 @@ function MarketCard({ item, pending, failure, onAction, onRetry }: MarketCardPro
 }
 
 function MarketView({ query }: { query: string }) {
-  const [market, setMarket] = useState<MarketState>({ status: "loading" });
+  // The host's market answer comes from the shared read hook, so the default page's workbench section
+  // and this shelf show the same real answer with the same loading, unavailable and error semantics.
+  const { market, reload: loadMarket } = useWorkbenchMarket();
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [failure, setFailure] = useState<FailedAction | null>(null);
   const [notice, setNotice] = useState<PanelNotice | null>(null);
@@ -311,23 +306,6 @@ function MarketView({ query }: { query: string }) {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
-
-  const loadMarket = useCallback(async (): Promise<void> => {
-    if (!mountedRef.current) return;
-    setMarket({ status: "loading" });
-    try {
-      const answer = await fetchWorkbenchMarket();
-      if (!mountedRef.current) return;
-      setMarket(answer.available ? { status: "ready", items: answer.workbenches } : { status: "unavailable" });
-    } catch (error) {
-      if (!mountedRef.current) return;
-      setMarket(isWorkbenchMarketUnavailable(error)
-        ? { status: "unavailable" }
-        : { status: "error", message: workbenchMarketErrorMessage(error) });
-    }
-  }, []);
-
-  useEffect(() => { void loadMarket(); }, [loadMarket]);
 
   const runAction = async (item: WorkbenchMarketItem, kind: WorkbenchReleaseAction, version: string): Promise<void> => {
     const key = `${item.id}:${kind}:${version}`;
