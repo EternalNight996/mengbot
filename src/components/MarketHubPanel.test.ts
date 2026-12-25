@@ -21,13 +21,20 @@ const fixture = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/template-market", () => ({ loadMarketTemplates: fixture.loadTemplates, marketTemplateMatches: fixture.matches }));
-vi.mock("@/lib/market-install", () => ({
-  installItem: fixture.install,
-  installedIds: fixture.installedIds,
-  installedVersion: () => undefined,
-  isInstalled: fixture.installed,
-  refreshMarketInstalled: fixture.refreshInstalled,
-}));
+// Non-MCP installs stay scripted through fixture.install; MCP installs run the real market-install module, which reaches
+// this suite's scripted local API, so one test proves the whole click -> save -> test -> enable -> mapping chain.
+vi.mock("@/lib/market-install", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/market-install")>();
+  return {
+    ...actual,
+    installItem: (kind: Parameters<typeof actual.installItem>[0], item: Parameters<typeof actual.installItem>[1], options?: Parameters<typeof actual.installItem>[2]) =>
+      kind === "mcp" ? actual.installItem(kind, item, options) : fixture.install(kind, item, options),
+    installedIds: fixture.installedIds,
+    installedVersion: () => undefined,
+    isInstalled: fixture.installed,
+    refreshMarketInstalled: fixture.refreshInstalled,
+  };
+});
 vi.mock("@/lib/app-links", () => ({ openExternalLink: fixture.openExternal }));
 vi.mock("@/components/bot-panel/panel-link", () => ({ openBotSettings: fixture.openBotSettings }));
 vi.mock("./ReadyBotGallery", () => ({
@@ -65,6 +72,8 @@ vi.mock("@/state/store", async (importOriginal) => {
 
 const { MarketHubPanel } = await import("./MarketHubPanel");
 const { openMarketHub, resetMarketHubForTests } = await import("@/lib/market-hub");
+const { resetMarketInstalled: resetActualMarketInstalled } = await import("@/lib/market-install");
+const { BUILTIN_APPS } = await import("@/lib/builtin-apps");
 const { setLocale } = await import("@/lib/i18n");
 const { isWorkspaceMember, resetWorkspaceMembersForTests } = await import("@/lib/workspace-preferences");
 
@@ -106,6 +115,18 @@ const mcpEntry = {
   detailUrl: "https://market.mengbot.com.cn/connectors/mcp/@modelcontextprotocol~fetch.html",
   installUrl: null,
 };
+const mcpAmapEntry = {
+  ...mcpEntry, id: "@amap/amap-maps", title: "高德地图 MCP",
+  detailUrl: "https://market.mengbot.com.cn/connectors/mcp/@amap~amap-maps.html",
+};
+const mcpUnavailableEntry = {
+  ...mcpEntry, id: "ths/thsfazhi-law", title: "法之法 MCP",
+  detailUrl: "https://market.mengbot.com.cn/connectors/mcp/ths~thsfazhi-law.html",
+};
+const mcpNoManifestEntry = {
+  ...mcpEntry, id: "acme/private-plugin", title: "Private Plugin",
+  detailUrl: "https://market.mengbot.com.cn/connectors/mcp/acme~private-plugin.html",
+};
 const appEntry = {
   ...skillEntry,
   id: "feishu",
@@ -129,6 +150,35 @@ async function settle() {
   await act(async () => {
     for (let i = 0; i < 8; i++) await Promise.resolve();
   });
+}
+
+async function settleMcp() {
+  await act(async () => {
+    for (let i = 0; i < 40; i++) await Promise.resolve();
+  });
+}
+
+type McpPanelCall = { path: string; method: string; body?: Record<string, unknown> };
+/** Scripts just the local MCP API: the real installer in market-install drives it when a plugin card is installed. */
+function mcpPanelApi(options: { runtime?: unknown; test?: (count: number) => unknown; registry?: string[] } = {}) {
+  const calls: McpPanelCall[] = [];
+  let tests = 0;
+  fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : undefined;
+    calls.push({ path, method, ...(body !== undefined ? { body } : {}) });
+    if (path === "/api/mcp/servers" && method === "GET") return { servers: (options.registry ?? []).map((name) => ({ name, enabled: false })) };
+    if (path === "/api/mcp/runtime-check" && method === "POST") return options.runtime ?? { ok: true, runtime: "npx" };
+    if (path === "/api/mcp/servers" && method === "POST") return { servers: [{ name: body?.name, enabled: false }] };
+    if (path.endsWith("/test") && method === "POST") {
+      tests += 1;
+      return options.test ? options.test(tests) : { ok: true, tools: [{ name: "read_notes" }] };
+    }
+    if (path.startsWith("/api/mcp/servers/") && method === "PUT") return { servers: [] };
+    if (path.startsWith("/api/mcp/servers/") && method === "PATCH") return { servers: [{ name: decodeURIComponent(path.split("/").pop()!), enabled: true }] };
+    throw new Error("unexpected panel MCP request " + method + " " + path);
+  });
+  return calls;
 }
 
 /** One official, free, declarative workbench as the host-backed shelf would list it. */
@@ -181,7 +231,7 @@ beforeEach(() => {
     if (kind === "teams") return list("teams", [teamEntry]);
     if (kind === "workflows") return list("workflows", [{ ...skillEntry, id: "ao-wf-001", title: "学术论文", installUrl: "https://market.mengbot.com.cn/files/packages/zh/ao-wf-001.md" }]);
     if (kind === "apps") return list("apps", [appEntry]);
-    if (kind === "mcp") return list("mcp", [mcpEntry]);
+    if (kind === "mcp") return list("mcp", [mcpEntry, mcpAmapEntry, mcpUnavailableEntry, mcpNoManifestEntry]);
     return list("staff", [staffEntry]);
   });
   fixture.matches.mockReset();
@@ -209,6 +259,7 @@ beforeEach(() => {
   fixture.loadWorkbenchCatalog.mockReset();
   fixture.loadWorkbenchCatalog.mockResolvedValue(undefined);
   localStorage.clear();
+  resetActualMarketInstalled();
   resetWorkspaceMembersForTests();
 });
 afterEach(() => {
@@ -216,15 +267,17 @@ afterEach(() => {
   host.remove();
   resetMarketHubForTests();
   localStorage.clear();
+  resetActualMarketInstalled();
   resetWorkspaceMembersForTests();
   setLocale("en");
 });
 
 describe("the one app market", () => {
-  it("offers templates, skills, apps, MCP servers and the separate workbench shelf, starting on employee templates", async () => {
+  it("offers templates, skills, one plugins tab (apps + MCP) and the separate workbench shelf, starting on employee templates", async () => {
     await render();
     expect(q("[data-market-hub]")).not.toBeNull();
-    expect([...document.querySelectorAll("[data-hub-tab]")].map((tab) => tab.getAttribute("data-hub-tab"))).toEqual(["templates", "skills", "apps", "mcp", "workbenches"]);
+    expect([...document.querySelectorAll("[data-hub-tab]")].map((tab) => tab.getAttribute("data-hub-tab"))).toEqual(["templates", "skills", "plugins", "workbenches"]);
+    expect(q("[data-hub-tab=\"plugins\"]")?.textContent).toContain("Plugins");
     expect(q("[data-hub-tab=\"templates\"]")!.getAttribute("aria-selected")).toBe("true");
     expect(q("[data-hub-source=\"market\"]")!.getAttribute("aria-pressed")).toBe("true");
     // One kind at a time, chosen from its own tabs; employee templates lead and are the default.
@@ -294,25 +347,41 @@ describe("the one app market", () => {
     await render();
     expect(q("[data-market-template=\"apps:feishu\"]")?.textContent).toContain("飞书");
     expect(q("[data-market-template=\"apps:feishu\"]")?.textContent).toContain("connector: feishu");
-    // One app on the market, plus the app this build ships — the tab's badge counts both.
-    expect(q("[data-hub-tab=\"apps\"] [data-hub-count]")?.textContent).toBe("2");
+    // One plugins badge counts the apps this build ships, the one market app, and the four market MCP entries.
+    expect(q("[data-hub-tab=\"plugins\"] [data-hub-count]")?.textContent).toBe(String(BUILTIN_APPS.length + 1 + 4));
     flushSync(() => q("[data-market-template=\"apps:feishu\"] [data-hub-install]")!.click());
     await act(async () => {});
     expect(fixture.install).toHaveBeenCalledWith("apps", { id: "feishu", name: "飞书", connector: "feishu" }, { dispatch: fixture.dispatch, force: undefined });
   });
 
-  it("lists MCP servers from the market with their setup page and adds one through the MCP panel", async () => {
+  it("says no official manifest for an unknown MCP id, keeps manual setup, and shows official Unavailable entries without an install button", async () => {
     openMarketHub("mcp");
     await render();
-    const card = q("[data-market-template=\"mcp:@modelcontextprotocol/fetch\"]");
-    expect(card?.textContent).toContain("Fetch 网页抓取");
-    expect(card?.textContent).toContain("Apps → MCP servers");
-    flushSync(() => card!.querySelector<HTMLElement>("[data-hub-install]")!.click());
+    const card = q('[data-market-template="mcp:acme/private-plugin"]')!;
+    expect(card.textContent).toContain("Private Plugin");
+    expect(card.textContent).toContain("No official installation manifest — set up manually");
+    expect(card.querySelector("[data-hub-install]")).toBeNull();
+    const blocked = card.querySelector<HTMLButtonElement>("[data-hub-mcp-no-manifest]")!;
+    expect(blocked.disabled).toBe(true);
+    const unavailableCard = q('[data-market-template="mcp:ths/thsfazhi-law"]')!;
+    expect(unavailableCard.textContent).toContain("法之法 MCP");
+    expect(unavailableCard.textContent).toContain("发布页只提供工具说明");
+    expect(unavailableCard.querySelector("[data-hub-install]")).toBeNull();
+    expect(unavailableCard.querySelector<HTMLButtonElement>("[data-hub-mcp-unavailable]")!.disabled).toBe(true);
+    expect(unavailableCard.querySelector("[data-hub-mcp-unavailable]")!.textContent).toBe("Unavailable");
+    expect(fixture.api).not.toHaveBeenCalled();
+    flushSync(() => card.querySelector<HTMLElement>("[data-hub-mcp-manual]")!.click());
+    expect(fixture.api).not.toHaveBeenCalled();
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "togglePlugins", open: true, surface: "mcp" });
-    // A local MCP server named like the market entry shows the same installed badge the other kinds use.
+    // A local MCP server named by the official registryName shows the installed badge, with a direct route to settings.
+    fixture.dispatch.mockReset();
     fixture.installedIds.mockImplementation((kind: string) => kind === "mcp" ? ["fetch"] : []);
     await render();
-    expect(q("[data-market-template=\"mcp:@modelcontextprotocol/fetch\"] [data-hub-installed]")).not.toBeNull();
+    const installedCard = q('[data-market-template="mcp:@modelcontextprotocol/fetch"]')!;
+    expect(installedCard.querySelector("[data-hub-installed]")).not.toBeNull();
+    expect(installedCard.querySelector("[data-hub-install]")).toBeNull();
+    flushSync(() => installedCard.querySelector<HTMLElement>("[data-hub-mcp-open-settings]")!.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "togglePlugins", open: true, surface: "mcp" });
   });
 
   it("switches the templates tab between the market's packs and the app's built-in gallery", async () => {
@@ -433,7 +502,9 @@ describe("the one app market", () => {
     expect(document.querySelectorAll("[data-market-template]")).toHaveLength(0);
     expect(q("[data-hub-tab=\"skills\"]")?.getAttribute("aria-selected")).toBe("false");
     expect(q("[data-hub-tab=\"templates\"]")).not.toBeNull();
-    expect(q("[data-hub-tab=\"mcp\"]")).not.toBeNull();
+    expect(q("[data-hub-tab=\"plugins\"]")).not.toBeNull();
+    expect(q("[data-hub-tab=\"apps\"]")).toBeNull();
+    expect(q("[data-hub-tab=\"mcp\"]")).toBeNull();
     // Switching back to an existing shelf restores its own content and submission entry unchanged.
     flushSync(() => q('[data-hub-tab="templates"]')!.click());
     await settle();
@@ -473,6 +544,159 @@ describe("the one app market", () => {
     expect(q("[data-hub-global-search]")).toBeNull();
   });
 });
+describe("market MCP plugins through the real installer", () => {
+  it("merges apps and MCP into one Plugins tab, while legacy apps/mcp links select their own segment", async () => {
+    openMarketHub("apps");
+    await render();
+    expect(q('[data-hub-tab="plugins"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(q('[data-hub-plugin-segment="apps"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(q('[data-market-template="apps:feishu"]')).not.toBeNull();
+    expect(q('[data-market-template="mcp:@amap/amap-maps"]')).toBeNull();
+    flushSync(() => q('[data-hub-plugin-segment="mcp"]')!.click());
+    expect(q('[data-market-template="mcp:@amap/amap-maps"]')).not.toBeNull();
+    expect(q('[data-market-template="apps:feishu"]')).toBeNull();
+    flushSync(() => q('[data-hub-plugin-segment="all"]')!.click());
+    expect(q('[data-market-template="apps:feishu"]')).not.toBeNull();
+    expect(q('[data-market-template="mcp:@amap/amap-maps"]')).not.toBeNull();
+    // The old mcp tab id is still a deep link: it opens plugins with the MCP segment selected.
+    openMarketHub("mcp");
+    await render();
+    expect(q('[data-hub-tab="plugins"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(q('[data-hub-plugin-segment="mcp"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(q('[data-market-template="mcp:@amap/amap-maps"]')).not.toBeNull();
+    expect(q('[data-market-template="apps:feishu"]')).toBeNull();
+    // The local side follows the same segment.
+    flushSync(() => q('[data-hub-source="local"]')!.click());
+    expect(q('[data-hub-local="mcp"]')).not.toBeNull();
+    expect(q('[data-hub-local="apps"]')).toBeNull();
+    openMarketHub("apps");
+    await render();
+    expect(q('[data-hub-local="apps"]')).not.toBeNull();
+    expect(q('[data-hub-local="mcp"]')).toBeNull();
+  });
+
+  it("installs a ready official entry with no inputs through the real save, test and enable API chain, then shows Installed + Open settings", async () => {
+    const calls = mcpPanelApi();
+    openMarketHub("mcp");
+    await render();
+    const card = q('[data-market-template="mcp:@modelcontextprotocol/fetch"]')!;
+    expect(card.textContent).toContain("Requires uv（uvx）");
+    flushSync(() => card.querySelector<HTMLElement>("[data-hub-install]")!.click());
+    await settleMcp();
+    expect(calls).toContainEqual({ path: "/api/mcp/runtime-check", method: "POST", body: { command: "uvx" } });
+    const save = calls.find((call) => call.path === "/api/mcp/servers" && call.method === "POST")!;
+    expect(save.body).toEqual({ name: "fetch", command: "uvx", args: ["mcp-server-fetch"], env: {} });
+    expect(calls).toContainEqual({ path: "/api/mcp/servers/fetch/test", method: "POST" });
+    expect(calls).toContainEqual({ path: "/api/mcp/servers/fetch", method: "PATCH", body: { enabled: true } });
+    const sequence = calls.map((call) => call.method + " " + call.path);
+    expect(sequence.indexOf("POST /api/mcp/runtime-check")).toBeLessThan(sequence.indexOf("POST /api/mcp/servers"));
+    expect(sequence.indexOf("POST /api/mcp/servers")).toBeLessThan(sequence.indexOf("POST /api/mcp/servers/fetch/test"));
+    expect(sequence.indexOf("POST /api/mcp/servers/fetch/test")).toBeLessThan(sequence.indexOf("PATCH /api/mcp/servers/fetch"));
+    expect(q("[data-hub-notice=ok]")?.textContent).toContain("Installed and connected Fetch 网页抓取");
+    const updated = q('[data-market-template="mcp:@modelcontextprotocol/fetch"]')!;
+    expect(updated.querySelector("[data-hub-installed]")).not.toBeNull();
+    expect(updated.querySelector("[data-hub-mcp-open-settings]")).not.toBeNull();
+    expect(updated.querySelector("[data-hub-install]")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("mengbot.market-installed.mcp.v1")!)).toEqual({ "@modelcontextprotocol/fetch": { serverName: "fetch", installed: true } });
+    flushSync(() => updated.querySelector<HTMLElement>("[data-hub-mcp-open-settings]")!.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "togglePlugins", open: true, surface: "mcp" });
+  });
+
+  it("reads inputs from the official manifest: a required secret opens a masked form, blocks empty submit, then injects it only into the save body", async () => {
+    const calls = mcpPanelApi();
+    openMarketHub("mcp");
+    await render();
+    const card = q('[data-market-template="mcp:@amap/amap-maps"]')!;
+    expect(card.textContent).toContain("Needs an API key or setup: 高德地图 API Key");
+    flushSync(() => card.querySelector<HTMLElement>("[data-hub-install]")!.click());
+    const form = q("[data-mcp-config-form]")!;
+    expect(form).not.toBeNull();
+    expect(calls).toHaveLength(0);
+    expect(form.textContent).toContain("Needs an API key");
+    expect(form.textContent).toContain("高德地图 API Key");
+    expect(form.textContent).toContain("AMAP_MAPS_API_KEY");
+    const input = form.querySelector<HTMLInputElement>('[data-mcp-field="AMAP_MAPS_API_KEY"]')!;
+    expect(input.type).toBe("password");
+    expect(input.getAttribute("data-mcp-required")).toBe("true");
+    // Submitting empty shows the field-level error (with its key) and sends nothing.
+    flushSync(() => form.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    await act(async () => {});
+    expect(q("[data-mcp-config-error]")?.textContent).toContain("AMAP_MAPS_API_KEY");
+    expect(calls).toHaveLength(0);
+    const secret = "amap_panel_test_secret_123";
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, secret);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {});
+    flushSync(() => q("[data-mcp-config-form] form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    await settleMcp();
+    const save = calls.find((call) => call.path === "/api/mcp/servers" && call.method === "POST")!;
+    expect(save.body).toEqual({ name: "amap-maps", command: "npx", args: ["-y", "@amap/amap-maps-mcp-server"], env: { AMAP_MAPS_API_KEY: secret } });
+    expect(q("[data-mcp-config-form]")).toBeNull();
+    expect(q("[data-hub-notice=ok]")?.textContent).toContain("Installed and connected 高德地图 MCP");
+    for (const call of calls) {
+      if (call === save) continue;
+      expect(JSON.stringify(call)).not.toContain(secret);
+    }
+    expect(localStorage.getItem("mengbot.market-installed.mcp.v1")).not.toContain(secret);
+  });
+
+  it("shows an actionable missing-uv error and saves nothing when the runtime preflight fails", async () => {
+    const calls = mcpPanelApi({ runtime: { ok: false, code: "runtime-missing", runtime: "uvx", error: "uvx missing" } });
+    openMarketHub("mcp");
+    await render();
+    flushSync(() => q('[data-market-template="mcp:@modelcontextprotocol/fetch"] [data-hub-install]')!.click());
+    await settleMcp();
+    expect(q("[data-hub-notice=error]")?.textContent).toContain("uv/uvx");
+    expect(q("[data-hub-notice=error]")?.textContent).toContain("Install failed");
+    expect(calls.some((call) => call.path === "/api/mcp/servers" && call.method === "POST")).toBe(false);
+    expect(calls.some((call) => call.path.endsWith("/test"))).toBe(false);
+    expect(q('[data-market-template="mcp:@modelcontextprotocol/fetch"] [data-hub-installed]')).toBeNull();
+    expect(q('[data-market-template="mcp:@modelcontextprotocol/fetch"] [data-hub-install]')).not.toBeNull();
+  });
+
+  it("reports a startup timeout without enabling, then retries the same saved server instead of creating a duplicate", async () => {
+    const calls = mcpPanelApi({ test: (count) => count === 1 ? { ok: false, reason: "timeout", error: "The server did not answer in time." } : { ok: true, tools: [] } });
+    openMarketHub("mcp");
+    await render();
+    const installButton = () => q('[data-market-template="mcp:@modelcontextprotocol/fetch"] [data-hub-install]')!;
+    flushSync(() => installButton().click());
+    await settleMcp();
+    expect(q("[data-hub-notice=error]")?.textContent).toContain("Startup timed out");
+    expect(calls.some((call) => call.method === "PATCH")).toBe(false);
+    expect(q('[data-market-template="mcp:@modelcontextprotocol/fetch"] [data-hub-installed]')).toBeNull();
+    expect(installButton()).not.toBeNull();
+    flushSync(() => installButton().click());
+    await settleMcp();
+    expect(calls.filter((call) => call.path === "/api/mcp/servers" && call.method === "POST")).toHaveLength(1);
+    expect(calls.filter((call) => call.path === "/api/mcp/servers/fetch" && call.method === "PUT")).toHaveLength(1);
+    expect(calls.filter((call) => call.method === "PATCH")).toHaveLength(1);
+    expect(q("[data-hub-notice=ok]")?.textContent).toContain("Installed and connected Fetch 网页抓取");
+    expect(q('[data-market-template="mcp:@modelcontextprotocol/fetch"] [data-hub-installed]')).not.toBeNull();
+  });
+
+  it("disables the install button while a plugin is installing and ignores a second click, leaving one save/test/enable run", async () => {
+    let release!: (value: unknown) => void;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const calls = mcpPanelApi({ test: () => gate });
+    openMarketHub("mcp");
+    await render();
+    const button = q('[data-market-template="mcp:@modelcontextprotocol/fetch"] [data-hub-install]') as HTMLButtonElement;
+    flushSync(() => button.click());
+    const busyButton = q('[data-market-template="mcp:@modelcontextprotocol/fetch"] [data-hub-install]') as HTMLButtonElement;
+    expect(busyButton.disabled).toBe(true);
+    expect(busyButton.textContent).toContain("Installing");
+    flushSync(() => button.click());
+    release({ ok: true, tools: [] });
+    await settleMcp();
+    expect(calls.filter((call) => call.path === "/api/mcp/servers" && call.method === "POST")).toHaveLength(1);
+    expect(calls.filter((call) => call.path.endsWith("/test"))).toHaveLength(1);
+    expect(calls.filter((call) => call.method === "PATCH")).toHaveLength(1);
+    expect(q('[data-market-template="mcp:@modelcontextprotocol/fetch"] [data-hub-installed]')).not.toBeNull();
+  });
+});
+
 describe("the default page's workbench shelf", () => {
   it("shows real host workbenches on open, above employee templates, with no tab click or search", async () => {
     fixture.workbenchCatalog = readyCatalog([catalogEntry()]);

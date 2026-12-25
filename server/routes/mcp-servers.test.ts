@@ -86,6 +86,20 @@ it("says when a server is added, imported or removed on purpose, so a Cloud home
   expect(changes).toEqual(["added", "added", "removed"]);
 });
 
+it("preflights a stdio command without running it: executable paths pass, missing runtimes are named", async () => {
+  const { post, cfg } = await serve();
+  const ok = await post("/api/mcp/runtime-check", { command: process.execPath });
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toMatchObject({ ok: true });
+  const missing = await post("/api/mcp/runtime-check", { command: "definitely-missing-mcp-runtime-xyz" });
+  expect(missing.status).toBe(200);
+  expect(await missing.json()).toMatchObject({ ok: false, code: "runtime-missing", runtime: "definitely-missing-mcp-runtime-xyz" });
+  const empty = await post("/api/mcp/runtime-check", { command: "" });
+  expect(empty.status).toBe(400);
+  // Checking a runtime never saves an MCP server.
+  expect(cfg.mcpServers).toEqual({});
+});
+
 it.each([["private", "person"], ["public", "team"]])("lists the scope of %s in reads and mutation responses", async (name, scope) => {
   const { post, get } = await serve();
   const response = await post("/api/mcp/servers", { name, url: "https://mail.example.com/mcp", headers: { Authorization: "" } });

@@ -9,6 +9,9 @@ import { preloadConnectedApps } from "@/lib/connected-apps";
 import { t } from "@/lib/i18n";
 import { addTemplate } from "@/lib/template-add";
 import type { SkillsLibrarySkillWire } from "../../shared/wire";
+import type { MarketMcpInstallRecipe, MarketMcpOAuthRecipe, MarketMcpValueSpec } from "../../shared/market-templates";
+import { buildMcpInstallPlan, mcpInstallManifest, type McpInstallPlan } from "../../shared/mcp-install";
+import { MCP_INSTALL_CATALOG } from "../../shared/mcp-market-installs";
 
 export type MarketItemKind = "skills" | "apps" | "templates" | "mcp";
 
@@ -30,6 +33,10 @@ export interface MarketItem {
   connector?: string;
   /** The market's version label for this build; recorded on install so an update can be offered later. */
   version?: string;
+  /** MCP: the validated install recipe from the market entry. Without one the item is not installable. */
+  install?: MarketMcpInstallRecipe;
+  /** MCP: values the person typed for required env/headers. Used for this install only; never logged or stored in a URL. */
+  inputs?: Record<string, string>;
 }
 
 export type InstallFailureCode =
@@ -38,10 +45,16 @@ export type InstallFailureCode =
   | "unavailable"
   | "not-installable"
   | "invalid"
-  | "authorization-required";
+  | "authorization-required"
+  | "needs-config"
+  | "runtime-missing"
+  | "runtime-placeholder"
+  | "save-failed"
+  | "probe-failed"
+  | "needs-auth";
 
 export type InstallResult =
-  | { ok: true; status: "installed" | "authorizing"; authorizationUrl?: string }
+  | { ok: true; status: "installed" | "authorizing"; authorizationUrl?: string; serverName?: string }
   | { ok: false; code: InstallFailureCode; reason: string; authorizationUrl?: string };
 
 export interface InstallOptions {
@@ -62,7 +75,11 @@ const TEMPLATE_KEY = "mengbot.market-installed.templates.v1";
 const VERSIONS_KEY = "mengbot.market-installed.versions.v1";
 /** 每个模板导入了哪些 bot（名字）：左侧条目被删之后，市场据此把已安装改回可添加。 */
 const TEMPLATE_BOTS_KEY = "mengbot.market-installed.template-bots.v1";
+/** marketId -> the local MCP server name it was installed as, and whether that install finished connecting. */
+const MCP_MAP_KEY = "mengbot.market-installed.mcp.v1";
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/iu;
+const MCP_NAME = /^[a-z][a-z0-9_-]{0,31}$/u;
+const MCP_PROBE_TIMEOUT_MS = 180_000;
 
 const installed: Record<MarketItemKind, Set<string>> = {
   skills: new Set<string>(),
@@ -255,11 +272,13 @@ export function installedIds(kind: MarketItemKind): string[] {
 export function isInstalled(kind: MarketItemKind, id: string): boolean {
   if (!id) return false;
   if (kind === "templates") seedTemplates();
+  if (kind === "mcp") return installed.mcp.has(id) || mcpMarketInstalled(id);
   return installed[kind].has(id);
 }
 
 /** Why one item already counts as installed, including a skill imported from the same package under another name. */
 function itemInstalled(kind: MarketItemKind, item: MarketItem): boolean {
+  if (kind === "mcp") return mcpMarketInstalled(item.id);
   if (isInstalled(kind, item.id)) return true;
   if (kind === "skills" && typeof item.url === "string" && skillSources.has(item.url)) return true;
   return false;
@@ -404,6 +423,302 @@ async function installApp(item: MarketItem): Promise<InstallResult> {
   return fail("authorization-required", t("market.install.authorize"), page);
 }
 
+type McpMarketRecord = { serverName: string; installed: boolean; version?: string };
+type McpRecords = Record<string, McpMarketRecord>;
+const memoryMcpRecords: McpRecords = {};
+
+/** Read the marketId -> local server record. Storage errors never block an install; the in-memory copy is the fallback. */
+function readMcpRecords(): McpRecords {
+  if (typeof localStorage === "undefined") return { ...memoryMcpRecords };
+  const out: McpRecords = {};
+  try {
+    const raw = localStorage.getItem(MCP_MAP_KEY);
+    if (!raw) return out;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return out;
+    for (const [marketId, value] of Object.entries(parsed as Record<string, unknown>).slice(0, 200)) {
+      if (!marketId || !value || typeof value !== "object" || Array.isArray(value)) continue;
+      const record = value as Record<string, unknown>;
+      if (typeof record.serverName !== "string" || !MCP_NAME.test(record.serverName)) continue;
+      out[marketId] = {
+        serverName: record.serverName,
+        installed: record.installed === true,
+        ...(typeof record.version === "string" && record.version ? { version: record.version.slice(0, 40) } : {}),
+      };
+    }
+  } catch {
+    // Unreadable storage only loses the mapping hint; the local MCP registry remains the truth for server names.
+    return { ...memoryMcpRecords };
+  }
+  return out;
+}
+
+function writeMcpRecord(marketId: string, record: McpMarketRecord): void {
+  const next = { ...readMcpRecords(), [marketId]: record };
+  const kept = Object.fromEntries(Object.entries(next).slice(-200));
+  for (const key of Object.keys(memoryMcpRecords)) delete memoryMcpRecords[key];
+  Object.assign(memoryMcpRecords, kept);
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(MCP_MAP_KEY, JSON.stringify(kept));
+  } catch {
+    // Same as above: this session still remembers, and the server name heuristic still finds the installed server.
+  }
+}
+
+function deleteMcpRecord(marketId: string): void {
+  const next = readMcpRecords();
+  delete next[marketId];
+  delete memoryMcpRecords[marketId];
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(MCP_MAP_KEY, JSON.stringify(next));
+  } catch {}
+}
+
+/** The local server name a market plugin maps to, when it has been saved before. */
+export function marketMcpServerName(marketId: string): string | undefined {
+  return readMcpRecords()[marketId]?.serverName;
+}
+
+/** The local registry name a market id naturally maps to: its last path segment, lowercased. */
+function mcpSlug(marketId: string): string {
+  return (marketId.split("/").pop() ?? marketId).toLowerCase();
+}
+
+/** A server name the local MCP registry accepts, derived from the market id without losing its identity. */
+export function mcpServerNameBase(marketId: string): string {
+  const slug = mcpSlug(marketId).replace(/[^a-z0-9_-]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 32);
+  let name = /^[a-z]/u.test(slug) ? slug : "mcp-" + (slug || "plugin");
+  name = name.slice(0, 32);
+  return MCP_NAME.test(name) ? name : "mcp-plugin";
+}
+
+function chooseMcpServerName(marketId: string): string {
+  const records = readMcpRecords();
+  const existing = records[marketId]?.serverName;
+  if (existing) return existing;
+  const claimed = new Set(Object.entries(records).filter(([id]) => id !== marketId).map(([, record]) => record.serverName));
+  const base = mcpServerNameBase(marketId);
+  if (!installed.mcp.has(base) && !claimed.has(base)) return base;
+  for (let index = 2; index < 100; index += 1) {
+    const suffix = "-" + index;
+    const candidate = base.slice(0, 32 - suffix.length) + suffix;
+    if (!installed.mcp.has(candidate) && !claimed.has(candidate)) return candidate;
+  }
+  const suffix = "-" + Date.now().toString(36).slice(-4);
+  return base.slice(0, 32 - suffix.length) + suffix;
+}
+
+/**
+ * Whether a market MCP entry counts as installed: a finished mapping whose local server still exists, or a local
+ * server already named like the market id (the old badge heuristic, unless another market id claimed that name).
+ */
+export function mcpMarketInstalled(marketId: string): boolean {
+  if (!marketId) return false;
+  const records = readMcpRecords();
+  const record = records[marketId];
+  if (record) return record.installed && installed.mcp.has(record.serverName);
+  const claimed = new Set(Object.entries(records).filter(([id]) => id !== marketId).map(([, other]) => other.serverName));
+  // Official manifest's registryName is the canonical local server name; a matching local server means this plugin is in.
+  const official = mcpInstallManifest(MCP_INSTALL_CATALOG, marketId);
+  if (official?.status === "ready" && installed.mcp.has(official.registryName) && !claimed.has(official.registryName)) return true;
+  const slug = mcpSlug(marketId);
+  if (!MCP_NAME.test(slug) || !installed.mcp.has(slug)) return false;
+  return !claimed.has(slug);
+}
+
+type McpRuntimeReply = { ok: boolean; code?: string; runtime?: string; error?: string };
+type McpProbeReply = { ok?: boolean; error?: string; auth?: "required"; reason?: string; status?: number; code?: string; runtime?: string; tools?: unknown[]; total?: number };
+export type McpServerConfigDraft =
+  | { command: string; args: string[]; env?: Record<string, string> }
+  | { type: "http" | "sse"; url: string; headers?: Record<string, string>; oauth?: { clientId: string; clientSecret?: string; scopes?: string[] } };
+
+function usableDefault(spec: MarketMcpValueSpec): string | undefined {
+  return typeof spec.default === "string" && spec.default.trim() ? spec.default : undefined;
+}
+
+function oauthConfig(oauth: boolean | MarketMcpOAuthRecipe | undefined): { clientId: string; clientSecret?: string; scopes?: string[] } | undefined {
+  if (!oauth || typeof oauth !== "object" || typeof oauth.clientId !== "string" || !oauth.clientId.trim()) return undefined;
+  return {
+    clientId: oauth.clientId.trim(),
+    ...(oauth.clientSecret ? { clientSecret: oauth.clientSecret } : {}),
+    ...(oauth.scopes?.length ? { scopes: [...oauth.scopes] } : {}),
+  };
+}
+
+/** Turn a normalized recipe plus the person's values into the exact body POST/PUT /api/mcp/servers accepts. */
+export function buildMcpServerConfig(recipe: MarketMcpInstallRecipe, inputs: Record<string, string> = {}):
+  | { ok: true; config: McpServerConfigDraft }
+  | { ok: false; missing: string[] } {
+  const missing: string[] = [];
+  const resolve = (name: string, spec: MarketMcpValueSpec): string | undefined => {
+    const typed = typeof inputs[name] === "string" ? inputs[name].trim() : "";
+    if (typed) return typed;
+    const fallback = usableDefault(spec);
+    if (fallback !== undefined) return fallback;
+    if (spec.required === true || spec.secret === true) { missing.push(name); return undefined; }
+    return undefined;
+  };
+  if (recipe.transport === "stdio") {
+    const env: Record<string, string> = {};
+    for (const [name, spec] of Object.entries(recipe.env ?? {})) {
+      const value = resolve(name, spec);
+      if (value !== undefined) env[name] = value;
+    }
+    if (missing.length) return { ok: false, missing };
+    return { ok: true, config: { command: recipe.command, args: [...(recipe.args ?? [])], ...(Object.keys(env).length ? { env } : {}) } };
+  }
+  const headers: Record<string, string> = {};
+  for (const [name, spec] of Object.entries(recipe.headers ?? {})) {
+    const value = resolve(name, spec);
+    if (value !== undefined) headers[name] = value;
+  }
+  if (missing.length) return { ok: false, missing };
+  const oauth = oauthConfig(recipe.oauth);
+  return {
+    ok: true,
+    config: {
+      type: recipe.transport === "sse" ? "sse" : "http",
+      url: recipe.url,
+      ...(Object.keys(headers).length ? { headers } : {}),
+      ...(oauth ? { oauth } : {}),
+    },
+  };
+}
+
+function runtimeFailureReason(runtime: string | undefined, code: string | undefined): string {
+  const name = (runtime ?? "command").toLowerCase();
+  if (code === "runtime-placeholder") return t("market.install.mcpNeedPython");
+  if (name === "uv" || name === "uvx") return t("market.install.mcpNeedUv");
+  if (["node", "npx", "npm", "pnpm", "bun", "bunx", "deno"].includes(name)) return t("market.install.mcpNeedNode");
+  if (name === "docker") return t("market.install.mcpNeedDocker");
+  if (name === "python" || name === "python3" || name === "py") return t("market.install.mcpNeedPython");
+  return t("market.install.mcpRuntimeMissing", { runtime: name });
+}
+
+/** One safe line for an HTTP or network failure: status and the server's own words, never headers or env. */
+function safeErrorDetail(error: unknown): string {
+  if (error instanceof ApiError) {
+    const said = error.rawMessage?.trim() || error.message?.trim();
+    return said ? "HTTP " + error.status + ": " + said : "HTTP " + error.status;
+  }
+  const text = error instanceof Error ? error.message : String(error);
+  return text.trim() || t("market.install.mcpUnknownFailure");
+}
+
+function probeFailureReason(reply: McpProbeReply): string {
+  if (reply.reason === "runtime") return runtimeFailureReason(reply.runtime, reply.code);
+  if (reply.reason === "timeout") return t("market.install.mcpStartupTimeout");
+  if (reply.auth === "required") return t("market.install.mcpSignInRequired");
+  if (reply.reason === "keys") {
+    return reply.status ? t("market.install.mcpKeysRefused", { status: String(reply.status) }) : t("market.install.mcpKeysRequired");
+  }
+  const reason = typeof reply.error === "string" && reply.error.trim() ? reply.error.trim() : t("market.install.mcpUnknownFailure");
+  return t("market.install.mcpTestFailed", { reason });
+}
+
+/**
+ * Install one market MCP plugin through the same local API the MCP settings panel uses: preflight the runtime, save the
+ * recipe disabled, test it, and only when the handshake succeeds switch it on and record marketId <-> serverName.
+ * A failure leaves the saved server disabled (never reported as installed); retrying reuses the same server name.
+ */
+async function installMcp(item: MarketItem, options: InstallOptions): Promise<InstallResult> {
+  // The bundled official manifest is authoritative for a market id. The earlier recipe normalizer stays only as a
+  // fallback for an upstream entry the official table does not know about; it never overrides an official entry.
+  const official = mcpInstallManifest(MCP_INSTALL_CATALOG, item.id);
+  let officialPlan: McpInstallPlan | undefined;
+  let legacyConfig: McpServerConfigDraft | undefined;
+  if (official) {
+    const built = buildMcpInstallPlan(official, item.inputs ?? {});
+    if (!built.ok) {
+      if (built.code === "missing-input") {
+        const fields = built.missingKeys?.length ? built.missingKeys.join(", ") : built.missing.join(", ");
+        return fail("needs-config", t("market.install.mcpNeedsConfig", { fields }));
+      }
+      if (built.code === "unavailable") return fail("not-installable", built.message);
+      return fail("invalid", built.message);
+    }
+    officialPlan = built.plan;
+  } else if (item.install) {
+    const built = buildMcpServerConfig(item.install, item.inputs ?? {});
+    if (!built.ok) return fail("needs-config", t("market.install.mcpNeedsConfig", { fields: built.missing.join(", ") }));
+    legacyConfig = built.config;
+  } else {
+    return fail("not-installable", t("market.install.mcpNoOfficialManifest"));
+  }
+  if (!loaded.mcp) await refreshMarketInstalled("mcp");
+  if (!options.force && mcpMarketInstalled(item.id)) return fail("already-installed", t("market.install.already"));
+  const records = readMcpRecords();
+  const previous = records[item.id];
+  if (previous && previous.installed && !installed.mcp.has(previous.serverName)) {
+    // The person removed the local server by hand: the old mapping is stale, install it fresh.
+    deleteMcpRecord(item.id);
+  }
+  const record = readMcpRecords()[item.id];
+  const serverName = record?.serverName ?? (officialPlan ? officialPlan.name : chooseMcpServerName(item.id));
+  const config: Record<string, unknown> | McpServerConfigDraft = officialPlan ? officialPlan.body : legacyConfig!;
+  const updating = Boolean(record && installed.mcp.has(serverName));
+
+  if ("command" in config && typeof config.command === "string") {
+    let check: McpRuntimeReply;
+    try {
+      check = await api<McpRuntimeReply>("/api/mcp/runtime-check", {
+        method: "POST", body: JSON.stringify({ command: config.command }), timeoutMs: 15_000,
+      });
+    } catch (error) {
+      return fail("unavailable", t("market.install.mcpRuntimeCheckFailed", { reason: safeErrorDetail(error) }));
+    }
+    if (!check || check.ok !== true) {
+      return fail(check?.code === "runtime-placeholder" ? "runtime-placeholder" : "runtime-missing", runtimeFailureReason(check?.runtime, check?.code));
+    }
+  }
+
+  try {
+    if (updating) {
+      await api("/api/mcp/servers/" + encodeURIComponent(serverName), { method: "PUT", body: JSON.stringify({ ...config, enabled: false }), timeoutMs: 30_000 });
+    } else {
+      await api("/api/mcp/servers", { method: "POST", body: JSON.stringify({ name: serverName, ...config }), timeoutMs: 30_000 });
+    }
+  } catch (error) {
+    return fail("save-failed", t("market.install.mcpSaveFailed", { reason: safeErrorDetail(error) }));
+  }
+  // Saved, but not yet installed: remember which server belongs to this market id so retries update it instead of duplicating.
+  installed.mcp.add(serverName);
+  writeMcpRecord(item.id, { serverName, installed: false, ...(item.version ? { version: item.version } : {}) });
+
+  let tested: McpProbeReply;
+  try {
+    tested = await api<McpProbeReply>("/api/mcp/servers/" + encodeURIComponent(serverName) + "/test", {
+      method: "POST", timeoutMs: MCP_PROBE_TIMEOUT_MS,
+    });
+  } catch (error) {
+    const detail = safeErrorDetail(error);
+    // Our own long request timing out means the first handshake/download budget ran out; an HTTP error from the server
+    // keeps its status and words.
+    const timedOut = !(error instanceof ApiError) && /timeout|timed out|aborted|abort/iu.test(detail);
+    return fail("probe-failed", timedOut ? t("market.install.mcpStartupTimeout") : t("market.install.mcpTestFailed", { reason: detail }));
+  }
+  if (!tested || tested.ok !== true) {
+    // The official flow reports an OAuth/sign-in requirement to the panel as authorization-required; the person signs in
+    // from Plugins → MCP servers. The server stays saved and disabled until a later test passes.
+    if (tested?.auth === "required") return fail("authorization-required", t("market.install.mcpSignInRequired"));
+    return fail("probe-failed", probeFailureReason(tested ?? {}));
+  }
+
+  try {
+    await api("/api/mcp/servers/" + encodeURIComponent(serverName), {
+      method: "PATCH", body: JSON.stringify({ enabled: true }), timeoutMs: 20_000,
+    });
+  } catch (error) {
+    return fail("save-failed", t("market.install.mcpSaveFailed", { reason: safeErrorDetail(error) }));
+  }
+  writeMcpRecord(item.id, { serverName, installed: true, ...(item.version ? { version: item.version } : {}) });
+  markInstalledVersion("mcp", item.id, item.version);
+  loaded.mcp = true;
+  return { ok: true, status: "installed", serverName };
+}
+
+const mcpInflight = new Map<string, Promise<InstallResult>>();
+
 /** Install one market item through the same path the app already uses; never keeps a second copy of the truth. */
 export async function installItem(kind: MarketItemKind, item: MarketItem, options: InstallOptions = {}): Promise<InstallResult> {
   if (!item || typeof item.id !== "string" || !item.id.trim()) return fail("invalid", t("market.install.noId"));
@@ -411,7 +726,19 @@ export async function installItem(kind: MarketItemKind, item: MarketItem, option
   try {
     if (kind === "skills") return await installSkill(item);
     if (kind === "templates") return await installTemplate(item, options);
-    if (kind === "mcp") return fail("not-installable", t("market.install.mcpNotInstallable"));
+    if (kind === "mcp") {
+      // Same plugin clicked twice while it installs shares one run: no second save, test, or enable request.
+      const key = item.id.trim();
+      const running = mcpInflight.get(key);
+      if (running) return await running;
+      const run = (async (): Promise<InstallResult> => {
+        try { return await installMcp(item, options); }
+        catch (error) { return failure(error); }
+        finally { mcpInflight.delete(key); }
+      })();
+      mcpInflight.set(key, run);
+      return await run;
+    }
     return await installApp(item);
   } catch (error) {
     return failure(error);
@@ -426,4 +753,6 @@ export function resetMarketInstalled(): void {
     delete loading[kind];
   }
   skillSources.clear();
+  mcpInflight.clear();
+  for (const key of Object.keys(memoryMcpRecords)) delete memoryMcpRecords[key];
 }

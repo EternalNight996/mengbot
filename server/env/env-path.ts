@@ -238,6 +238,21 @@ function whichWin(cli: string, env?: NodeJS.ProcessEnv): string | null {
   return null;
 }
 
+/** Where a command word resolves right now, or null when it is absent. Read-only lookup, never runs the program. */
+export function whichExecutable(cli: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | null {
+  const name = cli.trim();
+  if (!name || /[\r\n\0]/.test(name)) return null;
+  if (platform === "win32") return whichWin(name, env);
+  if (/[\\/]/.test(name)) return isFile(name) ? name : null;
+  const path = env.PATH ?? env.Path ?? augmentedPath();
+  for (const dir of path.split(delimiter)) {
+    if (!dir) continue;
+    const candidate = join(dir, name);
+    if (isFile(candidate)) return candidate;
+  }
+  return null;
+}
+
 /** In a packaged app process.execPath is Electron and must never be mistaken for node.exe. */
 function nodeExe(near: string, env?: NodeJS.ProcessEnv): string | null {
   const local = join(near, "node.exe");

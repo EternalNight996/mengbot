@@ -3,7 +3,7 @@
 // and the panels read it through this module, so new entries appear without a
 // client release. A read that fails returns null, and the Templates panel falls
 // back to the templates built into the app rather than showing nothing.
-import type { MarketLibraryKind, MarketTemplateEntry, MarketTemplateList } from "../../shared/market-templates.ts";
+import { normalizeMarketMcpInstall, type MarketLibraryKind, type MarketTemplateEntry, type MarketTemplateList } from "../../shared/market-templates.ts";
 import { marketApiBase } from "./market-apps.ts";
 
 const PAGE_SIZE = 100;
@@ -112,6 +112,9 @@ export function parseMarketTemplatePage(value: unknown): { total: number; items:
     const installUrl = raw.installUrl === undefined || raw.installUrl === null
       ? null
       : marketLink(raw.installUrl, `${field}.installUrl`);
+    // Optional MCP install recipe: canonicalized and validated in shared/market-mcp.ts. Missing or unsafe reads as
+    // undefined, so one malformed recipe never hides the rest of the shelf or reaches the renderer unvalidated.
+    const install = normalizeMarketMcpInstall(raw);
     return {
       id,
       // A market entry without a title still lists under its id; an empty title is not a reason to hide the shelf.
@@ -125,6 +128,7 @@ export function parseMarketTemplatePage(value: unknown): { total: number; items:
       featured: raw.featured === true,
       version: optionalText(raw.version, `${field}.version`, 40),
       members: memberList(raw.members, `${field}.members`),
+      ...(install ? { install } : {}),
     };
   });
   return { total, items };

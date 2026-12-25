@@ -16,13 +16,14 @@ import { openExternalLink } from "@/lib/app-links";
 import { BUILTIN_APPS } from "@/lib/builtin-apps";
 import { t } from "@/lib/i18n";
 import { showToast } from "@/lib/toast";
-import { closeMarketHub, selectMarketHubTab, useMarketHub, type MarketHubTab } from "@/lib/market-hub";
+import { closeMarketHub, selectMarketHubSegment, selectMarketHubTab, useMarketHub, type MarketHubTab } from "@/lib/market-hub";
 import { addWorkspaceMember } from "@/lib/workspace-preferences";
 import {
   installItem,
   installedIds,
   installedVersion,
   isInstalled,
+  mcpMarketInstalled,
   templateBotsGone,
   refreshMarketInstalled,
   type InstallResult,
@@ -37,6 +38,8 @@ import {
   type MarketTemplateKind,
   type MarketTemplateList,
 } from "../../shared/market-templates";
+import { mcpInstallManifest, type McpInstallInput, type McpInstallReady } from "../../shared/mcp-install";
+import { MCP_INSTALL_CATALOG } from "../../shared/mcp-market-installs";
 
 /** The template kinds the market lists, in the order the templates section shows them: employee templates lead. */
 const TEMPLATE_KINDS: readonly MarketTemplateKind[] = ["staff", "teams", "workflows"];
@@ -48,12 +51,15 @@ const TEMPLATE_TAB_KEYS: Record<MarketTemplateKind, "templates.kind.teams" | "te
 };
 
 const TAB_LABELS = {
-  skills: "marketHub.tab.skills",
-  apps: "marketHub.tab.apps",
   templates: "marketHub.tab.templates",
-  mcp: "marketHub.tab.mcp",
+  skills: "marketHub.tab.skills",
+  plugins: "marketHub.tab.plugins",
   workbenches: "marketHub.tab.workbenches",
 } as const;
+
+/** The visible tabs, in order. apps and mcp are one plugins page now; old ids land on its matching segment. */
+const HUB_TABS = ["templates", "skills", "plugins", "workbenches"] as const;
+const PLUGIN_SEGMENTS = ["all", "apps", "mcp"] as const;
 
 type LibraryState =
   | { phase: "loading" }
@@ -122,7 +128,11 @@ export function MarketHubPanel() {
   const [libraries, setLibraries] = useState<Record<MarketLibraryKind, LibraryState>>(loadingLibraries);
   const [installedTick, setInstalledTick] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
+  /** Synchronous guard beside the busy state: two clicks in one tick must never start two installs. */
+  const busyRef = useRef<string | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  /** The lightweight form that collects required env/header values (API keys included) before an MCP plugin installs. */
+  const [mcpForm, setMcpForm] = useState<{ entry: MarketTemplateEntry; manifest: McpInstallReady; fields: McpInstallInput[]; values: Record<string, string>; error?: string } | null>(null);
   /** The templates section shows one kind at a time; workflows lead. */
   const [templateKind, setTemplateKind] = useState<MarketTemplateKind>("staff");
   /** The market shelf's own filters: one category, and newest first unless the person picks a name order. */
@@ -142,6 +152,7 @@ export function MarketHubPanel() {
   /** The app whose browser authorization is open, so coming back can say it went through. */
   const pendingAuthorization = useRef<{ kind: MarketItemKind; id: string; name: string } | null>(null);
   const tab = hub.tab;
+  const segment = hub.tab === "plugins" ? hub.segment : "all";
   const openSubmit = async () => {
     if (submitBusy) return;
     const bridge = window.ogb?.cloudAccount;
@@ -224,11 +235,12 @@ export function MarketHubPanel() {
       if (event.key !== "Escape" || nestedDialog) return;
       event.preventDefault();
       event.stopPropagation();
+      if (mcpForm) { setMcpForm(null); return; }
       closeMarketHub();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [nestedDialog]);
+  }, [nestedDialog, mcpForm]);
 
   const installedSkills = installedIds("skills");
   const installedApps = installedIds("apps");
@@ -271,9 +283,14 @@ export function MarketHubPanel() {
     }
     // Official workbenches are a separate host-owned shelf: their count is not part of the community market libraries.
     if (value === "workbenches") return null;
+    // One plugins badge counts both libraries (apps + MCP) and the apps this build ships above the market's own.
+    if (value === "plugins") {
+      const apps = libraries.apps;
+      const mcp = libraries.mcp;
+      if (apps.phase !== "ready" && mcp.phase !== "ready") return null;
+      return BUILTIN_APPS.length + (apps.phase === "ready" ? apps.list.total : 0) + (mcp.phase === "ready" ? mcp.list.total : 0);
+    }
     const current = libraries[value];
-    // The apps tab carries the apps this build ships above the market's own, so the badge counts both.
-    if (value === "apps") return current.phase === "ready" ? current.list.total + BUILTIN_APPS.length : null;
     return current.phase === "ready" ? current.list.total : null;
   };
   // A market MCP entry's id names its publisher then the server; the local registry names only the server.
@@ -340,7 +357,7 @@ export function MarketHubPanel() {
 
         <div className="flex flex-wrap items-center gap-3 px-4 sm:px-8">
           <div className="flex w-full max-w-full overflow-x-auto rounded-xl bg-raised/70 p-1 sm:w-fit" role="tablist" aria-label={t("marketHub.tabsAria")}>
-            {(["templates", "skills", "apps", "mcp", "workbenches"] as const).map((value) => {
+            {HUB_TABS.map((value) => {
               const count = tabCount(value);
               return <button key={value} type="button" role="tab" aria-selected={tab === value} data-hub-tab={value}
                 onClick={() => selectMarketHubTab(value)}
@@ -388,7 +405,19 @@ export function MarketHubPanel() {
             onAdd={(entry) => void addSkill(entry)}
             onDetails={(entry) => setDocEntry({ entry, add: () => void addSkill(entry) })} />}
 
-          {source === "market" && (searching ? builtinApps.length > 0 || hasMatches("apps") : tab === "apps") && <>
+          {source === "market" && tab === "plugins" && !searching && <div role="tablist" aria-label={t("marketHub.pluginFilterAria")} data-hub-plugin-segments className="mb-4 flex w-fit max-w-full flex-wrap gap-1 rounded-xl bg-raised/70 p-1">
+            {PLUGIN_SEGMENTS.map((value) => (
+              <button key={value} type="button" role="tab" data-hub-plugin-segment={value} aria-selected={segment === value}
+                onClick={() => selectMarketHubSegment(value)}
+                className={segment === value
+                  ? "rounded-lg bg-panel px-3 py-1.5 text-[13px] font-medium text-ink shadow-sm"
+                  : "rounded-lg px-3 py-1.5 text-[13px] font-medium text-ink-secondary hover:text-ink"}>
+                {t(value === "all" ? "marketHub.pluginFilter.all" : value === "apps" ? "marketHub.tab.apps" : "marketHub.tab.mcp")}
+              </button>
+            ))}
+          </div>}
+
+          {source === "market" && (searching ? builtinApps.length > 0 || hasMatches("apps") : tab === "plugins" && (segment === "all" || segment === "apps")) && <>
             {/* The apps this build already carries: the same card as the market's, opened rather than installed. */}
             {(!searching || builtinApps.length > 0) && <LocalSection id="builtin-apps" kind="apps" title={t("marketHub.builtinApps")}
               rows={builtinApps.map((app) => ({ id: app.id, title: app.title, detail: app.detail }))}
@@ -403,7 +432,9 @@ export function MarketHubPanel() {
                 onToggle={toggleExpanded}
                 onRetry={() => setRefresh((value) => value + 1)}
                 onAdd={(entry) => void addApp(entry)}
-                onDetails={(entry) => setDocEntry({ entry, add: () => void addApp(entry) })} />
+                onDetails={(entry) => setDocEntry({ entry, add: () => void addApp(entry) })}
+                onOpenMcpSettings={() => openMcpSettings()}
+                onMcpManual={(mcp) => openMcpManual(mcp)} />
             </>}
           </>}
 
@@ -476,22 +507,24 @@ export function MarketHubPanel() {
             </section>}
           </>}
 
-          {source === "market" && (searching ? hasMatches("mcp") : tab === "mcp") && <>
+          {source === "market" && (searching ? hasMatches("mcp") : tab === "plugins" && (segment === "all" || segment === "mcp")) && <>
             <h3 className="mb-2 text-[13px] font-medium text-ink-secondary">{t("marketHub.marketMcp")}</h3>
             <MarketLibrary kind="mcp" state={libraries.mcp} query={search} busy={busy}
-              installed={(entry) => installedMcp.has(mcpKey(entry.id))}
+              installed={(entry) => installedMcp.has(mcpKey(entry.id)) || mcpMarketInstalled(entry.id)}
               busyKey={(entry) => `mcp:${entry.id}`}
               isExpanded={isExpanded}
               onToggle={toggleExpanded}
               onRetry={() => setRefresh((value) => value + 1)}
               onAdd={(entry) => void addMcp(entry)}
-              onDetails={(entry) => setDocEntry({ entry })} />
+              onDetails={(entry) => { const official = mcpInstallManifest(MCP_INSTALL_CATALOG, entry.id); setDocEntry(official?.status === "ready" ? { entry, add: () => void addMcp(entry) } : { entry }); }}
+              onOpenMcpSettings={() => openMcpSettings()}
+              onMcpManual={(mcp) => openMcpManual(mcp)} />
           </>}
 
           {source === "local" && tab === "skills" && <LocalSection
             id="skills" kind="skills" title={t("marketHub.tab.skills")} rows={installedSkillRows}
             actionLabel={t("marketHub.openSkills")} onAction={() => openLocalSkills()} />}
-          {source === "local" && tab === "apps" && <LocalSection
+          {source === "local" && tab === "plugins" && segment !== "mcp" && <LocalSection
             id="apps" kind="apps" title={t("marketHub.tab.apps")} rows={installedAppRows}
             actionLabel={t("marketHub.openApps")} onAction={() => { closeMarketHub(); dispatch({ type: "togglePlugins", open: true, surface: "apps" }); }} />}
           {source === "local" && tab === "templates" && <>
@@ -511,7 +544,7 @@ export function MarketHubPanel() {
               rows={installedTemplateRows.filter((row) => row.kind === localTemplateKind)}
               actionLabel={t("marketHub.openTemplates")} onAction={() => { closeMarketHub(); window.dispatchEvent(new Event("mengbot:open-team-library")); }} />
           </>}
-          {source === "local" && tab === "mcp" && <LocalSection
+          {source === "local" && tab === "plugins" && segment !== "apps" && <LocalSection
             id="mcp" kind="mcp" title={t("marketHub.tab.mcp")} rows={installedMcpRows}
             actionLabel={t("marketHub.openMcp")} onAction={() => { closeMarketHub(); dispatch({ type: "togglePlugins", open: true, surface: "mcp" }); }} />}
           </>}
@@ -524,6 +557,41 @@ export function MarketHubPanel() {
         entry={docEntry.entry}
         onClose={() => setDocEntry(null)}
         onAdd={docEntry.add ? () => { setDocEntry(null); docEntry.add?.(); } : undefined} />}
+      {mcpForm && <div data-mcp-config-form className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+        onMouseDown={(event) => event.target === event.currentTarget && busyRef.current === null && setMcpForm(null)}>
+        <form role="dialog" aria-modal="true" aria-labelledby="mcp-config-title" onSubmit={(event) => { event.preventDefault(); void submitMcpForm(); }}
+          className="animate-pop-in max-h-full w-full max-w-md overflow-y-auto rounded-2xl border border-hairline/50 bg-panel p-5 shadow-2xl">
+          <h3 id="mcp-config-title" className="text-[16px] font-semibold text-ink">{t("marketHub.mcpConfigTitle", { name: mcpForm.entry.title })}</h3>
+          <p className="mt-1 text-[12px] leading-relaxed text-ink-secondary">{t("marketHub.mcpConfigIntro")}</p>
+          <div className="mt-4 space-y-3">
+            {mcpForm.fields.map((field) => (
+              <label key={field.key} className="block text-[13px] text-ink">
+                <span className="mb-1 flex flex-wrap items-center gap-2 font-medium">
+                  {field.label || field.key}
+                  {field.required && <span aria-hidden="true" className="text-danger">*</span>}
+                  {field.secret && <span data-mcp-secret className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-600">{t("marketHub.mcpNeedsKey")}</span>}
+                  <code className="text-[11px] font-normal text-ink-tertiary">{field.key}</code>
+                </span>
+                {field.description && <span className="mb-1 block text-[12px] leading-snug text-ink-secondary">{field.description}</span>}
+                <input data-mcp-field={field.key} data-mcp-required={field.required ? "true" : "false"} type={field.secret ? "password" : "text"} autoComplete="off" spellCheck={false}
+                  aria-label={field.label || field.key} placeholder={field.placeholder ?? field.default ?? undefined} value={mcpForm.values[field.key] ?? ""}
+                  onChange={(event) => setMcpForm((current) => current ? { ...current, values: { ...current.values, [field.key]: event.target.value }, error: undefined } : current)}
+                  className="mt-1 w-full rounded-lg bg-raised px-3 py-2 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none focus:ring-2 focus:ring-accent/40" />
+              </label>
+            ))}
+          </div>
+          {mcpForm.error && <p data-mcp-config-error role="alert" className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{mcpForm.error}</p>}
+          <div className="mt-5 flex justify-end gap-2">
+            <button type="button" data-mcp-config-cancel disabled={busy !== null} onClick={() => setMcpForm(null)}
+              className="rounded-full px-3.5 py-1.5 text-[12px] font-medium text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-50">{t("marketHub.mcpConfigCancel")}</button>
+            <button type="submit" data-mcp-config-submit disabled={busy !== null}
+              className="flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-[12px] font-medium text-white hover:brightness-110 disabled:opacity-60">
+              {busy !== null && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
+              {busy !== null ? t("marketHub.mcpInstalling") : t("marketHub.mcpConfigSubmit")}
+            </button>
+          </div>
+        </form>
+      </div>}
     </div>,
     document.body,
   );
@@ -553,7 +621,8 @@ export function MarketHubPanel() {
   }
 
   async function runInstall(kind: MarketItemKind, id: string, name: string, prepare: () => Promise<Record<string, unknown> | null>, options: { version?: string; force?: boolean } = {}): Promise<void> {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = `${kind}:${id}`;
     setBusy(`${kind}:${id}`);
     setNotice(null);
     try {
@@ -582,6 +651,7 @@ export function MarketHubPanel() {
     } catch (error) {
       setNotice({ tone: "error", text: t("marketHub.failed", { reason: error instanceof Error ? error.message : String(error) }) });
     } finally {
+      busyRef.current = null;
       setBusy(null);
     }
   }
@@ -599,12 +669,78 @@ export function MarketHubPanel() {
     await runInstall("apps", entry.id, entry.title, async () => ({ connector: entry.id }), { version: entry.version });
   }
 
-  async function addMcp(entry: MarketTemplateEntry): Promise<void> {
-    // The market publishes what an MCP server is, not its command or address, so the entry opens the place that
-    // takes those: the person copies them from the entry's own page, which the card's arrow still opens.
+  /** Open the MCP section of the Plugins page (installed plugins, or the manual fallback). */
+  function openMcpSettings(): void {
     closeMarketHub();
     dispatch({ type: "togglePlugins", open: true, surface: "mcp" });
-    showToast(t("marketHub.mcpAddHint", { name: entry.title }), { tone: "info" });
+  }
+
+  /** The manual path, kept only for entries the bundled official manifest table does not cover. Never pretends to install. */
+  function openMcpManual(entry: MarketTemplateEntry): void {
+    closeMarketHub();
+    dispatch({ type: "togglePlugins", open: true, surface: "mcp" });
+    showToast(t("marketHub.mcpManualHint", { name: entry.title }), { tone: "info" });
+  }
+
+  async function addMcp(entry: MarketTemplateEntry): Promise<void> {
+    // The bundled official table is the only source for an MCP install; the market list itself does not carry a recipe.
+    const manifest = mcpInstallManifest(MCP_INSTALL_CATALOG, entry.id);
+    if (!manifest) { openMcpManual(entry); return; }
+    if (manifest.status !== "ready") return;
+    if (busyRef.current) return;
+    if (manifest.inputs.length) {
+      // Ask for the manifest's inputs first (required ones and secrets included); nothing is saved or logged until submit.
+      const values: Record<string, string> = {};
+      for (const input of manifest.inputs) if (typeof input.default === "string") values[input.key] = input.default;
+      setNotice(null);
+      setMcpForm({ entry, manifest, fields: manifest.inputs, values });
+      return;
+    }
+    await installMcpPlugin(entry, {});
+  }
+
+  async function submitMcpForm(): Promise<void> {
+    const form = mcpForm;
+    if (!form || busyRef.current) return;
+    const missing = form.fields.filter((field) => field.required && !(form.values[field.key] ?? field.default ?? "").trim()).map((field) => field.key);
+    if (missing.length) {
+      setMcpForm({ ...form, error: t("marketHub.mcpConfigMissing", { fields: missing.join(", ") }) });
+      return;
+    }
+    await installMcpPlugin(form.entry, form.values);
+  }
+
+  async function installMcpPlugin(entry: MarketTemplateEntry, inputs: Record<string, string>): Promise<void> {
+    const key = `mcp:${entry.id}`;
+    if (busyRef.current) return;
+    busyRef.current = key;
+    setBusy(key);
+    setNotice(null);
+    try {
+      const result: InstallResult = await installItem("mcp", {
+        id: entry.id, name: entry.title, inputs, ...(entry.version ? { version: entry.version } : {}),
+      });
+      if (result.ok) {
+        setMcpForm(null);
+        setInstalledTick((value) => value + 1);
+        void refreshMarketInstalled("mcp").then(() => setInstalledTick((value) => value + 1)).catch(() => {});
+        setNotice({ tone: "ok", text: t("marketHub.mcpInstalled", { name: entry.title }) });
+      } else if (result.code === "already-installed") {
+        setMcpForm(null);
+        setInstalledTick((value) => value + 1);
+        setNotice({ tone: "ok", text: result.reason });
+      } else {
+        setMcpForm((current) => current && current.entry.id === entry.id ? { ...current, error: result.reason } : current);
+        setNotice({ tone: "error", text: t("marketHub.mcpFailed", { reason: result.reason }) });
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      setMcpForm((current) => current && current.entry.id === entry.id ? { ...current, error: reason } : current);
+      setNotice({ tone: "error", text: t("marketHub.mcpFailed", { reason }) });
+    } finally {
+      busyRef.current = null;
+      setBusy(null);
+    }
   }
 
   async function addTemplate(entry: MarketTemplateEntry): Promise<void> {
@@ -617,7 +753,7 @@ export function MarketHubPanel() {
 }
 
 /** One market library (skills or apps): its installed state, its count, and one action per card. */
-function MarketLibrary({ kind, state, query, busy, installed, busyKey, onRetry, onAdd, onDetails, isExpanded, onToggle }: {
+function MarketLibrary({ kind, state, query, busy, installed, busyKey, onRetry, onAdd, onDetails, isExpanded, onToggle, onOpenMcpSettings, onMcpManual }: {
   kind: "skills" | "apps" | "mcp";
   state: LibraryState;
   query: string;
@@ -629,6 +765,8 @@ function MarketLibrary({ kind, state, query, busy, installed, busyKey, onRetry, 
   onDetails: (entry: MarketTemplateEntry) => void;
   isExpanded: (key: string) => boolean;
   onToggle: (key: string) => void;
+  onOpenMcpSettings?: () => void;
+  onMcpManual?: (entry: MarketTemplateEntry) => void;
 }) {
   if (state.phase === "loading") return <Loading label={t("marketHub.loading")} />;
   if (state.phase === "unavailable") return <Unavailable onRetry={onRetry} />;
@@ -640,6 +778,52 @@ function MarketLibrary({ kind, state, query, busy, installed, busyKey, onRetry, 
         const localId = kind === "skills" ? skillMarketId(entry) : entry.id;
         const localVersion = installedVersion(kind === "skills" ? "skills" : kind === "apps" ? "apps" : "mcp", localId);
         const updatable = Boolean(localVersion && entry.version && localVersion !== entry.version);
+        const isMcp = kind === "mcp";
+        const official = isMcp ? mcpInstallManifest(MCP_INSTALL_CATALOG, entry.id) : undefined;
+        const note = kind === "apps" ? t("marketHub.connector", { slug: entry.id })
+          : isMcp ? (!official ? t("marketHub.mcpNoOfficialManifest")
+            : official.status === "unavailable" ? official.reason
+            : official.inputs.length ? t("marketHub.mcpNeedsInputNote", { fields: official.inputs.map((field) => field.label || field.key).join(", ") })
+            : official.runtime.kind !== "remote" ? t("marketHub.mcpRequiresRuntime", { runtime: official.runtime.label })
+            : t("marketHub.mcpReadyNote"))
+          : undefined;
+        const isInstalled = installed(entry);
+        const busyNow = busy === busyKey(entry);
+        let action;
+        if (isMcp && isInstalled) {
+          action = <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            <span data-hub-installed className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-raised px-3 text-[12px] font-medium text-ink-secondary">
+              <Check size={12} aria-hidden="true" />{t("marketHub.installed")}
+            </span>
+            <button type="button" data-hub-mcp-open-settings onClick={() => onOpenMcpSettings?.()}
+              className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-hairline/50 px-3 text-[12px] font-medium text-ink hover:bg-raised">
+              {t("marketHub.mcpOpenSettings")}
+            </button>
+          </span>;
+        } else if (isMcp && official?.status === "unavailable") {
+          // The official table says this entry cannot be installed reliably: show why, never an install button.
+          action = <button type="button" data-hub-mcp-unavailable disabled title={official.reason}
+            className="flex h-8 shrink-0 cursor-not-allowed items-center gap-1 rounded-full bg-raised px-3 text-[12px] font-medium text-ink-secondary opacity-70">
+            {t("marketHub.mcpUnavailable")}
+          </button>;
+        } else if (isMcp && !official) {
+          // No official manifest: never fake an install; keep only the manual route to MCP settings.
+          action = <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            <button type="button" data-hub-mcp-no-manifest disabled
+              className="flex h-8 shrink-0 cursor-not-allowed items-center gap-1 rounded-full bg-raised px-3 text-[12px] font-medium text-ink-secondary opacity-70">
+              {t("marketHub.mcpNoOfficialManifest")}
+            </button>
+            <button type="button" data-hub-mcp-manual onClick={() => onMcpManual?.(entry)}
+              className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-hairline/50 px-3 text-[12px] font-medium text-ink hover:bg-raised">
+              {t("marketHub.mcpManual")}
+            </button>
+          </span>;
+        } else if (isMcp) {
+          action = <InstallButton installed={false} busy={busyNow} onInstall={() => onAdd(entry)}
+            idleLabel={t("marketHub.mcpInstall")} busyLabel={t("marketHub.mcpInstalling")} />;
+        } else {
+          action = <InstallButton installed={isInstalled} updatable={updatable} busy={busyNow} onInstall={() => onAdd(entry)} />;
+        }
         return <MarketTemplateCard key={entry.id} library={kind} entry={entry} glyph={<LibraryGlyph kind={kind} />}
           iconUrls={communityIconUrls(kind, entry.id)}
           members={entry.members}
@@ -647,8 +831,8 @@ function MarketLibrary({ kind, state, query, busy, installed, busyKey, onRetry, 
           installedVersion={localVersion}
           expanded={isExpanded(`${kind}:${entry.id}`)}
           onToggle={() => onToggle(`${kind}:${entry.id}`)}
-          note={kind === "apps" ? t("marketHub.connector", { slug: entry.id }) : kind === "mcp" ? t("marketHub.mcpNote") : undefined}
-          action={<InstallButton installed={installed(entry)} updatable={updatable} busy={busy === busyKey(entry)} onInstall={() => onAdd(entry)} />}
+          note={note}
+          action={action}
           onDetails={() => onDetails(entry)} />;
       })}
     </div>
@@ -773,7 +957,7 @@ function Empty() {
 }
 
 /** Add to MengBot, or the installed badge once it is. */
-function InstallButton({ installed, updatable = false, busy, onInstall }: { installed: boolean; updatable?: boolean; busy: boolean; onInstall: () => void }) {
+function InstallButton({ installed, updatable = false, busy, onInstall, idleLabel, busyLabel }: { installed: boolean; updatable?: boolean; busy: boolean; onInstall: () => void; idleLabel?: string; busyLabel?: string }) {
   if (installed && !updatable) return <span data-hub-installed className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-raised px-3 text-[12px] font-medium text-ink-secondary">
     <Check size={12} aria-hidden="true" />{t("marketHub.installed")}
   </span>;
@@ -785,6 +969,6 @@ function InstallButton({ installed, updatable = false, busy, onInstall }: { inst
   return <button type="button" data-hub-install disabled={busy} onClick={onInstall}
     className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-accent px-3 text-[12px] font-medium text-white hover:brightness-110 disabled:opacity-60">
     {busy ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Plus size={12} aria-hidden="true" />}
-    {busy ? t("marketHub.installing") : t("marketHub.add")}
+    {busy ? (busyLabel ?? t("marketHub.installing")) : (idleLabel ?? t("marketHub.add"))}
   </button>;
 }

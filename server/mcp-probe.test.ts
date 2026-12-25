@@ -142,6 +142,29 @@ describe("custom MCP probe", () => {
     expect(JSON.stringify(result)).not.toContain("/definitely/missing");
   });
 
+  it("logs a failed probe with failure class, duration and exit code, but never env values or args", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const result = await probeMcpServer({
+        command: process.execPath,
+        args: ["--experimental-strip-types", fakeServer],
+        env: { FAKE_MCP_MODE: "silent", SECRET_TOKEN: "super-secret-value" },
+        enabled: false,
+      }, 80);
+      expect(result.ok).toBe(false);
+      const line = warn.mock.calls.map((call) => call.join(" ")).find((text) => text.includes("[mcp-probe]"));
+      expect(line).toContain('"transport":"stdio"');
+      expect(line).toContain('"failure":"timeout"');
+      expect(line).toContain('"durationMs"');
+      expect(line).toContain('"exitCode"');
+      expect(line).not.toContain("super-secret-value");
+      expect(line).not.toContain("SECRET_TOKEN");
+      expect(line).not.toContain("--experimental-strip-types");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("redacts a configured value even if a server echoes it in tool metadata", async () => {
     const result = await probeMcpServer({
       command: process.execPath,
