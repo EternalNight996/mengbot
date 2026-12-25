@@ -75,7 +75,7 @@ export type BuiltinToolId =
 export type WorkspaceOverlay = "market" | "plugins" | "external";
 
 /** The shared Doubao Work workbench. It is a hosted Doubao page opened in the person's own browser after they sign in there. */
-export const DOUBAO_WORKBENCH_SHARE_URL = "https://www.doubao.com/chat/";
+export const DOUBAO_WORKBENCH_SHARE_URL = "https://www.doubao.com/chat/workbench";
 
 export interface BuiltinToolDefinition {
   id: BuiltinToolId;

@@ -297,7 +297,7 @@ describe("built-in tool entries migrated from the old toolbar", () => {
     expect(builtinToolById("market")).toMatchObject({ view: "chat", overlay: "market", icon: "market", tone: "amber" });
     expect(builtinToolById("files")).toMatchObject({ view: "files", icon: "folder-open", requires: "files-ready" });
     expect(builtinToolById("apps")).toMatchObject({ view: "chat", overlay: "plugins", icon: "puzzle" });
-    expect(builtinToolById("doubao-work")).toMatchObject({ memberKey: "tool:doubao-work", view: "chat", overlay: "external", icon: "sparkles", tone: "sky", externalUrl: "https://www.doubao.com/chat/" });
+    expect(builtinToolById("doubao-work")).toMatchObject({ memberKey: "tool:doubao-work", view: "chat", overlay: "external", icon: "sparkles", tone: "sky", externalUrl: "https://www.doubao.com/chat/workbench" });
     expect(builtinToolById("toString")).toBeUndefined();
   });
 
