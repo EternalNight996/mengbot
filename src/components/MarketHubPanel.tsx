@@ -10,6 +10,7 @@ import { MarketSubmissionsDialog } from "./MarketSubmissionsDialog";
 import { WorkbenchMarketPanel } from "./WorkbenchMarketPanel";
 import { MarketWorkbenchShelf } from "./MarketWorkbenchShelf";
 import { ReadyBotGallery } from "./ReadyBotGallery";
+import { McpMarketShelf, mcpEntryMatchesQuery } from "./McpMarketShelf";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { api, useStore } from "@/state/store";
 import { openExternalLink } from "@/lib/app-links";
@@ -75,6 +76,9 @@ const loadingLibraries = (): Record<MarketLibraryKind, LibraryState> => ({
   mcp: { phase: "loading" },
 });
 
+/** Whether apps from the market can be connected right now: true only when the server reports a working connection service. */
+type ConnectorAvailability = { phase: "checking" } | { phase: "ready"; enabled: boolean };
+
 /** One market library's glyph: a team, a workflow, an employee, or an app. */
 function LibraryGlyph({ kind }: { kind: MarketLibraryKind }) {
   const icon = kind === "workflows" ? <Workflow size={19} aria-hidden="true" />
@@ -128,6 +132,8 @@ export function MarketHubPanel() {
   const [libraries, setLibraries] = useState<Record<MarketLibraryKind, LibraryState>>(loadingLibraries);
   const [installedTick, setInstalledTick] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
+  /** Read once whether app connections are enabled. Composio being unconfigured is a normal state, never an error banner. */
+  const [connectorAvailability, setConnectorAvailability] = useState<ConnectorAvailability>({ phase: "checking" });
   /** Synchronous guard beside the busy state: two clicks in one tick must never start two installs. */
   const busyRef = useRef<string | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -196,23 +202,43 @@ export function MarketHubPanel() {
     return () => { showing = false; };
   }, [refresh]);
 
-  // What is installed, read once for the local side; a failed read leaves the last snapshot and says nothing on screen.
+  const connectorEnabled = connectorAvailability.phase === "ready" && connectorAvailability.enabled;
+  /** Installed snapshots this panel reads: app status is only asked about when app connections are enabled. */
+  const installedKindsFor = (appsEnabled: boolean): MarketItemKind[] => appsEnabled ? ["skills", "apps", "templates", "mcp"] : ["skills", "templates", "mcp"];
+
+  // Whether app connections are enabled, from the server's own catalog answer. This is not the connected-apps status
+  // inventory: with no broker configured the server reports mode "unavailable" and the apps shelf simply stays quiet.
   useEffect(() => {
     let showing = true;
-    void refreshMarketInstalled()
-      .then(() => { if (showing) setInstalledTick((value) => value + 1); })
-      .catch(() => {});
+    setConnectorAvailability({ phase: "checking" });
+    void api<{ configured?: unknown; mode?: unknown }>("/api/connectors/catalog", { timeoutMs: 10_000 })
+      .then((answer) => {
+        if (!showing) return;
+        const enabled = answer?.configured === true || answer?.mode === "managed" || answer?.mode === "self-hosted";
+        setConnectorAvailability({ phase: "ready", enabled });
+      })
+      .catch(() => { if (showing) setConnectorAvailability({ phase: "ready", enabled: false }); });
     return () => { showing = false; };
   }, [refresh]);
 
+  // What is installed, read once for the local side; a failed read leaves the last snapshot and says nothing on screen.
+  // Apps are only asked about when app connections are enabled, so an unconfigured broker is never contacted here.
+  useEffect(() => {
+    let showing = true;
+    void Promise.all(installedKindsFor(connectorEnabled).map((kind) => refreshMarketInstalled(kind)))
+      .then(() => { if (showing) setInstalledTick((value) => value + 1); })
+      .catch(() => {});
+    return () => { showing = false; };
+  }, [refresh, connectorEnabled]);
+
   // The person finishes an app's sign-in in the browser and comes back: read the installed snapshot again then, so the
   // app flips to "Installed" without reopening the panel.
-  useEffect(() => {
-    const onFocus = () => {
-      const pending = pendingAuthorization.current;
-      // The connector can take a moment after the browser hands control back: look again once before giving up.
-      const settle = (attempt: number) => {
-        void refreshMarketInstalled().then(() => {
+useEffect(() => {
+  const onFocus = () => {
+    const pending = pendingAuthorization.current;
+    // The connector can take a moment after the browser hands control back: look again once before giving up.
+    const settle = (attempt: number) => {
+        void Promise.all(installedKindsFor(connectorEnabled).map((kind) => refreshMarketInstalled(kind))).then(() => {
           setInstalledTick((value) => value + 1);
           if (!pending || pendingAuthorization.current !== pending) return;
           if (isInstalled(pending.kind, pending.id)) {
@@ -227,7 +253,7 @@ export function MarketHubPanel() {
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, []);
+  }, [connectorEnabled]);
 
   useEffect(() => {
     dialogRef.current?.focus();
@@ -254,6 +280,11 @@ export function MarketHubPanel() {
   };
   const libraryMatches = (kind: MarketLibraryKind): MarketTemplateEntry[] => libraryItems(kind).filter((entry) => entryMatches(entry, query));
   const hasMatches = (kind: MarketLibraryKind): boolean => libraryMatches(kind).length > 0;
+  // MCP search also matches the localized unified category name, so 搜索「视频创作」 finds the pinned video shelf.
+  const mcpMatches = (entry: MarketTemplateEntry): boolean => mcpEntryMatchesQuery(entry, search, entryMatches);
+  const hasMcpMatches = (): boolean => libraryItems("mcp").some(mcpMatches);
+  /** Apps from the market need a working connection service; without one they are shown, never offered as dead buttons. */
+  const appsBlockedNote = connectorEnabled ? undefined : t("marketHub.appsNotEnabledHint");
   const builtinApps = BUILTIN_APPS.filter((app) => !query || `${app.title} ${app.detail}`.toLowerCase().includes(query));
   const installedTemplateRows = installedTemplates
     .map((id) => {
@@ -426,15 +457,14 @@ export function MarketHubPanel() {
             {(!searching || hasMatches("apps")) && <>
               <h3 className="mb-2 text-[13px] font-medium text-ink-secondary">{t("marketHub.marketApps")}</h3>
               <MarketLibrary kind="apps" state={libraries.apps} query={search} busy={busy}
+                blockedNote={appsBlockedNote}
                 installed={(entry) => isInstalled("apps", entry.id)}
                 busyKey={(entry) => `apps:${entry.id}`}
                 isExpanded={isExpanded}
                 onToggle={toggleExpanded}
                 onRetry={() => setRefresh((value) => value + 1)}
                 onAdd={(entry) => void addApp(entry)}
-                onDetails={(entry) => setDocEntry({ entry, add: () => void addApp(entry) })}
-                onOpenMcpSettings={() => openMcpSettings()}
-                onMcpManual={(mcp) => openMcpManual(mcp)} />
+                onDetails={(entry) => setDocEntry({ entry, add: appsBlockedNote ? undefined : () => void addApp(entry) })} />
             </>}
           </>}
 
@@ -507,19 +537,15 @@ export function MarketHubPanel() {
             </section>}
           </>}
 
-          {source === "market" && (searching ? hasMatches("mcp") : tab === "plugins" && (segment === "all" || segment === "mcp")) && <>
-            <h3 className="mb-2 text-[13px] font-medium text-ink-secondary">{t("marketHub.marketMcp")}</h3>
-            <MarketLibrary kind="mcp" state={libraries.mcp} query={search} busy={busy}
+          {source === "market" && (searching ? hasMcpMatches() : tab === "plugins" && (segment === "all" || segment === "mcp")) && (
+            <McpMarketShelf state={libraries.mcp} query={search} matches={entryMatches} busy={busy}
               installed={(entry) => installedMcp.has(mcpKey(entry.id)) || mcpMarketInstalled(entry.id)}
-              busyKey={(entry) => `mcp:${entry.id}`}
-              isExpanded={isExpanded}
-              onToggle={toggleExpanded}
               onRetry={() => setRefresh((value) => value + 1)}
               onAdd={(entry) => void addMcp(entry)}
               onDetails={(entry) => { const official = mcpInstallManifest(MCP_INSTALL_CATALOG, entry.id); setDocEntry(official?.status === "ready" ? { entry, add: () => void addMcp(entry) } : { entry }); }}
               onOpenMcpSettings={() => openMcpSettings()}
               onMcpManual={(mcp) => openMcpManual(mcp)} />
-          </>}
+          )}
 
           {source === "local" && tab === "skills" && <LocalSection
             id="skills" kind="skills" title={t("marketHub.tab.skills")} rows={installedSkillRows}
@@ -752,9 +778,10 @@ export function MarketHubPanel() {
   }
 }
 
-/** One market library (skills or apps): its installed state, its count, and one action per card. */
-function MarketLibrary({ kind, state, query, busy, installed, busyKey, onRetry, onAdd, onDetails, isExpanded, onToggle, onOpenMcpSettings, onMcpManual }: {
-  kind: "skills" | "apps" | "mcp";
+/** One market library (skills or apps): its installed state, its count, and one action per card. Apps the server cannot
+ * connect right now stay listed with a disabled "Not enabled" badge instead of a button that would only fail. */
+function MarketLibrary({ kind, state, query, busy, installed, busyKey, onRetry, onAdd, onDetails, isExpanded, onToggle, blockedNote }: {
+  kind: "skills" | "apps";
   state: LibraryState;
   query: string;
   busy: string | null;
@@ -765,8 +792,8 @@ function MarketLibrary({ kind, state, query, busy, installed, busyKey, onRetry, 
   onDetails: (entry: MarketTemplateEntry) => void;
   isExpanded: (key: string) => boolean;
   onToggle: (key: string) => void;
-  onOpenMcpSettings?: () => void;
-  onMcpManual?: (entry: MarketTemplateEntry) => void;
+  /** Apps only: why the market's app install action is unavailable right now; absent means it works. */
+  blockedNote?: string;
 }) {
   if (state.phase === "loading") return <Loading label={t("marketHub.loading")} />;
   if (state.phase === "unavailable") return <Unavailable onRetry={onRetry} />;
@@ -776,54 +803,18 @@ function MarketLibrary({ kind, state, query, busy, installed, busyKey, onRetry, 
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
       {visible.map((entry) => {
         const localId = kind === "skills" ? skillMarketId(entry) : entry.id;
-        const localVersion = installedVersion(kind === "skills" ? "skills" : kind === "apps" ? "apps" : "mcp", localId);
+        const localVersion = installedVersion(kind, localId);
         const updatable = Boolean(localVersion && entry.version && localVersion !== entry.version);
-        const isMcp = kind === "mcp";
-        const official = isMcp ? mcpInstallManifest(MCP_INSTALL_CATALOG, entry.id) : undefined;
-        const note = kind === "apps" ? t("marketHub.connector", { slug: entry.id })
-          : isMcp ? (!official ? t("marketHub.mcpNoOfficialManifest")
-            : official.status === "unavailable" ? official.reason
-            : official.inputs.length ? t("marketHub.mcpNeedsInputNote", { fields: official.inputs.map((field) => field.label || field.key).join(", ") })
-            : official.runtime.kind !== "remote" ? t("marketHub.mcpRequiresRuntime", { runtime: official.runtime.label })
-            : t("marketHub.mcpReadyNote"))
-          : undefined;
+        const blocked = kind === "apps" && Boolean(blockedNote);
+        const note = kind === "apps" ? (blockedNote ?? t("marketHub.connector", { slug: entry.id })) : undefined;
         const isInstalled = installed(entry);
         const busyNow = busy === busyKey(entry);
-        let action;
-        if (isMcp && isInstalled) {
-          action = <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-            <span data-hub-installed className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-raised px-3 text-[12px] font-medium text-ink-secondary">
-              <Check size={12} aria-hidden="true" />{t("marketHub.installed")}
-            </span>
-            <button type="button" data-hub-mcp-open-settings onClick={() => onOpenMcpSettings?.()}
-              className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-hairline/50 px-3 text-[12px] font-medium text-ink hover:bg-raised">
-              {t("marketHub.mcpOpenSettings")}
-            </button>
-          </span>;
-        } else if (isMcp && official?.status === "unavailable") {
-          // The official table says this entry cannot be installed reliably: show why, never an install button.
-          action = <button type="button" data-hub-mcp-unavailable disabled title={official.reason}
-            className="flex h-8 shrink-0 cursor-not-allowed items-center gap-1 rounded-full bg-raised px-3 text-[12px] font-medium text-ink-secondary opacity-70">
-            {t("marketHub.mcpUnavailable")}
-          </button>;
-        } else if (isMcp && !official) {
-          // No official manifest: never fake an install; keep only the manual route to MCP settings.
-          action = <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-            <button type="button" data-hub-mcp-no-manifest disabled
+        const action = blocked && !isInstalled
+          ? <button type="button" data-hub-app-unavailable disabled title={blockedNote}
               className="flex h-8 shrink-0 cursor-not-allowed items-center gap-1 rounded-full bg-raised px-3 text-[12px] font-medium text-ink-secondary opacity-70">
-              {t("marketHub.mcpNoOfficialManifest")}
+              {t("marketHub.appsNotEnabled")}
             </button>
-            <button type="button" data-hub-mcp-manual onClick={() => onMcpManual?.(entry)}
-              className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-hairline/50 px-3 text-[12px] font-medium text-ink hover:bg-raised">
-              {t("marketHub.mcpManual")}
-            </button>
-          </span>;
-        } else if (isMcp) {
-          action = <InstallButton installed={false} busy={busyNow} onInstall={() => onAdd(entry)}
-            idleLabel={t("marketHub.mcpInstall")} busyLabel={t("marketHub.mcpInstalling")} />;
-        } else {
-          action = <InstallButton installed={isInstalled} updatable={updatable} busy={busyNow} onInstall={() => onAdd(entry)} />;
-        }
+          : <InstallButton installed={isInstalled} updatable={updatable && !blocked} busy={busyNow} onInstall={() => onAdd(entry)} />;
         return <MarketTemplateCard key={entry.id} library={kind} entry={entry} glyph={<LibraryGlyph kind={kind} />}
           iconUrls={communityIconUrls(kind, entry.id)}
           members={entry.members}
@@ -839,7 +830,6 @@ function MarketLibrary({ kind, state, query, busy, installed, busyKey, onRetry, 
     {visible.length === 0 && <Empty />}
   </>;
 }
-
 /** The day a card carries: the market's version is a date for catalog entries (2026-11-24); anything else sorts as
  * undated instead of being mistaken for a 1.0.0 release from year one. */
 function entryDay(entry: MarketTemplateEntry): number {

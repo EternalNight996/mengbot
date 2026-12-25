@@ -43,11 +43,20 @@ export function setManagedBrokerAccess(access: unknown): void {
 }
 
 export type BrokerAccess = { url: string; token: string }; // `as` below: a Team Cloud member's own installation, never a project key
+/**
+ * The managed broker in effect, or null when none is configured. A missing, malformed or unsafe environment value is
+ * simply "no managed broker": connected apps that need one stay unavailable without throwing on unrelated routes.
+ * The desktop credential message is validated when it arrives (setManagedBrokerAccess still rejects unsafe values).
+ */
 export function brokerAccess(): BrokerAccess | null {
   if (managedBrokerAccess !== undefined) return managedBrokerAccess;
   const url = process.env.MB_COMPOSIO_BROKER_URL?.trim();
   const token = process.env.MB_COMPOSIO_BROKER_TOKEN?.trim();
   if (!url || !token) return null;
-  if (!managedBrokerToken.test(token)) throw new Error("The connected-apps service token is invalid");
-  return { url: normalizeManagedBrokerUrl(url), token };
+  if (!managedBrokerToken.test(token)) return null;
+  try {
+    return { url: normalizeManagedBrokerUrl(url), token };
+  } catch {
+    return null;
+  }
 }

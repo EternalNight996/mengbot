@@ -512,6 +512,16 @@ function composioBrokerUrl() {
   return managedComposioBrokerUrl(process.env.MB_COMPOSIO_BROKER_URL, app.isPackaged);
 }
 
+/**
+ * Credentials for the managed broker: a stored installation first, then an operator-supplied MB_COMPOSIO_BROKER_TOKEN
+ * when the URL was given explicitly. With no broker URL at all both are absent and nothing registers or is passed down.
+ */
+function composioBrokerCredentials() {
+  if (managedComposioAccess(composioBrokerUrl(), secureCredentials)) return secureCredentials;
+  const token = process.env.MB_COMPOSIO_BROKER_TOKEN?.trim();
+  return token ? { ...secureCredentials, composioBrokerToken: token } : secureCredentials;
+}
+
 // Finder/Explorer launches have no usable stdio, so the server child's output goes to server.log here.
 const LOG_DIR = app.getPath("logs");
 const DESKTOP_CRASH_LOG = path.join(LOG_DIR, "desktop-crashes.log");
@@ -1282,7 +1292,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
     resourcesPath: process.resourcesPath,
     userData: app.getPath("userData"),
   });
-  const childEnv = managedComposioChildEnvironment(composioBrokerUrl(), secureCredentials, {
+  const childEnv = managedComposioChildEnvironment(composioBrokerUrl(), composioBrokerCredentials(), {
     ...process.env,
     // The parent owns the data-dir lease; a child only validates it, so fallback-port children never replace it.
     ...desktopDataDirLease.utilityServerLeaseEnvironment(),
@@ -1393,7 +1403,7 @@ function syncManagedComposioCredentials() {
   try {
     serverProc.postMessage({
       type: "mengbot:managed-composio",
-      access: managedComposioAccess(composioBrokerUrl(), secureCredentials),
+      access: managedComposioAccess(composioBrokerUrl(), composioBrokerCredentials()),
     });
   } catch (error) {
     slog(`connected-apps credential sync failed: ${error?.message ?? error}`);

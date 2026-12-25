@@ -164,6 +164,7 @@ function mcpPanelApi(options: { runtime?: unknown; test?: (count: number) => unk
   const calls: McpPanelCall[] = [];
   let tests = 0;
   fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === "/api/connectors/catalog") return { configured: false, mode: "unavailable" };
     const method = init?.method ?? "GET";
     const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : undefined;
     calls.push({ path, method, ...(body !== undefined ? { body } : {}) });
@@ -180,6 +181,38 @@ function mcpPanelApi(options: { runtime?: unknown; test?: (count: number) => unk
   });
   return calls;
 }
+
+/** Scripts the server's answer for app connections: enabled means a working broker or self-hosted project is configured. */
+function appConnections(enabled: boolean) {
+  fixture.api.mockImplementation(async (path: string) => path === "/api/connectors/catalog"
+    ? enabled ? { configured: true, mode: "managed" } : { configured: false, mode: "unavailable" }
+    : { package: { agents: [] } });
+}
+
+/** Replaces only the market's MCP list for one test; every other library keeps the suite's default fixture. */
+function scriptedMcp(entries: object[]) {
+  const base = fixture.loadTemplates.getMockImplementation() as (kind: string) => Promise<unknown>;
+  fixture.loadTemplates.mockImplementation(async (kind: string) => kind === "mcp" ? list("mcp", entries) : base(kind));
+}
+
+/** One MCP row as the live market lists it: the official manifest table still decides ready / unavailable / manual. */
+function shelfEntry(id: string, title: string, category: string, version: string, extra: Record<string, unknown> = {}) {
+  return { ...mcpEntry, id, title, summary: "", category, tags: [category], author: "", version, detailUrl: `https://market.mengbot.com.cn/connectors/mcp/${id}.html`, ...extra };
+}
+
+/** A miniature of the live market's mixed labels: raw English and Chinese, a vendor bucket, video, available and unavailable entries. */
+const shelfItems = [
+  shelfEntry("@modelcontextprotocol/fetch", "Fetch 网页抓取", "browser-automation", "2026-11-08", { author: "@modelcontextprotocol", summary: "抓取网页并转成 markdown。" }),
+  shelfEntry("tencent/10195", "MySQL MCP 服务器", "数据库与文件", "2025-04-22"),
+  shelfEntry("tencent/10018", "Figma", "开发者工具", "2026-03-11"),
+  shelfEntry("zephyr/douyin-mcp-server", "抖音小助手（by 云中江树）", "entertainment-and-media", "2026-11-08", {
+    author: "zephyr", tags: ["entertainment-and-media"], summary: "抖音运营助手，提取抖音无水印视频链接、视频文案。",
+  }),
+  shelfEntry("Launini/ChatPPT-MCP", "ChatPPT-MCP", "other", "2026-11-08"),
+  shelfEntry("tencent/11555", "ChatGPT微信机器人", "社交媒体", "2026-06-10"),
+  shelfEntry("tencent/11803", "腾讯文档MCP", "腾讯产品MCP", "2026-02-01", { tags: ["腾讯产品MCP", "文档工具"] }),
+  shelfEntry("acme/private-plugin", "Private Plugin", "other", "2026-11-08"),
+];
 
 /** One official, free, declarative workbench as the host-backed shelf would list it. */
 const workbenchMarketItem = {
@@ -250,7 +283,10 @@ beforeEach(() => {
   fixture.openBotSettings.mockReset();
   fixture.dispatch.mockReset();
   fixture.api.mockReset();
-  fixture.api.mockResolvedValue({ package: { agents: [] } });
+  // The panel asks the server whether app connections are enabled; tests that install apps turn this on explicitly.
+  fixture.api.mockImplementation(async (path: string) => path === "/api/connectors/catalog"
+    ? { configured: false, mode: "unavailable" }
+    : { package: { agents: [] } });
   fixture.openExternal.mockReset();
   fixture.openExternal.mockResolvedValue(undefined);
   fixture.fetchWorkbench.mockReset();
@@ -342,16 +378,50 @@ describe("the one app market", () => {
     // force：模板的「已安装」可能是空的（左侧条目被删过），点它就是要它回来。
   });
 
-  it("lists apps from the market API and adds one by the connector its id names", async () => {
+  it("lists market apps but marks them not enabled when no connection service is configured, never a dead install button or a red banner", async () => {
+    appConnections(false);
     openMarketHub("apps");
     await render();
-    expect(q("[data-market-template=\"apps:feishu\"]")?.textContent).toContain("飞书");
-    expect(q("[data-market-template=\"apps:feishu\"]")?.textContent).toContain("connector: feishu");
+    await settle();
+    const card = q("[data-market-template=\"apps:feishu\"]")!;
+    expect(card.textContent).toContain("飞书");
+    expect(card.textContent).toContain("App connections aren't enabled");
+    expect(card.querySelector("[data-hub-install]")).toBeNull();
+    const blocked = card.querySelector<HTMLButtonElement>("[data-hub-app-unavailable]")!;
+    expect(blocked.disabled).toBe(true);
+    expect(blocked.textContent).toBe("Not enabled");
+    expect(fixture.install).not.toHaveBeenCalled();
+    // The only request this page makes is the server's availability answer: no connected-apps inventory or Composio call.
+    expect(fixture.api.mock.calls.map(([path]) => path)).toEqual(["/api/connectors/catalog"]);
+    expect(q("[data-hub-notice=error]")).toBeNull();
+    expect(q("[role=alert]")).toBeNull();
     // One plugins badge counts the apps this build ships, the one market app, and the four market MCP entries.
     expect(q("[data-hub-tab=\"plugins\"] [data-hub-count]")?.textContent).toBe(String(BUILTIN_APPS.length + 1 + 4));
+  });
+
+  it("adds a market app by the connector its id names once the server reports a working connection service", async () => {
+    appConnections(true);
+    openMarketHub("apps");
+    await render();
+    await settle();
+    expect(q("[data-market-template=\"apps:feishu\"]")?.textContent).toContain("connector: feishu");
+    expect(fixture.refreshInstalled).toHaveBeenCalledWith("apps");
     flushSync(() => q("[data-market-template=\"apps:feishu\"] [data-hub-install]")!.click());
     await act(async () => {});
     expect(fixture.install).toHaveBeenCalledWith("apps", { id: "feishu", name: "飞书", connector: "feishu" }, { dispatch: fixture.dispatch, force: undefined });
+  });
+
+  it("never asks for the connected-apps inventory when app connections are off", async () => {
+    appConnections(false);
+    openMarketHub("apps");
+    await render();
+    await settle();
+    // Only skills, templates and MCP installed snapshots are refreshed; apps are skipped while the service is off.
+    expect(fixture.refreshInstalled).toHaveBeenCalledWith("skills");
+    expect(fixture.refreshInstalled).toHaveBeenCalledWith("mcp");
+    expect(fixture.refreshInstalled).toHaveBeenCalledWith("templates");
+    expect(fixture.refreshInstalled).not.toHaveBeenCalledWith("apps");
+    expect(fixture.refreshInstalled).not.toHaveBeenCalledWith();
   });
 
   it("says no official manifest for an unknown MCP id, keeps manual setup, and shows official Unavailable entries without an install button", async () => {
@@ -369,9 +439,10 @@ describe("the one app market", () => {
     expect(unavailableCard.querySelector("[data-hub-install]")).toBeNull();
     expect(unavailableCard.querySelector<HTMLButtonElement>("[data-hub-mcp-unavailable]")!.disabled).toBe(true);
     expect(unavailableCard.querySelector("[data-hub-mcp-unavailable]")!.textContent).toBe("Unavailable");
-    expect(fixture.api).not.toHaveBeenCalled();
+    // Only the panel's one availability read happened; no MCP install or settings request was sent.
+    expect(fixture.api.mock.calls.filter(([path]) => path !== "/api/connectors/catalog")).toEqual([]);
     flushSync(() => card.querySelector<HTMLElement>("[data-hub-mcp-manual]")!.click());
-    expect(fixture.api).not.toHaveBeenCalled();
+    expect(fixture.api.mock.calls.filter(([path]) => path !== "/api/connectors/catalog")).toEqual([]);
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "togglePlugins", open: true, surface: "mcp" });
     // A local MCP server named by the official registryName shows the installed badge, with a direct route to settings.
     fixture.dispatch.mockReset();
@@ -435,10 +506,12 @@ describe("the one app market", () => {
   });
 
   it("says so in green when the browser authorization comes back and the app is connected", async () => {
+    appConnections(true);
     openMarketHub("apps");
     fixture.install.mockResolvedValue({ ok: true, status: "authorizing", authorizationUrl: "https://auth.example.test/start" });
     fixture.installed.mockReturnValue(false);
     await render();
+    await settle();
     flushSync(() => q("[data-market-template=\"apps:feishu\"] [data-hub-install]")!.click());
     await act(async () => {});
     fixture.installed.mockImplementation((kind: string, id: string) => kind === "apps" && id === "feishu");
@@ -694,6 +767,157 @@ describe("market MCP plugins through the real installer", () => {
     expect(calls.filter((call) => call.path.endsWith("/test"))).toHaveLength(1);
     expect(calls.filter((call) => call.method === "PATCH")).toHaveLength(1);
     expect(q('[data-market-template="mcp:@modelcontextprotocol/fetch"] [data-hub-installed]')).not.toBeNull();
+  });
+});
+
+describe("MCP shelf layout: unified categories, newest first, video pinned", () => {
+  const cardIds = (root: ParentNode) => [...root.querySelectorAll("[data-market-template]")].map((node) => node.getAttribute("data-market-template"));
+
+  it("shows video creation first, then the rest newest first by version date, with unified Chinese-taxonomy labels instead of raw categories", async () => {
+    scriptedMcp(shelfItems);
+    openMarketHub("mcp");
+    await render();
+    const shelf = q("[data-hub-mcp-shelf]")!;
+    expect(shelf.getAttribute("data-phase")).toBe("ready");
+    expect(shelf.getAttribute("data-mcp-active-category")).toBe("all");
+    // Category pills: All first, then video creation first among the shelves, each with the live count.
+    const pills = [...document.querySelectorAll("[data-hub-mcp-category]")];
+    expect(pills.map((pill) => pill.getAttribute("data-hub-mcp-category")).slice(0, 2)).toEqual(["all", "video"]);
+    expect(q('[data-hub-mcp-category="all"] [data-mcp-category-count]')?.textContent).toBe("8");
+    expect(q('[data-hub-mcp-category="video"] [data-mcp-category-count]')?.textContent).toBe("1");
+    expect(q('[data-hub-mcp-category="all"]')!.getAttribute("aria-pressed")).toBe("true");
+    expect(q("[data-hub-mcp-sort]")?.textContent).toBe("Newest first by version date");
+    // Default view: a pinned video shelf, then the newest MCP shelf.
+    expect([...document.querySelectorAll("[data-hub-mcp-section]")].map((section) => section.getAttribute("data-hub-mcp-section"))).toEqual(["video", "latest"]);
+    const video = q('[data-hub-mcp-section="video"]')!;
+    expect(video.querySelectorAll("[data-market-template]")).toHaveLength(1);
+    const douyin = q('[data-market-template="mcp:zephyr/douyin-mcp-server"]')!;
+    expect(video.contains(douyin)).toBe(true);
+    expect(douyin.textContent).toContain("抖音小助手（by 云中江树）");
+    expect(douyin.textContent).toContain("zephyr");
+    expect(douyin.querySelector("[data-market-version]")?.textContent).toBe("2026-11-08");
+    expect(douyin.querySelector("[data-mcp-category-badge]")?.textContent).toBe("Video creation");
+    expect(douyin.textContent).toContain("提取抖音无水印视频链接");
+    // No raw market taxonomy leaks onto the cards (the official icon still comes from the market's icon route).
+    expect(douyin.textContent).not.toContain("entertainment-and-media");
+    expect(douyin.querySelector("img")?.getAttribute("src")).toBe("/api/market/icon?kind=mcp&id=zephyr%2Fdouyin-mcp-server");
+    const latest = q('[data-hub-mcp-section="latest"]')!;
+    // Available entries first: 2026-11-08 ties by title, then older dates; ready entries without an official manifest stay listed too.
+    // The two unavailable entries follow inside the fold, still ordered newest first.
+    expect(cardIds(latest)).toEqual([
+      "mcp:@modelcontextprotocol/fetch", "mcp:acme/private-plugin", "mcp:tencent/10018", "mcp:tencent/11803", "mcp:tencent/10195",
+      "mcp:Launini/ChatPPT-MCP", "mcp:tencent/11555",
+    ]);
+    for (const card of latest.querySelectorAll("[data-market-template]")) {
+      for (const raw of ["browser-automation", "数据库与文件", "开发者工具", "腾讯产品MCP", "社交媒体", "other"]) expect(card.textContent).not.toContain(raw);
+      expect(card.querySelector("[data-mcp-category-badge]")?.textContent).toBeTruthy();
+    }
+    expect(q('[data-market-template="mcp:tencent/10018"] [data-mcp-category-badge]')?.textContent).toBe("Design & creative");
+    expect(q('[data-market-template="mcp:tencent/11803"] [data-mcp-category-badge]')?.textContent).toBe("Documents & office");
+    expect(q('[data-market-template="mcp:tencent/10195"] [data-mcp-category-badge]')?.textContent).toBe("Developer tools");
+    // The fold groups official Unavailable entries with their reason and a disabled badge, never an install button.
+    const fold = latest.querySelector<HTMLDetailsElement>("details[data-hub-mcp-unavailable-group]")!;
+    expect(fold).not.toBeNull();
+    expect(fold.querySelector("summary")!.textContent).toContain("Unavailable (2)");
+    const blocked = cardIds(fold);
+    expect(blocked).toEqual(["mcp:Launini/ChatPPT-MCP", "mcp:tencent/11555"]);
+    for (const id of blocked) {
+      const card = q('[data-market-template="' + id + '"]')!;
+      expect(card.querySelector("[data-hub-install]")).toBeNull();
+      expect(card.querySelector<HTMLButtonElement>("[data-hub-mcp-unavailable]")!.disabled).toBe(true);
+      expect(card.querySelector("[data-mcp-note]")!.textContent!.length).toBeGreaterThan(8);
+    }
+    // Every entry stays visible exactly once: the three shelves never drop a card or show it twice.
+    const allCards = cardIds(q("[data-hub-mcp-shelf]")!);
+    expect(allCards).toHaveLength(8);
+    expect(new Set(allCards).size).toBe(8);
+  });
+
+  it("filters by the unified category pills while the video shelf stays one click away", async () => {
+    scriptedMcp(shelfItems);
+    openMarketHub("mcp");
+    await render();
+    flushSync(() => q('[data-hub-mcp-category="browser"]')!.click());
+    expect(q("[data-hub-mcp-shelf]")!.getAttribute("data-mcp-active-category")).toBe("browser");
+    expect([...document.querySelectorAll("[data-hub-mcp-section]")].map((section) => section.getAttribute("data-hub-mcp-section"))).toEqual(["browser"]);
+    expect(cardIds(q("[data-hub-mcp-shelf]")!)).toEqual(["mcp:@modelcontextprotocol/fetch"]);
+    expect(q('[data-hub-mcp-category="browser"]')!.getAttribute("aria-pressed")).toBe("true");
+    flushSync(() => q('[data-hub-mcp-category="video"]')!.click());
+    expect([...document.querySelectorAll("[data-hub-mcp-section]")].map((section) => section.getAttribute("data-hub-mcp-section"))).toEqual(["video"]);
+    expect(cardIds(q("[data-hub-mcp-shelf]")!)).toEqual(["mcp:zephyr/douyin-mcp-server"]);
+    flushSync(() => q('[data-hub-mcp-category="social"]')!.click());
+    expect([...document.querySelectorAll("[data-hub-mcp-section]")].map((section) => section.getAttribute("data-hub-mcp-section"))).toEqual(["social"]);
+    expect(cardIds(q("[data-hub-mcp-shelf]")!)).toEqual(["mcp:tencent/11555"]);
+    expect(q('[data-hub-mcp-section="social"] [data-hub-mcp-unavailable-group]')).not.toBeNull();
+    // 社交媒体 is social, never video creation.
+    expect(q('[data-market-template="mcp:tencent/11555"]')!.getAttribute("data-mcp-category")).toBe("social");
+    flushSync(() => q('[data-hub-mcp-category="all"]')!.click());
+    expect([...document.querySelectorAll("[data-hub-mcp-section]")].map((section) => section.getAttribute("data-hub-mcp-section"))).toEqual(["video", "latest"]);
+  });
+
+  it("keeps the video shelf with an honest hint when the market has no video MCP yet, and still lists every other entry", async () => {
+    scriptedMcp(shelfItems.filter((entry) => entry.id !== "zephyr/douyin-mcp-server"));
+    openMarketHub("mcp");
+    await render();
+    const video = q('[data-hub-mcp-section="video"]')!;
+    expect(video.querySelectorAll("[data-market-template]")).toHaveLength(0);
+    expect(video.querySelector("[data-hub-mcp-video-hint]")?.textContent).toBe("More video MCP servers will show up here automatically once published.");
+    expect(q('[data-hub-mcp-category="video"] [data-mcp-category-count]')?.textContent).toBe("0");
+    expect(q('[data-hub-mcp-section="latest"]')!.querySelectorAll("[data-market-template]")).toHaveLength(7);
+    // Selecting the empty video pill shows the same hint instead of an empty grid.
+    flushSync(() => q('[data-hub-mcp-category="video"]')!.click());
+    expect(q('[data-hub-mcp-section="video"] [data-hub-mcp-video-hint]')?.textContent).toBe("More video MCP servers will show up here automatically once published.");
+    expect(q("[data-hub-mcp-shelf]")!.querySelectorAll("[data-market-template]")).toHaveLength(0);
+  });
+
+  it("automatically places a newly published video MCP in the pinned shelf from its title, tags or category", async () => {
+    scriptedMcp([
+      ...shelfItems.filter((entry) => entry.id !== "zephyr/douyin-mcp-server"),
+      shelfEntry("future/jianying-helper", "剪映字幕与配音助手", "other", "2026-12-20", { tags: ["other"] }),
+    ]);
+    openMarketHub("mcp");
+    await render();
+    expect(q('[data-hub-mcp-category="video"] [data-mcp-category-count]')?.textContent).toBe("1");
+    const video = q('[data-hub-mcp-section="video"]')!;
+    expect(cardIds(video)).toEqual(["mcp:future/jianying-helper"]);
+    expect(video.querySelector("[data-mcp-category-badge]")?.textContent).toBe("Video creation");
+    expect(video.querySelector("[data-hub-mcp-video-hint]")).toBeNull();
+    // It is not duplicated in the latest shelf, and with no official manifest it offers manual setup rather than a fake install.
+    expect(q('[data-hub-mcp-section="latest"] [data-market-template="mcp:future/jianying-helper"]')).toBeNull();
+    const card = q('[data-market-template="mcp:future/jianying-helper"]')!;
+    expect(card.querySelector("[data-hub-install]")).toBeNull();
+    expect(card.querySelector<HTMLButtonElement>("[data-hub-mcp-no-manifest]")!.disabled).toBe(true);
+    expect(card.querySelector("[data-hub-mcp-manual]")).not.toBeNull();
+  });
+
+  it("filters the MCP shelf with the page search, including the unified category names", async () => {
+    scriptedMcp(shelfItems);
+    openMarketHub("mcp");
+    await render();
+    const input = q('input[aria-label="Search everything"]') as HTMLInputElement;
+    const type = (value: string) => {
+      flushSync(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    type("抖音");
+    await settle();
+    // Searching shows one flat result shelf, no category pills, and only the matching MCP entry.
+    expect(q("[data-hub-mcp-categories]")).toBeNull();
+    expect([...document.querySelectorAll("[data-hub-mcp-section]")].map((section) => section.getAttribute("data-hub-mcp-section"))).toEqual(["search"]);
+    expect(cardIds(q("[data-hub-mcp-shelf]")!)).toEqual(["mcp:zephyr/douyin-mcp-server"]);
+    expect(q("[data-hub-mcp-section-count]")?.textContent).toBe("1");
+    // The unified category label is searchable even when the raw market fields never mention it (Figma is raw 开发者工具).
+    type("Design & creative");
+    await settle();
+    expect(cardIds(q("[data-hub-mcp-shelf]")!)).toEqual(["mcp:tencent/10018"]);
+    type("MySQL");
+    await settle();
+    expect(cardIds(q("[data-hub-mcp-shelf]")!)).toEqual(["mcp:tencent/10195"]);
+    type("no-such-mcp-anywhere");
+    await settle();
+    expect(q("[data-hub-mcp-shelf]")).toBeNull();
   });
 });
 
