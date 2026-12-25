@@ -11,6 +11,7 @@ import { createAndroidDeviceController } from "./android-device.mjs";
 import { finishSpeech, speechBusy, startSpeech, stopSpeech } from "./speech.mjs";
 import { installTalk, isTalkPanel } from "./talk-main.mjs";
 import { createJarvisOrb, isJarvisOrbWindow } from "./jarvis-orb.mjs";
+import { JARVIS_HOTKEYS, registerJarvisHotkey } from "./jarvis-hotkey.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
 import { linuxDisablesGpu } from "./linux-gpu.mjs";
 import { pasteMenuItem } from "./paste-menu-item.mjs";
@@ -2668,7 +2669,7 @@ ipcMain.handle("quick-shot-window:cancel", (event) => {
   active.finish(null);
   return true;
 });
-app.on("will-quit", () => { try { globalShortcut.unregister("Alt+A"); } catch {} try { globalShortcut.unregister("Alt+Space"); } catch {} });
+app.on("will-quit", () => { try { globalShortcut.unregister("Alt+A"); } catch {} try { jarvisHotkeyRegistration?.dispose(); } catch {} try { globalShortcut.unregister("Alt+Space"); } catch {} });
 ipcMain.handle("screen:quick-shot", localOnly("screen:quick-shot", async () => openQuickShot()));
 
 // Renderer-controlled text must never become a process argument: the user reviews and pastes it.
@@ -2847,12 +2848,54 @@ const talk = installTalk({ ipcMain, localOnly, localOrHome, BrowserWindow, apple
   speech: { start: startSpeech, stop: stopSpeech, finish: finishSpeech, busy: speechBusy }, packaged: app.isPackaged, devUrl: DEV_URL, nativeImage, iconPath: APP_ICON, openLink: queueChatLink, reveal: revealForLink, log: slog });
 
 // The Jarvis orb: a transparent, always-on-top particle ball that holds a running Live call while this window is hidden.
+let jarvisHotkeyRegistration = null;
+let jarvisHotkeyStatus = { primary: JARVIS_HOTKEYS.primary, fallback: JARVIS_HOTKEYS.fallback, registered: null, accelerator: null, label: "", usingFallback: false, failures: [] };
 const jarvisOrb = createJarvisOrb({
   BrowserWindow, screen, ipcMain, Menu,
   file: path.join(app.getPath("userData"), "jarvis-orb.json"),
   preloadPath: path.join(__dirname, "jarvis-orb-preload.cjs"),
   orbUrl: () => new URL("/orb.html", app.isPackaged || desktopRemoteAccess ? "http://127.0.0.1:" + SERVER_PORT : DEV_URL).href,
   log: slog,
+});
+
+/**
+ * One Alt+Space press: if the orb is out, fold it back into the main window (the call keeps running). Otherwise bring the
+ * main window to the front (tray, minimized or gone) and ask the page to start a Live call with its selected/most recent
+ * bot, or switch an already running call back into the orb. The page owns the call, so main only delivers the request;
+ * it is queued until the page has loaded, and the preload holds it until the React host subscribes.
+ */
+async function activateJarvisHotkey() {
+  if (desktopShutdownStarted) return;
+  if (jarvisOrb.isActive()) { jarvisOrb.restore("hotkey"); return; }
+  let win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  if (!win) {
+    try { openWindowForLink?.(); } catch (error) { slog(`jarvis hotkey could not open the main window: ${error?.message ?? error}`); }
+    win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  }
+  if (!win) { slog("jarvis hotkey: no main window is available yet"); return; }
+  try {
+    if (desktopTray?.isHidden?.()) desktopTray.show();
+    else {
+      if (typeof win.isMinimized === "function" && win.isMinimized()) win.restore?.();
+      if (!win.isVisible()) win.show();
+      win.focus();
+    }
+  } catch (error) { slog(`jarvis hotkey could not reveal the main window: ${error?.message ?? error}`); }
+  const contents = win.webContents;
+  const deliver = () => { try { if (!win.isDestroyed() && !contents.isDestroyed()) contents.send("jarvis:hotkey"); } catch { /* page went away */ } };
+  try {
+    if (contents.isLoadingMainFrame?.()) contents.once("did-finish-load", deliver);
+    else deliver();
+  } catch (error) { slog(`jarvis hotkey could not reach the page: ${error?.message ?? error}`); }
+}
+
+/** Settings read this to show which accelerator actually works (primary or fallback) and why the primary may be missing. */
+ipcMain.handle("jarvis:hotkey-info", (event) => {
+  if (!jarvisOrb.isActive()) {
+    const sender = BrowserWindow.fromWebContents?.(event.sender);
+    if (!sender || sender.isDestroyed() || isJarvisOrbWindow(sender)) return null;
+  }
+  return { ...jarvisHotkeyStatus, failures: jarvisHotkeyStatus.failures.map((item) => ({ ...item })) };
 });
 
 ipcMain.handle("companion:state", localOnly("companion:state", () => desktopCompanionState()));
@@ -3555,21 +3598,41 @@ app.whenReady().then(async () => {
   }
 registerSiteDomainIpc(ipcMain);
   registerCuaIpc();
-  // Global wake for the computer-control center. The hotkey only reveals the control surface;
-  // it never grants local-computer access or starts an automatic run by itself.
-  let computerWakeRegistered = false;
+  // Alt+Space now belongs to the Jarvis orb: one press starts a Live call (or returns to the running one) and folds the
+  // window into the particle ball. Registration is best-effort: Alt+Space may be owned by Windows or another app, so a
+  // refused primary falls back to Control+Alt+Space, and if both are taken the orb button in the call bar still works.
   try {
-    computerWakeRegistered = globalShortcut.register("Alt+Space", () => {
-      const win = mainWindow;
-      if (!win || win.isDestroyed()) return;
-      if (win.isMinimized()) win.restore();
-      win.show();
-      win.focus();
-      win.webContents.send("computer-control:wake");
-    });
+    jarvisHotkeyRegistration = registerJarvisHotkey({ globalShortcut, onPress: () => { void activateJarvisHotkey(); }, log: (line) => slog(line) });
+    jarvisHotkeyStatus = jarvisHotkeyRegistration.info();
+  } catch (error) {
+    slog(`jarvis hotkey setup failed: ${error?.message ?? error}`);
+  }
+  // Global wake for the computer-control center. Its original Alt+Space now starts the Jarvis call, so it takes the first
+  // free alternative (the talk shortcut and Jarvis fallback may already hold some of these). It only reveals the control
+  // surface; it never grants local-computer access or starts an automatic run by itself.
+  let computerWakeRegistered = false;
+  let computerWakeAccelerator = "Control+Alt+Space";
+  try {
+    for (const accelerator of ["Control+Alt+Space", "Control+Shift+Space", "Alt+Shift+Space"]) {
+      if (globalShortcut.isRegistered?.(accelerator)) continue;
+      let taken = false;
+      try {
+        taken = globalShortcut.register(accelerator, () => {
+          const win = mainWindow;
+          if (!win || win.isDestroyed()) return;
+          if (win.isMinimized()) win.restore();
+          win.show();
+          win.focus();
+          win.webContents.send("computer-control:wake");
+        }) === true;
+      } catch { taken = false; }
+      if (taken) { computerWakeRegistered = true; computerWakeAccelerator = accelerator; break; }
+    }
   } catch { computerWakeRegistered = false; }
+  if (!computerWakeRegistered) slog("computer control wake hotkey unavailable: Ctrl+Alt+Space, Ctrl+Shift+Space and Alt+Shift+Space are taken");
+  else if (computerWakeAccelerator !== "Alt+Space") slog(`computer control wake hotkey moved from Alt+Space to ${computerWakeAccelerator} (Alt+Space now summons Jarvis)`);
   ipcMain.handle("computer-control:status", localOnly("computer-control:status", () => ({
-    accelerator: "Alt+Space", registered: computerWakeRegistered, platform: process.platform,
+    accelerator: computerWakeRegistered ? computerWakeAccelerator : computerWakeAccelerator, registered: computerWakeRegistered, platform: process.platform,
   })));
   androidDevice.registerIpc(ipcMain);
   registerUpdaterIpc({ pageAllowed: updaterPageAllowed });

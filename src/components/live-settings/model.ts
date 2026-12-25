@@ -6,7 +6,7 @@ import { domesticLiveProvider } from "../../../shared/live-providers";
 import {
   LIVE_CALL_HISTORY_CHARS_DEFAULT, LIVE_CALL_HISTORY_TURNS_DEFAULT, resolveLiveCallMemory, type ResolvedLiveCallMemory,
 } from "../../../shared/live-memory";
-import { liveTrackVoices, liveVoiceCompatible, liveVoiceTrackFor, resolveLiveRole } from "../../../shared/live-role";
+import { liveCallActionsAllowed, liveTrackVoices, liveVoiceCompatible, liveVoiceTrackFor, resolveLiveRole } from "../../../shared/live-role";
 import type { LiveRole, LiveSettings, LiveTrackRole, LiveVoiceOption, LiveVoiceTrack } from "../../../shared/live-call-wire";
 
 /** The opening line shown in a fresh call role until the person writes their own. */
@@ -185,7 +185,7 @@ export function buildLiveRole(tracks: Record<LiveVoiceTrack, EditableTrackRole>,
   };
 }
 
-/** Initial draft for a bot, with defaults from the shared memory resolver and off-by-default action permission. */
+/** Initial draft for a bot, with defaults from the shared memory resolver and on-by-default action permission (only a saved explicit false shows off). */
 export function initialLiveDraft(live: LiveSettings, botId: string | undefined): LiveDraftState {
   const stored = botId ? live.roles?.[botId] : undefined;
   return {
@@ -194,7 +194,7 @@ export function initialLiveDraft(live: LiveSettings, botId: string | undefined):
       moss: editableTrackRole(stored, "moss", live),
     },
     memory: resolveLiveCallMemory(stored?.memory),
-    allowCallActions: Boolean(botId && live.allowCallActions?.[botId] === true),
+    allowCallActions: liveCallActionsAllowed(live.allowCallActions, botId),
     readTypedReplies: live.readTypedReplies !== false,
     idleMinutes: live.idleMinutes,
     dirtyRoles: false,

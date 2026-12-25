@@ -166,10 +166,14 @@ describe("building the saved role and the single PATCH body", () => {
     expect(buildLiveRole(custom, memory, "seeduplex").tracks!.moss!.voice).toBe(CUSTOM_UUID);
   });
 
-  it("seeds the draft from saved data with the shared memory defaults and off-by-default action permission", () => {
+  it("seeds the draft from saved data with the shared memory defaults and on-by-default action permission", () => {
     const draft = initialLiveDraft(live(), "atlas");
     expect(draft.memory).toEqual({ historyTurns: 15, historyChars: 12000, includeLongTerm: true, rememberCall: true });
-    expect(draft.allowCallActions).toBe(false);
+    expect(draft.allowCallActions).toBe(true);
+    // Only an explicit false for this bot stays off; another bot's false or a missing bot id does not leak in.
+    expect(initialLiveDraft(live({ allowCallActions: { atlas: false, other: true } }), "atlas").allowCallActions).toBe(false);
+    expect(initialLiveDraft(live({ allowCallActions: { other: false } }), "atlas").allowCallActions).toBe(true);
+    expect(initialLiveDraft(live(), undefined).allowCallActions).toBe(false);
     expect(draft.readTypedReplies).toBe(true);
     expect(draft.idleMinutes).toBe(5);
     expect(draft.dirtyRoles || draft.dirtyAllow || draft.dirtyRead || draft.dirtyIdle).toBe(false);
@@ -193,8 +197,13 @@ describe("building the saved role and the single PATCH body", () => {
       roles: { other: { name: "另一个" }, atlas: buildLiveRole(initialLiveDraft(base, "atlas").tracks, memoryDraft.memory, "moss") },
     });
 
-    const allowDraft = { ...initialLiveDraft(base, "atlas"), allowCallActions: true, dirtyAllow: true };
-    expect(buildLiveSavePatch(base, "atlas", allowDraft)).toEqual({ allowCallActions: { other: true, atlas: true } });
+    // The draft starts on by default; turning this bot off writes an explicit false and keeps the whole map.
+    const allowDraft = { ...initialLiveDraft(base, "atlas"), allowCallActions: false, dirtyAllow: true };
+    expect(buildLiveSavePatch(base, "atlas", allowDraft)).toEqual({ allowCallActions: { other: true, atlas: false } });
+    const offBase = live({ allowCallActions: { other: true, atlas: false } });
+    expect(initialLiveDraft(offBase, "atlas").allowCallActions).toBe(false);
+    const turnedOn = { ...initialLiveDraft(offBase, "atlas"), allowCallActions: true, dirtyAllow: true };
+    expect(buildLiveSavePatch(offBase, "atlas", turnedOn)).toEqual({ allowCallActions: { other: true, atlas: true } });
 
     const readDraft = { ...initialLiveDraft(base, "atlas"), readTypedReplies: false, dirtyRead: true };
     expect(buildLiveSavePatch(base, "atlas", readDraft)).toEqual({ readTypedReplies: false });

@@ -46,7 +46,7 @@ const settingsBody = z.object({
   readTypedReplies: z.boolean().optional(),
   idleMinutes: z.number().int().min(1).max(60).optional(),
   roles: liveRoleMapSchema.optional(),
-  // Per-bot "allow the bot to act for me during a call" map, keyed by bot id. Absent/not true = off. Server-enforced.
+  // Per-bot "allow the bot to act for me during a call" map, keyed by bot id. Whole map is replaced by PATCH; missing entry = on, explicit false = off. Server-enforced.
   allowCallActions: z.record(z.string().regex(/^[\w-]{1,120}$/), z.boolean()).optional(),
 }).strict();
 

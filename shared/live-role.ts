@@ -38,6 +38,17 @@ export function liveVoiceCompatible(track: LiveVoiceTrack, voice: string | undef
   return LIVE_VOICE_UUID_PATTERN.test(asked);
 }
 
+/**
+ * Whether a bot may use its existing tools to act for the person during a Live call.
+ * Default on: a bot missing from the saved map (a new bot, or an older config with no map) may act. Only an explicit
+ * `false` for that bot switches it off; an unknown bot id never acts. The server enforces this when it decides whether
+ * to offer tools to the voice model.
+ */
+export function liveCallActionsAllowed(allowCallActions: Record<string, boolean> | null | undefined, botId: string | null | undefined): boolean {
+  if (!botId) return false;
+  return allowCallActions?.[botId] !== false;
+}
+
 /** One bot's call character after track resolution. Same field names as {@link LiveTrackRole}. */
 export type ResolvedLiveRole = LiveTrackRole;
 

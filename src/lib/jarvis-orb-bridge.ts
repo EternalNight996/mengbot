@@ -10,6 +10,19 @@ export interface JarvisMode {
 
 export type JarvisAction = { type: "mute"; muted: boolean } | { type: "hangup" };
 
+/** Which global accelerator actually summons Jarvis (Alt+Space, else the Ctrl+Alt+Space fallback). */
+export interface JarvisHotkeyInfo {
+  primary: string;
+  fallback: string;
+  /** The accelerator registered with Electron, or null when both were refused (or registration has not run yet). */
+  registered: string | null;
+  accelerator: string | null;
+  label: string;
+  usingFallback: boolean;
+  failures: Array<{ accelerator: string; reason: string }>;
+}
+
+
 export interface JarvisStartResult {
   ok: boolean;
   reason?: string;
@@ -23,6 +36,9 @@ export interface JarvisBridge {
   publish(frame: OrbFrame): void;
   onMode(callback: (mode: JarvisMode) => void): () => void;
   onAction(callback: (action: JarvisAction | null) => void): () => void;
+  /** Alt+Space pressed in the desktop app (buffered by the preload until subscribed). */
+  onHotkey?(callback: () => void): () => void;
+  hotkeyInfo?(): Promise<JarvisHotkeyInfo | null>;
 }
 
 /** Null in a browser preview, on a remote server's page, or on a desktop build that predates the orb. */

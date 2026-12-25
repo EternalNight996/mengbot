@@ -369,6 +369,8 @@ const __APP_VERSION__: string;
         publish(frame: import("../lib/jarvis-orb-state").OrbFrame): void;
         onMode(cb: (mode: import("../lib/jarvis-orb-bridge").JarvisMode) => void): () => void;
         onAction(cb: (action: import("../lib/jarvis-orb-bridge").JarvisAction | null) => void): () => void;
+        onHotkey?(cb: () => void): () => void;
+        hotkeyInfo?(): Promise<import("../lib/jarvis-orb-bridge").JarvisHotkeyInfo | null>;
       };
       onSpeechTranscript(
         cb: (line: { partial?: boolean; text?: string; error?: string }) => void,

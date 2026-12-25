@@ -154,12 +154,12 @@ describe("Call settings dialog: Basics", () => {
       },
       memory: { historyTurns: 5, historyChars: 8000, includeLongTerm: false, rememberCall: false },
     };
-    const updatedLive = { ...settings, roles: { other: otherRole, atlas: expectedRole }, allowCallActions: { atlas: true }, idleMinutes: 10 };
+    const updatedLive = { ...settings, roles: { other: otherRole, atlas: expectedRole }, allowCallActions: { atlas: false }, idleMinutes: 10 };
     const fetchMock = respondWith(updatedLive);
     vi.stubGlobal("fetch", fetchMock);
     const { dialog, dispatch, onClose, value } = await renderDialog(settings);
 
-    // Defaults come from the shared memory resolver; permission is off unless saved as exactly true.
+    // Defaults come from the shared memory resolver; permission is on by default until this bot is explicitly turned off.
     expect(option(dialog, "data-live-memory-turns", "15")?.getAttribute("aria-checked")).toBe("true");
     const charsInput = q<HTMLInputElement>(dialog, "[data-live-memory-chars]")!;
     expect(charsInput.value).toBe("12000");
@@ -168,8 +168,8 @@ describe("Call settings dialog: Basics", () => {
     expect(charsInput.step).toBe("1000");
     expect(q(dialog, "[data-live-memory-long-term]")?.getAttribute("aria-checked")).toBe("true");
     expect(q(dialog, "[data-live-memory-remember-call]")?.getAttribute("aria-checked")).toBe("true");
-    expect(q(dialog, "[data-live-allow-call-actions]")?.getAttribute("aria-checked")).toBe("false");
-    expect(q(dialog, "[data-live-allow-call-actions-help]")?.textContent).toContain("Off: during a call it can only talk and cannot touch any tool or switch. Off is the default.");
+    expect(q(dialog, "[data-live-allow-call-actions]")?.getAttribute("aria-checked")).toBe("true");
+    expect(q(dialog, "[data-live-allow-call-actions-help]")?.textContent).toContain("This is on by default.");
     expect(q<HTMLSelectElement>(dialog, "[data-live-idle-minutes]")?.value).toBe("5");
 
     await click(option(dialog, "data-live-memory-turns", "5"));
@@ -182,9 +182,10 @@ describe("Call settings dialog: Basics", () => {
     expect(q(dialog, "[data-live-memory-long-term]")?.getAttribute("aria-checked")).toBe("false");
     expect(q(dialog, "[data-live-memory-remember-call]")?.getAttribute("aria-checked")).toBe("false");
 
+    // Turn this bot off explicitly: the switch goes off, the copy explains it is scoped to this bot, and the PATCH carries false.
     await click(q(dialog, "[data-live-allow-call-actions]"));
-    expect(q(dialog, "[data-live-allow-call-actions]")?.getAttribute("aria-checked")).toBe("true");
-    expect(q(dialog, "[data-live-allow-call-actions-help]")?.textContent).toContain("still goes through the bot's own permission and approval settings");
+    expect(q(dialog, "[data-live-allow-call-actions]")?.getAttribute("aria-checked")).toBe("false");
+    expect(q(dialog, "[data-live-allow-call-actions-help]")?.textContent).toContain("Off: during a call it can only talk and cannot touch any tool or switch. This is only for this bot");
     expect(q(dialog, "[data-live-allow-call-actions-track]")?.textContent).toContain("only 豆包 Seeduplex calls can act for you");
     // There is no fake two-mode approval picker: only the one real switch exists.
     expect(q(dialog, '[data-live-permissions-card] [role="radiogroup"]')).toBeNull();
@@ -201,7 +202,7 @@ describe("Call settings dialog: Basics", () => {
     expect(path).toBe("/api/live/settings");
     expect(init.method).toBe("PATCH");
     const body = JSON.parse(String(init.body));
-    expect(body).toEqual({ roles: { other: otherRole, atlas: expectedRole }, allowCallActions: { atlas: true }, idleMinutes: 10 });
+    expect(body).toEqual({ roles: { other: otherRole, atlas: expectedRole }, allowCallActions: { atlas: false }, idleMinutes: 10 });
     expect(body).not.toHaveProperty("readTypedReplies");
     expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "configStatus", config: { ...value.state.config, live: updatedLive } });
     expect(onClose).toHaveBeenCalledOnce();

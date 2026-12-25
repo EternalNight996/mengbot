@@ -4,7 +4,7 @@ import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { useStore, type Bot } from "@/state/store";
 import { approvalModeFor, threadApproval } from "../../shared/approval-mode";
 
-/** Header entry + global Alt+Space wake target for hands-on computer control.
+/** Header entry + global wake target for hands-on computer control (the accelerator comes from main; Alt+Space now belongs to Jarvis).
  * This first slice drives the built-in CUA engine only; it never silently grants
  * access: the person explicitly chooses guarded or automatic execution. */
 export function ComputerControlCenter({ bot }: { bot: Bot }) {
@@ -38,6 +38,7 @@ export function ComputerControlCenter({ bot }: { bot: Bot }) {
     return () => clearTimeout(timer);
   }, [selectedHint]);
   if (!api || (capabilities.host.platform !== "win32" && capabilities.host.platform !== "darwin")) return null;
+  const shortcutLabel = (shortcut?.accelerator ?? "Control+Alt+Space").split("+").map((part) => (part === "Control" ? "Ctrl" : part)).join(" + ");
   const local = capabilities.localComputer;
   const ready = local.available === true;
   const instance = state.instances.find((item) => item.instanceId === bot.modelSelection?.instanceId);
@@ -70,7 +71,7 @@ export function ComputerControlCenter({ bot }: { bot: Bot }) {
     <>
       <button type="button" data-tour="computer-control" data-computer-control-trigger
         onClick={() => { setNotice(null); setOpen(true); }}
-        title="电脑控制中心（Alt+Space）" aria-label="电脑控制中心"
+        title={`电脑控制中心（${shortcutLabel}）`} aria-label="电脑控制中心"
         className="relative flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-hairline/50 bg-raised/60 px-2.5 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink">
         <Radio size={15} aria-hidden="true" /><span className="@max-4xl/chathead:hidden">电脑控制</span>
         <span aria-hidden="true" data-computer-control-dot className={`size-1.5 rounded-full ${tone}`} />
@@ -92,7 +93,7 @@ export function ComputerControlCenter({ bot }: { bot: Bot }) {
               <p className="mt-2 text-[11px] leading-relaxed text-ink-secondary">驱动：{ready ? "● 已运行" : "▲ 未就绪，请先在右侧电脑面板启动屏幕控制"} · 当前审批：{mode}{localAssigned ? " · 已分配这台 PC" : " · 尚未分配这台 PC"}</p>
             </div>
             <div className="mt-3 rounded-xl border border-hairline/50 p-3 text-[12px]">
-              <div className="flex items-center gap-2 font-medium"><Radio size={14} aria-hidden="true" /> 快捷唤醒 <kbd className="rounded border border-hairline/60 bg-inset px-1.5 py-0.5 font-mono text-[11px]">Alt + Space</kbd><span className="ml-auto text-[11px] font-normal text-ink-secondary">{shortcut?.registered ? "已启用 · 只唤醒，不自动开火" : "被其他应用占用，热键未生效"}</span></div>
+              <div className="flex items-center gap-2 font-medium"><Radio size={14} aria-hidden="true" /> 快捷唤醒 <kbd data-computer-control-shortcut className="rounded border border-hairline/60 bg-inset px-1.5 py-0.5 font-mono text-[11px]">{shortcutLabel}</kbd><span className="ml-auto text-[11px] font-normal text-ink-secondary">{shortcut?.registered ? "已启用 · 只唤醒，不自动开火" : "被其他应用占用，热键未生效"}</span></div>
             </div>
             {!engineSupports && <p className="mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning">当前机器人使用的引擎/模型不支持电脑工具，请先换用受支持的引擎（如 Claude / Codex 等）。</p>}
             <div className="mt-4 grid gap-2">

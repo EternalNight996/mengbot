@@ -276,7 +276,7 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
     idleMinutes: Number.isInteger(minutes) && minutes! >= 1 && minutes! <= 60 ? minutes! : LIVE_IDLE_MINUTES_DEFAULT,
     ...(cfg.live?.roles && Object.keys(cfg.live.roles).length ? { roles: structuredClone(cfg.live.roles) } : {}),
     ...(activeVoice ? { activeVoice } : {}),
-    // Per-bot action permission map, echoed so the UI can show and edit it. Absent = off for every bot.
+    // Per-bot action permission map, echoed so the UI can show and edit it. Absent = every bot on by default; explicit false = off for that bot.
     ...(allowCallActions && Object.keys(allowCallActions).length ? { allowCallActions: { ...allowCallActions } } : {}),
   };
 }

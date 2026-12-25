@@ -1,7 +1,7 @@
 // The Jarvis orb window's only script. It draws the particle ball on a transparent Canvas 2D surface and renders the
 // small call panel; it never touches audio or the call itself, only the narrow window.jarvisOrb bridge main exposes.
 import "./orb.css";
-import { orbMix, orbRgba, orbTheme, orbWords, resolveOrbLanguage, type OrbMotion, type Rgb } from "./lib/jarvis-orb-theme";
+import { orbColorStep, orbColors, orbMix, orbRgba, orbTheme, orbWords, resolveOrbLanguage, type OrbColors, type OrbMotion, type Rgb } from "./lib/jarvis-orb-theme";
 import { ORB_ACTIVITIES, ORB_DEFAULT_SETTINGS, type OrbActivity, type OrbFrame, type OrbSettings } from "./lib/jarvis-orb-state";
 
 interface OrbLayout { panelWidth: number; panelHeight: number; gap: number }
@@ -308,13 +308,30 @@ rememberInput.addEventListener("change", () => {
   queueSettings({ rememberPosition: settings.rememberPosition });
 });
 
-// ---- Canvas 2D particles ----
+// ---- Canvas 2D: a deep-space glass sphere, luminous core, layered particles, aurora ribbons and a fine outer ring ----
 const TAU = Math.PI * 2;
 const ctx = canvas.getContext("2d");
 const reducedMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const PARTICLE_COUNT = 148;
+const MOTE_COUNT = 20;
+const STAR_COUNT = 66;
+const DUST_COUNT = 86;
+/** Glow room outside the glass edge for the halo, ticks, spectrum arcs and sound rings. */
+const OUTER_MARGIN = 8;
 
-interface Particle { angle: number; radius: number; speed: number; size: number; twinkle: number; phase: number; mix: number; depth: number }
+type ParticleLayer = "dust" | "star" | "mote";
+interface Particle {
+  layer: ParticleLayer;
+  angle: number;
+  radius: number;
+  speed: number;
+  size: number;
+  twinkle: number;
+  phase: number;
+  mix: number;
+  depth: number;
+  eccentricity: number;
+  flatten: number;
+}
 
 function seeded(seed: number): () => number {
   let state = seed >>> 0;
@@ -324,23 +341,21 @@ function seeded(seed: number): () => number {
   };
 }
 
-/** Fixed seed: the same constellation every time, so the ball feels like one object rather than a new random cloud. */
+/** Fixed seed: the same constellation each launch, so it reads as one object rather than a fresh random cloud. */
 const particles: Particle[] = (() => {
   const random = seeded(0x4a415256);
   const list: Particle[] = [];
-  for (let index = 0; index < PARTICLE_COUNT; index += 1) {
-    const radius = Math.sqrt(random()) * 0.82 + 0.05;
-    const direction = random() < 0.86 ? 1 : -0.6;
-    list.push({
-      angle: random() * TAU,
-      radius,
-      speed: direction * (0.38 + random() * 1.05) * (0.55 + 0.75 / (radius + 0.35)),
-      size: 0.65 + random() * random() * 2.1,
-      twinkle: 0.7 + random() * 2.4,
-      phase: random() * TAU,
-      mix: random(),
-      depth: 0.42 + random() * 0.58,
-    });
+  for (let index = 0; index < MOTE_COUNT; index += 1) {
+    const radius = 0.3 + random() * 0.46;
+    list.push({ layer: "mote", angle: random() * TAU, radius, speed: (random() < 0.8 ? 1 : -0.7) * (0.7 + random() * 0.7), size: 1.25 + random() * 1.15, twinkle: 0.8 + random() * 1.4, phase: random() * TAU, mix: 0.45 + random() * 0.5, depth: 0.74 + random() * 0.26, eccentricity: 0.05 + random() * 0.1, flatten: 0.86 + random() * 0.14 });
+  }
+  for (let index = 0; index < STAR_COUNT; index += 1) {
+    const radius = 0.24 + random() * 0.58;
+    list.push({ layer: "star", angle: random() * TAU, radius, speed: (random() < 0.86 ? 1 : -0.55) * (0.42 + random() * 0.9) * (0.55 + 0.62 / (radius + 0.3)), size: 0.7 + random() * 1.05, twinkle: 0.55 + random() * 1.9, phase: random() * TAU, mix: random(), depth: 0.42 + random() * 0.44, eccentricity: 0.06 + random() * 0.14, flatten: 0.8 + random() * 0.2 });
+  }
+  for (let index = 0; index < DUST_COUNT; index += 1) {
+    const radius = Math.sqrt(random()) * 0.84 + 0.08;
+    list.push({ layer: "dust", angle: random() * TAU, radius, speed: (random() < 0.7 ? 1 : -0.5) * (0.22 + random() * 0.52), size: 0.38 + random() * 0.62, twinkle: 0.45 + random() * 1.5, phase: random() * TAU, mix: random() * 0.75, depth: 0.22 + random() * 0.34, eccentricity: 0.04 + random() * 0.12, flatten: 0.78 + random() * 0.22 });
   }
   return list;
 })();
@@ -351,13 +366,14 @@ function resizeCanvas(): void {
   const rect = orbEl.getBoundingClientRect();
   const width = Math.max(1, Math.round(rect.width || settings.size));
   const height = Math.max(1, Math.round(rect.height || settings.size));
-  const ratio = clamp(window.devicePixelRatio || 1, 1, 2.5);
+  const ratio = clamp(window.devicePixelRatio || 1, 1, 3);
   canvasWidth = width;
   canvasHeight = height;
   const pixelWidth = Math.round(width * ratio);
   const pixelHeight = Math.round(height * ratio);
   if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
   if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+  // Work in CSS pixels on a crisp backing store; redrawing at devicePixelRatio on every resize keeps text-like glow edges clean on HiDPI screens.
   ctx?.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
 if (typeof ResizeObserver === "function") new ResizeObserver(resizeCanvas).observe(orbEl);
@@ -366,58 +382,127 @@ window.addEventListener("resize", resizeCanvas);
 let elapsed = 0;
 let spinPhase = 0;
 let lastFrameAt = performance.now();
+/** Palette actually on screen, eased toward the active state's palette so cyan → violet → amber never snaps. */
+let displayColors: OrbColors = orbColors(orbTheme("idle"));
+
+/** Three soft aurora currents behind the particles: wide, low-alpha strokes with a brighter filament inside. */
+function drawAurora(R: number, t: number, motion: OrbMotion, energy: number, brightness: number, colors: OrbColors): void {
+  ctx!.save();
+  ctx!.globalCompositeOperation = "lighter";
+  ctx!.lineCap = "round";
+  const thinking = motion === "swirl";
+  const segments = 40;
+  for (let ribbon = 0; ribbon < 3; ribbon += 1) {
+    const direction = ribbon % 2 === 0 ? 1 : -1;
+    const base = t * (thinking ? 0.6 + ribbon * 0.12 : motion === "ripple" ? 0.2 + energy * 0.35 : 0.14) * direction + ribbon * (TAU / 3);
+    const inner = thinking ? 0.3 : 0.48;
+    const span = thinking ? 1.9 : 2.15;
+    const points: Array<{ x: number; y: number }> = [];
+    for (let index = 0; index <= segments; index += 1) {
+      const u = index / segments;
+      const angle = base + u * span;
+      const wave = Math.sin(u * TAU * 1.35 + t * (thinking ? 2.1 : 0.8) + ribbon * 1.9);
+      const breathe = 0.5 + 0.5 * Math.sin(t * (thinking ? 2.4 : 1.1) + ribbon * 2.1);
+      const radius = R * (inner + 0.1 * wave + ribbon * 0.05 + 0.04 * breathe + (thinking ? 0.03 * Math.sin(u * 7 + t * 2.6) : energy * 0.035));
+      points.push({ x: Math.cos(angle) * radius, y: Math.sin(angle) * radius * 0.94 });
+    }
+    const trace = () => {
+      ctx!.beginPath();
+      ctx!.moveTo(points[0]!.x, points[0]!.y);
+      for (let index = 1; index < points.length - 1; index += 1) {
+        const current = points[index]!;
+        const next = points[index + 1]!;
+        ctx!.quadraticCurveTo(current.x, current.y, (current.x + next.x) / 2, (current.y + next.y) / 2);
+      }
+      const last = points[points.length - 1]!;
+      ctx!.lineTo(last.x, last.y);
+    };
+    const strength = (0.6 + 0.4 * brightness) * (1 - ribbon * 0.18);
+    trace();
+    ctx!.strokeStyle = orbRgba(colors.primary, 0.07 * strength);
+    ctx!.lineWidth = R * 0.2;
+    ctx!.stroke();
+    trace();
+    ctx!.strokeStyle = orbRgba(colors.primary, 0.11 * strength);
+    ctx!.lineWidth = R * 0.068;
+    ctx!.stroke();
+    trace();
+    ctx!.strokeStyle = orbRgba(colors.secondary, 0.26 * strength);
+    ctx!.lineWidth = Math.max(0.75, R * 0.017);
+    ctx!.stroke();
+  }
+  ctx!.restore();
+}
+
+/** Soft radial cloud used for the inner core and the drifting nebula patches. */
+function softBlob(x: number, y: number, radius: number, color: Rgb, alpha: number): void {
+  if (alpha <= 0.002 || radius <= 0) return;
+  const gradient = ctx!.createRadialGradient(x, y, 0, x, y, radius);
+  gradient.addColorStop(0, orbRgba(color, alpha));
+  gradient.addColorStop(0.42, orbRgba(color, alpha * 0.5));
+  gradient.addColorStop(1, orbRgba(color, 0));
+  ctx!.fillStyle = gradient;
+  ctx!.beginPath();
+  ctx!.arc(x, y, radius, 0, TAU);
+  ctx!.fill();
+}
 
 function drawSphere(dt: number): void {
   if (!ctx) return;
   const width = canvasWidth;
   const height = canvasHeight;
-  const R = Math.max(8, Math.min(width, height) / 2 - 5);
-  const unit = R / 50;
+  const R = Math.max(8, Math.min(width, height) / 2 - OUTER_MARGIN);
+  const unit = R / 48;
   const theme = orbTheme(frame.activity);
   const motion: OrbMotion = theme.motion;
   const t = elapsed;
+  displayColors = orbColorStep(displayColors, orbColors(theme), dt * 1000, reducedMotion ? 12 : 5.5);
+  const colors = displayColors;
   const energy = motion === "ripple" ? frame.play : motion === "breathe" && frame.activity === "listening" ? frame.mic : Math.max(frame.mic, frame.play) * 0.5;
   ctx.clearRect(0, 0, width, height);
   ctx.save();
   ctx.translate(width / 2, height / 2);
+  if (motion === "shake") ctx.translate(Math.sin(t * 57) * 1.6 * unit, Math.cos(t * 43) * 1.2 * unit);
 
-  // A light shake for errors only; everything else stays perfectly steady while drawing elsewhere.
-  if (motion === "shake") ctx.translate(Math.sin(t * 57) * 1.7, Math.cos(t * 43) * 1.3);
-
-  let spinSpeed = 0.36;
+  let spinSpeed = 0.34;
   let radialScale = 1;
   let brightness = 0.82;
   let halo = 0.4;
+  let corePulse = 0.5;
   switch (motion) {
     case "breathe": {
-      const breath = 0.5 + 0.5 * Math.sin(t * 1.55);
+      const breath = 0.5 + 0.5 * Math.sin(t * 1.45);
       const listening = frame.activity === "listening";
-      spinSpeed = listening ? 0.5 + frame.mic * 1.5 : 0.34 + frame.mic * 0.45;
-      radialScale = 1 + 0.028 * Math.sin(t * 1.55) + (listening ? frame.mic * 0.085 : frame.mic * 0.035);
-      brightness = listening ? 0.8 + frame.mic * 0.22 : 0.76 + 0.08 * breath;
-      halo = listening ? 0.46 + frame.mic * 0.38 : 0.34 + 0.16 * breath + frame.mic * 0.12;
+      spinSpeed = listening ? 0.5 + frame.mic * 1.45 : 0.32 + frame.mic * 0.42;
+      radialScale = 1 + 0.026 * Math.sin(t * 1.45) + (listening ? frame.mic * 0.07 : frame.mic * 0.03);
+      brightness = listening ? 0.8 + frame.mic * 0.2 : 0.76 + 0.08 * breath;
+      halo = listening ? 0.46 + frame.mic * 0.36 : 0.34 + 0.16 * breath + frame.mic * 0.1;
+      corePulse = listening ? 0.52 + 0.36 * breath + frame.mic * 0.28 : 0.5 + 0.28 * breath;
       break;
     }
     case "swirl": {
-      spinSpeed = 3.1 + 0.5 * Math.sin(t * 1.2);
-      radialScale = 0.58 + 0.12 * Math.sin(t * 1.75) + 0.04 * Math.sin(t * 3.3);
+      spinSpeed = 3.4 + 0.6 * Math.sin(t * 1.2);
+      radialScale = 0.6 + 0.11 * Math.sin(t * 1.8) + 0.04 * Math.sin(t * 3.4);
       brightness = 0.9 + 0.1 * Math.sin(t * 2.4);
       halo = 0.5 + 0.12 * Math.sin(t * 2.1);
+      corePulse = 0.72 + 0.24 * Math.sin(t * 2.2);
       break;
     }
     case "pulse": {
-      const beat = 0.5 + 0.5 * Math.sin(t * 6.2);
-      spinSpeed = 1.3;
-      radialScale = 1 + 0.036 * Math.sin(t * 6.2) + 0.014 * Math.sin(t * 2.3);
+      const beat = 0.5 + 0.5 * Math.sin(t * 5.8);
+      spinSpeed = 1.35;
+      radialScale = 1 + 0.034 * Math.sin(t * 5.8) + 0.013 * Math.sin(t * 2.3);
       brightness = 0.86 + 0.14 * beat;
       halo = 0.46 + 0.24 * beat;
+      corePulse = 0.56 + 0.34 * beat;
       break;
     }
     case "ripple": {
-      spinSpeed = 0.7 + energy * 1.6;
-      radialScale = 1 + energy * (0.105 + 0.045 * Math.sin(t * 8.5));
+      spinSpeed = 0.7 + energy * 1.5;
+      radialScale = 1 + energy * (0.095 + 0.04 * Math.sin(t * 8.2));
       brightness = 0.72 + energy * 0.28;
       halo = 0.36 + 0.46 * energy;
+      corePulse = 0.34 + 0.66 * energy;
       break;
     }
     case "shake": {
@@ -425,30 +510,39 @@ function drawSphere(dt: number): void {
       radialScale = 1;
       brightness = 0.8;
       halo = 0.42 + 0.16 * Math.abs(Math.sin(t * 9));
+      corePulse = 0.55 + 0.15 * Math.abs(Math.sin(t * 9));
       break;
     }
   }
   spinPhase += dt * spinSpeed;
 
-  // Outer aura: a soft halo just outside the glass, brighter with voice or motion.
-  const aura = ctx.createRadialGradient(0, 0, R * 0.55, 0, 0, R + 5);
-  aura.addColorStop(0, orbRgba(theme.primary, 0));
-  aura.addColorStop(0.72, orbRgba(theme.primary, halo * 0.52));
-  aura.addColorStop(0.86, orbRgba(theme.primary, halo * 0.34));
-  aura.addColorStop(1, orbRgba(theme.primary, 0));
+  // 1. Outer aura: a soft coloured mist hugging the glass.
+  const aura = ctx.createRadialGradient(0, 0, R * 0.62, 0, 0, R + OUTER_MARGIN);
+  aura.addColorStop(0, orbRgba(colors.primary, 0));
+  aura.addColorStop(0.58, orbRgba(colors.primary, halo * 0.46));
+  aura.addColorStop(0.78, orbRgba(colors.primary, halo * 0.28));
+  aura.addColorStop(1, orbRgba(colors.primary, 0));
   ctx.fillStyle = aura;
   ctx.beginPath();
-  ctx.arc(0, 0, R + 5, 0, TAU);
+  ctx.arc(0, 0, R + OUTER_MARGIN, 0, TAU);
   ctx.fill();
 
-  // Dark glass: nearly black at the rim, faintly blue at the lit upper-left.
-  const glass = ctx.createRadialGradient(-R * 0.28, -R * 0.32, R * 0.04, 0, 0, R);
-  glass.addColorStop(0, "rgba(30, 42, 60, 0.97)");
-  glass.addColorStop(0.5, "rgba(12, 20, 32, 0.975)");
-  glass.addColorStop(1, "rgba(4, 8, 14, 0.985)");
+  // 2. Deep-space glass body: blue-black rim, lit upper-left, with a faint state-coloured sheen.
+  const glass = ctx.createRadialGradient(-R * 0.3, -R * 0.34, R * 0.04, 0, 0, R);
+  glass.addColorStop(0, "rgba(26, 46, 82, 0.965)");
+  glass.addColorStop(0.34, "rgba(10, 24, 48, 0.972)");
+  glass.addColorStop(0.7, "rgba(5, 13, 28, 0.98)");
+  glass.addColorStop(1, "rgba(2, 6, 15, 0.988)");
   ctx.beginPath();
   ctx.arc(0, 0, R, 0, TAU);
   ctx.fillStyle = glass;
+  ctx.fill();
+
+  const sheen = ctx.createLinearGradient(-R, -R, R, R);
+  sheen.addColorStop(0, orbRgba(colors.secondary, 0.12 + halo * 0.1));
+  sheen.addColorStop(0.42, "rgba(255,255,255,0)");
+  sheen.addColorStop(1, orbRgba(colors.primary, 0.06));
+  ctx.fillStyle = sheen;
   ctx.fill();
 
   ctx.save();
@@ -456,123 +550,271 @@ function drawSphere(dt: number): void {
   ctx.arc(0, 0, R, 0, TAU);
   ctx.clip();
 
-  // Interior tint that follows the current state.
-  const tint = ctx.createRadialGradient(0, R * 0.08, R * 0.05, 0, 0, R);
-  tint.addColorStop(0, orbRgba(theme.primary, 0.11 + halo * 0.14));
-  tint.addColorStop(0.62, orbRgba(theme.primary, 0.035));
-  tint.addColorStop(1, orbRgba(theme.primary, 0));
+  // 3. Interior: tint, drifting nebula clouds and aurora currents, all additive so they glow instead of muddying.
+  const tint = ctx.createRadialGradient(0, R * 0.1, R * 0.04, 0, 0, R);
+  tint.addColorStop(0, orbRgba(colors.primary, 0.12 + halo * 0.12));
+  tint.addColorStop(0.62, orbRgba(colors.primary, 0.035));
+  tint.addColorStop(1, orbRgba(colors.primary, 0));
   ctx.fillStyle = tint;
   ctx.fillRect(-R, -R, R * 2, R * 2);
 
-  // Speaking: rings spread outward with the bot's voice. Acting: one soft amber wave per pulse.
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  softBlob(Math.cos(t * 0.11 + 0.4) * R * 0.36, Math.sin(t * 0.09 + 1.1) * R * 0.32, R * 0.66, colors.primary, 0.075 + halo * 0.05);
+  softBlob(Math.cos(-t * 0.08 + 2.6) * R * 0.38, Math.sin(-t * 0.07 + 0.4) * R * 0.34, R * 0.52, colors.secondary, 0.055 + halo * 0.04);
+  ctx.restore();
+
+  drawAurora(R, t, motion, energy, brightness, colors);
+
+  // 4. Activity waves inside the glass.
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
   if (motion === "ripple") {
     for (let ring = 0; ring < 3; ring += 1) {
-      const phase = (t * 0.82 + ring / 3) % 1;
-      const radius = R * (0.2 + phase * 0.75);
+      const phase = (t * 0.8 + ring / 3) % 1;
+      const radius = R * (0.2 + phase * 0.76);
       ctx.beginPath();
       ctx.arc(0, 0, radius, 0, TAU);
-      ctx.strokeStyle = orbRgba(theme.primary, (1 - phase) * (0.1 + 0.46 * energy));
-      ctx.lineWidth = 1.1 + energy * 1.4;
+      ctx.strokeStyle = orbRgba(colors.primary, (1 - phase) * (0.08 + 0.4 * energy));
+      ctx.lineWidth = 1 + energy * 1.3;
       ctx.stroke();
     }
   } else if (motion === "pulse") {
-    const phase = (t * 0.95) % 1;
+    const phase = (t * 0.92) % 1;
     ctx.beginPath();
     ctx.arc(0, 0, R * (0.34 + phase * 0.62), 0, TAU);
-    ctx.strokeStyle = orbRgba(theme.primary, (1 - phase) * 0.3);
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = orbRgba(colors.primary, (1 - phase) * 0.28);
+    ctx.lineWidth = 1.05;
     ctx.stroke();
   } else if (motion === "breathe" && frame.activity === "listening" && frame.mic > 0.04) {
     ctx.beginPath();
     ctx.arc(0, 0, R * (0.68 + frame.mic * 0.12), 0, TAU);
-    ctx.strokeStyle = orbRgba(theme.primary, 0.08 + frame.mic * 0.24);
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = orbRgba(colors.primary, 0.08 + frame.mic * 0.24);
+    ctx.lineWidth = 1.05;
     ctx.stroke();
-  }
-
-  // The core glow sits under the particles.
-  const corePulse = motion === "ripple" ? 0.3 + 0.7 * energy
-    : motion === "pulse" ? 0.55 + 0.35 * (0.5 + 0.5 * Math.sin(t * 6.2))
-    : motion === "swirl" ? 0.72 + 0.24 * Math.sin(t * 2.1)
-    : motion === "shake" ? 0.55 + 0.15 * Math.abs(Math.sin(t * 9))
-    : 0.5 + 0.28 * (0.5 + 0.5 * Math.sin(t * 1.55));
-  const coreRadius = R * (motion === "swirl" ? 0.3 + 0.06 * Math.sin(t * 1.4) : motion === "ripple" ? 0.27 + energy * 0.12 : 0.3 + 0.05 * (motion === "breathe" && frame.activity === "listening" ? frame.mic : 0));
-  const core = ctx.createRadialGradient(0, 0, 0, 0, 0, coreRadius);
-  core.addColorStop(0, orbRgba(theme.secondary, clamp(0.5 * corePulse + (motion === "ripple" ? energy * 0.22 : 0), 0, 0.92)));
-  core.addColorStop(0.42, orbRgba(theme.primary, 0.3 * corePulse));
-  core.addColorStop(1, orbRgba(theme.primary, 0));
-  ctx.fillStyle = core;
-  ctx.beginPath();
-  ctx.arc(0, 0, coreRadius, 0, TAU);
-  ctx.fill();
-
-  const orbitMax = R * 0.8;
-  for (const particle of particles) {
-    let radius = particle.radius * radialScale + 0.018 * Math.sin(t * 0.9 + particle.phase);
-    if (motion === "ripple") radius += energy * 0.04 * Math.sin(t * 9 + particle.phase);
-    if (motion === "swirl") radius += 0.035 * Math.sin(t * 2.2 + particle.phase);
-    const distance = clamp(radius, 0.03, 0.99) * orbitMax;
-    const angle = particle.angle + spinPhase * particle.speed;
-    let x = Math.cos(angle) * distance;
-    let y = Math.sin(angle) * distance;
-    if (motion === "shake") {
-      x += Math.sin(t * 61 + particle.phase * 7) * 1.5 * particle.depth;
-      y += Math.cos(t * 53 + particle.phase * 5) * 1.4 * particle.depth;
-    }
-    const twinkle = 0.55 + 0.45 * Math.sin(t * particle.twinkle + particle.phase);
-    const alpha = clamp((0.3 + 0.52 * particle.depth) * (0.5 + 0.5 * twinkle) * (0.72 + 0.4 * brightness), 0.05, 0.95);
-    const color: Rgb = orbMix(theme.primary, theme.secondary, particle.mix * (0.35 + 0.55 * brightness));
-    const size = particle.size * unit * (0.78 + 0.3 * particle.depth) * (motion === "ripple" ? 1 + energy * 0.35 : 1);
-    ctx.beginPath();
-    ctx.arc(x, y, size, 0, TAU);
-    ctx.fillStyle = orbRgba(color, alpha);
-    ctx.fill();
-    if (size > 1.55 * unit) {
+  } else if (motion === "swirl") {
+    // Thin spiral arms tighten toward the centre while thinking.
+    for (let arm = 0; arm < 2; arm += 1) {
+      const start = t * 1.6 + arm * Math.PI;
       ctx.beginPath();
-      ctx.arc(x, y, size * 2.4, 0, TAU);
-      ctx.fillStyle = orbRgba(color, alpha * 0.13);
-      ctx.fill();
+      const steps = 26;
+      for (let step = 0; step <= steps; step += 1) {
+        const u = step / steps;
+        const angle = start + u * 2.4;
+        const radius = R * (0.14 + u * 0.46) * (0.94 + 0.06 * Math.sin(t * 2 + u * 5));
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius * 0.92;
+        if (step === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = orbRgba(colors.secondary, 0.16);
+      ctx.lineWidth = 1.2 * unit;
+      ctx.lineCap = "round";
+      ctx.stroke();
     }
   }
   ctx.restore();
 
-  // Glass edge and the curved highlight at the upper left.
+  // 5. Inner core: a breathing luminous heart with a small satellite glow orbiting it.
+  const coreRadius = R * (motion === "swirl" ? 0.27 + 0.055 * Math.sin(t * 1.5) : motion === "ripple" ? 0.25 + energy * 0.13 : 0.27 + 0.045 * Math.sin(t * 1.45) + (motion === "breathe" && frame.activity === "listening" ? frame.mic * 0.045 : 0));
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  softBlob(Math.sin(t * 0.7) * R * 0.025, Math.cos(t * 0.6) * R * 0.02, coreRadius * 1.55, colors.secondary, clamp(0.52 * corePulse + (motion === "ripple" ? energy * 0.2 : 0), 0, 0.94));
+  softBlob(0, 0, coreRadius * 0.72, [255, 255, 255], 0.16 + 0.26 * corePulse);
+  const orbit = t * (motion === "swirl" ? 3.6 : 0.9 + energy * 0.8) + (motion === "shake" ? Math.sin(t * 9) * 0.6 : 0);
+  const satellite = coreRadius * (motion === "swirl" ? 0.9 : 0.74);
+  softBlob(Math.cos(orbit) * satellite, Math.sin(orbit) * satellite * 0.8, coreRadius * 0.55, colors.primary, 0.34 * corePulse + 0.12);
+  ctx.restore();
+
+  // 6. Particles: far dust, orbiting stars and a few bright motes, all depth-sorted by size and alpha.
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (const particle of particles) {
+    let radius = particle.radius + 0.018 * Math.sin(t * 0.85 + particle.phase);
+    if (motion === "ripple") radius += energy * 0.036 * Math.sin(t * 8.5 + particle.phase);
+    if (motion === "swirl") radius += 0.03 * Math.sin(t * 2.2 + particle.phase) - (particle.layer === "dust" ? 0.03 : 0);
+    const distance = clamp(radius, 0.04, 0.985) * radialScale * R * 0.86;
+    const angle = particle.angle + spinPhase * particle.speed + particle.eccentricity * Math.sin(t * 0.6 + particle.phase);
+    let x = Math.cos(angle) * distance;
+    let y = Math.sin(angle) * distance * particle.flatten;
+    if (motion === "shake") {
+      x += Math.sin(t * 61 + particle.phase * 7) * 1.3 * unit * particle.depth;
+      y += Math.cos(t * 53 + particle.phase * 5) * 1.2 * unit * particle.depth;
+    }
+    const twinkle = 0.5 + 0.5 * Math.sin(t * particle.twinkle + particle.phase);
+    const baseAlpha = particle.layer === "mote" ? 0.62 : particle.layer === "star" ? 0.52 : 0.34;
+    const alpha = clamp(baseAlpha * (0.42 + 0.58 * twinkle) * (0.66 + 0.44 * brightness) * (0.5 + 0.5 * particle.depth) * 1.55, 0.04, 0.96);
+    const color: Rgb = orbMix(colors.primary, colors.secondary, particle.mix * (0.35 + 0.55 * brightness));
+    const size = particle.size * unit * (0.72 + 0.32 * particle.depth) * (motion === "ripple" ? 1 + energy * 0.3 : 1);
+    if (particle.layer === "mote") {
+      // Bright motes: a soft additive bloom plus a crisp bright point.
+      ctx.fillStyle = orbRgba(color, alpha * 0.16);
+      ctx.beginPath();
+      ctx.arc(x, y, size * 3.2, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = orbRgba(color, alpha * 0.36);
+      ctx.beginPath();
+      ctx.arc(x, y, size * 1.7, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = orbRgba(orbMix(color, [255, 255, 255], 0.35), alpha);
+      ctx.beginPath();
+      ctx.arc(x, y, size * 0.72, 0, TAU);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = orbRgba(color, alpha);
+      ctx.beginPath();
+      ctx.arc(x, y, size, 0, TAU);
+      ctx.fill();
+      if (particle.layer === "star" && size > 1.15 * unit) {
+        ctx.fillStyle = orbRgba(color, alpha * 0.12);
+        ctx.beginPath();
+        ctx.arc(x, y, size * 2.4, 0, TAU);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+
+  // 7. Depth vignette near the rim, so the glass reads as a sphere rather than a flat disc.
+  const vignette = ctx.createRadialGradient(0, 0, R * 0.62, 0, 0, R);
+  vignette.addColorStop(0, "rgba(0, 3, 10, 0)");
+  vignette.addColorStop(0.84, "rgba(0, 3, 10, 0.22)");
+  vignette.addColorStop(1, "rgba(0, 2, 8, 0.62)");
+  ctx.fillStyle = vignette;
+  ctx.fillRect(-R, -R, R * 2, R * 2);
+
+  // 8. Glass reflections: a broad soft sheen and a small bright glint at the upper left, a coloured bounce at the lower right.
+  ctx.save();
+  ctx.translate(-R * 0.3, -R * 0.37);
+  ctx.scale(1, 0.62);
+  const sheenSpot = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.56);
+  sheenSpot.addColorStop(0, "rgba(255, 255, 255, 0.23)");
+  sheenSpot.addColorStop(0.45, "rgba(230, 244, 255, 0.085)");
+  sheenSpot.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = sheenSpot;
+  ctx.beginPath();
+  ctx.arc(0, 0, R * 0.56, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.translate(-R * 0.38, -R * 0.46);
+  ctx.rotate(-0.5);
+  ctx.scale(1, 0.42);
+  const glint = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.2);
+  glint.addColorStop(0, "rgba(255, 255, 255, 0.5)");
+  glint.addColorStop(0.5, "rgba(255, 255, 255, 0.16)");
+  glint.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = glint;
+  ctx.beginPath();
+  ctx.arc(0, 0, R * 0.2, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  softBlob(R * 0.42, R * 0.5, R * 0.55, colors.primary, 0.1 + halo * 0.12);
+  ctx.restore();
+  ctx.restore();
+
+  // 9. Edges: crisp rim, white top-left highlight arc, coloured lower-right bounce arc.
   ctx.beginPath();
   ctx.arc(0, 0, R, 0, TAU);
-  ctx.strokeStyle = orbRgba(theme.rim, 0.32 + halo * 0.26);
-  ctx.lineWidth = Math.max(1, 1.15 * unit);
+  ctx.strokeStyle = orbRgba(colors.rim, 0.34 + halo * 0.24);
+  ctx.lineWidth = Math.max(1, 1.05 * unit);
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(0, 0, R - 1.9 * unit, Math.PI * 1.07, Math.PI * 1.6);
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.32)";
-  ctx.lineWidth = 1.4 * unit;
+  ctx.arc(0, 0, R - 1.7 * unit, Math.PI * 1.07, Math.PI * 1.6);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.42)";
+  ctx.lineWidth = 1.3 * unit;
+  ctx.lineCap = "round";
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, R - 1.4 * unit, Math.PI * 0.12, Math.PI * 0.52);
+  ctx.strokeStyle = orbRgba(colors.primary, 0.26 + halo * 0.2);
+  ctx.lineWidth = 1.2 * unit;
   ctx.lineCap = "round";
   ctx.stroke();
 
-  // Acting on the computer: a thin amber ring with a rotating progress arc.
+  // 10. Fine outer halo ring, dial ticks and voice-reactive spectrum arcs outside the glass.
+  const ringRadius = R + 2.3;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.beginPath();
+  ctx.arc(0, 0, ringRadius, 0, TAU);
+  ctx.strokeStyle = orbRgba(colors.rim, 0.16 + halo * 0.14);
+  ctx.lineWidth = Math.max(0.75, 0.8 * unit);
+  ctx.stroke();
+  const tickCount = 48;
+  for (let tick = 0; tick < tickCount; tick += 1) {
+    const angle = (tick / tickCount) * TAU - Math.PI / 2;
+    const major = tick % 6 === 0;
+    const inner = ringRadius + 1.1;
+    const outer = ringRadius + (major ? 2.7 : 1.9);
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+    ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+    ctx.strokeStyle = orbRgba(colors.rim, major ? 0.24 + halo * 0.16 : 0.12 + halo * 0.08);
+    ctx.lineWidth = Math.max(0.65, (major ? 0.85 : 0.65) * unit);
+    ctx.stroke();
+  }
+  const spectrumEnergy = motion === "ripple" ? frame.play : motion === "breathe" && frame.activity === "listening" ? frame.mic : 0;
+  if (spectrumEnergy > 0.03) {
+    const bands = 30;
+    for (let band = 0; band < bands; band += 1) {
+      // Decorative voice-reactive arcs around the dial; their height follows the real smoothed mic / playback level.
+      const shape = 0.35 + 0.65 * Math.abs(Math.sin(band * 0.91 + t * 2.4) * Math.cos(band * 1.73 - t * 1.7));
+      const amplitude = Math.min(1, spectrumEnergy * (0.55 + 0.65 * shape));
+      if (amplitude < 0.08) continue;
+      const angle = (band / bands) * TAU - Math.PI / 2 + 0.04;
+      const radius = ringRadius + 2.6 + amplitude * 2.3;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, angle, angle + (TAU / bands) * 0.52);
+      ctx.strokeStyle = orbRgba(colors.secondary, 0.2 + amplitude * 0.55);
+      ctx.lineWidth = Math.max(0.9, 1.25 * unit);
+      ctx.lineCap = "round";
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // 11. Acting: a thin amber ring with a rotating progress arc. Speaking: sound-wave rings spreading out past the glass.
   if (motion === "pulse") {
-    const ringRadius = R - 3.4 * unit;
+    ctx.save();
     ctx.beginPath();
     ctx.arc(0, 0, ringRadius, 0, TAU);
-    ctx.strokeStyle = orbRgba(theme.rim, 0.16);
-    ctx.lineWidth = 1.5 * unit;
+    ctx.strokeStyle = orbRgba(colors.rim, 0.14);
+    ctx.lineWidth = Math.max(1.2, 1.6 * unit);
     ctx.stroke();
     const start = t * 2.7 - Math.PI / 2;
     ctx.beginPath();
     ctx.arc(0, 0, ringRadius, start, start + Math.PI * 0.58);
-    ctx.strokeStyle = orbRgba(theme.secondary, 0.95);
-    ctx.lineWidth = 1.9 * unit;
+    ctx.strokeStyle = orbRgba(colors.secondary, 0.95);
+    ctx.lineWidth = Math.max(1.4, 1.9 * unit);
     ctx.lineCap = "round";
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(0, 0, ringRadius, start + Math.PI, start + Math.PI * 1.16);
-    ctx.strokeStyle = orbRgba(theme.primary, 0.5);
-    ctx.lineWidth = 1.5 * unit;
+    ctx.strokeStyle = orbRgba(colors.primary, 0.55);
+    ctx.lineWidth = Math.max(1.1, 1.5 * unit);
     ctx.lineCap = "round";
     ctx.stroke();
+    ctx.restore();
+  }
+  if (motion === "ripple" && energy > 0.03) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let wave = 0; wave < 3; wave += 1) {
+      const phase = (t * 0.78 + wave / 3) % 1;
+      const radius = R + 1.2 + phase * (OUTER_MARGIN - 1.6);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, TAU);
+      ctx.strokeStyle = orbRgba(colors.primary, Math.pow(1 - phase, 1.8) * (0.1 + 0.48 * energy));
+      ctx.lineWidth = Math.max(0.8, (1.05 - phase * 0.45) * unit);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   ctx.restore();
 }
+
 
 function animate(now: number): void {
   const elapsedMs = Math.max(0, now - lastFrameAt);

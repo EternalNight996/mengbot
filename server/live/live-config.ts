@@ -59,8 +59,8 @@ export const liveConfigSchema = z.object({
   idleMinutes: z.number().int().min(1).max(60).optional(),
   // Per-bot call characters (name, speaking style, voice, opening line, per-track values, memory). Keyed by bot id.
   roles: liveRoleMapSchema.optional(),
-  // Per-bot "allow the bot to act for me during a call" switch, keyed by bot id. Absent or not `true` = off (the default).
-  // Server-enforced: no tools are offered to the voice model and any stray tool call is refused.
+  // Per-bot "allow the bot to act for me during a call" switch, keyed by bot id. On by default: a missing entry means allowed,
+  // only explicit `false` turns that bot off. Server-enforced: when off, no tools are offered and any stray tool call is refused.
   allowCallActions: z.record(z.string().regex(/^[\w-]{1,120}$/), z.boolean()).optional(),
 });
 
@@ -77,7 +77,7 @@ export interface LiveConfig {
   readTypedReplies?: boolean;
   idleMinutes?: number;
   roles?: Record<string, LiveRole>;
-  /** Per-bot (`{ [botId]: true }`) permission for the bot to act for the person during a call. Absent = off for every bot. */
+  /** Per-bot (`{ [botId]: true | false }`) permission for the bot to act for the person during a call. Missing entry = on; only `false` is off. */
   allowCallActions?: Record<string, boolean>;
 }
 

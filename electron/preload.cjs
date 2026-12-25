@@ -4,6 +4,15 @@ const { contextBridge, ipcRenderer, webFrame, webUtils } = require("electron");
 // Sandboxed preloads get Electron's restricted `require`, which cannot load sibling CommonJS files.
 const desktopRemoteClient = process.argv.includes("--mengbot-remote-client");
 
+// Alt+Space (Jarvis): main may deliver the summon while the page is still loading, before React has subscribed to the
+// bridge. Hold one pending press and hand it to the first subscriber; later presses are delivered live.
+let pendingJarvisHotkey = false;
+const jarvisHotkeyListeners = new Set();
+ipcRenderer.on("jarvis:hotkey", () => {
+  if (!jarvisHotkeyListeners.size) { pendingJarvisHotkey = true; return; }
+  for (const listener of [...jarvisHotkeyListeners]) { try { listener(); } catch { /* a listener must not break the preload */ } }
+});
+
 let pendingPackageInstallUrl = null;
 const packageInstallListeners = new Set();
 ipcRenderer.on("package:install", (_event, url) => {
@@ -343,6 +352,18 @@ const bridge = {
       const handler = (_event, action) => cb(action?.type === "mute" ? { type: "mute", muted: action.muted === true } : action?.type === "hangup" ? { type: "hangup" } : null);
       ipcRenderer.on("jarvis:action", handler);
       return () => ipcRenderer.removeListener("jarvis:action", handler);
+    },
+    /** Which accelerator actually summons Jarvis (Alt+Space, else Ctrl+Alt+Space) and why a fallback was needed. */
+    hotkeyInfo: () => ipcRenderer.invoke("jarvis:hotkey-info"),
+    /** Alt+Space was pressed: start a Live call / switch the running call into the orb. */
+    onHotkey: (cb) => {
+      if (typeof cb !== "function") return () => {};
+      jarvisHotkeyListeners.add(cb);
+      if (pendingJarvisHotkey) {
+        pendingJarvisHotkey = false;
+        queueMicrotask(() => { if (jarvisHotkeyListeners.has(cb)) cb(); });
+      }
+      return () => { jarvisHotkeyListeners.delete(cb); };
     },
   },
   onOpenAppSettings: (cb) => {

@@ -221,7 +221,7 @@ import { createCallTranscriptWriteback } from "./live/call-writeback.ts";
 import { seeduplexBridgeTools } from "./live/live-bridge-tool.ts";
 import { waitForLiveAnswer } from "./live/live-answer.ts";
 import { createLiveLatencyTrace } from "../shared/live-latency.ts";
-import { liveVoiceTrackFor, resolveLiveRole } from "../shared/live-role.ts";
+import { liveCallActionsAllowed, liveVoiceTrackFor, resolveLiveRole } from "../shared/live-role.ts";
 import { resolveLiveCallMemory } from "../shared/live-memory.ts";
 import { DomesticLiveCalls, domesticLiveGreeting, domesticLiveInstructions } from "./live/live-domestic-call.ts";
 import { createLiveDomesticRoutes } from "./routes/live-domestic.ts";
@@ -5543,8 +5543,8 @@ ROUTES.push(createLiveDomesticRoutes({
     // plus the latest applicable compaction summary. A new call always starts from this fresh snapshot; nothing is
     // cleared from the stores, and this call's temporary vendor session is never resumed by the next call.
     const context = assembleCallContext({ path: chatThread ? store.activePath(chatThread) : [], memory: role?.memory, longTerm });
-    // "Let the bot act for me during this call": per bot, off unless the server sees exactly true. Seeduplex only.
-    const allowCallActions = track === "seeduplex" && Boolean(bot) && cfg.live?.allowCallActions?.[bot!.id] === true;
+    // "Let the bot act for me during this call": per bot, on by default; only an explicit false in the saved map turns it off. Seeduplex only.
+    const allowCallActions = track === "seeduplex" && Boolean(bot) && liveCallActionsAllowed(cfg.live?.allowCallActions, bot!.id);
     const tools = allowCallActions ? seeduplexBridgeTools(true) : undefined;
     const instructions = track === "seeduplex"
       ? buildCallInstructions({ protocol: "seeduplex", bot, role: effectiveRole, context, toolsEnabled: Boolean(tools) })

@@ -45,12 +45,18 @@ test("window options make a transparent, frameless, always-on-top, taskbar-free 
 });
 
 test("placement helpers keep the ball on screen across displays and DPI-independent work areas", () => {
-  assert.deepEqual(defaultOrbPosition(WORK, 112), { x: 1784, y: 904 });
+  // First run: right edge with a 24 px margin, vertically centred in the work area.
+  assert.deepEqual(defaultOrbPosition(WORK, 112), { x: 1784, y: 464 });
   const second = { x: -1280, y: 100, width: 1280, height: 984 };
-  assert.deepEqual(defaultOrbPosition(second, 112), { x: -136, y: 948 });
+  assert.deepEqual(defaultOrbPosition(second, 112), { x: -136, y: 536 });
+  // A taller taskbar or DPI-scaled work area only changes the work-area rectangle the middle is computed from.
+  assert.deepEqual(defaultOrbPosition({ x: 0, y: 0, width: 1280, height: 680 }, 160, 20), { x: 1100, y: 260 });
   assert.deepEqual(resolveOrbPosition({ x: 5000, y: -900 }, WORK, 112), { x: 1808, y: 0 });
   assert.deepEqual(resolveOrbPosition({ x: 50, y: 60 }, WORK, 112), { x: 50, y: 60 });
-  assert.deepEqual(resolveOrbPosition(null, WORK, 112), { x: 1784, y: 904 });
+  assert.deepEqual(resolveOrbPosition(null, WORK, 112), { x: 1784, y: 464 });
+  // A saved position is kept; only off-screen coordinates are clamped back into the work area.
+  assert.deepEqual(resolveOrbPosition({ x: 1784, y: 904 }, WORK, 112), { x: 1784, y: 904 });
+  assert.deepEqual(resolveOrbPosition({ x: 100, y: 300 }, WORK, 112), { x: 100, y: 300 });
   assert.deepEqual(clampOrbPosition(-20, 1000, 160, WORK), { x: 0, y: 880 });
 });
 
@@ -117,8 +123,10 @@ class FakeIpc {
   emit(channel, event, ...args) { this.listeners.get(channel)?.(event, ...args); }
 }
 
-function harness() {
+function harness(saved = null) {
   FakeWindow.all = []; FakeWindow.byContents = new Map();
+  const settingsFile = path.join(tempDir(), "jarvis-orb.json");
+  if (saved) fs.writeFileSync(settingsFile, JSON.stringify(saved));
   let cursor = { x: 900, y: 600 };
   const owners = [];
   const screen = {
@@ -128,7 +136,7 @@ function harness() {
   const ipc = new FakeIpc();
   const menus = [];
   const Menu = { buildFromTemplate: (template) => ({ popup: () => menus.push(template) }) };
-  const orb = createJarvisOrb({ BrowserWindow: FakeWindow, screen, ipcMain: ipc, Menu, file: path.join(tempDir(), "jarvis-orb.json"), preloadPath: "C:/electron/jarvis-orb-preload.cjs", orbUrl: "http://127.0.0.1:8799/orb.html" });
+  const orb = createJarvisOrb({ BrowserWindow: FakeWindow, screen, ipcMain: ipc, Menu, file: settingsFile, preloadPath: "C:/electron/jarvis-orb-preload.cjs", orbUrl: "http://127.0.0.1:8799/orb.html" });
   const owner = new FakeWindow({ x: 100, y: 80, width: 1440, height: 900, show: true });
   owner.normal = { x: 100, y: 80, width: 1440, height: 900 };
   owners.push(owner);
@@ -265,4 +273,29 @@ test("orb settings change the real window: size clamps the ball, opacity persist
   // Forged settings from any other sender are refused.
   assert.equal(await ipc.invoke("jarvis-orb:settings-set", { sender: owner.webContents }, { size: 80 }), null);
   orb.close(); assert.equal(isJarvisOrbWindow(win), true);
+});
+test("first run opens at the right edge, vertically centred; a saved position still wins on later runs", async () => {
+  let rig = harness();
+  await rig.start();
+  let win = FakeWindow.all.find((candidate) => candidate !== rig.owner);
+  assert.deepEqual(win.getBounds(), { x: 1784, y: 464, width: 112, height: 112 });
+  rig.orb.close();
+  // A dragged orb remembered at (120, 180) comes back there — not at the new first-run default.
+  rig = harness({ size: 112, opacity: 1, rememberPosition: true, position: { x: 120, y: 180 } });
+  await rig.start();
+  win = FakeWindow.all.find((candidate) => candidate !== rig.owner);
+  assert.deepEqual(win.getBounds(), { x: 120, y: 180, width: 112, height: 112 });
+  rig.orb.close();
+  // A remembered position on a monitor that is gone is clamped into the current work area.
+  rig = harness({ size: 112, opacity: 1, rememberPosition: true, position: { x: 9000, y: 180 } });
+  await rig.start();
+  win = FakeWindow.all.find((candidate) => candidate !== rig.owner);
+  assert.deepEqual(win.getBounds(), { x: 1808, y: 180, width: 112, height: 112 });
+  rig.orb.close();
+  // With "remember position" off, a stale stored point is ignored and the first-run default applies.
+  rig = harness({ size: 112, opacity: 1, rememberPosition: false, position: { x: 120, y: 180 } });
+  await rig.start();
+  win = FakeWindow.all.find((candidate) => candidate !== rig.owner);
+  assert.deepEqual(win.getBounds(), { x: 1784, y: 464, width: 112, height: 112 });
+  rig.orb.close();
 });

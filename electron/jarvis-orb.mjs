@@ -76,10 +76,16 @@ export function clampWindowBounds(bounds, workArea) {
   return { x: Math.round(x), y: Math.round(y), width, height };
 }
 
-/** Bottom-right of the work area under the cursor, with a comfortable margin off the taskbar and screen edge. */
+/**
+ * First-run position: the right edge, vertically centred in the current display's work area, a small margin in from the
+ * right edge. Uses DIP work-area coordinates, so multi-monitor offsets (including negative ones) and DPI scaling need no
+ * special casing. A saved position always wins over this default (see start()); resolveOrbPosition() clamps it on-screen.
+ */
 export function defaultOrbPosition(workArea, size, margin = ORB_DEFAULT_MARGIN) {
   const gap = Math.max(0, finite(margin) ? margin : ORB_DEFAULT_MARGIN);
-  return clampOrbPosition(workArea.x + workArea.width - size - gap, workArea.y + workArea.height - size - gap, size, workArea);
+  const x = workArea.x + workArea.width - size - gap;
+  const y = workArea.y + Math.floor((workArea.height - size) / 2);
+  return clampOrbPosition(x, y, size, workArea);
 }
 
 export function clampOrbPosition(x, y, size, workArea) {

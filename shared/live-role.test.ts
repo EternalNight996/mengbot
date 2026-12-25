@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { domesticLiveProvider } from "./live-providers.ts";
-import { LIVE_VOICE_UUID_PATTERN, liveTrackVoices, liveVoiceCompatible, liveVoiceTrackFor, resolveLiveRole } from "./live-role.ts";
+import { LIVE_VOICE_UUID_PATTERN, liveCallActionsAllowed, liveTrackVoices, liveVoiceCompatible, liveVoiceTrackFor, resolveLiveRole } from "./live-role.ts";
 import type { LiveRole } from "./live-call-wire.ts";
 
 const MOSS_VOICE = "6c3152b1-1d4f-4e49-ade3-09f447712fec";
@@ -136,5 +136,23 @@ describe("resolveLiveRole: per-track values win, legacy fields are the fallback"
     resolveLiveRole(role, "seeduplex");
     resolveLiveRole(role, "moss");
     expect(JSON.stringify(role)).toBe(snapshot);
+  });
+});
+
+describe("liveCallActionsAllowed: acting during a call is on unless that bot is explicitly turned off", () => {
+  it("treats a missing map or a missing bot entry as allowed (new bots and older configs)", () => {
+    expect(liveCallActionsAllowed(undefined, "atlas")).toBe(true);
+    expect(liveCallActionsAllowed(null, "atlas")).toBe(true);
+    expect(liveCallActionsAllowed({}, "atlas")).toBe(true);
+    expect(liveCallActionsAllowed({ other: false }, "atlas")).toBe(true);
+    expect(liveCallActionsAllowed({ atlas: true }, "atlas")).toBe(true);
+  });
+  it("keeps an existing explicit false off for that bot only, and never allows an unknown bot", () => {
+    const saved = { atlas: false, other: true };
+    expect(liveCallActionsAllowed(saved, "atlas")).toBe(false);
+    expect(liveCallActionsAllowed(saved, "other")).toBe(true);
+    expect(liveCallActionsAllowed(saved, "newcomer")).toBe(true);
+    expect(liveCallActionsAllowed({}, "")).toBe(false);
+    expect(liveCallActionsAllowed(undefined, undefined)).toBe(false);
   });
 });

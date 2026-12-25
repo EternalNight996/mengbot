@@ -153,8 +153,8 @@ export interface LiveSettings {
   roles?: Record<string, LiveRole>;
   /** Read-only: which voice line calls run on now and what it offers. Absent for OpenAI, Azure and openai-ws vendors. */
   activeVoice?: LiveActiveVoice;
-  /** Per-bot "allow the bot to act for me during a call" switch, keyed by bot id: `{ [botId]: true }` enables that one bot.
-   * Absent, or any value other than `true`, means off. Server-enforced: when off, no tools are offered to the voice model and
-   * any tool call that still arrives is refused without running anything. */
+  /** Per-bot "allow the bot to act for me during a call" switch, keyed by bot id. On by default: a bot with no entry (a new
+   * bot, or an older config without this map) may act; only an explicit `false` for that bot turns it off. Server-enforced:
+   * when off, no tools are offered to the voice model and any tool call that still arrives is refused without running anything. */
   allowCallActions?: Record<string, boolean>;
 }

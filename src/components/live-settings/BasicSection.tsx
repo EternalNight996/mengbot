@@ -7,6 +7,7 @@ import type { LiveSettings } from "../../../shared/live-call-wire";
 import type { ResolvedLiveCallMemory } from "../../../shared/live-memory";
 import { Switch } from "../SettingsPrimitives";
 import { InfoNote, SettingsCard } from "./parts";
+import { JarvisHotkeyHint } from "./JarvisHotkeyHint";
 import {
   CALL_MEMORY_CHARS_MAX, CALL_MEMORY_CHARS_MIN, CALL_MEMORY_CHARS_STEP, CALL_MEMORY_TURN_CHOICES, LIVE_IDLE_MINUTES_CHOICES, type LiveDraftState,
 } from "./model";
@@ -205,6 +206,7 @@ export function BasicSection({ live, draft, onMemory, onAllowCallActions, onIdle
           </select>
         </Row>
         <Row title={t("call.settings.basic.greetingTitle")} subtitle={t("call.settings.basic.greetingHelp")} />
+        <JarvisHotkeyHint />
       </SettingsCard>
     </div>
   );

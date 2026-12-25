@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ORB_ACTIVITIES, ORB_SPEAKING_THRESHOLD, audioRms, createOrbTracker, normalizeAudioLevel, smoothLevel, orbCaption, type OrbCallInput,
 } from "./jarvis-orb-state";
-import { ORB_THEMES, orbRgba, orbTheme, orbWords, resolveOrbLanguage } from "./jarvis-orb-theme";
+import { ORB_THEMES, orbBlendColors, orbColorStep, orbColors, orbRgba, orbTheme, orbWords, resolveOrbLanguage } from "./jarvis-orb-theme";
 
 const LIVE: OrbCallInput = { phase: "live", muted: false, caption: "", heard: "" };
 /** Runs a steady input for long enough to settle the smoothed levels. */
@@ -112,6 +112,21 @@ describe("orb theme", () => {
     expect(orbTheme(null)).toBe(ORB_THEMES.idle);
     expect(orbRgba([1, 2, 3], 2)).toBe("rgba(1,2,3,1.000)");
     expect(orbRgba([300, -4, 3.6], 0.5)).toBe("rgba(255,0,4,0.500)");
+  });
+  it("eases state colours smoothly instead of snapping between palettes", () => {
+    const cyan = orbColors(ORB_THEMES.listening);
+    const violet = orbColors(ORB_THEMES.thinking);
+    const half = orbBlendColors(cyan, violet, 0.5);
+    expect(half.primary).toEqual([(cyan.primary[0]! + violet.primary[0]!) / 2, (cyan.primary[1]! + violet.primary[1]!) / 2, (cyan.primary[2]! + violet.primary[2]!) / 2]);
+    expect(orbBlendColors(cyan, violet, 0).primary).toEqual(cyan.primary);
+    expect(orbBlendColors(cyan, violet, 5).primary).toEqual(violet.primary);
+    // One 16 ms frame moves only part of the way; after a second the colour has almost arrived.
+    const oneFrame = orbColorStep(cyan, violet, 16, 6);
+    expect(oneFrame.primary[0]!).toBeGreaterThan(cyan.primary[0]!);
+    expect(oneFrame.primary[0]!).toBeLessThan(half.primary[0]!);
+    const settled = orbColorStep(cyan, violet, 2_000, 6);
+    expect(settled.primary[0]!).toBeCloseTo(violet.primary[0]!, 1);
+    expect(orbColorStep(cyan, violet, Number.NaN, 6).primary).toEqual(cyan.primary);
   });
   it("speaks Chinese chrome on Chinese desktops and English otherwise", () => {
     expect(resolveOrbLanguage("zh-CN")).toBe("zh");

@@ -1,11 +1,18 @@
 // Headless host for the Jarvis orb (mounted once at the app root, like LiveCallHost): while the orb is out it streams
 // the running call's state and levels to main, and carries the orb's mute / hang up taps back to the existing call code.
+// It also owns the renderer half of Alt+Space (start / switch a call) and the once-per-call automatic fold into the orb.
 import { useEffect, useRef, useState } from "react";
 
-import { jarvisBridge } from "@/lib/jarvis-orb-bridge";
+import { callStarted } from "@/lib/product-events";
+import { enterJarvisOrb, jarvisBridge } from "@/lib/jarvis-orb-bridge";
+import { orbAutoEnterKey, planJarvisHotkey } from "@/lib/jarvis-hotkey";
 import { createOrbTracker } from "@/lib/jarvis-orb-state";
-import { hangUpLiveCall, isLiveCallRunning, liveCallLevels, liveMedia, setLiveMuted, useLiveMedia } from "@/lib/live-call-media";
+import { hangUpLiveCall, isLiveCallRunning, liveCallLevels, liveMedia, setLiveMuted, startLiveCall, useLiveMedia } from "@/lib/live-call-media";
+import { t } from "@/lib/i18n";
+import { showToast } from "@/lib/toast";
+import { useStore } from "@/state/store";
 import { useTurnLive } from "@/state/turn-status";
+import { domesticLiveProvider } from "../../shared/live-providers";
 
 /** turn.progress activities that mean a concrete tool step is running (as opposed to the model thinking or writing its reply). */
 const TOOL_ACTIVITIES: ReadonlySet<string> = new Set(["write", "edit", "command", "web", "read", "fetch", "search", "tool"]);
@@ -13,11 +20,15 @@ const TOOL_ACTIVITIES: ReadonlySet<string> = new Set(["write", "edit", "command"
 export const ORB_PUBLISH_INTERVAL_MS = 40;
 
 export function JarvisOrbHost() {
+  const { state } = useStore();
   const media = useLiveMedia();
   const live = useTurnLive(media.threadId);
   const [active, setActive] = useState(false);
-  const latest = useRef({ media, live });
-  latest.current = { media, live };
+  const [hotkeyRequest, setHotkeyRequest] = useState(0);
+  const handledHotkey = useRef(0);
+  const autoEntered = useRef<string | null>(null);
+  const latest = useRef({ media, live, state });
+  latest.current = { media, live, state };
 
   useEffect(() => {
     const bridge = jarvisBridge();
@@ -31,8 +42,47 @@ export function JarvisOrbHost() {
         void hangUpLiveCall();
       }
     });
-    return () => { offMode(); offAction(); };
+    const offHotkey = bridge.onHotkey?.(() => setHotkeyRequest((count) => count + 1));
+    return () => { offMode(); offAction(); offHotkey?.(); };
   }, []);
+
+  // A call that has really gone live folds into the orb by itself — once per call. Exiting the orb keeps the call in the
+  // main window and never re-enters: the key below is already spent until a different call actually starts.
+  useEffect(() => {
+    if (media.phase !== "live") return;
+    const key = orbAutoEnterKey(media);
+    const bridge = jarvisBridge();
+    if (!key || !bridge || autoEntered.current === key) return;
+    autoEntered.current = key;
+    void bridge.start().catch(() => undefined);
+  }, [media.phase, media.callId, media.botId, media.threadId, media.startedAt]);
+
+  // Alt+Space from main. Wait for the store to deliver config/hydration so a still-loading page never claims the line is
+  // unconfigured. The request counter is consumed before any await, so one press runs exactly one action.
+  useEffect(() => {
+    if (!hotkeyRequest || handledHotkey.current === hotkeyRequest) return;
+    const current = latest.current.state;
+    if (!current.hydrated && !current.config) return;
+    handledHotkey.current = hotkeyRequest;
+    const run = async () => {
+      const now = latest.current.state;
+      const phase = liveMedia().phase;
+      const plan = planJarvisHotkey({ phase, bots: now.bots, selectedId: now.selectedId, configured: now.config?.live?.configured === true });
+      if (plan.kind === "enter-orb") {
+        const result = await enterJarvisOrb();
+        if (!result.ok && result.reason !== "no-call") showToast(t("call.live.jarvisUnavailable"), { tone: "info", ms: 3_500 });
+      } else if (plan.kind === "no-bot") {
+        showToast(t("call.live.jarvisHotkeyNoBot"), { tone: "info", ms: 5_000 });
+      } else if (plan.kind === "not-configured") {
+        showToast(t("call.live.jarvisHotkeyNotConfigured"), { tone: "info", ms: 6_000 });
+      } else if (plan.kind === "start") {
+        const bot = now.bots.find((candidate) => candidate.id === plan.botId);
+        callStarted(now.instances, bot?.modelSelection?.instanceId, "live");
+        void startLiveCall({ botId: plan.botId, threadId: plan.threadId }, { domestic: domesticLiveProvider(now.config?.live?.provider)?.id });
+      }
+    };
+    void run().catch(() => undefined);
+  }, [hotkeyRequest, state.hydrated, state.config, state.bots, state.selectedId]);
 
   useEffect(() => {
     const bridge = jarvisBridge();

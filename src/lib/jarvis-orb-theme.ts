@@ -48,6 +48,33 @@ export function orbMix(from: Rgb, to: Rgb, amount: number): Rgb {
   return [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t];
 }
 
+/** The three colours the renderer blends while a state change fades from one palette into the next. */
+export interface OrbColors {
+  primary: Rgb;
+  secondary: Rgb;
+  rim: Rgb;
+}
+
+export function orbColors(theme: OrbTheme): OrbColors {
+  return { primary: theme.primary, secondary: theme.secondary, rim: theme.rim };
+}
+
+/** Mixes two colour sets; amount 0 keeps `from`, 1 is `to`. */
+export function orbBlendColors(from: OrbColors, to: OrbColors, amount: number): OrbColors {
+  return {
+    primary: orbMix(from.primary, to.primary, amount),
+    secondary: orbMix(from.secondary, to.secondary, amount),
+    rim: orbMix(from.rim, to.rim, amount),
+  };
+}
+
+/** One frame of colour easing: an exponential approach with time constant 1/rate seconds (frame-rate independent). */
+export function orbColorStep(from: OrbColors, to: OrbColors, elapsedMs: number, rate = 6): OrbColors {
+  const ms = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0;
+  const alpha = 1 - Math.exp(-(ms / 1000) * Math.max(0.01, rate));
+  return orbBlendColors(from, to, alpha);
+}
+
 export type OrbLanguage = "en" | "zh";
 
 /** The orb's own chrome follows the desktop language: any Chinese locale gets Chinese, everything else English. */
