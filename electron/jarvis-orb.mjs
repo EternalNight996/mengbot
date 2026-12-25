@@ -1,0 +1,565 @@
+// P1 "Jarvis orb": while a Live call runs, the whole main window folds into a small transparent, frameless,
+// always-on-top particle ball that does not take a taskbar slot or cover drawing apps. Main owns the window and its
+// bounds; the page owns the call and publishes a small state frame; the orb window only draws and forwards taps.
+import fs from "node:fs";
+import path from "node:path";
+
+export const ORB_LAYOUT = Object.freeze({ panelWidth: 268, panelHeight: 156, gap: 10 });
+export const ORB_ALWAYS_ON_TOP_LEVEL = "screen-saver";
+export const ORB_DEFAULT_MARGIN = 24;
+export const ORB_SIZE = Object.freeze({ min: 80, max: 160, default: 112 });
+export const ORB_OPACITY = Object.freeze({ min: 0.55, max: 1, default: 1 });
+export const ORB_ACTIVITIES = Object.freeze(["idle", "listening", "thinking", "acting", "speaking", "error"]);
+export const ORB_PHASES = Object.freeze(["idle", "starting", "live", "ending", "ended", "failed"]);
+/** Phases in which the orb stays on screen; anything else restores the main window. */
+export const ORB_LIVE_PHASES = Object.freeze(["starting", "live", "ending"]);
+
+const finite = (value) => typeof value === "number" && Number.isFinite(value);
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const clamp01 = (value) => (finite(value) ? clamp(value, 0, 1) : 0);
+
+/** Any persisted or renderer-supplied settings become one valid shape. */
+export function normalizeOrbSettings(input, base = {}) {
+  const source = input && typeof input === "object" ? input : {};
+  const fallback = {
+    size: finite(base.size) ? base.size : ORB_SIZE.default,
+    opacity: finite(base.opacity) ? base.opacity : ORB_OPACITY.default,
+    rememberPosition: typeof base.rememberPosition === "boolean" ? base.rememberPosition : true,
+    position: base.position ?? null,
+  };
+  const size = finite(source.size) ? Math.round(clamp(source.size, ORB_SIZE.min, ORB_SIZE.max)) : Math.round(clamp(fallback.size, ORB_SIZE.min, ORB_SIZE.max));
+  const opacity = finite(source.opacity) ? Math.round(clamp(source.opacity, ORB_OPACITY.min, ORB_OPACITY.max) * 100) / 100 : fallback.opacity;
+  const rememberPosition = typeof source.rememberPosition === "boolean" ? source.rememberPosition : fallback.rememberPosition;
+  const raw = source.position === undefined ? fallback.position : source.position;
+  const position = raw && finite(raw.x) && finite(raw.y) ? { x: Math.round(raw.x), y: Math.round(raw.y) } : null;
+  return { size, opacity, rememberPosition, position };
+}
+
+/** One small JSON file beside the app's other per-user state; a corrupt or missing file falls back to defaults. */
+export function createJarvisOrbStore({ file, log = () => {} }) {
+  let settings = normalizeOrbSettings({});
+  try {
+    settings = normalizeOrbSettings(JSON.parse(fs.readFileSync(file, "utf8")));
+  } catch {
+    // First run, or a damaged file: defaults are the answer, never a failed call.
+  }
+  return {
+    get() {
+      return { ...settings, ...(settings.position ? { position: { ...settings.position } } : {}) };
+    },
+    save(next) {
+      settings = normalizeOrbSettings(next, settings);
+      try {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        const temporary = file + "." + process.pid + ".tmp";
+        fs.writeFileSync(temporary, JSON.stringify(settings, null, 2), "utf8");
+        try {
+          fs.renameSync(temporary, file);
+        } catch {
+          fs.writeFileSync(file, JSON.stringify(settings, null, 2), "utf8");
+          try { fs.unlinkSync(temporary); } catch { /* best effort */ }
+        }
+      } catch (error) {
+        log("jarvis orb settings save failed: " + (error?.message ?? error));
+      }
+      return { ...settings, ...(settings.position ? { position: { ...settings.position } } : {}) };
+    },
+  };
+}
+
+/** Keeps a rectangle fully inside one display's work area. A rectangle larger than the area is pinned to its top-left. */
+export function clampWindowBounds(bounds, workArea) {
+  const width = Math.max(1, Math.round(bounds.width));
+  const height = Math.max(1, Math.round(bounds.height));
+  const x = clamp(Math.round(bounds.x), workArea.x, workArea.x + Math.max(0, workArea.width - width));
+  const y = clamp(Math.round(bounds.y), workArea.y, workArea.y + Math.max(0, workArea.height - height));
+  return { x: Math.round(x), y: Math.round(y), width, height };
+}
+
+/** Bottom-right of the work area under the cursor, with a comfortable margin off the taskbar and screen edge. */
+export function defaultOrbPosition(workArea, size, margin = ORB_DEFAULT_MARGIN) {
+  const gap = Math.max(0, finite(margin) ? margin : ORB_DEFAULT_MARGIN);
+  return clampOrbPosition(workArea.x + workArea.width - size - gap, workArea.y + workArea.height - size - gap, size, workArea);
+}
+
+export function clampOrbPosition(x, y, size, workArea) {
+  const rect = clampWindowBounds({ x: finite(x) ? x : workArea.x, y: finite(y) ? y : workArea.y, width: size, height: size }, workArea);
+  return { x: rect.x, y: rect.y };
+}
+
+/** A remembered position returns to the display it belongs to, clamped so a disconnected monitor can never hide the orb. */
+export function resolveOrbPosition(saved, workArea, size, margin = ORB_DEFAULT_MARGIN) {
+  if (!saved || !finite(saved.x) || !finite(saved.y)) return defaultOrbPosition(workArea, size, margin);
+  return clampOrbPosition(saved.x, saved.y, size, workArea);
+}
+
+/** Where the orb sits inside its window: the whole (square) window when folded, its bottom-right corner when the panel is open. */
+export function orbRectFromWindow(bounds, size, expanded) {
+  if (!expanded) return { x: Math.round(bounds.x), y: Math.round(bounds.y), width: Math.round(bounds.width), height: Math.round(bounds.height) };
+  return { x: Math.round(bounds.x + bounds.width - size), y: Math.round(bounds.y + bounds.height - size), width: Math.round(size), height: Math.round(size) };
+}
+
+/** The larger window that holds the panel above the orb while the orb itself stays exactly where it was on screen. */
+export function expandedOrbBounds(orbRect, workArea, layout = ORB_LAYOUT) {
+  const width = Math.max(layout.panelWidth, orbRect.width);
+  const height = orbRect.height + layout.gap + layout.panelHeight;
+  const x = orbRect.x + orbRect.width - width;
+  const y = orbRect.y + orbRect.height - height;
+  return clampWindowBounds({ x, y, width, height }, workArea);
+}
+
+export function orbWindowOptions({ bounds, preload }) {
+  return {
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    frame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    hasShadow: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    acceptFirstMouse: true,
+    focusable: true,
+    hiddenInMissionControl: true,
+    show: false,
+    webPreferences: {
+      preload,
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      spellcheck: false,
+      // The ball keeps drawing at 60 fps even when another app (a drawing canvas) is focused over the main window.
+      backgroundThrottling: false,
+    },
+  };
+}
+
+/** The only shape the orb window accepts from the call: bounded numbers, known names, one line of caption text. */
+export function sanitizeOrbFrame(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  const activity = ORB_ACTIVITIES.includes(payload.activity) ? payload.activity : "idle";
+  const rawPhase = ORB_PHASES.includes(payload.phase) ? payload.phase : "idle";
+  const caption = typeof payload.caption === "string" ? payload.caption.replace(/\s+/g, " ").trim().slice(0, 96) : "";
+  const captionRole = caption && (payload.captionRole === "assistant" || payload.captionRole === "user") ? payload.captionRole : null;
+  return {
+    activity,
+    mic: clamp01(payload.mic),
+    play: clamp01(payload.play),
+    caption,
+    captionRole,
+    muted: payload.muted === true,
+    phase: rawPhase,
+    ending: payload.ending === true || rawPhase === "ending",
+  };
+}
+
+export function isLiveOrbPhase(phase) {
+  return ORB_LIVE_PHASES.includes(phase);
+}
+
+/** Every orb window ever created, so the app's window lists (tray reveal, quit-on-last-window) never mistake it for the app. */
+const orbWindows = new WeakSet();
+export function isJarvisOrbWindow(win) {
+  return Boolean(win) && orbWindows.has(win);
+}
+
+/**
+ * Owns the single orb window and its lifetime. One session at a time: start() while active is a no-op. While the orb
+ * is out, main remembers the main window's normal bounds; every way out (double click, expand, exit, hang up, call
+ * dropped, orb crash, owner shown by the tray or a link, app quit) restores or cleans up exactly once.
+ */
+export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = null, file, preloadPath, orbUrl, log = () => {} }) {
+  if (!file) throw new Error("jarvis orb needs a settings file");
+  const store = createJarvisOrbStore({ file, log });
+  let session = null;
+
+  const alive = (win) => Boolean(win) && typeof win.isDestroyed === "function" && !win.isDestroyed();
+  const send = (win, channel, value) => {
+    if (!alive(win)) return false;
+    try {
+      if (win.webContents?.isDestroyed?.()) return false;
+      win.webContents.send(channel, value);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const orbSender = (event) => Boolean(session) && alive(session.orb) && event?.sender === session.orb.webContents;
+
+  function orbRectOf(self) {
+    if (!self || !alive(self.orb)) return null;
+    return orbRectFromWindow(self.orb.getBounds(), self.size, self.expanded);
+  }
+
+  function persistRect(rect) {
+    if (!rect) return;
+    const current = store.get();
+    if (!current.rememberPosition) return;
+    if (current.position && current.position.x === rect.x && current.position.y === rect.y) return;
+    store.save({ ...current, position: { x: rect.x, y: rect.y } });
+  }
+
+  function detach(self) {
+    try { self.detachListeners?.(); } catch { /* listeners already gone */ }
+  }
+
+  /** Ends the session without showing the main window (app quit, or the owner window itself closed). */
+  function teardown(reason) {
+    const self = session;
+    if (!self) return;
+    const rect = orbRectOf(self);
+    session = null;
+    self.restoring = true;
+    if (self.showTimer) clearTimeout(self.showTimer);
+    detach(self);
+    persistRect(rect);
+    if (alive(self.orb)) {
+      try { self.orb.destroy(); } catch (error) { log("jarvis orb destroy failed: " + (error?.message ?? error)); }
+    }
+    void reason;
+  }
+
+  /** Puts the main window back where it was and brings it forward; the orb window is gone before this returns. */
+  function restore(reason) {
+    const self = session;
+    if (!self || self.restoring) return;
+    const rect = orbRectOf(self);
+    session = null;
+    self.restoring = true;
+    if (self.showTimer) clearTimeout(self.showTimer);
+    detach(self);
+    if (alive(self.orb)) {
+      try { self.orb.destroy(); } catch (error) { log("jarvis orb destroy failed: " + (error?.message ?? error)); }
+    }
+    persistRect(rect);
+    const owner = self.owner;
+    if (!alive(owner)) return;
+    send(owner, "jarvis:mode", { active: false, reason });
+    try {
+      const saved = self.saved;
+      if (saved.minimized) {
+        owner.show?.();
+        owner.focus?.();
+      } else {
+        // A maximized (or full-screen) window keeps that state through hide/show; only an ordinary window is put back
+        // to its recorded normal bounds.
+        if (!saved.maximized && !saved.fullScreen) owner.setBounds(saved.bounds);
+        if (typeof owner.isMinimized === "function" && owner.isMinimized()) owner.restore?.();
+        owner.show?.();
+        owner.focus?.();
+      }
+    } catch (error) {
+      log("jarvis orb restore failed: " + (error?.message ?? error));
+    }
+  }
+
+  function start(owner) {
+    if (session) return session.owner === owner ? { ok: true, already: true } : { ok: false, reason: "busy" };
+    if (!alive(owner)) return { ok: false, reason: "no-window" };
+    const settings = store.get();
+    let position;
+    if (settings.rememberPosition && settings.position) {
+      const center = { x: settings.position.x + settings.size / 2, y: settings.position.y + settings.size / 2 };
+      const display = screen.getDisplayNearestPoint(center);
+      position = resolveOrbPosition(settings.position, display.workArea, settings.size);
+    } else {
+      const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      position = defaultOrbPosition(display.workArea, settings.size);
+    }
+    const bounds = { x: position.x, y: position.y, width: settings.size, height: settings.size };
+    let win;
+    try {
+      win = new BrowserWindow(orbWindowOptions({ bounds, preload: preloadPath }));
+    } catch (error) {
+      log("jarvis orb window failed: " + (error?.message ?? error));
+      return { ok: false, reason: "window-failed" };
+    }
+    orbWindows.add(win);
+    const normal = typeof owner.getNormalBounds === "function" ? owner.getNormalBounds() : owner.getBounds();
+    const self = {
+      owner,
+      orb: win,
+      state: null,
+      shown: false,
+      expanded: false,
+      size: settings.size,
+      drag: null,
+      restoring: false,
+      showTimer: null,
+      saved: {
+        bounds: { x: normal.x, y: normal.y, width: normal.width, height: normal.height },
+        maximized: typeof owner.isMaximized === "function" && owner.isMaximized() === true,
+        fullScreen: typeof owner.isFullScreen === "function" && owner.isFullScreen() === true,
+        minimized: typeof owner.isMinimized === "function" && owner.isMinimized() === true,
+      },
+    };
+    session = self;
+
+    const onOwnerShow = () => {
+      // The tray, a second launch, a deep link or the dock asked for the app window: the orb folds back into it.
+      if (session === self && !self.restoring) restore("owner-shown");
+    };
+    const onOwnerClosed = () => {
+      if (session === self) teardown("owner-closed");
+    };
+    const onOwnerGone = () => {
+      if (session === self) restore("owner-gone");
+    };
+    owner.once("show", onOwnerShow);
+    owner.once("closed", onOwnerClosed);
+    try { owner.webContents?.on("render-process-gone", onOwnerGone); } catch { /* older stand-ins */ }
+    self.detachListeners = () => {
+      try { owner.removeListener("show", onOwnerShow); } catch { /* gone */ }
+      try { owner.removeListener("closed", onOwnerClosed); } catch { /* gone */ }
+      try { owner.webContents?.removeListener("render-process-gone", onOwnerGone); } catch { /* gone */ }
+    };
+
+    try {
+      win.excludedFromShownWindowsMenu = true;
+      win.setAlwaysOnTop(true, ORB_ALWAYS_ON_TOP_LEVEL);
+      win.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+      win.webContents.setWindowOpenHandler?.(() => ({ action: "deny" }));
+      win.webContents.on("will-navigate", (event) => event.preventDefault());
+    } catch (error) {
+      log("jarvis orb setup failed: " + (error?.message ?? error));
+    }
+
+    const showOrb = () => {
+      if (session !== self || self.orb !== win || self.restoring || !alive(win)) return;
+      if (self.showTimer) { clearTimeout(self.showTimer); self.showTimer = null; }
+      try {
+        win.setAlwaysOnTop(true, ORB_ALWAYS_ON_TOP_LEVEL);
+        if (typeof win.showInactive === "function") win.showInactive(); else win.show();
+        self.shown = true;
+        // Hide the main window only once the ball is actually on screen, so a failed orb never leaves a blank desktop.
+        if (alive(owner)) owner.hide();
+      } catch (error) {
+        log("jarvis orb show failed: " + (error?.message ?? error));
+        restore("show-failed");
+      }
+    };
+    win.once("ready-to-show", showOrb);
+    self.showTimer = setTimeout(showOrb, 5_000);
+    self.showTimer.unref?.();
+
+    win.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _url, isMainFrame) => {
+      if (isMainFrame === false || errorCode === -3 || session !== self) return;
+      log("jarvis orb page failed to load: " + (errorDescription ?? errorCode));
+      restore("orb-load-failed");
+    });
+    win.webContents.on("render-process-gone", () => {
+      if (session === self) restore("orb-gone");
+    });
+    win.on("closed", () => {
+      if (session !== self) return;
+      self.orb = null;
+      if (!self.restoring) restore("orb-closed");
+    });
+
+    send(owner, "jarvis:mode", { active: true });
+    try {
+      const url = typeof orbUrl === "function" ? orbUrl() : orbUrl;
+      const loading = win.loadURL(url);
+      if (loading && typeof loading.catch === "function") {
+        loading.catch((error) => {
+          if (session !== self) return;
+          log("jarvis orb load failed: " + (error?.message ?? error));
+          restore("orb-load-failed");
+        });
+      }
+    } catch (error) {
+      log("jarvis orb load failed: " + (error?.message ?? error));
+      restore("orb-load-failed");
+    }
+    return { ok: true };
+  }
+
+  function publish(payload) {
+    if (!session) return false;
+    const frame = sanitizeOrbFrame(payload);
+    if (!frame) return false;
+    session.state = frame;
+    send(session.orb, "jarvis-orb:state", frame);
+    if (!isLiveOrbPhase(frame.phase)) restore(frame.phase === "failed" ? "call-failed" : "call-ended");
+    return true;
+  }
+
+  function setPanel(open) {
+    const self = session;
+    if (!self || !alive(self.orb)) return { ok: false, expanded: false };
+    const wanted = open === true;
+    if (wanted === self.expanded) return { ok: true, expanded: self.expanded };
+    const win = self.orb;
+    const current = orbRectOf(self);
+    const display = screen.getDisplayNearestPoint({ x: Math.round(current.x + current.width / 2), y: Math.round(current.y + current.height / 2) });
+    if (wanted) {
+      win.setBounds(expandedOrbBounds(current, display.workArea, ORB_LAYOUT));
+      self.expanded = true;
+    } else {
+      const orbRect = orbRectFromWindow(win.getBounds(), self.size, true);
+      const placed = clampOrbPosition(orbRect.x, orbRect.y, self.size, display.workArea);
+      const folded = { ...placed, width: self.size, height: self.size };
+      win.setBounds(folded);
+      self.expanded = false;
+      persistRect(folded);
+    }
+    return { ok: true, expanded: self.expanded };
+  }
+
+  function dragStart() {
+    const self = session;
+    if (!self || !alive(self.orb)) return;
+    self.drag = { cursor: screen.getCursorScreenPoint(), bounds: self.orb.getBounds() };
+  }
+
+  function dragMove() {
+    const self = session;
+    if (!self || !self.drag || !alive(self.orb)) return;
+    const cursor = screen.getCursorScreenPoint();
+    const rect = self.orb.getBounds();
+    const display = screen.getDisplayNearestPoint(cursor);
+    const next = clampWindowBounds({
+      x: self.drag.bounds.x + (cursor.x - self.drag.cursor.x),
+      y: self.drag.bounds.y + (cursor.y - self.drag.cursor.y),
+      width: rect.width,
+      height: rect.height,
+    }, display.workArea);
+    if (next.x !== rect.x || next.y !== rect.y) self.orb.setBounds(next);
+  }
+
+  function dragEnd() {
+    const self = session;
+    if (!self) return { ok: false };
+    self.drag = null;
+    persistRect(orbRectOf(self));
+    return { ok: true };
+  }
+
+  function updateSettings(patch) {
+    const self = session;
+    const current = store.get();
+    const source = patch && typeof patch === "object" ? patch : {};
+    let next = normalizeOrbSettings({
+      size: source.size === undefined ? current.size : source.size,
+      opacity: source.opacity === undefined ? current.opacity : source.opacity,
+      rememberPosition: typeof source.rememberPosition === "boolean" ? source.rememberPosition : current.rememberPosition,
+      position: current.position,
+    }, current);
+    if (self && alive(self.orb)) {
+      const before = orbRectOf(self);
+      let resized = null;
+      if (next.size !== self.size) {
+        const size = next.size;
+        const display = screen.getDisplayNearestPoint({ x: Math.round(before.x + before.width - size / 2), y: Math.round(before.y + before.height - size / 2) });
+        const placed = clampOrbPosition(before.x + before.width - size, before.y + before.height - size, size, display.workArea);
+        resized = { ...placed, width: size, height: size };
+        self.size = size;
+        try {
+          self.orb.setBounds(self.expanded ? expandedOrbBounds(resized, display.workArea, ORB_LAYOUT) : resized);
+        } catch (error) {
+          log("jarvis orb resize failed: " + (error?.message ?? error));
+        }
+      }
+      if (next.rememberPosition) {
+        if (resized) next = { ...next, position: { x: resized.x, y: resized.y } };
+        else if (!next.position || current.rememberPosition !== true) next = { ...next, position: { x: before.x, y: before.y } };
+      } else {
+        next = { ...next, position: null };
+      }
+    }
+    const saved = store.save(next);
+    send(self?.orb, "jarvis-orb:settings", saved);
+    return saved;
+  }
+
+  function popupMenu(labels) {
+    const self = session;
+    if (!self || !alive(self.orb) || !Menu) return;
+    const word = (value, fallback) => (typeof value === "string" && value.trim() ? value.trim().slice(0, 48) : fallback);
+    const win = self.orb;
+    const template = [
+      { label: word(labels?.expand, "Open full window"), click: () => { if (session === self) restore("orb-expand"); } },
+      {
+        label: word(labels?.settings, "Settings"),
+        click: () => {
+          if (session !== self) return;
+          if (!self.expanded) setPanel(true);
+          send(win, "jarvis-orb:command", { type: "open-settings" });
+        },
+      },
+      { type: "separator" },
+      { label: word(labels?.quit, "Exit orb"), click: () => { if (session === self) restore("orb-quit"); } },
+    ];
+    try {
+      Menu.buildFromTemplate(template).popup({ window: win });
+    } catch (error) {
+      log("jarvis orb menu failed: " + (error?.message ?? error));
+    }
+  }
+
+  if (ipcMain) {
+    ipcMain.handle("jarvis:start", (event) => {
+      const owner = BrowserWindow.fromWebContents?.(event.sender);
+      if (!alive(owner) || orbWindows.has(owner)) return { ok: false, reason: "forbidden" };
+      return start(owner);
+    });
+    ipcMain.on("jarvis:publish", (event, payload) => {
+      if (!session || event.sender !== session.owner.webContents) return;
+      publish(payload);
+    });
+    ipcMain.handle("jarvis:stop", (event) => {
+      if (!session || event.sender !== session.owner.webContents) return { ok: false };
+      restore("owner-stop");
+      return { ok: true };
+    });
+    ipcMain.handle("jarvis-orb:hello", (event) => {
+      if (!orbSender(event)) return null;
+      return { settings: store.get(), state: session.state, layout: ORB_LAYOUT };
+    });
+    ipcMain.handle("jarvis-orb:panel", (event, open) => (orbSender(event) ? setPanel(open === true) : { ok: false, expanded: false }));
+    ipcMain.on("jarvis-orb:drag-start", (event) => { if (orbSender(event)) dragStart(); });
+    ipcMain.on("jarvis-orb:drag-move", (event) => { if (orbSender(event)) dragMove(); });
+    ipcMain.handle("jarvis-orb:drag-end", (event) => (orbSender(event) ? dragEnd() : { ok: false }));
+    ipcMain.on("jarvis-orb:mute", (event, muted) => {
+      if (!orbSender(event)) return;
+      send(session.owner, "jarvis:action", { type: "mute", muted: muted === true });
+    });
+    ipcMain.on("jarvis-orb:hangup", (event) => {
+      if (!orbSender(event)) return;
+      send(session.owner, "jarvis:action", { type: "hangup" });
+    });
+    ipcMain.on("jarvis-orb:restore", (event) => { if (orbSender(event)) restore("orb-request"); });
+    ipcMain.handle("jarvis-orb:settings-set", (event, patch) => {
+      if (!orbSender(event)) return null;
+      const safe = patch && typeof patch === "object" ? { size: patch.size, opacity: patch.opacity, rememberPosition: patch.rememberPosition } : {};
+      return updateSettings(safe);
+    });
+    ipcMain.on("jarvis-orb:menu", (event, labels) => { if (orbSender(event)) popupMenu(labels); });
+  }
+
+  return {
+    start,
+    stop: () => restore("owner-stop"),
+    publish,
+    setPanel,
+    dragStart,
+    dragMove,
+    dragEnd,
+    updateSettings,
+    restore,
+    isActive: () => session !== null,
+    isOrb: isJarvisOrbWindow,
+    settings: () => store.get(),
+    /** App quit: drop the orb without bringing the main window back. */
+    close() {
+      teardown("quit");
+    },
+  };
+}

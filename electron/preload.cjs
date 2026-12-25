@@ -76,7 +76,7 @@ if (typeof window !== "undefined") {
 }
 const REMOTE_SAFE = new Set(["platform", "app", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "permStatus", "workspaces", "rail", "cloudAdd", "cloudPlan", "cloudSendPage", "accountSheet", "desktopNotices", "desktopNotifications", "desktopAnalytics", "desktopLanguage", "updatesConsent", "windowControls", "onOpenAppSettings", "windowFrame"]);
 /** My Cloud's own page once it is the person's home (main checks the sender again): it is this app's page then. */
-const HOME_PAGE = ["home", "onChatLink", "onPackageInstall", "exportDiagnostics", "openLogsFolder", "openAtLogin", "callActive"];
+const HOME_PAGE = ["home", "onChatLink", "onPackageInstall", "exportDiagnostics", "openLogsFolder", "openAtLogin", "callActive", "jarvis"];
 function updaterOffered() {
   try { return ipcRenderer.sendSync("update:offered") === true; } catch { return false; }
 }
@@ -329,6 +329,22 @@ const bridge = {
     }),
   },
   callActive: (active) => ipcRenderer.invoke("call:active", active === true).then(() => undefined),
+  /** This app's own page (and My Cloud once it is home): collapse into the Jarvis orb during a Live call (electron/jarvis-orb.mjs). */
+  jarvis: {
+    start: () => ipcRenderer.invoke("jarvis:start"),
+    stop: () => ipcRenderer.invoke("jarvis:stop"),
+    publish: (frame) => ipcRenderer.send("jarvis:publish", frame),
+    onMode: (cb) => {
+      const handler = (_event, mode) => cb({ active: mode?.active === true, ...(typeof mode?.reason === "string" ? { reason: mode.reason } : {}) });
+      ipcRenderer.on("jarvis:mode", handler);
+      return () => ipcRenderer.removeListener("jarvis:mode", handler);
+    },
+    onAction: (cb) => {
+      const handler = (_event, action) => cb(action?.type === "mute" ? { type: "mute", muted: action.muted === true } : action?.type === "hangup" ? { type: "hangup" } : null);
+      ipcRenderer.on("jarvis:action", handler);
+      return () => ipcRenderer.removeListener("jarvis:action", handler);
+    },
+  },
   onOpenAppSettings: (cb) => {
     appSettingsListeners.add(cb);
     queueMicrotask(() => {

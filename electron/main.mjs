@@ -10,6 +10,7 @@ import { startCua, stopCua, registerCuaIpc, requestComputerUse, setCuaStateListe
 import { createAndroidDeviceController } from "./android-device.mjs";
 import { finishSpeech, speechBusy, startSpeech, stopSpeech } from "./speech.mjs";
 import { installTalk, isTalkPanel } from "./talk-main.mjs";
+import { createJarvisOrb, isJarvisOrbWindow } from "./jarvis-orb.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
 import { linuxDisablesGpu } from "./linux-gpu.mjs";
 import { pasteMenuItem } from "./paste-menu-item.mjs";
@@ -158,7 +159,7 @@ let desktopWorkspaceManager = null;
 let desktopWorkspaceOwner = null;
 let pendingOrganizationEntry = takeOrganizationDeepLink(process.argv);
 function appWindows() {
-  return BrowserWindow.getAllWindows().filter((win) => !isTalkPanel(win));
+  return BrowserWindow.getAllWindows().filter((win) => !isTalkPanel(win) && !isJarvisOrbWindow(win));
 }
 const cloudEntry = createCloudEntry({
   reveal: () => { if (!desktopTray?.show()) activateExistingWindow(appWindows()); },
@@ -2282,6 +2283,8 @@ function createWindow({ deferNavigation = false } = {}) {
       sandbox: true,
       nodeIntegration: false,
       webSecurity: true,
+      // Hidden into the Jarvis orb during a Live call, this page must keep its call timers, audio and captions running.
+      backgroundThrottling: false,
       preload: path.join(__dirname, "preload.cjs"),
       additionalArguments: [...desktopCompanionRendererArguments(rendererOrigin(), desktopRemoteAccess),
         ...(app.isPackaged && !desktopRemoteAccess ? ["--mengbot-company-desktop=1"] : []), `--mengbot-app-version=${app.getVersion()}`,
@@ -2842,6 +2845,15 @@ ipcMain.handle("desktop:relaunch", localOnly("desktop:relaunch", (event) => {
 
 const talk = installTalk({ ipcMain, localOnly, localOrHome, BrowserWindow, appleSpeech: nativeActions.appleSpeech,
   speech: { start: startSpeech, stop: stopSpeech, finish: finishSpeech, busy: speechBusy }, packaged: app.isPackaged, devUrl: DEV_URL, nativeImage, iconPath: APP_ICON, openLink: queueChatLink, reveal: revealForLink, log: slog });
+
+// The Jarvis orb: a transparent, always-on-top particle ball that holds a running Live call while this window is hidden.
+const jarvisOrb = createJarvisOrb({
+  BrowserWindow, screen, ipcMain, Menu,
+  file: path.join(app.getPath("userData"), "jarvis-orb.json"),
+  preloadPath: path.join(__dirname, "jarvis-orb-preload.cjs"),
+  orbUrl: () => new URL("/orb.html", app.isPackaged || desktopRemoteAccess ? "http://127.0.0.1:" + SERVER_PORT : DEV_URL).href,
+  log: slog,
+});
 
 ipcMain.handle("companion:state", localOnly("companion:state", () => desktopCompanionState()));
 function managedRemoteAccessRefusal() {
@@ -3730,6 +3742,7 @@ process.once("SIGTERM", requestSignalQuit);
 
 app.on("before-quit", (e) => {
   talk.close();
+  jarvisOrb.close();
   mengbotAccountClient.close();
   desktopShutdownStarted = true;
   startupScreen?.dispose();

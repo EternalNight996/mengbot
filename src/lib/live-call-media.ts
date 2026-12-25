@@ -7,6 +7,7 @@ import { endCall, startCall } from "./call";
 import { desktopCapabilitiesNow } from "./desktop";
 import { t } from "./i18n";
 import { openDomesticAudio, type DomesticAudio } from "./live-domestic-call";
+import { SILENT_LEVELS, audioRms, normalizeAudioLevel, type OrbLevels } from "./jarvis-orb-state";
 import { liveCaptureConstraints } from "./live-audio-dsp";
 import type { DomesticLiveProviderId } from "../../shared/live-providers";
 
@@ -117,6 +118,103 @@ let domesticAudio: DomesticAudio | null = null;
 /** The provider a retry should use: set when a call starts on a China-hosted model. */
 let domesticProvider: DomesticLiveProviderId | null = null;
 const watchers = new Set<() => void>();
+/** Newest normalized (0..1) mic and downlink levels of the running call; silent when no call runs. */
+let callLevels: OrbLevels = { ...SILENT_LEVELS };
+const levelWatchers = new Set<(levels: OrbLevels) => void>();
+interface StreamMeter { attachRemote(track: MediaStreamTrack): void; stop(): void }
+let streamMeter: StreamMeter | null = null;
+
+/** The orb reads this while a call runs; zero when nothing is being captured or played. */
+export function liveCallLevels(): OrbLevels {
+  return callLevels;
+}
+
+/** Notified at most ~25 times a second while the call's levels move. */
+export function subscribeLiveCallLevels(watcher: (levels: OrbLevels) => void): () => void {
+  levelWatchers.add(watcher);
+  return () => { levelWatchers.delete(watcher); };
+}
+
+function publishLiveLevels(next: OrbLevels) {
+  const mic = Number.isFinite(next.mic) ? Math.max(0, Math.min(1, next.mic)) : 0;
+  const play = Number.isFinite(next.play) ? Math.max(0, Math.min(1, next.play)) : 0;
+  if (Math.abs(mic - callLevels.mic) < 0.002 && Math.abs(play - callLevels.play) < 0.002) return;
+  callLevels = { mic, play };
+  for (const watcher of Array.from(levelWatchers)) {
+    try { watcher(callLevels); } catch { /* an observer must never disturb a call */ }
+  }
+}
+
+/** Taps the WebRTC call's local and remote tracks with analysers only; playback and capture stay on their own path. */
+function startWebRtcMeter(local: MediaStream): StreamMeter | null {
+  const scope = globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
+  const AudioContextClass = scope.AudioContext ?? scope.webkitAudioContext;
+  if (!AudioContextClass) return null;
+  let context: AudioContext;
+  try { context = new AudioContextClass(); } catch { return null; }
+  let micAnalyser: AnalyserNode;
+  let playAnalyser: AnalyserNode;
+  try {
+    micAnalyser = context.createAnalyser();
+    playAnalyser = context.createAnalyser();
+    micAnalyser.fftSize = 1024;
+    playAnalyser.fftSize = 1024;
+    micAnalyser.smoothingTimeConstant = 0;
+    playAnalyser.smoothingTimeConstant = 0;
+  } catch {
+    try { void Promise.resolve(context.close?.()).catch(() => undefined); } catch { /* nothing to close */ }
+    return null;
+  }
+  let stopped = false;
+  let remoteAttached = false;
+  let micSource: MediaStreamAudioSourceNode | null = null;
+  let playSource: MediaStreamAudioSourceNode | null = null;
+  try {
+    micSource = context.createMediaStreamSource(local);
+    micSource.connect(micAnalyser);
+  } catch { /* a stand-in stream (tests) leaves the microphone quiet */ }
+  const micBuffer = new Float32Array(micAnalyser.fftSize);
+  const playBuffer = new Float32Array(playAnalyser.fftSize);
+  const wake = () => { try { if (context.state === "suspended") void Promise.resolve(context.resume?.()).catch(() => undefined); } catch { /* no audio device */ } };
+  wake();
+  const timer = setInterval(() => {
+    if (stopped) return;
+    let mic = 0;
+    let play = 0;
+    try { micAnalyser.getFloatTimeDomainData(micBuffer); mic = normalizeAudioLevel(audioRms(micBuffer)); } catch { /* not running */ }
+    try {
+      if (remoteAttached) {
+        playAnalyser.getFloatTimeDomainData(playBuffer);
+        play = normalizeAudioLevel(audioRms(playBuffer));
+      }
+    } catch { /* not running */ }
+    publishLiveLevels({ mic, play });
+  }, 40);
+  return {
+    attachRemote(track) {
+      if (stopped || remoteAttached || !track) return;
+      try {
+        const remote = new MediaStream();
+        remote.addTrack(track);
+        playSource = context.createMediaStreamSource(remote);
+        playSource.connect(playAnalyser);
+        remoteAttached = true;
+        wake();
+      } catch { /* metering is optional; the call keeps its own playback */ }
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      clearInterval(timer);
+      for (const node of [micSource, playSource, micAnalyser, playAnalyser]) {
+        try { node?.disconnect(); } catch { /* already detached */ }
+      }
+      micSource = null;
+      playSource = null;
+      try { void Promise.resolve(context.close?.()).catch(() => undefined); } catch { /* already closed */ }
+    },
+  };
+}
 
 function set(patch: Partial<LiveMediaState>) {
   state = { ...state, ...patch };
@@ -150,6 +248,7 @@ export function resetLiveMedia(): void {
   state = IDLE;
   serverCall = null;
   serverAttached = false;
+  callLevels = { ...SILENT_LEVELS };
 }
 
 export function applyCaption(current: { caption: string; heard: string }, event: { type?: unknown; delta?: unknown }): { caption: string; heard: string } {
@@ -267,6 +366,10 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
         if (state.connection && state.connection !== "online") return;
         set({ notice: text });
       },
+      onLevel(levels) {
+        if (mine !== generation) return;
+        publishLiveLevels(levels);
+      },
     });
   } catch (error) {
     if (mine !== generation) return;
@@ -297,10 +400,13 @@ export async function startLiveCall(target: { botId: string; threadId: string },
     if (mine !== generation) return void stream.getTracks().forEach((track) => track.stop());
     microphone = stream;
     for (const track of stream.getAudioTracks()) track.enabled = !state.muted;
+    streamMeter?.stop();
+    streamMeter = startWebRtcMeter(stream);
     const connection = deps.createPeer();
     peer = connection;
     connection.ontrack = (event) => {
       if (mine !== generation) return;
+      streamMeter?.attachRemote(event.track);
       void Promise.resolve(deps.playRemote(event.track)).catch(() => {
         if (mine !== generation) return;
         set({ notice: t("call.live.clickToHear") });
@@ -578,6 +684,9 @@ function stopCapturing() {
 }
 
 function release() {
+  streamMeter?.stop();
+  streamMeter = null;
+  publishLiveLevels(SILENT_LEVELS);
   // A China-hosted call has no peer connection: closing its audio channel is what ends it here.
   domesticAudio?.hangUp();
   domesticAudio = null;

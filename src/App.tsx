@@ -10,6 +10,7 @@ import { cloudSignInDue, spotlightsQuiet, type WelcomeViewer } from "@/lib/onboa
 import { FirstConversationTour } from "@/components/onboarding/FirstConversationTour";
 import { GuidedTour } from "@/components/onboarding/GuidedTour";
 import { LiveCallHost } from "@/components/LiveCallHost";
+import { JarvisOrbHost } from "@/components/JarvisOrbHost";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
 import { initAnalytics } from "@/lib/analytics";
 import { parseComputerHelp } from "@/lib/computer-control";
@@ -554,6 +555,7 @@ function Application() {
         <CloudTimeZoneSync viewer={viewer} />
         <GuidedTour />
         <LiveCallHost />
+        <JarvisOrbHost />
         <CloudSignInNotice />
         <ToastHost />
         <FirstConversationTour quiet={spotlightsQuiet(viewer)} />

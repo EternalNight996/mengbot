@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Mic, MicOff, PhoneOff, RotateCcw, Settings, X } from "lucide-react";
+import { ExternalLink, Mic, MicOff, Orbit, PhoneOff, RotateCcw, Settings, X } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
@@ -9,6 +9,7 @@ import {
 } from "@/lib/live-call-media";
 import { api, liveCallFromFrame, nextLiveCallLookup, useStore, type Action, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
+import { enterJarvisOrb, jarvisOrbSupported } from "@/lib/jarvis-orb-bridge";
 import type { LiveCallState, LiveClient } from "../../shared/wire";
 import { LiveRoleDialog } from "./LiveRoleDialog";
 import { OpenSystemSettings } from "./OpenSystemSettings";
@@ -88,6 +89,7 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
   const media = useLiveMedia();
   const [now, setNow] = useState(() => Date.now());
   const [roleOpen, setRoleOpen] = useState(false);
+  const [orbError, setOrbError] = useState<string | null>(null);
   const gearRef = useRef<HTMLButtonElement>(null);
   const view = liveCallBarView({ bot, media, server: state.liveCall, now });
   const kind = view?.kind;
@@ -100,7 +102,7 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
   }, [kind]);
 
   useEffect(() => {
-    if (kind !== "local") setRoleOpen(false);
+    if (kind !== "local") { setRoleOpen(false); setOrbError(null); }
   }, [kind]);
 
   if (!view) return null;
@@ -149,6 +151,13 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
 
   const spoken = view.heard || view.caption;
   const isMac = isMacPlatform();
+  // Only the desktop app's own page has the orb bridge; a browser preview, a remote server page or an older desktop keeps the button hidden.
+  const orbAvailable = jarvisOrbSupported();
+  const floatOrb = async () => {
+    setOrbError(null);
+    const result = await enterJarvisOrb();
+    if (!result.ok) setOrbError(t("call.live.jarvisUnavailable"));
+  };
   const muteLabel = view.muted ? t("call.live.unmute") : t("call.live.mute");
   const muteChord = liveCallChord("mute", isMac);
   const hangUpChord = liveCallChord("hangUp", isMac);
@@ -171,7 +180,22 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
         <bdi dir="ltr">{spoken}</bdi>
       </span>
       {view.hint && <span role="status" className="order-last w-full min-w-0 truncate text-[12px] text-warning" title={view.hint}>{view.hint}</span>}
+      {orbError && <span role="status" className="order-last w-full min-w-0 truncate text-[12px] text-warning" title={orbError}>{orbError}</span>}
       <span className="ml-auto flex shrink-0 items-center gap-1">
+        {orbAvailable && (
+          <button
+            type="button"
+            data-call-jarvis
+            aria-label={t("call.live.jarvis")}
+            title={t("call.live.jarvisHint")}
+            disabled={view.ending}
+            className={cn(button, "text-ink-secondary hover:text-ink disabled:opacity-60")}
+            onClick={() => void floatOrb()}
+          >
+            <Orbit className="size-3.5" />
+            <span className="hidden sm:inline">{t("call.live.jarvis")}</span>
+          </button>
+        )}
         <button
           ref={gearRef}
           type="button"

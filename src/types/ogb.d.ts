@@ -362,6 +362,14 @@ const __APP_VERSION__: string;
       talkShortcut?: import("../../electron/talk-shortcut.mjs").TalkShortcutBridge;
       /** A call holds the microphone, so the talk shortcut waits. */
       callActive?(active: boolean): Promise<void>;
+      /** This app's own page (and My Cloud once it is home): the Jarvis orb that holds a running Live call while the main window is hidden. Absent in a browser and on older desktops. */
+      jarvis?: {
+        start(): Promise<{ ok: boolean; already?: boolean; reason?: string }>;
+        stop(): Promise<{ ok: boolean }>;
+        publish(frame: import("../lib/jarvis-orb-state").OrbFrame): void;
+        onMode(cb: (mode: import("../lib/jarvis-orb-bridge").JarvisMode) => void): () => void;
+        onAction(cb: (action: import("../lib/jarvis-orb-bridge").JarvisAction | null) => void): () => void;
+      };
       onSpeechTranscript(
         cb: (line: { partial?: boolean; text?: string; error?: string }) => void,
       ): () => void;

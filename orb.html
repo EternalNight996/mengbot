@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>MengBot</title>
+  </head>
+  <body>
+    <div id="stage" data-activity="idle" data-expanded="false">
+      <section id="panel" role="dialog" aria-label="Call controls" hidden>
+        <div id="panel-main">
+          <div class="panel-head">
+            <span id="status-dot" aria-hidden="true"></span>
+            <span id="status-text" role="status" aria-live="polite"></span>
+            <span id="muted-badge" hidden></span>
+          </div>
+          <p id="caption" title="" hidden></p>
+          <div class="controls">
+            <button id="mute" type="button" class="ctl" aria-pressed="false" title="">
+              <svg id="mute-on-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>
+              <svg id="mute-off-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/><path d="m3 3 18 18"/></svg>
+              <span id="mute-label"></span>
+            </button>
+            <button id="hangup" type="button" class="ctl danger" title="">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><path d="m2 2 20 20"/></svg>
+              <span id="hangup-label"></span>
+            </button>
+            <button id="expand" type="button" class="ctl" title="">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+              <span id="expand-label"></span>
+            </button>
+          </div>
+          <div class="foot">
+            <button id="quit" type="button" class="link"></button>
+            <span class="spacer"></span>
+            <button id="open-settings" type="button" class="link" aria-haspopup="true" aria-expanded="false"></button>
+          </div>
+        </div>
+        <div id="panel-settings" hidden>
+          <div class="panel-head">
+            <span id="settings-title" class="settings-title"></span>
+            <span class="grow"></span>
+            <button id="settings-done" type="button" class="link"></button>
+          </div>
+          <label class="setting">
+            <span id="size-label"></span>
+            <output id="size-value"></output>
+            <input id="size" type="range" min="80" max="160" step="4" />
+          </label>
+          <label class="setting">
+            <span id="opacity-label"></span>
+            <output id="opacity-value"></output>
+            <input id="opacity" type="range" min="55" max="100" step="5" />
+          </label>
+          <label class="check">
+            <input id="remember" type="checkbox" />
+            <span id="remember-label"></span>
+          </label>
+        </div>
+      </section>
+      <div id="orb" role="button" tabindex="0" aria-label="Jarvis orb">
+        <canvas id="orb-canvas"></canvas>
+      </div>
+    </div>
+    <script type="module" src="/src/orb.ts"></script>
+  </body>
+</html>

@@ -26,6 +26,7 @@ import {
   type LiveAudioPreferences,
 } from "./live-audio-prefs";
 import { createLiveLatencyTrace, type LiveLatencyFields, type LiveLatencyMark, type LiveLatencyStage } from "../../shared/live-latency";
+import { audioRms, normalizeAudioLevel, type OrbLevels } from "./jarvis-orb-state";
 
 export interface DomesticAudioInfo {
   provider: string;
@@ -95,6 +96,8 @@ export interface DomesticAudioHandlers {
   onWarning?(warning: DomesticAudioWarning): void;
   /** Content-free timing marks for this page's leg of the call (first audio chunk received / actually playing). */
   onLatency?(mark: LiveLatencyMark): void;
+  /** Normalized 0..1 loudness of what the microphone captures and what the player is sounding, sampled about 25 times a second. Optional: metering never touches the audio path. */
+  onLevel?(levels: OrbLevels): void;
 }
 
 export interface DomesticAudio {
@@ -301,6 +304,10 @@ export async function openDomesticAudio(
   let source: MediaStreamAudioSourceNode | null = null;
   let processor: ScriptProcessorNode | null = null;
   let muteSink: GainNode | null = null;
+  let levelAnalyser: AnalyserNode | null = null;
+  let levelBuffer: Float32Array<ArrayBuffer> | null = null;
+  let levelTimer: ReturnType<typeof setInterval> | null = null;
+  let micRms = 0;
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
   let resampler: StreamingLinearResampler | null = null;
   let packetizer: Pcm16FramePacketizer | null = null;
@@ -346,6 +353,34 @@ export async function openDomesticAudio(
     });
     playbackInput = playbackChain?.input ?? player.destination;
     return playbackInput;
+  };
+  /** The analyser that watches (without altering) the downlink chunks as they sound; built only for listeners. */
+  const ensureLevelAnalyser = (): AnalyserNode | null => {
+    if (!handlers.onLevel) return null;
+    if (levelAnalyser) return levelAnalyser;
+    try {
+      const analyser = player.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0;
+      levelAnalyser = analyser;
+      levelBuffer = new Float32Array(analyser.fftSize);
+    } catch {
+      levelAnalyser = null;
+      levelBuffer = null;
+    }
+    return levelAnalyser;
+  };
+  const emitLevels = () => {
+    if (finished || !handlers.onLevel) return;
+    let play = 0;
+    if (levelAnalyser && levelBuffer) {
+      try {
+        levelAnalyser.getFloatTimeDomainData(levelBuffer);
+        play = normalizeAudioLevel(audioRms(levelBuffer));
+      } catch { /* metering is optional */ }
+    }
+    const mic = muted ? 0 : normalizeAudioLevel(micRms);
+    try { handlers.onLevel({ mic, play }); } catch { /* an observer must never break the call */ }
   };
   // Slider changes reach an already-running call without reopening the microphone, socket or player.
   const applyPreferences = (next: LiveAudioPreferences) => {
@@ -428,6 +463,8 @@ export async function openDomesticAudio(
     const node = player.createBufferSource();
     node.buffer = buffer;
     node.connect(playbackInputNode());
+    const meter = ensureLevelAnalyser();
+    if (meter) { try { node.connect(meter); } catch { /* metering is optional */ } }
     const startAt = Math.max(player.currentTime + 0.02, nextAt);
     const firstChunkOfReply = !replyAudioSeen;
     if (firstChunkOfReply) {
@@ -620,8 +657,10 @@ export async function openDomesticAudio(
     source = captureContext.createMediaStreamSource(microphone);
     processor = captureContext.createScriptProcessor(512, 1, 1);
     processor.onaudioprocess = (event) => {
-      if (muted || finished || !resampler || !packetizer || !uplink || socket.readyState !== socket.OPEN) return;
       const input = event.inputBuffer.getChannelData(0);
+      // The raw capture level (before the gate and gain) feeds the orb's microphone halo.
+      if (handlers.onLevel) micRms = audioRms(input);
+      if (muted || finished || !resampler || !packetizer || !uplink || socket.readyState !== socket.OPEN) return;
       // Near-field gate first (thresholds see the raw microphone level), then the user gain with clipping protection.
       if (gate) gate.process(input);
       applyUplinkGain(input, uplinkGain);
@@ -636,6 +675,10 @@ export async function openDomesticAudio(
     processor.connect(muteSink);
     muteSink.connect(captureContext.destination);
     if (muted) uplink.pause(); else uplink.start();
+    if (handlers.onLevel && levelTimer === null) {
+      ensureLevelAnalyser();
+      levelTimer = setInterval(emitLevels, 40);
+    }
   };
 
   const armSilenceNotice = () => {
@@ -779,6 +822,8 @@ export async function openDomesticAudio(
     uplink?.stop();
     packetizer?.reset();
     resampler?.reset();
+    if (levelTimer !== null) { clearInterval(levelTimer); levelTimer = null; }
+    micRms = 0;
     stopPlayback();
     stopMicrophone(microphone);
     microphone = null;
@@ -788,9 +833,12 @@ export async function openDomesticAudio(
     disconnectQuietly(processor);
     disconnectQuietly(source);
     disconnectQuietly(muteSink);
+    disconnectQuietly(levelAnalyser);
     processor = null;
     source = null;
     muteSink = null;
+    levelAnalyser = null;
+    levelBuffer = null;
     closeQuietly(capture);
     capture = null;
     playbackChain?.dispose();
