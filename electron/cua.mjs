@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 import localOriginModule from "./local-origin.cjs";
 import { createLocalComputerGrant } from "./local-computer-grant.mjs";
 import { driverFailure } from "./cua-failure.mjs";
+import { createEmbeddedHost } from "./cua-host-options.mjs";
 
 const { localOnly } = localOriginModule;
 
@@ -241,8 +242,9 @@ async function startEmbedded(binary, signal) {
       throw new Error(`${missing || "macOS permissions"} required; grant access in System Settings and restart MengBot`);
     }
   }
-  // The native SDK owns the child lifecycle but exposes no windowsHide option.
-  const host = new sdk.EmbeddedCuaDriverHost(resolveEmbeddedDriverBinary(binary), HOST_BUNDLE_ID);
+  // The native SDK owns the child lifecycle but exposes no windowsHide option. The host is created with the agents'
+  // overlay off (--no-overlay) so CUA shows the native system pointer instead of cua-driver's small drawn cursor.
+  const host = createEmbeddedHost(sdk, resolveEmbeddedDriverBinary(binary), HOST_BUNDLE_ID);
   try {
     const conn = await host.start({ signal });
     signal.throwIfAborted();

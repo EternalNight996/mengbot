@@ -546,6 +546,7 @@ export type AppSettingsSection =
   | "appearance"
   | "experimental"
   | "ai"
+  /** Retired Settings entry. Accepted as a legacy alias and normalized to "ai": voice and read-aloud settings live in Call settings. */
   | "aiVoice"
   | "connections"
   | "decisionModel"
@@ -560,6 +561,11 @@ export type AppSettingsSection =
   | "backups"
   | "workspaces"
   | "skills" | "import" | "updates";
+
+/** Maps a retired Settings section name to the page that now answers for it. AI voice was folded into Call settings. */
+export function normalizeLegacySettingsSection(section: AppSettingsSection): AppSettingsSection {
+  return section === "aiVoice" ? "ai" : section;
+}
 
 export type BotSettingsSection =
   | "overview"
@@ -598,6 +604,7 @@ export interface AppState {
   liveCallVersion: number;
   liveCallLookupSeq: number;
   selectedId: string;
+  // "ai-voice" is a retired standalone view name: no action opens it, and an old value falls through to the chat view.
   activeView: "chat" | "cloud-console" | "team-map" | "routines" | "files" | "web-panel" | "canvas-workflow" | "workbench" | "ai-voice" | "video-assembly";
   /** Which workspace the top-left switcher has selected: "mengbot" (default), "workbench:<manifest id>", "tool:<builtin id>" or "web:<panel id>". */
   activeWorkspaceId: string;
@@ -1099,9 +1106,10 @@ export function reducer(state: AppState, action: Action): AppState {
         settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
       };
     case "showAiVoice":
-      // AI voice is a configuration page, not a workspace: the legacy action now lands in Settings → AI → AI语音.
+      // AI voice is no longer a page of its own: call voice and read-aloud settings live in Call settings. The legacy
+      // action opens Settings on the AI page (which owns the voice lines), never switches workspace, view or bot.
       return {
-        ...state, appSettingsOpen: true, appSettingsSection: "aiVoice", filesSuggest: null,
+        ...state, appSettingsOpen: true, appSettingsSection: "ai", filesSuggest: null,
         settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, pluginsOpen: false,
       };
     case "showTeamMap":
@@ -1659,11 +1667,13 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, notificationsPinned: action.pinned ?? !state.notificationsPinned };
     case "toggleAppSettings": {
       const open = action.open ?? !state.appSettingsOpen;
+      // Old callers may still ask for the retired aiVoice section; it opens AI instead of a page nobody can see.
+      const section = normalizeLegacySettingsSection(action.section ?? state.appSettingsSection);
       return {
         ...state,
         appSettingsOpen: open,
         activityOpen: open ? false : state.activityOpen,
-        appSettingsSection: action.section ?? state.appSettingsSection,
+        appSettingsSection: section,
         appSettingsCloudLink: action.cloudLink && open ? state.appSettingsCloudLink + 1 : 0,
         appSettingsPhonePairing: action.phonePairing && open ? state.appSettingsPhonePairing + 1 : 0,
         settingsOpen: open ? false : state.settingsOpen,

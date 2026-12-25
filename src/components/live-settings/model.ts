@@ -1,7 +1,7 @@
-// Shared model for the call-settings dialog and the AI voice page.
+// Model for the Call settings dialog, the one surface that edits these saved `live` settings.
 //
-// Both surfaces edit the same saved `live` settings and the same local audio preferences. This module keeps the pure
-// parts (seeding a draft, validating voices, building one PATCH body) out of the components so they can be unit-tested.
+// It keeps the pure parts (seeding a draft, validating voices, building one PATCH body) out of the components so they
+// can be unit-tested. The read-aloud voice engine and its options come from VoiceSettings and never enter this draft.
 import { domesticLiveProvider } from "../../../shared/live-providers";
 import {
   LIVE_CALL_HISTORY_CHARS_DEFAULT, LIVE_CALL_HISTORY_TURNS_DEFAULT, resolveLiveCallMemory, type ResolvedLiveCallMemory,

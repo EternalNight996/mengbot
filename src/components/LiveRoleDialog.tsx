@@ -26,10 +26,13 @@ const TABS: ReadonlyArray<{ id: CallSettingsTab; label: LocaleKey; Icon: typeof 
 ];
 
 /**
- * 通话设置: one bot's call settings in four sections — sound and memory, character, voice and read-aloud. Saved into
- * config.live through one PATCH /api/live/settings carrying every changed Live field together. Audio preferences are
- * local and apply immediately. `applyTiming` only picks the footer wording: opened mid-call the note says the running
- * call is not affected; bot settings keeps the plain note.
+ * 通话设置: the one place for one bot's voice and read-aloud settings, in four sections — basics (sound, memory, call
+ * permission, idle hang-up), character, call voice line, and read-aloud. The Read aloud tab also owns the ordinary
+ * chat read-aloud settings (reply voice engine, provider, model, timbre, automatic reading and voice notes) through the
+ * shared VoiceSettings component. Live fields are saved into config.live through one PATCH /api/live/settings carrying
+ * every changed Live field together; bot voice fields go through updateBot and TTS engine settings through /api/config.
+ * Audio preferences are local and apply immediately. `applyTiming` only picks the footer wording: opened mid-call the
+ * note says the running call is not affected; bot settings keeps the plain note.
  */
 export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance" }: {
   botId: string;
@@ -144,10 +147,10 @@ export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance" }
                 <RoleSection bot={bot} live={live} draft={draft} onTrackChange={updateTrack} />
               )}
               {tab === "voice" && (
-                <VoiceSection live={live} draft={draft} onTrackChange={updateTrack} surface="dialog" />
+                <VoiceSection live={live} draft={draft} onTrackChange={updateTrack} />
               )}
               {tab === "read" && (
-                <ReadSection bot={bot} live={live} draft={draft} onReadTypedReplies={setReadTypedReplies} onBotPatch={onBotPatch} surface="dialog" />
+                <ReadSection bot={bot} live={live} draft={draft} onReadTypedReplies={setReadTypedReplies} onBotPatch={onBotPatch} />
               )}
             </div>
             {error && <p role="alert" data-call-role-error className="mt-3 text-[12px] text-danger">{error}</p>}

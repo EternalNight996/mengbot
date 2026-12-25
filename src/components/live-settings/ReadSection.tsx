@@ -25,24 +25,24 @@ function ReadRow({ title, subtitle, help, children, dataAttr }: { title: string;
 }
 
 /**
- * Read-aloud tab. The automatic read-aloud reply switch patches the chosen bot directly (the same optimistic update as
- * the composer's read-aloud button); reading typed text during calls is a global saved Live field in the shared draft;
- * the rest is the existing VoiceSettings component, so there is one source for the read-aloud voice and its options.
+ * Read-aloud tab of Call settings: the automatic read-aloud reply switch patches the chosen bot directly (the same
+ * optimistic update as the composer's read-aloud button); reading typed text during calls is a global saved Live field
+ * in the shared draft; the rest is the existing VoiceSettings component, so the ordinary chat read-aloud engine, model,
+ * voice and voice-note options have one source shared with the bot settings page.
  */
-export function ReadSection({ bot, draft, onReadTypedReplies, onBotPatch, surface = "dialog" }: {
+export function ReadSection({ bot, draft, onReadTypedReplies, onBotPatch }: {
   bot: Bot | undefined;
   live: LiveSettings;
   draft: LiveDraftState;
   onReadTypedReplies: (on: boolean) => void;
   onBotPatch: (patch: BotVoicePatch) => void;
-  surface?: "dialog" | "page";
 }) {
   const { state } = useStore();
   const hasTts = Boolean(state.config?.tts);
 
   return (
     <div className="flex flex-col gap-4" data-live-read-section>
-      <InfoNote>{t(surface === "page" ? "call.settings.read.pageHint" : "call.settings.read.sameAsPage")}</InfoNote>
+      <InfoNote>{t("call.settings.read.sameAsPage")}</InfoNote>
 
       <SettingsCard title={t("call.settings.read.whenTitle")} data-live-read-when-card>
         <div className="flex flex-col">

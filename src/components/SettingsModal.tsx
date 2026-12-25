@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Archive, AudioLines, ChartNoAxesColumn, Cloud, CloudDownload, Coins, Download, FlaskConical, LockKeyhole, Monitor, Palette, ScrollText, Search, Settings, Sparkles, TabletSmartphone, User, Users, X, Building2, BookOpen } from "lucide-react";
-import { useStore, type AppSettingsSection } from "@/state/store";
+import { Archive, ChartNoAxesColumn, Cloud, CloudDownload, Coins, Download, FlaskConical, LockKeyhole, Monitor, Palette, ScrollText, Search, Settings, Sparkles, TabletSmartphone, User, Users, X, Building2, BookOpen } from "lucide-react";
+import { normalizeLegacySettingsSection, useStore, type AppSettingsSection } from "@/state/store";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { type LocaleKey } from "@/locales";
 import { t } from "@/lib/i18n";
@@ -65,7 +65,6 @@ import { SavedStepsRow } from "./SavedStepsRow";
 import { BrowserProfilesRow, ColorUserBubblesRow, AdvancedModeRow, ExperimentalFeaturesRow, LanguageRow, NewBotEffortRow, PinnedCirclesRow, ReplayTourRow, RunCardRow, FollowUpRow, SendKeyRow, ShowThreadsRow, ToolCallsRow, UniversalPinsRow, UpdatesRow } from "./AppSettingsRows";
 import { SIMPLE_ADVANCED_ONLY, SimpleCloudPage, SimpleComputerPage, SimpleGeneralPage, SimpleLooksPage, SimpleUpdatesPage, SimpleUsagePage, type Disclose, type SimpleDisclosureId } from "./SettingsSimplePages";
 import { AiSettingsPage } from "./AiSettingsPage";
-import { AiVoicePage } from "./AiVoicePage";
 
 // labelKey, not a label: t() reads the active pack when called, so a label resolved at module scope would freeze the
 // boot language.
@@ -90,7 +89,6 @@ export const SECTIONS: Array<{
   { id: "appearance", group: "you", labelKey: "settings.section.appearance", icon: Palette, keywords: ["skin", "theme", "appearance", "chat width", "width", "wide", "full width", "bubble", "bubbles", "tools", "tool calls", "threads", "show threads", "hide threads", "sidebar", "display", "run", "this run", "run card", "commands", "notifications", "sound", "sounds", "mute", "silent", "chime", "pinned", "circles", "universal", "groups", "top", "send", "enter", "return", "shift+enter", "ctrl+enter", "cmd+enter", "⌘+enter", "new line", "keyboard", "ime", "japanese", "message color", "my messages", "toolbar", "tools layout", "footer", "routines", "triggers", "team map", "color", "colour", "cloud color", "server color", "tint", "sidebar color", "sidebar picture", "picture", "image", "banner", "background", "computers", "your computers", "rail", "strip", "frame", "window frame", "title bar"] },
   { id: "companion", group: "you", labelKey: "settings.section.companion", icon: TabletSmartphone, keywords: ["companion", "device", "phone", "desktop", "client", "host", "pair", "pairing", "mobile", "https", "secure", "tailscale", "wifi", "remote", "advanced", "domain", "dns", "self-hosted", "server", "caddy"] },
   { id: "ai", group: "ai", labelKey: "settings.group.ai", icon: Sparkles, keywords: ["ai", "models", "model providers", "engines", "claude", "codex", "grok", "providers", "cli", "sign in", "subscription", "keys", "api", "api key", "api keys", "connections", "composio", "box", "xai", "mistral", "cerebras", "meta", "muse", "vps", "router", "openrouter", "base url", "openai", "anthropic", "groq", "greenference", "opencode", "deepseek", "provider", "lm studio", "lmstudio", "llm studio", "llmstudio", "bionic", "pictures", "images", "video", "voice", "calls", "decisions", "extraction", "mengbot account", "takeover", "automatic", "fixed model"] },
-  { id: "aiVoice", group: "ai", labelKey: "settings.section.aiVoice", icon: AudioLines, keywords: ["ai语音", "ai voice", "ai 语音", "语音配置", "朗读配置", "语音模型", "音色", "语速", "朗读", "近场人声", "降噪", "麦克风", "voice settings", "tts", "speech", "call voice", "read aloud"] },
   { id: "skills", group: "ai", labelKey: "settings.section.skills", icon: BookOpen, keywords: ["skills", "library", "assign", "agent skills", "skill md"] },
   { id: "desktopWorkspaces", group: "computers", labelKey: "settings.section.desktopWorkspaces", icon: Building2, keywords: ["workspace", "cloud", "hosted", "vps", "server", "servers", "connect", "pair", "switch", "local"] },
   { id: "computer", group: "computers", labelKey: "settings.section.computer", icon: Monitor, keywords: ["vm", "virtual", "desktop", "browser", "built-in browser", "profiles", "browser profiles"] },
@@ -120,8 +118,6 @@ export const SIMPLE_PAGES: SimpleSettingsPage[] = [
   { id: "botAccess", labelKey: "settings.section.botAccess", icon: Users, sections: ["botAccess"] },
   { id: "ai", labelKey: "settings.group.ai", icon: Sparkles, sections: ["ai"],
     keywords: ["model", "models", "provider", "providers", "api key", "keys", "picture", "image", "video", "voice", "call", "judge", "decision", "mengbot account", "takeover"] },
-  { id: "aiVoice", labelKey: "settings.section.aiVoice", icon: AudioLines, sections: ["aiVoice"],
-    keywords: ["ai voice", "tts", "speech", "voice", "call voice", "read aloud", "朗读", "语音"] },
   { id: "computer", labelKey: "settings.simple.page.computer", icon: Monitor, sections: ["companion", "desktopWorkspaces", "computer", "logins"] },
   // Usage and Cloud are the two advanced sections they hold, one page each: a meter is not an account.
   { id: "usage", labelKey: "settings.simple.page.usage", icon: ChartNoAxesColumn, sections: ["usage"],
@@ -190,9 +186,10 @@ export function SettingsModal() {
   const remoteActive = window.ogb?.remoteClient?.active === true;
   const requested = state.appSettingsSection;
   // The old AI entries are gone from the rail. A link or a restored action that still names one
-  // lands on the single AI page instead of a section nobody can see.
+  // lands on the single AI page instead of a section nobody can see. AI voice is retired too: its settings
+  // live in Call settings now, so a stale aiVoice request lands on AI instead of a page that no longer exists.
   const requestedSection: AppSettingsSection =
-    (["engines", "connections", "decisionModel"] as AppSettingsSection[]).includes(requested) ? "ai" : requested;
+    normalizeLegacySettingsSection((["engines", "connections", "decisionModel"] as AppSettingsSection[]).includes(requested) ? "ai" : requested);
   const section: AppSettingsSection =
     (remoteActive && !["appearance", "desktopWorkspaces"].includes(requestedSection)) || requestedSection === "remote"
       ? "companion"
@@ -419,8 +416,6 @@ export function SettingsModal() {
         return <ExperimentalFeaturesRow />;
       case "ai":
         return <AiSettingsPage />;
-      case "aiVoice":
-        return <AiVoicePage embedded />;
 
       case "backups": return <AdminOnly><WorkspaceBackupSettings /><CompanyBackupSettings /></AdminOnly>;
       case "import": return <AdminOnly><ImportSettings /></AdminOnly>;

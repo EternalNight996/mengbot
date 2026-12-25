@@ -114,8 +114,8 @@ const liveSettings = (roles?: Record<string, unknown>) => ({
   idleMinutes: 5,
   ...(roles ? { roles } : {}),
 });
-const storeWithLive = (live: unknown, dispatch = vi.fn(), extra: Partial<AppState> = {}) => ({
-  state: { ...initialState, bots: [bot], ...extra, config: { live } as AppState["config"] },
+const storeWithLive = (live: unknown, dispatch = vi.fn(), extra: Partial<AppState> = {}, config: Record<string, unknown> = {}) => ({
+  state: { ...initialState, bots: [bot], ...extra, config: { live, ...config } as AppState["config"] },
   dispatch,
   flushBotPatches: async () => null,
   refreshInstances: async () => {},
@@ -195,6 +195,56 @@ describe("LiveCallBar's call character gear", () => {
     expect(document.body.textContent).not.toContain("Marin (default)");
     expect(document.body.textContent).not.toContain("Read replies to typed messages");
     expect(document.body.textContent).not.toContain("When this is off, messages you type during a call");
+  });
+
+  it("gear → Call settings → Read aloud edits the ordinary chat read-aloud voice and provider without leaving the dialog", async () => {
+    const MB_TTS = {
+      configured: true, ready: true, provider: "mengbot", source: "mb", platformLabel: "MengBot 聚合",
+      model: "minimax-speech-2.8-hd", modelLabel: "MiniMax Speech 2.8 HD", voice: "female-shaonv",
+      voices: [{ id: "female-shaonv", label: "少女音" }, { id: "male-qn-qingse", label: "青涩青年" }],
+    };
+    const answer = (body: unknown, status = 200) => ({
+      ok: status >= 200 && status < 300, status, statusText: status === 200 ? "OK" : "Not Found", headers: new Headers(), json: async () => body,
+    }) as unknown as Response;
+    const fetchMock = vi.fn(async (input: unknown, init?: RequestInit) => {
+      const path = String(input);
+      if (path === "/api/config" && init?.method === "PUT") return answer({ tts: { ...MB_TTS, provider: "fish", source: "own", platformLabel: "Fish Audio", model: "s2.1-pro" } });
+      if (path.startsWith("/api/tts/voices")) return answer({ voices: [] });
+      if (path === "/api/speech/routing") return answer({}, 404);
+      return answer({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const dispatch = vi.fn();
+    beginPendingCall();
+    await renderRoleBar(storeWithLive(liveSettings(), dispatch, {}, { tts: MB_TTS }));
+    const dialog = await openRoleDialog();
+    expect(gear().getAttribute("aria-expanded")).toBe("true");
+    // Still the same four call settings sections; the ordinary read-aloud controls live inside Read aloud.
+    expect([...dialog.querySelectorAll("[data-call-role-tab]")].map((entry) => entry.getAttribute("data-call-role-tab"))).toEqual(["basic", "role", "voice", "read"]);
+    await act(async () => { dialog.querySelector<HTMLButtonElement>('[data-call-role-tab="read"]')!.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(dialog.querySelector('[data-call-role-panel="read"]')).not.toBeNull();
+    const embedded = dialog.querySelector<HTMLElement>("[data-live-read-voice-settings]");
+    expect(embedded).not.toBeNull();
+    expect(embedded!.querySelector('[data-voice-route="mb"]')?.textContent).toContain("MengBot 聚合 · minimax-speech-2.8-hd · voice 少女音 (female-shaonv)");
+    const voice = embedded!.querySelector<HTMLSelectElement>("select[data-voice-picker]")!;
+    expect(voice.value).toBe("female-shaonv");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(voice, "male-qn-qingse");
+      voice.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: bot.id, patch: { voice: "male-qn-qingse" } });
+    const fish = [...embedded!.querySelectorAll<HTMLButtonElement>('[role="radiogroup"] [role="radio"]')].find((entry) => entry.textContent?.trim() === "Fish Audio")!;
+    expect(fish).toBeTruthy();
+    await act(async () => { fish.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    const put = fetchMock.mock.calls.find((call) => call[0] === "/api/config" && (call[1] as RequestInit | undefined)?.method === "PUT");
+    expect(put).toBeTruthy();
+    expect(JSON.parse(String((put![1] as RequestInit).body))).toEqual({ tts: { provider: "fish" }, ai: { caps: { tts: { mode: "fixed", modelId: "own:fish-audio", updatedAt: expect.any(Number) } } } });
+    expect(dispatch).toHaveBeenCalledWith({ type: "configStatus", config: expect.objectContaining({ tts: expect.objectContaining({ provider: "fish" }) }) });
+    // The gear-opened dialog stays open; its Live save would still send only live fields.
+    expect(roleDialog()).toBe(dialog);
+    expect(gear().getAttribute("aria-expanded")).toBe("true");
+    expect(fetchMock.mock.calls.some((call) => call[0] === "/api/live/settings")).toBe(false);
   });
 
   it("closes from the close button and from Cancel, restoring focus to the gear without sending anything", async () => {

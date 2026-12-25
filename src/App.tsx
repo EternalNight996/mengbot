@@ -84,7 +84,6 @@ import { useChiefStepOpen } from "@/lib/default-bot";
 import { SESSION_ENDED_REASON, useSessionEnded } from "@/lib/session-ended";
 import { PairPage } from "./pair/PairPage";
 import { WebPanelPage } from "@/components/WebPanelPage";
-import { AiVoicePage } from "@/components/AiVoicePage";
 import { VideoAssemblyPage } from "@/components/VideoAssemblyPage";
 
 function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
@@ -430,9 +429,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           menuButtonRef.current?.focus();
         }}
       /></div>}
-      {state.activeView === "ai-voice" ? (
-        <AiVoicePage />
-      ) : state.activeView === "video-assembly" ? (
+      {state.activeView === "video-assembly" ? (
         <VideoAssemblyPage />
       ) : state.activeView === "workbench" ? (
         <WorkbenchPage />

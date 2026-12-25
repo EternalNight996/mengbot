@@ -415,3 +415,36 @@ describe("generation guard and hang-up finalization", () => {
     await cleanup(r);
   });
 });
+
+describe("content-free call latency marks", () => {
+  it("times the ASR final, tool handoff, result submit and the model's first continuation audio without logging content", async () => {
+    const handoffs: DomesticHandoff[] = [];
+    const r = await rig({ toolTimeoutMs: 400, delegate: async (handoff) => { handoffs.push(handoff); await pause(25); return "已经画好了一只橘猫。"; } });
+    await r.connect();
+    const session = await ready(r);
+    r.emit({ kind: "transcript", role: "user", text: "先", final: false });
+    r.emit({ kind: "transcript", role: "user", text: "帮我画一只橘猫", final: true, transcriptKind: "done" });
+    await pause(15);
+    r.emit(toolCall({ callId: "call_latency", arguments: request("帮我画一只橘猫，用红色画笔") }));
+    await until(() => session.toolResults.length === 1, "latency tool result");
+    r.emit({ kind: "audio", pcm: Buffer.alloc(480, 1) });
+    r.emit({ kind: "audio", pcm: Buffer.alloc(960, 2) });
+    const marks = r.logs.filter((line) => line.startsWith("[live-latency]"));
+    const stages = marks.map((line) => /stage=([^ ]+)/.exec(line)?.[1]);
+    expect(stages).toEqual([
+      "call.ready", "asr.user_partial_first", "asr.user_final", "tool.call_received", "tool.delegate_started",
+      "tool.delegate_returned", "tool.results_submitted", "model.first_audio_received",
+    ]);
+    expect(marks[0]).toContain("tag=bridge:");
+    // The first audio chunk after the tool results is the model's continuation, timed from the submit; the second is streaming.
+    expect(marks.at(-1)).toContain("continuation=1");
+    expect(marks.at(-1)).toContain("bytes=480");
+    expect(marks.at(-1)).toMatch(/since\.tool\.results_submitted=\d+/);
+    expect(marks.find((line) => line.includes("stage=tool.results_submitted"))).toMatch(/stepMs=\d+/);
+    // Only stage names, the random call suffix and numbers: no spoken text, request, or answer ever reaches a line.
+    const latencyText = marks.join("\n");
+    for (const secret of ["橘猫", "红色画笔", "已经画好", "帮我画"]) expect(latencyText).not.toContain(secret);
+    expect(latencyText).not.toMatch(/[\u4e00-\u9fff]/);
+    await cleanup(r);
+  });
+});

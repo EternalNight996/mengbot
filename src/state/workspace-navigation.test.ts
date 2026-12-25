@@ -110,10 +110,10 @@ describe("workspace navigation state", () => {
     expect(reducer(busy, { type: "showWebPanel", id: "panel-1" })).toMatchObject({ activeWorkspaceId: "web:panel-1", activeView: "web-panel", webPanelId: "panel-1" });
   });
 
-  it("legacy showAiVoice opens Settings on the AI voice section without switching workspace, view or bot and closes other overlays", () => {
+  it("legacy showAiVoice opens Settings on the AI page without switching workspace, view or bot and closes other overlays", () => {
     const next = reducer(busy, { type: "showAiVoice" });
     expect(next.appSettingsOpen).toBe(true);
-    expect(next.appSettingsSection).toBe("aiVoice");
+    expect(next.appSettingsSection).toBe("ai");
     // Still inside whatever workspace the person was using; nothing is recorded as a tool workspace.
     expect(next.activeWorkspaceId).toBe(busy.activeWorkspaceId);
     expect(next.activeView).toBe(busy.activeView);
@@ -123,9 +123,16 @@ describe("workspace navigation state", () => {
     for (const flag of ["settingsOpen", "computerOpen", "inspectorOpen", "activityOpen", "notificationsOpen", "pluginsOpen"] as const) expect(next[flag]).toBe(false);
     // Same landing from the fresh initial state: the default workspace stays selected.
     const fresh = reducer(initialState, { type: "showAiVoice" });
-    expect(fresh).toMatchObject({ appSettingsOpen: true, appSettingsSection: "aiVoice", activeWorkspaceId: "mengbot", activeView: "chat", selectedId: initialState.selectedId });
+    expect(fresh).toMatchObject({ appSettingsOpen: true, appSettingsSection: "ai", activeWorkspaceId: "mengbot", activeView: "chat", selectedId: initialState.selectedId });
     // The store's membership wrapper joins only actions with a member key; showAiVoice has none.
     expect(workspaceMembershipKeyForAction({ type: "showAiVoice" })).toBeNull();
+  });
+
+  it("normalizes a stale toggleAppSettings request for the retired aiVoice section to the AI page", () => {
+    const opened = reducer({ ...initialState, appSettingsSection: "general" }, { type: "toggleAppSettings", open: true, section: "aiVoice" });
+    expect(opened).toMatchObject({ appSettingsOpen: true, appSettingsSection: "ai" });
+    const closed = reducer({ ...initialState, appSettingsOpen: true, appSettingsSection: "aiVoice" }, { type: "toggleAppSettings", open: false });
+    expect(closed).toMatchObject({ appSettingsOpen: false, appSettingsSection: "ai" });
   });
 
   it("opening a task from the tools column enters its workbench home with the task focused and bumps the focus nonce", () => {

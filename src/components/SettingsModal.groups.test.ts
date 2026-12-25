@@ -102,8 +102,9 @@ describe("Settings rail groups", () => {
     expect(SETTINGS_GROUPS.map((group) => group.id)).toEqual(["you", "ai", "computers", "account"]);
     const ids = SECTIONS.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
-    // 18 now: the two old AI pages are one AI page, and AI voice lives here as a settings page.
-    expect(ids).toHaveLength(18);
+    // 17 now: the two old AI pages are one AI page, and AI voice is no longer a settings page (its settings live in Call settings).
+    expect(ids).toHaveLength(17);
+    expect(ids).not.toContain("aiVoice");
     for (const entry of SECTIONS) expect(SETTINGS_GROUPS.map((group) => group.id)).toContain(entry.group);
   });
 
@@ -114,8 +115,8 @@ describe("Settings rail groups", () => {
     expect(html).toContain("glass-surface");
     expect(rail(html)).toEqual({
       you: ["general", "appearance", "companion"],
-      // The model providers and their accounts are one AI page now; AI voice is its own page right below it, and Skills is feature-flagged off here.
-      ai: ["ai", "aiVoice"],
+      // The model providers and their accounts are one AI page now; AI voice is gone from Settings, and Skills is feature-flagged off here.
+      ai: ["ai"],
       computers: ["desktopWorkspaces", "computer", "logins"],
       account: ["cloudAccount", "organization", "usage", "backups", "import", "experimental"],
     });

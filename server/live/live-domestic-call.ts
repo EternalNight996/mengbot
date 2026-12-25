@@ -11,6 +11,7 @@ import {
 } from "./live-domestic.ts";
 import type { SeeduplexToolCall } from "./live-seeduplex.ts";
 import { MENGBOT_OPERATE_TOOL_NAME, parseBridgeRequest } from "./live-bridge-tool.ts";
+import { createLiveLatencyTrace } from "../../shared/live-latency.ts";
 
 /** How long one Seeduplex function call may wait for the bot's answer before the bridge reports a timeout to the model. */
 export const DEFAULT_LIVE_TOOL_TIMEOUT_MS = 30_000;
@@ -122,6 +123,13 @@ export class DomesticLiveCalls {
       // session id carried over. Long-term memory and the chat store are never touched here.
       const callId = `livecall-${randomUUID()}`;
       const startedAt = Date.now();
+      // Content-free stage timings for this call's server leg: user ASR final, tool-call handoff, the bot's answer and
+      // the model's first audio after it. Only fixed stage names, a short random suffix and numbers ever reach the log.
+      const latency = createLiveLatencyTrace({ tag: `bridge:${callId.slice(-8)}`, emit: (line) => log(line) });
+      /** The first downlink audio chunk of each reply is marked once; a user final or a tool-result batch arms the next. */
+      let latencyAwaitingContinuation = false;
+      let latencyReplyAudioSeen = false;
+      let latencyPartialMarked = false;
       let session: DomesticSession | null = null;
       let finished = false;
       /** Seeduplex call_ids already claimed in this call; a replayed or repeated done event never runs twice. */
@@ -191,6 +199,7 @@ export class DomesticLiveCalls {
       const handleDelegation = (gen: number, handoff: DomesticDelegation): void => {
         const delegate = this.#deps.delegate;
         if (!delegate) { session?.cancelDelegation(handoff.id, "no backend"); return; }
+        latency.mark("delegation.created");
         void delegate({
           botId: target.botId, threadId: target.threadId, delegationId: handoff.id,
           objective: handoff.objective, context: handoff.context,
@@ -200,10 +209,16 @@ export class DomesticLiveCalls {
           // The call may have hung up or reconnected while the bot was thinking: the old handoff's
           // answer belongs to a vendor session that no longer exists and is never spoken into a new one.
           if (finished || gen !== generation) return;
-          if (answer && answer.trim()) session?.commentary(answer, handoff.id);
-          else session?.cancelDelegation(handoff.id, "no answer in time");
+          if (answer && answer.trim()) {
+            latency.mark("delegation.answer_sent", { since: ["delegation.created"], fields: { chars: answer.trim().length } });
+            session?.commentary(answer, handoff.id);
+          } else {
+            latency.mark("delegation.cancelled", { since: ["delegation.created"] });
+            session?.cancelDelegation(handoff.id, "no answer in time");
+          }
         }).catch((error: unknown) => {
           if (finished || gen !== generation) return;
+          latency.mark("delegation.failed", { since: ["delegation.created"] });
           log(`[live] delegation failed: ${error instanceof Error ? error.message : String(error)}`);
           session?.cancelDelegation(handoff.id, "failed");
         });
@@ -219,11 +234,22 @@ export class DomesticLiveCalls {
        */
       const handleToolCalls = (gen: number, calls: readonly SeeduplexToolCall[]): void => {
         if (finished || gen !== generation) return;
+        latency.mark("tool.call_received", { fields: { calls: calls.length } });
         const submit = (results: ReadonlyArray<DomesticToolResult | undefined>): void => {
           if (finished || gen !== generation) return;
           const final = results.filter((result): result is DomesticToolResult => result !== undefined && Boolean(result.callId));
           if (!final.length) return;
-          try { session?.submitToolResults?.(final); } catch (error) { log(`[live] tool results could not be sent: ${error instanceof Error ? error.message : String(error)}`); }
+          try {
+            if (session?.submitToolResults) {
+              session.submitToolResults(final);
+              latencyAwaitingContinuation = true;
+              latencyReplyAudioSeen = false;
+              latency.mark("tool.results_submitted", {
+                since: ["tool.call_received", "tool.delegate_started", "tool.delegate_returned"],
+                fields: { results: final.length, ok: final.every((result) => result.ok) },
+              });
+            }
+          } catch (error) { log(`[live] tool results could not be sent: ${error instanceof Error ? error.message : String(error)}`); }
         };
         // Server-enforced: tools are declared only when this bot's switch was on at call setup. Even if a tool-call event
         // arrives otherwise (stale frame, misbehaving relay), nothing is executed and the model is told it was refused.
@@ -256,6 +282,7 @@ export class DomesticLiveCalls {
           const id = item.call.callId;
           if (!delegate) return { callId: id, ok: false, text: "机器人后端当前不可用，无法代办这次请求。" };
           log(`[live] tool call start id=${id.slice(0, 48)} timeoutMs=${toolTimeoutMs}`);
+          latency.mark("tool.delegate_started", { since: ["tool.call_received"] });
           let timer: ReturnType<typeof setTimeout> | undefined;
           try {
             const deadline = new Promise<{ timedOut: true }>((resolve) => {
@@ -270,18 +297,22 @@ export class DomesticLiveCalls {
             const outcome = await Promise.race([work, deadline]);
             if (finished || gen !== generation) return { callId: id, ok: false, text: "这次通话已经结束，请求结果未回传。" };
             if ("timedOut" in outcome) {
+              latency.mark("tool.delegate_timeout", { since: ["tool.call_received", "tool.delegate_started"], fields: { timeoutMs: toolTimeoutMs } });
               log(`[live] tool call timeout id=${id.slice(0, 48)}`);
               return { callId: id, ok: false, text: "执行超时，没有在限定时间内拿到结果，这次请求可能没有完成。请如实告诉用户还没有办成，不要声称已经完成。" };
             }
             if ("error" in outcome) {
+              latency.mark("tool.delegate_failed", { since: ["tool.call_received", "tool.delegate_started"] });
               log(`[live] tool call failed: ${outcome.error instanceof Error ? outcome.error.message : String(outcome.error)}`);
               return { callId: id, ok: false, text: "执行时出错了，这次请求没有完成。" };
             }
             const text = typeof outcome.value === "string" ? outcome.value.trim() : "";
             if (!text) {
+              latency.mark("tool.delegate_empty", { since: ["tool.call_received", "tool.delegate_started"] });
               log(`[live] tool call no answer id=${id.slice(0, 48)}`);
               return { callId: id, ok: false, text: "这次请求没有拿到结果（可能超时或被中断），请不要说已经完成。" };
             }
+            latency.mark("tool.delegate_returned", { since: ["tool.call_received", "tool.delegate_started"], fields: { chars: text.length, ok: true } });
             log(`[live] tool call done id=${id.slice(0, 48)} chars=${text.length}`);
             return { callId: id, ok: true, text };
           } finally {
@@ -338,12 +369,22 @@ export class DomesticLiveCalls {
       const handleUpstreamEvent = (gen: number, event: DomesticEvent): void => {
         if (finished || gen !== generation) return;
         if (event.kind === "audio") {
+          // First audio chunk of a reply: after a tool result this is the model's spoken continuation.
+          if (!latencyReplyAudioSeen) {
+            latencyReplyAudioSeen = true;
+            latency.mark("model.first_audio_received", {
+              since: latencyAwaitingContinuation ? ["tool.results_submitted", "asr.user_final"] : ["asr.user_final", "call.ready"],
+              fields: { bytes: event.pcm.length, continuation: latencyAwaitingContinuation },
+            });
+            latencyAwaitingContinuation = false;
+          }
           // The context travels immediately before its PCM frame as its own control message; legacy
           // clients ignore the unknown kind and still receive the untouched binary audio.
           if (event.context) send(JSON.stringify({ kind: "audio.context", context: event.context }));
           send(event.pcm);
         } else if (event.kind === "ready") {
           const recoveredAfter = retries;
+          if (!everReady) latency.mark("call.ready");
           everReady = true;
           retries = 0;
           if (awaitingReconnect) {
@@ -354,6 +395,14 @@ export class DomesticLiveCalls {
           send(JSON.stringify({ kind: "ready", provider: provider?.name ?? "", inputRate: provider?.inputRate ?? 16_000, outputRate: provider?.outputRate ?? 24_000 }));
         } else if (event.kind === "transcript") {
           keepSpoken(event.role, event.text);
+          if (event.role === "user" && event.final === true) {
+            latencyReplyAudioSeen = false;
+            latencyAwaitingContinuation = false;
+            latency.mark("asr.user_final", { since: ["asr.user_partial_first", "call.ready"], fields: { chars: event.text.length } });
+          } else if (event.role === "user" && !latencyReplyAudioSeen && !latencyPartialMarked) {
+            latencyPartialMarked = true;
+            latency.mark("asr.user_partial_first", { since: ["call.ready"] });
+          }
           // Pass MOSS finality metadata through intact so the page can decide whether a final user
           // utterance is a hang-up request. Other providers omit both fields and keep their old frames.
           // Defensive: assistant captions are never final, even if a session handed one over as final.

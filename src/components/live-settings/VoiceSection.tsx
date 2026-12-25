@@ -13,15 +13,14 @@ import {
 const TRACK_NAME = { seeduplex: "call.settings.track.seeduplex", moss: "call.settings.track.moss" } as const;
 
 /**
- * Voice tab: the real call voice line (read-only) and the per-track voice picker. Selecting a voice writes only that
- * track's draft; 豆包 lists official Seeduplex voices only and never shows MOSS voices, while MOSS lists its relay
- * voices plus a custom UUID field. The same component is used on the AI voice page.
+ * Voice tab of Call settings: the real call voice line (read-only) and the per-track voice picker. Selecting a voice
+ * writes only that track's draft; 豆包 lists official Seeduplex voices only and never shows MOSS voices, while MOSS
+ * lists its relay voices plus a custom UUID field.
  */
-export function VoiceSection({ live, draft, onTrackChange, surface = "dialog" }: {
+export function VoiceSection({ live, draft, onTrackChange }: {
   live: LiveSettings;
   draft: LiveDraftState;
   onTrackChange: (track: LiveVoiceTrack, patch: Partial<EditableTrackRole>) => void;
-  surface?: "dialog" | "page";
 }) {
   const activeTrack = activeVoiceTrack(live);
   const [voiceTrack, setVoiceTrack] = useState<LiveVoiceTrack>(activeTrack ?? "seeduplex");
@@ -61,7 +60,7 @@ export function VoiceSection({ live, draft, onTrackChange, surface = "dialog" }:
 
   return (
     <div className="flex flex-col gap-4" data-live-voice-section>
-      <InfoNote>{t(surface === "page" ? "call.settings.voice.pageHint" : "call.settings.voice.sameAsPage")}</InfoNote>
+      <InfoNote>{t("call.settings.voice.sameAsPage")}</InfoNote>
 
       <SettingsCard title={t("call.settings.voice.lineTitle")} hint={t("call.settings.voice.lineHint")} data-live-voice-line-card>
         <TrackCards live={live} variant="voice" />

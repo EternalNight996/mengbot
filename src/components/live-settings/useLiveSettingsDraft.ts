@@ -1,4 +1,4 @@
-// The one draft every call-settings surface edits: the Call settings dialog and the AI voice page both use it.
+// The one draft the Call settings dialog edits, seeded from the shared saved live settings and never kept as a second copy.
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { LiveSettings, LiveVoiceTrack } from "../../../shared/live-call-wire";

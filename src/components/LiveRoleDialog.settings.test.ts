@@ -346,8 +346,9 @@ describe("Call settings dialog: Voice", () => {
     const { dialog } = await renderDialog(settings);
     await click(tab(dialog, "voice"));
 
-    // Same setting as the AI voice page, said plainly.
-    expect(dialog.textContent).toContain("This is the same setting as AI voice → Voice settings; changing either changes both.");
+    // The tab explains in place what it owns now that the AI voice page is gone; no copy points at a removed entry.
+    expect(dialog.textContent).toContain("This tab decides which voice model, line and voice speak on real-time calls. The engine, model and voice that read text aloud are set on the Read aloud tab.");
+    expect(dialog.textContent).not.toContain("AI voice →");
     // The line cards show the real service/model for the active line and the published defaults for the standby one.
     const seedCard = q(dialog, '[data-live-track-cards="voice"] [data-live-track="seeduplex"]')!;
     const mossCard = q(dialog, '[data-live-track-cards="voice"] [data-live-track="moss"]')!;
@@ -413,7 +414,8 @@ describe("Call settings dialog: Read aloud", () => {
     const { dialog, dispatch, onClose } = await renderDialog(settings, { tts: { configured: false, provider: "elevenlabs" } });
     await click(tab(dialog, "read"));
 
-    expect(dialog.textContent).toContain("This is the same setting as AI voice → Read aloud; changing either changes both.");
+    expect(dialog.textContent).toContain("This tab holds everything that turns text into speech: automatic read-aloud replies, reading typed text during calls, and the voice engine, model and voice used to read aloud. It does not change the voice that speaks to you on calls.");
+    expect(dialog.textContent).not.toContain("AI voice →");
     const auto = q<HTMLButtonElement>(dialog, "[data-live-read-auto-replies]")!;
     expect(auto.getAttribute("aria-checked")).toBe("false");
     await click(auto);
@@ -442,11 +444,12 @@ describe("Call settings dialog: Read aloud", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("points at AI voice when read-aloud settings are not loaded instead of drawing a dead picker", async () => {
+  it("explains that read-aloud voice settings are still loading instead of drawing a dead picker or pointing at a removed page", async () => {
     const { dialog } = await renderDialog(live());
     await click(tab(dialog, "read"));
     expect(q(dialog, "[data-live-read-voice-settings]")).toBeNull();
-    expect(q(dialog, "[data-live-read-voice-unavailable]")?.textContent).toContain("AI voice → Read aloud");
+    expect(q(dialog, "[data-live-read-voice-unavailable]")?.textContent).toContain("Read-aloud voice settings are not loaded yet. Reopen Call settings in a moment to set the read-aloud voice.");
+    expect(dialog.textContent).not.toContain("AI voice");
     expect(q(dialog, "[data-live-read-auto-replies]")).not.toBeNull();
     expect(q(dialog, "[data-live-read-typed-replies]")).not.toBeNull();
   });

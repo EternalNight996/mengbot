@@ -172,7 +172,7 @@ describe("the live call's capture and playback audio", () => {
     });
     let socket!: TestSocket;
     const socketFactory = vi.fn((_url: string) => { socket = new TestSocket(); return socket as unknown as WebSocket; });
-    const handlers = { onReady: vi.fn(), onCaption: vi.fn(), onInterrupted: vi.fn(), onEnded: vi.fn(), onNotice: vi.fn(), onStatus: vi.fn(), onWarning: vi.fn() };
+    const handlers = { onReady: vi.fn(), onCaption: vi.fn(), onInterrupted: vi.fn(), onEnded: vi.fn(), onNotice: vi.fn(), onStatus: vi.fn(), onWarning: vi.fn(), onLatency: vi.fn() };
     const { openDomesticAudio } = await import("./live-domestic-call");
     // undefined -> isolated legacy defaults (gate off); null -> follow the real local preference store; object -> pin overrides.
     const pinnedAudio = options.audioPreferences === null ? undefined : { ...LEGACY_AUDIO_PREFERENCES, ...(options.audioPreferences ?? {}) };
@@ -519,6 +519,40 @@ describe("the live call's capture and playback audio", () => {
     expect(player.bufferSources[1]!.connect).toHaveBeenCalledWith(player.destination);
     expect(Array.from(player.buffers[1]!.data)).toEqual(Array.from(toFloat32(Int16Array.from([300, 400]))));
     harness.audio.hangUp();
+  });
+
+  it("marks when a reply first speaks and when its first chunk starts playing, carrying only stage names and numbers", async () => {
+    const h = await startHarness();
+    const marks: Array<{ stage: string; since: Record<string, number>; fields: Record<string, unknown> }> = [];
+    h.handlers.onLatency.mockImplementation((mark: (typeof marks)[number]) => { marks.push(mark); });
+    // A running player advances its clock with the fake timers; a suspended one would not sound yet.
+    (h.player.context as unknown as { state: string }).state = "running";
+    await h.connectMicrophone();
+    vi.advanceTimersByTime(40);
+    h.socket.deliver({ kind: "transcript", role: "user", text: "draw a cat", final: false });
+    vi.advanceTimersByTime(80);
+    h.socket.deliver({ kind: "transcript", role: "user", text: "draw a cat", final: true, transcriptKind: "done" });
+    vi.advanceTimersByTime(120);
+    expect(marks.map((mark) => mark.stage)).toEqual(["call.ready", "asr.user_partial_first", "asr.user_final"]);
+    expect(marks[2]!.since).toMatchObject({ "asr.user_partial_first": 80, "call.ready": 120 });
+    expect(marks[2]!.fields).toEqual({ chars: 10 });
+    // 2400 samples of 16-bit PCM: the first chunk of the reply is scheduled 20 ms out, not played yet.
+    h.socket.deliverBinary(new Int16Array(2_400));
+    expect(marks.map((mark) => mark.stage)).toEqual(["call.ready", "asr.user_partial_first", "asr.user_final", "tts.first_audio_received"]);
+    expect(marks[3]).toMatchObject({ since: { "asr.user_final": 120, "call.ready": 240 }, fields: { bytes: 4_800, sampleRate: 24_000, queuedMs: 20 } });
+    vi.advanceTimersByTime(19);
+    expect(marks.some((mark) => mark.stage === "tts.first_audio_played")).toBe(false);
+    vi.advanceTimersByTime(1);
+    const played = marks.find((mark) => mark.stage === "tts.first_audio_played");
+    expect(played).toBeDefined();
+    expect(played!.since).toMatchObject({ "tts.first_audio_received": 20 });
+    expect(played!.fields).toEqual({ queueMs: 20 });
+    // Later chunks of the same reply are streaming playback, not another first chunk.
+    h.socket.deliverBinary(new Int16Array(2_400));
+    vi.advanceTimersByTime(200);
+    expect(marks.filter((mark) => mark.stage === "tts.first_audio_received")).toHaveLength(1);
+    expect(marks.filter((mark) => mark.stage === "tts.first_audio_played")).toHaveLength(1);
+    expect(JSON.stringify(marks)).not.toContain("cat");
   });
 
   it("binds each audio.context to the very next binary and acknowledges only natural completions with the original context", async () => {

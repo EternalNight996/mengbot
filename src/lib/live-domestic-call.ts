@@ -25,6 +25,7 @@ import {
   subscribeLiveAudioPreferences,
   type LiveAudioPreferences,
 } from "./live-audio-prefs";
+import { createLiveLatencyTrace, type LiveLatencyFields, type LiveLatencyMark, type LiveLatencyStage } from "../../shared/live-latency";
 
 export interface DomesticAudioInfo {
   provider: string;
@@ -92,6 +93,8 @@ export interface DomesticAudioHandlers {
   onStatus?(status: DomesticAudioStatus): void;
   /** A recoverable provider problem. Never terminal: the call stays open until the person hangs up. */
   onWarning?(warning: DomesticAudioWarning): void;
+  /** Content-free timing marks for this page's leg of the call (first audio chunk received / actually playing). */
+  onLatency?(mark: LiveLatencyMark): void;
 }
 
 export interface DomesticAudio {
@@ -303,6 +306,33 @@ export async function openDomesticAudio(
   let packetizer: Pcm16FramePacketizer | null = null;
   let uplink: UplinkFramePacer | null = null;
 
+  // Stage timings for the page's leg: captions final, first audio chunk of a reply received, and when that chunk
+  // actually starts sounding on the player clock. Lines carry only stage names and numbers, never speech or audio.
+  const latency = createLiveLatencyTrace({
+    tag: "web",
+    emit: (line) => { try { console.debug(line); } catch { /* no console in this embedding */ } },
+  });
+  const markLatency = (stage: LiveLatencyStage, options?: { since?: readonly LiveLatencyStage[]; fields?: LiveLatencyFields }): void => {
+    const mark = latency.mark(stage, options);
+    try { handlers.onLatency?.(mark); } catch { /* an observer must never break playback */ }
+  };
+  let latencyReply = 0;
+  let replyAudioSeen = false;
+  let replyAudioPlayed = false;
+  let partialLatencyMarked = false;
+  let replyAudioTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearReplyAudioTimer = () => {
+    if (replyAudioTimer !== null) { clearTimeout(replyAudioTimer); replyAudioTimer = null; }
+  };
+  /** A new user utterance (or an interruption) starts a new reply: the next audio chunk is its first. */
+  const beginLatencyReply = () => {
+    latencyReply += 1;
+    replyAudioSeen = false;
+    replyAudioPlayed = false;
+    partialLatencyMarked = false;
+    clearReplyAudioTimer();
+  };
+
   // One optional loudness stage per player, shared by every assistant chunk so its gain detector stays continuous.
   // source -> leveling gain -> compressor acting as a soft limiter -> destination.
   let playbackChain: PlaybackLevelChain | null = null;
@@ -379,6 +409,7 @@ export async function openDomesticAudio(
       suppressContext(entry.context);
       try { entry.node.stop(); } catch { /* already stopped */ }
     }
+    clearReplyAudioTimer();
     playing.clear();
     playbackGeneration += 1;
     nextAt = player.currentTime;
@@ -398,6 +429,29 @@ export async function openDomesticAudio(
     node.buffer = buffer;
     node.connect(playbackInputNode());
     const startAt = Math.max(player.currentTime + 0.02, nextAt);
+    const firstChunkOfReply = !replyAudioSeen;
+    if (firstChunkOfReply) {
+      replyAudioSeen = true;
+      markLatency("tts.first_audio_received", {
+        since: ["asr.user_final", "call.ready"],
+        fields: { bytes: pcm.length * 2, sampleRate: outputRate, queuedMs: Math.round(Math.max(0, startAt - player.currentTime) * 1000) },
+      });
+      // The chunk is scheduled, not yet heard: report when the player clock reaches its start time. A suspended
+      // context is not sounding, so wait until it runs; an interruption or shutdown cancels this timer.
+      const epoch = latencyReply;
+      const queueMs = Math.round(Math.max(0, startAt - player.currentTime) * 1000);
+      const announcePlayed = () => {
+        replyAudioTimer = null;
+        if (finished || epoch !== latencyReply || replyAudioPlayed) return;
+        if (player.state === "suspended") { replyAudioTimer = setTimeout(announcePlayed, 50); return; }
+        replyAudioPlayed = true;
+        markLatency("tts.first_audio_played", {
+          since: ["asr.user_final", "call.ready", "tts.first_audio_received"],
+          fields: { queueMs },
+        });
+      };
+      replyAudioTimer = setTimeout(announcePlayed, queueMs);
+    }
     node.start(startAt);
     nextAt = startAt + buffer.duration;
     const entry: PlaybackEntry = {
@@ -468,6 +522,7 @@ export async function openDomesticAudio(
     const context = contextSnapshot(activeHead);
     const playedMs = activeHead ? playedMsOf(activeHead) : 0;
     stopPlayback();
+    beginLatencyReply();
     // Even a just-finished reply is remembered as stopped: late vendor audio for it must not start speaking again.
     suppressContext(context ?? settled[settled.length - 1]?.context);
     if (socket.readyState !== socket.OPEN) return;
@@ -492,6 +547,7 @@ export async function openDomesticAudio(
     suppressContext(incoming);
     suppressContext(target.context);
     stopPlayback();
+    beginLatencyReply();
     suppressContext(target.context);
     if (target.context?.runId && target.context.turnId && socket.readyState === socket.OPEN) {
       const context: DomesticAudioContext = {
@@ -616,6 +672,7 @@ export async function openDomesticAudio(
       // Mute can be chosen while the provider is still opening. Tell the provider once it is listening.
       if (!providerReady) {
         providerReady = true;
+        markLatency("call.ready");
         if (muted && socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "mute", muted: true }));
       }
       armSilenceNotice();
@@ -637,6 +694,13 @@ export async function openDomesticAudio(
       if (role === "user") {
         // Only a final, done user transcript can end the call; partial, updated, revised and assistant text never can.
         const finalDone = message.final === true && (message.transcriptKind === undefined || message.transcriptKind === "done");
+        if (finalDone) {
+          markLatency("asr.user_final", { since: ["asr.user_partial_first", "call.ready"], fields: { chars: text.length } });
+          beginLatencyReply();
+        } else if (!partialLatencyMarked) {
+          partialLatencyMarked = true;
+          markLatency("asr.user_partial_first", { since: ["call.ready"] });
+        }
         if (finalDone && isHangUpUtterance(text, hangUpConfig)) {
           // An explicit hang-up is the same normal end as the hang-up button, never a barge-in or a dropped call.
           endBySpokenRequest();

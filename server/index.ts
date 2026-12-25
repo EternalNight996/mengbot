@@ -219,6 +219,8 @@ import { assembleCallContext } from "./live/call-context.ts";
 import { buildCallInstructions } from "./live/call-instructions.ts";
 import { createCallTranscriptWriteback } from "./live/call-writeback.ts";
 import { seeduplexBridgeTools } from "./live/live-bridge-tool.ts";
+import { waitForLiveAnswer } from "./live/live-answer.ts";
+import { createLiveLatencyTrace } from "../shared/live-latency.ts";
 import { liveVoiceTrackFor, resolveLiveRole } from "../shared/live-role.ts";
 import { resolveLiveCallMemory } from "../shared/live-memory.ts";
 import { DomesticLiveCalls, domesticLiveGreeting, domesticLiveInstructions } from "./live/live-domestic-call.ts";
@@ -5456,8 +5458,6 @@ ROUTES.push(createDataRoutes({
 }));
 /** 每通国内实时通话说过的话，按 threadId 暂存到通话行落库为止（最多一行，通话结束即消费）。 */
 const liveCallSpoken = new Map<string, Array<{ role: "user" | "assistant"; text: string }>>();
-/** How often a spoken request's delegate looks for the bot's terminal answer. */
-const LIVE_ANSWER_POLL_MS = 500;
 /** Hang-up write-back of a finished domestic call's transcript (Seeduplex only; idempotent per callId). */
 const writeCallTranscript = createCallTranscriptWriteback({
   appendMessage: (threadId, message) => store.appendMessage(threadId, message),
@@ -5472,6 +5472,9 @@ const domesticLiveCalls = new DomesticLiveCalls({
   // turn, and whatever it answers is spoken back into the call.
   delegate: async ({ botId, threadId, objective, timeoutMs, callId }) => {
     const auth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+    // Content-free timings for the bot's part of one spoken request: fixed stage names, a random call suffix and numbers only.
+    const latency = createLiveLatencyTrace({ tag: `delegate:${callId ? callId.slice(-8) : "call"}`, emit: (line) => console.warn(line) });
+    latency.mark("delegate.start", { fields: { timeoutMs } });
     const receipt = await acceptDirectSend({
       botId, threadId, text: objective,
       sendId: `live-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -5484,29 +5487,31 @@ const domesticLiveCalls = new DomesticLiveCalls({
       // to this request by its request message id. (A steered line would share the running turn and its request id.)
       followUp: "queue",
     });
+    latency.mark("delegate.accepted", { fields: { queued: "queued" in receipt, steered: !("queued" in receipt) && receipt.steered === true } });
     if (!("queued" in receipt) && receipt.steered) {
       console.warn("[live] call request was steered into a running turn; its reply cannot be matched to this request");
+      latency.mark("delegate.unmatched", { since: ["delegate.start"] });
       return null;
     }
     // The request message this answer must point at: the message just accepted, or, for a queued request, the user row
     // that appears later carrying the queue id.
-    let requestMessageId: string | undefined = "message" in receipt ? receipt.message.id : undefined;
+    const requestMessageId: string | undefined = "message" in receipt ? receipt.message.id : undefined;
     const queueId: string | undefined = "queued" in receipt ? receipt.queueId : undefined;
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, LIVE_ANSWER_POLL_MS));
-      const messages = store.messagesFor(threadId);
-      if (requestMessageId === undefined && queueId) {
-        const queuedRow = messages.find((message) => message.role === "user" && message.kind === "text" && message.queueId === queueId);
-        if (queuedRow) requestMessageId = queuedRow.id;
-      }
-      if (requestMessageId === undefined) continue;
-      // Only the bot's terminal text answering THIS request counts: progress notes, other tasks' answers and a bot's
-      // unsolicited messages never get spoken back as the result.
-      const answer = messages.find((message) => message.role === "bot" && message.kind === "text" && message.turnTerminal === true
-        && message.requestMessageId === requestMessageId && typeof message.text === "string" && message.text.trim());
-      if (answer?.text) return answer.text;
+    latency.mark("delegate.waiting", { since: ["delegate.accepted"] });
+    // Event-driven: the store announces every appended or patched message, so the terminal text answering THIS request
+    // (progress notes, other tasks' answers and unsolicited bot messages never count) is picked up in the same tick it
+    // lands instead of up to one 500 ms poll later. See live-answer.ts for the fallback timer and matching rules.
+    const answer = await waitForLiveAnswer(store, {
+      threadId,
+      ...(requestMessageId !== undefined ? { requestMessageId } : {}),
+      ...(queueId !== undefined ? { queueId } : {}),
+      timeoutMs,
+    });
+    if (answer) {
+      latency.mark("delegate.answer_visible", { since: ["delegate.accepted", "delegate.waiting", "delegate.start"], fields: { chars: answer.length } });
+      return answer;
     }
+    latency.mark("delegate.timeout", { since: ["delegate.accepted", "delegate.waiting"], fields: { chars: 0 } });
     return null;
   },
 });
