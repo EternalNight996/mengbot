@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
-  ORB_LAYOUT, clampOrbPosition, clampWindowBounds, createJarvisOrb, createJarvisOrbStore, defaultOrbPosition, expandedOrbBounds,
-  isJarvisOrbWindow, isLiveOrbPhase, normalizeOrbSettings, orbRectFromWindow, orbWindowOptions, resolveOrbPosition, sanitizeOrbFrame,
+  ORB_LAYOUT, ORB_PLACEMENT_DEFAULT, clampOrbPosition, clampWindowBounds, createJarvisOrb, createJarvisOrbStore, defaultOrbPosition, expandedOrbBounds,
+  expandedOrbPlan, isJarvisOrbWindow, isLiveOrbPhase, normalizeOrbPlacement, normalizeOrbSettings, orbRectFromWindow, orbWindowOptions, resolveOrbPosition, sanitizeOrbFrame,
 } from "./jarvis-orb.mjs";
 
 const WORK = { x: 0, y: 0, width: 1920, height: 1040 };
@@ -60,15 +60,56 @@ test("placement helpers keep the ball on screen across displays and DPI-independ
   assert.deepEqual(clampOrbPosition(-20, 1000, 160, WORK), { x: 0, y: 880 });
 });
 
-test("panel bounds grow above the orb, keep the orb on screen and fold back to exactly its square", () => {
-  const orb = { x: 1784, y: 904, width: 112, height: 112 };
-  const expanded = expandedOrbBounds(orb, WORK, ORB_LAYOUT);
-  assert.deepEqual(expanded, { x: 1628, y: 738, width: 268, height: 278 });
-  assert.deepEqual(orbRectFromWindow(expanded, 112, true), orb);
-  // Near the top of the display the window is clamped down; the orb still sits at its bottom-right corner.
-  const top = expandedOrbBounds({ x: 100, y: 0, width: 112, height: 112 }, WORK, ORB_LAYOUT);
-  assert.equal(top.y, 0);
-  assert.deepEqual(orbRectFromWindow(top, 112, true), { x: 156, y: 166, width: 112, height: 112 });
+test("expanded window always grows away from the ball and keeps its exact screen rectangle, flipping near edges", () => {
+  const size = 112;
+  const orb = { x: 1784, y: 904, width: size, height: size };
+  const plan = expandedOrbPlan(orb, WORK, ORB_LAYOUT);
+  assert.deepEqual(plan, { bounds: { x: 1628, y: 738, width: 268, height: 278 }, placement: { horizontal: "right", vertical: "bottom" } });
+  assert.deepEqual(orbRectFromWindow(plan.bounds, size, true, plan.placement), orb);
+  assert.deepEqual(orbRectFromWindow(plan.bounds, size, true), orb); // default placement is bottom-right
+
+  // Near the top edge the window cannot grow upward; it flips to grow downward and the ball becomes top-right.
+  const topOrb = { x: 200, y: 0, width: size, height: size };
+  const top = expandedOrbPlan(topOrb, WORK, ORB_LAYOUT);
+  assert.deepEqual(top.placement, { horizontal: "right", vertical: "top" });
+  assert.deepEqual(top.bounds, { x: 44, y: 0, width: 268, height: 278 });
+  assert.deepEqual(orbRectFromWindow(top.bounds, size, true, top.placement), topOrb);
+
+  // Near the left edge it flips horizontally; in the top-left corner both axes flip.
+  const leftOrb = { x: 0, y: 400, width: size, height: size };
+  const left = expandedOrbPlan(leftOrb, WORK, ORB_LAYOUT);
+  assert.deepEqual(left.placement, { horizontal: "left", vertical: "bottom" });
+  assert.deepEqual(left.bounds, { x: 0, y: 234, width: 268, height: 278 });
+  assert.deepEqual(orbRectFromWindow(left.bounds, size, true, left.placement), leftOrb);
+  const cornerOrb = { x: 20, y: 10, width: size, height: size };
+  const corner = expandedOrbPlan(cornerOrb, WORK, ORB_LAYOUT);
+  assert.deepEqual(corner, { bounds: { x: 20, y: 10, width: 268, height: 278 }, placement: { horizontal: "left", vertical: "top" } });
+  assert.deepEqual(orbRectFromWindow(corner.bounds, size, true, corner.placement), cornerOrb);
+
+  // Every ball position in the work area, at every supported size: the grown window stays on screen and never moves the ball.
+  for (const diameter of [80, 112, 160]) {
+    for (const x of [0, 40, 100, 155, 156, 157, 500, 1784, 1920 - diameter]) {
+      for (const y of [0, 50, 165, 166, 167, 400, 904, 1040 - diameter]) {
+        if (x + diameter > WORK.width || y + diameter > WORK.height) continue; // a ball can only be dragged fully inside the work area
+        const ball = { x, y, width: diameter, height: diameter };
+        const grown = expandedOrbPlan(ball, WORK, ORB_LAYOUT);
+        assert.deepEqual(orbRectFromWindow(grown.bounds, diameter, true, grown.placement), ball, `ball moved from ${x},${y}`);
+        assert.ok(grown.bounds.x >= WORK.x && grown.bounds.y >= WORK.y, `window leaves work area at ${x},${y}`);
+        assert.ok(grown.bounds.x + grown.bounds.width <= WORK.x + WORK.width, `window overflows right at ${x},${y}`);
+        assert.ok(grown.bounds.y + grown.bounds.height <= WORK.y + WORK.height, `window overflows bottom at ${x},${y}`);
+      }
+    }
+  }
+  // A work area too small for either side still keeps the ball put rather than sliding it back under the pointer.
+  const tiny = expandedOrbPlan({ x: 10, y: 10, width: 112, height: 112 }, { x: 0, y: 0, width: 250, height: 250 }, ORB_LAYOUT);
+  assert.deepEqual(tiny.placement, { horizontal: "left", vertical: "top" });
+  assert.deepEqual(orbRectFromWindow(tiny.bounds, 112, true, tiny.placement), { x: 10, y: 10, width: 112, height: 112 });
+
+  assert.deepEqual(normalizeOrbPlacement(null), ORB_PLACEMENT_DEFAULT);
+  assert.deepEqual(normalizeOrbPlacement({ horizontal: "sideways", vertical: 7 }), ORB_PLACEMENT_DEFAULT);
+  assert.deepEqual(normalizeOrbPlacement({ horizontal: "left", vertical: "top" }), { horizontal: "left", vertical: "top" });
+  // expandedOrbBounds stays as the placement-aware, clamped helper used while resizing the ball with the panel open.
+  assert.deepEqual(expandedOrbBounds({ x: 1784, y: 904, width: 112, height: 112 }, WORK, ORB_LAYOUT), { x: 1628, y: 738, width: 268, height: 278 });
   assert.deepEqual(orbRectFromWindow({ x: 50, y: 60, width: 112, height: 112 }, 112, false), { x: 50, y: 60, width: 112, height: 112 });
   assert.deepEqual(clampWindowBounds({ x: -500, y: 900, width: 268, height: 278 }, WORK), { x: 0, y: 762, width: 268, height: 278 });
 });
@@ -186,13 +227,20 @@ test("single click grows the panel above the orb, drag moves and remembers, mute
   const win = FakeWindow.all.find((candidate) => candidate !== owner);
   win.emit("ready-to-show");
   const home = win.getBounds();
+  // Planning resizes nothing; it only tells the renderer which corner the grown window will pin the ball to.
+  const plan = await ipc.invoke("jarvis-orb:panel-plan", { sender: win.webContents }, true);
+  assert.deepEqual(plan, { ok: true, expanded: true, placement: { horizontal: "right", vertical: "bottom" } });
+  assert.deepEqual(win.getBounds(), home);
   const open = await ipc.invoke("jarvis-orb:panel", { sender: win.webContents }, true);
   assert.deepEqual(open, { ok: true, expanded: true });
   assert.deepEqual(win.getBounds(), expandedOrbBounds(home, WORK, ORB_LAYOUT));
-  assert.deepEqual(orbRectFromWindow(win.getBounds(), 112, true), home);
+  assert.deepEqual(orbRectFromWindow(win.getBounds(), 112, true, plan.placement), home);
+  // Asking again while open reports the live placement and changes nothing.
+  assert.deepEqual(await ipc.invoke("jarvis-orb:panel-plan", { sender: win.webContents }, true), { ok: true, expanded: true, placement: { horizontal: "right", vertical: "bottom" } });
   const folded = await ipc.invoke("jarvis-orb:panel", { sender: win.webContents }, false);
   assert.deepEqual(folded, { ok: true, expanded: false });
   assert.deepEqual(win.getBounds(), home);
+  assert.deepEqual(await ipc.invoke("jarvis-orb:panel-plan", { sender: owner.webContents }, true), { ok: false, expanded: false }); // forged sender
   // Drag: start where the gesture began, move the pointer, and main moves the window by the same delta.
   moveCursor(1800, 950); ipc.emit("jarvis-orb:drag-start", { sender: win.webContents });
   moveCursor(1000, 700); ipc.emit("jarvis-orb:drag-move", { sender: win.webContents });
@@ -208,10 +256,18 @@ test("single click grows the panel above the orb, drag moves and remembers, mute
   assert.deepEqual(owner.webContents.sent.at(-1), { channel: "jarvis:action", value: { type: "hangup" } });
   ipc.emit("jarvis-orb:menu", { sender: win.webContents }, { expand: "Open", settings: "Settings", quit: "Exit" });
   assert.deepEqual(menus.at(-1).map((item) => item.label ?? item.type), ["Open", "Settings", "separator", "Exit"]);
+  const beforeMenu = win.getBounds();
   menus.at(-1)[1].click();
   assert.equal(win.webContents.sent.at(-1).channel, "jarvis-orb:command");
   assert.equal(win.webContents.sent.at(-1).value.type, "open-settings");
+  // Main no longer resizes behind the layout's back: the renderer plans the placement, pins the ball, then asks to grow.
+  assert.deepEqual(win.getBounds(), beforeMenu);
+  const menuPlan = await ipc.invoke("jarvis-orb:panel-plan", { sender: win.webContents }, true);
+  assert.deepEqual(menuPlan, { ok: true, expanded: true, placement: { horizontal: "right", vertical: "bottom" } });
+  assert.deepEqual(await ipc.invoke("jarvis-orb:panel", { sender: win.webContents }, true), { ok: true, expanded: true });
   assert.equal(win.getBounds().width, ORB_LAYOUT.panelWidth);
+  assert.equal(win.getBounds().height, ORB_LAYOUT.panelHeight + ORB_LAYOUT.gap + 112);
+  assert.deepEqual(orbRectFromWindow(win.getBounds(), 112, true, menuPlan.placement), beforeMenu);
   orb.close();
 });
 
@@ -298,4 +354,96 @@ test("first run opens at the right edge, vertically centred; a saved position st
   win = FakeWindow.all.find((candidate) => candidate !== rig.owner);
   assert.deepEqual(win.getBounds(), { x: 1784, y: 464, width: 112, height: 112 });
   rig.orb.close();
+});
+
+test("a still press never moves the window: drag IPC without a confirmed drag, or without movement, is inert", async () => {
+  const { orb, owner, ipc, moveCursor, start } = harness();
+  await start(); const win = FakeWindow.all.find((candidate) => candidate !== owner); win.emit("ready-to-show");
+  const home = win.getBounds();
+  const moves = () => win.actions.filter((action) => action === "setBounds").length;
+  const before = moves();
+  // The fixed renderer sends nothing to main for a click. Even if an old renderer still announced drag-start on
+  // pointerdown, anchoring alone must not move anything, and a few pixels of sub-threshold jitter never become drag-move.
+  moveCursor(home.x + 56, home.y + 56); ipc.emit("jarvis-orb:drag-start", { sender: win.webContents });
+  assert.deepEqual(win.getBounds(), home);
+  moveCursor(home.x + 59, home.y + 57);
+  assert.deepEqual(win.getBounds(), home);
+  await ipc.invoke("jarvis-orb:drag-end", { sender: win.webContents });
+  assert.deepEqual(win.getBounds(), home);
+  // A stale drag-move after the gesture ended, or one that was never anchored, is ignored as well.
+  moveCursor(100, 100); ipc.emit("jarvis-orb:drag-move", { sender: win.webContents });
+  assert.deepEqual(win.getBounds(), home);
+  moveCursor(400, 400); ipc.emit("jarvis-orb:drag-move", { sender: win.webContents });
+  assert.deepEqual(win.getBounds(), home);
+  assert.equal(moves(), before);
+  orb.close();
+});
+
+test("a confirmed drag follows one fixed anchor: duplicate starts cannot jerk it, reversals retrace exactly, idle moves are ignored", async () => {
+  const { orb, owner, ipc, moveCursor, start } = harness();
+  await start(); const win = FakeWindow.all.find((candidate) => candidate !== owner); win.emit("ready-to-show");
+  const home = win.getBounds();
+  const moves = () => win.actions.filter((action) => action === "setBounds").length;
+  // The renderer calls drag-start only once the pointer has left its slop radius; main anchors cursor + bounds then.
+  moveCursor(500, 500); ipc.emit("jarvis-orb:drag-start", { sender: win.webContents });
+  assert.deepEqual(win.getBounds(), home);
+  // A forged/duplicated drag-start while dragging must not re-anchor at the moved cursor (that would jump the window back).
+  moveCursor(350, 540); ipc.emit("jarvis-orb:drag-start", { sender: win.webContents });
+  ipc.emit("jarvis-orb:drag-move", { sender: win.webContents });
+  const moved = { x: home.x - 150, y: home.y + 40, width: 112, height: 112 };
+  assert.deepEqual(win.getBounds(), moved);
+  const painted = moves();
+  ipc.emit("jarvis-orb:drag-move", { sender: win.webContents }); // cursor unchanged
+  ipc.emit("jarvis-orb:drag-move", { sender: win.webContents });
+  assert.equal(moves(), painted, "an idle drag-move must not repaint the window at a possibly rounded, jittering position");
+  // Moving back to the anchor cursor returns the window to the exact starting rectangle: no accumulated rounding drift.
+  moveCursor(500, 500); ipc.emit("jarvis-orb:drag-move", { sender: win.webContents });
+  assert.deepEqual(win.getBounds(), home);
+  // And forward again lands on exactly the same rectangle, every time.
+  for (let pass = 0; pass < 3; pass += 1) {
+    moveCursor(350, 540); ipc.emit("jarvis-orb:drag-move", { sender: win.webContents });
+    assert.deepEqual(win.getBounds(), moved);
+    moveCursor(500, 500); ipc.emit("jarvis-orb:drag-move", { sender: win.webContents });
+    assert.deepEqual(win.getBounds(), home);
+  }
+  moveCursor(350, 540); ipc.emit("jarvis-orb:drag-move", { sender: win.webContents });
+  await ipc.invoke("jarvis-orb:drag-end", { sender: win.webContents });
+  assert.deepEqual(orb.settings().position, { x: moved.x, y: moved.y });
+  // After drag-end stray moves are ignored until a new gesture anchors again.
+  moveCursor(800, 700); ipc.emit("jarvis-orb:drag-move", { sender: win.webContents });
+  assert.deepEqual(win.getBounds(), moved);
+  orb.close();
+});
+
+test("opening the panel near a screen edge flips the grown window instead of sliding the ball, and folding returns the same square", async () => {
+  const cases = [
+    { position: { x: 20, y: 10 }, placement: { horizontal: "left", vertical: "top" } },
+    { position: { x: 1784, y: 10 }, placement: { horizontal: "right", vertical: "top" } },
+    { position: { x: 20, y: 900 }, placement: { horizontal: "left", vertical: "bottom" } },
+    { position: { x: 1784, y: 464 }, placement: { horizontal: "right", vertical: "bottom" } },
+  ];
+  for (const { position, placement } of cases) {
+    const { orb, owner, ipc, start } = harness({ size: 112, opacity: 1, rememberPosition: true, position });
+    await start(); const win = FakeWindow.all.find((candidate) => candidate !== owner); win.emit("ready-to-show");
+    const home = win.getBounds();
+    assert.deepEqual(home, { ...position, width: 112, height: 112 });
+    const plan = await ipc.invoke("jarvis-orb:panel-plan", { sender: win.webContents }, true);
+    assert.deepEqual(plan, { ok: true, expanded: true, placement }, `plan at ${position.x},${position.y}`);
+    assert.deepEqual(win.getBounds(), home, "planning must not resize or move the window");
+    const expected = expandedOrbPlan(home, WORK, ORB_LAYOUT);
+    assert.deepEqual(expected.placement, placement);
+    assert.deepEqual(await ipc.invoke("jarvis-orb:panel", { sender: win.webContents }, true), { ok: true, expanded: true });
+    assert.deepEqual(win.getBounds(), expected.bounds);
+    // The renderer applied plan.placement before asking to grow; with those anchors the ball screen rectangle is unchanged.
+    assert.deepEqual(orbRectFromWindow(win.getBounds(), 112, true, plan.placement), home, `ball jumped at ${position.x},${position.y}`);
+    // Folding uses the stored flipped placement to find the ball again, not the window's top-left corner.
+    assert.deepEqual(await ipc.invoke("jarvis-orb:panel", { sender: win.webContents }, false), { ok: true, expanded: false });
+    assert.deepEqual(win.getBounds(), home, `fold did not return to the ball at ${position.x},${position.y}`);
+    assert.deepEqual(orb.settings().position, { x: position.x, y: position.y });
+    // Reopening repeats the same plan and lands in the same place: no creep across clicks.
+    assert.deepEqual(await ipc.invoke("jarvis-orb:panel-plan", { sender: win.webContents }, true), plan);
+    await ipc.invoke("jarvis-orb:panel", { sender: win.webContents }, true);
+    assert.deepEqual(win.getBounds(), expected.bounds);
+    orb.close();
+  }
 });

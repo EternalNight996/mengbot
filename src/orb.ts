@@ -3,15 +3,26 @@
 import "./orb.css";
 import { orbColorStep, orbColors, orbMix, orbRgba, orbTheme, orbWords, resolveOrbLanguage, type OrbColors, type OrbMotion, type Rgb } from "./lib/jarvis-orb-theme";
 import { ORB_ACTIVITIES, ORB_DEFAULT_SETTINGS, type OrbActivity, type OrbFrame, type OrbSettings } from "./lib/jarvis-orb-state";
+import { createOrbGesture } from "./lib/jarvis-orb-gesture";
+import { ORB_MOTION_EASE_RATE, ORB_MOTION_REDUCED_EASE_RATE, orbMotionEnergy, orbMotionPoseStep, orbMotionTarget, type OrbMotionPose } from "./lib/jarvis-orb-motion";
+import { syncOrbSurface, type OrbSurfaceMetrics } from "./lib/jarvis-orb-surface";
 
 interface OrbLayout { panelWidth: number; panelHeight: number; gap: number }
 interface OrbHello { settings?: Partial<OrbSettings>; state?: OrbFrame | null; layout?: Partial<OrbLayout> }
+/**
+ * Which corner of the (possibly grown) window the ball lives in. Main expands the window away from the ball and flips
+ * these anchors near a screen edge so the ball itself never has to move when the panel opens; see electron/jarvis-orb.mjs.
+ */
+interface OrbPlacement { horizontal: "left" | "right"; vertical: "top" | "bottom" }
+interface OrbPanelResult { ok: boolean; expanded?: boolean; placement?: Partial<OrbPlacement> }
 interface OrbApi {
   hello(): Promise<OrbHello | null>;
   onState(callback: (frame: OrbFrame) => void): () => void;
   onSettings(callback: (settings: OrbSettings) => void): () => void;
   onCommand(callback: (command: { type?: string }) => void): () => void;
-  setPanel(open: boolean): Promise<{ ok: boolean; expanded?: boolean }>;
+  /** Asks main where the expanded window would put the ball, without resizing anything yet. */
+  planPanel?(open: boolean): Promise<OrbPanelResult>;
+  setPanel(open: boolean): Promise<OrbPanelResult>;
   dragStart(): void;
   dragMove(): void;
   dragEnd(): Promise<unknown>;
@@ -180,16 +191,35 @@ function queueSettings(patch: Partial<OrbSettings>): void {
   }, 40);
 }
 
+/** Moves the ball (and, while open, its panel) to the corner of the window main is about to give us. */
+function applyPlacement(placement: Partial<OrbPlacement> | null | undefined): void {
+  if (!placement || typeof placement !== "object") return;
+  // While the window is still the folded square every corner coincides, so this is safe to apply before the resize.
+  if (placement.horizontal === "left" || placement.horizontal === "right") stage.dataset.orbH = placement.horizontal;
+  if (placement.vertical === "top" || placement.vertical === "bottom") stage.dataset.orbV = placement.vertical;
+}
+
 async function setPanel(open: boolean): Promise<void> {
   if (panelBusy) return;
   if (!api?.setPanel) { panelOpen = open; if (!open) settingsOpen = false; paintView(); return; }
   if (open === panelOpen) { paintView(); return; }
   panelBusy = true;
   try {
+    if (open && typeof api.planPanel === "function") {
+      // Ask where the grown window will put the ball and pin it to that corner while the window is still square. When main
+      // then grows the window away from the ball, the very first painted expanded frame already has it at the same spot.
+      try { applyPlacement((await api.planPanel(true)).placement); } catch { /* fall back to the default corner */ }
+    }
     const result = await api.setPanel(open);
     if (result && result.ok === true) {
       panelOpen = result.expanded === true;
-      if (!panelOpen) settingsOpen = false;
+      if (!panelOpen) {
+        settingsOpen = false;
+        // Folded back to a square: every corner is the ball, so reset to the default anchors for the next open.
+        applyPlacement({ horizontal: "right", vertical: "bottom" });
+      } else {
+        applyPlacement(result.placement);
+      }
     }
   } catch { /* main restores the window on its own if the orb is going away */ } finally {
     panelBusy = false;
@@ -198,10 +228,7 @@ async function setPanel(open: boolean): Promise<void> {
 }
 
 // ---- pointer gestures: drag moves the window through main; a still click toggles the panel; two clicks restore ----
-interface Gesture { pointerId: number; startX: number; startY: number; moved: boolean }
-const DRAG_THRESHOLD_PX = 4;
 const DOUBLE_CLICK_MS = 260;
-let gesture: Gesture | null = null;
 let clickTimer: ReturnType<typeof setTimeout> | null = null;
 
 function cancelPendingClick(): boolean {
@@ -228,40 +255,35 @@ function onOrbClick(): void {
   }, DOUBLE_CLICK_MS);
 }
 
-function endGesture(event: PointerEvent, cancelled: boolean): void {
-  const current = gesture;
-  if (!current || event.pointerId !== current.pointerId) return;
-  gesture = null;
-  delete stage.dataset.dragging;
-  try { orbEl.releasePointerCapture(current.pointerId); } catch { /* capture was already released */ }
-  void Promise.resolve(api?.dragEnd()).catch(() => undefined);
-  if (!cancelled && event.type === "pointerup" && !current.moved) onOrbClick();
-}
-
-orbEl.addEventListener("pointerdown", (event) => {
-  if (event.button !== 0 || gesture) return;
-  gesture = { pointerId: event.pointerId, startX: event.screenX, startY: event.screenY, moved: false };
-  try { orbEl.setPointerCapture(event.pointerId); } catch { /* capture is best-effort */ }
-  api?.dragStart();
-});
-orbEl.addEventListener("pointermove", (event) => {
-  const current = gesture;
-  if (!current || event.pointerId !== current.pointerId) return;
-  if (!current.moved) {
-    if (Math.hypot(event.screenX - current.startX, event.screenY - current.startY) < DRAG_THRESHOLD_PX) return;
-    current.moved = true;
+/**
+ * Main is only told about a drag once the pointer has really travelled past the slop radius (see jarvis-orb-gesture.ts).
+ * A pointerdown or a still click therefore sends no drag IPC at all, so pressing the ball or one of its buttons can never
+ * move the window; dragEnd mirrors dragStart one-for-one, and a cancelled or captured-lost pointer is never a click.
+ */
+const orbGesture = createOrbGesture({
+  dragStart() {
     stage.dataset.dragging = "true";
-  }
-  api?.dragMove();
+    api?.dragStart();
+  },
+  dragMove() {
+    api?.dragMove();
+  },
+  dragEnd() {
+    delete stage.dataset.dragging;
+    void Promise.resolve(api?.dragEnd()).catch(() => undefined);
+  },
+  click() {
+    onOrbClick();
+  },
 });
-orbEl.addEventListener("pointerup", (event) => endGesture(event, false));
-orbEl.addEventListener("pointercancel", (event) => endGesture(event, true));
-orbEl.addEventListener("lostpointercapture", () => {
-  if (!gesture) return;
-  gesture = null;
-  delete stage.dataset.dragging;
-  void Promise.resolve(api?.dragEnd()).catch(() => undefined);
+orbEl.addEventListener("pointerdown", (event) => {
+  if (!orbGesture.pointerDown(event)) return;
+  try { orbEl.setPointerCapture(event.pointerId); } catch { /* capture is best-effort */ }
 });
+orbEl.addEventListener("pointermove", (event) => orbGesture.pointerMove(event));
+orbEl.addEventListener("pointerup", (event) => orbGesture.pointerUp(event));
+orbEl.addEventListener("pointercancel", (event) => orbGesture.pointerCancel(event.pointerId));
+orbEl.addEventListener("lostpointercapture", (event) => orbGesture.pointerCancel(event.pointerId));
 orbEl.addEventListener("keydown", (event) => {
   if (event.key !== "Enter" && event.key !== " ") return;
   event.preventDefault();
@@ -294,6 +316,14 @@ expandButton.addEventListener("click", () => api?.restore());
 quitButton.addEventListener("click", () => api?.restore());
 openSettingsButton.addEventListener("click", () => { settingsOpen = true; paintView(); });
 settingsDoneButton.addEventListener("click", () => { settingsOpen = false; paintView(); openSettingsButton.focus(); });
+
+// The panel is a sibling of the ball today, so its controls never reach the orb gesture handlers. Stop pointer and click
+// propagation anyway: a stray press on Mute / Hang up / Expand / settings must never be mistaken for a ball gesture, even if
+// the markup is ever nested, and doing so keeps button clicks from bubbling into anything that listens for orb presses.
+for (const control of panel.querySelectorAll("button, input")) {
+  control.addEventListener("pointerdown", (event) => event.stopPropagation());
+  control.addEventListener("click", (event) => event.stopPropagation());
+}
 
 sizeInput.addEventListener("input", () => {
   applySettings({ size: Number(sizeInput.value) });
@@ -362,21 +392,28 @@ const particles: Particle[] = (() => {
 
 let canvasWidth = 112;
 let canvasHeight = 112;
+/**
+ * Keeps the Canvas 2D surface tied to the BALL'S own square box, never to the window. Opening the panel grows the window
+ * (268x278) while #orb stays the same --orb-size square, so the backing store is left alone: assigning canvas.width/height
+ * would clear the frame, reallocate the buffer and reset the context. syncOrbSurface only writes them when the ball box or
+ * the device pixel ratio really changed (size slider, moving to another display). The particle list, elapsed time and spin
+ * phase live outside the canvas and are never recreated here, so even a genuine resize continues the same animation.
+ */
 function resizeCanvas(): void {
   const rect = orbEl.getBoundingClientRect();
-  const width = Math.max(1, Math.round(rect.width || settings.size));
-  const height = Math.max(1, Math.round(rect.height || settings.size));
-  const ratio = clamp(window.devicePixelRatio || 1, 1, 3);
-  canvasWidth = width;
-  canvasHeight = height;
-  const pixelWidth = Math.round(width * ratio);
-  const pixelHeight = Math.round(height * ratio);
-  if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
-  if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
-  // Work in CSS pixels on a crisp backing store; redrawing at devicePixelRatio on every resize keeps text-like glow edges clean on HiDPI screens.
-  ctx?.setTransform(ratio, 0, 0, ratio, 0, 0);
+  // Work in CSS pixels of the ball on a crisp backing store; a zero measurement during a window transition falls back to the setting.
+  const { metrics, backingStoreReset }: { metrics: OrbSurfaceMetrics; backingStoreReset: boolean } = syncOrbSurface(
+    canvas, ctx, rect.width || settings.size, rect.height || settings.size, window.devicePixelRatio, settings.size,
+  );
+  canvasWidth = metrics.cssWidth;
+  canvasHeight = metrics.cssHeight;
+  if (backingStoreReset) {
+    // The bitmap was cleared by a real ball-size / DPR change; draw a fresh frame now instead of showing an empty canvas until the next vsync.
+    try { drawSphere(0); } catch { /* the animation loop will retry on the next frame */ }
+  }
 }
 if (typeof ResizeObserver === "function") new ResizeObserver(resizeCanvas).observe(orbEl);
+// Device-pixel-ratio changes (dragging to a denser display) arrive as window resize; a panel toggle lands here too but syncs to a no-op.
 window.addEventListener("resize", resizeCanvas);
 
 let elapsed = 0;
@@ -384,6 +421,12 @@ let spinPhase = 0;
 let lastFrameAt = performance.now();
 /** Palette actually on screen, eased toward the active state's palette so cyan → violet → amber never snaps. */
 let displayColors: OrbColors = orbColors(orbTheme("idle"));
+/**
+ * Orbit geometry actually on screen. Each activity asks for a different pose (thinking pulls the whole particle field in
+ * to ~0.6 R and spins ~10x faster than idle); drawing that target directly made every state change -- for example clicking
+ * Mute while Jarvis is thinking -- teleport the particles. The displayed pose follows the target smoothly instead.
+ */
+let displayMotion: OrbMotionPose | null = null;
 
 /** Three soft aurora currents behind the particles: wide, low-alpha strokes with a brighter filament inside. */
 function drawAurora(R: number, t: number, motion: OrbMotion, energy: number, brightness: number, colors: OrbColors): void {
@@ -458,62 +501,16 @@ function drawSphere(dt: number): void {
   const t = elapsed;
   displayColors = orbColorStep(displayColors, orbColors(theme), dt * 1000, reducedMotion ? 12 : 5.5);
   const colors = displayColors;
-  const energy = motion === "ripple" ? frame.play : motion === "breathe" && frame.activity === "listening" ? frame.mic : Math.max(frame.mic, frame.play) * 0.5;
+  const energy = orbMotionEnergy(frame.activity, frame.mic, frame.play);
+  // The pose the activity asks for right now, eased from whatever was on screen last frame. The very first frame snaps to
+  // the target (nothing was displayed yet); after that spin speed, orbit scale, brightness, halo and core all travel.
+  const targetPose = orbMotionTarget(frame, t);
+  displayMotion = displayMotion === null ? targetPose : orbMotionPoseStep(displayMotion, targetPose, dt * 1000, reducedMotion ? ORB_MOTION_REDUCED_EASE_RATE : ORB_MOTION_EASE_RATE);
+  const { spinSpeed, radialScale, brightness, halo, corePulse } = displayMotion;
   ctx.clearRect(0, 0, width, height);
   ctx.save();
   ctx.translate(width / 2, height / 2);
   if (motion === "shake") ctx.translate(Math.sin(t * 57) * 1.6 * unit, Math.cos(t * 43) * 1.2 * unit);
-
-  let spinSpeed = 0.34;
-  let radialScale = 1;
-  let brightness = 0.82;
-  let halo = 0.4;
-  let corePulse = 0.5;
-  switch (motion) {
-    case "breathe": {
-      const breath = 0.5 + 0.5 * Math.sin(t * 1.45);
-      const listening = frame.activity === "listening";
-      spinSpeed = listening ? 0.5 + frame.mic * 1.45 : 0.32 + frame.mic * 0.42;
-      radialScale = 1 + 0.026 * Math.sin(t * 1.45) + (listening ? frame.mic * 0.07 : frame.mic * 0.03);
-      brightness = listening ? 0.8 + frame.mic * 0.2 : 0.76 + 0.08 * breath;
-      halo = listening ? 0.46 + frame.mic * 0.36 : 0.34 + 0.16 * breath + frame.mic * 0.1;
-      corePulse = listening ? 0.52 + 0.36 * breath + frame.mic * 0.28 : 0.5 + 0.28 * breath;
-      break;
-    }
-    case "swirl": {
-      spinSpeed = 3.4 + 0.6 * Math.sin(t * 1.2);
-      radialScale = 0.6 + 0.11 * Math.sin(t * 1.8) + 0.04 * Math.sin(t * 3.4);
-      brightness = 0.9 + 0.1 * Math.sin(t * 2.4);
-      halo = 0.5 + 0.12 * Math.sin(t * 2.1);
-      corePulse = 0.72 + 0.24 * Math.sin(t * 2.2);
-      break;
-    }
-    case "pulse": {
-      const beat = 0.5 + 0.5 * Math.sin(t * 5.8);
-      spinSpeed = 1.35;
-      radialScale = 1 + 0.034 * Math.sin(t * 5.8) + 0.013 * Math.sin(t * 2.3);
-      brightness = 0.86 + 0.14 * beat;
-      halo = 0.46 + 0.24 * beat;
-      corePulse = 0.56 + 0.34 * beat;
-      break;
-    }
-    case "ripple": {
-      spinSpeed = 0.7 + energy * 1.5;
-      radialScale = 1 + energy * (0.095 + 0.04 * Math.sin(t * 8.2));
-      brightness = 0.72 + energy * 0.28;
-      halo = 0.36 + 0.46 * energy;
-      corePulse = 0.34 + 0.66 * energy;
-      break;
-    }
-    case "shake": {
-      spinSpeed = 0.45;
-      radialScale = 1;
-      brightness = 0.8;
-      halo = 0.42 + 0.16 * Math.abs(Math.sin(t * 9));
-      corePulse = 0.55 + 0.15 * Math.abs(Math.sin(t * 9));
-      break;
-    }
-  }
   spinPhase += dt * spinSpeed;
 
   // 1. Outer aura: a soft coloured mist hugging the glass.
@@ -836,14 +833,12 @@ async function boot(): Promise<void> {
   api.onState((next) => adoptFrame(next));
   api.onSettings((next) => applySettings(next));
   api.onCommand((command) => {
-    if (command?.type === "open-settings") {
-      panelOpen = true;
-      settingsOpen = true;
-      paintView();
-    } else if (command?.type === "open-panel") {
-      panelOpen = true;
-      settingsOpen = false;
-      paintView();
+    // The tray / context menu asks for the panel; open it through setPanel so main resizes only after planPanel has told us
+    // which corner to pin the ball to. Forcing panelOpen here would grow the window behind the layout's back.
+    if (command?.type === "open-settings" || command?.type === "open-panel") {
+      settingsOpen = command.type === "open-settings";
+      if (panelOpen) paintView();
+      else void setPanel(true);
     }
   });
   try {

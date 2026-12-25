@@ -5,6 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 export const ORB_LAYOUT = Object.freeze({ panelWidth: 268, panelHeight: 156, gap: 10 });
+/** Corner of the expanded window that holds the ball: bottom-right by default, mirrored only to keep the ball on screen. */
+export const ORB_PLACEMENT_DEFAULT = Object.freeze({ horizontal: "right", vertical: "bottom" });
 export const ORB_ALWAYS_ON_TOP_LEVEL = "screen-saver";
 export const ORB_DEFAULT_MARGIN = 24;
 export const ORB_SIZE = Object.freeze({ min: 80, max: 160, default: 112 });
@@ -99,18 +101,58 @@ export function resolveOrbPosition(saved, workArea, size, margin = ORB_DEFAULT_M
   return clampOrbPosition(saved.x, saved.y, size, workArea);
 }
 
-/** Where the orb sits inside its window: the whole (square) window when folded, its bottom-right corner when the panel is open. */
-export function orbRectFromWindow(bounds, size, expanded) {
-  if (!expanded) return { x: Math.round(bounds.x), y: Math.round(bounds.y), width: Math.round(bounds.width), height: Math.round(bounds.height) };
-  return { x: Math.round(bounds.x + bounds.width - size), y: Math.round(bounds.y + bounds.height - size), width: Math.round(size), height: Math.round(size) };
+/** Normalizes a renderer-supplied placement to the two known anchors. */
+export function normalizeOrbPlacement(input) {
+  return {
+    horizontal: input?.horizontal === "left" ? "left" : "right",
+    vertical: input?.vertical === "top" ? "top" : "bottom",
+  };
 }
 
-/** The larger window that holds the panel above the orb while the orb itself stays exactly where it was on screen. */
-export function expandedOrbBounds(orbRect, workArea, layout = ORB_LAYOUT) {
+/**
+ * Where the orb sits inside its window: the whole (square) window when folded; when the panel is open, the corner named
+ * by `placement` (bottom-right unless the window had to grow the other way near a screen edge).
+ */
+export function orbRectFromWindow(bounds, size, expanded, placement = ORB_PLACEMENT_DEFAULT) {
+  if (!expanded) return { x: Math.round(bounds.x), y: Math.round(bounds.y), width: Math.round(bounds.width), height: Math.round(bounds.height) };
+  const anchor = normalizeOrbPlacement(placement);
+  return {
+    x: Math.round(anchor.horizontal === "left" ? bounds.x : bounds.x + bounds.width - size),
+    y: Math.round(anchor.vertical === "top" ? bounds.y : bounds.y + bounds.height - size),
+    width: Math.round(size),
+    height: Math.round(size),
+  };
+}
+
+/**
+ * Plans the window that holds the ball plus its panel. The window always grows AWAY from the ball: to the left and
+ * upward (ball stays bottom-right) while there is room in the work area. Near the left or top edge that would push the
+ * panel off-screen, so that axis flips and the window grows right / down from the ball instead; the renderer mirrors the
+ * ball to that corner (data-orb-h / data-orb-v), so in every case the ball keeps its exact screen rectangle and opening
+ * the panel never slides it out from under the pointer. The caller must apply the returned placement before the resize.
+ */
+export function expandedOrbPlan(orbRect, workArea, layout = ORB_LAYOUT) {
   const width = Math.max(layout.panelWidth, orbRect.width);
   const height = orbRect.height + layout.gap + layout.panelHeight;
-  const x = orbRect.x + orbRect.width - width;
-  const y = orbRect.y + orbRect.height - height;
+  const leftX = orbRect.x + orbRect.width - width; // grow left: ball pinned to the window's right edge
+  const rightX = orbRect.x; // grow right: ball pinned to the window's left edge
+  const upY = orbRect.y + orbRect.height - height; // grow up: ball pinned to the window's bottom edge
+  const downY = orbRect.y; // grow down: ball pinned to the window's top edge
+  // Flipping may overflow a work area narrower/shorter than two panel spans, but the ball still stays put and visible.
+  const horizontal = leftX >= workArea.x ? "right" : "left";
+  const vertical = upY >= workArea.y ? "bottom" : "top";
+  const x = horizontal === "right" ? leftX : rightX;
+  const y = vertical === "bottom" ? upY : downY;
+  return { bounds: { x, y, width, height }, placement: { horizontal, vertical } };
+}
+
+/** The larger window for a given placement, clamped to the work area (used while resizing the ball with the panel open). */
+export function expandedOrbBounds(orbRect, workArea, layout = ORB_LAYOUT, placement = ORB_PLACEMENT_DEFAULT) {
+  const anchor = normalizeOrbPlacement(placement);
+  const width = Math.max(layout.panelWidth, orbRect.width);
+  const height = orbRect.height + layout.gap + layout.panelHeight;
+  const x = anchor.horizontal === "left" ? orbRect.x : orbRect.x + orbRect.width - width;
+  const y = anchor.vertical === "top" ? orbRect.y : orbRect.y + orbRect.height - height;
   return clampWindowBounds({ x, y, width, height }, workArea);
 }
 
@@ -201,7 +243,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
 
   function orbRectOf(self) {
     if (!self || !alive(self.orb)) return null;
-    return orbRectFromWindow(self.orb.getBounds(), self.size, self.expanded);
+    return orbRectFromWindow(self.orb.getBounds(), self.size, self.expanded, self.placement);
   }
 
   function persistRect(rect) {
@@ -295,6 +337,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
       state: null,
       shown: false,
       expanded: false,
+      placement: ORB_PLACEMENT_DEFAULT,
       size: settings.size,
       drag: null,
       restoring: false,
@@ -397,43 +440,69 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
     return true;
   }
 
-  function setPanel(open) {
+  /**
+   * Works out what setPanel(open) would do right now without touching the window. The renderer asks for this plan first so
+   * it can pin the ball to the corner the grown window will use while the window is still the folded square; the resize
+   * itself then lands with the ball already anchored correctly, and the first expanded frame shows it in the same place.
+   */
+  function panelPlan(open) {
     const self = session;
-    if (!self || !alive(self.orb)) return { ok: false, expanded: false };
+    if (!self || !alive(self.orb)) return null;
     const wanted = open === true;
-    if (wanted === self.expanded) return { ok: true, expanded: self.expanded };
+    if (wanted === self.expanded) return { ok: true, expanded: self.expanded, placement: normalizeOrbPlacement(self.placement) };
     const win = self.orb;
     const current = orbRectOf(self);
     const display = screen.getDisplayNearestPoint({ x: Math.round(current.x + current.width / 2), y: Math.round(current.y + current.height / 2) });
     if (wanted) {
-      win.setBounds(expandedOrbBounds(current, display.workArea, ORB_LAYOUT));
-      self.expanded = true;
-    } else {
-      const orbRect = orbRectFromWindow(win.getBounds(), self.size, true);
-      const placed = clampOrbPosition(orbRect.x, orbRect.y, self.size, display.workArea);
-      const folded = { ...placed, width: self.size, height: self.size };
-      win.setBounds(folded);
-      self.expanded = false;
-      persistRect(folded);
+      const plan = expandedOrbPlan(current, display.workArea, ORB_LAYOUT);
+      return { ok: true, expanded: true, placement: plan.placement, bounds: plan.bounds };
     }
+    const orbRect = orbRectFromWindow(win.getBounds(), self.size, true, self.placement);
+    const placed = clampOrbPosition(orbRect.x, orbRect.y, self.size, display.workArea);
+    return { ok: true, expanded: false, placement: normalizeOrbPlacement(null), bounds: { ...placed, width: self.size, height: self.size } };
+  }
+
+  function setPanel(open) {
+    const self = session;
+    const plan = panelPlan(open);
+    if (!self || !plan) return { ok: false, expanded: false };
+    if (plan.expanded === self.expanded) return { ok: true, expanded: self.expanded };
+    self.orb.setBounds(plan.bounds);
+    self.expanded = plan.expanded;
+    self.placement = plan.expanded ? normalizeOrbPlacement(plan.placement) : normalizeOrbPlacement(null);
+    if (!plan.expanded) persistRect(plan.bounds);
     return { ok: true, expanded: self.expanded };
   }
 
+  /**
+   * Anchors a drag at the cursor position and window bounds of THIS moment. The renderer only calls it once the pointer has
+   * really travelled past its slop radius, so a click or a shaky press never reaches here. Repeated drag-start calls while
+   * a drag is already in flight are ignored: re-anchoring mid-drag would make the window jump by the distance already moved.
+   */
   function dragStart() {
     const self = session;
-    if (!self || !alive(self.orb)) return;
-    self.drag = { cursor: screen.getCursorScreenPoint(), bounds: self.orb.getBounds() };
+    if (!self || !alive(self.orb) || self.drag) return;
+    const cursor = screen.getCursorScreenPoint();
+    if (!cursor || !finite(cursor.x) || !finite(cursor.y)) return;
+    self.drag = { cursor: { x: cursor.x, y: cursor.y }, bounds: self.orb.getBounds() };
   }
 
+  /**
+   * Absolute placement from the drag anchor: window origin = anchor bounds + (current cursor - anchor cursor). Because the
+   * offset is always measured from the same anchor (never accumulated frame to frame, never read from a moving window),
+   * rounding cannot drift, reversing the pointer retraces the same path exactly, and an idle drag-move is a no-op.
+   */
   function dragMove() {
     const self = session;
-    if (!self || !self.drag || !alive(self.orb)) return;
+    const drag = self?.drag;
+    if (!self || !drag || !alive(self.orb)) return;
     const cursor = screen.getCursorScreenPoint();
+    if (!cursor || !finite(cursor.x) || !finite(cursor.y)) return;
     const rect = self.orb.getBounds();
     const display = screen.getDisplayNearestPoint(cursor);
     const next = clampWindowBounds({
-      x: self.drag.bounds.x + (cursor.x - self.drag.cursor.x),
-      y: self.drag.bounds.y + (cursor.y - self.drag.cursor.y),
+      x: drag.bounds.x + Math.round(cursor.x - drag.cursor.x),
+      y: drag.bounds.y + Math.round(cursor.y - drag.cursor.y),
       width: rect.width,
       height: rect.height,
     }, display.workArea);
@@ -468,7 +537,8 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
         resized = { ...placed, width: size, height: size };
         self.size = size;
         try {
-          self.orb.setBounds(self.expanded ? expandedOrbBounds(resized, display.workArea, ORB_LAYOUT) : resized);
+          // Keep the current anchors while the ball grows: the renderer already matches them, so no mid-slider flip is needed.
+          self.orb.setBounds(self.expanded ? expandedOrbBounds(resized, display.workArea, ORB_LAYOUT, self.placement) : resized);
         } catch (error) {
           log("jarvis orb resize failed: " + (error?.message ?? error));
         }
@@ -496,7 +566,8 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
         label: word(labels?.settings, "Settings"),
         click: () => {
           if (session !== self) return;
-          if (!self.expanded) setPanel(true);
+          // The renderer opens the panel through planPanel + setPanel so the ball is pinned to the right corner before the
+          // window grows; resizing here first would show one frame at the wrong corner on a flipped (near-edge) placement.
           send(win, "jarvis-orb:command", { type: "open-settings" });
         },
       },
@@ -528,6 +599,11 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
     ipcMain.handle("jarvis-orb:hello", (event) => {
       if (!orbSender(event)) return null;
       return { settings: store.get(), state: session.state, layout: ORB_LAYOUT };
+    });
+    ipcMain.handle("jarvis-orb:panel-plan", (event, open) => {
+      if (!orbSender(event)) return { ok: false, expanded: false };
+      const plan = panelPlan(open === true);
+      return plan ? { ok: true, expanded: plan.expanded, placement: normalizeOrbPlacement(plan.placement) } : { ok: false, expanded: false };
     });
     ipcMain.handle("jarvis-orb:panel", (event, open) => (orbSender(event) ? setPanel(open === true) : { ok: false, expanded: false }));
     ipcMain.on("jarvis-orb:drag-start", (event) => { if (orbSender(event)) dragStart(); });

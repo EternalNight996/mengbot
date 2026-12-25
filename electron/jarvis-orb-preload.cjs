@@ -18,6 +18,15 @@ contextBridge.exposeInMainWorld("jarvisOrb", {
   onState: subscribe("jarvis-orb:state"),
   onSettings: subscribe("jarvis-orb:settings"),
   onCommand: subscribe("jarvis-orb:command"),
+  /** Where the grown window would pin the ball (bottom-right normally, mirrored near a left/top screen edge). Resizes nothing. */
+  planPanel: (open) => ipcRenderer.invoke("jarvis-orb:panel-plan", open === true).then((result) => ({
+    ok: result?.ok === true,
+    expanded: result?.expanded === true,
+    placement: {
+      horizontal: result?.placement?.horizontal === "left" ? "left" : "right",
+      vertical: result?.placement?.vertical === "top" ? "top" : "bottom",
+    },
+  })),
   /** true grows the window to show the panel beside the orb; false folds it back to just the ball. */
   setPanel: (open) => ipcRenderer.invoke("jarvis-orb:panel", open === true).then((result) => ({ ok: result?.ok === true, expanded: result?.expanded === true })),
   dragStart: () => ipcRenderer.send("jarvis-orb:drag-start"),
