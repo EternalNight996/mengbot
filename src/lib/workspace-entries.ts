@@ -70,7 +70,8 @@ export type BuiltinToolId =
   | "market"
   | "files"
   | "apps"
-  | "doubao-work";
+  | "doubao-work"
+  | "video-assembly";
 
 export type WorkspaceOverlay = "market" | "plugins" | "external";
 
@@ -90,7 +91,7 @@ export interface BuiltinToolDefinition {
   /** Extra availability condition mirroring the old toolbar. */
   requires?: "cloud-console" | "files-ready";
   /** The existing page this tool opens. */
-  view: "routines" | "canvas-workflow" | "team-map" | "cloud-console" | "files" | "web-panel" | "chat";
+  view: "routines" | "canvas-workflow" | "team-map" | "cloud-console" | "files" | "web-panel" | "chat" | "video-assembly";
   webPanelId?: string;
   /** Global overlay opened on top of the page (商城浮层 / 插件面板), or an external browser launch. */
   overlay?: WorkspaceOverlay;
@@ -104,6 +105,7 @@ function builtinTool(definition: Omit<BuiltinToolDefinition, "memberKey" | "acti
 
 /** In the order the hub lists them: the old desktop toolbar's tools, then the phone-only apps entry. */
 export const BUILTIN_TOOLS: readonly BuiltinToolDefinition[] = [
+  builtinTool({ id: "video-assembly", labelKey: "workspace.tool.videoAssembly", descriptionKey: "workspace.tool.videoAssembly.description", icon: "clapperboard", tone: "amber", view: "video-assembly" }),
   builtinTool({ id: "automations", labelKey: "sidebar.nav.automations", descriptionKey: "workspace.tool.automations.description", icon: "zap", tone: "amber", view: "routines" }),
   builtinTool({ id: "mall", labelKey: "workspace.tool.mall", descriptionKey: "workspace.tool.mall.description", icon: "store", tone: "slate", view: "web-panel", webPanelId: MALL_WEB_PANEL.id }),
   builtinTool({ id: "canvas-workflow", labelKey: "sidebar.nav.canvasWorkflow", descriptionKey: "workspace.tool.canvas-workflow.description", icon: "workflow", tone: "sky", view: "canvas-workflow" }),
@@ -588,6 +590,7 @@ export function runWorkspaceRow(row: WorkspaceRow, dispatch: (action: Action) =>
  */
 export function workspaceMembershipKeyForAction(action: Action): string | null {
   switch (action.type) {
+    case "showVideoAssembly": return "tool:video-assembly";
     case "showCanvasWorkflow": return "tool:canvas-workflow";
     case "showTeamMap": return "tool:team-map";
     case "showCloudConsole": return "tool:cloud-console";

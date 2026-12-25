@@ -1,0 +1,401 @@
+// @vitest-environment happy-dom
+// The video assembly workbench UI: dark home replica, category filtering, honest phase-2 notices,
+// external Doubao link, composer routing, recent tasks, and the three real tool panels driven by
+// mocked API answers (success, measured progress, failures and generated-SRT reuse).
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { videoArtifactUrl, type VideoJobView } from "../../shared/video-assembly.ts";
+import { videoToolForTask } from "./VideoAssemblyPage";
+
+const api = vi.hoisted(() => ({
+  list: vi.fn(), create: vi.fn(), get: vi.fn(), upload: vi.fn(), importPath: vi.fn(), fetchText: vi.fn(), openExternal: vi.fn(),
+}));
+
+vi.mock("@/lib/video-assembly-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/video-assembly-api")>();
+  return { ...actual, listVideoJobs: api.list, createVideoJob: api.create, getVideoJob: api.get, uploadVideoMedia: api.upload, importLocalVideoPath: api.importPath, fetchVideoArtifactText: api.fetchText };
+});
+vi.mock("@/lib/app-links", () => ({ openExternalLink: api.openExternal }));
+
+import { VideoAssemblyPage } from "./VideoAssemblyPage";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const MEDIA_ID = "1".repeat(24);
+const JOB_A = "a".repeat(24);
+const JOB_B = "b".repeat(24);
+const JOB_C = "c".repeat(24);
+const MEDIA = { id: MEDIA_ID, name: "clip.mp4", ext: ".mp4", sizeBytes: 2048, createdAt: 1_700_000_000_000 };
+const NOW = 1_700_000_100_000;
+
+function artifact(jobId: string, key: string, name: string, mime: string, bytes: number) {
+  return { key, name, mime, bytes, url: videoArtifactUrl(jobId, key) };
+}
+
+function job(overrides: Partial<VideoJobView> & Pick<VideoJobView, "id" | "kind">): VideoJobView {
+  return {
+    status: "succeeded", phase: "finalizing", progress: 100, createdAt: NOW, startedAt: NOW - 900, finishedAt: NOW - 100,
+    mediaId: MEDIA_ID, sourceName: "clip.mp4", artifacts: [], ...overrides,
+  } as VideoJobView;
+}
+
+const EXTRACT_JOB = job({ id: JOB_A, kind: "extract-subtitles", subtitleCueCount: 2, transcript: "第一段\n第二段", artifacts: [
+  artifact(JOB_A, "audio", "audio-16k.wav", "audio/wav", 832078), artifact(JOB_A, "srt", "subtitles.srt", "application/x-subrip; charset=utf-8", 158),
+] });
+const SRT_TEXT = "1\n00:00:00,000 --> 00:00:06,000\n第一段\n\n2\n00:00:06,000 --> 00:00:12,000\n第二段\n";
+
+let hostEl: HTMLDivElement;
+let root: Root;
+
+async function flush(): Promise<void> {
+  await act(async () => {
+    for (let i = 0; i < 24; i += 1) await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (let i = 0; i < 8; i += 1) await Promise.resolve();
+  });
+}
+async function mount(): Promise<void> {
+  await act(async () => { root.render(createElement(VideoAssemblyPage)); });
+  await flush();
+}
+const q = <T extends Element = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
+const qa = <T extends Element = HTMLElement>(selector: string): T[] => [...document.querySelectorAll<T>(selector)];
+async function click(element: Element | null | undefined): Promise<void> {
+  expect(element, "element under test exists").toBeTruthy();
+  await act(async () => { element!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
+  await flush();
+}
+async function setValue(element: Element | null | undefined, value: string, eventName: "input" | "change" = "input"): Promise<void> {
+  expect(element, "field under test exists").toBeTruthy();
+  const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+  await act(async () => {
+    setter!.call(element, value);
+    element!.dispatchEvent(new Event(eventName, { bubbles: true }));
+  });
+  await flush();
+}
+async function submit(element: Element | null | undefined): Promise<void> {
+  expect(element, "form under test exists").toBeTruthy();
+  await act(async () => { element!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+  await flush();
+}
+async function importViaPath(): Promise<void> {
+  api.importPath.mockResolvedValue(MEDIA);
+  await setValue(q("[data-video-path-input]"), "/home/me/clip.mp4");
+  await submit(q("[data-video-path-input]")?.closest("form"));
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.list.mockResolvedValue([]);
+  api.get.mockReturnValue(new Promise(() => { /* never resolves: tests only assert the first server state */ }));
+  hostEl = document.body.appendChild(document.createElement("div"));
+  root = createRoot(hostEl);
+});
+afterEach(async () => {
+  await act(async () => { root.unmount(); });
+  hostEl.remove();
+  vi.restoreAllMocks();
+});
+
+describe("video assembly home", () => {
+  it("renders the dark workbench with five category tabs, the six recommended scene posters, six tools and five pro apps", async () => {
+    await mount();
+    expect(q("[data-video-assembly]")?.getAttribute("data-video-view")).toBe("home");
+    expect(q("h1")?.textContent).toBe("Your video work, handled by MengBot");
+    expect(qa("[data-video-category]").map((tab) => tab.getAttribute("data-video-category"))).toEqual(["recommended", "understand", "create", "optimize", "distribute"]);
+    expect(q('[data-video-category="recommended"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(qa("[data-video-scene]").map((card) => card.getAttribute("data-video-scene"))).toEqual(["motion", "desensitize", "assemble", "upscale", "short-drama", "multilingual"]);
+    expect(qa("[data-video-tool-card]").map((card) => card.getAttribute("data-video-tool-card"))).toEqual(["erase", "extract", "enhance", "burn", "understand", "background"]);
+    expect(qa("[data-video-tool-badge]").map((badge) => badge.getAttribute("data-video-tool-badge"))).toEqual(["extract", "burn", "understand"]);
+    expect(qa("[data-video-app]").map((card) => card.getAttribute("data-video-app"))).toEqual(["jianying", "mxai", "doubao-work", "chatcut", "xiaoyunque"]);
+    expect(q("[data-video-recent-empty]")?.textContent).toContain("No tasks yet");
+    expect(api.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("filters scene cards by category tabs", async () => {
+    await mount();
+    await click(q('[data-video-category="create"]'));
+    expect(q('[data-video-category="create"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(qa("[data-video-scene]").map((card) => card.getAttribute("data-video-scene"))).toEqual(["motion", "assemble", "short-drama"]);
+    await click(q('[data-video-category="understand"]'));
+    expect(qa("[data-video-scene]").map((card) => card.getAttribute("data-video-scene"))).toEqual(["storyboard", "qa"]);
+    await click(q('[data-video-category="optimize"]'));
+    expect(qa("[data-video-scene]").map((card) => card.getAttribute("data-video-scene"))).toEqual(["desensitize", "upscale", "multilingual"]);
+    await click(q('[data-video-category="distribute"]'));
+    expect(qa("[data-video-scene]").map((card) => card.getAttribute("data-video-scene"))).toEqual(["clips", "distribute"]);
+    await click(q('[data-video-category="recommended"]'));
+    expect(qa("[data-video-scene]")).toHaveLength(6);
+  });
+
+  it("explains phase 2 for cards that are not available and opens only the external Doubao link", async () => {
+    await mount();
+    await click(q('[data-video-scene="motion"]'));
+    expect(q('[role="dialog"]')).not.toBeNull();
+    expect(q('[role="dialog"]')?.textContent).toContain("Smart video motion graphics");
+    expect(q('[role="dialog"]')?.textContent).toContain("arrives in phase 2");
+    await click(q("[data-video-notice-ok]"));
+    expect(q('[role="dialog"]')).toBeNull();
+
+    await click(q('[data-video-tool-card="erase"]'));
+    expect(q('[role="dialog"]')?.textContent).toContain("Subtitle remover");
+    expect(q('[role="dialog"]')?.textContent).toContain("Phase 2 capability");
+    await click(q("[data-video-notice-close]"));
+    expect(q('[role="dialog"]')).toBeNull();
+
+    await click(q('[data-video-app="jianying"]'));
+    expect(q('[role="dialog"]')?.textContent).toContain("Jianying");
+    expect(q('[role="dialog"]')?.textContent).toContain("not connected in phase 1");
+    await click(q("[data-video-notice-ok]"));
+
+    await click(q('[data-video-app="mxai"]'));
+    expect(q('[role="dialog"]')?.textContent).toContain("authorized");
+    await click(q("[data-video-notice-ok]"));
+
+    await click(q('[data-video-app="chatcut"]'));
+    expect(q('[role="dialog"]')?.textContent).toContain("phase 2");
+    await click(q("[data-video-notice-ok]"));
+
+    await click(q('[data-video-app="xiaoyunque"]'));
+    expect(q('[role="dialog"]')?.textContent).toContain("Xiaoyunque");
+    await click(q("[data-video-notice-ok]"));
+
+    expect(api.openExternal).not.toHaveBeenCalled();
+    await click(q('[data-video-app="doubao-work"]'));
+    expect(api.openExternal).toHaveBeenCalledExactlyOnceWith("https://www.doubao.com/chat/workbench");
+    expect(q('[role="dialog"]')).toBeNull();
+    // No unavailable card started a job or imported anything.
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.upload).not.toHaveBeenCalled();
+  });
+
+  it("routes a typed task to a real tool when possible, and otherwise says the task is not available yet", async () => {
+    expect(videoToolForTask("帮我提取字幕")).toBe("extract");
+    expect(videoToolForTask("extract SRT from this clip")).toBe("extract");
+    expect(videoToolForTask("给视频加字幕并压制")).toBe("burn");
+    expect(videoToolForTask("add subtitles")).toBe("burn");
+    expect(videoToolForTask("做一下视频理解，输出章节")).toBe("understand");
+    expect(videoToolForTask("understand this video")).toBe("understand");
+    expect(videoToolForTask("帮我生成一只猫的动效")).toBeNull();
+
+    await mount();
+    await setValue(q("[data-video-composer-input]"), "帮我提取字幕");
+    await submit(q("[data-video-composer]"));
+    expect(q("[data-video-tool-panel]")?.getAttribute("data-video-tool-panel")).toBe("extract");
+
+    await click(q("[data-video-back]"));
+    expect(q('[data-video-view="home"]')).not.toBeNull();
+    await setValue(q("[data-video-composer-input]"), "帮我做一支动感十足的片子");
+    await submit(q("[data-video-composer]"));
+    expect(q('[role="dialog"]')?.textContent).toContain("This task is not available yet");
+    expect(q('[role="dialog"]')?.textContent).toContain("帮我做一支动感十足的片子");
+    await click(q("[data-video-notice-ok]"));
+    expect(q("[data-video-view]")?.getAttribute("data-video-view")).toBe("home");
+  });
+
+  it("lists persisted recent tasks and reopens the matching tool with that task", async () => {
+    api.list.mockResolvedValue([EXTRACT_JOB, job({ id: JOB_B, kind: "burn-subtitles", artifacts: [artifact(JOB_B, "mp4", "subtitled-video.mp4", "video/mp4", 100)] }), job({ id: JOB_C, kind: "understand", status: "failed", error: { code: "ffprobe_failed", message: "无法识别这个视频文件：它可能已损坏，或不是受支持的视频格式。" }, finishedAt: NOW, artifacts: [] })]);
+    await mount();
+    expect(qa("[data-video-recent-item]").map((item) => item.getAttribute("data-video-recent-item"))).toEqual([JOB_A, JOB_B, JOB_C]);
+    await click(q('[data-video-recent-item="' + JOB_A + '"]'));
+    expect(q("[data-video-tool-panel]")?.getAttribute("data-video-tool-panel")).toBe("extract");
+    expect(q("[data-video-active-job]")?.getAttribute("data-video-active-job")).toBe(JOB_A);
+    expect(q('[data-video-result="extract"]')).not.toBeNull();
+    expect(q('[data-video-artifact="srt"]')?.getAttribute("href")).toBe("/api/video-assembly/jobs/" + JOB_A + "/artifacts/srt?download=1");
+    expect(api.get).toHaveBeenCalledWith(JOB_A);
+  });
+
+  it("reports a job-list failure with a retry that recovers", async () => {
+    api.list.mockRejectedValueOnce(new Error("读取最近任务失败。"));
+    await mount();
+    expect(q("[data-video-recent-error]")?.textContent).toContain("读取最近任务失败。");
+    api.list.mockResolvedValueOnce([EXTRACT_JOB]);
+    await click(qa("[data-video-recent-error] button")[0]);
+    expect(q("[data-video-recent-error]")).toBeNull();
+    expect(qa("[data-video-recent-item]")).toHaveLength(1);
+  });
+});
+
+describe("video tool panels", () => {
+  it("uploads via the browser file picker, runs extraction, shows the server's measured progress, then the produced SRT result", async () => {
+    await mount();
+    await click(q('[data-video-tool-card="extract"]'));
+    expect(q("[data-video-tool-panel]")?.getAttribute("data-video-tool-panel")).toBe("extract");
+    expect(q("[data-video-job-empty]")).not.toBeNull();
+    expect(q('[data-video-run="extract"]')).toHaveProperty("disabled", true);
+
+    const file = new File(["fake-video"], "my clip.mp4", { type: "video/mp4" });
+    api.upload.mockResolvedValue(MEDIA);
+    const input = q<HTMLInputElement>("[data-video-file-input]")!;
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    await flush();
+    expect(api.upload).toHaveBeenCalledTimes(1);
+    expect(api.upload.mock.calls[0]![0]).toBe(file);
+    expect(q("[data-video-media-selected]")?.textContent).toContain("clip.mp4");
+    expect(q("[data-video-media-selected]")?.textContent).toContain("2.0 KB");
+
+    api.create.mockResolvedValue(job({ id: JOB_A, kind: "extract-subtitles", status: "running", phase: "transcribing", progress: 42, finishedAt: undefined as never, artifacts: [] }));
+    await click(q('[data-video-run="extract"]'));
+    expect(api.create).toHaveBeenCalledExactlyOnceWith({ kind: "extract-subtitles", mediaId: MEDIA_ID });
+    expect(q('[data-video-active-job="' + JOB_A + '"]')).not.toBeNull();
+    const status = q("[data-video-job-status]");
+    expect(status?.getAttribute("data-video-job-status")).toBe("running");
+    expect(q('[data-video-job-progress="transcribing"]')?.textContent).toContain("Transcribing speech");
+    expect(q("[data-video-job-percent]")?.getAttribute("data-video-job-percent")).toBe("42");
+    expect(q('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("42");
+    expect(q<HTMLElement>('[role="progressbar"] > div')?.style.width).toBe("42%");
+    // The run button is disabled while a job is in flight, so duplicate jobs cannot be started.
+    expect(q('[data-video-run="extract"]')).toHaveProperty("disabled", true);
+
+    // A second mount whose create answer is already finished renders the downloadable result.
+    await act(async () => { root.unmount(); });
+    root = createRoot(hostEl);
+    api.list.mockResolvedValue([EXTRACT_JOB]);
+    await mount();
+    await click(q('[data-video-recent-item="' + JOB_A + '"]'));
+    const srt = q('[data-video-artifact="srt"]');
+    expect(srt?.getAttribute("href")).toBe("/api/video-assembly/jobs/" + JOB_A + "/artifacts/srt?download=1");
+    expect(srt?.hasAttribute("download")).toBe(true);
+    expect(q('[data-video-artifact="audio"]')?.getAttribute("href")).toBe("/api/video-assembly/jobs/" + JOB_A + "/artifacts/audio?download=1");
+    expect(q("[data-video-transcript]")?.textContent).toBe("第一段\n第二段");
+    expect(q('[data-video-result="extract"]')?.textContent).toContain("2 cues");
+  });
+
+  it("imports a local path and explains an unconfigured speech service without pretending extraction succeeded", async () => {
+    await mount();
+    await click(q('[data-video-tool-card="extract"]'));
+    await importViaPath();
+    expect(api.importPath).toHaveBeenCalledWith("/home/me/clip.mp4");
+    expect(q("[data-video-media-selected]")?.textContent).toContain("clip.mp4");
+
+    const failedJob = job({ id: JOB_B, kind: "extract-subtitles", status: "failed", phase: "finalizing", progress: null, error: { code: "asr_not_configured", message: "语音转写还没有钥匙：设置 → 模型与提供方里填一把 DeepSeek API Key。" }, artifacts: [artifact(JOB_B, "audio", "audio-16k.wav", "audio/wav", 832078)] });
+    api.create.mockResolvedValue(failedJob);
+    await click(q('[data-video-run="extract"]'));
+    expect(q('[data-video-job-status="failed"]')).not.toBeNull();
+    const alert = q('[data-video-job-error="asr_not_configured"]');
+    expect(alert?.textContent).toContain("Subtitle extraction did not finish");
+    expect(alert?.textContent).toContain("设置 → 模型与提供方里填一把 DeepSeek API Key");
+    expect(alert?.textContent).toContain("Error code: asr_not_configured");
+    expect(q("[data-video-asr-hint]")?.textContent).toContain("Speech transcription is not configured");
+    expect(q("[data-video-asr-hint]")?.textContent).toContain("Settings → Models & capabilities");
+    expect(q('[data-video-artifact="audio"]')?.getAttribute("href")).toBe("/api/video-assembly/jobs/" + JOB_B + "/artifacts/audio?download=1");
+    expect(q('[data-video-artifact="srt"]')).toBeNull();
+    expect(q("[data-video-transcript]")).toBeNull();
+    expect(q('[data-video-result="extract"]')).toBeNull();
+  });
+
+  it("loads a generated SRT into the burn tool, validates pasted SRT client-side, then previews and downloads the exported MP4", async () => {
+    api.list.mockResolvedValue([EXTRACT_JOB]);
+    api.fetchText.mockResolvedValue(SRT_TEXT);
+    await mount();
+    await click(q('[data-video-tool-card="burn"]'));
+    expect(q("[data-video-tool-panel]")?.getAttribute("data-video-tool-panel")).toBe("burn");
+    await importViaPath();
+
+    const select = q<HTMLSelectElement>("[data-video-srt-source]")!;
+    expect([...select.options].map((option) => option.value)).toEqual(["", JOB_A]);
+    await setValue(select, JOB_A, "change");
+    expect(api.fetchText).toHaveBeenCalledExactlyOnceWith(JOB_A, "srt");
+    expect(q<HTMLTextAreaElement>("[data-video-srt-text]")?.value).toBe(SRT_TEXT);
+
+    // Invalid pasted SRT is refused before any work starts.
+    await setValue(q("[data-video-srt-text]"), "这不是 SRT");
+    await click(q('[data-video-run="burn"]'));
+    expect(api.create).not.toHaveBeenCalled();
+    expect(q("[data-video-action-error]")?.textContent).toContain("SRT");
+    expect(q("[data-video-action-error]")?.textContent).toContain("不是合法的时间轴");
+
+    await setValue(q("[data-video-srt-text]"), SRT_TEXT);
+    await setValue(q("[data-video-font-size]"), "large", "change");
+    await setValue(q("[data-video-position]"), "top", "change");
+    expect(q("[data-video-action-error]")).toBeNull();
+    const burnJob = job({ id: JOB_C, kind: "burn-subtitles", artifacts: [artifact(JOB_C, "mp4", "subtitled-video.mp4", "video/mp4", 472421)], subtitleCueCount: 2, options: { fontSize: "large", position: "top" } });
+    api.create.mockResolvedValue(burnJob);
+    await click(q('[data-video-run="burn"]'));
+    expect(api.create).toHaveBeenCalledExactlyOnceWith({ kind: "burn-subtitles", mediaId: MEDIA_ID, srt: SRT_TEXT, fontSize: "large", position: "top" });
+    const preview = q<HTMLVideoElement>('[data-video-preview="mp4"]');
+    expect(preview).not.toBeNull();
+    expect(preview?.getAttribute("src")).toBe("/api/video-assembly/jobs/" + JOB_C + "/artifacts/mp4");
+    expect(preview?.hasAttribute("controls")).toBe(true);
+    const download = q('[data-video-artifact="mp4"]');
+    expect(download?.getAttribute("href")).toBe("/api/video-assembly/jobs/" + JOB_C + "/artifacts/mp4?download=1");
+    expect(download?.textContent).toContain("Download subtitled MP4");
+  });
+
+  it("shows real media facts, sampled frames, transcript, prompt and copy action for video understanding", async () => {
+    const prompt = "你是一名资深视频编导。\n- 时长：00:12（12.5 秒）\n【语音转写】\n这是真实转写";
+    const understandJob = job({
+      id: JOB_A, kind: "understand", subtitleCueCount: 1, transcript: "这是真实转写", prompt, asr: { status: "ok", chunks: 1 },
+      info: { durationSec: 12.5, width: 1920, height: 1080, videoCodec: "h264", audioCodec: "aac", frameRate: 30, bitrate: 2_500_000, sizeBytes: 3_145_728, formatName: "mp4" },
+      options: { frames: 2 },
+      artifacts: [artifact(JOB_A, "frame-01", "frame-01.jpg", "image/jpeg", 16071), artifact(JOB_A, "frame-02", "frame-02.jpg", "image/jpeg", 16633), artifact(JOB_A, "srt", "subtitles.srt", "application/x-subrip; charset=utf-8", 70), artifact(JOB_A, "brief", "video-brief.md", "text/markdown; charset=utf-8", 1397)],
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await mount();
+    await click(q('[data-video-tool-card="understand"]'));
+    await importViaPath();
+    api.create.mockResolvedValue(understandJob);
+    await click(q('[data-video-run="understand"]'));
+    expect(api.create).toHaveBeenCalledExactlyOnceWith({ kind: "understand", mediaId: MEDIA_ID, frames: 6 });
+    expect(q('[data-video-result="understand"]')).not.toBeNull();
+    const facts = Object.fromEntries(qa("[data-video-info-item]").map((item) => [item.getAttribute("data-video-info-item"), item.textContent]));
+    expect(facts.duration).toContain("00:12");
+    expect(facts.duration).toContain("12.5");
+    expect(facts.resolution).toContain("1920 × 1080");
+    expect(facts.fps).toContain("30 fps");
+    expect(facts.videoCodec).toContain("h264");
+    expect(facts.audioCodec).toContain("aac");
+    expect(facts.bitrate).toContain("2500 kbps");
+    expect(facts.size).toContain("3.0 MB");
+    expect(qa("[data-video-frame]")).toHaveLength(2);
+    expect(q('[data-video-frame="1"]')?.getAttribute("src")).toBe("/api/video-assembly/jobs/" + JOB_A + "/artifacts/frame-01");
+    expect(q('[data-video-frame="1"]')?.getAttribute("alt")).toContain("Frame 1");
+    expect(q("[data-video-asr-status]")?.getAttribute("data-video-asr-status")).toBe("ok");
+    expect(q("[data-video-transcript]")?.textContent).toBe("这是真实转写");
+    expect(q("[data-video-prompt-text]")?.textContent).toBe(prompt);
+    await click(q("[data-video-copy-prompt]"));
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(prompt);
+    expect(q("[data-video-copy-prompt]")?.textContent).toContain("Copied");
+    expect(q('[data-video-artifact="brief"]')?.getAttribute("href")).toBe("/api/video-assembly/jobs/" + JOB_A + "/artifacts/brief?download=1");
+    expect(q("[data-video-prompt]")?.textContent).toContain("does not call a chat model");
+  });
+
+  it("renders the honest not-configured speech note for video understanding without any fake transcript", async () => {
+    const understandJob = job({
+      id: JOB_B, kind: "understand", asr: { status: "not_configured", message: "语音转写还没有钥匙。" }, options: { frames: 4 },
+      info: { durationSec: 5, width: 640, height: 360, videoCodec: "h264", audioCodec: null, frameRate: 25, bitrate: null, sizeBytes: 1000, formatName: "mp4" },
+      prompt: "prompt without transcript",
+      artifacts: [artifact(JOB_B, "frame-01", "frame-01.jpg", "image/jpeg", 100), artifact(JOB_B, "brief", "video-brief.md", "text/markdown; charset=utf-8", 50)],
+    });
+    await mount();
+    await click(q('[data-video-tool-card="understand"]'));
+    await importViaPath();
+    api.create.mockResolvedValue(understandJob);
+    await click(q('[data-video-run="understand"]'));
+    expect(q("[data-video-asr-status]")?.getAttribute("data-video-asr-status")).toBe("not_configured");
+    expect(q('[data-video-asr-note="not_configured"]')?.textContent).toContain("Speech transcription is not configured");
+    expect(q("[data-video-transcript]")).toBeNull();
+    const facts = Object.fromEntries(qa("[data-video-info-item]").map((item) => [item.getAttribute("data-video-info-item"), item.textContent]));
+    expect(facts.audioCodec).toContain("None");
+    expect(facts.bitrate).toContain("Unknown");
+    expect(q("[data-video-prompt-text]")?.textContent).toBe("prompt without transcript");
+  });
+
+  it("surfaces API failures on submit without inventing a job, and restores the home on back", async () => {
+    await mount();
+    await click(q('[data-video-tool-card="understand"]'));
+    await importViaPath();
+    api.create.mockRejectedValue(new Error("本机服务暂时不可用。"));
+    await click(q('[data-video-run="understand"]'));
+    expect(q("[data-video-action-error]")?.textContent).toContain("本机服务暂时不可用。");
+    expect(q("[data-video-job-empty]")).not.toBeNull();
+    expect(q("[data-video-active-job]")).toBeNull();
+    await click(q("[data-video-back]"));
+    expect(q("[data-video-view]")?.getAttribute("data-video-view")).toBe("home");
+  });
+});

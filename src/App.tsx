@@ -85,6 +85,7 @@ import { SESSION_ENDED_REASON, useSessionEnded } from "@/lib/session-ended";
 import { PairPage } from "./pair/PairPage";
 import { WebPanelPage } from "@/components/WebPanelPage";
 import { AiVoicePage } from "@/components/AiVoicePage";
+import { VideoAssemblyPage } from "@/components/VideoAssemblyPage";
 
 function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const { state, dispatch } = useStore();
@@ -431,6 +432,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       /></div>}
       {state.activeView === "ai-voice" ? (
         <AiVoicePage />
+      ) : state.activeView === "video-assembly" ? (
+        <VideoAssemblyPage />
       ) : state.activeView === "workbench" ? (
         <WorkbenchPage />
       ) : state.activeView === "canvas-workflow" ? (

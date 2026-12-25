@@ -598,7 +598,7 @@ export interface AppState {
   liveCallVersion: number;
   liveCallLookupSeq: number;
   selectedId: string;
-  activeView: "chat" | "cloud-console" | "team-map" | "routines" | "files" | "web-panel" | "canvas-workflow" | "workbench" | "ai-voice";
+  activeView: "chat" | "cloud-console" | "team-map" | "routines" | "files" | "web-panel" | "canvas-workflow" | "workbench" | "ai-voice" | "video-assembly";
   /** Which workspace the top-left switcher has selected: "mengbot" (default), "workbench:<manifest id>", "tool:<builtin id>" or "web:<panel id>". */
   activeWorkspaceId: string;
   /** Which workbench screen is open: the built-in gallery or one workbench's home. */
@@ -688,6 +688,7 @@ export type Action =
   | { type: "showWorkbenches" }
   | { type: "showWorkbench"; id: string }
   | { type: "showAiVoice" }
+  | { type: "showVideoAssembly" }
   | { type: "showFiles"; suggest?: string[] }
   | { type: "showChat" }
   | { type: "selectWorkspace"; id: string }
@@ -1091,6 +1092,12 @@ export function reducer(state: AppState, action: Action): AppState {
         settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
       };
     }
+    case "showVideoAssembly":
+      // Built-in local video workbench: a full main view, reached from the workspace hub/switcher.
+      return {
+        ...state, activeView: "video-assembly", activeWorkspaceId: "tool:video-assembly", filesSuggest: null,
+        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
+      };
     case "showAiVoice":
       // AI voice is a configuration page, not a workspace: the legacy action now lands in Settings → AI → AI语音.
       return {
@@ -2389,7 +2396,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
 
     const wrapped: React.Dispatch<Action> = (action) => {
-      if (["select", "newTask", "switchTask", "newGroupTask", "switchGroupTask", "showChat", "showRoutines", "showTeamMap", "showCloudConsole", "showCanvasWorkflow", "showWorkbenches", "showWorkbench", "showAiVoice", "showFiles", "showWebPanel", "selectWorkspace", "openWorkspaceTask"].includes(action.type)) selectionRevision.current++;
+      if (["select", "newTask", "switchTask", "newGroupTask", "switchGroupTask", "showChat", "showRoutines", "showTeamMap", "showCloudConsole", "showCanvasWorkflow", "showWorkbenches", "showWorkbench", "showAiVoice", "showVideoAssembly", "showFiles", "showWebPanel", "selectWorkspace", "openWorkspaceTask"].includes(action.type)) selectionRevision.current++;
       // Opening or launching a workspace entry joins it to the workspace list (idempotent, never on plain chat switches).
       const workspaceMember = workspaceMembershipKeyForAction(action);
       if (workspaceMember) addWorkspaceMember(workspaceMember);
