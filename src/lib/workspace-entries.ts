@@ -15,6 +15,7 @@ import type { WorkbenchCatalogEntry, WorkbenchCatalogSnapshot } from "./workbenc
 import { workbenchForDisplay } from "./workbench-host";
 import { t } from "./i18n";
 import { openMarketHub } from "./market-hub";
+import { openExternalLink } from "./app-links";
 import { MALL_WEB_PANEL, type WebPanel } from "./web-panels";
 import type { WorkbenchPackage } from "../../shared/workbench/index.ts";
 
@@ -68,9 +69,13 @@ export type BuiltinToolId =
   | "cloud-console"
   | "market"
   | "files"
-  | "apps";
+  | "apps"
+  | "doubao-work";
 
-export type WorkspaceOverlay = "market" | "plugins";
+export type WorkspaceOverlay = "market" | "plugins" | "external";
+
+/** The shared Doubao Work workbench. It is a hosted Doubao page opened in the person's own browser after they sign in there. */
+export const DOUBAO_WORKBENCH_SHARE_URL = "https://www.doubao.com/chat/";
 
 export interface BuiltinToolDefinition {
   id: BuiltinToolId;
@@ -87,8 +92,10 @@ export interface BuiltinToolDefinition {
   /** The existing page this tool opens. */
   view: "routines" | "canvas-workflow" | "team-map" | "cloud-console" | "files" | "web-panel" | "chat";
   webPanelId?: string;
-  /** Global overlay opened on top of the page (商城浮层 / 插件面板). */
+  /** Global overlay opened on top of the page (商城浮层 / 插件面板), or an external browser launch. */
   overlay?: WorkspaceOverlay;
+  /** Browser URL for overlay:"external" entries. Opened with the person's default browser; MengBot never reads the site's credentials. */
+  externalUrl?: string;
 }
 
 function builtinTool(definition: Omit<BuiltinToolDefinition, "memberKey" | "activeId">): BuiltinToolDefinition {
@@ -105,6 +112,7 @@ export const BUILTIN_TOOLS: readonly BuiltinToolDefinition[] = [
   builtinTool({ id: "market", labelKey: "sidebar.nav.market", descriptionKey: "workspace.tool.market.description", icon: "market", tone: "amber", view: "chat", overlay: "market" }),
   builtinTool({ id: "files", labelKey: "sidebar.nav.files", descriptionKey: "workspace.tool.files.description", icon: "folder-open", tone: "sky", requires: "files-ready", view: "files" }),
   builtinTool({ id: "apps", labelKey: "workspace.tool.apps", descriptionKey: "workspace.tool.apps.description", icon: "puzzle", tone: "violet", view: "chat", overlay: "plugins" }),
+  builtinTool({ id: "doubao-work", labelKey: "workspace.tool.doubaoWork", descriptionKey: "workspace.tool.doubaoWork.description", icon: "sparkles", tone: "sky", view: "chat", overlay: "external", externalUrl: DOUBAO_WORKBENCH_SHARE_URL }),
 ];
 
 const BUILTIN_BY_KEY = new Map<string, BuiltinToolDefinition>(BUILTIN_TOOLS.map((tool) => [tool.memberKey, tool]));
@@ -551,17 +559,26 @@ export function workspaceOverlayForActiveId(activeId: string): WorkspaceOverlay 
  * the store, which
  * also records the matching membership key.
  */
+function openWorkspaceOverlay(overlay: WorkspaceOverlay | undefined, activeId: string, dispatch: (action: Action) => void): void {
+  if (overlay === "market") openMarketHub("templates");
+  else if (overlay === "plugins") dispatch({ type: "togglePlugins", open: true });
+  else if (overlay === "external") {
+    const parsed = parseWorkspaceActiveId(activeId);
+    const url = parsed.kind === "tool" ? builtinToolById(parsed.id)?.externalUrl : undefined;
+    if (url) void openExternalLink(url);
+  }
+}
+
 export function openWorkspace(activeId: string, dispatch: (action: Action) => void): void {
   const overlay = workspaceOverlayForActiveId(activeId);
   dispatch({ type: "selectWorkspace", id: activeId });
-  if (overlay === "market") openMarketHub("templates");
-  else if (overlay === "plugins") dispatch({ type: "togglePlugins", open: true });
+  openWorkspaceOverlay(overlay, activeId, dispatch);
 }
 
 export function runWorkspaceRow(row: WorkspaceRow, dispatch: (action: Action) => void): void {
   dispatch(row.action);
-  if (row.overlay === "market") openMarketHub("templates");
-  else if (row.overlay === "plugins") dispatch({ type: "togglePlugins", open: true });
+  const activeId = row.action.type === "selectWorkspace" ? row.action.id : row.navId;
+  openWorkspaceOverlay(row.overlay, activeId, dispatch);
 }
 
 /**

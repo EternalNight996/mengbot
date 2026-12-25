@@ -9713,6 +9713,8 @@
   "workspace.tool.mall": "开箱商城",
   "workspace.tool.apps": "应用与插件",
   "workspace.tool.ai-voice.description": "为机器人选择通话音色与朗读音色。",
+  "workspace.tool.doubaoWork": "豆包工作（网页版）",
+  "workspace.tool.doubaoWork.description": "在浏览器打开豆包工作台分享页；首次使用需在浏览器里登录豆包账号授权。只作网页入口，不读取登录凭据，也不能调用其中的任务。",
   "workspace.tool.automations.description": "定时任务、触发条件与运行记录。",
   "workspace.tool.mall.description": "打开内置的开箱商城网页。",
   "workspace.tool.canvas-workflow.description": "在在线画布上编排工作流。",

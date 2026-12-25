@@ -5363,6 +5363,8 @@
   "workspace.tool.mall": "開箱商城",
   "workspace.tool.apps": "應用與外掛",
   "workspace.tool.ai-voice.description": "為機器人選擇通話音色與朗讀音色。",
+  "workspace.tool.doubaoWork": "豆包工作（網頁版）",
+  "workspace.tool.doubaoWork.description": "在瀏覽器開啟豆包工作台分享頁；首次使用需在瀏覽器登入豆包帳號授權。僅為網頁入口，不讀取登入憑證，也不能呼叫其中的任務。",
   "workspace.tool.automations.description": "定時任務、觸發條件與執行記錄。",
   "workspace.tool.mall.description": "開啟內建的開箱商城網頁。",
   "workspace.tool.canvas-workflow.description": "在線上畫布編排工作流程。",

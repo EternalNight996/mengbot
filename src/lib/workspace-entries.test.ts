@@ -146,9 +146,9 @@ describe("joined workspaces listed under the default one", () => {
   it("hides built-in tools whose conditions are not met (Cloud console, Files) and keeps the rest", () => {
     const members = BUILTIN_TOOLS.map((tool) => tool.memberKey);
     const all = workspaceOptions(input({ members })).map((option) => option.activeId);
-    expect(all).toEqual(["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"]);
+    expect(all).toEqual(["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps", "tool:doubao-work"]);
     const bare = workspaceOptions(input({ members, availability: { cloudConsole: false, filesReady: false } })).map((option) => option.activeId);
-    expect(bare).toEqual(["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:market", "tool:apps"]);
+    expect(bare).toEqual(["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:market", "tool:apps", "tool:doubao-work"]);
     expect(builtinToolsFor({ cloudConsole: true, filesReady: false }).map((tool) => tool.id)).not.toContain("files");
     expect(builtinToolsFor({ cloudConsole: false, filesReady: true }).map((tool) => tool.id)).toContain("files");
   });
@@ -279,7 +279,7 @@ describe("rows for a selected workspace", () => {
 describe("built-in tool entries migrated from the old toolbar", () => {
   it("keeps every old tool with a stable id, label, icon, target and overlay", () => {
     expect(BUILTIN_TOOLS.map((tool) => tool.memberKey)).toEqual([
-      "tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps",
+      "tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps", "tool:doubao-work",
     ]);
     // Automations keeps its feature, migrated from the removed base row to the first built-in hub tool.
     expect(builtinToolById("automations")).toMatchObject({ memberKey: "tool:automations", activeId: "tool:automations", labelKey: "sidebar.nav.automations", descriptionKey: "workspace.tool.automations.description", view: "routines", icon: "zap", tone: "amber" });
@@ -297,6 +297,7 @@ describe("built-in tool entries migrated from the old toolbar", () => {
     expect(builtinToolById("market")).toMatchObject({ view: "chat", overlay: "market", icon: "market", tone: "amber" });
     expect(builtinToolById("files")).toMatchObject({ view: "files", icon: "folder-open", requires: "files-ready" });
     expect(builtinToolById("apps")).toMatchObject({ view: "chat", overlay: "plugins", icon: "puzzle" });
+    expect(builtinToolById("doubao-work")).toMatchObject({ memberKey: "tool:doubao-work", view: "chat", overlay: "external", icon: "sparkles", tone: "sky", externalUrl: "https://www.doubao.com/chat/" });
     expect(builtinToolById("toString")).toBeUndefined();
   });
 
@@ -318,6 +319,7 @@ describe("built-in tool entries migrated from the old toolbar", () => {
     expect(workspaceOverlayForActiveId("tool:market")).toBe("market");
     expect(workspaceOverlayForActiveId("tool:apps")).toBe("plugins");
     expect(workspaceOverlayForActiveId("tool:automations")).toBeUndefined();
+    expect(workspaceOverlayForActiveId("tool:doubao-work")).toBe("external");
     expect(workspaceOverlayForActiveId("tool:ai-voice")).toBeUndefined();
     expect(workspaceOverlayForActiveId("tool:unknown")).toBeUndefined();
   });
@@ -332,7 +334,7 @@ describe("built-in tool entries migrated from the old toolbar", () => {
     // The built-in mall is the "mall" tool, never duplicated as a pinned page.
     expect(entries.filter((entry) => entry.badge === "web" && entry.memberKey === "web:mall")).toEqual([]);
     const limited = workspaceHubToolEntries({ webPanels: [], availability: { cloudConsole: false, filesReady: false } });
-    expect(limited.map((entry) => entry.memberKey)).toEqual(["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:market", "tool:apps"]);
+    expect(limited.map((entry) => entry.memberKey)).toEqual(["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:market", "tool:apps", "tool:doubao-work"]);
     expect(builtinToolsFor({ cloudConsole: true, filesReady: true }).map((tool) => tool.id)).not.toContain("ai-voice");
   });
 

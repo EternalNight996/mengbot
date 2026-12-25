@@ -61,7 +61,7 @@ import { WorkbenchPage } from "./WorkbenchPage";
 const OFFICIAL = createOfficialWorkbenchPackages((key) => key)[0] as WorkbenchPackage;
 const OFFICIAL_ID = OFFICIAL.id;
 const OFFICIAL_ENTRY: WorkbenchCatalogEntry = { origin: "builtin", active: true, manifest: OFFICIAL };
-const ALL_TOOL_KEYS = ["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"];
+const ALL_TOOL_KEYS = ["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps", "tool:doubao-work"];
 const FLEET = { id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" };
 
 let hostEl: HTMLDivElement;
@@ -147,7 +147,7 @@ describe("the workspace hub page", () => {
   it("lists all built-in tools available under current conditions plus every pinned page, never duplicating the mall", async () => {
     fixture.panels = [FLEET];
     await mount();
-    expect(qa("[data-workspace-tool-card]").map((card) => card.dataset.workspaceToolCard)).toEqual(["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:apps", "web:panel-1"]);
+    expect(qa("[data-workspace-tool-card]").map((card) => card.dataset.workspaceToolCard)).toEqual(["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:apps", "tool:doubao-work", "web:panel-1"]);
     // Automations migrated from the removed default-workspace row into the first built-in hub tool.
     expect(toolCard("tool:automations")?.textContent).toContain("Automations");
     expect(toolCard("tool:automations")?.textContent).toContain("Scheduled tasks, triggers and run history.");

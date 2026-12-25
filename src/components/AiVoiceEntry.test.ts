@@ -80,7 +80,7 @@ describe("AI voice lives in Settings, not in the workspace tools column", () => 
     expect(options.map((option) => option.activeId)).toEqual(["tool:team-map"]);
     expect(options.some((option) => option.name === "AI voice")).toBe(false);
     const entries = workspaceHubToolEntries({ webPanels: [], availability: { cloudConsole: true, filesReady: true } });
-    expect(entries.map((entry) => entry.memberKey)).toEqual(["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"]);
+    expect(entries.map((entry) => entry.memberKey)).toEqual(["tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps", "tool:doubao-work"]);
     expect(entries.some((entry) => entry.activeId === "tool:ai-voice" || entry.name === "AI voice")).toBe(false);
     expect(builtinToolById("ai-voice")).toBeUndefined();
   });

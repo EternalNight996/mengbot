@@ -9713,6 +9713,8 @@
   "workspace.tool.mall": "Open-box mall",
   "workspace.tool.apps": "Apps & plugins",
   "workspace.tool.ai-voice.description": "Pick call and read-aloud voices for your bots.",
+  "workspace.tool.doubaoWork": "Doubao Work (web)",
+  "workspace.tool.doubaoWork.description": "Opens the Doubao Work workbench share page in your browser. Sign in to your Doubao account there the first time. This is only a web shortcut: MengBot never sees your credentials and cannot run its tasks.",
   "workspace.tool.automations.description": "Scheduled tasks, triggers and run history.",
   "workspace.tool.mall.description": "Open the built-in open-box mall page.",
   "workspace.tool.canvas-workflow.description": "Arrange workflows on the online canvas.",
