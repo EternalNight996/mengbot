@@ -100,14 +100,15 @@ describe("WorkspaceSwitcher trigger and menu", () => {
     expect(logo.getAttribute("src")).toBe("/app-icon.svg");
     expect(logo.getAttribute("alt")).toBe("");
     expect(logo.hasAttribute("draggable")).toBe(true);
-    // The trigger is a non-shrinking pill whose name never truncates.
-    expect(button.className).toContain("shrink-0");
-    expect(button.className).not.toContain("min-w-0");
-    expect(button.className).not.toContain("max-w-full");
+    // The trigger shares a narrow top bar with the device switcher: it may shrink and ellipsis instead of painting
+    // under its neighbour, while its title/aria label still carry the full workspace name.
+    expect(button.className).toContain("min-w-0");
+    expect(button.className).toContain("max-w-full");
+    expect(button.getAttribute("title")).toBe("MengBot Home");
     const name = button.querySelector<HTMLElement>("[data-workspace-name]")!;
     expect(name.textContent).toBe("MengBot Home");
     expect(name.className).toContain("whitespace-nowrap");
-    expect(name.className).not.toContain("truncate");
+    expect(name.className).toContain("truncate");
     expect(menu()).toBeNull();
 
     await click(button);

@@ -185,7 +185,7 @@ export function WorkspaceSwitcher({ variant = "full", className }: {
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         aria-label={triggerLabel}
-        title={compact ? resolved.name : undefined}
+        title={resolved.name}
         onClick={toggle}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" && !open) { event.preventDefault(); place(); setOpen(true); }
@@ -194,7 +194,7 @@ export function WorkspaceSwitcher({ variant = "full", className }: {
         className={cn(
           // pointer-events-auto: Simple mode's framed top corner is pointer-events-none except its controls (no-drag for the window).
           "pointer-events-auto inline-flex shrink-0 items-center rounded-xl text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
-          compact ? "size-10 justify-center" : "h-9 shrink-0 gap-1.5 px-1.5",
+          compact ? "size-10 shrink-0 justify-center" : "h-9 min-w-0 max-w-full gap-1.5 px-1.5",
           open ? "bg-raised" : "hover:bg-raised/60",
           className,
         )}
@@ -202,7 +202,7 @@ export function WorkspaceSwitcher({ variant = "full", className }: {
         {trigger}
         {!compact && (
           <>
-            <span data-workspace-name className="whitespace-nowrap text-[14px] font-semibold leading-5">{resolved.name}</span>
+            <span data-workspace-name className="min-w-0 truncate whitespace-nowrap text-[14px] font-semibold leading-5">{resolved.name}</span>
             <ChevronDown size={15} aria-hidden="true" className={cn("shrink-0 text-ink-secondary transition-transform", open && "rotate-180")} />
           </>
         )}
