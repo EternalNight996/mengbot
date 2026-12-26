@@ -21,6 +21,8 @@ function check(name, ok, detail) { const entry = { name, ok: Boolean(ok) }; if (
 let saved = null;
 let failedCode = null;
 let control = null;
+let saveCalls = 0;
+let cancelCalls = 0;
 
 function flush(code) {
   out.finishedAt = new Date().toISOString();
@@ -57,6 +59,7 @@ app.whenReady().then(async () => {
     });
     ipcMain.handle("quick-record-window:save", async (event, payload) => {
       if (!control || event.sender !== control.webContents) return { ok: false, code: "inactive" };
+      saveCalls += 1;
       const bytes = payload && payload.bytes instanceof Uint8Array ? Buffer.from(payload.bytes.buffer, payload.bytes.byteOffset, payload.bytes.byteLength) : null;
       const info = { ok: Boolean(bytes), mimeType: payload && payload.mimeType, reportedBytes: bytes ? bytes.byteLength : 0, durationMs: Number(payload && payload.durationMs) || 0, width: Number(payload && payload.width) || 0, height: Number(payload && payload.height) || 0 };
       if (!bytes) { out.saved = info; return { ok: false, code: "no-bytes" }; }
@@ -67,7 +70,7 @@ app.whenReady().then(async () => {
       return { ok: true, path: file, name: info.name, bytes: bytes.byteLength, durationMs: info.durationMs, width: info.width, height: info.height, mimeType: info.mimeType };
     });
     ipcMain.handle("quick-record-window:fail", (_event, payload) => { failedCode = payload && payload.code || "failed"; out.failedCode = failedCode; return true; });
-    ipcMain.handle("quick-record-window:cancel", () => { out.cancelled = true; return true; });
+    ipcMain.handle("quick-record-window:cancel", () => { cancelCalls += 1; out.cancelled = true; return true; });
 
     control = new BrowserWindow({
       show: false, width: 430, height: 52, useContentSize: true, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, backgroundColor: "#141821", hasShadow: false,
@@ -81,8 +84,22 @@ app.whenReady().then(async () => {
     control.on("render-process-gone", (_event, details) => { out.rendererErrors.push(String(details && details.reason || details)); });
     control.once("ready-to-show", () => { if (!control.isDestroyed()) control.showInactive(); });
     await control.loadFile(path.join(__dirname, "..", "quick-record.html"));
-    const run = (fn, ...args) => control.webContents.executeJavaScript("(" + fn.toString() + ")(" + args.map((arg) => JSON.stringify(arg)).join(",") + ")", true);
-    const phase = () => run(function () { return { phase: document.body.dataset.phase, label: document.getElementById("label").textContent, timer: document.getElementById("timer").textContent, toggle: document.getElementById("toggle").textContent, toggleHidden: document.getElementById("toggle").hidden, stopHidden: document.getElementById("stop").hidden }; });
+    let run = (fn, ...args) => control.webContents.executeJavaScript("(" + fn.toString() + ")(" + args.map((arg) => JSON.stringify(arg)).join(",") + ")", true);
+    let phase = () => run(function () { return { phase: document.body.dataset.phase, label: document.getElementById("label").textContent, timer: document.getElementById("timer").textContent, toggle: document.getElementById("toggle").textContent, toggleHidden: document.getElementById("toggle").hidden, stopHidden: document.getElementById("stop").hidden, cancelHidden: document.getElementById("cancel").hidden }; });
+    // Real Chromium mouse input on the visible control bar, not element.click(): catches broken handlers, covered buttons or missing bindings.
+    async function realClick(selector) {
+      const point = await run(function (sel) { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, left: r.left, top: r.top, right: r.right, bottom: r.bottom, hidden: Boolean(el.hidden), disabled: Boolean(el.disabled) }; }, selector);
+      if (!point || point.hidden || point.disabled || point.x <= 0 || point.y <= 0 || point.x >= 430 || point.y >= 52) throw new Error("control button not clickable: " + selector + " " + JSON.stringify(point));
+      const wc = control.webContents;
+      wc.sendInputEvent({ type: "mouseMove", x: Math.round(point.x), y: Math.round(point.y) });
+      await wait(40);
+      wc.sendInputEvent({ type: "mouseDown", x: Math.round(point.x), y: Math.round(point.y), button: "left", clickCount: 1 });
+      await wait(45);
+      wc.sendInputEvent({ type: "mouseUp", x: Math.round(point.x), y: Math.round(point.y), button: "left", clickCount: 1 });
+      await wait(90);
+      return point;
+    }
+    out.realMouse = {};
     async function waitFor(phases, timeoutMs) { const list = Array.isArray(phases) ? phases : [phases]; const deadline = Date.now() + timeoutMs; let last = null; while (Date.now() < deadline) { last = await phase().catch(() => null); if (last && list.includes(last.phase)) return last; if (last && (last.phase === "failed" || last.phase === "cancelled" || last.phase === "saved")) return last; await wait(30); } return last; }
 
     const duringCountdown = await waitFor(["countdown", "recording", "failed"], 5000);
@@ -95,19 +112,19 @@ app.whenReady().then(async () => {
     const startedWall = Date.now();
     await wait(1400);
     const beforePause = await phase();
-    await run(function () { document.getElementById("toggle").click(); return true; });
-    await wait(250);
+    out.realMouse.pause = await realClick("#toggle");
+    await wait(150);
     const paused = await phase();
     const pausedAt = Date.now();
     await wait(1100);
     const stillPaused = await phase();
     check("Pause freezes the timer and switches the button to Resume", paused.phase === "paused" && paused.toggle === "继续" && paused.label === "已暂停" && stillPaused.phase === "paused" && stillPaused.timer === paused.timer && paused.timer === beforePause.timer, { beforePause, paused, stillPaused });
-    await run(function () { document.getElementById("toggle").click(); return true; });
+    out.realMouse.resume = await realClick("#toggle");
     const resumed = await waitFor(["recording", "failed"], 2000);
     check("Resume continues recording from the same timer value", Boolean(resumed) && resumed.phase === "recording" && resumed.toggle === "暂停", { resumed });
     await wait(1000);
     const beforeStop = await phase();
-    await run(function () { document.getElementById("stop").click(); return true; });
+    out.realMouse.stop = await realClick("#stop");
     const stopWall = Date.now();
     let deadline = Date.now() + 10000;
     while (!saved && !failedCode && Date.now() < deadline) { await wait(50); }
@@ -136,6 +153,36 @@ app.whenReady().then(async () => {
     out.playback = playback;
     check("Chromium decodes the saved WebM: dimensions match the cropped canvas and duration is positive", Boolean(playback) && !playback.error && playback.width === saved.width && playback.height === saved.height && playback.duration > 0, { playback, savedSize: [saved.width, saved.height] });
     if (control && !control.isDestroyed()) control.destroy();
+    await wait(180);
+
+    // Second real-mouse round: record briefly, then click the red "取消" button on the control bar with Chromium input.
+    // Cancelling must reach IPC, freeze in the cancelled state and never save bytes.
+    saved = null; failedCode = null; out.cancelled = false;
+    const saveCallsBeforeCancel = saveCalls;
+    const cancelCallsBefore = cancelCalls;
+    control = new BrowserWindow({
+      show: false, width: 430, height: 52, useContentSize: true, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, backgroundColor: "#141821", hasShadow: false,
+      x: primary.workArea.x + primary.workArea.width - 450, y: primary.workArea.y + primary.workArea.height - 80,
+      webPreferences: { preload: path.join(__dirname, "..", "quick-record-preload.cjs"), session: recordSession, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
+    });
+    control.once("ready-to-show", () => { if (!control.isDestroyed()) control.showInactive(); });
+    await control.loadFile(path.join(__dirname, "..", "quick-record.html"));
+    run = (fn, ...args) => control.webContents.executeJavaScript("(" + fn.toString() + ")(" + args.map((arg) => JSON.stringify(arg)).join(",") + ")", true);
+    phase = () => run(function () { return { phase: document.body.dataset.phase, label: document.getElementById("label").textContent, timer: document.getElementById("timer").textContent, toggle: document.getElementById("toggle").textContent, toggleHidden: document.getElementById("toggle").hidden, stopHidden: document.getElementById("stop").hidden, cancelHidden: document.getElementById("cancel").hidden }; });
+    const cancelStarted = await waitFor(["recording", "failed"], 8000);
+    check("second control bar reaches recording for the real-mouse cancel round", Boolean(cancelStarted) && cancelStarted.phase === "recording" && cancelStarted.cancelHidden === false, { cancelStarted, failedCode });
+    if (cancelStarted && cancelStarted.phase === "recording") {
+      await wait(520);
+      out.realMouse.cancel = await realClick("#cancel");
+      await wait(500);
+      const afterCancel = await phase().catch(() => null);
+      out.cancelRound = { afterCancel, cancelCalls: cancelCalls - cancelCallsBefore, saveCalls: saveCalls - saveCallsBeforeCancel, cancelledFlag: out.cancelled === true, saved };
+      check("real click on control-bar '取消' reaches cancel IPC and shows cancelled", afterCancel && afterCancel.phase === "cancelled" && cancelCalls - cancelCallsBefore === 1 && out.cancelled === true, out.cancelRound);
+      check("cancelled recording saves nothing", saveCalls - saveCallsBeforeCancel === 0 && saved === null && afterCancel && afterCancel.label === "已取消", out.cancelRound);
+    }
+    if (control && !control.isDestroyed()) control.destroy();
+    check("all four recordings-bar buttons were driven by real input events, not element.click()", ["pause", "resume", "stop", "cancel"].every((name) => out.realMouse[name] && out.realMouse[name].x > 0 && out.realMouse[name].y > 0), out.realMouse);
+    check("both control-bar rounds stayed free of renderer errors", out.rendererErrors.length === 0, out.rendererErrors);
     const failed = out.checks.filter((entry) => !entry.ok);
     out.summary = { total: out.checks.length, passed: out.checks.length - failed.length, failed: failed.length };
     flush(failed.length ? 1 : 0);

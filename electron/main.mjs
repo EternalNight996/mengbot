@@ -2334,7 +2334,8 @@ function createWindow({ deferNavigation = false } = {}) {
     quickShotHotkeyTried = true;
     try {
       const registered = globalShortcut.register("Alt+A", () => {
-        void openQuickShot().then((result) => {
+        void openQuickShot().then(async (result) => {
+          if (result?.selection) { await continueQuickShotResult(result); return; }
           if (result && mainWindow && !mainWindow.isDestroyed() && senderIsLocal({ sender: mainWindow.webContents })) mainWindow.webContents.send("quick-shot:captured", result);
         });
       });
@@ -2629,7 +2630,7 @@ async function captureQuickDisplay(display) {
   return { dataUrl: source.thumbnail.toDataURL(), width: size.width, height: size.height };
 }
 
-function openQuickShot(mode = "screenshot") {
+function openQuickShot() {
   if (quickShotActive) return quickShotActive.promise;
   if (quickShotOpening) return quickShotOpening;
   quickShotOpening = (async () => {
@@ -2658,7 +2659,7 @@ function openQuickShot(mode = "screenshot") {
         if (!overlay.isDestroyed()) overlay.close();
         resolvePending(result ?? null);
       };
-      const session = { window: overlay, capture, finish, promise, mode, display };
+      const session = { window: overlay, capture, finish, promise, display };
       quickShotActive = session;
       overlay.once("ready-to-show", () => {
         if (overlay.isDestroyed()) return;
@@ -2672,7 +2673,7 @@ function openQuickShot(mode = "screenshot") {
       });
       overlay.on("closed", () => { if (!settled) { settled = true; if (quickShotActive === session) quickShotActive = null; quickShotOpening = null; resolvePending(null); } });
       overlay.webContents.on("will-navigate", (event) => event.preventDefault());
-      void overlay.loadFile(path.join(__dirname, "quick-shot.html"), mode === "record" ? { query: { mode: "record" } } : undefined).catch((error) => { slog(`quick screenshot overlay failed: ${error?.message ?? error}`); finish(null); });
+      void overlay.loadFile(path.join(__dirname, "quick-shot.html")).catch((error) => { slog(`quick screenshot overlay failed: ${error?.message ?? error}`); finish(null); });
       return await promise;
     } catch (error) { slog(`quick screenshot failed: ${error?.message ?? error}`); quickShotOpening = null; return null; }
   })();
@@ -2683,20 +2684,28 @@ ipcMain.handle("quick-shot-window:init", (event) => {
   const active = quickShotActive;
   return active && event.sender === active.window.webContents ? active.capture : null;
 });
+// The one overlay offers both outcomes for the region the person dragged: a screenshot (commit) or a recording of that
+// same region (record). Recording only forwards the normalized region + display identity; it never encodes a PNG and
+// finish() writes the clipboard only for screenshot results.
+function quickShotSelectionResult(active, rect) {
+  const fractions = quickRecordCore.selectionFractions(rect, active.capture.width, active.capture.height);
+  if (!fractions) return null;
+  return { selection: { fractions, capture: { width: active.capture.width, height: active.capture.height }, display: { id: active.display.id, bounds: active.display.bounds, workArea: active.display.workArea, size: active.display.size, scaleFactor: active.display.scaleFactor } } };
+}
 ipcMain.handle("quick-shot-window:commit", (event, payload) => {
   const active = quickShotActive;
   if (!active || event.sender !== active.window.webContents) return false;
-  if (active.mode === "record") {
-    // Region picking for the recorder: only the normalized selection leaves the frozen overlay; no PNG is encoded.
-    const rect = payload?.rect;
-    const fractions = quickRecordCore.selectionFractions(rect, active.capture.width, active.capture.height);
-    if (!fractions) return false;
-    active.finish({ selection: { fractions, capture: { width: active.capture.width, height: active.capture.height }, display: { id: active.display.id, bounds: active.display.bounds, workArea: active.display.workArea, size: active.display.size, scaleFactor: active.display.scaleFactor } } });
-    return true;
-  }
   const dataUrl = typeof payload?.dataUrl === "string" ? payload.dataUrl : "";
   if (!dataUrl.startsWith("data:image/png;base64,") || dataUrl.length > 60_000_000) return false;
   active.finish({ dataUrl, width: Number(payload.width) || 0, height: Number(payload.height) || 0, annotations: Number(payload.annotations) || 0 });
+  return true;
+});
+ipcMain.handle("quick-shot-window:record", (event, rect) => {
+  const active = quickShotActive;
+  if (!active || event.sender !== active.window.webContents) return false;
+  const result = quickShotSelectionResult(active, rect);
+  if (!result) return false;
+  active.finish(result);
   return true;
 });
 ipcMain.handle("quick-shot-window:cancel", (event) => {
@@ -2783,14 +2792,33 @@ async function openQuickRecordControl(selection) {
   return { ok: true, started: true };
 }
 
+// Starts the existing floating recorder for a confirmed region. The unified screenshot overlay is the normal entry; this
+// guard also keeps a second recording (or a legacy quickRecord.start call while one is active) from replacing the first.
+async function launchQuickRecordControl(selection) {
+  if (quickRecord.starting || quickRecord.active) return { ok: false, code: "busy" };
+  if (process.platform !== "darwin" && process.platform !== "win32") return { ok: false, code: "unsupported-platform" };
+  quickRecord.starting = true;
+  try { return await openQuickRecordControl(selection); }
+  catch (error) { slog(`quick record failed: ${error?.message ?? error}`); return { ok: false, code: "failed" }; }
+  finally { quickRecord.starting = false; }
+}
+// One overlay, two outcomes: screenshots travel back to the renderer as before; a record choice opens the recorder for
+// the exact region that was selected and resolves the screenshot callers with null (nothing to attach or copy).
+async function continueQuickShotResult(result) {
+  if (!result?.selection) return result;
+  const started = await launchQuickRecordControl(result);
+  if (!started?.ok) sendQuickRecordEvent("quick-record:failed", { code: started?.code || "failed" });
+  return null;
+}
 async function startQuickRecord() {
   if (quickRecord.starting || quickRecord.active || quickShotActive || quickShotOpening) return { ok: false, code: "busy" };
   if (process.platform !== "darwin" && process.platform !== "win32") return { ok: false, code: "unsupported-platform" };
   quickRecord.starting = true;
   try {
-    const selection = await openQuickShot("record");
-    if (!selection?.selection) return { ok: true, cancelled: true };
-    return await openQuickRecordControl(selection);
+    // Legacy direct entry: same unified overlay, so the person still drags a region and presses "● 录屏".
+    const result = await openQuickShot();
+    if (!result?.selection) return { ok: true, cancelled: true };
+    return await openQuickRecordControl(result);
   } catch (error) { slog(`quick record failed: ${error?.message ?? error}`); return { ok: false, code: "failed" }; }
   finally { quickRecord.starting = false; }
 }
@@ -2871,7 +2899,7 @@ function disposeQuickRecord() {
 }
 app.on("will-quit", disposeQuickRecord);
 app.on("will-quit", () => { try { cuaFastInput.dispose(); } catch {} try { globalShortcut.unregister("Alt+A"); } catch {} try { jarvisHotkeyRegistration?.dispose(); } catch {} try { globalShortcut.unregister("Alt+Space"); } catch {} });
-ipcMain.handle("screen:quick-shot", localOnly("screen:quick-shot", async () => openQuickShot()));
+ipcMain.handle("screen:quick-shot", localOnly("screen:quick-shot", async () => continueQuickShotResult(await openQuickShot())));
 
 // Renderer-controlled text must never become a process argument: the user reviews and pastes it.
 ipcMain.handle("engine:open-terminal", localOnly("engine:open-terminal", async (_event, command) => {

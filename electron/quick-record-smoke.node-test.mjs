@@ -47,6 +47,11 @@ test("real Electron recorder crops the pinned screen, pauses/resumes and saves a
   assert.equal(result.playback.width, result.saved.width);
   assert.equal(result.playback.height, result.saved.height);
   assert.equal(result.playback.readyState, 4);
+  assert.deepEqual(Object.keys(result.realMouse).sort(), ["cancel", "pause", "resume", "stop"], "every control-bar button is driven by real Chromium mouse input");
+  assert.equal(result.cancelRound.afterCancel.phase, "cancelled");
+  assert.equal(result.cancelRound.cancelCalls, 1);
+  assert.equal(result.cancelRound.saveCalls, 0, "cancel must not save a recording");
+  assert.deepEqual(result.rendererErrors, []);
   assert.equal(child.status, 0, "Electron exit status\nstdout=" + stdout.slice(-800) + "\nstderr=" + stderr.slice(-3000));
   console.log("quick-record real Electron " + result.versions.electron + " / Chromium " + result.versions.chrome + ": " + result.summary.passed + "/" + result.summary.total + " checks passed; " + result.saved.width + "x" + result.saved.height + " " + result.saved.mimeType + " " + result.saved.bytes + " bytes, " + Math.round(result.saved.durationMs) + "ms active of " + result.timing.wallElapsed + "ms wall");
 });
