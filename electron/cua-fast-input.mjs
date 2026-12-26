@@ -2,6 +2,11 @@
 // (proc.on("message") -> receive(proc, message)), answers screen-size queries and executes validated pointer primitives
 // with the persistent Windows SendInput helper. Non-Windows platforms refuse honestly so the voice model falls back to
 // mengbot_operate (the existing CUA path). Nothing here is an HTTP route; only the app's own server child can reach it.
+//
+// Physical takeover: while at least one pointer gesture is active, the main process captures Escape (Electron
+// globalShortcut when it accepts the bare key, otherwise the persistent pointer helper's low-level WH_KEYBOARD_LL hook,
+// which ignores injected key events). Esc marks the call cancelled, lifts held buttons, tells the server child at once
+// and releases the capture as soon as no gesture is active.
 import { createNativePointerHelper } from "./cua-fast-pointer.mjs";
 
 export const CUA_FAST_REPLY_TYPE = "mengbot:cua-fast-reply";
@@ -11,6 +16,7 @@ export const CUA_FAST_MESSAGE_TYPES = Object.freeze({
   cancel: "mengbot:cua-fast-cancel",
   close: "mengbot:cua-fast-close",
   reply: CUA_FAST_REPLY_TYPE,
+  takeover: "mengbot:cua-fast-taken-over",
 });
 const BUTTONS = new Set(["left", "right", "middle"]);
 const ERROR_CODES = new Set(["unavailable", "cancelled", "timeout", "rejected", "helper_error", "screen_failed"]);
@@ -29,17 +35,22 @@ const messageOf = (error) => String(error && error.message ? error.message : err
  * @param {() => ({width:number,height:number,scaleFactor?:number})|Promise<{width:number,height:number,scaleFactor?:number}>} [options.screenInfo]
  *   physical size of the primary display (Electron screen DIP size * scaleFactor).
  * @param {() => any} [options.pointerFactory] creates the pointer helper lazily; defaults to the Windows SendInput helper.
+ * @param {{register:(handler:()=>void)=>boolean, unregister:()=>void}} [options.escapeShortcut]
+ *   registers/unregisters the global Escape capture while gestures are active (wraps Electron globalShortcut).
  * @param {(line:string)=>void} [options.log]
  */
-export function createCuaFastInput({ platform = process.platform, screenInfo, pointerFactory, log = () => {} } = {}) {
-  /** @type {Map<string, {owner: any, cancelled: boolean, closed: boolean, held: Set<string>, cleanup?: any}>} */
+export function createCuaFastInput({ platform = process.platform, screenInfo, pointerFactory, escapeShortcut, log = () => {} } = {}) {
+  /** @type {Map<string, {callId:string, owner:any, cancelled:boolean, closed:boolean, active:boolean, held:Set<string>, cleanup?:any}>} */
   const calls = new Map();
   let pointer = null;
+  /** How physical Escape is currently captured: "shortcut" | "hook" | null. */
+  let escapeArmed = null;
 
   const getPointer = () => {
     if (!pointer) pointer = pointerFactory ? pointerFactory() : createNativePointerHelper({ platform, log });
     return pointer;
   };
+  const hasActiveGesture = () => [...calls.values()].some((state) => state.active && !state.closed && !state.cancelled);
 
   const reply = (proc, requestId, payload) => {
     if (typeof requestId !== "string" || !REQUEST_ID.test(requestId)) return;
@@ -61,7 +72,7 @@ export function createCuaFastInput({ platform = process.platform, screenInfo, po
   const ensureState = (callId, proc) => {
     let state = calls.get(callId);
     if (!state) {
-      state = { owner: proc, cancelled: false, closed: false, held: new Set() };
+      state = { callId, owner: proc, cancelled: false, closed: false, active: false, held: new Set() };
       if (calls.size >= 512) {
         for (const [key, value] of calls) {
           if (value.closed || value.cancelled) { calls.delete(key); break; }
@@ -82,15 +93,82 @@ export function createCuaFastInput({ platform = process.platform, screenInfo, po
     }
   };
 
+  /** Stops capturing Escape once no gesture is active; nothing stays registered while the bot is idle. */
+  const disarmEscapeCapture = () => {
+    const mode = escapeArmed;
+    escapeArmed = null;
+    if (mode === "shortcut") {
+      try { escapeShortcut.unregister(); } catch (error) { log(`escape shortcut unregister failed: ${messageOf(error)}`); }
+    } else if (mode === "hook") {
+      try {
+        const pending = pointer?.disarmEscape?.();
+        if (pending && typeof pending.catch === "function") pending.catch((error) => log(`escape hook disarm failed: ${messageOf(error)}`));
+      } catch (error) { log(`escape hook disarm failed: ${messageOf(error)}`); }
+    }
+    if (mode) log(`escape capture released mode=${mode}`);
+  };
+
+  const disarmEscapeIfIdle = () => {
+    if (escapeArmed !== null && !hasActiveGesture()) disarmEscapeCapture();
+  };
+
+  /**
+   * Installs physical Escape capture for the active gesture. Electron globalShortcut is preferred; when it refuses the
+   * bare Escape key the pointer helper's low-level keyboard hook takes over (the hook filters LLKHF_INJECTED events).
+   */
+  const ensureEscapeCapture = async () => {
+    if (escapeArmed !== null) return;
+    if (escapeShortcut && typeof escapeShortcut.register === "function") {
+      let registered = false;
+      try { registered = escapeShortcut.register(() => triggerTakeover("escape")) === true; }
+      catch (error) { log(`escape shortcut register failed: ${messageOf(error)}`); }
+      if (registered) { escapeArmed = "shortcut"; return; }
+      log("escape shortcut unavailable; falling back to the pointer helper keyboard hook");
+    }
+    let target;
+    try { target = getPointer(); } catch (error) { log(`escape hook unavailable: ${messageOf(error)}`); return; }
+    if (typeof target.armEscape !== "function") return;
+    escapeArmed = "hook"; // provisional while arming, so concurrent first ops do not install twice
+    try {
+      await target.armEscape((reason) => triggerTakeover(typeof reason === "string" && reason ? reason : "escape"));
+      if (!hasActiveGesture() && escapeArmed === "hook") disarmEscapeCapture();
+    } catch (error) {
+      if (escapeArmed === "hook") escapeArmed = null;
+      log(`escape hook unavailable: ${messageOf(error)}`);
+    }
+  };
+
+  /**
+   * Physical takeover (Esc / hook): cancel every active gesture now. Held buttons are lifted, each owning server child is
+   * told which call was taken over (so it stops immediately even between two moves), and pending replies become cancelled.
+   */
+  const triggerTakeover = (reason = "escape") => {
+    const active = [...calls.values()].filter((state) => state.active && !state.closed && !state.cancelled);
+    for (const state of active) {
+      state.cancelled = true;
+      state.active = false;
+      scheduleCleanup(state.callId, state);
+      try { state.owner?.postMessage?.({ type: CUA_FAST_MESSAGE_TYPES.takeover, callId: state.callId, reason }); }
+      catch (error) { log(`takeover notice failed: ${messageOf(error)}`); }
+      if (state.held.size > 0 && pointer) {
+        void releaseHeld(state, pointer).catch((error) => log(`takeover release failed: ${messageOf(error)}`));
+      }
+    }
+    if (active.length > 0) log(`takeover reason=${reason} calls=${active.length}`);
+    disarmEscapeIfIdle();
+  };
+
   const cancelCall = (callId, owner = null) => {
     if (!CALL_ID.test(callId)) return;
     const state = owner ? ensureState(callId, owner) : calls.get(callId);
     if (!state || state.closed) return;
     state.cancelled = true;
+    state.active = false;
     scheduleCleanup(callId, state);
     if (state.held.size > 0 && pointer) {
       void releaseHeld(state, pointer).catch((error) => log(`cancel release failed: ${messageOf(error)}`));
     }
+    disarmEscapeIfIdle();
   };
 
   const closeCall = (callId) => {
@@ -99,10 +177,12 @@ export function createCuaFastInput({ platform = process.platform, screenInfo, po
     if (!state || state.closed) return;
     state.closed = true;
     state.cancelled = true;
+    state.active = false;
     scheduleCleanup(callId, state);
     if (state.held.size > 0 && pointer) {
       void releaseHeld(state, pointer).catch((error) => log(`close release failed: ${messageOf(error)}`));
     }
+    disarmEscapeIfIdle();
   };
 
   const handleScreen = async (proc, message) => {
@@ -130,11 +210,28 @@ export function createCuaFastInput({ platform = process.platform, screenInfo, po
     if (!callId) { reply(proc, requestId, { ok: false, code: "rejected", error: "invalid call id" }); return; }
     if (platform !== "win32") { reply(proc, requestId, { ok: false, code: "unavailable", error: "动作快通道目前只支持 Windows 桌面；其他平台请改用 mengbot_operate" }); return; }
     let state = calls.get(callId);
-    if (state && (state.cancelled || state.closed)) { reply(proc, requestId, { ok: false, code: "cancelled", error: "这次快通道调用已取消或已结束" }); return; }
+    if (state && (state.cancelled || state.closed)) {
+      // Lifting buttons is always allowed, even after cancel/takeover/close: it is the idempotent safety cleanup the
+      // executor performs in its finally block. Everything else on a cancelled call is refused.
+      if (op === "release") {
+        try {
+          if (pointer) await releaseHeld(state, pointer);
+          reply(proc, requestId, { ok: true, result: {} });
+        } catch (error) {
+          reply(proc, requestId, { ok: false, code: codeOf(error), error: messageOf(error) });
+        }
+        return;
+      }
+      reply(proc, requestId, { ok: false, code: "cancelled", error: "这次快通道调用已取消或已结束" });
+      return;
+    }
     if (typeof op !== "string" || !["move", "down", "up", "wheel", "release"].includes(op)) { reply(proc, requestId, { ok: false, code: "rejected", error: "unsupported pointer operation" }); return; }
     if (!state) state = ensureState(callId, proc);
     let target;
     try { target = getPointer(); } catch (error) { reply(proc, requestId, { ok: false, code: codeOf(error), error: messageOf(error) }); return; }
+    state.active = true;
+    await ensureEscapeCapture();
+    if (state.cancelled || state.closed) { reply(proc, requestId, { ok: false, code: "cancelled", error: "用户接管或这次快通道调用已取消" }); return; }
     try {
       if (op === "move") {
         const x = message.x, y = message.y;
@@ -162,18 +259,20 @@ export function createCuaFastInput({ platform = process.platform, screenInfo, po
         await releaseHeld(state, target);
       }
       if (state.cancelled || state.closed) {
-        // A cancel arrived while this primitive was in flight. Lift anything it just pressed before answering.
+        // A cancel (or physical takeover) arrived while this primitive was in flight. Lift anything it just pressed.
         try { await releaseHeld(state, target); } catch (error) { log(`post-cancel release failed: ${messageOf(error)}`); }
-        reply(proc, requestId, { ok: false, code: "cancelled", error: "这次快通道调用已取消" });
+        reply(proc, requestId, { ok: false, code: "cancelled", error: "用户接管或这次快通道调用已取消" });
         return;
       }
       reply(proc, requestId, { ok: true, result: {} });
     } catch (error) {
       if (state.cancelled || state.closed) {
         try { await releaseHeld(state, target); } catch { /* reported as cancelled below */ }
-        reply(proc, requestId, { ok: false, code: "cancelled", error: "这次快通道调用已取消" });
+        reply(proc, requestId, { ok: false, code: "cancelled", error: "用户接管或这次快通道调用已取消" });
         return;
       }
+      // The helper may have died and will be respawned by the next command without its hook: re-arm on the next op.
+      if (escapeArmed === "hook") escapeArmed = null;
       reply(proc, requestId, { ok: false, code: codeOf(error), error: messageOf(error) });
     }
   };
@@ -209,15 +308,18 @@ export function createCuaFastInput({ platform = process.platform, screenInfo, po
       if (state.owner !== proc || state.closed) continue;
       state.closed = true;
       state.cancelled = true;
+      state.active = false;
       scheduleCleanup(callId, state);
       cancelled += 1;
       if (state.held.size > 0 && pointer) void releaseHeld(state, pointer).catch((error) => log(`process-exit release failed: ${messageOf(error)}`));
     }
+    if (cancelled > 0) disarmEscapeIfIdle();
     return cancelled;
   }
 
   function dispose() {
-    for (const state of calls.values()) { state.cancelled = true; state.closed = true; if (state.cleanup) clearTimeout(state.cleanup); state.cleanup = undefined; }
+    disarmEscapeCapture();
+    for (const state of calls.values()) { state.cancelled = true; state.closed = true; state.active = false; if (state.cleanup) clearTimeout(state.cleanup); state.cleanup = undefined; }
     calls.clear();
     const current = pointer;
     pointer = null;

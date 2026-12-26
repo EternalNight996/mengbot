@@ -52,6 +52,11 @@ export interface FastInputSession {
   wheel(deltaXNotches: number, deltaYNotches: number): Promise<void>;
   releaseAll(): Promise<void>;
   cancel(): void;
+  /**
+   * Optional host-initiated takeover (for example the person pressed Esc or grabbed the pointer). The transport calls
+   * the listener when the desktop host reports it; the executor then aborts the same way as any other cancellation.
+   */
+  onHostCancel?(listener: (reason: string) => void): void;
   close(): void;
 }
 
@@ -334,15 +339,22 @@ export function createLiveFastActionHandler(deps: LiveFastActionDeps = {}): Live
     let cancelHost: (() => void) | null = null;
 
     const timeoutController = new AbortController();
+    /** Aborted when the desktop host itself reports a physical takeover (Esc / pointer hook); distinct from timeout. */
+    const hostCancelController = new AbortController();
     let timedOut = false;
     const maxTotalMs = deps.maxTotalMs ?? LIVE_FAST_MAX_TOTAL_MS;
     const deadline = setTimeout(() => { timedOut = true; timeoutController.abort(); }, maxTotalMs);
     deadline.unref?.();
-    const signal = context.signal ? AbortSignal.any([context.signal, timeoutController.signal]) : timeoutController.signal;
+    const signals: AbortSignal[] = [timeoutController.signal, hostCancelController.signal];
+    if (context.signal) signals.push(context.signal);
+    const signal = AbortSignal.any(signals);
 
     try {
       session = deps.transport.open(context.callId);
       session.screen = session.screen.bind(session);
+      try {
+        session.onHostCancel?.(() => { hostCancelController.abort(); });
+      } catch { /* a transport without host-side takeover keeps the caller's own cancel paths */ }
       cancelHost = (): void => { try { session?.cancel(); } catch { /* host already gone */ } };
       signal.addEventListener("abort", cancelHost, { once: true });
       {
@@ -469,12 +481,13 @@ export function createLiveFastActionHandler(deps: LiveFastActionDeps = {}): Live
       log(`[live-fast] done actions=${completedActions} steps=${stepsSent} ms=${elapsed}`);
       return baseOutcome(true, "done", `已在本机完成 ${completedActions} 个动作（${detail}；指针移动 ${stepsSent} 步，用时 ${seconds(elapsed)} 秒）。`, { completedActions, stepsSent });
     }
-    const aborted = failure instanceof LiveFastAbortError || signal.aborted;
+    const hostCancelled = hostCancelController.signal.aborted;
+    const aborted = failure instanceof LiveFastAbortError || signal.aborted || (failure instanceof FastInputError && failure.code === "cancelled");
     if (aborted) {
-      const wasTimeout = timedOut && !context.signal?.aborted;
+      const wasTimeout = timedOut && !context.signal?.aborted && !hostCancelled;
       uncertain = stepsSent > 0 || mutationsAttempted > 0;
       const code: LiveFastOutcomeCode = wasTimeout ? "timeout" : "cancelled";
-      const head = wasTimeout ? "动作超时，已中止" : "动作已中止（用户接管、语音打断或通话结束）";
+      const head = wasTimeout ? "动作超时，已中止" : hostCancelled ? "用户按下 Esc 接管，动作已中止" : "动作已中止（用户接管、语音打断或通话结束）";
       const tail = !buttonsReleased ? "松开鼠标按键时出错，请立即检查鼠标状态。" : "所有按下的鼠标按键都已松开。";
       const note = uncertain ? "已经发出的部分可能仍然生效，不要直接重放同一动作。" : "";
       log(`[live-fast] ${code} completed=${completedActions}/${totalActions} steps=${stepsSent} ms=${elapsed}`);

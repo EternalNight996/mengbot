@@ -36,6 +36,7 @@ interface Opening { onEvent: (event: DomesticEvent) => void; settled: boolean; r
 interface Frame { text?: string; binary?: Buffer }
 interface Rig {
   ws: WebSocket;
+  frames: Frame[];
   sessions: FakeSession[];
   openings: Opening[];
   ended: Array<{ reason: string; meta?: DomesticCallEnd }>;
@@ -85,7 +86,7 @@ async function rig(options: { config?: DomesticSessionConfig; delegate?: (handof
   await new Promise<void>((resolve, reject) => { ws!.once("open", () => resolve()); ws!.once("error", reject); });
   await until(() => openings.length > 0, "bridge to open the vendor session");
   const instance: Rig = {
-    ws, sessions, openings, ended,
+    ws, frames, sessions, openings, ended,
     emit: (event) => { const opening = openings.at(-1); if (!opening) throw new Error("no vendor opening"); opening.onEvent(event); },
     resolveOpen: () => { const opening = [...openings].reverse().find((item) => !item.settled); if (!opening) throw new Error("no pending opening"); opening.settled = true; const session = new FakeSession(); sessions.push(session); opening.resolve(session); return session; },
     close: async () => {
@@ -106,6 +107,11 @@ async function ready(r: Rig, id = "s-test"): Promise<FakeSession> {
 const toolCall = (...calls: Array<{ callId: string; name: string; arguments: string }>): DomesticEvent => ({ kind: "tool-call", calls });
 const fastCall = (callId: string, actions: unknown[]) => ({ callId, name: "mengbot_computer_action", arguments: JSON.stringify({ actions }) });
 const operateCall = (callId: string, request: string) => ({ callId, name: "mengbot_operate", arguments: JSON.stringify({ request }) });
+/** Task feedback frames the bridge sent to the page socket (content-free progress events). */
+const taskEvents = (r: Rig): Array<Record<string, unknown>> => r.frames
+  .filter((frame) => frame.text !== undefined)
+  .map((frame) => JSON.parse(frame.text!) as Record<string, unknown>)
+  .filter((message) => message.kind === "task");
 
 /** Fake desktop session for the real executor: records primitives and can hang a move until cancel() releases it. */
 class FakePointerSession implements FastInputSession {
@@ -335,6 +341,94 @@ describe("fast lane permission gate", () => {
     expect(results.map((result) => [result.callId, result.ok])).toEqual([["fast_missing", false], ["op_still_works", true]]);
     expect(results[0]!.text).toContain("快通道在当前环境不可用");
     expect(results[1]!.text).toBe("机器人本体已完成。");
+    await r.close();
+  });
+});
+
+describe("fast gestures carry their own lightweight task feedback", () => {
+  it("emits acting/screen running then completed for the call bar and orb, without a local acknowledgment request", async () => {
+    const pointer = new FakePointerSession();
+    const r = await rig({ fastActions: createLiveFastTool({ transport: transportOf(pointer) }) });
+    const session = await ready(r);
+    r.emit(toolCall(fastCall("fast_task_ok", [{
+      type: "drawStroke", space: "normalized", durationMs: 24, frequencyHz: 120,
+      points: [{ x: 0.1, y: 0.5 }, { x: 0.5, y: 0.2 }, { x: 0.9, y: 0.5 }],
+    }])));
+    await until(() => session.toolResults.length === 1 && taskEvents(r).some((event) => event.phase === "completed"), "task frames and tool result");
+    const tasks = taskEvents(r).filter((event) => event.stage === "acting" && event.step === "screen");
+    expect(tasks.map((event) => [event.id, event.phase, event.stage, event.step])).toEqual([
+      ["op-1", "running", "acting", "screen"],
+      ["op-1", "completed", "acting", "screen"],
+    ]);
+    expect(tasks[0]!.ack).toBeUndefined(); // no local "好，我来处理" sound for a direct pointer gesture
+    expect(tasks[0]!.canCancel).toBe(true);
+    expect(tasks[0]!.seq).toBe(1);
+    expect(tasks[1]!.canCancel).toBeUndefined();
+    // Progress is carried only on the page socket; the model still receives exactly one tool result for this call_id.
+    expect(session.toolResults).toHaveLength(1);
+    expect(session.toolResults[0]).toHaveLength(1);
+    expect(session.toolResults[0]![0]).toMatchObject({ callId: "fast_task_ok", ok: true });
+    // No task id, tool name or arguments leak into the feedback frames.
+    for (const event of taskEvents(r)) {
+      expect(Object.keys(event).sort()).toEqual(expect.arrayContaining(["kind", "id", "seq", "phase", "stage", "step", "elapsedMs"]));
+      expect(JSON.stringify(event)).not.toContain("drawStroke");
+      expect(JSON.stringify(event)).not.toContain("fast_task_ok");
+    }
+    await r.close();
+  });
+
+  it("finishes the task as cancelled when user interrupt aborts a running stroke", async () => {
+    const pointer = new FakePointerSession(2);
+    const r = await rig({ fastActions: createLiveFastTool({ transport: transportOf(pointer) }) });
+    const session = await ready(r);
+    r.emit(toolCall(fastCall("fast_task_cancel", [{
+      type: "drawStroke", space: "normalized", durationMs: 2_000, frequencyHz: 100,
+      points: [{ x: 0.05, y: 0.5 }, { x: 0.95, y: 0.5 }],
+    }])));
+    await until(() => pointer.ops.includes("down:left") && pointer.moves >= 3 && taskEvents(r).some((event) => event.phase === "running"), "stroke mid-path with running task");
+    expect(taskEvents(r).filter((event) => event.phase === "completed")).toEqual([]);
+    const runningId = taskEvents(r).find((event) => event.phase === "running" && event.stage === "acting")!.id;
+    r.ws.send(JSON.stringify({ type: "interrupt" }));
+    await until(() => session.toolResults.length === 1 && taskEvents(r).some((event) => event.phase === "cancelled"), "cancelled task and tool result");
+    const terminal = taskEvents(r).filter((event) => event.phase === "cancelled");
+    expect(terminal).toHaveLength(1);
+    expect(terminal[0]).toMatchObject({ id: runningId, stage: "acting", step: "screen", phase: "cancelled" });
+    expect(terminal[0]!.seq).toBe(taskEvents(r).find((event) => event.phase === "running")!.seq);
+    expect(session.toolResults[0]![0]).toMatchObject({ callId: "fast_task_cancel", ok: false });
+    await r.close();
+  });
+
+  it("tracks a delegate turn and a fast gesture as two concurrent tasks with distinct seq/ids and still aggregates one tool result batch", async () => {
+    const pointer = new FakePointerSession();
+    const r = await rig({
+      fastActions: createLiveFastTool({ transport: transportOf(pointer) }),
+      delegate: async () => { await pause(120); return "明天晴，22 度。"; },
+    });
+    const session = await ready(r);
+    r.emit(toolCall(
+      operateCall("op_delegate", "查一下明天天气"),
+      fastCall("fast_concurrent", [{ type: "drawStroke", space: "normalized", durationMs: 48, frequencyHz: 120, points: [{ x: 0.2, y: 0.5 }, { x: 0.8, y: 0.5 }] }]),
+    ));
+    await until(() => session.toolResults.length === 1, "aggregated delegate + fast result");
+    const tasks = taskEvents(r);
+    const delegateRunning = tasks.filter((event) => event.phase === "running" && event.stage === "thinking");
+    const fastRunning = tasks.filter((event) => event.phase === "running" && event.stage === "acting" && event.step === "screen");
+    expect(delegateRunning).toHaveLength(1);
+    expect(fastRunning).toHaveLength(1);
+    expect(delegateRunning[0]!.id).not.toBe(fastRunning[0]!.id);
+    expect([delegateRunning[0]!.seq, fastRunning[0]!.seq]).toEqual([1, 2]);
+    expect(delegateRunning[0]!.ack).toBe(true); // only the delegate turn asks for the local acknowledgment
+    expect(fastRunning[0]!.ack).toBeUndefined();
+    const fastCompleted = tasks.find((event) => event.id === fastRunning[0]!.id && event.phase === "completed");
+    const delegateCompleted = tasks.find((event) => event.id === delegateRunning[0]!.id && event.phase === "completed");
+    expect(fastCompleted).toBeDefined();
+    expect(delegateCompleted).toBeDefined();
+    expect(tasks.indexOf(fastCompleted!)).toBeLessThan(tasks.indexOf(delegateCompleted!)); // the 48 ms stroke finishes while the delegate turn still works
+    expect(fastCompleted!.stage).toBe("acting");
+    expect(delegateCompleted!.stage).toBe("thinking");
+    // Exactly one aggregated tool result batch, in the vendor's original order, one result per call_id.
+    expect(session.toolResults).toHaveLength(1);
+    expect(session.toolResults[0]!.map((result) => [result.callId, result.ok])).toEqual([["op_delegate", true], ["fast_concurrent", true]]);
     await r.close();
   });
 });

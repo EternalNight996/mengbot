@@ -11,6 +11,7 @@ const fakes = vi.hoisted(() => ({
 vi.mock("./live-domestic-call", () => ({ openDomesticAudio: fakes.open }));
 
 import { cancelLiveTask, continueWaitingLiveTask, hangUpLiveCall, interruptLiveCall, isLiveCallRunning, liveMedia, resetLiveMedia, setLiveMuted, startLiveCall } from "./live-call-media";
+import { liveTaskCopy, type LiveTaskEvent } from "../../shared/live-feedback";
 
 beforeEach(() => {
   vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
@@ -180,6 +181,60 @@ describe("task feedback shown by the live call bar and orb", () => {
     expect(liveMedia().task).toBeNull();
     handlers.onTask?.({ ...base, seq: 7, phase: "running", ack: true });
     handlers.onTask?.({ ...base, seq: 8, phase: "completed" });
+    expect(liveMedia().task).toBeNull();
+  });
+
+  it("merges concurrent delegate and pointer tasks: the newest active line wins, the remaining task returns, terminals never hide active work", async () => {
+    vi.useFakeTimers();
+    const handlers = await startDomestic();
+    handlers.onReady({ provider: "MOSS-Live", inputRate: 16_000, outputRate: 24_000 });
+    const task = (id: string, seq: number, phase: LiveTaskEvent["phase"], stage: LiveTaskEvent["stage"], step: LiveTaskEvent["step"], extra: Partial<LiveTaskEvent> = {}): LiveTaskEvent => ({
+      kind: "task", id, seq, phase, stage, step, elapsedMs: 10, ...extra,
+    });
+    // Delegate turn starts thinking; then the fast pointer gesture starts while the delegate is still running.
+    handlers.onTask?.(task("op-1", 1, "running", "thinking", "think", { ack: true, canCancel: true }));
+    expect(liveMedia().task).toMatchObject({ id: "op-1", stage: "thinking", phase: "running" });
+    handlers.onTask?.(task("op-2", 2, "running", "acting", "screen", { canCancel: true }));
+    expect(liveMedia().task).toMatchObject({ id: "op-2", stage: "acting", step: "screen", phase: "running" });
+    expect(liveMedia().task?.ack).toBeUndefined(); // pointer task does not ask for the local acknowledgment sound
+    expect(liveTaskCopy(liveMedia().task!)).toBe("正在操作电脑…");
+    // Heartbeat on the fast task keeps it visible and does not touch the delegate task.
+    handlers.onTask?.(task("op-2", 2, "running", "acting", "screen", { heartbeat: true, canCancel: true }));
+    expect(liveMedia().task).toMatchObject({ id: "op-2", heartbeat: true });
+    // Fast gesture completes: the bar falls back to the still-running delegate turn instead of clearing to null.
+    handlers.onTask?.(task("op-2", 2, "completed", "acting", "screen"));
+    expect(liveMedia().task).toMatchObject({ id: "op-1", stage: "thinking", phase: "running" });
+    // A failed third task leaves a terminal notice, but active delegate work stays on screen.
+    handlers.onTask?.(task("op-3", 3, "running", "acting", "screen", { canCancel: true }));
+    expect(liveMedia().task).toMatchObject({ id: "op-3", phase: "running" });
+    handlers.onTask?.(task("op-3", 3, "failed", "acting", "screen"));
+    expect(liveMedia().task).toMatchObject({ id: "op-1", phase: "running" }); // active beats the newer terminal notice
+    // Ending the delegate exposes the newest terminal notice, which then fades on its own timer and finally leaves nothing behind.
+    vi.advanceTimersByTime(1_000); // the failed op-3 notice has 4 s left; cancel op-1 now, whose notice will live until t=6 s
+    cancelLiveTask("op-1");
+    expect(liveMedia().task).toMatchObject({ id: "op-3", phase: "failed" });
+    vi.advanceTimersByTime(4_100); // t=5.1 s: op-3's notice faded, op-1's cancelled notice is now the newest remaining
+    expect(liveMedia().task).toMatchObject({ id: "op-1", phase: "cancelled" });
+    vi.advanceTimersByTime(1_000); // t=6.1 s: nothing left
+    expect(liveMedia().task).toBeNull();
+  });
+
+  it("keeps an active pointer gesture visible when the delegate completes first, and interrupt cancels every active task once", async () => {
+    vi.useFakeTimers();
+    const handlers = await startDomestic();
+    handlers.onReady({ provider: "MOSS-Live", inputRate: 16_000, outputRate: 24_000 });
+    const task = (id: string, seq: number, phase: LiveTaskEvent["phase"], stage: LiveTaskEvent["stage"], step: LiveTaskEvent["step"], extra: Partial<LiveTaskEvent> = {}): LiveTaskEvent => ({
+      kind: "task", id, seq, phase, stage, step, elapsedMs: 10, ...extra,
+    });
+    handlers.onTask?.(task("op-1", 1, "running", "thinking", "think", { ack: true, canCancel: true }));
+    handlers.onTask?.(task("op-2", 2, "running", "acting", "screen", { canCancel: true }));
+    // The delegate completes while the stroke is still streaming: the pointer task remains visible.
+    handlers.onTask?.(task("op-1", 1, "completed", "thinking", "think"));
+    expect(liveMedia().task).toMatchObject({ id: "op-2", phase: "running", stage: "acting" });
+    interruptLiveCall();
+    expect(fakes.audio.interrupt).toHaveBeenCalledTimes(1);
+    expect(liveMedia().task).toMatchObject({ id: "op-2", phase: "cancelled", canCancel: false, canWait: false });
+    vi.advanceTimersByTime(5_100);
     expect(liveMedia().task).toBeNull();
   });
 });

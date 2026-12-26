@@ -23,6 +23,36 @@ test("non-Windows platforms and invalid commands are refused without spawning", 
   bad.dispose();
 });
 
+test("Windows dry-run: armEscape reports a simulated physical Esc once, and disarmEscape stops it", { skip: process.platform !== "win32", timeout: 30_000 }, async () => {
+  const helper = createNativePointerHelper({ dryRun: true, platform: "win32", log: () => {} });
+  try {
+    const events = [];
+    await helper.armEscape((reason) => events.push(reason));
+    await helper.simulateEscape();
+    assert.deepEqual(events, ["escape"]); // unsolicited "event esc" line reached the listener without confusing command replies
+    await helper.disarmEscape();
+    await assert.rejects(() => helper.simulateEscape(), (error) => error instanceof NativePointerError && error.code === "helper_error");
+    assert.deepEqual(events, ["escape"]); // no further events after disarming
+    await helper.move(1, 2); // ordinary command replies still work after the unsolicited event
+  } finally {
+    helper.dispose();
+  }
+});
+
+test("Windows real hook: WH_KEYBOARD_LL installs, re-arms and is removed again without sending any input", { skip: process.platform !== "win32", timeout: 45_000 }, async () => {
+  const helper = createNativePointerHelper({ dryRun: false, platform: "win32", log: () => {} });
+  try {
+    const events = [];
+    for (let round = 0; round < 2; round += 1) {
+      await helper.armEscape((reason) => events.push(reason));
+      await helper.disarmEscape();
+    }
+    assert.deepEqual(events, []); // no key was pressed: nothing may fire, and no SendInput call was made by these commands
+  } finally {
+    helper.dispose();
+  }
+});
+
 test("Windows dry-run: Add-Type compile, ping, screen, move, down/up, wheel and release all acknowledge ok", { skip: process.platform !== "win32", timeout: 45_000 }, async () => {
   const helper = createNativePointerHelper({ dryRun: true, platform: "win32", log: () => {} });
   try {

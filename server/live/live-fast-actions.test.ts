@@ -23,6 +23,7 @@ class FakeSession implements FastInputSession {
   cancels = 0;
   closed = 0;
   releases = 0;
+  hostCancelListener: ((reason: string) => void) | null = null;
   constructor(hooks: Hooks = {}, size: WorkspaceSize = { width: 1000, height: 600 }) {
     this.hooks = hooks;
     this.size = size;
@@ -53,6 +54,9 @@ class FakeSession implements FastInputSession {
     this.ops.push("release");
     await this.hooks.onRelease?.(this);
   }
+  onHostCancel(listener: (reason: string) => void): void { this.hostCancelListener = listener; }
+  /** Simulates the desktop host reporting a physical takeover (Esc / pointer hook) for this session. */
+  triggerHostCancel(reason = "escape"): void { this.hostCancelListener?.(reason); }
   cancel(): void { this.cancels += 1; this.ops.push("cancel"); }
   close(): void { this.closed += 1; }
 }
@@ -236,6 +240,53 @@ describe("cancellation, timeout and failure are honest and always release button
     expect(outcome.stepsSent).toBeLessThanOrEqual(4);
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(session.ops.filter((op) => op.startsWith("move:"))).toHaveLength(4); // no late moves after the abort
+  });
+
+  it("a host-reported physical takeover (Esc) aborts a running stroke immediately with a cancelled outcome", async () => {
+    const transport = new FakeTransport();
+    const handler = createLiveFastActionHandler({ transport });
+    const pending = run(handler, [{ type: "drawStroke", points: [{ x: 50, y: 300 }, { x: 950, y: 300 }], durationMs: 800, frequencyHz: 100 }]);
+    const session = transport.sessions[0]!;
+    // Wait until the button is held and at least three moves were confirmed: the gesture is mid-path.
+    const started = Date.now();
+    while (!(session.ops.includes("down:left") && session.ops.filter((op) => op.startsWith("move:")).length >= 3)) {
+      if (Date.now() - started > 1_000) throw new Error("stroke did not reach mid-path");
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    const movesAtCancel = session.ops.filter((op) => op.startsWith("move:")).length;
+    session.triggerHostCancel("escape");
+    const outcome = await pending;
+    expect(outcome.ok).toBe(false);
+    expect(outcome.code).toBe("cancelled");
+    expect(outcome.completedActions).toBe(0);
+    expect(outcome.uncertain).toBe(true);
+    expect(outcome.buttonsReleased).toBe(true);
+    expect(outcome.text).toContain("用户按下 Esc 接管");
+    expect(outcome.text).toContain("已松开");
+    expect(outcome.text).toContain("不会自动重试");
+    expect(session.cancels).toBe(1);
+    expect(session.releases).toBe(1);
+    expect(session.closed).toBe(1);
+    expect(session.ops.indexOf("cancel")).toBeGreaterThanOrEqual(0);
+    expect(session.ops.slice(session.ops.indexOf("cancel") + 1)).toEqual(["release"]); // nothing after cancel except lifting buttons
+    expect(session.ops.filter((op) => op.startsWith("move:")).length).toBeLessThanOrEqual(movesAtCancel + 1);
+    // Freed for the next gesture: a fresh call on a new session succeeds normally.
+    const nextTransport = new FakeTransport();
+    const next = await run(createLiveFastActionHandler({ transport: nextTransport }), [{ type: "click", x: 20, y: 30 }]);
+    expect(next).toMatchObject({ ok: true, code: "done" });
+    expect(nextTransport.sessions[0]!.hostCancelListener).toBeTypeOf("function");
+  });
+
+  it("a transport rejection with code cancelled (host cancelled just before the reply) is reported as cancelled, not failed", async () => {
+    const transport = new FakeTransport({ onDown: () => { throw new FastInputError("cancelled", "用户已接管"); } });
+    const handler = createLiveFastActionHandler({ transport });
+    const outcome = await run(handler, [{ type: "drawStroke", points: [{ x: 20, y: 30 }, { x: 80, y: 30 }], durationMs: 80, frequencyHz: 100 }]);
+    expect(outcome.ok).toBe(false);
+    expect(outcome.code).toBe("cancelled");
+    expect(outcome.text).toContain("已中止");
+    expect(outcome.buttonsReleased).toBe(true);
+    expect(outcome.uncertain).toBe(true);
+    expect(outcome.text).toContain("已松开");
   });
 
   it("an already-aborted signal never opens the transport", async () => {

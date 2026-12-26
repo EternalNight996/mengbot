@@ -6,12 +6,14 @@ import {
   LIVE_FAST_MAX_TEXT_CHARS, LIVE_FAST_MAX_WAIT_MS, parseLiveFastActionRequest,
 } from "../../shared/live-fast-actions.ts";
 import {
-  createLiveFastActionHandler, type LiveFastActionDeps, type LiveFastActionHandler,
+  createLiveFastActionHandler, type LiveFastActionDeps, type LiveFastActionHandler, type LiveFastOutcomeCode,
 } from "./live-fast-actions.ts";
 
 export interface LiveFastToolResult {
   callId: string;
   ok: boolean;
+  /** Why the gesture ended this way (done/cancelled/timeout/failed/approval_required/…); drives the UI task terminal phase. */
+  code?: LiveFastOutcomeCode;
   /** Result (ok) or honest error/cancel/approval text returned to the voice model as a role:"tool" item. */
   text: string;
 }
@@ -103,9 +105,9 @@ export function createLiveFastTool(options: LiveFastActionDeps & { handler?: Liv
     definition: MENGBOT_COMPUTER_ACTION_TOOL,
     async run({ callId, rawArguments, allowed, signal }): Promise<LiveFastToolResult> {
       const parsed = parseLiveFastActionRequest(rawArguments);
-      if (!parsed.ok) return { callId, ok: false, text: `电脑动作参数无效：${parsed.error} 没有执行任何动作。` };
+      if (!parsed.ok) return { callId, ok: false, code: "invalid", text: `电脑动作参数无效：${parsed.error} 没有执行任何动作。` };
       const outcome = await run({ request: parsed.request, callId, allowed, ...(signal ? { signal } : {}) });
-      return { callId, ok: outcome.ok, text: outcome.text };
+      return { callId, ok: outcome.ok, code: outcome.code, text: outcome.text };
     },
   };
 }

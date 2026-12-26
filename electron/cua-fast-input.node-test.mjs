@@ -243,3 +243,130 @@ test("close and rejectProcess release held buttons; dispose releases and dispose
   assert.ok(pointer.calls.includes("release:middle"));
   assert.equal(pointer.disposed, 1);
 });
+
+class FakeShortcut {
+  constructor(allow = true) { this.allow = allow; this.registerCalls = 0; this.unregisterCalls = 0; this.handler = null; }
+  register(handler) { this.registerCalls += 1; if (!this.allow) return false; this.handler = handler; return true; }
+  unregister() { this.unregisterCalls += 1; this.handler = null; }
+  press() { this.handler?.(); }
+}
+class HookPointer extends FakePointer {
+  constructor() { super(); this.escapeListener = null; this.armCalls = 0; this.disarmCalls = 0; this.armError = null; }
+  async armEscape(listener) { this.armCalls += 1; this.calls.push("armEscape"); if (this.armError) throw this.armError; this.escapeListener = listener; }
+  async disarmEscape() { this.disarmCalls += 1; this.calls.push("disarmEscape"); this.escapeListener = null; }
+  physicalEsc() { this.escapeListener?.("escape"); }
+}
+
+test("Escape is captured only while a gesture is active; pressing it cancels, lifts held buttons, notifies the server and releases the capture", async () => {
+  const shortcut = new FakeShortcut(true);
+  const pointer = new FakePointer();
+  const { fast } = makeFast({ escapeShortcut: shortcut, pointerFactory: () => pointer });
+  const proc = makeProc();
+  assert.equal(shortcut.registerCalls, 0); // idle: nothing registered globally
+  const down = input("fast-esc", "down", { button: "left" });
+  fast.receive(proc, down);
+  await until(() => replyFor(proc, down.requestId), "down ack");
+  assert.equal(shortcut.registerCalls, 1);
+  assert.equal(shortcut.unregisterCalls, 0);
+  assert.ok(pointer.held.has("left"));
+
+  let releaseMove;
+  const moveStarted = new Promise((resolve) => { pointer.moveHook = () => { resolve(); return new Promise((r) => { releaseMove = r; }); }; });
+  const move = input("fast-esc", "move", { x: 40, y: 50 });
+  fast.receive(proc, move);
+  await moveStarted;
+  shortcut.press(); // physical Esc while the left button is held and a move is in flight
+  const notices = () => proc.messages.filter((message) => message.type === CUA_FAST_MESSAGE_TYPES.takeover);
+  await until(() => notices().length === 1, "takeover notice to the server");
+  assert.deepEqual(notices()[0], { type: "mengbot:cua-fast-taken-over", callId: "fast-esc", reason: "escape" });
+  await until(() => pointer.calls.includes("up:left"), "held button lifted by Esc");
+  assert.equal(pointer.held.size, 0);
+  assert.equal(shortcut.unregisterCalls, 1); // no active gesture remains, so Escape is released at once
+  assert.equal(shortcut.handler, null);
+  releaseMove();
+  await until(() => replyFor(proc, move.requestId), "cancelled reply for the in-flight move");
+  assert.equal(replyFor(proc, move.requestId).ok, false);
+  assert.equal(replyFor(proc, move.requestId).code, "cancelled");
+
+  const callsBefore = pointer.calls.length;
+  const late = input("fast-esc", "move", { x: 70, y: 80 });
+  fast.receive(proc, late);
+  await until(() => replyFor(proc, late.requestId), "late op rejected");
+  assert.equal(replyFor(proc, late.requestId).code, "cancelled");
+  assert.equal(pointer.calls.length, callsBefore); // no input after takeover
+  assert.equal(shortcut.registerCalls, 1); // no re-arm for a cancelled call
+  fast.dispose();
+});
+
+test("Escape capture is registered once per active gesture, unregistered on close, and registered again for the next gesture", async () => {
+  const shortcut = new FakeShortcut(true);
+  const pointer = new FakePointer();
+  const { fast } = makeFast({ escapeShortcut: shortcut, pointerFactory: () => pointer });
+  const proc = makeProc();
+  const down = async (callId) => { const message = input(callId, "down", { button: "left" }); fast.receive(proc, message); await until(() => replyFor(proc, message.requestId), "down ack"); };
+  const up = async (callId) => { const message = input(callId, "up", { button: "left" }); fast.receive(proc, message); await until(() => replyFor(proc, message.requestId), "up ack"); };
+  await down("fast-a");
+  await up("fast-a");
+  const more = input("fast-a", "move", { x: 1, y: 2 });
+  fast.receive(proc, more);
+  await until(() => replyFor(proc, more.requestId), "move ack");
+  assert.equal(shortcut.registerCalls, 1); // same gesture keeps the single registration
+  fast.receive(proc, { type: "mengbot:cua-fast-close", callId: "fast-a" });
+  assert.equal(shortcut.unregisterCalls, 1);
+  assert.equal(shortcut.handler, null);
+  await down("fast-b");
+  assert.equal(shortcut.registerCalls, 2);
+  assert.equal(shortcut.unregisterCalls, 1);
+  fast.dispose();
+  assert.equal(shortcut.unregisterCalls, 2); // dispose releases the capture too
+});
+
+test("when Electron refuses the bare Escape shortcut the helper keyboard hook takes over, and physical Esc cancels the same way", async () => {
+  const shortcut = new FakeShortcut(false);
+  const pointer = new HookPointer();
+  const { fast } = makeFast({ escapeShortcut: shortcut, pointerFactory: () => pointer });
+  const proc = makeProc();
+  const down = input("fast-hook", "down", { button: "left" });
+  fast.receive(proc, down);
+  await until(() => replyFor(proc, down.requestId), "down ack");
+  assert.equal(shortcut.registerCalls, 1);
+  assert.equal(pointer.armCalls, 1);
+  assert.equal(typeof pointer.escapeListener, "function");
+  assert.equal(pointer.disarmCalls, 0);
+  pointer.physicalEsc();
+  const notices = () => proc.messages.filter((message) => message.type === CUA_FAST_MESSAGE_TYPES.takeover);
+  await until(() => notices().length === 1, "takeover notice from hook");
+  assert.deepEqual(notices()[0], { type: "mengbot:cua-fast-taken-over", callId: "fast-hook", reason: "escape" });
+  await until(() => pointer.calls.includes("up:left"), "hook takeover lifts the held button");
+  await until(() => pointer.disarmCalls === 1, "hook removed after takeover");
+  assert.equal(pointer.escapeListener, null);
+  assert.equal(shortcut.unregisterCalls, 0); // the shortcut was never registered, nothing to unregister
+  const late = input("fast-hook", "move", { x: 3, y: 4 });
+  fast.receive(proc, late);
+  await until(() => replyFor(proc, late.requestId), "late op rejected");
+  assert.equal(replyFor(proc, late.requestId).code, "cancelled");
+
+  // A new gesture after the takeover arms a fresh hook; closing it removes the hook again.
+  const next = input("fast-hook-2", "down", { button: "right" });
+  fast.receive(proc, next);
+  await until(() => replyFor(proc, next.requestId), "second down ack");
+  assert.equal(pointer.armCalls, 2);
+  fast.receive(proc, { type: "mengbot:cua-fast-close", callId: "fast-hook-2" });
+  await until(() => pointer.disarmCalls === 2, "hook removed on close");
+  assert.equal(pointer.held.size, 0);
+  fast.dispose();
+});
+
+test("a failing hook install is logged and does not block pointer input", async () => {
+  const hookPointer = new HookPointer();
+  hookPointer.armError = Object.assign(new Error("hook denied"), { code: "helper_error" });
+  const logs = [];
+  const { fast } = makeFast({ escapeShortcut: new FakeShortcut(false), pointerFactory: () => hookPointer, log: (line) => logs.push(line) });
+  const proc = makeProc();
+  const down = input("fast-nohook", "down", { button: "left" });
+  fast.receive(proc, down);
+  await until(() => replyFor(proc, down.requestId), "down still acknowledged");
+  assert.equal(replyFor(proc, down.requestId).ok, true);
+  assert.ok(logs.some((line) => line.includes("escape hook unavailable")));
+  fast.dispose();
+});

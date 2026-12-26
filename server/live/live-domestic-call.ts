@@ -11,7 +11,7 @@ import {
 } from "./live-domestic.ts";
 import type { SeeduplexToolCall } from "./live-seeduplex.ts";
 import { MENGBOT_OPERATE_TOOL_NAME, parseBridgeRequest } from "./live-bridge-tool.ts";
-import { LIVE_FAST_ACTION_TOOL_NAME } from "../../shared/live-fast-actions.ts";
+import { LIVE_FAST_ACTION_TOOL_NAME, LIVE_FAST_MAX_TOTAL_MS } from "../../shared/live-fast-actions.ts";
 import type { LiveFastTool } from "./live-fast-tool.ts";
 import { createLiveLatencyTrace } from "../../shared/live-latency.ts";
 import { LIVE_TASK_HEARTBEAT_MS, createLiveTaskTracker, type LiveTaskTracker } from "./live-task.ts";
@@ -205,7 +205,7 @@ export class DomesticLiveCalls {
         else if (event.phase === "cancelled") latency.mark("task.cancel", { since: ["task.created"], fields: { seq: event.seq, elapsedMs: event.elapsedMs } });
         else if (event.phase === "late_completed") latency.mark("task.late_completed", { since: ["task.timed_out"], fields: { seq: event.seq, elapsedMs: event.elapsedMs, chars: typeof event.answer === "string" ? event.answer.length : 0 } });
       };
-      const beginTask = (initial: LiveDelegateProgress, timing: { softTimeoutMs: number; patienceMs: number; onCancel?: () => void }): ActiveBridgeTask => {
+      const beginTask = (initial: LiveDelegateProgress, timing: { softTimeoutMs: number; patienceMs: number; onCancel?: () => void; requestAck?: boolean }): ActiveBridgeTask => {
         const seq = ++taskSequence;
         const id = `op-${seq}`;
         const record: ActiveBridgeTask = {
@@ -215,7 +215,7 @@ export class DomesticLiveCalls {
         };
         record.tracker = createLiveTaskTracker({
           id, seq, startedAt: record.startedAt, softTimeoutMs: timing.softTimeoutMs, patienceMs: timing.patienceMs,
-          heartbeatMs: progressHeartbeatMs, initial, requestAck: feedback.ack, emit: emitTaskEvent,
+          heartbeatMs: progressHeartbeatMs, initial, requestAck: timing.requestAck ?? feedback.ack, emit: emitTaskEvent,
           onSoftTimeout: () => { log(`[live] task slow seq=${seq}`); },
           onHardTimeout: () => { record.timedOut = true; log(`[live] task hard timeout seq=${seq}`); try { record.onHardTimeout?.(); } catch { /* owner already settled */ } },
         });
@@ -445,6 +445,8 @@ export class DomesticLiveCalls {
         // Fast pointer actions never touch the delegate/bot turn: validated gestures stream straight to the desktop host.
         const runFast = async (item: { slot: number; call: SeeduplexToolCall }): Promise<DomesticToolResult> => {
           const id = item.call.callId;
+          // The call may have hung up or reconnected between collecting this event and this gesture's turn in the serial queue.
+          if (finished || gen !== generation) return { callId: id, ok: false, text: "这次通话已经结束，动作没有执行，也不会自动重试。" };
           const fastActions = this.#deps.fastActions;
           if (!fastActions) return { callId: id, ok: false, text: "动作快通道在当前环境不可用。没有执行任何动作；请改用 mengbot_operate，由机器人本体通过现有电脑控制工具完成。" };
           // One pointer stream at a time per call: a second overlapping gesture is refused instead of interleaving the two.
@@ -452,16 +454,32 @@ export class DomesticLiveCalls {
           const controller = new AbortController();
           fastActionsRunning.add(controller);
           const startedAt = Date.now();
-          log(`[live] fast action start id=${id.slice(0, 48)}`);
+          // A lightweight task drives the call bar / orb ("正在操作电脑…"): acting/screen, no local acknowledgment sound
+          // (the voice model already answers the person), budget above the executor's own 15 s timeout so this tracker
+          // can never time out first. Its terminal phase follows the tool verdict, and forgetting it always stops timers.
+          const record = beginTask({ stage: "acting", step: "screen" }, {
+            softTimeoutMs: LIVE_FAST_MAX_TOTAL_MS + 5_000, patienceMs: LIVE_FAST_MAX_TOTAL_MS + 5_000, requestAck: false,
+          });
+          let terminal: "completed" | "failed" | "cancelled" = "failed";
+          log(`[live] fast action start id=${id.slice(0, 48)} task=${record.id}`);
           try {
             const result = await fastActions.run({ callId: `fast-${randomUUID()}`, rawArguments: item.call.arguments, allowed, signal: controller.signal });
             log(`[live] fast action done id=${id.slice(0, 48)} ok=${result.ok} ms=${Date.now() - startedAt} chars=${result.text.length}`);
+            terminal = result.ok ? "completed" : result.code === "cancelled" ? "cancelled" : "failed";
             return { callId: id, ok: result.ok, text: result.text };
           } catch (error) {
             log(`[live] fast action failed: ${error instanceof Error ? error.message : String(error)}`);
+            terminal = "failed";
             return { callId: id, ok: false, text: "动作执行时出错了，这次动作没有完成，也不会自动重试。请如实告诉用户，并先确认电脑当前状态。" };
           } finally {
             fastActionsRunning.delete(controller);
+            if (!record.tracker.finished) {
+              // A tracker hard timeout (only possible with an overridden executor budget) is retracted to cancelled so no
+              // non-terminal task is left behind after the gesture is over.
+              if (!record.tracker.finish(terminal) && record.tracker.phase === "timed_out") record.tracker.finish("cancelled");
+            }
+            record.done = true;
+            forgetTask(record);
           }
         };
         const runOne = async (item: { slot: number; call: SeeduplexToolCall; request: string }): Promise<DomesticToolResult> => {

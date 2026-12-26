@@ -343,6 +343,22 @@ const cuaFastInput = createCuaFastInput({
     const display = screen.getPrimaryDisplay();
     return { width: Math.round(display.size.width * display.scaleFactor), height: Math.round(display.size.height * display.scaleFactor), scaleFactor: display.scaleFactor };
   },
+  // Physical takeover: capture Escape only while a pointer gesture is active (the router registers/unregisters it).
+  // If Windows refuses the bare key, the router falls back to the pointer helper's low-level keyboard hook.
+  escapeShortcut: {
+    register: (handler) => {
+      try {
+        if (typeof globalShortcut.isRegistered === "function" && globalShortcut.isRegistered("Escape")) return false;
+        return globalShortcut.register("Escape", handler) === true;
+      } catch (error) {
+        slog(`[cua-fast] Escape shortcut registration failed: ${error?.message ?? error}`);
+        return false;
+      }
+    },
+    unregister: () => {
+      try { if (typeof globalShortcut.isRegistered !== "function" || globalShortcut.isRegistered("Escape")) globalShortcut.unregister("Escape"); } catch { /* app is shutting down */ }
+    },
+  },
   log: (line) => slog(`[cua-fast] ${line}`),
 });
 const desktopMutationToken = randomBytes(32).toString("base64url");

@@ -119,6 +119,64 @@ describe("desktop fast input transport over the private parent port", () => {
     await expect(pending).rejects.toSatisfy(isCode("screen_failed"));
   });
 
+  it("a host takeover notice rejects only that call's in-flight request immediately and notifies its host-cancel listener", async () => {
+    const port = new FakeParentPort();
+    const transport = createDesktopFastInputTransport({ port, requestTimeoutMs: 500 });
+    const taken = transport.open("fast-taken");
+    const other = transport.open("fast-other");
+    const reasons: string[] = [];
+    const otherReasons: string[] = [];
+    taken.onHostCancel?.((reason) => reasons.push(reason));
+    other.onHostCancel?.((reason) => otherReasons.push(reason));
+    const takenMove = taken.move({ x: 1, y: 2 });
+    const takenId = port.last().requestId;
+    const otherMove = other.move({ x: 3, y: 4 });
+    const otherId = port.last().requestId;
+
+    port.deliver({ type: "mengbot:cua-fast-taken-over", callId: "fast-taken", reason: "escape" });
+    await expect(takenMove).rejects.toSatisfy(isCode("cancelled", "接管"));
+    expect(reasons).toEqual(["escape"]);
+    expect(otherReasons).toEqual([]); // other calls are unaffected
+    // The host's late acknowledgement for the already-rejected request is ignored; the other call still completes.
+    port.reply(takenId, { ok: true, result: {} });
+    port.reply(otherId, { ok: true, result: {} });
+    await expect(otherMove).resolves.toBeUndefined();
+
+    // A takeover that arrives before the executor registered its listener is remembered and delivered once.
+    const early = transport.open("fast-early");
+    port.deliver({ type: "mengbot:cua-fast-taken-over", callId: "fast-early", reason: "escape" });
+    const earlyReasons: string[] = [];
+    early.onHostCancel?.((reason) => earlyReasons.push(reason));
+    expect(earlyReasons).toEqual(["escape"]);
+    // Unknown reason strings are normalised; only fixed, content-free reasons leave the host.
+    const odd = transport.open("fast-odd");
+    const oddReasons: string[] = [];
+    odd.onHostCancel?.((reason) => oddReasons.push(reason));
+    port.deliver({ type: "mengbot:cua-fast-taken-over", callId: "fast-odd", reason: "some free text that must not be trusted" });
+    expect(oddReasons).toEqual(["takeover"]);
+    // Closing removes the call's listener map entry; a later takeover for it is harmless.
+    taken.close();
+    port.deliver({ type: "mengbot:cua-fast-taken-over", callId: "fast-taken", reason: "escape" });
+    expect(reasons).toEqual(["escape"]);
+  });
+
+  it("an unsolicited host reply/event never resolves the wrong call's pending request", async () => {
+    const port = new FakeParentPort();
+    const transport = createDesktopFastInputTransport({ port, requestTimeoutMs: 300 });
+    const session = transport.open("fast-x");
+    const pending = session.move({ x: 5, y: 6 });
+    const requestId = port.last().requestId;
+    // Wrong type with the right requestId and right type with another requestId must both be ignored.
+    port.deliver({ type: "mengbot:cua-fast-taken-over-other", requestId, ok: true, result: {} });
+    port.deliver({ type: "mengbot:cua-fast-reply", requestId: "wrong-id", ok: true, result: {} });
+    let settled = false;
+    void pending.then(() => { settled = true; }, () => { settled = true; });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(settled).toBe(false);
+    port.reply(requestId, { ok: true, result: {} });
+    await expect(pending).resolves.toBeUndefined();
+  });
+
   it("also accepts the no-port structural shape used by the call-site wiring (undefined port)", () => {
     const transport = createDesktopFastInputTransport({ port: null });
     expect(() => transport.open("fast-1")).toThrowError(FastInputError);

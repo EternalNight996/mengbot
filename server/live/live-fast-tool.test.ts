@@ -60,7 +60,7 @@ describe("fast tool handler", () => {
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ callId: "call_ok", allowed: true, signal: controller.signal });
     expect(seen[0]!.request.actions[0]).toMatchObject({ type: "drawStroke", space: "normalized", durationMs: 300 });
-    expect(result).toEqual({ callId: "call_ok", ok: false, text: "动作已中止：已完成 0/1 个动作。" });
+    expect(result).toEqual({ callId: "call_ok", ok: false, code: "cancelled", text: "动作已中止：已完成 0/1 个动作。" });
   });
 
   it("runs end-to-end through the real executor and a fake transport, with the permission gate intact", async () => {

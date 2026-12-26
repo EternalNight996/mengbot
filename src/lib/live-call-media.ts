@@ -116,7 +116,9 @@ let heardTimer: ReturnType<typeof setTimeout> | null = null;
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 let closeTimer: ReturnType<typeof setTimeout> | null = null;
 let connectTimer: ReturnType<typeof setTimeout> | null = null;
-let taskNoticeTimer: ReturnType<typeof setTimeout> | null = null;
+/** Active tasks plus brief terminal notices, keyed by task id: a delegate turn and a pointer gesture can overlap. */
+const liveTasks = new Map<string, LiveTaskEvent>();
+const taskNoticeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 let stopGestureWait: (() => void) | null = null;
 let serverCall: LiveCallState | null = null;
 let serverAttached = false;
@@ -297,64 +299,109 @@ function liveClient(capabilities: DesktopCapabilities): "desktop" | "web" {
   return inWebBrowser(capabilities) ? "web" : "desktop";
 }
 
-function clearTaskNoticeTimer(): void {
-  if (taskNoticeTimer !== null) { clearTimeout(taskNoticeTimer); taskNoticeTimer = null; }
+function clearTaskNoticeTimer(id?: string): void {
+  if (id !== undefined) {
+    const timer = taskNoticeTimers.get(id);
+    if (timer !== undefined) { clearTimeout(timer); taskNoticeTimers.delete(id); }
+    return;
+  }
+  for (const timer of taskNoticeTimers.values()) clearTimeout(timer);
+  taskNoticeTimers.clear();
 }
 
-/** Folds one task feedback event into the visible call state; completed tasks disappear, terminal notices fade. */
-function applyLiveTask(event: LiveTaskEvent): void {
+function clearLiveTasks(): void {
   clearTaskNoticeTimer();
-  if (event.phase === "completed") { set({ task: null }); return; }
-  if (event.phase === "running" || event.phase === "slow" || event.phase === "timed_out") { set({ task: event }); return; }
-  set({ task: event });
-  taskNoticeTimer = setTimeout(() => {
-    taskNoticeTimer = null;
-    if (state.task?.id === event.id && state.task.phase === event.phase) set({ task: null });
-  }, event.phase === "late_completed" ? TASK_LATE_NOTICE_MS : TASK_NOTICE_MS);
+  liveTasks.clear();
+}
+
+const isLiveTaskActive = (task: LiveTaskEvent): boolean => task.phase === "running" || task.phase === "slow" || task.phase === "timed_out";
+
+/**
+ * Merges every tracked operation into the single task line the call bar and orb render: the newest active operation wins,
+ * and when it finishes the next still-active one (for example a delegate turn running beside a pointer gesture) appears
+ * at once. Brief terminal notices are shown only when nothing is active. Stale events for old ids never clear a new task.
+ */
+function publishVisibleTask(): void {
+  let active: LiveTaskEvent | null = null;
+  let notice: LiveTaskEvent | null = null;
+  for (const task of liveTasks.values()) {
+    if (isLiveTaskActive(task)) {
+      if (!active || task.seq >= active.seq) active = task;
+    } else if (!notice || task.seq >= notice.seq) notice = task;
+  }
+  const visible = active ?? notice ?? null;
+  if (state.task !== visible) set({ task: visible });
+}
+
+function expireTaskAfterNotice(task: LiveTaskEvent): void {
+  const existing = taskNoticeTimers.get(task.id);
+  if (existing !== undefined) clearTimeout(existing);
+  const timer = setTimeout(() => {
+    taskNoticeTimers.delete(task.id);
+    const current = liveTasks.get(task.id);
+    if (current && current.phase === task.phase) { liveTasks.delete(task.id); publishVisibleTask(); }
+  }, task.phase === "late_completed" ? TASK_LATE_NOTICE_MS : TASK_NOTICE_MS);
+  taskNoticeTimers.set(task.id, timer);
+}
+
+/** Folds one task feedback event into the tracked set; completed tasks disappear at once, terminal notices fade. */
+function applyLiveTask(event: LiveTaskEvent): void {
+  if (event.phase === "completed") {
+    liveTasks.delete(event.id);
+    clearTaskNoticeTimer(event.id);
+    publishVisibleTask();
+    return;
+  }
+  clearTaskNoticeTimer(event.id);
+  liveTasks.set(event.id, event);
+  if (!isLiveTaskActive(event)) expireTaskAfterNotice(event);
+  publishVisibleTask();
 }
 
 /** Person chose "keep waiting" after a soft/hard timeout: extend the bridge's patience and clear the slow notice at once. */
 export function continueWaitingLiveTask(taskId?: string): void {
   if (!isLiveCallRunning(state.phase)) return;
   domesticAudio?.continueWaiting?.(taskId);
-  const current = state.task;
-  if (!current || (taskId && current.id !== taskId)) return;
+  const targetId = taskId ?? state.task?.id;
+  const current = targetId ? liveTasks.get(targetId) : undefined;
+  if (!current) return;
   if (current.phase !== "slow" && current.phase !== "timed_out") return;
-  clearTaskNoticeTimer();
-  set({ task: { ...current, phase: "running", heartbeat: false, extended: true, canWait: false, canCancel: true } });
+  clearTaskNoticeTimer(current.id);
+  liveTasks.set(current.id, { ...current, phase: "running", heartbeat: false, extended: true, canWait: false, canCancel: true });
+  publishVisibleTask();
 }
 
 /** Person cancelled a waiting task (not the call): stop waiting in the bridge and show the cancelled state at once. */
 export function cancelLiveTask(taskId?: string): void {
   if (!isLiveCallRunning(state.phase)) return;
   domesticAudio?.cancelTask?.(taskId);
-  const current = state.task;
-  if (!current || (taskId && current.id !== taskId)) return;
+  const targetId = taskId ?? state.task?.id;
+  const current = targetId ? liveTasks.get(targetId) : undefined;
+  if (!current) return;
   if (current.phase === "completed" || current.phase === "failed" || current.phase === "cancelled" || current.phase === "late_completed") return;
-  clearTaskNoticeTimer();
-  set({ task: { ...current, phase: "cancelled", heartbeat: false, canWait: false, canCancel: false } });
-  taskNoticeTimer = setTimeout(() => {
-    taskNoticeTimer = null;
-    if (state.task?.id === current.id && state.task.phase === "cancelled") set({ task: null });
-  }, TASK_NOTICE_MS);
+  const cancelled: LiveTaskEvent = { ...current, phase: "cancelled", heartbeat: false, canWait: false, canCancel: false };
+  liveTasks.set(current.id, cancelled);
+  expireTaskAfterNotice(cancelled);
+  publishVisibleTask();
 }
 
 /**
- * Manual interrupt or user takeover: immediately stop local playback and tell the provider, and cancel the waiting task.
- * Only MengBot-side waiting/playback is controlled here; an external action already performed cannot be undone.
+ * Manual interrupt or user takeover: immediately stop local playback and tell the provider, and locally mark every
+ * active task cancelled (the bridge confirms each with its own terminal event). External actions already performed
+ * cannot be undone; only MengBot-side waiting and pointer gestures are stopped.
  */
 export function interruptLiveCall(): void {
   if (!isLiveCallRunning(state.phase)) return;
   domesticAudio?.interrupt();
-  const current = state.task;
-  if (current && (current.phase === "running" || current.phase === "slow" || current.phase === "timed_out")) {
-    clearTaskNoticeTimer();
-    set({ task: { ...current, phase: "cancelled", heartbeat: false, canWait: false, canCancel: false } });
-    taskNoticeTimer = setTimeout(() => {
-      taskNoticeTimer = null;
-      if (state.task?.id === current.id && state.task.phase === "cancelled") set({ task: null });
-    }, TASK_NOTICE_MS);
+  let changed = false;
+  for (const task of [...liveTasks.values()]) {
+    if (!isLiveTaskActive(task)) continue;
+    const cancelled: LiveTaskEvent = { ...task, phase: "cancelled", heartbeat: false, canWait: false, canCancel: false };
+    liveTasks.set(task.id, cancelled);
+    expireTaskAfterNotice(cancelled);
+    changed = true;
   }
+  if (changed) publishVisibleTask();
 }
 
 /** A call on a China-hosted realtime model: its audio runs over the bridge socket, and its captions
@@ -755,7 +802,7 @@ function stopCapturing() {
 }
 
 function release() {
-  clearTaskNoticeTimer();
+  clearLiveTasks();
   streamMeter?.stop();
   streamMeter = null;
   publishLiveLevels(SILENT_LEVELS);
