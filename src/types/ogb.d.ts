@@ -11,8 +11,11 @@ declare global {
     maxHeight: number | null;
     experimental?: boolean;
     qualityLabel: string;
-    videoBitsPerSecond: number;
-    baseVideoBitsPerSecond?: number;
+    /** 1080p-and-below base rate for the chosen quality; the final rate is derived from actual output pixels. */
+    baseVideoBitsPerSecond: number;
+    fpsBitrateFactor?: number;
+    referenceVideoBitsPerSecond?: number;
+    bitrateExamples?: Array<{ label: string; width: number; height: number; videoBitsPerSecond: number }>;
     bitrateFactor?: number;
     audioBitsPerSecond: number;
     transcode: { preset: string; crf: number };
@@ -398,6 +401,12 @@ const __APP_VERSION__: string;
           preset?: string;
           crf?: number;
           videoBitsPerSecond?: number;
+          baseBitsPerPixel?: number;
+          bitsPerPixelPerFrame?: number;
+          bitsPerPixelPerSecond?: number;
+          pixelBitrateFactor?: number;
+          recorderReportedVideoBitsPerSecond?: number | null;
+          baseVideoBitsPerSecond?: number;
           audioBitsPerSecond?: number;
           scaled?: boolean;
           settingsSummary?: string;

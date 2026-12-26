@@ -15,7 +15,10 @@ test("defaults preserve the previous recorder exactly: original resolution, 30fp
   const resolved = settings.resolveRecordSettings(settings.DEFAULT_RECORD_SETTINGS);
   assert.equal(resolved.maxHeight, null);
   assert.equal(resolved.fps, 30);
-  assert.equal(resolved.videoBitsPerSecond, 6_000_000);
+  assert.equal(resolved.baseVideoBitsPerSecond, 6_000_000);
+  assert.equal(resolved.referenceVideoBitsPerSecond, 6_000_000);
+  assert.equal(Object.hasOwn(resolved, "videoBitsPerSecond"), false, "resolve never pretends a final bitrate before the actual output size is known");
+  assert.deepEqual(resolved.bitrateExamples.map((entry) => [entry.label, entry.videoBitsPerSecond]), [["1080p", 6_000_000], ["2K", 10_000_000], ["4K", 20_000_000], ["8K", 67_000_000]]);
   assert.equal(resolved.audioBitsPerSecond, 128_000);
   assert.deepEqual(resolved.transcode, { preset: "veryfast", crf: 23 });
   assert.equal(resolved.summary, "原始 · 30fps · 标准");
@@ -65,15 +68,18 @@ test("mergeRecordSettings applies valid partial patches and never lets an invali
 
 test("quality profiles map to real recording bitrates and H.264 CRF/preset choices", () => {
   const standard = settings.resolveRecordSettings({ quality: "standard", fps: 30 });
-  assert.equal(standard.videoBitsPerSecond, 6_000_000);
+  assert.equal(standard.baseVideoBitsPerSecond, 6_000_000);
+  assert.equal(standard.referenceVideoBitsPerSecond, 6_000_000);
   assert.deepEqual(standard.transcode, { preset: "veryfast", crf: 23 });
   const high = settings.resolveRecordSettings({ quality: "high", fps: 30 });
-  assert.equal(high.videoBitsPerSecond, 12_000_000);
+  assert.equal(high.baseVideoBitsPerSecond, 12_000_000);
+  assert.equal(high.referenceVideoBitsPerSecond, 12_000_000);
   assert.deepEqual(high.transcode, { preset: "fast", crf: 20 });
   assert.equal(settings.QUALITY_PROFILES.high.preset, "fast");
   assert.equal(settings.QUALITY_PROFILES.high.crf, 20);
   const small = settings.resolveRecordSettings({ quality: "small", fps: 30 });
-  assert.equal(small.videoBitsPerSecond, 3_000_000);
+  assert.equal(small.baseVideoBitsPerSecond, 3_000_000);
+  assert.equal(small.referenceVideoBitsPerSecond, 3_000_000);
   assert.deepEqual(small.transcode, { preset: "veryfast", crf: 26 });
   assert.equal(settings.QUALITY_PROFILES.small.crf, 26);
   assert.equal(settings.QUALITY_PROFILES.small.preset, "veryfast");
@@ -86,12 +92,14 @@ test("60fps raises the recording bitrate 1.25x over the 30fps profile and the su
   for (const [quality, base, boosted] of [["standard", 6_000_000, 7_500_000], ["high", 12_000_000, 15_000_000], ["small", 3_000_000, 3_750_000]]) {
     const at30 = settings.resolveRecordSettings({ resolution: "1080p", fps: 30, quality });
     const at60 = settings.resolveRecordSettings({ resolution: "1080p", fps: 60, quality });
-    assert.equal(at30.videoBitsPerSecond, base);
-    assert.equal(at60.videoBitsPerSecond, boosted);
-    assert.equal(at60.videoBitsPerSecond, Math.round(at30.videoBitsPerSecond * 1.25));
+    assert.equal(at30.referenceVideoBitsPerSecond, base);
+    assert.equal(at60.referenceVideoBitsPerSecond, boosted);
+    assert.equal(at60.referenceVideoBitsPerSecond, Math.round(at30.referenceVideoBitsPerSecond * 1.25));
     assert.equal(at30.baseVideoBitsPerSecond, base);
     assert.equal(at60.baseVideoBitsPerSecond, base);
-    assert.ok(at60.videoBitsPerSecond <= settings.MAX_VIDEO_BITS_PER_SECOND);
+    // The reference rate is exactly what the shared function returns for an actual 1920x1080 output.
+    assert.equal(at60.referenceVideoBitsPerSecond, settings.computeVideoBitsPerSecond({ quality, fps: 60, width: 1920, height: 1080 }));
+    assert.ok(at60.referenceVideoBitsPerSecond <= settings.MAX_VIDEO_BITS_PER_SECOND);
   }
   const resolved = settings.resolveRecordSettings({ resolution: "1080p", fps: 60, quality: "high" });
   assert.equal(resolved.summary, "1080p · 60fps · 高清");
@@ -101,59 +109,59 @@ test("60fps raises the recording bitrate 1.25x over the 30fps profile and the su
   assert.deepEqual(settings.resolveRecordSettings({ resolution: "720p", fps: 30, quality: "small" }).transcode, { preset: "veryfast", crf: 26 });
 });
 
-test("high-resolution bitrates scale from output pixels: 1080p and below stay identical, 2K/4K/8K grow sub-linearly and cap at 150 Mbps", () => {
-  // Regression guard: every <=1080p mode keeps the historical exact numbers at both frame rates.
-  for (const resolution of ["original", "720p", "1080p"]) {
-    for (const [fps, bits] of [[30, [6_000_000, 12_000_000, 3_000_000]], [60, [7_500_000, 15_000_000, 3_750_000]]]) {
-      ["standard", "high", "small"].forEach((quality, index) => assert.equal(settings.resolveRecordSettings({ resolution, fps, quality }).videoBitsPerSecond, bits[index], resolution + " " + fps + " " + quality));
+test("final bitrate follows ACTUAL output pixels, not the chosen cap name; settings only exposes base rates and truthful examples", () => {
+  // No resolved settings object may carry a definitive final videoBitsPerSecond: only the renderer (after scaling) and
+  // main (from the delivered canvas size) compute it with the shared pure function.
+  for (const resolution of ["original", "720p", "1080p", "1440p", "2160p", "4320p"]) {
+    for (const fps of [30, 60]) for (const quality of ["standard", "high", "small"]) {
+      const resolved = settings.resolveRecordSettings({ resolution, fps, quality });
+      assert.equal(Object.hasOwn(resolved, "videoBitsPerSecond"), false, resolution + " " + fps + " " + quality);
+      assert.equal(resolved.baseVideoBitsPerSecond, settings.QUALITY_PROFILES[quality].videoBitsPerSecond);
+      assert.equal(resolved.referenceVideoBitsPerSecond, settings.computeVideoBitsPerSecond({ quality, fps, width: 1920, height: 1080 }));
     }
-    assert.equal(settings.resolutionBitrateFactor(resolution), 1);
   }
-  // 30fps high-resolution budgets (standard / high / small), whole-Mbps quantization.
-  const expected30 = {
-    "1440p": [10_000_000, 20_000_000, 5_000_000],
-    "2160p": [20_000_000, 40_000_000, 10_000_000],
-    "4320p": [67_000_000, 134_000_000, 33_000_000],
-  };
-  const expected60 = {
-    "1440p": [12_000_000, 25_000_000, 6_000_000],
-    "2160p": [25_000_000, 50_000_000, 13_000_000],
-    "4320p": [84_000_000, 150_000_000, 42_000_000],
-  };
-  for (const [resolution, bits] of Object.entries(expected30)) {
-    ["standard", "high", "small"].forEach((quality, index) => {
-      const resolved = settings.resolveRecordSettings({ resolution, fps: 30, quality });
-      assert.equal(resolved.videoBitsPerSecond, bits[index], resolution + " 30 " + quality);
-      assert.equal(resolved.baseVideoBitsPerSecond, [6_000_000, 12_000_000, 3_000_000][index]);
-      assert.equal(resolved.audioBitsPerSecond, 128_000);
-      assert.ok(resolved.videoBitsPerSecond <= settings.MAX_VIDEO_BITS_PER_SECOND);
-    });
+  // Core effect: a 1080p-class screen capped at "4K" actually delivers 1728x972 -> Standard stays 6 Mbps, never 20.
+  assert.equal(settings.computeVideoBitsPerSecond({ quality: "standard", fps: 30, width: 1728, height: 972 }), 6_000_000);
+  assert.equal(settings.computeVideoBitsPerSecond({ quality: "standard", fps: 30, width: 1728, height: 972 }), settings.computeVideoBitsPerSecond({ quality: "standard", fps: 30, width: 1920, height: 1080 }));
+  // Original on a real 4K display (actual 3840x2160) gets the pixel-scaled budget: High 40 Mbps, Standard 20, Small 10.
+  assert.equal(settings.computeVideoBitsPerSecond({ quality: "standard", fps: 30, width: 3840, height: 2160 }), 20_000_000);
+  assert.equal(settings.computeVideoBitsPerSecond({ quality: "high", fps: 30, width: 3840, height: 2160 }), 40_000_000);
+  assert.equal(settings.computeVideoBitsPerSecond({ quality: "small", fps: 30, width: 3840, height: 2160 }), 10_000_000);
+  // A 2K-class screen capped at "4K" delivers 2560x1440 -> 2K budgets, independent of the selected cap name.
+  assert.equal(settings.computeVideoBitsPerSecond({ quality: "high", fps: 30, width: 2560, height: 1440 }), 20_000_000);
+  assert.equal(settings.computeVideoBitsPerSecond({ quality: "standard", fps: 30, width: 2560, height: 1440 }), 10_000_000);
+  // Full actual-size matrix at 30/60fps (Standard / High / Small) via the shared function re-exported by settings.
+  const expected30 = { "1728x972": [6_000_000, 12_000_000, 3_000_000], "1920x1080": [6_000_000, 12_000_000, 3_000_000], "2560x1440": [10_000_000, 20_000_000, 5_000_000], "3840x2160": [20_000_000, 40_000_000, 10_000_000], "7680x4320": [67_000_000, 134_000_000, 33_000_000] };
+  const expected60 = { "1728x972": [7_500_000, 15_000_000, 3_750_000], "1920x1080": [7_500_000, 15_000_000, 3_750_000], "2560x1440": [12_000_000, 25_000_000, 6_000_000], "3840x2160": [25_000_000, 50_000_000, 13_000_000], "7680x4320": [84_000_000, 150_000_000, 42_000_000] };
+  for (const [size, bits] of Object.entries(expected30)) {
+    const [width, height] = size.split("x").map(Number);
+    ["standard", "high", "small"].forEach((quality, index) => assert.equal(settings.computeVideoBitsPerSecond({ quality, fps: 30, width, height }), bits[index], size + " 30 " + quality));
   }
-  for (const [resolution, bits] of Object.entries(expected60)) {
-    ["standard", "high", "small"].forEach((quality, index) => {
-      const resolved = settings.resolveRecordSettings({ resolution, fps: 60, quality });
-      assert.equal(resolved.videoBitsPerSecond, bits[index], resolution + " 60 " + quality);
-      assert.ok(resolved.videoBitsPerSecond <= settings.MAX_VIDEO_BITS_PER_SECOND);
-      const at30 = settings.resolveRecordSettings({ resolution, fps: 30, quality }).videoBitsPerSecond;
-      assert.ok(resolved.videoBitsPerSecond > at30, "60fps raises each high-resolution budget");
-    });
+  for (const [size, bits] of Object.entries(expected60)) {
+    const [width, height] = size.split("x").map(Number);
+    ["standard", "high", "small"].forEach((quality, index) => assert.equal(settings.computeVideoBitsPerSecond({ quality, fps: 60, width, height }), bits[index], size + " 60 " + quality));
   }
-  // Sub-linear pixel scaling: 4K = 4x pixels, 8K = 16x pixels, but bitrate factors are ~3.34x and ~11.16x.
+  // Settings examples for the summary are derived from nominal sizes; they explain, never override, the final actual-size rate.
+  const atOriginal = settings.resolveRecordSettings({ resolution: "original", fps: 30, quality: "standard" });
+  assert.deepEqual(atOriginal.bitrateExamples.map((entry) => [entry.label, entry.width, entry.height, entry.videoBitsPerSecond]), [["1080p", 1920, 1080, 6_000_000], ["2K", 2560, 1440, 10_000_000], ["4K", 3840, 2160, 20_000_000], ["8K", 7680, 4320, 67_000_000]]);
+  const at4kHigh = settings.resolveRecordSettings({ resolution: "2160p", fps: 30, quality: "high" });
+  assert.deepEqual(at4kHigh.bitrateExamples.map((entry) => [entry.label, entry.videoBitsPerSecond]), [["1080p", 12_000_000], ["4K", 40_000_000]]);
+  assert.equal(at4kHigh.summary, "4K · 30fps · 高清");
+  const at8kSmall60 = settings.resolveRecordSettings({ resolution: "4320p", fps: 60, quality: "small" });
+  assert.deepEqual(at8kSmall60.bitrateExamples.map((entry) => [entry.label, entry.videoBitsPerSecond]), [["1080p", 3_750_000], ["8K", 42_000_000]]);
+  assert.equal(at8kSmall60.summary, "8K · 60fps · 小文件");
+  assert.deepEqual(settings.resolveRecordSettings({ resolution: "720p", fps: 60, quality: "small" }).bitrateExamples.map((entry) => [entry.label, entry.videoBitsPerSecond]), [["1080p", 3_750_000]], "720p cap can never exceed 1080p pixels, so only the base example applies");
+  // Sub-linear factor helpers still describe nominal pixel scaling; the final function uses actual WxH.
   assert.ok(Math.abs(settings.resolutionBitrateFactor("1440p") - Math.pow((2560 * 1440) / settings.REFERENCE_PIXELS, settings.HIGH_RESOLUTION_PIXEL_EXPONENT)) < 1e-12);
   assert.ok(Math.abs(settings.resolutionBitrateFactor("2160p") - 3.3404) < 0.001);
   assert.ok(Math.abs(settings.resolutionBitrateFactor("4320p") - 11.1579) < 0.001);
-  assert.ok(settings.resolutionBitrateFactor("1080p") < settings.resolutionBitrateFactor("1440p") && settings.resolutionBitrateFactor("1440p") < settings.resolutionBitrateFactor("2160p") && settings.resolutionBitrateFactor("2160p") < settings.resolutionBitrateFactor("4320p"));
-  // 8K High at 60fps would be ~167 Mbps, so it is capped; 30fps remains below the cap.
-  const raw8kHigh60 = 12_000_000 * 1.25 * settings.resolutionBitrateFactor("4320p");
+  const raw8kHigh60 = 12_000_000 * 1.25 * settings.videoBitrateFactor(7680, 4320);
   assert.ok(raw8kHigh60 > 150_000_000);
-  assert.equal(settings.resolveRecordSettings({ resolution: "4320p", fps: 60, quality: "high" }).videoBitsPerSecond, settings.MAX_VIDEO_BITS_PER_SECOND);
-  assert.ok(settings.resolveRecordSettings({ resolution: "4320p", fps: 30, quality: "high" }).videoBitsPerSecond < settings.MAX_VIDEO_BITS_PER_SECOND);
-  // Transcode presets/CRFs do not change with resolution, only the recording bitrate does.
+  assert.equal(settings.computeVideoBitsPerSecond({ quality: "high", fps: 60, width: 7680, height: 4320 }), settings.MAX_VIDEO_BITS_PER_SECOND);
+  // Transcode presets/CRFs do not change with resolution or bitrate.
   assert.deepEqual(settings.resolveRecordSettings({ resolution: "2160p", fps: 30, quality: "high" }).transcode, { preset: "fast", crf: 20 });
   assert.deepEqual(settings.resolveRecordSettings({ resolution: "4320p", fps: 60, quality: "small" }).transcode, { preset: "veryfast", crf: 26 });
   assert.deepEqual(settings.resolveRecordSettings({ resolution: "2160p", fps: 30, quality: "standard" }).transcode, { preset: "veryfast", crf: 23 });
-  assert.equal(settings.resolveRecordSettings({ resolution: "4320p", fps: 60, quality: "small" }).summary, "8K · 60fps · 小文件");
-  assert.equal(settings.resolveRecordSettings({ resolution: "2160p", fps: 30, quality: "high" }).summary, "4K · 30fps · 高清");
 });
 
 test("store persists new high-resolution ids across reloads", (t) => {

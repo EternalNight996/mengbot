@@ -12,6 +12,14 @@
   const DEFAULT_VIDEO_BPS = 6_000_000;
   const DEFAULT_AUDIO_BPS = 128_000;
   const MAX_RECORDING_BYTES = 2 * 1024 * 1024 * 1024;
+  // Recording video bitrate is a function of the ACTUAL encoded canvas size, the quality profile and the frame rate.
+  // <=1080p pixels keep the historical base rates; larger outputs grow sub-linearly by (pixels/1080p)^0.87, then 60fps
+  // adds 1.25x and every profile is capped at 150 Mbps. High-resolution budgets round to whole Mbps.
+  const VIDEO_BITRATE_REFERENCE_PIXELS = 1920 * 1080;
+  const VIDEO_BITRATE_PIXEL_EXPONENT = 0.87;
+  const VIDEO_BITRATE_FPS_FACTOR = Object.freeze({ 30: 1, 60: 1.25 });
+  const MAX_VIDEO_BITS_PER_SECOND = 150_000_000;
+  const QUALITY_BASE_BITS_PER_SECOND = Object.freeze({ standard: 6_000_000, high: 12_000_000, small: 3_000_000 });
   // The recorder always encodes a reliable WebM intermediate. With live audio it asks for Opus alongside VP9/VP8; a
   // video-only recording keeps the plain candidates. The main process later converts the saved WebM to H.264/AAC MP4.
   const RECORDING_MIME_CANDIDATES = [
@@ -107,6 +115,30 @@
     return { width: targetWidth, height: limit, scaled: targetWidth !== width || limit !== height };
   }
 
+  /** Pixel factor from the real output dimensions; anything at or below 1920x1080 (or invalid) is exactly 1. */
+  function videoBitrateFactor(width, height) {
+    const w = Number(width), h = Number(height);
+    if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return 1;
+    const pixels = w * h;
+    if (pixels <= VIDEO_BITRATE_REFERENCE_PIXELS) return 1;
+    return Math.pow(pixels / VIDEO_BITRATE_REFERENCE_PIXELS, VIDEO_BITRATE_PIXEL_EXPONENT);
+  }
+
+  /**
+   * MediaRecorder videoBitsPerSecond for the frame that will actually be encoded (after the resolution cap/scaling).
+   * quality: standard|high|small (defaults standard), fps: 30|60 (only 60 boosts), width/height: actual output canvas px.
+   * 1728x972 / 1920x1080 -> 6/12/3 Mbps; 2560x1440 -> 10/20/5; 3840x2160 -> 20/40/10; 7680x4320 -> 67/134/33 (30fps).
+   */
+  function computeVideoBitsPerSecond(options) {
+    const input = options && typeof options === "object" ? options : {};
+    const base = QUALITY_BASE_BITS_PER_SECOND[input.quality] || QUALITY_BASE_BITS_PER_SECOND.standard;
+    const fpsFactor = Number(input.fps) === 60 ? VIDEO_BITRATE_FPS_FACTOR[60] : VIDEO_BITRATE_FPS_FACTOR[30];
+    const factor = videoBitrateFactor(input.width, input.height);
+    const raw = base * fpsFactor * factor;
+    const rounded = factor > 1 ? Math.round(raw / 1_000_000) * 1_000_000 : Math.round(raw);
+    return Math.min(MAX_VIDEO_BITS_PER_SECOND, rounded);
+  }
+
   /** Place the floating control bar beside the region: below, above, right, left, then clamped inside the work area. */
   function clampControlPosition(region, workArea, barSize) {
     const gap = 10;
@@ -178,6 +210,7 @@
 
   return {
     MAX_RECORDING_MS, DEFAULT_COUNTDOWN_MS, DEFAULT_FPS, DEFAULT_VIDEO_BPS, DEFAULT_AUDIO_BPS, MAX_RECORDING_BYTES, RECORDING_MIME_CANDIDATES,
+    VIDEO_BITRATE_REFERENCE_PIXELS, VIDEO_BITRATE_PIXEL_EXPONENT, VIDEO_BITRATE_FPS_FACTOR, MAX_VIDEO_BITS_PER_SECOND, QUALITY_BASE_BITS_PER_SECOND, videoBitrateFactor, computeVideoBitsPerSecond,
     preferredRecordingMime, formatElapsed, recordFileName, selectionFractions, regionToLogicalRect, cropRectForVideo, scaledCropSize, clampControlPosition,
     createRecorderState, transitionRecorder, recorderElapsed,
   };

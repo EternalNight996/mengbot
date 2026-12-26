@@ -4,6 +4,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const recorderCore = require("./quick-record-core.cjs");
 
 const DEFAULT_RECORD_SETTINGS = Object.freeze({ resolution: "original", fps: 30, quality: "standard" });
 // label is the short summary chip (2K/4K/8K); optionLabel is the full menu wording. Internal ids 1440p/2160p/4320p.
@@ -16,15 +17,14 @@ const RESOLUTION_OPTIONS = Object.freeze([
   Object.freeze({ id: "720p", label: "720p", optionLabel: "720p（1280×720）", maxHeight: 720, nominalWidth: 1280, nominalHeight: 720, experimental: false, hint: "高度上限 720，只缩小不放大" }),
 ]);
 const FPS_OPTIONS = Object.freeze([30, 60]);
-const FPS_BITRATE_FACTOR = Object.freeze({ 30: 1, 60: 1.25 });
-const REFERENCE_PIXELS = 1920 * 1080;
-// High-resolution recording budgets grow sub-linearly with nominal output pixels: factor = max(1, pixels/1080p)^0.87.
-// 1080p and below keep the historical exact 6/12/3 Mbps (×1.25 at 60fps). At 30fps this yields roughly:
-// 2K 10/20/5, 4K 20/40/10, 8K 67/134/33 Mbps (standard/high/small), rounded to whole Mbps for high-res modes.
-const HIGH_RESOLUTION_PIXEL_EXPONENT = 0.87;
-// 60fps multiplies by 1.25; 8K High at 60fps would exceed this, so every profile is capped at 150 Mbps.
-const MAX_VIDEO_BITS_PER_SECOND = 150_000_000;
+const FPS_BITRATE_FACTOR = recorderCore.VIDEO_BITRATE_FPS_FACTOR;
+const REFERENCE_PIXELS = recorderCore.VIDEO_BITRATE_REFERENCE_PIXELS;
+const HIGH_RESOLUTION_PIXEL_EXPONENT = recorderCore.VIDEO_BITRATE_PIXEL_EXPONENT;
+const MAX_VIDEO_BITS_PER_SECOND = recorderCore.MAX_VIDEO_BITS_PER_SECOND;
 const AUDIO_BITS_PER_SECOND = 128_000;
+// The final video bitrate is NOT decided here: it is computed from the ACTUAL encoded canvas size after scaling
+// (core.computeVideoBitsPerSecond). The quality profile only chooses the 1080p-and-below base rate and H.264 CRF/preset;
+// high-resolution examples below come from the same shared pure function.
 const QUALITY_PROFILES = Object.freeze({
   standard: Object.freeze({ id: "standard", label: "标准", videoBitsPerSecond: 6_000_000, crf: 23, preset: "veryfast", hint: "基础6 Mbps（1080p及以下；高分辨率按输出像素提升）· MP4 H.264 CRF23 veryfast" }),
   high: Object.freeze({ id: "high", label: "高清", videoBitsPerSecond: 12_000_000, crf: 20, preset: "fast", hint: "基础12 Mbps（1080p及以下；4K约40、8K约134 Mbps@30fps）· MP4 H.264 CRF20 fast" }),
@@ -52,27 +52,33 @@ function mergeRecordSettings(current, patch) {
   return normalizeRecordSettings(isRecord(patch) ? Object.assign({}, base, patch) : base, base);
 }
 
-/** Pixel-based sub-linear bitrate multiplier; 1080p and below (and "original") are exactly 1 to preserve old behavior. */
+/** Nominal factor for a cap's NOMINAL pixel size (used only for explanatory examples, never for the final recorder bitrate). */
 function resolutionBitrateFactor(resolution) {
   const option = typeof resolution === "string" ? RESOLUTION_OPTIONS.find((candidate) => candidate.id === resolution) : resolution;
   if (!option || !option.nominalWidth || !option.nominalHeight) return 1;
-  const ratio = Math.max(1, (option.nominalWidth * option.nominalHeight) / REFERENCE_PIXELS);
-  return Math.pow(ratio, HIGH_RESOLUTION_PIXEL_EXPONENT);
+  return recorderCore.videoBitrateFactor(option.nominalWidth, option.nominalHeight);
 }
 
-/** Settings -> the concrete recorder/exporter numbers. Defaults reproduce the historical recorder exactly. */
+/** Settings -> recorder/exporter configuration. Final video bitrate is intentionally absent: it depends on actual output pixels. */
 function resolveRecordSettings(settings) {
   const normalized = normalizeRecordSettings(settings);
   const resolution = RESOLUTION_OPTIONS.find((option) => option.id === normalized.resolution) || RESOLUTION_OPTIONS[0];
   const profile = QUALITY_PROFILES[normalized.quality] || QUALITY_PROFILES.standard;
   const fpsFactor = FPS_BITRATE_FACTOR[normalized.fps] || 1;
-  const pixelFactor = resolutionBitrateFactor(resolution);
-  const rawBitsPerSecond = profile.videoBitsPerSecond * fpsFactor * pixelFactor;
-  // 1080p and below keep the exact fractional 60fps values (7.5/15/3.75 Mbps); high-res budgets round to whole Mbps.
-  const videoBitsPerSecond = Math.min(MAX_VIDEO_BITS_PER_SECOND, pixelFactor > 1 ? Math.round(rawBitsPerSecond / 1_000_000) * 1_000_000 : Math.round(rawBitsPerSecond));
+  const example = (option) => ({
+    label: option.label, width: option.nominalWidth, height: option.nominalHeight,
+    videoBitsPerSecond: recorderCore.computeVideoBitsPerSecond({ quality: normalized.quality, fps: normalized.fps, width: option.nominalWidth, height: option.nominalHeight }),
+  });
+  const byId = (id) => RESOLUTION_OPTIONS.find((option) => option.id === id);
+  let examples;
+  if (normalized.resolution === "original") examples = ["1080p", "1440p", "2160p", "4320p"].map((id) => example(byId(id)));
+  else if (resolution.maxHeight <= 1080) examples = [example(byId("1080p"))];
+  else examples = [example(byId("1080p")), example(resolution)];
+  const referenceVideoBitsPerSecond = examples[0].videoBitsPerSecond;
   return Object.assign({}, normalized, {
     resolutionLabel: resolution.label, resolutionOptionLabel: resolution.optionLabel, maxHeight: resolution.maxHeight, experimental: resolution.experimental === true,
-    qualityLabel: profile.label, videoBitsPerSecond, baseVideoBitsPerSecond: profile.videoBitsPerSecond, bitrateFactor: pixelFactor, audioBitsPerSecond: AUDIO_BITS_PER_SECOND,
+    qualityLabel: profile.label, baseVideoBitsPerSecond: profile.videoBitsPerSecond, fpsBitrateFactor: fpsFactor, referenceVideoBitsPerSecond, bitrateExamples: examples,
+    audioBitsPerSecond: AUDIO_BITS_PER_SECOND,
     transcode: { preset: profile.preset, crf: profile.crf },
     summary: resolution.label + " · " + normalized.fps + "fps · " + profile.label,
   });
@@ -108,4 +114,5 @@ function createRecordSettingsStore(file, options = {}) {
 module.exports = {
   DEFAULT_RECORD_SETTINGS, RESOLUTION_OPTIONS, FPS_OPTIONS, FPS_BITRATE_FACTOR, REFERENCE_PIXELS, HIGH_RESOLUTION_PIXEL_EXPONENT, MAX_VIDEO_BITS_PER_SECOND, AUDIO_BITS_PER_SECOND, QUALITY_PROFILES,
   normalizeRecordSettings, mergeRecordSettings, resolutionBitrateFactor, resolveRecordSettings, createRecordSettingsStore,
+  computeVideoBitsPerSecond: recorderCore.computeVideoBitsPerSecond, videoBitrateFactor: recorderCore.videoBitrateFactor,
 };

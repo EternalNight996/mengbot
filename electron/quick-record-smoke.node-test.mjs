@@ -67,7 +67,10 @@ test("real Electron recorder crops the pinned screen, pauses/resumes and saves a
   assert.equal(result.recorderApplied.observed.recorderFps, 30);
   assert.equal(result.recorderApplied.observed.requestedFps, 30);
   assert.equal(result.recorderApplied.observed.captureFps, 30);
-  assert.equal(result.recorderApplied.observed.requestedVideoBitsPerSecond, 6_000_000);
+  assert.equal(result.recorderApplied.observed.rendererVideoBitsPerSecond, 6_000_000);
+  assert.equal(result.recorderApplied.observed.mainRecomputedVideoBitsPerSecond, 6_000_000);
+  assert.equal(result.recorderApplied.observed.pixelBitrateFactor, 1);
+  assert.equal(result.recorderApplied.expectedActualBitsPerSecond, 6_000_000);
   assert.deepEqual(result.recorderApplied.expectedTarget, { width: 960, height: 540, scaled: false });
   if (result.finalFile.format === "mp4" && result.finalProbe) {
     assert.equal(result.finalProbe.videoCodec, "h264");

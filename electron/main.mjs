@@ -2867,9 +2867,11 @@ ipcMain.handle("quick-record-window:init", (event) => {
   const settings = active.settings;
   return {
     region: active.fractions, fps: settings.fps, countdownMs: quickRecordCore.DEFAULT_COUNTDOWN_MS,
-    maxDurationMs: quickRecordCore.MAX_RECORDING_MS, videoBitsPerSecond: settings.videoBitsPerSecond, audioBitsPerSecond: settings.audioBitsPerSecond,
+    maxDurationMs: quickRecordCore.MAX_RECORDING_MS, audioBitsPerSecond: settings.audioBitsPerSecond,
+    baseVideoBitsPerSecond: settings.baseVideoBitsPerSecond, referenceVideoBitsPerSecond: settings.referenceVideoBitsPerSecond, fpsBitrateFactor: settings.fpsBitrateFactor,
     mimeCandidates: quickRecordCore.RECORDING_MIME_CANDIDATES, audio: { system: process.platform === "win32" },
-    settings: { resolution: settings.resolution, resolutionLabel: settings.resolutionLabel, maxHeight: settings.maxHeight, fps: settings.fps, quality: settings.quality, qualityLabel: settings.qualityLabel, videoBitsPerSecond: settings.videoBitsPerSecond, transcode: settings.transcode, summary: settings.summary },
+    // No final videoBitsPerSecond here: the renderer computes it from the actual scaled canvas size with the shared pure function.
+    settings: { resolution: settings.resolution, resolutionLabel: settings.resolutionLabel, maxHeight: settings.maxHeight, experimental: settings.experimental, fps: settings.fps, quality: settings.quality, qualityLabel: settings.qualityLabel, baseVideoBitsPerSecond: settings.baseVideoBitsPerSecond, referenceVideoBitsPerSecond: settings.referenceVideoBitsPerSecond, bitrateExamples: settings.bitrateExamples, transcode: settings.transcode, summary: settings.summary },
   };
 });
 ipcMain.handle("quick-record-window:save", async (event, payload) => {
@@ -2894,6 +2896,14 @@ ipcMain.handle("quick-record-window:save", async (event, payload) => {
     const observedFps = recorderReportedFps === 30 || recorderReportedFps === 60 ? recorderReportedFps : settings.fps;
     const constraintFps = settings.fps;
     const captureFps = Number(payload?.captureFps) === 30 || Number(payload?.captureFps) === 60 ? Number(payload.captureFps) : settings.fps;
+    // Recompute the recorder bitrate independently from the ACTUAL delivered canvas size + observed fps + trusted quality.
+    // This is the same pure function the renderer calls, so saved metadata can never claim a size-based rate that was not used.
+    const videoBitsPerSecond = quickRecordCore.computeVideoBitsPerSecond({ quality: settings.quality, fps: observedFps, width, height });
+    const pixelBitrateFactor = quickRecordCore.videoBitrateFactor(width, height);
+    const actualPixels = Math.max(1, width * height);
+    const bitsPerPixelPerFrame = videoBitsPerSecond / (actualPixels * observedFps);
+    const recorderReportedBits = Number(payload?.videoBitsPerSecond);
+    if (Number.isFinite(recorderReportedBits) && Math.round(recorderReportedBits) !== videoBitsPerSecond) slog(`quick record bitrate mismatch: renderer=${Math.round(recorderReportedBits)} main=${videoBitsPerSecond} (${width}x${height}@${observedFps})`);
     const directory = quickRecordOutputDir();
     await fs.promises.mkdir(directory, { recursive: true });
     const baseName = quickRecordExport.uniqueRecordingBaseName(directory, new Date(), fs.existsSync);
@@ -2916,7 +2926,8 @@ ipcMain.handle("quick-record-window:save", async (event, payload) => {
       mimeType: result.mimeType, format: result.format, audio, fallbackReason: result.fallbackReason ?? null, transcoded: result.format === "mp4",
       sourceWidth, sourceHeight, fps: observedFps, configuredFps: settings.fps, requestedFps: constraintFps, captureFps, quality: settings.quality, qualityLabel: settings.qualityLabel,
       resolution: settings.resolution, resolutionLabel: settings.resolutionLabel, maxHeight: settings.maxHeight,
-      preset: settings.transcode.preset, crf: settings.transcode.crf, videoBitsPerSecond: settings.videoBitsPerSecond, audioBitsPerSecond: settings.audioBitsPerSecond,
+      preset: settings.transcode.preset, crf: settings.transcode.crf, videoBitsPerSecond, baseBitsPerPixel: bitsPerPixelPerFrame, bitsPerPixelPerFrame, bitsPerPixelPerSecond: videoBitsPerSecond / actualPixels, pixelBitrateFactor,
+      recorderReportedVideoBitsPerSecond: Number.isFinite(recorderReportedBits) ? Math.round(recorderReportedBits) : null, baseVideoBitsPerSecond: settings.baseVideoBitsPerSecond, audioBitsPerSecond: settings.audioBitsPerSecond,
       scaled: width !== sourceWidth || height !== sourceHeight, settingsSummary: settings.summary,
     };
     active.saved = info;

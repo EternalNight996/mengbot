@@ -45,7 +45,8 @@ test("High + 720p cap: real recording is downscaled at capture time to 1280x720,
   assert.equal(result.settingsObserved.barSummaryHidden, false);
   const applied = result.recorderApplied;
   assert.equal(applied.requested.maxHeight, 720);
-  assert.equal(applied.requested.videoBitsPerSecond, 12_000_000);
+  assert.equal(applied.requested.baseVideoBitsPerSecond, 12_000_000);
+  assert.equal(applied.requested.referenceVideoBitsPerSecond, 12_000_000);
   assert.equal(applied.requested.fps, 30);
   assert.deepEqual(applied.requested.transcode, { preset: "fast", crf: 20 });
   // Source crop on a 1920x1080 primary at 90% coverage: 1728x972 > 720p => downscaled with aspect ratio to 1280x720.
@@ -54,7 +55,11 @@ test("High + 720p cap: real recording is downscaled at capture time to 1280x720,
   assert.equal(applied.observed.recorderFps, 30);
   assert.equal(applied.observed.requestedFps, 30);
   assert.equal(applied.observed.captureFps, 30);
-  assert.equal(applied.observed.requestedVideoBitsPerSecond, 12_000_000);
+  // Actual 1280x720 is below 1080p, so High keeps its 12 Mbps base; renderer and main-style recompute agree.
+  assert.equal(applied.observed.rendererVideoBitsPerSecond, 12_000_000);
+  assert.equal(applied.observed.mainRecomputedVideoBitsPerSecond, 12_000_000);
+  assert.equal(applied.observed.pixelBitrateFactor, 1);
+  assert.equal(applied.expectedActualBitsPerSecond, 12_000_000);
   assert.equal(result.finalFile.format, "mp4");
   assert.equal(result.finalProbe.videoCodec, "h264");
   assert.equal(result.finalProbe.pixFmt, "yuv420p");
@@ -65,14 +70,16 @@ test("High + 720p cap: real recording is downscaled at capture time to 1280x720,
   assert.equal(result.finalFile.audio.mic, true);
 });
 
-test("4K option on an ordinary 1080p-class screen: never upscales, yet applies the 4K pixel-scaled 20 Mbps budget and exports H.264", { skip: process.platform === "win32" || process.platform === "darwin" ? false : "desktop smoke runs on Windows/macOS", timeout: 120_000 }, (t) => {
+test("4K cap on an ordinary 1080p-class screen: actual 1728x972 output stays on the 6 Mbps Standard budget (not nominal 20 Mbps) and exports H.264", { skip: process.platform === "win32" || process.platform === "darwin" ? false : "desktop smoke runs on Windows/macOS", timeout: 120_000 }, (t) => {
   const result = runProfile(t, { resolution: "2160p", fps: 30, quality: "standard" }, 0.9);
   if (!result) return;
   assert.equal(result.settingsObserved.barSummary, "4K · 30fps · 标准");
+  assert.deepEqual(result.settingsObserved.examples.map((entry) => [entry.label, entry.videoBitsPerSecond]), [["1080p", 6_000_000], ["4K", 20_000_000]], "summary examples describe nominal sizes only");
   const applied = result.recorderApplied;
   assert.equal(applied.requested.maxHeight, 2160);
   assert.equal(applied.requested.fps, 30);
-  assert.equal(applied.requested.videoBitsPerSecond, 20_000_000, "4K Standard at 30fps uses the pixel-scaled budget");
+  assert.equal(applied.requested.baseVideoBitsPerSecond, 6_000_000);
+  assert.equal(applied.requested.referenceVideoBitsPerSecond, 6_000_000);
   assert.deepEqual(applied.requested.transcode, { preset: "veryfast", crf: 23 });
   // The physical 1920x1080 screen only provides a 1728x972 crop: selecting 4K must not invent pixels.
   assert.deepEqual([applied.observed.sourceWidth, applied.observed.sourceHeight], [1728, 972]);
@@ -81,7 +88,13 @@ test("4K option on an ordinary 1080p-class screen: never upscales, yet applies t
   assert.equal(applied.observed.recorderFps, 30);
   assert.equal(applied.observed.requestedFps, 30);
   assert.equal(applied.observed.captureFps, 30);
-  assert.equal(applied.observed.requestedVideoBitsPerSecond, 20_000_000);
+  // THE core rule: actual output pixels <= 1080p -> factor 1. Renderer and main-style recompute both stay at 6 Mbps.
+  assert.equal(applied.observed.rendererVideoBitsPerSecond, 6_000_000, "renderer MediaRecorder bitrate follows actual 1728x972 output, not the 4K cap name");
+  assert.equal(applied.observed.mainRecomputedVideoBitsPerSecond, 6_000_000, "main-style metadata recompute agrees");
+  assert.equal(applied.expectedActualBitsPerSecond, 6_000_000);
+  assert.notEqual(applied.observed.rendererVideoBitsPerSecond, 20_000_000);
+  assert.equal(applied.observed.pixelBitrateFactor, 1);
+  assert.ok(applied.observed.baseBitsPerPixel > 0.05 && applied.observed.baseBitsPerPixel < 0.2, "records real bits-per-pixel metadata: " + applied.observed.baseBitsPerPixel);
   assert.equal(result.finalFile.format, "mp4");
   assert.equal(result.finalProbe.videoCodec, "h264");
   assert.equal(result.finalProbe.pixFmt, "yuv420p");
@@ -97,14 +110,19 @@ test("Original + 60fps + Small: real recording keeps source size, applies 60fps 
   const applied = result.recorderApplied;
   assert.equal(applied.requested.maxHeight, null);
   assert.equal(applied.requested.fps, 60);
-  assert.equal(applied.requested.videoBitsPerSecond, 3_750_000);
+  assert.equal(applied.requested.baseVideoBitsPerSecond, 3_000_000);
+  assert.equal(applied.requested.referenceVideoBitsPerSecond, 3_750_000);
   assert.deepEqual(applied.requested.transcode, { preset: "veryfast", crf: 26 });
   assert.deepEqual([applied.observed.sourceWidth, applied.observed.sourceHeight], [960, 540]);
   assert.deepEqual([applied.observed.targetWidth, applied.observed.targetHeight], [960, 540], "never upscaled");
   assert.equal(applied.observed.recorderFps, 60);
   assert.equal(applied.observed.requestedFps, 60);
   assert.equal(applied.observed.captureFps, 60);
-  assert.equal(applied.observed.requestedVideoBitsPerSecond, 3_750_000);
+  // Original on a 1080p-class screen actually outputs 960x540, so even 60fps Small stays at the historical 3.75 Mbps.
+  assert.equal(applied.observed.rendererVideoBitsPerSecond, 3_750_000);
+  assert.equal(applied.observed.mainRecomputedVideoBitsPerSecond, 3_750_000);
+  assert.equal(applied.observed.pixelBitrateFactor, 1);
+  assert.equal(applied.expectedActualBitsPerSecond, 3_750_000);
   assert.equal(result.finalFile.format, "mp4");
   assert.equal(result.finalProbe.videoCodec, "h264");
   assert.equal(result.finalProbe.pixFmt, "yuv420p");

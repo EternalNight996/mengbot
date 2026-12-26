@@ -162,6 +162,64 @@ test("scaledCropSize covers the 2K/4K/8K caps: exact targets, no upscaling on sm
   assert.equal(ultrawide.scaled, true);
 });
 
+test("computeVideoBitsPerSecond uses the ACTUAL output width x height: <=1080p base rates, 2K/4K/8K pixel scaling, 60fps and 150 Mbps cap", () => {
+  // Actual encoded canvas sizes, not the selected cap name. Standard/High/Small at 30 and 60 fps.
+  const matrix = [
+    [[1728, 972], [6_000_000, 12_000_000, 3_000_000], [7_500_000, 15_000_000, 3_750_000]],
+    [[1920, 1080], [6_000_000, 12_000_000, 3_000_000], [7_500_000, 15_000_000, 3_750_000]],
+    [[2560, 1440], [10_000_000, 20_000_000, 5_000_000], [12_000_000, 25_000_000, 6_000_000]],
+    [[3840, 2160], [20_000_000, 40_000_000, 10_000_000], [25_000_000, 50_000_000, 13_000_000]],
+    [[7680, 4320], [67_000_000, 134_000_000, 33_000_000], [84_000_000, 150_000_000, 42_000_000]],
+  ];
+  for (const [[width, height], at30, at60] of matrix) {
+    ["standard", "high", "small"].forEach((quality, index) => {
+      assert.equal(core.computeVideoBitsPerSecond({ quality, fps: 30, width, height }), at30[index], width + "x" + height + " 30 " + quality);
+      assert.equal(core.computeVideoBitsPerSecond({ quality, fps: 60, width, height }), at60[index], width + "x" + height + " 60 " + quality);
+      assert.ok(core.computeVideoBitsPerSecond({ quality, fps: 60, width, height }) <= core.MAX_VIDEO_BITS_PER_SECOND);
+    });
+  }
+  // Exactly 1080p pixels is the unchanged base boundary; below/at 1080p the factor is exactly 1 (incl. typical 16:10/4:3/odd crops).
+  assert.equal(core.videoBitrateFactor(1920, 1080), 1);
+  assert.equal(core.videoBitrateFactor(1728, 972), 1);
+  assert.equal(core.videoBitrateFactor(960, 540), 1);
+  assert.equal(core.videoBitrateFactor(1440, 1080), 1);
+  assert.equal(core.videoBitrateFactor(1280, 1024), 1);
+  assert.equal(core.videoBitrateFactor(1919, 1079), 1);
+  assert.equal(core.computeVideoBitsPerSecond({ quality: "small", fps: 60, width: 960, height: 540 }), 3_750_000, "existing Original+60fps+Small result is unchanged");
+  assert.equal(core.computeVideoBitsPerSecond({ quality: "high", fps: 30, width: 1280, height: 720 }), 12_000_000, "existing 720p High result is unchanged");
+  // Just above 1080p starts the sub-linear pixel factor; high-res results quantize to whole Mbps (60fps still x1.25).
+  assert.ok(core.videoBitrateFactor(1921, 1080) > 1 && core.videoBitrateFactor(1920, 1081) > 1);
+  assert.ok(Math.abs(core.videoBitrateFactor(2560, 1440) - 1.6497) < 0.001);
+  assert.ok(Math.abs(core.videoBitrateFactor(3840, 2160) - 3.3404) < 0.001);
+  assert.ok(Math.abs(core.videoBitrateFactor(7680, 4320) - 11.1579) < 0.001);
+  assert.ok(core.videoBitrateFactor(3840, 2160) < core.videoBitrateFactor(7680, 4320) && core.videoBitrateFactor(3840, 2160) < 4, "sub-linear vs raw pixel ratio 4x/16x");
+  assert.equal(core.computeVideoBitsPerSecond({ quality: "standard", fps: 30, width: 1921, height: 1080 }), 6_000_000);
+  assert.equal(core.computeVideoBitsPerSecond({ quality: "standard", fps: 60, width: 1921, height: 1080 }), 8_000_000);
+  // Odd / non-16:9 dimensions are accepted as actual pixel counts and quantized to whole Mbps above 1080p.
+  const odd = core.computeVideoBitsPerSecond({ quality: "standard", fps: 30, width: 1919, height: 1081 });
+  assert.equal(odd % 1_000_000, 0);
+  assert.ok(odd >= 6_000_000 && odd <= 8_000_000);
+  assert.equal(core.computeVideoBitsPerSecond({ quality: "high", fps: 30, width: 3440, height: 1440 }) % 1_000_000, 0);
+  assert.ok(core.computeVideoBitsPerSecond({ quality: "high", fps: 30, width: 3440, height: 1440 }) > 25_000_000);
+  // 8K High at 60fps would be ~167 Mbps from the raw formula; it is capped at 150 Mbps. 30fps stays below the cap.
+  const raw8kHigh60 = 12_000_000 * 1.25 * core.videoBitrateFactor(7680, 4320);
+  assert.ok(raw8kHigh60 > 150_000_000);
+  assert.equal(core.computeVideoBitsPerSecond({ quality: "high", fps: 60, width: 7680, height: 4320 }), core.MAX_VIDEO_BITS_PER_SECOND);
+  assert.ok(core.computeVideoBitsPerSecond({ quality: "high", fps: 30, width: 7680, height: 4320 }) < core.MAX_VIDEO_BITS_PER_SECOND);
+  // Larger actual pixels never lower the budget; more efficient quality profiles keep their ordering.
+  for (const quality of ["standard", "high", "small"]) {
+    assert.ok(core.computeVideoBitsPerSecond({ quality, fps: 30, width: 3840, height: 2160 }) > core.computeVideoBitsPerSecond({ quality, fps: 30, width: 1920, height: 1080 }));
+    assert.ok(core.computeVideoBitsPerSecond({ quality, fps: 60, width: 3840, height: 2160 }) > core.computeVideoBitsPerSecond({ quality, fps: 30, width: 3840, height: 2160 }));
+  }
+  assert.ok(core.computeVideoBitsPerSecond({ quality: "high", fps: 30, width: 1920, height: 1080 }) > core.computeVideoBitsPerSecond({ quality: "standard", fps: 30, width: 1920, height: 1080 }));
+  assert.ok(core.computeVideoBitsPerSecond({ quality: "standard", fps: 30, width: 1920, height: 1080 }) > core.computeVideoBitsPerSecond({ quality: "small", fps: 30, width: 1920, height: 1080 }));
+  // Invalid/missing dimensions never scale; unknown quality falls back to standard, only 60fps gets the boost.
+  assert.equal(core.computeVideoBitsPerSecond({ quality: "high", fps: 30, width: 0, height: 0 }), 12_000_000);
+  assert.equal(core.computeVideoBitsPerSecond({ quality: "bogus", fps: 30, width: 3840, height: 2160 }), 20_000_000);
+  assert.equal(core.computeVideoBitsPerSecond({ quality: "standard", fps: 45, width: 1920, height: 1080 }), 6_000_000);
+  assert.equal(core.computeVideoBitsPerSecond(), 6_000_000);
+});
+
 test("clampControlPosition prefers outside the region and stays inside the work area", () => {
   const bar = { width: 430, height: 52 };
   const workArea = { x: 0, y: 0, width: 1920, height: 1040 };

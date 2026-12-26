@@ -32,6 +32,8 @@
   var outputSize = null;
   var constraintFps = core.DEFAULT_FPS;
   var captureFps = core.DEFAULT_FPS;
+  var finalVideoBitsPerSecond = core.DEFAULT_VIDEO_BPS;
+  var actualBitratePixelFactor = 1;
   var recordingStartedAtEpoch = 0;
   var recordingStoppedAtEpoch = 0;
   var recorder = null;
@@ -216,7 +218,9 @@
       var result = await native.save({
         bytes: bytes, mimeType: blob.type || mimeType, durationMs: state.elapsedMs,
         width: canvas ? canvas.width : 0, height: canvas ? canvas.height : 0, sourceWidth: crop ? crop.width : 0, sourceHeight: crop ? crop.height : 0,
-        fps: captureFps, requestedFps: constraintFps, captureFps: captureFps, videoBitsPerSecond: Number(config.videoBitsPerSecond) || core.DEFAULT_VIDEO_BPS, audio: audioInfo, audioTrack: hadAudioTrack,
+        fps: captureFps, requestedFps: constraintFps, captureFps: captureFps, videoBitsPerSecond: finalVideoBitsPerSecond,
+        outputWidth: canvas ? canvas.width : 0, outputHeight: canvas ? canvas.height : 0, pixelBitrateFactor: actualBitratePixelFactor,
+        baseBitsPerPixel: finalVideoBitsPerSecond / Math.max(1, (canvas ? canvas.width : 1) * (canvas ? canvas.height : 1) * captureFps), audio: audioInfo, audioTrack: hadAudioTrack,
         startedAtEpochMs: recordingStartedAtEpoch, stoppedAtEpochMs: recordingStoppedAtEpoch || Date.now(),
       });
       if (result && result.ok) {
@@ -249,9 +253,15 @@
     if (typeof MediaRecorder === "undefined" || !supported) { void fail("unsupported-media-recorder"); return; }
     try {
       captureFps = Number(config.fps) || core.DEFAULT_FPS;
+      // The quality profile only picks the base rate/CRF/preset. Bitrate follows the ACTUAL output canvas pixels after
+      // the resolution cap was applied (e.g. a 1080p screen capped at 4K still delivers 1728x972 -> 6 Mbps Standard).
+      var encodedWidth = outputSize ? outputSize.width : canvas.width;
+      var encodedHeight = outputSize ? outputSize.height : canvas.height;
+      finalVideoBitsPerSecond = core.computeVideoBitsPerSecond({ quality: config.settings ? config.settings.quality : "standard", fps: captureFps, width: encodedWidth, height: encodedHeight });
+      actualBitratePixelFactor = core.videoBitrateFactor(encodedWidth, encodedHeight);
       canvasStream = canvas.captureStream(captureFps);
       if (hasAudio) canvasStream.addTrack(mixedAudio[0]);
-      var options = { mimeType: supported, videoBitsPerSecond: Number(config.videoBitsPerSecond) || core.DEFAULT_VIDEO_BPS };
+      var options = { mimeType: supported, videoBitsPerSecond: finalVideoBitsPerSecond };
       if (hasAudio) options.audioBitsPerSecond = Number(config.audioBitsPerSecond) || core.DEFAULT_AUDIO_BPS;
       recorder = new MediaRecorder(canvasStream, options);
       mimeType = recorder.mimeType || supported;

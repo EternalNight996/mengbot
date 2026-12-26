@@ -108,6 +108,8 @@ export function ScreenRecordingSettings() {
   };
 
   if (!recordSettingsBridge()) return null;
+  const formatMbps = (bits: number) => String(Math.round(bits / 10_000) / 100);
+  const examples = (view?.bitrateExamples ?? []).map((example) => t("settings.screenRecording.bitrateExample", { label: example.label, bitrate: formatMbps(example.videoBitsPerSecond) })).join(" / ");
   return (
     <Card title={t("settings.screenRecording.title")} subtitle={t("settings.screenRecording.subtitle")}>
       {!view ? (
@@ -148,7 +150,7 @@ export function ScreenRecordingSettings() {
           </div>
           <div className="rounded-lg bg-ink/[0.04] px-3 py-2.5 text-[12px] leading-relaxed text-ink-secondary">
             <div data-testid="recording-settings-summary" role="status" className="font-medium text-ink">
-              {t("settings.screenRecording.summary", { summary: view.summary, bitrate: String(Math.round(view.videoBitsPerSecond / 10_000) / 100), crf: view.transcode.crf, preset: view.transcode.preset })}
+              {t("settings.screenRecording.summary", { summary: view.summary, examples, crf: view.transcode.crf, preset: view.transcode.preset })}
             </div>
             <div className="mt-1">{t("settings.screenRecording.resolution.hint")}</div>
             <div className="mt-1">{t("settings.screenRecording.fps.hint")}</div>

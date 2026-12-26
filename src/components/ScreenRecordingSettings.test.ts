@@ -13,19 +13,22 @@ const profiles: Record<string, { label: string; bitrate: number; crf: number; pr
   small: { label: "小文件", bitrate: 3_000_000, crf: 26, preset: "veryfast" },
 };
 const resolutionLabels: Record<QuickRecordResolution, string> = { original: "原始", "1440p": "2K", "2160p": "4K", "4320p": "8K", "1080p": "1080p", "720p": "720p" };
-const nominalPixels: Partial<Record<QuickRecordResolution, number>> = { "1440p": 2560 * 1440, "2160p": 3840 * 2160, "4320p": 7680 * 4320 };
-/** Mirrors electron/quick-record-settings.cjs: unchanged <=1080p, sub-linear pixel factor (^0.87), 60fps ×1.25, 150 Mbps cap. */
-function bitrateFor(settingsLike: QuickRecordSettings): number {
-  const profile = profiles[settingsLike.quality]!;
-  const pixels = nominalPixels[settingsLike.resolution];
-  const factor = pixels ? Math.pow(Math.max(1, pixels / (1920 * 1080)), 0.87) : 1;
-  const raw = profile.bitrate * (settingsLike.fps === 60 ? 1.25 : 1) * factor;
-  return Math.min(150_000_000, factor > 1 ? Math.round(raw / 1_000_000) * 1_000_000 : raw);
+const nominalSizes: Record<string, [number, number]> = { "1080p": [1920, 1080], "2K": [2560, 1440], "4K": [3840, 2160], "8K": [7680, 4320] };
+/** Mirrors core.computeVideoBitsPerSecond for ACTUAL output width x height: <=1080p exact base, larger sub-linear (^0.87), 60fps ×1.25, 150 Mbps cap. */
+function actualBits(quality: QuickRecordQuality, fps: 30 | 60, width: number, height: number): number {
+  const profile = profiles[quality]!;
+  const factor = Math.pow(Math.max(1, (width * height) / (1920 * 1080)), 0.87);
+  const raw = profile.bitrate * (fps === 60 ? 1.25 : 1) * factor;
+  return Math.min(150_000_000, factor > 1 ? Math.round(raw / 1_000_000) * 1_000_000 : Math.round(raw));
 }
 function viewOf(settings: QuickRecordSettings): QuickRecordSettingsView {
   const profile = profiles[settings.quality]!;
   const label = resolutionLabels[settings.resolution];
-  return { ...settings, resolutionLabel: label, maxHeight: settings.resolution === "original" ? null : Number.parseInt(settings.resolution, 10), qualityLabel: profile.label, videoBitsPerSecond: bitrateFor(settings), audioBitsPerSecond: 128_000, transcode: { crf: profile.crf, preset: profile.preset }, summary: label + " · " + settings.fps + "fps · " + profile.label };
+  const example = (exampleLabel: string) => { const [width, height] = nominalSizes[exampleLabel]!; return { label: exampleLabel, width, height, videoBitsPerSecond: actualBits(settings.quality, settings.fps, width, height) }; };
+  const examples = settings.resolution === "original" ? ["1080p", "2K", "4K", "8K"].map(example)
+    : ["1080p", "720p", "1080p"].includes(settings.resolution) ? [example("1080p")] : [example("1080p"), example(label)];
+  // No final videoBitsPerSecond: only the base/reference rates and explanatory nominal examples exist before recording.
+  return { ...settings, resolutionLabel: label, maxHeight: settings.resolution === "original" ? null : Number.parseInt(settings.resolution, 10), qualityLabel: profile.label, baseVideoBitsPerSecond: profile.bitrate, fpsBitrateFactor: settings.fps === 60 ? 1.25 : 1, referenceVideoBitsPerSecond: actualBits(settings.quality, settings.fps, 1920, 1080), bitrateExamples: examples, audioBitsPerSecond: 128_000, transcode: { crf: profile.crf, preset: profile.preset }, summary: label + " · " + settings.fps + "fps · " + profile.label };
 }
 
 let settings: QuickRecordSettings;
@@ -79,6 +82,9 @@ describe("Settings → Screen recording", () => {
     expect(button("recording-quality-high").textContent).toBe("High");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("原始 · 30fps · 标准");
     expect(host.textContent).toContain("6 Mbps");
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("final bitrate is calculated from the actual output pixels");
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("2K ≈10 Mbps");
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("4K ≈20 Mbps");
     expect(host.textContent).toContain("H.264 CRF23 veryfast");
     expect(host.textContent).toContain("screenshot selection toolbar");
   });
@@ -118,6 +124,12 @@ describe("Settings → Screen recording", () => {
     expect(host.querySelector("[data-screen-recording-settings]")?.getAttribute("data-recording-summary")).toBe("4K · 30fps · 标准");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("20 Mbps");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("H.264 CRF23 veryfast");
+    // A 4K CAP with Standard is phrased as base + example, not as a fixed final bitrate; actual output decides.
+    const fourKStatus = host.querySelector('[role="status"]')?.textContent ?? "";
+    expect(fourKStatus).toContain("selected cap 4K · 30fps · 标准");
+    expect(fourKStatus).toContain("1080p ≈6 Mbps");
+    expect(fourKStatus).toContain("4K ≈20 Mbps");
+    expect(fourKStatus).not.toContain("· 20 Mbps recording");
     expect(button("recording-resolution-2160p").getAttribute("aria-checked")).toBe("true");
 
     flushSync(() => button("recording-fps-60").click());
