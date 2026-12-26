@@ -37,7 +37,7 @@ contextBridge.exposeInMainWorld("jarvisOrb", {
   /** Expand (double click, Expand button) or exit: both give the main window back. */
   restore: () => ipcRenderer.send("jarvis-orb:restore"),
   updateSettings: (patch) => ipcRenderer.invoke("jarvis-orb:settings-set", {
-    ...(patch && typeof patch === "object" ? { size: patch.size, opacity: patch.opacity, rememberPosition: patch.rememberPosition } : {}),
+    ...(patch && typeof patch === "object" ? { size: patch.size, opacity: patch.opacity, rememberPosition: patch.rememberPosition, enabled: patch.enabled, autoOrb: patch.autoOrb, showWave: patch.showWave, showCaptions: patch.showCaptions, autoCollapse: patch.autoCollapse, alwaysOnTop: patch.alwaysOnTop } : {}),
   }),
   contextMenu: (labels) => ipcRenderer.send("jarvis-orb:menu", labels && typeof labels === "object" ? {
     expand: typeof labels.expand === "string" ? labels.expand.slice(0, 48) : "",

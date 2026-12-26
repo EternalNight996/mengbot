@@ -909,7 +909,7 @@ describe("the live call's capture and playback audio", () => {
     // Partial updates of the same words never hang up, never become a barge-in and keep the reply playing.
     socket.deliver({ kind: "transcript", role: "user", text: "结束通话" });
     socket.deliver({ kind: "transcript", role: "user", text: "结束通话", final: false, transcriptKind: "updated" });
-    expect(handlers.onCaption).toHaveBeenLastCalledWith("user", "结束通话");
+    expect(handlers.onCaption).toHaveBeenLastCalledWith("user", "结束通话", { final: false, kind: "updated" });
     expect(handlers.onEnded).not.toHaveBeenCalled();
     expect(player.bufferSources[0]!.stop).not.toHaveBeenCalled();
     expect(socket.messages).toEqual([]);

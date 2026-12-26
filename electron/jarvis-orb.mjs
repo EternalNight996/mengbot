@@ -4,7 +4,22 @@
 import fs from "node:fs";
 import path from "node:path";
 
-export const ORB_LAYOUT = Object.freeze({ panelWidth: 268, panelHeight: 156, gap: 10 });
+/**
+ * Breathing floating strip geometry: the ball keeps its own square screen rectangle and the window grows sideways by the
+ * strip content width (308 px) to about 420 x 132 at the default 112 px ball. Height never drops below 132 px; a larger
+ * ball lifts the strip by `lift` px so the strip still shows above it.
+ */
+export const ORB_LAYOUT = Object.freeze({ contentWidth: 308, minHeight: 132, lift: 20 });
+/** Boolean floating preferences: every one defaults ON, including for older jars that predate them. */
+export const ORB_BOOLEAN_SETTINGS = Object.freeze(["enabled", "autoOrb", "showWave", "showCaptions", "autoCollapse", "alwaysOnTop"]);
+const ORB_PATCH_KEYS = Object.freeze(["size", "opacity", "rememberPosition", "enabled", "autoOrb", "showWave", "showCaptions", "autoCollapse", "alwaysOnTop"]);
+/** Whitelists a settings patch from either the orb page or the app page; unknown keys and positions are never accepted. */
+export function pickOrbSettingsPatch(patch) {
+  const out = {};
+  if (!patch || typeof patch !== "object") return out;
+  for (const key of ORB_PATCH_KEYS) if (patch[key] !== undefined) out[key] = patch[key];
+  return out;
+}
 /** Corner of the expanded window that holds the ball: bottom-right by default, mirrored only to keep the ball on screen. */
 export const ORB_PLACEMENT_DEFAULT = Object.freeze({ horizontal: "right", vertical: "bottom" });
 export const ORB_ALWAYS_ON_TOP_LEVEL = "screen-saver";
@@ -34,7 +49,12 @@ export function normalizeOrbSettings(input, base = {}) {
   const rememberPosition = typeof source.rememberPosition === "boolean" ? source.rememberPosition : fallback.rememberPosition;
   const raw = source.position === undefined ? fallback.position : source.position;
   const position = raw && finite(raw.x) && finite(raw.y) ? { x: Math.round(raw.x), y: Math.round(raw.y) } : null;
-  return { size, opacity, rememberPosition, position };
+  const next = { size, opacity, rememberPosition, position };
+  // Old files have none of these fields: fill every one with its ON default (only an explicit false is kept).
+  for (const key of ORB_BOOLEAN_SETTINGS) {
+    next[key] = typeof source[key] === "boolean" ? source[key] : typeof base[key] === "boolean" ? base[key] : true;
+  }
+  return next;
 }
 
 /** One small JSON file beside the app's other per-user state; a corrupt or missing file falls back to defaults. */
@@ -124,6 +144,14 @@ export function orbRectFromWindow(bounds, size, expanded, placement = ORB_PLACEM
   };
 }
 
+/** Outer size of the expanded strip around a ball of the given square rectangle. */
+export function orbStripSize(orbRect, layout = ORB_LAYOUT) {
+  return {
+    width: Math.round(orbRect.width + layout.contentWidth),
+    height: Math.round(Math.max(layout.minHeight, orbRect.height + layout.lift)),
+  };
+}
+
 /**
  * Plans the window that holds the ball plus its panel. The window always grows AWAY from the ball: to the left and
  * upward (ball stays bottom-right) while there is room in the work area. Near the left or top edge that would push the
@@ -132,8 +160,7 @@ export function orbRectFromWindow(bounds, size, expanded, placement = ORB_PLACEM
  * the panel never slides it out from under the pointer. The caller must apply the returned placement before the resize.
  */
 export function expandedOrbPlan(orbRect, workArea, layout = ORB_LAYOUT) {
-  const width = Math.max(layout.panelWidth, orbRect.width);
-  const height = orbRect.height + layout.gap + layout.panelHeight;
+  const { width, height } = orbStripSize(orbRect, layout);
   const leftX = orbRect.x + orbRect.width - width; // grow left: ball pinned to the window's right edge
   const rightX = orbRect.x; // grow right: ball pinned to the window's left edge
   const upY = orbRect.y + orbRect.height - height; // grow up: ball pinned to the window's bottom edge
@@ -149,14 +176,13 @@ export function expandedOrbPlan(orbRect, workArea, layout = ORB_LAYOUT) {
 /** The larger window for a given placement, clamped to the work area (used while resizing the ball with the panel open). */
 export function expandedOrbBounds(orbRect, workArea, layout = ORB_LAYOUT, placement = ORB_PLACEMENT_DEFAULT) {
   const anchor = normalizeOrbPlacement(placement);
-  const width = Math.max(layout.panelWidth, orbRect.width);
-  const height = orbRect.height + layout.gap + layout.panelHeight;
+  const { width, height } = orbStripSize(orbRect, layout);
   const x = anchor.horizontal === "left" ? orbRect.x : orbRect.x + orbRect.width - width;
   const y = anchor.vertical === "top" ? orbRect.y : orbRect.y + orbRect.height - height;
   return clampWindowBounds({ x, y, width, height }, workArea);
 }
 
-export function orbWindowOptions({ bounds, preload }) {
+export function orbWindowOptions({ bounds, preload, alwaysOnTop = true }) {
   return {
     x: bounds.x,
     y: bounds.y,
@@ -170,7 +196,7 @@ export function orbWindowOptions({ bounds, preload }) {
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
-    alwaysOnTop: true,
+    alwaysOnTop: alwaysOnTop !== false,
     skipTaskbar: true,
     acceptFirstMouse: true,
     focusable: true,
@@ -189,7 +215,31 @@ export function orbWindowOptions({ bounds, preload }) {
   };
 }
 
-/** The only shape the orb window accepts from the call: bounded numbers, known names, one line of caption text. */
+const ORB_DIALOG_TEXT = 200;
+const ORB_DIALOG_HISTORY = 6;
+function cleanDialogText(value) {
+  if (typeof value !== "string") return "";
+  const text = value.replace(/\s+/g, " ").trim();
+  return text.length > ORB_DIALOG_TEXT ? "…" + text.slice(-(ORB_DIALOG_TEXT - 1)).trimStart() : text;
+}
+function sanitizeDialogLine(value) {
+  if (!value || typeof value !== "object") return null;
+  const text = cleanDialogText(value.text);
+  return text ? { text, final: value.final === true } : null;
+}
+/** Only the newest few real transcript lines cross into the orb window; everything is bounded and plain text. */
+export function sanitizeOrbDialog(value) {
+  const source = value && typeof value === "object" ? value : {};
+  const history = Array.isArray(source.history) ? source.history.slice(-ORB_DIALOG_HISTORY).flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const text = cleanDialogText(entry.text);
+    if (!text || (entry.role !== "user" && entry.role !== "assistant")) return [];
+    return [{ role: entry.role, text, final: entry.final === true }];
+  }) : [];
+  return { user: sanitizeDialogLine(source.user), assistant: sanitizeDialogLine(source.assistant), history };
+}
+
+/** The only shape the orb window accepts from the call: bounded numbers, known names, plain caption and dialog lines. */
 export function sanitizeOrbFrame(payload) {
   if (!payload || typeof payload !== "object") return null;
   const activity = ORB_ACTIVITIES.includes(payload.activity) ? payload.activity : "idle";
@@ -205,6 +255,7 @@ export function sanitizeOrbFrame(payload) {
     muted: payload.muted === true,
     phase: rawPhase,
     ending: payload.ending === true || rawPhase === "ending",
+    dialog: sanitizeOrbDialog(payload.dialog),
   };
 }
 
@@ -324,7 +375,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
     const bounds = { x: position.x, y: position.y, width: settings.size, height: settings.size };
     let win;
     try {
-      win = new BrowserWindow(orbWindowOptions({ bounds, preload: preloadPath }));
+      win = new BrowserWindow(orbWindowOptions({ bounds, preload: preloadPath, alwaysOnTop: settings.alwaysOnTop !== false }));
     } catch (error) {
       log("jarvis orb window failed: " + (error?.message ?? error));
       return { ok: false, reason: "window-failed" };
@@ -339,6 +390,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
       expanded: false,
       placement: ORB_PLACEMENT_DEFAULT,
       size: settings.size,
+      alwaysOnTop: settings.alwaysOnTop !== false,
       drag: null,
       restoring: false,
       showTimer: null,
@@ -372,7 +424,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
 
     try {
       win.excludedFromShownWindowsMenu = true;
-      win.setAlwaysOnTop(true, ORB_ALWAYS_ON_TOP_LEVEL);
+      if (self.alwaysOnTop) win.setAlwaysOnTop(true, ORB_ALWAYS_ON_TOP_LEVEL); else win.setAlwaysOnTop(false);
       win.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
       win.webContents.setWindowOpenHandler?.(() => ({ action: "deny" }));
       win.webContents.on("will-navigate", (event) => event.preventDefault());
@@ -384,7 +436,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
       if (session !== self || self.orb !== win || self.restoring || !alive(win)) return;
       if (self.showTimer) { clearTimeout(self.showTimer); self.showTimer = null; }
       try {
-        win.setAlwaysOnTop(true, ORB_ALWAYS_ON_TOP_LEVEL);
+        if (self.alwaysOnTop) win.setAlwaysOnTop(true, ORB_ALWAYS_ON_TOP_LEVEL); else win.setAlwaysOnTop(false);
         if (typeof win.showInactive === "function") win.showInactive(); else win.show();
         self.shown = true;
         // Hide the main window only once the ball is actually on screen, so a failed orb never leaves a blank desktop.
@@ -521,12 +573,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
     const self = session;
     const current = store.get();
     const source = patch && typeof patch === "object" ? patch : {};
-    let next = normalizeOrbSettings({
-      size: source.size === undefined ? current.size : source.size,
-      opacity: source.opacity === undefined ? current.opacity : source.opacity,
-      rememberPosition: typeof source.rememberPosition === "boolean" ? source.rememberPosition : current.rememberPosition,
-      position: current.position,
-    }, current);
+    let next = normalizeOrbSettings({ ...current, ...pickOrbSettingsPatch(source), position: current.position }, current);
     if (self && alive(self.orb)) {
       const before = orbRectOf(self);
       let resized = null;
@@ -549,9 +596,15 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
       } else {
         next = { ...next, position: null };
       }
+      const wantTop = next.alwaysOnTop !== false;
+      if (self.alwaysOnTop !== wantTop) {
+        self.alwaysOnTop = wantTop;
+        try { if (wantTop) self.orb.setAlwaysOnTop(true, ORB_ALWAYS_ON_TOP_LEVEL); else self.orb.setAlwaysOnTop(false); } catch (error) { log("jarvis orb always-on-top change failed: " + (error?.message ?? error)); }
+      }
     }
     const saved = store.save(next);
     send(self?.orb, "jarvis-orb:settings", saved);
+    send(self?.owner, "jarvis:settings", saved);
     return saved;
   }
 
@@ -620,10 +673,16 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
     ipcMain.on("jarvis-orb:restore", (event) => { if (orbSender(event)) restore("orb-request"); });
     ipcMain.handle("jarvis-orb:settings-set", (event, patch) => {
       if (!orbSender(event)) return null;
-      const safe = patch && typeof patch === "object" ? { size: patch.size, opacity: patch.opacity, rememberPosition: patch.rememberPosition } : {};
-      return updateSettings(safe);
+      return updateSettings(pickOrbSettingsPatch(patch));
     });
     ipcMain.on("jarvis-orb:menu", (event, labels) => { if (orbSender(event)) popupMenu(labels); });
+    // The app's own page edits the same floating preferences (Settings -> AI voice / the call gear). Only a real app window may ask.
+    const appSender = (event) => {
+      const sender = BrowserWindow.fromWebContents?.(event.sender);
+      return alive(sender) && !orbWindows.has(sender) ? sender : null;
+    };
+    ipcMain.handle("jarvis:settings-get", (event) => (appSender(event) ? store.get() : null));
+    ipcMain.handle("jarvis:settings-set", (event, patch) => (appSender(event) ? updateSettings(pickOrbSettingsPatch(patch)) : null));
   }
 
   return {

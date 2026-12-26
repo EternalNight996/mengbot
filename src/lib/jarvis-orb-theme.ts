@@ -75,11 +75,14 @@ export function orbColorStep(from: OrbColors, to: OrbColors, elapsedMs: number, 
   return orbBlendColors(from, to, alpha);
 }
 
-export type OrbLanguage = "en" | "zh";
+export type OrbLanguage = "en" | "zh" | "zh-tw";
 
-/** The orb's own chrome follows the desktop language: any Chinese locale gets Chinese, everything else English. */
+/** The floating bar's own chrome follows the desktop language: Traditional Chinese for zh-TW/HK/Hant, Simplified for other zh. */
 export function resolveOrbLanguage(tag: string | null | undefined): OrbLanguage {
-  return /^zh(?:[-_]|$)/i.test(String(tag ?? "").trim()) ? "zh" : "en";
+  const value = String(tag ?? "").trim().toLowerCase();
+  if (/^zh[-_](tw|hk|mo|hant)\b/.test(value)) return "zh-tw";
+  if (/^zh(?:[-_]|$)/.test(value)) return "zh";
+  return "en";
 }
 
 export interface OrbWords {
@@ -99,30 +102,58 @@ export interface OrbWords {
   panelLabel: string;
   settingsLabel: string;
   mutedBadge: string;
+  /** Talk strip. */
+  userTag: string;
+  assistantTag: string;
+  historyTitle: string;
+  historyEmpty: string;
+  historyLabel: string;
+  micLabel: string;
+  playLabel: string;
+  /** Inline settings toggles. */
+  enabled: string;
+  autoOrb: string;
+  showWave: string;
+  showCaptions: string;
+  autoCollapse: string;
+  alwaysOnTop: string;
 }
 
 export const ORB_WORDS: Readonly<Record<OrbLanguage, OrbWords>> = Object.freeze({
   en: Object.freeze({
-    status: Object.freeze({ idle: "Standing by", listening: "Listening", thinking: "Thinking", acting: "Using the computer", speaking: "Speaking", error: "Something went wrong" }),
-    orbLabel: "Jarvis orb",
+    status: Object.freeze({ idle: "Standing by", listening: "Listening", thinking: "Thinking", acting: "Working on the computer…", speaking: "Speaking", error: "Something went wrong" }),
+    orbLabel: "Float",
     mute: "Mute",
     unmute: "Unmute",
     hangUp: "Hang up",
     expand: "Expand",
     expandHint: "Open the full window",
-    quit: "Exit orb",
+    quit: "Exit floating",
     settings: "Settings",
     done: "Done",
-    size: "Orb size",
+    size: "Ball size",
     opacity: "Opacity",
     remember: "Remember position",
-    panelLabel: "Call controls",
-    settingsLabel: "Orb settings",
+    panelLabel: "Floating call bar",
+    settingsLabel: "Floating settings",
     mutedBadge: "Muted",
+    userTag: "You",
+    assistantTag: "MengBot",
+    historyTitle: "Recent conversation",
+    historyEmpty: "No conversation yet",
+    historyLabel: "Show recent conversation",
+    micLabel: "Your microphone level",
+    playLabel: "MengBot playback level",
+    enabled: "Enable floating",
+    autoOrb: "Auto floating",
+    showWave: "Live sound waves",
+    showCaptions: "Live conversation",
+    autoCollapse: "Fold when quiet",
+    alwaysOnTop: "Always on top",
   }),
   zh: Object.freeze({
-    status: Object.freeze({ idle: "待机", listening: "在听", thinking: "思考中", acting: "操作电脑", speaking: "说话中", error: "出错了" }),
-    orbLabel: "贾维斯悬浮球",
+    status: Object.freeze({ idle: "待机", listening: "在听", thinking: "思考中", acting: "正在操作电脑…", speaking: "说话中", error: "出错了" }),
+    orbLabel: "悬浮",
     mute: "静音",
     unmute: "取消静音",
     hangUp: "挂断",
@@ -131,12 +162,56 @@ export const ORB_WORDS: Readonly<Record<OrbLanguage, OrbWords>> = Object.freeze(
     quit: "退出悬浮",
     settings: "设置",
     done: "完成",
-    size: "悬浮球大小",
+    size: "圆球大小",
     opacity: "不透明度",
     remember: "记住位置",
-    panelLabel: "通话控制",
-    settingsLabel: "悬浮球设置",
+    panelLabel: "悬浮通话条",
+    settingsLabel: "悬浮设置",
     mutedBadge: "已静音",
+    userTag: "你",
+    assistantTag: "MengBot",
+    historyTitle: "最近对话",
+    historyEmpty: "还没有对话内容",
+    historyLabel: "查看最近对话",
+    micLabel: "你的麦克风音量",
+    playLabel: "MengBot 播报音量",
+    enabled: "启用悬浮",
+    autoOrb: "接通自动悬浮",
+    showWave: "实时声波",
+    showCaptions: "实时对话内容",
+    autoCollapse: "静默后自动收起",
+    alwaysOnTop: "始终置顶",
+  }),
+  "zh-tw": Object.freeze({
+    status: Object.freeze({ idle: "待機", listening: "在聽", thinking: "思考中", acting: "正在操作電腦…", speaking: "說話中", error: "出錯了" }),
+    orbLabel: "懸浮",
+    mute: "靜音",
+    unmute: "取消靜音",
+    hangUp: "掛斷",
+    expand: "展開",
+    expandHint: "展開完整視窗",
+    quit: "退出懸浮",
+    settings: "設定",
+    done: "完成",
+    size: "圓球大小",
+    opacity: "不透明度",
+    remember: "記住位置",
+    panelLabel: "懸浮通話列",
+    settingsLabel: "懸浮設定",
+    mutedBadge: "已靜音",
+    userTag: "你",
+    assistantTag: "MengBot",
+    historyTitle: "最近對話",
+    historyEmpty: "還沒有對話內容",
+    historyLabel: "檢視最近對話",
+    micLabel: "你的麥克風音量",
+    playLabel: "MengBot 播報音量",
+    enabled: "啟用懸浮",
+    autoOrb: "接通自動懸浮",
+    showWave: "即時聲波",
+    showCaptions: "即時對話內容",
+    autoCollapse: "靜默後自動收起",
+    alwaysOnTop: "始終置頂",
   }),
 });
 

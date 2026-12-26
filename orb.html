@@ -4,62 +4,87 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
-    <title>MengBot</title>
+    <title>Float</title>
   </head>
   <body>
     <div id="stage" data-activity="idle" data-expanded="false" data-orb-h="right" data-orb-v="bottom">
-      <section id="panel" role="dialog" aria-label="Call controls" hidden>
-        <div id="panel-main">
-          <div class="panel-head">
-            <span id="status-dot" aria-hidden="true"></span>
-            <span id="status-text" role="status" aria-live="polite"></span>
-            <span id="muted-badge" hidden></span>
+      <section id="panel" role="region" aria-label="Floating call bar" hidden>
+        <div id="content">
+          <div id="talk-view" class="view">
+            <div class="head">
+              <span id="status-dot" aria-hidden="true"></span>
+              <span id="status-text" role="status" aria-live="polite"></span>
+              <span id="muted-badge" hidden></span>
+              <button id="history-toggle" type="button" class="head-btn" aria-expanded="false" title="">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+              </button>
+            </div>
+            <div id="dialog" class="dialog">
+              <button id="line-user" type="button" class="line" data-role="user">
+                <span id="user-tag" class="tag user"></span>
+                <span id="user-text" class="line-text"></span>
+                <span id="user-meter" class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+              </button>
+              <button id="line-assistant" type="button" class="line" data-role="assistant">
+                <span id="assistant-tag" class="tag assistant"></span>
+                <span id="assistant-text" class="line-text"></span>
+                <span id="assistant-meter" class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+              </button>
+            </div>
+            <div class="controls">
+              <button id="mute" type="button" class="ctl" aria-pressed="false" title="">
+                <svg id="mute-on-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>
+                <svg id="mute-off-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/><path d="m3 3 18 18"/></svg>
+                <span id="mute-label"></span>
+              </button>
+              <button id="hangup" type="button" class="ctl danger" title="">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><path d="m2 2 20 20"/></svg>
+                <span id="hangup-label"></span>
+              </button>
+              <button id="expand" type="button" class="ctl" title="">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+                <span id="expand-label"></span>
+              </button>
+              <button id="open-settings" type="button" class="ctl gear" aria-haspopup="true" aria-expanded="false" title=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+            </div>
           </div>
-          <p id="caption" title="" hidden></p>
-          <div class="controls">
-            <button id="mute" type="button" class="ctl" aria-pressed="false" title="">
-              <svg id="mute-on-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>
-              <svg id="mute-off-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/><path d="m3 3 18 18"/></svg>
-              <span id="mute-label"></span>
-            </button>
-            <button id="hangup" type="button" class="ctl danger" title="">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><path d="m2 2 20 20"/></svg>
-              <span id="hangup-label"></span>
-            </button>
-            <button id="expand" type="button" class="ctl" title="">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
-              <span id="expand-label"></span>
-            </button>
+          <div id="settings-view" class="view settings" tabindex="-1" hidden>
+            <div class="settings-head">
+              <span id="settings-title" class="settings-title"></span>
+              <button id="settings-done" type="button" class="link"></button>
+            </div>
+            <div class="settings-scroll">
+              <div class="toggles">
+                <label class="check"><input id="set-enabled" type="checkbox" /><span id="set-enabled-label"></span></label>
+                <label class="check"><input id="set-auto-orb" type="checkbox" /><span id="set-auto-orb-label"></span></label>
+                <label class="check"><input id="set-show-wave" type="checkbox" /><span id="set-show-wave-label"></span></label>
+                <label class="check"><input id="set-show-captions" type="checkbox" /><span id="set-show-captions-label"></span></label>
+                <label class="check"><input id="set-auto-collapse" type="checkbox" /><span id="set-auto-collapse-label"></span></label>
+                <label class="check"><input id="set-always-on-top" type="checkbox" /><span id="set-always-on-top-label"></span></label>
+              </div>
+              <label class="setting">
+                <span id="size-label"></span>
+                <output id="size-value"></output>
+                <input id="size" type="range" min="80" max="160" step="4" />
+              </label>
+              <label class="setting">
+                <span id="opacity-label"></span>
+                <output id="opacity-value"></output>
+                <input id="opacity" type="range" min="55" max="100" step="5" />
+              </label>
+              <label class="check"><input id="remember" type="checkbox" /><span id="remember-label"></span></label>
+            </div>
           </div>
-          <div class="foot">
-            <button id="quit" type="button" class="link"></button>
-            <span class="spacer"></span>
-            <button id="open-settings" type="button" class="link" aria-haspopup="true" aria-expanded="false"></button>
+          <div id="history-view" class="history" hidden>
+            <div class="history-head">
+              <span id="history-title" class="settings-title"></span>
+              <button id="history-close" type="button" class="link" aria-label="Close">×</button>
+            </div>
+            <ol id="history-list"></ol>
           </div>
-        </div>
-        <div id="panel-settings" hidden>
-          <div class="panel-head">
-            <span id="settings-title" class="settings-title"></span>
-            <span class="grow"></span>
-            <button id="settings-done" type="button" class="link"></button>
-          </div>
-          <label class="setting">
-            <span id="size-label"></span>
-            <output id="size-value"></output>
-            <input id="size" type="range" min="80" max="160" step="4" />
-          </label>
-          <label class="setting">
-            <span id="opacity-label"></span>
-            <output id="opacity-value"></output>
-            <input id="opacity" type="range" min="55" max="100" step="5" />
-          </label>
-          <label class="check">
-            <input id="remember" type="checkbox" />
-            <span id="remember-label"></span>
-          </label>
         </div>
       </section>
-      <div id="orb" role="button" tabindex="0" aria-label="Jarvis orb">
+      <div id="orb" role="button" tabindex="0" aria-label="Float">
         <canvas id="orb-canvas"></canvas>
       </div>
     </div>

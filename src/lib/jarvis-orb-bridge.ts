@@ -1,7 +1,7 @@
 // The page side of the Jarvis orb: the narrow bridge to Electron (window.ogb.jarvis) and the guarded way in. The orb
 // window itself never touches audio; this page owns the call and only reports what it hears and says.
 import { isLiveCallRunning, liveMedia } from "./live-call-media";
-import type { OrbFrame } from "./jarvis-orb-state";
+import type { OrbFrame, OrbSettings } from "./jarvis-orb-state";
 
 export interface JarvisMode {
   active: boolean;
@@ -39,6 +39,10 @@ export interface JarvisBridge {
   /** Alt+Space pressed in the desktop app (buffered by the preload until subscribed). */
   onHotkey?(callback: () => void): () => void;
   hotkeyInfo?(): Promise<JarvisHotkeyInfo | null>;
+  /** Floating preferences shared with the orb window (electron/jarvis-orb.mjs). */
+  getSettings?(): Promise<OrbSettings | null>;
+  updateSettings?(patch: Partial<OrbSettings>): Promise<OrbSettings | null>;
+  onSettings?(callback: (settings: OrbSettings) => void): () => void;
 }
 
 /** Null in a browser preview, on a remote server's page, or on a desktop build that predates the orb. */

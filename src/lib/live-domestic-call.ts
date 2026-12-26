@@ -87,9 +87,19 @@ export interface DomesticAudioEndMeta {
   userInitiated?: boolean;
 }
 
+/** Finality and framing of one provider transcript frame; omitted by older feeds and stand-in tests. */
+export interface DomesticTranscriptMeta {
+  /** True/false for an explicit final/partial marker; undefined means a completed utterance without a marker. */
+  final?: boolean;
+  /** True when the text is a delta fragment to append (openai-ws assistant deltas); absent = full running text. */
+  delta?: boolean;
+  /** Provider event kind: updated/done/revised/output.updated/output.done. */
+  kind?: string;
+}
+
 export interface DomesticAudioHandlers {
   onReady(info: DomesticAudioInfo): void;
-  onCaption(role: "user" | "assistant", text: string): void;
+  onCaption(role: "user" | "assistant", text: string, meta?: DomesticTranscriptMeta): void;
   onInterrupted(): void;
   onEnded(reason: string, meta?: DomesticAudioEndMeta): void;
   /** Something the call should say about itself while it stays open: silent reception, for one. */
@@ -832,7 +842,14 @@ export async function openDomesticAudio(
     } else if (message.kind === "transcript") {
       const role = message.role === "user" ? "user" : "assistant";
       const text = String(message.text ?? "");
-      handlers.onCaption(role, text);
+      // Carry the provider's finality/framing to the page: Seeduplex/MOSS send running full text, openai-ws deltas are flagged.
+      const meta: DomesticTranscriptMeta = {
+        ...(typeof message.final === "boolean" ? { final: message.final } : {}),
+        ...(typeof message.transcriptKind === "string" && message.transcriptKind ? { kind: message.transcriptKind } : {}),
+        ...(message.delta === true ? { delta: true } : {}),
+      };
+      if (Object.keys(meta).length) handlers.onCaption(role, text, meta);
+      else handlers.onCaption(role, text);
       if (role === "user") {
         // Only a final, done user transcript can end the call; partial, updated, revised and assistant text never can.
         const finalDone = message.final === true && (message.transcriptKind === undefined || message.transcriptKind === "done");

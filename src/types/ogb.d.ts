@@ -371,6 +371,10 @@ const __APP_VERSION__: string;
         onAction(cb: (action: import("../lib/jarvis-orb-bridge").JarvisAction | null) => void): () => void;
         onHotkey?(cb: () => void): () => void;
         hotkeyInfo?(): Promise<import("../lib/jarvis-orb-bridge").JarvisHotkeyInfo | null>;
+        /** Floating preferences (defaults all on; explicit false is kept). Present from the floating-bar build onward. */
+        getSettings?(): Promise<import("../lib/jarvis-orb-state").OrbSettings | null>;
+        updateSettings?(patch: Partial<import("../lib/jarvis-orb-state").OrbSettings>): Promise<import("../lib/jarvis-orb-state").OrbSettings | null>;
+        onSettings?(cb: (settings: import("../lib/jarvis-orb-state").OrbSettings) => void): () => void;
       };
       onSpeechTranscript(
         cb: (line: { partial?: boolean; text?: string; error?: string }) => void,

@@ -50,16 +50,16 @@ describe("LiveCallBar's Jarvis orb entry", () => {
     expect(jarvisButton()).toBeNull();
   });
 
-  it("shows a clear 贾维斯悬浮 entry during a Live call when the desktop bridge is there", () => {
+  it("shows a clear Float entry during a Live call when the desktop bridge is there", () => {
     window.ogb = { platform: "win32", jarvis: bridge(async () => ({ ok: true })) } as unknown as typeof window.ogb;
     beginCall();
     mount();
     const button = jarvisButton();
     expect(button).not.toBeNull();
-    expect(button?.getAttribute("aria-label")).toBe("Jarvis orb");
+    expect(button?.getAttribute("aria-label")).toBe("Float");
     expect(button?.title).toContain("always-on-top");
     expect(button?.disabled).toBe(false);
-    expect(host.textContent).toContain("Jarvis orb");
+    expect(host.textContent).toContain("Float");
   });
 
   it("asks main to collapse into the orb and never cancels or replaces the running call", async () => {
@@ -80,7 +80,7 @@ describe("LiveCallBar's Jarvis orb entry", () => {
     mount();
     await act(async () => { jarvisButton()!.click(); await Promise.resolve(); await Promise.resolve(); });
     expect(jarvis.start).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain("The floating orb could not open. The call is still running in this window.");
+    expect(host.textContent).toContain("The floating bar could not open. The call is still running in this window.");
     expect(liveMedia().phase).toBe("starting");
     expect(jarvisButton()).not.toBeNull();
   });

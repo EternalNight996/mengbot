@@ -142,10 +142,15 @@ describe("orb theme", () => {
   });
   it("speaks Chinese chrome on Chinese desktops and English otherwise", () => {
     expect(resolveOrbLanguage("zh-CN")).toBe("zh");
-    expect(resolveOrbLanguage("zh_TW")).toBe("zh");
+    expect(resolveOrbLanguage("zh_TW")).toBe("zh-tw");
+    expect(resolveOrbLanguage("zh-HK")).toBe("zh-tw");
     expect(resolveOrbLanguage("en-US")).toBe("en");
     expect(resolveOrbLanguage(null)).toBe("en");
     expect(orbWords("zh").hangUp).toBe("挂断");
+    expect(orbWords("zh-tw").hangUp).toBe("掛斷");
+    expect(orbWords("zh").orbLabel).toBe("悬浮");
+    expect(orbWords("zh-tw").orbLabel).toBe("懸浮");
+    expect(orbWords("en").orbLabel).toBe("Float");
     expect(orbWords("en").status.speaking).toBe("Speaking");
   });
 });

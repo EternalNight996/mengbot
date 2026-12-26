@@ -13,17 +13,31 @@ const WORK = { x: 0, y: 0, width: 1920, height: 1040 };
 const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "mengbot-orb-"));
 
 test("orb settings normalize clamp and survive a round trip through disk", () => {
-  assert.deepEqual(normalizeOrbSettings({}), { size: 112, opacity: 1, rememberPosition: true, position: null });
-  assert.deepEqual(normalizeOrbSettings({ size: 999, opacity: 0.01, rememberPosition: false, position: { x: 12.4, y: -3.6 } }), { size: 160, opacity: 0.55, rememberPosition: false, position: { x: 12, y: -4 } });
+  // New files and old files without the floating switches get every boolean ON.
+  assert.deepEqual(normalizeOrbSettings({}), { size: 112, opacity: 1, rememberPosition: true, position: null, enabled: true, autoOrb: true, showWave: true, showCaptions: true, autoCollapse: true, alwaysOnTop: true });
+  assert.deepEqual(normalizeOrbSettings({ size: 999, opacity: 0.01, rememberPosition: false, position: { x: 12.4, y: -3.6 } }), { size: 160, opacity: 0.55, rememberPosition: false, position: { x: 12, y: -4 }, enabled: true, autoOrb: true, showWave: true, showCaptions: true, autoCollapse: true, alwaysOnTop: true });
+  // An old jarvis-orb.json (only size/opacity/rememberPosition/position) is filled in with all defaults ON.
+  assert.deepEqual(normalizeOrbSettings({ size: 120, opacity: 0.9, rememberPosition: true, position: { x: 5, y: 6 } }), { size: 120, opacity: 0.9, rememberPosition: true, position: { x: 5, y: 6 }, enabled: true, autoOrb: true, showWave: true, showCaptions: true, autoCollapse: true, alwaysOnTop: true });
+  // Explicit false is preserved; truthy non-booleans are not accepted as on.
+  const off = normalizeOrbSettings({ enabled: false, autoOrb: false, showWave: false, showCaptions: false, autoCollapse: false, alwaysOnTop: false });
+  for (const key of ["enabled", "autoOrb", "showWave", "showCaptions", "autoCollapse", "alwaysOnTop"]) assert.equal(off[key], false, key);
+  assert.equal(normalizeOrbSettings({ showWave: "no" }).showWave, true);
   assert.equal(normalizeOrbSettings({ size: 1 }).size, 80);
   assert.equal(normalizeOrbSettings({ size: "big", opacity: Number.NaN }).size, 112);
   const file = path.join(tempDir(), "jarvis-orb.json");
   const store = createJarvisOrbStore({ file });
   assert.equal(store.get().size, 112);
   store.save({ ...store.get(), size: 132, opacity: 0.8, position: { x: 300, y: 400 } });
-  assert.deepEqual(createJarvisOrbStore({ file }).get(), { size: 132, opacity: 0.8, rememberPosition: true, position: { x: 300, y: 400 } });
+  assert.deepEqual(createJarvisOrbStore({ file }).get(), { size: 132, opacity: 0.8, rememberPosition: true, position: { x: 300, y: 400 }, enabled: true, autoOrb: true, showWave: true, showCaptions: true, autoCollapse: true, alwaysOnTop: true });
+  // A legacy file on disk is upgraded in memory with the ON defaults, and an explicit off written by the new UI stays off.
+  fs.writeFileSync(file, JSON.stringify({ size: 112, opacity: 1, rememberPosition: true, position: null }));
+  assert.deepEqual(createJarvisOrbStore({ file }).get(), { size: 112, opacity: 1, rememberPosition: true, position: null, enabled: true, autoOrb: true, showWave: true, showCaptions: true, autoCollapse: true, alwaysOnTop: true });
+  fs.writeFileSync(file, JSON.stringify({ size: 112, autoOrb: false, showCaptions: false }));
+  const upgraded = createJarvisOrbStore({ file }).get();
+  assert.equal(upgraded.enabled, true); assert.equal(upgraded.autoOrb, false); assert.equal(upgraded.showWave, true); assert.equal(upgraded.showCaptions, false); assert.equal(upgraded.autoCollapse, true); assert.equal(upgraded.alwaysOnTop, true);
   fs.writeFileSync(file, "{ broken");
   assert.equal(createJarvisOrbStore({ file }).get().size, 112);
+  assert.equal(createJarvisOrbStore({ file }).get().enabled, true);
 });
 
 test("window options make a transparent, frameless, always-on-top, taskbar-free ball that keeps drawing", () => {
@@ -36,6 +50,7 @@ test("window options make a transparent, frameless, always-on-top, taskbar-free 
   assert.equal(options.hasShadow, false);
   assert.equal(options.resizable, false);
   assert.equal(options.alwaysOnTop, true);
+  assert.equal(orbWindowOptions({ bounds: { x: 0, y: 0, width: 112, height: 112 }, preload: "p", alwaysOnTop: false }).alwaysOnTop, false);
   assert.equal(options.skipTaskbar, true);
   assert.equal(options.show, false);
   assert.equal(options.webPreferences.backgroundThrottling, false);
@@ -64,27 +79,32 @@ test("expanded window always grows away from the ball and keeps its exact screen
   const size = 112;
   const orb = { x: 1784, y: 904, width: size, height: size };
   const plan = expandedOrbPlan(orb, WORK, ORB_LAYOUT);
-  assert.deepEqual(plan, { bounds: { x: 1628, y: 738, width: 268, height: 278 }, placement: { horizontal: "right", vertical: "bottom" } });
+  // Default ball 112 -> a 420 x 132 strip growing to the LEFT of the ball with its right edge fixed.
+  assert.deepEqual(plan, { bounds: { x: 1476, y: 884, width: 420, height: 132 }, placement: { horizontal: "right", vertical: "bottom" } });
   assert.deepEqual(orbRectFromWindow(plan.bounds, size, true, plan.placement), orb);
   assert.deepEqual(orbRectFromWindow(plan.bounds, size, true), orb); // default placement is bottom-right
+  assert.deepEqual(ORB_LAYOUT, { contentWidth: 308, minHeight: 132, lift: 20 });
 
   // Near the top edge the window cannot grow upward; it flips to grow downward and the ball becomes top-right.
-  const topOrb = { x: 200, y: 0, width: size, height: size };
+  const topOrb = { x: 1000, y: 0, width: size, height: size };
   const top = expandedOrbPlan(topOrb, WORK, ORB_LAYOUT);
   assert.deepEqual(top.placement, { horizontal: "right", vertical: "top" });
-  assert.deepEqual(top.bounds, { x: 44, y: 0, width: 268, height: 278 });
+  assert.deepEqual(top.bounds, { x: 692, y: 0, width: 420, height: 132 });
   assert.deepEqual(orbRectFromWindow(top.bounds, size, true, top.placement), topOrb);
 
-  // Near the left edge it flips horizontally; in the top-left corner both axes flip.
+  // Near the left edge it flips horizontally and grows to the right; in the top-left corner both axes flip.
   const leftOrb = { x: 0, y: 400, width: size, height: size };
   const left = expandedOrbPlan(leftOrb, WORK, ORB_LAYOUT);
   assert.deepEqual(left.placement, { horizontal: "left", vertical: "bottom" });
-  assert.deepEqual(left.bounds, { x: 0, y: 234, width: 268, height: 278 });
+  assert.deepEqual(left.bounds, { x: 0, y: 380, width: 420, height: 132 });
   assert.deepEqual(orbRectFromWindow(left.bounds, size, true, left.placement), leftOrb);
   const cornerOrb = { x: 20, y: 10, width: size, height: size };
   const corner = expandedOrbPlan(cornerOrb, WORK, ORB_LAYOUT);
-  assert.deepEqual(corner, { bounds: { x: 20, y: 10, width: 268, height: 278 }, placement: { horizontal: "left", vertical: "top" } });
+  assert.deepEqual(corner, { bounds: { x: 20, y: 10, width: 420, height: 132 }, placement: { horizontal: "left", vertical: "top" } });
   assert.deepEqual(orbRectFromWindow(corner.bounds, size, true, corner.placement), cornerOrb);
+  // Larger ball: the strip grows wider/taller with it (160 -> 468 x 180, 80 -> 388 x 132).
+  assert.deepEqual(expandedOrbPlan({ x: 1784, y: 400, width: 80, height: 80 }, WORK, ORB_LAYOUT).bounds, { x: 1476, y: 348, width: 388, height: 132 });
+  assert.deepEqual(expandedOrbPlan({ x: 1600, y: 400, width: 160, height: 160 }, WORK, ORB_LAYOUT).bounds, { x: 1292, y: 380, width: 468, height: 180 });
 
   // Every ball position in the work area, at every supported size: the grown window stays on screen and never moves the ball.
   for (const diameter of [80, 112, 160]) {
@@ -109,7 +129,7 @@ test("expanded window always grows away from the ball and keeps its exact screen
   assert.deepEqual(normalizeOrbPlacement({ horizontal: "sideways", vertical: 7 }), ORB_PLACEMENT_DEFAULT);
   assert.deepEqual(normalizeOrbPlacement({ horizontal: "left", vertical: "top" }), { horizontal: "left", vertical: "top" });
   // expandedOrbBounds stays as the placement-aware, clamped helper used while resizing the ball with the panel open.
-  assert.deepEqual(expandedOrbBounds({ x: 1784, y: 904, width: 112, height: 112 }, WORK, ORB_LAYOUT), { x: 1628, y: 738, width: 268, height: 278 });
+  assert.deepEqual(expandedOrbBounds({ x: 1784, y: 904, width: 112, height: 112 }, WORK, ORB_LAYOUT), { x: 1476, y: 884, width: 420, height: 132 });
   assert.deepEqual(orbRectFromWindow({ x: 50, y: 60, width: 112, height: 112 }, 112, false), { x: 50, y: 60, width: 112, height: 112 });
   assert.deepEqual(clampWindowBounds({ x: -500, y: 900, width: 268, height: 278 }, WORK), { x: 0, y: 762, width: 268, height: 278 });
 });
@@ -117,7 +137,14 @@ test("expanded window always grows away from the ball and keeps its exact screen
 test("frames from the call are bounded, whitelisted and keep only one caption line", () => {
   assert.equal(sanitizeOrbFrame(null), null);
   const frame = sanitizeOrbFrame({ activity: "speaking", phase: "live", mic: 9, play: -3, caption: "  hello\n world  ", captionRole: "assistant", muted: 1, ending: 0, extra: "dropped" });
-  assert.deepEqual(frame, { activity: "speaking", mic: 1, play: 0, caption: "hello world", captionRole: "assistant", muted: false, phase: "live", ending: false });
+  assert.deepEqual(frame, { activity: "speaking", mic: 1, play: 0, caption: "hello world", captionRole: "assistant", muted: false, phase: "live", ending: false, dialog: { user: null, assistant: null, history: [] } });
+  // Real dialog lines cross bounded and plain; history keeps only the newest six, unknown roles are dropped.
+  const withDialog = sanitizeOrbFrame({ activity: "live", caption: "x", dialog: { user: { text: " 你好\n 世界 ", final: false }, assistant: { text: "你好，我在", final: false }, history: Array.from({ length: 9 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", text: `line ${i}`, final: i < 8 })) } });
+  assert.deepEqual(withDialog.dialog.user, { text: "你好 世界", final: false });
+  assert.equal(withDialog.dialog.history.length, 6);
+  assert.equal(withDialog.dialog.history[0].text, "line 3");
+  assert.equal(withDialog.dialog.history.at(-1).text, "line 8");
+  assert.equal(sanitizeOrbFrame({ dialog: { user: { text: "   " }, assistant: { text: "x".repeat(500), final: true }, history: [{ role: "system", text: "no" }, { role: "user", text: "ok" }] } }).dialog.assistant.text.length, 200);
   assert.equal(sanitizeOrbFrame({ activity: "hacked", phase: "weird" }).phase, "idle");
   assert.equal(sanitizeOrbFrame({ caption: "x".repeat(500) }).caption.length, 96);
   assert.equal(sanitizeOrbFrame({ ending: true }).ending, true);
@@ -212,7 +239,7 @@ test("one orb per app: start creates one transparent always-on-top window and hi
   ipc.emit("jarvis:publish", { sender: win.webContents }, { activity: "speaking", phase: "live", play: 0.8 });
   assert.equal(win.webContents.sent.some((message) => message.channel === "jarvis-orb:state"), false);
   ipc.emit("jarvis:publish", { sender: owner.webContents }, { activity: "speaking", phase: "live", mic: 0.2, play: 0.8, caption: "hi", captionRole: "assistant", muted: false });
-  assert.deepEqual(win.webContents.sent.at(-1), { channel: "jarvis-orb:state", value: { activity: "speaking", mic: 0.2, play: 0.8, caption: "hi", captionRole: "assistant", muted: false, phase: "live", ending: false } });
+  assert.deepEqual(win.webContents.sent.at(-1), { channel: "jarvis-orb:state", value: { activity: "speaking", mic: 0.2, play: 0.8, caption: "hi", captionRole: "assistant", muted: false, phase: "live", ending: false, dialog: { user: null, assistant: null, history: [] } } });
   const hello = await ipc.invoke("jarvis-orb:hello", { sender: win.webContents });
   assert.equal(hello.state.activity, "speaking");
   assert.deepEqual(hello.layout, ORB_LAYOUT);
@@ -265,8 +292,8 @@ test("single click grows the panel above the orb, drag moves and remembers, mute
   const menuPlan = await ipc.invoke("jarvis-orb:panel-plan", { sender: win.webContents }, true);
   assert.deepEqual(menuPlan, { ok: true, expanded: true, placement: { horizontal: "right", vertical: "bottom" } });
   assert.deepEqual(await ipc.invoke("jarvis-orb:panel", { sender: win.webContents }, true), { ok: true, expanded: true });
-  assert.equal(win.getBounds().width, ORB_LAYOUT.panelWidth);
-  assert.equal(win.getBounds().height, ORB_LAYOUT.panelHeight + ORB_LAYOUT.gap + 112);
+  assert.equal(win.getBounds().width, 420);
+  assert.equal(win.getBounds().height, 132);
   assert.deepEqual(orbRectFromWindow(win.getBounds(), 112, true, menuPlan.placement), beforeMenu);
   orb.close();
 });

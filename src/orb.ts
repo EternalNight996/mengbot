@@ -1,26 +1,24 @@
-// The Jarvis orb window's only script. It draws the particle ball on a transparent Canvas 2D surface and renders the
-// small call panel; it never touches audio or the call itself, only the narrow window.jarvisOrb bridge main exposes.
+// The floating window's only script: a translucent glass ball with a real-level double sound ring, a breathing frosted strip
+// that shows the latest two real transcript lines, and a small inline settings pane. It never reads audio or persists text:
+// it only draws the frames and preferences main sends through window.jarvisOrb.
 import "./orb.css";
 import { orbColorStep, orbColors, orbMix, orbRgba, orbTheme, orbWords, resolveOrbLanguage, type OrbColors, type OrbMotion, type Rgb } from "./lib/jarvis-orb-theme";
-import { ORB_ACTIVITIES, ORB_DEFAULT_SETTINGS, type OrbActivity, type OrbFrame, type OrbSettings } from "./lib/jarvis-orb-state";
+import { ORB_ACTIVITIES, ORB_DEFAULT_SETTINGS, orbStripConfigOf, type OrbActivity, type OrbFrame, type OrbSettings } from "./lib/jarvis-orb-state";
 import { createOrbGesture } from "./lib/jarvis-orb-gesture";
 import { ORB_MOTION_EASE_RATE, ORB_MOTION_REDUCED_EASE_RATE, orbMotionEnergy, orbMotionPoseStep, orbMotionTarget, type OrbMotionPose } from "./lib/jarvis-orb-motion";
 import { syncOrbSurface, type OrbSurfaceMetrics } from "./lib/jarvis-orb-surface";
+import { ORB_STRIP_METER_SEGMENTS, initialOrbStripState, orbStripLine, orbStripOnClick, orbStripOnConfig, orbStripOnDragging, orbStripOnFrame, orbStripOnHistory, orbStripOnSettings, type OrbStripConfig, type OrbStripState } from "./lib/jarvis-orb-strip";
+import { ORB_MIC_RING_COLOR, ORB_PLAY_RING_COLOR, ORB_WAVE_BARS, orbMeterSegments, orbWaveBars } from "./lib/jarvis-orb-waves";
 
-interface OrbLayout { panelWidth: number; panelHeight: number; gap: number }
+interface OrbLayout { contentWidth?: number; minHeight?: number; lift?: number }
 interface OrbHello { settings?: Partial<OrbSettings>; state?: OrbFrame | null; layout?: Partial<OrbLayout> }
-/**
- * Which corner of the (possibly grown) window the ball lives in. Main expands the window away from the ball and flips
- * these anchors near a screen edge so the ball itself never has to move when the panel opens; see electron/jarvis-orb.mjs.
- */
 interface OrbPlacement { horizontal: "left" | "right"; vertical: "top" | "bottom" }
 interface OrbPanelResult { ok: boolean; expanded?: boolean; placement?: Partial<OrbPlacement> }
 interface OrbApi {
   hello(): Promise<OrbHello | null>;
   onState(callback: (frame: OrbFrame) => void): () => void;
-  onSettings(callback: (settings: OrbSettings) => void): () => void;
+  onSettings(callback: (settings: Partial<OrbSettings>) => void): () => void;
   onCommand(callback: (command: { type?: string }) => void): () => void;
-  /** Asks main where the expanded window would put the ball, without resizing anything yet. */
   planPanel?(open: boolean): Promise<OrbPanelResult>;
   setPanel(open: boolean): Promise<OrbPanelResult>;
   dragStart(): void;
@@ -36,7 +34,7 @@ declare global { interface Window { jarvisOrb?: OrbApi } }
 
 function element<T extends Element>(id: string): T {
   const found = document.getElementById(id);
-  if (!found) throw new Error(`The orb page is missing #${id}`);
+  if (!found) throw new Error(`The floating page is missing #${id}`);
   return found as unknown as T;
 }
 
@@ -44,12 +42,21 @@ const api: OrbApi | undefined = window.jarvisOrb;
 const words = orbWords(resolveOrbLanguage(navigator.language));
 const stage = element<HTMLDivElement>("stage");
 const panel = element<HTMLElement>("panel");
-const mainView = element<HTMLDivElement>("panel-main");
-const settingsView = element<HTMLDivElement>("panel-settings");
+const talkView = element<HTMLDivElement>("talk-view");
+const settingsView = element<HTMLDivElement>("settings-view");
+const historyView = element<HTMLDivElement>("history-view");
 const statusDot = element<HTMLSpanElement>("status-dot");
 const statusText = element<HTMLSpanElement>("status-text");
 const mutedBadge = element<HTMLSpanElement>("muted-badge");
-const captionEl = element<HTMLParagraphElement>("caption");
+const historyToggle = element<HTMLButtonElement>("history-toggle");
+const lineUser = element<HTMLButtonElement>("line-user");
+const lineAssistant = element<HTMLButtonElement>("line-assistant");
+const userTag = element<HTMLSpanElement>("user-tag");
+const assistantTag = element<HTMLSpanElement>("assistant-tag");
+const userText = element<HTMLSpanElement>("user-text");
+const assistantText = element<HTMLSpanElement>("assistant-text");
+const userMeter = element<HTMLSpanElement>("user-meter");
+const assistantMeter = element<HTMLSpanElement>("assistant-meter");
 const muteButton = element<HTMLButtonElement>("mute");
 const muteLabel = element<HTMLSpanElement>("mute-label");
 const muteOnIcon = element<SVGSVGElement>("mute-on-icon");
@@ -58,8 +65,10 @@ const hangButton = element<HTMLButtonElement>("hangup");
 const hangLabel = element<HTMLSpanElement>("hangup-label");
 const expandButton = element<HTMLButtonElement>("expand");
 const expandLabel = element<HTMLSpanElement>("expand-label");
-const quitButton = element<HTMLButtonElement>("quit");
 const openSettingsButton = element<HTMLButtonElement>("open-settings");
+const historyTitle = element<HTMLSpanElement>("history-title");
+const historyClose = element<HTMLButtonElement>("history-close");
+const historyList = element<HTMLOListElement>("history-list");
 const settingsTitle = element<HTMLSpanElement>("settings-title");
 const settingsDoneButton = element<HTMLButtonElement>("settings-done");
 const sizeLabel = element<HTMLSpanElement>("size-label");
@@ -72,33 +81,63 @@ const rememberInput = element<HTMLInputElement>("remember");
 const rememberLabel = element<HTMLSpanElement>("remember-label");
 const orbEl = element<HTMLDivElement>("orb");
 const canvas = element<HTMLCanvasElement>("orb-canvas");
+const toggleInputs = {
+  enabled: { input: element<HTMLInputElement>("set-enabled"), label: element<HTMLSpanElement>("set-enabled-label") },
+  autoOrb: { input: element<HTMLInputElement>("set-auto-orb"), label: element<HTMLSpanElement>("set-auto-orb-label") },
+  showWave: { input: element<HTMLInputElement>("set-show-wave"), label: element<HTMLSpanElement>("set-show-wave-label") },
+  showCaptions: { input: element<HTMLInputElement>("set-show-captions"), label: element<HTMLSpanElement>("set-show-captions-label") },
+  autoCollapse: { input: element<HTMLInputElement>("set-auto-collapse"), label: element<HTMLSpanElement>("set-auto-collapse-label") },
+  alwaysOnTop: { input: element<HTMLInputElement>("set-always-on-top"), label: element<HTMLSpanElement>("set-always-on-top-label") },
+} as const;
+const userMeterBars = Array.from(userMeter.children) as HTMLElement[];
+const assistantMeterBars = Array.from(assistantMeter.children) as HTMLElement[];
 
-let frame: OrbFrame = { activity: "idle", mic: 0, play: 0, caption: "", captionRole: null, muted: false, phase: "idle", ending: false };
+const emptyFrame = (): OrbFrame => ({ activity: "idle", mic: 0, play: 0, caption: "", captionRole: null, muted: false, phase: "idle", ending: false, dialog: { user: null, assistant: null, history: [] } });
+let frame: OrbFrame = emptyFrame();
 let settings: OrbSettings = { ...ORB_DEFAULT_SETTINGS };
+const stripConfig = (): OrbStripConfig => { const { autoCollapse } = orbStripConfigOf(settings); return { autoCollapse }; };
+let strip: OrbStripState = initialOrbStripState(stripConfig(), performance.now());
+let desiredOpen = strip.open;
 let panelOpen = false;
-let settingsOpen = false;
-let panelBusy = false;
+let reconcileRunning = false;
+let settingsFocused = false;
+let historySignature = "";
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const clamp01 = (value: unknown) => { const number = Number(value); return Number.isFinite(number) ? clamp(number, 0, 1) : 0; };
 
 function paintWords(): void {
-  document.documentElement.lang = words === orbWords("zh") ? "zh-CN" : "en";
+  document.documentElement.lang = words === orbWords("zh-tw") ? "zh-TW" : words === orbWords("zh") ? "zh-CN" : "en";
+  document.title = words.orbLabel;
+  orbEl.setAttribute("aria-label", words.orbLabel);
   mutedBadge.textContent = words.mutedBadge;
+  userTag.textContent = words.userTag;
+  assistantTag.textContent = words.assistantTag;
   muteButton.title = words.mute;
   hangButton.title = words.hangUp;
   hangLabel.textContent = words.hangUp;
   expandButton.title = words.expandHint;
   expandButton.setAttribute("aria-label", words.expandHint);
   expandLabel.textContent = words.expand;
-  quitButton.textContent = words.quit;
-  openSettingsButton.textContent = words.settings;
+  openSettingsButton.title = words.settings;
+  openSettingsButton.setAttribute("aria-label", words.settings);
+  historyToggle.title = words.historyLabel;
+  historyToggle.setAttribute("aria-label", words.historyLabel);
+  historyTitle.textContent = words.historyTitle;
+  historyClose.setAttribute("aria-label", words.done);
   settingsTitle.textContent = words.settings;
   settingsDoneButton.textContent = words.done;
   sizeLabel.textContent = words.size;
   opacityLabel.textContent = words.opacity;
   rememberLabel.textContent = words.remember;
-  panel.setAttribute("aria-label", words.panelLabel);
+  toggleInputs.enabled.label.textContent = words.enabled;
+  toggleInputs.autoOrb.label.textContent = words.autoOrb;
+  toggleInputs.showWave.label.textContent = words.showWave;
+  toggleInputs.showCaptions.label.textContent = words.showCaptions;
+  toggleInputs.autoCollapse.label.textContent = words.autoCollapse;
+  toggleInputs.alwaysOnTop.label.textContent = words.alwaysOnTop;
+  userMeter.setAttribute("aria-label", words.micLabel);
+  assistantMeter.setAttribute("aria-label", words.playLabel);
 }
 
 function paintControls(): void {
@@ -111,42 +150,81 @@ function paintControls(): void {
   muteOffIcon.toggleAttribute("hidden", !muted);
   mutedBadge.toggleAttribute("hidden", !muted);
   hangButton.disabled = frame.ending;
-  openSettingsButton.setAttribute("aria-expanded", String(settingsOpen && panelOpen));
+  openSettingsButton.setAttribute("aria-expanded", String(strip.settingsOpen));
+  historyToggle.setAttribute("aria-expanded", String(strip.historyOpen));
 }
 
-/** Text only ever reaches the page through textContent: a caption is speech, never markup. */
-function adoptFrame(next: OrbFrame | null | undefined): void {
-  if (!next || typeof next !== "object") return;
-  const activity: OrbActivity = ORB_ACTIVITIES.includes(next.activity as OrbActivity) ? next.activity : "idle";
-  frame = {
-    activity,
-    mic: clamp01(next.mic),
-    play: clamp01(next.play),
-    caption: typeof next.caption === "string" ? next.caption.replace(/\s+/g, " ").slice(0, 120) : "",
-    captionRole: next.captionRole === "assistant" || next.captionRole === "user" ? next.captionRole : null,
-    muted: next.muted === true,
-    phase: typeof next.phase === "string" ? next.phase : "live",
-    ending: next.ending === true,
-  };
-  stage.dataset.activity = activity;
-  const theme = orbTheme(activity);
-  statusText.textContent = words.status[activity];
-  statusDot.style.background = orbRgba(theme.primary);
-  statusDot.style.boxShadow = `0 0 9px ${orbRgba(theme.primary, 0.85)}`;
-  captionEl.textContent = frame.caption;
-  captionEl.title = frame.caption;
-  captionEl.toggleAttribute("hidden", !frame.caption);
-  orbEl.setAttribute("aria-label", `${words.orbLabel} · ${words.status[activity]}${frame.muted ? ` · ${words.mutedBadge}` : ""}`);
-  paintControls();
+function paintMeter(bars: HTMLElement[], level: number): void {
+  const segments = orbMeterSegments(level, ORB_STRIP_METER_SEGMENTS);
+  for (let index = 0; index < bars.length; index += 1) {
+    const fill = segments[index] ?? 0;
+    bars[index]!.style.opacity = String(0.2 + 0.8 * fill);
+    bars[index]!.style.transform = `scaleY(${0.72 + 0.28 * fill})`;
+  }
+}
+
+/** Real text only: user partial is muted cyan-grey, final bright white; MengBot streams in white with a green tag. */
+function paintDialog(): void {
+  const user = frame.dialog.user;
+  const assistant = frame.dialog.assistant;
+  userText.textContent = user ? orbStripLine(user.text) : "";
+  assistantText.textContent = assistant ? orbStripLine(assistant.text) : "";
+  lineUser.dataset.state = !user ? "empty" : user.final ? "final" : "partial";
+  lineAssistant.dataset.state = !assistant ? "empty" : assistant.final ? "final" : "streaming";
+  lineUser.setAttribute("aria-label", `${words.userTag}: ${user?.text ?? ""}`);
+  lineAssistant.setAttribute("aria-label", `${words.assistantTag}: ${assistant?.text ?? ""}`);
+  paintMeter(userMeterBars, frame.mic);
+  paintMeter(assistantMeterBars, frame.play);
+  if (strip.historyOpen) paintHistory();
+}
+
+function paintHistory(): void {
+  const history = frame.dialog.history;
+  const signature = history.map((entry) => `${entry.role}\u0001${entry.final ? 1 : 0}\u0001${entry.text}`).join("\u0002");
+  if (signature === historySignature && historyList.childElementCount > 0) return;
+  historySignature = signature;
+  historyList.replaceChildren();
+  if (!history.length) {
+    const empty = document.createElement("li");
+    empty.className = "history-empty";
+    empty.textContent = words.historyEmpty;
+    historyList.append(empty);
+    return;
+  }
+  for (const entry of history) {
+    const row = document.createElement("li");
+    row.className = "history-row";
+    row.dataset.role = entry.role;
+    row.dataset.final = String(entry.final);
+    const tag = document.createElement("span");
+    tag.className = `tag ${entry.role}`;
+    tag.textContent = entry.role === "user" ? words.userTag : words.assistantTag;
+    const text = document.createElement("span");
+    text.className = "history-text";
+    text.textContent = entry.text;
+    row.append(tag, text);
+    historyList.append(row);
+  }
+}
+
+function paintFlags(): void {
+  stage.dataset.showWave = settings.showWave === false ? "false" : "true";
+  stage.dataset.showCaptions = settings.showCaptions === false ? "false" : "true";
 }
 
 function paintView(): void {
+  const talk = panelOpen && !strip.settingsOpen && !strip.historyOpen;
   panel.toggleAttribute("hidden", !panelOpen);
-  mainView.toggleAttribute("hidden", settingsOpen);
-  settingsView.toggleAttribute("hidden", !settingsOpen);
+  talkView.toggleAttribute("hidden", !talk);
+  settingsView.toggleAttribute("hidden", !(panelOpen && strip.settingsOpen));
+  historyView.toggleAttribute("hidden", !(panelOpen && strip.historyOpen));
   stage.dataset.expanded = panelOpen ? "true" : "false";
-  panel.setAttribute("aria-label", settingsOpen ? words.settingsLabel : words.panelLabel);
+  panel.setAttribute("aria-label", strip.settingsOpen ? words.settingsLabel : strip.historyOpen ? words.historyTitle : words.panelLabel);
   paintControls();
+  if (panelOpen && strip.historyOpen) paintHistory();
+  const focusSettings = panelOpen && strip.settingsOpen;
+  if (focusSettings && !settingsFocused) { settingsFocused = true; try { settingsView.focus({ preventScroll: true }); } catch { /* focus is best-effort */ } }
+  else if (!focusSettings) settingsFocused = false;
 }
 
 function applySettings(next: Partial<OrbSettings> | null | undefined): void {
@@ -168,18 +246,16 @@ function applySettings(next: Partial<OrbSettings> | null | undefined): void {
     settings = { ...settings, rememberPosition: next.rememberPosition };
     rememberInput.checked = next.rememberPosition;
   }
-}
-
-function applyLayout(layout: Partial<OrbLayout> | null | undefined): void {
-  if (!layout || typeof layout !== "object") return;
-  if (Number.isFinite(layout.panelWidth)) stage.style.setProperty("--orb-panel-width", `${clamp(Number(layout.panelWidth), 200, 360)}px`);
-  if (Number.isFinite(layout.panelHeight)) stage.style.setProperty("--orb-panel-height", `${clamp(Number(layout.panelHeight), 120, 240)}px`);
-  if (Number.isFinite(layout.gap)) stage.style.setProperty("--orb-gap", `${clamp(Number(layout.gap), 0, 24)}px`);
+  for (const key of ["enabled", "autoOrb", "showWave", "showCaptions", "autoCollapse", "alwaysOnTop"] as const) {
+    if (typeof next[key] === "boolean") { settings = { ...settings, [key]: next[key] }; toggleInputs[key].input.checked = next[key] === true; }
+  }
+  paintFlags();
+  const nextStrip = orbStripOnConfig(strip, stripConfig(), performance.now());
+  if (nextStrip !== strip) setStrip(nextStrip);
 }
 
 let pendingPatch: Partial<OrbSettings> = {};
 let settingsTimer: ReturnType<typeof setTimeout> | null = null;
-/** Slider drags are coalesced into ~25 updates a second; main persists the normalized result and resizes the window. */
 function queueSettings(patch: Partial<OrbSettings>): void {
   pendingPatch = { ...pendingPatch, ...patch };
   if (settingsTimer !== null) return;
@@ -191,95 +267,109 @@ function queueSettings(patch: Partial<OrbSettings>): void {
   }, 40);
 }
 
-/** Moves the ball (and, while open, its panel) to the corner of the window main is about to give us. */
 function applyPlacement(placement: Partial<OrbPlacement> | null | undefined): void {
   if (!placement || typeof placement !== "object") return;
-  // While the window is still the folded square every corner coincides, so this is safe to apply before the resize.
   if (placement.horizontal === "left" || placement.horizontal === "right") stage.dataset.orbH = placement.horizontal;
   if (placement.vertical === "top" || placement.vertical === "bottom") stage.dataset.orbV = placement.vertical;
 }
 
-async function setPanel(open: boolean): Promise<void> {
-  if (panelBusy) return;
-  if (!api?.setPanel) { panelOpen = open; if (!open) settingsOpen = false; paintView(); return; }
-  if (open === panelOpen) { paintView(); return; }
-  panelBusy = true;
+function setStrip(next: OrbStripState): void {
+  strip = next;
+  if (next.open !== desiredOpen) desiredOpen = next.open;
+  paintView();
+  if (desiredOpen !== panelOpen) void reconcilePanel();
+}
+
+async function resizePanel(open: boolean): Promise<boolean | null> {
+  if (!api?.setPanel) return open;
   try {
     if (open && typeof api.planPanel === "function") {
-      // Ask where the grown window will put the ball and pin it to that corner while the window is still square. When main
-      // then grows the window away from the ball, the very first painted expanded frame already has it at the same spot.
-      try { applyPlacement((await api.planPanel(true)).placement); } catch { /* fall back to the default corner */ }
+      try { applyPlacement((await api.planPanel(true)).placement); } catch { /* default anchor */ }
     }
     const result = await api.setPanel(open);
-    if (result && result.ok === true) {
-      panelOpen = result.expanded === true;
-      if (!panelOpen) {
-        settingsOpen = false;
-        // Folded back to a square: every corner is the ball, so reset to the default anchors for the next open.
-        applyPlacement({ horizontal: "right", vertical: "bottom" });
-      } else {
-        applyPlacement(result.placement);
-      }
-    }
-  } catch { /* main restores the window on its own if the orb is going away */ } finally {
-    panelBusy = false;
-    paintView();
-  }
+    if (!result || result.ok !== true) return null;
+    if (result.expanded === true) applyPlacement(result.placement);
+    else applyPlacement({ horizontal: "right", vertical: "bottom" });
+    return result.expanded === true;
+  } catch { return null; }
 }
 
-// ---- pointer gestures: drag moves the window through main; a still click toggles the panel; two clicks restore ----
+/** Serializes desired presentation to the one IPC resize at a time; frames arriving mid-resize are never dropped. */
+async function reconcilePanel(): Promise<void> {
+  if (reconcileRunning) return;
+  reconcileRunning = true;
+  try {
+    while (desiredOpen !== panelOpen) {
+      const target = desiredOpen;
+      const opened = await resizePanel(target);
+      if (opened === null || opened !== target) { if (opened === null) desiredOpen = panelOpen; break; }
+      panelOpen = opened;
+      paintView();
+    }
+  } finally {
+    reconcileRunning = false;
+    if (desiredOpen !== panelOpen && !panelBusyStop) void reconcilePanel();
+  }
+}
+const panelBusyStop = false;
+
+/** Text only ever reaches the page through textContent: speech is never markup. */
+function adoptFrame(next: OrbFrame | null | undefined): void {
+  if (!next || typeof next !== "object") return;
+  const activity: OrbActivity = ORB_ACTIVITIES.includes(next.activity as OrbActivity) ? next.activity : "idle";
+  const sourceDialog = next.dialog && typeof next.dialog === "object" ? next.dialog : null;
+  const cleanLine = (line: { text?: unknown; final?: unknown } | null | undefined) => {
+    if (!line || typeof line !== "object" || typeof line.text !== "string") return null;
+    const text = line.text.replace(/\s+/g, " ").trim().slice(0, 200);
+    return text ? { text, final: line.final === true } : null;
+  };
+  frame = {
+    activity,
+    mic: clamp01(next.mic),
+    play: clamp01(next.play),
+    caption: typeof next.caption === "string" ? next.caption.replace(/\s+/g, " ").slice(0, 120) : "",
+    captionRole: next.captionRole === "assistant" || next.captionRole === "user" ? next.captionRole : null,
+    muted: next.muted === true,
+    phase: typeof next.phase === "string" ? next.phase : "live",
+    ending: next.ending === true,
+    dialog: {
+      user: cleanLine(sourceDialog?.user),
+      assistant: cleanLine(sourceDialog?.assistant),
+      history: Array.isArray(sourceDialog?.history) ? sourceDialog.history.slice(-6).flatMap((entry) => {
+        if (!entry || typeof entry !== "object" || (entry.role !== "user" && entry.role !== "assistant") || typeof entry.text !== "string") return [];
+        const text = entry.text.replace(/\s+/g, " ").trim().slice(0, 200);
+        return text ? [{ role: entry.role, text, final: entry.final === true }] : [];
+      }) : [],
+    },
+  };
+  stage.dataset.activity = activity;
+  const theme = orbTheme(activity);
+  statusText.textContent = words.status[activity];
+  statusDot.style.background = orbRgba(theme.primary);
+  statusDot.style.boxShadow = `0 0 9px ${orbRgba(theme.primary, 0.85)}`;
+  orbEl.setAttribute("aria-label", `${words.orbLabel} · ${words.status[activity]}${frame.muted ? ` · ${words.mutedBadge}` : ""}`);
+  paintDialog();
+  paintControls();
+  const now = performance.now();
+  const nextStrip = orbStripOnFrame(strip, frame, now, stripConfig());
+  if (nextStrip !== strip) setStrip(nextStrip);
+}
+
+// ---- pointer gestures: drag the ball (and the whole bar with it); still click toggles; double click restores main window ----
 const DOUBLE_CLICK_MS = 260;
 let clickTimer: ReturnType<typeof setTimeout> | null = null;
-
-function cancelPendingClick(): boolean {
-  if (clickTimer === null) return false;
-  clearTimeout(clickTimer);
-  clickTimer = null;
-  return true;
-}
-
-function openPanel(): void {
-  settingsOpen = false;
-  void setPanel(true);
-}
-
+function cancelPendingClick(): boolean { if (clickTimer === null) return false; clearTimeout(clickTimer); clickTimer = null; return true; }
 function onOrbClick(): void {
-  if (cancelPendingClick()) {
-    api?.restore();
-    return;
-  }
-  clickTimer = setTimeout(() => {
-    clickTimer = null;
-    if (panelOpen) void setPanel(false);
-    else openPanel();
-  }, DOUBLE_CLICK_MS);
+  if (cancelPendingClick()) { api?.restore(); return; }
+  clickTimer = setTimeout(() => { clickTimer = null; setStrip(orbStripOnClick(strip, performance.now(), stripConfig())); }, DOUBLE_CLICK_MS);
 }
-
-/**
- * Main is only told about a drag once the pointer has really travelled past the slop radius (see jarvis-orb-gesture.ts).
- * A pointerdown or a still click therefore sends no drag IPC at all, so pressing the ball or one of its buttons can never
- * move the window; dragEnd mirrors dragStart one-for-one, and a cancelled or captured-lost pointer is never a click.
- */
 const orbGesture = createOrbGesture({
-  dragStart() {
-    stage.dataset.dragging = "true";
-    api?.dragStart();
-  },
-  dragMove() {
-    api?.dragMove();
-  },
-  dragEnd() {
-    delete stage.dataset.dragging;
-    void Promise.resolve(api?.dragEnd()).catch(() => undefined);
-  },
-  click() {
-    onOrbClick();
-  },
+  dragStart() { stage.dataset.dragging = "true"; setStrip(orbStripOnDragging(strip, true, performance.now())); api?.dragStart(); },
+  dragMove() { api?.dragMove(); },
+  dragEnd() { delete stage.dataset.dragging; setStrip(orbStripOnDragging(strip, false, performance.now())); void Promise.resolve(api?.dragEnd()).catch(() => undefined); },
+  click() { onOrbClick(); },
 });
-orbEl.addEventListener("pointerdown", (event) => {
-  if (!orbGesture.pointerDown(event)) return;
-  try { orbEl.setPointerCapture(event.pointerId); } catch { /* capture is best-effort */ }
-});
+orbEl.addEventListener("pointerdown", (event) => { if (!orbGesture.pointerDown(event)) return; try { orbEl.setPointerCapture(event.pointerId); } catch { /* capture optional */ } });
 orbEl.addEventListener("pointermove", (event) => orbGesture.pointerMove(event));
 orbEl.addEventListener("pointerup", (event) => orbGesture.pointerUp(event));
 orbEl.addEventListener("pointercancel", (event) => orbGesture.pointerCancel(event.pointerId));
@@ -288,14 +378,15 @@ orbEl.addEventListener("keydown", (event) => {
   if (event.key !== "Enter" && event.key !== " ") return;
   event.preventDefault();
   cancelPendingClick();
-  if (panelOpen) void setPanel(false);
-  else openPanel();
+  setStrip(orbStripOnClick(strip, performance.now(), stripConfig()));
 });
 
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
-  if (settingsOpen) { settingsOpen = false; paintView(); }
-  else if (panelOpen) void setPanel(false);
+  const now = performance.now();
+  if (strip.settingsOpen) setStrip(orbStripOnSettings(strip, false, now));
+  else if (strip.historyOpen) setStrip(orbStripOnHistory(strip, false, now));
+  else if (strip.open) setStrip({ ...strip, open: false, lastActivityAt: now });
 });
 document.addEventListener("contextmenu", (event) => {
   event.preventDefault();
@@ -304,39 +395,30 @@ document.addEventListener("contextmenu", (event) => {
 
 muteButton.addEventListener("click", () => {
   const next = !frame.muted;
-  adoptFrame({ ...frame, muted: next });
+  frame = { ...frame, muted: next };
+  paintControls();
   api?.setMuted(next);
 });
-hangButton.addEventListener("click", () => {
-  if (frame.ending) return;
-  hangButton.disabled = true;
-  api?.hangUp();
-});
+hangButton.addEventListener("click", () => { if (frame.ending) return; hangButton.disabled = true; api?.hangUp(); });
 expandButton.addEventListener("click", () => api?.restore());
-quitButton.addEventListener("click", () => api?.restore());
-openSettingsButton.addEventListener("click", () => { settingsOpen = true; paintView(); });
-settingsDoneButton.addEventListener("click", () => { settingsOpen = false; paintView(); openSettingsButton.focus(); });
+openSettingsButton.addEventListener("click", () => setStrip(orbStripOnSettings(strip, true, performance.now())));
+settingsDoneButton.addEventListener("click", () => { setStrip(orbStripOnSettings(strip, false, performance.now())); openSettingsButton.focus({ preventScroll: true }); });
+historyToggle.addEventListener("click", () => setStrip(orbStripOnHistory(strip, !strip.historyOpen, performance.now())));
+historyClose.addEventListener("click", () => setStrip(orbStripOnHistory(strip, false, performance.now())));
+for (const line of [lineUser, lineAssistant]) line.addEventListener("click", () => { if (!strip.historyOpen) setStrip(orbStripOnHistory(strip, true, performance.now())); });
 
-// The panel is a sibling of the ball today, so its controls never reach the orb gesture handlers. Stop pointer and click
-// propagation anyway: a stray press on Mute / Hang up / Expand / settings must never be mistaken for a ball gesture, even if
-// the markup is ever nested, and doing so keeps button clicks from bubbling into anything that listens for orb presses.
-for (const control of panel.querySelectorAll("button, input")) {
+for (const control of panel.querySelectorAll("button, input, label")) {
   control.addEventListener("pointerdown", (event) => event.stopPropagation());
   control.addEventListener("click", (event) => event.stopPropagation());
 }
 
-sizeInput.addEventListener("input", () => {
-  applySettings({ size: Number(sizeInput.value) });
-  queueSettings({ size: settings.size });
-});
-opacityInput.addEventListener("input", () => {
-  applySettings({ opacity: Number(opacityInput.value) / 100 });
-  queueSettings({ opacity: settings.opacity });
-});
-rememberInput.addEventListener("change", () => {
-  applySettings({ rememberPosition: rememberInput.checked });
-  queueSettings({ rememberPosition: settings.rememberPosition });
-});
+sizeInput.addEventListener("input", () => { applySettings({ size: Number(sizeInput.value) }); queueSettings({ size: settings.size }); });
+opacityInput.addEventListener("input", () => { applySettings({ opacity: Number(opacityInput.value) / 100 }); queueSettings({ opacity: settings.opacity }); });
+rememberInput.addEventListener("change", () => { applySettings({ rememberPosition: rememberInput.checked }); queueSettings({ rememberPosition: settings.rememberPosition }); });
+for (const key of ["enabled", "autoOrb", "showWave", "showCaptions", "autoCollapse", "alwaysOnTop"] as const) {
+  const input = toggleInputs[key].input;
+  input.addEventListener("change", () => { const checked = input.checked; applySettings({ [key]: checked }); queueSettings({ [key]: checked }); });
+}
 
 // ---- Canvas 2D: a deep-space glass sphere, luminous core, layered particles, aurora ribbons and a fine outer ring ----
 const TAU = Math.PI * 2;
@@ -346,7 +428,7 @@ const MOTE_COUNT = 20;
 const STAR_COUNT = 66;
 const DUST_COUNT = 86;
 /** Glow room outside the glass edge for the halo, ticks, spectrum arcs and sound rings. */
-const OUTER_MARGIN = 8;
+const OUTER_MARGIN = 9;
 
 type ParticleLayer = "dust" | "star" | "mote";
 interface Particle {
@@ -730,47 +812,65 @@ function drawSphere(dt: number): void {
   ctx.lineCap = "round";
   ctx.stroke();
 
-  // 10. Fine outer halo ring, dial ticks and voice-reactive spectrum arcs outside the glass.
-  const ringRadius = R + 2.3;
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  ctx.beginPath();
-  ctx.arc(0, 0, ringRadius, 0, TAU);
-  ctx.strokeStyle = orbRgba(colors.rim, 0.16 + halo * 0.14);
-  ctx.lineWidth = Math.max(0.75, 0.8 * unit);
-  ctx.stroke();
-  const tickCount = 48;
-  for (let tick = 0; tick < tickCount; tick += 1) {
-    const angle = (tick / tickCount) * TAU - Math.PI / 2;
-    const major = tick % 6 === 0;
-    const inner = ringRadius + 1.1;
-    const outer = ringRadius + (major ? 2.7 : 1.9);
+  // 10. Real double sound ring: inner cyan microphone bars (24 short radial bars inside the glass) and outer emerald
+  // assistant playback bars (24 longer radial bars with a glow outside the glass). Both follow the real smoothed call
+  // levels; with no sound the bars stay on a static baseline (no invented movement). showWave=false hides them.
+  const ringRadius = R + 1.4;
+  if (settings.showWave !== false) {
+    const micLevel = clamp01(frame.mic);
+    const playLevel = clamp01(frame.play);
+    const micBars = orbWaveBars(micLevel, t * 1.4, ORB_WAVE_BARS);
+    const playBars = orbWaveBars(playLevel, -t * 1.1 + 0.7, ORB_WAVE_BARS);
+    const micColor: Rgb = ORB_MIC_RING_COLOR;
+    const playColor: Rgb = ORB_PLAY_RING_COLOR;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.lineCap = "round";
+    // Base halo ring.
     ctx.beginPath();
-    ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
-    ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
-    ctx.strokeStyle = orbRgba(colors.rim, major ? 0.24 + halo * 0.16 : 0.12 + halo * 0.08);
-    ctx.lineWidth = Math.max(0.65, (major ? 0.85 : 0.65) * unit);
+    ctx.arc(0, 0, ringRadius, 0, TAU);
+    ctx.strokeStyle = orbRgba(colors.rim, 0.16 + halo * 0.12);
+    ctx.lineWidth = Math.max(0.75, 0.78 * unit);
     ctx.stroke();
-  }
-  const spectrumEnergy = motion === "ripple" ? frame.play : motion === "breathe" && frame.activity === "listening" ? frame.mic : 0;
-  if (spectrumEnergy > 0.03) {
-    const bands = 30;
-    for (let band = 0; band < bands; band += 1) {
-      // Decorative voice-reactive arcs around the dial; their height follows the real smoothed mic / playback level.
-      const shape = 0.35 + 0.65 * Math.abs(Math.sin(band * 0.91 + t * 2.4) * Math.cos(band * 1.73 - t * 1.7));
-      const amplitude = Math.min(1, spectrumEnergy * (0.55 + 0.65 * shape));
-      if (amplitude < 0.08) continue;
-      const angle = (band / bands) * TAU - Math.PI / 2 + 0.04;
-      const radius = ringRadius + 2.6 + amplitude * 2.3;
+    const micBase = R - 8.4 * unit;
+    const micSilent = micLevel < 0.02;
+    const playSilent = playLevel < 0.02;
+    for (let bar = 0; bar < ORB_WAVE_BARS; bar += 1) {
+      const angle = -Math.PI / 2 + (bar / ORB_WAVE_BARS) * TAU;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      // Inner ring: microphone, cyan, short bars hugging the inside of the rim.
+      const micFill = micBars[bar] ?? 0;
+      const micLength = micSilent ? 1.05 * unit : (1.3 + micFill * 5.2) * unit;
+      const micAlpha = micSilent ? 0.24 : 0.36 + micFill * 0.62;
       ctx.beginPath();
-      ctx.arc(0, 0, radius, angle, angle + (TAU / bands) * 0.52);
-      ctx.strokeStyle = orbRgba(colors.secondary, 0.2 + amplitude * 0.55);
-      ctx.lineWidth = Math.max(0.9, 1.25 * unit);
-      ctx.lineCap = "round";
+      ctx.moveTo(cos * micBase, sin * micBase);
+      ctx.lineTo(cos * (micBase + micLength), sin * (micBase + micLength));
+      ctx.strokeStyle = orbRgba(micColor, micAlpha);
+      ctx.lineWidth = Math.max(1.05, 1.5 * unit);
+      ctx.stroke();
+      // Outer ring: assistant playback, emerald, longer bars with a soft additive glow.
+      const playFill = playBars[bar] ?? 0;
+      const outerBase = R + 3.0;
+      const playLength = playSilent ? 1.25 * unit : (1.6 + playFill * 4.2) * unit;
+      const playAlpha = playSilent ? 0.2 : 0.4 + playFill * 0.6;
+      if (!playSilent) {
+        ctx.beginPath();
+        ctx.moveTo(cos * outerBase, sin * outerBase);
+        ctx.lineTo(cos * (outerBase + playLength), sin * (outerBase + playLength));
+        ctx.strokeStyle = orbRgba(playColor, playAlpha * 0.22);
+        ctx.lineWidth = Math.max(2.6, 3.6 * unit);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(cos * outerBase, sin * outerBase);
+      ctx.lineTo(cos * (outerBase + playLength), sin * (outerBase + playLength));
+      ctx.strokeStyle = orbRgba(playColor, playAlpha);
+      ctx.lineWidth = Math.max(1.15, 1.55 * unit);
       ctx.stroke();
     }
+    ctx.restore();
   }
-  ctx.restore();
 
   // 11. Acting: a thin amber ring with a rotating progress arc. Speaking: sound-wave rings spreading out past the glass.
   if (motion === "pulse") {
@@ -778,24 +878,24 @@ function drawSphere(dt: number): void {
     ctx.beginPath();
     ctx.arc(0, 0, ringRadius, 0, TAU);
     ctx.strokeStyle = orbRgba(colors.rim, 0.14);
-    ctx.lineWidth = Math.max(1.2, 1.6 * unit);
+    ctx.lineWidth = Math.max(1.3, 1.8 * unit);
     ctx.stroke();
     const start = t * 2.7 - Math.PI / 2;
     ctx.beginPath();
     ctx.arc(0, 0, ringRadius, start, start + Math.PI * 0.58);
     ctx.strokeStyle = orbRgba(colors.secondary, 0.95);
-    ctx.lineWidth = Math.max(1.4, 1.9 * unit);
+    ctx.lineWidth = Math.max(1.5, 2.1 * unit);
     ctx.lineCap = "round";
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(0, 0, ringRadius, start + Math.PI, start + Math.PI * 1.16);
     ctx.strokeStyle = orbRgba(colors.primary, 0.55);
-    ctx.lineWidth = Math.max(1.1, 1.5 * unit);
+    ctx.lineWidth = Math.max(1.2, 1.7 * unit);
     ctx.lineCap = "round";
     ctx.stroke();
     ctx.restore();
   }
-  if (motion === "ripple" && energy > 0.03) {
+  if (motion === "ripple" && energy > 0.03 && settings.showWave !== false) {
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     for (let wave = 0; wave < 3; wave += 1) {
@@ -803,7 +903,7 @@ function drawSphere(dt: number): void {
       const radius = R + 1.2 + phase * (OUTER_MARGIN - 1.6);
       ctx.beginPath();
       ctx.arc(0, 0, radius, 0, TAU);
-      ctx.strokeStyle = orbRgba(colors.primary, Math.pow(1 - phase, 1.8) * (0.1 + 0.48 * energy));
+      ctx.strokeStyle = orbRgba(ORB_PLAY_RING_COLOR, Math.pow(1 - phase, 1.8) * (0.1 + 0.42 * energy));
       ctx.lineWidth = Math.max(0.8, (1.05 - phase * 0.45) * unit);
       ctx.stroke();
     }
@@ -811,7 +911,6 @@ function drawSphere(dt: number): void {
   }
   ctx.restore();
 }
-
 
 function animate(now: number): void {
   const elapsedMs = Math.max(0, now - lastFrameAt);
@@ -824,7 +923,7 @@ function animate(now: number): void {
 
 async function boot(): Promise<void> {
   paintWords();
-  applySettings({ size: ORB_DEFAULT_SETTINGS.size, opacity: ORB_DEFAULT_SETTINGS.opacity, rememberPosition: ORB_DEFAULT_SETTINGS.rememberPosition });
+  applySettings({ ...ORB_DEFAULT_SETTINGS });
   adoptFrame(frame);
   paintView();
   resizeCanvas();
@@ -833,18 +932,13 @@ async function boot(): Promise<void> {
   api.onState((next) => adoptFrame(next));
   api.onSettings((next) => applySettings(next));
   api.onCommand((command) => {
-    // The tray / context menu asks for the panel; open it through setPanel so main resizes only after planPanel has told us
-    // which corner to pin the ball to. Forcing panelOpen here would grow the window behind the layout's back.
-    if (command?.type === "open-settings" || command?.type === "open-panel") {
-      settingsOpen = command.type === "open-settings";
-      if (panelOpen) paintView();
-      else void setPanel(true);
-    }
+    const now = performance.now();
+    if (command?.type === "open-settings") setStrip(orbStripOnSettings(strip, true, now));
+    else if (command?.type === "open-panel") setStrip({ ...strip, open: true, settingsOpen: false, historyOpen: false, lastActivityAt: now });
   });
   try {
     const hello = await api.hello();
     if (hello) {
-      applyLayout(hello.layout);
       applySettings(hello.settings);
       if (hello.state) adoptFrame(hello.state);
       resizeCanvas();

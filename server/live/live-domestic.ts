@@ -104,10 +104,12 @@ export type DomesticEvent =
   | { kind: "audio"; pcm: Buffer; context?: { runId?: string; turnId?: string; chunkId?: string } }
   | {
     kind: "transcript"; role: "user" | "assistant"; text: string;
-    /** True only for MOSS's final user transcript (`input.transcript.done`); never for assistant output. */
+    /** True for a completed user utterance (MOSS done / Seeduplex final). Never trusted for assistant output; see transcriptKind. */
     final?: boolean;
-    /** MOSS event that produced this caption; absent for other providers. */
+    /** MOSS event that produced this caption; Seeduplex final assistant text is marked output.done; absent otherwise. */
     transcriptKind?: "updated" | "done" | "revised" | "output.updated" | "output.done";
+    /** True when `text` is only the newest fragment to append (openai-ws assistant transcript deltas); absent = full running text. */
+    delta?: boolean;
   }
   | { kind: "interrupted"; context?: { runId?: string; turnId?: string; chunkId?: string }; reason?: string }
   /** Non-terminal: the provider reported a problem but the session stays up. */
@@ -491,7 +493,7 @@ export function readDomesticEvent(protocol: DomesticLiveProvider["protocol"], ra
   if (type === "response.audio.delta" && typeof event.delta === "string") {
     return { kind: "audio", pcm: Buffer.from(event.delta, "base64"), context: readContext(event) };
   }
-  if (type === "response.audio_transcript.delta" && typeof event.delta === "string") return { kind: "transcript", role: "assistant", text: event.delta };
+  if (type === "response.audio_transcript.delta" && typeof event.delta === "string") return { kind: "transcript", role: "assistant", text: event.delta, delta: true };
   if (type === "conversation.item.input_audio_transcription.completed" && typeof event.transcript === "string") return { kind: "transcript", role: "user", text: event.transcript };
   if (type === "input_audio_buffer.speech_started") return { kind: "interrupted" };
   if (type === "error") return { kind: "ended", reason: domesticErrorText(event) };
@@ -1251,10 +1253,11 @@ async function openSeeduplexSession(
     rejectReady(new Error(reason));
     try { socket.close(1000, "session refused"); } catch { /* already gone */ }
   };
-  const emitCaption = (role: "user" | "assistant", text: string): void => {
+  const emitCaption = (role: "user" | "assistant", text: string, final?: boolean): void => {
     if (role === "user") { if (text === lastUser) return; lastUser = text; }
     else { if (text === lastAssistant) return; lastAssistant = text; }
-    onEvent({ kind: "transcript", role, text });
+    // Seeduplex already accumulates full running text on this side; `final` tells partial user speech from a done utterance.
+    onEvent({ kind: "transcript", role, text, ...(final !== undefined ? { final } : {}) });
   };
   const resetAssistant = (nextId?: string): void => {
     assistantText = "";
@@ -1340,18 +1343,18 @@ async function openSeeduplexSession(
       case "transcript": {
         if (event.role === "user") {
           if (event.final) {
-            if (event.text) { userText = event.text.slice(-MAX_TEXT); emitCaption("user", userText); }
+            if (event.text) { userText = event.text.slice(-MAX_TEXT); emitCaption("user", userText, true); }
           } else {
             userText = (userText + event.text).slice(-MAX_TEXT);
-            emitCaption("user", userText);
+            emitCaption("user", userText, false);
           }
         } else if (event.final) {
-          if (event.text) { assistantText = event.text.slice(-MAX_TEXT); emitCaption("assistant", assistantText); }
+          if (event.text) { assistantText = event.text.slice(-MAX_TEXT); emitCaption("assistant", assistantText, true); }
         } else {
           if (event.responseId && assistantResponseId && event.responseId !== assistantResponseId) resetAssistant(event.responseId);
           else if (event.responseId && !assistantResponseId) assistantResponseId = event.responseId;
           assistantText = (assistantText + event.text).slice(-MAX_TEXT);
-          emitCaption("assistant", assistantText);
+          emitCaption("assistant", assistantText, false);
         }
         return;
       }

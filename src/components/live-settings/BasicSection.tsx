@@ -8,6 +8,7 @@ import type { ResolvedLiveCallMemory } from "../../../shared/live-memory";
 import { Switch } from "../SettingsPrimitives";
 import { InfoNote, SettingsCard } from "./parts";
 import { JarvisHotkeyHint } from "./JarvisHotkeyHint";
+import { OrbSettingsCard } from "./OrbSettingsCard";
 import {
   CALL_MEMORY_CHARS_MAX, CALL_MEMORY_CHARS_MIN, CALL_MEMORY_CHARS_STEP, CALL_MEMORY_TURN_CHOICES, LIVE_IDLE_MINUTES_CHOICES, type LiveDraftState,
 } from "./model";
@@ -195,6 +196,8 @@ export function BasicSection({ live, draft, onMemory, onAllowCallActions, onIdle
         </p>
         <p data-live-allow-call-actions-track className="mt-1.5 text-[11px] leading-4 text-ink-tertiary">{t("call.settings.basic.allowActionsTrack")}</p>
       </SettingsCard>
+
+      <OrbSettingsCard />
 
       <SettingsCard data-live-other-card>
         <h3 className="mb-1 text-[13.5px] font-semibold text-ink">{t("call.settings.basic.otherTitle")}</h3>

@@ -1,6 +1,7 @@
 // The orb's view of a Live call: what the bot is doing right now, how loud each side is, and the one line worth
 // reading. Nothing here touches the DOM or Electron, so the tracker is shared by the app and its tests.
 import type { LiveConnectionState, LiveMediaPhase } from "./live-call-media";
+import { EMPTY_LIVE_DIALOG, LIVE_DIALOG_HISTORY_LIMIT, LIVE_DIALOG_LINE_LIMIT, dialogText, latestLiveDialogLines, liveDialogHistory, type LiveDialogHistoryEntry, type LiveDialogLine, type LiveDialogState } from "./live-dialog";
 
 export type OrbActivity = "idle" | "listening" | "thinking" | "acting" | "speaking" | "error";
 export const ORB_ACTIVITIES: readonly OrbActivity[] = Object.freeze(["idle", "listening", "thinking", "acting", "speaking", "error"]);
@@ -17,6 +18,32 @@ export interface OrbFrame {
   muted: boolean;
   phase: LiveMediaPhase;
   ending: boolean;
+  /** Newest real user / assistant lines plus the last six entries for the history popover. */
+  dialog: OrbDialogView;
+}
+
+export interface OrbDialogView {
+  user: LiveDialogLine | null;
+  assistant: LiveDialogLine | null;
+  history: LiveDialogHistoryEntry[];
+}
+
+export const EMPTY_ORB_DIALOG: Readonly<OrbDialogView> = Object.freeze({ user: null, assistant: null, history: Object.freeze([]) as unknown as LiveDialogHistoryEntry[] });
+
+/** Bounds the dialog view sent over IPC: real text only, one clean line per side, at most six history entries. */
+export function orbDialogView(state: LiveDialogState | null | undefined): OrbDialogView {
+  const source = state ?? EMPTY_LIVE_DIALOG;
+  const lines = latestLiveDialogLines(source);
+  const clean = (line: LiveDialogLine | null): LiveDialogLine | null => {
+    if (!line) return null;
+    const text = dialogText(line.text, LIVE_DIALOG_LINE_LIMIT);
+    return text ? { text, final: line.final === true } : null;
+  };
+  return {
+    user: clean(lines.user),
+    assistant: clean(lines.assistant),
+    history: liveDialogHistory(source, LIVE_DIALOG_HISTORY_LIMIT).map((entry) => ({ role: entry.role, text: dialogText(entry.text, LIVE_DIALOG_LINE_LIMIT), final: entry.final === true })).filter((entry) => entry.text.length > 0),
+  };
 }
 
 export interface OrbLevels {
@@ -33,6 +60,19 @@ export interface OrbSettings {
   opacity: number;
   rememberPosition: boolean;
   position: { x: number; y: number } | null;
+  /** Every switch below is ON by default; only an explicit false turns it off. */
+  /** Master switch: when false a new call never folds into the floating bar by itself (the manual button still works). */
+  enabled: boolean;
+  /** Fold a connected Live call into the floating bar automatically. */
+  autoOrb: boolean;
+  /** Draw the real mic / playback double ring around the ball and the 5-segment level meters. */
+  showWave: boolean;
+  /** Show the latest real transcript lines and the recent-history popover. */
+  showCaptions: boolean;
+  /** Fold the strip back to the pure ball after about four quiet seconds; when false it stays expanded. */
+  autoCollapse: boolean;
+  /** Keep the floating window above other windows while it is out. */
+  alwaysOnTop: boolean;
 }
 
 export const ORB_SIZE_LIMITS = Object.freeze({ min: 80, max: 160, default: 112 });
@@ -42,7 +82,20 @@ export const ORB_DEFAULT_SETTINGS: Readonly<OrbSettings> = Object.freeze({
   opacity: ORB_OPACITY_LIMITS.default,
   rememberPosition: true,
   position: null,
+  enabled: true,
+  autoOrb: true,
+  showWave: true,
+  showCaptions: true,
+  autoCollapse: true,
+  alwaysOnTop: true,
 });
+/** Automatic fold into the bar: both the master switch and the auto-orb switch must be on (missing = on for older bridges). */
+export function shouldAutoEnterOrb(settings: Pick<OrbSettings, "enabled" | "autoOrb"> | null | undefined): boolean {
+  return settings?.enabled !== false && settings?.autoOrb !== false;
+}
+export function orbStripConfigOf(settings: Pick<OrbSettings, "autoCollapse" | "showWave" | "showCaptions"> | null | undefined) {
+  return { autoCollapse: settings?.autoCollapse !== false, showWave: settings?.showWave !== false, showCaptions: settings?.showCaptions !== false };
+}
 
 /** RMS amplitude (0..1, linear) to 0..1 on a decibel scale: silence below −60 dBFS, full scale from −8 dBFS. */
 export const ORB_LEVEL_FLOOR_DB = -60;
@@ -110,6 +163,8 @@ export interface OrbCallInput {
   acting?: boolean;
   /** Coarse live task feedback from the call bridge: thinking while queued/working quietly, acting while a tool or the screen is in use. */
   progressActivity?: "thinking" | "acting";
+  /** Real transcript state of this call (partial/final lines and recent history). */
+  dialog?: LiveDialogState;
 }
 
 export interface OrbTracker {
@@ -190,11 +245,12 @@ export function createOrbTracker(): OrbTracker {
         muted: input.muted === true,
         phase: input.phase,
         ending: input.phase === "ending",
+        dialog: orbDialogView(input.dialog),
       };
     },
   };
 }
 
 export const ORB_IDLE_FRAME: Readonly<OrbFrame> = Object.freeze({
-  activity: "idle", mic: 0, play: 0, caption: "", captionRole: null, muted: false, phase: "idle", ending: false,
+  activity: "idle", mic: 0, play: 0, caption: "", captionRole: null, muted: false, phase: "idle", ending: false, dialog: EMPTY_ORB_DIALOG,
 });

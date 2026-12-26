@@ -659,10 +659,12 @@ export class DomesticLiveCalls {
           // utterance is a hang-up request. Other providers omit both fields and keep their old frames.
           // Defensive: assistant captions are never final, even if a session handed one over as final.
           const final = event.role === "assistant" && event.final === true ? false : event.final;
+          const transcriptKind = event.transcriptKind ?? (event.role === "assistant" && event.final === true ? "output.done" : undefined);
           send(JSON.stringify({
             kind: "transcript", role: event.role, text: event.text,
             ...(final !== undefined ? { final } : {}),
-            ...(event.transcriptKind !== undefined ? { transcriptKind: event.transcriptKind } : {}),
+            ...(transcriptKind !== undefined ? { transcriptKind } : {}),
+            ...(event.delta === true ? { delta: true } : {}),
           }));
         } else if (event.kind === "interrupted") {
           const context: DomesticAudioContext = {};

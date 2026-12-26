@@ -355,6 +355,14 @@ const bridge = {
     },
     /** Which accelerator actually summons Jarvis (Alt+Space, else Ctrl+Alt+Space) and why a fallback was needed. */
     hotkeyInfo: () => ipcRenderer.invoke("jarvis:hotkey-info"),
+    /** Floating preferences persisted in userData/jarvis-orb.json (enabled, autoOrb, showWave, showCaptions, autoCollapse, alwaysOnTop, size...). */
+    getSettings: () => ipcRenderer.invoke("jarvis:settings-get"),
+    updateSettings: (patch) => ipcRenderer.invoke("jarvis:settings-set", patch && typeof patch === "object" ? patch : {}),
+    onSettings: (cb) => {
+      const handler = (_event, settings) => { if (settings && typeof settings === "object") cb(settings); };
+      ipcRenderer.on("jarvis:settings", handler);
+      return () => ipcRenderer.removeListener("jarvis:settings", handler);
+    },
     /** Alt+Space was pressed: start a Live call / switch the running call into the orb. */
     onHotkey: (cb) => {
       if (typeof cb !== "function") return () => {};

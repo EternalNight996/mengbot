@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { callStarted } from "@/lib/product-events";
 import { enterJarvisOrb, jarvisBridge } from "@/lib/jarvis-orb-bridge";
 import { orbAutoEnterKey, planJarvisHotkey } from "@/lib/jarvis-hotkey";
-import { createOrbTracker } from "@/lib/jarvis-orb-state";
+import { createOrbTracker, shouldAutoEnterOrb, type OrbSettings } from "@/lib/jarvis-orb-state";
 import { hangUpLiveCall, isLiveCallRunning, liveCallLevels, liveMedia, setLiveMuted, startLiveCall, useLiveMedia } from "@/lib/live-call-media";
 import { t } from "@/lib/i18n";
 import { showToast } from "@/lib/toast";
@@ -28,6 +28,8 @@ export function JarvisOrbHost() {
   const [hotkeyRequest, setHotkeyRequest] = useState(0);
   const handledHotkey = useRef(0);
   const autoEntered = useRef<string | null>(null);
+  /** Last floating preferences heard from main; null until the bridge answers (missing switch = on for older desktops). */
+  const orbSettings = useRef<OrbSettings | null>(null);
   const latest = useRef({ media, live, state });
   latest.current = { media, live, state };
 
@@ -44,18 +46,32 @@ export function JarvisOrbHost() {
       }
     });
     const offHotkey = bridge.onHotkey?.(() => setHotkeyRequest((count) => count + 1));
-    return () => { offMode(); offAction(); offHotkey?.(); };
+    const offSettings = bridge.onSettings?.((next) => { orbSettings.current = next; });
+    void bridge.getSettings?.().then((next) => { if (next) orbSettings.current = next; }).catch(() => undefined);
+    return () => { offMode(); offAction(); offHotkey?.(); offSettings?.(); };
   }, []);
 
-  // A call that has really gone live folds into the orb by itself — once per call. Exiting the orb keeps the call in the
-  // main window and never re-enters: the key below is already spent until a different call actually starts.
+  // A call that has really gone live folds into the floating bar by itself — once per call, and only while the persisted
+  // floating switches allow it (enabled / autoOrb both on by default). The key is spent even when automatic entry is off,
+  // so turning the switch back on mid-call never yanks the window away; a later call honours the new setting. Exiting
+  // the bar keeps the call in the main window and never re-enters.
   useEffect(() => {
     if (media.phase !== "live") return;
     const key = orbAutoEnterKey(media);
     const bridge = jarvisBridge();
     if (!key || !bridge || autoEntered.current === key) return;
     autoEntered.current = key;
-    void bridge.start().catch(() => undefined);
+    let cancelled = false;
+    void (async () => {
+      let settings = orbSettings.current;
+      if (!settings) {
+        try { settings = (await bridge.getSettings?.()) ?? null; } catch { settings = null; }
+        if (settings) orbSettings.current = settings;
+      }
+      if (cancelled || !shouldAutoEnterOrb(settings)) return;
+      try { await bridge.start(); } catch { /* automatic entry is best-effort; the call bar button stays available */ }
+    })();
+    return () => { cancelled = true; };
   }, [media.phase, media.callId, media.botId, media.threadId, media.startedAt]);
 
   // Alt+Space from main. Wait for the store to deliver config/hydration so a still-loading page never claims the line is
@@ -101,7 +117,7 @@ export function JarvisOrbHost() {
       const progressActivity = taskActive ? (task.stage === "acting" ? "acting" as const : "thinking" as const) : undefined;
       const acting = progressActivity === "acting" || (!turn.ended && Boolean(turn.status) && TOOL_ACTIVITIES.has(String(turn.status?.activity ?? "")));
       const frame = tracker.update({
-        phase: call.phase, muted: call.muted, caption: call.caption || progressText, heard: call.heard, connection: call.connection, acting,
+        phase: call.phase, muted: call.muted, caption: call.caption || progressText, heard: call.heard, connection: call.connection, acting, dialog: call.dialog,
         ...(progressActivity ? { progressActivity } : {}),
       }, liveCallLevels(), Date.now());
       try { bridge.publish(frame); } catch { /* main is going away; it restores the window on its own */ }

@@ -8,6 +8,7 @@ import { desktopCapabilitiesNow } from "./desktop";
 import { t } from "./i18n";
 import { openDomesticAudio, type DomesticAudio } from "./live-domestic-call";
 import type { LiveTaskEvent } from "../../shared/live-feedback";
+import { EMPTY_LIVE_DIALOG, applyLiveTranscript, interruptLiveDialog, type LiveDialogState } from "./live-dialog";
 import { SILENT_LEVELS, audioRms, normalizeAudioLevel, type OrbLevels } from "./jarvis-orb-state";
 import { liveCaptureConstraints } from "./live-audio-dsp";
 import type { DomesticLiveProviderId } from "../../shared/live-providers";
@@ -44,6 +45,8 @@ export interface LiveMediaState {
   connectionReason?: string | null;
   /** Latest task feedback shown by the call bar / orb: coarse progress while working, or a brief terminal notice. */
   task?: LiveTaskEvent | null;
+  /** Recent real transcript lines for the floating bar; memory only, cleared on hang-up / reset. */
+  dialog?: LiveDialogState;
 }
 
 export interface LiveMediaDeps {
@@ -61,7 +64,7 @@ export interface LiveMediaDeps {
 const IDLE: LiveMediaState = {
   phase: "idle", callId: null, botId: null, threadId: null, startedAt: null, muted: false,
   caption: "", heard: "", notice: null, needsKey: false, busyWith: null, action: null, hangingUp: false,
-  connection: "online", connectionReason: null, task: null,
+  connection: "online", connectionReason: null, task: null, dialog: EMPTY_LIVE_DIALOG,
 };
 const CAPTION_CHARS = 240;
 const HEARD_CHARS = 160;
@@ -432,13 +435,14 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
         clearConnectionHint();
         set({ phase: "live", startedAt: state.startedAt ?? Date.now(), connection: "online", connectionReason: null });
       },
-      onCaption(role, text) {
+      onCaption(role, text, meta) {
         if (mine !== generation) return;
-        set(role === "user" ? { heard: text.slice(-HEARD_CHARS) } : { caption: text.slice(-CAPTION_CHARS) });
+        const dialog = applyLiveTranscript(state.dialog, { role, text, final: meta?.final, delta: meta?.delta, kind: meta?.kind }, Date.now());
+        set(role === "user" ? { heard: text.slice(-HEARD_CHARS), dialog } : { caption: text.slice(-CAPTION_CHARS), dialog });
       },
       onInterrupted() {
         if (mine !== generation) return;
-        set({ caption: "", heard: "" });
+        set({ caption: "", heard: "", dialog: interruptLiveDialog(state.dialog) });
       },
       onStatus(status) {
         if (mine !== generation) return;
@@ -752,8 +756,12 @@ function onChannelMessage(raw: unknown) {
     return;
   }
   const next = applyCaption(state, event);
-  if (next.caption === state.caption && next.heard === state.heard) return;
-  set(next);
+  const deltaText = typeof event.delta === "string" ? event.delta : "";
+  const dialogEvent = deltaText && event.type === "session.output_transcript.delta" ? { role: "assistant" as const, text: deltaText, delta: true }
+    : deltaText && event.type === "session.input_transcript.delta" ? { role: "user" as const, text: deltaText, delta: true, final: false } : null;
+  const dialog = dialogEvent ? applyLiveTranscript(state.dialog, dialogEvent, Date.now()) : state.dialog;
+  if (next.caption === state.caption && next.heard === state.heard && dialog === state.dialog) return;
+  set(dialog === state.dialog ? next : { ...next, dialog });
   if (event.type === "session.input_transcript.delta") {
     if (heardTimer) clearTimeout(heardTimer);
     heardTimer = setTimeout(() => set({ heard: "" }), HEARD_CLEAR_MS);
@@ -803,6 +811,8 @@ function stopCapturing() {
 
 function release() {
   clearLiveTasks();
+  // Hang-up, reset, a failed start and a new call all pass through here: the conversation is never kept after a call.
+  if (state.dialog?.turns.length) set({ dialog: EMPTY_LIVE_DIALOG });
   streamMeter?.stop();
   streamMeter = null;
   publishLiveLevels(SILENT_LEVELS);
