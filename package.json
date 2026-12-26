@@ -1,7 +1,7 @@
 {
   "name": "mengbot",
   "private": true,
-  "version": "0.1.55",
+  "version": "0.1.56",
   "description": "MengBot：中文优先的 AI 机器人团队聊天应用。",
   "author": {
     "name": "惠州市梦游科技有限公司",

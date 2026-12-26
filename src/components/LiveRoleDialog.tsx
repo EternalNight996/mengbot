@@ -124,19 +124,27 @@ export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance", 
           </div>
         </header>
 
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <aside className="flex shrink-0 flex-col justify-between gap-4 border-b border-hairline/50 px-3 py-4 md:w-[190px] md:border-b-0 md:border-r">
-            <div>
-              <div className="px-3 pb-2 text-[11px] font-medium tracking-wide text-ink-tertiary">{t("call.settings.nav.section")}</div>
-              <div role="tablist" aria-label={t("call.settings.tablist")} aria-orientation="vertical" data-call-role-tablist className="flex flex-row gap-1 overflow-x-auto md:flex-col">
+        <div className={embedded ? "flex min-w-0 flex-1 flex-col" : "flex min-h-0 flex-1 flex-col md:flex-row"}>
+          <aside className={embedded
+            ? "shrink-0 border-b border-hairline/50 px-4 pt-1 sm:px-6"
+            : "flex shrink-0 flex-col justify-between gap-4 border-b border-hairline/50 px-3 py-4 md:w-[190px] md:border-b-0 md:border-r"}>
+            <div className={embedded ? "" : undefined}>
+              <div className={embedded ? "sr-only" : "px-3 pb-2 text-[11px] font-medium tracking-wide text-ink-tertiary"}>{t("call.settings.nav.section")}</div>
+              <div role="tablist" aria-label={t("call.settings.tablist")} aria-orientation={embedded ? "horizontal" : "vertical"} data-call-role-tablist data-call-role-tablist-orientation={embedded ? "horizontal" : "vertical"} className={embedded ? "flex flex-row gap-1 overflow-x-auto" : "flex flex-row gap-1 overflow-x-auto md:flex-col"}>
                 {TABS.map(({ id, label, Icon }) => {
                   const selected = tab === id;
                   return (
                     <button key={id} type="button" role="tab" id={`${idPrefix}-tab-${id}`} aria-selected={selected} aria-controls={`${idPrefix}-panel-${id}`}
                       data-call-role-tab={id} onClick={() => setTab(id)}
                       className={cn(
-                        "flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-colors",
-                        selected ? "bg-accent/15 text-ink ring-1 ring-accent-border" : "text-ink-secondary hover:bg-control/60 hover:text-ink",
+                        embedded
+                          ? "flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-t-lg px-2 pb-3 pt-2.5 text-center text-[13px] font-medium transition-colors"
+                          : "flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-colors",
+                        selected
+                          ? embedded
+                            ? "bg-transparent text-ink shadow-[inset_0_-2px_0_0_var(--accent)]"
+                            : "bg-accent/15 text-ink ring-1 ring-accent-border"
+                          : "text-ink-secondary hover:bg-control/60 hover:text-ink",
                       )}>
                       <Icon size={15} aria-hidden="true" className={selected ? "text-accent" : "text-ink-tertiary"} />
                       <span>{t(label)}</span>
@@ -145,10 +153,12 @@ export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance", 
                 })}
               </div>
             </div>
-            <div className="hidden rounded-xl border border-hairline/50 bg-inset/60 p-3 md:block">
-              <div className="text-[12px] font-medium text-ink-secondary">{t("call.settings.nav.aside")}</div>
-              <p className="mt-1.5 text-[11.5px] leading-5 text-ink-tertiary">{t("call.settings.nav.asideBody")}</p>
-            </div>
+            {!embedded && (
+              <div className="hidden rounded-xl border border-hairline/50 bg-inset/60 p-3 md:block">
+                <div className="text-[12px] font-medium text-ink-secondary">{t("call.settings.nav.aside")}</div>
+                <p className="mt-1.5 text-[11.5px] leading-5 text-ink-tertiary">{t("call.settings.nav.asideBody")}</p>
+              </div>
+            )}
           </aside>
 
           <div className={embedded ? "min-w-0 flex-1 px-4 py-4 sm:px-6" : "min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6"}>
