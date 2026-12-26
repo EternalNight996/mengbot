@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { liveAnswerFor, waitForLiveAnswer, type LiveAnswerMessage } from "./live-answer.ts";
+import { liveAnswerFor, liveProgressFor, waitForLiveAnswer, type LiveAnswerMessage } from "./live-answer.ts";
 
 type Change = { type: string; threadId: string };
 
@@ -89,5 +89,62 @@ describe("live answer waiter", () => {
     await pause(25);
     rows.push({ id: "b1", role: "bot", kind: "text", text: "好了", turnTerminal: true, requestMessageId: "u1" });
     await expect(answer).resolves.toBe("好了");
+  });
+
+  it("derives coarse progress from activity rows without exposing tool names, then resolves on the terminal answer", async () => {
+    const store = new FakeStore();
+    const progress: Array<{ stage: string; step: string }> = [];
+    const answer = waitForLiveAnswer(store, { threadId: "t1", requestMessageId: "u1", timeoutMs: 2_000, onProgress: (next) => progress.push(next) });
+    expect(progress).toEqual([{ stage: "thinking", step: "think" }]);
+    store.append("t1", { id: "a1", role: "bot", kind: "activity", requestMessageId: "u1", tool: { name: "mcp__computer__click" } });
+    store.append("t1", { id: "a2", role: "bot", kind: "activity", requestMessageId: "u2", tool: { name: "other_request_tool" } });
+    await tick();
+    store.append("t1", { id: "a3", role: "bot", kind: "activity", requestMessageId: "u1", tool: { name: "read_file" } });
+    await tick();
+    store.patch("t1", "a3", { tool: { name: "read_file", ok: true } });
+    await tick();
+    store.patch("t1", "a1", { tool: { name: "mcp__computer__click", ok: true } });
+    await tick();
+    store.append("t1", { id: "a4", role: "bot", kind: "text", text: "画好了", turnTerminal: true, requestMessageId: "u1" });
+    await expect(answer).resolves.toBe("画好了");
+    expect(progress).toEqual([
+      { stage: "thinking", step: "think" },
+      { stage: "acting", step: "screen" },
+      { stage: "acting", step: "tool" },
+      { stage: "acting", step: "screen" },
+      { stage: "thinking", step: "think" },
+    ]);
+    expect(JSON.stringify(progress)).not.toMatch(/click|read_file|secret|u2/);
+  });
+
+  it("reports queued while a request has no user row yet, then switches to acting when its tool starts", () => {
+    const messages: LiveAnswerMessage[] = [{ id: "u1", role: "user", kind: "text", text: "排队", queueId: "q1" }];
+    expect(liveProgressFor([], undefined)).toEqual({ stage: "queued", step: "queue" });
+    expect(liveProgressFor(messages, "u1")).toEqual({ stage: "thinking", step: "think" });
+    messages.push({ id: "t1", role: "bot", kind: "activity", requestMessageId: "u1", tool: { name: "computer_drag" } });
+    expect(liveProgressFor(messages, "u1")).toEqual({ stage: "acting", step: "screen" });
+  });
+
+  it("stops waiting immediately on abort, releases the store listener and reports no further progress", async () => {
+    const store = new FakeStore();
+    const controller = new AbortController();
+    const progress: unknown[] = [];
+    const answer = waitForLiveAnswer(store, { threadId: "t1", requestMessageId: "u1", timeoutMs: 5_000, signal: controller.signal, onProgress: (next) => progress.push(next) });
+    expect(store.listeners.size).toBe(1);
+    const before = progress.length;
+    controller.abort("user-cancel");
+    await expect(answer).resolves.toBeNull();
+    expect(store.listeners.size).toBe(0);
+    store.append("t1", { id: "a1", role: "bot", kind: "activity", requestMessageId: "u1", tool: { name: "computer_click" } });
+    await tick();
+    expect(progress).toHaveLength(before);
+  });
+
+  it("resolves immediately when signalled aborted before it starts", async () => {
+    const store = new FakeStore();
+    const controller = new AbortController();
+    controller.abort("user-cancel");
+    await expect(waitForLiveAnswer(store, { threadId: "t1", requestMessageId: "u1", timeoutMs: 5_000, signal: controller.signal })).resolves.toBeNull();
+    expect(store.listeners.size).toBe(0);
   });
 });

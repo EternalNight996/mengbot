@@ -3,8 +3,12 @@
 // The voice model never receives MengBot's real tool schemas. It can only hand a natural-language request back to the
 // bot through this narrow bridge; the bot then runs its normal engine turn (acceptDirectSend) with its own tools,
 // memory, permissions and approvals. botId/threadId are fixed by the call, never chosen by the model.
+//
+// Beside it (same switch, same server-side gate) the call may declare mengbot_computer_action for structured pointer
+// gestures that execute directly in the desktop host without a bot turn; see live-fast-tool.ts / live-fast-actions.ts.
+import { MENGBOT_COMPUTER_ACTION_TOOL } from "./live-fast-tool.ts";
 
-/** The only tool name the call bridge declares and executes. Anything else is refused. */
+/** The natural-language delegation tool of the call bridge. */
 export const MENGBOT_OPERATE_TOOL_NAME = "mengbot_operate";
 
 /** Longest spoken request (characters) forwarded to the bot for one tool call. */
@@ -17,13 +21,14 @@ export const LIVE_BRIDGE_RESULT_MAX_CHARS = 4_000;
 /** Standard JSON Schema function definition, as the Seeduplex session.create / session.update `tools` array expects. */
 export interface LiveBridgeTool {
   readonly type: "function";
-  readonly name: typeof MENGBOT_OPERATE_TOOL_NAME;
+  readonly name: string;
   readonly description: string;
   readonly parameters: {
     readonly type: "object";
-    readonly properties: { readonly request: { readonly type: "string"; readonly description: string } };
-    readonly required: readonly string[];
-    readonly additionalProperties: false;
+    readonly properties: Readonly<Record<string, unknown>>;
+    readonly required?: readonly string[];
+    readonly additionalProperties?: boolean;
+    readonly [key: string]: unknown;
   };
 }
 
@@ -41,9 +46,10 @@ export const MENGBOT_OPERATE_TOOL: LiveBridgeTool = {
   },
 };
 
-/** The tools array handed to Seeduplex when the per-bot switch is on. Returns undefined when it is off: no tools are declared. */
+/** The tools array handed to Seeduplex when the per-bot switch is on: the untouched delegation tool plus the
+ * structured pointer fast lane. Returns undefined when it is off: no tools are declared at all. */
 export function seeduplexBridgeTools(enabled: boolean): readonly LiveBridgeTool[] | undefined {
-  return enabled ? [MENGBOT_OPERATE_TOOL] : undefined;
+  return enabled ? [MENGBOT_OPERATE_TOOL, MENGBOT_COMPUTER_ACTION_TOOL] : undefined;
 }
 
 export type ParsedBridgeRequest = { ok: true; request: string } | { ok: false; error: string };

@@ -7,6 +7,7 @@ import { endCall, startCall } from "./call";
 import { desktopCapabilitiesNow } from "./desktop";
 import { t } from "./i18n";
 import { openDomesticAudio, type DomesticAudio } from "./live-domestic-call";
+import type { LiveTaskEvent } from "../../shared/live-feedback";
 import { SILENT_LEVELS, audioRms, normalizeAudioLevel, type OrbLevels } from "./jarvis-orb-state";
 import { liveCaptureConstraints } from "./live-audio-dsp";
 import type { DomesticLiveProviderId } from "../../shared/live-providers";
@@ -41,6 +42,8 @@ export interface LiveMediaState {
   /** Reconnect/provider health of a running call; never used to end or release it. */
   connection?: LiveConnectionState;
   connectionReason?: string | null;
+  /** Latest task feedback shown by the call bar / orb: coarse progress while working, or a brief terminal notice. */
+  task?: LiveTaskEvent | null;
 }
 
 export interface LiveMediaDeps {
@@ -58,13 +61,16 @@ export interface LiveMediaDeps {
 const IDLE: LiveMediaState = {
   phase: "idle", callId: null, botId: null, threadId: null, startedAt: null, muted: false,
   caption: "", heard: "", notice: null, needsKey: false, busyWith: null, action: null, hangingUp: false,
-  connection: "online", connectionReason: null,
+  connection: "online", connectionReason: null, task: null,
 };
 const CAPTION_CHARS = 240;
 const HEARD_CHARS = 160;
 const HEARD_CLEAR_MS = 2_500;
 const ENDED_NOTICE_MS = 4_000;
 const SERVER_CLOSE_GRACE_MS = 3_000;
+/** How long a failed/cancelled task line stays in the bar; a late completion gets a little longer because it carries the outcome. */
+const TASK_NOTICE_MS = 5_000;
+const TASK_LATE_NOTICE_MS = 9_000;
 export const MEDIA_CONNECT_TIMEOUT_MS = 20_000;
 
 class LiveUnsupportedError extends Error {}
@@ -110,6 +116,7 @@ let heardTimer: ReturnType<typeof setTimeout> | null = null;
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 let closeTimer: ReturnType<typeof setTimeout> | null = null;
 let connectTimer: ReturnType<typeof setTimeout> | null = null;
+let taskNoticeTimer: ReturnType<typeof setTimeout> | null = null;
 let stopGestureWait: (() => void) | null = null;
 let serverCall: LiveCallState | null = null;
 let serverAttached = false;
@@ -290,6 +297,66 @@ function liveClient(capabilities: DesktopCapabilities): "desktop" | "web" {
   return inWebBrowser(capabilities) ? "web" : "desktop";
 }
 
+function clearTaskNoticeTimer(): void {
+  if (taskNoticeTimer !== null) { clearTimeout(taskNoticeTimer); taskNoticeTimer = null; }
+}
+
+/** Folds one task feedback event into the visible call state; completed tasks disappear, terminal notices fade. */
+function applyLiveTask(event: LiveTaskEvent): void {
+  clearTaskNoticeTimer();
+  if (event.phase === "completed") { set({ task: null }); return; }
+  if (event.phase === "running" || event.phase === "slow" || event.phase === "timed_out") { set({ task: event }); return; }
+  set({ task: event });
+  taskNoticeTimer = setTimeout(() => {
+    taskNoticeTimer = null;
+    if (state.task?.id === event.id && state.task.phase === event.phase) set({ task: null });
+  }, event.phase === "late_completed" ? TASK_LATE_NOTICE_MS : TASK_NOTICE_MS);
+}
+
+/** Person chose "keep waiting" after a soft/hard timeout: extend the bridge's patience and clear the slow notice at once. */
+export function continueWaitingLiveTask(taskId?: string): void {
+  if (!isLiveCallRunning(state.phase)) return;
+  domesticAudio?.continueWaiting?.(taskId);
+  const current = state.task;
+  if (!current || (taskId && current.id !== taskId)) return;
+  if (current.phase !== "slow" && current.phase !== "timed_out") return;
+  clearTaskNoticeTimer();
+  set({ task: { ...current, phase: "running", heartbeat: false, extended: true, canWait: false, canCancel: true } });
+}
+
+/** Person cancelled a waiting task (not the call): stop waiting in the bridge and show the cancelled state at once. */
+export function cancelLiveTask(taskId?: string): void {
+  if (!isLiveCallRunning(state.phase)) return;
+  domesticAudio?.cancelTask?.(taskId);
+  const current = state.task;
+  if (!current || (taskId && current.id !== taskId)) return;
+  if (current.phase === "completed" || current.phase === "failed" || current.phase === "cancelled" || current.phase === "late_completed") return;
+  clearTaskNoticeTimer();
+  set({ task: { ...current, phase: "cancelled", heartbeat: false, canWait: false, canCancel: false } });
+  taskNoticeTimer = setTimeout(() => {
+    taskNoticeTimer = null;
+    if (state.task?.id === current.id && state.task.phase === "cancelled") set({ task: null });
+  }, TASK_NOTICE_MS);
+}
+
+/**
+ * Manual interrupt or user takeover: immediately stop local playback and tell the provider, and cancel the waiting task.
+ * Only MengBot-side waiting/playback is controlled here; an external action already performed cannot be undone.
+ */
+export function interruptLiveCall(): void {
+  if (!isLiveCallRunning(state.phase)) return;
+  domesticAudio?.interrupt();
+  const current = state.task;
+  if (current && (current.phase === "running" || current.phase === "slow" || current.phase === "timed_out")) {
+    clearTaskNoticeTimer();
+    set({ task: { ...current, phase: "cancelled", heartbeat: false, canWait: false, canCancel: false } });
+    taskNoticeTimer = setTimeout(() => {
+      taskNoticeTimer = null;
+      if (state.task?.id === current.id && state.task.phase === "cancelled") set({ task: null });
+    }, TASK_NOTICE_MS);
+  }
+}
+
 /** A call on a China-hosted realtime model: its audio runs over the bridge socket, and its captions
  * are the provider's own transcripts. The bot's turns are not bridged into this call yet. */
 async function startDomesticLiveCall(target: { botId: string; threadId: string }, provider: DomesticLiveProviderId): Promise<void> {
@@ -369,6 +436,10 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
       onLevel(levels) {
         if (mine !== generation) return;
         publishLiveLevels(levels);
+      },
+      onTask(event) {
+        if (mine !== generation) return;
+        applyLiveTask(event);
       },
     });
   } catch (error) {
@@ -684,6 +755,7 @@ function stopCapturing() {
 }
 
 function release() {
+  clearTaskNoticeTimer();
   streamMeter?.stop();
   streamMeter = null;
   publishLiveLevels(SILENT_LEVELS);

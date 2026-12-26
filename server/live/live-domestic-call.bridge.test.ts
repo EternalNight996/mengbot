@@ -71,6 +71,9 @@ async function rig(options: {
   config?: DomesticSessionConfig;
   delegate?: (handoff: DomesticHandoff) => Promise<string | null>;
   toolTimeoutMs?: number;
+  toolPatienceMs?: number;
+  progressHeartbeatMs?: number;
+  feedback?: { ack?: boolean; progress?: boolean };
   retry?: { maxAttempts?: number; baseDelayMs?: number; maxDelayMs?: number };
 } = {}): Promise<Rig> {
   const sessions: FakeSession[] = [];
@@ -84,6 +87,9 @@ async function rig(options: {
     log: (line) => logs.push(line),
     ...(options.delegate ? { delegate: options.delegate } : {}),
     ...(options.toolTimeoutMs !== undefined ? { toolTimeoutMs: options.toolTimeoutMs } : {}),
+    ...(options.toolPatienceMs !== undefined ? { toolPatienceMs: options.toolPatienceMs } : {}),
+    ...(options.progressHeartbeatMs !== undefined ? { progressHeartbeatMs: options.progressHeartbeatMs } : {}),
+    ...(options.feedback ? { feedback: options.feedback } : {}),
     ...(options.retry ? { retry: options.retry } : {}),
     open: (next, onEvent) => {
       configs.push(next);
@@ -202,8 +208,10 @@ describe("allowCallActions defaults to off and is enforced in the bridge", () =>
     expect(handoffs[0]!.callId).toMatch(/^livecall-/);
     expect(session.toolResults).toEqual([[{ callId: "call_ok", ok: true, text: "已发给张三：会议改到三点。" }]]);
     expect(session.commentaryCalls).toEqual([]);
-    // Tool call traffic never leaks onto the renderer socket as captions or audio.
-    expect(jsonFrames(frames).map((frame) => frame.kind)).toEqual(["ready"]);
+    // Tool call traffic never leaks onto the renderer socket as captions or audio: only the ready frame and the
+    // content-free task feedback (one start acknowledgment request, one completed notice).
+    expect(jsonFrames(frames).map((frame) => frame.kind)).toEqual(["ready", "task", "task"]);
+    expect(jsonFrames(frames).filter((frame) => frame.kind === "task").map((frame) => [frame.phase, frame.ack === true])).toEqual([["running", true], ["completed", false]]);
     expect(r.ended).toEqual([]);
     await cleanup(r);
   });
@@ -433,6 +441,7 @@ describe("content-free call latency marks", () => {
     const stages = marks.map((line) => /stage=([^ ]+)/.exec(line)?.[1]);
     expect(stages).toEqual([
       "call.ready", "asr.user_partial_first", "asr.user_final", "tool.call_received", "tool.delegate_started",
+      "progress.emit", "task.progress", "task.created", "progress.emit", "task.completed",
       "tool.delegate_returned", "tool.results_submitted", "model.first_audio_received",
     ]);
     expect(marks[0]).toContain("tag=bridge:");
@@ -446,5 +455,155 @@ describe("content-free call latency marks", () => {
     for (const secret of ["橘猫", "红色画笔", "已经画好", "帮我画"]) expect(latencyText).not.toContain(secret);
     expect(latencyText).not.toMatch(/[\u4e00-\u9fff]/);
     await cleanup(r);
+  });
+});
+
+describe("realtime feedback loop: acknowledgment, progress, soft/hard timeout, waiting and cancellation", () => {
+  const tasksOf = (frames: Frame[]): Array<Record<string, unknown>> => jsonFrames(frames).filter((frame) => frame.kind === "task");
+
+  it("asks for one short acknowledgment at the start, reports stage changes at once and shows slow without failing before patience", async () => {
+    const r = await rig({
+      toolTimeoutMs: 40, toolPatienceMs: 600, progressHeartbeatMs: 5_000,
+      delegate: async (handoff) => {
+        handoff.onProgress?.({ stage: "queued", step: "queue" });
+        handoff.onProgress?.({ stage: "acting", step: "screen" });
+        await pause(90);
+        return "画好了，是一只橘猫。";
+      },
+    });
+    const { frames } = await r.connect();
+    const session = await ready(r);
+    r.emit(toolCall({ callId: "c_ack", arguments: request("画一只橘猫，用红色画笔") }));
+    await until(() => session.toolResults.length === 1, "result after the soft timeout");
+    await until(() => tasksOf(frames).at(-1)?.phase === "completed", "completed task frame");
+    const tasks = tasksOf(frames);
+    expect(tasks.map((task) => task.phase)).toEqual(["running", "running", "running", "slow", "completed"]);
+    expect(tasks[0]).toMatchObject({ kind: "task", phase: "running", stage: "thinking", step: "think", ack: true, canCancel: true });
+    expect(tasks[1]).toMatchObject({ phase: "running", stage: "queued", step: "queue" });
+    expect(tasks[2]).toMatchObject({ phase: "running", stage: "acting", step: "screen" });
+    expect(tasks[3]).toMatchObject({ phase: "slow", stage: "acting", step: "screen", canWait: true, canCancel: true });
+    expect(tasks[4]).toMatchObject({ phase: "completed" });
+    expect(tasks.filter((task) => task.ack === true)).toHaveLength(1);
+    expect(session.toolResults).toEqual([[{ callId: "c_ack", ok: true, text: "画好了，是一只橘猫。" }]]);
+    // Task frames carry fixed stage names and timings only: no request text, answer, tool or argument ever appears.
+    const taskText = JSON.stringify(tasks);
+    for (const secret of ["橘猫", "红色画笔", "画好了", "click", "mcp__"]) expect(taskText).not.toContain(secret);
+    expect(r.logs.some((line) => line.includes("task slow seq=1"))).toBe(true);
+    await cleanup(r);
+  });
+
+  it("reports an honest hard timeout, keeps the bot turn alive and emits one late_completed event without a second tool result", async () => {
+    const r = await rig({ toolTimeoutMs: 30, toolPatienceMs: 90, progressHeartbeatMs: 5_000, delegate: async () => { await pause(170); return "已经画好了"; } });
+    const { frames } = await r.connect();
+    const session = await ready(r);
+    r.emit(toolCall({ callId: "c_late", arguments: request("画一张图") }));
+    await until(() => session.toolResults.length === 1, "hard timeout result");
+    expect(session.toolResults[0]![0]).toMatchObject({ callId: "c_late", ok: false });
+    expect(session.toolResults[0]![0]!.text).toContain("执行超时");
+    expect(session.toolResults[0]![0]!.text).toContain("可以继续等");
+    expect(session.toolResults[0]![0]!.text).toContain("不要声称已经完成");
+    await until(() => tasksOf(frames).some((task) => task.phase === "late_completed"), "late completion event", 1_000);
+    const tasks = tasksOf(frames);
+    expect(tasks.map((task) => task.phase)).toEqual(["running", "slow", "timed_out", "late_completed"]);
+    expect(tasks.at(-1)).toMatchObject({ phase: "late_completed", answer: "已经画好了" });
+    await pause(30);
+    expect(session.toolResults).toHaveLength(1); // never a second submit for the same vendor call_id
+    expect(r.logs.some((line) => line.includes("tool call timeout"))).toBe(true);
+    expect(r.logs.some((line) => line.includes("tool call late result"))).toBe(true);
+    await cleanup(r);
+  });
+
+  it("cancel_task aborts the delegate signal, promptly returns a cancelled result and emits cancelled", async () => {
+    let handed: DomesticHandoff | undefined;
+    const r = await rig({
+      toolTimeoutMs: 1_000, toolPatienceMs: 4_000,
+      delegate: (handoff) => {
+        handed = handoff;
+        return new Promise<string | null>((resolve) => { handoff.signal?.addEventListener("abort", () => resolve(null), { once: true }); });
+      },
+    });
+    const { ws, frames } = await r.connect();
+    const session = await ready(r);
+    r.emit(toolCall({ callId: "c_cancel", arguments: request("帮我画一只猫") }));
+    await until(() => handed !== undefined, "tool call to start");
+    expect(tasksOf(frames)[0]).toMatchObject({ phase: "running", ack: true });
+    ws.send(JSON.stringify({ type: "cancel_task" }));
+    await until(() => session.toolResults.length === 1, "cancelled result");
+    await until(() => tasksOf(frames).at(-1)?.phase === "cancelled", "cancelled task frame");
+    expect(handed!.signal?.aborted).toBe(true);
+    expect(handed!.signal?.reason).toBe("user-cancel");
+    expect(session.toolResults[0]![0]).toMatchObject({ callId: "c_cancel", ok: false });
+    expect(session.toolResults[0]![0]!.text).toContain("取消");
+    expect(tasksOf(frames).at(-1)).toMatchObject({ phase: "cancelled" });
+    expect(r.logs.some((line) => line.includes("tool call cancelled"))).toBe(true);
+    await pause(30);
+    expect(session.toolResults).toHaveLength(1);
+    await cleanup(r);
+  });
+
+  it("task_wait extends the patience window after a slow notice so the real answer still arrives", async () => {
+    let release: (value: string | null) => void = () => {};
+    const r = await rig({
+      toolTimeoutMs: 60, toolPatienceMs: 200, progressHeartbeatMs: 5_000,
+      delegate: (handoff) => new Promise<string | null>((resolve) => { release = resolve; handoff.signal?.addEventListener("abort", () => resolve(null), { once: true }); }),
+    });
+    const { ws, frames } = await r.connect();
+    const session = await ready(r);
+    r.emit(toolCall({ callId: "c_wait", arguments: request("继续画") }));
+    await until(() => tasksOf(frames).some((task) => task.phase === "slow"), "slow notice");
+    ws.send(JSON.stringify({ type: "task_wait" }));
+    await until(() => tasksOf(frames).some((task) => task.phase === "running" && task.extended === true), "extended running event");
+    // Sleep past the original 200 ms deadline but inside the re-armed window (started at the extension, ~60 ms in):
+    // 60 + 160 = 220 ms is past 200 yet well before the re-armed ~260 ms deadline.
+    await pause(160);
+    expect(session.toolResults).toEqual([]);
+    expect(tasksOf(frames).some((task) => task.phase === "timed_out")).toBe(false);
+    release("画好了");
+    await until(() => session.toolResults.length === 1, "answer after extension");
+    expect(session.toolResults).toEqual([[{ callId: "c_wait", ok: true, text: "画好了" }]]);
+    expect(tasksOf(frames).at(-1)).toMatchObject({ phase: "completed" });
+    expect(r.logs.some((line) => line.includes("task continue waiting seq=1"))).toBe(true);
+    await cleanup(r);
+  });
+
+  it("cancelling after a hard timeout aborts the still-running delegate and retracts the task to cancelled", async () => {
+    let handed: DomesticHandoff | undefined;
+    const r = await rig({
+      toolTimeoutMs: 20, toolPatienceMs: 60, progressHeartbeatMs: 5_000,
+      delegate: (handoff) => { handed = handoff; return new Promise<string | null>((resolve) => { handoff.signal?.addEventListener("abort", () => resolve(null), { once: true }); }); },
+    });
+    const { ws, frames } = await r.connect();
+    const session = await ready(r);
+    r.emit(toolCall({ callId: "c_late_cancel", arguments: request("画一张很慢的画") }));
+    await until(() => session.toolResults.length === 1, "timeout result");
+    await until(() => tasksOf(frames).at(-1)?.phase === "timed_out", "timed_out task frame");
+    expect(tasksOf(frames).at(-1)).toMatchObject({ phase: "timed_out", canWait: true, canCancel: true });
+    ws.send(JSON.stringify({ type: "cancel_task" }));
+    await until(() => tasksOf(frames).at(-1)?.phase === "cancelled", "cancelled after timeout");
+    expect(handed!.signal?.aborted).toBe(true);
+    expect(handed!.signal?.reason).toBe("user-cancel");
+    await pause(40);
+    expect(tasksOf(frames).some((task) => task.phase === "late_completed")).toBe(false);
+    expect(session.toolResults).toHaveLength(1);
+    await cleanup(r);
+  });
+
+  it("feedback switches: ack-only sends the single start request, progress:false with ack:false sends no task frames at all", async () => {
+    const ackOnly = await rig({ feedback: { ack: true, progress: false }, delegate: async () => "好" });
+    const first = await ackOnly.connect();
+    const firstSession = await ready(ackOnly);
+    ackOnly.emit(toolCall({ callId: "c_ack_only", arguments: request("做一件事") }));
+    await until(() => firstSession.toolResults.length === 1, "ack-only result");
+    expect(tasksOf(first.frames)).toEqual([expect.objectContaining({ phase: "running", ack: true })]);
+    await cleanup(ackOnly);
+
+    const silent = await rig({ feedback: { ack: false, progress: false }, delegate: async () => "好" });
+    const second = await silent.connect();
+    const secondSession = await ready(silent);
+    silent.emit(toolCall({ callId: "c_silent", arguments: request("做一件事") }));
+    await until(() => secondSession.toolResults.length === 1, "silent result");
+    expect(tasksOf(second.frames)).toEqual([]);
+    expect(secondSession.toolResults).toEqual([[{ callId: "c_silent", ok: true, text: "好" }]]);
+    await cleanup(silent);
   });
 });

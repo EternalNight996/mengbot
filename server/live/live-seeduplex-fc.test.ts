@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MENGBOT_OPERATE_TOOL, MENGBOT_OPERATE_TOOL_NAME, bridgeToolResultContent, parseBridgeRequest, seeduplexBridgeTools } from "./live-bridge-tool.ts";
+import { MENGBOT_COMPUTER_ACTION_TOOL } from "./live-fast-tool.ts";
 import {
   SEEDUPLEX_INSTRUCTIONS_MAX, SEEDUPLEX_MAX_HISTORY_ITEMS, SEEDUPLEX_MAX_HISTORY_TURNS, readSeeduplexEvent, seeduplexHistoryFrame,
   seeduplexSessionCreate, seeduplexToolResultsFrame,
@@ -18,10 +19,13 @@ describe("Seeduplex session.create with the action bridge tools", () => {
     expect(seeduplexSessionCreate({ voice: "zh_female_xiaohe_jupiter_bigtts", instructions: "hi", tools: seeduplexBridgeTools(false) }, "evt-1")).toEqual(off);
     expect(seeduplexBridgeTools(false)).toBeUndefined();
   });
-  it("declares the single standard JSON Schema function tool when enabled", () => {
+  it("declares the standard JSON Schema function tools (delegation + pointer fast lane) when enabled", () => {
     const tools = seeduplexBridgeTools(true)!;
-    expect(tools).toHaveLength(1);
+    expect(tools).toHaveLength(2);
     expect(tools[0]).toBe(MENGBOT_OPERATE_TOOL);
+    expect(tools[1]).toBe(MENGBOT_COMPUTER_ACTION_TOOL);
+    expect(MENGBOT_COMPUTER_ACTION_TOOL.name).toBe("mengbot_computer_action");
+    expect(MENGBOT_COMPUTER_ACTION_TOOL.parameters.required).toEqual(["actions"]);
     const created = seeduplexSessionCreate({ voice: "zh_female_xiaohe_jupiter_bigtts", model: "1.2.6.1", instructions: "be helpful", tools }, "evt-2");
     const session = created.session as Record<string, unknown>;
     expect(session.tools).toEqual([{
@@ -33,7 +37,7 @@ describe("Seeduplex session.create with the action bridge tools", () => {
         required: ["request"],
         additionalProperties: false,
       },
-    }]);
+    }, MENGBOT_COMPUTER_ACTION_TOOL]);
     expect(session.model).toBe("1.2.6.1");
     expect(session.audio).toBeDefined();
     // Session still carries only the documented keys.

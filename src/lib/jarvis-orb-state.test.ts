@@ -85,6 +85,18 @@ describe("orb activity", () => {
     const frame = settle(createOrbTracker(), { ...LIVE, caption: "final words here" }, { mic: 0, play: 0 });
     expect(frame.caption).toBe("final words here");
   });
+  it("mirrors coarse task progress in activity and caption, and lets the bot\u2019s own speech win while it talks", () => {
+    const tracker = createOrbTracker();
+    const acted = settle(tracker, { ...LIVE, caption: "正在操作电脑…", progressActivity: "acting" }, { mic: 0, play: 0 });
+    expect(acted.activity).toBe("acting");
+    expect(acted.caption).toBe("正在操作电脑…");
+    const thinking = settle(tracker, { ...LIVE, caption: "还在处理，比预期久一点…", progressActivity: "thinking" }, { mic: 0, play: 0 }, 1_300);
+    expect(thinking.activity).toBe("thinking");
+    expect(thinking.caption).toContain("还在处理");
+    const speaking = settle(tracker, { ...LIVE, caption: "画好了", progressActivity: "thinking" }, { mic: 0, play: 0.8 }, 2_600);
+    expect(speaking.activity).toBe("speaking");
+    expect(speaking.caption).toBe("画好了");
+  });
 });
 
 describe("orb theme", () => {

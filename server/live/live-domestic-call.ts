@@ -11,13 +11,38 @@ import {
 } from "./live-domestic.ts";
 import type { SeeduplexToolCall } from "./live-seeduplex.ts";
 import { MENGBOT_OPERATE_TOOL_NAME, parseBridgeRequest } from "./live-bridge-tool.ts";
+import { LIVE_FAST_ACTION_TOOL_NAME } from "../../shared/live-fast-actions.ts";
+import type { LiveFastTool } from "./live-fast-tool.ts";
 import { createLiveLatencyTrace } from "../../shared/live-latency.ts";
+import { LIVE_TASK_HEARTBEAT_MS, createLiveTaskTracker, type LiveTaskTracker } from "./live-task.ts";
+import type { LiveDelegateProgress, LiveTaskEvent, LiveTaskPhase, LiveTaskStage, LiveTaskStep } from "../../shared/live-feedback.ts";
 
 /** How long one Seeduplex function call may wait for the bot's answer before the bridge reports a timeout to the model. */
 export const DEFAULT_LIVE_TOOL_TIMEOUT_MS = 30_000;
 export const MAX_LIVE_TOOL_TIMEOUT_MS = 120_000;
-/** Extra time (capped) the bridge waits beyond the handoff timeout so a delegate that enforces its own deadline can answer first. */
-const TOOL_TIMEOUT_GRACE_MS = 1_000;
+/** Longest total wait for one spoken request, including the time after the soft "still working" notice. */
+export const MAX_LIVE_TOOL_PATIENCE_MS = 300_000;
+
+const TASK_PHASE_CODE: Readonly<Record<LiveTaskPhase, number>> = { running: 0, slow: 1, completed: 2, failed: 3, timed_out: 4, cancelled: 5, late_completed: 6 };
+const TASK_STAGE_CODE: Readonly<Record<LiveTaskStage, number>> = { queued: 0, thinking: 1, acting: 2 };
+const TASK_STEP_CODE: Readonly<Record<LiveTaskStep, number>> = { queue: 0, think: 1, tool: 2, screen: 3 };
+
+/** One in-flight spoken operation (a Seeduplex bridge tool call or a MOSS delegation) tracked for feedback and cancellation. */
+interface ActiveBridgeTask {
+  id: string;
+  seq: number;
+  tracker: LiveTaskTracker;
+  controller: AbortController;
+  softTimeoutMs: number;
+  patienceMs: number;
+  startedAt: number;
+  timedOut: boolean;
+  cancelled: boolean;
+  done: boolean;
+  /** Set by the owner to resolve its race, cancel a vendor delegation, or stop waiting. */
+  onHardTimeout?: () => void;
+  onCancel?: () => void;
+}
 
 /** What the voice model is told about the bot it speaks for: its name, its job, and that it answers as itself.
  * The vendor model is the one talking, so this is the whole persona the call has. */
@@ -68,6 +93,12 @@ export interface DomesticHandoff {
   callId?: string;
   /** Present when the handoff is a Seeduplex function call through the action bridge rather than a MOSS delegation. */
   tool?: string;
+  /** Soft timeout: after this the page shows "still working", but the bridge keeps waiting up to patienceMs. */
+  patienceMs?: number;
+  /** Aborted when the person cancels/takes over (reason "user-cancel") or the call/reconnect ends waiting ("call-ended"/"reconnect"). */
+  signal?: AbortSignal;
+  /** Coarse, content-free stage reports derived from the chat store while the delegate waits. */
+  onProgress?: (progress: LiveDelegateProgress) => void;
 }
 
 /** What the bridge reports when a domestic call is over, exactly once per accepted renderer socket. */
@@ -92,6 +123,14 @@ export interface DomesticCallDeps {
   retry?: { maxAttempts?: number; baseDelayMs?: number; maxDelayMs?: number };
   /** How long one Seeduplex function call may run the bot before the model is told it timed out. Default 30 s, capped at 120 s. */
   toolTimeoutMs?: number;
+  /** Total patience for one spoken request; defaults to toolTimeoutMs x4 (120 s for the default 30 s soft timeout), capped at 300 s. */
+  toolPatienceMs?: number;
+  /** Low-frequency progress heartbeat while a task runs. Default LIVE_TASK_HEARTBEAT_MS (4 s). */
+  progressHeartbeatMs?: number;
+  /** Feedback switches. Both default on; progress:false leaves only the one-shot acknowledgment, ack:false omits the ack request. */
+  feedback?: { ack?: boolean; progress?: boolean };
+  /** Live pointer fast lane (mengbot_computer_action): validated gestures run directly in the desktop host, never via delegate. */
+  fastActions?: LiveFastTool;
 }
 
 export class DomesticLiveCalls {
@@ -135,8 +174,102 @@ export class DomesticLiveCalls {
       /** Seeduplex call_ids already claimed in this call; a replayed or repeated done event never runs twice. */
       const claimedToolCalls = new Set<string>();
       const toolTimeoutMs = Math.min(MAX_LIVE_TOOL_TIMEOUT_MS, Math.max(10, Math.round(this.#deps.toolTimeoutMs ?? DEFAULT_LIVE_TOOL_TIMEOUT_MS)));
-      /** The bridge gives up slightly after the handoff timeout so the delegate's own timeout answer (if any) arrives first. */
-      const toolDeadlineMs = toolTimeoutMs + Math.min(TOOL_TIMEOUT_GRACE_MS, Math.max(50, toolTimeoutMs));
+      // ----- Feedback loop: one tracked task per spoken operation, with timers and timers-only cleanup -----
+      const feedback = { ack: this.#deps.feedback?.ack !== false, progress: this.#deps.feedback?.progress !== false };
+      const progressHeartbeatMs = Math.max(50, Math.round(this.#deps.progressHeartbeatMs ?? LIVE_TASK_HEARTBEAT_MS));
+      const toolPatienceMs = Math.min(MAX_LIVE_TOOL_PATIENCE_MS, Math.max(toolTimeoutMs, Math.round(this.#deps.toolPatienceMs ?? toolTimeoutMs * 4)));
+      const activeTasks = new Map<string, ActiveBridgeTask>();
+      let taskSequence = 0;
+      /** Abort controllers of fast pointer gestures still streaming on this call (cancelled on interrupt, cancel_task, hang-up or reconnect). */
+      const fastActionsRunning = new Set<AbortController>();
+      const abortFastActions = (): void => { for (const controller of [...fastActionsRunning]) { try { controller.abort(); } catch { /* already aborted */ } } };
+      /** True while the renderer's microphone is muted: the trackers keep time but send no running/slow updates. */
+      let progressMuted = false;
+      const emitTaskEvent = (event: LiveTaskEvent): void => {
+        // feedback.progress=false turns the stream off; the one-shot acknowledgment request may still be delivered when ack is on.
+        if (!feedback.progress && event.ack !== true) return;
+        if (progressMuted && (event.phase === "running" || event.phase === "slow")) return;
+        send(JSON.stringify(event));
+        latency.mark("progress.emit", {
+          fields: {
+            seq: event.seq, elapsedMs: event.elapsedMs, heartbeat: event.heartbeat === true, ack: event.ack === true,
+            phase: TASK_PHASE_CODE[event.phase], stage: TASK_STAGE_CODE[event.stage], step: TASK_STEP_CODE[event.step],
+          },
+        });
+        if (event.heartbeat === true) return;
+        if (event.phase === "running") latency.mark("task.progress", { fields: { seq: event.seq, elapsedMs: event.elapsedMs, stage: TASK_STAGE_CODE[event.stage], step: TASK_STEP_CODE[event.step] } });
+        else if (event.phase === "slow") latency.mark("task.slow", { fields: { seq: event.seq, elapsedMs: event.elapsedMs, stage: TASK_STAGE_CODE[event.stage] } });
+        else if (event.phase === "completed") latency.mark("task.completed", { since: ["task.created"], fields: { seq: event.seq, elapsedMs: event.elapsedMs } });
+        else if (event.phase === "failed") latency.mark("task.failed", { since: ["task.created"], fields: { seq: event.seq, elapsedMs: event.elapsedMs } });
+        else if (event.phase === "timed_out") latency.mark("task.timed_out", { since: ["task.created"], fields: { seq: event.seq, elapsedMs: event.elapsedMs } });
+        else if (event.phase === "cancelled") latency.mark("task.cancel", { since: ["task.created"], fields: { seq: event.seq, elapsedMs: event.elapsedMs } });
+        else if (event.phase === "late_completed") latency.mark("task.late_completed", { since: ["task.timed_out"], fields: { seq: event.seq, elapsedMs: event.elapsedMs, chars: typeof event.answer === "string" ? event.answer.length : 0 } });
+      };
+      const beginTask = (initial: LiveDelegateProgress, timing: { softTimeoutMs: number; patienceMs: number; onCancel?: () => void }): ActiveBridgeTask => {
+        const seq = ++taskSequence;
+        const id = `op-${seq}`;
+        const record: ActiveBridgeTask = {
+          id, seq, controller: new AbortController(), softTimeoutMs: timing.softTimeoutMs, patienceMs: timing.patienceMs, startedAt: Date.now(),
+          timedOut: false, cancelled: false, done: false, tracker: undefined as unknown as LiveTaskTracker,
+          ...(timing.onCancel ? { onCancel: timing.onCancel } : {}),
+        };
+        record.tracker = createLiveTaskTracker({
+          id, seq, startedAt: record.startedAt, softTimeoutMs: timing.softTimeoutMs, patienceMs: timing.patienceMs,
+          heartbeatMs: progressHeartbeatMs, initial, requestAck: feedback.ack, emit: emitTaskEvent,
+          onSoftTimeout: () => { log(`[live] task slow seq=${seq}`); },
+          onHardTimeout: () => { record.timedOut = true; log(`[live] task hard timeout seq=${seq}`); try { record.onHardTimeout?.(); } catch { /* owner already settled */ } },
+        });
+        activeTasks.set(id, record);
+        latency.mark("task.created", { fields: { seq, softTimeoutMs: timing.softTimeoutMs, patienceMs: timing.patienceMs } });
+        return record;
+      };
+      const forgetTask = (record: ActiveBridgeTask | undefined): void => {
+        if (record && activeTasks.get(record.id) === record) activeTasks.delete(record.id);
+      };
+      /** User cancel/takeover: abort this bridge's wait and signal the delegate; a timed-out task is also cancelled late. */
+      const cancelTasks = (id?: string): number => {
+        let count = 0;
+        for (const record of [...activeTasks.values()]) {
+          if (id !== undefined && record.id !== id) continue;
+          if (record.cancelled) continue;
+          record.cancelled = true;
+          count += 1;
+          try { record.controller.abort("user-cancel"); } catch { /* already aborted */ }
+          if (record.timedOut) record.tracker.cancelLate();
+          else record.tracker.finish("cancelled");
+          try { record.onCancel?.(); } catch { /* vendor session may already be gone */ }
+          if (record.timedOut) forgetTask(record);
+        }
+        return count;
+      };
+      /** "Keep waiting": re-arm the patience window for matching tasks (including one shown as timed out but still running). */
+      const extendTasks = (id?: string): number => {
+        let count = 0;
+        for (const record of activeTasks.values()) {
+          if (id !== undefined && record.id !== id) continue;
+          if (record.cancelled) continue;
+          if (!record.tracker.extend(record.patienceMs)) continue;
+          record.timedOut = false;
+          count += 1;
+          latency.mark("task.wait", { fields: { seq: record.seq, patienceMs: record.patienceMs } });
+          log(`[live] task continue waiting seq=${record.seq}`);
+        }
+        return count;
+      };
+      /** Call ended or vendor session replaced: stop every timer and resolve bridge waits; the bot turn is left alone. */
+      const disposeTasks = (reason: string): void => {
+        for (const record of [...activeTasks.values()]) {
+          activeTasks.delete(record.id);
+          record.tracker.dispose();
+          try { record.controller.abort(reason); } catch { /* already aborted */ }
+        }
+      };
+      const setTasksMuted = (muted: boolean): void => {
+        progressMuted = muted;
+        for (const record of activeTasks.values()) {
+          if (muted) record.tracker.pause(); else record.tracker.resume();
+        }
+      };
       // Every open attempt and every abandonment gets a new generation. Events and delegation results
       // carrying an older generation are stale and can neither reach the page nor end the new session.
       let generation = 0;
@@ -176,6 +309,8 @@ export class DomesticLiveCalls {
         finished = true;
         generation += 1;
         clearRetryTimer();
+        disposeTasks("call-ended");
+        abortFastActions();
         const current = session;
         session = null;
         log(`[live] call ended: ${reason}`);
@@ -200,24 +335,41 @@ export class DomesticLiveCalls {
         const delegate = this.#deps.delegate;
         if (!delegate) { session?.cancelDelegation(handoff.id, "no backend"); return; }
         latency.mark("delegation.created");
-        void delegate({
+        const softMs = Math.min(handoff.timeoutMs ?? 15_000, 30_000);
+        const patienceMs = Math.min(MAX_LIVE_TOOL_PATIENCE_MS, Math.max(softMs, Math.round(this.#deps.toolPatienceMs ?? softMs * 4)));
+        // MOSS delegation is an operation too: same start acknowledgment, progress, soft timeout and cancel as a tool call.
+        const record = beginTask({ stage: "thinking", step: "think" }, {
+          softTimeoutMs: softMs, patienceMs,
+          onCancel: () => { session?.cancelDelegation(handoff.id, "用户已取消"); },
+        });
+        void Promise.resolve().then(() => delegate({
           botId: target.botId, threadId: target.threadId, delegationId: handoff.id,
           objective: handoff.objective, context: handoff.context,
-          timeoutMs: Math.min(handoff.timeoutMs ?? 15_000, 30_000),
-          callId,
-        }).then((answer) => {
+          timeoutMs: softMs, patienceMs, signal: record.controller.signal,
+          onProgress: (progress) => { record.tracker.progress(progress); },
+        })).then((answer) => {
           // The call may have hung up or reconnected while the bot was thinking: the old handoff's
           // answer belongs to a vendor session that no longer exists and is never spoken into a new one.
-          if (finished || gen !== generation) return;
+          if (finished || gen !== generation) { record.tracker.dispose(); forgetTask(record); return; }
+          if (record.cancelled) { record.done = true; forgetTask(record); return; }
+          record.done = true;
           if (answer && answer.trim()) {
+            record.tracker.finish("completed");
+            forgetTask(record);
             latency.mark("delegation.answer_sent", { since: ["delegation.created"], fields: { chars: answer.trim().length } });
             session?.commentary(answer, handoff.id);
           } else {
+            record.tracker.finish("timed_out");
+            forgetTask(record);
             latency.mark("delegation.cancelled", { since: ["delegation.created"] });
             session?.cancelDelegation(handoff.id, "no answer in time");
           }
         }).catch((error: unknown) => {
-          if (finished || gen !== generation) return;
+          if (finished || gen !== generation) { record.tracker.dispose(); forgetTask(record); return; }
+          if (record.cancelled) { record.done = true; forgetTask(record); return; }
+          record.done = true;
+          record.tracker.finish("failed");
+          forgetTask(record);
           latency.mark("delegation.failed", { since: ["delegation.created"] });
           log(`[live] delegation failed: ${error instanceof Error ? error.message : String(error)}`);
           session?.cancelDelegation(handoff.id, "failed");
@@ -254,8 +406,11 @@ export class DomesticLiveCalls {
         // Server-enforced: tools are declared only when this bot's switch was on at call setup. Even if a tool-call event
         // arrives otherwise (stale frame, misbehaving relay), nothing is executed and the model is told it was refused.
         const allowed = config.allowCallActions === true && Array.isArray(config.tools) && config.tools.length > 0;
+        // The fast lane additionally requires that its tool was actually declared for this call.
+        const fastDeclared = allowed && (config.tools as readonly unknown[]).some((tool) => Boolean(tool) && typeof tool === "object" && (tool as { name?: unknown }).name === LIVE_FAST_ACTION_TOOL_NAME);
         const results: Array<DomesticToolResult | undefined> = new Array(calls.length);
         const pending: Array<{ slot: number; call: SeeduplexToolCall; request: string }> = [];
+        const pendingFast: Array<{ slot: number; call: SeeduplexToolCall }> = [];
         for (let index = 0; index < calls.length; index += 1) {
           const call = calls[index]!;
           if (finished || gen !== generation) return;
@@ -265,8 +420,17 @@ export class DomesticLiveCalls {
             results[index] = { callId: call.callId, ok: false, text: "这通电话没有开启“允许代我操作”，所以不能替你执行任何操作。请直接告诉用户：需要先在设置里开启这个开关，目前只能正常聊天，不能代办；不要假装已经做了。" };
             continue;
           }
+          if (call.name === LIVE_FAST_ACTION_TOOL_NAME) {
+            if (!fastDeclared) {
+              results[index] = { callId: call.callId, ok: false, text: "这通电话没有声明电脑动作快通道，所以不能直接执行鼠标动作。没有执行任何动作；请改用 mengbot_operate。" };
+              continue;
+            }
+            // Structured pointer gestures: execute directly in the desktop host, never as a bot turn.
+            pendingFast.push({ slot: index, call });
+            continue;
+          }
           if (call.name !== MENGBOT_OPERATE_TOOL_NAME) {
-            results[index] = { callId: call.callId, ok: false, text: `这通电话只能通过 ${MENGBOT_OPERATE_TOOL_NAME} 代办用户的请求，其他工具不能使用。` };
+            results[index] = { callId: call.callId, ok: false, text: `这通电话只能使用 ${MENGBOT_OPERATE_TOOL_NAME} 或 ${LIVE_FAST_ACTION_TOOL_NAME}，其他工具不能使用。` };
             continue;
           }
           const parsed = parseBridgeRequest(call.arguments);
@@ -276,53 +440,120 @@ export class DomesticLiveCalls {
           }
           pending.push({ slot: index, call, request: parsed.request });
         }
-        if (!pending.length) { submit(results); return; }
+        if (!pending.length && !pendingFast.length) { submit(results); return; }
         const delegate = this.#deps.delegate;
+        // Fast pointer actions never touch the delegate/bot turn: validated gestures stream straight to the desktop host.
+        const runFast = async (item: { slot: number; call: SeeduplexToolCall }): Promise<DomesticToolResult> => {
+          const id = item.call.callId;
+          const fastActions = this.#deps.fastActions;
+          if (!fastActions) return { callId: id, ok: false, text: "动作快通道在当前环境不可用。没有执行任何动作；请改用 mengbot_operate，由机器人本体通过现有电脑控制工具完成。" };
+          // One pointer stream at a time per call: a second overlapping gesture is refused instead of interleaving the two.
+          if (fastActionsRunning.size > 0) return { callId: id, ok: false, text: "已经有一条鼠标动作正在执行，这次调用没有执行任何动作。请等待上一条完成后再试，不要重放这次动作。" };
+          const controller = new AbortController();
+          fastActionsRunning.add(controller);
+          const startedAt = Date.now();
+          log(`[live] fast action start id=${id.slice(0, 48)}`);
+          try {
+            const result = await fastActions.run({ callId: `fast-${randomUUID()}`, rawArguments: item.call.arguments, allowed, signal: controller.signal });
+            log(`[live] fast action done id=${id.slice(0, 48)} ok=${result.ok} ms=${Date.now() - startedAt} chars=${result.text.length}`);
+            return { callId: id, ok: result.ok, text: result.text };
+          } catch (error) {
+            log(`[live] fast action failed: ${error instanceof Error ? error.message : String(error)}`);
+            return { callId: id, ok: false, text: "动作执行时出错了，这次动作没有完成，也不会自动重试。请如实告诉用户，并先确认电脑当前状态。" };
+          } finally {
+            fastActionsRunning.delete(controller);
+          }
+        };
         const runOne = async (item: { slot: number; call: SeeduplexToolCall; request: string }): Promise<DomesticToolResult> => {
           const id = item.call.callId;
           if (!delegate) return { callId: id, ok: false, text: "机器人后端当前不可用，无法代办这次请求。" };
-          log(`[live] tool call start id=${id.slice(0, 48)} timeoutMs=${toolTimeoutMs}`);
+          log(`[live] tool call start id=${id.slice(0, 48)} timeoutMs=${toolTimeoutMs} patienceMs=${toolPatienceMs}`);
           latency.mark("tool.delegate_started", { since: ["tool.call_received"] });
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          try {
-            const deadline = new Promise<{ timedOut: true }>((resolve) => {
-              timer = setTimeout(() => resolve({ timedOut: true }), toolDeadlineMs);
-              (timer as unknown as { unref?: () => void }).unref?.();
-            });
-            const work = Promise.resolve().then(() => delegate({
-              botId: target.botId, threadId: target.threadId, delegationId: id,
-              objective: item.request, context: [], timeoutMs: toolTimeoutMs,
-              callId, tool: MENGBOT_OPERATE_TOOL_NAME,
-            })).then((value) => ({ value }), (error: unknown) => ({ error }));
-            const outcome = await Promise.race([work, deadline]);
-            if (finished || gen !== generation) return { callId: id, ok: false, text: "这次通话已经结束，请求结果未回传。" };
-            if ("timedOut" in outcome) {
-              latency.mark("tool.delegate_timeout", { since: ["tool.call_received", "tool.delegate_started"], fields: { timeoutMs: toolTimeoutMs } });
-              log(`[live] tool call timeout id=${id.slice(0, 48)}`);
-              return { callId: id, ok: false, text: "执行超时，没有在限定时间内拿到结果，这次请求可能没有完成。请如实告诉用户还没有办成，不要声称已经完成。" };
-            }
-            if ("error" in outcome) {
-              latency.mark("tool.delegate_failed", { since: ["tool.call_received", "tool.delegate_started"] });
-              log(`[live] tool call failed: ${outcome.error instanceof Error ? outcome.error.message : String(outcome.error)}`);
-              return { callId: id, ok: false, text: "执行时出错了，这次请求没有完成。" };
-            }
-            const text = typeof outcome.value === "string" ? outcome.value.trim() : "";
-            if (!text) {
-              latency.mark("tool.delegate_empty", { since: ["tool.call_received", "tool.delegate_started"] });
-              log(`[live] tool call no answer id=${id.slice(0, 48)}`);
-              return { callId: id, ok: false, text: "这次请求没有拿到结果（可能超时或被中断），请不要说已经完成。" };
-            }
-            latency.mark("tool.delegate_returned", { since: ["tool.call_received", "tool.delegate_started"], fields: { chars: text.length, ok: true } });
-            log(`[live] tool call done id=${id.slice(0, 48)} chars=${text.length}`);
-            return { callId: id, ok: true, text };
-          } finally {
-            if (timer !== undefined) clearTimeout(timer);
+          let hardResolve: (() => void) | undefined;
+          const hardDeadline = new Promise<{ hardTimedOut: true }>((resolve) => { hardResolve = () => resolve({ hardTimedOut: true }); });
+          const record = beginTask({ stage: "thinking", step: "think" }, { softTimeoutMs: toolTimeoutMs, patienceMs: toolPatienceMs });
+          record.onHardTimeout = () => hardResolve?.();
+          const { controller } = record;
+          const cancelled = new Promise<{ cancelled: true }>((resolve) => {
+            if (controller.signal.aborted) resolve({ cancelled: true });
+            else controller.signal.addEventListener("abort", () => resolve({ cancelled: true }), { once: true });
+          });
+          const work = Promise.resolve().then(() => delegate({
+            botId: target.botId, threadId: target.threadId, delegationId: id,
+            objective: item.request, context: [], timeoutMs: toolTimeoutMs, patienceMs: toolPatienceMs,
+            callId, tool: MENGBOT_OPERATE_TOOL_NAME, signal: controller.signal,
+            onProgress: (progress: LiveDelegateProgress) => {
+              if (record.cancelled || record.done) return;
+              record.tracker.progress(progress);
+            },
+          })).then((value) => ({ value }), (error: unknown) => ({ error }));
+          const outcome = await Promise.race([work, hardDeadline, cancelled]);
+          if (finished || gen !== generation) {
+            record.tracker.dispose();
+            forgetTask(record);
+            return { callId: id, ok: false, text: "这次通话已经结束，请求结果未回传。" };
           }
+          if ("cancelled" in outcome || controller.signal.aborted) {
+            record.cancelled = true;
+            record.done = true;
+            // A task already shown as timed out is retracted to cancelled; an active one emits its cancelled terminal once.
+            if (record.timedOut) record.tracker.cancelLate(); else record.tracker.finish("cancelled");
+            forgetTask(record);
+            latency.mark("tool.delegate_cancelled", { since: ["tool.call_received", "tool.delegate_started"], fields: { seq: record.seq, softTimedOut: record.timedOut } });
+            log(`[live] tool call cancelled seq=${record.seq}`);
+            return { callId: id, ok: false, text: "用户已经打断并取消了这件事，不再等结果了。请简短确认已取消，不要声称已经完成。" };
+          }
+          if ("hardTimedOut" in outcome) {
+            // Hard timeout: the voice model is told honestly that the result has not arrived yet. The bot turn is NOT
+            // killed; if its terminal answer still lands in the store we emit one late_completed event for the page.
+            record.timedOut = true;
+            latency.mark("tool.delegate_timeout", { since: ["tool.call_received", "tool.delegate_started"], fields: { timeoutMs: toolPatienceMs, seq: record.seq } });
+            log(`[live] tool call timeout id=${id.slice(0, 48)}`);
+            void work.then((settled) => {
+              const lateText = "value" in settled && typeof settled.value === "string" ? settled.value.trim() : "";
+              if (finished || gen !== generation || record.cancelled) { forgetTask(record); return; }
+              if (lateText) {
+                record.tracker.late(lateText);
+                log(`[live] tool call late result seq=${record.seq} chars=${lateText.length}`);
+              }
+              forgetTask(record);
+            });
+            return { callId: id, ok: false, text: "这件事执行超时了：它还在后台继续，只是超过了这次等待的上限，暂时还没拿到结果。请如实告诉用户还没有办成，可以继续等，也可以取消，不要声称已经完成。" };
+          }
+          if ("error" in outcome) {
+            record.done = true;
+            record.tracker.finish("failed");
+            forgetTask(record);
+            latency.mark("tool.delegate_failed", { since: ["tool.call_received", "tool.delegate_started"], fields: { seq: record.seq } });
+            log(`[live] tool call failed: ${outcome.error instanceof Error ? outcome.error.message : String(outcome.error)}`);
+            return { callId: id, ok: false, text: "执行时出错了，这次请求没有完成。" };
+          }
+          const text = typeof outcome.value === "string" ? outcome.value.trim() : "";
+          if (!text) {
+            record.done = true;
+            // A null answer means the delegate gave up at its own deadline; blank text is an empty/failed answer.
+            if (outcome.value === null) record.tracker.finish("timed_out"); else record.tracker.finish("failed");
+            forgetTask(record);
+            latency.mark("tool.delegate_empty", { since: ["tool.call_received", "tool.delegate_started"], fields: { seq: record.seq } });
+            log(`[live] tool call no answer id=${id.slice(0, 48)}`);
+            return { callId: id, ok: false, text: "这次请求没有拿到结果（可能超时或被中断），请不要说已经完成。" };
+          }
+          record.done = true;
+          record.tracker.finish("completed");
+          forgetTask(record);
+          latency.mark("tool.delegate_returned", { since: ["tool.call_received", "tool.delegate_started"], fields: { chars: text.length, ok: true, seq: record.seq } });
+          log(`[live] tool call done id=${id.slice(0, 48)} chars=${text.length}`);
+          return { callId: id, ok: true, text };
         };
-        // Parallel calls run together; their results go back together in one frame once all have settled.
-        void Promise.all(pending.map(runOne)).then((settled) => {
+        // Delegations run in parallel with each other; fast gestures in this event run one after another (a single pointer
+        // stream), and all results go back together in one frame once everything has settled.
+        const delegated = Promise.all(pending.map(async (item) => ({ slot: item.slot, result: await runOne(item) })));
+        const fastSerial = pendingFast.reduce<Promise<void>>((chain, item) => chain.then(async () => {
+          results[item.slot] = await runFast(item);
+        }), Promise.resolve());
+        void Promise.all([delegated, fastSerial]).then(([settled]) => {
           if (finished || gen !== generation) return;
-          for (let index = 0; index < pending.length; index += 1) results[pending[index]!.slot] = settled[index];
+          for (const entry of settled) results[entry.slot] = entry.result;
           submit(results);
         });
       };
@@ -330,6 +561,9 @@ export class DomesticLiveCalls {
       const scheduleReconnect = (reason: string): void => {
         if (finished || retryTimer !== null) return;
         generation += 1;
+        // Tasks belonged to the vendor session that just dropped: stop their timers and drop their late results.
+        disposeTasks("reconnect");
+        abortFastActions();
         const dropped = session;
         session = null;
         if (dropped) { try { dropped.close("reconnecting"); } catch { /* already gone */ } }
@@ -482,7 +716,8 @@ export class DomesticLiveCalls {
           const context = parseDomesticAudioContext(control.context);
           if (context) session?.acknowledgePlayed(context);
         } else if (control.type === "interrupt") {
-          // The person interrupted: stop the reply and report how much of that chunk was actually heard.
+          // The person interrupted: stop the reply, lift any pointer button a fast gesture is holding, and report what was heard.
+          abortFastActions();
           session?.interrupt(playedMsOf(control.playedMs), parseDomesticAudioContext(control.context));
         } else if (control.type === "interrupt-ack") {
           // The player stopped after a vendor stop/interrupt and reports its real progress.
@@ -494,7 +729,18 @@ export class DomesticLiveCalls {
           if (validShape) session?.reportStopped?.(parseDomesticAudioContext(rawContext) ?? {}, playedMsOf(control.playedMs));
         } else if (control.type === "mute" && typeof control.muted === "boolean") {
           mutedChoice = control.muted;
+          setTasksMuted(control.muted);
           session?.setMuted?.(control.muted);
+        } else if (control.type === "cancel_task") {
+          const cancelled = cancelTasks(typeof control.id === "string" && control.id ? control.id : undefined);
+          abortFastActions();
+          log(`[live] task cancel requested count=${cancelled}`);
+        } else if (control.type === "cancel_fast_actions") {
+          // Explicit takeover/cancel for pointer gestures only (e.g. the person grabbed the mouse or pressed a stop control).
+          abortFastActions();
+          log("[live] fast actions cancel requested");
+        } else if (control.type === "task_wait") {
+          extendTasks(typeof control.id === "string" && control.id ? control.id : undefined);
         } else if (control.type === "close") end("hung up");
       });
       ws.on("close", () => {

@@ -4,13 +4,13 @@ import type { DomesticAudioHandlers } from "./live-domestic-call";
 
 const fakes = vi.hoisted(() => ({
   handlers: null as DomesticAudioHandlers | null,
-  audio: { mute: vi.fn(), interrupt: vi.fn(), hangUp: vi.fn() },
+  audio: { mute: vi.fn(), interrupt: vi.fn(), continueWaiting: vi.fn(), cancelTask: vi.fn(), hangUp: vi.fn() },
   open: vi.fn(),
 }));
 
 vi.mock("./live-domestic-call", () => ({ openDomesticAudio: fakes.open }));
 
-import { hangUpLiveCall, isLiveCallRunning, liveMedia, resetLiveMedia, setLiveMuted, startLiveCall } from "./live-call-media";
+import { cancelLiveTask, continueWaitingLiveTask, hangUpLiveCall, interruptLiveCall, isLiveCallRunning, liveMedia, resetLiveMedia, setLiveMuted, startLiveCall } from "./live-call-media";
 
 beforeEach(() => {
   vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
@@ -18,6 +18,8 @@ beforeEach(() => {
   fakes.open.mockReset();
   fakes.audio.mute.mockReset();
   fakes.audio.interrupt.mockReset();
+  fakes.audio.continueWaiting.mockReset();
+  fakes.audio.cancelTask.mockReset();
   fakes.audio.hangUp.mockReset();
   fakes.open.mockImplementation(async (_target: unknown, handlers: DomesticAudioHandlers) => {
     fakes.handlers = handlers;
@@ -138,5 +140,46 @@ describe("a China-hosted call's non-terminal transport states", () => {
     // The normal ended notice clears itself; no retry action or error state is left behind.
     vi.advanceTimersByTime(4_100);
     expect(liveMedia()).toMatchObject({ phase: "idle", notice: null, action: null });
+  });
+});
+
+describe("task feedback shown by the live call bar and orb", () => {
+  it("folds coarse progress into media state, clears it on completion, and wires wait / cancel / interrupt controls", async () => {
+    vi.useFakeTimers();
+    const handlers = await startDomestic();
+    handlers.onReady({ provider: "MOSS-Live", inputRate: 16_000, outputRate: 24_000 });
+    const base = { kind: "task" as const, id: "op-1", stage: "acting" as const, step: "screen" as const, elapsedMs: 10 };
+    handlers.onTask?.({ ...base, seq: 1, phase: "running", ack: true, canCancel: true });
+    expect(liveMedia().task).toMatchObject({ id: "op-1", phase: "running", stage: "acting", step: "screen" });
+    handlers.onTask?.({ ...base, seq: 2, phase: "slow", heartbeat: true, canWait: true, canCancel: true });
+    expect(liveMedia().task).toMatchObject({ phase: "slow", canWait: true });
+
+    continueWaitingLiveTask("op-1");
+    expect(fakes.audio.continueWaiting).toHaveBeenCalledWith("op-1");
+    expect(liveMedia().task).toMatchObject({ phase: "running", extended: true, canWait: false });
+
+    handlers.onTask?.({ ...base, seq: 3, phase: "timed_out", canWait: true, canCancel: true });
+    cancelLiveTask("op-1");
+    expect(fakes.audio.cancelTask).toHaveBeenCalledWith("op-1");
+    expect(liveMedia().task).toMatchObject({ phase: "cancelled" });
+    vi.advanceTimersByTime(5_100);
+    expect(liveMedia().task).toBeNull();
+
+    handlers.onTask?.({ ...base, seq: 4, phase: "running", ack: true, canCancel: true });
+    interruptLiveCall();
+    expect(fakes.audio.interrupt).toHaveBeenCalledTimes(1);
+    expect(liveMedia().task).toMatchObject({ phase: "cancelled", canCancel: false });
+    vi.advanceTimersByTime(5_100);
+    expect(liveMedia().task).toBeNull();
+
+    // A sturdier late completion is shown briefly with its bounded answer, then cleared; the normal completion clears at once.
+    handlers.onTask?.({ ...base, seq: 5, phase: "timed_out", canWait: true, canCancel: true });
+    handlers.onTask?.({ ...base, seq: 6, phase: "late_completed", answer: "已经画好了" });
+    expect(liveMedia().task).toMatchObject({ phase: "late_completed", answer: "已经画好了" });
+    vi.advanceTimersByTime(9_100);
+    expect(liveMedia().task).toBeNull();
+    handlers.onTask?.({ ...base, seq: 7, phase: "running", ack: true });
+    handlers.onTask?.({ ...base, seq: 8, phase: "completed" });
+    expect(liveMedia().task).toBeNull();
   });
 });

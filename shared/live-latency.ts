@@ -16,6 +16,7 @@ export type LiveLatencyStage =
   | "tool.delegate_returned"
   | "tool.delegate_empty"
   | "tool.delegate_timeout"
+  | "tool.delegate_cancelled"
   | "tool.delegate_failed"
   | "tool.results_submitted"
   | "delegation.created"
@@ -27,7 +28,21 @@ export type LiveLatencyStage =
   | "delegate.waiting"
   | "delegate.answer_visible"
   | "delegate.timeout"
-  | "delegate.unmatched";
+  | "delegate.cancelled"
+  | "delegate.unmatched"
+  // Experience feedback loop (acknowledgment, progress, soft timeout, cancellation, late completion).
+  | "task.created"
+  | "ack.decision"
+  | "filler.play.first"
+  | "progress.emit"
+  | "task.progress"
+  | "task.slow"
+  | "task.wait"
+  | "task.cancel"
+  | "task.completed"
+  | "task.failed"
+  | "task.timed_out"
+  | "task.late_completed";
 
 /** Detail values are numbers or booleans only, so no caller can put user content into a latency line. */
 export type LiveLatencyFieldValue = number | boolean;

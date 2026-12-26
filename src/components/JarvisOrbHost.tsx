@@ -13,6 +13,7 @@ import { showToast } from "@/lib/toast";
 import { useStore } from "@/state/store";
 import { useTurnLive } from "@/state/turn-status";
 import { domesticLiveProvider } from "../../shared/live-providers";
+import { liveTaskCopy } from "../../shared/live-feedback";
 
 /** turn.progress activities that mean a concrete tool step is running (as opposed to the model thinking or writing its reply). */
 const TOOL_ACTIVITIES: ReadonlySet<string> = new Set(["write", "edit", "command", "web", "read", "fetch", "search", "tool"]);
@@ -90,9 +91,18 @@ export function JarvisOrbHost() {
     const tracker = createOrbTracker();
     const publish = () => {
       const { media: call, live: turn } = latest.current;
-      const acting = !turn.ended && Boolean(turn.status) && TOOL_ACTIVITIES.has(String(turn.status?.activity ?? ""));
+      // Task feedback from the call bridge (covers domestic voice calls where the chat turn status is not mirrored here):
+      // working stages drive the orb activity and its one-line caption until real speech captions arrive.
+      const task = call.task;
+      const taskActive = task !== null && task !== undefined && (task.phase === "running" || task.phase === "slow" || task.phase === "timed_out");
+      const progressText = task && task.phase !== "completed"
+        ? (task.phase === "late_completed" && task.answer ? `刚才那件事已经处理好了：${task.answer}` : liveTaskCopy(task))
+        : "";
+      const progressActivity = taskActive ? (task.stage === "acting" ? "acting" as const : "thinking" as const) : undefined;
+      const acting = progressActivity === "acting" || (!turn.ended && Boolean(turn.status) && TOOL_ACTIVITIES.has(String(turn.status?.activity ?? "")));
       const frame = tracker.update({
-        phase: call.phase, muted: call.muted, caption: call.caption, heard: call.heard, connection: call.connection, acting,
+        phase: call.phase, muted: call.muted, caption: call.caption || progressText, heard: call.heard, connection: call.connection, acting,
+        ...(progressActivity ? { progressActivity } : {}),
       }, liveCallLevels(), Date.now());
       try { bridge.publish(frame); } catch { /* main is going away; it restores the window on its own */ }
     };

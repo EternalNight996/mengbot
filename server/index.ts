@@ -219,6 +219,8 @@ import { assembleCallContext } from "./live/call-context.ts";
 import { buildCallInstructions } from "./live/call-instructions.ts";
 import { createCallTranscriptWriteback } from "./live/call-writeback.ts";
 import { seeduplexBridgeTools } from "./live/live-bridge-tool.ts";
+import { createLiveFastTool } from "./live/live-fast-tool.ts";
+import { createDesktopFastInputTransport, type FastParentPort } from "./live/live-fast-input.ts";
 import { waitForLiveAnswer } from "./live/live-answer.ts";
 import { createLiveLatencyTrace } from "../shared/live-latency.ts";
 import { liveCallActionsAllowed, liveVoiceTrackFor, resolveLiveRole } from "../shared/live-role.ts";
@@ -5466,15 +5468,39 @@ const writeCallTranscript = createCallTranscriptWriteback({
 
 // The audio channel of a China-hosted Live call: the vendor socket is opened here, with the key
 // this machine saved, and the page only ever sees PCM frames and captions.
+/** After the bridge reports a hard timeout, keep listening this much longer so an answer that still lands can be surfaced as late_completed. */
+const LIVE_LATE_ANSWER_GRACE_MS = 180_000;
 const domesticLiveCalls = new DomesticLiveCalls({
   log: (line) => console.warn(line),
+  // Feedback is on by default. MB_LIVE_FEEDBACK=off turns both the short acknowledgment request and progress events off.
+  ...(process.env.MB_LIVE_FEEDBACK?.trim().toLowerCase() === "off" ? { feedback: { ack: false, progress: false } } : {}),
+  // Live pointer fast lane (mengbot_computer_action): only the desktop app's own utility process supplies this private
+  // parent port, so raw pointer input is never exposed over HTTP; a plain Node server answers "unavailable" and the
+  // voice model falls back to mengbot_operate (the original bot-turn path) unchanged.
+  fastActions: createLiveFastTool({ transport: createDesktopFastInputTransport({ port: (utilityParentPort as unknown as FastParentPort | undefined) ?? null }) }),
   // The voice hands the work to the bot that owns the chat: its own engine, tools, memory and approvals run a normal
   // turn, and whatever it answers is spoken back into the call.
-  delegate: async ({ botId, threadId, objective, timeoutMs, callId }) => {
+  delegate: async ({ botId, threadId, objective, timeoutMs, callId, patienceMs, signal, onProgress }) => {
     const auth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+    const bridgePatienceMs = Math.max(timeoutMs, patienceMs ?? timeoutMs);
+    // The bridge returns an honest timeout tool result at bridgePatienceMs; this waiter keeps listening a bounded grace period
+    // beyond it, so a terminal answer that still lands in the store reaches the bridge and is shown as late_completed.
+    const waitTimeoutMs = bridgePatienceMs + LIVE_LATE_ANSWER_GRACE_MS;
     // Content-free timings for the bot's part of one spoken request: fixed stage names, a random call suffix and numbers only.
     const latency = createLiveLatencyTrace({ tag: `delegate:${callId ? callId.slice(-8) : "call"}`, emit: (line) => console.warn(line) });
-    latency.mark("delegate.start", { fields: { timeoutMs } });
+    latency.mark("delegate.start", { fields: { timeoutMs, patienceMs: bridgePatienceMs, lateGraceMs: LIVE_LATE_ANSWER_GRACE_MS } });
+    // The bridge aborts its signal with reason "user-cancel" when the person interrupts or takes over, and with
+    // "call-ended"/"reconnect" when only the waiting should stop. A user cancel asks MengBot's own runtime to interrupt
+    // the turn; side effects an external tool already performed cannot be undone. Ending a call leaves the turn running
+    // so its result still lands in the chat.
+    let interrupted = false;
+    const onAbort = () => {
+      if (interrupted) return;
+      interrupted = true;
+      if (signal?.reason !== "user-cancel") return;
+      try { void Promise.resolve(interruptDirectThread(botId, threadId, "live call interrupted by user")).catch(() => undefined); } catch { /* runtime may already be busy */ }
+    };
+    if (signal?.aborted) onAbort(); else signal?.addEventListener("abort", onAbort, { once: true });
     const receipt = await acceptDirectSend({
       botId, threadId, text: objective,
       sendId: `live-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -5498,21 +5524,32 @@ const domesticLiveCalls = new DomesticLiveCalls({
     const requestMessageId: string | undefined = "message" in receipt ? receipt.message.id : undefined;
     const queueId: string | undefined = "queued" in receipt ? receipt.queueId : undefined;
     latency.mark("delegate.waiting", { since: ["delegate.accepted"] });
-    // Event-driven: the store announces every appended or patched message, so the terminal text answering THIS request
-    // (progress notes, other tasks' answers and unsolicited bot messages never count) is picked up in the same tick it
-    // lands instead of up to one 500 ms poll later. See live-answer.ts for the fallback timer and matching rules.
-    const answer = await waitForLiveAnswer(store, {
-      threadId,
-      ...(requestMessageId !== undefined ? { requestMessageId } : {}),
-      ...(queueId !== undefined ? { queueId } : {}),
-      timeoutMs,
-    });
-    if (answer) {
-      latency.mark("delegate.answer_visible", { since: ["delegate.accepted", "delegate.waiting", "delegate.start"], fields: { chars: answer.length } });
-      return answer;
+    try {
+      // Event-driven: the store announces every appended or patched message, so the terminal text answering THIS request
+      // (progress notes, other tasks' answers and unsolicited bot messages never count) is picked up in the same tick it
+      // lands instead of up to one 500 ms poll later. It also reports coarse progress (queued / thinking / acting) and
+      // stops waiting at once when the bridge aborts its signal. See live-answer.ts for the matching rules.
+      const answer = await waitForLiveAnswer(store, {
+        threadId,
+        ...(requestMessageId !== undefined ? { requestMessageId } : {}),
+        ...(queueId !== undefined ? { queueId } : {}),
+        timeoutMs: waitTimeoutMs,
+        ...(signal ? { signal } : {}),
+        ...(onProgress ? { onProgress } : {}),
+      });
+      if (answer) {
+        latency.mark("delegate.answer_visible", { since: ["delegate.accepted", "delegate.waiting", "delegate.start"], fields: { chars: answer.length } });
+        return answer;
+      }
+      if (signal?.aborted) {
+        latency.mark("delegate.cancelled", { since: ["delegate.accepted", "delegate.waiting"], fields: { userCancel: signal.reason === "user-cancel" } });
+        return null;
+      }
+      latency.mark("delegate.timeout", { since: ["delegate.accepted", "delegate.waiting"], fields: { chars: 0, waitedMs: waitTimeoutMs } });
+      return null;
+    } finally {
+      signal?.removeEventListener("abort", onAbort);
     }
-    latency.mark("delegate.timeout", { since: ["delegate.accepted", "delegate.waiting"], fields: { chars: 0 } });
-    return null;
   },
 });
 ROUTES.push(createLiveDomesticRoutes({

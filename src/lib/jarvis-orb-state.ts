@@ -108,6 +108,8 @@ export interface OrbCallInput {
   connection?: LiveConnectionState;
   /** The call's thread has a tool step running right now (turn.progress for a concrete tool, not thinking/reply). */
   acting?: boolean;
+  /** Coarse live task feedback from the call bridge: thinking while queued/working quietly, acting while a tool or the screen is in use. */
+  progressActivity?: "thinking" | "acting";
 }
 
 export interface OrbTracker {
@@ -171,6 +173,7 @@ export function createOrbTracker(): OrbTracker {
       else if (input.phase === "idle" || input.phase === "ended") activity = "idle";
       else if (input.phase === "starting" || input.phase === "ending") activity = "thinking";
       else if (play >= ORB_SPEAKING_THRESHOLD) activity = "speaking";
+      else if (input.progressActivity === "thinking" || input.progressActivity === "acting") activity = input.progressActivity;
       else if (input.acting === true) activity = "acting";
       else if (!input.muted && mic >= ORB_LISTENING_THRESHOLD) activity = "listening";
       else if (lastHeardAt > lastAssistantAt && at - lastHeardAt < ORB_THINKING_HOLD_MS) activity = "thinking";

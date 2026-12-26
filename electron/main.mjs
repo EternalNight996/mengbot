@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildErrorPage, desktopViewerErrorPage } from "./error-pages.mjs";
 import { startCua, stopCua, registerCuaIpc, requestComputerUse, setCuaStateListener, grantLocalComputer } from "./cua.mjs";
+import { createCuaFastInput } from "./cua-fast-input.mjs";
 import { createAndroidDeviceController } from "./android-device.mjs";
 import { finishSpeech, speechBusy, startSpeech, stopSpeech } from "./speech.mjs";
 import { installTalk, isTalkPanel } from "./talk-main.mjs";
@@ -336,6 +337,14 @@ const cloudPower = createCloudPowerGate({ power: () => cloudAccount?.power() ?? 
 const utilityServerExits = new WeakMap();
 const UTILITY_SERVER_STOP_TIMEOUT_MS = 6_500;
 const trustedApprovalMode = createTrustedApprovalModeCoordinator({ randomId: randomUUID });
+// Live-call fast pointer lane: reachable only through the current server child's private utility parent port.
+const cuaFastInput = createCuaFastInput({
+  screenInfo: () => {
+    const display = screen.getPrimaryDisplay();
+    return { width: Math.round(display.size.width * display.scaleFactor), height: Math.round(display.size.height * display.scaleFactor), scaleFactor: display.scaleFactor };
+  },
+  log: (line) => slog(`[cua-fast] ${line}`),
+});
 const desktopMutationToken = randomBytes(32).toString("base64url");
 const desktopLaunchId = randomUUID();
 const companionMutationToken = randomBytes(32).toString("base64url");
@@ -1343,6 +1352,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
         return;
       }
       if (trustedApprovalMode.receive(proc, message)) return;
+      if (cuaFastInput.receive(proc, message)) return;
       if (managedDesktopRelay.receive(proc, message)) return;
       if (orgLibrary?.receive(message)) return;
       if (receivePhoneSecretSave(proc, message) || oneHome.receive(proc, message)) return;
@@ -1359,6 +1369,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   proc.once("exit", (code) => {
     exited = true;
     trustedApprovalMode.rejectProcess(proc);
+    try { cuaFastInput.rejectProcess(proc); } catch (error) { slog(`cua-fast rejectProcess failed: ${error?.message ?? error}`); }
     managedDesktopRelay.rejectProcess(proc);
     resolveServerExit();
     slog(`exited code=${code}`);
@@ -2669,7 +2680,7 @@ ipcMain.handle("quick-shot-window:cancel", (event) => {
   active.finish(null);
   return true;
 });
-app.on("will-quit", () => { try { globalShortcut.unregister("Alt+A"); } catch {} try { jarvisHotkeyRegistration?.dispose(); } catch {} try { globalShortcut.unregister("Alt+Space"); } catch {} });
+app.on("will-quit", () => { try { cuaFastInput.dispose(); } catch {} try { globalShortcut.unregister("Alt+A"); } catch {} try { jarvisHotkeyRegistration?.dispose(); } catch {} try { globalShortcut.unregister("Alt+Space"); } catch {} });
 ipcMain.handle("screen:quick-shot", localOnly("screen:quick-shot", async () => openQuickShot()));
 
 // Renderer-controlled text must never become a process argument: the user reviews and pastes it.

@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import { MENGBOT_OPERATE_TOOL, seeduplexBridgeTools } from "./live-bridge-tool.ts";
+import { MENGBOT_COMPUTER_ACTION_TOOL } from "./live-fast-tool.ts";
 import { SEEDUPLEX_INSTRUCTIONS_MAX, readSeeduplexEvent } from "./live-seeduplex.ts";
 import { openDomesticSession, type DomesticEvent, type DomesticSessionConfig, type DomesticSocket } from "./live-domestic.ts";
 
@@ -61,7 +62,7 @@ describe("Seeduplex call start: tools, history injection order and tool results 
     const create = rig.socket.frames()[0]!;
     expect(create.type).toBe("session.create");
     const sessionFrame = create.session as Record<string, unknown>;
-    expect(sessionFrame.tools).toEqual([MENGBOT_OPERATE_TOOL]);
+    expect(sessionFrame.tools).toEqual([MENGBOT_OPERATE_TOOL, MENGBOT_COMPUTER_ACTION_TOOL]);
     expect(sessionFrame.instructions).toBe(instructions);
     expect(instructions.length).toBeGreaterThan(8_000);
     expect(instructions.length).toBeLessThanOrEqual(SEEDUPLEX_INSTRUCTIONS_MAX);
@@ -179,7 +180,7 @@ describe("Seeduplex call start: tools, history injection order and tool results 
     await flush();
     const create = rig.socket.frames()[0]!;
     expect((create.session as Record<string, unknown>).model).toBe("1.2.6.1");
-    expect((create.session as Record<string, unknown>).tools).toEqual([MENGBOT_OPERATE_TOOL]);
+    expect((create.session as Record<string, unknown>).tools).toEqual([MENGBOT_OPERATE_TOOL, MENGBOT_COMPUTER_ACTION_TOOL]);
     rig.socket.down({ type: "session.created", session: { id: "s-gw" } });
     const session = await rig.sessionPromise;
     expect(rig.socket.frames().map((frame) => frame.type)).toEqual(["session.create", "conversation.item.create", "speech_text_buffer.commit"]);

@@ -11,6 +11,7 @@ function createPlayer(options: { withCompressor?: boolean; failAtCompressor?: bo
   const edges: RecordedEdge[] = [];
   const buffers: Array<{ numberOfChannels: number; length: number; sampleRate: number; duration: number; data: Float32Array }> = [];
   const bufferSources: Array<Record<string, any>> = [];
+  const oscillators: Array<Record<string, any>> = [];
   const gainNodes: Array<Record<string, any>> = [];
   const compressors: Array<Record<string, any>> = [];
   const destination = { name: "player.destination" };
@@ -45,10 +46,15 @@ function createPlayer(options: { withCompressor?: boolean; failAtCompressor?: bo
       return node;
     }),
     createGain: vi.fn(() => {
-      const node: Record<string, any> = { kind: "leveling-gain", gain: { value: 1 }, connectedTo: null as unknown };
+      const node: Record<string, any> = { kind: "leveling-gain", gain: { value: 1, setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn() }, connectedTo: null as unknown };
       node.connect = vi.fn((to: unknown) => { node.connectedTo = to; edges.push({ from: node, to, kind: "leveling-gain" }); });
       node.disconnect = vi.fn();
       gainNodes.push(node);
+      return node;
+    }),
+    createOscillator: vi.fn(() => {
+      const node: Record<string, any> = { type: "sine", frequency: { value: 0 }, connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() };
+      oscillators.push(node);
       return node;
     }),
   };
@@ -69,7 +75,7 @@ function createPlayer(options: { withCompressor?: boolean; failAtCompressor?: bo
       return node;
     });
   }
-  return { context: context as unknown as AudioContext, destination, resume, close, edges, buffers, bufferSources, gainNodes, compressors };
+  return { context: context as unknown as AudioContext, destination, resume, close, edges, buffers, bufferSources, oscillators, gainNodes, compressors };
 }
 
 function createCapture(sampleRate: number) {
@@ -150,7 +156,7 @@ describe("the live call's capture and playback audio", () => {
     vi.useRealTimers();
   });
 
-  async function startHarness(options: { withCompressor?: boolean; failAtCompressor?: boolean; captureRate?: number; micMode?: "resolve" | "reject" | "pending"; playback?: { enabled?: boolean; volume?: number; gainDb?: number; thresholdDb?: number; kneeDb?: number; ratio?: number; attackSeconds?: number; releaseSeconds?: number }; audioPreferences?: AudioPreferenceOverrides | null } = {}) {
+  async function startHarness(options: { withCompressor?: boolean; failAtCompressor?: boolean; captureRate?: number; micMode?: "resolve" | "reject" | "pending"; playback?: { enabled?: boolean; volume?: number; gainDb?: number; thresholdDb?: number; kneeDb?: number; ratio?: number; attackSeconds?: number; releaseSeconds?: number }; audioPreferences?: AudioPreferenceOverrides | null; feedback?: { ackSound?: boolean; ackSpeech?: boolean; progress?: boolean } } = {}) {
     vi.useFakeTimers();
     const player = createPlayer(options);
     const capture = createCapture(options.captureRate ?? 48_000);
@@ -172,7 +178,7 @@ describe("the live call's capture and playback audio", () => {
     });
     let socket!: TestSocket;
     const socketFactory = vi.fn((_url: string) => { socket = new TestSocket(); return socket as unknown as WebSocket; });
-    const handlers = { onReady: vi.fn(), onCaption: vi.fn(), onInterrupted: vi.fn(), onEnded: vi.fn(), onNotice: vi.fn(), onStatus: vi.fn(), onWarning: vi.fn(), onLatency: vi.fn() };
+    const handlers = { onReady: vi.fn(), onCaption: vi.fn(), onInterrupted: vi.fn(), onEnded: vi.fn(), onNotice: vi.fn(), onStatus: vi.fn(), onWarning: vi.fn(), onLatency: vi.fn(), onTask: vi.fn() };
     const { openDomesticAudio } = await import("./live-domestic-call");
     // undefined -> isolated legacy defaults (gate off); null -> follow the real local preference store; object -> pin overrides.
     const pinnedAudio = options.audioPreferences === null ? undefined : { ...LEGACY_AUDIO_PREFERENCES, ...(options.audioPreferences ?? {}) };
@@ -181,6 +187,7 @@ describe("the live call's capture and playback audio", () => {
       {
         socket: socketFactory, audioContext, getUserMedia,
         ...(options.playback ? { playback: options.playback } : {}),
+        ...(options.feedback ? { feedback: options.feedback } : {}),
         ...(pinnedAudio ? { audioPreferences: pinnedAudio } : {}),
       },
     );
@@ -459,7 +466,7 @@ describe("the live call's capture and playback audio", () => {
     expect(socket.messages).toEqual([{ type: "ack" }]);
     audio.interrupt();
     // No context was provided (legacy provider): the local interrupt reports measured progress without inventing ids.
-    expect(socket.messages).toEqual([{ type: "ack" }, { type: "interrupt", playedMs: 0 }]);
+    expect(socket.messages).toEqual([{ type: "ack" }, { type: "interrupt", playedMs: 0 }, { type: "cancel_task" }]);
     expect(player.bufferSources[1]!.stop).toHaveBeenCalledTimes(1);
     expect(player.bufferSources[0]!.stop).toHaveBeenCalledTimes(0); // already finished and acknowledged
     expect(handlers.onInterrupted).not.toHaveBeenCalled(); // a local barge-in is sent to the provider, not reported back as a provider event
@@ -467,7 +474,7 @@ describe("the live call's capture and playback audio", () => {
     expect(handlers.onInterrupted).toHaveBeenCalledTimes(1);
     socket.deliver({ kind: "interrupted" }); // id-less legacy duplicates are idempotent too
     expect(handlers.onInterrupted).toHaveBeenCalledTimes(1);
-    expect(socket.messages).toEqual([{ type: "ack" }, { type: "interrupt", playedMs: 0 }]);
+    expect(socket.messages).toEqual([{ type: "ack" }, { type: "interrupt", playedMs: 0 }, { type: "cancel_task" }]);
     audio.hangUp();
   });
 
@@ -519,6 +526,75 @@ describe("the live call's capture and playback audio", () => {
     expect(player.bufferSources[1]!.connect).toHaveBeenCalledWith(player.destination);
     expect(Array.from(player.buffers[1]!.data)).toEqual(Array.from(toFloat32(Int16Array.from([300, 400]))));
     harness.audio.hangUp();
+  });
+
+  it("plays one tiny local acknowledgment earcon when a task starts, never again for progress/heartbeat/terminal, without touching answer playback", async () => {
+    const h = await startHarness({ feedback: { ackSound: true, ackSpeech: false, progress: true } });
+    const marks: Array<{ stage: string; fields: Record<string, unknown> }> = [];
+    h.handlers.onLatency.mockImplementation((mark: { stage: string; fields: Record<string, unknown> }) => { marks.push(mark); });
+    await h.connectMicrophone();
+    h.socket.deliver({ kind: "task", id: "op-1", seq: 1, phase: "running", stage: "thinking", step: "think", elapsedMs: 0, ack: true, canCancel: true });
+    expect(h.handlers.onTask).toHaveBeenCalledWith(expect.objectContaining({ kind: "task", id: "op-1", phase: "running", stage: "thinking" }));
+    expect(h.player.oscillators).toHaveLength(2);
+    expect(h.player.oscillators.every((oscillator) => oscillator.type === "sine" && oscillator.start.mock.calls.length === 1 && oscillator.stop.mock.calls.length === 1)).toBe(true);
+    expect(marks.filter((mark) => mark.stage === "ack.decision")).toEqual([expect.objectContaining({ fields: { sound: true, speech: false, enabled: true } })]);
+    expect(marks.filter((mark) => mark.stage === "filler.play.first")).toEqual([expect.objectContaining({ fields: { sound: true, speech: false } })]);
+    // Progress, a slow notice, a repeat of the same id and the terminal frame never replay the ack.
+    h.socket.deliver({ kind: "task", id: "op-1", seq: 2, phase: "running", stage: "acting", step: "screen", elapsedMs: 50, ack: true, canCancel: true });
+    h.socket.deliver({ kind: "task", id: "op-1", seq: 3, phase: "slow", stage: "acting", step: "screen", elapsedMs: 30000, heartbeat: true, canWait: true, canCancel: true });
+    h.socket.deliver({ kind: "task", id: "op-1", seq: 4, phase: "completed", stage: "acting", step: "screen", elapsedMs: 500 });
+    expect(h.player.oscillators).toHaveLength(2);
+    expect(marks.filter((mark) => mark.stage === "ack.decision")).toHaveLength(1);
+    expect(h.handlers.onTask).toHaveBeenCalledTimes(4);
+    // The provider's answer is still ordinary streamed audio on its own player clock: the earcon occupies no reply slot.
+    (h.player.context as unknown as { currentTime: number }).currentTime = 0;
+    h.socket.deliverBinary(new Int16Array(2_400));
+    expect(h.player.bufferSources).toHaveLength(1);
+    expect(h.player.bufferSources[0]!.startedAt).toBeCloseTo(0.02, 8);
+    // Manual interrupt stops the earcon and cancels waiting in the bridge as well as telling the provider to stop.
+    h.audio.continueWaiting?.("op-1");
+    h.audio.cancelTask?.("op-1");
+    expect(h.socket.messages).toEqual([{ type: "task_wait", id: "op-1" }, { type: "cancel_task", id: "op-1" }]);
+    h.audio.interrupt();
+    expect(h.player.oscillators.every((oscillator) => oscillator.stop.mock.calls.length >= 2)).toBe(true);
+    expect(h.socket.messages.slice(-2)).toEqual([{ type: "interrupt", playedMs: 0 }, { type: "cancel_task" }]);
+  });
+
+  it("supports opt-in local spoken acknowledgment, stops it on mute, and is completely silent when both ack switches are off", async () => {
+    const speak = vi.fn();
+    const cancel = vi.fn();
+    class FakeUtterance { text: string; lang = ""; rate = 1; volume = 1; constructor(text: string) { this.text = text; } }
+    vi.stubGlobal("speechSynthesis", { speak, cancel });
+    vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+    try {
+      const h = await startHarness({ feedback: { ackSound: false, ackSpeech: true, progress: true } });
+      const marks: Array<{ stage: string; fields: Record<string, unknown> }> = [];
+      h.handlers.onLatency.mockImplementation((mark: { stage: string; fields: Record<string, unknown> }) => { marks.push(mark); });
+      await h.connectMicrophone();
+      h.socket.deliver({ kind: "task", id: "op-7", seq: 1, phase: "running", stage: "thinking", step: "think", elapsedMs: 0, ack: true });
+      expect(speak).toHaveBeenCalledTimes(1);
+      expect(speak.mock.calls[0]![0]).toMatchObject({ text: "好，我来处理。", lang: "zh-CN" });
+      expect(h.player.oscillators).toHaveLength(0);
+      expect(marks.find((mark) => mark.stage === "filler.play.first")?.fields).toEqual({ sound: false, speech: true });
+      h.audio.mute(true);
+      expect(cancel).toHaveBeenCalledTimes(1);
+      // Frames without ack:true or with a protocol-invalid shape never trigger feedback.
+      h.audio.mute(false);
+      h.socket.deliver({ kind: "task", id: "op-8", seq: 2, phase: "running", stage: "thinking", step: "think", elapsedMs: 0 });
+      h.socket.deliver({ kind: "task", id: "op-9", phase: "running", stage: "bogus", step: "think", elapsedMs: 0, ack: true });
+      expect(speak).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    const quiet = await startHarness({ feedback: { ackSound: false, ackSpeech: false, progress: true } });
+    const quietMarks: Array<{ stage: string; fields: Record<string, unknown> }> = [];
+    quiet.handlers.onLatency.mockImplementation((mark: { stage: string; fields: Record<string, unknown> }) => { quietMarks.push(mark); });
+    await quiet.connectMicrophone();
+    quiet.socket.deliver({ kind: "task", id: "op-q", seq: 1, phase: "running", stage: "acting", step: "screen", elapsedMs: 0, ack: true });
+    expect(quiet.player.oscillators).toHaveLength(0);
+    expect(quietMarks.filter((mark) => mark.stage === "ack.decision")).toEqual([expect.objectContaining({ fields: { sound: false, speech: false, enabled: false } })]);
+    expect(quietMarks.some((mark) => mark.stage === "filler.play.first")).toBe(false);
+    expect(quiet.handlers.onTask).toHaveBeenCalledTimes(1);
   });
 
   it("marks when a reply first speaks and when its first chunk starts playing, carrying only stage names and numbers", async () => {
@@ -686,7 +762,7 @@ describe("the live call's capture and playback audio", () => {
     socket.deliver({ kind: "transcript", role: "user", text: "先打断，" });
     expect(handlers.onCaption).toHaveBeenLastCalledWith("user", "先打断，");
     expect(player.bufferSources[0]!.stop).toHaveBeenCalledTimes(1);
-    expect(socket.messages).toEqual([{ type: "interrupt", playedMs: 500, context: oldContext }]);
+    expect(socket.messages).toEqual([{ type: "interrupt", playedMs: 500, context: oldContext }, { type: "cancel_task" }]);
     expect(handlers.onEnded).not.toHaveBeenCalled();
     expect(handlers.onInterrupted).not.toHaveBeenCalled(); // a local keyword is not reported back as a provider event
     expect(player.close).not.toHaveBeenCalled();
@@ -696,7 +772,7 @@ describe("the live call's capture and playback audio", () => {
 
     // A late browser onended for the stopped node neither acks nor ends the call.
     player.bufferSources[0]!.onended?.();
-    expect(socket.messages).toHaveLength(1);
+    expect(socket.messages).toHaveLength(2);
     // Late audio for the old reply is not queued again, with or without its old context.
     socket.deliver({ kind: "audio.context", context: oldContext });
     socket.deliverBinary(new Int16Array(480));
@@ -713,7 +789,7 @@ describe("the live call's capture and playback audio", () => {
     for (const text of ["停车", "停止", "停下脚步", "先停车", "我正在停车"]) {
       socket.deliver({ kind: "transcript", role: "user", text });
     }
-    expect(socket.messages).toHaveLength(1);
+    expect(socket.messages).toHaveLength(2);
 
     socket.deliver({ kind: "audio.context", context: nextContext });
     socket.deliverBinary(new Int16Array(12_000));
@@ -722,14 +798,15 @@ describe("the live call's capture and playback audio", () => {
     // Assistant subtitles quoting a phrase never trigger local barge-in.
     socket.deliver({ kind: "transcript", role: "assistant", text: "先打断" });
     expect(player.bufferSources[1]!.stop).not.toHaveBeenCalled();
-    expect(socket.messages).toHaveLength(1);
+    expect(socket.messages).toHaveLength(2);
     // A later user utterance continues to be recognized and captioned without ending the call.
     socket.deliver({ kind: "transcript", role: "user", text: "帮我查一下天气" });
     expect(handlers.onCaption).toHaveBeenLastCalledWith("user", "帮我查一下天气");
-    expect(socket.messages).toHaveLength(1);
+    expect(socket.messages).toHaveLength(2);
     player.bufferSources[1]!.onended?.();
     expect(socket.messages).toEqual([
       { type: "interrupt", playedMs: 500, context: oldContext },
+      { type: "cancel_task" },
       { type: "ack", context: nextContext },
     ]);
     expect(handlers.onEnded).not.toHaveBeenCalled();
@@ -929,7 +1006,7 @@ describe("the live call's capture and playback audio", () => {
     expect(socket.readyState).toBe(socket.OPEN);
     expect(player.close).not.toHaveBeenCalled();
     expect(player.bufferSources[0]!.stop).toHaveBeenCalledTimes(1);
-    expect(socket.messages).toEqual([{ type: "interrupt", playedMs: 0, context: oldContext }]);
+    expect(socket.messages).toEqual([{ type: "interrupt", playedMs: 0, context: oldContext }, { type: "cancel_task" }]);
 
     // Local barge-in keeps the call and microphone alive, so the next reply is played normally.
     socket.deliver({ kind: "audio.context", context: nextContext });
@@ -938,6 +1015,7 @@ describe("the live call's capture and playback audio", () => {
     player.bufferSources[1]!.onended?.();
     expect(socket.messages).toEqual([
       { type: "interrupt", playedMs: 0, context: oldContext },
+      { type: "cancel_task" },
       { type: "ack", context: nextContext },
     ]);
     expect(handlers.onEnded).not.toHaveBeenCalled();

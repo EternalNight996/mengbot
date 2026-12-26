@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Mic, MicOff, Orbit, PhoneOff, RotateCcw, Settings, X } from "lucide-react";
+import { ExternalLink, Mic, MicOff, Orbit, PhoneOff, RotateCcw, Settings, Square, X } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import {
-  dismissLiveNotice, hangUpLiveCall, isLiveCallRunning, liveCallChord, setLiveMuted, takeLiveCallAction, useLiveMedia,
+  cancelLiveTask, continueWaitingLiveTask, dismissLiveNotice, hangUpLiveCall, interruptLiveCall, isLiveCallRunning, liveCallChord, setLiveMuted,
+  takeLiveCallAction, useLiveMedia,
   type LiveCallAction, type LiveMediaState,
 } from "@/lib/live-call-media";
+import { isLiveTaskBusy, liveTaskCopy } from "../../shared/live-feedback";
 import { api, liveCallFromFrame, nextLiveCallLookup, useStore, type Action, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { enterJarvisOrb, jarvisOrbSupported } from "@/lib/jarvis-orb-bridge";
@@ -150,6 +152,13 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
   }
 
   const spoken = view.heard || view.caption;
+  const task = media.task ?? null;
+  // Progress replaces the caption line while a task works (or while a brief terminal notice shows); the provider's own captions take over again as soon as a task completes.
+  const progressLine = task ? (task.phase === "late_completed" && task.answer ? `刚才那件事已经处理好了：${task.answer}` : liveTaskCopy(task)) : "";
+  const primary = progressLine || spoken;
+  const taskBusy = task !== null && isLiveTaskBusy(task.phase);
+  const taskWaitingChoice = task !== null && (task.phase === "slow" || task.phase === "timed_out");
+  const taskCanCancel = task !== null && (taskBusy || task.phase === "timed_out");
   const isMac = isMacPlatform();
   // Only the desktop app's own page has the orb bridge; a browser preview, a remote server page or an older desktop keeps the button hidden.
   const orbAvailable = jarvisOrbSupported();
@@ -165,6 +174,7 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
     <div
       role="region"
       aria-label={t("call.live.with", { name: bot.name })}
+      data-call-bar
       className={cn(frame, "relative flex-wrap gap-x-2 gap-y-1 border-success/40")}
     >
       <span className="size-2 shrink-0 animate-pulse rounded-full bg-success" aria-hidden />
@@ -173,15 +183,51 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
       <span
         className={cn(
           "order-last w-full min-w-0 truncate text-left [direction:rtl] sm:order-none sm:w-auto sm:flex-1",
-          view.heard ? "text-ink-tertiary" : "text-ink-secondary",
+          view.heard && !progressLine ? "text-ink-tertiary" : "text-ink-secondary",
         )}
-        title={spoken || undefined}
+        title={primary || undefined}
+        data-call-progress={task ? task.phase : undefined}
       >
-        <bdi dir="ltr">{spoken}</bdi>
+        <bdi dir="ltr">{primary}</bdi>
       </span>
       {view.hint && <span role="status" className="order-last w-full min-w-0 truncate text-[12px] text-warning" title={view.hint}>{view.hint}</span>}
       {orbError && <span role="status" className="order-last w-full min-w-0 truncate text-[12px] text-warning" title={orbError}>{orbError}</span>}
       <span className="ml-auto flex shrink-0 items-center gap-1">
+        {taskWaitingChoice && (
+          <button
+            type="button"
+            data-call-wait
+            className={cn(button, "bg-raised text-ink hover:bg-raised-hover")}
+            onClick={() => { if (task) continueWaitingLiveTask(task.id); }}
+          >
+            <span>继续等</span>
+          </button>
+        )}
+        {taskCanCancel && (
+          <button
+            type="button"
+            data-call-cancel-task
+            aria-label="取消这件事"
+            title="取消这件事（不再等它的结果）"
+            className={cn(button, "text-ink-secondary hover:text-ink")}
+            onClick={() => { if (task) cancelLiveTask(task.id); }}
+          >
+            <X className="size-3.5" />
+            <span className="hidden sm:inline">取消</span>
+          </button>
+        )}
+        <button
+          type="button"
+          data-call-interrupt
+          aria-label="打断"
+          title="打断：停止播报并取消正在等待的操作"
+          disabled={view.ending}
+          className={cn(button, "text-ink-secondary hover:text-ink disabled:opacity-60")}
+          onClick={interruptLiveCall}
+        >
+          <Square className="size-3.5" />
+          <span className="hidden sm:inline">打断</span>
+        </button>
         {orbAvailable && (
           <button
             type="button"

@@ -26,6 +26,10 @@ import {
   type LiveAudioPreferences,
 } from "./live-audio-prefs";
 import { createLiveLatencyTrace, type LiveLatencyFields, type LiveLatencyMark, type LiveLatencyStage } from "../../shared/live-latency";
+import {
+  LIVE_ACK_TEXT, LIVE_FEEDBACK_STORAGE_KEY, normalizeLiveFeedbackSettings, parseLiveFeedbackSettings, readLiveTaskEvent,
+  type LiveFeedbackSettings, type LiveTaskEvent,
+} from "../../shared/live-feedback";
 import { audioRms, normalizeAudioLevel, type OrbLevels } from "./jarvis-orb-state";
 
 export interface DomesticAudioInfo {
@@ -96,6 +100,8 @@ export interface DomesticAudioHandlers {
   onWarning?(warning: DomesticAudioWarning): void;
   /** Content-free timing marks for this page's leg of the call (first audio chunk received / actually playing). */
   onLatency?(mark: LiveLatencyMark): void;
+  /** Lightweight task feedback from the bridge: start acknowledgment request, coarse progress, slow/timeout/cancel/late states. */
+  onTask?(event: LiveTaskEvent): void;
   /** Normalized 0..1 loudness of what the microphone captures and what the player is sounding, sampled about 25 times a second. Optional: metering never touches the audio path. */
   onLevel?(levels: OrbLevels): void;
 }
@@ -105,6 +111,10 @@ export interface DomesticAudio {
   mute(muted: boolean): void;
   /** The person interrupted: drop what is queued and tell the provider. */
   interrupt(): void;
+  /** Ask the bridge to keep waiting past a soft/hard timeout for the shown task (or every active task when id is omitted). */
+  continueWaiting?(taskId?: string): void;
+  /** Cancel waiting for one task (or every active task when id is omitted) without hanging up or cutting a playing reply. */
+  cancelTask?(taskId?: string): void;
   hangUp(): void;
 }
 
@@ -126,6 +136,8 @@ export interface DomesticAudioDeps {
   bargeIn?: Partial<BargeInConfig>;
   /** Overrides for the complete sentences that explicitly end the call. */
   hangUp?: Partial<HangUpConfig>;
+  /** Explicit page-local feedback preference overrides (tests/embedding). Omitted reads localStorage once on open. */
+  feedback?: Partial<LiveFeedbackSettings>;
 }
 
 /** Folds case, whitespace and punctuation away so “先打断！” and “先 打断” match the same phrase. */
@@ -340,6 +352,90 @@ export async function openDomesticAudio(
     clearReplyAudioTimer();
   };
 
+  // Page-local feedback preferences: explicit overrides for tests/embedding, otherwise the stored JSON preferences.
+  const feedbackPreferences: LiveFeedbackSettings = deps.feedback
+    ? normalizeLiveFeedbackSettings(deps.feedback)
+    : (() => {
+      try { return parseLiveFeedbackSettings(globalThis.localStorage?.getItem(LIVE_FEEDBACK_STORAGE_KEY)); } catch { return normalizeLiveFeedbackSettings({}); }
+    })();
+  /** Tasks whose short acknowledgment was already played/decided; repeats, heartbeats and terminal events never replay it. */
+  const ackDecided = new Set<string>();
+  let ackOscillators: Array<{ stop?: () => void }> = [];
+  let ackMasters: Array<{ disconnect?: () => void }> = [];
+  let ackSpeechUsed = false;
+  /** Stops the earcon or local spoken acknowledgment now (interrupt, mute, hang-up). Provider audio is untouched here. */
+  const stopAck = () => {
+    for (const oscillator of ackOscillators) { try { oscillator.stop?.(); } catch { /* already ended */ } }
+    ackOscillators = [];
+    for (const master of ackMasters) { try { master.disconnect?.(); } catch { /* already detached */ } }
+    ackMasters = [];
+    if (ackSpeechUsed) {
+      ackSpeechUsed = false;
+      try { globalThis.speechSynthesis?.cancel?.(); } catch { /* speech synthesis unavailable */ }
+    }
+  };
+  /**
+   * The immediate short acknowledgment for a task start. It is deliberately local and tiny: a soft two-note WebAudio
+   * earcon (default on) and/or the optional OS-spoken phrase (default off, because the provider's own voice model may
+   * also utter a filler). It is scheduled on the player's own clock, never queued into the provider's reply stream, so
+   * the answer that follows is not interrupted, delayed or marked as played by it.
+   */
+  const playTaskAck = () => {
+    const wantSound = feedbackPreferences.ackSound;
+    const wantSpeech = feedbackPreferences.ackSpeech;
+    markLatency("ack.decision", { since: ["task.created", "asr.user_final", "call.ready"], fields: { sound: wantSound, speech: wantSpeech, enabled: wantSound || wantSpeech } });
+    if (!wantSound && !wantSpeech) return;
+    let playedSound = false;
+    let playedSpeech = false;
+    if (wantSound) {
+      try {
+        const audio = player as unknown as {
+          currentTime?: number; destination?: AudioDestinationNode; createGain?: () => GainNode; createOscillator?: () => OscillatorNode;
+        };
+        if (typeof audio.createOscillator === "function" && typeof audio.createGain === "function" && audio.destination) {
+          const master = audio.createGain();
+          master.gain.value = 0.9;
+          master.connect(audio.destination);
+          ackMasters.push(master);
+          const start = (Number.isFinite(audio.currentTime) ? Number(audio.currentTime) : 0) + 0.01;
+          for (const [frequency, offset, duration] of [[880, 0, 0.09], [1174.66, 0.11, 0.14]] as const) {
+            const oscillator = audio.createOscillator();
+            const envelope = audio.createGain();
+            oscillator.type = "sine";
+            oscillator.frequency.value = frequency;
+            envelope.gain.setValueAtTime(0.0001, start + offset);
+            envelope.gain.exponentialRampToValueAtTime(0.11, start + offset + 0.015);
+            envelope.gain.exponentialRampToValueAtTime(0.0001, start + offset + duration);
+            oscillator.connect(envelope);
+            envelope.connect(master);
+            oscillator.start(start + offset);
+            oscillator.stop(start + offset + duration + 0.03);
+            ackOscillators.push({ stop: () => { try { oscillator.stop(); } catch { /* already ended */ } } });
+            playedSound = true;
+          }
+        }
+      } catch { playedSound = false; /* no WebAudio output: the visual ack still shows */ }
+    }
+    if (wantSpeech) {
+      try {
+        const synth = globalThis.speechSynthesis;
+        const Utterance = globalThis.SpeechSynthesisUtterance;
+        if (synth && typeof Utterance === "function") {
+          const utterance = new Utterance(LIVE_ACK_TEXT);
+          utterance.lang = "zh-CN";
+          utterance.rate = 1.05;
+          utterance.volume = 0.9;
+          synth.speak(utterance);
+          ackSpeechUsed = true;
+          playedSpeech = true;
+        }
+      } catch { playedSpeech = false; /* speech synthesis is optional */ }
+    }
+    if (playedSound || playedSpeech) {
+      markLatency("filler.play.first", { since: ["task.created", "ack.decision"], fields: { sound: playedSound, speech: playedSpeech } });
+    }
+  };
+
   // One optional loudness stage per player, shared by every assistant chunk so its gain detector stays continuous.
   // source -> leveling gain -> compressor acting as a soft limiter -> destination.
   let playbackChain: PlaybackLevelChain | null = null;
@@ -435,6 +531,7 @@ export async function openDomesticAudio(
    * Returns the nodes that were still unfinished, in playback order, with their audible progress snapshotted.
    */
   const stopPlayback = (): PlaybackEntry[] => {
+    stopAck();
     const stopped = Array.from(playing.values());
     const played = new Map<PlaybackEntry, number>();
     for (const entry of stopped) played.set(entry, playedMsOf(entry));
@@ -566,6 +663,8 @@ export async function openDomesticAudio(
     const frame: { type: "interrupt"; playedMs: number; context?: DomesticAudioContext } = { type: "interrupt", playedMs };
     if (context?.runId && context.turnId) frame.context = context;
     socket.send(JSON.stringify(frame));
+    // The person interrupted or took over: also stop waiting for any tool task the bot started for this call.
+    socket.send(JSON.stringify({ type: "cancel_task" }));
   };
 
   /** Vendor stop/interrupted: stop immediately, acknowledge the real progress once, and let the next reply play normally. */
@@ -788,6 +887,16 @@ export async function openDomesticAudio(
         reason,
         ...(typeof message.providerCode === "string" && message.providerCode ? { providerCode: message.providerCode } : {}),
       });
+    } else if (message.kind === "task") {
+      const task = readLiveTaskEvent(message);
+      if (!task) return;
+      // One short local acknowledgment per task, on its very first running event only: never for heartbeats, stage changes or terminals.
+      if (task.phase === "running" && task.ack === true && task.heartbeat !== true && !ackDecided.has(task.id)) {
+        if (ackDecided.size > 64) ackDecided.clear();
+        ackDecided.add(task.id);
+        if (!muted) playTaskAck();
+      }
+      try { handlers.onTask?.(task); } catch { /* an observer must never break the call */ }
     } else if (message.kind === "ended") {
       if (finished) return;
       const reason = `${String(message.reason ?? "The provider ended the call.")} — ${where()}`;
@@ -875,6 +984,7 @@ export async function openDomesticAudio(
       // Seeduplex ends a call whose microphone goes silent without a mute commit; other providers ignore the control.
       if (providerReady && socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "mute", muted: next }));
       if (next) {
+        stopAck();
         uplink?.pause();
       } else {
         uplink?.resume();
@@ -886,6 +996,14 @@ export async function openDomesticAudio(
     },
     interrupt() {
       bargeIn("local");
+    },
+    continueWaiting(taskId?: string) {
+      if (finished || socket.readyState !== socket.OPEN) return;
+      socket.send(JSON.stringify({ type: "task_wait", ...(taskId ? { id: taskId } : {}) }));
+    },
+    cancelTask(taskId?: string) {
+      if (finished || socket.readyState !== socket.OPEN) return;
+      socket.send(JSON.stringify({ type: "cancel_task", ...(taskId ? { id: taskId } : {}) }));
     },
     hangUp() {
       hangUpAsUser();

@@ -11,6 +11,7 @@ import { CALL_BACKGROUND_MAX_CHARS, CALL_MOSS_BACKGROUND_MAX_CHARS, clipCallText
 import { domesticLiveInstructions } from "./live-domestic-call.ts";
 import { SEEDUPLEX_INSTRUCTIONS_MAX, SEEDUPLEX_STYLE_MAX_CHARS } from "./live-seeduplex.ts";
 import { MENGBOT_OPERATE_TOOL_NAME } from "./live-bridge-tool.ts";
+import { LIVE_FAST_ACTION_TOOL_NAME } from "../../shared/live-fast-actions.ts";
 
 /** The bot record fields the instructions use. */
 export interface CallBotVoice { name?: string; title?: string; description?: string }
@@ -39,6 +40,8 @@ export function seeduplexLiveInstructions(
     ...(toolsEnabled ? [
       `When the person asks you to actually do something for them — send a message, look something up on their computer or the internet, open or use an app, read or write files, remember something for later, or anything else that needs acting outside this conversation — call the tool ${MENGBOT_OPERATE_TOOL_NAME} with one argument, request: the person's full request in their own words, keeping names, content, time and place.`,
       `You may first say one short filler such as "好的，我看一下。" You cannot perform those actions yourself; only the tool can. Never say something is done, sent, opened or remembered before the tool result comes back with ok: true, and then tell the person truthfully what the result says. If the result says ok: false, explain the failure or timeout plainly and do not pretend it succeeded. Do not call the tool for greetings or small talk.`,
+      `Exception — direct pointer gestures: when the person asks you to move the mouse, click, double-click, right-click, drag, scroll, wait, or draw a stroke in a drawing app (for example "画个圆", "在这里点一下", "把鼠标移到右上角"), call ${LIVE_FAST_ACTION_TOOL_NAME} straight away instead of ${MENGBOT_OPERATE_TOOL_NAME}. It executes the mouse actions on this computer directly and returns quickly. Send ONE drawStroke with a few ordered key points (use space "normalized", 0..1 from the top-left of the screen) for a curve; use several strokes or clicks for a picture made of parts, and add moveTo/click/scroll actions in the same actions array when needed. Never use it for typing text, pressing keys, sending messages, paying, deleting or entering passwords — use ${MENGBOT_OPERATE_TOOL_NAME} for those.`,
+      `The fast tool answers with ok: true when the gestures were performed, or ok: false when they were refused, cancelled or failed. Tell the person truthfully which case happened; after a failure or cancel do not replay the same action, and only say it is drawn or done after ok: true.`,
     ] : [
       "Right now you cannot act for the person: you cannot send messages, open apps, use their computer or browser, read or write files, run tools, remember new things for later, or change anything outside this conversation. That permission is switched off for this call.",
       "If the person asks you to do any of those things, tell them plainly that acting for them is not enabled for this call and that they can turn on allowing call actions in settings; do not promise to do it, do not say you will pass it on, and never pretend it is done. You can still chat, answer from what you know and the notes here, and suggest they do it in chat instead.",
