@@ -128,6 +128,40 @@ test("scaledCropSize downscales to the height cap only: exact 1440p/1080p/720p t
   assert.deepEqual(core.scaledCropSize(1920, 1080, "bad"), { width: 1920, height: 1080, scaled: false });
 });
 
+test("scaledCropSize covers the 2K/4K/8K caps: exact targets, no upscaling on smaller screens, even sides", () => {
+  // 4K source: 4K keeps it, 8K never upscales it, lower caps downscale exactly.
+  assert.deepEqual(core.scaledCropSize(3840, 2160, 2160), { width: 3840, height: 2160, scaled: false });
+  assert.deepEqual(core.scaledCropSize(3840, 2160, 4320), { width: 3840, height: 2160, scaled: false });
+  assert.deepEqual(core.scaledCropSize(3840, 2160, 1440), { width: 2560, height: 1440, scaled: true });
+  assert.deepEqual(core.scaledCropSize(3840, 2160, 1080), { width: 1920, height: 1080, scaled: true });
+  // 8K source: 8K->8K, 8K->4K 3840x2160, 8K->2K 2560x1440, 8K->1080p/720p.
+  assert.deepEqual(core.scaledCropSize(7680, 4320, 4320), { width: 7680, height: 4320, scaled: false });
+  assert.deepEqual(core.scaledCropSize(7680, 4320, 2160), { width: 3840, height: 2160, scaled: true });
+  assert.deepEqual(core.scaledCropSize(7680, 4320, 1440), { width: 2560, height: 1440, scaled: true });
+  assert.deepEqual(core.scaledCropSize(7680, 4320, 1080), { width: 1920, height: 1080, scaled: true });
+  assert.deepEqual(core.scaledCropSize(7680, 4320, 720), { width: 1280, height: 720, scaled: true });
+  // 2K source and ordinary screens: 2K->2K untouched, 4K/8K caps are never upscaled; 2K->1080p/720p works.
+  assert.deepEqual(core.scaledCropSize(2560, 1440, 1440), { width: 2560, height: 1440, scaled: false });
+  assert.deepEqual(core.scaledCropSize(2560, 1440, 2160), { width: 2560, height: 1440, scaled: false });
+  assert.deepEqual(core.scaledCropSize(2560, 1440, 4320), { width: 2560, height: 1440, scaled: false });
+  assert.deepEqual(core.scaledCropSize(2560, 1440, 1080), { width: 1920, height: 1080, scaled: true });
+  assert.deepEqual(core.scaledCropSize(2560, 1440, 720), { width: 1280, height: 720, scaled: true });
+  assert.deepEqual(core.scaledCropSize(1920, 1080, 2160), { width: 1920, height: 1080, scaled: false });
+  assert.deepEqual(core.scaledCropSize(1920, 1080, 4320), { width: 1920, height: 1080, scaled: false });
+  assert.deepEqual(core.scaledCropSize(960, 540, 4320), { width: 960, height: 540, scaled: false });
+  // Odd 8K-ish and ultrawide sources keep even width/height and the ratio within rounding error.
+  const odd8k = core.scaledCropSize(7681, 4323, 4320);
+  assert.equal(odd8k.height, 4320);
+  assert.equal(odd8k.width % 2, 0);
+  assert.ok(odd8k.width <= 7680 && Math.abs(odd8k.width / odd8k.height - 7681 / 4323) / (7681 / 4323) < 0.001);
+  assert.deepEqual(core.scaledCropSize(5120, 2880, 4320), { width: 5120, height: 2880, scaled: false });
+  assert.deepEqual(core.scaledCropSize(7680, 2160, 2160), { width: 7680, height: 2160, scaled: false });
+  const ultrawide = core.scaledCropSize(7680, 2160, 1440);
+  assert.equal(ultrawide.width, 5120);
+  assert.equal(ultrawide.height, 1440);
+  assert.equal(ultrawide.scaled, true);
+});
+
 test("clampControlPosition prefers outside the region and stays inside the work area", () => {
   const bar = { width: 430, height: 52 };
   const workArea = { x: 0, y: 0, width: 1920, height: 1040 };

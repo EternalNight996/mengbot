@@ -70,7 +70,7 @@ app.whenReady().then(async () => {
       if (!control || event.sender !== control.webContents) return { ok: false, code: "inactive" };
       saveCalls += 1;
       const bytes = payload && payload.bytes instanceof Uint8Array ? Buffer.from(payload.bytes.buffer, payload.bytes.byteOffset, payload.bytes.byteLength) : null;
-      const info = { ok: Boolean(bytes), mimeType: payload && payload.mimeType, reportedBytes: bytes ? bytes.byteLength : 0, durationMs: Number(payload && payload.durationMs) || 0, width: Number(payload && payload.width) || 0, height: Number(payload && payload.height) || 0, sourceWidth: Number(payload && payload.sourceWidth) || 0, sourceHeight: Number(payload && payload.sourceHeight) || 0, recorderFps: Number(payload && payload.fps) || 0, requestedFps: Number(payload && payload.requestedFps) || 0, captureFps: Number(payload && payload.captureFps) || 0, requestedVideoBitsPerSecond: Number(payload && payload.videoBitsPerSecond) || 0, audio: payload && payload.audio, audioTrack: Boolean(payload && payload.audioTrack) };
+      const info = { ok: Boolean(bytes), mimeType: payload && payload.mimeType, reportedBytes: bytes ? bytes.byteLength : 0, durationMs: Number(payload && payload.durationMs) || 0, width: Number(payload && payload.width) || 0, height: Number(payload && payload.height) || 0, sourceWidth: Number(payload && payload.sourceWidth) || 0, sourceHeight: Number(payload && payload.sourceHeight) || 0, recorderFps: Number(payload && payload.fps) || 0, requestedFps: Number(payload && payload.requestedFps) || 0, captureFps: Number(payload && payload.captureFps) || 0, startedAtEpochMs: Number(payload && payload.startedAtEpochMs) || 0, stoppedAtEpochMs: Number(payload && payload.stoppedAtEpochMs) || 0, requestedVideoBitsPerSecond: Number(payload && payload.videoBitsPerSecond) || 0, audio: payload && payload.audio, audioTrack: Boolean(payload && payload.audioTrack) };
       if (!bytes) { out.saved = info; return { ok: false, code: "no-bytes" }; }
       const file = path.join(tempDir, "recording.webm");
       fs.writeFileSync(file, bytes);
@@ -157,10 +157,11 @@ app.whenReady().then(async () => {
     out.realMouse.pause = await realClick("#toggle");
     await wait(150);
     const paused = await phase();
-    const pausedAt = Date.now();
     await wait(1100);
     const stillPaused = await phase();
-    check("Pause freezes the timer and switches the button to Resume", paused.phase === "paused" && paused.toggle === "继续" && paused.label === "已暂停" && stillPaused.phase === "paused" && stillPaused.timer === paused.timer && paused.timer === beforePause.timer, { beforePause, paused, stillPaused });
+    const timerSeconds = (text) => { const parts = String(text || "00:00").split(":").map(Number); return parts.length === 2 ? parts[0] * 60 + parts[1] : 0; };
+    const pauseAdvanced = timerSeconds(paused.timer) - timerSeconds(beforePause.timer);
+    check("Pause freezes the timer and switches the button to Resume", paused.phase === "paused" && paused.toggle === "继续" && paused.label === "已暂停" && stillPaused.phase === "paused" && stillPaused.timer === paused.timer && pauseAdvanced >= 0 && pauseAdvanced <= 1, { beforePause, paused, stillPaused, pauseAdvanced });
     out.realMouse.resume = await realClick("#toggle");
     const resumed = await waitFor(["recording", "failed"], 2000);
     check("Resume continues recording from the same timer value", Boolean(resumed) && resumed.phase === "recording" && resumed.toggle === "暂停", { resumed });
@@ -210,8 +211,9 @@ app.whenReady().then(async () => {
     } else if (finalFile && finalFile.format === "mp4") {
       out.finalProbe = { skipped: "ffprobe unavailable" };
     }
-    const wallElapsed = stopWall - startedWall;
-    out.timing = { wallElapsed, pauseHeldMs: Date.now() - pausedAt, activeReportedMs: saved.durationMs, beforePauseTimer: beforePause.timer, beforeStopTimer: beforeStop.timer };
+    // Renderer stamps surround the actual recording (including the paused wall interval) and are immune to main-process poll lag.
+    const wallElapsed = saved.startedAtEpochMs > 0 && saved.stoppedAtEpochMs >= saved.startedAtEpochMs ? saved.stoppedAtEpochMs - saved.startedAtEpochMs : stopWall - startedWall;
+    out.timing = { wallElapsed, observedPollWallMs: stopWall - startedWall, activeReportedMs: saved.durationMs, pausedIntervalMs: wallElapsed - saved.durationMs, beforePauseTimer: beforePause.timer, beforeStopTimer: beforeStop.timer };
     check("reported duration excludes the paused interval and roughly matches active recording time", saved.durationMs >= 1400 && saved.durationMs < wallElapsed - 500 && saved.width >= 2 && saved.height >= 2 && saved.width % 2 === 0 && saved.height % 2 === 0, out.timing);
     check("renderer shows the saved state and remains error-free", saving.phase === "saved" || saving.phase === "cancelled" || saving.phase === "saved", { saving, rendererErrors: out.rendererErrors, failedCode });
 

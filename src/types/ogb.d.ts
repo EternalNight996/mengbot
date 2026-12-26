@@ -1,15 +1,19 @@
 // The narrow bridge the Electron preload exposes. Absent in the browser.
 
 declare global {
-  type QuickRecordResolution = "original" | "1440p" | "1080p" | "720p";
+  type QuickRecordResolution = "original" | "1440p" | "2160p" | "4320p" | "1080p" | "720p";
   type QuickRecordQuality = "standard" | "high" | "small";
   interface QuickRecordSettings { resolution: QuickRecordResolution; fps: 30 | 60; quality: QuickRecordQuality }
   interface QuickRecordSettingsView extends QuickRecordSettings {
     resolutionLabel: string;
+    /** Full option wording, e.g. "4K（3840×2160）"; 8K carries experimental: true. */
+    resolutionOptionLabel?: string;
     maxHeight: number | null;
+    experimental?: boolean;
     qualityLabel: string;
     videoBitsPerSecond: number;
     baseVideoBitsPerSecond?: number;
+    bitrateFactor?: number;
     audioBitsPerSecond: number;
     transcode: { preset: string; crf: number };
     summary: string;

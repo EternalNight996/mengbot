@@ -65,6 +65,31 @@ test("High + 720p cap: real recording is downscaled at capture time to 1280x720,
   assert.equal(result.finalFile.audio.mic, true);
 });
 
+test("4K option on an ordinary 1080p-class screen: never upscales, yet applies the 4K pixel-scaled 20 Mbps budget and exports H.264", { skip: process.platform === "win32" || process.platform === "darwin" ? false : "desktop smoke runs on Windows/macOS", timeout: 120_000 }, (t) => {
+  const result = runProfile(t, { resolution: "2160p", fps: 30, quality: "standard" }, 0.9);
+  if (!result) return;
+  assert.equal(result.settingsObserved.barSummary, "4K · 30fps · 标准");
+  const applied = result.recorderApplied;
+  assert.equal(applied.requested.maxHeight, 2160);
+  assert.equal(applied.requested.fps, 30);
+  assert.equal(applied.requested.videoBitsPerSecond, 20_000_000, "4K Standard at 30fps uses the pixel-scaled budget");
+  assert.deepEqual(applied.requested.transcode, { preset: "veryfast", crf: 23 });
+  // The physical 1920x1080 screen only provides a 1728x972 crop: selecting 4K must not invent pixels.
+  assert.deepEqual([applied.observed.sourceWidth, applied.observed.sourceHeight], [1728, 972]);
+  assert.deepEqual([applied.observed.targetWidth, applied.observed.targetHeight], [1728, 972]);
+  assert.deepEqual(applied.expectedTarget, { width: 1728, height: 972, scaled: false });
+  assert.equal(applied.observed.recorderFps, 30);
+  assert.equal(applied.observed.requestedFps, 30);
+  assert.equal(applied.observed.captureFps, 30);
+  assert.equal(applied.observed.requestedVideoBitsPerSecond, 20_000_000);
+  assert.equal(result.finalFile.format, "mp4");
+  assert.equal(result.finalProbe.videoCodec, "h264");
+  assert.equal(result.finalProbe.pixFmt, "yuv420p");
+  assert.equal(result.finalProbe.width, 1728);
+  assert.equal(result.finalProbe.height, 972);
+  assert.equal(result.finalProbe.audioCodec, "aac");
+});
+
 test("Original + 60fps + Small: real recording keeps source size, applies 60fps and 3.75 Mbps, exports CRF26 veryfast H.264", { skip: process.platform === "win32" || process.platform === "darwin" ? false : "desktop smoke runs on Windows/macOS", timeout: 120_000 }, (t) => {
   const result = runProfile(t, { resolution: "original", fps: 60, quality: "small" }, 0.5);
   if (!result) return;

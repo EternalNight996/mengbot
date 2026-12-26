@@ -148,5 +148,8 @@ describe("composer capture entry", () => {
     expect(container.textContent).toContain("Screen recording is not available on this system yet.");
     flushSync(() => onFailed?.({ code: "busy" }));
     expect(container.textContent).toContain("Screen recording failed. Please try again.");
+    flushSync(() => onFailed?.({ code: "invalid-size" }));
+    expect(container.textContent).toContain("2 GB safety limit");
+    expect(container.textContent).toContain("4K/2K");
   });
 });

@@ -160,11 +160,12 @@ const ffprobe = (() => {
   return probe.status === 0 && line ? line : null;
 })();
 
-async function makeSample(dir, name, withAudio) {
+async function makeSample(dir, name, withAudio, sizing = {}) {
+  const { width = 320, height = 180, rate = 15, duration = 1.2, bitrate = "250k" } = sizing;
   const file = path.join(dir, name);
-  const args = ["-hide_banner", "-y", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=15:duration=1.2"];
-  if (withAudio) args.push("-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1.2");
-  args.push("-c:v", "libvpx-vp9", "-b:v", "250k", "-pix_fmt", "yuv420p");
+  const args = ["-hide_banner", "-y", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", `testsrc=size=${width}x${height}:rate=${rate}:duration=${duration}`];
+  if (withAudio) args.push("-f", "lavfi", "-i", `sine=frequency=440:sample_rate=48000:duration=${duration}`);
+  args.push("-c:v", "libvpx-vp9", "-b:v", bitrate, "-pix_fmt", "yuv420p");
   if (withAudio) args.push("-c:a", "libopus", "-b:a", "64k", "-shortest");
   args.push(file);
   const made = await exp.runProcess(ffmpeg, args, { timeoutMs: 60_000 });
@@ -234,6 +235,38 @@ test("real ffmpeg: a video-only WebM still converts to an MP4 with H.264 video a
   assert.equal(video[0].codec_name, "h264");
   assert.equal(video[0].pix_fmt, "yuv420p");
   assert.equal(audio.length, 0);
+});
+
+test("real ffmpeg: a 4K WebM+Opus sample exports an actual 3840x2160 faststart MP4 with H.264 yuv420p + AAC", { skip: !(ffmpeg && ffprobe) ? "ffmpeg/ffprobe not available on this machine" : false, timeout: 180_000 }, async (t) => {
+  const dir = tempDir(t);
+  const samples = path.join(dir, "samples");
+  fs.mkdirSync(samples);
+  const outDir = path.join(dir, "out");
+  fs.mkdirSync(outDir);
+  const bytes = await makeSample(samples, "sample-4k.webm", true, { width: 3840, height: 2160, rate: 10, duration: 0.5, bitrate: "4M" });
+  assert.ok(bytes.includes(Buffer.from("A_OPUS", "ascii")), "4K sample should carry Opus audio");
+  const startedAt = Date.now();
+  const result = await exp.finalizeRecording({ bytes, directory: outDir, baseName: "MengBot-录屏-4k", durationMs: 500, audio: { system: true, mic: false }, transcode: { preset: "veryfast", crf: 23 }, ffmpegPath: ffmpeg });
+  const elapsedMs = Date.now() - startedAt;
+  assert.equal(result.ok, true);
+  assert.equal(result.format, "mp4", "4K libx264 transcode should succeed; fallback=" + result.fallbackReason);
+  assert.equal(result.mimeType, "video/mp4");
+  assert.match(result.name, /\.mp4$/);
+  assert.deepEqual(fs.readdirSync(outDir), ["MengBot-录屏-4k.mp4"], "staging files are cleaned for 4K too");
+  const file = fs.readFileSync(result.path);
+  assert.equal(file.subarray(4, 8).toString("ascii"), "ftyp");
+  assert.ok(file.indexOf(Buffer.from("moov", "ascii")) > 0 && file.indexOf(Buffer.from("moov", "ascii")) < file.indexOf(Buffer.from("mdat", "ascii")), "4K MP4 is faststart");
+  const info = probe(result.path);
+  const video = info.streams.find((stream) => stream.codec_type === "video");
+  const audio = info.streams.find((stream) => stream.codec_type === "audio");
+  assert.equal(video.codec_name, "h264");
+  assert.equal(video.pix_fmt, "yuv420p");
+  assert.equal(video.width, 3840);
+  assert.equal(video.height, 2160);
+  assert.equal(audio.codec_name, "aac");
+  assert.ok(Number(info.format.duration) > 0.2);
+  assert.ok(elapsedMs < 150_000, "4K conversion finished in " + elapsedMs + "ms");
+  console.log("4K real ffmpeg export: " + result.bytes + " bytes in " + elapsedMs + "ms, h264/yuv420p 3840x2160 + aac");
 });
 
 test("runProcess enforces timeout and abort without a shell and reports missing binaries", async () => {

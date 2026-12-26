@@ -620,7 +620,7 @@ export function Composer({
       ].filter(Boolean).join(" · ");
       setAttachmentNotice(t(fallback ? "composer.quickRecord.savedFallback" : "composer.quickRecord.saved", { path, detail }));
     });
-    const offRecordFailed = bridge.quickRecord?.onFailed((info) => setAttachmentNotice(t(info?.code === "unsupported-platform" ? "composer.quickRecord.unsupported" : "composer.quickRecord.failed")));
+    const offRecordFailed = bridge.quickRecord?.onFailed((info) => setAttachmentNotice(t(info?.code === "unsupported-platform" ? "composer.quickRecord.unsupported" : info?.code === "invalid-size" ? "composer.quickRecord.recordingTooLarge" : "composer.quickRecord.failed")));
     const offVoice = bridge.onVoiceShortcut?.(() => {
       if (!locked && !busy) toggleMic();
     });

@@ -79,7 +79,7 @@ describe("Settings search in Simple mode", () => {
     expect(entry.group).toBe("you");
     expect(entry.icon).toBeTruthy();
     expect(t(entry.labelKey)).toBe("Screen recording");
-    for (const keyword of ["录屏", "画质", "分辨率", "帧率", "fps", "1080p", "mp4", "bitrate", "screen recording", "recording quality"]) {
+    for (const keyword of ["录屏", "画质", "分辨率", "帧率", "fps", "1080p", "mp4", "bitrate", "2k", "4k", "8k", "2160p", "4320p", "experimental", "screen recording", "recording quality"]) {
       expect(sectionMatches(entry, keyword), keyword).toBe(true);
     }
     expect(sectionMatches(entry, "no-such-recording-setting")).toBe(false);

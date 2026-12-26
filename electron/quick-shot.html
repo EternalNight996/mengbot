@@ -23,7 +23,7 @@ button:hover{background:rgba(255,255,255,.13)} button.on{background:#1677ff;colo
 .rs-options button:hover{background:rgba(255,255,255,.15)}
 .rs-options button.on{background:#1677ff;color:#fff}
 .rs-options button:focus-visible{outline:2px solid #7fb2ff;outline-offset:1px}
-.rs-foot{margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,.09);color:rgba(238,242,248,.52);font-size:11px;line-height:1.5}
+.rs-foot{margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,.09);color:rgba(238,242,248,.52);font-size:11px;line-height:1.5}.rs-warn{color:#ffcf70}
 #text-entry{position:fixed;z-index:6;min-width:220px;max-width:calc(100vw - 16px);height:34px;padding:0 10px;border:2px solid #1677ff;border-radius:8px;outline:none;background:rgba(18,22,30,.96);color:#fff;font-size:16px;font-family:"Segoe UI","Microsoft YaHei",sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45);box-sizing:border-box}
 #text-entry::placeholder{color:rgba(255,255,255,.55)}
 </style></head><body>
@@ -35,10 +35,10 @@ button:hover{background:rgba(255,255,255,.13)} button.on{background:#1677ff;colo
 </div>
 <div id="record-settings-panel" role="dialog" aria-label="录屏设置" hidden>
  <div class="rs-head"><span>录屏设置</span><small>录制前生效 · 自动保存</small></div>
- <div class="rs-row"><span class="rs-name">分辨率上限</span><div class="rs-options" data-setting="resolution"><button type="button" data-value="original" title="不缩放，保持所选区域原始像素">原始</button><button type="button" data-value="1440p" title="只缩小不放大，高度上限 1440">1440p</button><button type="button" data-value="1080p" title="只缩小不放大，高度上限 1080">1080p</button><button type="button" data-value="720p" title="只缩小不放大，高度上限 720">720p</button></div></div>
+ <div class="rs-row"><span class="rs-name">分辨率上限</span><div class="rs-options" data-setting="resolution"><button type="button" data-value="original" title="不缩放，保持所选区域原始像素">原始</button><button type="button" data-value="1440p" title="2K：只缩小不放大，高度上限 1440">2K</button><button type="button" data-value="2160p" title="4K：只缩小不放大，高度上限 2160；普通屏不会放大">4K</button><button type="button" data-value="4320p" title="8K（实验性）：需要真实 8K 显示源，普通屏不会放大；极吃硬件、转码很慢，不保证所有播放器/机器可播" style="color:#ffcf70">8K*</button><button type="button" data-value="1080p" title="只缩小不放大，高度上限 1080">1080p</button><button type="button" data-value="720p" title="只缩小不放大，高度上限 720">720p</button></div></div>
  <div class="rs-row"><span class="rs-name">帧率</span><div class="rs-options" data-setting="fps"><button type="button" data-value="30">30fps</button><button type="button" data-value="60">60fps</button></div></div>
- <div class="rs-row"><span class="rs-name">画质</span><div class="rs-options" data-setting="quality"><button type="button" data-value="standard" title="VP9/VP8 6 Mbps · H.264 CRF23 veryfast">标准</button><button type="button" data-value="high" title="VP9/VP8 12 Mbps · H.264 CRF20 fast">高清</button><button type="button" data-value="small" title="VP9/VP8 3 Mbps · H.264 CRF26 veryfast">小文件</button></div></div>
- <div class="rs-foot">仅缩小不放大，保持比例与偶数尺寸；60fps 码率约 ×1.25。默认 原始 · 30fps · 标准。</div>
+ <div class="rs-row"><span class="rs-name">画质</span><div class="rs-options" data-setting="quality"><button type="button" data-value="standard" title="标准：1080p 及以下基础 6 Mbps；2K/4K/8K 按输出像素提升码率。转 H.264 CRF23 veryfast">标准</button><button type="button" data-value="high" title="高清：1080p 及以下基础 12 Mbps；4K 约40、8K 约134 Mbps。转 H.264 CRF20 fast">高清</button><button type="button" data-value="small" title="小文件：1080p 及以下基础 3 Mbps；4K 约10、8K 约33 Mbps。转 H.264 CRF26 veryfast">小文件</button></div></div>
+ <div class="rs-foot"><span class="rs-warn">8K* 为实验性：需真实 8K 显示源，普通屏不会放大；极吃硬件、转码慢，不保证所有播放器/机器可播。</span><br>仅缩小不放大，保持比例与偶数尺寸；1080p 及以下沿用原码率，2K/4K/8K 按输出像素提升，60fps 再 ×1.25（最高 150 Mbps）。默认 原始 · 30fps · 标准。</div>
 </div>
 <script>
 (async()=>{
@@ -50,7 +50,7 @@ button:hover{background:rgba(255,255,255,.13)} button.on{background:#1677ff;colo
  // a browser without it never sees them. Changes are validated/persisted by the main process and sent again on ●录屏.
  const settingsButton=document.getElementById('record-settings'),settingsPanel=document.getElementById('record-settings-panel'),settingsLabel=document.getElementById('record-settings-label');
  const SETTING_KEYS=['resolution','fps','quality'];
- const RES_LABELS={original:'原始','1440p':'1440p','1080p':'1080p','720p':'720p'},QUAL_LABELS={standard:'标准',high:'高清',small:'小文件'};
+ const RES_LABELS={original:'原始','1440p':'2K','2160p':'4K','4320p':'8K','1080p':'1080p','720p':'720p'},QUAL_LABELS={standard:'标准',high:'高清',small:'小文件'};
  let recordSettings=null,settingsRequest=0;
  function localSummary(s){return (RES_LABELS[s.resolution]||s.resolution)+' · '+s.fps+'fps · '+(QUAL_LABELS[s.quality]||s.quality)}
  function renderRecordSettings(){if(!settingsButton)return;if(!recordSettings){settingsButton.hidden=true;settingsPanel.hidden=true;return}settingsButton.hidden=false;settingsLabel.textContent=recordSettings.summary||localSummary(recordSettings);for(const option of settingsPanel.querySelectorAll('[data-setting] button')){const key=option.parentElement.dataset.setting;const value=key==='fps'?Number(option.dataset.value):option.dataset.value;const active=recordSettings[key]===value;option.classList.toggle('on',active);option.setAttribute('aria-pressed',active?'true':'false')}}

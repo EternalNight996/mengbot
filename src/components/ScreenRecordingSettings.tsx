@@ -29,6 +29,8 @@ export function screenRecordingSettingsAvailable(): boolean {
 const RESOLUTIONS: Array<{ id: QuickRecordResolution; labelKey: LocaleKey }> = [
   { id: "original", labelKey: "settings.screenRecording.resolution.original" },
   { id: "1440p", labelKey: "settings.screenRecording.resolution.1440p" },
+  { id: "2160p", labelKey: "settings.screenRecording.resolution.2160p" },
+  { id: "4320p", labelKey: "settings.screenRecording.resolution.4320p" },
   { id: "1080p", labelKey: "settings.screenRecording.resolution.1080p" },
   { id: "720p", labelKey: "settings.screenRecording.resolution.720p" },
 ];
@@ -116,11 +118,12 @@ export function ScreenRecordingSettings() {
             <div id="screen-recording-resolution" className="text-[13px] font-medium text-ink">{t("settings.screenRecording.resolution")}</div>
             <div role="radiogroup" aria-labelledby="screen-recording-resolution" className="mt-2 flex flex-wrap gap-2">
               {RESOLUTIONS.map((option) => (
-                <Option key={option.id} setting="resolution" value={option.id} testId={`recording-resolution-${option.id}`} selected={view.resolution === option.id} disabled={pending !== null} onClick={() => void apply({ resolution: option.id }, "resolution")} title={t("settings.screenRecording.resolution.hint")}>
+                <Option key={option.id} setting="resolution" value={option.id} testId={`recording-resolution-${option.id}`} selected={view.resolution === option.id} disabled={pending !== null} onClick={() => void apply({ resolution: option.id }, "resolution")} title={option.id === "4320p" ? t("settings.screenRecording.resolution.experimental8k") : t("settings.screenRecording.resolution.hint")}>
                   {t(option.labelKey)}
                 </Option>
               ))}
             </div>
+            <p data-testid="recording-8k-warning" className="mt-2 text-[12px] leading-relaxed text-warning">{t("settings.screenRecording.resolution.experimental8k")}</p>
           </div>
           <div>
             <div id="screen-recording-fps" className="text-[13px] font-medium text-ink">{t("settings.screenRecording.fps")}</div>

@@ -32,6 +32,8 @@
   var outputSize = null;
   var constraintFps = core.DEFAULT_FPS;
   var captureFps = core.DEFAULT_FPS;
+  var recordingStartedAtEpoch = 0;
+  var recordingStoppedAtEpoch = 0;
   var recorder = null;
   var mimeType = "";
   var chunks = [];
@@ -215,6 +217,7 @@
         bytes: bytes, mimeType: blob.type || mimeType, durationMs: state.elapsedMs,
         width: canvas ? canvas.width : 0, height: canvas ? canvas.height : 0, sourceWidth: crop ? crop.width : 0, sourceHeight: crop ? crop.height : 0,
         fps: captureFps, requestedFps: constraintFps, captureFps: captureFps, videoBitsPerSecond: Number(config.videoBitsPerSecond) || core.DEFAULT_VIDEO_BPS, audio: audioInfo, audioTrack: hadAudioTrack,
+        startedAtEpochMs: recordingStartedAtEpoch, stoppedAtEpochMs: recordingStoppedAtEpoch || Date.now(),
       });
       if (result && result.ok) {
         state = core.transitionRecorder(state, { type: "SAVED" });
@@ -227,6 +230,7 @@
 
   async function stopAndSave() {
     if (state.phase !== "recording" && state.phase !== "paused") return;
+    recordingStoppedAtEpoch = Date.now();
     state = core.transitionRecorder(state, { type: "STOP", now: performance.now() });
     stopTimer(); stopDrawing(); render();
     var active = recorder;
@@ -257,6 +261,7 @@
       drawFrame();
       recorder.start(1000);
       state = core.transitionRecorder(state, { type: "COUNTDOWN_DONE", now: performance.now() });
+      recordingStartedAtEpoch = Date.now();
       startTimer();
       render();
     } catch { void fail("recorder-start-failed"); }

@@ -147,6 +147,16 @@ app.whenReady().then(async () => {
     await clickSelector("#record-settings");
     s = await state();
     check("reopened session panel reflects persisted choices", s.panelHidden === false && s.options.resolution["1080p"].pressed === "true" && s.options.fps["60"].pressed === "true" && s.options.quality.high.pressed === "true", { options: s.options });
+    await clickSelector('[data-setting="resolution"] button[data-value="4320p"]');
+    await wait(180);
+    s = await state();
+    const eightK = { label: s.label, on: s.options.resolution["4320p"].on && s.options.resolution["4320p"].pressed === "true", disk: JSON.parse(fs.readFileSync(storeFile, "utf8")), errors: s.errors.slice() };
+    await clickSelector('[data-setting="resolution"] button[data-value="2160p"]');
+    await wait(180);
+    s = await state();
+    const fourK = { label: s.label, on: s.options.resolution["2160p"].on && s.options.resolution["2160p"].pressed === "true", disk: JSON.parse(fs.readFileSync(storeFile, "utf8")), errors: s.errors.slice() };
+    out.highResolution = { eightK, fourK };
+    check("real clicks on 8K (experimental) and 4K update the chip optimistically and persist internal ids 4320p/2160p", eightK.label === "8K · 60fps · 高清" && eightK.on && eightK.disk.resolution === "4320p" && eightK.errors.length === 0 && fourK.label === "4K · 60fps · 高清" && fourK.on && fourK.disk.resolution === "2160p" && fourK.errors.length === 0, out.highResolution);
     if (!second.win.isDestroyed()) second.win.close();
     await wait(120);
     const failed = out.checks.filter((entry) => !entry.ok);
