@@ -26,6 +26,13 @@ button:hover{background:rgba(255,255,255,.13)} button.on{background:#1677ff;colo
  const capture=await window.quickShotNative.init(); if(!capture?.dataUrl)return;
  const base=document.getElementById('base'),canvas=document.getElementById('screen'),ctx=canvas.getContext('2d'),bar=document.getElementById('bar'),hint=document.getElementById('hint');
  base.src=capture.dataUrl;await base.decode();const W=base.naturalWidth,H=base.naturalHeight;canvas.width=W;canvas.height=H;
+ // The same frozen overlay also picks the region for the built-in screen recorder; it only needs the selection and one confirm button.
+ const recording=new URLSearchParams(location.search).get('mode')==='record';
+ if(recording){
+  document.title='选择录屏区域';hint.textContent='拖拽选择录屏区域 · 右键或 Esc 取消';bar.setAttribute('aria-label','录屏区域工具');
+  for(const el of bar.querySelectorAll('[data-tool],.color,#thin,#thick,#undo,.sep'))el.remove();
+  const recordButton=document.getElementById('done');recordButton.textContent='● 开始录制';recordButton.title='开始录制所选区域 (Enter)';recordButton.style.setProperty('background','#d9383a','important');
+ }
  const cancel=()=>window.quickShotNative.cancel();
  let rect=null,tool='rect',color='#ff3b30',line=Math.max(3,Math.round(W/520)),shapes=[],draft=null,drag=null,textEdit=null;
  const P=e=>{const b=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(W,(e.clientX-b.left)*W/b.width)),y:Math.max(0,Math.min(H,(e.clientY-b.top)*H/b.height))}};
@@ -71,16 +78,26 @@ button:hover{background:rgba(255,255,255,.13)} button.on{background:#1677ff;colo
    if(e.key==='Enter'){e.preventDefault();commitText()}
   });
   input.addEventListener('keyup',e=>e.stopPropagation());input.addEventListener('keypress',e=>e.stopPropagation());
-  input.addEventListener('blur',()=>{if(textEdit===active)commitText()});
+  // A pointerdown that focuses an input is undone by the browser's own mouse-down focus default: the canvas ends up
+  // active and the fresh editor is blurred away. Only treat the editor as live after our deferred focus has landed.
+  let ready=false;
+  const focusInput=()=>{if(textEdit!==active)return;try{input.focus({preventScroll:true})}catch{input.focus()}if(document.activeElement===input)ready=true};
+  input.addEventListener('blur',()=>{if(textEdit===active&&ready)commitText()});
   input.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation()});
   for(const type of ['pointerdown','pointerup','pointermove','mousedown','mouseup','click','dblclick'])input.addEventListener(type,e=>e.stopPropagation());
-  document.body.appendChild(input);input.focus();
+  document.body.appendChild(input);
+  // Focus after the pointer event has fully finished (including default actions); the timer is the fallback when rAF is throttled.
+  requestAnimationFrame(focusInput);setTimeout(focusInput,0);
  }
- canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;const p=P(e);if(textEdit){commitText();return}canvas.setPointerCapture(e.pointerId);
-  if(!rect){drag=p;draft=null;schedule()}
-  else if(tool==='text'){if(p.x<rect.x||p.x>rect.x+rect.w||p.y<rect.y||p.y>rect.y+rect.h)return;startText(p,e)}
-  else{draft={type:tool,x1:p.x,y1:p.y,x2:p.x,y2:p.y,points:[p],color,width:line};schedule()}
+ canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;
+  if(textEdit){e.preventDefault();commitText();return}
+  const p=P(e);
+  if(!rect){canvas.setPointerCapture(e.pointerId);drag=p;draft=null;schedule()}
+  else if(tool==='text'){if(p.x<rect.x||p.x>rect.x+rect.w||p.y<rect.y||p.y>rect.y+rect.h)return;e.preventDefault();startText(p,e)}
+  else{canvas.setPointerCapture(e.pointerId);draft={type:tool,x1:p.x,y1:p.y,x2:p.x,y2:p.y,points:[p],color,width:line};schedule()}
  });
+ // Mouse-down default on the canvas would steal focus from the text editor or start a selection; drawing never needs it.
+ canvas.addEventListener('mousedown',e=>e.preventDefault());
  canvas.addEventListener('pointermove',e=>{if(!drag&&!draft)return;const p=P(e);if(drag){draft=norm(drag,p)}else if(draft){draft.x2=p.x;draft.y2=p.y;if(draft.type==='pen')draft.points.push(p)}schedule()});
  canvas.addEventListener('pointerup',e=>{if(drag){const r=norm(drag,P(e));drag=null;if(r.w>8&&r.h>8){rect=r;draft=null;hint.style.display='none';placeBar()}else draft=null;render();return}if(draft){if(Math.abs(draft.x2-draft.x1)+Math.abs(draft.y2-draft.y1)>2)shapes.push(draft);draft=null;schedule()}});
  canvas.addEventListener('pointercancel',()=>{drag=null;draft=null;render()});
@@ -88,7 +105,7 @@ button:hover{background:rgba(255,255,255,.13)} button.on{background:#1677ff;colo
  for(const b of bar.querySelectorAll('.color'))b.addEventListener('click',()=>{color=b.dataset.color;bar.querySelectorAll('.color').forEach(x=>x.classList.toggle('on',x===b))});
  function syncLine(){document.getElementById('thin').classList.toggle('on',line<=Math.max(4,Math.round(W/520)))};document.getElementById('thin').onclick=()=>{line=Math.max(3,Math.round(W/620));syncLine()};document.getElementById('thick').onclick=()=>{line=Math.max(7,Math.round(W/260));syncLine()};syncLine();
  document.getElementById('undo').onclick=()=>{shapes.pop();render()};document.getElementById('cancel').onclick=cancel;
- document.getElementById('done').onclick=()=>{if(!rect)return;render(true);const out=document.createElement('canvas');out.width=Math.round(rect.w);out.height=Math.round(rect.h);const oc=out.getContext('2d');oc.drawImage(base,rect.x,rect.y,rect.w,rect.h,0,0,out.width,out.height);oc.drawImage(canvas,rect.x,rect.y,rect.w,rect.h,0,0,out.width,out.height);window.quickShotNative.commit({dataUrl:out.toDataURL('image/png'),width:out.width,height:out.height,annotations:shapes.length})};
+ document.getElementById('done').onclick=()=>{if(!rect)return;if(recording){window.quickShotNative.commit({mode:'record',rect:{x:rect.x,y:rect.y,w:rect.w,h:rect.h}});return}render(true);const out=document.createElement('canvas');out.width=Math.round(rect.w);out.height=Math.round(rect.h);const oc=out.getContext('2d');oc.drawImage(base,rect.x,rect.y,rect.w,rect.h,0,0,out.width,out.height);oc.drawImage(canvas,rect.x,rect.y,rect.w,rect.h,0,0,out.width,out.height);window.quickShotNative.commit({dataUrl:out.toDataURL('image/png'),width:out.width,height:out.height,annotations:shapes.length})};
  window.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();if(textEdit?.input===e.target)return;cancel()},true);
  window.addEventListener('keydown',e=>{if(textEdit?.input===e.target)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel()}else if(e.key==='Enter'&&rect){e.preventDefault();document.getElementById('done').click()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();shapes.pop();render()}},true);
 })();

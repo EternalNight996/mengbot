@@ -345,6 +345,12 @@ const __APP_VERSION__: string;
         capture(): Promise<{ dataUrl: string; width: number; height: number; annotations?: number } | null>;
         onShortcut(cb: (result: { dataUrl: string; width: number; height: number; annotations?: number } | null) => void): () => void;
       };
+      /** Built-in region recorder. start() resolves after the region is confirmed and the control bar is opening; the saved file arrives through onSaved. */
+      quickRecord?: {
+        start(): Promise<{ ok: boolean; started?: boolean; cancelled?: boolean; code?: string }>;
+        onSaved(cb: (result: { ok: true; path: string; name: string; bytes: number; durationMs: number; width: number; height: number; mimeType: string } | null) => void): () => void;
+        onFailed(cb: (result: { code: string } | null) => void): () => void;
+      };
       /** App-local Alt+V: toggle the composer microphone. */
       onVoiceShortcut?(cb: () => void): () => void;
       androidDevice?: {

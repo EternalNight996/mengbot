@@ -1,0 +1,151 @@
+// Pure helpers shared by the MengBot region recorder main process and its sandboxed control-bar renderer.
+// UMD on purpose: main.mjs require()s it, quick-record.html loads it as a plain <script> (the renderer is sandboxed).
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.QuickRecordCore = factory();
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  const MAX_RECORDING_MS = 30 * 60 * 1000;
+  const DEFAULT_COUNTDOWN_MS = 3000;
+  const DEFAULT_FPS = 30;
+  const DEFAULT_VIDEO_BPS = 6_000_000;
+  const MAX_RECORDING_BYTES = 2 * 1024 * 1024 * 1024;
+  // Every candidate is screen video only. The MVP deliberately records no audio track.
+  const RECORDING_MIME_CANDIDATES = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  const TERMINAL_PHASES = new Set(["saved", "cancelled", "failed"]);
+
+  const pad2 = (value) => String(value).padStart(2, "0");
+
+  /** Elapsed recording time as mm:ss, or hh:mm:ss from one hour on. */
+  function formatElapsed(ms) {
+    const total = Math.max(0, Math.floor((Number.isFinite(ms) ? ms : 0) / 1000));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+    return hours > 0 ? pad2(hours) + ":" + pad2(minutes) + ":" + pad2(seconds) : pad2(minutes) + ":" + pad2(seconds);
+  }
+
+  /** MengBot-录屏-YYYYMMDD-HHMMSS.webm in local time. */
+  function recordFileName(date) {
+    const value = date instanceof Date ? date : new Date(date == null ? Date.now() : date);
+    if (Number.isNaN(value.getTime())) throw new RangeError("invalid recording date");
+    return "MengBot-录屏-" + value.getFullYear() + pad2(value.getMonth() + 1) + pad2(value.getDate()) + "-" + pad2(value.getHours()) + pad2(value.getMinutes()) + pad2(value.getSeconds()) + ".webm";
+  }
+
+  /** Selection in frozen-capture pixels -> fractions of the selected display, clamped to its edges. */
+  function selectionFractions(rect, captureWidth, captureHeight) {
+    const cw = Number(captureWidth), ch = Number(captureHeight);
+    if (!(cw > 0) || !(ch > 0)) return null;
+    if (!rect) return null;
+    const x = Number(rect.x), y = Number(rect.y), w = Number(rect.w ?? rect.width), h = Number(rect.h ?? rect.height);
+    if (![x, y, w, h].every(Number.isFinite) || w === 0 || h === 0) return null;
+    const left = Math.max(0, Math.min(cw, Math.min(x, x + w)));
+    const right = Math.max(0, Math.min(cw, Math.max(x, x + w)));
+    const top = Math.max(0, Math.min(ch, Math.min(y, y + h)));
+    const bottom = Math.max(0, Math.min(ch, Math.max(y, y + h)));
+    if (right - left <= 0 || bottom - top <= 0) return null;
+    return { x: left / cw, y: top / ch, w: (right - left) / cw, h: (bottom - top) / ch };
+  }
+
+  /** Fractions of a display -> screen DIP rectangle (what the control bar positions itself against). */
+  function regionToLogicalRect(fractions, displayBounds) {
+    if (!fractions || !displayBounds) return null;
+    const bx = Number(displayBounds.x) || 0, by = Number(displayBounds.y) || 0;
+    const width = Number(displayBounds.width), height = Number(displayBounds.height);
+    if (!(width > 0) || !(height > 0)) return null;
+    return { x: bx + fractions.x * width, y: by + fractions.y * height, width: fractions.w * width, height: fractions.h * height };
+  }
+
+  /** Fractions of the live video frame -> integer pixel crop for the offscreen canvas. Width/height are kept even for VP8/VP9. */
+  function cropRectForVideo(fractions, videoWidth, videoHeight) {
+    const vw = Math.floor(Number(videoWidth)), vh = Math.floor(Number(videoHeight));
+    if (!fractions || !(vw >= 2) || !(vh >= 2)) return null;
+    if (![fractions.x, fractions.y, fractions.w, fractions.h].every(Number.isFinite)) return null;
+    if (fractions.w <= 0 || fractions.h <= 0) return null;
+    const evenSpan = (start, span, limit) => {
+      let a = Math.max(0, Math.min(limit - 2, Math.round(start)));
+      let b = Math.max(a + 2, Math.min(limit, Math.round(start + span)));
+      if ((b - a) % 2 !== 0) { if (b + 1 <= limit) b += 1; else if (a - 1 >= 0) a -= 1; else b -= 1; }
+      return { start: a, size: b - a };
+    };
+    const horizontal = evenSpan(fractions.x * vw, fractions.w * vw, vw);
+    const vertical = evenSpan(fractions.y * vh, fractions.h * vh, vh);
+    return { x: horizontal.start, y: vertical.start, width: horizontal.size, height: vertical.size };
+  }
+
+  /** Place the floating control bar beside the region: below, above, right, left, then clamped inside the work area. */
+  function clampControlPosition(region, workArea, barSize) {
+    const gap = 10;
+    const bw = Math.round(barSize.width), bh = Math.round(barSize.height);
+    const fits = (x, y) => x >= workArea.x && y >= workArea.y && x + bw <= workArea.x + workArea.width && y + bh <= workArea.y + workArea.height;
+    const centeredX = region.x + region.width / 2 - bw / 2;
+    const centeredY = region.y + region.height / 2 - bh / 2;
+    const candidates = [
+      { x: centeredX, y: region.y + region.height + gap },
+      { x: centeredX, y: region.y - gap - bh },
+      { x: region.x + region.width + gap, y: centeredY },
+      { x: region.x - gap - bw, y: centeredY },
+    ];
+    for (const candidate of candidates) {
+      if (fits(candidate.x, candidate.y)) return { x: Math.round(candidate.x), y: Math.round(candidate.y) };
+    }
+    const clamp = (value, low, high) => Math.round(Math.min(Math.max(low, high), Math.max(low, value)));
+    return {
+      x: clamp(centeredX, workArea.x, workArea.x + workArea.width - bw),
+      y: clamp(region.y + region.height + gap, workArea.y, workArea.y + workArea.height - bh),
+    };
+  }
+
+  function createRecorderState() {
+    return { phase: "idle", elapsedMs: 0, activeSince: 0 };
+  }
+
+  /**
+   * Recording state machine: idle -> countdown -> recording <-> paused -> saving -> saved.
+   * Any active phase can go to cancelled/failed. elapsedMs only accumulates while recording (paused time is excluded).
+   */
+  function transitionRecorder(state, action) {
+    const current = state || createRecorderState();
+    const phase = current.phase;
+    const type = action && action.type;
+    const now = Number(action && action.now);
+    const clock = Number.isFinite(now) ? now : 0;
+    const accumulated = phase === "recording" ? current.elapsedMs + Math.max(0, clock - current.activeSince) : current.elapsedMs;
+    if (type === "RESET") return createRecorderState();
+    if (TERMINAL_PHASES.has(phase)) return current;
+    switch (type) {
+      case "START":
+        return phase === "idle" ? { phase: "countdown", elapsedMs: 0, activeSince: 0 } : current;
+      case "COUNTDOWN_DONE":
+        return phase === "countdown" ? { phase: "recording", elapsedMs: 0, activeSince: clock } : current;
+      case "PAUSE":
+        return phase === "recording" ? { phase: "paused", elapsedMs: accumulated, activeSince: 0 } : current;
+      case "RESUME":
+        return phase === "paused" ? { phase: "recording", elapsedMs: current.elapsedMs, activeSince: clock } : current;
+      case "STOP":
+        return phase === "recording" || phase === "paused" ? { phase: "saving", elapsedMs: accumulated, activeSince: 0 } : current;
+      case "SAVED":
+        return phase === "saving" ? { phase: "saved", elapsedMs: current.elapsedMs, activeSince: 0 } : current;
+      case "CANCEL":
+        return { phase: "cancelled", elapsedMs: accumulated, activeSince: 0 };
+      case "FAIL":
+        return { phase: "failed", elapsedMs: accumulated, activeSince: 0 };
+      default:
+        return current;
+    }
+  }
+
+  /** Live elapsed time for the timer label (frozen while paused/saving/saved). */
+  function recorderElapsed(state, now) {
+    if (!state) return 0;
+    const clock = Number.isFinite(Number(now)) ? Number(now) : 0;
+    return state.phase === "recording" ? state.elapsedMs + Math.max(0, clock - state.activeSince) : state.elapsedMs;
+  }
+
+  return {
+    MAX_RECORDING_MS, DEFAULT_COUNTDOWN_MS, DEFAULT_FPS, DEFAULT_VIDEO_BPS, MAX_RECORDING_BYTES, RECORDING_MIME_CANDIDATES,
+    formatElapsed, recordFileName, selectionFractions, regionToLogicalRect, cropRectForVideo, clampControlPosition,
+    createRecorderState, transitionRecorder, recorderElapsed,
+  };
+});

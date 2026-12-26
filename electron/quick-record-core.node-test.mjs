@@ -1,0 +1,154 @@
+// Pure-unit coverage for the built-in region recorder: crop/DPI mapping, file naming, elapsed formatting, bar placement
+// and the recording state machine (including pause time exclusion and terminal states).
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test from "node:test";
+
+const require = createRequire(import.meta.url);
+const core = require("./quick-record-core.cjs");
+
+test("formatElapsed renders mm:ss below an hour and hh:mm:ss from one hour", () => {
+  assert.equal(core.formatElapsed(0), "00:00");
+  assert.equal(core.formatElapsed(-50), "00:00");
+  assert.equal(core.formatElapsed(999), "00:00");
+  assert.equal(core.formatElapsed(1000), "00:01");
+  assert.equal(core.formatElapsed(59_999), "00:59");
+  assert.equal(core.formatElapsed(60_000), "01:00");
+  assert.equal(core.formatElapsed(3_599_999), "59:59");
+  assert.equal(core.formatElapsed(3_600_000), "01:00:00");
+  assert.equal(core.formatElapsed(3_661_000), "01:01:01");
+  assert.equal(core.formatElapsed(30 * 60 * 1000), "30:00");
+  assert.equal(core.formatElapsed(NaN), "00:00");
+});
+
+test("recordFileName is MengBot-录屏-YYYYMMDD-HHMMSS.webm in local time", () => {
+  const local = new Date(2026, 11, 27, 3, 4, 5);
+  assert.equal(core.recordFileName(local), "MengBot-录屏-20261227-030405.webm");
+  assert.equal(core.recordFileName(new Date(2027, 0, 2, 23, 59, 59)), "MengBot-录屏-20270102-235959.webm");
+  assert.throws(() => core.recordFileName(new Date(NaN)), RangeError);
+});
+
+test("selectionFractions normalizes frozen-capture pixels and clamps to the display", () => {
+  const f = core.selectionFractions({ x: 480, y: 270, w: 960, h: 540 }, 1920, 1080);
+  assert.deepEqual(f, { x: 0.25, y: 0.25, w: 0.5, h: 0.5 });
+  // Dragged right-to-left / bottom-to-top still yields the same normalized positive region.
+  assert.deepEqual(core.selectionFractions({ x: 1440, y: 810, w: -960, h: -540 }, 1920, 1080), f);
+  // Overhang is clipped to the capture instead of producing an out-of-bounds crop.
+  const clipped = core.selectionFractions({ x: 1820, y: 1020, w: 300, h: 200 }, 1920, 1080);
+  assert.ok(clipped.x >= 0 && clipped.y >= 0 && clipped.x + clipped.w <= 1 && clipped.y + clipped.h <= 1);
+  assert.equal(clipped.w > 0 && clipped.h > 0, true);
+  assert.equal(core.selectionFractions({ x: 0, y: 0, w: 0, h: 10 }, 1920, 1080), null);
+  assert.equal(core.selectionFractions({ x: 5000, y: 5000, w: 10, h: 10 }, 1920, 1080), null);
+  assert.equal(core.selectionFractions({ x: 0, y: 0, w: 10, h: 10 }, 0, 1080), null);
+  assert.equal(core.selectionFractions(null, 1920, 1080), null);
+});
+
+test("regionToLogicalRect maps fractions back to the display's DIP bounds on a scaled secondary monitor", () => {
+  // 1920x1080 physical at 125% => 1536x864 DIP, placed to the right of the primary display.
+  const bounds = { x: 1920, y: 0, width: 1536, height: 864 };
+  const fractions = core.selectionFractions({ x: 480, y: 270, w: 960, h: 540 }, 1920, 1080);
+  assert.deepEqual(core.regionToLogicalRect(fractions, bounds), { x: 1920 + 384, y: 216, width: 768, height: 432 });
+  // 100% DPI primary display.
+  const primary = { x: 0, y: 0, width: 2560, height: 1440 };
+  assert.deepEqual(core.regionToLogicalRect(core.selectionFractions({ x: 100, y: 50, w: 1200, h: 600 }, 2560, 1440), primary), { x: 100, y: 50, width: 1200, height: 600 });
+  // Negative-origin display (placed left of the primary).
+  const left = { x: -1280, y: -200, width: 1280, height: 720 };
+  const mapped = core.regionToLogicalRect({ x: 0, y: 0, w: 1, h: 1 }, left);
+  assert.deepEqual(mapped, { x: -1280, y: -200, width: 1280, height: 720 });
+  assert.equal(core.regionToLogicalRect(null, left), null);
+  assert.equal(core.regionToLogicalRect({ x: 0, y: 0, w: 0.5, h: 0.5 }, { x: 0, y: 0, width: 0, height: 100 }), null);
+});
+
+test("cropRectForVideo scales the frozen selection onto the live video frame and keeps encoder-friendly even sizes", () => {
+  // Same monitor at 1920x1080 stream: exact quarter crop.
+  const fractions = core.selectionFractions({ x: 480, y: 270, w: 960, h: 540 }, 1920, 1080);
+  assert.deepEqual(core.cropRectForVideo(fractions, 1920, 1080), { x: 480, y: 270, width: 960, height: 540 });
+  // The live stream may come back at a different pixel size than the desktopCapturer thumbnail (e.g. scaled display).
+  assert.deepEqual(core.cropRectForVideo(fractions, 3840, 2160), { x: 960, y: 540, width: 1920, height: 1080 });
+  // Odd results are expanded/shrunk by one pixel so VP8/VP9 never see an odd canvas dimension.
+  const odd = core.cropRectForVideo({ x: 0.1001, y: 0.1001, w: 0.3333, h: 0.3333 }, 1365, 767);
+  assert.equal(odd.width % 2, 0);
+  assert.equal(odd.height % 2, 0);
+  assert.ok(odd.x >= 0 && odd.y >= 0 && odd.x + odd.width <= 1365 && odd.y + odd.height <= 767);
+  assert.ok(odd.width >= 2 && odd.height >= 2);
+  // Full-screen selection on an odd-sized display shrinks to the largest even rectangle instead of overflowing.
+  assert.deepEqual(core.cropRectForVideo({ x: 0, y: 0, w: 1, h: 1 }, 1365, 767), { x: 0, y: 0, width: 1364, height: 766 });
+  // A sliver at the right edge still produces at least 2x2 pixels inside the frame.
+  const sliver = core.cropRectForVideo({ x: 0.999, y: 0.999, w: 0.001, h: 0.001 }, 1920, 1080);
+  assert.ok(sliver.width >= 2 && sliver.height >= 2 && sliver.x + sliver.width <= 1920 && sliver.y + sliver.height <= 1080);
+  assert.equal(core.cropRectForVideo(fractions, 0, 1080), null);
+  assert.equal(core.cropRectForVideo(null, 1920, 1080), null);
+});
+
+test("clampControlPosition prefers outside the region and stays inside the work area", () => {
+  const bar = { width: 430, height: 52 };
+  const workArea = { x: 0, y: 0, width: 1920, height: 1040 };
+  // Room below: centered under the region.
+  assert.deepEqual(core.clampControlPosition({ x: 300, y: 200, width: 500, height: 300 }, workArea, bar), { x: 335, y: 510 });
+  // No room below: move above the region.
+  assert.deepEqual(core.clampControlPosition({ x: 300, y: 700, width: 500, height: 300 }, workArea, bar), { x: 335, y: 638 });
+  // Tall region touching top and bottom: use the right side.
+  assert.deepEqual(core.clampControlPosition({ x: 100, y: 0, width: 500, height: 1040 }, workArea, bar), { x: 610, y: 494 });
+  // Region filling the right side: use the left side.
+  assert.deepEqual(core.clampControlPosition({ x: 800, y: 0, width: 1120, height: 1040 }, workArea, bar), { x: 360, y: 494 });
+  // Whole display selected: fallback stays fully inside the work area (content protection keeps it out of the recording).
+  const full = core.clampControlPosition({ x: 0, y: 0, width: 1920, height: 1040 }, workArea, bar);
+  assert.ok(full.x >= 0 && full.y >= 0 && full.x + bar.width <= 1920 && full.y + bar.height <= 1040, JSON.stringify(full));
+  // Secondary display with a negative origin and its own taskbar at the bottom.
+  const secondary = { x: -1280, y: -200, width: 1280, height: 680 };
+  const placed = core.clampControlPosition({ x: -1280, y: -200, width: 1280, height: 680 }, secondary, bar);
+  assert.ok(placed.x >= -1280 && placed.y >= -200 && placed.x + bar.width <= 0 && placed.y + bar.height <= 480, JSON.stringify(placed));
+});
+
+test("recorder state machine: countdown -> recording <-> paused -> saving -> saved without counting paused time", () => {
+  let s = core.createRecorderState();
+  assert.equal(s.phase, "idle");
+  assert.equal(core.transitionRecorder(s, { type: "PAUSE", now: 10 }), s, "invalid transitions are ignored");
+  s = core.transitionRecorder(s, { type: "START", now: 100 });
+  assert.equal(s.phase, "countdown");
+  assert.equal(core.recorderElapsed(s, 500), 0);
+  s = core.transitionRecorder(s, { type: "PAUSE", now: 200 });
+  assert.equal(s.phase, "countdown", "cannot pause before recording begins");
+  s = core.transitionRecorder(s, { type: "COUNTDOWN_DONE", now: 3100 });
+  assert.deepEqual(s, { phase: "recording", elapsedMs: 0, activeSince: 3100 });
+  assert.equal(core.recorderElapsed(s, 4100), 1000);
+  s = core.transitionRecorder(s, { type: "PAUSE", now: 5100 });
+  assert.deepEqual(s, { phase: "paused", elapsedMs: 2000, activeSince: 0 });
+  assert.equal(core.recorderElapsed(s, 60_000), 2000, "paused time never advances the timer");
+  s = core.transitionRecorder(s, { type: "PAUSE", now: 61_000 });
+  assert.equal(s.phase, "paused");
+  s = core.transitionRecorder(s, { type: "RESUME", now: 70_000 });
+  assert.deepEqual(s, { phase: "recording", elapsedMs: 2000, activeSince: 70_000 });
+  assert.equal(core.recorderElapsed(s, 73_500), 5500);
+  // Stopping straight from recording.
+  assert.deepEqual(core.transitionRecorder(s, { type: "STOP", now: 73_500 }), { phase: "saving", elapsedMs: 5500, activeSince: 0 });
+  // Stopping while paused keeps the accumulated duration.
+  const paused = core.transitionRecorder(s, { type: "PAUSE", now: 72_000 });
+  assert.deepEqual(core.transitionRecorder(paused, { type: "STOP", now: 99_000 }), { phase: "saving", elapsedMs: 4000, activeSince: 0 });
+  const saving = core.transitionRecorder(s, { type: "STOP", now: 73_500 });
+  assert.equal(core.transitionRecorder(saving, { type: "SAVED" }).phase, "saved");
+  assert.equal(core.transitionRecorder(saving, { type: "SAVED" }).elapsedMs, 5500);
+  assert.equal(core.recorderElapsed(core.transitionRecorder(saving, { type: "SAVED" }), 999_999), 5500);
+});
+
+test("recorder state machine: cancel/fail are terminal, reset returns to idle, saving rejects late cancels from other phases", () => {
+  let s = core.createRecorderState();
+  s = core.transitionRecorder(s, { type: "SAVED" });
+  assert.equal(s.phase, "idle", "cannot save from idle");
+  const countdown = core.transitionRecorder(s, { type: "START", now: 0 });
+  const cancelled = core.transitionRecorder(countdown, { type: "CANCEL", now: 500 });
+  assert.equal(cancelled.phase, "cancelled");
+  assert.equal(core.transitionRecorder(cancelled, { type: "COUNTDOWN_DONE", now: 600 }).phase, "cancelled", "late async completion cannot revive a cancelled recording");
+  assert.equal(core.transitionRecorder(cancelled, { type: "RESET" }).phase, "idle");
+  const recording = core.transitionRecorder(countdown, { type: "COUNTDOWN_DONE", now: 3000 });
+  const failed = core.transitionRecorder(recording, { type: "FAIL", now: 4500 });
+  assert.deepEqual(failed, { phase: "failed", elapsedMs: 1500, activeSince: 0 });
+  assert.equal(core.transitionRecorder(failed, { type: "START", now: 5000 }).phase, "failed");
+  const paused = core.transitionRecorder(recording, { type: "PAUSE", now: 4000 });
+  const cancelledPaused = core.transitionRecorder(paused, { type: "CANCEL", now: 9000 });
+  assert.deepEqual(cancelledPaused, { phase: "cancelled", elapsedMs: 1000, activeSince: 0 });
+  const saving = core.transitionRecorder(recording, { type: "STOP", now: 4000 });
+  assert.equal(core.transitionRecorder(saving, { type: "RESUME", now: 4100 }).phase, "saving");
+  assert.equal(core.transitionRecorder(saving, { type: "FAIL", now: 4100 }).phase, "failed");
+  assert.equal(core.transitionRecorder(undefined, { type: "START", now: 0 }).phase, "countdown");
+});

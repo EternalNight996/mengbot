@@ -305,6 +305,20 @@ const bridge = {
       return () => ipcRenderer.removeListener("quick-shot:captured", handler);
     },
   },
+  /** Built-in region recorder: picks a region in a frozen overlay, then shows a floating control bar and saves WebM under Videos/MengBot. */
+  quickRecord: {
+    start: () => ipcRenderer.invoke("screen:quick-record"),
+    onSaved: (cb) => {
+      const handler = (_event, info) => cb(info);
+      ipcRenderer.on("quick-record:saved", handler);
+      return () => ipcRenderer.removeListener("quick-record:saved", handler);
+    },
+    onFailed: (cb) => {
+      const handler = (_event, info) => cb(info);
+      ipcRenderer.on("quick-record:failed", handler);
+      return () => ipcRenderer.removeListener("quick-record:failed", handler);
+    },
+  },
   onVoiceShortcut: (cb) => {
     const handler = () => cb();
     ipcRenderer.on("voice-input:toggle", handler);

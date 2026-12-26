@@ -138,6 +138,7 @@ const require = createRequire(import.meta.url);
 const { createDisplayMediaGuard, invokeDisplayMediaCallback, selectCaptureSource } = require(
   "./screen-preview.cjs",
 );
+const quickRecordCore = require("./quick-record-core.cjs");
 const { STAGE_PREFIX: APPIMAGE_CUA_STAGE_PREFIX } = require("./cua-linux-bundle.cjs");
 const { desktopViewerUrl, sameDesktopViewerOrigin } = require("./desktop-viewer.cjs");
 const { createDesktopWorkspaceManager } = require("./desktop-workspace.cjs");
@@ -2628,7 +2629,7 @@ async function captureQuickDisplay(display) {
   return { dataUrl: source.thumbnail.toDataURL(), width: size.width, height: size.height };
 }
 
-function openQuickShot() {
+function openQuickShot(mode = "screenshot") {
   if (quickShotActive) return quickShotActive.promise;
   if (quickShotOpening) return quickShotOpening;
   quickShotOpening = (async () => {
@@ -2657,7 +2658,7 @@ function openQuickShot() {
         if (!overlay.isDestroyed()) overlay.close();
         resolvePending(result ?? null);
       };
-      const session = { window: overlay, capture, finish, promise };
+      const session = { window: overlay, capture, finish, promise, mode, display };
       quickShotActive = session;
       overlay.once("ready-to-show", () => {
         if (overlay.isDestroyed()) return;
@@ -2671,7 +2672,7 @@ function openQuickShot() {
       });
       overlay.on("closed", () => { if (!settled) { settled = true; if (quickShotActive === session) quickShotActive = null; quickShotOpening = null; resolvePending(null); } });
       overlay.webContents.on("will-navigate", (event) => event.preventDefault());
-      void overlay.loadFile(path.join(__dirname, "quick-shot.html")).catch((error) => { slog(`quick screenshot overlay failed: ${error?.message ?? error}`); finish(null); });
+      void overlay.loadFile(path.join(__dirname, "quick-shot.html"), mode === "record" ? { query: { mode: "record" } } : undefined).catch((error) => { slog(`quick screenshot overlay failed: ${error?.message ?? error}`); finish(null); });
       return await promise;
     } catch (error) { slog(`quick screenshot failed: ${error?.message ?? error}`); quickShotOpening = null; return null; }
   })();
@@ -2685,6 +2686,14 @@ ipcMain.handle("quick-shot-window:init", (event) => {
 ipcMain.handle("quick-shot-window:commit", (event, payload) => {
   const active = quickShotActive;
   if (!active || event.sender !== active.window.webContents) return false;
+  if (active.mode === "record") {
+    // Region picking for the recorder: only the normalized selection leaves the frozen overlay; no PNG is encoded.
+    const rect = payload?.rect;
+    const fractions = quickRecordCore.selectionFractions(rect, active.capture.width, active.capture.height);
+    if (!fractions) return false;
+    active.finish({ selection: { fractions, capture: { width: active.capture.width, height: active.capture.height }, display: { id: active.display.id, bounds: active.display.bounds, workArea: active.display.workArea, size: active.display.size, scaleFactor: active.display.scaleFactor } } });
+    return true;
+  }
   const dataUrl = typeof payload?.dataUrl === "string" ? payload.dataUrl : "";
   if (!dataUrl.startsWith("data:image/png;base64,") || dataUrl.length > 60_000_000) return false;
   active.finish({ dataUrl, width: Number(payload.width) || 0, height: Number(payload.height) || 0, annotations: Number(payload.annotations) || 0 });
@@ -2696,6 +2705,171 @@ ipcMain.handle("quick-shot-window:cancel", (event) => {
   active.finish(null);
   return true;
 });
+// Built-in region recorder: the frozen overlay picks a region, then a small content-protected control bar crops the live
+// display stream with canvas + MediaRecorder and hands the WebM bytes back for saving under Videos/MengBot.
+const QUICK_RECORD_BAR = { width: 430, height: 52 };
+const quickRecord = { active: null, starting: false, lastSavedPath: null };
+
+function quickRecordOutputDir() {
+  try { return path.join(app.getPath("videos"), "MengBot"); }
+  catch { return path.join(app.getPath("home"), "Videos", "MengBot"); }
+}
+function respondQuickRecord(callback, response) {
+  const error = invokeDisplayMediaCallback(callback, response);
+  if (error) console.error("[quick-record] display media response failed:", error);
+}
+function sendQuickRecordEvent(channel, payload) {
+  const win = mainWindow;
+  if (win && !win.isDestroyed() && senderIsLocal({ sender: win.webContents })) win.webContents.send(channel, payload);
+}
+// The control bar gets its own in-memory session. Only its live window may ask for media, and every request is answered
+// with the one screen source that was frozen when the person picked the region; requests never reach the app-wide guard.
+function configureQuickRecordSession(recordSession) {
+  const requesterAllowed = (wc) => {
+    const active = quickRecord.active;
+    return Boolean(active && !active.released && active.control && !active.control.isDestroyed() && wc === active.control.webContents);
+  };
+  const mediaPermission = (permission) => permission === "media" || permission === "display-capture";
+  recordSession.setPermissionCheckHandler((wc, permission) => requesterAllowed(wc) && mediaPermission(permission));
+  recordSession.setPermissionRequestHandler((wc, permission, callback) => callback(requesterAllowed(wc) && mediaPermission(permission)));
+  recordSession.setDisplayMediaRequestHandler((_request, callback) => {
+    const active = quickRecord.active;
+    if (!active || active.released || active.session !== recordSession || !active.control || active.control.isDestroyed()) { respondQuickRecord(callback, {}); return; }
+    desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 }, fetchWindowIcons: false }).then((sources) => {
+      const current = quickRecord.active;
+      if (!current || current !== active || current.released) { respondQuickRecord(callback, {}); return; }
+      const source = sources.find((candidate) => candidate.display_id === String(active.display.id)) ?? sources[0];
+      if (!source) { respondQuickRecord(callback, {}); return; }
+      active.sourceId = source.id;
+      respondQuickRecord(callback, { video: source });
+    }).catch((error) => { console.error("[quick-record] source discovery failed:", error); respondQuickRecord(callback, {}); });
+  }, { useSystemPicker: false });
+}
+
+async function openQuickRecordControl(selection) {
+  const { fractions, display } = selection.selection;
+  const region = quickRecordCore.regionToLogicalRect(fractions, display.bounds);
+  if (!region) return { ok: false, code: "invalid-region" };
+  let recordSession;
+  try { recordSession = session.fromPartition("mengbot-quick-record"); } catch (error) { slog(`quick record session failed: ${error?.message ?? error}`); return { ok: false, code: "session-unavailable" }; }
+  configureQuickRecordSession(recordSession);
+  const position = quickRecordCore.clampControlPosition(region, display.workArea || display.bounds, QUICK_RECORD_BAR);
+  const control = new BrowserWindow({
+    x: position.x, y: position.y, width: QUICK_RECORD_BAR.width, height: QUICK_RECORD_BAR.height, useContentSize: true,
+    frame: false, show: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
+    alwaysOnTop: true, skipTaskbar: true, backgroundColor: "#141821", hasShadow: false, title: "MengBot 录屏",
+    webPreferences: { preload: path.join(__dirname, "quick-record-preload.cjs"), session: recordSession, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
+  });
+  const active = { control, session: recordSession, display, fractions, region, released: false, saving: false, saved: null };
+  quickRecord.active = active;
+  // Windows WDA_EXCLUDEFROMCAPTURE / macOS NSWindowSharingNone: keeps the bar itself out of the captured display.
+  control.setContentProtection(true);
+  control.setAlwaysOnTop(true, "screen-saver");
+  control.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  control.webContents.on("will-navigate", (event) => event.preventDefault());
+  control.once("ready-to-show", () => {
+    if (control.isDestroyed()) return;
+    // Show without stealing focus from whatever the person is about to demonstrate; clicking the bar focuses it normally.
+    control.showInactive();
+    control.setAlwaysOnTop(true, "screen-saver");
+  });
+  control.on("closed", () => { active.released = true; if (quickRecord.active === active) quickRecord.active = null; });
+  void control.loadFile(path.join(__dirname, "quick-record.html")).catch((error) => {
+    slog(`quick record control failed: ${error?.message ?? error}`);
+    if (quickRecord.active === active) { active.released = true; quickRecord.active = null; }
+    if (!control.isDestroyed()) control.destroy();
+    sendQuickRecordEvent("quick-record:failed", { code: "load-failed" });
+  });
+  return { ok: true, started: true };
+}
+
+async function startQuickRecord() {
+  if (quickRecord.starting || quickRecord.active || quickShotActive || quickShotOpening) return { ok: false, code: "busy" };
+  if (process.platform !== "darwin" && process.platform !== "win32") return { ok: false, code: "unsupported-platform" };
+  quickRecord.starting = true;
+  try {
+    const selection = await openQuickShot("record");
+    if (!selection?.selection) return { ok: true, cancelled: true };
+    return await openQuickRecordControl(selection);
+  } catch (error) { slog(`quick record failed: ${error?.message ?? error}`); return { ok: false, code: "failed" }; }
+  finally { quickRecord.starting = false; }
+}
+
+function quickRecordPayloadBytes(value) {
+  if (value instanceof Uint8Array) return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+  if (value instanceof ArrayBuffer) return Buffer.from(value);
+  return null;
+}
+ipcMain.handle("quick-record-window:init", (event) => {
+  const active = quickRecord.active;
+  if (!active || active.released || event.sender !== active.control.webContents) return null;
+  return {
+    region: active.fractions, fps: quickRecordCore.DEFAULT_FPS, countdownMs: quickRecordCore.DEFAULT_COUNTDOWN_MS,
+    maxDurationMs: quickRecordCore.MAX_RECORDING_MS, videoBitsPerSecond: quickRecordCore.DEFAULT_VIDEO_BPS, mimeCandidates: quickRecordCore.RECORDING_MIME_CANDIDATES,
+  };
+});
+ipcMain.handle("quick-record-window:save", async (event, payload) => {
+  const active = quickRecord.active;
+  if (!active || active.released || event.sender !== active.control.webContents) return { ok: false, code: "inactive" };
+  if (active.saving || active.saved) return { ok: false, code: "busy" };
+  active.saving = true;
+  try {
+    const bytes = quickRecordPayloadBytes(payload?.bytes);
+    if (!bytes || bytes.byteLength < 64 || bytes.byteLength > quickRecordCore.MAX_RECORDING_BYTES) return { ok: false, code: "invalid-size" };
+    const mimeType = typeof payload?.mimeType === "string" ? payload.mimeType.slice(0, 80) : "";
+    if (!/^video\/webm(;codecs=[a-z0-9.]+)?$/i.test(mimeType)) return { ok: false, code: "invalid-type" };
+    const durationMs = Math.max(0, Math.round(Number(payload.durationMs) || 0));
+    const width = Math.max(0, Math.min(32768, Math.round(Number(payload.width) || 0)));
+    const height = Math.max(0, Math.min(32768, Math.round(Number(payload.height) || 0)));
+    const directory = quickRecordOutputDir();
+    await fs.promises.mkdir(directory, { recursive: true });
+    const now = new Date();
+    let name = quickRecordCore.recordFileName(now);
+    let filePath = path.join(directory, name);
+    for (let attempt = 2; fs.existsSync(filePath) && attempt < 1000; attempt += 1) { name = quickRecordCore.recordFileName(now).replace(/\.webm$/, `-${attempt}.webm`); filePath = path.join(directory, name); }
+    const temporary = filePath + ".part";
+    await fs.promises.writeFile(temporary, bytes);
+    await fs.promises.rename(temporary, filePath);
+    const info = { ok: true, path: filePath, name, bytes: bytes.byteLength, durationMs, width, height, mimeType };
+    active.saved = info;
+    quickRecord.lastSavedPath = filePath;
+    sendQuickRecordEvent("quick-record:saved", info);
+    const control = active.control;
+    setTimeout(() => { if (!control.isDestroyed()) control.close(); }, 1400).unref?.();
+    return info;
+  } catch (error) {
+    active.saving = false;
+    slog(`quick record save failed: ${error?.message ?? error}`);
+    return { ok: false, code: "write-failed" };
+  }
+});
+ipcMain.handle("quick-record-window:fail", (event, payload) => {
+  const active = quickRecord.active;
+  if (!active || active.released || event.sender !== active.control.webContents) return false;
+  const code = typeof payload?.code === "string" ? payload.code.slice(0, 64) : "failed";
+  active.released = true;
+  if (quickRecord.active === active) quickRecord.active = null;
+  if (!active.control.isDestroyed()) active.control.close();
+  sendQuickRecordEvent("quick-record:failed", { code });
+  return true;
+});
+ipcMain.handle("quick-record-window:cancel", (event) => {
+  const active = quickRecord.active;
+  if (!active || active.released || event.sender !== active.control.webContents) return false;
+  active.released = true;
+  if (quickRecord.active === active) quickRecord.active = null;
+  if (!active.control.isDestroyed()) active.control.close();
+  return true;
+});
+ipcMain.handle("screen:quick-record", localOnly("screen:quick-record", async () => startQuickRecord()));
+function disposeQuickRecord() {
+  const active = quickRecord.active;
+  quickRecord.active = null;
+  if (!active) return;
+  active.released = true;
+  try { if (!active.control.isDestroyed()) active.control.destroy(); } catch {}
+}
+app.on("will-quit", disposeQuickRecord);
 app.on("will-quit", () => { try { cuaFastInput.dispose(); } catch {} try { globalShortcut.unregister("Alt+A"); } catch {} try { jarvisHotkeyRegistration?.dispose(); } catch {} try { globalShortcut.unregister("Alt+Space"); } catch {} });
 ipcMain.handle("screen:quick-shot", localOnly("screen:quick-shot", async () => openQuickShot()));
 

@@ -3,7 +3,7 @@ import { openExternalLink } from "@/lib/app-links";
 import { directMessageSent, roomMessageSent } from "@/lib/product-events";
 import { useComposerDictation } from "@/lib/use-composer-dictation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from "react";
-import { Camera, Check, LoaderCircle, Mic, Paperclip, Square, Volume2, VolumeX, X } from "lucide-react";
+import { Camera, Check, LoaderCircle, Mic, Paperclip, Square, Video, Volume2, VolumeX, X } from "lucide-react";
 import { quickShotBlobFromDataUrl } from "@/lib/quick-shot";
 import { useStore, visibleMessages, currentTaskBot, type Bot, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { cn } from "@/lib/cn";
@@ -519,6 +519,7 @@ export function Composer({
   const fileInput = useRef<HTMLInputElement>(null);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
   const shotBusy = useRef(false);
+  const recordBusy = useRef(false);
   const modeBot = group ? undefined : bot;
   const { choice: approvalChoice, dialogs: approvalDialogs } = useThreadApproval(modeBot);
   const uploadImage = useCallback(async (file: File): Promise<Attachment | null> => {
@@ -590,15 +591,32 @@ export function Composer({
     finally { shotBusy.current = false; }
   };
 
+  // The recorder saves to Videos/MengBot in the main process; its completion notice carries the real file path.
+  const startRecording = async () => {
+    if (recordBusy.current || locked || busy) return;
+    const api = window.ogb?.quickRecord;
+    if (!api) { setAttachmentNotice(t("composer.quickRecord.failed")); return; }
+    recordBusy.current = true;
+    try {
+      const result = await api.start();
+      if (result && result.ok === false) setAttachmentNotice(t(result.code === "unsupported-platform" ? "composer.quickRecord.unsupported" : "composer.quickRecord.failed"));
+    } catch { setAttachmentNotice(t("composer.quickRecord.failed")); }
+    finally { recordBusy.current = false; }
+  };
+
   // Alt+A opens a global native snipping overlay; its annotated result arrives here. Alt+V stays app-local for one-shot dictation.
   useEffect(() => {
     const bridge = window.ogb;
     if (!bridge) return;
     const offShot = bridge.quickShot?.onShortcut((shot) => { if (shot) void acceptShotRef.current(shot); });
+    const offRecordSaved = bridge.quickRecord?.onSaved((info) => {
+      if (info?.path) setAttachmentNotice(t("composer.quickRecord.saved", { path: info.path }));
+    });
+    const offRecordFailed = bridge.quickRecord?.onFailed(() => setAttachmentNotice(t("composer.quickRecord.failed")));
     const offVoice = bridge.onVoiceShortcut?.(() => {
       if (!locked && !busy) toggleMic();
     });
-    return () => { offShot?.(); offVoice?.(); };
+    return () => { offShot?.(); offVoice?.(); offRecordSaved?.(); offRecordFailed?.(); };
   }, [toggleMic, locked, busy, capabilities.dictation.available, cloudDictation]);
 
   const hasContent = Boolean(effectiveText.trim()) || attachments.length > 0;
@@ -946,6 +964,18 @@ export function Composer({
                   className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-control hover:text-ink"
                 >
                   <Camera size={16} strokeWidth={1.75} absoluteStrokeWidth />
+                </button>
+              )}
+              {!locked && !busy && window.ogb?.quickRecord && (
+                <button
+                  type="button"
+                  onClick={() => { void startRecording(); }}
+                  aria-label={t("composer.quickRecord.start")}
+                  title={t("composer.quickRecord.start")}
+                  data-quick-record-trigger
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-control hover:text-ink"
+                >
+                  <Video size={16} strokeWidth={1.75} absoluteStrokeWidth />
                 </button>
               )}
               {advanced && canLearn && <TeachTaskButton onClick={teachTask} />}

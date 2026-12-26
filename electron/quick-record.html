@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; media-src blob: mediastream:"><title>MengBot 录屏</title>
+<style>
+[hidden]{display:none!important}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#141821;color:#eef2f8;font-family:"Segoe UI","Microsoft YaHei",sans-serif;user-select:none}
+#bar{box-sizing:border-box;display:flex;align-items:center;gap:7px;width:100%;height:100%;padding:0 12px}
+#dot{flex:none;width:10px;height:10px;border-radius:50%;background:#8a94a6}
+body[data-phase="countdown"] #dot{background:#ffb020;animation:pulse 1s ease-in-out infinite}
+body[data-phase="recording"] #dot{background:#ff453a;animation:pulse 1.1s ease-in-out infinite}
+body[data-phase="paused"] #dot{background:#ffb020}
+body[data-phase="saved"] #dot{background:#34c759}
+body[data-phase="failed"] #dot{background:#ff453a}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+#label{flex:none;min-width:58px;font-size:13px;font-weight:600;white-space:nowrap}
+#timer{flex:none;min-width:42px;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.3px;white-space:nowrap}
+#note{flex:none;font-size:11px;color:rgba(238,242,248,.52);white-space:nowrap}
+.grow{flex:1 1 auto;min-width:4px}
+button{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 11px;border-radius:8px;background:rgba(255,255,255,.12);color:#eef2f8;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}
+button:hover{background:rgba(255,255,255,.2)}
+button:focus-visible{outline:2px solid #7fb2ff;outline-offset:1px}
+button:disabled{opacity:.5;cursor:default}
+#stop{background:#e5484d;color:#fff}
+#stop:hover{background:#f05a5f}
+#cancel{background:transparent;color:#c9d1dd;padding:0 8px}
+#cancel:hover{background:rgba(255,255,255,.12);color:#fff}
+body[data-phase="paused"] #timer{color:#ffd27a}
+body[data-phase="failed"] #label{color:#ff8a8f}
+</style></head><body data-phase="idle">
+<div id="bar" role="group" aria-label="录屏控制">
+ <span id="dot" aria-hidden="true"></span><span id="label" role="status">准备录制</span><span id="timer">00:00</span><span id="note">仅画面 · 无声音</span><span class="grow"></span><button id="toggle" type="button" hidden>暂停</button><button id="stop" type="button" hidden>停止并保存</button><button id="cancel" type="button">取消</button>
+</div>
+<video id="preview" muted playsinline hidden></video><canvas id="stage" hidden></canvas>
+<script src="quick-record-core.cjs"></script><script src="quick-record-renderer.js"></script>
+</body></html>
