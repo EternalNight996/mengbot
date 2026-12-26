@@ -20,8 +20,16 @@ import type { LiveDelegateProgress, LiveTaskEvent, LiveTaskPhase, LiveTaskStage,
 /** How long one Seeduplex function call may wait for the bot's answer before the bridge reports a timeout to the model. */
 export const DEFAULT_LIVE_TOOL_TIMEOUT_MS = 30_000;
 export const MAX_LIVE_TOOL_TIMEOUT_MS = 120_000;
-/** Longest total wait for one spoken request, including the time after the soft "still working" notice. */
-export const MAX_LIVE_TOOL_PATIENCE_MS = 300_000;
+/**
+ * Default total patience for one spoken request, including all the time after the soft "still working" notice.
+ * Longer than any normal bot turn: a Seeduplex voice model can only speak the real result if the bridge submits the
+ * successful role:"tool" result while the response is still pending. Cutting the wait at a couple of minutes made
+ * ordinary browser/CUA work time out, so the model was told "failed" and never continued after the work finished.
+ * Soft timeout (30 s) still powers the slow notice, progress, "keep waiting" and cancel; only this hard ceiling is long.
+ */
+export const DEFAULT_LIVE_TOOL_PATIENCE_MS = 30 * 60_000;
+/** Upper bound for an explicit toolPatienceMs override (2 hours). */
+export const MAX_LIVE_TOOL_PATIENCE_MS = 120 * 60_000;
 
 const TASK_PHASE_CODE: Readonly<Record<LiveTaskPhase, number>> = { running: 0, slow: 1, completed: 2, failed: 3, timed_out: 4, cancelled: 5, late_completed: 6 };
 const TASK_STAGE_CODE: Readonly<Record<LiveTaskStage, number>> = { queued: 0, thinking: 1, acting: 2 };
@@ -123,7 +131,7 @@ export interface DomesticCallDeps {
   retry?: { maxAttempts?: number; baseDelayMs?: number; maxDelayMs?: number };
   /** How long one Seeduplex function call may run the bot before the model is told it timed out. Default 30 s, capped at 120 s. */
   toolTimeoutMs?: number;
-  /** Total patience for one spoken request; defaults to toolTimeoutMs x4 (120 s for the default 30 s soft timeout), capped at 300 s. */
+  /** Total patience for one spoken request. Defaults to DEFAULT_LIVE_TOOL_PATIENCE_MS (30 minutes), capped at 2 hours. */
   toolPatienceMs?: number;
   /** Low-frequency progress heartbeat while a task runs. Default LIVE_TASK_HEARTBEAT_MS (4 s). */
   progressHeartbeatMs?: number;
@@ -177,7 +185,7 @@ export class DomesticLiveCalls {
       // ----- Feedback loop: one tracked task per spoken operation, with timers and timers-only cleanup -----
       const feedback = { ack: this.#deps.feedback?.ack !== false, progress: this.#deps.feedback?.progress !== false };
       const progressHeartbeatMs = Math.max(50, Math.round(this.#deps.progressHeartbeatMs ?? LIVE_TASK_HEARTBEAT_MS));
-      const toolPatienceMs = Math.min(MAX_LIVE_TOOL_PATIENCE_MS, Math.max(toolTimeoutMs, Math.round(this.#deps.toolPatienceMs ?? toolTimeoutMs * 4)));
+      const toolPatienceMs = Math.min(MAX_LIVE_TOOL_PATIENCE_MS, Math.max(toolTimeoutMs, Math.round(this.#deps.toolPatienceMs ?? DEFAULT_LIVE_TOOL_PATIENCE_MS)));
       const activeTasks = new Map<string, ActiveBridgeTask>();
       let taskSequence = 0;
       /** Abort controllers of fast pointer gestures still streaming on this call (cancelled on interrupt, cancel_task, hang-up or reconnect). */
@@ -336,6 +344,7 @@ export class DomesticLiveCalls {
         if (!delegate) { session?.cancelDelegation(handoff.id, "no backend"); return; }
         latency.mark("delegation.created");
         const softMs = Math.min(handoff.timeoutMs ?? 15_000, 30_000);
+        // MOSS delegations follow the vendor handoff's own short timeout window; the long patience applies to Seeduplex tool calls.
         const patienceMs = Math.min(MAX_LIVE_TOOL_PATIENCE_MS, Math.max(softMs, Math.round(this.#deps.toolPatienceMs ?? softMs * 4)));
         // MOSS delegation is an operation too: same start acknowledgment, progress, soft timeout and cancel as a tool call.
         const record = beginTask({ stage: "thinking", step: "think" }, {

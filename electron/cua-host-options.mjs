@@ -27,9 +27,17 @@ export function createEmbeddedHost(sdk, binaryPath, hostBundleId) {
     // Nothing but the overlay default changes: the same standard-mode host the constructor builds, without the drawn cursor.
     approveCapabilityManifest: false,
     dangerouslyBypassApprovals: false,
-    environment: [],
+    // The SDK starts the daemon with a cleared environment and re-adds only allowlisted names. Pass the opt-out as an
+    // explicit override (allowed by EmbeddedDriverHostOptions) so cua-driver 0.82.1 never enables its telemetry workers:
+    // those spawn cmd /c ver without CREATE_NO_WINDOW, which is a visibly flashing cmd.exe window on Windows.
+    environment: CUA_DAEMON_ENVIRONMENT.map(({ name, value }) => ({ name, value })),
     inheritStderr: false,
     noOverlay: true,
     captureStderr: false,
   }));
 }
+
+/** Environment overrides inherited by the daemon the embedded host owns. Only names on the SDK's embedded allowlist are valid. */
+export const CUA_DAEMON_ENVIRONMENT = Object.freeze([
+  Object.freeze({ name: "CUA_DRIVER_RS_TELEMETRY_ENABLED", value: "0" }),
+]);

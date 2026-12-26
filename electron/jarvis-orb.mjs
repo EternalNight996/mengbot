@@ -1,4 +1,4 @@
-// P1 "Jarvis orb": while a Live call runs, the whole main window folds into a small transparent, frameless,
+// P1 "Real-time voice assistant orb": while a Live call runs, the whole main window folds into a small transparent, frameless,
 // always-on-top particle ball that does not take a taskbar slot or cover drawing apps. Main owns the window and its
 // bounds; the page owns the call and publishes a small state frame; the orb window only draws and forwards taps.
 import fs from "node:fs";
@@ -82,7 +82,7 @@ export function createJarvisOrbStore({ file, log = () => {} }) {
           try { fs.unlinkSync(temporary); } catch { /* best effort */ }
         }
       } catch (error) {
-        log("jarvis orb settings save failed: " + (error?.message ?? error));
+        log("[voice-assistant] orb settings save failed: " + (error?.message ?? error));
       }
       return { ...settings, ...(settings.position ? { position: { ...settings.position } } : {}) };
     },
@@ -275,7 +275,7 @@ export function isJarvisOrbWindow(win) {
  * dropped, orb crash, owner shown by the tray or a link, app quit) restores or cleans up exactly once.
  */
 export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = null, file, preloadPath, orbUrl, log = () => {} }) {
-  if (!file) throw new Error("jarvis orb needs a settings file");
+  if (!file) throw new Error("real-time voice assistant orb needs a settings file");
   const store = createJarvisOrbStore({ file, log });
   let session = null;
 
@@ -320,7 +320,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
     detach(self);
     persistRect(rect);
     if (alive(self.orb)) {
-      try { self.orb.destroy(); } catch (error) { log("jarvis orb destroy failed: " + (error?.message ?? error)); }
+      try { self.orb.destroy(); } catch (error) { log("[voice-assistant] orb destroy failed: " + (error?.message ?? error)); }
     }
     void reason;
   }
@@ -335,7 +335,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
     if (self.showTimer) clearTimeout(self.showTimer);
     detach(self);
     if (alive(self.orb)) {
-      try { self.orb.destroy(); } catch (error) { log("jarvis orb destroy failed: " + (error?.message ?? error)); }
+      try { self.orb.destroy(); } catch (error) { log("[voice-assistant] orb destroy failed: " + (error?.message ?? error)); }
     }
     persistRect(rect);
     const owner = self.owner;
@@ -355,7 +355,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
         owner.focus?.();
       }
     } catch (error) {
-      log("jarvis orb restore failed: " + (error?.message ?? error));
+      log("[voice-assistant] orb restore failed: " + (error?.message ?? error));
     }
   }
 
@@ -377,7 +377,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
     try {
       win = new BrowserWindow(orbWindowOptions({ bounds, preload: preloadPath, alwaysOnTop: settings.alwaysOnTop !== false }));
     } catch (error) {
-      log("jarvis orb window failed: " + (error?.message ?? error));
+      log("[voice-assistant] orb window failed: " + (error?.message ?? error));
       return { ok: false, reason: "window-failed" };
     }
     orbWindows.add(win);
@@ -429,7 +429,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
       win.webContents.setWindowOpenHandler?.(() => ({ action: "deny" }));
       win.webContents.on("will-navigate", (event) => event.preventDefault());
     } catch (error) {
-      log("jarvis orb setup failed: " + (error?.message ?? error));
+      log("[voice-assistant] orb setup failed: " + (error?.message ?? error));
     }
 
     const showOrb = () => {
@@ -442,7 +442,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
         // Hide the main window only once the ball is actually on screen, so a failed orb never leaves a blank desktop.
         if (alive(owner)) owner.hide();
       } catch (error) {
-        log("jarvis orb show failed: " + (error?.message ?? error));
+        log("[voice-assistant] orb show failed: " + (error?.message ?? error));
         restore("show-failed");
       }
     };
@@ -452,7 +452,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
 
     win.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _url, isMainFrame) => {
       if (isMainFrame === false || errorCode === -3 || session !== self) return;
-      log("jarvis orb page failed to load: " + (errorDescription ?? errorCode));
+      log("[voice-assistant] orb page failed to load: " + (errorDescription ?? errorCode));
       restore("orb-load-failed");
     });
     win.webContents.on("render-process-gone", () => {
@@ -471,12 +471,12 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
       if (loading && typeof loading.catch === "function") {
         loading.catch((error) => {
           if (session !== self) return;
-          log("jarvis orb load failed: " + (error?.message ?? error));
+          log("[voice-assistant] orb load failed: " + (error?.message ?? error));
           restore("orb-load-failed");
         });
       }
     } catch (error) {
-      log("jarvis orb load failed: " + (error?.message ?? error));
+      log("[voice-assistant] orb load failed: " + (error?.message ?? error));
       restore("orb-load-failed");
     }
     return { ok: true };
@@ -587,7 +587,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
           // Keep the current anchors while the ball grows: the renderer already matches them, so no mid-slider flip is needed.
           self.orb.setBounds(self.expanded ? expandedOrbBounds(resized, display.workArea, ORB_LAYOUT, self.placement) : resized);
         } catch (error) {
-          log("jarvis orb resize failed: " + (error?.message ?? error));
+          log("[voice-assistant] orb resize failed: " + (error?.message ?? error));
         }
       }
       if (next.rememberPosition) {
@@ -599,7 +599,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
       const wantTop = next.alwaysOnTop !== false;
       if (self.alwaysOnTop !== wantTop) {
         self.alwaysOnTop = wantTop;
-        try { if (wantTop) self.orb.setAlwaysOnTop(true, ORB_ALWAYS_ON_TOP_LEVEL); else self.orb.setAlwaysOnTop(false); } catch (error) { log("jarvis orb always-on-top change failed: " + (error?.message ?? error)); }
+        try { if (wantTop) self.orb.setAlwaysOnTop(true, ORB_ALWAYS_ON_TOP_LEVEL); else self.orb.setAlwaysOnTop(false); } catch (error) { log("[voice-assistant] orb always-on-top change failed: " + (error?.message ?? error)); }
       }
     }
     const saved = store.save(next);
@@ -630,7 +630,7 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
     try {
       Menu.buildFromTemplate(template).popup({ window: win });
     } catch (error) {
-      log("jarvis orb menu failed: " + (error?.message ?? error));
+      log("[voice-assistant] orb menu failed: " + (error?.message ?? error));
     }
   }
 

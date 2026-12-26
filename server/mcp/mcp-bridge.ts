@@ -22,6 +22,8 @@ export function runLivenessProbe(probe: BridgeLiveness, timeoutMs = PROBE_TIMEOU
       shell: false,
       env: env ?? { ...process.env, PATH: augmentedPath() },
       stdio: ["ignore", "ignore", "ignore"],
+      // Console programs (node, npx-resolved CLIs, cua-driver) must not flash a window when the desktop server probes them.
+      windowsHide: true,
     });
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
@@ -352,6 +354,8 @@ export function runMcpBridge(options: BridgeOptions): void {
     shell: false,
     env,
     stdio: ["pipe", "pipe", "pipe"],
+    // This bridge runs inside the windowless desktop server; every MCP tool server it owns is a hidden background child.
+    windowsHide: true,
   });
 
   // docker may exit before it drains stdin; pipe() leaves this error unhandled.

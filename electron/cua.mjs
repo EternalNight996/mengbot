@@ -242,8 +242,11 @@ async function startEmbedded(binary, signal) {
       throw new Error(`${missing || "macOS permissions"} required; grant access in System Settings and restart MengBot`);
     }
   }
-  // The native SDK owns the child lifecycle but exposes no windowsHide option. The host is created with the agents'
-  // overlay off (--no-overlay) so CUA shows the native system pointer instead of cua-driver's small drawn cursor.
+  // The native SDK owns the child lifecycle; it starts the daemon with CREATE_NO_WINDOW on a console-less host and
+  // the packaged daemon is the GUI-subsystem background copy (see scripts/cua-windows-background.mjs). createEmbeddedHost
+  // also passes the telemetry opt-out explicitly so child workers never run the un-hidden cmd /c ver probe in 0.82.1.
+  // The host is created with the agents' overlay off (--no-overlay) so CUA shows the native system pointer instead of
+  // cua-driver's small drawn cursor.
   const host = createEmbeddedHost(sdk, resolveEmbeddedDriverBinary(binary), HOST_BUNDLE_ID);
   try {
     const conn = await host.start({ signal });
@@ -356,6 +359,7 @@ export async function cuaPermissionsStatus() {
     killSignal: "SIGKILL",
     maxBuffer: 65_536,
     env: { ...process.env, ...CUA_ENV },
+    windowsHide: true,
   }).catch((error) => ({ stdout: error.stdout }));
   try {
     return { available: true, ...JSON.parse(out.stdout) };

@@ -1,4 +1,4 @@
-// Headless host for the Jarvis orb (mounted once at the app root, like LiveCallHost): while the orb is out it streams
+// Headless host for the real-time voice assistant orb (mounted once at the app root, like LiveCallHost): while the orb is out it streams
 // the running call's state and levels to main, and carries the orb's mute / hang up taps back to the existing call code.
 // It also owns the renderer half of Alt+Space (start / switch a call) and the once-per-call automatic fold into the orb.
 import { useEffect, useRef, useState } from "react";

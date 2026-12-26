@@ -176,7 +176,12 @@ describe("building the saved role and the single PATCH body", () => {
     expect(initialLiveDraft(live(), undefined).allowCallActions).toBe(false);
     expect(draft.readTypedReplies).toBe(true);
     expect(draft.idleMinutes).toBe(5);
-    expect(draft.dirtyRoles || draft.dirtyAllow || draft.dirtyRead || draft.dirtyIdle).toBe(false);
+    // Messages sent during a live call interject by default; older configs without the field seed the same way.
+    expect(draft.callFollowUp).toBe("steer");
+    expect(initialLiveDraft(live({ callFollowUp: undefined }), "atlas").callFollowUp).toBe("steer");
+    expect(initialLiveDraft(live({ callFollowUp: "queue" }), "atlas").callFollowUp).toBe("queue");
+    expect(initialLiveDraft(live({ callFollowUp: "steer" }), "atlas").callFollowUp).toBe("steer");
+    expect(draft.dirtyRoles || draft.dirtyAllow || draft.dirtyFollowUp || draft.dirtyRead || draft.dirtyIdle).toBe(false);
     const saved = initialLiveDraft(live({
       allowCallActions: { atlas: true, other: false }, readTypedReplies: false, idleMinutes: 15,
       roles: { atlas: { name: "小梦", memory: { historyTurns: 5, historyChars: 6000, includeLongTerm: false, rememberCall: false } } },
@@ -210,6 +215,15 @@ describe("building the saved role and the single PATCH body", () => {
 
     const idleDraft = { ...initialLiveDraft(base, "atlas"), idleMinutes: 30, dirtyIdle: true };
     expect(buildLiveSavePatch(base, "atlas", idleDraft)).toEqual({ idleMinutes: 30 });
+
+    // Follow-up style travels alone, and an explicit queue choice writes the value; switching back writes steer.
+    const followDraft = { ...initialLiveDraft(base, "atlas"), callFollowUp: "queue" as const, dirtyFollowUp: true };
+    expect(buildLiveSavePatch(base, "atlas", followDraft)).toEqual({ callFollowUp: "queue" });
+    const queuedBase = live({ callFollowUp: "queue" });
+    expect(initialLiveDraft(queuedBase, "atlas").callFollowUp).toBe("queue");
+    const backToSteer = { ...initialLiveDraft(queuedBase, "atlas"), callFollowUp: "steer" as const, dirtyFollowUp: true };
+    expect(buildLiveSavePatch(queuedBase, "atlas", backToSteer)).toEqual({ callFollowUp: "steer" });
+    expect(buildLiveSavePatch(queuedBase, "atlas", initialLiveDraft(queuedBase, "atlas"))).toBeNull();
   });
 
   it("merges role, permission and global edits into one body and mirrors the active track at the top level", () => {
@@ -255,5 +269,7 @@ describe("building the saved role and the single PATCH body", () => {
     expect(liveDraftSource({ ...base })).toBe(liveDraftSource(base));
     expect(liveDraftSource({ ...base, readTypedReplies: false })).not.toBe(liveDraftSource(base));
     expect(liveDraftSource({ ...base, roles: { atlas: { name: "新名" } } })).not.toBe(liveDraftSource(base));
+    expect(liveDraftSource({ ...base, callFollowUp: "queue" })).not.toBe(liveDraftSource(base));
+    expect(liveDraftSource({ ...base, callFollowUp: undefined })).toBe(liveDraftSource(base));
   });
 });

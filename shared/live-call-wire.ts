@@ -131,6 +131,14 @@ export interface LiveActiveVoice {
   readonly voices: readonly LiveVoiceOption[];
 }
 
+/** What a message sent during a live call does when the bot is already busy with a turn. */
+export type LiveCallFollowUp = "steer" | "queue";
+/** Missing / legacy / unknown values mean the new default: interject into the running turn. */
+export const LIVE_CALL_FOLLOW_UP_DEFAULT: LiveCallFollowUp = "steer";
+export function liveCallFollowUp(value: unknown): LiveCallFollowUp {
+  return value === "queue" ? "queue" : LIVE_CALL_FOLLOW_UP_DEFAULT;
+}
+
 /** Non-secret Live settings, as GET /api/config and PATCH /api/live/settings report them. */
 export interface LiveSettings {
   /** A Live call has everything it needs: a key (`keySource` says which; never the key itself) and, for Azure, a valid endpoint and deployment. */
@@ -157,4 +165,7 @@ export interface LiveSettings {
    * bot, or an older config without this map) may act; only an explicit `false` for that bot turns it off. Server-enforced:
    * when off, no tools are offered to the voice model and any tool call that still arrives is refused without running anything. */
   allowCallActions?: Record<string, boolean>;
+  /** Messages sent during a live call while the bot is busy: "steer" (default) interjects into the running turn,
+   * "queue" keeps the old wait-until-after-this-turn behaviour. Engines that cannot steer fall back to queueing. */
+  callFollowUp?: LiveCallFollowUp;
 }

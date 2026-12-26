@@ -131,6 +131,8 @@ async function refreshTailnetNameOnce(
           // large tailnet with ENOBUFS, which would read as "not installed".
           maxBuffer: 16 * 1024 * 1024,
           env: tailscaleEnvironment(),
+          // Background MagicDNS refresh polls tailscale.exe; a console window on each poll would steal focus from calls.
+          windowsHide: true,
         },
         (error, stdout) => {
           if (error) {

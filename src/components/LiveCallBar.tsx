@@ -15,6 +15,8 @@ import { enterJarvisOrb, jarvisOrbSupported } from "@/lib/jarvis-orb-bridge";
 import type { LiveCallState, LiveClient } from "../../shared/wire";
 import { LiveRoleDialog } from "./LiveRoleDialog";
 import { OpenSystemSettings } from "./OpenSystemSettings";
+import { HotkeyTooltip, useHotkeyTip } from "./HotkeyTooltip";
+import { jarvisHotkeyKeys } from "@/lib/jarvis-hotkey";
 
 export type LiveCallBarView =
   | { kind: "local"; title: string; caption: string; heard: string; muted: boolean; ending: boolean; hint: string | null }
@@ -95,6 +97,11 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
   const gearRef = useRef<HTMLButtonElement>(null);
   const view = liveCallBarView({ bot, media, server: state.liveCall, now });
   const kind = view?.kind;
+  // Only the desktop app's own page has the orb bridge; a browser preview, a remote server page or an older desktop keeps the button hidden.
+  const orbAvailable = jarvisOrbSupported();
+  // On a running call the Float button is the same real-time voice assistant shortcut's other action: show the keys that really answer.
+  const hotkeyTip = useHotkeyTip(orbAvailable && view?.kind === "local" && !view.ending && typeof window !== "undefined" && typeof window.ogb?.jarvis?.hotkeyInfo === "function");
+  const hotkeyCap = jarvisHotkeyKeys(hotkeyTip.enabled ? hotkeyTip.hotkey : null);
 
   useEffect(() => {
     if (kind !== "local") return;
@@ -160,8 +167,6 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
   const taskWaitingChoice = task !== null && (task.phase === "slow" || task.phase === "timed_out");
   const taskCanCancel = task !== null && (taskBusy || task.phase === "timed_out");
   const isMac = isMacPlatform();
-  // Only the desktop app's own page has the orb bridge; a browser preview, a remote server page or an older desktop keeps the button hidden.
-  const orbAvailable = jarvisOrbSupported();
   const floatOrb = async () => {
     setOrbError(null);
     const result = await enterJarvisOrb();
@@ -232,8 +237,11 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
           <button
             type="button"
             data-call-jarvis
+            {...hotkeyTip.hoverProps}
             aria-label={t("call.live.jarvis")}
-            title={t("call.live.jarvisHint")}
+            aria-describedby={hotkeyTip.describedBy}
+            aria-keyshortcuts={hotkeyCap.kind === "keys" ? hotkeyCap.accelerator : undefined}
+            title={hotkeyTip.enabled ? undefined : t("call.live.jarvisHint")}
             disabled={view.ending}
             className={cn(button, "text-ink-secondary hover:text-ink disabled:opacity-60")}
             onClick={() => void floatOrb()}
@@ -242,6 +250,7 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
             <span className="hidden sm:inline">{t("call.live.jarvis")}</span>
           </button>
         )}
+        <HotkeyTooltip id={hotkeyTip.tooltipId} open={hotkeyTip.open} hotkey={hotkeyTip.hotkey} variant="float" placement="top" align="end" />
         <button
           ref={gearRef}
           type="button"

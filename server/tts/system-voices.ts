@@ -16,7 +16,13 @@ export function systemVoicesAvailable(platform: string = process.platform): bool
 
 export type Runner = (file: string, args: string[], timeout: number, env?: NodeJS.ProcessEnv) => Promise<{ stdout: string }>;
 
-const defaultRun: Runner = (file, args, timeout, env) => execFileAsync(file, args, { timeout, maxBuffer: 4 * 1024 * 1024, ...(env ? { env } : {}) });
+const defaultRun: Runner = (file, args, timeout, env) => execFileAsync(file, args, {
+  timeout,
+  maxBuffer: 4 * 1024 * 1024,
+  ...(env ? { env } : {}),
+  // Windows system voices list and synthesize through powershell.exe; never show its console during a call.
+  windowsHide: true,
+});
 
 const WINDOWS_LIST_SCRIPT = [
   "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)",

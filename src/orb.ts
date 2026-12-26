@@ -506,7 +506,7 @@ let displayColors: OrbColors = orbColors(orbTheme("idle"));
 /**
  * Orbit geometry actually on screen. Each activity asks for a different pose (thinking pulls the whole particle field in
  * to ~0.6 R and spins ~10x faster than idle); drawing that target directly made every state change -- for example clicking
- * Mute while Jarvis is thinking -- teleport the particles. The displayed pose follows the target smoothly instead.
+ * Mute while the real-time voice assistant is thinking -- teleport the particles. The displayed pose follows the target smoothly instead.
  */
 let displayMotion: OrbMotionPose | null = null;
 

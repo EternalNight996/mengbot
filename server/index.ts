@@ -221,7 +221,8 @@ import { createCallTranscriptWriteback } from "./live/call-writeback.ts";
 import { seeduplexBridgeTools } from "./live/live-bridge-tool.ts";
 import { createLiveFastTool } from "./live/live-fast-tool.ts";
 import { createDesktopFastInputTransport, type FastParentPort } from "./live/live-fast-input.ts";
-import { waitForLiveAnswer } from "./live/live-answer.ts";
+import { planLiveReceipt, terminalReplyIds, waitForLiveAnswer } from "./live/live-answer.ts";
+import { liveCallFollowUp } from "../shared/live-call-wire.ts";
 import { createLiveLatencyTrace } from "../shared/live-latency.ts";
 import { liveCallActionsAllowed, liveVoiceTrackFor, resolveLiveRole } from "../shared/live-role.ts";
 import { resolveLiveCallMemory } from "../shared/live-memory.ts";
@@ -5501,6 +5502,11 @@ const domesticLiveCalls = new DomesticLiveCalls({
       try { void Promise.resolve(interruptDirectThread(botId, threadId, "live call interrupted by user")).catch(() => undefined); } catch { /* runtime may already be busy */ }
     };
     if (signal?.aborted) onAbort(); else signal?.addEventListener("abort", onAbort, { once: true });
+    // Snapshot before sending: a bot reply already marked terminal now belongs to an older turn and must never be
+    // mistaken for the answer to a steered follow-up. A still-streaming reply has no turnTerminal yet and stays eligible.
+    const terminalBaselineIds = terminalReplyIds(store.messagesFor(threadId));
+    const ownerBeforeSend = directRequestOwners.get(threadId)?.messageId;
+    const followUp = liveCallFollowUp(cfg.live?.callFollowUp);
     const receipt = await acceptDirectSend({
       botId, threadId, text: objective,
       sendId: `live-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -5509,20 +5515,25 @@ const domesticLiveCalls = new DomesticLiveCalls({
       via: "call",
       ...(callId ? { callId } : {}),
       personPresent: true,
-      // A spoken request that arrives while the bot is busy waits as its own queued message, so the reply can be matched
-      // to this request by its request message id. (A steered line would share the running turn and its request id.)
-      followUp: "queue",
+      // "steer" (the default, also for configs saved before this field existed) folds a message spoken while the bot is
+      // busy into its running turn when the engine supports it; acceptDirectSend falls back to queueing when it cannot.
+      // Explicit "queue" keeps the old wait-until-after-this-turn behaviour.
+      followUp,
     });
-    latency.mark("delegate.accepted", { fields: { queued: "queued" in receipt, steered: !("queued" in receipt) && receipt.steered === true } });
-    if (!("queued" in receipt) && receipt.steered) {
-      console.warn("[live] call request was steered into a running turn; its reply cannot be matched to this request");
-      latency.mark("delegate.unmatched", { since: ["delegate.start"] });
-      return null;
+    const steerOwnerId = directRequestOwners.get(threadId)?.messageId ?? ownerBeforeSend;
+    const plan = planLiveReceipt(receipt, terminalBaselineIds, steerOwnerId);
+    const queuedReceipt = plan.mode === "queued";
+    const steeredReceipt = plan.mode === "steered";
+    latency.mark("delegate.accepted", { fields: { queued: queuedReceipt, steered: steeredReceipt, steerRequested: followUp === "steer" } });
+    // Accepted and queued requests are matched by their own user row id (a queued row appears later carrying queueId).
+    // A steered request has no reply of its own: it shares the final reply of the turn it joined, or of a fresh turn if
+    // the runtime later requeues that same row. A confirmed steer is no longer treated as unmatched.
+    const requestMessageId = plan.requestMessageId;
+    const queueId = plan.queueId;
+    const waitForSteered = plan.waitForSteered;
+    if (waitForSteered) {
+      latency.mark("delegate.steered", { since: ["delegate.accepted"], fields: { baselineTerminal: terminalBaselineIds.length, ownerKnown: steerOwnerId !== undefined } });
     }
-    // The request message this answer must point at: the message just accepted, or, for a queued request, the user row
-    // that appears later carrying the queue id.
-    const requestMessageId: string | undefined = "message" in receipt ? receipt.message.id : undefined;
-    const queueId: string | undefined = "queued" in receipt ? receipt.queueId : undefined;
     latency.mark("delegate.waiting", { since: ["delegate.accepted"] });
     try {
       // Event-driven: the store announces every appended or patched message, so the terminal text answering THIS request
@@ -5533,19 +5544,20 @@ const domesticLiveCalls = new DomesticLiveCalls({
         threadId,
         ...(requestMessageId !== undefined ? { requestMessageId } : {}),
         ...(queueId !== undefined ? { queueId } : {}),
+        ...(waitForSteered !== undefined ? { waitForSteered } : {}),
         timeoutMs: waitTimeoutMs,
         ...(signal ? { signal } : {}),
         ...(onProgress ? { onProgress } : {}),
       });
       if (answer) {
-        latency.mark("delegate.answer_visible", { since: ["delegate.accepted", "delegate.waiting", "delegate.start"], fields: { chars: answer.length } });
+        latency.mark("delegate.answer_visible", { since: ["delegate.accepted", "delegate.waiting", "delegate.start"], fields: { chars: answer.length, steered: waitForSteered !== undefined } });
         return answer;
       }
       if (signal?.aborted) {
         latency.mark("delegate.cancelled", { since: ["delegate.accepted", "delegate.waiting"], fields: { userCancel: signal.reason === "user-cancel" } });
         return null;
       }
-      latency.mark("delegate.timeout", { since: ["delegate.accepted", "delegate.waiting"], fields: { chars: 0, waitedMs: waitTimeoutMs } });
+      latency.mark("delegate.timeout", { since: ["delegate.accepted", "delegate.waiting"], fields: { chars: 0, waitedMs: waitTimeoutMs, steered: waitForSteered !== undefined } });
       return null;
     } finally {
       signal?.removeEventListener("abort", onAbort);

@@ -1,4 +1,5 @@
 import type { LiveActiveVoice, LiveKeySource, LiveSettings } from "../../shared/wire.ts";
+import { liveCallFollowUp } from "../../shared/live-call-wire.ts";
 import { liveTrackVoices, liveVoiceTrackFor } from "../../shared/live-role.ts";
 import { saveConfig, syncCredentialEnv, type AppConfig } from "../config.ts";
 import { azureLiveEndpoint, LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY, openAiLiveEndpoint, type LiveEndpoint } from "./live-call.ts";
@@ -278,5 +279,7 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
     ...(activeVoice ? { activeVoice } : {}),
     // Per-bot action permission map, echoed so the UI can show and edit it. Absent = every bot on by default; explicit false = off for that bot.
     ...(allowCallActions && Object.keys(allowCallActions).length ? { allowCallActions: { ...allowCallActions } } : {}),
+    // Missing or older config means the default: messages sent during a call interject into the bot's running turn.
+    callFollowUp: liveCallFollowUp(cfg.live?.callFollowUp),
   };
 }

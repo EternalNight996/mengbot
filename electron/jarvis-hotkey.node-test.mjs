@@ -19,7 +19,7 @@ function fakeShortcuts({ refuse = new Set(), busy = new Set(), throws = new Set(
   };
 }
 
-test("Alt+Space is the primary Jarvis accelerator and the only one registered when it is free", () => {
+test("Alt+Space is the primary real-time voice assistant accelerator and the only one registered when it is free", () => {
   const shortcuts = fakeShortcuts();
   let pressed = 0;
   const registration = registerJarvisHotkey({ globalShortcut: shortcuts, onPress: () => { pressed += 1; } });
@@ -49,6 +49,8 @@ test("when Windows or another app owns Alt+Space, registration falls back to Ctr
     assert.equal(registration.info().label, "Ctrl + Alt + Space");
     assert.ok(registration.info().failures.some((item) => item.accelerator === "Alt+Space"));
     assert.ok(logs.some((line) => line.includes("fallback") && line.includes("Control+Alt+Space")));
+    assert.ok(logs.every((line) => line.startsWith("[voice-assistant]")), "hotkey logs use the new voice-assistant prefix");
+    assert.ok(!logs.some((line) => /jarvis/i.test(line)));
     shortcuts.registered.get("Control+Alt+Space")();
     assert.equal(pressed, 1);
     registration.dispose();
@@ -66,6 +68,8 @@ test("when both accelerators are taken nothing crashes, the failure is logged, a
   assert.equal(registration.info().registered, null);
   assert.equal(registration.info().failures.length, 2);
   assert.ok(logs.some((line) => line.includes("no global hotkey")));
+  assert.ok(logs.every((line) => line.startsWith("[voice-assistant]")));
+  assert.ok(logs.some((line) => line.includes("Float button") && !/jarvis/i.test(line)));
   registration.dispose();
 });
 
@@ -75,6 +79,7 @@ test("a throwing press handler is contained and labels read naturally", () => {
   const registration = registerJarvisHotkey({ globalShortcut: shortcuts, onPress: () => { throw new Error("boom"); }, log: (line) => logs.push(line) });
   assert.doesNotThrow(() => shortcuts.registered.get("Alt+Space")());
   assert.ok(logs.some((line) => line.includes("boom")));
+  assert.ok(logs.every((line) => line.startsWith("[voice-assistant]")));
   assert.equal(acceleratorLabel("Control+Alt+Space"), "Ctrl + Alt + Space");
   assert.equal(acceleratorLabel("Alt+Space"), "Alt + Space");
   assert.equal(acceleratorLabel(""), "");

@@ -430,7 +430,7 @@ const __APP_VERSION__: string;
       talkShortcut?: import("../../electron/talk-shortcut.mjs").TalkShortcutBridge;
       /** A call holds the microphone, so the talk shortcut waits. */
       callActive?(active: boolean): Promise<void>;
-      /** This app's own page (and My Cloud once it is home): the Jarvis orb that holds a running Live call while the main window is hidden. Absent in a browser and on older desktops. */
+      /** This app's own page (and My Cloud once it is home): the real-time voice assistant orb that holds a running Live call while the main window is hidden. Absent in a browser and on older desktops. */
       jarvis?: {
         start(): Promise<{ ok: boolean; already?: boolean; reason?: string }>;
         stop(): Promise<{ ok: boolean }>;

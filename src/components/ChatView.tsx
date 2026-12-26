@@ -47,6 +47,7 @@ import { gatewayFailureKind, GATEWAY_TOPUP_URL, type GatewayFailureKind } from "
 import { openExternalLink } from "@/lib/app-links";
 import { TrialCreditNotice } from "./TrialCreditNotice";
 import { PartlyDoneRow } from "./PartlyDoneRow";
+import { stepsForPartialTurn, type TimelineStep } from "@/lib/turn-timeline";
 import { DeliveryCard } from "./DeliveryCard";
 import { dismissDelivery, useThreadDelivery } from "@/state/delivery";
 import { isPureLeakedSystemHarnessMessage, stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
@@ -337,12 +338,14 @@ function TrialCreditFailedRow({ kind, onRetry }: { kind: TrialCreditRefusal; onR
   return <ErrorRow message={t(TRIAL_CREDIT_LINE[kind])} action={{ label: t("chat.error.connectOwnAi"), onClick: () => dispatch({ type: "toggleAppSettings", open: true, section: "engines" }) }} />;
 }
 
-export function FailedTurnRow({ tool, engine, onRetry, botId, threadId }: {
+export function FailedTurnRow({ tool, engine, onRetry, botId, threadId, steps }: {
   tool: NonNullable<Message["tool"]>;
   engine: InstanceInfo | undefined;
   onRetry?: () => void;
   botId?: string;
   threadId?: string;
+  /** Real steps of this turn for the partly done card; absent when the caller only has the failure row. */
+  steps?: readonly TimelineStep[];
 }) {
   const resume = useLimitResetContinue(botId, threadId, tool.limitResetsAt);
   if (tool.place && botId) return <PlaceFailedRow place={tool.place} botId={botId} threadId={threadId} onRetry={onRetry} />;
@@ -352,7 +355,7 @@ export function FailedTurnRow({ tool, engine, onRetry, botId, threadId }: {
   const gateway = gatewayFailureKind(failedTurnCause(tool.name));
   if (gateway) return <GatewayFailedRow kind={gateway} onRetry={onRetry} />;
   const cause = failedTurnCause(tool.name) ?? tool.name;
-  if (tool.partial) return <PartlyDoneRow cause={cause} onRetry={onRetry} />;
+  if (tool.partial) return <PartlyDoneRow cause={cause} onRetry={onRetry} steps={steps} />;
   const signedOut = signedOutEngine(tool, engine);
   return (
     <ErrorRow
@@ -748,7 +751,7 @@ const MessagesList = memo(function MessagesList({
   onRegenerate: () => void;
   onReply: (message: Message) => void;
 }) {
-  const { botId, threadId, botName, botColor, bots, hasMore, focus, showToolCalls, locale, simple = false } = useChatRows(), busy = use(ChatBusyContext);
+  const { botId, threadId, botName, botColor, bots, hasMore, focus, showToolCalls, locale, simple = false } = useChatRows(), busy = use(ChatBusyContext), liveTools = use(LiveToolsContext);
   // A finished turn keeps the bot's progress lines and folds only its tool steps under "Worked for", in both modes.
   const items = useMemo(() => groupTranscript(messages), [messages, locale]);
   const newestMessageId = messages.at(-1)?.id;
@@ -818,6 +821,11 @@ const MessagesList = memo(function MessagesList({
               if (m.dataResult) return <DataResultChip message={m} />;
               if (isStatusActivity(m)) return <StatusActivityRow message={m} />;
               if (m.tool && failedTurnCause(m.tool.name) !== null) {
+                // A partly done turn gathers the real tool rows recorded for its turn (the full transcript, not just the
+                // windowed rows), so the timeline shows true steps and progress; without them it degrades to one step.
+                const partialSteps = m.tool.partial
+                  ? stepsForPartialTurn(transcript, m.id, failedTurnCause(m.tool.name) ?? m.tool.name, liveTools)
+                  : undefined;
                 return (
                   <FailedTurnRow
                     tool={m.tool}
@@ -825,6 +833,7 @@ const MessagesList = memo(function MessagesList({
                     botId={botId}
                     threadId={threadId}
                     onRetry={m.id === lookups.retryableId && canRetryLast ? onRegenerate : undefined}
+                    steps={partialSteps}
                   />
                 );
               }

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { jarvisHotkeyText } from "@/lib/jarvis-hotkey";
 import type { JarvisHotkeyInfo } from "@/lib/jarvis-orb-bridge";
 
-/** Call settings note: tells the person which global accelerator actually summons Jarvis (and when a fallback is in use). */
+/** Call settings note: tells the person which global accelerator actually summons the real-time voice assistant (and when a fallback is in use). */
 export function JarvisHotkeyHint() {
   const [info, setInfo] = useState<JarvisHotkeyInfo | null | undefined>(undefined);
   useEffect(() => {

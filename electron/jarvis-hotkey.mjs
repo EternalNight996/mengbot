@@ -1,4 +1,4 @@
-// Global keyboard summon for the Jarvis orb: one press starts a Live call (or returns to the running one) and folds the
+// Global keyboard summon for the real-time voice assistant orb: one press starts a Live call (or returns to the running one) and folds the
 // main window into the orb. Windows reserves Alt+Space for the window menu, and other apps (PowerToys Run, input methods)
 // may hold it too, so registration is best-effort with one documented fallback and never throws into app startup.
 
@@ -16,7 +16,7 @@ export function acceleratorLabel(accelerator) {
  */
 export function registerJarvisHotkey({ globalShortcut, onPress, log = () => {} }) {
   const failures = [];
-  const safe = (what, run) => { try { return run(); } catch (error) { log("[jarvis] hotkey " + what + " failed: " + (error?.message ?? error)); return false; } };
+  const safe = (what, run) => { try { return run(); } catch (error) { log("[voice-assistant] hotkey " + what + " failed: " + (error?.message ?? error)); return false; } };
   for (const [accelerator, role] of [[JARVIS_HOTKEYS.primary, "primary"], [JARVIS_HOTKEYS.fallback, "fallback"]]) {
     const available = safe("probe " + accelerator, () => (typeof globalShortcut.isRegistered === "function" ? !globalShortcut.isRegistered(accelerator) : true));
     if (!available) {
@@ -26,7 +26,7 @@ export function registerJarvisHotkey({ globalShortcut, onPress, log = () => {} }
     let registered = false;
     try {
       registered = globalShortcut.register(accelerator, () => {
-        try { onPress(); } catch (error) { log("[jarvis] hotkey action failed: " + (error?.message ?? error)); }
+        try { onPress(); } catch (error) { log("[voice-assistant] hotkey action failed: " + (error?.message ?? error)); }
       }) === true;
     } catch (error) {
       failures.push({ accelerator, reason: error?.message ?? String(error) });
@@ -34,12 +34,12 @@ export function registerJarvisHotkey({ globalShortcut, onPress, log = () => {} }
     }
     if (!registered) {
       if (!failures.some((item) => item.accelerator === accelerator)) failures.push({ accelerator, reason: "refused" });
-      log("[jarvis] hotkey " + accelerator + " is unavailable (another app or the system owns it)");
+      log("[voice-assistant] hotkey " + accelerator + " is unavailable (another app or the system owns it)");
       continue;
     }
     const usingFallback = role === "fallback";
-    if (usingFallback) log("[jarvis] " + JARVIS_HOTKEYS.primary + " is unavailable; using fallback " + JARVIS_HOTKEYS.fallback);
-    else log("[jarvis] hotkey registered: " + accelerator);
+    if (usingFallback) log("[voice-assistant] " + JARVIS_HOTKEYS.primary + " is unavailable; using fallback " + JARVIS_HOTKEYS.fallback);
+    else log("[voice-assistant] hotkey registered: " + accelerator);
     let disposed = false;
     const info = () => ({
       primary: JARVIS_HOTKEYS.primary,
@@ -63,7 +63,7 @@ export function registerJarvisHotkey({ globalShortcut, onPress, log = () => {} }
       },
     };
   }
-  log("[jarvis] no global hotkey could be registered (" + JARVIS_HOTKEYS.primary + " and " + JARVIS_HOTKEYS.fallback + " are unavailable); use the Jarvis orb button in the Live call bar");
+  log("[voice-assistant] no global hotkey could be registered (" + JARVIS_HOTKEYS.primary + " and " + JARVIS_HOTKEYS.fallback + " are unavailable); use the Float button in the Live call bar");
   const info = () => ({ primary: JARVIS_HOTKEYS.primary, fallback: JARVIS_HOTKEYS.fallback, registered: null, accelerator: null, label: "", usingFallback: false, failures: failures.map((item) => ({ ...item })) });
   return { ok: false, usingFallback: false, accelerator: null, failures, info, dispose() {} };
 }

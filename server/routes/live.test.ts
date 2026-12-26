@@ -139,6 +139,13 @@ describe("live routes", () => {
     expect((await request(d, "PATCH", "/api/live/settings", { voice: "Marin!" })).status).toBe(400);
     expect(d.saved).toEqual([{ idleMinutes: 10, readTypedReplies: false }]);
   });
+  it("accepts the live-call follow-up choice steer or queue and refuses any other value", async () => {
+    const d = deps();
+    expect(await request(d, "PATCH", "/api/live/settings", { callFollowUp: "queue" })).toMatchObject({ status: 200, body: { live: { callFollowUp: "queue" } } });
+    expect(await request(d, "PATCH", "/api/live/settings", { callFollowUp: "steer" })).toMatchObject({ status: 200, body: { live: { callFollowUp: "steer" } } });
+    expect((await request(d, "PATCH", "/api/live/settings", { callFollowUp: "interrupt" })).status).toBe(400);
+    expect(d.saved).toEqual([{ callFollowUp: "queue" }, { callFollowUp: "steer" }]);
+  });
   it("saves an Azure provider, endpoint and deployment, refusing a host the key must not reach", async () => {
     const d = deps();
     const azure = { provider: "azure", azureEndpoint: "https://my-res.openai.azure.com", azureDeployment: "live-prod" };

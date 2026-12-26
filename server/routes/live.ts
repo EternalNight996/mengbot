@@ -2,6 +2,7 @@
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import type { LiveProviderChoice, LiveRole, LiveSettings } from "../../shared/wire.ts";
+import type { LiveCallFollowUp } from "../../shared/live-call-wire.ts";
 import { liveRoleMapSchema } from "../live/live-config.ts";
 import { DOMESTIC_LIVE_PROVIDERS } from "../../shared/live-providers.ts";
 import type { DomesticSessionConfig } from "../live/live-domestic.ts";
@@ -17,7 +18,7 @@ export interface LiveRouteDeps {
   probeDomestic?: (config: DomesticSessionConfig) => Promise<{ ok: true; latencyMs: number; provider: string } | { ok: false; reason: string }>;
   resolveTarget(botId: string, threadId: string | undefined): { botId: string; botName: string; threadId: string } | null;
   settings(): LiveSettings;
-  saveSettings(patch: { provider?: LiveProviderChoice; azureEndpoint?: string; azureDeployment?: string; liveEndpoint?: string; liveModel?: string; voice?: string; readTypedReplies?: boolean; idleMinutes?: number; roles?: Record<string, LiveRole>; allowCallActions?: Record<string, boolean> }): Promise<LiveSettings>;
+  saveSettings(patch: { provider?: LiveProviderChoice; azureEndpoint?: string; azureDeployment?: string; liveEndpoint?: string; liveModel?: string; voice?: string; readTypedReplies?: boolean; idleMinutes?: number; roles?: Record<string, LiveRole>; allowCallActions?: Record<string, boolean>; callFollowUp?: LiveCallFollowUp }): Promise<LiveSettings>;
 }
 
 const id = z.string().regex(/^[\w-]{1,120}$/);
@@ -48,6 +49,8 @@ const settingsBody = z.object({
   roles: liveRoleMapSchema.optional(),
   // Per-bot "allow the bot to act for me during a call" map, keyed by bot id. Whole map is replaced by PATCH; missing entry = on, explicit false = off. Server-enforced.
   allowCallActions: z.record(z.string().regex(/^[\w-]{1,120}$/), z.boolean()).optional(),
+  // Messages sent during a live call while the bot is busy: "steer" interjects into the running turn (default), "queue" waits.
+  callFollowUp: z.enum(["steer", "queue"]).optional(),
 }).strict();
 
 const DEVICE_ID = /^[\w-]{1,128}$/;

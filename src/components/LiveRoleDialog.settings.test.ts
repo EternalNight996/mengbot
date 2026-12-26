@@ -140,7 +140,7 @@ describe("Call settings dialog: Basics", () => {
     expect(q(dialog, '[data-live-audio-interrupt="always"]')?.textContent).toBe("Always on");
     expect(q(dialog, '[role="switch"][aria-label="Allow interruptions"]')).toBeNull();
     expect(q(dialog, "[data-live-audio-later]")?.textContent).toContain("Microphone and speaker choice and call speaking rate are not adjustable in this version");
-    expect(dialog.textContent).toContain("This version keeps interruptions on for every call and has no separate switch.");
+    expect(dialog.textContent).toContain("This version supports keyword interruptions");
   });
 
   it("saves memory, action permission and idle hang-up as one merged PATCH with whole maps", async () => {
@@ -204,6 +204,36 @@ describe("Call settings dialog: Basics", () => {
     const body = JSON.parse(String(init.body));
     expect(body).toEqual({ roles: { other: otherRole, atlas: expectedRole }, allowCallActions: { atlas: false }, idleMinutes: 10 });
     expect(body).not.toHaveProperty("readTypedReplies");
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "configStatus", config: { ...value.state.config, live: updatedLive } });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("lets the person choose interjecting (the default) or queueing for messages sent during a live call, and saves the choice", async () => {
+    const settings = live();
+    const updatedLive = { ...settings, callFollowUp: "queue" as const };
+    const fetchMock = respondWith(updatedLive);
+    vi.stubGlobal("fetch", fetchMock);
+    const { dialog, dispatch, onClose, value } = await renderDialog(settings);
+    const steer = option<HTMLButtonElement>(dialog, "data-live-follow-up", "steer");
+    const queue = option<HTMLButtonElement>(dialog, "data-live-follow-up", "queue");
+    expect(steer?.getAttribute("role")).toBe("radio");
+    expect(steer?.getAttribute("aria-checked")).toBe("true");
+    expect(queue?.getAttribute("aria-checked")).toBe("false");
+    expect(q(dialog, "[data-live-follow-up-help]")?.textContent).toContain("folded into the bot's ongoing work");
+    expect(q(dialog, "[data-live-follow-up-fallback]")?.textContent).toContain("queued the usual way, so nothing is lost");
+
+    await click(queue);
+    expect(steer?.getAttribute("aria-checked")).toBe("false");
+    expect(queue?.getAttribute("aria-checked")).toBe("true");
+    expect(q(dialog, "[data-live-follow-up-help]")?.textContent).toContain("finishes what it is doing first");
+
+    await click(q(dialog, "[data-call-role-save]"));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(path).toBe("/api/live/settings");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(String(init.body))).toEqual({ callFollowUp: "queue" });
     expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "configStatus", config: { ...value.state.config, live: updatedLive } });
     expect(onClose).toHaveBeenCalledOnce();
   });

@@ -48,7 +48,7 @@ export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance", 
   const { state, dispatch } = useStore();
   const bot = state.bots.find((candidate) => candidate.id === botId);
   const live: LiveSettings = state.config?.live ?? EMPTY_LIVE_SETTINGS;
-  const { draft, patch, updateTrack, updateMemory, setAllowCallActions, setReadTypedReplies, setIdleMinutes, markSaved } = useLiveSettingsDraft(live, bot?.id ?? botId);
+  const { draft, patch, updateTrack, updateMemory, setAllowCallActions, setCallFollowUp, setReadTypedReplies, setIdleMinutes, markSaved } = useLiveSettingsDraft(live, bot?.id ?? botId);
   const [tab, setTab] = useState<CallSettingsTab>("basic");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -164,7 +164,7 @@ export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance", 
           <div className={embedded ? "min-w-0 flex-1 px-4 py-4 sm:px-6" : "min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6"}>
             <div role="tabpanel" id={`${idPrefix}-panel-${tab}`} aria-labelledby={`${idPrefix}-tab-${tab}`} data-call-role-panel={tab}>
               {tab === "basic" && (
-                <BasicSection live={live} draft={draft} onMemory={updateMemory} onAllowCallActions={setAllowCallActions} onIdleMinutes={setIdleMinutes} />
+                <BasicSection live={live} draft={draft} onMemory={updateMemory} onAllowCallActions={setAllowCallActions} onCallFollowUp={setCallFollowUp} onIdleMinutes={setIdleMinutes} />
               )}
               {tab === "role" && (
                 <RoleSection bot={bot} live={live} draft={draft} onTrackChange={updateTrack} />

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { domesticLiveProvider } from "../../shared/live-providers.ts";
 import { MENGBOT_OPERATE_TOOL } from "./live-bridge-tool.ts";
-import { DomesticLiveCalls, type DomesticCallEnd, type DomesticHandoff } from "./live-domestic-call.ts";
+import { DEFAULT_LIVE_TOOL_PATIENCE_MS, DomesticLiveCalls, MAX_LIVE_TOOL_PATIENCE_MS, type DomesticCallEnd, type DomesticHandoff } from "./live-domestic-call.ts";
 import type { DomesticAudioContext, DomesticEvent, DomesticSession, DomesticSessionConfig, DomesticToolResult } from "./live-domestic.ts";
 
 class FakeSession implements DomesticSession {
@@ -282,7 +282,7 @@ describe("call_id pairing, aggregation and honest failures", () => {
 
   it("reports timeout, empty answer and thrown delegate errors as ok:false results instead of leaving the model waiting", async () => {
     const r = await rig({
-      toolTimeoutMs: 40,
+      toolTimeoutMs: 40, toolPatienceMs: 160,
       delegate: async (handoff) => {
         if (handoff.objective === "挂起") return await new Promise<string | null>(() => {});
         if (handoff.objective === "空") return null;
@@ -605,5 +605,115 @@ describe("realtime feedback loop: acknowledgment, progress, soft/hard timeout, w
     expect(tasksOf(second.frames)).toEqual([]);
     expect(secondSession.toolResults).toEqual([[{ callId: "c_silent", ok: true, text: "好" }]]);
     await cleanup(silent);
+  });
+});
+
+describe("concurrent operations and steered follow-ups", () => {
+  it("allows a second mengbot_operate while the first is pending and answers each call_id exactly once with the shared turn reply", async () => {
+    const handoffs: DomesticHandoff[] = [];
+    const releases = new Map<number, (value: string) => void>();
+    const r = await rig({
+      toolTimeoutMs: 2_000, toolPatienceMs: 8_000,
+      delegate: (handoff) => new Promise<string | null>((resolve) => { handoffs.push(handoff); releases.set(handoffs.length, resolve); }),
+    });
+    const { frames } = await r.connect();
+    const session = await ready(r);
+    r.emit(toolCall({ callId: "c_first", arguments: request("先画一只猫") }));
+    await until(() => handoffs.length === 1, "first delegate to start");
+    // A second spoken message arrives while the first is still pending: its tool call starts in parallel and is
+    // steered into the same bot turn by the delegate; both waiters observe that turn's one final reply.
+    r.emit(toolCall({ callId: "c_steer", arguments: request("再加一条橙色尾巴") }));
+    await until(() => handoffs.length === 2, "steered delegate to start in parallel");
+    expect(handoffs[1]!.callId).toBe(handoffs[0]!.callId);
+    expect(handoffs[1]!.delegationId).toBe("c_steer");
+    expect(handoffs[1]!.signal).not.toBe(handoffs[0]!.signal);
+    const answer = "画好了，是一只带橙色尾巴的猫。";
+    // Resolve the steered follower first: neither waiter steals the other's result, and each call_id is submitted once.
+    releases.get(2)!(answer);
+    await until(() => session.toolResults.length === 1, "steered call result");
+    expect(session.toolResults[0]).toEqual([{ callId: "c_steer", ok: true, text: answer }]);
+    releases.get(1)!(answer);
+    await until(() => session.toolResults.length === 2, "original call result");
+    expect(session.toolResults[1]).toEqual([{ callId: "c_first", ok: true, text: answer }]);
+    expect(session.toolResults.flat().map((result) => result.callId)).toEqual(["c_steer", "c_first"]);
+    await pause(20);
+    expect(session.toolResults).toHaveLength(2);
+    expect(jsonFrames(frames).filter((frame) => frame.kind === "task" && frame.phase === "completed")).toHaveLength(2);
+    await cleanup(r);
+  });
+});
+
+describe("long-running work keeps the voice model waiting for the real result", () => {
+  it("defaults hard patience to at least ten minutes, far beyond the old 120 s ceiling", () => {
+    expect(DEFAULT_LIVE_TOOL_PATIENCE_MS).toBeGreaterThanOrEqual(10 * 60_000);
+    expect(MAX_LIVE_TOOL_PATIENCE_MS).toBeGreaterThanOrEqual(DEFAULT_LIVE_TOOL_PATIENCE_MS);
+  });
+
+  it("lets a normal task run past the old effective ceiling, returns its real result to the model and arms the spoken continuation", async () => {
+    // Only the soft timeout is shortened. Patience is the production default (20 minutes), so this is the exact case
+    // that used to fail at the old 4x soft ceiling and now must succeed with the real answer.
+    const r = await rig({ toolTimeoutMs: 25, delegate: async () => { await pause(180); return "已完成：画好了橘猫。"; } });
+    const { frames } = await r.connect();
+    const session = await ready(r);
+    r.emit(toolCall({ callId: "c_long_ok", arguments: request("画一只橘猫") }));
+    await until(() => session.toolResults.length === 1, "real result after several soft windows");
+    expect(session.toolResults).toEqual([[{ callId: "c_long_ok", ok: true, text: "已完成：画好了橘猫。" }]]);
+    const tasks = jsonFrames(frames).filter((frame) => frame.kind === "task");
+    expect(tasks.some((task) => task.phase === "slow"), "the person sees the calm still-working notice").toBe(true);
+    expect(tasks.some((task) => task.phase === "timed_out"), "ordinary work is not cut off by the hard deadline").toBe(false);
+    expect(tasks.at(-1)).toMatchObject({ phase: "completed" });
+    // The vendor reply-audio path is now armed for the real tool result, exactly as on previously successful calls.
+    r.emit({ kind: "audio", pcm: Buffer.alloc(480, 1) });
+    const marks = r.logs.filter((line) => line.startsWith("[live-latency]"));
+    expect(marks.find((line) => line.includes("stage=tool.results_submitted"))).toMatch(/ok=1/);
+    expect(marks.at(-1)).toContain("stage=model.first_audio_received");
+    expect(marks.at(-1)).toContain("continuation=1");
+    expect(marks.some((line) => line.includes("stage=tool.delegate_timeout"))).toBe(false);
+    await cleanup(r);
+  });
+
+  it("keeps the vendor session live after a hard timeout and after a cancellation: later speech and tool calls still work", async () => {
+    let calls = 0;
+    const r = await rig({
+      toolTimeoutMs: 20, toolPatienceMs: 60, progressHeartbeatMs: 5_000,
+      delegate: (handoff) => {
+        calls += 1;
+        if (calls === 1) return new Promise<string | null>(() => {});
+        if (calls === 2) return Promise.resolve("超时后仍可继续");
+        if (calls === 3) return new Promise<string | null>((resolve) => { handoff.signal?.addEventListener("abort", () => resolve(null), { once: true }); });
+        return Promise.resolve("取消后仍可继续");
+      },
+    });
+    const { ws, frames } = await r.connect();
+    const session = await ready(r);
+    r.emit(toolCall({ callId: "c_hang", arguments: request("第一件事") }));
+    await until(() => session.toolResults.length === 1, "hard timeout result");
+    expect(session.toolResults[0]![0]).toMatchObject({ callId: "c_hang", ok: false });
+    expect(r.ended).toEqual([]);
+    expect(r.openings).toHaveLength(1);
+    expect(session.closes).toEqual([]);
+
+    // After the timeout the person speaks again and a new tool call arrives: both reach the same live vendor session.
+    r.emit({ kind: "transcript", role: "user", text: "那你继续试试", final: true, transcriptKind: "done" });
+    r.emit(toolCall({ callId: "c_after_timeout", arguments: request("第二件事") }));
+    await until(() => session.toolResults.length === 2, "post-timeout result");
+    expect(session.toolResults[1]).toEqual([{ callId: "c_after_timeout", ok: true, text: "超时后仍可继续" }]);
+    expect(jsonFrames(frames).some((frame) => frame.kind === "transcript" && frame.text === "那你继续试试")).toBe(true);
+
+    // Cancel a pending tool call: its result is cancelled, and yet another call still runs on the same session.
+    r.emit(toolCall({ callId: "c_cancel_me", arguments: request("第三件事") }));
+    await until(() => calls === 3, "third delegate started");
+    ws.send(JSON.stringify({ type: "cancel_task" }));
+    await until(() => session.toolResults.length === 3, "cancelled result");
+    expect(session.toolResults[2]![0]).toMatchObject({ callId: "c_cancel_me", ok: false });
+    expect(session.toolResults[2]![0]!.text).toContain("取消");
+    r.emit(toolCall({ callId: "c_after_cancel", arguments: request("第四件事") }));
+    await until(() => session.toolResults.length === 4, "post-cancel result");
+    expect(session.toolResults[3]).toEqual([{ callId: "c_after_cancel", ok: true, text: "取消后仍可继续" }]);
+    expect(r.ended).toEqual([]);
+    expect(r.openings).toHaveLength(1);
+    expect(session.closes).toEqual([]);
+    expect(jsonFrames(frames).filter((frame) => frame.kind === "ready")).toHaveLength(1);
+    await cleanup(r);
   });
 });

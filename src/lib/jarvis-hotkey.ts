@@ -1,4 +1,4 @@
-// Pure decision for the global Alt+Space Jarvis shortcut: which bot a fresh call should use, or whether an existing call
+// Pure decision for the global Alt+Space real-time voice assistant shortcut: which bot a fresh call should use, or whether an existing call
 // should switch back into the orb. Kept free of React/DOM so the priorities are unit-tested.
 import type { LiveMediaPhase } from "./live-call-media";
 import type { JarvisHotkeyInfo } from "./jarvis-orb-bridge";
@@ -52,7 +52,28 @@ export function hotkeyLabel(accelerator: string): string {
   return accelerator.split("+").map((part) => (part === "Control" || part === "CommandOrControl" ? "Ctrl" : part)).join(" + ");
 }
 
-/** The settings line explaining the Jarvis shortcut; null while registration has not produced an answer yet. */
+/** What a hover hint can show for the global shortcut: the keys that actually answer, a known refusal, or no answer yet. */
+export type JarvisHotkeyCap =
+  | { kind: "keys"; keys: string; accelerator: string; usingFallback: boolean }
+  | { kind: "unavailable" }
+  | { kind: "unknown" };
+
+/** The keycaps for a hover hint, read from the accelerator that is really registered (the fallback included).
+ * A null answer or a bridge without hotkeyInfo stays "unknown" so the hint shows no keys at all; when both
+ * accelerators were refused it reports "unavailable". */
+export function jarvisHotkeyKeys(info: JarvisHotkeyInfo | null | undefined): JarvisHotkeyCap {
+  if (!info) return { kind: "unknown" };
+  const active = typeof info.accelerator === "string" && info.accelerator.trim() ? info.accelerator : info.registered;
+  if (typeof active === "string" && active.trim()) {
+    const accelerator = active.trim();
+    const keys = typeof info.label === "string" && info.label.trim() ? info.label.trim() : hotkeyLabel(accelerator);
+    return { kind: "keys", keys, accelerator, usingFallback: info.usingFallback === true };
+  }
+  if (Array.isArray(info.failures) && info.failures.length > 0) return { kind: "unavailable" };
+  return { kind: "unknown" };
+}
+
+/** The settings line explaining the real-time voice assistant shortcut; null while registration has not produced an answer yet. */
 export function jarvisHotkeyText(info: JarvisHotkeyInfo | null | undefined): string | null {
   if (!info) return null;
   const active = info.accelerator ?? info.registered;

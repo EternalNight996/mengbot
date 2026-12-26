@@ -1,5 +1,5 @@
 // DOM-free motion envelope for the orb. Each activity has its own orbit geometry and spin speed; switching state (for
-// example muting while Jarvis is thinking) used to snap the particle field between them in one frame. The target pose is
+// example muting while the real-time voice assistant is thinking) used to snap the particle field between them in one frame. The target pose is
 // still computed per activity, but what is drawn eases toward it, frame-rate independently, exactly like the palette.
 import type { OrbMotion } from "./jarvis-orb-theme";
 import { orbTheme } from "./jarvis-orb-theme";

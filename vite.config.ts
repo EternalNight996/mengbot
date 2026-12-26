@@ -46,7 +46,7 @@ const include = [
 export default defineConfig({
   plugins: [react(), tailwindcss(), railPage()],
   build: {
-    // orb.html is the Jarvis floating orb's own tiny window (electron/jarvis-orb.mjs); it loads nothing of the app.
+    // orb.html is the real-time voice assistant floating orb's own tiny window (electron/jarvis-orb.mjs); it loads nothing of the app.
     rollupOptions: { input: { index: page("./index.html"), rail: page("./rail.html"), orb: page("./orb.html") } },
   },
   define: {

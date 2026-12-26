@@ -36,7 +36,7 @@ export async function rescueFirefoxProfile(runtime: string, target: LocalVmTarge
   try {
     const { command, args } = resolveCliSpawn(runtime, ["cp", `${target.containerName}:${PROFILE_IN_CONTAINER}`, staging]);
     try {
-      await run(command, args, { timeout: 5 * 60_000, maxBuffer: 1024 * 1024, env: { ...process.env, PATH: augmentedPath() } });
+      await run(command, args, { timeout: 5 * 60_000, maxBuffer: 1024 * 1024, env: { ...process.env, PATH: augmentedPath() }, windowsHide: true });
     } catch (error) {
       const failure = error as { stderr?: string; message?: string };
       if (NOT_IN_CONTAINER.test(`${failure.stderr ?? ""} ${failure.message ?? ""}`)) return "none";
@@ -76,7 +76,7 @@ export async function rescueInstalledApps(runtime: string, target: LocalVmTarget
   try {
     const { command, args } = resolveCliSpawn(runtime, ["cp", `${target.containerName}:${APPS_IN_CONTAINER}`, staging]);
     try {
-      await run(command, args, { timeout: 5 * 60_000, maxBuffer: 1024 * 1024, env: { ...process.env, PATH: augmentedPath() } });
+      await run(command, args, { timeout: 5 * 60_000, maxBuffer: 1024 * 1024, env: { ...process.env, PATH: augmentedPath() }, windowsHide: true });
     } catch (error) {
       const failure = error as { stderr?: string; message?: string };
       if (NOT_IN_CONTAINER.test(`${failure.stderr ?? ""} ${failure.message ?? ""}`)) return "none";
@@ -86,7 +86,7 @@ export async function rescueInstalledApps(runtime: string, target: LocalVmTarget
     if (!copied.isDirectory()) return "none";
     if (existing && !(existing.isDirectory() && await isEmptyDirectory(durable))) {
       try {
-        await run("/usr/bin/diff", ["-qr", staging, durable], { timeout: 5 * 60_000, maxBuffer: 1024 * 1024 });
+        await run("/usr/bin/diff", ["-qr", staging, durable], { timeout: 5 * 60_000, maxBuffer: 1024 * 1024, windowsHide: true });
       } catch {
         throw new Error("could not preserve installed desktop apps because the durable app area differs from the old desktop");
       }

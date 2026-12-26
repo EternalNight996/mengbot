@@ -1,7 +1,7 @@
 // The one draft the Call settings dialog edits, seeded from the shared saved live settings and never kept as a second copy.
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import type { LiveSettings, LiveVoiceTrack } from "../../../shared/live-call-wire";
+import type { LiveCallFollowUp, LiveSettings, LiveVoiceTrack } from "../../../shared/live-call-wire";
 import type { ResolvedLiveCallMemory } from "../../../shared/live-memory";
 import {
   buildLiveSavePatch, initialLiveDraft, liveDraftSource, type EditableTrackRole, type LiveDraftState, type LiveSettingsSavePatch,
@@ -14,6 +14,7 @@ export interface LiveSettingsDraftApi {
   updateTrack: (track: LiveVoiceTrack, patch: Partial<EditableTrackRole>) => void;
   updateMemory: (patch: Partial<ResolvedLiveCallMemory>) => void;
   setAllowCallActions: (on: boolean) => void;
+  setCallFollowUp: (mode: LiveCallFollowUp) => void;
   setReadTypedReplies: (on: boolean) => void;
   setIdleMinutes: (minutes: number) => void;
   /** Clears the dirty flags after a successful save; the next live update then reseeds from the saved answer. */
@@ -54,15 +55,19 @@ export function useLiveSettingsDraft(live: LiveSettings, botId: string | undefin
     setDraft((current) => ({ ...current, readTypedReplies: on, dirtyRead: true }));
   }, []);
 
+  const setCallFollowUp = useCallback((mode: LiveCallFollowUp) => {
+    setDraft((current) => ({ ...current, callFollowUp: mode === "queue" ? "queue" : "steer", dirtyFollowUp: true }));
+  }, []);
+
   const setIdleMinutes = useCallback((minutes: number) => {
     setDraft((current) => ({ ...current, idleMinutes: minutes, dirtyIdle: true }));
   }, []);
 
   const markSaved = useCallback(() => {
-    setDraft((current) => ({ ...current, dirtyRoles: false, dirtyAllow: false, dirtyRead: false, dirtyIdle: false }));
+    setDraft((current) => ({ ...current, dirtyRoles: false, dirtyAllow: false, dirtyFollowUp: false, dirtyRead: false, dirtyIdle: false }));
   }, []);
 
   const patch = useMemo(() => buildLiveSavePatch(live, botId, draft), [live, botId, draft]);
 
-  return { draft, patch, updateTrack, updateMemory, setAllowCallActions, setReadTypedReplies, setIdleMinutes, markSaved };
+  return { draft, patch, updateTrack, updateMemory, setAllowCallActions, setCallFollowUp, setReadTypedReplies, setIdleMinutes, markSaved };
 }

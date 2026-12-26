@@ -62,6 +62,8 @@ export const liveConfigSchema = z.object({
   // Per-bot "allow the bot to act for me during a call" switch, keyed by bot id. On by default: a missing entry means allowed,
   // only explicit `false` turns that bot off. Server-enforced: when off, no tools are offered and any stray tool call is refused.
   allowCallActions: z.record(z.string().regex(/^[\w-]{1,120}$/), z.boolean()).optional(),
+  // Messages sent during a live call while the bot is busy: interject into the running turn (default) or queue.
+  callFollowUp: z.enum(["steer", "queue"]).optional(),
 });
 
 export interface LiveConfig {
@@ -79,6 +81,8 @@ export interface LiveConfig {
   roles?: Record<string, LiveRole>;
   /** Per-bot (`{ [botId]: true | false }`) permission for the bot to act for the person during a call. Missing entry = on; only `false` is off. */
   allowCallActions?: Record<string, boolean>;
+  /** Live-call follow-up style while the bot is busy; absent/legacy means "steer". */
+  callFollowUp?: "steer" | "queue";
 }
 
 /** Where a key saved now may go: "openai", "azure:<host>", or "domestic:<host>"; null while a host is chosen with no endpoint to tie the key to. */

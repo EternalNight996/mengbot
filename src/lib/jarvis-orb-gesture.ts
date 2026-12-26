@@ -1,4 +1,4 @@
-// DOM-free pointer gesture recognizer for the Jarvis orb. A press is only a candidate click until the pointer travels
+// DOM-free pointer gesture recognizer for the real-time voice assistant orb. A press is only a candidate click until the pointer travels
 // past a small slop distance; only then does it become a drag that may move the window through main. Keeping this pure
 // lets the tests replay shaky clicks, drags and cancelled pointers without a browser.
 

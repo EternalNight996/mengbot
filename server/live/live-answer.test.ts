@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { liveAnswerFor, liveProgressFor, waitForLiveAnswer, type LiveAnswerMessage } from "./live-answer.ts";
+import { inferSteeredTurnRequestId, liveAnswerFor, liveProgressFor, liveSteeredAnswerFor, terminalReplyIds, waitForLiveAnswer, type LiveAnswerMessage } from "./live-answer.ts";
 
 type Change = { type: string; threadId: string };
 
@@ -146,5 +146,113 @@ describe("live answer waiter", () => {
     controller.abort("user-cancel");
     await expect(waitForLiveAnswer(store, { threadId: "t1", requestMessageId: "u1", timeoutMs: 5_000, signal: controller.signal })).resolves.toBeNull();
     expect(store.listeners.size).toBe(0);
+  });
+
+  it("matches a steered follow-up to the final reply of the turn it joined, never to an older final, and follows that turn's progress", async () => {
+    const store = new FakeStore();
+    store.append("t1", { id: "u0", role: "user", kind: "text", text: "an earlier question" });
+    store.append("t1", { id: "old", role: "bot", kind: "text", text: "an older final answer", turnTerminal: true, requestMessageId: "u0" });
+    store.append("t1", { id: "u1", role: "user", kind: "text", text: "start the report" });
+    store.append("t1", { id: "b1", role: "bot", kind: "text", text: "working on the report", requestMessageId: "u1" });
+    store.append("t1", { id: "a1", role: "bot", kind: "activity", requestMessageId: "u1", tool: { name: "computer_click" } });
+    // Snapshot happens BEFORE the send: the older final is already terminal and can never satisfy the steered wait.
+    const baseline = terminalReplyIds(store.messagesFor("t1"));
+    expect(baseline).toEqual(["old"]);
+    store.append("t1", { id: "u2", role: "user", kind: "text", text: "also add the totals", steered: true });
+    const progress: Array<{ stage: string; step: string }> = [];
+    let settled = false;
+    const answer = waitForLiveAnswer(store, {
+      threadId: "t1",
+      waitForSteered: { steerMessageId: "u2", acceptedAt: Date.now(), terminalBaselineIds: baseline },
+      timeoutMs: 2_000,
+      onProgress: (next) => progress.push(next),
+    });
+    void answer.then(() => { settled = true; });
+    await tick();
+    expect(settled, "neither the older final nor the still-streaming text answers yet").toBe(false);
+    // The owner id is inferred from the running turn's activity row, so progress follows that turn rather than "queued".
+    expect(progress[0]).toEqual({ stage: "acting", step: "screen" });
+    expect(inferSteeredTurnRequestId(store.messagesFor("t1"), "u2", baseline)).toBe("u1");
+    store.patch("t1", "a1", { tool: { name: "computer_click", ok: true } });
+    await tick();
+    expect(progress.at(-1)).toEqual({ stage: "thinking", step: "think" });
+    // The turn's final reply may be a bot text row that already existed as streaming text before the steer.
+    store.patch("t1", "b1", { text: "Done: report and totals.", turnTerminal: true });
+    await expect(answer).resolves.toBe("Done: report and totals.");
+    expect(settled).toBe(true);
+    expect(store.listeners.size).toBe(0);
+  });
+
+  it("ignores a pre-steer final even for the same owner, then follows a fresh turn that reuses the steered row", async () => {
+    const store = new FakeStore();
+    store.append("t1", { id: "u1", role: "user", kind: "text", text: "busy request" });
+    store.append("t1", { id: "b1", role: "bot", kind: "text", text: "OLD FINAL", turnTerminal: true, requestMessageId: "u1" });
+    const baseline = terminalReplyIds(store.messagesFor("t1"));
+    store.append("t1", { id: "u2", role: "user", kind: "text", text: "late steer", steered: true });
+    // If the turn ended before the steer could really join it, its old final is in the baseline and must not be returned.
+    await expect(waitForLiveAnswer(store, {
+      threadId: "t1",
+      waitForSteered: { steerMessageId: "u2", acceptedAt: Date.now(), terminalBaselineIds: baseline, turnRequestMessageId: "u1" },
+      timeoutMs: 25, pollMs: 10,
+    })).resolves.toBeNull();
+
+    let settled = false;
+    const answer = waitForLiveAnswer(store, {
+      threadId: "t1",
+      waitForSteered: { steerMessageId: "u2", acceptedAt: Date.now(), terminalBaselineIds: baseline, turnRequestMessageId: "u1" },
+      timeoutMs: 1_000,
+    });
+    void answer.then(() => { settled = true; });
+    await tick();
+    expect(settled).toBe(false);
+    // A reply belonging to some other request is not this steer's answer.
+    store.append("t1", { id: "b9", role: "bot", kind: "text", text: "for another request", turnTerminal: true, requestMessageId: "u9" });
+    await tick();
+    expect(settled).toBe(false);
+    // Runtime requeued the steered row as its own turn: its final reply points at the steered row id directly.
+    store.append("t1", { id: "b2", role: "bot", kind: "text", text: "answered after requeue", turnTerminal: true, requestMessageId: "u2" });
+    await expect(answer).resolves.toBe("answered after requeue");
+    expect(liveSteeredAnswerFor(store.messagesFor("t1"), { steerMessageId: "u2", acceptedAt: 0, terminalBaselineIds: baseline, turnRequestMessageId: "u1" })).toBe("answered after requeue");
+  });
+
+  it("lets the original and a steered waiter share one final reply without stealing it or resolving twice", async () => {
+    const store = new FakeStore();
+    store.append("t1", { id: "u1", role: "user", kind: "text", text: "draw the cat" });
+    store.append("t1", { id: "u2", role: "user", kind: "text", text: "make it orange", steered: true });
+    const baseline: string[] = [];
+    const original = waitForLiveAnswer(store, { threadId: "t1", requestMessageId: "u1", timeoutMs: 2_000 });
+    const steered = waitForLiveAnswer(store, {
+      threadId: "t1", waitForSteered: { steerMessageId: "u2", acceptedAt: 0, terminalBaselineIds: baseline, turnRequestMessageId: "u1" }, timeoutMs: 2_000,
+    });
+    let originalCalls = 0;
+    let steeredCalls = 0;
+    void original.then(() => { originalCalls += 1; });
+    void steered.then(() => { steeredCalls += 1; });
+    await tick();
+    store.append("t1", { id: "b1", role: "bot", kind: "text", text: "Drew an orange cat.", turnTerminal: true, requestMessageId: "u1" });
+    await expect(Promise.all([original, steered])).resolves.toEqual(["Drew an orange cat.", "Drew an orange cat."]);
+    await tick();
+    expect([originalCalls, steeredCalls]).toEqual([1, 1]);
+    expect(store.listeners.size).toBe(0);
+  });
+
+  it("keeps timeout and abort effective for a steered wait", async () => {
+    const store = new FakeStore();
+    store.append("t1", { id: "u1", role: "user", kind: "text", text: "busy" });
+    store.append("t1", { id: "u2", role: "user", kind: "text", text: "and this", steered: true });
+    const controller = new AbortController();
+    const answer = waitForLiveAnswer(store, {
+      threadId: "t1", signal: controller.signal, timeoutMs: 5_000,
+      waitForSteered: { steerMessageId: "u2", acceptedAt: 0, terminalBaselineIds: [], turnRequestMessageId: "u1" },
+    });
+    await tick();
+    expect(store.listeners.size).toBe(1);
+    controller.abort("user-cancel");
+    await expect(answer).resolves.toBeNull();
+    expect(store.listeners.size).toBe(0);
+    await expect(waitForLiveAnswer(store, {
+      threadId: "t1", timeoutMs: 20, pollMs: 10,
+      waitForSteered: { steerMessageId: "u2", acceptedAt: 0, terminalBaselineIds: [], turnRequestMessageId: "u1" },
+    })).resolves.toBeNull();
   });
 });

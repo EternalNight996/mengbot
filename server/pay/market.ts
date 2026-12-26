@@ -172,7 +172,7 @@ export async function rebuildMarket(command: string, timeoutMs = 180_000, env: R
   const at = new Date().toISOString();
   if (!command) return { ok: false, output: "未配置 MARKET_REBUILD_CMD", at };
   try {
-    const { stdout, stderr } = await run(command, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, ...env } });
+    const { stdout, stderr } = await run(command, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, ...env }, windowsHide: true });
     return { ok: true, output: (stdout + "\n" + stderr).trim().slice(-4000), at };
   } catch (error) {
     const e = error as { stdout?: string; stderr?: string; message?: string };

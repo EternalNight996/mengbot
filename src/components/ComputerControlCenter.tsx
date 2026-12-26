@@ -4,7 +4,7 @@ import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { useStore, type Bot } from "@/state/store";
 import { approvalModeFor, threadApproval } from "../../shared/approval-mode";
 
-/** Header entry + global wake target for hands-on computer control (the accelerator comes from main; Alt+Space now belongs to Jarvis).
+/** Header entry + global wake target for hands-on computer control (the accelerator comes from main; Alt+Space now belongs to the real-time voice assistant).
  * This first slice drives the built-in CUA engine only; it never silently grants
  * access: the person explicitly chooses guarded or automatic execution. */
 export function ComputerControlCenter({ bot }: { bot: Bot }) {

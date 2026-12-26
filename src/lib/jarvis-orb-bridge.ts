@@ -1,4 +1,4 @@
-// The page side of the Jarvis orb: the narrow bridge to Electron (window.ogb.jarvis) and the guarded way in. The orb
+// The page side of the real-time voice assistant orb: the narrow bridge to Electron (window.ogb.jarvis) and the guarded way in. The orb
 // window itself never touches audio; this page owns the call and only reports what it hears and says.
 import { isLiveCallRunning, liveMedia } from "./live-call-media";
 import type { OrbFrame, OrbSettings } from "./jarvis-orb-state";
@@ -10,7 +10,7 @@ export interface JarvisMode {
 
 export type JarvisAction = { type: "mute"; muted: boolean } | { type: "hangup" };
 
-/** Which global accelerator actually summons Jarvis (Alt+Space, else the Ctrl+Alt+Space fallback). */
+/** Which global accelerator actually summons the real-time voice assistant (Alt+Space, else the Ctrl+Alt+Space fallback). */
 export interface JarvisHotkeyInfo {
   primary: string;
   fallback: string;

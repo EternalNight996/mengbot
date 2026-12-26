@@ -31,13 +31,25 @@ beforeEach(() => setLocale("en"));
 afterEach(() => setLocale("en"));
 
 describe("a turn whose reply came back but a step failed", () => {
-  it("reads as partly done, not as a broken turn, with the cause under Details and Retry kept", () => {
+  it("reads as a compact amber timeline card, partly done and not as a broken turn", () => {
     const html = show(failedTurnTool(cause, { terminal: true, partial: true }));
-    expect(html).toContain("Partly done. The reply came back, but a step didn&#x27;t work");
-    expect(html).toContain("warning");
-    expect(html).not.toMatch(/danger|lucide-triangle-alert|lucide-alert-triangle/);
-    expect(html).toMatch(/<details[\s\S]*Details[\s\S]*Stopped because the tool call/);
-    expect(html).toContain("Retry");
+    // The old orange text block is gone: a timeline card carries the status, real tool name, progress and count.
+    expect(html).not.toContain("Partly done. The reply came back, but a step didn&#x27;t work");
+    expect(html).not.toContain("<details");
+    expect(html).toContain('data-testid="turn-timeline"');
+    expect(html).toContain('data-status="partial"');
+    expect(html).toMatch(/data-testid="turn-timeline"[^>]*class="[^"]*\brounded-xl\b[^"]*\bbg-card\b/);
+    expect(html).toContain("lucide-circle-alert");
+    expect(html).not.toContain("lucide-circle-x");
+    expect(html).not.toContain("lucide-triangle-alert");
+    expect(html).toContain("Partly done</span>");
+    expect(html).toContain("Read a file");
+    expect(html).toContain('role="progressbar"');
+    expect(html).toContain('aria-valuenow="0"');
+    expect(html).toContain('aria-valuetext="1 step didn&#x27;t finish"');
+    // Collapsed: the cause and Retry wait inside the opened timeline, not in a permanent orange paragraph.
+    expect(html).not.toContain("data-testid=\"turn-timeline-detail\"");
+    expect(html).not.toContain('data-testid="turn-timeline-retry"');
   });
 
   it("is still the red failure row when the turn did not finish", () => {

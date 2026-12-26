@@ -1,4 +1,4 @@
-// The Jarvis orb's look: one palette and one kind of motion per state, plus the few words its own window shows.
+// The real-time voice assistant orb's look: one palette and one kind of motion per state, plus the few words its own window shows.
 // Shared by the orb renderer (Canvas 2D) and its unit tests; no DOM or Electron here.
 import { ORB_ACTIVITIES, type OrbActivity } from "./jarvis-orb-state";
 

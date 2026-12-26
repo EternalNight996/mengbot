@@ -1,5 +1,7 @@
-// The native CUA SDK launches the daemon without CREATE_NO_WINDOW. Derive a
-// Windows GUI-subsystem copy for that daemon; keep the upstream CLI unchanged
+// The embedded cua-driver daemon is a console-subsystem Rust binary. Derive a
+// Windows GUI-subsystem copy for the packaged daemon so Windows never allocates
+// a visible console for the long-lived daemon itself; helpers that need to break
+// away from it pass CREATE_NO_WINDOW explicitly. Keep the upstream CLI unchanged
 // for the stdio MCP proxy. No executable section or entry point is modified.
 export function createBackgroundExecutable(source) {
   const fail = () => { throw new Error("Unsupported CUA executable: expected a complete x64 PE32+ console image"); };

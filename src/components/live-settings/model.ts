@@ -7,7 +7,8 @@ import {
   LIVE_CALL_HISTORY_CHARS_DEFAULT, LIVE_CALL_HISTORY_TURNS_DEFAULT, resolveLiveCallMemory, type ResolvedLiveCallMemory,
 } from "../../../shared/live-memory";
 import { liveCallActionsAllowed, liveTrackVoices, liveVoiceCompatible, liveVoiceTrackFor, resolveLiveRole } from "../../../shared/live-role";
-import type { LiveRole, LiveSettings, LiveTrackRole, LiveVoiceOption, LiveVoiceTrack } from "../../../shared/live-call-wire";
+import { liveCallFollowUp } from "../../../shared/live-call-wire";
+import type { LiveCallFollowUp, LiveRole, LiveSettings, LiveTrackRole, LiveVoiceOption, LiveVoiceTrack } from "../../../shared/live-call-wire";
 
 /** The opening line shown in a fresh call role until the person writes their own. */
 export const DEFAULT_CALL_GREETING = "您好，我是{name}，请问有什么可以帮到您？";
@@ -56,10 +57,13 @@ export interface LiveDraftState {
   tracks: Record<LiveVoiceTrack, EditableTrackRole>;
   memory: ResolvedLiveCallMemory;
   allowCallActions: boolean;
+  /** What a new message sent during a live call does while the bot is busy. */
+  callFollowUp: LiveCallFollowUp;
   readTypedReplies: boolean;
   idleMinutes: number;
   dirtyRoles: boolean;
   dirtyAllow: boolean;
+  dirtyFollowUp: boolean;
   dirtyRead: boolean;
   dirtyIdle: boolean;
 }
@@ -68,6 +72,7 @@ export interface LiveDraftState {
 export interface LiveSettingsSavePatch {
   roles?: Record<string, LiveRole>;
   allowCallActions?: Record<string, boolean>;
+  callFollowUp?: LiveCallFollowUp;
   readTypedReplies?: boolean;
   idleMinutes?: number;
 }
@@ -195,10 +200,12 @@ export function initialLiveDraft(live: LiveSettings, botId: string | undefined):
     },
     memory: resolveLiveCallMemory(stored?.memory),
     allowCallActions: liveCallActionsAllowed(live.allowCallActions, botId),
+    callFollowUp: liveCallFollowUp(live.callFollowUp),
     readTypedReplies: live.readTypedReplies !== false,
     idleMinutes: live.idleMinutes,
     dirtyRoles: false,
     dirtyAllow: false,
+    dirtyFollowUp: false,
     dirtyRead: false,
     dirtyIdle: false,
   };
@@ -206,7 +213,7 @@ export function initialLiveDraft(live: LiveSettings, botId: string | undefined):
 
 /** Signature of the Live fields a draft is seeded from; changing it (a save from anywhere) reseeds the draft. */
 export function liveDraftSource(live: LiveSettings): string {
-  return JSON.stringify([live.roles ?? null, live.allowCallActions ?? null, live.readTypedReplies, live.idleMinutes, live.activeVoice ?? null, live.provider ?? null]);
+  return JSON.stringify([live.roles ?? null, live.allowCallActions ?? null, liveCallFollowUp(live.callFollowUp), live.readTypedReplies, live.idleMinutes, live.activeVoice ?? null, live.provider ?? null]);
 }
 
 /**
@@ -223,6 +230,7 @@ export function buildLiveSavePatch(live: LiveSettings, botId: string | undefined
   if (draft.dirtyAllow) {
     patch.allowCallActions = { ...(live.allowCallActions ?? {}), [botId]: draft.allowCallActions };
   }
+  if (draft.dirtyFollowUp) patch.callFollowUp = liveCallFollowUp(draft.callFollowUp);
   if (draft.dirtyRead) patch.readTypedReplies = draft.readTypedReplies;
   if (draft.dirtyIdle) patch.idleMinutes = draft.idleMinutes;
   return Object.keys(patch).length > 0 ? patch : null;

@@ -2314,7 +2314,7 @@ function createWindow({ deferNavigation = false } = {}) {
       sandbox: true,
       nodeIntegration: false,
       webSecurity: true,
-      // Hidden into the Jarvis orb during a Live call, this page must keep its call timers, audio and captions running.
+      // Hidden into the real-time voice assistant orb during a Live call, this page must keep its call timers, audio and captions running.
       backgroundThrottling: false,
       preload: path.join(__dirname, "preload.cjs"),
       additionalArguments: [...desktopCompanionRendererArguments(rendererOrigin(), desktopRemoteAccess),
@@ -3149,7 +3149,7 @@ ipcMain.handle("desktop:relaunch", localOnly("desktop:relaunch", (event) => {
 const talk = installTalk({ ipcMain, localOnly, localOrHome, BrowserWindow, appleSpeech: nativeActions.appleSpeech,
   speech: { start: startSpeech, stop: stopSpeech, finish: finishSpeech, busy: speechBusy }, packaged: app.isPackaged, devUrl: DEV_URL, nativeImage, iconPath: APP_ICON, openLink: queueChatLink, reveal: revealForLink, log: slog });
 
-// The Jarvis orb: a transparent, always-on-top particle ball that holds a running Live call while this window is hidden.
+// The real-time voice assistant orb: a transparent, always-on-top particle ball that holds a running Live call while this window is hidden.
 let jarvisHotkeyRegistration = null;
 let jarvisHotkeyStatus = { primary: JARVIS_HOTKEYS.primary, fallback: JARVIS_HOTKEYS.fallback, registered: null, accelerator: null, label: "", usingFallback: false, failures: [] };
 const jarvisOrb = createJarvisOrb({
@@ -3171,10 +3171,10 @@ async function activateJarvisHotkey() {
   if (jarvisOrb.isActive()) { jarvisOrb.restore("hotkey"); return; }
   let win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
   if (!win) {
-    try { openWindowForLink?.(); } catch (error) { slog(`jarvis hotkey could not open the main window: ${error?.message ?? error}`); }
+    try { openWindowForLink?.(); } catch (error) { slog(`[voice-assistant] hotkey could not open the main window: ${error?.message ?? error}`); }
     win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
   }
-  if (!win) { slog("jarvis hotkey: no main window is available yet"); return; }
+  if (!win) { slog("[voice-assistant] hotkey: no main window is available yet"); return; }
   try {
     if (desktopTray?.isHidden?.()) desktopTray.show();
     else {
@@ -3182,13 +3182,13 @@ async function activateJarvisHotkey() {
       if (!win.isVisible()) win.show();
       win.focus();
     }
-  } catch (error) { slog(`jarvis hotkey could not reveal the main window: ${error?.message ?? error}`); }
+  } catch (error) { slog(`[voice-assistant] hotkey could not reveal the main window: ${error?.message ?? error}`); }
   const contents = win.webContents;
   const deliver = () => { try { if (!win.isDestroyed() && !contents.isDestroyed()) contents.send("jarvis:hotkey"); } catch { /* page went away */ } };
   try {
     if (contents.isLoadingMainFrame?.()) contents.once("did-finish-load", deliver);
     else deliver();
-  } catch (error) { slog(`jarvis hotkey could not reach the page: ${error?.message ?? error}`); }
+  } catch (error) { slog(`[voice-assistant] hotkey could not reach the page: ${error?.message ?? error}`); }
 }
 
 /** Settings read this to show which accelerator actually works (primary or fallback) and why the primary may be missing. */
@@ -3900,17 +3900,17 @@ app.whenReady().then(async () => {
   }
 registerSiteDomainIpc(ipcMain);
   registerCuaIpc();
-  // Alt+Space now belongs to the Jarvis orb: one press starts a Live call (or returns to the running one) and folds the
+  // Alt+Space now belongs to the real-time voice assistant orb: one press starts a Live call (or returns to the running one) and folds the
   // window into the particle ball. Registration is best-effort: Alt+Space may be owned by Windows or another app, so a
   // refused primary falls back to Control+Alt+Space, and if both are taken the orb button in the call bar still works.
   try {
     jarvisHotkeyRegistration = registerJarvisHotkey({ globalShortcut, onPress: () => { void activateJarvisHotkey(); }, log: (line) => slog(line) });
     jarvisHotkeyStatus = jarvisHotkeyRegistration.info();
   } catch (error) {
-    slog(`jarvis hotkey setup failed: ${error?.message ?? error}`);
+    slog(`[voice-assistant] hotkey setup failed: ${error?.message ?? error}`);
   }
-  // Global wake for the computer-control center. Its original Alt+Space now starts the Jarvis call, so it takes the first
-  // free alternative (the talk shortcut and Jarvis fallback may already hold some of these). It only reveals the control
+  // Global wake for the computer-control center. Its original Alt+Space now starts the real-time voice assistant call, so it takes the first
+  // free alternative (the talk shortcut and real-time voice assistant fallback may already hold some of these). It only reveals the control
   // surface; it never grants local-computer access or starts an automatic run by itself.
   let computerWakeRegistered = false;
   let computerWakeAccelerator = "Control+Alt+Space";
@@ -3932,7 +3932,7 @@ registerSiteDomainIpc(ipcMain);
     }
   } catch { computerWakeRegistered = false; }
   if (!computerWakeRegistered) slog("computer control wake hotkey unavailable: Ctrl+Alt+Space, Ctrl+Shift+Space and Alt+Shift+Space are taken");
-  else if (computerWakeAccelerator !== "Alt+Space") slog(`computer control wake hotkey moved from Alt+Space to ${computerWakeAccelerator} (Alt+Space now summons Jarvis)`);
+  else if (computerWakeAccelerator !== "Alt+Space") slog(`computer control wake hotkey moved from Alt+Space to ${computerWakeAccelerator} (Alt+Space now summons the real-time voice assistant)`);
   ipcMain.handle("computer-control:status", localOnly("computer-control:status", () => ({
     accelerator: computerWakeRegistered ? computerWakeAccelerator : computerWakeAccelerator, registered: computerWakeRegistered, platform: process.platform,
   })));

@@ -28,6 +28,7 @@ export function runGit(args: string[], timeoutMs = CLONE_MS): Promise<void> {
     const child = spawn("git", ["-c", "credential.interactive=never", "-c", "core.hooksPath=/dev/null", ...args], {
       stdio: ["ignore", "ignore", "pipe"],
       env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/false", SSH_ASKPASS: "/bin/false", GCM_INTERACTIVE: "never", GIT_SSH_COMMAND: "ssh -o BatchMode=yes" },
+      windowsHide: true,
     });
     let error = "";
     child.stderr.on("data", (chunk) => { if (error.length < 4_000) error += chunk; });

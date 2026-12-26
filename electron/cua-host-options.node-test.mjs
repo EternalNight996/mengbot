@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createEmbeddedHost } from "./cua-host-options.mjs";
+import { CUA_DAEMON_ENVIRONMENT, createEmbeddedHost } from "./cua-host-options.mjs";
 
 test("embedded CUA host turns the drawn agent cursor overlay off and keeps the driver binary", () => {
   const seen = [];
@@ -16,7 +16,9 @@ test("embedded CUA host turns the drawn agent cursor overlay off and keeps the d
   assert.equal(options.hostBundleId, "com.mengbot.app");
   assert.equal(options.approveCapabilityManifest, false);
   assert.equal(options.dangerouslyBypassApprovals, false);
-  assert.deepEqual(options.environment, []);
+  assert.deepEqual(options.environment, [{ name: "CUA_DRIVER_RS_TELEMETRY_ENABLED", value: "0" }],
+    "cua-driver 0.82.1 must be told explicitly not to start its console-flashing telemetry workers");
+  assert.notEqual(options.environment, CUA_DAEMON_ENVIRONMENT, "each host gets its own environment array");
   assert.equal(options.inheritStderr, false);
   assert.equal(options.captureStderr, false);
 });

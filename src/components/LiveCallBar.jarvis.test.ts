@@ -42,7 +42,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("LiveCallBar's Jarvis orb entry", () => {
+describe("LiveCallBar's real-time voice assistant orb entry", () => {
   it("is hidden in a browser preview or an older desktop without the orb bridge", () => {
     beginCall();
     mount();

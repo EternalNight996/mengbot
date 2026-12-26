@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer, webFrame, webUtils } = require("electron");
 // Sandboxed preloads get Electron's restricted `require`, which cannot load sibling CommonJS files.
 const desktopRemoteClient = process.argv.includes("--mengbot-remote-client");
 
-// Alt+Space (Jarvis): main may deliver the summon while the page is still loading, before React has subscribed to the
+// Alt+Space (real-time voice assistant): main may deliver the summon while the page is still loading, before React has subscribed to the
 // bridge. Hold one pending press and hand it to the first subscriber; later presses are delivered live.
 let pendingJarvisHotkey = false;
 const jarvisHotkeyListeners = new Set();
@@ -360,7 +360,7 @@ const bridge = {
     }),
   },
   callActive: (active) => ipcRenderer.invoke("call:active", active === true).then(() => undefined),
-  /** This app's own page (and My Cloud once it is home): collapse into the Jarvis orb during a Live call (electron/jarvis-orb.mjs). */
+  /** This app's own page (and My Cloud once it is home): collapse into the real-time voice assistant orb during a Live call (electron/jarvis-orb.mjs). */
   jarvis: {
     start: () => ipcRenderer.invoke("jarvis:start"),
     stop: () => ipcRenderer.invoke("jarvis:stop"),
@@ -375,7 +375,7 @@ const bridge = {
       ipcRenderer.on("jarvis:action", handler);
       return () => ipcRenderer.removeListener("jarvis:action", handler);
     },
-    /** Which accelerator actually summons Jarvis (Alt+Space, else Ctrl+Alt+Space) and why a fallback was needed. */
+    /** Which accelerator actually summons the real-time voice assistant (Alt+Space, else Ctrl+Alt+Space) and why a fallback was needed. */
     hotkeyInfo: () => ipcRenderer.invoke("jarvis:hotkey-info"),
     /** Floating preferences persisted in userData/jarvis-orb.json (enabled, autoOrb, showWave, showCaptions, autoCollapse, alwaysOnTop, size...). */
     getSettings: () => ipcRenderer.invoke("jarvis:settings-get"),

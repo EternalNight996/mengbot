@@ -14785,7 +14785,8 @@ var require_BaseUpdater = __commonJS({
         const response = (0, child_process_1.spawnSync)(cmd, args, {
           env: { ...mergedEnv, PATH: this.sanitizeEnvPath((_a = mergedEnv.PATH) !== null && _a !== void 0 ? _a : "") },
           encoding: "utf-8",
-          shell: true
+          shell: true,
+          windowsHide: true
         });
         const { error, status, stdout, stderr } = response;
         if (error != null) {
@@ -14808,7 +14809,7 @@ var require_BaseUpdater = __commonJS({
         this._logger.info(`Executing: ${cmd} with args: ${args}`);
         return new Promise((resolve, reject) => {
           try {
-            const params = { stdio, env, detached: true };
+            const params = { stdio, env, detached: true, windowsHide: true };
             const p = (0, child_process_1.spawn)(cmd, args, params);
             p.on("error", (error) => {
               reject(error);
@@ -15585,6 +15586,8 @@ var require_windowsExecutableCodeSignatureVerifier = __commonJS({
       const args = ["-NoProfile", "-NonInteractive", "-InputFormat", "None", "-Command", command];
       const options = {
         shell: true,
+        // cmd.exe is the shell on Windows; hide both it and powershell.exe for background update verification.
+        windowsHide: true,
         timeout
       };
       return [executable, args, options];

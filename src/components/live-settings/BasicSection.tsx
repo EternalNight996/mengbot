@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useLiveAudioPreferences, setLiveAudioPreferences } from "@/lib/live-audio-prefs";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import type { LiveSettings } from "../../../shared/live-call-wire";
+import type { LiveCallFollowUp, LiveSettings } from "../../../shared/live-call-wire";
 import type { ResolvedLiveCallMemory } from "../../../shared/live-memory";
 import { Switch } from "../SettingsPrimitives";
 import { InfoNote, SettingsCard } from "./parts";
@@ -37,11 +37,12 @@ function Row({ title, subtitle, children, htmlFor }: { title: string; subtitle?:
  * Basics tab. Audio preferences are local and apply immediately (even mid-call); memory and action permission belong
  * to the bot's saved role and go out with the dialog's single PATCH; idle minutes are a global saved Live field.
  */
-export function BasicSection({ live, draft, onMemory, onAllowCallActions, onIdleMinutes }: {
+export function BasicSection({ live, draft, onMemory, onAllowCallActions, onCallFollowUp, onIdleMinutes }: {
   live: LiveSettings;
   draft: LiveDraftState;
   onMemory: (patch: Partial<ResolvedLiveCallMemory>) => void;
   onAllowCallActions: (on: boolean) => void;
+  onCallFollowUp: (mode: LiveCallFollowUp) => void;
   onIdleMinutes: (minutes: number) => void;
 }) {
   const audio = useLiveAudioPreferences();
@@ -195,6 +196,28 @@ export function BasicSection({ live, draft, onMemory, onAllowCallActions, onIdle
           {t(draft.allowCallActions ? "call.settings.basic.allowActionsHelpOn" : "call.settings.basic.allowActionsHelpOff")}
         </p>
         <p data-live-allow-call-actions-track className="mt-1.5 text-[11px] leading-4 text-ink-tertiary">{t("call.settings.basic.allowActionsTrack")}</p>
+      </SettingsCard>
+
+      <SettingsCard title={t("call.settings.basic.followUpTitle")} hint={t("call.settings.basic.followUpSub")} data-live-follow-up-card>
+        <div role="radiogroup" aria-label={t("call.settings.basic.followUpTitle")} className="flex flex-wrap gap-2">
+          {(["steer", "queue"] as const).map((mode) => {
+            const checked = draft.callFollowUp === mode;
+            return (
+              <button key={mode} type="button" role="radio" aria-checked={checked} data-live-follow-up={mode}
+                onClick={() => onCallFollowUp(mode)}
+                className={cn(
+                  "rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors",
+                  checked ? "border-accent bg-accent/15 text-ink" : "border-hairline/60 bg-control/20 text-ink-secondary hover:bg-control/50",
+                )}>
+                {t(mode === "steer" ? "call.settings.basic.followUpSteer" : "call.settings.basic.followUpQueue")}
+              </button>
+            );
+          })}
+        </div>
+        <p data-live-follow-up-help className="mt-2 text-[11.5px] leading-5 text-ink-tertiary">
+          {t(draft.callFollowUp === "queue" ? "call.settings.basic.followUpQueueHelp" : "call.settings.basic.followUpSteerHelp")}
+        </p>
+        <p data-live-follow-up-fallback className="mt-1 text-[11px] leading-4 text-ink-tertiary">{t("call.settings.basic.followUpFallback")}</p>
       </SettingsCard>
 
       <OrbSettingsCard />
