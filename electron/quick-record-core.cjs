@@ -10,9 +10,21 @@
   const DEFAULT_COUNTDOWN_MS = 3000;
   const DEFAULT_FPS = 30;
   const DEFAULT_VIDEO_BPS = 6_000_000;
+  const DEFAULT_AUDIO_BPS = 128_000;
   const MAX_RECORDING_BYTES = 2 * 1024 * 1024 * 1024;
-  // Every candidate is screen video only. The MVP deliberately records no audio track.
-  const RECORDING_MIME_CANDIDATES = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  // The recorder always encodes a reliable WebM intermediate. With live audio it asks for Opus alongside VP9/VP8; a
+  // video-only recording keeps the plain candidates. The main process later converts the saved WebM to H.264/AAC MP4.
+  const RECORDING_MIME_CANDIDATES = [
+    "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm",
+  ];
+  /** First browser-supported recorder MIME; audio recordings prefer the candidates that explicitly carry Opus. */
+  function preferredRecordingMime(hasAudio, isSupported) {
+    for (const candidate of RECORDING_MIME_CANDIDATES) {
+      if (!hasAudio && candidate.includes("opus")) continue;
+      if (isSupported(candidate)) return candidate;
+    }
+    return "";
+  }
   const TERMINAL_PHASES = new Set(["saved", "cancelled", "failed"]);
 
   const pad2 = (value) => String(value).padStart(2, "0");
@@ -26,11 +38,13 @@
     return hours > 0 ? pad2(hours) + ":" + pad2(minutes) + ":" + pad2(seconds) : pad2(minutes) + ":" + pad2(seconds);
   }
 
-  /** MengBot-录屏-YYYYMMDD-HHMMSS.webm in local time. */
-  function recordFileName(date) {
+  /** MengBot-录屏-YYYYMMDD-HHMMSS.webm (or .mp4 for the finished recording) in local time. */
+  function recordFileName(date, extension = "webm") {
     const value = date instanceof Date ? date : new Date(date == null ? Date.now() : date);
     if (Number.isNaN(value.getTime())) throw new RangeError("invalid recording date");
-    return "MengBot-录屏-" + value.getFullYear() + pad2(value.getMonth() + 1) + pad2(value.getDate()) + "-" + pad2(value.getHours()) + pad2(value.getMinutes()) + pad2(value.getSeconds()) + ".webm";
+    const suffix = String(extension || "webm").toLowerCase();
+    if (!/^[a-z0-9]{2,5}$/.test(suffix)) throw new RangeError("invalid recording extension");
+    return "MengBot-录屏-" + value.getFullYear() + pad2(value.getMonth() + 1) + pad2(value.getDate()) + "-" + pad2(value.getHours()) + pad2(value.getMinutes()) + pad2(value.getSeconds()) + "." + suffix;
   }
 
   /** Selection in frozen-capture pixels -> fractions of the selected display, clamped to its edges. */
@@ -144,8 +158,8 @@
   }
 
   return {
-    MAX_RECORDING_MS, DEFAULT_COUNTDOWN_MS, DEFAULT_FPS, DEFAULT_VIDEO_BPS, MAX_RECORDING_BYTES, RECORDING_MIME_CANDIDATES,
-    formatElapsed, recordFileName, selectionFractions, regionToLogicalRect, cropRectForVideo, clampControlPosition,
+    MAX_RECORDING_MS, DEFAULT_COUNTDOWN_MS, DEFAULT_FPS, DEFAULT_VIDEO_BPS, DEFAULT_AUDIO_BPS, MAX_RECORDING_BYTES, RECORDING_MIME_CANDIDATES,
+    preferredRecordingMime, formatElapsed, recordFileName, selectionFractions, regionToLogicalRect, cropRectForVideo, clampControlPosition,
     createRecorderState, transitionRecorder, recorderElapsed,
   };
 });

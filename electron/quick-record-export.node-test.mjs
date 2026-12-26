@@ -1,0 +1,223 @@
+// Export-stage coverage: ffmpeg candidate resolution, MP4 argument hardening, WebM fallback when ffmpeg is missing/fails,
+// cleanup on cancel, and a real H.264/yuv420p + AAC/faststart conversion of ffmpeg-generated WebM samples (with and
+// without audio), verified by ffprobe. Real-conversion cases skip when this machine has no ffmpeg/ffprobe.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const exp = require("./quick-record-export.cjs");
+
+function tempDir(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mengbot-export-test-"));
+  t.after(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} });
+  return dir;
+}
+
+test("MP4 arguments target H.264 yuv420p + AAC 160k + faststart with optional audio mapping and no shell string", () => {
+  const args = exp.buildMp4Args("/tmp/in source.webm", "/tmp/out.part.mp4");
+  assert.ok(Array.isArray(args));
+  assert.equal(args[args.indexOf("-i") + 1], "/tmp/in source.webm");
+  assert.equal(args.at(-1), "/tmp/out.part.mp4");
+  assert.deepEqual(args.slice(args.indexOf("-map"), args.indexOf("-map") + 4), ["-map", "0:v:0", "-map", "0:a:0?"]);
+  assert.deepEqual(args.slice(args.indexOf("-c:v"), args.indexOf("-c:v") + 8), ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]);
+  assert.deepEqual(args.slice(args.indexOf("-c:a"), args.indexOf("-c:a") + 8), ["-c:a", "aac", "-b:a", "160k", "-ac", "2", "-ar", "48000"]);
+  assert.equal(args[args.indexOf("-movflags") + 1], "+faststart");
+  assert.deepEqual(args.slice(args.indexOf("-f"), args.indexOf("-f") + 2), ["-f", "mp4"]);
+  assert.throws(() => exp.buildMp4Args("", "out.mp4"), TypeError);
+});
+
+test("transcode timeout scales with duration and stays bounded", () => {
+  assert.equal(exp.transcodeTimeoutMs(0), 120_000);
+  assert.equal(exp.transcodeTimeoutMs(1_000), 120_000);
+  assert.equal(exp.transcodeTimeoutMs(60_000), 420_000);
+  assert.equal(exp.transcodeTimeoutMs(30 * 60_000), exp.MAX_TRANSCODE_TIMEOUT_MS);
+  assert.equal(exp.transcodeTimeoutMs("bad"), 120_000);
+});
+
+test("ffmpeg candidates prefer explicit env, bundled resources and PATH before platform fallbacks", () => {
+  const win = exp.ffmpegCandidatePaths({ platform: "win32", env: { MB_FFMPEG_PATH: "D:\\tools\\ffmpeg.exe", PATH: "C:\\first;C:\\second", LOCALAPPDATA: "C:\\Users\\u\\AppData\\Local", ProgramFiles: "C:\\Program Files" }, resourcesPath: "C:\\app\\resources", appPath: "C:\\app", dirname: "C:\\app\\electron", includeSystemFallbacks: false });
+  assert.deepEqual(win.slice(0, 4), ["D:\\tools\\ffmpeg.exe", "C:\\app\\resources\\ffmpeg\\bin\\ffmpeg.exe", "C:\\app\\resources\\ffmpeg\\ffmpeg.exe", "C:\\app\\resources\\bin\\ffmpeg.exe"]);
+  assert.ok(win.includes("C:\\first\\ffmpeg.exe") && win.includes("C:\\second\\ffmpeg.exe"));
+  assert.ok(win.includes("C:\\app\\electron\\vendor\\ffmpeg\\bin\\ffmpeg.exe"), "the app-local vendor copy is offered");
+  assert.ok(win.indexOf("C:\\app\\resources\\ffmpeg\\bin\\ffmpeg.exe") < win.indexOf("C:\\first\\ffmpeg.exe") && win.indexOf("C:\\app\\electron\\vendor\\ffmpeg\\bin\\ffmpeg.exe") < win.indexOf("C:\\first\\ffmpeg.exe"), "bundled copies are preferred over PATH");
+  const linux = exp.ffmpegCandidatePaths({ platform: "linux", env: { Path: "/usr/local/bin:/opt/bin" }, resourcesPath: "/opt/app/resources", includeSystemFallbacks: false });
+  assert.deepEqual(linux.slice(0, 3), [path.join("/opt/app/resources/ffmpeg/bin", "ffmpeg"), path.join("/opt/app/resources/ffmpeg", "ffmpeg"), path.join("/opt/app/resources/bin", "ffmpeg")]);
+  assert.ok(linux.includes(path.join("/usr/local/bin", "ffmpeg")) && linux.includes(path.join("/opt/bin", "ffmpeg")));
+  assert.equal(new Set(win).size, win.length, "candidates are de-duplicated");
+  const withFallback = exp.ffmpegCandidatePaths({ platform: "win32", env: { LOCALAPPDATA: "C:\\Users\\u\\AppData\\Local", PATH: "" }, includeSystemFallbacks: true });
+  assert.ok(withFallback.includes("C:\\Users\\u\\AppData\\Local\\Microsoft\\WinGet\\Links\\ffmpeg.exe"));
+});
+
+test("uniqueRecordingBaseName keeps MengBot naming and suffixes only real .mp4/.webm collisions", () => {
+  const date = new Date(2026, 11, 27, 4, 5, 6);
+  const taken = new Set([path.join("/v", "MengBot-录屏-20261227-040506.webm"), path.join("/v", "MengBot-录屏-20261227-040506-2.mp4")]);
+  assert.equal(exp.uniqueRecordingBaseName("/v", date, (file) => taken.has(file)), "MengBot-录屏-20261227-040506-3");
+  assert.equal(exp.uniqueRecordingBaseName("/v", date, () => false), "MengBot-录屏-20261227-040506");
+  assert.equal(exp.fitsBaseName("MengBot-录屏-20261227-040506"), true);
+  assert.equal(exp.fitsBaseName("../escape"), false);
+  assert.equal(exp.fitsBaseName("."), false);
+});
+
+test("missing ffmpeg falls back to the untouched WebM file and cleans staging names", async (t) => {
+  const dir = tempDir(t);
+  const bytes = Buffer.from("not really webm but must be preserved byte-for-byte");
+  const result = await exp.finalizeRecording({ bytes, directory: dir, baseName: "MengBot-录屏-fallback", durationMs: 1234, audio: { system: false, mic: false }, resolveFfmpeg: async () => null });
+  assert.equal(result.ok, true);
+  assert.equal(result.format, "webm");
+  assert.equal(result.fallbackReason, "ffmpeg-not-found");
+  assert.equal(result.mimeType, "video/webm");
+  assert.equal(result.name, "MengBot-录屏-fallback.webm");
+  assert.equal(result.path, path.join(dir, "MengBot-录屏-fallback.webm"));
+  assert.deepEqual(fs.readFileSync(result.path), bytes);
+  assert.deepEqual(fs.readdirSync(dir), ["MengBot-录屏-fallback.webm"]);
+});
+
+test("ffmpeg failure or timeout keeps WebM, removes a partial MP4 and reports the honest reason", async (t) => {
+  for (const [mode, expected] of [["fail", "ffmpeg-failed"], ["timeout", "ffmpeg-timeout"], ["no-output", "ffmpeg-no-output"]]) {
+    const dir = tempDir(t);
+    const bytes = Buffer.from("raw-webm-" + mode);
+    const calls = [];
+    const run = async (binary, args, options) => {
+      calls.push({ binary, args, timeoutMs: options.timeoutMs });
+      if (mode === "fail") { fs.writeFileSync(args.at(-1), "partial-mp4"); return { ok: false, code: 1, timedOut: false, aborted: false, notFound: false, stderr: "boom" }; }
+      if (mode === "timeout") { fs.writeFileSync(args.at(-1), "partial-mp4"); return { ok: false, code: null, timedOut: true, aborted: false, notFound: false, stderr: "" }; }
+      return { ok: true, code: 0, timedOut: false, aborted: false, notFound: false, stderr: "" };
+    };
+    const result = await exp.finalizeRecording({ bytes, directory: dir, baseName: "clip-" + mode, durationMs: 5000, audio: { system: true, mic: false }, ffmpegPath: "C:\\fake\\ffmpeg.exe", run, timeoutMs: 4321 });
+    assert.equal(result.ok, true);
+    assert.equal(result.format, "webm");
+    assert.equal(result.fallbackReason, expected);
+    assert.deepEqual(result.audio, { system: true, mic: false });
+    assert.deepEqual(fs.readFileSync(result.path), bytes);
+    assert.deepEqual(fs.readdirSync(dir), ["clip-" + mode + ".webm"], "partial MP4 and staging files must be gone");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].binary, "C:\\fake\\ffmpeg.exe");
+    assert.equal(calls[0].timeoutMs, 4321);
+    assert.equal(calls[0].args.at(-1).endsWith(".part.mp4"), true);
+  }
+});
+
+test("cancelling during conversion aborts and removes every staging file", async (t) => {
+  const dir = tempDir(t);
+  const controller = new AbortController();
+  let sawTemp = false;
+  const run = (_binary, args, options) => new Promise((resolve) => {
+    fs.writeFileSync(args.at(-1), "partial-output");
+    sawTemp = fs.readdirSync(dir).length > 0;
+    options.signal.addEventListener("abort", () => resolve({ ok: false, code: null, timedOut: false, aborted: true, notFound: false, stderr: "" }), { once: true });
+    setTimeout(() => controller.abort(), 25);
+  });
+  const result = await exp.finalizeRecording({ bytes: Buffer.from("raw-webm-cancel"), directory: dir, baseName: "clip-cancel", durationMs: 1000, audio: { system: false, mic: true }, ffmpegPath: "C:\\fake\\ffmpeg.exe", run, signal: controller.signal });
+  assert.equal(sawTemp, true);
+  assert.deepEqual(result, { ok: false, aborted: true });
+  assert.deepEqual(fs.readdirSync(dir), [], "source WebM and partial MP4 are deleted on cancel");
+});
+
+const ffmpeg = await exp.resolveFfmpegPath({ env: process.env, platform: process.platform, resourcesPath: process.resourcesPath, dirname: path.join(process.cwd(), "electron"), includeSystemFallbacks: true });
+const ffprobe = (() => {
+  if (!ffmpeg) return null;
+  const ext = process.platform === "win32" ? ".exe" : "";
+  const beside = path.join(path.dirname(ffmpeg), "ffprobe" + ext);
+  if (fs.existsSync(beside)) return beside;
+  const probe = spawnSync(process.platform === "win32" ? "where" : "which", ["ffprobe"], { encoding: "utf8" });
+  const line = (probe.stdout || "").split(/\r?\n/).map((entry) => entry.trim()).find(Boolean);
+  return probe.status === 0 && line ? line : null;
+})();
+
+async function makeSample(dir, name, withAudio) {
+  const file = path.join(dir, name);
+  const args = ["-hide_banner", "-y", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=15:duration=1.2"];
+  if (withAudio) args.push("-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1.2");
+  args.push("-c:v", "libvpx-vp9", "-b:v", "250k", "-pix_fmt", "yuv420p");
+  if (withAudio) args.push("-c:a", "libopus", "-b:a", "64k", "-shortest");
+  args.push(file);
+  const made = await exp.runProcess(ffmpeg, args, { timeoutMs: 60_000 });
+  assert.equal(made.ok, true, "ffmpeg could not synthesize the WebM sample: " + made.stderr);
+  return fs.readFileSync(file);
+}
+
+function probe(file) {
+  const result = spawnSync(ffprobe, ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", file], { encoding: "utf8", timeout: 30_000 });
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+test("real ffmpeg: WebM with Opus audio becomes faststart MP4 (H.264 yuv420p + AAC 160k), verified by ffprobe", { skip: !(ffmpeg && ffprobe) ? "ffmpeg/ffprobe not available on this machine" : false, timeout: 120_000 }, async (t) => {
+  const dir = tempDir(t);
+  const samples = path.join(dir, "samples");
+  fs.mkdirSync(samples);
+  const outDir = path.join(dir, "out");
+  fs.mkdirSync(outDir);
+  const bytes = await makeSample(samples, "sample-audio.webm", true);
+  assert.ok(bytes.includes(Buffer.from("A_OPUS", "ascii")), "sample should carry Opus audio");
+  const result = await exp.finalizeRecording({ bytes, directory: outDir, baseName: "MengBot-录屏-20261227-040506", durationMs: 1200, audio: { system: true, mic: true }, ffmpegPath: ffmpeg });
+  assert.equal(result.ok, true);
+  assert.equal(result.format, "mp4");
+  assert.equal(result.fallbackReason, null);
+  assert.equal(result.mimeType, "video/mp4");
+  assert.equal(result.name, "MengBot-录屏-20261227-040506.mp4");
+  assert.equal(path.extname(result.path), ".mp4");
+  assert.deepEqual(fs.readdirSync(outDir), ["MengBot-录屏-20261227-040506.mp4"], "WebM intermediate and ffmpeg staging output are cleaned");
+  assert.equal(fs.statSync(result.path).size, result.bytes);
+  const file = fs.readFileSync(result.path);
+  assert.equal(file.subarray(4, 8).toString("ascii"), "ftyp");
+  const moov = file.indexOf(Buffer.from("moov", "ascii")), mdat = file.indexOf(Buffer.from("mdat", "ascii"));
+  assert.ok(moov > 0 && mdat > moov, "faststart requires moov before mdat: moov=" + moov + " mdat=" + mdat);
+  const info = probe(result.path);
+  const video = info.streams.find((stream) => stream.codec_type === "video");
+  const audio = info.streams.find((stream) => stream.codec_type === "audio");
+  assert.equal(video.codec_name, "h264");
+  assert.equal(video.pix_fmt, "yuv420p");
+  assert.equal(video.width, 320);
+  assert.equal(video.height, 180);
+  assert.equal(audio.codec_name, "aac");
+  assert.ok(Number(audio.bit_rate) >= 80_000 && Number(audio.bit_rate) <= 220_000, "AAC bitrate around 160k, got " + audio.bit_rate);
+  assert.match(info.format.format_name, /mp4/);
+  assert.ok(Number(info.format.duration) > 0.8);
+});
+
+test("real ffmpeg: a video-only WebM still converts to an MP4 with H.264 video and no audio stream", { skip: !(ffmpeg && ffprobe) ? "ffmpeg/ffprobe not available on this machine" : false, timeout: 120_000 }, async (t) => {
+  const dir = tempDir(t);
+  const samples = path.join(dir, "samples");
+  fs.mkdirSync(samples);
+  const outDir = path.join(dir, "out");
+  fs.mkdirSync(outDir);
+  const bytes = await makeSample(samples, "sample-video-only.webm", false);
+  assert.equal(bytes.includes(Buffer.from("A_OPUS", "ascii")), false);
+  const result = await exp.finalizeRecording({ bytes, directory: outDir, baseName: "MengBot-录屏-video-only", durationMs: 1200, audio: { system: false, mic: false }, ffmpegPath: ffmpeg });
+  assert.equal(result.ok, true);
+  assert.equal(result.format, "mp4");
+  assert.equal(result.mimeType, "video/mp4");
+  assert.deepEqual(fs.readdirSync(outDir), ["MengBot-录屏-video-only.mp4"]);
+  const file = fs.readFileSync(result.path);
+  assert.ok(file.indexOf(Buffer.from("moov", "ascii")) < file.indexOf(Buffer.from("mdat", "ascii")));
+  const info = probe(result.path);
+  const video = info.streams.filter((stream) => stream.codec_type === "video");
+  const audio = info.streams.filter((stream) => stream.codec_type === "audio");
+  assert.equal(video.length, 1);
+  assert.equal(video[0].codec_name, "h264");
+  assert.equal(video[0].pix_fmt, "yuv420p");
+  assert.equal(audio.length, 0);
+});
+
+test("runProcess enforces timeout and abort without a shell and reports missing binaries", async () => {
+  const missing = await exp.runProcess("C:\\definitely-missing-mengbot-binary.exe", ["-version"], { timeoutMs: 2000 });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.notFound, true);
+  if (process.platform === "win32") {
+    const timed = await exp.runProcess(process.execPath, ["-e", "setTimeout(()=>{}, 10000)"], { timeoutMs: 120 });
+    assert.equal(timed.ok, false);
+    assert.equal(timed.timedOut, true);
+    const controller = new AbortController();
+    const pending = exp.runProcess(process.execPath, ["-e", "setTimeout(()=>{}, 10000)"], { timeoutMs: 10_000, signal: controller.signal });
+    setTimeout(() => controller.abort(), 60);
+    const aborted = await pending;
+    assert.equal(aborted.aborted, true);
+    assert.equal(aborted.ok, false);
+  }
+});

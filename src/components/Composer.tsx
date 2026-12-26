@@ -52,6 +52,7 @@ import { useOnCall } from "@/lib/call";
 import { isLiveCallRunning, useLiveMedia } from "@/lib/live-call-media";
 import {
   appendPastedText,
+  fileAttachment,
   handoffAttachmentImagePreview,
   clipboardHasImages,
   clipboardImageFiles,
@@ -66,6 +67,7 @@ import {
   isLongPaste,
   optimisticImageAttachment,
   pasteAttachment,
+  RECORDING_ATTACHMENT_MAX_BYTES,
   releaseAttachmentImagePreview,
   type Attachment,
   type PasteAttachment,
@@ -596,15 +598,27 @@ export function Composer({
     const bridge = window.ogb;
     if (!bridge) return;
     const offShot = bridge.quickShot?.onShortcut((shot) => { if (shot) void acceptShotRef.current(shot); });
+    // A finished recording becomes an ordinary local-path attachment in the composer (the same "file" attachment a
+    // local drop produces), waiting for the person to send. The saved file always stays in Videos/MengBot and its path is
+    // in the notice; if it cannot be attached the notice says so instead of pretending it was.
     const offRecordSaved = bridge.quickRecord?.onSaved((info) => {
-      if (info?.path) setAttachmentNotice(t("composer.quickRecord.saved", { path: info.path }));
+      if (!info?.path) return;
+      const path = info.path;
+      const fallback = info.format === "webm" || (!info.format && /^video\/webm/i.test(info.mimeType || ""));
+      const name = info.name || path.split(/[\\/]/).pop() || "MengBot-recording";
+      const size = Number.isFinite(Number(info.bytes)) ? Number(info.bytes) : 0;
+      if (locked) { setAttachmentNotice(t("composer.quickRecord.savedOnly", { path })); return; }
+      if (size > RECORDING_ATTACHMENT_MAX_BYTES) { setAttachmentNotice(t("composer.quickRecord.tooLarge", { path })); return; }
+      const already = attachments.some((attachment) => attachment.kind === "file" && attachment.path === path);
+      if (!already) addAttachments([fileAttachment(name, path, size)]);
+      setAttachmentNotice(t(fallback ? "composer.quickRecord.savedFallback" : "composer.quickRecord.saved", { path }));
     });
     const offRecordFailed = bridge.quickRecord?.onFailed((info) => setAttachmentNotice(t(info?.code === "unsupported-platform" ? "composer.quickRecord.unsupported" : "composer.quickRecord.failed")));
     const offVoice = bridge.onVoiceShortcut?.(() => {
       if (!locked && !busy) toggleMic();
     });
     return () => { offShot?.(); offVoice?.(); offRecordSaved?.(); offRecordFailed?.(); };
-  }, [toggleMic, locked, busy, capabilities.dictation.available, cloudDictation]);
+  }, [toggleMic, locked, busy, capabilities.dictation.available, cloudDictation, attachments, addAttachments]);
 
   const hasContent = Boolean(effectiveText.trim()) || attachments.length > 0;
   const onCall = useOnCall();

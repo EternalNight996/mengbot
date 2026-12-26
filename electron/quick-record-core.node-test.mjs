@@ -25,7 +25,20 @@ test("recordFileName is MengBot-录屏-YYYYMMDD-HHMMSS.webm in local time", () =
   const local = new Date(2026, 11, 27, 3, 4, 5);
   assert.equal(core.recordFileName(local), "MengBot-录屏-20261227-030405.webm");
   assert.equal(core.recordFileName(new Date(2027, 0, 2, 23, 59, 59)), "MengBot-录屏-20270102-235959.webm");
+  assert.equal(core.recordFileName(local, "mp4"), "MengBot-录屏-20261227-030405.mp4");
+  assert.throws(() => core.recordFileName(local, "../exe"), RangeError);
   assert.throws(() => core.recordFileName(new Date(NaN)), RangeError);
+});
+
+test("preferredRecordingMime asks for Opus when audio exists and plain VP9/VP8 for video-only, falling back honestly", () => {
+  const all = () => true;
+  assert.equal(core.preferredRecordingMime(true, all), "video/webm;codecs=vp9,opus");
+  assert.equal(core.preferredRecordingMime(false, all), "video/webm;codecs=vp9");
+  // A build that only knows video codec strings still records video-only for an audio attempt only if nothing else exists.
+  const noOpus = (candidate) => !candidate.includes("opus");
+  assert.equal(core.preferredRecordingMime(true, noOpus), "video/webm;codecs=vp9");
+  assert.equal(core.preferredRecordingMime(false, (candidate) => candidate === "video/webm"), "video/webm");
+  assert.equal(core.preferredRecordingMime(true, () => false), "");
 });
 
 test("selectionFractions normalizes frozen-capture pixels and clamps to the display", () => {

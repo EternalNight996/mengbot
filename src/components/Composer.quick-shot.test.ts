@@ -37,7 +37,7 @@ const bot: Bot = {
 
 const capture = vi.fn(async () => null);
 const recordStart = vi.fn(async () => ({ ok: true, started: true }));
-let onSaved: ((info: { ok: true; path: string; name: string; bytes: number; durationMs: number; width: number; height: number; mimeType: string } | null) => void) | undefined;
+let onSaved: ((info: { ok: true; path: string; name: string; bytes: number; durationMs: number; width: number; height: number; mimeType: string; format?: "mp4" | "webm"; audio?: { system: boolean; mic: boolean }; fallbackReason?: string | null; transcoded?: boolean } | null) => void) | undefined;
 let onFailed: ((info: { code: string } | null) => void) | undefined;
 const bridge = {
   quickShot: { capture, onShortcut: vi.fn(() => () => {}) },
@@ -102,15 +102,42 @@ describe("composer capture entry", () => {
     expect(recordStart).not.toHaveBeenCalled();
   });
 
-  it("recorder completion still surfaces a notice carrying the real saved WebM path", () => {
+  it("a finished MP4 recording is auto-attached as a video attachment and the notice names its real path", () => {
     render({ bot });
     expect(bridge.quickRecord.onSaved).toHaveBeenCalledTimes(1);
     expect(typeof onSaved).toBe("function");
-    const savedPath = "C:\\Users\\eternal\\Videos\\MengBot\\MengBot-录屏-20261227-033000.webm";
-    flushSync(() => onSaved?.({ ok: true, path: savedPath, name: "MengBot-录屏-20261227-033000.webm", bytes: 193173, durationMs: 2432, width: 960, height: 540, mimeType: "video/webm" }));
+    const savedPath = "C:\\Users\\eternal\\Videos\\MengBot\\MengBot-录屏-20261227-033000.mp4";
+    flushSync(() => onSaved?.({ ok: true, path: savedPath, name: "MengBot-录屏-20261227-033000.mp4", bytes: 1_234_567, durationMs: 2432, width: 960, height: 540, mimeType: "video/mp4", format: "mp4", audio: { system: true, mic: true }, fallbackReason: null, transcoded: true }));
+    expect(container.textContent).toContain("Screen recording saved and added to the input");
     expect(container.textContent).toContain(savedPath);
-    expect(container.textContent).toContain("Screen recording saved");
-    expect(container.textContent).toContain("video only, no sound");
+    expect(container.textContent).toContain("MengBot-录屏-20261227-033000.mp4");
+    expect(container.textContent).toContain("1.2 MB");
+    expect(container.querySelector("svg.lucide-video")).not.toBeNull();
+    expect([...container.querySelectorAll("[title]")].some((element) => element.getAttribute("title") === savedPath)).toBe(true);
+    expect(container.textContent).toContain("VIDEO");
+    expect(triggers()).toHaveLength(1);
+    // Still an ordinary composer attachment chip: the person can remove it before sending.
+    expect(container.querySelector('button[aria-label="Remove file"]')).not.toBeNull();
+  });
+
+  it("a WebM fallback recording is still attached and the notice honestly says MP4 conversion was unavailable", () => {
+    render({ bot });
+    const savedPath = "C:\\Users\\eternal\\Videos\\MengBot\\MengBot-录屏-20261227-033100.webm";
+    flushSync(() => onSaved?.({ ok: true, path: savedPath, name: "MengBot-录屏-20261227-033100.webm", bytes: 193_173, durationMs: 2432, width: 960, height: 540, mimeType: "video/webm", format: "webm", audio: { system: false, mic: true }, fallbackReason: "ffmpeg-not-found", transcoded: false }));
+    expect(container.textContent).toContain("Screen recording saved and added to the input (MP4 conversion unavailable; kept as WebM)");
+    expect(container.textContent).toContain(savedPath);
+    expect(container.querySelector("svg.lucide-video")).not.toBeNull();
+    expect(container.textContent).toContain("VIDEO");
+  });
+
+  it("an oversized recording is still saved but is not attached, with the path in the notice", () => {
+    render({ bot });
+    const savedPath = "C:\\Users\\eternal\\Videos\\MengBot\\MengBot-录屏-20261227-033200.mp4";
+    flushSync(() => onSaved?.({ ok: true, path: savedPath, name: "MengBot-录屏-20261227-033200.mp4", bytes: 2 * 1024 * 1024 * 1024 + 1, durationMs: 1000, width: 960, height: 540, mimeType: "video/mp4", format: "mp4", audio: { system: true, mic: false }, fallbackReason: null, transcoded: true }));
+    expect(container.textContent).toContain("too large to attach automatically");
+    expect(container.textContent).toContain(savedPath);
+    expect(container.querySelector("svg.lucide-video")).toBeNull();
+    expect(container.textContent).not.toContain("VIDEO");
   });
 
   it("recorder failures still surface a notice, including unsupported platforms", () => {

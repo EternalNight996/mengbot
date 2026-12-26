@@ -1,6 +1,6 @@
 import { t } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
-import { ClipboardPaste, File as FileIcon, Image as ImageIcon, LoaderCircle, MessageSquareText, X } from "lucide-react";
+import { ClipboardPaste, File as FileIcon, Image as ImageIcon, LoaderCircle, MessageSquareText, Video, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
   attachmentImageUrl,
@@ -8,6 +8,7 @@ import {
   formatSize,
   imageBytesLeft,
   imageSlotsLeft,
+  isVideoFileName,
   pasteSummary,
   type Attachment,
   type PasteAttachment,
@@ -198,9 +199,11 @@ export function ComposerAttachments({
                 </div>
               </Chip>
             ) : (
-              <Chip key={a.id} label="FILE" title={a.path} onRemove={() => onRemove(a.id)}>
+              <Chip key={a.id} label={isVideoFileName(a.name) ? "VIDEO" : "FILE"} title={a.path} onRemove={() => onRemove(a.id)}>
                 <div className="flex h-[76px] items-center gap-2">
-                  <FileIcon size={16} className="shrink-0 text-ink-secondary" />
+                  {isVideoFileName(a.name)
+                    ? <Video size={18} className="shrink-0 text-accent-text" aria-hidden="true" />
+                    : <FileIcon size={16} className="shrink-0 text-ink-secondary" />}
                   <div className="min-w-0">
                     <div className="truncate text-[12px] text-ink">{a.name}</div>
                     <div className="text-[11px] text-ink-tertiary">{formatSize(a.size)}</div>
@@ -223,11 +226,11 @@ function Chip({
   onRemove,
 }: {
   children: React.ReactNode;
-  label: "PASTED" | "FILE" | "IMAGE";
+  label: "PASTED" | "FILE" | "IMAGE" | "VIDEO";
   title: string;
   onRemove: () => void;
 }) {
-  const Icon = label === "PASTED" ? ClipboardPaste : label === "IMAGE" ? ImageIcon : FileIcon;
+  const Icon = label === "PASTED" ? ClipboardPaste : label === "IMAGE" ? ImageIcon : label === "VIDEO" ? Video : FileIcon;
   return (
     <div
       title={title}

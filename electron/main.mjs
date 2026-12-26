@@ -139,6 +139,7 @@ const { createDisplayMediaGuard, invokeDisplayMediaCallback, selectCaptureSource
   "./screen-preview.cjs",
 );
 const quickRecordCore = require("./quick-record-core.cjs");
+const quickRecordExport = require("./quick-record-export.cjs");
 const { STAGE_PREFIX: APPIMAGE_CUA_STAGE_PREFIX } = require("./cua-linux-bundle.cjs");
 const { desktopViewerUrl, sameDesktopViewerOrigin } = require("./desktop-viewer.cjs");
 const { createDesktopWorkspaceManager } = require("./desktop-workspace.cjs");
@@ -2716,8 +2717,9 @@ ipcMain.handle("quick-shot-window:cancel", (event) => {
 });
 // Built-in region recorder: the frozen overlay picks a region, then a small content-protected control bar crops the live
 // display stream with canvas + MediaRecorder and hands the WebM bytes back for saving under Videos/MengBot.
-const QUICK_RECORD_BAR = { width: 430, height: 52 };
+const QUICK_RECORD_BAR = { width: 700, height: 52 };
 const quickRecord = { active: null, starting: false, lastSavedPath: null };
+const quickRecordFfmpegCache = new Map();
 
 function quickRecordOutputDir() {
   try { return path.join(app.getPath("videos"), "MengBot"); }
@@ -2741,7 +2743,7 @@ function configureQuickRecordSession(recordSession) {
   const mediaPermission = (permission) => permission === "media" || permission === "display-capture";
   recordSession.setPermissionCheckHandler((wc, permission) => requesterAllowed(wc) && mediaPermission(permission));
   recordSession.setPermissionRequestHandler((wc, permission, callback) => callback(requesterAllowed(wc) && mediaPermission(permission)));
-  recordSession.setDisplayMediaRequestHandler((_request, callback) => {
+  recordSession.setDisplayMediaRequestHandler((request, callback) => {
     const active = quickRecord.active;
     if (!active || active.released || active.session !== recordSession || !active.control || active.control.isDestroyed()) { respondQuickRecord(callback, {}); return; }
     desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 }, fetchWindowIcons: false }).then((sources) => {
@@ -2750,7 +2752,11 @@ function configureQuickRecordSession(recordSession) {
       const source = sources.find((candidate) => candidate.display_id === String(active.display.id)) ?? sources[0];
       if (!source) { respondQuickRecord(callback, {}); return; }
       active.sourceId = source.id;
-      respondQuickRecord(callback, { video: source });
+      // Electron loopback captures what the selected display is playing without playing it back into the mix. It is
+      // available on Windows only; elsewhere the response stays video-only and the control bar says so honestly.
+      const wantsAudio = request?.audioRequested === true;
+      if (wantsAudio && process.platform === "win32") respondQuickRecord(callback, { video: source, audio: "loopback" });
+      else respondQuickRecord(callback, { video: source });
     }).catch((error) => { console.error("[quick-record] source discovery failed:", error); respondQuickRecord(callback, {}); });
   }, { useSystemPicker: false });
 }
@@ -2767,9 +2773,9 @@ async function openQuickRecordControl(selection) {
     x: position.x, y: position.y, width: QUICK_RECORD_BAR.width, height: QUICK_RECORD_BAR.height, useContentSize: true,
     frame: false, show: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
     alwaysOnTop: true, skipTaskbar: true, backgroundColor: "#141821", hasShadow: false, title: "MengBot 录屏",
-    webPreferences: { preload: path.join(__dirname, "quick-record-preload.cjs"), session: recordSession, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
+    webPreferences: { preload: path.join(__dirname, "quick-record-preload.cjs"), session: recordSession, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, autoplayPolicy: "no-user-gesture-required" },
   });
-  const active = { control, session: recordSession, display, fractions, region, released: false, saving: false, saved: null };
+  const active = { control, session: recordSession, display, fractions, region, released: false, saving: false, saved: null, exportAbort: null };
   quickRecord.active = active;
   // Windows WDA_EXCLUDEFROMCAPTURE / macOS NSWindowSharingNone: keeps the bar itself out of the captured display.
   control.setContentProtection(true);
@@ -2782,7 +2788,12 @@ async function openQuickRecordControl(selection) {
     control.showInactive();
     control.setAlwaysOnTop(true, "screen-saver");
   });
-  control.on("closed", () => { active.released = true; if (quickRecord.active === active) quickRecord.active = null; });
+  control.on("closed", () => {
+    active.released = true;
+    // Closing the bar while ffmpeg is still converting cancels the export and removes its staging files.
+    try { active.exportAbort?.abort(); } catch {}
+    if (quickRecord.active === active) quickRecord.active = null;
+  });
   void control.loadFile(path.join(__dirname, "quick-record.html")).catch((error) => {
     slog(`quick record control failed: ${error?.message ?? error}`);
     if (quickRecord.active === active) { active.released = true; quickRecord.active = null; }
@@ -2833,7 +2844,8 @@ ipcMain.handle("quick-record-window:init", (event) => {
   if (!active || active.released || event.sender !== active.control.webContents) return null;
   return {
     region: active.fractions, fps: quickRecordCore.DEFAULT_FPS, countdownMs: quickRecordCore.DEFAULT_COUNTDOWN_MS,
-    maxDurationMs: quickRecordCore.MAX_RECORDING_MS, videoBitsPerSecond: quickRecordCore.DEFAULT_VIDEO_BPS, mimeCandidates: quickRecordCore.RECORDING_MIME_CANDIDATES,
+    maxDurationMs: quickRecordCore.MAX_RECORDING_MS, videoBitsPerSecond: quickRecordCore.DEFAULT_VIDEO_BPS, audioBitsPerSecond: quickRecordCore.DEFAULT_AUDIO_BPS,
+    mimeCandidates: quickRecordCore.RECORDING_MIME_CANDIDATES, audio: { system: process.platform === "win32" },
   };
 });
 ipcMain.handle("quick-record-window:save", async (event, payload) => {
@@ -2849,23 +2861,36 @@ ipcMain.handle("quick-record-window:save", async (event, payload) => {
     const durationMs = Math.max(0, Math.round(Number(payload.durationMs) || 0));
     const width = Math.max(0, Math.min(32768, Math.round(Number(payload.width) || 0)));
     const height = Math.max(0, Math.min(32768, Math.round(Number(payload.height) || 0)));
+    const audio = { system: payload?.audio?.system === true, mic: payload?.audio?.mic === true };
     const directory = quickRecordOutputDir();
     await fs.promises.mkdir(directory, { recursive: true });
-    const now = new Date();
-    let name = quickRecordCore.recordFileName(now);
-    let filePath = path.join(directory, name);
-    for (let attempt = 2; fs.existsSync(filePath) && attempt < 1000; attempt += 1) { name = quickRecordCore.recordFileName(now).replace(/\.webm$/, `-${attempt}.webm`); filePath = path.join(directory, name); }
-    const temporary = filePath + ".part";
-    await fs.promises.writeFile(temporary, bytes);
-    await fs.promises.rename(temporary, filePath);
-    const info = { ok: true, path: filePath, name, bytes: bytes.byteLength, durationMs, width, height, mimeType };
+    const baseName = quickRecordExport.uniqueRecordingBaseName(directory, new Date(), fs.existsSync);
+    const abort = new AbortController();
+    active.exportAbort = abort;
+    // Raw MediaRecorder WebM is staged safely, then converted to H.264/AAC MP4 with faststart. Missing/failed/timed-out
+    // ffmpeg keeps the untouched WebM instead; an explicit cancel aborts ffmpeg and removes both staging files.
+    const result = await quickRecordExport.finalizeRecording({
+      bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), directory, baseName, durationMs, audio,
+      signal: abort.signal, log: (line) => slog(line), ffmpegCache: quickRecordFfmpegCache, appPath: app.getAppPath(),
+    });
+    active.exportAbort = null;
+    if (!result?.ok || !result.path) {
+      active.saving = false;
+      return { ok: false, code: result?.aborted ? "cancelled" : "write-failed" };
+    }
+    const stat = await fs.promises.stat(result.path).catch(() => null);
+    const info = {
+      ok: true, path: result.path, name: result.name, bytes: stat?.size ?? result.bytes, durationMs, width, height,
+      mimeType: result.mimeType, format: result.format, audio, fallbackReason: result.fallbackReason ?? null, transcoded: result.format === "mp4",
+    };
     active.saved = info;
-    quickRecord.lastSavedPath = filePath;
+    quickRecord.lastSavedPath = result.path;
     sendQuickRecordEvent("quick-record:saved", info);
     const control = active.control;
-    setTimeout(() => { if (!control.isDestroyed()) control.close(); }, 1400).unref?.();
+    setTimeout(() => { if (!control.isDestroyed()) control.close(); }, 1800).unref?.();
     return info;
   } catch (error) {
+    active.exportAbort = null;
     active.saving = false;
     slog(`quick record save failed: ${error?.message ?? error}`);
     return { ok: false, code: "write-failed" };
@@ -2895,6 +2920,7 @@ function disposeQuickRecord() {
   quickRecord.active = null;
   if (!active) return;
   active.released = true;
+  try { active.exportAbort?.abort(); } catch {}
   try { if (!active.control.isDestroyed()) active.control.destroy(); } catch {}
 }
 app.on("will-quit", disposeQuickRecord);

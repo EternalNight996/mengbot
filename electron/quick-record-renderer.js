@@ -1,6 +1,8 @@
 // Renderer for the MengBot recorder control bar. Runs sandboxed: it only talks to window.quickRecordNative and the
-// pure UMD helpers in quick-record-core.cjs. The screen stream is pinned by the main process, cropped per frame onto an
-// offscreen canvas and encoded with the built-in MediaRecorder (WebM, video only).
+// pure UMD helpers in quick-record-core.cjs. The screen stream is pinned by the main process (plus system loopback audio
+// on Windows); microphone capture is requested separately. Audio sources are mixed through Web Audio into the recorder,
+// never played back through speakers. Canvas frames are cropped to the chosen region and encoded as WebM (VP9/VP8,
+// Opus when audio exists); the main process converts the saved WebM to MP4 (or keeps WebM on fallback).
 (function () {
   "use strict";
   var core = window.QuickRecordCore;
@@ -8,15 +10,19 @@
   if (!core || !native) { document.body.dataset.phase = "failed"; var fallback = document.getElementById("label"); if (fallback) fallback.textContent = "录屏组件不可用"; return; }
   var elLabel = document.getElementById("label");
   var elTimer = document.getElementById("timer");
-  var elNote = document.getElementById("note");
   var elDot = document.getElementById("dot");
+  var elAudioSystem = document.getElementById("audio-system");
+  var elAudioMic = document.getElementById("audio-mic");
+  var elAudioState = document.getElementById("audio-state");
   var btnToggle = document.getElementById("toggle");
   var btnStop = document.getElementById("stop");
   var btnCancel = document.getElementById("cancel");
+  var AudioCtor = window.AudioContext || window.webkitAudioContext;
 
   var config = null;
   var state = core.createRecorderState();
   var sourceStream = null;
+  var micStream = null;
   var canvasStream = null;
   var video = null;
   var canvas = null;
@@ -31,22 +37,80 @@
   var countdownHandle = 0;
   var countdownLeft = 0;
   var finalizing = false;
+  var audioContext = null;
+  var audioDestination = null;
+  var audioSourceNodes = [];
+  var audioGains = { system: null, mic: null };
+  // state: pending (probing) | on | off (available, user muted) | unavailable | denied
+  var audio = {
+    system: { state: "pending", enabled: true, reason: "" },
+    mic: { state: "pending", enabled: true, reason: "" },
+  };
+
+  function audioName(kind) { return kind === "system" ? "系统声音" : "麦克风"; }
+  function audioButtonText(kind) {
+    var a = audio[kind], name = audioName(kind);
+    if (a.state === "on") return name;
+    if (a.state === "off") return name + " 关";
+    if (a.state === "unavailable" || a.state === "denied") return name + " 不可用";
+    return name + "…";
+  }
+  function audioButtonTitle(kind) {
+    var a = audio[kind], name = audioName(kind);
+    if (a.state === "on") return name + "：正在录入，点击可静音";
+    if (a.state === "off") return name + "：已静音，点击可重新开启";
+    if (a.state === "denied") return name + "不可用：" + (a.reason || "权限被拒绝，录制将不含该声音");
+    if (a.state === "unavailable") return name + "不可用：" + (a.reason || "未检测到可用的声音设备，仅录制画面");
+    return name + "：正在准备…";
+  }
+  function audioSummary() {
+    var system = audio.system.state === "on", mic = audio.mic.state === "on";
+    if (system && mic) return "系统声音 + 麦克风";
+    if (system) return "仅系统声音";
+    if (mic) return "仅麦克风";
+    if (audio.system.state === "pending" || audio.mic.state === "pending") return "正在准备声音…";
+    return "仅画面 · 无声音";
+  }
+  function activeAudioInfo() { return { system: audio.system.state === "on", mic: audio.mic.state === "on" }; }
+  function renderAudio(phase) {
+    var interactive = phase === "countdown" || phase === "recording" || phase === "paused";
+    var hidden = phase === "saved" || phase === "failed" || phase === "cancelled";
+    var buttons = [["system", elAudioSystem], ["mic", elAudioMic]];
+    for (var i = 0; i < buttons.length; i += 1) {
+      var kind = buttons[i][0], button = buttons[i][1], a = audio[kind];
+      if (!button) continue;
+      button.hidden = hidden;
+      button.textContent = audioButtonText(kind);
+      button.title = audioButtonTitle(kind);
+      button.classList.toggle("on", a.state === "on");
+      button.classList.toggle("off", a.state === "off");
+      button.classList.toggle("unavailable", a.state === "unavailable" || a.state === "denied");
+      button.disabled = !interactive || !(a.state === "on" || a.state === "off");
+      button.setAttribute("aria-pressed", a.state === "on" ? "true" : "false");
+      button.setAttribute("aria-label", audioButtonTitle(kind));
+    }
+    if (elAudioState) {
+      elAudioState.hidden = hidden;
+      elAudioState.textContent = phase === "idle" ? "正在准备声音…" : audioSummary();
+    }
+  }
 
   function render(now) {
     var clock = now == null ? performance.now() : now;
     var phase = state.phase;
     document.body.dataset.phase = phase;
-    elTimer.hidden = false; elNote.hidden = false; elDot.hidden = false;
+    elTimer.hidden = false; elDot.hidden = false;
     btnToggle.hidden = true; btnStop.hidden = true; btnCancel.hidden = false;
     btnToggle.disabled = false; btnStop.disabled = false; btnCancel.disabled = false;
     if (phase === "idle") { elLabel.textContent = "准备录制"; elTimer.textContent = "00:00"; }
     else if (phase === "countdown") { elLabel.textContent = "即将开始"; elTimer.textContent = countdownLeft > 0 ? countdownLeft + "s" : "…"; btnCancel.textContent = "取消"; }
     else if (phase === "recording") { elLabel.textContent = "录制中"; elTimer.textContent = core.formatElapsed(core.recorderElapsed(state, clock)); btnToggle.hidden = false; btnToggle.textContent = "暂停"; btnStop.hidden = false; btnStop.textContent = "停止并保存"; btnCancel.textContent = "取消"; }
     else if (phase === "paused") { elLabel.textContent = "已暂停"; elTimer.textContent = core.formatElapsed(core.recorderElapsed(state, clock)); btnToggle.hidden = false; btnToggle.textContent = "继续"; btnStop.hidden = false; btnStop.textContent = "停止并保存"; btnCancel.textContent = "取消"; }
-    else if (phase === "saving") { elLabel.textContent = "正在保存…"; elTimer.textContent = core.formatElapsed(core.recorderElapsed(state, clock)); btnCancel.hidden = true; }
-    else if (phase === "saved") { elLabel.textContent = "已保存到 视频/MengBot"; elTimer.hidden = true; elNote.hidden = true; btnCancel.hidden = true; }
-    else if (phase === "failed") { elLabel.textContent = "录制失败"; elTimer.hidden = true; elNote.hidden = true; btnCancel.hidden = true; }
-    else { elLabel.textContent = "已取消"; elTimer.hidden = true; elNote.hidden = true; btnToggle.hidden = true; btnStop.hidden = true; btnCancel.hidden = true; }
+    else if (phase === "saving") { elLabel.textContent = "正在保存 / 转换…"; elTimer.textContent = core.formatElapsed(core.recorderElapsed(state, clock)); btnCancel.hidden = true; }
+    else if (phase === "saved") { elLabel.textContent = "已保存"; elTimer.hidden = true; btnCancel.hidden = true; }
+    else if (phase === "failed") { elLabel.textContent = "录制失败"; elTimer.hidden = true; btnCancel.hidden = true; }
+    else { elLabel.textContent = "已取消"; elTimer.hidden = true; btnToggle.hidden = true; btnStop.hidden = true; btnCancel.hidden = true; }
+    renderAudio(phase);
   }
 
   function drawFrame() {
@@ -73,14 +137,29 @@
       render(now);
     }, 200);
   }
+  function applyAudioGains() {
+    for (var kind in audioGains) {
+      var gain = audioGains[kind];
+      if (!gain) continue;
+      try { gain.gain.value = audio[kind].state === "on" ? 1 : 0; } catch { /* context closed */ }
+    }
+  }
   function releaseTracks() {
     if (video) { try { video.pause(); } catch {} try { video.srcObject = null; } catch {} video = null; }
-    var streams = [sourceStream, canvasStream];
-    sourceStream = null; canvasStream = null;
-    for (var i = 0; i < streams.length; i += 1) {
-      var stream = streams[i];
+    for (var i = 0; i < audioSourceNodes.length; i += 1) { try { audioSourceNodes[i].disconnect(); } catch {} }
+    audioSourceNodes = [];
+    for (var kind in audioGains) { var gain = audioGains[kind]; if (gain) { try { gain.disconnect(); } catch {} } audioGains[kind] = null; }
+    var streams = [sourceStream, canvasStream, micStream];
+    sourceStream = null; canvasStream = null; micStream = null; audioDestination = null;
+    for (var j = 0; j < streams.length; j += 1) {
+      var stream = streams[j];
       if (!stream) continue;
       stream.getTracks().forEach(function (track) { try { track.stop(); } catch {} });
+    }
+    if (audioContext) {
+      var closing = audioContext;
+      audioContext = null;
+      try { var closingPromise = closing.close(); if (closingPromise && closingPromise.catch) closingPromise.catch(function () {}); } catch {}
     }
   }
   function stopRecorderSilently() {
@@ -111,6 +190,8 @@
   async function finalizeRecording() {
     if (finalizing) return;
     finalizing = true;
+    var audioInfo = activeAudioInfo();
+    var hadAudioTrack = Boolean(audioGains.system || audioGains.mic);
     stopTimer(); stopDrawing(); releaseTracks();
     if (state.phase === "recording" || state.phase === "paused") state = core.transitionRecorder(state, { type: "STOP", now: performance.now() });
     render();
@@ -120,9 +201,13 @@
       var blob = new Blob(chunks, { type: blobType });
       if (!(blob.size > 0)) { finalizing = false; await fail("empty-recording"); return; }
       var bytes = new Uint8Array(await blob.arrayBuffer());
-      var result = await native.save({ bytes: bytes, mimeType: blob.type || mimeType, durationMs: state.elapsedMs, width: canvas ? canvas.width : 0, height: canvas ? canvas.height : 0 });
-      if (result && result.ok) { state = core.transitionRecorder(state, { type: "SAVED" }); render(); elLabel.title = result.path || ""; }
-      else { finalizing = false; await fail((result && result.code) || "save-failed"); }
+      var result = await native.save({ bytes: bytes, mimeType: blob.type || mimeType, durationMs: state.elapsedMs, width: canvas ? canvas.width : 0, height: canvas ? canvas.height : 0, audio: audioInfo, audioTrack: hadAudioTrack });
+      if (result && result.ok) {
+        state = core.transitionRecorder(state, { type: "SAVED" });
+        render();
+        elLabel.textContent = result.format === "mp4" ? "已保存为 MP4" : "已保存为 WebM";
+        elLabel.title = result.path || "";
+      } else { finalizing = false; await fail((result && result.code) || "save-failed"); }
     } catch { finalizing = false; await fail("save-failed"); }
   }
 
@@ -140,12 +225,16 @@
 
   function beginRecorder() {
     if (state.phase !== "countdown") return;
-    var supported = "";
-    for (var i = 0; i < core.RECORDING_MIME_CANDIDATES.length; i += 1) { if (typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(core.RECORDING_MIME_CANDIDATES[i])) { supported = core.RECORDING_MIME_CANDIDATES[i]; break; } }
+    var mixedAudio = audioDestination ? audioDestination.stream.getAudioTracks() : [];
+    var hasAudio = Boolean(audioGains.system || audioGains.mic) && mixedAudio.length > 0;
+    var supported = core.preferredRecordingMime(hasAudio, function (candidate) { return typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(candidate); });
     if (typeof MediaRecorder === "undefined" || !supported) { void fail("unsupported-media-recorder"); return; }
     try {
       canvasStream = canvas.captureStream(Number(config.fps) || core.DEFAULT_FPS);
-      recorder = new MediaRecorder(canvasStream, { mimeType: supported, videoBitsPerSecond: Number(config.videoBitsPerSecond) || core.DEFAULT_VIDEO_BPS });
+      if (hasAudio) canvasStream.addTrack(mixedAudio[0]);
+      var options = { mimeType: supported, videoBitsPerSecond: Number(config.videoBitsPerSecond) || core.DEFAULT_VIDEO_BPS };
+      if (hasAudio) options.audioBitsPerSecond = Number(config.audioBitsPerSecond) || core.DEFAULT_AUDIO_BPS;
+      recorder = new MediaRecorder(canvasStream, options);
       mimeType = recorder.mimeType || supported;
       recorder.ondataavailable = function (event) { if (event.data && event.data.size > 0) chunks.push(event.data); };
       recorder.onerror = function (event) { var error = event && event.error; void fail(error && error.name === "NotSupportedError" ? "unsupported-media-recorder" : "recorder-error"); };
@@ -190,12 +279,97 @@
     if (state.phase === "countdown") void fail("capture-ended");
     else if (state.phase === "recording" || state.phase === "paused") void stopAndSave();
   }
-
   function classifyCaptureError(error) {
     var name = error && error.name;
     if (name === "NotAllowedError" || name === "SecurityError") return "capture-denied";
     if (name === "NotFoundError" || name === "DevicesNotFoundError") return "capture-unavailable";
     return "capture-failed";
+  }
+  function markAudioUnavailable(kind, reason) {
+    var a = audio[kind];
+    if (a.state !== "on" && a.state !== "off" && a.state !== "pending") return;
+    a.state = "unavailable";
+    a.reason = reason;
+  }
+
+  function noteSystemAudioState(systemCaptureFailed) {
+    if (!config.audio || config.audio.system !== true) { markAudioUnavailable("system", "当前系统暂不支持系统声音捕获"); return; }
+    if (systemCaptureFailed) { markAudioUnavailable("system", "系统声音捕获启动失败，已降级为仅画面"); return; }
+    var tracks = sourceStream ? sourceStream.getAudioTracks() : [];
+    var live = tracks.filter(function (track) { return track.readyState !== "ended"; });
+    if (live.length > 0) {
+      audio.system.state = audio.system.enabled ? "on" : "off";
+      audio.system.reason = "";
+      live[0].addEventListener("ended", function () { markAudioUnavailable("system", "系统声音捕获已结束"); applyAudioGains(); render(); });
+    } else markAudioUnavailable("system", "未检测到可用的系统声音输出设备");
+  }
+
+  async function acquireMicrophone() {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") { markAudioUnavailable("mic", "当前环境不支持麦克风采集"); return; }
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      var tracks = micStream ? micStream.getAudioTracks() : [];
+      var live = tracks.filter(function (track) { return track.readyState !== "ended"; });
+      if (live.length > 0) {
+        audio.mic.state = audio.mic.enabled ? "on" : "off";
+        audio.mic.reason = "";
+        live[0].addEventListener("ended", function () { markAudioUnavailable("mic", "麦克风已断开"); applyAudioGains(); render(); });
+      } else {
+        markAudioUnavailable("mic", "未检测到可用的麦克风设备");
+        if (micStream) { try { micStream.getTracks().forEach(function (track) { track.stop(); }); } catch {} micStream = null; }
+      }
+    } catch (error) {
+      var name = error && error.name;
+      if (name === "NotAllowedError" || name === "SecurityError") { audio.mic.state = "denied"; audio.mic.reason = "麦克风权限被拒绝，录制将不含麦克风声音"; }
+      else { markAudioUnavailable("mic", name === "NotFoundError" || name === "DevicesNotFoundError" ? "未检测到可用的麦克风设备" : "麦克风启动失败"); }
+      if (micStream) { try { micStream.getTracks().forEach(function (track) { track.stop(); }); } catch {} micStream = null; }
+    }
+  }
+
+  function attachAudioSource(stream, kind) {
+    try {
+      var node = audioContext.createMediaStreamSource(stream);
+      var gain = audioContext.createGain();
+      gain.gain.value = audio[kind].state === "on" ? 1 : 0;
+      node.connect(gain);
+      gain.connect(audioDestination);
+      audioSourceNodes.push(node);
+      audioGains[kind] = gain;
+      return true;
+    } catch (error) {
+      markAudioUnavailable(kind, (error && error.name ? error.name + "：" : "") + "音频混合不可用");
+      return false;
+    }
+  }
+
+  async function setupAudioMix(hasSystem, hasMic) {
+    if (!hasSystem && !hasMic) return false;
+    if (typeof AudioCtor !== "function") { markAudioUnavailable("system", "当前环境不支持音频混合"); markAudioUnavailable("mic", "当前环境不支持音频混合"); return false; }
+    try {
+      try { audioContext = new AudioCtor({ sampleRate: 48000 }); } catch { audioContext = new AudioCtor(); }
+      if (audioContext.state === "suspended") {
+        try { await Promise.race([audioContext.resume(), new Promise(function (resolve) { setTimeout(resolve, 600); })]); } catch {}
+      }
+      audioDestination = audioContext.createMediaStreamDestination();
+      if (hasSystem) attachAudioSource(sourceStream, "system");
+      if (hasMic) attachAudioSource(micStream, "mic");
+      if (!audioGains.system && !audioGains.mic) {
+        // No source could be routed into the mix: drop only the audio graph, keep the live screen stream for video-only recording.
+        if (audioContext) { try { var unusedContext = audioContext.close(); if (unusedContext && unusedContext.catch) unusedContext.catch(function () {}); } catch {} audioContext = null; }
+        audioDestination = null;
+        return false;
+      }
+      applyAudioGains();
+      return Boolean(audioDestination && audioDestination.stream.getAudioTracks().length > 0);
+    } catch (error) {
+      markAudioUnavailable("system", "音频混合初始化失败：" + (error && error.name || "未知错误"));
+      markAudioUnavailable("mic", "音频混合初始化失败：" + (error && error.name || "未知错误"));
+      // Keep the already captured screen video; the audio tracks are simply not routed into the recorder.
+      for (var kind in audioGains) { var gain = audioGains[kind]; if (gain) { try { gain.disconnect(); } catch {} } audioGains[kind] = null; }
+      audioDestination = null;
+      if (audioContext) { try { var closing = audioContext.close(); if (closing && closing.catch) closing.catch(function () {}); } catch {} audioContext = null; }
+      return false;
+    }
   }
 
   async function run() {
@@ -205,14 +379,28 @@
     state = core.transitionRecorder(state, { type: "START" });
     render();
     var fps = Number(config.fps) || core.DEFAULT_FPS;
+    var wantSystem = Boolean(config.audio && config.audio.system === true);
+    var systemCaptureFailed = false;
     try {
-      // getDisplayMedia (not getUserMedia) is what Electron routes to the session's setDisplayMediaRequestHandler. The main process answers only the active control window with the one screen source picked at selection time.
-      sourceStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: fps, max: fps } }, audio: false });
-    } catch (error) { if (state.phase === "countdown") await fail(classifyCaptureError(error)); return; }
+      // getDisplayMedia (not getUserMedia) is what Electron routes to the session's setDisplayMediaRequestHandler. The
+      // main process answers only the active control window with the screen source picked at selection time, plus the
+      // Windows loopback audio track when system audio is requested.
+      sourceStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: fps, max: fps } }, audio: wantSystem });
+    } catch (error) {
+      if (wantSystem) {
+        try { sourceStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: fps, max: fps } }, audio: false }); systemCaptureFailed = true; }
+        catch (videoOnlyError) { if (state.phase === "countdown") await fail(classifyCaptureError(videoOnlyError || error)); return; }
+      } else { if (state.phase === "countdown") await fail(classifyCaptureError(error)); return; }
+    }
     if (state.phase !== "countdown") { releaseTracks(); return; }
     var track = sourceStream.getVideoTracks()[0];
     if (!track) { await fail("no-video-track"); return; }
     track.addEventListener("ended", handleTrackEnded);
+    noteSystemAudioState(systemCaptureFailed);
+    render();
+    await acquireMicrophone();
+    if (state.phase !== "countdown") { releaseTracks(); return; }
+    render();
     video = document.createElement("video");
     video.muted = true; video.playsInline = true; video.srcObject = sourceStream;
     try { await video.play(); } catch { if (state.phase === "countdown") await fail("video-play-failed"); return; }
@@ -225,10 +413,26 @@
     canvas.width = crop.width; canvas.height = crop.height;
     try { context = canvas.getContext("2d", { alpha: false }); } catch { context = null; }
     if (!context) { await fail("canvas-unavailable"); return; }
+    var systemAvailable = audio.system.state === "on" || audio.system.state === "off";
+    var micAvailable = audio.mic.state === "on" || audio.mic.state === "off";
+    await setupAudioMix(systemAvailable, micAvailable);
+    if (state.phase !== "countdown") { releaseTracks(); return; }
+    render();
     startDrawing();
     runCountdown();
   }
 
+  function toggleAudio(kind) {
+    var a = audio[kind];
+    if (a.state !== "on" && a.state !== "off") return;
+    if (state.phase !== "countdown" && state.phase !== "recording" && state.phase !== "paused") return;
+    a.state = a.state === "on" ? "off" : "on";
+    if (audioContext && audioContext.state === "suspended") { try { var resumed = audioContext.resume(); if (resumed && resumed.catch) resumed.catch(function () {}); } catch {} }
+    applyAudioGains();
+    render();
+  }
+  elAudioSystem.addEventListener("click", function () { toggleAudio("system"); });
+  elAudioMic.addEventListener("click", function () { toggleAudio("mic"); });
   btnToggle.addEventListener("click", function () {
     var now = performance.now();
     if (state.phase === "recording" && recorder) {

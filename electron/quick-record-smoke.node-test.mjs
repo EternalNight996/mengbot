@@ -47,11 +47,29 @@ test("real Electron recorder crops the pinned screen, pauses/resumes and saves a
   assert.equal(result.playback.width, result.saved.width);
   assert.equal(result.playback.height, result.saved.height);
   assert.equal(result.playback.readyState, 4);
+  assert.equal(typeof result.audio.sysOn, "boolean");
+  assert.equal(typeof result.audio.micOn, "boolean");
+  assert.equal(result.audioTrack.realOpusTrackInWebM, result.audioTrack.expected, "Opus track presence must match the audio sources that reported on");
+  assert.equal(result.audioTrack.audioTrackFlag, result.audioTrack.expected);
+  if (result.audio.sysOn) assert.match(result.audio.summary, /系统声音/);
+  if (result.audio.micOn) assert.match(result.audio.summary, /麦克风/);
+  if (!result.audio.sysOn && !result.audio.micOn) assert.equal(result.audio.summary, "仅画面 · 无声音");
+  assert.ok(result.finalFile && ["mp4", "webm"].includes(result.finalFile.format), "the real recording goes through the production exporter");
+  if (result.finalFile.format === "mp4") {
+    assert.match(result.finalFile.name, /\.mp4$/);
+    assert.equal(result.finalFile.mimeType, "video/mp4");
+    assert.equal(result.finalFile.fallbackReason, null);
+    assert.ok(result.finalFile.bytes > 1000);
+  } else {
+    assert.match(result.finalFile.name, /\.webm$/);
+    assert.equal(result.finalFile.mimeType, "video/webm");
+    assert.ok(result.finalFile.fallbackReason, "WebM fallback must state why MP4 conversion was unavailable");
+  }
   assert.deepEqual(Object.keys(result.realMouse).sort(), ["cancel", "pause", "resume", "stop"], "every control-bar button is driven by real Chromium mouse input");
   assert.equal(result.cancelRound.afterCancel.phase, "cancelled");
   assert.equal(result.cancelRound.cancelCalls, 1);
   assert.equal(result.cancelRound.saveCalls, 0, "cancel must not save a recording");
   assert.deepEqual(result.rendererErrors, []);
   assert.equal(child.status, 0, "Electron exit status\nstdout=" + stdout.slice(-800) + "\nstderr=" + stderr.slice(-3000));
-  console.log("quick-record real Electron " + result.versions.electron + " / Chromium " + result.versions.chrome + ": " + result.summary.passed + "/" + result.summary.total + " checks passed; " + result.saved.width + "x" + result.saved.height + " " + result.saved.mimeType + " " + result.saved.bytes + " bytes, " + Math.round(result.saved.durationMs) + "ms active of " + result.timing.wallElapsed + "ms wall");
+  console.log(`quick-record real Electron ${result.versions.electron} / Chromium ${result.versions.chrome}: ${result.summary.passed}/${result.summary.total} checks passed; ${result.saved.width}x${result.saved.height} ${result.saved.mimeType} ${result.saved.bytes} bytes, ${Math.round(result.saved.durationMs)}ms active of ${result.timing.wallElapsed}ms wall; audio=${result.audio.summary} opusTrack=${result.audioTrack.realOpusTrackInWebM}; final=${result.finalFile.format} ${result.finalFile.bytes} bytes`);
 });

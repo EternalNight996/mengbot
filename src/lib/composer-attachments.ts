@@ -93,6 +93,12 @@ export function fileAttachment(name: string, path: string, size: number): FileAt
 /** Must match the server's IMAGE_MAX_BYTES. */
 export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 export const FILE_MAX_BYTES = 25 * 1024 * 1024;
+/** Built-in recordings attach as local path references; the recorder itself caps output at 2 GiB. */
+export const RECORDING_ATTACHMENT_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+/** Video files saved by the built-in recorder (or dropped locally) get the video chip instead of a generic file chip. */
+export function isVideoFileName(name: string): boolean {
+  return /\.(?:mp4|webm|mov|m4v)$/i.test(name);
+}
 /** Must match the server's TURN_IMAGE_MAX_COUNT: a message carrying more images is refused at send. */
 export const TURN_IMAGE_MAX_COUNT = 10;
 
