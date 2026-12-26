@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'"><title>快捷截图</title>
 <style>
+[hidden]{display:none!important}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;font-family:"Segoe UI","Microsoft YaHei",sans-serif;user-select:none}
 #base,#screen{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 #base{pointer-events:none}
@@ -13,6 +14,16 @@ button:hover{background:rgba(255,255,255,.13)} button.on{background:#1677ff;colo
 .color{width:20px;min-width:20px;height:20px;border-radius:50%;padding:0;border:2px solid transparent}.color.on{border-color:#fff}
 .ok{background:#1677ff!important;color:#fff!important;font-weight:600;padding:0 13px}.danger:hover{background:#d9383a!important}
 .record{color:#ff6b61;font-weight:700;padding:0 9px}.record:hover{background:rgba(229,72,77,.22)}.record:disabled{opacity:.55;cursor:default}
+.settings{color:#cfd8e6;background:rgba(255,255,255,.075);font-weight:600;padding:0 9px;max-width:230px;overflow:hidden;text-overflow:ellipsis}.settings:hover{background:rgba(255,255,255,.16)}
+#record-settings-panel{position:fixed;z-index:8;width:342px;box-sizing:border-box;padding:12px 14px;border-radius:12px;background:rgba(20,24,32,.985);color:#eef2f8;border:1px solid rgba(255,255,255,.12);box-shadow:0 12px 36px rgba(0,0,0,.55);font-size:12px;white-space:normal}
+.rs-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;font-weight:700;font-size:13px}.rs-head small{font-weight:400;color:rgba(238,242,248,.5);font-size:11px}
+.rs-row{display:flex;align-items:center;gap:10px;margin:8px 0}.rs-name{flex:none;width:68px;color:rgba(238,242,248,.72)}
+.rs-options{display:flex;flex:1;gap:6px;flex-wrap:wrap}
+.rs-options button{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 10px;border-radius:13px;background:rgba(255,255,255,.07);color:#b9c3d2;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.rs-options button:hover{background:rgba(255,255,255,.15)}
+.rs-options button.on{background:#1677ff;color:#fff}
+.rs-options button:focus-visible{outline:2px solid #7fb2ff;outline-offset:1px}
+.rs-foot{margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,.09);color:rgba(238,242,248,.52);font-size:11px;line-height:1.5}
 #text-entry{position:fixed;z-index:6;min-width:220px;max-width:calc(100vw - 16px);height:34px;padding:0 10px;border:2px solid #1677ff;border-radius:8px;outline:none;background:rgba(18,22,30,.96);color:#fff;font-size:16px;font-family:"Segoe UI","Microsoft YaHei",sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45);box-sizing:border-box}
 #text-entry::placeholder{color:rgba(255,255,255,.55)}
 </style></head><body>
@@ -20,7 +31,14 @@ button:hover{background:rgba(255,255,255,.13)} button.on{background:#1677ff;colo
 <div id="bar" aria-label="截图与录屏工具">
  <button data-tool="rect" title="矩形">▭</button><button data-tool="arrow" title="箭头">↗</button><button data-tool="pen" title="画笔">✎</button><button data-tool="text" title="文字">T</button>
  <span class="sep"></span><button data-color="#ff3b30" class="color on" title="红色" style="background:#ff3b30"></button><button data-color="#ffcc00" class="color" title="黄色" style="background:#ffcc00"></button><button data-color="#34c759" class="color" title="绿色" style="background:#34c759"></button><button data-color="#ffffff" class="color" title="白色" style="background:#fff"></button>
- <span class="sep"></span><button id="thin" title="细线">细</button><button id="thick" title="粗线">粗</button><span class="sep"></span><button id="undo" title="撤销 (Ctrl+Z)">撤销</button><button id="cancel" class="danger" title="取消 (右键 / Esc)">取消</button><button id="record" class="record" title="录制所选区域（仅画面，无声音）" aria-label="录屏">● 录屏</button><button id="done" class="ok" title="完成截图：复制并附加到 MengBot (Enter)">完成截图</button>
+ <span class="sep"></span><button id="thin" title="细线">细</button><button id="thick" title="粗线">粗</button><span class="sep"></span><button id="undo" title="撤销 (Ctrl+Z)">撤销</button><button id="cancel" class="danger" title="取消 (右键 / Esc)">取消</button><button id="record-settings" class="settings" type="button" title="录屏设置：分辨率上限、帧率、画质" aria-haspopup="dialog" aria-expanded="false" hidden>⚙ <span id="record-settings-label">录屏设置</span></button><button id="record" class="record" title="录制所选区域（可选系统声音与麦克风，默认开启）" aria-label="录屏">● 录屏</button><button id="done" class="ok" title="完成截图：复制并附加到 MengBot (Enter)">完成截图</button>
+</div>
+<div id="record-settings-panel" role="dialog" aria-label="录屏设置" hidden>
+ <div class="rs-head"><span>录屏设置</span><small>录制前生效 · 自动保存</small></div>
+ <div class="rs-row"><span class="rs-name">分辨率上限</span><div class="rs-options" data-setting="resolution"><button type="button" data-value="original" title="不缩放，保持所选区域原始像素">原始</button><button type="button" data-value="1440p" title="只缩小不放大，高度上限 1440">1440p</button><button type="button" data-value="1080p" title="只缩小不放大，高度上限 1080">1080p</button><button type="button" data-value="720p" title="只缩小不放大，高度上限 720">720p</button></div></div>
+ <div class="rs-row"><span class="rs-name">帧率</span><div class="rs-options" data-setting="fps"><button type="button" data-value="30">30fps</button><button type="button" data-value="60">60fps</button></div></div>
+ <div class="rs-row"><span class="rs-name">画质</span><div class="rs-options" data-setting="quality"><button type="button" data-value="standard" title="VP9/VP8 6 Mbps · H.264 CRF23 veryfast">标准</button><button type="button" data-value="high" title="VP9/VP8 12 Mbps · H.264 CRF20 fast">高清</button><button type="button" data-value="small" title="VP9/VP8 3 Mbps · H.264 CRF26 veryfast">小文件</button></div></div>
+ <div class="rs-foot">仅缩小不放大，保持比例与偶数尺寸；60fps 码率约 ×1.25。默认 原始 · 30fps · 标准。</div>
 </div>
 <script>
 (async()=>{
@@ -28,6 +46,20 @@ button:hover{background:rgba(255,255,255,.13)} button.on{background:#1677ff;colo
  const base=document.getElementById('base'),canvas=document.getElementById('screen'),ctx=canvas.getContext('2d'),bar=document.getElementById('bar'),hint=document.getElementById('hint');
  base.src=capture.dataUrl;await base.decode();const W=base.naturalWidth,H=base.naturalHeight;canvas.width=W;canvas.height=H;
  const cancel=()=>window.quickShotNative.cancel();
+ // Persisted recording preferences. The chip and panel only exist when the desktop preload exposes the settings bridge;
+ // a browser without it never sees them. Changes are validated/persisted by the main process and sent again on ●录屏.
+ const settingsButton=document.getElementById('record-settings'),settingsPanel=document.getElementById('record-settings-panel'),settingsLabel=document.getElementById('record-settings-label');
+ const SETTING_KEYS=['resolution','fps','quality'];
+ const RES_LABELS={original:'原始','1440p':'1440p','1080p':'1080p','720p':'720p'},QUAL_LABELS={standard:'标准',high:'高清',small:'小文件'};
+ let recordSettings=null,settingsRequest=0;
+ function localSummary(s){return (RES_LABELS[s.resolution]||s.resolution)+' · '+s.fps+'fps · '+(QUAL_LABELS[s.quality]||s.quality)}
+ function renderRecordSettings(){if(!settingsButton)return;if(!recordSettings){settingsButton.hidden=true;settingsPanel.hidden=true;return}settingsButton.hidden=false;settingsLabel.textContent=recordSettings.summary||localSummary(recordSettings);for(const option of settingsPanel.querySelectorAll('[data-setting] button')){const key=option.parentElement.dataset.setting;const value=key==='fps'?Number(option.dataset.value):option.dataset.value;const active=recordSettings[key]===value;option.classList.toggle('on',active);option.setAttribute('aria-pressed',active?'true':'false')}}
+ function settingsSnapshot(){return recordSettings?{resolution:recordSettings.resolution,fps:recordSettings.fps,quality:recordSettings.quality}:undefined}
+ function hideSettingsPanel(){if(!settingsPanel||settingsPanel.hidden)return;settingsPanel.hidden=true;settingsButton.setAttribute('aria-expanded','false')}
+ function showSettingsPanel(){if(!recordSettings)return;settingsPanel.hidden=false;const b=settingsButton.getBoundingClientRect(),p=settingsPanel.getBoundingClientRect();const left=Math.max(8,Math.min(window.innerWidth-p.width-8,b.left+b.width/2-p.width/2));const above=b.top-p.height-8;const top=above>=8?above:Math.min(window.innerHeight-p.height-8,b.bottom+8);settingsPanel.style.left=Math.round(left)+'px';settingsPanel.style.top=Math.round(Math.max(8,top))+'px';settingsButton.setAttribute('aria-expanded','true')}
+ async function updateRecordSetting(key,value){if(!recordSettings||!SETTING_KEYS.includes(key))return;const previous=recordSettings;const token=++settingsRequest;recordSettings=Object.assign({},recordSettings,{[key]:value});recordSettings.summary=localSummary(recordSettings);renderRecordSettings();try{const saved=await window.quickShotNative.setRecordSettings({[key]:value});if(token===settingsRequest&&saved&&typeof saved==='object'){recordSettings=saved;renderRecordSettings()}}catch{if(token===settingsRequest){recordSettings=previous;renderRecordSettings()}}}
+ if(settingsButton&&typeof window.quickShotNative.getRecordSettings==='function'){try{const loaded=await window.quickShotNative.getRecordSettings();if(loaded&&SETTING_KEYS.every(k=>loaded[k]!==undefined))recordSettings=loaded}catch{}}
+ renderRecordSettings();
  let rect=null,tool='rect',color='#ff3b30',line=Math.max(3,Math.round(W/520)),shapes=[],draft=null,drag=null,textEdit=null;
  const P=e=>{const b=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(W,(e.clientX-b.left)*W/b.width)),y:Math.max(0,Math.min(H,(e.clientY-b.top)*H/b.height))}};
  const norm=(a,b)=>({x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)});
@@ -44,7 +76,7 @@ button:hover{background:rgba(255,255,255,.13)} button.on{background:#1677ff;colo
   ctx.save();ctx.beginPath();ctx.rect(active.x,active.y,active.w,active.h);ctx.clip();for(const s of shapes){ctx.strokeStyle=s.color;ctx.fillStyle=s.color;drawShape(s)}if(draft){ctx.strokeStyle=draft.color;ctx.fillStyle=draft.color;drawShape(draft)}ctx.restore();
   if(!exportOnly){ctx.strokeStyle='#1677ff';ctx.lineWidth=Math.max(2,W/900);ctx.strokeRect(rect.x,rect.y,rect.w,rect.h)}
  }
- function placeBar(){const r=canvas.getBoundingClientRect(),sx=r.width/W,sy=r.height/H,left=Math.max(8,Math.min(r.width-640,rect.x*sx+rect.w*sx/2-300)),top=Math.min(r.height-52,rect.y*sy+rect.h*sy+10);bar.style.left=left+'px';bar.style.top=Math.max(8,top)+'px';bar.style.display='flex';}
+ function placeBar(){bar.style.display='flex';const r=canvas.getBoundingClientRect(),sx=r.width/W,sy=r.height/H,bw=bar.offsetWidth||640,bh=bar.offsetHeight||42;const left=Math.max(8,Math.min(r.width-bw-8,rect.x*sx+rect.w*sx/2-bw/2));const below=rect.y*sy+rect.h*sy+10;const top=below+bh<=r.height-8?below:rect.y*sy-bh-10;bar.style.left=Math.round(left)+'px';bar.style.top=Math.round(Math.max(8,Math.min(r.height-bh-8,top)))+'px';}
  let raf=0;const schedule=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;render()})};
  const dismissText=()=>{const active=textEdit;if(!active)return;textEdit=null;active.input.remove()};
  const commitText=()=>{
@@ -101,11 +133,18 @@ button:hover{background:rgba(255,255,255,.13)} button.on{background:#1677ff;colo
  document.getElementById('undo').onclick=()=>{shapes.pop();render()};document.getElementById('cancel').onclick=cancel;
  // One unified overlay: after dragging the region the person either completes a screenshot or records that same region.
  // Recording never commits an in-progress text draft, paints on the canvas, exports a PNG or writes the clipboard.
+ // Settings chip/panel are toolbar controls: never let their mouse-down blur the text draft or paint anything.
+ settingsButton.addEventListener('mousedown',e=>e.preventDefault());
+ settingsButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(!recordSettings)return;if(settingsPanel.hidden)showSettingsPanel();else hideSettingsPanel()});
+ settingsPanel.addEventListener('mousedown',e=>e.preventDefault());
+ settingsPanel.addEventListener('click',e=>e.stopPropagation());
+ for(const option of settingsPanel.querySelectorAll('[data-setting] button'))option.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const key=option.parentElement.dataset.setting;const value=key==='fps'?Number(option.dataset.value):option.dataset.value;void updateRecordSetting(key,value)});
+ window.addEventListener('pointerdown',e=>{if(settingsPanel.hidden)return;if(e.target===settingsButton||settingsButton.contains(e.target)||settingsPanel.contains(e.target))return;hideSettingsPanel()},true);
  const recordButton=document.getElementById('record');let recordingRequested=false;
  recordButton.addEventListener('mousedown',e=>e.preventDefault());
- recordButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(!rect||recordingRequested)return;if(textEdit)dismissText();recordingRequested=true;recordButton.disabled=true;const chosen={x:rect.x,y:rect.y,w:rect.w,h:rect.h};Promise.resolve(window.quickShotNative.record(chosen)).then(ok=>{if(!ok){recordingRequested=false;recordButton.disabled=false}},()=>{recordingRequested=false;recordButton.disabled=false})});
+ recordButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(!rect||recordingRequested)return;if(textEdit)dismissText();hideSettingsPanel();recordingRequested=true;recordButton.disabled=true;const chosen={x:rect.x,y:rect.y,w:rect.w,h:rect.h};Promise.resolve(window.quickShotNative.record(chosen,settingsSnapshot())).then(ok=>{if(!ok){recordingRequested=false;recordButton.disabled=false}},()=>{recordingRequested=false;recordButton.disabled=false})});
  document.getElementById('done').onclick=()=>{if(!rect)return;render(true);const out=document.createElement('canvas');out.width=Math.round(rect.w);out.height=Math.round(rect.h);const oc=out.getContext('2d');oc.drawImage(base,rect.x,rect.y,rect.w,rect.h,0,0,out.width,out.height);oc.drawImage(canvas,rect.x,rect.y,rect.w,rect.h,0,0,out.width,out.height);window.quickShotNative.commit({dataUrl:out.toDataURL('image/png'),width:out.width,height:out.height,annotations:shapes.length})};
- window.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();if(textEdit?.input===e.target)return;cancel()},true);
- window.addEventListener('keydown',e=>{if(textEdit?.input===e.target)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel()}else if(e.key==='Enter'&&rect){e.preventDefault();document.getElementById('done').click()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();shapes.pop();render()}},true);
+ window.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();if(textEdit?.input===e.target)return;if(!settingsPanel.hidden){if(settingsPanel.contains(e.target)||settingsButton.contains(e.target))return;hideSettingsPanel()}cancel()},true);
+ window.addEventListener('keydown',e=>{if(textEdit?.input===e.target)return;if(!settingsPanel.hidden){if(e.key==='Escape'){e.preventDefault();e.stopPropagation();hideSettingsPanel()}return}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel()}else if(e.key==='Enter'&&rect){e.preventDefault();document.getElementById('done').click()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();shapes.pop();render()}},true);
 })();
 </script></body></html>

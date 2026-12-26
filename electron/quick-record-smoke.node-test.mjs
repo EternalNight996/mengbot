@@ -3,7 +3,7 @@
 // On a machine without an interactive desktop capture source the fixture reports capture-unavailable and the test is skipped.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,20 +13,18 @@ const require = createRequire(import.meta.url);
 const electron = require("electron");
 const fixture = fileURLToPath(new URL("./fixtures/quick-record-smoke-probe.cjs", import.meta.url));
 const canRun = process.platform === "win32" || process.platform === "darwin";
-const fixturesDir = dirname(fixture);
-// Electron's userData handles can outlive app.exit() by a few milliseconds on Windows; remove the temp dirs once it is gone.
-function sweepSmokeTemp() {
-  for (const name of readdirSync(fixturesDir)) {
-    if (/^\.smoke-tmp-\d+$/.test(name)) rmSync(dirname(fixture) + "/" + name, { recursive: true, force: true });
-  }
+// Electron's userData handles can outlive app.exit() by a few milliseconds on Windows. Remove only this child's own temp
+// dir (never another concurrently running smoke file's), best-effort so a leftover handle cannot fail the test.
+function sweepSmokeTemp(pid) {
+  if (!pid) return;
+  try { rmSync(dirname(fixture) + "/.smoke-tmp-" + pid, { recursive: true, force: true }); } catch {}
 }
 
 test("real Electron recorder crops the pinned screen, pauses/resumes and saves a playable WebM", { skip: canRun ? false : "desktop capture smoke runs on Windows/macOS; verify manually on Linux", timeout: 120_000 }, (t) => {
   const env = { ...process.env };
   for (const key of ["ELECTRON_RUN_AS_NODE", "ELECTRON_ENABLE_LOGGING", "asl.log", "CCP_MEMORY_ETERNAL_SPACE", "MEMORY_ETERNAL_DEVICE", "MEMORY_ETERNAL_VERSION", "MIC_LD_LIBRARY_PATH", "VIPSHOME"]) delete env[key];
-  sweepSmokeTemp();
   const child = spawnSync(electron, ["--no-sandbox", "--disable-gpu", fixture], { encoding: "utf8", timeout: 100_000, env, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
-  sweepSmokeTemp();
+  sweepSmokeTemp(child.pid);
   const stdout = child.stdout || "";
   const stderr = child.stderr || "";
   assert.equal(child.error, undefined, "Electron recorder fixture could not finish: " + String(child.error) + "\n" + stderr.slice(-2500));
@@ -64,6 +62,19 @@ test("real Electron recorder crops the pinned screen, pauses/resumes and saves a
     assert.match(result.finalFile.name, /\.webm$/);
     assert.equal(result.finalFile.mimeType, "video/webm");
     assert.ok(result.finalFile.fallbackReason, "WebM fallback must state why MP4 conversion was unavailable");
+  }
+  assert.equal(result.settingsObserved.barSummary, "原始 · 30fps · 标准", "defaults unchanged: original resolution / 30fps / standard");
+  assert.equal(result.recorderApplied.observed.recorderFps, 30);
+  assert.equal(result.recorderApplied.observed.requestedFps, 30);
+  assert.equal(result.recorderApplied.observed.captureFps, 30);
+  assert.equal(result.recorderApplied.observed.requestedVideoBitsPerSecond, 6_000_000);
+  assert.deepEqual(result.recorderApplied.expectedTarget, { width: 960, height: 540, scaled: false });
+  if (result.finalFile.format === "mp4" && result.finalProbe) {
+    assert.equal(result.finalProbe.videoCodec, "h264");
+    assert.equal(result.finalProbe.pixFmt, "yuv420p");
+    assert.equal(result.finalProbe.width, result.saved.width);
+    assert.equal(result.finalProbe.height, result.saved.height);
+    assert.equal(result.finalProbe.audioCodec, "aac");
   }
   assert.deepEqual(Object.keys(result.realMouse).sort(), ["cancel", "pause", "resume", "stop"], "every control-bar button is driven by real Chromium mouse input");
   assert.equal(result.cancelRound.afterCancel.phase, "cancelled");

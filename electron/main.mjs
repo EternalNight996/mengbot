@@ -140,6 +140,7 @@ const { createDisplayMediaGuard, invokeDisplayMediaCallback, selectCaptureSource
 );
 const quickRecordCore = require("./quick-record-core.cjs");
 const quickRecordExport = require("./quick-record-export.cjs");
+const quickRecordSettings = require("./quick-record-settings.cjs");
 const { STAGE_PREFIX: APPIMAGE_CUA_STAGE_PREFIX } = require("./cua-linux-bundle.cjs");
 const { desktopViewerUrl, sameDesktopViewerOrigin } = require("./desktop-viewer.cjs");
 const { createDesktopWorkspaceManager } = require("./desktop-workspace.cjs");
@@ -2701,11 +2702,13 @@ ipcMain.handle("quick-shot-window:commit", (event, payload) => {
   active.finish({ dataUrl, width: Number(payload.width) || 0, height: Number(payload.height) || 0, annotations: Number(payload.annotations) || 0 });
   return true;
 });
-ipcMain.handle("quick-shot-window:record", (event, rect) => {
+ipcMain.handle("quick-shot-window:record", (event, rect, requestedSettings) => {
   const active = quickShotActive;
   if (!active || event.sender !== active.window.webContents) return false;
   const result = quickShotSelectionResult(active, rect);
   if (!result) return false;
+  // The person may change a setting and immediately press ●录屏: persist the validated snapshot they saw, then start.
+  if (requestedSettings && typeof requestedSettings === "object" && !Array.isArray(requestedSettings)) quickRecordSettingsStore.update(requestedSettings);
   active.finish(result);
   return true;
 });
@@ -2717,9 +2720,26 @@ ipcMain.handle("quick-shot-window:cancel", (event) => {
 });
 // Built-in region recorder: the frozen overlay picks a region, then a small content-protected control bar crops the live
 // display stream with canvas + MediaRecorder and hands the WebM bytes back for saving under Videos/MengBot.
-const QUICK_RECORD_BAR = { width: 700, height: 52 };
+const QUICK_RECORD_BAR = { width: 840, height: 52 };
 const quickRecord = { active: null, starting: false, lastSavedPath: null };
 const quickRecordFfmpegCache = new Map();
+const quickRecordSettingsStore = quickRecordSettings.createRecordSettingsStore(path.join(app.getPath("userData"), "quick-record-settings.json"), { log: (line) => slog(line) });
+// The frozen overlay (and the local main renderer) may read/update preferences; every value is validated by normalize.
+function quickRecordSettingsSenderAllowed(event) {
+  const overlay = quickShotActive;
+  if (overlay && !overlay.window.isDestroyed() && event.sender === overlay.window.webContents) return true;
+  const win = mainWindow;
+  return Boolean(win && !win.isDestroyed() && event.sender === win.webContents && senderIsLocal({ sender: win.webContents }));
+}
+ipcMain.handle("quick-record-settings:get", (event) => {
+  if (!quickRecordSettingsSenderAllowed(event)) return null;
+  return quickRecordSettings.resolveRecordSettings(quickRecordSettingsStore.get());
+});
+ipcMain.handle("quick-record-settings:set", (event, patch) => {
+  if (!quickRecordSettingsSenderAllowed(event)) return null;
+  if (patch && typeof patch === "object" && !Array.isArray(patch)) quickRecordSettingsStore.update(patch);
+  return quickRecordSettings.resolveRecordSettings(quickRecordSettingsStore.get());
+});
 
 function quickRecordOutputDir() {
   try { return path.join(app.getPath("videos"), "MengBot"); }
@@ -2775,7 +2795,9 @@ async function openQuickRecordControl(selection) {
     alwaysOnTop: true, skipTaskbar: true, backgroundColor: "#141821", hasShadow: false, title: "MengBot 录屏",
     webPreferences: { preload: path.join(__dirname, "quick-record-preload.cjs"), session: recordSession, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, autoplayPolicy: "no-user-gesture-required" },
   });
-  const active = { control, session: recordSession, display, fractions, region, released: false, saving: false, saved: null, exportAbort: null };
+  // Snapshot the persisted preferences for this recording: control bar, recorder bitrates/fps and ffmpeg all read the same resolved values.
+  const settings = quickRecordSettings.resolveRecordSettings(quickRecordSettingsStore.get());
+  const active = { control, session: recordSession, display, fractions, region, settings, released: false, saving: false, saved: null, exportAbort: null };
   quickRecord.active = active;
   // Windows WDA_EXCLUDEFROMCAPTURE / macOS NSWindowSharingNone: keeps the bar itself out of the captured display.
   control.setContentProtection(true);
@@ -2842,10 +2864,12 @@ function quickRecordPayloadBytes(value) {
 ipcMain.handle("quick-record-window:init", (event) => {
   const active = quickRecord.active;
   if (!active || active.released || event.sender !== active.control.webContents) return null;
+  const settings = active.settings;
   return {
-    region: active.fractions, fps: quickRecordCore.DEFAULT_FPS, countdownMs: quickRecordCore.DEFAULT_COUNTDOWN_MS,
-    maxDurationMs: quickRecordCore.MAX_RECORDING_MS, videoBitsPerSecond: quickRecordCore.DEFAULT_VIDEO_BPS, audioBitsPerSecond: quickRecordCore.DEFAULT_AUDIO_BPS,
+    region: active.fractions, fps: settings.fps, countdownMs: quickRecordCore.DEFAULT_COUNTDOWN_MS,
+    maxDurationMs: quickRecordCore.MAX_RECORDING_MS, videoBitsPerSecond: settings.videoBitsPerSecond, audioBitsPerSecond: settings.audioBitsPerSecond,
     mimeCandidates: quickRecordCore.RECORDING_MIME_CANDIDATES, audio: { system: process.platform === "win32" },
+    settings: { resolution: settings.resolution, resolutionLabel: settings.resolutionLabel, maxHeight: settings.maxHeight, fps: settings.fps, quality: settings.quality, qualityLabel: settings.qualityLabel, videoBitsPerSecond: settings.videoBitsPerSecond, transcode: settings.transcode, summary: settings.summary },
   };
 });
 ipcMain.handle("quick-record-window:save", async (event, payload) => {
@@ -2862,6 +2886,14 @@ ipcMain.handle("quick-record-window:save", async (event, payload) => {
     const width = Math.max(0, Math.min(32768, Math.round(Number(payload.width) || 0)));
     const height = Math.max(0, Math.min(32768, Math.round(Number(payload.height) || 0)));
     const audio = { system: payload?.audio?.system === true, mic: payload?.audio?.mic === true };
+    const settings = active.settings;
+    // Diagnostics reported by our own recorder for the saved info/toast: actual canvas target vs source crop, and the frame rate it ran.
+    const sourceWidth = Math.max(0, Math.min(32768, Math.round(Number(payload?.sourceWidth) || width)));
+    const sourceHeight = Math.max(0, Math.min(32768, Math.round(Number(payload?.sourceHeight) || height)));
+    const recorderReportedFps = Number(payload?.fps);
+    const observedFps = recorderReportedFps === 30 || recorderReportedFps === 60 ? recorderReportedFps : settings.fps;
+    const constraintFps = settings.fps;
+    const captureFps = Number(payload?.captureFps) === 30 || Number(payload?.captureFps) === 60 ? Number(payload.captureFps) : settings.fps;
     const directory = quickRecordOutputDir();
     await fs.promises.mkdir(directory, { recursive: true });
     const baseName = quickRecordExport.uniqueRecordingBaseName(directory, new Date(), fs.existsSync);
@@ -2870,7 +2902,7 @@ ipcMain.handle("quick-record-window:save", async (event, payload) => {
     // Raw MediaRecorder WebM is staged safely, then converted to H.264/AAC MP4 with faststart. Missing/failed/timed-out
     // ffmpeg keeps the untouched WebM instead; an explicit cancel aborts ffmpeg and removes both staging files.
     const result = await quickRecordExport.finalizeRecording({
-      bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), directory, baseName, durationMs, audio,
+      bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), directory, baseName, durationMs, audio, transcode: settings.transcode,
       signal: abort.signal, log: (line) => slog(line), ffmpegCache: quickRecordFfmpegCache, appPath: app.getAppPath(),
     });
     active.exportAbort = null;
@@ -2882,6 +2914,10 @@ ipcMain.handle("quick-record-window:save", async (event, payload) => {
     const info = {
       ok: true, path: result.path, name: result.name, bytes: stat?.size ?? result.bytes, durationMs, width, height,
       mimeType: result.mimeType, format: result.format, audio, fallbackReason: result.fallbackReason ?? null, transcoded: result.format === "mp4",
+      sourceWidth, sourceHeight, fps: observedFps, configuredFps: settings.fps, requestedFps: constraintFps, captureFps, quality: settings.quality, qualityLabel: settings.qualityLabel,
+      resolution: settings.resolution, resolutionLabel: settings.resolutionLabel, maxHeight: settings.maxHeight,
+      preset: settings.transcode.preset, crf: settings.transcode.crf, videoBitsPerSecond: settings.videoBitsPerSecond, audioBitsPerSecond: settings.audioBitsPerSecond,
+      scaled: width !== sourceWidth || height !== sourceHeight, settingsSummary: settings.summary,
     };
     active.saved = info;
     quickRecord.lastSavedPath = result.path;

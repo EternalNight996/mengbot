@@ -544,6 +544,7 @@ export type AppSettingsSection =
   | "organization"
   | "cloudAccount"
   | "appearance"
+  | "screenRecording"
   | "experimental"
   | "ai"
   | "aiVoice"

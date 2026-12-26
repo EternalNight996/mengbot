@@ -25,6 +25,7 @@ button.audio.off{background:rgba(255,255,255,.06);color:#8a94a6}
 button.audio.unavailable{background:rgba(255,69,58,.10);color:#ff9a9f;opacity:1}
 button.audio:disabled{cursor:default}
 #audio-state{flex:none;font-size:11px;color:rgba(238,242,248,.62);white-space:nowrap}
+#quality-state{flex:none;padding:3px 8px;border-radius:9px;background:rgba(22,119,255,.14);color:#a9c8ff;font-size:11px;font-weight:600;white-space:nowrap}
 .vsep{flex:none;width:1px;height:20px;background:rgba(255,255,255,.18);margin:0 1px}
 #stop{background:#e5484d;color:#fff}
 #stop:hover{background:#f05a5f}
@@ -35,7 +36,7 @@ body[data-phase="saved"] #label{color:#74e6a0}
 body[data-phase="failed"] #label{color:#ff8a8f}
 </style></head><body data-phase="idle">
 <div id="bar" role="group" aria-label="录屏控制">
- <span id="dot" aria-hidden="true"></span><span id="label" role="status">准备录制</span><span id="timer">00:00</span><span class="grow"></span><button id="audio-system" class="audio" type="button" aria-pressed="true" title="系统声音（正在准备）" hidden>系统声音…</button><button id="audio-mic" class="audio" type="button" aria-pressed="true" title="麦克风（正在准备）" hidden>麦克风…</button><span id="audio-state" role="status" hidden>正在准备声音…</span><span class="vsep"></span><button id="toggle" type="button" hidden>暂停</button><button id="stop" type="button" hidden>停止并保存</button><button id="cancel" type="button">取消</button>
+ <span id="dot" aria-hidden="true"></span><span id="label" role="status">准备录制</span><span id="timer">00:00</span><span class="grow"></span><button id="audio-system" class="audio" type="button" aria-pressed="true" title="系统声音（正在准备）" hidden>系统声音…</button><button id="audio-mic" class="audio" type="button" aria-pressed="true" title="麦克风（正在准备）" hidden>麦克风…</button><span id="audio-state" role="status" hidden>正在准备声音…</span><span id="quality-state" class="quality" hidden></span><span class="vsep"></span><button id="toggle" type="button" hidden>暂停</button><button id="stop" type="button" hidden>停止并保存</button><button id="cancel" type="button">取消</button>
 </div>
 <video id="preview" muted playsinline hidden></video><canvas id="stage" hidden></canvas>
 <script src="quick-record-core.cjs"></script><script src="quick-record-renderer.js"></script>

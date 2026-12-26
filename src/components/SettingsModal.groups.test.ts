@@ -102,9 +102,10 @@ describe("Settings rail groups", () => {
     expect(SETTINGS_GROUPS.map((group) => group.id)).toEqual(["you", "ai", "computers", "account"]);
     const ids = SECTIONS.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
-    // 18 now: the two old AI pages are one AI page, and AI voice keeps its Settings page (showing Call settings content).
-    expect(ids).toHaveLength(18);
+    // 19 now: the two old AI pages are one AI page, AI voice keeps its Settings page, and desktop gets Screen recording.
+    expect(ids).toHaveLength(19);
     expect(ids).toContain("aiVoice");
+    expect(ids).toContain("screenRecording");
     for (const entry of SECTIONS) expect(SETTINGS_GROUPS.map((group) => group.id)).toContain(entry.group);
   });
 

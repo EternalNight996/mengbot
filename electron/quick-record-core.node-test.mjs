@@ -93,6 +93,41 @@ test("cropRectForVideo scales the frozen selection onto the live video frame and
   assert.equal(core.cropRectForVideo(null, 1920, 1080), null);
 });
 
+test("scaledCropSize downscales to the height cap only: exact 1440p/1080p/720p targets, no upscaling, even sides", () => {
+  // Already at or below the cap: never upscaled.
+  assert.deepEqual(core.scaledCropSize(1920, 1080, 1080), { width: 1920, height: 1080, scaled: false });
+  assert.deepEqual(core.scaledCropSize(1920, 1080, 1440), { width: 1920, height: 1080, scaled: false });
+  assert.deepEqual(core.scaledCropSize(960, 540, 1080), { width: 960, height: 540, scaled: false });
+  assert.deepEqual(core.scaledCropSize(960, 540, 720), { width: 960, height: 540, scaled: false });
+  assert.deepEqual(core.scaledCropSize(1280, 720, 720), { width: 1280, height: 720, scaled: false });
+  assert.deepEqual(core.scaledCropSize(1920, 1080, null), { width: 1920, height: 1080, scaled: false });
+  assert.deepEqual(core.scaledCropSize(1920, 1080, 0), { width: 1920, height: 1080, scaled: false });
+  // 2560x1440 and 4K sources hit the requested caps exactly and keep 16:9.
+  assert.deepEqual(core.scaledCropSize(2560, 1440, 1080), { width: 1920, height: 1080, scaled: true });
+  assert.deepEqual(core.scaledCropSize(2560, 1440, 720), { width: 1280, height: 720, scaled: true });
+  assert.deepEqual(core.scaledCropSize(2560, 1440, 1440), { width: 2560, height: 1440, scaled: false });
+  assert.deepEqual(core.scaledCropSize(3840, 2160, 1440), { width: 2560, height: 1440, scaled: true });
+  assert.deepEqual(core.scaledCropSize(3840, 2160, 1080), { width: 1920, height: 1080, scaled: true });
+  assert.deepEqual(core.scaledCropSize(3840, 2160, 720), { width: 1280, height: 720, scaled: true });
+  // Non-16:9/odd ratios: width follows aspect ratio and both sides are even (H.264 yuv420p / VP9 friendly).
+  const wide = core.scaledCropSize(3440, 1440, 1080);
+  assert.deepEqual(wide, { width: 2580, height: 1080, scaled: true });
+  const oddRatio = core.scaledCropSize(1366, 768, 720);
+  assert.deepEqual(oddRatio, { width: 1280, height: 720, scaled: true });
+  for (const [w, h, cap] of [[1919, 1081, 720], [2560, 1441, 1080], [2559, 1439, 1440], [1365, 767, 720], [1001, 1001, 720]]) {
+    const out = core.scaledCropSize(w, h, cap);
+    assert.equal(out.width % 2, 0, w + "x" + h + " -> " + JSON.stringify(out));
+    assert.equal(out.height % 2, 0, w + "x" + h + " -> " + JSON.stringify(out));
+    assert.ok(out.width <= w && out.height <= h, "never upscale");
+    assert.ok(Math.abs(out.width / out.height - w / h) / (w / h) < 0.01, "aspect ratio stays within rounding error");
+    if (h > cap) assert.equal(out.height, cap); else assert.equal(out.scaled, false);
+  }
+  // An odd source with "original" is evenized downward rather than left illegal for the encoders.
+  assert.deepEqual(core.scaledCropSize(1919, 1079, null), { width: 1918, height: 1078, scaled: false });
+  assert.equal(core.scaledCropSize(0, 1080, 720), null);
+  assert.deepEqual(core.scaledCropSize(1920, 1080, "bad"), { width: 1920, height: 1080, scaled: false });
+});
+
 test("clampControlPosition prefers outside the region and stays inside the work area", () => {
   const bar = { width: 430, height: 52 };
   const workArea = { x: 0, y: 0, width: 1920, height: 1040 };

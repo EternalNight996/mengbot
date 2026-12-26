@@ -305,9 +305,17 @@ const bridge = {
       return () => ipcRenderer.removeListener("quick-shot:captured", handler);
     },
   },
-  /** Built-in region recorder: picks a region in a frozen overlay, then shows a floating control bar and saves WebM under Videos/MengBot. */
+  /** Same persisted recording preferences as the overlay toolbar; Settings renders this bridge's get/set. */
+  quickRecordSettings: {
+    get: () => ipcRenderer.invoke("quick-record-settings:get"),
+    set: (patch) => ipcRenderer.invoke("quick-record-settings:set", patch),
+  },
+  /** Built-in region recorder: picks a region in a frozen overlay, then shows a floating control bar and exports MP4 (WebM fallback) under Videos/MengBot. */
   quickRecord: {
     start: () => ipcRenderer.invoke("screen:quick-record"),
+    /** Persisted recording preferences shared with the overlay toolbar (validated in main). */
+    getSettings: () => ipcRenderer.invoke("quick-record-settings:get"),
+    setSettings: (patch) => ipcRenderer.invoke("quick-record-settings:set", patch),
     onSaved: (cb) => {
       const handler = (_event, info) => cb(info);
       ipcRenderer.on("quick-record:saved", handler);

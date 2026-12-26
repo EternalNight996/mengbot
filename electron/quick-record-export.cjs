@@ -11,13 +11,27 @@ const { recordFileName } = require("./quick-record-core.cjs");
 
 const MAX_TRANSCODE_TIMEOUT_MS = 30 * 60 * 1000;
 
+const X264_PRESETS = new Set(["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"]);
+const DEFAULT_TRANSCODE = Object.freeze({ crf: 23, preset: "veryfast" });
+
+/** Validates the quality-profile transcode options; unknown presets/CRFs fall back to the standard profile values. */
+function normalizeTranscodeOptions(options) {
+  const source = options && typeof options === "object" ? options : {};
+  const numericCrf = Number(source.crf);
+  const roundedCrf = Math.round(numericCrf);
+  const crf = Number.isFinite(numericCrf) && roundedCrf >= 0 && roundedCrf <= 51 ? roundedCrf : DEFAULT_TRANSCODE.crf;
+  const preset = typeof source.preset === "string" && X264_PRESETS.has(source.preset) ? source.preset : DEFAULT_TRANSCODE.preset;
+  return { crf, preset };
+}
+
 /** ffmpeg arguments: H.264 yuv420p for compatibility, AAC 160k when the input carries audio, MP4 faststart for streaming. */
-function buildMp4Args(inputPath, outputPath) {
+function buildMp4Args(inputPath, outputPath, transcode) {
   if (typeof inputPath !== "string" || !inputPath || typeof outputPath !== "string" || !outputPath) throw new TypeError("inputPath and outputPath are required");
+  const { crf, preset } = normalizeTranscodeOptions(transcode);
   return [
     "-hide_banner", "-y", "-nostdin", "-loglevel", "error", "-i", inputPath,
     "-map", "0:v:0", "-map", "0:a:0?",
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+    "-c:v", "libx264", "-preset", preset, "-crf", String(crf), "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-b:a", "160k", "-ac", "2", "-ar", "48000",
     "-movflags", "+faststart", "-max_muxing_queue_size", "1024", "-f", "mp4", outputPath,
   ];
@@ -220,7 +234,7 @@ async function finalizeRecording(options) {
     if (signal && signal.aborted) { await cleanup(sourcePath); await cleanup(tempMp4); return { ok: false, aborted: true }; }
     if (!executable) fallbackReason = "ffmpeg-not-found";
     else {
-      const result = await run(executable, buildMp4Args(sourcePath, tempMp4), { timeoutMs: options.timeoutMs || transcodeTimeoutMs(durationMs), signal });
+      const result = await run(executable, buildMp4Args(sourcePath, tempMp4, options.transcode), { timeoutMs: options.timeoutMs || transcodeTimeoutMs(durationMs), signal });
       if (result && result.aborted || signal && signal.aborted) { await cleanup(sourcePath); await cleanup(tempMp4); return { ok: false, aborted: true }; }
       if (result && result.ok && !result.timedOut) {
         const stat = await fs.promises.stat(tempMp4).catch(() => null);
@@ -248,6 +262,6 @@ async function finalizeRecording(options) {
 }
 
 module.exports = {
-  MAX_TRANSCODE_TIMEOUT_MS, buildMp4Args, transcodeTimeoutMs, ffmpegExecutableName, pathEntries, ffmpegCandidatePaths,
+  MAX_TRANSCODE_TIMEOUT_MS, DEFAULT_TRANSCODE, normalizeTranscodeOptions, buildMp4Args, transcodeTimeoutMs, ffmpegExecutableName, pathEntries, ffmpegCandidatePaths,
   runProcess, resolveFfmpegPath, uniqueRecordingBaseName, fitsBaseName, finalizeRecording,
 };

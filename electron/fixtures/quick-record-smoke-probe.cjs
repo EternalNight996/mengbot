@@ -10,6 +10,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const core = require("../quick-record-core.cjs");
 const quickRecordExport = require("../quick-record-export.cjs");
+const quickRecordSettings = require("../quick-record-settings.cjs");
+const requestedProfile = process.env.MENGBOT_RECORD_SMOKE_SETTINGS ? JSON.parse(process.env.MENGBOT_RECORD_SMOKE_SETTINGS) : {};
+const resolvedSettings = quickRecordSettings.resolveRecordSettings(requestedProfile);
+const BAR = { width: 840, height: 52 };
 
 // Electron may be run under a restricted token that cannot create entries in the OS temp folder; keep the short-lived
 // smoke output beside the fixture instead and always delete it in flush().
@@ -38,8 +42,11 @@ app.on("window-all-closed", () => {});
 app.whenReady().then(async () => {
   try {
     const primary = screen.getPrimaryDisplay();
-    const fps = 15;
-    const region = core.selectionFractions({ x: Math.round(primary.size.width * primary.scaleFactor * 0.1), y: Math.round(primary.size.height * primary.scaleFactor * 0.1), w: Math.round(primary.size.width * primary.scaleFactor * 0.5), h: Math.round(primary.size.height * primary.scaleFactor * 0.5) }, Math.round(primary.size.width * primary.scaleFactor), Math.round(primary.size.height * primary.scaleFactor));
+    const physicalWidth = Math.round(primary.size.width * primary.scaleFactor), physicalHeight = Math.round(primary.size.height * primary.scaleFactor);
+    const coverage = Math.min(1, Math.max(0.25, Number(process.env.MENGBOT_RECORD_SMOKE_FRACTION) || 0.5));
+    const inset = (1 - coverage) / 2;
+    const region = core.selectionFractions({ x: Math.round(physicalWidth * inset), y: Math.round(physicalHeight * inset), w: Math.round(physicalWidth * coverage), h: Math.round(physicalHeight * coverage) }, physicalWidth, physicalHeight);
+    out.profile = { requested: requestedProfile, resolved: resolvedSettings, sourcePhysical: [physicalWidth, physicalHeight], coverage };
     check("fixture derives a normalized region", Boolean(region) && region.w > 0.4 && region.h > 0.4, region);
     const recordSession = session.fromPartition("mengbot-quick-record-smoke");
     recordSession.setPermissionCheckHandler((_wc, permission) => permission === "media" || permission === "display-capture");
@@ -57,13 +64,13 @@ app.whenReady().then(async () => {
 
     ipcMain.handle("quick-record-window:init", (event) => {
       if (!control || event.sender !== control.webContents) return null;
-      return { region, fps, countdownMs: 120, maxDurationMs: 20_000, videoBitsPerSecond: 900_000, audioBitsPerSecond: core.DEFAULT_AUDIO_BPS, mimeCandidates: core.RECORDING_MIME_CANDIDATES, audio: { system: process.platform === "win32" } };
+      return { region, fps: resolvedSettings.fps, countdownMs: 120, maxDurationMs: 20_000, videoBitsPerSecond: resolvedSettings.videoBitsPerSecond, audioBitsPerSecond: resolvedSettings.audioBitsPerSecond, mimeCandidates: core.RECORDING_MIME_CANDIDATES, audio: { system: process.platform === "win32" }, settings: { resolution: resolvedSettings.resolution, resolutionLabel: resolvedSettings.resolutionLabel, maxHeight: resolvedSettings.maxHeight, fps: resolvedSettings.fps, quality: resolvedSettings.quality, qualityLabel: resolvedSettings.qualityLabel, videoBitsPerSecond: resolvedSettings.videoBitsPerSecond, transcode: resolvedSettings.transcode, summary: resolvedSettings.summary } };
     });
     ipcMain.handle("quick-record-window:save", async (event, payload) => {
       if (!control || event.sender !== control.webContents) return { ok: false, code: "inactive" };
       saveCalls += 1;
       const bytes = payload && payload.bytes instanceof Uint8Array ? Buffer.from(payload.bytes.buffer, payload.bytes.byteOffset, payload.bytes.byteLength) : null;
-      const info = { ok: Boolean(bytes), mimeType: payload && payload.mimeType, reportedBytes: bytes ? bytes.byteLength : 0, durationMs: Number(payload && payload.durationMs) || 0, width: Number(payload && payload.width) || 0, height: Number(payload && payload.height) || 0, audio: payload && payload.audio, audioTrack: Boolean(payload && payload.audioTrack) };
+      const info = { ok: Boolean(bytes), mimeType: payload && payload.mimeType, reportedBytes: bytes ? bytes.byteLength : 0, durationMs: Number(payload && payload.durationMs) || 0, width: Number(payload && payload.width) || 0, height: Number(payload && payload.height) || 0, sourceWidth: Number(payload && payload.sourceWidth) || 0, sourceHeight: Number(payload && payload.sourceHeight) || 0, recorderFps: Number(payload && payload.fps) || 0, requestedFps: Number(payload && payload.requestedFps) || 0, captureFps: Number(payload && payload.captureFps) || 0, requestedVideoBitsPerSecond: Number(payload && payload.videoBitsPerSecond) || 0, audio: payload && payload.audio, audioTrack: Boolean(payload && payload.audioTrack) };
       if (!bytes) { out.saved = info; return { ok: false, code: "no-bytes" }; }
       const file = path.join(tempDir, "recording.webm");
       fs.writeFileSync(file, bytes);
@@ -72,19 +79,19 @@ app.whenReady().then(async () => {
       const exportDir = path.join(tempDir, "export");
       fs.mkdirSync(exportDir, { recursive: true });
       out.exportLog = [];
-      const final = await quickRecordExport.finalizeRecording({ bytes, directory: exportDir, baseName: "MengBot-录屏-smoke", durationMs: info.durationMs, audio: payload && payload.audio || { system: false, mic: false }, log: (line) => out.exportLog.push(line) });
+      const final = await quickRecordExport.finalizeRecording({ bytes, directory: exportDir, baseName: "MengBot-录屏-smoke", durationMs: info.durationMs, audio: payload && payload.audio || { system: false, mic: false }, transcode: resolvedSettings.transcode, log: (line) => out.exportLog.push(line) });
       info.path = file; info.name = path.basename(file); info.bytes = bytes.byteLength;
-      info.final = final ? { format: final.format, path: final.path, name: final.name, bytes: final.bytes, mimeType: final.mimeType, fallbackReason: final.fallbackReason, audio: final.audio, time: fs.statSync(final.path).mtimeMs } : null;
+      info.final = final ? { format: final.format, path: final.path, name: final.name, bytes: final.bytes, mimeType: final.mimeType, fallbackReason: final.fallbackReason, audio: final.audio, width: info.width, height: info.height, time: fs.statSync(final.path).mtimeMs } : null;
       out.saved = info; saved = info;
       if (!final || !final.ok) return { ok: false, code: "export-failed" };
-      return { ok: true, path: final.path, name: final.name, bytes: final.bytes, durationMs: info.durationMs, width: info.width, height: info.height, mimeType: final.mimeType, format: final.format, audio: final.audio, fallbackReason: final.fallbackReason, transcoded: final.format === "mp4" };
+      return { ok: true, path: final.path, name: final.name, bytes: final.bytes, durationMs: info.durationMs, width: info.width, height: info.height, mimeType: final.mimeType, format: final.format, audio: final.audio, fallbackReason: final.fallbackReason, transcoded: final.format === "mp4", fps: info.recorderFps, videoBitsPerSecond: info.requestedVideoBitsPerSecond, preset: resolvedSettings.transcode.preset, crf: resolvedSettings.transcode.crf, settingsSummary: resolvedSettings.summary };
     });
     ipcMain.handle("quick-record-window:fail", (_event, payload) => { failedCode = payload && payload.code || "failed"; out.failedCode = failedCode; return true; });
     ipcMain.handle("quick-record-window:cancel", () => { cancelCalls += 1; out.cancelled = true; return true; });
 
     control = new BrowserWindow({
-      show: false, width: 700, height: 52, useContentSize: true, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, backgroundColor: "#141821", hasShadow: false,
-      x: primary.workArea.x + primary.workArea.width - 720, y: primary.workArea.y + primary.workArea.height - 80,
+      show: false, width: BAR.width, height: BAR.height, useContentSize: true, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, backgroundColor: "#141821", hasShadow: false,
+      x: primary.workArea.x + primary.workArea.width - BAR.width - 20, y: primary.workArea.y + primary.workArea.height - 80,
       webPreferences: { preload: path.join(__dirname, "..", "quick-record-preload.cjs"), session: recordSession, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, autoplayPolicy: "no-user-gesture-required" },
     });
     control.webContents.on("console-message", function (event, level, message) {
@@ -97,13 +104,13 @@ app.whenReady().then(async () => {
     let run = (fn, ...args) => control.webContents.executeJavaScript("(" + fn.toString() + ")(" + args.map((arg) => JSON.stringify(arg)).join(",") + ")", true);
     const phaseProbe = function () {
       const byId = (id) => document.getElementById(id);
-      return { phase: document.body.dataset.phase, label: byId("label").textContent, timer: byId("timer").textContent, toggle: byId("toggle").textContent, toggleHidden: byId("toggle").hidden, stopHidden: byId("stop").hidden, cancelHidden: byId("cancel").hidden, audioState: byId("audio-state").textContent, audioStateHidden: byId("audio-state").hidden, systemText: byId("audio-system").textContent, systemClass: byId("audio-system").className, systemTitle: byId("audio-system").title, systemDisabled: byId("audio-system").disabled, micText: byId("audio-mic").textContent, micClass: byId("audio-mic").className, micTitle: byId("audio-mic").title, micDisabled: byId("audio-mic").disabled };
+      return { phase: document.body.dataset.phase, label: byId("label").textContent, timer: byId("timer").textContent, toggle: byId("toggle").textContent, toggleHidden: byId("toggle").hidden, stopHidden: byId("stop").hidden, cancelHidden: byId("cancel").hidden, audioState: byId("audio-state").textContent, audioStateHidden: byId("audio-state").hidden, qualityText: byId("quality-state").textContent, qualityHidden: byId("quality-state").hidden, systemText: byId("audio-system").textContent, systemClass: byId("audio-system").className, systemTitle: byId("audio-system").title, systemDisabled: byId("audio-system").disabled, micText: byId("audio-mic").textContent, micClass: byId("audio-mic").className, micTitle: byId("audio-mic").title, micDisabled: byId("audio-mic").disabled };
     };
     let phase = () => run(phaseProbe);
     // Real Chromium mouse input on the visible control bar, not element.click(): catches broken handlers, covered buttons or missing bindings.
     async function realClick(selector) {
       const point = await run(function (sel) { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, left: r.left, top: r.top, right: r.right, bottom: r.bottom, hidden: Boolean(el.hidden), disabled: Boolean(el.disabled) }; }, selector);
-      if (!point || point.hidden || point.disabled || point.x <= 0 || point.y <= 0 || point.x >= 700 || point.y >= 52) throw new Error("control button not clickable: " + selector + " " + JSON.stringify(point));
+      if (!point || point.hidden || point.disabled || point.x <= 0 || point.y <= 0 || point.x >= BAR.width || point.y >= BAR.height) throw new Error("control button not clickable: " + selector + " " + JSON.stringify(point));
       const wc = control.webContents;
       wc.sendInputEvent({ type: "mouseMove", x: Math.round(point.x), y: Math.round(point.y) });
       await wait(40);
@@ -127,6 +134,10 @@ app.whenReady().then(async () => {
       const expectedSummary = sysOn && micOn ? "系统声音 + 麦克风" : sysOn ? "仅系统声音" : micOn ? "仅麦克风" : "仅画面 · 无声音";
       out.audio = { systemText: started.systemText, systemClass: started.systemClass, systemTitle: started.systemTitle, systemDisabled: started.systemDisabled, micText: started.micText, micClass: started.micClass, micTitle: started.micTitle, micDisabled: started.micDisabled, summary: started.audioState, sysOn, micOn };
       check("audio controls report only actually captured sources (no fake '有声')", started.audioState === expectedSummary && started.audioStateHidden === false && (sysOn ? started.systemText === "系统声音" && started.systemDisabled === false : started.systemText === "系统声音 不可用" && started.systemDisabled === true && /不可用/.test(started.systemTitle)) && (micOn ? started.micText === "麦克风" && started.micDisabled === false : started.micText === "麦克风 不可用" && started.micDisabled === true && /不可用/.test(started.micTitle)), out.audio);
+    }
+    if (started) {
+      out.settingsObserved = { summary: resolvedSettings.summary, barSummary: started.qualityText, barSummaryHidden: started.qualityHidden, fps: resolvedSettings.fps, videoBitsPerSecond: resolvedSettings.videoBitsPerSecond, maxHeight: resolvedSettings.maxHeight };
+      check("control bar shows the resolved recording profile read-only", started.qualityHidden === false && started.qualityText === resolvedSettings.summary && started.phase === "recording", out.settingsObserved);
     }
     if (started && started.micDisabled === false) {
       // Real mouse clicks on the compact audio toggle: muting must immediately drop the mic from the summary, re-enabling restores it.
@@ -181,6 +192,24 @@ app.whenReady().then(async () => {
     } else {
       check("without working ffmpeg the same real recording falls back to a saved .webm with a reason", Boolean(finalFile) && finalFile.format === "webm" && finalFile.mimeType === "video/webm" && /\.webm$/.test(finalFile.name) && Boolean(finalFile.fallbackReason), out.finalFile);
     }
+    const expectedTarget = core.scaledCropSize(saved.sourceWidth, saved.sourceHeight, resolvedSettings.maxHeight);
+    out.recorderApplied = {
+      requested: { resolution: resolvedSettings.resolution, maxHeight: resolvedSettings.maxHeight, fps: resolvedSettings.fps, quality: resolvedSettings.quality, videoBitsPerSecond: resolvedSettings.videoBitsPerSecond, transcode: resolvedSettings.transcode },
+      observed: { sourceWidth: saved.sourceWidth, sourceHeight: saved.sourceHeight, targetWidth: saved.width, targetHeight: saved.height, recorderFps: saved.recorderFps, requestedFps: saved.requestedFps, captureFps: saved.captureFps, requestedVideoBitsPerSecond: saved.requestedVideoBitsPerSecond, finalWidth: finalFile ? finalFile.width : null, finalHeight: finalFile ? finalFile.height : null },
+      expectedTarget,
+    };
+    check("renderer ran the requested fps (capture constraint + captureStream) and bitrate, and its output canvas is the downscale-only cap of the source crop", saved.recorderFps === resolvedSettings.fps && saved.requestedFps === resolvedSettings.fps && saved.captureFps === resolvedSettings.fps && saved.requestedVideoBitsPerSecond === resolvedSettings.videoBitsPerSecond && Boolean(expectedTarget) && saved.width === expectedTarget.width && saved.height === expectedTarget.height && saved.width % 2 === 0 && saved.height % 2 === 0 && saved.width <= saved.sourceWidth && saved.height <= saved.sourceHeight, out.recorderApplied);
+    const probeRun = finalFile && finalFile.format === "mp4" ? require("node:child_process").spawnSync("ffprobe", ["-v", "error", "-print_format", "json", "-show_streams", finalFile.path], { encoding: "utf8", timeout: 30_000 }) : null;
+    let probeJson = null;
+    try { probeJson = probeRun && probeRun.status === 0 ? JSON.parse(probeRun.stdout) : null; } catch { probeJson = null; }
+    if (probeJson) {
+      const videoStream = (probeJson.streams || []).find((stream) => stream.codec_type === "video");
+      const audioStream = (probeJson.streams || []).find((stream) => stream.codec_type === "audio");
+      out.finalProbe = { videoCodec: videoStream && videoStream.codec_name, pixFmt: videoStream && videoStream.pix_fmt, width: videoStream && videoStream.width, height: videoStream && videoStream.height, audioCodec: audioStream ? audioStream.codec_name : null, rFrameRate: videoStream && videoStream.r_frame_rate };
+      check("ffprobe of the real exported MP4 reports H.264/yuv420p at the actual target size with AAC audio when enabled", videoStream && videoStream.codec_name === "h264" && videoStream.pix_fmt === "yuv420p" && videoStream.width === saved.width && videoStream.height === saved.height && (expectedAudioTrack ? Boolean(audioStream) && audioStream.codec_name === "aac" : !audioStream), out.finalProbe);
+    } else if (finalFile && finalFile.format === "mp4") {
+      out.finalProbe = { skipped: "ffprobe unavailable" };
+    }
     const wallElapsed = stopWall - startedWall;
     out.timing = { wallElapsed, pauseHeldMs: Date.now() - pausedAt, activeReportedMs: saved.durationMs, beforePauseTimer: beforePause.timer, beforeStopTimer: beforeStop.timer };
     check("reported duration excludes the paused interval and roughly matches active recording time", saved.durationMs >= 1400 && saved.durationMs < wallElapsed - 500 && saved.width >= 2 && saved.height >= 2 && saved.width % 2 === 0 && saved.height % 2 === 0, out.timing);
@@ -205,8 +234,8 @@ app.whenReady().then(async () => {
     const saveCallsBeforeCancel = saveCalls;
     const cancelCallsBefore = cancelCalls;
     control = new BrowserWindow({
-      show: false, width: 700, height: 52, useContentSize: true, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, backgroundColor: "#141821", hasShadow: false,
-      x: primary.workArea.x + primary.workArea.width - 720, y: primary.workArea.y + primary.workArea.height - 80,
+      show: false, width: BAR.width, height: BAR.height, useContentSize: true, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, backgroundColor: "#141821", hasShadow: false,
+      x: primary.workArea.x + primary.workArea.width - BAR.width - 20, y: primary.workArea.y + primary.workArea.height - 80,
       webPreferences: { preload: path.join(__dirname, "..", "quick-record-preload.cjs"), session: recordSession, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, autoplayPolicy: "no-user-gesture-required" },
     });
     control.once("ready-to-show", () => { if (!control.isDestroyed()) control.showInactive(); });

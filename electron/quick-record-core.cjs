@@ -88,6 +88,25 @@
     return { x: horizontal.start, y: vertical.start, width: horizontal.size, height: vertical.size };
   }
 
+  /**
+   * Downscale-only canvas target for a cropped source frame. The cap is a maximum height; narrower/shorter sources are
+   * never upscaled. Width follows the source aspect ratio, and both sides are rounded to even pixels for VP8/VP9 and
+   * H.264 yuv420p. Passing no cap (or 0) keeps the source size (evenized if a caller hands in an odd-sized frame).
+   */
+  function scaledCropSize(sourceWidth, sourceHeight, maxHeight) {
+    const width = Math.floor(Number(sourceWidth)), height = Math.floor(Number(sourceHeight));
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width < 2 || height < 2) return null;
+    const evenFloor = (value) => Math.max(2, Math.floor(value / 2) * 2);
+    const originalWidth = evenFloor(width), originalHeight = evenFloor(height);
+    const cap = Number(maxHeight);
+    if (!Number.isFinite(cap) || cap <= 0) return { width: originalWidth, height: originalHeight, scaled: false };
+    const limit = evenFloor(cap);
+    if (height <= limit) return { width: originalWidth, height: originalHeight, scaled: false };
+    const factor = limit / height;
+    const targetWidth = Math.max(2, Math.min(originalWidth, Math.round((width * factor) / 2) * 2));
+    return { width: targetWidth, height: limit, scaled: targetWidth !== width || limit !== height };
+  }
+
   /** Place the floating control bar beside the region: below, above, right, left, then clamped inside the work area. */
   function clampControlPosition(region, workArea, barSize) {
     const gap = 10;
@@ -159,7 +178,7 @@
 
   return {
     MAX_RECORDING_MS, DEFAULT_COUNTDOWN_MS, DEFAULT_FPS, DEFAULT_VIDEO_BPS, DEFAULT_AUDIO_BPS, MAX_RECORDING_BYTES, RECORDING_MIME_CANDIDATES,
-    preferredRecordingMime, formatElapsed, recordFileName, selectionFractions, regionToLogicalRect, cropRectForVideo, clampControlPosition,
+    preferredRecordingMime, formatElapsed, recordFileName, selectionFractions, regionToLogicalRect, cropRectForVideo, scaledCropSize, clampControlPosition,
     createRecorderState, transitionRecorder, recorderElapsed,
   };
 });

@@ -1,6 +1,19 @@
 // The narrow bridge the Electron preload exposes. Absent in the browser.
 
 declare global {
+  type QuickRecordResolution = "original" | "1440p" | "1080p" | "720p";
+  type QuickRecordQuality = "standard" | "high" | "small";
+  interface QuickRecordSettings { resolution: QuickRecordResolution; fps: 30 | 60; quality: QuickRecordQuality }
+  interface QuickRecordSettingsView extends QuickRecordSettings {
+    resolutionLabel: string;
+    maxHeight: number | null;
+    qualityLabel: string;
+    videoBitsPerSecond: number;
+    baseVideoBitsPerSecond?: number;
+    audioBitsPerSecond: number;
+    transcode: { preset: string; crf: number };
+    summary: string;
+  }
   type CompanyBackupEntry = Omit<import("../../electron/company-backups.mjs").CompanyBackupMetadata, "status"> & { status: "creating" | "uploading" | "completing" | "ready" | "cleanup" };
   interface CompanyBackupScheduleState {
     enabled: boolean;
@@ -345,9 +358,16 @@ const __APP_VERSION__: string;
         capture(): Promise<{ dataUrl: string; width: number; height: number; annotations?: number } | null>;
         onShortcut(cb: (result: { dataUrl: string; width: number; height: number; annotations?: number } | null) => void): () => void;
       };
+      /** Persisted recording preferences: resolution cap (downscale only), frame rate and quality profile. */
+      quickRecordSettings?: {
+        get(): Promise<QuickRecordSettingsView | null>;
+        set(patch: Partial<QuickRecordSettings>): Promise<QuickRecordSettingsView | null>;
+      };
       /** Built-in region recorder. start() resolves after the region is confirmed and the control bar is opening; the saved file arrives through onSaved. */
       quickRecord?: {
         start(): Promise<{ ok: boolean; started?: boolean; cancelled?: boolean; code?: string }>;
+        getSettings?(): Promise<QuickRecordSettingsView | null>;
+        setSettings?(patch: Partial<QuickRecordSettings>): Promise<QuickRecordSettingsView | null>;
         /** Saved to Videos/MengBot: MP4 (H.264/AAC) normally, or WebM when ffmpeg conversion was unavailable/failed. */
         onSaved(cb: (result: {
           ok: true;
@@ -362,6 +382,21 @@ const __APP_VERSION__: string;
           audio?: { system: boolean; mic: boolean };
           fallbackReason?: string | null;
           transcoded?: boolean;
+          sourceWidth?: number;
+          sourceHeight?: number;
+          fps?: number;
+          configuredFps?: number;
+          quality?: QuickRecordQuality;
+          qualityLabel?: string;
+          resolution?: QuickRecordResolution;
+          resolutionLabel?: string;
+          maxHeight?: number | null;
+          preset?: string;
+          crf?: number;
+          videoBitsPerSecond?: number;
+          audioBitsPerSecond?: number;
+          scaled?: boolean;
+          settingsSummary?: string;
         } | null) => void): () => void;
         onFailed(cb: (result: { code: string } | null) => void): () => void;
       };

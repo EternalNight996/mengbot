@@ -3,9 +3,9 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
+import { setLocale, t } from "@/lib/i18n";
 
-const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), scrolled: [] as Element[] }));
+const fixture = vi.hoisted(() => ({ advanced: false, dispatch: vi.fn(), scrolled: [] as Element[] }));
 vi.mock("@/lib/scroll-within", () => ({ scrollWithin: (_scroller: unknown, target: Element) => { fixture.scrolled.push(target); }, scrollParent: () => null }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
@@ -16,7 +16,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
     refreshInstances: vi.fn(),
   }),
 }));
-vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => false, setAdvancedMode: vi.fn() }));
+vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ analyticsEnabled: () => false, setAnalyticsEnabled: vi.fn() }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => null }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: { host: {} } }) }));
@@ -38,6 +38,8 @@ beforeAll(() => {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  fixture.advanced = false;
+  Reflect.deleteProperty(window, "ogb");
   setLocale("en");
   scrolled.length = 0;
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 })));
@@ -51,6 +53,7 @@ beforeEach(async () => {
 afterEach(() => {
   flushSync(() => root.unmount());
   host.remove();
+  Reflect.deleteProperty(window, "ogb");
   vi.unstubAllGlobals();
 });
 
@@ -67,6 +70,22 @@ describe("Settings search in Simple mode", () => {
     flushSync(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true, cancelable: true })));
     expect(document.activeElement).toBe(search());
     expect(search().value).toBe("f");
+  });
+
+  it("registers Screen recording in the advanced sidebar with English/Chinese labels and quality/frame-rate search keywords", async () => {
+    const { SECTIONS, sectionMatches, SIMPLE_PAGES } = await import("./SettingsModal");
+    const entry = SECTIONS.find((candidate) => candidate.id === "screenRecording")!;
+    expect(entry).toBeDefined();
+    expect(entry.group).toBe("you");
+    expect(entry.icon).toBeTruthy();
+    expect(t(entry.labelKey)).toBe("Screen recording");
+    for (const keyword of ["录屏", "画质", "分辨率", "帧率", "fps", "1080p", "mp4", "bitrate", "screen recording", "recording quality"]) {
+      expect(sectionMatches(entry, keyword), keyword).toBe(true);
+    }
+    expect(sectionMatches(entry, "no-such-recording-setting")).toBe(false);
+    expect(SECTIONS.indexOf(entry)).toBeLessThan(SECTIONS.findIndex((candidate) => candidate.id === "companion"));
+    // A missing bridge hides the desktop-only section from availability; simple mode files it under General when present.
+    expect(SIMPLE_PAGES.find((page) => page.id === "general")!.sections).toContain("screenRecording");
   });
 
   it("lists a builder control as Advanced and, when chosen, opens General at the Advanced mode row", () => {

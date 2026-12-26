@@ -611,7 +611,14 @@ export function Composer({
       if (size > RECORDING_ATTACHMENT_MAX_BYTES) { setAttachmentNotice(t("composer.quickRecord.tooLarge", { path })); return; }
       const already = attachments.some((attachment) => attachment.kind === "file" && attachment.path === path);
       if (!already) addAttachments([fileAttachment(name, path, size)]);
-      setAttachmentNotice(t(fallback ? "composer.quickRecord.savedFallback" : "composer.quickRecord.saved", { path }));
+      // Real output facts reported by the recorder/exporter: e.g. 1920×1080 · 30fps · 高清 · H.264 CRF20 fast.
+      const detail = [
+        info.width && info.height ? `${info.width}×${info.height}` : "",
+        info.fps === 30 || info.fps === 60 ? `${info.fps}fps` : "",
+        info.qualityLabel || "",
+        info.format === "mp4" && info.preset && Number.isFinite(info.crf) ? `H.264 CRF${info.crf} ${info.preset}` : "",
+      ].filter(Boolean).join(" · ");
+      setAttachmentNotice(t(fallback ? "composer.quickRecord.savedFallback" : "composer.quickRecord.saved", { path, detail }));
     });
     const offRecordFailed = bridge.quickRecord?.onFailed((info) => setAttachmentNotice(t(info?.code === "unsupported-platform" ? "composer.quickRecord.unsupported" : "composer.quickRecord.failed")));
     const offVoice = bridge.onVoiceShortcut?.(() => {

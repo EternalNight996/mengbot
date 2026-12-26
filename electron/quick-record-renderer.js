@@ -14,6 +14,7 @@
   var elAudioSystem = document.getElementById("audio-system");
   var elAudioMic = document.getElementById("audio-mic");
   var elAudioState = document.getElementById("audio-state");
+  var elQualityState = document.getElementById("quality-state");
   var btnToggle = document.getElementById("toggle");
   var btnStop = document.getElementById("stop");
   var btnCancel = document.getElementById("cancel");
@@ -28,6 +29,9 @@
   var canvas = null;
   var context = null;
   var crop = null;
+  var outputSize = null;
+  var constraintFps = core.DEFAULT_FPS;
+  var captureFps = core.DEFAULT_FPS;
   var recorder = null;
   var mimeType = "";
   var chunks = [];
@@ -111,11 +115,17 @@
     else if (phase === "failed") { elLabel.textContent = "录制失败"; elTimer.hidden = true; btnCancel.hidden = true; }
     else { elLabel.textContent = "已取消"; elTimer.hidden = true; btnToggle.hidden = true; btnStop.hidden = true; btnCancel.hidden = true; }
     renderAudio(phase);
+    if (elQualityState) {
+      var summary = config && config.settings && config.settings.summary ? config.settings.summary : "";
+      elQualityState.hidden = !summary;
+      elQualityState.textContent = summary;
+      elQualityState.title = summary ? "录屏规格：" + summary + "（在截图选区工具栏的“⚙ 录屏设置”中修改）" : "";
+    }
   }
 
   function drawFrame() {
-    if (!context || !video || video.readyState < 2) return;
-    try { context.drawImage(video, crop.x, crop.y, crop.width, crop.height, 0, 0, crop.width, crop.height); } catch { /* a resizing source can skip one frame */ }
+    if (!context || !video || !crop || !outputSize || video.readyState < 2) return;
+    try { context.drawImage(video, crop.x, crop.y, crop.width, crop.height, 0, 0, outputSize.width, outputSize.height); } catch { /* a resizing source can skip one frame */ }
   }
   function startDrawing() {
     if (drawing) return;
@@ -201,7 +211,11 @@
       var blob = new Blob(chunks, { type: blobType });
       if (!(blob.size > 0)) { finalizing = false; await fail("empty-recording"); return; }
       var bytes = new Uint8Array(await blob.arrayBuffer());
-      var result = await native.save({ bytes: bytes, mimeType: blob.type || mimeType, durationMs: state.elapsedMs, width: canvas ? canvas.width : 0, height: canvas ? canvas.height : 0, audio: audioInfo, audioTrack: hadAudioTrack });
+      var result = await native.save({
+        bytes: bytes, mimeType: blob.type || mimeType, durationMs: state.elapsedMs,
+        width: canvas ? canvas.width : 0, height: canvas ? canvas.height : 0, sourceWidth: crop ? crop.width : 0, sourceHeight: crop ? crop.height : 0,
+        fps: captureFps, requestedFps: constraintFps, captureFps: captureFps, videoBitsPerSecond: Number(config.videoBitsPerSecond) || core.DEFAULT_VIDEO_BPS, audio: audioInfo, audioTrack: hadAudioTrack,
+      });
       if (result && result.ok) {
         state = core.transitionRecorder(state, { type: "SAVED" });
         render();
@@ -230,7 +244,8 @@
     var supported = core.preferredRecordingMime(hasAudio, function (candidate) { return typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(candidate); });
     if (typeof MediaRecorder === "undefined" || !supported) { void fail("unsupported-media-recorder"); return; }
     try {
-      canvasStream = canvas.captureStream(Number(config.fps) || core.DEFAULT_FPS);
+      captureFps = Number(config.fps) || core.DEFAULT_FPS;
+      canvasStream = canvas.captureStream(captureFps);
       if (hasAudio) canvasStream.addTrack(mixedAudio[0]);
       var options = { mimeType: supported, videoBitsPerSecond: Number(config.videoBitsPerSecond) || core.DEFAULT_VIDEO_BPS };
       if (hasAudio) options.audioBitsPerSecond = Number(config.audioBitsPerSecond) || core.DEFAULT_AUDIO_BPS;
@@ -379,6 +394,7 @@
     state = core.transitionRecorder(state, { type: "START" });
     render();
     var fps = Number(config.fps) || core.DEFAULT_FPS;
+    constraintFps = fps;
     var wantSystem = Boolean(config.audio && config.audio.system === true);
     var systemCaptureFailed = false;
     try {
@@ -410,9 +426,15 @@
     crop = core.cropRectForVideo(config.region, video.videoWidth, video.videoHeight);
     if (!crop) { await fail("invalid-region"); return; }
     canvas = document.getElementById("stage");
-    canvas.width = crop.width; canvas.height = crop.height;
+    // Resolution cap is applied here, at capture time: the live frame is downscaled onto a smaller canvas before encoding,
+    // so MediaRecorder and ffmpeg never have to carry or rescale the larger pixels. No upscaling for small regions.
+    outputSize = core.scaledCropSize(crop.width, crop.height, config.settings ? config.settings.maxHeight : null);
+    if (!outputSize) { await fail("invalid-output-size"); return; }
+    canvas.width = outputSize.width; canvas.height = outputSize.height;
     try { context = canvas.getContext("2d", { alpha: false }); } catch { context = null; }
     if (!context) { await fail("canvas-unavailable"); return; }
+    context.imageSmoothingEnabled = true;
+    try { context.imageSmoothingQuality = "high"; } catch { /* older engines */ }
     var systemAvailable = audio.system.state === "on" || audio.system.state === "off";
     var micAvailable = audio.mic.state === "on" || audio.mic.state === "off";
     await setupAudioMix(systemAvailable, micAvailable);
