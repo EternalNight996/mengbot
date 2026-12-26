@@ -128,18 +128,17 @@ const placement = (html: string, needle: string): "shown" | "folded" | "missing"
 const open = (section: AppSettingsSection) => { fixture.section = section; return render(); };
 
 describe("Settings in Simple mode", () => {
-  it("draws six pages on the desktop, General, AI, Computer, Usage, Cloud and Updates, and none of the Advanced-only ones", () => {
+  it("draws seven pages on the desktop, General, AI, AI voice, Computer, Usage, Cloud and Updates, and none of the Advanced-only ones", () => {
     const html = render();
-    expect(pages(html)).toEqual(["general", "ai", "computer", "usage", "cloud", "updates"]);
-    expect(SIMPLE_PAGES.map((page) => page.id)).toEqual(["general", "botAccess", "ai", "computer", "usage", "cloud", "updates"]);
-    expect(html).not.toContain("aiVoice");
-    expect(html).toMatch(/General<\/span>[\s\S]*>AI<\/span>[\s\S]*Computer<\/span>[\s\S]*Usage<\/span>[\s\S]*Cloud<\/span>[\s\S]*Updates<\/span>/);
+    expect(pages(html)).toEqual(["general", "ai", "aiVoice", "computer", "usage", "cloud", "updates"]);
+    expect(SIMPLE_PAGES.map((page) => page.id)).toEqual(["general", "botAccess", "ai", "aiVoice", "computer", "usage", "cloud", "updates"]);
+    expect(html).toMatch(/General<\/span>[\s\S]*>AI<\/span>[\s\S]*AI voice<\/span>[\s\S]*Computer<\/span>[\s\S]*Usage<\/span>[\s\S]*Cloud<\/span>[\s\S]*Updates<\/span>/);
     expect(html).not.toContain("data-settings-group=");
     expect(html).not.toContain("data-settings-section=");
     expect(html).not.toMatch(/class="(?:[^"]*\s)?uppercase(?:\s[^"]*)?"/);
     for (const hidden of ["backups", "experimental", "workspaces", "skills"]) expect(html).not.toContain(`value="${hidden}"`);
     const picker = html.match(/<select aria-label="Settings"[\s\S]*?<\/select>/)![0];
-    expect([...picker.matchAll(/<option value="([^"]+)"/g)].map((match) => match[1])).toEqual(["general", "ai", "computer", "usage", "cloud", "updates"]);
+    expect([...picker.matchAll(/<option value="([^"]+)"/g)].map((match) => match[1])).toEqual(["general", "ai", "aiVoice", "computer", "usage", "cloud", "updates"]);
     expect(html).toContain('data-settings-look="simple"');
   });
 
@@ -310,7 +309,7 @@ describe("Settings in Simple mode", () => {
     fixture.section = "people";
     const html = render();
     // A window without Cloud services has no Cloud page to show.
-    expect(pages(html)).toEqual(["general", "ai", "computer", "usage", "updates"]);
+    expect(pages(html)).toEqual(["general", "ai", "aiVoice", "computer", "usage", "updates"]);
     expect(currentPage(html)).toBe("general");
     expect(placement(html, "MARKER:people;")).toBe("shown");
     expect(placement(html, "MARKER:activity;")).toBe("shown");
@@ -340,8 +339,7 @@ describe("Settings in Simple mode", () => {
     ["organization", "general"],
     ["engines", "ai"],
     ["connections", "ai"],
-    // The retired AI voice section is an alias for the AI page; it never opens a page of its own.
-    ["aiVoice", "ai"],
+    ["aiVoice", "aiVoice"],
     ["companion", "computer"],
     ["remote", "computer"],
     ["desktopWorkspaces", "computer"],
@@ -354,7 +352,7 @@ describe("Settings in Simple mode", () => {
     fixture.section = section;
     const html = render();
     expect(currentPage(html)).toBe(page);
-    expect(blocks(html)).toContain(section === "remote" ? "remote" : section === "engines" || section === "connections" || section === "aiVoice" ? "ai-sources" : section);
+    expect(blocks(html)).toContain(section === "remote" ? "remote" : section === "engines" || section === "connections" ? "ai-sources" : section);
   });
 
   it.each<[AppSettingsSection, string]>([
@@ -363,7 +361,7 @@ describe("Settings in Simple mode", () => {
   ])("opens a hidden page (%s) for as long as it is the open one", (section, content) => {
     fixture.section = section;
     const html = render();
-    expect(pages(html)).toEqual(["general", "ai", "computer", "usage", "cloud", "updates", section]);
+    expect(pages(html)).toEqual(["general", "ai", "aiVoice", "computer", "usage", "cloud", "updates", section]);
     expect(currentPage(html)).toBe(section);
     if (content === "skillAuthoring") expect(html).toContain("Bots may write their own skills");
     else expect(markers(html)).toContain(content);

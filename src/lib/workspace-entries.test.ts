@@ -372,7 +372,7 @@ describe("built-in tool entries migrated from the old toolbar", () => {
 describe("membership side effects of existing navigation actions", () => {
   it("maps every old tool route to its stable member key and never joins on plain navigation", () => {
     const cases: Array<[Action, string | null]> = [
-      // AI voice is retired (its settings live in Call settings): the legacy navigation action lands on Settings → AI and never joins a workspace.
+      // AI voice is a Settings page again: the legacy navigation action opens it and never joins a workspace.
       [{ type: "showAiVoice" }, null],
       [{ type: "showCanvasWorkflow" }, "tool:canvas-workflow"],
       [{ type: "showTeamMap" }, "tool:team-map"],

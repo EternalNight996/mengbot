@@ -33,19 +33,26 @@ const TABS: ReadonlyArray<{ id: CallSettingsTab; label: LocaleKey; Icon: typeof 
  * every changed Live field together; bot voice fields go through updateBot and TTS engine settings through /api/config.
  * Audio preferences are local and apply immediately. `applyTiming` only picks the footer wording: opened mid-call the
  * note says the running call is not affected; bot settings keeps the plain note.
+ *
+ * The modal is what LiveCallBar's gear and bot settings open. `embedded` renders the exact same header, four sections
+ * and save/cancel footer inline (no portal, backdrop, dialog role or close button) for Settings → AI voice. There the
+ * save keeps the panel open with a saved status and Cancel asks the host to reset it; nothing is duplicated.
  */
-export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance" }: {
+export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance", embedded = false }: {
   botId: string;
   onClose: () => void;
   applyTiming?: "nextUtterance" | "nextCall";
+  /** Inline surface for Settings → AI voice: same component, state and save APIs, without modal chrome. */
+  embedded?: boolean;
 }) {
   const { state, dispatch } = useStore();
   const bot = state.bots.find((candidate) => candidate.id === botId);
   const live: LiveSettings = state.config?.live ?? EMPTY_LIVE_SETTINGS;
-  const { draft, patch, updateTrack, updateMemory, setAllowCallActions, setReadTypedReplies, setIdleMinutes } = useLiveSettingsDraft(live, bot?.id ?? botId);
+  const { draft, patch, updateTrack, updateMemory, setAllowCallActions, setReadTypedReplies, setIdleMinutes, markSaved } = useLiveSettingsDraft(live, bot?.id ?? botId);
   const [tab, setTab] = useState<CallSettingsTab>("basic");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   const idPrefix = useId();
 
   const activeTrack = activeVoiceTrack(live);
@@ -62,17 +69,19 @@ export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance" }
       return;
     }
     setError(null);
+    setSaved(false);
     if (!patch) {
-      onClose();
+      if (embedded) { markSaved(); setSaved(true); } else onClose();
       return;
     }
     setSaving(true);
     try {
       const body = await api<{ live: LiveSettings }>("/api/live/settings", { method: "PATCH", body: JSON.stringify(patch) });
       if (state.config) dispatch({ type: "configStatus", config: { ...state.config, live: body.live } as ConfigStatus });
-      onClose();
+      if (embedded) { markSaved(); setSaved(true); } else onClose();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
+      setSaved(false);
     } finally {
       setSaving(false);
     }
@@ -82,15 +91,17 @@ export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance" }
     if (bot) dispatch({ type: "updateBot", botId: bot.id, patch: next });
   };
 
-  return createPortal(
-    <div data-call-role-dialog className="fixed inset-0 z-[95] flex items-center justify-center bg-black/60 p-4">
+  const panel = (
       <div
-        role="dialog"
-        aria-modal="true"
+        role={embedded ? "region" : "dialog"}
+        aria-modal={embedded ? undefined : true}
         aria-label={t("call.live.settings")}
         data-call-role-apply-timing={applyTiming}
-        onKeyDown={(event) => { if (event.key === "Escape" && !saving) { event.stopPropagation(); onClose(); } }}
-        className="flex max-h-[92dvh] w-full max-w-[1000px] flex-col overflow-hidden rounded-2xl border border-hairline/60 bg-panel text-ink shadow-2xl"
+        data-call-role-surface={embedded ? "embedded" : "modal"}
+        onKeyDown={embedded ? undefined : (event) => { if (event.key === "Escape" && !saving) { event.stopPropagation(); onClose(); } }}
+        className={embedded
+          ? "flex w-full flex-col overflow-hidden rounded-2xl border border-hairline/60 bg-panel text-ink"
+          : "flex max-h-[92dvh] w-full max-w-[1000px] flex-col overflow-hidden rounded-2xl border border-hairline/60 bg-panel text-ink shadow-2xl"}
       >
         <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline/50 px-6 py-4">
           <div className="min-w-0 flex-1 basis-48">
@@ -106,8 +117,10 @@ export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance" }
                 className="min-w-0 max-w-full rounded-full border border-accent-border/60 bg-accent/[0.08] px-3 py-1 text-[11.5px] leading-4 break-words text-ink-secondary"
               >{t("call.settings.voiceModel", { model: voiceModel })}</span>
             )}
-            <button type="button" data-call-role-close disabled={saving} onClick={onClose} aria-label={t("common.close")}
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-40"><X size={18} /></button>
+            {!embedded && (
+              <button type="button" data-call-role-close disabled={saving} onClick={onClose} aria-label={t("common.close")}
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-40"><X size={18} /></button>
+            )}
           </div>
         </header>
 
@@ -138,7 +151,7 @@ export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance" }
             </div>
           </aside>
 
-          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+          <div className={embedded ? "min-w-0 flex-1 px-4 py-4 sm:px-6" : "min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6"}>
             <div role="tabpanel" id={`${idPrefix}-panel-${tab}`} aria-labelledby={`${idPrefix}-tab-${tab}`} data-call-role-panel={tab}>
               {tab === "basic" && (
                 <BasicSection live={live} draft={draft} onMemory={updateMemory} onAllowCallActions={setAllowCallActions} onIdleMinutes={setIdleMinutes} />
@@ -159,6 +172,9 @@ export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance" }
 
         <footer className="flex items-center justify-between gap-3 border-t border-hairline/50 px-6 py-4">
           <span data-call-role-footer className="hidden min-w-0 flex-1 text-[11.5px] leading-5 text-ink-tertiary sm:block">{footerNote}</span>
+          {embedded && saved && !patch && !error && (
+            <span role="status" data-call-role-saved className="shrink-0 text-[12px] font-medium text-success">{t("common.saved")}</span>
+          )}
           <div className="ml-auto flex shrink-0 gap-2">
             <button type="button" onClick={onClose} disabled={saving} className="rounded-lg px-4 py-2 text-[13px] text-ink-secondary hover:bg-control disabled:opacity-50">{t("common.cancel")}</button>
             <button type="button" data-call-role-save disabled={saving || !bot || !voicesOk} onClick={() => void save()}
@@ -168,7 +184,7 @@ export function LiveRoleDialog({ botId, onClose, applyTiming = "nextUtterance" }
           </div>
         </footer>
       </div>
-    </div>,
-    document.body,
   );
+  if (embedded) return <div data-call-role-dialog data-call-role-embedded="" className="w-full min-w-0">{panel}</div>;
+  return createPortal(<div data-call-role-dialog className="fixed inset-0 z-[95] flex items-center justify-center bg-black/60 p-4">{panel}</div>, document.body);
 }

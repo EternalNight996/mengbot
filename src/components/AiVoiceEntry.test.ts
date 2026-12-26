@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-// AI voice has no standalone surface any more: not a workspace tool and not a Settings section. Call voice and
-// read-aloud settings live in Call settings (LiveRoleDialog); this suite keeps the absence checks and the legacy
-// showAiVoice route, which now lands on Settings → AI.
+// AI voice has no workspace tool any more; its one home is Settings → AI → AI voice (Advanced) / AI voice (Simple).
+// That page renders the same Call settings surface as the call bar gear. This suite covers the metadata / labels, the
+// absence from every workspace surface, and the legacy showAiVoice route that opens the Settings section.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { AudioLines } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale, t } from "@/lib/i18n";
@@ -51,7 +52,7 @@ const renderNav = async (state: Partial<AppState> = {}, density: "comfortable" |
 };
 const navIds = () => [...host.querySelectorAll<HTMLElement>("[data-sidebar-nav]")].map((row) => row.dataset.sidebarNav);
 
-describe("AI voice is not a workspace tool", () => {
+describe("AI voice lives in Settings, not in the workspace tools column", () => {
   it.each(["comfortable", "icons"] as const)("is absent from the default MengBot workspace even after the old member key was joined (density: %s)", async (density) => {
     addWorkspaceMember("tool:ai-voice");
     await renderNav({}, density);
@@ -86,38 +87,41 @@ describe("AI voice is not a workspace tool", () => {
   });
 });
 
-describe("AI voice is not a Settings section", () => {
-  it("is gone from SECTIONS and SIMPLE_PAGES, leaving AI and Skills in the AI group and six Simple pages", () => {
-    expect(SECTIONS.some((entry) => entry.id === "aiVoice")).toBe(false);
-    expect(SECTIONS.filter((entry) => entry.group === "ai").map((entry) => entry.id)).toEqual(["ai", "skills"]);
-    expect(SIMPLE_PAGES.map((page) => page.id)).toEqual(["general", "botAccess", "ai", "computer", "usage", "cloud", "updates"]);
-    for (const page of SIMPLE_PAGES) expect(page.sections, page.id).not.toContain("aiVoice");
+describe("AI voice is a Settings section in the AI group", () => {
+  it("sits immediately after AI and before Skills in SECTIONS, labelled by a locale key with the AudioLines icon", () => {
+    const aiIndex = SECTIONS.findIndex((entry) => entry.id === "ai");
+    const voiceIndex = SECTIONS.findIndex((entry) => entry.id === "aiVoice");
+    expect(aiIndex).toBeGreaterThanOrEqual(0);
+    expect(voiceIndex).toBe(aiIndex + 1);
+    expect(SECTIONS[voiceIndex]).toMatchObject({ id: "aiVoice", group: "ai", labelKey: "settings.section.aiVoice", icon: AudioLines });
+    expect(SECTIONS.filter((entry) => entry.group === "ai").map((entry) => entry.id)).toEqual(["ai", "aiVoice", "skills"]);
+    expect(SECTIONS[voiceIndex]!.keywords).toEqual(expect.arrayContaining(["ai voice", "tts", "语音配置", "朗读配置"]));
   });
 
-  it("keeps the AI page as the settings search home for voice and call words", () => {
-    const aiSection = SECTIONS.find((entry) => entry.id === "ai")!;
-    const aiPage = SIMPLE_PAGES.find((page) => page.id === "ai")!;
-    const sectionWords = [t(aiSection.labelKey), ...aiSection.keywords].map((part) => part.toLowerCase());
-    const pageWords = [t(aiPage.labelKey), ...aiPage.keywords ?? []].map((part) => part.toLowerCase());
-    for (const word of ["voice", "calls"]) expect(sectionWords, word).toContain(word);
-    for (const word of ["voice", "call"]) expect(pageWords, word).toContain(word);
-  });
-
-  it("localizes the Call settings read-aloud tab in every updated pack while AI voice labels are gone", () => {
+  it("localizes the rail label through t() in every updated pack: AI语音 / AI voice / AI語音", () => {
+    const entry = SECTIONS.find((candidate) => candidate.id === "aiVoice")!;
     setLocale("zh");
-    expect(t("call.settings.tab.read")).toBe("朗读配置");
-    expect(t("call.settings.read.sameAsPage")).toContain("朗读用的语音服务、模型和音色");
+    expect(t("settings.section.aiVoice")).toBe("AI语音");
+    expect(t(entry.labelKey)).toBe("AI语音");
     setLocale("zh-tw");
-    expect(t("call.settings.tab.read")).toBe("朗讀設定");
-    expect(t("call.settings.read.sameAsPage")).toContain("朗讀用的語音服務、模型和音色");
+    expect(t(entry.labelKey)).toBe("AI語音");
     setLocale("en");
-    expect(t("call.settings.tab.read")).toBe("Read aloud");
-    expect(t("call.settings.read.sameAsPage")).toContain("voice engine, model and voice used to read aloud");
+    expect(t("settings.section.aiVoice")).toBe("AI voice");
+    expect(t(entry.labelKey)).toBe("AI voice");
+  });
+
+  it("is also a Simple-mode page right after AI, holding only the aiVoice section", () => {
+    const ids = SIMPLE_PAGES.map((page) => page.id);
+    const aiIndex = ids.indexOf("ai");
+    expect(ids.indexOf("aiVoice")).toBe(aiIndex + 1);
+    expect(ids.slice(aiIndex, aiIndex + 3)).toEqual(["ai", "aiVoice", "computer"]);
+    expect(SIMPLE_PAGES.find((page) => page.id === "aiVoice")).toMatchObject({ id: "aiVoice", labelKey: "settings.section.aiVoice", icon: AudioLines, sections: ["aiVoice"] });
+    expect(SIMPLE_PAGES.find((page) => page.id === "aiVoice")!.keywords).toEqual(expect.arrayContaining(["ai voice", "tts", "voice", "朗读"]));
   });
 });
 
 describe("legacy showAiVoice navigation", () => {
-  it("opens Settings on the AI page without switching workspace, view or bot, and closes every other overlay", () => {
+  it("opens Settings on the real aiVoice section without switching workspace, view or bot, and closes every other overlay", () => {
     const busy: AppState = {
       ...initialState, activeView: "workbench", activeWorkspaceId: "workbench:official-short-video", selectedId: "atlas",
       workbenchFocus: { view: "home", workbenchId: "official-short-video" }, filesSuggest: ["a.md"],
@@ -125,7 +129,7 @@ describe("legacy showAiVoice navigation", () => {
     };
     const next = reducer(busy, { type: "showAiVoice" });
     expect(next.appSettingsOpen).toBe(true);
-    expect(next.appSettingsSection).toBe("ai");
+    expect(next.appSettingsSection).toBe("aiVoice");
     expect(next.activeView).toBe("workbench");
     expect(next.activeWorkspaceId).toBe("workbench:official-short-video");
     expect(next.workbenchFocus).toEqual(busy.workbenchFocus);
@@ -134,9 +138,9 @@ describe("legacy showAiVoice navigation", () => {
     for (const flag of ["settingsOpen", "computerOpen", "inspectorOpen", "activityOpen", "notificationsOpen", "pluginsOpen"] as const) expect(next[flag], flag).toBe(false);
   });
 
-  it("lands on Settings → AI from the fresh default state and leaves the default workspace in place", () => {
+  it("lands on Settings → AI voice from the fresh default state and leaves the default workspace in place", () => {
     const next = reducer(initialState, { type: "showAiVoice" });
-    expect(next).toMatchObject({ appSettingsOpen: true, appSettingsSection: "ai", activeWorkspaceId: "mengbot", activeView: "chat", selectedId: initialState.selectedId });
+    expect(next).toMatchObject({ appSettingsOpen: true, appSettingsSection: "aiVoice", activeWorkspaceId: "mengbot", activeView: "chat", selectedId: initialState.selectedId });
   });
 
   it("has no workspace membership key, so the store wrapper never joins it as a workspace tool", () => {
