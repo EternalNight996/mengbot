@@ -8,6 +8,7 @@ import { defaultBundleSource } from "../model-catalog/bundles-remote.ts";
 import { defaultActionBrainSource, warmActionBrainDirectory } from "../live/action-brain.ts";
 import { loadConfig } from "../config.ts";
 import { configuredBaseOfferedModelIds, configuredOfferedModelIds, describeSelfModelType } from "../self-model-types.ts";
+import { EXTRA_DESKTOP_ACTION_MODELS } from "../../shared/live-call-wire.ts";
 
 /** The chat models the person configured themselves, listed only when they asked for one by name. */
 function ownChatRows(options: { includeAccountInstance?: boolean } = {}): Array<Record<string, unknown>> {
@@ -233,18 +234,55 @@ export function withClientReadiness(row: Record<string, unknown>, operation: Cat
 }
 
 /**
- * Orders realtime offer rows for the picker: the relays this build can drive come first in the same pure-voice preference
- * the resolver uses (Seeduplex, then MOSS), unavailable or unsupported offers stay listed after them. Stable otherwise.
+ * Orders the one flat call shelf: the relays this build can drive come first in the same pure-voice preference
+ * the resolver uses (Seeduplex, then MOSS), then other available choices (desktop action models), and only then
+ * unavailable or unsupported offers. Stable within each group.
  */
 export function orderCallOffers<T extends Record<string, unknown>>(rows: readonly T[]): T[] {
   const preference = aggregateEntries("call").filter((entry) => entry.unavailableReason === undefined).map((entry) => entry.model);
   return rows
     .map((row, index) => {
-      const rank = row.available === true && typeof row.model === "string" ? preference.indexOf(row.model) : -1;
-      return { row, index, rank };
+      const available = row.available === true && typeof row.model === "string";
+      const preferred = available ? preference.indexOf(row.model as string) : -1;
+      return { row, index, group: available ? 0 : 1, rank: preferred < 0 ? preference.length : preferred };
     })
-    .sort((a, b) => (a.rank < 0 ? 1 : 0) - (b.rank < 0 ? 1 : 0) || (a.rank >= 0 ? a.rank - b.rank : 0) || a.index - b.index)
+    .sort((a, b) => a.group - b.group || a.rank - b.rank || a.index - b.index)
     .map((entry) => entry.row);
+}
+
+const DESKTOP_CONTROL_USE_CASE = "voice_assistant_desktop_control";
+const DESKTOP_CONTROL_KIND = "voice_assistant_with_action_models";
+
+/** Model ids offered as desktop-control action models: the gateway use case plus explicit multi-protocol extras. */
+export function desktopActionModelIds(): Set<string> {
+  const ids = new Set<string>([...EXTRA_DESKTOP_ACTION_MODELS]);
+  for (const useCase of aggregateUseCases()) {
+    if (useCase.id !== DESKTOP_CONTROL_USE_CASE && useCase.kind !== DESKTOP_CONTROL_KIND) continue;
+    for (const model of useCase.models ?? []) if (model) ids.add(model);
+  }
+  return ids;
+}
+
+/**
+ * One merged call shelf: realtime relay rows plus every desktop-control model the gateway offers as chat.
+ * Merged rows keep the chat offer's own gateway availability, price and readiness; only `operation` becomes
+ * `call`, so the single call picker lists them without re-judging them as realtime relay protocols. The chat
+ * shelf keeps the same rows, so a multi-protocol model stays selectable for dialogue too.
+ */
+export function mergeDesktopActionCallRows(
+  chatRows: readonly Record<string, unknown>[],
+  callRows: readonly Record<string, unknown>[],
+  actionIds: ReadonlySet<string>,
+): Array<Record<string, unknown>> {
+  const merged = [...callRows];
+  const seen = new Set(callRows.map((row) => typeof row.model === "string" ? row.model : ""));
+  for (const row of chatRows) {
+    const model = typeof row.model === "string" ? row.model : "";
+    if (!model || !actionIds.has(model) || seen.has(model)) continue;
+    seen.add(model);
+    merged.push({ ...row, operation: "call" });
+  }
+  return merged;
 }
 
 const OFFER_CAPABILITIES = ["chat", "image", "video", "realtime", "tts", "asr", "decision"] as const;
@@ -389,8 +427,9 @@ export function createAiModelRoutes(options: { liveModels?: (instanceId: string)
         groups[bucket]?.push({ ...catalogOfferRow(item, operation), sortWeight: Number(item.sortWeight ?? 0) });
       }
       for (const list of Object.values(groups)) list.sort((a, b) => Number(b.sortWeight ?? 0) - Number(a.sortWeight ?? 0));
+      // One flat call shelf: realtime lines and desktop-control models together, no type split.
       // Recommended pure-voice line first: seeduplex when executable and available, else the MOSS fallback.
-      groups.call = orderCallOffers(groups.call);
+      groups.call = orderCallOffers(mergeDesktopActionCallRows(groups.chat, groups.call, desktopActionModelIds()));
       const withoutWeight = (list: Array<Record<string, unknown>>) => list.map(({ sortWeight: _weight, ...entry }) => entry);
       const response = {
         origin: "aggregate" as const,
