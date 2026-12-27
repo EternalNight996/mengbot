@@ -90,6 +90,19 @@ export interface OrbWords {
   orbLabel: string;
   mute: string;
   unmute: string;
+  /** Manual video source buttons in the floating call bar. */
+  camera: string;
+  desktop: string;
+  videoOff: string;
+  videoPreparing: string;
+  videoOn: string;
+  videoError: string;
+  videoCameraOffHint: string;
+  videoCameraOnHint: string;
+  videoDesktopOffHint: string;
+  videoDesktopOnHint: string;
+  videoPreparingHint: string;
+  videoUnavailable: string;
   hangUp: string;
   expand: string;
   expandHint: string;
@@ -125,6 +138,18 @@ export const ORB_WORDS: Readonly<Record<OrbLanguage, OrbWords>> = Object.freeze(
     orbLabel: "Float",
     mute: "Mute",
     unmute: "Unmute",
+    camera: "Camera",
+    desktop: "Desktop",
+    videoOff: "Off",
+    videoPreparing: "Preparing…",
+    videoOn: "On",
+    videoError: "Error",
+    videoCameraOffHint: "Camera is off — click to start camera video (switches this call to SeedRealtime video; video uses the SeedRealtime price)",
+    videoCameraOnHint: "Camera is on — click to turn it off",
+    videoDesktopOffHint: "Desktop is off — click to share this screen with the model as JPEG frames (≤2 FPS, never recorded or saved)",
+    videoDesktopOnHint: "Desktop screen is being shared with the model — click to stop",
+    videoPreparingHint: "Switching to a SeedRealtime video call…",
+    videoUnavailable: "Manual camera/desktop video is unavailable for this call",
     hangUp: "Hang up",
     expand: "Expand",
     expandHint: "Open the full window",
@@ -156,6 +181,18 @@ export const ORB_WORDS: Readonly<Record<OrbLanguage, OrbWords>> = Object.freeze(
     orbLabel: "悬浮",
     mute: "静音",
     unmute: "取消静音",
+    camera: "摄像头",
+    desktop: "桌面",
+    videoOff: "关",
+    videoPreparing: "准备中",
+    videoOn: "开",
+    videoError: "出错",
+    videoCameraOffHint: "摄像头关：点击手动打开摄像头，并把本次通话切到 SeedRealtime 视频（按 SeedRealtime 视频价计费）",
+    videoCameraOnHint: "摄像头开：正在向视觉模型发送真实画面，点击关闭",
+    videoDesktopOffHint: "桌面关：点击把当前屏幕画面以 JPEG 帧共享给视觉模型（≤2 FPS，不录屏、不保存）",
+    videoDesktopOnHint: "桌面开：正在向视觉模型共享屏幕画面，点击停止",
+    videoPreparingHint: "正在切换到 SeedRealtime 视频通话…",
+    videoUnavailable: "当前通话不支持手动摄像头/桌面视频",
     hangUp: "挂断",
     expand: "展开",
     expandHint: "展开完整窗口",
@@ -187,6 +224,18 @@ export const ORB_WORDS: Readonly<Record<OrbLanguage, OrbWords>> = Object.freeze(
     orbLabel: "懸浮",
     mute: "靜音",
     unmute: "取消靜音",
+    camera: "攝影機",
+    desktop: "桌面",
+    videoOff: "關",
+    videoPreparing: "準備中",
+    videoOn: "開",
+    videoError: "出錯",
+    videoCameraOffHint: "攝影機關：點擊手動開啟攝影機，並把本次通話切到 SeedRealtime 視訊（依 SeedRealtime 視訊價計費）",
+    videoCameraOnHint: "攝影機開：正在向視覺模型傳送真實畫面，點擊關閉",
+    videoDesktopOffHint: "桌面關：點擊把目前螢幕畫面以 JPEG 影格分享給視覺模型（≤2 FPS，不錄影、不儲存）",
+    videoDesktopOnHint: "桌面開：正在向視覺模型分享螢幕畫面，點擊停止",
+    videoPreparingHint: "正在切換到 SeedRealtime 視訊通話…",
+    videoUnavailable: "目前通話不支援手動攝影機/桌面視訊",
     hangUp: "掛斷",
     expand: "展開",
     expandHint: "展開完整視窗",

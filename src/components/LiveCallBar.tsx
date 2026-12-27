@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Mic, MicOff, Orbit, PhoneOff, RotateCcw, Settings, Square, Video, VideoOff, X } from "lucide-react";
+import { ExternalLink, Mic, MicOff, Monitor, Orbit, PhoneOff, RotateCcw, Settings, Square, Video, VideoOff, X } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import {
-  cancelLiveTask, continueWaitingLiveTask, dismissLiveNotice, hangUpLiveCall, interruptLiveCall, isLiveCallRunning, liveCallChord, setLiveCameraEnabled, setLiveMuted,
+  cancelLiveTask, continueWaitingLiveTask, dismissLiveNotice, hangUpLiveCall, interruptLiveCall, isLiveCallRunning, liveCallChord, setLiveMuted, setLiveVideoSource,
   takeLiveCallAction, useLiveMedia,
   type LiveCallAction, type LiveMediaState,
 } from "@/lib/live-call-media";
@@ -17,10 +17,11 @@ import { LiveRoleDialog } from "./LiveRoleDialog";
 import { OpenSystemSettings } from "./OpenSystemSettings";
 import { HotkeyTooltip, useHotkeyTip } from "./HotkeyTooltip";
 import { jarvisHotkeyKeys } from "@/lib/jarvis-hotkey";
-import type { LiveCameraState } from "@/lib/live-camera";
+import type { LiveCameraState, LiveVideoSource, LiveVideoSourceStatus, LiveVideoState } from "@/lib/live-camera";
+import { showToast } from "@/lib/toast";
 
 export type LiveCallBarView =
-  | { kind: "local"; title: string; caption: string; heard: string; muted: boolean; ending: boolean; hint: string | null; camera?: LiveCameraState; cameraNotice?: string | null }
+  | { kind: "local"; title: string; caption: string; heard: string; muted: boolean; ending: boolean; hint: string | null; camera?: LiveCameraState; cameraNotice?: string | null; video?: LiveVideoState; videoInteractive?: boolean }
   | { kind: "remote"; title: string; callId: string }
   | { kind: "notice"; text: string; action: LiveCallAction | null; micSettings?: boolean };
 
@@ -57,6 +58,7 @@ export function liveCallBarView({ bot, media, server, now }: {
       ending: media.phase === "ending",
       hint: media.notice,
       ...(media.camera ? { camera: media.camera, cameraNotice: media.cameraNotice ?? null } : {}),
+      ...(media.video ? { video: media.video, videoInteractive: media.phase === "live" } : {}),
     };
   }
   if (
@@ -176,11 +178,30 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
   };
   const muteLabel = view.muted ? t("call.live.unmute") : t("call.live.mute");
   const muteChord = liveCallChord("mute", isMac);
-  // Local privacy indicator for camera-mode calls: only "on" means frames are being captured and sent.
-  const cameraState = view.camera;
-  const cameraOn = cameraState === "on";
-  const cameraBusy = cameraState === "starting";
-  const cameraLabel = cameraOn ? "摄像头开" : cameraBusy ? "摄像头准备中" : "摄像头关";
+  // Unified manual video sources: real off/preparing/on/error states from the call; only "on" means frames are being sent.
+  const video = view.video;
+  const legacyCamera: LiveVideoSourceStatus = view.camera === "on" ? "on" : view.camera === "starting" ? "preparing" : view.camera && view.camera !== "off" ? "error" : "off";
+  const cameraStatus: LiveVideoSourceStatus = video?.camera ?? legacyCamera;
+  const desktopStatus: LiveVideoSourceStatus = video?.desktop ?? "off";
+  const showVideoButtons = video !== undefined || view.camera !== undefined;
+  const videoUsable = !view.ending && view.videoInteractive !== false && (video ? video.available : true);
+  const videoLabel = (source: LiveVideoSource, status: LiveVideoSourceStatus): string => {
+    if (source === "camera") return status === "on" ? "摄像头开" : status === "preparing" ? "摄像头准备中" : status === "error" ? "摄像头异常" : "摄像头关";
+    return status === "on" ? "桌面开" : status === "preparing" ? "桌面准备中" : status === "error" ? "桌面异常" : "桌面关";
+  };
+  const toggleVideo = async (source: LiveVideoSource, status: LiveVideoSourceStatus): Promise<void> => {
+    const accepted = await setLiveVideoSource(source, !(status === "on" || status === "preparing"));
+    if (!accepted) showToast(video?.reason || "当前通话不支持切换摄像头/桌面视频", { tone: "info", ms: 3_800 });
+  };
+  const videoHint = (source: LiveVideoSource, status: LiveVideoSourceStatus): string => {
+    const notice = source === "camera" ? (status === "error" ? view.cameraNotice ?? video?.notice : null) : (status === "error" ? video?.notice : null);
+    if (notice) return notice;
+    if (!videoUsable) return video?.reason || "当前通话不支持手动视频";
+    if (source === "desktop" && video?.desktopAvailable === false) return "桌面画面共享仅支持 MengBot 桌面客户端";
+    if (status === "preparing") return "正在切换到 SeedRealtime 视频通话并准备画面…再次点击可取消";
+    if (source === "camera") return status === "on" ? "摄像头开：正在向视觉模型发送真实画面（SeedRealtime 视频计费），点击关闭" : "摄像头关：点击手动打开摄像头并切到 SeedRealtime 视频；按实际画面帧计费";
+    return status === "on" ? "桌面开：正在共享当前屏幕给视觉模型（SeedRealtime 视频计费，≤2 FPS），点击停止" : "桌面关：点击把当前屏幕以 JPEG 帧共享给视觉模型（≤2 FPS，仅本机内存、不录屏保存）；会切到 SeedRealtime 视频计费";
+  };
   const hangUpChord = liveCallChord("hangUp", isMac);
   return (
     <div
@@ -228,21 +249,41 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
             <span className="hidden sm:inline">取消</span>
           </button>
         )}
-        {cameraState && (
-          <button
-            type="button"
-            data-call-camera={cameraOn ? "on" : "off"}
-            data-call-camera-state={cameraState}
-            aria-pressed={cameraOn}
-            aria-label={cameraBusy ? cameraLabel : cameraOn ? "关闭摄像头" : "打开摄像头"}
-            title={view.cameraNotice ?? (cameraOn ? "摄像头开着：画面仅用于本次通话" : cameraBusy ? "正在请求摄像头权限" : "摄像头关：继续纯语音通话")}
-            disabled={view.ending || cameraBusy}
-            className={cn(button, cameraOn ? "bg-raised text-ink" : "text-ink-secondary hover:text-ink", "disabled:opacity-60")}
-            onClick={() => setLiveCameraEnabled(!cameraOn && !cameraBusy)}
-          >
-            {cameraOn ? <Video className="size-3.5" /> : <VideoOff className="size-3.5" />}
-            <span className="hidden sm:inline" data-call-camera-label>{cameraLabel}</span>
-          </button>
+        {showVideoButtons && (
+          <>
+            <button
+              type="button"
+              data-call-camera={cameraStatus === "on" || cameraStatus === "preparing" ? "on" : "off"}
+              data-call-camera-state={view.camera ?? cameraStatus}
+              data-call-video-source="camera"
+              data-call-video-state={cameraStatus}
+              aria-pressed={cameraStatus === "on" || cameraStatus === "preparing"}
+              aria-label={cameraStatus === "preparing" ? "取消准备摄像头" : cameraStatus === "on" ? "关闭摄像头" : "打开摄像头"}
+              title={videoHint("camera", cameraStatus)}
+              disabled={!videoUsable}
+              className={cn(button, cameraStatus === "on" || cameraStatus === "preparing" ? "bg-raised text-ink" : cameraStatus === "error" ? "text-[#ffb4b4] hover:text-ink" : "text-ink-secondary hover:text-ink", "disabled:opacity-60")}
+              onClick={() => void toggleVideo("camera", cameraStatus)}
+            >
+              {cameraStatus === "on" || cameraStatus === "preparing" ? <Video className="size-3.5" /> : <VideoOff className="size-3.5" />}
+              <span className="hidden sm:inline" data-call-camera-label>{videoLabel("camera", cameraStatus)}</span>
+            </button>
+            <button
+              type="button"
+              data-call-desktop={desktopStatus === "on" || desktopStatus === "preparing" ? "on" : "off"}
+              data-call-desktop-state={desktopStatus}
+              data-call-video-source="desktop"
+              data-call-video-state={desktopStatus}
+              aria-pressed={desktopStatus === "on" || desktopStatus === "preparing"}
+              aria-label={desktopStatus === "preparing" ? "取消准备桌面画面" : desktopStatus === "on" ? "关闭桌面画面" : "打开桌面画面"}
+              title={videoHint("desktop", desktopStatus)}
+              disabled={!videoUsable || video?.desktopAvailable === false}
+              className={cn(button, desktopStatus === "on" || desktopStatus === "preparing" ? "bg-raised text-ink" : desktopStatus === "error" ? "text-[#ffb4b4] hover:text-ink" : "text-ink-secondary hover:text-ink", "disabled:opacity-60")}
+              onClick={() => void toggleVideo("desktop", desktopStatus)}
+            >
+              <Monitor className="size-3.5" />
+              <span className="hidden sm:inline" data-call-desktop-label>{videoLabel("desktop", desktopStatus)}</span>
+            </button>
+          </>
         )}
         <button
           type="button"

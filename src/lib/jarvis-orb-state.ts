@@ -1,6 +1,7 @@
 // The orb's view of a Live call: what the bot is doing right now, how loud each side is, and the one line worth
 // reading. Nothing here touches the DOM or Electron, so the tracker is shared by the app and its tests.
 import type { LiveConnectionState, LiveMediaPhase } from "./live-call-media";
+import type { LiveVideoSourceStatus, LiveVideoState } from "./live-camera";
 import { EMPTY_LIVE_DIALOG, LIVE_DIALOG_HISTORY_LIMIT, LIVE_DIALOG_LINE_LIMIT, dialogText, latestLiveDialogLines, liveDialogHistory, type LiveDialogHistoryEntry, type LiveDialogLine, type LiveDialogState } from "./live-dialog";
 
 export type OrbActivity = "idle" | "listening" | "thinking" | "acting" | "speaking" | "error";
@@ -20,6 +21,33 @@ export interface OrbFrame {
   ending: boolean;
   /** Newest real user / assistant lines plus the last six entries for the history popover. */
   dialog: OrbDialogView;
+  /** Manual video buttons: real states only (never optimistic), which source is active, availability and safe notice. */
+  video: OrbVideoView;
+}
+
+export type OrbVideoSource = "camera" | "desktop";
+export interface OrbVideoView {
+  camera: LiveVideoSourceStatus;
+  desktop: LiveVideoSourceStatus;
+  active: OrbVideoSource | null;
+  available: boolean;
+  reason?: string;
+  notice?: string;
+}
+
+export const ORB_VIDEO_OFF: Readonly<OrbVideoView> = Object.freeze({ camera: "off", desktop: "off", active: null, available: false });
+
+/** Bounds and whitelists the video slice that crosses IPC; anything unknown becomes off/unavailable. */
+export function orbVideoView(input?: Partial<LiveVideoState> | null): OrbVideoView {
+  const state = (value: unknown): LiveVideoSourceStatus => value === "on" || value === "preparing" || value === "error" ? value : "off";
+  const clean = (value: unknown): string => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 160) : "";
+  const active = input?.active === "camera" || input?.active === "desktop" ? input.active : null;
+  const reason = clean(input?.reason);
+  const notice = clean(input?.notice);
+  return {
+    camera: state(input?.camera), desktop: state(input?.desktop), active, available: input?.available === true,
+    ...(reason ? { reason } : {}), ...(notice ? { notice } : {}),
+  };
 }
 
 export interface OrbDialogView {
@@ -165,6 +193,8 @@ export interface OrbCallInput {
   progressActivity?: "thinking" | "acting";
   /** Real transcript state of this call (partial/final lines and recent history). */
   dialog?: LiveDialogState;
+  /** Manual camera/desktop source state of a domestic call. */
+  video?: Partial<LiveVideoState> | null;
 }
 
 export interface OrbTracker {
@@ -246,11 +276,12 @@ export function createOrbTracker(): OrbTracker {
         phase: input.phase,
         ending: input.phase === "ending",
         dialog: orbDialogView(input.dialog),
+        video: orbVideoView(input.video),
       };
     },
   };
 }
 
 export const ORB_IDLE_FRAME: Readonly<OrbFrame> = Object.freeze({
-  activity: "idle", mic: 0, play: 0, caption: "", captionRole: null, muted: false, phase: "idle", ending: false, dialog: EMPTY_ORB_DIALOG,
+  activity: "idle", mic: 0, play: 0, caption: "", captionRole: null, muted: false, phase: "idle", ending: false, dialog: EMPTY_ORB_DIALOG, video: ORB_VIDEO_OFF,
 });

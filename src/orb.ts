@@ -3,11 +3,12 @@
 // it only draws the frames and preferences main sends through window.jarvisOrb.
 import "./orb.css";
 import { orbColorStep, orbColors, orbMix, orbRgba, orbTheme, orbWords, resolveOrbLanguage, type OrbColors, type OrbMotion, type Rgb } from "./lib/jarvis-orb-theme";
-import { ORB_ACTIVITIES, ORB_DEFAULT_SETTINGS, orbStripConfigOf, type OrbActivity, type OrbFrame, type OrbSettings } from "./lib/jarvis-orb-state";
+import { ORB_ACTIVITIES, ORB_DEFAULT_SETTINGS, ORB_VIDEO_OFF, orbStripConfigOf, orbVideoView, type OrbActivity, type OrbFrame, type OrbSettings } from "./lib/jarvis-orb-state";
+import { createOrbVideoControl } from "./lib/jarvis-orb-video";
 import { createOrbGesture } from "./lib/jarvis-orb-gesture";
 import { ORB_MOTION_EASE_RATE, ORB_MOTION_REDUCED_EASE_RATE, orbMotionEnergy, orbMotionPoseStep, orbMotionTarget, type OrbMotionPose } from "./lib/jarvis-orb-motion";
 import { syncOrbSurface, type OrbSurfaceMetrics } from "./lib/jarvis-orb-surface";
-import { ORB_STRIP_METER_SEGMENTS, initialOrbStripState, orbStripLine, orbStripOnClick, orbStripOnConfig, orbStripOnDragging, orbStripOnFrame, orbStripOnHistory, orbStripOnSettings, type OrbStripConfig, type OrbStripState } from "./lib/jarvis-orb-strip";
+import { ORB_STRIP_METER_SEGMENTS, initialOrbStripState, orbStripLine, orbStripOnClick, orbStripOnConfig, orbStripOnDragging, orbStripOnFrame, orbStripOnHistory, orbStripOnSettings, orbStripOnTouch, type OrbStripConfig, type OrbStripState } from "./lib/jarvis-orb-strip";
 import { ORB_MIC_RING_COLOR, ORB_PLAY_RING_COLOR, ORB_WAVE_BARS, orbMeterSegments, orbWaveBars } from "./lib/jarvis-orb-waves";
 
 interface OrbLayout { contentWidth?: number; minHeight?: number; lift?: number }
@@ -25,6 +26,8 @@ interface OrbApi {
   dragMove(): void;
   dragEnd(): Promise<unknown>;
   setMuted(muted: boolean): void;
+  /** Manual video source toggle; main forwards it to the call owner, which publishes the real state back in frames. */
+  setVideo?(source: "camera" | "desktop", enabled: boolean): void;
   hangUp(): void;
   restore(): void;
   updateSettings(patch: Partial<OrbSettings>): Promise<OrbSettings | null>;
@@ -61,6 +64,10 @@ const muteButton = element<HTMLButtonElement>("mute");
 const muteLabel = element<HTMLSpanElement>("mute-label");
 const muteOnIcon = element<SVGSVGElement>("mute-on-icon");
 const muteOffIcon = element<SVGSVGElement>("mute-off-icon");
+const cameraButton = element<HTMLButtonElement>("video-camera");
+const cameraLabel = element<HTMLSpanElement>("video-camera-label");
+const desktopButton = element<HTMLButtonElement>("video-desktop");
+const desktopLabel = element<HTMLSpanElement>("video-desktop-label");
 const hangButton = element<HTMLButtonElement>("hangup");
 const hangLabel = element<HTMLSpanElement>("hangup-label");
 const expandButton = element<HTMLButtonElement>("expand");
@@ -92,7 +99,9 @@ const toggleInputs = {
 const userMeterBars = Array.from(userMeter.children) as HTMLElement[];
 const assistantMeterBars = Array.from(assistantMeter.children) as HTMLElement[];
 
-const emptyFrame = (): OrbFrame => ({ activity: "idle", mic: 0, play: 0, caption: "", captionRole: null, muted: false, phase: "idle", ending: false, dialog: { user: null, assistant: null, history: [] } });
+const emptyFrame = (): OrbFrame => ({ activity: "idle", mic: 0, play: 0, caption: "", captionRole: null, muted: false, phase: "idle", ending: false, dialog: { user: null, assistant: null, history: [] }, video: { ...ORB_VIDEO_OFF } });
+const cameraVideoControl = createOrbVideoControl({ button: cameraButton, label: cameraLabel, source: "camera", api, words, touchActivity: () => touchStripActivity() });
+const desktopVideoControl = createOrbVideoControl({ button: desktopButton, label: desktopLabel, source: "desktop", api, words, touchActivity: () => touchStripActivity() });
 let frame: OrbFrame = emptyFrame();
 let settings: OrbSettings = { ...ORB_DEFAULT_SETTINGS };
 const stripConfig = (): OrbStripConfig => { const { autoCollapse } = orbStripConfigOf(settings); return { autoCollapse }; };
@@ -114,6 +123,8 @@ function paintWords(): void {
   userTag.textContent = words.userTag;
   assistantTag.textContent = words.assistantTag;
   muteButton.title = words.mute;
+  cameraLabel.textContent = words.camera;
+  desktopLabel.textContent = words.desktop;
   hangButton.title = words.hangUp;
   hangLabel.textContent = words.hangUp;
   expandButton.title = words.expandHint;
@@ -140,7 +151,16 @@ function paintWords(): void {
   assistantMeter.setAttribute("aria-label", words.playLabel);
 }
 
+/** Camera/Desktop buttons: real frame state only, shared control module (paint + click IPC). */
+function paintVideoControls(): void {
+  const video = frame.video ?? ORB_VIDEO_OFF;
+  const context = { phase: frame.phase, ending: frame.ending };
+  cameraVideoControl.paint(video, context);
+  desktopVideoControl.paint(video, context);
+}
+
 function paintControls(): void {
+  paintVideoControls();
   const muted = frame.muted;
   muteLabel.textContent = muted ? words.unmute : words.mute;
   muteButton.title = muted ? words.unmute : words.mute;
@@ -332,6 +352,7 @@ function adoptFrame(next: OrbFrame | null | undefined): void {
     muted: next.muted === true,
     phase: typeof next.phase === "string" ? next.phase : "live",
     ending: next.ending === true,
+    video: orbVideoView(next.video),
     dialog: {
       user: cleanLine(sourceDialog?.user),
       assistant: cleanLine(sourceDialog?.assistant),
@@ -393,7 +414,12 @@ document.addEventListener("contextmenu", (event) => {
   api?.contextMenu({ expand: words.expandHint, settings: words.settings, quit: words.quit });
 });
 
+function touchStripActivity(): void {
+  // Operating any panel button (including Camera/Desktop) restarts the quiet countdown instead of folding under the pointer.
+  setStrip(orbStripOnTouch(strip, performance.now()));
+}
 muteButton.addEventListener("click", () => {
+  touchStripActivity();
   const next = !frame.muted;
   frame = { ...frame, muted: next };
   paintControls();
@@ -408,7 +434,7 @@ historyClose.addEventListener("click", () => setStrip(orbStripOnHistory(strip, f
 for (const line of [lineUser, lineAssistant]) line.addEventListener("click", () => { if (!strip.historyOpen) setStrip(orbStripOnHistory(strip, true, performance.now())); });
 
 for (const control of panel.querySelectorAll("button, input, label")) {
-  control.addEventListener("pointerdown", (event) => event.stopPropagation());
+  control.addEventListener("pointerdown", (event) => { event.stopPropagation(); touchStripActivity(); });
   control.addEventListener("click", (event) => event.stopPropagation());
 }
 

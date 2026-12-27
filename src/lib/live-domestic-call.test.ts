@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dbToLinearGain, type NoiseSuppressionLevel } from "./live-audio-dsp";
 import { resetLiveAudioPreferences, setLiveAudioPreferences } from "./live-audio-prefs";
-import { LiveCameraError, type CameraFeed } from "./live-camera";
+import { LiveCameraError, type CameraFeed, type DesktopFrameResponse } from "./live-camera";
 
 interface RecordedEdge { from: unknown; to: unknown; kind: string }
 interface AudioPreferenceOverrides { noiseSuppression?: NoiseSuppressionLevel; micGainPercent?: number; playbackVolumePercent?: number }
@@ -157,7 +157,7 @@ describe("the live call's capture and playback audio", () => {
     vi.useRealTimers();
   });
 
-  async function startHarness(options: { withCompressor?: boolean; failAtCompressor?: boolean; captureRate?: number; micMode?: "resolve" | "reject" | "pending"; playback?: { enabled?: boolean; volume?: number; gainDb?: number; thresholdDb?: number; kneeDb?: number; ratio?: number; attackSeconds?: number; releaseSeconds?: number }; audioPreferences?: AudioPreferenceOverrides | null; feedback?: { ackSound?: boolean; ackSpeech?: boolean; progress?: boolean }; acquireCamera?: () => Promise<CameraFeed> } = {}) {
+  async function startHarness(options: { withCompressor?: boolean; failAtCompressor?: boolean; captureRate?: number; micMode?: "resolve" | "reject" | "pending"; playback?: { enabled?: boolean; volume?: number; gainDb?: number; thresholdDb?: number; kneeDb?: number; ratio?: number; attackSeconds?: number; releaseSeconds?: number }; audioPreferences?: AudioPreferenceOverrides | null; feedback?: { ackSound?: boolean; ackSpeech?: boolean; progress?: boolean }; acquireCamera?: () => Promise<CameraFeed>; captureDesktopFrame?: () => Promise<DesktopFrameResponse>; targetVideo?: "camera" | "desktop" } = {}) {
     vi.useFakeTimers();
     const player = createPlayer(options);
     const capture = createCapture(options.captureRate ?? 48_000);
@@ -179,18 +179,19 @@ describe("the live call's capture and playback audio", () => {
     });
     let socket!: TestSocket;
     const socketFactory = vi.fn((_url: string) => { socket = new TestSocket(); return socket as unknown as WebSocket; });
-    const handlers = { onReady: vi.fn(), onCaption: vi.fn(), onInterrupted: vi.fn(), onEnded: vi.fn(), onNotice: vi.fn(), onStatus: vi.fn(), onWarning: vi.fn(), onLatency: vi.fn(), onTask: vi.fn(), onCamera: vi.fn() };
+    const handlers = { onReady: vi.fn(), onCaption: vi.fn(), onInterrupted: vi.fn(), onEnded: vi.fn(), onNotice: vi.fn(), onStatus: vi.fn(), onWarning: vi.fn(), onLatency: vi.fn(), onTask: vi.fn(), onCamera: vi.fn(), onVideo: vi.fn() };
     const { openDomesticAudio } = await import("./live-domestic-call");
     // undefined -> isolated legacy defaults (gate off); null -> follow the real local preference store; object -> pin overrides.
     const pinnedAudio = options.audioPreferences === null ? undefined : { ...LEGACY_AUDIO_PREFERENCES, ...(options.audioPreferences ?? {}) };
     const audio = await openDomesticAudio(
-      { botId: "bot1", threadId: "t1" }, handlers,
+      { botId: "bot1", threadId: "t1", ...(options.targetVideo ? { video: options.targetVideo } : {}) }, handlers,
       {
         socket: socketFactory, audioContext, getUserMedia,
         ...(options.playback ? { playback: options.playback } : {}),
         ...(options.feedback ? { feedback: options.feedback } : {}),
         ...(pinnedAudio ? { audioPreferences: pinnedAudio } : {}),
         ...(options.acquireCamera ? { acquireCamera: options.acquireCamera } : {}),
+        ...(options.captureDesktopFrame ? { captureDesktopFrame: options.captureDesktopFrame } : {}),
       },
     );
     cleanups.push(() => audio.hangUp());
@@ -377,6 +378,188 @@ describe("the live call's capture and playback audio", () => {
     harness.socket.deliver({ kind: "ready", provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
     await flushMicrotasks();
     expect(acquireCamera).toHaveBeenCalledTimes(2);
+    harness.audio.hangUp();
+  });
+
+  it("manual Desktop on a video-declared session captures real screen JPEGs at <=2 FPS, closes the camera first, and stops capture on off/hang-up without reconnecting", async () => {
+    const desktopFrames = [1, 2, 3, 4, 5].map((mark) => Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, mark, 0x11, 0x22, 0xff, 0xd9]));
+    let desktopIndex = 0;
+    const captureDesktopFrame = vi.fn(async (): Promise<DesktopFrameResponse> => ({ ok: true, mime: "image/jpeg", image: desktopFrames[Math.min(desktopIndex++, desktopFrames.length - 1)]!, width: 1280, height: 720 }));
+    const cameraFrames: CameraFeed[] = [];
+    const acquireCamera = vi.fn(async () => { const feed: CameraFeed = { captureJpeg: vi.fn(async () => Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0xc0, 0x01, 0x02, 0xff, 0xd9])), stop: vi.fn() }; cameraFrames.push(feed); return feed; });
+    const harness = await startHarness({ captureDesktopFrame, acquireCamera, targetVideo: "desktop" });
+    expect(harness.socketFactory.mock.calls[0]?.[0]).toContain("video=desktop");
+    // Nothing is captured before ready declares video; the default automatic camera is never requested for a Desktop call.
+    expect(captureDesktopFrame).not.toHaveBeenCalled();
+    expect(acquireCamera).not.toHaveBeenCalled();
+    harness.socket.deliver({ kind: "ready", provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    expect(acquireCamera).not.toHaveBeenCalled();
+    expect(harness.handlers.onCamera).not.toHaveBeenCalled();
+    expect(captureDesktopFrame).toHaveBeenCalledTimes(1);
+    expect(harness.handlers.onVideo.mock.calls.map((call) => call[0])).toEqual([
+      { source: "desktop", state: "preparing" }, { source: "desktop", state: "on" },
+    ]);
+    const frames = () => harness.socket.messages.filter((message) => message.type === "video_frame");
+    expect(frames()).toHaveLength(1);
+    expect(Buffer.from(String(frames()[0]!.image), "base64")).toEqual(Buffer.from(desktopFrames[0]!));
+    expect(harness.socket.messages).toContainEqual({ type: "video_gate", enabled: true });
+    // Desktop pacing is 520 ms (still <=2 FPS and above the shared 500 ms floor): no extra captures or empty heartbeats.
+    await vi.advanceTimersByTimeAsync(519);
+    expect(frames()).toHaveLength(1);
+    expect(captureDesktopFrame).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(frames()).toHaveLength(2);
+    expect(captureDesktopFrame).toHaveBeenCalledTimes(2);
+    expect(Buffer.from(String(frames()[1]!.image), "base64")).toEqual(Buffer.from(desktopFrames[1]!));
+    await vi.advanceTimersByTimeAsync(520);
+    expect(frames()).toHaveLength(3);
+    expect(captureDesktopFrame).toHaveBeenCalledTimes(3);
+
+    // Choosing Camera replaces Desktop on this same AV session: desktop pump stops, camera acquires and sends its own JPEG.
+    harness.audio.setVideoSource?.("camera", true);
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    expect(acquireCamera).toHaveBeenCalledTimes(1);
+    expect(harness.handlers.onVideo.mock.calls.slice(-2).map((call) => call[0])).toEqual([
+      { source: "camera", state: "preparing" }, { source: "camera", state: "on" },
+    ]);
+    expect(harness.handlers.onCamera.mock.calls.map((call) => call[0])).toEqual(["starting", "on"]);
+    const afterCamera = frames().length;
+    expect(afterCamera).toBe(4);
+    expect(Buffer.from(String(frames().at(-1)!.image), "base64")).toEqual(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0xc0, 0x01, 0x02, 0xff, 0xd9]));
+    const desktopCallsAtCameraOn = captureDesktopFrame.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(captureDesktopFrame).toHaveBeenCalledTimes(desktopCallsAtCameraOn); // desktop source really stopped
+    expect(frames().length).toBeGreaterThan(afterCamera); // camera continued at its own pace
+    // Enabling the already-active camera again is idempotent (no second capture controller/permission prompt).
+    harness.audio.setVideoSource?.("camera", true);
+    expect(acquireCamera).toHaveBeenCalledTimes(1);
+
+    // Camera off: its track stops, gate closes, no more camera or desktop frames; the AV socket stays open.
+    harness.audio.setVideoSource?.("camera", false);
+    expect(cameraFrames[0]!.stop).toHaveBeenCalledTimes(1);
+    expect(harness.handlers.onVideo).toHaveBeenLastCalledWith({ source: "camera", state: "off" });
+    expect(harness.socket.messages.at(-1)).toEqual({ type: "video_gate", enabled: false });
+    const stoppedFrames = frames().length;
+    await vi.advanceTimersByTimeAsync(1_400);
+    expect(frames()).toHaveLength(stoppedFrames);
+    expect(captureDesktopFrame).toHaveBeenCalledTimes(desktopCallsAtCameraOn);
+    expect(harness.socket.close).not.toHaveBeenCalled();
+    expect(harness.handlers.onEnded).not.toHaveBeenCalled();
+
+    // Desktop can be chosen again on the same session; its fresh feed resumes and no camera is reopened.
+    harness.audio.setVideoSource?.("desktop", true);
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    expect(harness.handlers.onVideo.mock.calls.slice(-2).map((call) => call[0])).toEqual([
+      { source: "desktop", state: "preparing" }, { source: "desktop", state: "on" },
+    ]);
+    expect(captureDesktopFrame.mock.calls.length).toBeGreaterThan(desktopCallsAtCameraOn);
+    expect(acquireCamera).toHaveBeenCalledTimes(1);
+    expect(frames().length).toBeGreaterThan(stoppedFrames);
+
+    // Hang-up/dispose stops the desktop pump: no further IPC capture or video frames.
+    const beforeHangup = captureDesktopFrame.mock.calls.length;
+    const framesBeforeHangup = frames().length;
+    harness.audio.hangUp();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(captureDesktopFrame).toHaveBeenCalledTimes(beforeHangup);
+    expect(frames()).toHaveLength(framesBeforeHangup);
+    expect(cameraFrames[0]!.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("desktop permission denial or a missing bridge reports error, keeps audio live and sends no frames; a later retry can still succeed", async () => {
+    let mode: "denied" | "ok" | "skipped" = "denied";
+    const okFrame = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x55, 0x31, 0x32, 0xff, 0xd9]);
+    const captureDesktopFrame = vi.fn(async (): Promise<DesktopFrameResponse> => mode === "denied"
+      ? { ok: false, code: "permission", reason: "屏幕录制权限被拒绝或未授权，无法共享桌面画面。" }
+      : mode === "skipped" ? { ok: true, skipped: true, code: "rate-limited" } : { ok: true, mime: "image/jpeg", image: okFrame });
+    const harness = await startHarness({ captureDesktopFrame, targetVideo: "desktop" });
+    harness.socket.deliver({ kind: "ready", provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    expect(harness.handlers.onVideo).toHaveBeenLastCalledWith({ source: "desktop", state: "error", detail: "屏幕录制权限被拒绝或未授权，无法共享桌面画面。" });
+    expect(harness.handlers.onCamera).not.toHaveBeenCalled();
+    expect(harness.socket.messages.some((message) => message.type === "video_frame")).toBe(false);
+    expect(harness.socket.messages).toContainEqual({ type: "video_gate", enabled: false });
+    expect(harness.getUserMedia).toHaveBeenCalledTimes(1); // microphone still captured
+    expect(harness.handlers.onEnded).not.toHaveBeenCalled();
+    expect(harness.socket.close).not.toHaveBeenCalled();
+    // A denied attempt is not active; retrying explicitly asks main again (the OS prompt/result may have changed).
+    harness.audio.setVideoSource?.("desktop", true);
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    expect(captureDesktopFrame).toHaveBeenCalledTimes(2);
+    expect(harness.handlers.onVideo).toHaveBeenLastCalledWith({ source: "desktop", state: "error", detail: "屏幕录制权限被拒绝或未授权，无法共享桌面画面。" });
+
+    mode = "ok";
+    harness.audio.setVideoSource?.("desktop", true);
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    expect(harness.handlers.onVideo.mock.calls.slice(-2).map((call) => call[0])).toEqual([
+      { source: "desktop", state: "preparing" }, { source: "desktop", state: "on" },
+    ]);
+    expect(harness.socket.messages.filter((message) => message.type === "video_frame")).toHaveLength(1);
+    harness.audio.hangUp();
+    // A browser page without the Electron frame bridge fails clearly and never pretends to share the screen.
+    const noBridge = await startHarness({ targetVideo: "desktop" });
+    noBridge.socket.deliver({ kind: "ready", provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    expect(noBridge.handlers.onVideo).toHaveBeenLastCalledWith({ source: "desktop", state: "error", detail: "桌面画面共享仅支持 MengBot 桌面客户端，已保持纯语音通话。" });
+    expect(noBridge.socket.messages.some((message) => message.type === "video_frame")).toBe(false);
+    expect(noBridge.handlers.onEnded).not.toHaveBeenCalled();
+    noBridge.audio.hangUp();
+  });
+
+  it("desktop frames over 100 KiB, truncated or skipped are never sent; the shared pump remains paced and silent", async () => {
+    const truncated = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
+    const oversize = new Uint8Array(100 * 1024 + 1); oversize[0] = 0xff; oversize[1] = 0xd8; oversize[oversize.length - 2] = 0xff; oversize[oversize.length - 1] = 0xd9;
+    let reply: DesktopFrameResponse = { ok: true, image: oversize };
+    const captureDesktopFrame = vi.fn(async () => reply);
+    const harness = await startHarness({ captureDesktopFrame, targetVideo: "desktop" });
+    harness.socket.deliver({ kind: "ready", provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    expect(harness.handlers.onVideo).toHaveBeenLastCalledWith({ source: "desktop", state: "on" });
+    expect(harness.socket.messages.some((message) => message.type === "video_frame")).toBe(false);
+    reply = { ok: true, image: truncated };
+    await vi.advanceTimersByTimeAsync(520);
+    expect(harness.socket.messages.some((message) => message.type === "video_frame")).toBe(false);
+    reply = { ok: true, skipped: true, code: "rate-limited" };
+    await vi.advanceTimersByTimeAsync(520);
+    expect(harness.socket.messages.some((message) => message.type === "video_frame")).toBe(false);
+    expect(captureDesktopFrame).toHaveBeenCalledTimes(3);
+    expect(captureDesktopFrame.mock.calls.length).toBeLessThanOrEqual(3);
+    // A good frame afterwards is delivered once and only once.
+    const good = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x77, 0x31, 0x32, 0xff, 0xd9]);
+    reply = { ok: true, image: good };
+    await vi.advanceTimersByTimeAsync(520);
+    expect(harness.socket.messages.filter((message) => message.type === "video_frame")).toHaveLength(1);
+    // The next paced tick is another 520 ms away: never more than one frame per interval, no catch-up burst.
+    await vi.advanceTimersByTimeAsync(519);
+    expect(harness.socket.messages.filter((message) => message.type === "video_frame")).toHaveLength(1);
+    expect(Buffer.from(String(harness.socket.messages.find((message) => message.type === "video_frame")!.image), "base64")).toEqual(Buffer.from(good));
     harness.audio.hangUp();
   });
 

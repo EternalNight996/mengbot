@@ -31,13 +31,16 @@ import {
   type LiveFeedbackSettings, type LiveTaskEvent,
 } from "../../shared/live-feedback";
 import { audioRms, normalizeAudioLevel, type OrbLevels } from "./jarvis-orb-state";
-import { LiveCamera, acquireBrowserCamera, cameraFrameBase64, type CameraFeed, type LiveCameraState } from "./live-camera";
+import {
+  LIVE_DESKTOP_INTERVAL_MS, LiveCamera, LiveCameraError, acquireBrowserCamera, acquireDesktopScreenFeed, cameraFrameBase64, defaultDesktopFrameCapture,
+  liveVideoStatusOfCamera, type CameraFeed, type DesktopFrameCapture, type LiveCameraState, type LiveVideoSource, type LiveVideoSourceEvent,
+} from "./live-camera";
 
 export interface DomesticAudioInfo {
   provider: string;
   inputRate: number;
   outputRate: number;
-  /** True only for SeedRealtime sessions that declared camera frames (camera mode was on for this call). */
+  /** True only for SeedRealtime sessions that declared video frames (persisted camera mode or manual video request). */
   video?: boolean;
 }
 
@@ -119,6 +122,8 @@ export interface DomesticAudioHandlers {
   onLevel?(levels: OrbLevels): void;
   /** Local camera uplink state for the call's privacy indicator: starting / on / off / denied / unavailable / error. */
   onCamera?(state: LiveCameraState, detail?: string): void;
+  /** Unified manual video source state (camera or desktop): off / preparing / on / error, with an optional safe detail. */
+  onVideo?(event: LiveVideoSourceEvent): void;
 }
 
 export interface DomesticAudio {
@@ -132,6 +137,11 @@ export interface DomesticAudio {
   cancelTask?(taskId?: string): void;
   /** SeedRealtime camera-capable calls only: open (asks permission) or close the local camera now; audio stays live. */
   setCameraEnabled?(enabled: boolean): void;
+  /**
+   * SeedRealtime video-declared calls only: start/stop one manual source. Enabling desktop while the camera is on closes
+   * the camera first (mutually exclusive), and enabling camera closes desktop. Leaving both off keeps the audio session.
+   */
+  setVideoSource?(source: LiveVideoSource, enabled: boolean): void;
   hangUp(): void;
 }
 
@@ -157,6 +167,8 @@ export interface DomesticAudioDeps {
   feedback?: Partial<LiveFeedbackSettings>;
   /** Test/embedding seam: acquire the camera without a browser getUserMedia; pacing, budget and release stay in LiveCamera. */
   acquireCamera?: () => Promise<CameraFeed>;
+  /** Injected desktop-frame provider (defaults to the Electron preload bridge; absent in a plain browser). */
+  captureDesktopFrame?: DesktopFrameCapture;
 }
 
 /** Folds case, whitespace and punctuation away so “先打断！” and “先 打断” match the same phrase. */
@@ -210,9 +222,11 @@ export function toFloat32(bytes: Int16Array): Float32Array<ArrayBuffer> {
   return out;
 }
 
-export function domesticBridgeUrl(target: { botId: string; threadId: string }, path = "/api/live/domestic"): string {
+export function domesticBridgeUrl(target: { botId: string; threadId: string; video?: LiveVideoSource }, path = "/api/live/domestic"): string {
   const base = typeof location === "undefined" ? "ws://127.0.0.1" : `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}`;
   const query = new URLSearchParams({ botId: target.botId, threadId: target.threadId });
+  // Per-call manual video request only: a fixed source name, never a key/token or model id.
+  if (target.video === "camera" || target.video === "desktop") query.set("video", target.video);
   return `${base}${path}?${query.toString()}`;
 }
 
@@ -252,7 +266,7 @@ const replyKeyOf = (context: DomesticAudioContext | undefined): string | undefin
 
 /** Opens the call: one socket to the server, one microphone, one player. */
 export async function openDomesticAudio(
-  target: { botId: string; threadId: string },
+  target: { botId: string; threadId: string; video?: LiveVideoSource },
   handlers: DomesticAudioHandlers,
   deps: DomesticAudioDeps = {},
 ): Promise<DomesticAudio> {
@@ -331,10 +345,14 @@ export async function openDomesticAudio(
   const handledInterruptEntries = new WeakSet<PlaybackEntry>();
   let lastReconnectingAttempt: number | undefined;
   let microphone: MediaStream | null = null;
-  /** SeedRealtime camera uplink; created only after a ready frame declared video (explicit camera mode). */
+  /** SeedRealtime video uplink (camera or desktop); created only after a ready frame declared video. */
   let camera: LiveCamera | null = null;
   let videoDeclared = false;
-  /** True only when a reconnect interrupted an actively capturing camera: ready may then ask for it again. */
+  /** Which manual source currently owns the uplink; null when both are off. */
+  let activeVideoSource: LiveVideoSource | null = null;
+  /** The source a reconnect interrupted; only that source may be asked for again on the next ready. */
+  let suspendedVideoSource: LiveVideoSource | null = null;
+  /** True only when a reconnect interrupted an actively capturing source: ready may then ask for it again. */
   let cameraSuspendedForReconnect = false;
   let capture: AudioContext | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
@@ -755,36 +773,82 @@ export async function openDomesticAudio(
     if (!videoDeclared || finished || socket.readyState !== socket.OPEN) return;
     try { socket.send(JSON.stringify({ type: "video_gate", enabled })); } catch { /* closing anyway */ }
   };
-  const createCamera = (): LiveCamera => new LiveCamera({
-    acquire: deps.acquireCamera ?? (() => acquireBrowserCamera(deps.getUserMedia ? { getUserMedia: deps.getUserMedia } : {})),
-    send: (jpeg) => {
-      if (finished || socket.readyState !== socket.OPEN) return false;
-      try {
-        // Only a compressed JPEG already within the shared budget reaches here; send base64 in a control frame, never log it.
-        socket.send(JSON.stringify({ type: "video_frame", image: cameraFrameBase64(jpeg) }));
-        return true;
-      } catch { return false; }
-    },
-    onState: (cameraState, detail) => {
-      if (finished) return;
-      if (cameraState === "on") setCameraGate(true);
-      else if (cameraState === "off" || cameraState === "denied" || cameraState === "unavailable" || cameraState === "error") setCameraGate(false);
-      try { handlers.onCamera?.(cameraState, detail); } catch { /* an observer must never break the call */ }
-    },
-  });
-  const startCamera = () => {
+  const acquireForSource = async (source: LiveVideoSource): Promise<CameraFeed> => {
+    if (source === "desktop") {
+      const capture = deps.captureDesktopFrame ?? defaultDesktopFrameCapture();
+      if (!capture) throw new LiveCameraError("unavailable", "桌面画面共享仅支持 MengBot 桌面客户端，已保持纯语音通话。");
+      return acquireDesktopScreenFeed(capture);
+    }
+    return deps.acquireCamera ? deps.acquireCamera() : acquireBrowserCamera(deps.getUserMedia ? { getUserMedia: deps.getUserMedia } : {});
+  };
+  const createVideoController = (source: LiveVideoSource): LiveCamera => {
+    let controller!: LiveCamera;
+    controller = new LiveCamera({
+      acquire: () => acquireForSource(source),
+      send: (jpeg) => {
+        if (finished || socket.readyState !== socket.OPEN) return false;
+        try {
+          // Only a compressed JPEG already within the shared budget reaches here; send base64 in a control frame, never log it.
+          socket.send(JSON.stringify({ type: "video_frame", image: cameraFrameBase64(jpeg) }));
+          return true;
+        } catch { return false; }
+      },
+      ...(source === "desktop" ? { intervalMs: LIVE_DESKTOP_INTERVAL_MS } : {}),
+      onState: (rawState, detail) => {
+        // A disposed controller replaced by another source must never overwrite the new source's state.
+        if (finished || camera !== controller) return;
+        if (rawState === "on") setCameraGate(true);
+        else if (rawState === "off" || rawState === "denied" || rawState === "unavailable" || rawState === "error") setCameraGate(false);
+        const mapped = liveVideoStatusOfCamera(rawState);
+        if ((rawState === "off" || mapped === "error") && activeVideoSource === source) activeVideoSource = null;
+        try { handlers.onVideo?.({ source, state: mapped, ...(detail !== undefined ? { detail } : {}) }); } catch { /* an observer must never break the call */ }
+        // Keep the original P1 camera callback for its privacy hint and existing consumers.
+        if (source === "camera") { try { handlers.onCamera?.(rawState, detail); } catch { /* an observer must never break the call */ } }
+      },
+    });
+    return controller;
+  };
+  const startVideoSource = (source: LiveVideoSource) => {
     if (finished || !videoDeclared) return;
     cameraSuspendedForReconnect = false;
-    if (camera) { camera.dispose(); camera = null; }
-    camera = createCamera();
-    void camera.start();
+    suspendedVideoSource = null;
+    const previous = camera;
+    camera = null; // old controller's late onState callbacks are ignored from here on
+    try { previous?.dispose(); } catch { /* already released */ }
+    activeVideoSource = source;
+    const next = createVideoController(source);
+    camera = next;
+    void next.start();
+  };
+  const stopVideoSource = (source?: LiveVideoSource) => {
+    if (source && activeVideoSource !== source && camera?.state !== "on" && camera?.state !== "starting") {
+      // Nothing capturing for that name (already off/error): still report off so the indicator can settle.
+      try { handlers.onVideo?.({ source, state: "off" }); } catch { /* observer */ }
+      return;
+    }
+    const previousSource = activeVideoSource ?? source ?? null;
+    const controller = camera;
+    activeVideoSource = null;
+    suspendedVideoSource = null;
+    cameraSuspendedForReconnect = false;
+    if (!controller) {
+      try { handlers.onVideo?.({ source: previousSource, state: "off" }); } catch { /* observer */ }
+      return;
+    }
+    const wasCapturing = controller.state === "on" || controller.state === "starting";
+    controller.stop();
+    if (!wasCapturing) {
+      try { handlers.onVideo?.({ source: previousSource, state: "off" }); } catch { /* observer */ }
+    }
   };
   const suspendCameraForReconnect = () => {
-    // Abnormal transport drop: stop tracks/timers at once. Only an actively capturing camera is remembered so a
-    // later ready can ask again; a camera the person closed or the browser denied stays closed.
-    if (!camera || (camera.state !== "on" && camera.state !== "starting")) return;
+    // Abnormal transport drop: stop tracks/timers at once. Only an actively capturing source is remembered so a later
+    // ready can ask again; a source the person closed or the browser denied stays closed.
+    if (!camera || !activeVideoSource || (camera.state !== "on" && camera.state !== "starting")) return;
+    const source = activeVideoSource;
     cameraSuspendedForReconnect = true;
-    camera.stop("连接中断，摄像头已关闭。");
+    suspendedVideoSource = source;
+    camera.stop(source === "desktop" ? "连接中断，桌面画面已关闭。" : "连接中断，摄像头已关闭。");
   };
 
   const startMicrophone = async () => {
@@ -884,8 +948,14 @@ export async function openDomesticAudio(
       // calls never call getUserMedia({video}). A denial later keeps this audio call running as pure voice.
       const video = message.video === true;
       handlers.onReady({ provider: String(message.provider ?? ""), inputRate, outputRate, ...(video ? { video: true } : {}) });
-      if (video && cameraSuspendedForReconnect) startCamera();
-      else if (video && !videoDeclared) { videoDeclared = true; startCamera(); }
+      if (video && cameraSuspendedForReconnect && suspendedVideoSource) {
+        const resume = suspendedVideoSource;
+        startVideoSource(resume);
+      } else if (video && !videoDeclared) {
+        videoDeclared = true;
+        // Persisted cameraMode keeps its P1 auto-camera; a manual per-call request names its own source.
+        startVideoSource(target.video === "desktop" ? "desktop" : "camera");
+      }
       if (microphoneStarted) return;
       microphoneStarted = true;
       void startMicrophone().catch((error: unknown) => {
@@ -1010,7 +1080,9 @@ export async function openDomesticAudio(
     if (levelTimer !== null) { clearInterval(levelTimer); levelTimer = null; }
     micRms = 0;
     stopPlayback();
-    // Privacy: hang-up, transport error, reset and switching lines all dispose the camera here (tracks + timers + refs).
+    // Privacy: hang-up, transport error, reset and switching lines all dispose the active video source here (tracks + timers + refs).
+    activeVideoSource = null;
+    suspendedVideoSource = null;
     camera?.dispose();
     camera = null;
     stopMicrophone(microphone);
@@ -1056,6 +1128,18 @@ export async function openDomesticAudio(
     handlers.onEnded("user hung up", { userInitiated: true });
   };
 
+  const setVideoSource = (source: LiveVideoSource, enabled: boolean): void => {
+    if (finished || !videoDeclared) return;
+    if (!enabled) {
+      if (activeVideoSource !== source) return;
+      stopVideoSource(source);
+      return;
+    }
+    // Already capturing/preparing this exact source: idempotent. A different source replaces it (exclusive).
+    if (activeVideoSource === source && camera && (camera.state === "on" || camera.state === "starting")) return;
+    startVideoSource(source);
+  };
+
   return {
     mute(next: boolean) {
       if (finished || next === muted) return;
@@ -1084,13 +1168,8 @@ export async function openDomesticAudio(
       if (finished || socket.readyState !== socket.OPEN) return;
       socket.send(JSON.stringify({ type: "cancel_task", ...(taskId ? { id: taskId } : {}) }));
     },
-    setCameraEnabled(enabled: boolean) {
-      if (finished || !videoDeclared) return;
-      cameraSuspendedForReconnect = false;
-      if (!enabled) { camera?.stop(); return; }
-      if (camera && (camera.state === "on" || camera.state === "starting")) return;
-      startCamera();
-    },
+    setVideoSource,
+    setCameraEnabled(enabled: boolean) { setVideoSource("camera", enabled); },
     hangUp() {
       hangUpAsUser();
     },

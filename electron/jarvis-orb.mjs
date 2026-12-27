@@ -6,10 +6,11 @@ import path from "node:path";
 
 /**
  * Breathing floating strip geometry: the ball keeps its own square screen rectangle and the window grows sideways by the
- * strip content width (308 px) to about 420 x 132 at the default 112 px ball. Height never drops below 132 px; a larger
- * ball lifts the strip by `lift` px so the strip still shows above it.
+ * strip content width (460 px, room for Mute / Camera / Desktop / Hang up / Expand / Settings) to about 572 x 132 at the
+ * default 112 px ball. Height never drops below 132 px; a larger ball lifts the strip by `lift` px so the strip still
+ * shows above it. Growth always anchors to the ball's corner, so widening the strip never moves or flashes the ball.
  */
-export const ORB_LAYOUT = Object.freeze({ contentWidth: 308, minHeight: 132, lift: 20 });
+export const ORB_LAYOUT = Object.freeze({ contentWidth: 460, minHeight: 132, lift: 20 });
 /** Boolean floating preferences: every one defaults ON, including for older jars that predate them. */
 export const ORB_BOOLEAN_SETTINGS = Object.freeze(["enabled", "autoOrb", "showWave", "showCaptions", "autoCollapse", "alwaysOnTop"]);
 const ORB_PATCH_KEYS = Object.freeze(["size", "opacity", "rememberPosition", "enabled", "autoOrb", "showWave", "showCaptions", "autoCollapse", "alwaysOnTop"]);
@@ -30,6 +31,7 @@ export const ORB_ACTIVITIES = Object.freeze(["idle", "listening", "thinking", "a
 export const ORB_PHASES = Object.freeze(["idle", "starting", "live", "ending", "ended", "failed"]);
 /** Phases in which the orb stays on screen; anything else restores the main window. */
 export const ORB_LIVE_PHASES = Object.freeze(["starting", "live", "ending"]);
+export const ORB_VIDEO_STATES = Object.freeze(["off", "preparing", "on", "error"]);
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -239,6 +241,21 @@ export function sanitizeOrbDialog(value) {
   return { user: sanitizeDialogLine(source.user), assistant: sanitizeDialogLine(source.assistant), history };
 }
 
+/** Manual video sources: two known names, four known states, bounded plain reasons. Never carries pixels, keys or paths. */
+export function sanitizeOrbVideo(raw) {
+  const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const state = (value) => (ORB_VIDEO_STATES.includes(value) ? value : "off");
+  const text = (value, max) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+  const active = source.active === "camera" || source.active === "desktop" ? source.active : null;
+  const reason = text(source.reason, 160);
+  const notice = text(source.notice, 160);
+  return {
+    camera: state(source.camera), desktop: state(source.desktop), active,
+    available: source.available === true,
+    ...(reason ? { reason } : {}), ...(notice ? { notice } : {}),
+  };
+}
+
 /** The only shape the orb window accepts from the call: bounded numbers, known names, plain caption and dialog lines. */
 export function sanitizeOrbFrame(payload) {
   if (!payload || typeof payload !== "object") return null;
@@ -256,6 +273,7 @@ export function sanitizeOrbFrame(payload) {
     phase: rawPhase,
     ending: payload.ending === true || rawPhase === "ending",
     dialog: sanitizeOrbDialog(payload.dialog),
+    video: sanitizeOrbVideo(payload.video),
   };
 }
 
@@ -665,6 +683,10 @@ export function createJarvisOrb({ BrowserWindow, screen, ipcMain = null, Menu = 
     ipcMain.on("jarvis-orb:mute", (event, muted) => {
       if (!orbSender(event)) return;
       send(session.owner, "jarvis:action", { type: "mute", muted: muted === true });
+    });
+    ipcMain.on("jarvis-orb:video", (event, source, enabled) => {
+      if (!orbSender(event)) return;
+      send(session.owner, "jarvis:action", { type: "video", source: source === "desktop" ? "desktop" : "camera", enabled: enabled === true });
     });
     ipcMain.on("jarvis-orb:hangup", (event) => {
       if (!orbSender(event)) return;

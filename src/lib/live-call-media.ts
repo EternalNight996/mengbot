@@ -6,19 +6,21 @@ import { openExternalLink } from "./app-links";
 import { endCall, startCall } from "./call";
 import { desktopCapabilitiesNow } from "./desktop";
 import { t } from "./i18n";
-import { openDomesticAudio, type DomesticAudio } from "./live-domestic-call";
+import { openDomesticAudio, type DomesticAudio, type DomesticAudioHandlers } from "./live-domestic-call";
 import type { LiveTaskEvent } from "../../shared/live-feedback";
 import { EMPTY_LIVE_DIALOG, applyLiveTranscript, interruptLiveDialog, type LiveDialogState } from "./live-dialog";
 import { SILENT_LEVELS, audioRms, normalizeAudioLevel, type OrbLevels } from "./jarvis-orb-state";
 import { liveCaptureConstraints } from "./live-audio-dsp";
 import type { DomesticLiveProviderId } from "../../shared/live-providers";
 import { isInsufficientBalanceReason } from "../../shared/live-call-wire";
-import type { LiveCameraState } from "./live-camera";
+import { LIVE_VIDEO_OFF, liveVideoStatusOfCamera, type DesktopFrameCapture, type LiveCameraState, type LiveVideoSource, type LiveVideoState } from "./live-camera";
 
 export type LiveMediaPhase = "idle" | "starting" | "live" | "ending" | "ended" | "failed";
 
 /** Shown instead of a network-fault hint when the gateway closed the call because the balance ran out. */
 const BALANCE_INTERRUPTED_HINT = "账户余额不足，通话已中断，请充值后重新通话";
+const VIDEO_SWITCH_NOTICE = "正在切换视频通话…";
+const VIDEO_LABEL: Readonly<Record<LiveVideoSource, string>> = { camera: "摄像头", desktop: "桌面画面" };
 
 /** Transport health while the call itself keeps running. It is deliberately separate from the terminal `phase`. */
 export type LiveConnectionState = "online" | "reconnecting" | "warning" | "failed";
@@ -52,6 +54,8 @@ export interface LiveMediaState {
   camera?: LiveCameraState;
   /** Short camera notice (denied, disconnected, hidden-page stop); never a credential or image. */
   cameraNotice?: string | null;
+  /** Manual video controls: camera/desktop each off|preparing|on|error, which source is active, and availability. */
+  video?: LiveVideoState;
   /** Latest task feedback shown by the call bar / orb: coarse progress while working, or a brief terminal notice. */
   task?: LiveTaskEvent | null;
   /** Recent real transcript lines for the floating bar; memory only, cleared on hang-up / reset. */
@@ -68,6 +72,8 @@ export interface LiveMediaDeps {
   capabilities(): DesktopCapabilities;
   pageMicrophone(): Promise<"allowed" | "refused" | undefined>;
   openInBrowser(url: string): void;
+  /** Tests/embedding seam for the Electron main-process desktop frame bridge. */
+  captureDesktopFrame?: DesktopFrameCapture;
 }
 
 const IDLE: LiveMediaState = {
@@ -138,6 +144,10 @@ let serverAttached = false;
 let domesticAudio: DomesticAudio | null = null;
 /** The provider a retry should use: set when a call starts on a China-hosted model. */
 let domesticProvider: DomesticLiveProviderId | null = null;
+/** The running domestic call's manual video toggle, bound to its current transport; null outside a call. */
+let domesticVideoToggle: ((source: LiveVideoSource, enabled: boolean) => Promise<void>) | null = null;
+/** True after a ready frame declared video for the current vendor session (so a source can start without reconnecting). */
+let domesticLineVideoReady = false;
 const watchers = new Set<() => void>();
 /** Newest normalized (0..1) mic and downlink levels of the running call; silent when no call runs. */
 let callLevels: OrbLevels = { ...SILENT_LEVELS };
@@ -239,6 +249,10 @@ function startWebRtcMeter(local: MediaStream): StreamMeter | null {
 
 function set(patch: Partial<LiveMediaState>) {
   state = { ...state, ...patch };
+  // Video controls belong to one running call only: hang-up, end, failure and reset leave no stale on/error indicator.
+  if ((state.phase === "idle" || state.phase === "ended" || state.phase === "failed") && !("video" in patch)) {
+    state = { ...state, video: undefined, camera: undefined, cameraNotice: undefined };
+  }
   for (const watcher of Array.from(watchers)) watcher();
 }
 
@@ -422,10 +436,23 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
   release();
   const mine = ++generation;
   serverAttached = false;
-  set({ ...IDLE, phase: "starting", botId: target.botId, threadId: target.threadId });
+  domesticLineVideoReady = false;
+  // Manual camera/desktop video is offered only on the MengBot aggregate domestic call (it can reopen on SeedRealtime AV).
+  const manualVideoAvailable = provider === "mengbot";
+  const desktopCapture = deps.captureDesktopFrame ?? (typeof window !== "undefined" ? (window as unknown as { ogb?: { jarvis?: { captureDesktopFrame?: unknown } } }).ogb?.jarvis?.captureDesktopFrame : undefined);
+  const desktopAvailable = manualVideoAvailable && typeof desktopCapture === "function";
+  const initialVideo: LiveVideoState = {
+    ...LIVE_VIDEO_OFF, available: manualVideoAvailable, desktopAvailable,
+    reason: manualVideoAvailable ? null : "手动摄像头/桌面视频仅支持 MengBot 聚合实时通话",
+  };
+  set({ ...IDLE, phase: "starting", botId: target.botId, threadId: target.threadId, video: initialVideo });
   startCall(target.botId);
   // Status hints belong to the live call bar's existing notice slot; they never replace the running phase.
   let connectionHint: string | null = null;
+  let switchingToVideo: { source: LiveVideoSource; token: number } | null = null;
+  let videoSwitchSerial = 0;
+  let recoveryNotice: string | null = null;
+  let transportSerial = 0;
   const showConnectionHint = (text: string, connection: LiveConnectionState, reason: string | null) => {
     connectionHint = text;
     set({ connection, connectionReason: reason, notice: text });
@@ -436,13 +463,17 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
     connectionHint = null;
     if (state.notice === mineHint) set({ notice: null });
   };
-  try {
-    domesticAudio = await openDomesticAudio(target, {
-      onReady() {
+  const handlers: DomesticAudioHandlers = {
+      onReady(info) {
         if (mine !== generation) return;
+        domesticLineVideoReady = info.video === true;
         // A reconnect's repeated ready keeps the original start time and the already-running microphone.
         clearConnectionHint();
-        set({ phase: "live", startedAt: state.startedAt ?? Date.now(), connection: "online", connectionReason: null });
+        if (recoveryNotice) recoveryNotice = null;
+        // A successful manual switch reaches ready on the new SeedRealtime AV session; its capture state follows onVideo.
+        switchingToVideo = null;
+        const clearSwitch = state.notice === VIDEO_SWITCH_NOTICE ? { notice: null } : {};
+        set({ phase: "live", startedAt: state.startedAt ?? Date.now(), connection: "online", connectionReason: null, ...clearSwitch });
       },
       onCaption(role, text, meta) {
         if (mine !== generation) return;
@@ -487,6 +518,20 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
       onEnded(reason, meta) {
         if (mine !== generation) return;
         domesticAudio = null;
+        domesticLineVideoReady = false;
+        // A manual switch that could not open on SeedRealtime is not a dropped call: restore the pure-voice line.
+        if (switchingToVideo) {
+          const failed = switchingToVideo;
+          switchingToVideo = null;
+          void recoverFromVideoFailure(failed.source);
+          return;
+        }
+        if (recoveryNotice) {
+          const notice = recoveryNotice;
+          recoveryNotice = null;
+          finish({ text: notice, dropped: true }, notice);
+          return;
+        }
         if (meta?.userInitiated) {
           // An explicit spoken hang-up takes the normal ended path: no dropped notice, retry action or error UI.
           finish({ text: t("call.live.ended"), dropped: false });
@@ -508,8 +553,49 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
         if (mine !== generation) return;
         applyLiveTask(event);
       },
+      onVideo(event) {
+        if (mine !== generation) return;
+        const previous = state.video ?? initialVideo;
+        const source = event.source;
+        const mapped = event.state;
+        let next: LiveVideoState;
+        if (source === null) {
+          next = { ...previous, camera: "off", desktop: "off", active: null, notice: mapped === "error" ? (event.detail ?? null) : null };
+        } else if (mapped === "preparing" || mapped === "on" || mapped === "error") {
+          next = {
+            ...previous, [source]: mapped, [source === "camera" ? "desktop" : "camera"]: "off",
+            active: mapped === "error" ? null : source,
+            notice: mapped === "error" ? (event.detail ?? null) : null,
+          };
+        } else {
+          next = { ...previous, [source]: "off", active: previous.active === source ? null : previous.active, notice: event.detail ?? null };
+        }
+        // The old camera callback owns camera notices; desktop and source-switch notice cleanup happen here.
+        if (source === "desktop" || mapped === "preparing" || mapped === "on" || source === null) {
+          const detailText = source === "desktop" && mapped === "error" ? (event.detail ?? "桌面画面不可用，已保持纯语音通话。") : event.detail ?? null;
+          const showText = mapped === "error" || (mapped === "off" && Boolean(detailText)) ? detailText : null;
+          const show = showText !== null && (state.connection ?? "online") === "online" && (source === "desktop" || mapped === "error") ? { notice: showText } : {};
+          // Starting/stopping clears only a notice this video system itself wrote earlier.
+          const clear = (mapped === "preparing" || mapped === "on" || mapped === "off") && showText === null && state.notice !== null && state.notice === state.video?.notice ? { notice: null } : {};
+          set({ video: next, ...show, ...clear });
+        } else {
+          set({ video: next });
+        }
+      },
       onCamera(cameraState, detail) {
         if (mine !== generation) return;
+        // Legacy/direct camera events still feed the unified video state (real controllers also emit onVideo first).
+        if (state.video) {
+          const current = state.video;
+          const mapped = liveVideoStatusOfCamera(cameraState);
+          const activeSource = mapped === "on" || mapped === "preparing" ? "camera" as const : current.active === "camera" ? null : current.active;
+          const next: LiveVideoState = {
+            ...current, camera: mapped,
+            ...(mapped === "on" || mapped === "preparing" ? { desktop: "off" as const } : {}),
+            active: activeSource, notice: mapped === "error" ? (detail ?? null) : mapped === "off" ? (detail ?? null) : null,
+          };
+          if (next.camera !== current.camera || next.desktop !== current.desktop || next.active !== current.active || next.notice !== current.notice) set({ video: next });
+        }
         if (cameraState === "starting" || cameraState === "on") {
           const clear = state.notice !== null && state.notice === state.cameraNotice ? { notice: null } : {};
           set({ camera: cameraState, cameraNotice: null, ...clear });
@@ -522,7 +608,113 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
         const clear = text === null && state.notice !== null && state.notice === state.cameraNotice ? { notice: null } : {};
         set({ camera: cameraState, cameraNotice: text, ...show, ...clear });
       },
+  };
+
+  /** Opens one local bridge socket with the shared handlers. A stale reply is closed instead of replacing the current transport. */
+  const openTransport = async (video?: LiveVideoSource): Promise<DomesticAudio | null> => {
+    const serial = ++transportSerial;
+    const opened = await openDomesticAudio(
+      { ...target, ...(video ? { video } : {}) },
+      handlers,
+      deps.captureDesktopFrame ? { captureDesktopFrame: deps.captureDesktopFrame } : {},
+    );
+    if (mine !== generation || serial !== transportSerial) { try { opened.hangUp(); } catch { /* stale transport */ } return null; }
+    domesticAudio = opened;
+    return opened;
+  };
+
+  const showVideoFailure = (source: LiveVideoSource, message: string) => {
+    const previous = state.video ?? initialVideo;
+    set({
+      video: { ...previous, [source]: "error", active: null, notice: message },
+      ...((state.connection ?? "online") === "online" ? { notice: message } : {}),
     });
+  };
+
+  /** Manual switch could not reach SeedRealtime: reopen the normal pure-voice line; never leave a dead call state. */
+  async function recoverFromVideoFailure(source: LiveVideoSource): Promise<void> {
+    if (mine !== generation) return;
+    domesticLineVideoReady = false;
+    const message = `无法切换到${VIDEO_LABEL[source]}视频通话，已恢复纯语音通话。`;
+    showVideoFailure(source, message);
+    recoveryNotice = message;
+    try {
+      await openTransport();
+    } catch (error) {
+      if (mine !== generation) return;
+      recoveryNotice = null;
+      const detail = error instanceof Error ? error.message : String(error);
+      finish({ text: message, dropped: true }, detail ? `${message} ${detail}` : message);
+    }
+  }
+
+  // One manual source at a time. On a SeedRealtime session that already declared video, starting/switching is local
+  // (no reconnect); a pure-voice Seeduplex call is reopened once on the aggregate AV route. Turning video off never
+  // reconnects: the call stays on its current line until hang-up, and the next new call returns to the default route.
+  domesticVideoToggle = async (source: LiveVideoSource, enabled: boolean): Promise<void> => {
+    if (mine !== generation || !manualVideoAvailable || !isLiveCallRunning(state.phase) || state.phase === "ending") return;
+    if (switchingToVideo) {
+      // Clicking the preparing source again cancels: drop the half-opened AV transport and return to pure voice.
+      if (!enabled && switchingToVideo.source === source) {
+        switchingToVideo = null;
+        videoSwitchSerial += 1;
+        const pending = domesticAudio;
+        domesticAudio = null;
+        domesticLineVideoReady = false;
+        const current = state.video ?? initialVideo;
+        set({
+          video: { ...current, [source]: "off", active: current.active === source ? null : current.active, notice: null },
+          ...(state.notice === VIDEO_SWITCH_NOTICE ? { notice: null } : {}),
+        });
+        try { pending?.hangUp(); } catch { /* closing the pending AV transport */ }
+        recoveryNotice = "正在恢复纯语音通话…";
+        try { await openTransport(); } catch {
+          if (mine !== generation) return;
+          recoveryNotice = null;
+          finish({ text: "已取消视频切换，但纯语音线路未能恢复。", dropped: true }, "已取消视频切换，但纯语音线路未能恢复。");
+        }
+      }
+      return;
+    }
+    if (!enabled) {
+      if (domesticLineVideoReady) { domesticAudio?.setVideoSource?.(source, false); return; }
+      const current = state.video ?? initialVideo;
+      if (current[source] !== "off" || current.active !== null) {
+        set({ video: { ...current, [source]: "off", active: current.active === source ? null : current.active, notice: null } });
+      }
+      return;
+    }
+    if (domesticLineVideoReady) { domesticAudio?.setVideoSource?.(source, true); return; }
+    const token = ++videoSwitchSerial;
+    switchingToVideo = { source, token };
+    const current = state.video ?? initialVideo;
+    set({
+      video: { ...current, camera: source === "camera" ? "preparing" : "off", desktop: source === "desktop" ? "preparing" : "off", active: source as LiveVideoSource | null, notice: null },
+      ...((state.connection ?? "online") === "online" ? { notice: VIDEO_SWITCH_NOTICE } : {}),
+    });
+    const previous = domesticAudio;
+    domesticAudio = null;
+    domesticLineVideoReady = false;
+    try { previous?.hangUp(); } catch { /* closing the old pure-voice transport anyway */ }
+    try {
+      const opened = await openTransport(source);
+      if (switchingToVideo?.token !== token) {
+        // Cancelled (or superseded) while opening: never leave a late transport attached.
+        if (opened && domesticAudio === opened) domesticAudio = null;
+        try { opened?.hangUp(); } catch { /* stale */ }
+        return;
+      }
+      if (!opened) return;
+    } catch {
+      if (mine !== generation) return;
+      switchingToVideo = null;
+      await recoverFromVideoFailure(source);
+    }
+  };
+
+  try {
+    const opened = await openTransport();
+    if (!opened) return;
   } catch (error) {
     if (mine !== generation) return;
     const failed = { ...IDLE, phase: "failed" as const, botId: target.botId, threadId: target.threadId };
@@ -534,7 +726,6 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
     }
     set({ ...failed, action: "retry", notice: error instanceof Error ? error.message : String(error) });
   }
-  void provider;
 }
 
 export async function startLiveCall(target: { botId: string; threadId: string }, options: { domestic?: DomesticLiveProviderId } = {}): Promise<void> {
@@ -652,6 +843,19 @@ export function setLiveMuted(muted: boolean): void {
 export function setLiveCameraEnabled(enabled: boolean): void {
   if (!isLiveCallRunning(state.phase)) return;
   domesticAudio?.setCameraEnabled?.(enabled);
+}
+
+/**
+ * Manual camera/desktop video switch used by the floating call bar and the main call bar. Enabling one source closes the
+ * other; enabling while a pure-voice Seeduplex call is running reopens that call on SeedRealtime AV (same bot/thread,
+ * dialog and start time), then starts capture only after its ready declares video. On failure the pure-voice line is
+ * restored and the source shows error with a notice. Returns false when the current call cannot switch at all.
+ */
+export async function setLiveVideoSource(source: LiveVideoSource, enabled: boolean): Promise<boolean> {
+  if (!isLiveCallRunning(state.phase) || state.phase === "ending") return false;
+  if (!state.video?.available || !domesticVideoToggle) return false;
+  await domesticVideoToggle(source, enabled);
+  return true;
 }
 
 export type LiveCallShortcut = "mute" | "hangUp";
@@ -853,6 +1057,8 @@ function release() {
   streamMeter = null;
   publishLiveLevels(SILENT_LEVELS);
   // A China-hosted call has no peer connection: closing its audio channel is what ends it here.
+  domesticVideoToggle = null;
+  domesticLineVideoReady = false;
   domesticAudio?.hangUp();
   domesticAudio = null;
   for (const timer of [heardTimer, closeTimer, noticeTimer, connectTimer]) if (timer) clearTimeout(timer);

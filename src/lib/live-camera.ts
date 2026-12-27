@@ -13,6 +13,61 @@ const CAMERA_QUALITIES: readonly number[] = [0.82, 0.66, 0.5, 0.36];
 
 export type LiveCameraState = "starting" | "on" | "off" | "denied" | "unavailable" | "error";
 
+/** Manual video sources offered by the floating bar / main call bar. At most one is active at a time. */
+export type LiveVideoSource = "camera" | "desktop";
+export type LiveVideoSourceStatus = "off" | "preparing" | "on" | "error";
+
+/** What the orb, main call bar and tests read: real states only, never an optimistic "on". */
+export interface LiveVideoState {
+  camera: LiveVideoSourceStatus;
+  desktop: LiveVideoSourceStatus;
+  active: LiveVideoSource | null;
+  /** The current call can switch to a manual video line at all (MengBot aggregate domestic call). */
+  available: boolean;
+  /** False when this renderer has no desktop frame bridge (plain browser preview). */
+  desktopAvailable?: boolean;
+  /** Why manual video is unavailable for this call. */
+  reason?: string | null;
+  /** Short, privacy-safe result notice of the last source attempt (permission denied, capture stopped, restore). */
+  notice?: string | null;
+}
+
+/** One state transition of a manual source as reported by the capture controller. */
+export interface LiveVideoSourceEvent {
+  source: LiveVideoSource | null;
+  state: LiveVideoSourceStatus;
+  detail?: string;
+}
+
+export const LIVE_VIDEO_OFF: Readonly<LiveVideoState> = Object.freeze({
+  camera: "off", desktop: "off", active: null, available: false, desktopAvailable: false, reason: null, notice: null,
+});
+
+/** Maps the capture controller's finer state to the four button states shared with the orb frame. */
+export function liveVideoStatusOfCamera(state: LiveCameraState): LiveVideoSourceStatus {
+  if (state === "on") return "on";
+  if (state === "starting") return "preparing";
+  if (state === "off") return "off";
+  return "error";
+}
+
+/** Renderer-side result of one main-process desktop capture request (never persisted or logged). */
+export interface DesktopFrameResponse {
+  ok?: boolean;
+  skipped?: boolean;
+  code?: string;
+  reason?: string;
+  image?: Uint8Array | ArrayBuffer | ArrayBufferView;
+  mime?: string;
+  width?: number;
+  height?: number;
+  quality?: number;
+  displayId?: string | null;
+}
+export type DesktopFrameCapture = () => Promise<DesktopFrameResponse>;
+/** Slightly slower than the shared 500 ms floor so main's own >=500 ms throttle never skips a paced desktop frame. */
+export const LIVE_DESKTOP_INTERVAL_MS = 520;
+
 /** A camera problem with a user-facing, privacy-safe sentence (never a track id, frame or key). */
 export class LiveCameraError extends Error {
   readonly state: LiveCameraState;
@@ -448,4 +503,48 @@ export class LiveCamera {
 /** Base64 for the bridge's video_frame control (the raw JPEG bytes never become a data URL or log line). */
 export function cameraFrameBase64(jpeg: Uint8Array): string {
   return encodeDoubaoAvBase64(jpeg);
+}
+
+/** The Electron preload's in-memory desktop frame bridge, when this is the local desktop app page. */
+export function defaultDesktopFrameCapture(): DesktopFrameCapture | null {
+  if (typeof window === "undefined") return null;
+  const bridge = (window as unknown as { ogb?: { jarvis?: { captureDesktopFrame?: () => Promise<DesktopFrameResponse> } } }).ogb?.jarvis?.captureDesktopFrame;
+  return typeof bridge === "function" ? () => bridge() : null;
+}
+
+function desktopBytes(value: DesktopFrameResponse["image"]): Uint8Array | null {
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (value && ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  return null;
+}
+
+/**
+ * Wraps the main-process desktop frame provider as a CameraFeed so it shares the exact same JPEG validation, 100 KiB
+ * budget, pacing (>=500 ms, paced at 520 ms), bridge video_frame send and lifecycle as the camera. One IPC request is
+ * one in-memory frame; stop() discards any late reply and no persistent screen track or main-side resource is retained.
+ */
+export function acquireDesktopScreenFeed(capture: DesktopFrameCapture): CameraFeed {
+  let stopped = false;
+  return {
+    async captureJpeg(): Promise<Uint8Array | null> {
+      if (stopped) return null;
+      let result: DesktopFrameResponse;
+      try {
+        result = await capture();
+      } catch {
+        if (stopped) return null;
+        throw new LiveCameraError("unavailable", "桌面画面采集失败，已降级为纯语音。");
+      }
+      if (stopped || !result) return null;
+      if (result.skipped === true) return null; // main-side pacing/busy: simply no frame this tick
+      if (result.ok !== true) {
+        const denied = result.code === "permission" || result.code === "denied";
+        throw new LiveCameraError(denied ? "denied" : "unavailable", result.reason?.trim() || (denied ? "屏幕录制权限被拒绝或未授权，已降级为纯语音。" : "桌面画面不可用，已降级为纯语音。"));
+      }
+      const bytes = desktopBytes(result.image);
+      return bytes && bytes.byteLength > 0 ? bytes : null; // never send an empty frame
+    },
+    stop() { stopped = true; },
+  };
 }

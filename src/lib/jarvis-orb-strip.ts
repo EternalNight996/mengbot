@@ -1,4 +1,4 @@
-// Breathing floating-strip state machine: the ball alone when quiet, expanded to the ~420 x 132 glass bar while someone is
+// Breathing floating-strip state machine: the ball alone when quiet, expanded to the ~572 x 132 glass bar while someone is
 // speaking, the bot is answering/thinking/acting, or the person clicked it. Quiet for about four seconds folds it back
 // (unless autoCollapse is off). Pure so every transition and timer can be replayed in tests without Electron or timers.
 import type { OrbActivity, OrbFrame } from "./jarvis-orb-state";
@@ -68,7 +68,9 @@ export function orbStripOnConfig(state: OrbStripState, config: OrbStripConfig, n
 export function orbStripOnFrame(state: OrbStripState, frame: OrbFrame, now: number, config: OrbStripConfig): OrbStripState {
   const text = orbStripFrameText(frame);
   const textChanged = text !== state.lastText && text.split("\u0000").join("").trim().length > 0;
-  const active = orbStripActive(frame) || textChanged;
+  // While a manual Camera/Desktop switch is preparing, keep the strip open so its state and notices cannot fold away.
+  const videoPreparing = frame.video?.camera === "preparing" || frame.video?.desktop === "preparing";
+  const active = orbStripActive(frame) || textChanged || videoPreparing;
   if (active) {
     return { ...state, open: true, lastActivityAt: now, lastText: text };
   }
@@ -80,6 +82,11 @@ export function orbStripOnFrame(state: OrbStripState, frame: OrbFrame, now: numb
   if (!state.open || config.autoCollapse === false || state.settingsOpen || state.historyOpen || state.dragging) return state;
   if (now - state.lastActivityAt < ORB_STRIP_AUTO_COLLAPSE_MS) return state;
   return { ...state, open: false };
+}
+
+/** Operating any panel control (Mute, Camera, Desktop, …) refreshes the quiet countdown without changing open state. */
+export function orbStripOnTouch(state: OrbStripState, now: number): OrbStripState {
+  return state.open ? { ...state, lastActivityAt: now } : state;
 }
 
 /** A still click on the ball toggles the strip; collapsing also closes any open settings or history pane. */

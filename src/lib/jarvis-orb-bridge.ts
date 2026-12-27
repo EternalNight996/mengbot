@@ -8,7 +8,7 @@ export interface JarvisMode {
   reason?: string;
 }
 
-export type JarvisAction = { type: "mute"; muted: boolean } | { type: "hangup" };
+export type JarvisAction = { type: "mute"; muted: boolean } | { type: "hangup" } | { type: "video"; source: "camera" | "desktop"; enabled: boolean };
 
 /** Which global accelerator actually summons the real-time voice assistant (Alt+Space, else the Ctrl+Alt+Space fallback). */
 export interface JarvisHotkeyInfo {

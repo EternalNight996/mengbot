@@ -7,9 +7,10 @@ import { callStarted } from "@/lib/product-events";
 import { enterJarvisOrb, jarvisBridge } from "@/lib/jarvis-orb-bridge";
 import { orbAutoEnterKey, planJarvisHotkey } from "@/lib/jarvis-hotkey";
 import { createOrbTracker, shouldAutoEnterOrb, type OrbSettings } from "@/lib/jarvis-orb-state";
-import { hangUpLiveCall, isLiveCallRunning, liveCallLevels, liveMedia, setLiveMuted, startLiveCall, useLiveMedia } from "@/lib/live-call-media";
+import { hangUpLiveCall, isLiveCallRunning, liveCallLevels, liveMedia, setLiveMuted, setLiveVideoSource, startLiveCall, useLiveMedia } from "@/lib/live-call-media";
 import { t } from "@/lib/i18n";
 import { showToast } from "@/lib/toast";
+import { handleJarvisAction } from "@/lib/jarvis-host-actions";
 import { useStore } from "@/state/store";
 import { useTurnLive } from "@/state/turn-status";
 import { domesticLiveProvider } from "../../shared/live-providers";
@@ -38,12 +39,17 @@ export function JarvisOrbHost() {
     if (!bridge) return;
     const offMode = bridge.onMode((mode) => setActive(mode?.active === true));
     const offAction = bridge.onAction((action) => {
-      if (!action || typeof action !== "object") return;
-      if (action.type === "mute" && typeof action.muted === "boolean") {
-        if (isLiveCallRunning(liveMedia().phase)) setLiveMuted(action.muted);
-      } else if (action.type === "hangup") {
-        void hangUpLiveCall();
-      }
+      handleJarvisAction(action, {
+        snapshot: () => {
+          const current = liveMedia();
+          return {
+            running: isLiveCallRunning(current.phase), ending: current.phase === "ending",
+            videoAvailable: current.video?.available === true, videoReason: current.video?.reason,
+          };
+        },
+        setMuted: setLiveMuted, hangUp: hangUpLiveCall, setVideo: setLiveVideoSource,
+        notify: (text) => showToast(text, { tone: "info", ms: 3_600 }),
+      });
     });
     const offHotkey = bridge.onHotkey?.(() => setHotkeyRequest((count) => count + 1));
     const offSettings = bridge.onSettings?.((next) => { orbSettings.current = next; });
@@ -117,7 +123,7 @@ export function JarvisOrbHost() {
       const progressActivity = taskActive ? (task.stage === "acting" ? "acting" as const : "thinking" as const) : undefined;
       const acting = progressActivity === "acting" || (!turn.ended && Boolean(turn.status) && TOOL_ACTIVITIES.has(String(turn.status?.activity ?? "")));
       const frame = tracker.update({
-        phase: call.phase, muted: call.muted, caption: call.caption || progressText, heard: call.heard, connection: call.connection, acting, dialog: call.dialog,
+        phase: call.phase, muted: call.muted, caption: call.caption || progressText, heard: call.heard, connection: call.connection, acting, dialog: call.dialog, video: call.video,
         ...(progressActivity ? { progressActivity } : {}),
       }, liveCallLevels(), Date.now());
       try { bridge.publish(frame); } catch { /* main is going away; it restores the window on its own */ }

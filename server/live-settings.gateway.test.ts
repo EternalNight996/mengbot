@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { AppConfig } from "./config.ts";
 import { setAiCatalogForTesting } from "./ai-model-resolver.ts";
 import { VENDOR_BUNDLES, type CapabilityDefault, type CapabilityModelRoute, type VendorBundle } from "./model-catalog/capability-bundles.ts";
-import { liveCallSettings, liveDomesticSettings, liveSettingsFor, liveSettingsForClient, liveSetupProblem } from "./live/live-settings.ts";
+import { liveCallSettings, liveConfigForManualVideo, liveDomesticSettings, liveSettingsFor, liveSettingsForClient, liveSetupProblem } from "./live/live-settings.ts";
 import { SEEDUPLEX_DEFAULT_VOICE } from "./live/live-seeduplex.ts";
 
 const MOSS_MODEL = "moss-vl-realtime-1.0";
@@ -225,5 +225,56 @@ describe("camera mode runs the aggregate on the SeedRealtime AV relay", () => {
     expect(liveDomesticSettings(pinnedAv)?.gateway).toEqual({ protocol: "seed-realtime", endpoint: GATEWAY_AV_URL, wireModel: "1.3.0.0", name: "MengBot 聚合 · SeedRealtime" });
     // The direct Volcengine provider stays byte-for-byte on its own official endpoint when camera mode is off.
     expect(liveDomesticSettings({ ...direct, live: { ...direct.live, cameraMode: false } })).toMatchObject({ provider: "volcengine", model: "1.2.6.1" });
+  });
+});
+describe("manual Camera/Desktop requests select SeedRealtime only for that call without saving a choice", () => {
+  it("turns a default pure-voice Seeduplex config into a SeedRealtime AV target for camera or desktop, leaving the original saved config untouched", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    const saved = config({ live: { voice: MOSS_VOICE } });
+    const before = JSON.stringify(saved);
+    expect(liveDomesticSettings(saved)?.gateway).toMatchObject({ protocol: "seeduplex" });
+    for (const source of ["camera", "desktop"] as const) {
+      const callCfg = liveConfigForManualVideo(saved, source);
+      expect(callCfg).not.toBe(saved);
+      expect(callCfg.live?.cameraMode).toBe(true);
+      expect(callCfg.ai?.caps?.call).toEqual({ mode: "auto" });
+      expect(liveDomesticSettings(callCfg)).toEqual({
+        provider: "mengbot", name: "MengBot", endpoint: GATEWAY_AV_URL, model: SEED_REALTIME_MODEL,
+        gateway: { protocol: "seed-realtime", endpoint: GATEWAY_AV_URL, wireModel: "1.3.0.0", name: "MengBot 聚合 · SeedRealtime" },
+      });
+      expect(liveCallSettings(callCfg).key).toBe("mb-gateway-token");
+      // Per-call view only: the persisted object and a later normal call still choose Seeduplex pure voice.
+      expect(JSON.stringify(saved)).toBe(before);
+      expect(saved.live?.cameraMode).toBeUndefined();
+      expect(liveDomesticSettings(saved)?.gateway).toMatchObject({ protocol: "seeduplex" });
+    }
+    expect(liveConfigForManualVideo(saved, undefined)).toBe(saved);
+    expect(liveConfigForManualVideo(saved, null)).toBe(saved);
+  });
+
+  it("lets a manual camera/desktop tap override an audio-only MOSS/Seeduplex pin for this call only; the saved pin stays MOSS for the next call", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    for (const pinned of [fixedCall(MOSS_MODEL), fixedCall(DUPLEX_MODEL)]) {
+      const saved = config({ caps: pinned, live: { voice: MOSS_VOICE } });
+      expect(liveDomesticSettings(saved)?.gateway).not.toMatchObject({ protocol: "seed-realtime" });
+      const callCfg = liveConfigForManualVideo(saved, "desktop");
+      expect(callCfg.ai?.caps?.call).toEqual({ mode: "auto" });
+      expect(liveDomesticSettings(callCfg)?.gateway).toEqual({ protocol: "seed-realtime", endpoint: GATEWAY_AV_URL, wireModel: "1.3.0.0", name: "MengBot 聚合 · SeedRealtime" });
+      expect(saved.ai?.caps?.call).toEqual(pinned.call);
+      expect(liveDomesticSettings(saved)?.gateway?.protocol).not.toBe("seed-realtime");
+    }
+  });
+
+  it("never invents a fallback when SeedRealtime is unavailable or the saved provider is vendor-direct", () => {
+    const unavailable = { ...ROUTES[SEED_REALTIME_MODEL]!, available: false } as CapabilityModelRoute;
+    setAiCatalogForTesting(gatewayCatalog({ modelRoutes: { ...ROUTES, [SEED_REALTIME_MODEL]: unavailable } }), "aggregate");
+    const saved = config({ live: { voice: MOSS_VOICE } });
+    expect(liveDomesticSettings(saved)?.gateway?.protocol).toBe("seeduplex");
+    expect(liveDomesticSettings(liveConfigForManualVideo(saved, "camera"))).toBeNull();
+    expect(liveDomesticSettings(liveConfigForManualVideo(saved, "desktop"))).toBeNull();
+    // Vendor-direct deployment is not silently rerouted to the aggregate relay by a manual request.
+    const direct = config({ live: { provider: "volcengine", voice: "", liveEndpoint: "wss://openspeech.bytedance.com/api/v3/realtime", liveModel: "1.2.6.1" } });
+    expect(liveDomesticSettings(direct)).toMatchObject({ provider: "volcengine" });
+    expect(liveDomesticSettings(liveConfigForManualVideo(direct, "camera"))).toBeNull();
   });
 });

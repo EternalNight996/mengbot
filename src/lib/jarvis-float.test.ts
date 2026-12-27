@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_LIVE_DIALOG, applyLiveTranscript, interruptLiveDialog, latestLiveDialogLines, liveDialogHistory } from "./live-dialog";
-import { ORB_DEFAULT_SETTINGS, ORB_IDLE_FRAME, orbDialogView, orbStripConfigOf, shouldAutoEnterOrb, type OrbFrame } from "./jarvis-orb-state";
-import { ORB_STRIP_AUTO_COLLAPSE_MS, initialOrbStripState, orbStripActive, orbStripLine, orbStripOnClick, orbStripOnConfig, orbStripOnDragging, orbStripOnFrame, orbStripOnHistory, orbStripOnSettings } from "./jarvis-orb-strip";
+import { ORB_DEFAULT_SETTINGS, ORB_IDLE_FRAME, orbDialogView, orbStripConfigOf, shouldAutoEnterOrb, type OrbFrame, type OrbVideoView } from "./jarvis-orb-state";
+import { ORB_STRIP_AUTO_COLLAPSE_MS, initialOrbStripState, orbStripActive, orbStripLine, orbStripOnClick, orbStripOnConfig, orbStripOnDragging, orbStripOnFrame, orbStripOnHistory, orbStripOnSettings, orbStripOnTouch } from "./jarvis-orb-strip";
 import { ORB_WAVE_BARS, orbMeterSegments, orbWaveBars } from "./jarvis-orb-waves";
 
 const liveFrame = (over: Partial<OrbFrame> = {}): OrbFrame => ({ ...ORB_IDLE_FRAME, phase: "live", ...over });
@@ -65,6 +65,30 @@ describe("breathing strip state machine", () => {
     a = orbStripOnFrame(a, liveFrame(), 100_000, always); expect(a.open).toBe(true);
     const reopened = orbStripOnConfig({ ...initialOrbStripState(cfg, 0), open: false }, always, 500); expect(reopened.open).toBe(true);
     expect(orbStripOnFrame(initialOrbStripState(cfg, 0), liveFrame(), 10, { autoCollapse: true }).open).toBe(false);
+  });
+  it("keeps the strip open while Camera/Desktop prepares and refreshes the quiet countdown when the person operates a button", () => {
+    const video = (over: Partial<OrbVideoView> = {}): OrbVideoView => ({ camera: "off", desktop: "off", active: null, available: true, ...over });
+    // Even a folded strip opens for a real preparing frame and never auto-collapses mid-switch.
+    let s = initialOrbStripState(cfg, 0);
+    s = orbStripOnFrame(s, liveFrame({ video: video({ camera: "preparing", active: "camera" }) }), 100, cfg);
+    expect(s.open).toBe(true);
+    expect(s.lastActivityAt).toBe(100);
+    s = orbStripOnFrame(s, liveFrame({ video: video({ camera: "preparing", active: "camera" }) }), 100 + ORB_STRIP_AUTO_COLLAPSE_MS + 500, cfg);
+    expect(s.open).toBe(true); // still preparing: the quiet timer cannot fold it away
+    expect(s.lastActivityAt).toBe(100 + ORB_STRIP_AUTO_COLLAPSE_MS + 500);
+    // Once video is on (steady, not preparing), normal quiet folding resumes.
+    s = orbStripOnFrame(s, liveFrame({ video: video({ camera: "on", active: "camera" }) }), s.lastActivityAt + ORB_STRIP_AUTO_COLLAPSE_MS - 1, cfg);
+    expect(s.open).toBe(true);
+    s = orbStripOnFrame(s, liveFrame({ video: video({ camera: "on", active: "camera" }) }), s.lastActivityAt + ORB_STRIP_AUTO_COLLAPSE_MS, cfg);
+    expect(s.open).toBe(false);
+    // A button click while open restarts the 4 s countdown from that interaction.
+    let touched = orbStripOnClick(initialOrbStripState(cfg, 0), 100, cfg);
+    touched = orbStripOnFrame(touched, liveFrame(), 3500, cfg);
+    touched = orbStripOnTouch(touched, 3900);
+    expect(orbStripOnFrame(touched, liveFrame(), 5000, cfg).open).toBe(true);
+    expect(orbStripOnFrame(touched, liveFrame(), 3900 + ORB_STRIP_AUTO_COLLAPSE_MS - 1, cfg).open).toBe(true);
+    expect(orbStripOnFrame(touched, liveFrame(), 3900 + ORB_STRIP_AUTO_COLLAPSE_MS, cfg).open).toBe(false);
+    expect(orbStripOnTouch({ ...touched, open: false }, 9999)).toMatchObject({ open: false, lastActivityAt: 3900 });
   });
 });
 

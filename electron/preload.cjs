@@ -371,10 +371,27 @@ const bridge = {
       return () => ipcRenderer.removeListener("jarvis:mode", handler);
     },
     onAction: (cb) => {
-      const handler = (_event, action) => cb(action?.type === "mute" ? { type: "mute", muted: action.muted === true } : action?.type === "hangup" ? { type: "hangup" } : null);
+      const handler = (_event, action) => cb(action?.type === "mute" ? { type: "mute", muted: action.muted === true }
+        : action?.type === "hangup" ? { type: "hangup" }
+        : action?.type === "video" && (action.source === "camera" || action.source === "desktop") ? { type: "video", source: action.source, enabled: action.enabled === true } : null);
       ipcRenderer.on("jarvis:action", handler);
       return () => ipcRenderer.removeListener("jarvis:action", handler);
     },
+    /** Manual camera/desktop video source: one in-memory JPEG frame from main (local app page only; never a file). */
+    captureDesktopFrame: () => ipcRenderer.invoke("jarvis:desktop-frame").then((result) => {
+      if (!result || typeof result !== "object") return null;
+      if (result.ok !== true || !result.image) return result;
+      try {
+        const view = result.image instanceof Uint8Array ? result.image
+          : ArrayBuffer.isView(result.image) ? new Uint8Array(result.image.buffer, result.image.byteOffset, result.image.byteLength)
+          : new Uint8Array(result.image);
+        // Hand the page a plain, owned ArrayBuffer copy: the raw JPEG never becomes base64 text or touches disk.
+        const copy = new Uint8Array(view.byteLength); copy.set(view);
+        return { ok: true, mime: typeof result.mime === "string" ? result.mime : "image/jpeg", image: copy.buffer, width: Number(result.width) || 0, height: Number(result.height) || 0, quality: Number(result.quality) || 0, displayId: result.displayId === undefined ? null : result.displayId };
+      } catch {
+        return { ok: false, code: "unavailable", reason: "无法读取桌面画面，已降级为纯语音。" };
+      }
+    }).catch(() => ({ ok: false, code: "unavailable", reason: "无法采集桌面画面，已降级为纯语音。" })),
     /** Which accelerator actually summons the real-time voice assistant (Alt+Space, else Ctrl+Alt+Space) and why a fallback was needed. */
     hotkeyInfo: () => ipcRenderer.invoke("jarvis:hotkey-info"),
     /** Floating preferences persisted in userData/jarvis-orb.json (enabled, autoOrb, showWave, showCaptions, autoCollapse, alwaysOnTop, size...). */

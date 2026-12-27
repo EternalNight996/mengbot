@@ -16,6 +16,20 @@ export const LIVE_IDLE_MINUTES_DEFAULT = 5;
 
 type LiveConfig = Pick<AppConfig, "live" | "openai">;
 
+/**
+ * Per-call view of the saved config for a manual Camera/Desktop request: the aggregate SeedRealtime route becomes
+ * selectable and the AV session declares video, without persisting anything or changing the saved provider/pin later.
+ * Pure-voice requests and every new normal call keep using the untouched saved configuration.
+ */
+export function liveConfigForManualVideo(cfg: AppConfig, manualVideo?: "camera" | "desktop" | null): AppConfig {
+  if (manualVideo !== "camera" && manualVideo !== "desktop") return cfg;
+  return {
+    ...cfg,
+    ai: { ...cfg.ai, caps: { ...cfg.ai?.caps, call: { mode: "auto" } } },
+    live: { ...cfg.live, cameraMode: true },
+  } as AppConfig;
+}
+
 /** A call the person pinned to one of their own API instances: where to dial, with what, on which model. */
 export interface PinnedCallTarget {
   instanceId: string;

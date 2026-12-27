@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld("jarvisOrb", {
   dragMove: () => ipcRenderer.send("jarvis-orb:drag-move"),
   dragEnd: () => ipcRenderer.invoke("jarvis-orb:drag-end"),
   setMuted: (muted) => ipcRenderer.send("jarvis-orb:mute", muted === true),
+  /** Manual camera / desktop source: only the two fixed names and a boolean cross to main. */
+  setVideo: (source, enabled) => ipcRenderer.send("jarvis-orb:video", source === "desktop" ? "desktop" : "camera", enabled === true),
   hangUp: () => ipcRenderer.send("jarvis-orb:hangup"),
   /** Expand (double click, Expand button) or exit: both give the main window back. */
   restore: () => ipcRenderer.send("jarvis-orb:restore"),

@@ -213,7 +213,7 @@ import { deciderReady } from "./decider/index.ts";
 import { createStopLineRoutes } from "./routes/stop-line.ts";  
 import { createLiveSession, liveAttachUrl, liveHistoryFrom, LiveSessionError, type LiveBot, type LiveHistoryMessage } from "./live/live-call.ts";
 import { LiveCallController, LiveCallSignedOutError, openLiveSocket } from "./live/live-call-controller.ts";
-import { liveCallSettings, liveDomesticSettings, liveSettingsFor, saveLiveSettings } from "./live/live-settings.ts";
+import { liveCallSettings, liveConfigForManualVideo, liveDomesticSettings, liveSettingsFor, saveLiveSettings } from "./live/live-settings.ts";
 import { probeDomesticSession } from "./live/live-domestic.ts";
 import { assembleCallContext } from "./live/call-context.ts";
 import { buildCallInstructions } from "./live/call-instructions.ts";
@@ -5567,8 +5567,11 @@ const domesticLiveCalls = new DomesticLiveCalls({
 });
 ROUTES.push(createLiveDomesticRoutes({
   upgrades,
-  config: (botId, threadId) => {
-    const domestic = liveDomesticSettings(cfg);
+  config: (botId, threadId, manualVideo) => {
+    // Manually starting camera/desktop video mid-call reopens this call's vendor session on the aggregate SeedRealtime
+    // relay for this request only. It never persists a choice and never rewrites the user's saved pin or provider.
+    const callCfg = liveConfigForManualVideo(cfg, manualVideo);
+    const domestic = liveDomesticSettings(callCfg);
     if (!domestic) return null;
     // The voice model speaks as the bot whose call this is, so it is told that bot's name, job and description.
     const bot = botId ? store.bot(botId) : null;
@@ -5596,7 +5599,7 @@ ROUTES.push(createLiveDomesticRoutes({
     // SeedRealtime AV is an end-to-end audio+camera model: it answers directly and declares no bot bridge tools yet.
     const av = domestic.gateway?.protocol === "seed-realtime";
     // "Let the bot act for me during this call": per bot, on by default; only an explicit false in the saved map turns it off. Seeduplex only.
-    const allowCallActions = track === "seeduplex" && !av && Boolean(bot) && liveCallActionsAllowed(cfg.live?.allowCallActions, bot!.id);
+    const allowCallActions = track === "seeduplex" && !av && Boolean(bot) && liveCallActionsAllowed(callCfg.live?.allowCallActions, bot!.id);
     const tools = allowCallActions ? seeduplexBridgeTools(true) : undefined;
     const instructions = track === "seeduplex"
       ? buildCallInstructions({ protocol: "seeduplex", bot, role: effectiveRole, context, toolsEnabled: Boolean(tools) })
@@ -5613,10 +5616,10 @@ ROUTES.push(createLiveDomesticRoutes({
       endpoint: domestic.endpoint || (domestic.gateway ? "" : cfg.live?.liveEndpoint || ""),
       model: domestic.model || (domestic.gateway ? "" : cfg.live?.liveModel || ""),
       ...(domestic.gateway ? { gateway: domestic.gateway } : {}),
-      // Camera frames are declared in session.create only when the person explicitly enabled camera mode.
-      ...(av ? { video: cfg.live?.cameraMode === true } : {}),
-      key: liveCallSettings(cfg).key,
-      voice: effectiveRole.voice?.trim() || cfg.live?.voice || "",
+      // Camera frames are declared in session.create for persisted camera mode or this request's manual video source.
+      ...(av ? { video: callCfg.live?.cameraMode === true } : {}),
+      key: liveCallSettings(callCfg).key,
+      voice: effectiveRole.voice?.trim() || callCfg.live?.voice || "",
       instructions,
       history: context.history,
       // Tools are declared only while the bridge is allowed; otherwise the model is told it cannot act for the person.

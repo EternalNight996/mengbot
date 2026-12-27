@@ -12,6 +12,7 @@ import { createAndroidDeviceController } from "./android-device.mjs";
 import { finishSpeech, speechBusy, startSpeech, stopSpeech } from "./speech.mjs";
 import { installTalk, isTalkPanel } from "./talk-main.mjs";
 import { createJarvisOrb, isJarvisOrbWindow } from "./jarvis-orb.mjs";
+import { createDesktopFrameCapture } from "./live-desktop-capture.mjs";
 import { JARVIS_HOTKEYS, registerJarvisHotkey } from "./jarvis-hotkey.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
 import { linuxDisablesGpu } from "./linux-gpu.mjs";
@@ -2615,6 +2616,10 @@ ipcMain.handle("screen:frame", localOnly("screen:frame", async () => {
   });
   return sources[0]?.thumbnail.toDataURL() ?? null;
 }));
+
+// Manual “Desktop” video source of the floating call bar: one in-memory JPEG per paced request (never saved or logged).
+const desktopVideoFrames = createDesktopFrameCapture({ desktopCapturer, screen });
+ipcMain.handle("jarvis:desktop-frame", localOnly("jarvis:desktop-frame", async () => desktopVideoFrames.capture()));
 
 // WorkBuddy-style global snip: freeze the display under the pointer in a native topmost overlay. The person drags the
 // region by hand, annotates it, and the cropped PNG lands both on the OS clipboard and back in MengBot's composer.
