@@ -18,7 +18,8 @@ import WebSocket from "ws";
 import {
   DOUBAO_AV_AUDIO_CHUNK_BYTES, DOUBAO_AV_ENDPOINT, DOUBAO_AV_INPUT_RATE, DOUBAO_AV_JPEG_BUDGET_BYTES,
   DOUBAO_AV_MODEL, DOUBAO_AV_OUTPUT_RATE, DoubaoAvWireError, doubaoAvAudioAppend, doubaoAvImageAppend,
-  doubaoAvMuteInput, doubaoAvResponseCancel, doubaoAvSessionClose, doubaoAvSessionCreate, isValidDoubaoAvJpeg, readDoubaoAvEvent,
+  doubaoAvMuteInput, doubaoAvResponseCancel, doubaoAvSessionClose, doubaoAvSessionCreate, doubaoAvToolResultsFrame,
+  isValidDoubaoAvJpeg, readDoubaoAvEvent, type DoubaoAvToolCall, type DoubaoAvToolResult,
 } from "../../shared/doubao-realtime-wire.ts";
 import { parseRetryAfter, sanitizeUpstreamDetail } from "./live-contract.ts";
 
@@ -84,6 +85,7 @@ export type DoubaoAvReadyOutcome = { ok: true; sessionId: string } | { ok: false
 /** Neutral events for the future call orchestrator. Playback must ignore transcript events. */
 export type DoubaoAvSessionEvent =
   | ({ kind: "ready" } & DoubaoAvReadyInfo)
+  | { kind: "tool-call"; calls: DoubaoAvToolCall[]; responseId?: string }
   | { kind: "audio"; pcm: Buffer; responseId?: string }
   | { kind: "transcript-start"; role: "user" | "assistant" }
   | { kind: "transcript"; role: "user" | "assistant"; text: string; final: boolean; responseId?: string }
@@ -121,6 +123,8 @@ export interface DoubaoAvSessionOptions {
   instructions?: string;
   /** True only when the user explicitly authorised camera capture for this call. Omitted/false is audio-only. */
   video?: boolean;
+  /** Server-built function tool definitions declared in session.create. Absent/empty keeps the tools key out. */
+  tools?: readonly unknown[];
   connect?: DoubaoAvConnect;
   newEventId?: () => string;
   /** Monotonic millisecond clock used only for video pacing (defaults to performance.now). */
@@ -255,7 +259,7 @@ export class DoubaoAvSession {
     this.maxAudioBufferedBytes = optionalBudget(options.maxAudioBufferedBytes, DOUBAO_AV_DEFAULT_MAX_AUDIO_BUFFERED_BYTES);
     this.maxJpegBytes = jpegBudget(options.maxJpegBytes);
     if (options.onEvent !== undefined) { if (typeof options.onEvent !== "function") throw new DoubaoAvConfigError("invalid_options", "onEvent must be a function"); this.events.add(options.onEvent); }
-    try { this.createFrame = doubaoAvSessionCreate({ model: this.modelValue, voice: options.voice, ...(options.instructions !== undefined ? { instructions: options.instructions } : {}), video: this.declaredVideo }, this.generateEventId()); }
+    try { this.createFrame = doubaoAvSessionCreate({ model: this.modelValue, voice: options.voice, ...(options.instructions !== undefined ? { instructions: options.instructions } : {}), video: this.declaredVideo, ...(options.tools !== undefined ? { tools: options.tools } : {}) }, this.generateEventId()); }
     catch (error) { throw new DoubaoAvConfigError(error instanceof DoubaoAvWireError ? error.code : "invalid_session_input", "AV session configuration was rejected by the wire contract"); }
     this.readyPromise = new Promise<DoubaoAvReadyOutcome>((resolve) => { this.resolveReady = resolve; });
     this.start();
@@ -449,6 +453,9 @@ export class DoubaoAvSession {
         return;
       }
       case "ignored": this.emit({ kind: "ignored", type: event.type }); return;
+      case "tool-call":
+        if (this.stateValue === "ready") this.emit({ kind: "tool-call", calls: event.calls, ...(event.responseId !== undefined ? { responseId: event.responseId } : {}) });
+        return;
       case "audio": {
         if (this.stateValue !== "ready") return;
         const pcm = Buffer.from(event.pcm.buffer, event.pcm.byteOffset, event.pcm.byteLength);
@@ -576,6 +583,18 @@ export class DoubaoAvSession {
     this.videoAcceptedAt.push(now);
     f.videoFramesSent += 1; f.videoBytesSent += jpeg.byteLength; f.lastVideoSentAt = now;
     return "sent";
+  }
+
+  /**
+   * Sends function-call results back as conversation.item.create role:"tool" items keyed by the vendor call_id.
+   * Only a ready session accepts them; bad/empty results are dropped without throwing.
+   */
+  submitToolResults(results: readonly DoubaoAvToolResult[]): boolean {
+    if (this.stateValue !== "ready") return false;
+    let frame: string | null;
+    try { frame = doubaoAvToolResultsFrame(results, this.generateEventId()); }
+    catch { return false; }
+    return frame !== null && this.rawSend(frame);
   }
 
   /**

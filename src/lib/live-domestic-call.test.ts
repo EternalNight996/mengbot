@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { dbToLinearGain, type NoiseSuppressionLevel } from "./live-audio-dsp";
 import { resetLiveAudioPreferences, setLiveAudioPreferences } from "./live-audio-prefs";
 import { LiveCameraError, type CameraFeed, type DesktopFrameResponse } from "./live-camera";
+import { DOUBAO_AV_JPEG_BUDGET_BYTES } from "../../shared/doubao-realtime-wire";
 
 interface RecordedEdge { from: unknown; to: unknown; kind: string }
 interface AudioPreferenceOverrides { noiseSuppression?: NoiseSuppressionLevel; micGainPercent?: number; playbackVolumePercent?: number }
@@ -531,9 +532,9 @@ describe("the live call's capture and playback audio", () => {
     noBridge.audio.hangUp();
   });
 
-  it("desktop frames over 100 KiB, truncated or skipped are never sent; the shared pump remains paced and silent", async () => {
+  it("desktop frames over the allowed budget, truncated or skipped are never sent; the shared pump remains paced and silent", async () => {
     const truncated = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
-    const oversize = new Uint8Array(100 * 1024 + 1); oversize[0] = 0xff; oversize[1] = 0xd8; oversize[oversize.length - 2] = 0xff; oversize[oversize.length - 1] = 0xd9;
+    const oversize = new Uint8Array(DOUBAO_AV_JPEG_BUDGET_BYTES + 1); oversize[0] = 0xff; oversize[1] = 0xd8; oversize[oversize.length - 2] = 0xff; oversize[oversize.length - 1] = 0xd9;
     let reply: DesktopFrameResponse = { ok: true, image: oversize };
     const captureDesktopFrame = vi.fn(async () => reply);
     const harness = await startHarness({ captureDesktopFrame, targetVideo: "desktop" });

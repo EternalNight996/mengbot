@@ -1,13 +1,13 @@
 // Desktop-screen frames for the floating call bar's manual "Desktop" video source.
 //
 // One on-demand JPEG per call: desktopCapturer grabs the display under the cursor (primary display when unknown) into
-// memory only, nativeImage resizes/re-encodes it inside the same <=1280x720 / <=100 KiB budget the camera uses, and the
+// memory only, nativeImage resizes/re-encodes it inside the same <=1280x720 high-quality budget the camera uses, and the
 // raw JPEG bytes go straight back to the local renderer over IPC. Nothing is written to disk, logged, or kept here.
 // The renderer's own paced pump (>=500 ms) and the AV session enforce <=2 FPS again; this module also refuses requests
 // that arrive less than 500 ms apart or while a capture is still running.
 
 export const DESKTOP_CAPTURE_INTERVAL_MS = 500;
-export const DESKTOP_JPEG_BUDGET_BYTES = 100 * 1024;
+export const DESKTOP_JPEG_BUDGET_BYTES = 384 * 1024;
 export const DESKTOP_MAX_WIDTH = 1280;
 export const DESKTOP_MAX_HEIGHT = 720;
 const DESKTOP_QUALITIES = Object.freeze([0.82, 0.66, 0.5, 0.36]);
@@ -98,7 +98,7 @@ export function createDesktopFrameCapture({
         width = nextWidth;
         height = nextHeight;
       }
-      return { ok: false, code: "too-large", reason: "桌面画面无法压缩到每帧 100 KiB 以内，已跳过视频帧。" };
+      return { ok: false, code: "too-large", reason: "桌面画面无法压缩到每帧 384 KiB 以内，已跳过视频帧。" };
     } catch (error) {
       const message = String(error?.message ?? error ?? "");
       const permission = /denied|permission|not authori[sz]ed|not permitted|consent/i.test(message);

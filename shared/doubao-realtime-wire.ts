@@ -21,13 +21,17 @@ export const DOUBAO_AV_AUDIO_CHUNK_BYTES = 640;
 /** Highest frame rate the AV page allows (string on the wire). Excess frames are dropped by the gateway. */
 export const DOUBAO_AV_VIDEO_FRAME_RATE = "2";
 export const DOUBAO_AV_VIDEO_FRAME_FORMAT = "JPEG";
-/** Self-imposed app budget after Base64 decoding, not a documented vendor quota. */
-export const DOUBAO_AV_JPEG_BUDGET_BYTES = 100 * 1024;
+/** Self-imposed app budget after Base64 decoding, not a documented vendor quota. Raised from 100 KiB so a 720p
+ * desktop frame keeps high JPEG quality (readable window text) instead of being compressed to q0.36. */
+export const DOUBAO_AV_JPEG_BUDGET_BYTES = 384 * 1024;
 /** Self-imposed cap on one decoded downlink PCM delta; protects the server from unbounded JSON. */
 export const DOUBAO_AV_MAX_DOWNLINK_AUDIO_BYTES = 256 * 1024;
 /** Self-imposed bound on operator instructions sent to the model. */
 export const DOUBAO_AV_MAX_INSTRUCTIONS_CHARS = 8_000;
 const MAX_CAPTION_CHARS = 16_384;
+const DOUBAO_AV_MAX_TOOL_CALLS = 16;
+const DOUBAO_AV_TOOL_ARGUMENTS_MAX_CHARS = 32_000;
+const DOUBAO_AV_TOOL_RESULT_MAX_CHARS = 8_000;
 const ID_PATTERN = /^[A-Za-z0-9_.:-]+$/;
 const VOICE_PATTERN = /^[A-Za-z0-9_.:-]+$/;
 
@@ -68,6 +72,23 @@ export interface DoubaoAvSessionInput {
   video?: boolean;
   /** Wire model for session.model. Defaults to the published 1.3.0.0; a gateway relay passes the wire model its catalogue declared. */
   model?: string;
+  /** Server-built standard JSON-Schema function tools. Absent/empty keeps the session audio/video-only with no tools key. */
+  tools?: readonly unknown[];
+}
+
+/** Keeps only well-formed function tool definitions, same allowlist shape Seeduplex uses. */
+function cleanAvTools(value: unknown): Array<Record<string, unknown>> | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const out: Array<Record<string, unknown>> = [];
+  for (const tool of value.slice(0, 32)) {
+    if (!isRecord(tool) || tool.type !== "function" || typeof tool.name !== "string" || !/^[\w.-]{1,80}$/.test(tool.name)) continue;
+    if (typeof tool.description !== "string" || !isRecord(tool.parameters)) continue;
+    try {
+      const copy = JSON.parse(JSON.stringify(tool)) as unknown;
+      if (isRecord(copy) && isRecord(copy.parameters)) out.push(copy);
+    } catch { /* not serializable: drop */ }
+  }
+  return out.length ? out : undefined;
 }
 
 /**
@@ -96,9 +117,11 @@ export function doubaoAvSessionCreate(input: DoubaoAvSessionInput, eventId: stri
     if (!asked || asked.length > 64 || !/^[A-Za-z0-9_.:-]+$/.test(asked)) throw new DoubaoAvWireError("invalid_model", "model must be a short wire model id");
     model = asked;
   }
+  const tools = cleanAvTools(input.tools);
   const session: Record<string, unknown> = {
     model,
     ...(instructions ? { instructions } : {}),
+    ...(tools ? { tools } : {}),
     audio: {
       input: { format: { type: "pcm", rate: DOUBAO_AV_INPUT_RATE } },
       output: { format: { type: "pcm_s16le", rate: DOUBAO_AV_OUTPUT_RATE }, voice, speed: 0, loudness: 0 },
@@ -106,7 +129,7 @@ export function doubaoAvSessionCreate(input: DoubaoAvSessionInput, eventId: stri
   };
   // Gate candidate: docs show JPEG + rate "2" but do not spell out accepted rate tokens/defaults.
   if (input.video === true) session.video = { frame_format: DOUBAO_AV_VIDEO_FRAME_FORMAT, frame_rate: DOUBAO_AV_VIDEO_FRAME_RATE };
-  // Deliberately absent: session.id (history), tools/FC, extension.*, visual_search_config, speech_text_buffer.
+  // Deliberately absent: extension.*, visual_search_config, speech_text_buffer.
   return JSON.stringify({ type: "session.create", event_id, session });
 }
 
@@ -195,12 +218,32 @@ export function doubaoAvMuteInput(muted: boolean, eventId: string): string {
 /** Graceful hang-up request; wait for session.closed (or a short grace) before closing the socket. */
 export function doubaoAvSessionClose(eventId: string): string { return JSON.stringify({ type: "session.close", event_id: eventIdOf(eventId) }); }
 
+/** One function call requested by the AV model: vendor call_id, function name and raw arguments JSON. */
+export interface DoubaoAvToolCall { callId: string; name: string; arguments: string }
+/** One result answering a call_id, sent back as conversation.item.create role:"tool". */
+export interface DoubaoAvToolResult { callId: string; content: string }
+
+/** FC result frame for the AV protocol: one conversation.item.create carrying role:"tool" items keyed by call_id. */
+export function doubaoAvToolResultsFrame(results: readonly DoubaoAvToolResult[], eventId: string): string | null {
+  const event_id = eventIdOf(eventId);
+  const items: Array<{ call_id: string; role: "tool"; content: Array<{ type: "input_text"; text: string }> }> = [];
+  for (const result of (Array.isArray(results) ? results : []).slice(0, DOUBAO_AV_MAX_TOOL_CALLS)) {
+    const callId = typeof result?.callId === "string" ? result.callId.trim().slice(0, 128) : "";
+    const text = typeof result?.content === "string" ? result.content.replaceAll("\u0000", "").trim().slice(0, DOUBAO_AV_TOOL_RESULT_MAX_CHARS) : "";
+    if (!callId || !text) continue;
+    items.push({ call_id: callId, role: "tool", content: [{ type: "input_text", text }] });
+  }
+  if (!items.length) return null;
+  return JSON.stringify({ type: "conversation.item.create", event_id, items });
+}
+
 /** Normalised, playback-neutral downlink events. ASR/text are captions only and never drive playback. */
 export type DoubaoAvEvent =
   | { kind: "ready"; sessionId: string }
   | { kind: "session-updated" }
   | { kind: "closed" }
   | { kind: "response-created" | "response-canceled" | "response-done" | "output-audio-started" | "output-audio-done"; responseId?: string }
+  | { kind: "tool-call"; calls: DoubaoAvToolCall[]; responseId?: string }
   | { kind: "audio"; pcm: Uint8Array; responseId?: string }
   | { kind: "transcript-start"; role: "user" | "assistant" }
   | { kind: "transcript"; role: "user" | "assistant"; text: string; final: boolean; responseId?: string }
@@ -291,6 +334,27 @@ export function readDoubaoAvEvent(raw: unknown): DoubaoAvEvent | null {
       const text = captionText(value.transcript ?? value.text);
       return text === undefined ? { kind: "ignored", type } : { kind: "transcript", role: "user", text, final: true };
     }
+    case "response.function_call_arguments.done": {
+      const rawItems: unknown[] = Array.isArray(value.items) ? value.items : isRecord(value.item) ? [value.item] : (value.call_id !== undefined || value.name !== undefined) ? [value] : [];
+      const calls: DoubaoAvToolCall[] = [];
+      const seen = new Set<string>();
+      for (const rawItem of rawItems) {
+        if (calls.length >= DOUBAO_AV_MAX_TOOL_CALLS) break;
+        if (!isRecord(rawItem)) continue;
+        const idValue = rawItem.call_id ?? rawItem.callId;
+        const callId = typeof idValue === "string" ? idValue.trim() : typeof idValue === "number" && Number.isFinite(idValue) ? String(idValue) : "";
+        const name = typeof rawItem.name === "string" ? rawItem.name.trim() : "";
+        if (!callId || !name || seen.has(callId)) continue;
+        const args = typeof rawItem.arguments === "string" ? rawItem.arguments : "";
+        if (args.length > DOUBAO_AV_TOOL_ARGUMENTS_MAX_CHARS) continue;
+        seen.add(callId);
+        calls.push({ callId: callId.slice(0, 128), name: name.slice(0, 128), arguments: args.replaceAll("\u0000", "") });
+      }
+      return calls.length ? { kind: "tool-call", calls, ...responseBase } : { kind: "ignored", type };
+    }
+    case "response.function_call_arguments.delta":
+    case "response.function_call_arguments.created":
+      return { kind: "ignored", type };
     case "response.output_text.delta": {
       const text = captionText(value.delta ?? value.text);
       return text === undefined ? { kind: "ignored", type } : { kind: "transcript", role: "assistant", text, final: false, ...responseBase };

@@ -35,7 +35,7 @@ test("desktop frames fit the shared <=1280x720 box and pick the display under th
   assert.equal(selectDesktopSource([empty], "12"), null);
 });
 
-test("captures the screen under the cursor at <=1280x720, lowers quality to fit 100 KiB and returns only in-memory JPEG bytes", async () => {
+test("captures the screen under the cursor at <=1280x720, keeps q0.82 within 384 KiB and returns only in-memory JPEG bytes", async () => {
   const calls = [];
   const desktopCapturer = { async getSources(options) { calls.push(options); return [
     { display_id: "10", thumbnail: new FakeImage(1280, 720) },
@@ -50,7 +50,7 @@ test("captures the screen under the cursor at <=1280x720, lowers quality to fit 
   assert.equal(frame.displayId, "11");
   assert.equal(frame.width, 1280);
   assert.equal(frame.height, 720);
-  assert.equal(frame.quality, 0.36, "0.82/0.66/0.5 exceeded 100 KiB, so the lowest quality inside budget is used");
+  assert.equal(frame.quality, 0.82, "high quality now fits the 384 KiB budget");
   assert.ok(Buffer.isBuffer(frame.image));
   assert.ok(frame.image.length <= DESKTOP_JPEG_BUDGET_BYTES);
   assert.equal(frame.image[0], 0xff); assert.equal(frame.image[1], 0xd8);

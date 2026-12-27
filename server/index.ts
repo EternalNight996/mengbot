@@ -218,6 +218,7 @@ import { probeDomesticSession } from "./live/live-domestic.ts";
 import { assembleCallContext } from "./live/call-context.ts";
 import { buildCallInstructions, seedRealtimeVideoGuidance } from "./live/call-instructions.ts";
 import { SEEDUPLEX_INSTRUCTIONS_MAX } from "./live/live-seeduplex.ts";
+import { DOUBAO_AV_MAX_INSTRUCTIONS_CHARS } from "../shared/doubao-realtime-wire.ts";
 import { createCallTranscriptWriteback } from "./live/call-writeback.ts";
 import { MENGBOT_OPERATE_TOOL_NAME, seeduplexBridgeTools } from "./live/live-bridge-tool.ts";
 import { actionBrainTurnDecision, defaultActionBrainSource, warmActionBrainDirectory } from "./live/action-brain.ts";
@@ -5508,12 +5509,12 @@ const domesticLiveCalls = new DomesticLiveCalls({
       try { void Promise.resolve(interruptDirectThread(botId, threadId, "live call interrupted by user")).catch(() => undefined); } catch { /* runtime may already be busy */ }
     };
     if (signal?.aborted) onAbort(); else signal?.addEventListener("abort", onAbort, { once: true });
-    // Action brain (default auto) for fresh Seeduplex mengbot_operate turns on the MengBot aggregate only. It is a
-    // per-turn ordinary chat/tool-planning model override: the voice line, bot memory/tools, approvals and takeover stay
-    // exactly where they were. Directory unavailable => honest refusal, never a silent different model. Direct-vendor
-    // calls, MOSS delegations and explicitly disabled actionBrain keep the bot's own model. SeedRealtime AV never declares tools.
+    // Action brain (default auto) for fresh Seeduplex / SeedRealtime AV mengbot_operate turns on the MengBot aggregate.
+    // It is a per-turn ordinary chat/tool-planning model override: the voice line, bot memory/tools, approvals and
+    // takeover stay exactly where they were. Directory unavailable => honest refusal, never a silent different model.
+    // Direct-vendor calls, MOSS delegations and explicitly disabled actionBrain keep the bot's own model.
     let modelOverride: ModelSelection | undefined;
-    if (tool === MENGBOT_OPERATE_TOOL_NAME && gatewayProtocol === "seeduplex" && cfg.live?.actionBrain !== "off") {
+    if (tool === MENGBOT_OPERATE_TOOL_NAME && (gatewayProtocol === "seeduplex" || gatewayProtocol === "seed-realtime") && cfg.live?.actionBrain !== "off") {
       const decision = actionBrainTurnDecision(cfg, await defaultActionBrainSource().refresh(), { tool, gatewayProtocol, engineReady: (id) => Boolean(registry.get(id)) });
       if (decision.refusal) throw new LiveDelegateRefusal(decision.refusal);
       modelOverride = decision.modelOverride;
@@ -5620,18 +5621,22 @@ ROUTES.push(createLiveDomesticRoutes({
     // plus the latest applicable compaction summary. A new call always starts from this fresh snapshot; nothing is
     // cleared from the stores, and this call's temporary vendor session is never resumed by the next call.
     const context = assembleCallContext({ path: chatThread ? store.activePath(chatThread) : [], memory: role?.memory, longTerm });
-    // SeedRealtime AV is an end-to-end audio+camera model: it answers directly and declares no bot bridge tools yet.
+    // SeedRealtime AV is an end-to-end audio+camera model with the same function-calling wire as Seeduplex.
     const av = domestic.gateway?.protocol === "seed-realtime";
-    // "Let the bot act for me during this call": per bot, on by default; only an explicit false in the saved map turns it off. Seeduplex only.
-    const allowCallActions = track === "seeduplex" && !av && Boolean(bot) && liveCallActionsAllowed(callCfg.live?.allowCallActions, bot!.id);
+    // "Let the bot act for me during this call": per bot, on by default; only an explicit false in the saved map turns it off.
+    // SeedRealtime AV declares the same bridge tools and reports their results back via conversation.item.create.
+    const allowCallActions = track === "seeduplex" && Boolean(bot) && liveCallActionsAllowed(callCfg.live?.allowCallActions, bot!.id);
     const tools = allowCallActions ? seeduplexBridgeTools(true) : undefined;
     const videoGuidance = av && callCfg.live?.cameraMode === true
       ? seedRealtimeVideoGuidance(manualVideo === "desktop" ? "desktop" : "camera")
       : "";
+    // The AV wire caps session.create instructions at 8,000 characters; reserve room for the video guidance so it
+    // can never be truncated off the end before the model sees it (tools + background notes + guidance all fit).
+    const instructionLimit = (av ? DOUBAO_AV_MAX_INSTRUCTIONS_CHARS : SEEDUPLEX_INSTRUCTIONS_MAX) - videoGuidance.length - 16;
     const baseInstructions = track === "seeduplex"
       ? buildCallInstructions({
           protocol: "seeduplex", bot, role: effectiveRole, context, toolsEnabled: Boolean(tools),
-          ...(videoGuidance ? { limit: Math.max(1_000, SEEDUPLEX_INSTRUCTIONS_MAX - videoGuidance.length - 16) } : {}),
+          ...(av ? { limit: Math.max(1_000, instructionLimit) } : {}),
         })
       : track === "moss"
         ? buildCallInstructions({ protocol: "moss", bot, role: effectiveRole, context })

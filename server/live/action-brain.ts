@@ -239,13 +239,14 @@ export interface ActionBrainTurnDecision {
 }
 
 /**
- * The single decision the Live delegate uses. Only a fresh Seeduplex mengbot_operate turn on the MengBot aggregate with
- * actionBrain=auto targets Seed2.2. Explicit off, direct-vendor/MOSS calls and other tooling return {} (legacy model
- * routing). An enabled but unavailable/misconfigured target returns an honest refusal, never a fallback model.
+ * The single decision the Live delegate uses. Only a fresh Seeduplex or SeedRealtime AV mengbot_operate turn on the
+ * MengBot aggregate with actionBrain=auto targets Seed2.2. Explicit off, direct-vendor/MOSS calls and other tooling
+ * return {} (legacy model routing). An enabled but unavailable/misconfigured target returns an honest refusal, never a
+ * fallback model.
  */
 export function actionBrainTurnDecision(cfg: Pick<AppConfig, "live" | "mengbotAccount" | "openaiCompat">, snapshot: ActionBrainDirectorySnapshot, context: ActionBrainTurnContext): ActionBrainTurnDecision {
   if (cfg.live?.actionBrain === "off") return {};
-  if (context.tool !== MENGBOT_OPERATE_TOOL_NAME || context.gatewayProtocol !== "seeduplex") return {};
+  if (context.tool !== MENGBOT_OPERATE_TOOL_NAME || (context.gatewayProtocol !== "seeduplex" && context.gatewayProtocol !== "seed-realtime")) return {};
   const brain = resolveActionBrain(cfg, snapshot);
   if (!brain.available || !brain.selection) return { refusal: `行动大脑当前不可用：${brain.reason?.trim() || "行动模型当前不可用"}。没有执行任何操作，也没有改用其他模型。` };
   if (!context.engineReady?.(brain.selection.instanceId)) return { refusal: "行动大脑当前不可用：行动模型执行实例尚未就绪。没有执行任何操作，也没有改用其他模型。" };

@@ -129,7 +129,7 @@ describe("Doubao Realtime AV wire contract", () => {
     expect(failure(() => doubaoAvImageAppend(jpeg(), "bad frame", "evt-v")).code).toBe("invalid_frame_id");
     expect(failure(() => doubaoAvImageAppend(jpeg(), "f".repeat(65), "evt-v")).code).toBe("invalid_frame_id");
     expect(failure(() => doubaoAvImageAppend(jpeg(), "frame_1", "bad event")).code).toBe("invalid_event_id");
-    expect(DOUBAO_AV_JPEG_BUDGET_BYTES).toBe(102400);
+    expect(DOUBAO_AV_JPEG_BUDGET_BYTES).toBe(384 * 1024);
     const max = new Uint8Array(DOUBAO_AV_JPEG_BUDGET_BYTES); max.set([0xff, 0xd8, 0xff], 0); max.set([0xff, 0xd9], max.length - 2);
     const over = new Uint8Array(DOUBAO_AV_JPEG_BUDGET_BYTES + 1); over.set([0xff, 0xd8, 0xff], 0); over.set([0xff, 0xd9], over.length - 2);
     expect(failure(() => doubaoAvImageAppend(over, "frame_max", "evt-v")).code).toBe("image_too_large");

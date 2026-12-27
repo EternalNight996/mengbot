@@ -149,7 +149,9 @@ export interface DomesticCallDeps {
 }
 
 export class DomesticLiveCalls {
-  readonly #server = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 512 * 1024 });
+  // One 384 KiB JPEG becomes ~512 KiB Base64 plus the JSON envelope; leave headroom so a maximum-size frame is
+  // validated by the decoder instead of tripping ws's payload limit and dropping the whole call connection.
+  readonly #server = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 1024 * 1024 });
   readonly #deps: DomesticCallDeps;
 
   constructor(deps: DomesticCallDeps = {}) {

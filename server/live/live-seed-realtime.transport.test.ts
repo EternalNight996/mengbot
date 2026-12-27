@@ -161,6 +161,20 @@ describe("gateway SeedRealtime session surface: audio, camera frames and transcr
     expect(rig.socket.sent.some((item) => item.includes("usage"))).toBe(false);
   });
 
+  it("declares bridge tools in session.create, parses function calls, and returns role:tool results by call_id", async () => {
+    const tools = [{ type: "function", name: "mengbot_operate", description: "Operate the computer", parameters: { type: "object", properties: { request: { type: "string" } }, required: ["request"] } }];
+    const rig = await ready({ tools });
+    expect((rig.socket.frames()[0]!.session as Record<string, unknown>).tools).toEqual(tools);
+    rig.events.length = 0;
+    rig.socket.down({ type: "response.function_call_arguments.done", response_id: "r1", items: [{ call_id: "call_1", name: "mengbot_operate", arguments: "{\"request\":\"打开浏览器\"}" }] });
+    expect(rig.events).toContainEqual({ kind: "tool-call", responseId: "r1", calls: [{ callId: "call_1", name: "mengbot_operate", arguments: "{\"request\":\"打开浏览器\"}" }] });
+    rig.session.submitToolResults?.([{ callId: "call_1", ok: true, text: "已打开浏览器" }]);
+    expect(rig.socket.frames().at(-1)).toMatchObject({
+      type: "conversation.item.create",
+      items: [{ call_id: "call_1", role: "tool", content: [{ type: "input_text", text: "{\"ok\":true,\"result\":\"已打开浏览器\"}" }] }],
+    });
+  });
+
   it("closes gracefully with session.close then the transport close after session.closed", async () => {
     const rig = await ready();
     rig.session.close("bye");

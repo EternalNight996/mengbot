@@ -164,7 +164,7 @@ describe("LiveSettings exposes the action brain readout without internal routing
 });
 
 
-describe("actionBrainTurnDecision: only enabled aggregate Seeduplex operate turns route to Seed2.2", () => {
+describe("actionBrainTurnDecision: enabled aggregate Seeduplex and SeedRealtime AV operate turns route to Seed2.2", () => {
   const context = { tool: "mengbot_operate", gatewayProtocol: "seeduplex", engineReady: () => true };
   it("returns the Seed2.2 per-turn override for a fresh aggregate operate turn", () => {
     expect(actionBrainTurnDecision(cfg(), SNAP, context)).toEqual({ modelOverride: { instanceId: "mengbotAccount", model: ACTION_BRAIN_MODEL_ID } });
@@ -174,7 +174,7 @@ describe("actionBrainTurnDecision: only enabled aggregate Seeduplex operate turn
     expect(actionBrainTurnDecision(cfg(), SNAP, { ...context, tool: "mengbot_computer_action" })).toEqual({});
     expect(actionBrainTurnDecision(cfg(), SNAP, { ...context, tool: undefined })).toEqual({});
     expect(actionBrainTurnDecision(cfg(), SNAP, { ...context, gatewayProtocol: undefined })).toEqual({}); // vendor-direct Seeduplex
-    expect(actionBrainTurnDecision(cfg(), SNAP, { ...context, gatewayProtocol: "seed-realtime" })).toEqual({}); // AV never declares tools
+    expect(actionBrainTurnDecision(cfg(), SNAP, { ...context, gatewayProtocol: "seed-realtime" })).toEqual({ modelOverride: { instanceId: "mengbotAccount", model: ACTION_BRAIN_MODEL_ID } }); // AV now declares tools
     expect(actionBrainTurnDecision(cfg(), SNAP, { ...context, gatewayProtocol: "moss-live" })).toEqual({});
   });
   it("available:false / missing directory or execution engine refuses explicitly and supplies no fallback override", () => {

@@ -58,7 +58,7 @@ export interface DomesticSessionConfig {
    * as a plain message item; Seeduplex sends them as one conversation.item.create (pairs, <= 20 turns / 40 items) after
    * session.created and before the greeting. Never re-read or extended during the call. */
   history?: readonly DomesticHistoryMessage[];
-  /** Seeduplex only, server-built: the function tools to declare in session.create. Absent/empty = no tools key at all. */
+  /** Seeduplex / SeedRealtime only, server-built: the function tools to declare in session.create. Absent/empty = no tools key at all. */
   tools?: readonly unknown[];
   /** Seeduplex only, server-enforced: true only when this bot's "allow call actions" switch is on. When absent/false the
    * bridge refuses every tool call without running anything, even if one arrives. */
@@ -1550,6 +1550,9 @@ async function openSeedRealtimeSession(
         log(`[live] ${provider.name} session created${event.sessionId ? ` id=${event.sessionId.slice(0, 80)}` : ""}`);
         onEvent({ kind: "ready", session: event.sessionId, ...(event.videoDeclared ? { video: true } : {}) });
         return;
+      case "tool-call":
+        if (wasReady) onEvent({ kind: "tool-call", calls: event.calls, ...(event.responseId ? { responseId: event.responseId } : {}) });
+        return;
       case "audio":
         if (wasReady) onEvent({ kind: "audio", pcm: event.pcm });
         return;
@@ -1618,6 +1621,7 @@ async function openSeedRealtimeSession(
         voice: seeduplexVoice(config.voice),
         ...(config.instructions ? { instructions: config.instructions } : {}),
         video: config.video === true,
+        ...(Array.isArray(config.tools) && config.tools.length ? { tools: config.tools } : {}),
         connect: (url, headers) => deps.connect ? deps.connect(url, headers) as unknown as DoubaoAvSocket : defaultDoubaoAvConnect(url, headers),
         ...(deps.handshakeTimeoutMs !== undefined ? { connectTimeoutMs: deps.handshakeTimeoutMs, createTimeoutMs: deps.handshakeTimeoutMs } : {}),
         onEvent: handle,
@@ -1665,6 +1669,9 @@ async function openSeedRealtimeSession(
     setMuted(muted) { if (!closed) active.setAudioMuted(muted); },
     sendVideoFrame(jpeg) { return !closed && active.sendVideoFrame(jpeg) === "sent"; },
     setVideoGate(enabled) { return !closed && active.setVideoGate(enabled); },
+    submitToolResults(results) {
+      if (!closed) active.submitToolResults(results.map((result) => ({ callId: result.callId, content: bridgeToolResultContent(result) })));
+    },
     close() {
       if (closed) return;
       closed = true;
