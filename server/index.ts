@@ -218,7 +218,8 @@ import { probeDomesticSession } from "./live/live-domestic.ts";
 import { assembleCallContext } from "./live/call-context.ts";
 import { buildCallInstructions } from "./live/call-instructions.ts";
 import { createCallTranscriptWriteback } from "./live/call-writeback.ts";
-import { seeduplexBridgeTools } from "./live/live-bridge-tool.ts";
+import { MENGBOT_OPERATE_TOOL_NAME, seeduplexBridgeTools } from "./live/live-bridge-tool.ts";
+import { actionBrainTurnDecision, defaultActionBrainSource, warmActionBrainDirectory } from "./live/action-brain.ts";
 import { createLiveFastTool } from "./live/live-fast-tool.ts";
 import { createDesktopFastInputTransport, type FastParentPort } from "./live/live-fast-input.ts";
 import { planLiveReceipt, terminalReplyIds, waitForLiveAnswer } from "./live/live-answer.ts";
@@ -226,7 +227,7 @@ import { liveCallFollowUp } from "../shared/live-call-wire.ts";
 import { createLiveLatencyTrace } from "../shared/live-latency.ts";
 import { liveCallActionsAllowed, liveVoiceTrackFor, resolveLiveRole } from "../shared/live-role.ts";
 import { resolveLiveCallMemory } from "../shared/live-memory.ts";
-import { DomesticLiveCalls, domesticLiveGreeting, domesticLiveInstructions } from "./live/live-domestic-call.ts";
+import { DomesticLiveCalls, LiveDelegateRefusal, domesticLiveGreeting, domesticLiveInstructions } from "./live/live-domestic-call.ts";
 import { createLiveDomesticRoutes } from "./routes/live-domestic.ts";
 import { azureLiveCallRefusal, liveScopeRefusal } from "./live/live-access.ts";
 import { recordLiveCall, spokenLineFields, titleLiveCall } from "./live/live-call-record.ts";
@@ -3470,7 +3471,7 @@ async function acceptDirectSend(
   input: DirectSendInput,
   guardedStart?: (currentAtStart: BotRecord) => Promise<DirectSendReceipt>,
 ): Promise<DirectSendReceipt> {
-  const { botId, threadId, text, sendId, replyTo, sender, trigger, via, callId, dataContext, personPresent, app, followUp, mentions } = input;
+  const { botId, threadId, text, sendId, replyTo, sender, trigger, via, callId, dataContext, personPresent, app, followUp, mentions, modelOverride } = input;
   const refused = directSendRefusal(botId, threadId);
   if (refused) throw refused;
   return sendSequencer.run(
@@ -3580,8 +3581,11 @@ async function acceptDirectSend(
           return { ok: true as const, steered: true as const, threadId, message };
         }
         if (!current.busy) {
-          return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions);
+          return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, modelOverride);
         }
+        // An action-brain override is never parked for a later ordinary-model turn. A successful steer above keeps
+        // the running turn (with its own model) exactly as before; only an otherwise-queued override is refused.
+        if (modelOverride) throw Object.assign(new Error("行动大脑暂时不能接手：机器人当前正忙且运行中的回合无法接收插话。没有改用其他模型执行；请稍后重试。"), { status: 409, code: "action_brain_busy" });
         const queued = queueSteeredMessage(current.id, threadId, text, {
           replyToId: replyTo?.id,
           sendId,
@@ -3597,7 +3601,7 @@ async function acceptDirectSend(
         if (chose === "restart") await restartForPerson(botId, threadId, trigger);
         return { ok: true as const, queued: true as const, queueId: queued.id, threadId };
       }
-      return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions);
+      return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, modelOverride);
     },
   );
 }
@@ -5482,7 +5486,7 @@ const domesticLiveCalls = new DomesticLiveCalls({
   fastActions: createLiveFastTool({ transport: createDesktopFastInputTransport({ port: (utilityParentPort as unknown as FastParentPort | undefined) ?? null }) }),
   // The voice hands the work to the bot that owns the chat: its own engine, tools, memory and approvals run a normal
   // turn, and whatever it answers is spoken back into the call.
-  delegate: async ({ botId, threadId, objective, timeoutMs, callId, patienceMs, signal, onProgress }) => {
+  delegate: async ({ botId, threadId, objective, timeoutMs, callId, patienceMs, signal, onProgress, tool, gatewayProtocol }) => {
     const auth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
     const bridgePatienceMs = Math.max(timeoutMs, patienceMs ?? timeoutMs);
     // The bridge returns an honest timeout tool result at bridgePatienceMs; this waiter keeps listening a bounded grace period
@@ -5503,24 +5507,43 @@ const domesticLiveCalls = new DomesticLiveCalls({
       try { void Promise.resolve(interruptDirectThread(botId, threadId, "live call interrupted by user")).catch(() => undefined); } catch { /* runtime may already be busy */ }
     };
     if (signal?.aborted) onAbort(); else signal?.addEventListener("abort", onAbort, { once: true });
+    // Action brain (default auto) for fresh Seeduplex mengbot_operate turns on the MengBot aggregate only. It is a
+    // per-turn ordinary chat/tool-planning model override: the voice line, bot memory/tools, approvals and takeover stay
+    // exactly where they were. Directory unavailable => honest refusal, never a silent different model. Direct-vendor
+    // calls, MOSS delegations and explicitly disabled actionBrain keep the bot's own model. SeedRealtime AV never declares tools.
+    let modelOverride: ModelSelection | undefined;
+    if (tool === MENGBOT_OPERATE_TOOL_NAME && gatewayProtocol === "seeduplex" && cfg.live?.actionBrain !== "off") {
+      const decision = actionBrainTurnDecision(cfg, await defaultActionBrainSource().refresh(), { tool, gatewayProtocol, engineReady: (id) => Boolean(registry.get(id)) });
+      if (decision.refusal) throw new LiveDelegateRefusal(decision.refusal);
+      modelOverride = decision.modelOverride;
+    }
     // Snapshot before sending: a bot reply already marked terminal now belongs to an older turn and must never be
     // mistaken for the answer to a steered follow-up. A still-streaming reply has no turnTerminal yet and stays eligible.
     const terminalBaselineIds = terminalReplyIds(store.messagesFor(threadId));
     const ownerBeforeSend = directRequestOwners.get(threadId)?.messageId;
     const followUp = liveCallFollowUp(cfg.live?.callFollowUp);
-    const receipt = await acceptDirectSend({
-      botId, threadId, text: objective,
-      sendId: `live-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-      sender: messageSender(auth),
-      trigger: usageTriggerFor(auth),
-      via: "call",
-      ...(callId ? { callId } : {}),
-      personPresent: true,
-      // "steer" (the default, also for configs saved before this field existed) folds a message spoken while the bot is
-      // busy into its running turn when the engine supports it; acceptDirectSend falls back to queueing when it cannot.
-      // Explicit "queue" keeps the old wait-until-after-this-turn behaviour.
-      followUp,
-    });
+    let receipt: Awaited<ReturnType<typeof acceptDirectSend>>;
+    try {
+      receipt = await acceptDirectSend({
+        botId, threadId, text: objective,
+        sendId: `live-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        sender: messageSender(auth),
+        trigger: usageTriggerFor(auth),
+        via: "call",
+        ...(callId ? { callId } : {}),
+        personPresent: true,
+        // "steer" (the default, also for configs saved before this field existed) folds a message spoken while the bot is
+        // busy into its running turn when the engine supports it; acceptDirectSend falls back to queueing when it cannot.
+        // Explicit "queue" keeps the old wait-until-after-this-turn behaviour.
+        followUp,
+        ...(modelOverride ? { modelOverride } : {}),
+      });
+    } catch (error) {
+      if (!modelOverride) throw error;
+      const code = (error as { code?: unknown } | null)?.code;
+      const detail = error instanceof Error ? error.message.replace(/\s+/g, " ").trim().slice(0, 260) : "";
+      throw new LiveDelegateRefusal(code === "action_brain_busy" && detail ? detail : `行动大脑未能开始这次操作${detail ? `：${detail}` : ""}。没有执行操作，也没有改用其他模型。`);
+    }
     const steerOwnerId = directRequestOwners.get(threadId)?.messageId ?? ownerBeforeSend;
     const plan = planLiveReceipt(receipt, terminalBaselineIds, steerOwnerId);
     const queuedReceipt = plan.mode === "queued";
@@ -5665,6 +5688,8 @@ ROUTES.push(createSelfModelRoutes({ config: () => cfg, describeInstances }));
 void warmAiCatalog();
 // Same for the gateway's model pricing directory: the synchronous speech/realtime readout uses the last answer.
 void warmModelDirectory();
+// Warm the public offers table alongside the model directory so the synchronous live-settings read has live Seed2.2 availability.
+void warmActionBrainDirectory();
 ROUTES.push(createGatewayAccountRoutes({ config: () => cfg }));
 ROUTES.push(createCloudInboxRoutes());
 ROUTES.push(createTranscribeRoutes({

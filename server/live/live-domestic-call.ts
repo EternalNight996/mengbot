@@ -103,6 +103,8 @@ export interface DomesticHandoff {
   callId?: string;
   /** Present when the handoff is a Seeduplex function call through the action bridge rather than a MOSS delegation. */
   tool?: string;
+  /** Gateway relay protocol when this call is running on the MengBot aggregate (absent for vendor-direct calls). */
+  gatewayProtocol?: string;
   /** Soft timeout: after this the page shows "still working", but the bridge keeps waiting up to patienceMs. */
   patienceMs?: number;
   /** Aborted when the person cancels/takes over (reason "user-cancel") or the call/reconnect ends waiting ("call-ended"/"reconnect"). */
@@ -110,6 +112,9 @@ export interface DomesticHandoff {
   /** Coarse, content-free stage reports derived from the chat store while the delegate waits. */
   onProgress?: (progress: LiveDelegateProgress) => void;
 }
+
+/** A deliberate, user-safe refusal from the bot backend (for example the catalogued action brain is unavailable). */
+export class LiveDelegateRefusal extends Error {}
 
 /** What the bridge reports when a domestic call is over, exactly once per accepted renderer socket. */
 export interface DomesticCallEnd {
@@ -511,6 +516,7 @@ export class DomesticLiveCalls {
             botId: target.botId, threadId: target.threadId, delegationId: id,
             objective: item.request, context: [], timeoutMs: toolTimeoutMs, patienceMs: toolPatienceMs,
             callId, tool: MENGBOT_OPERATE_TOOL_NAME, signal: controller.signal,
+            ...(config.gateway ? { gatewayProtocol: config.gateway.protocol } : {}),
             onProgress: (progress: LiveDelegateProgress) => {
               if (record.cancelled || record.done) return;
               record.tracker.progress(progress);
@@ -555,7 +561,7 @@ export class DomesticLiveCalls {
             forgetTask(record);
             latency.mark("tool.delegate_failed", { since: ["tool.call_received", "tool.delegate_started"], fields: { seq: record.seq } });
             log(`[live] tool call failed: ${outcome.error instanceof Error ? outcome.error.message : String(outcome.error)}`);
-            return { callId: id, ok: false, text: "执行时出错了，这次请求没有完成。" };
+            return { callId: id, ok: false, text: outcome.error instanceof LiveDelegateRefusal ? outcome.error.message : "执行时出错了，这次请求没有完成。" };
           }
           const text = typeof outcome.value === "string" ? outcome.value.trim() : "";
           if (!text) {

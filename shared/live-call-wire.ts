@@ -147,6 +147,26 @@ export interface LiveCameraCapability {
 
 /** What a message sent during a live call does when the bot is already busy with a turn. */
 export type LiveCallFollowUp = "steer" | "queue";
+export type LiveActionBrainMode = "auto" | "off";
+/** One official CNY price component exactly as the model directory declared it. */
+export interface LiveActionBrainPriceComponent {
+  readonly meter: string;
+  readonly label?: string;
+  readonly priceCny: number;
+  readonly unit: string;
+}
+/** Read-only status of the Live call's desktop action brain (Seed2.2, selected from the aggregate catalogues). */
+export interface LiveActionBrainCapability {
+  readonly mode: LiveActionBrainMode;
+  readonly model: string;
+  readonly available: boolean;
+  readonly protocol?: string;
+  readonly price?: string;
+  readonly official?: boolean;
+  readonly markupPercent?: number;
+  readonly components?: readonly LiveActionBrainPriceComponent[];
+  readonly reason?: string;
+}
 /**
  * Whether a refusal or drop reason is the gateway saying the account cannot pay (HTTP 402 / insufficient balance).
  * Such a drop is never reported as a network fault: the gateway closes the socket itself once a metered tick fails.
@@ -194,4 +214,6 @@ export interface LiveSettings {
   cameraMode?: boolean;
   /** Read-only: the aggregate camera line's directory availability and price, for the settings switch and notice. */
   camera?: LiveCameraCapability;
+  /** Live action brain (default auto): Seed2.2 from the aggregate directory, its official price and availability. */
+  actionBrain?: LiveActionBrainCapability;
 }

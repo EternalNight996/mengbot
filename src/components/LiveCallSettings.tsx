@@ -22,6 +22,7 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const typedHintId = useId();
   const cameraHintId = useId();
+  const actionBrainHintId = useId();
   // Stable, so this callback ref runs once when the popover mounts, not on every save.
   const focusOnOpen = useCallback((dialog: HTMLDivElement | null) => {
     dialog?.querySelector<HTMLElement>("select, input, button")?.focus();
@@ -44,8 +45,12 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
   const cameraAvailable = camera?.available === true;
   const cameraUsable = cameraAggregate && cameraAvailable;
   const cameraPrice = camera?.price?.trim();
+  // Action brain (default auto): Seed2.2 from the aggregate directory; its own status is unavailable when it cannot run.
+  const actionBrain = live.actionBrain;
+  const actionBrainOn = actionBrain?.mode !== "off";
+  const actionBrainPrice = actionBrain?.price?.trim();
 
-  const save = async (patch: Partial<Pick<LiveSettings, "voice" | "readTypedReplies" | "idleMinutes" | "cameraMode">>) => {
+  const save = async (patch: Partial<Pick<LiveSettings, "voice" | "readTypedReplies" | "idleMinutes" | "cameraMode">> & { actionBrain?: "auto" | "off" }) => {
     setSaving(true);
     setError(null);
     try {
@@ -137,6 +142,34 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
           {cameraPrice && (
             <div data-live-camera-price className="break-words text-[11.5px] leading-4 text-ink-tertiary">
               {cameraPrice} · 按实际收到的画面帧计
+            </div>
+          )}
+        </div>
+      )}
+      {actionBrain && (
+        <div data-live-action-brain data-action-brain-mode={actionBrain.mode} data-action-brain-model={actionBrain.model} data-action-brain-available={actionBrain.available ? "true" : "false"} className="flex flex-col gap-1 border-t border-hairline/60 pt-2">
+          <label className="flex items-center justify-between gap-2">
+            <span className="text-ink-secondary">行动大脑（通话桌面操作）</span>
+            <input
+              type="checkbox"
+              role="switch"
+              data-live-action-brain-toggle
+              checked={actionBrainOn}
+              disabled={saving}
+              aria-describedby={actionBrainHintId}
+              onChange={(event) => void save({ actionBrain: event.target.checked ? "auto" : "off" })}
+            />
+          </label>
+          <div id={actionBrainHintId} data-live-action-brain-status={!actionBrainOn ? "off" : actionBrain.available ? "on" : "unavailable"} className="break-words text-[11.5px] leading-4 text-ink-tertiary">
+            {!actionBrainOn
+              ? "已关闭：语音通话的电脑操作沿用机器人当前选择的模型，不会自动切换到 Seed2.2。"
+              : actionBrain.available
+                ? `已开启：语音仍走 Seeduplex；桌面/电脑任务由 ${actionBrain.model} 规划（目录协议 ${actionBrain.protocol ?? "未声明"}），再交现有本地工具执行并逐项审批。`
+                : `不可用：${actionBrain.reason ?? "行动大脑当前不可用"}。不会改用其他模型执行；可关闭行动大脑或稍后重试。`}
+          </div>
+          {actionBrainPrice && (
+            <div data-live-action-brain-price className="break-words text-[11.5px] leading-4 text-ink-tertiary">
+              {actionBrainPrice}
             </div>
           )}
         </div>

@@ -200,3 +200,58 @@ describe("camera mode switch: default off, directory-gated, explicit opt-in", ()
     expect(host.querySelector("[data-live-camera-toggle]")).toBeNull();
   });
 });
+
+describe("action brain settings: Seed2.2 from directory, default auto, explicit off", () => {
+  const ACTION_MODEL = "doubao-seed-2-2-turbo-261215";
+  const ACTION_PRICE = "官方原价（0 加价）：非音频输入 ¥3/百万 tokens · 音频输入 ¥45/百万 tokens · 非音频缓存命中 ¥0.15/百万 tokens · 音频缓存命中 ¥2.25/百万 tokens · 文本输出 ¥15/百万 tokens · 缓存存储/小时 ¥0.017/百万 tokens·小时；按实际 tokens 扣余额";
+  const withBrain = (actionBrain: NonNullable<LiveSettings["actionBrain"]>): LiveSettings => ({
+    ...baseLive, liveEndpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime/volc-duplex", liveModel: DUPLEX_MODEL, voice: SEED_VOICES[0]!.id,
+    activeVoice: { track: "seeduplex", providerName: "MengBot 聚合 · Seeduplex", model: DUPLEX_MODEL, voices: SEED_VOICES }, actionBrain,
+  });
+  it("defaults to auto, shows the current action model/protocol, official CNY breakdown and calls only actionBrain=off when switched off", async () => {
+    await render(withBrain({ mode: "auto", model: ACTION_MODEL, protocol: "openai-chat", available: true, price: ACTION_PRICE, official: true, markupPercent: 0 }), { source: "mb", model: DUPLEX_MODEL, modelLabel: DUPLEX_MODEL, price: TOKENS_PRICE });
+    const wrap = host.querySelector("[data-live-action-brain]")!;
+    expect(wrap.getAttribute("data-action-brain-mode")).toBe("auto");
+    expect(wrap.getAttribute("data-action-brain-model")).toBe(ACTION_MODEL);
+    expect(wrap.getAttribute("data-action-brain-available")).toBe("true");
+    const toggle = host.querySelector<HTMLInputElement>("[data-live-action-brain-toggle]")!;
+    expect(toggle.checked).toBe(true);
+    expect(toggle.disabled).toBe(false);
+    expect(host.querySelector("[data-live-action-brain-status]")?.getAttribute("data-live-action-brain-status")).toBe("on");
+    const text = wrap.textContent ?? "";
+    expect(text).toContain("语音仍走 Seeduplex");
+    expect(text).toContain(ACTION_MODEL);
+    expect(text).toContain("openai-chat");
+    expect(text).toContain("现有本地工具");
+    expect(text).toContain("审批");
+    expect(host.querySelector("[data-live-action-brain-price]")?.textContent).toBe(ACTION_PRICE);
+    await act(async () => { toggle.click(); await settle(); });
+    await vi.waitFor(() => expect(settingsPatches).toEqual([{ actionBrain: "off" }]));
+  });
+  it("shows unavailable with the directory reason and price, never claims another model, while still allowing the explicit opt-out", async () => {
+    await render(withBrain({ mode: "auto", model: ACTION_MODEL, protocol: "openai-chat", available: false, reason: "上游未开通", price: ACTION_PRICE }), { source: "mb", model: DUPLEX_MODEL, modelLabel: DUPLEX_MODEL, price: TOKENS_PRICE });
+    expect(host.querySelector("[data-live-action-brain]")?.getAttribute("data-action-brain-available")).toBe("false");
+    const status = host.querySelector("[data-live-action-brain-status]")!;
+    expect(status.getAttribute("data-live-action-brain-status")).toBe("unavailable");
+    expect(status.textContent).toContain("不可用：上游未开通");
+    expect(status.textContent).toContain("不会改用其他模型执行");
+    expect(status.textContent).not.toContain("已开启");
+    expect(host.querySelector("[data-live-action-brain-price]")?.textContent).toBe(ACTION_PRICE);
+    const toggle = host.querySelector<HTMLInputElement>("[data-live-action-brain-toggle]")!;
+    expect(toggle.checked).toBe(true);
+    expect(toggle.disabled).toBe(false);
+    await act(async () => { toggle.click(); await settle(); });
+    await vi.waitFor(() => expect(settingsPatches).toEqual([{ actionBrain: "off" }]));
+  });
+  it("off explicitly keeps the bot's own selected model and can be turned back to auto", async () => {
+    await render(withBrain({ mode: "off", model: ACTION_MODEL, protocol: "openai-chat", available: true, price: ACTION_PRICE }), { source: "mb", model: DUPLEX_MODEL, modelLabel: DUPLEX_MODEL, price: TOKENS_PRICE });
+    const status = host.querySelector("[data-live-action-brain-status]")!;
+    expect(status.getAttribute("data-live-action-brain-status")).toBe("off");
+    expect(status.textContent).toContain("沿用机器人当前选择的模型");
+    expect(status.textContent).not.toContain("已开启");
+    const toggle = host.querySelector<HTMLInputElement>("[data-live-action-brain-toggle]")!;
+    expect(toggle.checked).toBe(false);
+    await act(async () => { toggle.click(); await settle(); });
+    await vi.waitFor(() => expect(settingsPatches).toEqual([{ actionBrain: "auto" }]));
+  });
+});

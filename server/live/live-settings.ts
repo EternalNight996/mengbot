@@ -11,6 +11,7 @@ import type { DomesticGatewayTransport } from "./live-domestic.ts";
 import type { LiveCameraCapability } from "../../shared/live-call-wire.ts";
 import { aggregateEntries, gatewayCredential, resolveAiModel } from "../ai-model-resolver.ts";
 import { availableSelfModelTypes, configuredBaseOfferedModelIds, declaredSelfModelType } from "../self-model-types.ts";
+import { resolveActionBrain } from "./action-brain.ts";
 
 export const LIVE_IDLE_MINUTES_DEFAULT = 5;
 
@@ -344,6 +345,8 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
   const voiceTarget = ownNative ? liveDomesticSettings(cfg) : mb ? mbTarget : domestic ? liveDomesticSettings(cfg) : null;
   const activeVoice = activeVoiceFor(voiceTarget);
   const allowCallActions = cfg.live?.allowCallActions;
+  // Internal routing fields (instanceId/selection) never cross the wire: only the model id, public price and reason do.
+  const { selection: _actionBrainSelection, ...actionBrain } = resolveActionBrain(cfg);
   return {
     configured: ownNative ? liveSetupProblem(cfg) === null : fixed && !resolved?.ok ? false : mb ? mbConfigured : liveSetupProblem(cfg) === null,
     ...(key ? { keySource: key.source } : {}),
@@ -363,6 +366,7 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
     callFollowUp: liveCallFollowUp(cfg.live?.callFollowUp),
     ...(cfg.live?.cameraMode === true ? { cameraMode: true } : {}),
     // Camera line status is for the settings switch and notice; only an aggregate credential can dial it.
-    ...(gatewayCredential(cfg) ? { camera: liveCameraCapability(cfg) } : {}),
+    // Catalogue-backed read-only rows are shown only when this workspace has a gateway credential (same gate as camera).
+    ...(gatewayCredential(cfg) ? { camera: liveCameraCapability(cfg), actionBrain } : {}),
   };
 }

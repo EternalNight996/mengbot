@@ -29,6 +29,8 @@ export interface ModelPricingComponent {
 /** Per-model pricing as the gateway declares it under `pricing`. Components keep their declared order. */
 export interface ModelPricing {
   readonly unit?: string;
+  /** ISO money code declared by the directory, for example CNY. */
+  readonly currency?: string;
   /** `official_tokens` (Seeduplex), `official_voice_video` (SeedRealtime), `active_standby` (MOSS), ... */
   readonly billingMode?: string;
   readonly official?: boolean;
@@ -122,12 +124,15 @@ export function pricingFromApi(input: unknown, billingHint?: string): ModelPrici
   const hint = safe(billingHint, PROTOCOL, 40) || undefined;
   const billingMode = safe(raw.billing_mode, PROTOCOL, 40) || hint;
   const summary = text(tiered?.summary, 240) || undefined;
-  const official = typeof raw.official === "boolean" ? raw.official : undefined;
-  const markupPercent = money(raw.markup_percent);
+  const standard = record(raw.standard);
+  const official = typeof raw.official === "boolean" ? raw.official : typeof standard?.official === "boolean" ? standard.official : undefined;
+  const markupPercent = money(raw.markup_percent) ?? money(standard?.markup_percent);
+  const currency = safe(raw.currency, UNIT, 12) || undefined;
   // A price needs at least one readable number or tier; a bare unit or billing hint is not a price.
   if (!components.length && !tiers.length && perUnit === undefined && !summary) return undefined;
   return {
     ...(unit ? { unit } : {}),
+    ...(currency ? { currency } : {}),
     ...(billingMode ? { billingMode } : {}),
     ...(official !== undefined ? { official } : {}),
     ...(markupPercent !== undefined ? { markupPercent } : {}),

@@ -59,7 +59,11 @@ function deps(overrides: Partial<LiveRouteDeps> = {}): LiveRouteDeps & { saved: 
     settings: () => ({ configured: true, voice: "marin", readTypedReplies: true, idleMinutes: 5 }),
     saveSettings: vi.fn(async (patch: SettingsPatch): Promise<LiveSettings> => {
       saved.push(patch);
-      return { configured: true, voice: "marin", readTypedReplies: true, idleMinutes: 5, ...patch };
+      const { actionBrain: actionBrainMode, ...rest } = patch;
+      return {
+        configured: true, voice: "marin", readTypedReplies: true, idleMinutes: 5, ...rest,
+        ...(actionBrainMode ? { actionBrain: { mode: actionBrainMode, model: "doubao-seed-2-2-turbo-261215", available: false, reason: "test fixture" } } : {}),
+      };
     }),
     ...overrides,
   };
@@ -152,6 +156,17 @@ describe("live routes", () => {
     expect(await request(d, "PATCH", "/api/live/settings", { cameraMode: false })).toMatchObject({ status: 200, body: { live: { cameraMode: false } } });
     for (const bad of ["true", 1, null, { enabled: true }]) expect((await request(d, "PATCH", "/api/live/settings", { cameraMode: bad })).status, JSON.stringify(bad)).toBe(400);
     expect(d.saved).toEqual([{ cameraMode: true }, { cameraMode: false }]);
+  });
+  it("accepts only actionBrain auto/off in live settings and returns the read-only capability, never the routing selection", async () => {
+    const d = deps();
+    const auto = await request(d, "PATCH", "/api/live/settings", { actionBrain: "auto" });
+    expect(auto).toMatchObject({ status: 200, body: { live: { actionBrain: { mode: "auto", model: "doubao-seed-2-2-turbo-261215", available: false } } } });
+    const autoLive = (auto.body as { live: LiveSettings }).live;
+    expect(autoLive.actionBrain?.price).toBeUndefined();
+    expect((autoLive.actionBrain as unknown as { selection?: unknown }).selection).toBeUndefined();
+    expect(await request(d, "PATCH", "/api/live/settings", { actionBrain: "off" })).toMatchObject({ status: 200, body: { live: { actionBrain: { mode: "off" } } } });
+    for (const bad of ["seed22", "on", true, null, "", { mode: "auto" }]) expect((await request(d, "PATCH", "/api/live/settings", { actionBrain: bad })).status, JSON.stringify(bad)).toBe(400);
+    expect(d.saved).toEqual([{ actionBrain: "auto" }, { actionBrain: "off" }]);
   });
   it("saves an Azure provider, endpoint and deployment, refusing a host the key must not reach", async () => {
     const d = deps();

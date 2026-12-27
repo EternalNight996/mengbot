@@ -66,6 +66,8 @@ export const liveConfigSchema = z.object({
   callFollowUp: z.enum(["steer", "queue"]).optional(),
   // Camera mode: off unless explicitly enabled. On, the MengBot aggregate uses SeedRealtime and declares video in its first frame.
   cameraMode: z.boolean().optional(),
+  // Live action brain: absent/auto uses the catalogued Seed2.2 for action turns; off explicitly keeps the bot's own model.
+  actionBrain: z.enum(["auto", "off"]).optional(),
 });
 
 export interface LiveConfig {
@@ -87,6 +89,8 @@ export interface LiveConfig {
   callFollowUp?: "steer" | "queue";
   /** Camera mode; absent/false is pure voice. Only an explicit true selects SeedRealtime with camera support. */
   cameraMode?: boolean;
+  /** Live action brain routing: absent/auto = Seed2.2 from the live directory; off = follow the bot's own selected model. */
+  actionBrain?: "auto" | "off";
 }
 
 /** Where a key saved now may go: "openai", "azure:<host>", or "domestic:<host>"; null while a host is chosen with no endpoint to tie the key to. */

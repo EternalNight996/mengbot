@@ -254,6 +254,7 @@ import { BOT_API_ENGINE_REFUSAL, BOT_API_TOOLS, BOT_API_PARTS, BOT_API_REFUSAL }
 import { llmThreadTitlesEnabled, generateThreadTitle } from "../thread/thread-title-generate.ts";
 import { turnStartLogLine } from "../turn/turn-log.ts";
 import { routeDirectTurn } from "../turn/turn-route.ts";
+import { pinnedRouteOr, withTurnModelOverride } from "../turn/turn-model-override.ts";
 import { assertModelVariantSupported, memberTurnSelection } from "../member-turn.ts";
 import { spokenLineFields } from "../live/live-call-record.ts";
 import { takeSetupRequest, setupTurnText } from "../setup/setup-request.ts";
@@ -3024,7 +3025,7 @@ export function drainQueuedSendsNow() {
   );
 }
 
-export async function startOrQueueDirectMessage(botId: string, threadId: string, text: string, replyTo?: ReplyTarget, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, via?: "call", callId?: string, dataContext?: DataContext, app?: { context?: string; fromApp?: Message["fromApp"]; pointed?: Message["pointed"] }, mentions?: string[]) {
+export async function startOrQueueDirectMessage(botId: string, threadId: string, text: string, replyTo?: ReplyTarget, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, via?: "call", callId?: string, dataContext?: DataContext, app?: { context?: string; fromApp?: Message["fromApp"]; pointed?: Message["pointed"] }, mentions?: string[], modelOverride?: ModelSelection) {
   const decision = admit("direct", {}, {
     atCapacity: botAtThreadCapacity(botId, threadId),
     threadBusy: threadBusy(botId, threadId),
@@ -3032,6 +3033,8 @@ export async function startOrQueueDirectMessage(botId: string, threadId: string,
     parksBehindCoordination: parksBehindCoordination(botId, threadId),
   });
   if (decision.action === "queue") {
+    // A one-turn action-brain pin cannot be silently lost by parking this message for a later ordinary-model drain.
+    if (modelOverride) throw Object.assign(new Error("行动大脑暂时不能接手：机器人当前正忙或已达并发上限。没有改用其他模型执行；请稍后重试。"), { status: 409, code: "action_brain_busy" });
     const queued = queueSteeredMessage(botId, threadId, text, {
       replyToId: replyTo?.id,
       sendId,
@@ -3046,7 +3049,7 @@ export async function startOrQueueDirectMessage(botId: string, threadId: string,
     });
     return { ok: true as const, queued: true as const, queueId: queued.id, threadId, reason: decision.reason, why: waitWords.queued(threadId, decision.reason) };
   }
-  const message = await startTurn(botId, text, { threadId, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, allowRoomTurnElsewhere: true });
+  const message = await startTurn(botId, text, { threadId, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, allowRoomTurnElsewhere: true, ...(modelOverride ? { modelOverride } : {}) });
   return { ok: true as const, threadId, message };
 }
 
@@ -3140,6 +3143,8 @@ export async function beginTurn(
     goalRunId?: string;
     coordination?: { id: string; resumed: boolean; settle: (outcome: HostTurnResult) => void };
     /** A person's own send: it may run beside a room turn on another thread. */ allowRoomTurnElsewhere?: boolean;
+    /** Server-internal one-turn routing (Live action brain): use this existing instance/model for this turn only. */
+    modelOverride?: ModelSelection;
   },
 ) {
   workspaceMaintenance.assertAvailable(); moveFreeze.assertTurns();
@@ -3166,6 +3171,11 @@ export async function beginTurn(
   // A forced chat takeover replaces the selection; a client employee always runs on its desktop client's engine
   // (keeping the model it already used when the app offers it). Shared with the workbench launch preflight.
   bot = projectTurnEngine(bot, cfg, (id) => registry.get(id));
+  // Live action brain: a trusted server caller may pin THIS turn to an executable catalogued model (for example
+  // Seed2.2 on the aggregate chat instance) without writing the bot's or task's saved model selection. Ordinary
+  // sends never pass this option, so user pins, automatic routing and other chat turns keep their existing behaviour.
+  const modelOverride = opts?.modelOverride;
+  bot = withTurnModelOverride(bot, modelOverride);
   // Execution-layer type gate: a bot/task may explicitly point at an instance model without going through ownChatModels.
   // A model declared realtime (or otherwise not routable as chat) must never be sent as an ordinary chat request.
   const chatTypeRefusal = chatModelTypeRefusal(cfg.instances?.[bot.modelSelection.instanceId], bot.modelSelection.model);
@@ -3277,7 +3287,8 @@ export async function beginTurn(
   const instanceId = instance.instanceId;
   const automated = commsDepth > 0 || opts?.automationSource !== undefined
     || Boolean(opts?.unattended || opts?.cardContinuation || opts?.peerAsk || opts?.coordination || opts?.compactOnly || opts?.computerSelectionContinuation);
-  const route = routeDirectTurn(bot, task, store.activePath(threadId), resolvedImages, instance, automated, quickFallback.refused(instance.instanceId));
+  // A pinned one-turn override is never quick-routed to a different model: it is already the chosen action brain.
+  const route = pinnedRouteOr(modelOverride, () => routeDirectTurn(bot, task, store.activePath(threadId), resolvedImages, instance, automated, quickFallback.refused(instance.instanceId)));
   const { model, effort, variant } = route;
   assertModelVariantSupported({ variant, effort }, instance.adapter.capabilities);
   if (effort && !instance.adapter.capabilities.effortLevels?.includes(effort)) {
