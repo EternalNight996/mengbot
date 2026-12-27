@@ -9,7 +9,7 @@
 import type { CapabilityModelRoute } from "../model-catalog/capability-bundles.ts";
 
 /** Client state machines that can speak a MengBot gateway realtime relay. */
-export type GatewayRealtimeDriver = "moss" | "seeduplex" | "seed-realtime";
+export type GatewayRealtimeDriver = "moss" | "seeduplex" | "seed-realtime" | "qwen-live";
 
 export interface RealtimeCatalogSource {
   /** Capability default model (the relay the gateway picked first). */
@@ -71,6 +71,7 @@ export function gatewayRealtimeDriver(protocol: string | undefined, declaredDriv
   if (p === "moss-live" || p === "moss" || d === "moss-live" || d === "moss") return "moss";
   if (p === "seeduplex" || d === "seeduplex") return "seeduplex";
   if (p === "seed-realtime" || p === "volc-realtime" || d === "volc-realtime" || d === "seed-realtime") return "seed-realtime";
+  if (p === "qwen-live" || d === "qwen-live") return "qwen-live";
   return null;
 }
 
@@ -139,6 +140,8 @@ export function classifyGatewayRealtime(source: RealtimeCatalogSource, model: st
     reason = "网关未声明完整的 SeedRealtime 线路参数（路径或 wire model）";
   } else if (driver === "seed-realtime" && supportsVideo === false) {
     reason = "目录声明该 SeedRealtime 线路不支持摄像头画面";
+  } else if (driver === "qwen-live" && (!path || !wireModel)) {
+    reason = "网关未声明完整的 Qwen-Audio-Live 线路参数（路径或前台 wire model）";
   }
   return {
     protocol: announced,

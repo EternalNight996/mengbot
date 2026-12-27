@@ -24,7 +24,7 @@ export type DomesticLiveProviderId = "mengbot" | "moss" | "dashscope" | "zhipu" 
  * "seed-realtime": 豆包 Doubao-Seed-Realtime-1.0 audio + camera JPEG frames on one JSON WebSocket
  * (`session.create` with `video`, `input_audio_buffer.append`, `input_image_buffer.append`). MengBot's aggregate
  * reaches it through its gateway relay with a Bearer key; the vendor-direct path speaks the same wire with X-Api-Key. */
-export type DomesticLiveProtocol = "openai-ws" | "moss" | "seeduplex" | "seed-realtime";
+export type DomesticLiveProtocol = "openai-ws" | "moss" | "seeduplex" | "seed-realtime" | "qwen-live";
 
 export interface DomesticLiveProvider {
   readonly id: DomesticLiveProviderId;

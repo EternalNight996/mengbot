@@ -27,6 +27,7 @@ import {
 } from "./live-seeduplex.ts";
 import { DoubaoAvSession, defaultDoubaoAvConnect, type DoubaoAvSessionEvent, type DoubaoAvSocket } from "./doubao-realtime.ts";
 import { DOUBAO_AV_INPUT_RATE, DOUBAO_AV_OUTPUT_RATE, doubaoAvSessionCreate } from "../../shared/doubao-realtime-wire.ts";
+import { QWEN_LIVE_CLOSE_ACK_MS, QWEN_LIVE_INPUT_RATE, QWEN_LIVE_OUTPUT_RATE, qwenLiveAudioAppend, qwenLiveMuteFrame, qwenLiveSessionClose, qwenLiveSessionUpdate, readQwenLiveEvent } from "../../shared/qwen-live-wire.ts";
 
 /** The slice of a WebSocket this module needs; a test passes a fake one. */
 export interface DomesticSocket {
@@ -193,6 +194,13 @@ export function domesticEffectiveProvider(config: DomesticSessionConfig): Domest
   // A gateway relay only exists on the aggregate provider; never borrow it for a vendor-direct session.
   if (base.id !== "mengbot") return undefined;
   if (gateway.protocol === "moss") return base;
+  if (gateway.protocol === "qwen-live") {
+    return {
+      ...base, protocol: "qwen-live", name: gateway.name?.trim() || "MengBot 聚合 · 千问实时语音",
+      endpoint: (gateway.endpoint ?? "").trim(), model: (gateway.wireModel ?? "").trim(),
+      inputRate: QWEN_LIVE_INPUT_RATE, outputRate: QWEN_LIVE_OUTPUT_RATE, voices: [], unavailable: undefined,
+    };
+  }
   const seeduplex = domesticLiveProvider("volcengine")!;
   const av = gateway.protocol === "seed-realtime";
   return {
@@ -213,12 +221,12 @@ export function domesticEffectiveProvider(config: DomesticSessionConfig): Domest
 
 export function domesticEndpoint(config: DomesticSessionConfig, provider = domesticEffectiveProvider(config)): string {
   // A native protocol is pinned to the vendor contract it was written for; gateway relays dial only their declared route.
-  if (provider?.protocol === "seeduplex" || provider?.protocol === "seed-realtime") return provider.endpoint;
+  if (provider?.protocol === "seeduplex" || provider?.protocol === "seed-realtime" || provider?.protocol === "qwen-live") return provider.endpoint;
   return (config.endpoint?.trim() || provider?.endpoint || "").trim();
 }
 
 export function domesticModel(config: DomesticSessionConfig, provider = domesticEffectiveProvider(config)): string {
-  if (provider?.protocol === "seeduplex" || provider?.protocol === "seed-realtime") return provider.model;
+  if (provider?.protocol === "seeduplex" || provider?.protocol === "seed-realtime" || provider?.protocol === "qwen-live") return provider.model;
   return (config.model?.trim() || provider?.model || "").trim();
 }
 
@@ -237,7 +245,7 @@ export function domesticAddressProblem(config: DomesticSessionConfig): string | 
   const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost";
   if (url.protocol !== "wss:" && !(url.protocol === "ws:" && loopback)) return `${provider.name}'s address must start with wss://.`;
   if (url.username || url.password) return `${provider.name}'s address must not carry a username or password.`;
-  const pinnedWire = provider.protocol === "seeduplex" || provider.protocol === "seed-realtime";
+  const pinnedWire = provider.protocol === "seeduplex" || provider.protocol === "seed-realtime" || provider.protocol === "qwen-live";
   if (pinnedWire && (url.toString() !== provider.endpoint || url.search || url.hash)) {
     return config.gateway
       ? `${provider.name} 只能使用网关为该模型声明的实时线路地址。`
@@ -257,7 +265,7 @@ export function domesticUrl(config: DomesticSessionConfig): string {
   const provider = domesticEffectiveProvider(config)!;
   const address = domesticEndpoint(config, provider);
   // Seeduplex/SeedRealtime take the model inside session.create: no ?model= query, no key in the URL.
-  if (provider.protocol === "seeduplex" || provider.protocol === "seed-realtime") return address;
+  if (provider.protocol === "seeduplex" || provider.protocol === "seed-realtime" || provider.protocol === "qwen-live") return address;
   const model = domesticModel(config, provider);
   const url = new URL(address);
   if (model && !url.searchParams.has("model")) url.searchParams.set("model", model);
@@ -266,6 +274,7 @@ export function domesticUrl(config: DomesticSessionConfig): string {
 
 export function domesticHeaders(config: DomesticSessionConfig): Record<string, string> {
   const provider = domesticEffectiveProvider(config);
+  if (provider?.protocol === "qwen-live") return { authorization: `Bearer ${config.key.trim()}` };
   if (provider?.protocol === "seeduplex" || provider?.protocol === "seed-realtime") {
     // Only a vendor-direct session sends the speech key as X-Api-Key. A gateway relay authenticates
     // the MengBot gateway token exactly as the other gateway relays do, and never forwards it as X-Api-Key.
@@ -304,6 +313,9 @@ export function domesticOpeningFrame(config: DomesticSessionConfig): string {
       ...(Array.isArray(config.tools) && config.tools.length ? { tools: config.tools } : {}),
     }));
   }
+  if (provider.protocol === "qwen-live") {
+    return qwenLiveSessionUpdate({ model: domesticModel(config, provider), instructions: config.instructions });
+  }
   const session: Record<string, unknown> = {
     modalities: ["audio", "text"],
     input_audio_format: "pcm16",
@@ -328,6 +340,7 @@ export function domesticGreetingFrame(text: string, eventId = "mengbot-greeting"
 /** Frames that carry a reply's audio, and the ones that end a reply, per protocol. */
 export function domesticAudioFrame(protocol: DomesticLiveProvider["protocol"], pcm: Buffer): string | Buffer {
   if (protocol === "seeduplex") return seeduplexAudioAppend(pcm) ?? "";
+  if (protocol === "qwen-live") return qwenLiveAudioAppend(pcm) ?? "";
   return protocol === "moss" ? pcm : JSON.stringify({ type: "input_audio_buffer.append", audio: pcm.toString("base64") });
 }
 
@@ -1158,6 +1171,7 @@ export async function openDomesticSession(
   if (problem) throw new Error(problem);
   // Seeduplex is a different wire protocol, not an OpenAI-compatible dialect: it has its own session lifecycle.
   if (provider.protocol === "seeduplex") return openSeeduplexSession(config, provider, onEvent, deps);
+  if (provider.protocol === "qwen-live") return openQwenLiveSession(config, provider, onEvent, deps);
   // Doubao-Seed-Realtime-1.0 (audio + camera JPEG frames): the standalone AV connector speaks this wire.
   if (provider.protocol === "seed-realtime") return openSeedRealtimeSession(config, provider, onEvent, deps);
   // MOSS-Live has its own attach/configure/receipt state machine, kept apart from the OpenAI-compatible path.
@@ -1500,6 +1514,120 @@ async function openSeeduplexSession(
       const ackTimer = setTimeout(() => { if (finishClose === finish) stopClosing(); }, SEEDUPLEX_CLOSE_ACK_MS);
       ackTimer.unref();
       try { socket.send(seeduplexSessionClose()); } catch { stopClosing(); }
+    },
+  };
+}
+
+/**
+ * 千问 Qwen-Audio-Live（protocol qwen-live，MengBot 网关聚合）：原生 Qwen JSON 事件。
+ * ws open → 等上游 session.created → session.update（前台模型/指令/duplex）→ session.updated → ready。
+ * 上行 session.input_audio.append（16k PCM16 base64），下行 session.output_audio.delta（24k PCM16LE base64）
+ * 与 input/output_transcript.delta。不是 OpenAI Realtime，也不发送 Seeduplex/MOSS 的帧。
+ */
+async function openQwenLiveSession(
+  config: DomesticSessionConfig,
+  provider: DomesticLiveProvider,
+  onEvent: (event: DomesticEvent) => void,
+  deps: DomesticDeps,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<DomesticSession> {
+  const connect = deps.connect ?? defaultConnect;
+  const log = deps.log ?? (() => {});
+  const endpoint = domesticEndpoint(config, provider);
+  const model = domesticModel(config, provider);
+  const socket = connect(domesticUrl(config), domesticHeaders(config));
+  const refusal = watchRefusal(socket, provider, log);
+  let opened = false, updateSent = false, ready = false, closed = false, closing = false, muted = false;
+  let sessionId = "";
+  let finishClose: (() => void) | null = null;
+  let resolveReady!: () => void;
+  let rejectReady!: (error: Error) => void;
+  const readiness = new Promise<void>((resolve, reject) => { resolveReady = resolve; rejectReady = reject; });
+  void readiness.catch(() => { /* observed through await below */ });
+  const refuseBeforeReady = (reason: string): void => {
+    if (closed) return;
+    closed = true; rejectReady(new Error(reason));
+    try { socket.close(1000, "session refused"); } catch { /* already gone */ }
+  };
+  const stopClosing = (): void => { const finish = finishClose; finishClose = null; finish?.(); };
+  socket.on("message", (data, isBinary) => {
+    if (closed || isBinary) return;
+    const event = readQwenLiveEvent(data);
+    if (!event || event.kind === "ignored") return;
+    if (closing) { if (event.kind === "closed" || event.kind === "error") stopClosing(); return; }
+    if (!ready) {
+      if (event.kind === "created" && !updateSent) {
+        updateSent = true;
+        sessionId = event.session ?? "";
+        try { socket.send(domesticOpeningFrame(config)); }
+        catch (error) { refuseBeforeReady(`${provider.name} 无法配置会话：${error instanceof Error ? error.message : String(error)}`); }
+        return;
+      }
+      if (event.kind === "updated") {
+        ready = true;
+        log(`[live] ${provider.name} session updated${event.session ? ` id=${event.session.slice(0, 80)}` : ""}`);
+        onEvent({ kind: "ready", session: event.session ?? sessionId });
+        resolveReady();
+      } else if (event.kind === "error") refuseBeforeReady(`${provider.name} 拒绝了会话：${event.message}${event.code ? `（${event.code}）` : ""}`);
+      else if (event.kind === "closed") refuseBeforeReady(`${provider.name} 在会话建立前关闭了连接。`);
+      return;
+    }
+    switch (event.kind) {
+      case "created": case "updated": case "usage": return;
+      case "audio": onEvent({ kind: "audio", pcm: event.pcm }); return;
+      case "transcript": if (event.delta) onEvent({ kind: "transcript", role: event.role, text: event.delta, delta: true }); return;
+      case "closed": closed = true; onEvent({ kind: "ended", reason: `${provider.name} 已结束本次通话。` }); return;
+      case "error": closed = true; try { socket.close(1000, "provider error"); } catch { /* gone */ } onEvent({ kind: "ended", reason: `${provider.name} 错误：${event.message}${event.code ? `（${event.code}）` : ""}` }); return;
+    }
+  });
+  socket.on("error", (error) => {
+    if (closed) return;
+    if (closing) { stopClosing(); return; }
+    if (!ready) { refuseBeforeReady(`无法连接 ${provider.name}：${error.message}`); return; }
+    closed = true; log(`[live] ${provider.name} socket error: ${error.message}`);
+    onEvent({ kind: "ended", reason: `${provider.name} 中断了通话：${error.message}` });
+  });
+  socket.on("close", (code, reason) => {
+    if (closed) return;
+    if (closing) { stopClosing(); return; }
+    if (!ready) { closed = true; rejectReady(new Error(`${provider.name} 在会话建立前关闭了连接（代码 ${code}）。`)); return; }
+    closed = true;
+    const textReason = reason.toString("utf8").trim();
+    onEvent({ kind: "ended", reason: textReason || `${provider.name} 结束了通话（代码 ${code}）。` });
+  });
+  try {
+    const handshake = await waitForOpen(socket, timeoutMs, () => refusal.current);
+    if (!handshake.ok) {
+      const reason = (await refusedReason(refusal, provider)) ?? connectReason(provider, handshake.reason);
+      closed = true; try { socket.close(1000, "connect refused"); } catch { /* gone */ } throw new Error(reason);
+    }
+    opened = true;
+  } catch (error) {
+    closed = true; try { socket.close(1000, "connect failed"); } catch { /* gone */ }
+    throw error instanceof Error ? error : new Error(String(error));
+  }
+  const timer = setTimeout(() => refuseBeforeReady(`${provider.name} 已连接，但 ${Math.round(timeoutMs / 1000)} 秒内没有完成 session.created → session.update → session.updated。`), timeoutMs);
+  timer.unref();
+  try { await readiness; } finally { clearTimeout(timer); }
+  const live = (): boolean => opened && ready && !closed && !closing && socket.readyState === OPEN;
+  return {
+    provider, endpoint, model,
+    sendPcm(pcm) { if (!live() || muted) return; const frame = qwenLiveAudioAppend(pcm); if (frame) socket.send(frame); },
+    acknowledgePlayed() { /* Qwen-Live has no per-chunk playback receipt. */ },
+    completeReply() { /* Qwen-Live has no whole-reply receipt. */ },
+    interrupt() { /* Native protocol currently exposes no documented response.cancel on this wire. */ },
+    commentary() { /* Delegation/commentary handled by apiserver/Responses mode; client tool bridge not enabled yet. */ },
+    thinking() { /* not enabled in client-delegation MVP */ },
+    cancelDelegation() { /* not enabled in client-delegation MVP */ },
+    setMuted(next) { if (!live() || muted === next) return; socket.send(qwenLiveMuteFrame(next)); muted = next; },
+    close(reason = "MengBot hung up") {
+      if (closed || closing) return;
+      if (!ready) { closed = true; try { socket.close(1000, reason.slice(0, 100)); } catch { /* gone */ } return; }
+      closing = true; let finished = false;
+      const finish = (): void => { if (finished) return; finished = true; clearTimeout(ackTimer); closed = true; closing = false; try { socket.close(1000, reason.slice(0, 100)); } catch { /* gone */ } };
+      finishClose = finish;
+      const ackTimer = setTimeout(() => { if (finishClose === finish) stopClosing(); }, QWEN_LIVE_CLOSE_ACK_MS); ackTimer.unref();
+      try { socket.send(qwenLiveSessionClose()); } catch { stopClosing(); }
     },
   };
 }
