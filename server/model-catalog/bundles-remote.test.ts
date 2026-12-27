@@ -6,6 +6,7 @@ import {
   mergeBundles,
   remoteBundleFromCatalog,
   DEFAULT_CATALOG_URL,
+  CATALOG_FAILURE_TTL_MS,
 } from "./bundles-remote.ts";
 
 const catalog = (capabilities: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
@@ -92,6 +93,32 @@ describe("the bundle source", () => {
 
     const rubbish = createBundleSource({ fetchImpl: (async () => new Response("<html>", { status: 200 })) as never });
     expect(await rubbish.bundles()).toBe(VENDOR_BUNDLES);
+  });
+
+  it("retries a failed boot lookup after the short failure window and keeps the last good gateway table", async () => {
+    let fail = true;
+    const fetchImpl = vi.fn(async () => {
+      if (fail) throw new Error("offline");
+      return jsonResponse(catalog({ chat: { base_url: "https://apikey.mengbot.com.cn/api/v1", model: "mengbot-deepseek-flash" } }));
+    });
+    let now = 1_000;
+    const source = createBundleSource({ fetchImpl: fetchImpl as never, url: DEFAULT_CATALOG_URL, now: () => now });
+    expect(await source.bundles()).toBe(VENDOR_BUNDLES);
+    expect(source.origin?.()).toBe("static");
+
+    now += CATALOG_FAILURE_TTL_MS;
+    fail = false;
+    const recovered = await source.bundles();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(recovered[0]?.capabilities.chat?.model).toBe("mengbot-deepseek-flash");
+    expect(source.origin?.()).toBe("aggregate");
+
+    fail = true;
+    now += 6 * 60 * 1000;
+    const stale = await source.bundles();
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(stale[0]?.capabilities.chat?.model).toBe("mengbot-deepseek-flash");
+    expect(source.origin?.()).toBe("aggregate");
   });
 
   it("asks once when two screens open together, and asks again after invalidate", async () => {

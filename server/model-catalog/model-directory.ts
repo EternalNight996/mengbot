@@ -12,8 +12,8 @@ export const MODELS_DIRECTORY_URL_ENV = "MB_MODEL_DIRECTORY_URL";
 
 /** How long one good answer is reused. */
 export const MODEL_DIRECTORY_TTL_MS = 5 * 60_000;
-/** A failed read is remembered briefly, so an unreachable gateway is not asked on every settings render. */
-export const MODEL_DIRECTORY_FAILURE_TTL_MS = 30_000;
+/** A failed read is remembered only briefly, so a boot-time network blip heals on the next refresh. */
+export const MODEL_DIRECTORY_FAILURE_TTL_MS = 3_000;
 /** A slow directory never holds up boot, a settings screen or a live call. */
 export const MODEL_DIRECTORY_TIMEOUT_MS = 3_000;
 

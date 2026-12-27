@@ -435,8 +435,8 @@ import { createMediaGenerator, imageChatAvailable, mediaSettings, videoGeneratio
 import { createVendorBundleRoutes } from "./routes/vendor-bundles.ts";
 import { createAiModelRoutes } from "./routes/ai-models.ts";
 import { createSelfModelRoutes } from "./routes/self-models.ts";
-import { warmAiCatalog } from "./ai-model-resolver.ts";
-import { warmModelDirectory } from "./model-catalog/model-directory.ts";
+import { aiCatalogSnapshot, warmAiCatalog } from "./ai-model-resolver.ts";
+import { peekModelDirectory, warmModelDirectory } from "./model-catalog/model-directory.ts";
 import { createGatewayAccountRoutes } from "./routes/gateway-account.ts";
 import { createCloudInboxRoutes } from "./routes/cloud-inbox.ts";
 import { createTranscribeRoutes, resolveTranscription } from "./routes/transcribe.ts";
@@ -5683,13 +5683,19 @@ ROUTES.push(createAiModelRoutes({ liveModels: (instanceId) => {
 } }));
 // Unified read-only projection of self-configured models (instances + native speech/image/video/live/decider adapters).
 ROUTES.push(createSelfModelRoutes({ config: () => cfg, describeInstances }));
-// Warm the real aggregate catalogue once so the synchronous resolver (Live calls) can answer
-// immediately; a slow gateway never blocks boot.
-void warmAiCatalog();
-// Same for the gateway's model pricing directory: the synchronous speech/realtime readout uses the last answer.
-void warmModelDirectory();
-// Warm the public offers table alongside the model directory so the synchronous live-settings read has live Seed2.2 availability.
-void warmActionBrainDirectory();
+// Warm the real aggregate catalogue so the synchronous resolver (Live calls) can answer
+// immediately; a slow gateway never blocks boot. A failed boot-time lookup is retried with backoff:
+// otherwise a network blip during startup would hide every realtime line behind a static fallback.
+function warmGatewayDirectoryWithRetry(warm: () => Promise<unknown>, ready: () => boolean, attempt = 0): void {
+  void Promise.resolve().then(warm).then(() => {
+    if (ready() || attempt >= 7) return;
+    const timer = setTimeout(() => warmGatewayDirectoryWithRetry(warm, ready, attempt + 1), Math.min(3_000 * 2 ** attempt, 15_000));
+    timer.unref?.();
+  }).catch(() => {});
+}
+warmGatewayDirectoryWithRetry(warmAiCatalog, () => aiCatalogSnapshot().origin === "aggregate");
+warmGatewayDirectoryWithRetry(warmModelDirectory, () => peekModelDirectory().size > 0);
+warmGatewayDirectoryWithRetry(warmActionBrainDirectory, () => defaultActionBrainSource().peek().loaded === true);
 ROUTES.push(createGatewayAccountRoutes({ config: () => cfg }));
 ROUTES.push(createCloudInboxRoutes());
 ROUTES.push(createTranscribeRoutes({

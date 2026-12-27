@@ -224,24 +224,64 @@ export function orderCallOffers<T extends Record<string, unknown>>(rows: readonl
     .map((entry) => entry.row);
 }
 
-/** The same offers table the pricing page renders; this is what makes the client count match it. */
-async function loadOffers(): Promise<Record<string, unknown>[] | null> {
-  const cfg = loadConfig();
-  const base = gatewayCredential(cfg)?.baseUrl ?? "https://apikey.mengbot.com.cn/api/v1";
-  let origin = "https://apikey.mengbot.com.cn";
-  try { origin = new URL(base).origin; } catch { /* keep the public host */ }
-  const candidates = [...new Set([`${origin}/api/mb/offers`, "https://apikey.mengbot.com.cn/api/mb/offers"])];
-  for (const url of candidates) {
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-      if (!response.ok) continue;
-      const body = await response.json() as { items?: unknown };
-      if (Array.isArray(body.items) && body.items.length) return body.items as Record<string, unknown>[];
-    } catch {
-      // try the next origin; a slow public endpoint must not empty the client's model list
+const OFFER_CAPABILITIES = ["chat", "image", "video", "realtime", "tts", "asr", "decision"] as const;
+const OFFERS_TTL_MS = 60_000;
+const OFFERS_FAILURE_TTL_MS = 10_000;
+
+/** Per-capability offers are smaller and independent: one slow bucket must not empty the whole picker. */
+function createOffersLoader(): () => Promise<Record<string, unknown>[] | null> {
+  let cached: { at: number; ok: boolean; items: Record<string, unknown>[] | null } | null = null;
+  let lastGood: Record<string, unknown>[] | null = null;
+  let inflight: Promise<Record<string, unknown>[] | null> | null = null;
+
+  async function fetchCapability(origin: string, capability: string): Promise<Record<string, unknown>[]> {
+    for (const base of [...new Set([origin, "https://apikey.mengbot.com.cn"])]) {
+      try {
+        const response = await fetch(`${base}/api/mb/offers?capability=${encodeURIComponent(capability)}`, {
+          headers: { accept: "application/json" },
+          signal: AbortSignal.timeout(8_000),
+        });
+        if (!response.ok) continue;
+        const body = await response.json() as { items?: unknown };
+        if (Array.isArray(body.items) && body.items.length) return body.items as Record<string, unknown>[];
+      } catch {
+        // try the next origin, then leave only this bucket empty
+      }
     }
+    return [];
   }
-  return null;
+
+  return async () => {
+    if (cached && Date.now() - cached.at < (cached.ok ? OFFERS_TTL_MS : OFFERS_FAILURE_TTL_MS)) return cached.items;
+    if (!inflight) {
+      inflight = (async () => {
+        const cfg = loadConfig();
+        const base = gatewayCredential(cfg)?.baseUrl ?? "https://apikey.mengbot.com.cn/api/v1";
+        let origin = "https://apikey.mengbot.com.cn";
+        try { origin = new URL(base).origin; } catch { /* keep the public host */ }
+        const lists = await Promise.all(OFFER_CAPABILITIES.map((capability) => fetchCapability(origin, capability)));
+        const seen = new Set<string>();
+        const items: Record<string, unknown>[] = [];
+        for (const item of lists.flat()) {
+          const key = `${typeof item.capability === "string" ? item.capability : ""}:${typeof item.modelId === "string" ? item.modelId : ""}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          items.push(item);
+        }
+        if (items.length) {
+          lastGood = items;
+          cached = { at: Date.now(), ok: true, items };
+        } else {
+          cached = { at: Date.now(), ok: false, items: lastGood };
+        }
+        return cached.items;
+      })().catch(() => {
+        cached = { at: Date.now(), ok: false, items: lastGood };
+        return lastGood;
+      }).finally(() => { inflight = null; });
+    }
+    return inflight;
+  };
 }
 
 /** The gateway's public model list already carries CNY prices; map them onto the catalog rows. */
@@ -269,6 +309,7 @@ async function loadPrices(): Promise<Record<string, string>> {
 }
 
 export function createAiModelRoutes(options: { liveModels?: (instanceId: string) => readonly string[] | undefined } = {}): RouteHandler {
+  const loadOffers = createOffersLoader();
   return async ({ res, path, method, json }) => {
     if (method !== "GET" || path !== "/api/ai-models") return PASS;
     // Without a gateway credential (no connected MengBot account and no manual aggregate key) the

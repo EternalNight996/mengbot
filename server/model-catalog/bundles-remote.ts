@@ -33,6 +33,9 @@ export const CATALOG_URL_ENV = "MB_CAPABILITY_CATALOG_URL";
 /** How long one answer is reused. The gateway itself caches its upstream facts, so this only bounds staleness here. */
 export const CATALOG_TTL_MS = 5 * 60 * 1000;
 
+/** A failed lookup is retried soon: a boot-time network blip must not hide every realtime line for five minutes. */
+export const CATALOG_FAILURE_TTL_MS = 2_000;
+
 /** A catalogue must not hold up the settings screen. */
 export const CATALOG_TIMEOUT_MS = 3_000;
 
@@ -301,6 +304,7 @@ export interface BundleSourceOptions {
   fetchImpl?: typeof fetch;
   url?: string;
   ttlMs?: number;
+  failureTtlMs?: number;
   timeoutMs?: number;
   now?: () => number;
   local?: readonly VendorBundle[];
@@ -332,40 +336,51 @@ export function catalogUrlOf(env: NodeJS.ProcessEnv = process.env): string {
 export function createBundleSource(options: BundleSourceOptions = {}): BundleSource {
   const url = options.url ?? catalogUrlOf();
   const ttlMs = options.ttlMs ?? CATALOG_TTL_MS;
+  const failureTtlMs = options.failureTtlMs ?? CATALOG_FAILURE_TTL_MS;
   const timeoutMs = options.timeoutMs ?? CATALOG_TIMEOUT_MS;
   const local = options.local ?? VENDOR_BUNDLES;
   const now = options.now ?? (() => Date.now());
 
-  let cached: { at: number; value: readonly VendorBundle[] } | null = null;
+  let cached: { at: number; value: readonly VendorBundle[]; ok: boolean } | null = null;
+  let lastGood: readonly VendorBundle[] | null = null;
   let inflight: Promise<readonly VendorBundle[]> | null = null;
   let origin: "aggregate" | "static" = "static";
 
-  const load = async (): Promise<readonly VendorBundle[]> => {
+  const load = async (): Promise<{ ok: boolean; value: readonly VendorBundle[] }> => {
     const fetchImpl = options.fetchImpl ?? globalThis.fetch;
     try {
       const res = await fetchImpl(url, {
         headers: { accept: "application/json", "user-agent": "MengBot" },
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (!res.ok) { origin = "static"; return local; }
+      if (!res.ok) return { ok: false, value: lastGood ?? local };
       const remote = remoteBundleFromCatalog(await res.json());
-      origin = remote ? "aggregate" : "static";
-      return mergeBundles(local, remote);
+      if (!remote) return { ok: false, value: lastGood ?? local };
+      const merged = mergeBundles(local, remote);
+      lastGood = merged;
+      origin = "aggregate";
+      return { ok: true, value: merged };
     } catch {
-      origin = "static";
-      return local;
+      return { ok: false, value: lastGood ?? local };
     }
   };
 
   return {
     async bundles() {
-      if (cached && now() - cached.at < ttlMs) return cached.value;
+      const windowMs = cached?.ok ? ttlMs : failureTtlMs;
+      if (cached && now() - cached.at < windowMs) return cached.value;
       // Two screens opening at once ask once, not twice.
       if (!inflight) {
-        inflight = load().then((value) => {
-          cached = { at: now(), value };
+        inflight = load().then((result) => {
+          cached = { at: now(), value: result.value, ok: result.ok };
+          if (!result.ok) origin = lastGood ? "aggregate" : "static";
           inflight = null;
-          return value;
+          return result.value;
+        }).catch(() => {
+          cached = { at: now(), value: lastGood ?? local, ok: false };
+          origin = lastGood ? "aggregate" : "static";
+          inflight = null;
+          return cached.value;
         });
       }
       return inflight;
@@ -374,6 +389,7 @@ export function createBundleSource(options: BundleSourceOptions = {}): BundleSou
     invalidate() {
       cached = null;
       inflight = null;
+      lastGood = null;
       origin = "static";
     },
   };
