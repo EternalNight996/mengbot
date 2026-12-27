@@ -21,6 +21,7 @@ import {
   type CapabilityTier,
   type CapabilityVoice,
   type VendorBundle,
+  type VendorUseCase,
 } from "./capability-bundles.ts";
 import { rechargeUrl } from "../../shared/account-endpoints.mjs";
 
@@ -266,6 +267,50 @@ function capabilitiesOf(input: unknown): Partial<Record<Capability, CapabilityDe
   return out;
 }
 
+function stringListOf(value: unknown, max: number): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out = value.flatMap((item) => { const v = text(item, max); return v ? [v] : []; }).slice(0, 100);
+  return out.length ? out : undefined;
+}
+
+/** Gateway-published use-case groups (`use_case_groups` / `use_case_types`): labels, order and model membership stay data. */
+export function useCasesOfCatalog(input: unknown): VendorUseCase[] {
+  if (!Array.isArray(input)) return [];
+  const out: VendorUseCase[] = [];
+  for (const value of input.slice(0, 32)) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    const raw = value as Record<string, unknown>;
+    const id = text(raw.id, 100);
+    if (!id) continue;
+    const order = typeof raw.order === "number" && Number.isFinite(raw.order) ? raw.order : undefined;
+    const title = text(raw.title, 160) || undefined;
+    const kind = text(raw.kind, 60) || undefined;
+    const description = text(raw.description, 600) || undefined;
+    const role = text(raw.role, 60) || undefined;
+    const apiCapability = text(raw.api_capability, 40) || undefined;
+    const realtimeApi = text(raw.realtime_api, 200) || undefined;
+    const models = stringListOf(raw.models, 120);
+    const protocols = stringListOf(raw.protocols, 60);
+    const realtimeApis = stringListOf(raw.realtime_apis, 200);
+    const voiceFrontends = stringListOf(raw.voice_frontends, 120);
+    out.push({
+      id,
+      ...(order !== undefined ? { order } : {}),
+      ...(title ? { title } : {}),
+      ...(kind ? { kind } : {}),
+      ...(description ? { description } : {}),
+      ...(models ? { models } : {}),
+      ...(role ? { role } : {}),
+      ...(apiCapability ? { apiCapability } : {}),
+      ...(realtimeApi ? { realtimeApi } : {}),
+      ...(realtimeApis ? { realtimeApis } : {}),
+      ...(protocols ? { protocols } : {}),
+      ...(voiceFrontends ? { voiceFrontends } : {}),
+    });
+  }
+  return out;
+}
+
 /**
  * The gateway's own vendor entry, as a bundle the table can merge.
  * Returns null when the catalogue has no entry for us, or one we cannot use at all.
@@ -279,12 +324,15 @@ export function remoteBundleFromCatalog(catalog: unknown): VendorBundle | null {
   if (!Object.keys(capabilities).length) return null;
   const keyUrl = text(wanted.key_url, 400);
   const docsUrl = text(wanted.docs_url, 400);
+  const record = catalog && typeof catalog === "object" && !Array.isArray(catalog) ? catalog as Record<string, unknown> : undefined;
+  const useCases = useCasesOfCatalog(record?.use_case_groups ?? record?.use_case_types);
   return {
     id: OWN_GATEWAY_BUNDLE_ID,
     name: text(wanted.name, 80) || "MengBot 聚合（自建）",
     keyUrl: HTTPS.test(keyUrl) ? keyUrl : rechargeUrl(),
     docsUrl: HTTPS.test(docsUrl) ? docsUrl : "https://mengbot.com.cn/docs/capabilities",
     capabilities,
+    ...(useCases.length ? { useCases } : {}),
   };
 }
 

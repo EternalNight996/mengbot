@@ -54,6 +54,19 @@ describe("the gateway's own catalogue entry", () => {
     expect(local.capabilities.chat?.baseUrl).toBe("http://127.0.0.1:8080/v1");
     expect(remoteBundleFromCatalog(catalog({ chat: { base_url: "http://example.com/v1", model: "m" } }))).toBeNull();
   });
+
+  it("keeps the gateway's use_case_groups as data for purpose grouping and action-model selection", () => {
+    const bundle = remoteBundleFromCatalog({
+      ...catalog({ chat: { base_url: "https://apikey.mengbot.com.cn/api/v1", model: "m" } }),
+      use_case_groups: [
+        { schema: "mengbot.use_case.v1", id: "realtime_camera_conversation", order: 1, title: "原生实时看摄像头对话", kind: "realtime_audio_video", models: ["doubao-seed-realtime-1.0"], role: "primary_realtime_model" },
+        { schema: "mengbot.use_case.v1", id: "voice_assistant_desktop_control", order: 2, title: "实时语音助手切换桌面控制", kind: "voice_assistant_with_action_models", models: ["doubao-seed-2-2-turbo-261215"], voice_frontends: ["doubao-seed-duplex-1.2.6.1"], api_capability: "chat" },
+      ],
+    })!;
+    expect(bundle.useCases).toHaveLength(2);
+    expect(bundle.useCases?.[0]).toMatchObject({ id: "realtime_camera_conversation", order: 1, title: "原生实时看摄像头对话", kind: "realtime_audio_video", models: ["doubao-seed-realtime-1.0"] });
+    expect(bundle.useCases?.[1]).toMatchObject({ id: "voice_assistant_desktop_control", order: 2, voiceFrontends: ["doubao-seed-duplex-1.2.6.1"], apiCapability: "chat" });
+  });
 });
 
 describe("merging the gateway's answer into the static table", () => {

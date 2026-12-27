@@ -51,7 +51,26 @@ describe("desktop-control model selection: Seed2.2 / 2.1 Pro / Evolving / 2.1 Li
     expect(evolving).toMatchObject({ model: ACTION_BRAIN_MODEL_IDS[2], available: false, reason: "网关当前未开放该模型" });
     expect(evolving.selection).toBeUndefined();
     expect(liveConfigSchema.parse({ actionBrainModel: ACTION_BRAIN_MODEL_IDS[3] }).actionBrainModel).toBe(ACTION_BRAIN_MODEL_IDS[3]);
-    expect(liveConfigSchema.safeParse({ actionBrainModel: "unknown-chat-model" }).success).toBe(false);
+    // The schema accepts bounded gateway model tokens; membership is resolved against the live directory, not a frozen list.
+    expect(liveConfigSchema.parse({ actionBrainModel: "doubao-seed-future-270101" }).actionBrainModel).toBe("doubao-seed-future-270101");
+    for (const bad of ["", "bad model id", "a".repeat(81), 12, null]) expect(liveConfigSchema.safeParse({ actionBrainModel: bad }).success, JSON.stringify(bad)).toBe(false);
+  });
+
+  it("derives the desktop-control list from gateway x_use_cases, so a newly published action model works without a client release", () => {
+    const ids = [...ACTION_BRAIN_MODEL_IDS, "doubao-seed-future-270101"];
+    const rows = ids.map((id) => ({
+      ...MODEL_ROW, id, x_upstream: { vendor: "bytedance", model: id },
+      x_use_cases: [{ id: "voice_assistant_desktop_control", title: "实时语音助手切换桌面控制", kind: "voice_assistant_with_action_models", order: 2, role: "desktop_action_model", primary: true }],
+    }));
+    const snapshot = {
+      models: parseModelsDirectory({ data: rows }),
+      offers: new Map(ids.map((id) => [id, parseActionBrainOffer({ items: [{ ...OFFER, modelId: id }] }, id)!])),
+      useCases: [{ id: "voice_assistant_desktop_control", order: 2, title: "实时语音助手切换桌面控制", kind: "voice_assistant_with_action_models", models: ids }],
+      loaded: true,
+    } as ActionBrainDirectorySnapshot;
+    const picked = resolveActionBrain(cfg({ live: { actionBrainModel: "doubao-seed-future-270101" } }), snapshot);
+    expect(picked).toMatchObject({ model: "doubao-seed-future-270101", available: true, selection: { instanceId: "mengbotAccount", model: "doubao-seed-future-270101" } });
+    expect(picked.models?.map((option) => option.model)).toEqual(ids);
   });
 });
 

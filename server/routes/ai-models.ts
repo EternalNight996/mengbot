@@ -2,7 +2,7 @@
 // longer carries a hand-written catalogue: it asks this route, which reads the gateway's own
 // /v1/catalog (through model-catalog/bundles-remote). A static answer is labelled as offline.
 import { PASS, type RouteHandler } from "./table.ts";
-import { aggregateEntries, aggregatePriceLabel, aiCatalogSnapshot, gatewayCredential, ownChatModels, recentAiSelections, warmAiCatalog } from "../ai-model-resolver.ts";
+import { aggregateEntries, aggregatePriceLabel, aggregateUseCases, aiCatalogSnapshot, gatewayCredential, ownChatModels, recentAiSelections, warmAiCatalog } from "../ai-model-resolver.ts";
 import { formatModelPricing, pricingFromApi, warmModelDirectory } from "../model-catalog/model-directory.ts";
 import { loadConfig } from "../config.ts";
 import { configuredBaseOfferedModelIds, configuredOfferedModelIds, describeSelfModelType } from "../self-model-types.ts";
@@ -124,10 +124,22 @@ function availabilityText(value: unknown): string | null {
  * `available` is always a boolean and is true only when apikey explicitly says true AND this build can run
  * the model (see withClientReadiness). Readiness/health objects are never upgraded here.
  */
-/** Purpose labels for the realtime call shelf: native audio/video conversation vs pure-voice assistant control. */
-function callPurposeFields(model: string): Record<string, string> {
-  if (/seed-realtime/i.test(model)) return { purpose: "native-video", purposeLabel: "原生实时看摄像头对话" };
-  if (/duplex|moss-vl-realtime/i.test(model)) return { purpose: "voice-assistant", purposeLabel: "实时语音助手控制（纯语音）" };
+const CALL_PURPOSE_KINDS = new Set(["realtime_audio_video", "realtime_voice_only"]);
+const CALL_PURPOSE_IDS = new Set(["realtime_camera_conversation", "voice_only_assistant_control"]);
+
+/** Purpose labels for the realtime call shelf, read from the gateway's use_case_groups first; legacy regex fallback. */
+function callPurposeFields(model: string): Record<string, unknown> {
+  const group = aggregateUseCases().find((useCase) => useCase.models?.includes(model)
+    && ((useCase.kind !== undefined && CALL_PURPOSE_KINDS.has(useCase.kind)) || CALL_PURPOSE_IDS.has(useCase.id)));
+  if (group) {
+    return {
+      purpose: group.id,
+      ...(group.title ? { purposeLabel: group.title } : {}),
+      ...(group.order !== undefined ? { purposeOrder: group.order } : {}),
+    };
+  }
+  if (/seed-realtime/i.test(model)) return { purpose: "realtime_camera_conversation", purposeLabel: "原生实时看摄像头对话", purposeOrder: 1 };
+  if (/duplex|moss-vl-realtime/i.test(model)) return { purpose: "voice_only_assistant_control", purposeLabel: "实时语音助手控制（纯语音）", purposeOrder: 3 };
   return {};
 }
 

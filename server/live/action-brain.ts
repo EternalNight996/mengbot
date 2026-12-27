@@ -5,14 +5,15 @@
 // Nothing here holds or prints a gateway key. Availability is never inferred: missing rows, another protocol, an
 // unavailable offer or missing official CNY pricing all produce an explicit reason and no fallback model.
 
-import { gatewayCredential } from "../ai-model-resolver.ts";
+import { aggregateUseCases, gatewayCredential, warmAiCatalog } from "../ai-model-resolver.ts";
 import type { AppConfig } from "../config.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import { MENGBOT_OPERATE_TOOL_NAME } from "./live-bridge-tool.ts";
 import {
   LIVE_ACTION_BRAIN_MODELS, LIVE_ACTION_BRAIN_MODEL_IDS,
-  type LiveActionBrainModelId, type LiveActionBrainModelOption,
+  type LiveActionBrainModelOption,
 } from "../../shared/live-call-wire.ts";
+import type { VendorUseCase } from "../model-catalog/capability-bundles.ts";
 import {
   MODEL_DIRECTORY_FAILURE_TTL_MS, MODEL_DIRECTORY_TIMEOUT_MS, MODEL_DIRECTORY_TTL_MS, defaultModelDirectorySource,
   type ModelDirectoryEntry, type ModelDirectorySource, type ModelPricing,
@@ -21,11 +22,40 @@ import {
 /** Default commercial Seed2.2 action model; all four Seed chat models are selectable desktop-control brains. */
 export const ACTION_BRAIN_MODEL_IDS = LIVE_ACTION_BRAIN_MODEL_IDS;
 export const ACTION_BRAIN_MODELS = LIVE_ACTION_BRAIN_MODELS;
-export const ACTION_BRAIN_MODEL_ID: LiveActionBrainModelId = LIVE_ACTION_BRAIN_MODEL_IDS[0];
-export function actionBrainModelId(cfg: Pick<AppConfig, "live">): LiveActionBrainModelId {
+export const ACTION_BRAIN_MODEL_ID: string = LIVE_ACTION_BRAIN_MODEL_IDS[0];
+export function actionBrainModelId(cfg: Pick<AppConfig, "live">): string {
   const asked = cfg.live?.actionBrainModel;
-  return typeof asked === "string" && (ACTION_BRAIN_MODEL_IDS as readonly string[]).includes(asked)
-    ? asked as LiveActionBrainModelId : ACTION_BRAIN_MODEL_ID;
+  return typeof asked === "string" && asked.trim() ? asked.trim() : ACTION_BRAIN_MODEL_ID;
+}
+
+const DESKTOP_CONTROL_USE_CASE = "voice_assistant_desktop_control";
+
+/** Models the live gateway tags as desktop-control action brains (x_use_cases); built-in list only as a legacy fallback. */
+export function actionBrainCatalogModels(models: ReadonlyMap<string, ModelDirectoryEntry>, useCases?: readonly VendorUseCase[]): Array<{ id: string; label: string; order: number }> {
+  const ordered: Array<{ id: string; label: string; order: number }> = [];
+  const seen = new Set<string>();
+  const group = useCases?.find((item) => item.id === DESKTOP_CONTROL_USE_CASE || item.kind === "voice_assistant_with_action_models");
+  // use_case_groups is the gateway's authoritative order and model list (for example Seed2.2 first as the default).
+  for (const id of group?.models ?? []) {
+    const clean = id.trim();
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    ordered.push({ id: clean, label: clean, order: group?.order ?? 99 });
+  }
+  // Append any newer x_use_cases entries the group array did not mention, preserving directory order.
+  for (const [id, entry] of models) {
+    if (seen.has(id)) continue;
+    const useCase = entry.useCases?.find((item) => item.id === DESKTOP_CONTROL_USE_CASE || item.kind === "voice_assistant_with_action_models");
+    if (!useCase) continue;
+    seen.add(id);
+    ordered.push({ id, label: id, order: useCase.order ?? 99 });
+  }
+  if (ordered.length) {
+    // Before use_case_groups is warm, x_use_cases arrives in directory order; keep Seed2.2 as the stable default first.
+    if (!group) ordered.sort((a, b) => a.id === ACTION_BRAIN_MODEL_ID ? -1 : b.id === ACTION_BRAIN_MODEL_ID ? 1 : 0);
+    return ordered;
+  }
+  return ACTION_BRAIN_MODELS.map((model, index) => ({ id: model.id, label: model.label, order: index }));
 }
 export const ACTION_BRAIN_OFFERS_URL = "https://apikey.mengbot.com.cn/api/mb/offers";
 export const ACTION_BRAIN_PROTOCOL = "openai-chat";
@@ -49,6 +79,8 @@ export interface ActionBrainDirectorySnapshot {
   readonly offer?: ActionBrainOffer;
   /** Offer rows for every selectable desktop-control model. */
   readonly offers?: ReadonlyMap<string, ActionBrainOffer>;
+  /** Gateway use_case_groups, when the aggregate catalogue has been loaded. */
+  readonly useCases?: readonly VendorUseCase[];
   /** True only when both live answers were read successfully. */
   readonly loaded: boolean;
   readonly reason?: string;
@@ -154,6 +186,7 @@ export function createActionBrainDirectorySource(options: ActionBrainDirectoryOp
   async function load(): Promise<{ ok: boolean; snapshot: ActionBrainDirectorySnapshot }> {
     let offer: ActionBrainOffer | undefined;
     const offers = new Map<string, ActionBrainOffer>();
+    let offersBody: unknown;
     let offersOk = false;
     let offersReason: string | undefined;
     try {
@@ -163,21 +196,25 @@ export function createActionBrainDirectorySource(options: ActionBrainDirectoryOp
         // A well-formed offers table without our row is a valid answer: the model is not being sold.
         offersOk = Array.isArray(record(body)?.items);
         if (!offersOk) offersReason = "网关销售目录格式无效";
-        else {
-          for (const id of ACTION_BRAIN_MODEL_IDS) {
-            const parsed = parseActionBrainOffer(body, id);
-            if (parsed) offers.set(id, parsed);
-          }
-          offer = offers.get(ACTION_BRAIN_MODEL_ID);
-        }
+        else offersBody = body;
       } else offersReason = `网关销售目录读取失败（HTTP ${response.status}）`;
     } catch { offersReason = "网关销售目录暂时无法读取"; }
     let entries: ReadonlyMap<string, ModelDirectoryEntry> = new Map();
     try { entries = await models.models(); } catch { /* directory source already tolerates failures */ }
+    // Production warms the aggregate catalogue so use_case_groups supplies the authoritative model order/default;
+    // injected test sources keep their own directory data and never touch the network.
+    if (!options.models) { try { await warmAiCatalog(); } catch { /* catalog source never rejects; keep the directory fallback */ } }
+    const useCases = aggregateUseCases();
     const modelsOk = entries.size > 0;
     const ok = offersOk && modelsOk;
     if (ok) {
-      const snapshot: ActionBrainDirectorySnapshot = { models: entries, ...(offer ? { offer } : {}), offers, loaded: true };
+      // Offer rows follow the gateway-published desktop-control model list, so newly added action models work without a client release.
+      for (const candidate of actionBrainCatalogModels(entries, useCases)) {
+        const parsed = parseActionBrainOffer(offersBody, candidate.id);
+        if (parsed) offers.set(candidate.id, parsed);
+      }
+      offer = offers.get(ACTION_BRAIN_MODEL_ID);
+      const snapshot: ActionBrainDirectorySnapshot = { models: entries, ...(offer ? { offer } : {}), offers, ...(useCases.length ? { useCases } : {}), loaded: true };
       lastGood = snapshot;
       return { ok: true, snapshot };
     }
@@ -226,9 +263,11 @@ export function setActionBrainSnapshotForTesting(snapshot: ActionBrainDirectoryS
 /** Synchronous directory status for settings and the delegate preflight. Never substitutes another model. */
 export function resolveActionBrain(cfg: Pick<AppConfig, "live" | "mengbotAccount" | "openaiCompat">, snapshot: ActionBrainDirectorySnapshot = injected ?? defaultActionBrainSource().peek()): ActionBrainResolution {
   const mode = actionBrainMode(cfg);
-  const selected = actionBrainModelId(cfg);
+  const catalogModels = actionBrainCatalogModels(snapshot.models, snapshot.useCases);
+  const asked = actionBrainModelId(cfg);
+  const selected = catalogModels.some((option) => option.id === asked) ? asked : (catalogModels[0]?.id ?? ACTION_BRAIN_MODEL_ID);
   const connected = cfg.mengbotAccount?.connected === true && Boolean(gatewayCredential(cfg));
-  const models: LiveActionBrainModelOption[] = ACTION_BRAIN_MODELS.map(({ id, label }) => {
+  const models: LiveActionBrainModelOption[] = catalogModels.map(({ id, label }) => {
     const entry = snapshot.models.get(id);
     const price = formatActionBrainPrice(entry?.pricing);
     const offer = snapshot.offers?.get(id) ?? (id === ACTION_BRAIN_MODEL_ID ? snapshot.offer : undefined);

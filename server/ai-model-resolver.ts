@@ -7,7 +7,7 @@ import type { AppConfig } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
 import { isOurGateway } from "./gateway-account.ts";
 import { defaultBundleSource, type BundleSource } from "./model-catalog/bundles-remote.ts";
-import { VENDOR_BUNDLES, type Capability, type CapabilityDefault, type CapabilityVoice, type VendorBundle } from "./model-catalog/capability-bundles.ts";
+import { VENDOR_BUNDLES, type Capability, type CapabilityDefault, type CapabilityVoice, type VendorBundle, type VendorUseCase } from "./model-catalog/capability-bundles.ts";
 import type { AiCapabilityId, AiCapabilityChoice, AiSpeechCapabilityId, AiStoredCapabilityId } from "../shared/ai-settings.ts";
 import { aiModelName, aiModelSource, canonicalAiSettings } from "../shared/ai-settings.ts";
 import { transcriptionProvider } from "./transcribe-choice.ts";
@@ -108,6 +108,11 @@ let warming: Promise<readonly VendorBundle[]> | null = null;
 
 export function aiCatalogSnapshot(): { bundles: readonly VendorBundle[]; origin: "aggregate" | "static" } {
   return { bundles: catalogSnapshot, origin: catalogOrigin };
+}
+
+/** Gateway-published use-case groups for the aggregate vendor (empty on the static fallback). */
+export function aggregateUseCases(): readonly VendorUseCase[] {
+  return catalogSnapshot.find((bundle) => bundle.id === MB_VENDOR)?.useCases ?? [];
 }
 
 /** Ask the gateway once and keep its answer for the sync resolver. Never throws. */

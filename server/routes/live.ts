@@ -2,7 +2,7 @@
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import type { LiveProviderChoice, LiveRole, LiveSettings } from "../../shared/wire.ts";
-import { LIVE_ACTION_BRAIN_MODEL_IDS, type LiveActionBrainModelId, type LiveCallFollowUp } from "../../shared/live-call-wire.ts";
+import type { LiveCallFollowUp } from "../../shared/live-call-wire.ts";
 import { liveRoleMapSchema } from "../live/live-config.ts";
 import { DOMESTIC_LIVE_PROVIDERS } from "../../shared/live-providers.ts";
 import type { DomesticSessionConfig } from "../live/live-domestic.ts";
@@ -18,7 +18,7 @@ export interface LiveRouteDeps {
   probeDomestic?: (config: DomesticSessionConfig) => Promise<{ ok: true; latencyMs: number; provider: string } | { ok: false; reason: string }>;
   resolveTarget(botId: string, threadId: string | undefined): { botId: string; botName: string; threadId: string } | null;
   settings(): LiveSettings;
-  saveSettings(patch: { provider?: LiveProviderChoice; azureEndpoint?: string; azureDeployment?: string; liveEndpoint?: string; liveModel?: string; voice?: string; readTypedReplies?: boolean; idleMinutes?: number; roles?: Record<string, LiveRole>; allowCallActions?: Record<string, boolean>; callFollowUp?: LiveCallFollowUp; cameraMode?: boolean; actionBrain?: "auto" | "off"; actionBrainModel?: LiveActionBrainModelId }): Promise<LiveSettings>;
+  saveSettings(patch: { provider?: LiveProviderChoice; azureEndpoint?: string; azureDeployment?: string; liveEndpoint?: string; liveModel?: string; voice?: string; readTypedReplies?: boolean; idleMinutes?: number; roles?: Record<string, LiveRole>; allowCallActions?: Record<string, boolean>; callFollowUp?: LiveCallFollowUp; cameraMode?: boolean; actionBrain?: "auto" | "off"; actionBrainModel?: string }): Promise<LiveSettings>;
 }
 
 const id = z.string().regex(/^[\w-]{1,120}$/);
@@ -55,7 +55,7 @@ const settingsBody = z.object({
   cameraMode: z.boolean().optional(),
   // Live action brain: absent/auto = selected Seed chat model; off = explicitly follow the bot's own model.
   actionBrain: z.enum(["auto", "off"]).optional(),
-  actionBrainModel: z.enum(LIVE_ACTION_BRAIN_MODEL_IDS).optional(),
+  actionBrainModel: z.string().trim().min(1).max(80).regex(/^[\w.:-]+$/).optional(),
 }).strict();
 
 const DEVICE_ID = /^[\w-]{1,128}$/;

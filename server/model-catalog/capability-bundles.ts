@@ -101,6 +101,22 @@ export interface CatalogOnlyModel {
   note: string;
 }
 
+/** One gateway-published use-case group (mengbot.use_case.v1). Titles/models/order are data, never inferred. */
+export interface VendorUseCase {
+  id: string;
+  order?: number;
+  title?: string;
+  kind?: string;
+  description?: string;
+  models?: readonly string[];
+  role?: string;
+  apiCapability?: string;
+  realtimeApi?: string;
+  realtimeApis?: readonly string[];
+  protocols?: readonly string[];
+  voiceFrontends?: readonly string[];
+}
+
 export interface VendorBundle {
   id: string;
   name: string;
@@ -109,6 +125,8 @@ export interface VendorBundle {
   capabilities: Partial<Record<Capability, CapabilityDefault>>;
   /** Models the vendor lists that no client setting can use yet; see CatalogOnlyModel. */
   catalogOnly?: readonly CatalogOnlyModel[];
+  /** Gateway-declared purpose/use-case groups for realtime and action models. */
+  useCases?: readonly VendorUseCase[];
 }
 
 /** Our own gateway. It is first because it is the one vendor that asks only for a subscription or dreamcoin balance,

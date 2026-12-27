@@ -57,6 +57,16 @@ export interface ModelDirectoryRealtime {
   readonly officialName?: string;
 }
 
+/** One use-case tag the gateway publishes on a model (`x_use_cases`). */
+export interface ModelUseCaseRef {
+  readonly id: string;
+  readonly title?: string;
+  readonly kind?: string;
+  readonly order?: number;
+  readonly role?: string;
+  readonly primary?: boolean;
+}
+
 /** One model the gateway's directory lists. */
 export interface ModelDirectoryEntry {
   readonly id: string;
@@ -64,6 +74,7 @@ export interface ModelDirectoryEntry {
   readonly xProtocol?: string;
   readonly realtime?: ModelDirectoryRealtime;
   readonly pricing?: ModelPricing;
+  readonly useCases?: readonly ModelUseCaseRef[];
 }
 
 const MODEL_ID = /^[A-Za-z0-9._:/-]{1,120}$/;
@@ -234,6 +245,25 @@ function realtimeOf(raw: unknown): ModelDirectoryRealtime | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
+/** Reads the gateway's per-model use-case tags; only bounded, well-formed entries survive. */
+export function modelUseCasesOf(input: unknown): ModelUseCaseRef[] {
+  if (!Array.isArray(input)) return [];
+  const out: ModelUseCaseRef[] = [];
+  for (const raw of input.slice(0, 16)) {
+    const row = record(raw);
+    if (!row) continue;
+    const id = safe(row.id, /^[A-Za-z0-9_.:-]{1,100}$/, 100);
+    if (!id) continue;
+    const title = text(row.title, 120) || undefined;
+    const kind = safe(row.kind, PROTOCOL, 40) || undefined;
+    const order = typeof row.order === "number" && Number.isFinite(row.order) ? row.order : undefined;
+    const role = safe(row.role, PROTOCOL, 40) || undefined;
+    const primary = typeof row.primary === "boolean" ? row.primary : undefined;
+    out.push({ id, ...(title ? { title } : {}), ...(kind ? { kind } : {}), ...(order !== undefined ? { order } : {}), ...(role ? { role } : {}), ...(primary !== undefined ? { primary } : {}) });
+  }
+  return out;
+}
+
 /** Validates one `/v1/models?include=all` answer into entries keyed by public model id. Invalid rows are dropped. */
 export function parseModelsDirectory(body: unknown): ReadonlyMap<string, ModelDirectoryEntry> {
   const out = new Map<string, ModelDirectoryEntry>();
@@ -248,6 +278,7 @@ export function parseModelsDirectory(body: unknown): ReadonlyMap<string, ModelDi
     const xProtocol = safe(item.x_protocol, PROTOCOL, 40) || undefined;
     const capability = safe(item.x_capability, PROTOCOL, 40) || undefined;
     const pricing = pricingFromApi(item.pricing, realtime?.billing);
+    const useCases = modelUseCasesOf(item.x_use_cases);
     if (!realtime && !xProtocol && !pricing) continue;
     out.set(id, {
       id,
@@ -255,6 +286,7 @@ export function parseModelsDirectory(body: unknown): ReadonlyMap<string, ModelDi
       ...(xProtocol ? { xProtocol } : {}),
       ...(realtime ? { realtime } : {}),
       ...(pricing ? { pricing } : {}),
+      ...(useCases.length ? { useCases } : {}),
     });
   }
   return out;

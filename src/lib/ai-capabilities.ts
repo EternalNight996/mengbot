@@ -66,9 +66,10 @@ export interface AiModel {
   why?: string;
   /** This row came from the compiled fallback, not the aggregate's live catalogue. */
   offline?: boolean;
-  /** Call rows only: native audio/video conversation vs pure-voice assistant control. */
+  /** Call rows only: gateway use-case id, label and order (e.g. native camera vs pure-voice assistant). */
   purpose?: string;
   purposeLabel?: string;
+  purposeOrder?: number;
   operation?: "chat" | "image" | "video" | "call" | "tts" | "asr" | "judge";
 }
 
@@ -755,13 +756,22 @@ export interface ModelPurposeGroup {
   models: ModelAvailability[];
 }
 
-/** Groups call models by declared purpose, in the order native audio/video, pure-voice assistant, then unknown. */
+/** Groups call models by the gateway's declared purpose, ordered by purposeOrder (unknown last). */
 export function purposeGroups(models: readonly ModelAvailability[]): ModelPurposeGroup[] {
-  const order = ["native-video", "voice-assistant", ""];
-  return order
-    .map((purpose) => {
-      const rows = models.filter((model) => (model.purpose ?? "") === purpose);
-      return { purpose, label: rows.find((model) => model.purposeLabel)?.purposeLabel ?? "", models: rows };
-    })
-    .filter((group) => group.models.length > 0);
+  const groups = new Map<string, ModelPurposeGroup & { order: number }>();
+  for (const model of models) {
+    const purpose = model.purpose ?? "";
+    const order = typeof model.purposeOrder === "number" && Number.isFinite(model.purposeOrder) ? model.purposeOrder : Number.MAX_SAFE_INTEGER;
+    const existing = groups.get(purpose);
+    if (existing) {
+      existing.models.push(model);
+      existing.order = Math.min(existing.order, order);
+      if (!existing.label && model.purposeLabel) existing.label = model.purposeLabel;
+    } else {
+      groups.set(purpose, { purpose, label: model.purposeLabel ?? "", models: [model], order });
+    }
+  }
+  return [...groups.values()]
+    .sort((a, b) => a.order - b.order)
+    .map(({ order: _order, ...group }) => group);
 }
