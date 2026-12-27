@@ -297,6 +297,9 @@ export class DomesticLiveCalls {
       let retryTimer: ReturnType<typeof setTimeout> | null = null;
       /** A reconnect notice went out; the next ready announces recovery before the normal ready frame. */
       let awaitingReconnect = false;
+      /** Numeric-only video telemetry: confirms whether real JPEG frames reach the AV transport. */
+      let videoFramesReceived = 0;
+      let videoFramesForwarded = 0;
       // 转写：只留「说定」的那一句（updated 会被 done 覆盖），按出现顺序排。
       const spoken: Array<{ role: "user" | "assistant"; text: string }> = [];
       const keepSpoken = (role: "user" | "assistant", text: string) => {
@@ -329,6 +332,7 @@ export class DomesticLiveCalls {
         const current = session;
         session = null;
         log(`[live] call ended: ${reason}`);
+        if (videoFramesReceived > 0) log(`[live] video frames received=${videoFramesReceived} forwarded=${videoFramesForwarded}`);
         if (!options.fromRendererSocket) {
           send(JSON.stringify({ kind: "ended", reason }));
           try { ws.close(1000, "ended"); } catch { /* already gone */ }
@@ -790,9 +794,15 @@ export class DomesticLiveCalls {
         } else if (control.type === "video_frame") {
           // Camera uplink: only a complete JPEG within the shared budget reaches the AV session. Base64 is decoded,
           // validated and handed off; it is never logged, echoed or written to disk. The session enforces <=2 FPS.
+          videoFramesReceived += 1;
           if (typeof control.image === "string" && typeof session?.sendVideoFrame === "function") {
             const jpeg = decodeDoubaoAvBase64(control.image, DOUBAO_AV_JPEG_BUDGET_BYTES);
-            if (jpeg && isValidDoubaoAvJpeg(jpeg, DOUBAO_AV_JPEG_BUDGET_BYTES)) session.sendVideoFrame(jpeg);
+            if (jpeg && isValidDoubaoAvJpeg(jpeg, DOUBAO_AV_JPEG_BUDGET_BYTES) && session.sendVideoFrame(jpeg)) {
+              videoFramesForwarded += 1;
+              if (videoFramesForwarded === 1 || videoFramesForwarded % 20 === 0) {
+                log(`[live] video frames forwarded count=${videoFramesForwarded} bytes=${jpeg.byteLength}`);
+              }
+            }
           }
         } else if (control.type === "video_gate" && typeof control.enabled === "boolean") {
           // Local privacy gate: closing it drops any already-encoded frames and blocks further camera sends.

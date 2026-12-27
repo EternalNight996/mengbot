@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assembleCallContext, renderCallBackground, type CallLongTermSources } from "./call-context.ts";
-import { buildCallInstructions, seeduplexLiveInstructions } from "./call-instructions.ts";
+import { buildCallInstructions, seedRealtimeVideoGuidance, seeduplexLiveInstructions } from "./call-instructions.ts";
 import { domesticLiveInstructions } from "./live-domestic-call.ts";
 import { SEEDUPLEX_INSTRUCTIONS_MAX } from "./live-seeduplex.ts";
 
@@ -18,6 +18,17 @@ const path = [
   { id: "b2", role: "bot", kind: "text", text: "好的，记住了。" },
   { id: "c1", role: "bot", kind: "compaction", compaction: { summary: "早期摘要：用户在准备一个医学讲座。", foldedThroughId: "b1", firstKeptId: "u2" } },
 ];
+
+describe("SeedRealtime AV video guidance", () => {
+  it("tells the model that live desktop frames are visible and separates seeing from acting", () => {
+    const desktop = seedRealtimeVideoGuidance("desktop");
+    expect(desktop).toContain("live desktop screen video");
+    expect(desktop).toContain("newest frame is part of your current context");
+    expect(desktop).toContain("Never say you cannot see their screen");
+    expect(desktop).toContain("Seeing the feed does not let you operate their computer");
+    expect(seedRealtimeVideoGuidance("camera")).toContain("live camera video");
+  });
+});
 
 describe("Seeduplex instructions: the bot itself answers, never a mouthpiece", () => {
   it("carries persona, style and background notes and never the MOSS-only delegation template", () => {

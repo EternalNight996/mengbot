@@ -50,6 +50,16 @@ export function seeduplexLiveInstructions(
   ].join("\n");
 }
 
+/**
+ * SeedRealtime AV only: live JPEG frames travel beside the audio transcript, so the model must be told that it
+ * actually has a current visual feed. Without this, the general "you cannot use their computer" rule makes the
+ * model answer that it cannot see the screen even while desktop frames are arriving.
+ */
+export function seedRealtimeVideoGuidance(source: "camera" | "desktop"): string {
+  const label = source === "desktop" ? "desktop screen" : "camera";
+  return `The person enabled live ${label} video for this call. Their ${label} is sent to you automatically as JPEG frames (up to 2 FPS); the newest frame is part of your current context. When they ask what you see, what is on their screen, or refer to something visible, inspect the latest frame and answer concretely. Never say you cannot see their screen, cannot view images, or ask them to turn on screen sharing while this feed is active. If the latest frame is black, blurred or unclear, say what you actually see and ask one short clarifying question. Seeing the feed does not let you operate their computer: that still requires an explicit tool/permission.`;
+}
+
 export interface BuildCallInstructionsInput {
   protocol: "moss" | "seeduplex";
   bot: CallBotVoice | null | undefined;

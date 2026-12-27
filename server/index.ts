@@ -216,7 +216,8 @@ import { LiveCallController, LiveCallSignedOutError, openLiveSocket } from "./li
 import { liveCallSettings, liveConfigForManualVideo, liveDomesticSettings, liveSettingsFor, saveLiveSettings } from "./live/live-settings.ts";
 import { probeDomesticSession } from "./live/live-domestic.ts";
 import { assembleCallContext } from "./live/call-context.ts";
-import { buildCallInstructions } from "./live/call-instructions.ts";
+import { buildCallInstructions, seedRealtimeVideoGuidance } from "./live/call-instructions.ts";
+import { SEEDUPLEX_INSTRUCTIONS_MAX } from "./live/live-seeduplex.ts";
 import { createCallTranscriptWriteback } from "./live/call-writeback.ts";
 import { MENGBOT_OPERATE_TOOL_NAME, seeduplexBridgeTools } from "./live/live-bridge-tool.ts";
 import { actionBrainTurnDecision, defaultActionBrainSource, warmActionBrainDirectory } from "./live/action-brain.ts";
@@ -5624,12 +5625,19 @@ ROUTES.push(createLiveDomesticRoutes({
     // "Let the bot act for me during this call": per bot, on by default; only an explicit false in the saved map turns it off. Seeduplex only.
     const allowCallActions = track === "seeduplex" && !av && Boolean(bot) && liveCallActionsAllowed(callCfg.live?.allowCallActions, bot!.id);
     const tools = allowCallActions ? seeduplexBridgeTools(true) : undefined;
-    const instructions = track === "seeduplex"
-      ? buildCallInstructions({ protocol: "seeduplex", bot, role: effectiveRole, context, toolsEnabled: Boolean(tools) })
+    const videoGuidance = av && callCfg.live?.cameraMode === true
+      ? seedRealtimeVideoGuidance(manualVideo === "desktop" ? "desktop" : "camera")
+      : "";
+    const baseInstructions = track === "seeduplex"
+      ? buildCallInstructions({
+          protocol: "seeduplex", bot, role: effectiveRole, context, toolsEnabled: Boolean(tools),
+          ...(videoGuidance ? { limit: Math.max(1_000, SEEDUPLEX_INSTRUCTIONS_MAX - videoGuidance.length - 16) } : {}),
+        })
       : track === "moss"
         ? buildCallInstructions({ protocol: "moss", bot, role: effectiveRole, context })
         // Other domestic vendors keep the original instructions; only the unified history source applies to them too.
         : domesticLiveInstructions(bot, effectiveRole);
+    const instructions = videoGuidance ? `${baseInstructions}\n\n${videoGuidance}` : baseInstructions;
     // Counts only: never the chat text, the memory notes or a greeting.
     console.warn(`[live] call context bot=${bot?.id ?? "-"} track=${track ?? "-"} turns=${context.stats.turns} historyChars=${context.stats.historyChars} droppedTurns=${context.stats.droppedTurns} summary=${context.stats.summaryChars} backgroundChars=${context.stats.backgroundChars} tools=${tools ? 1 : 0}`);
     return {
