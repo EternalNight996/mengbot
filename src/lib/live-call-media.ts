@@ -13,6 +13,7 @@ import { SILENT_LEVELS, audioRms, normalizeAudioLevel, type OrbLevels } from "./
 import { liveCaptureConstraints } from "./live-audio-dsp";
 import type { DomesticLiveProviderId } from "../../shared/live-providers";
 import { isInsufficientBalanceReason } from "../../shared/live-call-wire";
+import type { LiveCameraState } from "./live-camera";
 
 export type LiveMediaPhase = "idle" | "starting" | "live" | "ending" | "ended" | "failed";
 
@@ -47,6 +48,10 @@ export interface LiveMediaState {
   /** Reconnect/provider health of a running call; never used to end or release it. */
   connection?: LiveConnectionState;
   connectionReason?: string | null;
+  /** Local camera uplink state of a camera-mode call (absent for pure-voice calls). This is the privacy indicator. */
+  camera?: LiveCameraState;
+  /** Short camera notice (denied, disconnected, hidden-page stop); never a credential or image. */
+  cameraNotice?: string | null;
   /** Latest task feedback shown by the call bar / orb: coarse progress while working, or a brief terminal notice. */
   task?: LiveTaskEvent | null;
   /** Recent real transcript lines for the floating bar; memory only, cleared on hang-up / reset. */
@@ -503,6 +508,20 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
         if (mine !== generation) return;
         applyLiveTask(event);
       },
+      onCamera(cameraState, detail) {
+        if (mine !== generation) return;
+        if (cameraState === "starting" || cameraState === "on") {
+          const clear = state.notice !== null && state.notice === state.cameraNotice ? { notice: null } : {};
+          set({ camera: cameraState, cameraNotice: null, ...clear });
+          return;
+        }
+        const text = detail ?? (cameraState === "off" ? null : "摄像头已关闭，继续纯语音通话。");
+        // A camera problem is shown plainly; the audio call keeps running on the same provider (no vendor switch).
+        const show = text !== null && (state.connection ?? "online") === "online" ? { notice: text } : {};
+        // Turning the camera off clears only this camera's own earlier notice, never a transport hint.
+        const clear = text === null && state.notice !== null && state.notice === state.cameraNotice ? { notice: null } : {};
+        set({ camera: cameraState, cameraNotice: text, ...show, ...clear });
+      },
     });
   } catch (error) {
     if (mine !== generation) return;
@@ -627,6 +646,12 @@ export function setLiveMuted(muted: boolean): void {
   for (const track of microphone?.getAudioTracks() ?? []) track.enabled = !muted;
   domesticAudio?.mute(muted);
   set({ muted });
+}
+
+/** Opens or closes the local camera of a camera-mode call; audio, playback and the provider stay untouched. */
+export function setLiveCameraEnabled(enabled: boolean): void {
+  if (!isLiveCallRunning(state.phase)) return;
+  domesticAudio?.setCameraEnabled?.(enabled);
 }
 
 export type LiveCallShortcut = "mute" | "hangUp";

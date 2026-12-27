@@ -35,10 +35,21 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200
 const settle = async () => { for (let i = 0; i < 16; i += 1) await Promise.resolve(); };
 
 const baseLive: LiveSettings = { configured: true, keySource: "live", provider: "mengbot", readTypedReplies: true, idleMinutes: 5, voice: "" };
+const CAMERA_PRICE = "仅语音 ¥0.20/分钟；视频含语音 ¥0.40/分钟";
+const SEED_REALTIME_MODEL = "doubao-seed-realtime-1.0";
 let host: HTMLDivElement;
 let root: Root;
+let settingsPatches: Array<Record<string, unknown>> = [];
 const render = async (live: LiveSettings, callRoute: Record<string, unknown>) => {
-  vi.stubGlobal("fetch", vi.fn(async () => json(routing(callRoute))));
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (url === "/api/live/settings" && init?.method === "PATCH") {
+      const patch = JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>;
+      settingsPatches.push(patch);
+      return json({ live: { ...live, ...patch } });
+    }
+    return json(routing(callRoute));
+  }));
   const store = { state: { config: { live, cloudHome: false } }, dispatch: vi.fn(), flushBotPatches: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn() } as never;
   await act(async () => {
     root.render(createElement(StoreContext.Provider, { value: store }, createElement(LiveCallSettings, { onClose: () => {} })));
@@ -50,6 +61,7 @@ const optionValues = () => [...host.querySelectorAll("option")].map((option) => 
 beforeEach(() => {
   setLocale("en");
   resetSpeechRoutingCacheForTests();
+  settingsPatches = [];
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -113,5 +125,78 @@ describe("MengBot aggregate call settings follow the resolved voice line", () =>
     const values = optionValues();
     for (const voice of SEED_VOICES) expect(values).toContain(voice.id);
     for (const voice of MOSS_VOICES) expect(values).not.toContain(voice.id);
+  });
+});
+
+describe("camera mode switch: default off, directory-gated, explicit opt-in", () => {
+  const seeduplexLive: LiveSettings = {
+    ...baseLive, liveEndpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime/volc-duplex", liveModel: DUPLEX_MODEL, voice: SEED_VOICES[0]!.id,
+    activeVoice: { track: "seeduplex", providerName: "MengBot 聚合 · Seeduplex", model: DUPLEX_MODEL, voices: SEED_VOICES },
+    camera: { model: SEED_REALTIME_MODEL, available: true, price: CAMERA_PRICE },
+  };
+
+  it("is off by default for the aggregate, enabled only when available, and shows the directory camera price", async () => {
+    await render(seeduplexLive, { source: "mb", model: DUPLEX_MODEL, modelLabel: DUPLEX_MODEL, price: TOKENS_PRICE });
+    const toggle = host.querySelector<HTMLInputElement>("[data-live-camera-toggle]")!;
+    expect(toggle).not.toBeNull();
+    expect(toggle.checked).toBe(false);
+    expect(toggle.disabled).toBe(false);
+    const wrap = host.querySelector("[data-live-camera-mode]")!;
+    expect(wrap.getAttribute("data-camera-available")).toBe("true");
+    expect(host.querySelector("[data-live-camera-status]")?.getAttribute("data-live-camera-status")).toBe("off");
+    expect(wrap.textContent).toContain("默认关闭");
+    const price = host.querySelector("[data-live-camera-price]")?.textContent ?? "";
+    expect(price).toContain(CAMERA_PRICE);
+    expect(price).toContain("按实际收到的画面帧计");
+    // Turning it on is an explicit PATCH; cameraMode is the only field written by this switch.
+    await act(async () => { toggle.click(); await settle(); });
+    await vi.waitFor(() => expect(settingsPatches).toEqual([{ cameraMode: true }]));
+  });
+
+  it("disables the switch and names the directory reason when SeedRealtime is unavailable, never offering MOSS as video", async () => {
+    const live: LiveSettings = { ...seeduplexLive, camera: { model: SEED_REALTIME_MODEL, available: false, reason: "上游未授权", price: CAMERA_PRICE } };
+    await render(live, { source: "mb", model: DUPLEX_MODEL, modelLabel: DUPLEX_MODEL, price: TOKENS_PRICE });
+    const toggle = host.querySelector<HTMLInputElement>("[data-live-camera-toggle]")!;
+    expect(toggle.checked).toBe(false);
+    expect(toggle.disabled).toBe(true);
+    expect(host.querySelector("[data-live-camera-mode]")?.getAttribute("data-camera-available")).toBe("false");
+    const status = host.querySelector("[data-live-camera-status]")?.textContent ?? "";
+    expect(status).toContain("不可用");
+    expect(status).toContain("上游未授权");
+    expect(status).toContain("不会建连或采集画面");
+    toggle.click();
+    await act(async () => { await settle(); });
+    expect(settingsPatches).toEqual([]);
+    // MOSS remains the explicit pure-voice fallback, not a pretend camera provider.
+    expect(host.textContent).not.toContain(MOSS_MODEL);
+  });
+
+  it("shows the enabled state for a persisted cameraMode call on the SeedRealtime active line, and still allows turning it off", async () => {
+    const live: LiveSettings = {
+      ...seeduplexLive, cameraMode: true, liveEndpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime/volc-realtime", liveModel: SEED_REALTIME_MODEL,
+      activeVoice: { track: "seeduplex", providerName: "MengBot 聚合 · SeedRealtime", model: SEED_REALTIME_MODEL, voices: SEED_VOICES, video: true },
+    };
+    await render(live, { source: "mb", model: SEED_REALTIME_MODEL, modelLabel: SEED_REALTIME_MODEL, price: CAMERA_PRICE });
+    const toggle = host.querySelector<HTMLInputElement>("[data-live-camera-toggle]")!;
+    expect(toggle.checked).toBe(true);
+    expect(toggle.disabled).toBe(false);
+    expect(host.querySelector("[data-live-camera-status]")?.getAttribute("data-live-camera-status")).toBe("on");
+    expect(host.querySelector("[data-live-camera-mode]")?.textContent).toContain("已开启");
+    expect(host.querySelector("[data-live-active-voice]")?.textContent).toContain("MengBot 聚合 · SeedRealtime");
+    expect(host.querySelector("[data-live-active-model]")?.textContent).toBe(SEED_REALTIME_MODEL);
+    expect(host.querySelector("[data-live-camera-price]")?.textContent).toContain(CAMERA_PRICE);
+    await act(async () => { toggle.click(); await settle(); });
+    await vi.waitFor(() => expect(settingsPatches).toEqual([{ cameraMode: false }]));
+  });
+
+  it("hides the camera switch for a vendor-direct Seeduplex provider: camera mode is aggregate-only", async () => {
+    const live: LiveSettings = {
+      ...baseLive, provider: "volcengine", voice: SEED_VOICES[0]!.id,
+      activeVoice: { track: "seeduplex", providerName: "火山引擎 豆包 Seeduplex", model: "1.2.6.1", voices: SEED_VOICES },
+      camera: { model: SEED_REALTIME_MODEL, available: true, price: CAMERA_PRICE },
+    };
+    await render(live, { source: "own", provider: "volcengine", model: "1.2.6.1", modelLabel: "1.2.6.1" });
+    expect(host.querySelector("[data-live-camera-mode]")).toBeNull();
+    expect(host.querySelector("[data-live-camera-toggle]")).toBeNull();
   });
 });

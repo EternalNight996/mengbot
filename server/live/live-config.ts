@@ -64,6 +64,8 @@ export const liveConfigSchema = z.object({
   allowCallActions: z.record(z.string().regex(/^[\w-]{1,120}$/), z.boolean()).optional(),
   // Messages sent during a live call while the bot is busy: interject into the running turn (default) or queue.
   callFollowUp: z.enum(["steer", "queue"]).optional(),
+  // Camera mode: off unless explicitly enabled. On, the MengBot aggregate uses SeedRealtime and declares video in its first frame.
+  cameraMode: z.boolean().optional(),
 });
 
 export interface LiveConfig {
@@ -83,6 +85,8 @@ export interface LiveConfig {
   allowCallActions?: Record<string, boolean>;
   /** Live-call follow-up style while the bot is busy; absent/legacy means "steer". */
   callFollowUp?: "steer" | "queue";
+  /** Camera mode; absent/false is pure voice. Only an explicit true selects SeedRealtime with camera support. */
+  cameraMode?: boolean;
 }
 
 /** Where a key saved now may go: "openai", "azure:<host>", or "domestic:<host>"; null while a host is chosen with no endpoint to tie the key to. */

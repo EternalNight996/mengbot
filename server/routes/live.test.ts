@@ -146,6 +146,13 @@ describe("live routes", () => {
     expect((await request(d, "PATCH", "/api/live/settings", { callFollowUp: "interrupt" })).status).toBe(400);
     expect(d.saved).toEqual([{ callFollowUp: "queue" }, { callFollowUp: "steer" }]);
   });
+  it("persists only an explicit boolean camera mode switch", async () => {
+    const d = deps();
+    expect(await request(d, "PATCH", "/api/live/settings", { cameraMode: true })).toMatchObject({ status: 200, body: { live: { cameraMode: true } } });
+    expect(await request(d, "PATCH", "/api/live/settings", { cameraMode: false })).toMatchObject({ status: 200, body: { live: { cameraMode: false } } });
+    for (const bad of ["true", 1, null, { enabled: true }]) expect((await request(d, "PATCH", "/api/live/settings", { cameraMode: bad })).status, JSON.stringify(bad)).toBe(400);
+    expect(d.saved).toEqual([{ cameraMode: true }, { cameraMode: false }]);
+  });
   it("saves an Azure provider, endpoint and deployment, refusing a host the key must not reach", async () => {
     const d = deps();
     const azure = { provider: "azure", azureEndpoint: "https://my-res.openai.azure.com", azureDeployment: "live-prod" };

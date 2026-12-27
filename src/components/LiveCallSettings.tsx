@@ -21,6 +21,7 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
   const [changingKey, setChangingKey] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const typedHintId = useId();
+  const cameraHintId = useId();
   // Stable, so this callback ref runs once when the popover mounts, not on every save.
   const focusOnOpen = useCallback((dialog: HTMLDivElement | null) => {
     dialog?.querySelector<HTMLElement>("select, input, button")?.focus();
@@ -36,8 +37,15 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
   const known = voices.some((option) => option.id === voice);
   // The directory's own price sentence for the resolved model (tokens for Seeduplex, per-minute tiers for MOSS).
   const directoryPrice = routing.call?.price?.trim();
+  // Camera mode: off by default. Only an aggregate call on an available SeedRealtime line can turn it on.
+  const camera = live.camera;
+  const cameraOn = live.cameraMode === true;
+  const cameraAggregate = live.provider === "mengbot";
+  const cameraAvailable = camera?.available === true;
+  const cameraUsable = cameraAggregate && cameraAvailable;
+  const cameraPrice = camera?.price?.trim();
 
-  const save = async (patch: Partial<Pick<LiveSettings, "voice" | "readTypedReplies" | "idleMinutes">>) => {
+  const save = async (patch: Partial<Pick<LiveSettings, "voice" | "readTypedReplies" | "idleMinutes" | "cameraMode">>) => {
     setSaving(true);
     setError(null);
     try {
@@ -103,6 +111,36 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
         />
       </label>
       <div id={typedHintId} className="-mt-2 text-[12px] text-ink-tertiary">{t("call.live.readTypedHint")}</div>
+      {camera && (cameraAggregate || cameraOn) && (
+        <div data-live-camera-mode data-camera-available={cameraUsable ? "true" : "false"} className="flex flex-col gap-1 border-t border-hairline/60 pt-2">
+          <label className="flex items-center justify-between gap-2">
+            <span className="text-ink-secondary">摄像头模式</span>
+            <input
+              type="checkbox"
+              role="switch"
+              data-live-camera-toggle
+              checked={cameraOn}
+              disabled={saving || (!cameraOn && !cameraUsable)}
+              aria-describedby={cameraHintId}
+              onChange={(event) => void save({ cameraMode: event.target.checked })}
+            />
+          </label>
+          <div id={cameraHintId} data-live-camera-status={cameraOn ? "on" : "off"} className="break-words text-[11.5px] leading-4 text-ink-tertiary">
+            {!cameraAggregate
+              ? "摄像头模式仅支持 MengBot 聚合的 SeedRealtime 线路；当前线路继续纯语音。"
+              : !cameraAvailable
+                ? `不可用：${camera.reason ?? "SeedRealtime 摄像头线路当前不可用"}。已禁用，不会建连或采集画面。`
+                : cameraOn
+                  ? "已开启：通话使用 Doubao-Seed-Realtime-1.0（视频已声明），首次通话会请求摄像头权限；拒绝或设备异常时保持纯语音通话。"
+                  : "默认关闭：纯语音使用 Seeduplex。开启后本次通话使用 SeedRealtime，仅在授权后采集并发送真实画面帧。"}
+          </div>
+          {cameraPrice && (
+            <div data-live-camera-price className="break-words text-[11.5px] leading-4 text-ink-tertiary">
+              {cameraPrice} · 按实际收到的画面帧计
+            </div>
+          )}
+        </div>
+      )}
       <label className="flex items-center justify-between gap-2">
         <span className="text-ink-secondary">{t("call.live.idle")}</span>
         <Select

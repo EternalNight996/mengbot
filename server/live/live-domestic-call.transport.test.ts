@@ -22,6 +22,12 @@ class FakeSession implements DomesticSession {
   readonly cancelled: Array<[string, string | undefined]> = [];
   readonly mute: boolean[] = [];
   readonly closes: Array<string | undefined> = [];
+  /** SeedRealtime camera uplink calls this fake session received (decoded JPEG bytes only). */
+  readonly videoFrames: Buffer[] = [];
+  readonly videoGates: boolean[] = [];
+  videoFrameResult = true;
+  sendVideoFrame(jpeg: Uint8Array): boolean { if (!this.videoFrameResult) return false; this.videoFrames.push(Buffer.from(jpeg)); return true; }
+  setVideoGate(enabled: boolean): boolean { this.videoGates.push(enabled); return true; }
   sendPcm(pcm: Buffer): void { this.pcm.push(Buffer.from(pcm)); }
   acknowledgePlayed(context: DomesticAudioContext): void { this.acks.push({ ...context }); }
   completeReply(context: DomesticAudioContext): void { this.completed.push({ ...context }); }
@@ -540,5 +546,84 @@ describe("DomesticLiveCalls reconnect inside one bridge", () => {
     ws.send(JSON.stringify({ type: "close" }));
     await ended;
     expect(first.closes).toEqual(["reconnecting"]);
+  });
+});
+describe("DomesticLiveCalls camera uplink relays only validated JPEG frames and a privacy gate", () => {
+  const JPEG = (...body: number[]) => Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, ...body, 0xff, 0xd9]);
+  const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+
+  it("announces video only when the provider ready event declared it; pure-voice ready frames carry no video flag", async () => {
+    const videoRig = await rig();
+    const videoConn = await videoRig.connect();
+    videoRig.emit({ kind: "ready", session: "s1", video: true });
+    const videoSession = videoRig.resolveOpen();
+    await until(() => jsonFrames(videoConn.frames).some((message) => message.kind === "ready"), "video ready frame");
+    expect(jsonFrames(videoConn.frames).find((message) => message.kind === "ready")).toMatchObject({ kind: "ready", video: true });
+    expect(videoSession.videoFrames).toEqual([]);
+    videoConn.ws.send(JSON.stringify({ type: "close" }));
+    await videoConn.ended;
+
+    const plainRig = await rig();
+    const plain = await plainRig.connect();
+    plainRig.emit({ kind: "ready", session: "s1" });
+    const plainSession = plainRig.resolveOpen();
+    await until(() => jsonFrames(plain.frames).some((message) => message.kind === "ready"), "plain ready frame");
+    expect(jsonFrames(plain.frames).find((message) => message.kind === "ready")).not.toHaveProperty("video");
+    expect(plainSession.videoFrames).toEqual([]);
+    plain.ws.send(JSON.stringify({ type: "close" }));
+    await plain.ended;
+  });
+
+  it("forwards a complete in-budget JPEG as input_image_buffer data to the AV session, drops malformed/oversize/pre-ready frames and never logs payloads", async () => {
+    const logs: string[] = [];
+    const r = await rig({ log: (line) => logs.push(line) });
+    const { ws, frames, ended } = await r.connect();
+    const frame = JPEG(1, 2, 3, 4);
+    // Before ready there is no session: a frame is dropped without error.
+    ws.send(JSON.stringify({ type: "video_frame", image: base64(frame) }));
+    await pause(10);
+    r.emit({ kind: "ready", session: "s1", video: true });
+    const session = r.resolveOpen();
+    await until(() => jsonFrames(frames).some((message) => message.kind === "ready"), "ready frame");
+    expect(jsonFrames(frames).find((message) => message.kind === "ready")).toMatchObject({ kind: "ready", video: true });
+    ws.send(JSON.stringify({ type: "video_frame", image: base64(frame) }));
+    await until(() => session.videoFrames.length === 1, "first camera frame");
+    expect(session.videoFrames[0]).toEqual(Buffer.from(frame));
+    // Non-base64, truncated JPEG, empty and over-budget payloads never reach the AV connector.
+    ws.send(JSON.stringify({ type: "video_frame", image: "not base64!" }));
+    ws.send(JSON.stringify({ type: "video_frame", image: base64(JPEG().slice(0, -1)) }));
+    ws.send(JSON.stringify({ type: "video_frame", image: "" }));
+    ws.send(JSON.stringify({ type: "video_frame", image: Buffer.alloc(100 * 1024 + 1, 0x41).toString("base64") }));
+    ws.send(JSON.stringify({ type: "video_frame", image: 42 }));
+    await pause(30);
+    expect(session.videoFrames).toHaveLength(1);
+    // The local privacy gate reaches the session; the exact payload and token never appear in diagnostics.
+    ws.send(JSON.stringify({ type: "video_gate", enabled: false }));
+    ws.send(JSON.stringify({ type: "video_gate", enabled: "no" }));
+    await until(() => session.videoGates.length === 1, "gate control");
+    expect(session.videoGates).toEqual([false]);
+    const encoded = base64(frame);
+    expect(logs.join("\n")).not.toContain(encoded);
+    expect(logs.join("\n")).not.toContain("input_image_buffer");
+    expect(logs.join("\n")).not.toContain("fake-loopback-only");
+    expect(JSON.stringify(jsonFrames(frames))).not.toContain(encoded);
+    ws.send(JSON.stringify({ type: "close" }));
+    await ended;
+  });
+
+  it("drops a valid frame silently when the AV session rate-limits or rejects it, and keeps audio flowing", async () => {
+    const r = await rig();
+    const { ws, ended } = await r.connect();
+    r.emit({ kind: "ready", session: "s1", video: true });
+    const session = r.resolveOpen();
+    session.videoFrameResult = false;
+    ws.send(JSON.stringify({ type: "video_frame", image: base64(JPEG(5)) }));
+    await pause(20);
+    expect(session.videoFrames).toEqual([]);
+    ws.send(Buffer.from([1, 2, 3, 4]), { binary: true });
+    await until(() => session.pcm.length === 1, "audio keeps flowing");
+    expect([...session.pcm[0]!]).toEqual([1, 2, 3, 4]);
+    ws.send(JSON.stringify({ type: "close" }));
+    await ended;
   });
 });

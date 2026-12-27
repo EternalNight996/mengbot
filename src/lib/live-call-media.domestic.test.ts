@@ -4,13 +4,13 @@ import type { DomesticAudioHandlers } from "./live-domestic-call";
 
 const fakes = vi.hoisted(() => ({
   handlers: null as DomesticAudioHandlers | null,
-  audio: { mute: vi.fn(), interrupt: vi.fn(), continueWaiting: vi.fn(), cancelTask: vi.fn(), hangUp: vi.fn() },
+  audio: { mute: vi.fn(), interrupt: vi.fn(), continueWaiting: vi.fn(), cancelTask: vi.fn(), hangUp: vi.fn(), setCameraEnabled: vi.fn() },
   open: vi.fn(),
 }));
 
 vi.mock("./live-domestic-call", () => ({ openDomesticAudio: fakes.open }));
 
-import { cancelLiveTask, continueWaitingLiveTask, hangUpLiveCall, interruptLiveCall, isLiveCallRunning, liveMedia, resetLiveMedia, setLiveMuted, startLiveCall } from "./live-call-media";
+import { cancelLiveTask, continueWaitingLiveTask, hangUpLiveCall, interruptLiveCall, isLiveCallRunning, liveMedia, resetLiveMedia, setLiveCameraEnabled, setLiveMuted, startLiveCall } from "./live-call-media";
 import { liveTaskCopy, type LiveTaskEvent } from "../../shared/live-feedback";
 
 beforeEach(() => {
@@ -22,6 +22,7 @@ beforeEach(() => {
   fakes.audio.continueWaiting.mockReset();
   fakes.audio.cancelTask.mockReset();
   fakes.audio.hangUp.mockReset();
+  fakes.audio.setCameraEnabled.mockReset();
   fakes.open.mockImplementation(async (_target: unknown, handlers: DomesticAudioHandlers) => {
     fakes.handlers = handlers;
     return fakes.audio;
@@ -129,6 +130,39 @@ describe("a China-hosted call's non-terminal transport states", () => {
     expect(liveMedia().notice).toBe("账户余额不足，通话已中断，请充值后重新通话");
     await hangUpLiveCall();
     expect(fakes.audio.hangUp).toHaveBeenCalledTimes(1);
+  });
+  it("tracks camera privacy state and fallback notices without ending the audio call or switching provider", async () => {
+    const handlers = await startDomestic();
+    handlers.onReady({ provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
+    expect(liveMedia()).toMatchObject({ phase: "live" });
+    expect(liveMedia().camera).toBeUndefined(); // no camera work until the session says camera is declared/started
+    handlers.onCamera?.("starting");
+    expect(liveMedia()).toMatchObject({ phase: "live", camera: "starting", cameraNotice: null });
+    handlers.onCamera?.("on");
+    expect(liveMedia()).toMatchObject({ phase: "live", camera: "on", cameraNotice: null, connection: "online" });
+    // Permission denied: an explicit notice, camera shows off, but the call stays live with the same audio transport.
+    handlers.onCamera?.("denied", "摄像头权限被拒绝，已降级为纯语音。");
+    expect(liveMedia()).toMatchObject({ phase: "live", camera: "denied", cameraNotice: "摄像头权限被拒绝，已降级为纯语音。", notice: "摄像头权限被拒绝，已降级为纯语音。", connection: "online" });
+    expect(isLiveCallRunning(liveMedia().phase)).toBe(true);
+    expect(fakes.audio.hangUp).not.toHaveBeenCalled();
+    expect(fakes.open).toHaveBeenCalledTimes(1);
+    // Turning the camera back on clears only the camera notice.
+    handlers.onCamera?.("starting"); handlers.onCamera?.("on");
+    expect(liveMedia()).toMatchObject({ camera: "on", cameraNotice: null, notice: null, phase: "live" });
+    // Closing the camera locally stops only the video uplink; audio keeps running and the notice clears.
+    setLiveCameraEnabled(false);
+    expect(fakes.audio.setCameraEnabled).toHaveBeenLastCalledWith(false);
+    handlers.onCamera?.("off");
+    expect(liveMedia()).toMatchObject({ phase: "live", camera: "off", cameraNotice: null, notice: null });
+    setLiveCameraEnabled(true);
+    expect(fakes.audio.setCameraEnabled).toHaveBeenLastCalledWith(true);
+    // Hidden page / device loss detail stays visible as the hint and remains non-terminal.
+    handlers.onCamera?.("off", "页面已切换到后台，摄像头已关闭。");
+    expect(liveMedia()).toMatchObject({ phase: "live", camera: "off", notice: "页面已切换到后台，摄像头已关闭。" });
+    await hangUpLiveCall();
+    expect(fakes.audio.hangUp).toHaveBeenCalledTimes(1);
+    expect(fakes.audio.setCameraEnabled).toHaveBeenCalledTimes(2);
+    expect(liveMedia()).toMatchObject({ phase: "idle", notice: null });
   });
   it("still treats a provider-confirmed terminal end as the end of the call", async () => {
     const handlers = await startDomestic();

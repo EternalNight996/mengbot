@@ -131,7 +131,11 @@ describe("Doubao AV server connector (injected socket, no network)", () => {
   it("classifies upgrade refusals and drains without reading arbitrary body fields", async () => {
     const limited = setup(); const resume = vi.fn(); let getterReads = 0; const response: Record<string, unknown> = { statusCode: 429, headers: { "retry-after": "7" }, resume, get body() { getterReads += 1; return "SECRET-REFUSAL-BODY"; } };
     limited.socket.emit("unexpected-response", {}, response); expect(resume).toHaveBeenCalledTimes(1); expect(getterReads).toBe(0); const fail = failures(limited.events).at(-1); expect(fail).toMatchObject({ code: "handshake_refused", phase: "connect", retryable: true, httpStatus: 429 }); expect(fail?.message).not.toContain("SECRET-REFUSAL-BODY"); expect(limited.events.filter((event) => event.kind === "failure" || event.kind === "closed").map((event) => JSON.stringify(event)).join(" ")).not.toContain("SECRET-REFUSAL-BODY"); await expect(limited.session.whenReady).resolves.toMatchObject({ ok: false, failure: { code: "handshake_refused" } }); expect(limited.socket.closed).toEqual([]);
-    for (const [status, retryable] of [[401, false], [403, false], [503, true], [404, false]] as const) { const h = setup(); h.socket.emit("unexpected-response", {}, { statusCode: status, headers: {}, resume: vi.fn() }); expect(failures(h.events).at(-1)).toMatchObject({ code: "handshake_refused", httpStatus: status, retryable }); expect(failures(h.events).at(-1)?.retryAfterSeconds).toBeUndefined(); }
+    for (const [status, retryable] of [[401, false], [402, false], [403, false], [503, true], [404, false]] as const) { const h = setup(); h.socket.emit("unexpected-response", {}, { statusCode: status, headers: {}, resume: vi.fn() }); expect(failures(h.events).at(-1)).toMatchObject({ code: "handshake_refused", httpStatus: status, retryable }); expect(failures(h.events).at(-1)?.retryAfterSeconds).toBeUndefined(); }
+    // A gateway 402 is an account-balance refusal (not retryable, not a network error) and never reads the body.
+    const unpaid = setup({ key: undefined, auth: { kind: "mengbot", key: "mb-gateway-test-token" }, endpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime/volc-realtime" }); const resume402 = vi.fn(); unpaid.socket.emit("unexpected-response", {}, { statusCode: 402, headers: {}, resume: resume402, get body() { throw new Error("must not read refusal body"); } });
+    expect(failures(unpaid.events).at(-1)).toMatchObject({ code: "handshake_refused", httpStatus: 402, retryable: false }); expect(failures(unpaid.events).at(-1)?.message).toContain("额度不足"); expect(failures(unpaid.events).at(-1)?.message).toContain("HTTP 402"); expect(resume402).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(unpaid.events)).not.toContain("mb-gateway-test-token");
   });
 
   it("redacts upstream errors and never places vendor payload or credentials in events", () => {
@@ -168,5 +172,85 @@ describe("Doubao AV server connector (injected socket, no network)", () => {
     const errored = setup(); becomeReady(errored); errored.socket.emit("error", new Error(`network ${FAKE_KEY}`)); expect(closedEvents(errored.events)).toEqual([{ reason: "transport-error", requestedByClient: false }]); expect(failures(errored.events).at(-1)).toMatchObject({ code: "transport_error", retryable: true }); expect(JSON.stringify(errored.events)).not.toContain(FAKE_KEY);
     const closing = setup(); becomeReady(closing); const pending = closing.session.close(); closing.socket.emit("close", 1001); await expect(pending).resolves.toEqual({ reason: "transport-closed", requestedByClient: true }); expect(closing.socket.closed).toEqual([]); expect(closing.events.some((event) => event.kind === "failure")).toBe(false);
     const noisy = setup(); noisy.session.onEvent(() => { throw new Error("consumer bug"); }); becomeReady(noisy); const off = noisy.session.onEvent(() => { throw new Error("removed consumer"); }); off(); expect(noisy.session.state).toBe("ready"); await expect(noisy.session.whenReady).resolves.toEqual({ ok: true, sessionId: "sess_av_1" });
+  });
+});
+
+describe("Doubao AV session stays vendor-direct by default and accepts a MengBot gateway relay", () => {
+  const GATEWAY_URL = "wss://apikey.mengbot.com.cn/api/v1/realtime/volc-realtime";
+  const GATEWAY_TOKEN = "mb-gateway-av-token-fixture";
+
+  it("keeps the default direct parameters: official endpoint, X-Api-Key only, wire model 1.3.0.0 and no video unless declared", () => {
+    const h = setup();
+    expect(h.connected).toEqual({ url: DOUBAO_AV_ENDPOINT, headers: { "X-Api-Key": FAKE_KEY } });
+    expect(Object.keys(h.connected!.headers)).toEqual(["X-Api-Key"]);
+    h.socket.emit("open");
+    const frame = JSON.parse(h.socket.sent[0]!) as { type: string; session: Record<string, unknown> };
+    expect(frame).toMatchObject({ type: "session.create", session: { model: "1.3.0.0" } });
+    expect(frame.session).not.toHaveProperty("video");
+    expect(frame.session).not.toHaveProperty("extension");
+    expect(h.socket.sent[0]).not.toContain(FAKE_KEY);
+  });
+
+  it("dials the MengBot SeedRealtime route with Bearer auth, no X-Api-Key, no query token and declares camera in session.video only", async () => {
+    const h = setup({ key: undefined, auth: { kind: "mengbot", key: GATEWAY_TOKEN }, endpoint: GATEWAY_URL, model: "1.3.0.0", video: true, instructions: "Answer briefly." });
+    expect(h.connected).toEqual({ url: GATEWAY_URL, headers: { Authorization: `Bearer ${GATEWAY_TOKEN}` } });
+    expect(h.connected!.url).not.toContain("?");
+    expect(h.connected!.url).not.toContain(GATEWAY_TOKEN);
+    expect(h.connected!.url).not.toContain("openspeech.bytedance.com");
+    expect(h.connected!.headers).not.toHaveProperty("X-Api-Key");
+    expect(Object.keys(h.connected!.headers)).toEqual(["Authorization"]);
+    expect(h.socket.sent).toEqual([]); // nothing but session.create is sent, and only after open
+    h.socket.emit("open");
+    expect(h.socket.sent).toHaveLength(1);
+    const raw = h.socket.sent[0]!;
+    expect(raw).not.toContain(GATEWAY_TOKEN);
+    const frame = JSON.parse(raw) as { type: string; event_id: string; session: Record<string, unknown> };
+    const { event_id: eventId, ...body } = frame;
+    expect(eventId).toMatch(/^evt_/);
+    expect(body).toEqual({ type: "session.create", session: {
+      model: "1.3.0.0", instructions: "Answer briefly.", video: { frame_format: "JPEG", frame_rate: "2" },
+      audio: { input: { format: { type: "pcm", rate: 16000 } }, output: { format: { type: "pcm_s16le", rate: 24000 }, voice: VOICE, speed: 0, loudness: 0 } },
+    } });
+    const session = frame.session as Record<string, unknown>;
+    expect(session.extension).toBeUndefined();
+    expect(raw).not.toContain("\"extension\"");
+    expect(raw).not.toContain("\\\"extension\\\"");
+    expect(raw).not.toContain("doubao-seed-realtime-1.0"); // commercial model id belongs to ledger/UI, never the wire model
+    expect(raw).not.toContain("?model=");
+    h.socket.emit("message", JSON.stringify({ type: "session.created", event: { session: { id: "sess_gateway" } } }));
+    await expect(h.session.whenReady).resolves.toEqual({ ok: true, sessionId: "sess_gateway" });
+    expect(h.events.find((event) => event.kind === "ready")).toMatchObject({ kind: "ready", model: "1.3.0.0", videoDeclared: true, videoGate: true });
+    expect(h.session.stats()).toMatchObject({ videoDeclared: true, videoGate: true, videoFramesSent: 0 });
+  });
+
+  it("carries the declared wire model into session.model without changing the audio/video contract", () => {
+    const h = setup({ key: undefined, auth: { kind: "mengbot", key: GATEWAY_TOKEN }, endpoint: GATEWAY_URL, model: "1.3.0.9", video: true });
+    h.socket.emit("open");
+    const session = (JSON.parse(h.socket.sent[0]!) as { session: Record<string, unknown> }).session;
+    expect(session).toMatchObject({ model: "1.3.0.9", video: { frame_format: "JPEG", frame_rate: "2" } });
+    expect(session).not.toHaveProperty("extension");
+  });
+
+  it("rejects unsafe endpoint/model/auth combinations without echoing the credential", () => {
+    const bad: Array<[Record<string, unknown>, string]> = [
+      [{ key: FAKE_KEY, auth: { kind: "mengbot", key: GATEWAY_TOKEN }, voice: VOICE }, "invalid_options"],
+      [{ auth: { kind: "other", key: GATEWAY_TOKEN }, voice: VOICE }, "invalid_options"],
+      [{ auth: { kind: "mengbot", key: "bad token" }, voice: VOICE }, "invalid_api_key"],
+      [{ auth: { kind: "mengbot", key: " " }, voice: VOICE }, "invalid_api_key"],
+      [{ key: FAKE_KEY, voice: VOICE, endpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime/volc-realtime?key=" + GATEWAY_TOKEN }, "invalid_endpoint"],
+      [{ key: FAKE_KEY, voice: VOICE, endpoint: "http://apikey.mengbot.com.cn/api/v1/realtime/volc-realtime" }, "invalid_endpoint"],
+      [{ key: FAKE_KEY, voice: VOICE, endpoint: "wss://user:pass@apikey.mengbot.com.cn/api/v1/realtime/volc-realtime" }, "invalid_endpoint"],
+      [{ key: FAKE_KEY, voice: VOICE, endpoint: "not a url" }, "invalid_endpoint"],
+      [{ key: FAKE_KEY, voice: VOICE, model: "bad model" }, "invalid_model"],
+      [{ key: FAKE_KEY, voice: VOICE, model: "" }, "invalid_model"],
+    ];
+    for (const [options, code] of bad) {
+      let caught: unknown;
+      try { new DoubaoAvSession(options as unknown as DoubaoAvSessionOptions); } catch (error) { caught = error; }
+      expect(caught, JSON.stringify(options)).toBeInstanceOf(DoubaoAvConfigError);
+      expect((caught as DoubaoAvConfigError).code, JSON.stringify(options)).toBe(code);
+      expect(String((caught as Error).message)).not.toContain(FAKE_KEY);
+      expect(String((caught as Error).message)).not.toContain(GATEWAY_TOKEN);
+    }
   });
 });

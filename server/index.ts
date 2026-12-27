@@ -5593,8 +5593,10 @@ ROUTES.push(createLiveDomesticRoutes({
     // plus the latest applicable compaction summary. A new call always starts from this fresh snapshot; nothing is
     // cleared from the stores, and this call's temporary vendor session is never resumed by the next call.
     const context = assembleCallContext({ path: chatThread ? store.activePath(chatThread) : [], memory: role?.memory, longTerm });
+    // SeedRealtime AV is an end-to-end audio+camera model: it answers directly and declares no bot bridge tools yet.
+    const av = domestic.gateway?.protocol === "seed-realtime";
     // "Let the bot act for me during this call": per bot, on by default; only an explicit false in the saved map turns it off. Seeduplex only.
-    const allowCallActions = track === "seeduplex" && Boolean(bot) && liveCallActionsAllowed(cfg.live?.allowCallActions, bot!.id);
+    const allowCallActions = track === "seeduplex" && !av && Boolean(bot) && liveCallActionsAllowed(cfg.live?.allowCallActions, bot!.id);
     const tools = allowCallActions ? seeduplexBridgeTools(true) : undefined;
     const instructions = track === "seeduplex"
       ? buildCallInstructions({ protocol: "seeduplex", bot, role: effectiveRole, context, toolsEnabled: Boolean(tools) })
@@ -5611,6 +5613,8 @@ ROUTES.push(createLiveDomesticRoutes({
       endpoint: domestic.endpoint || (domestic.gateway ? "" : cfg.live?.liveEndpoint || ""),
       model: domestic.model || (domestic.gateway ? "" : cfg.live?.liveModel || ""),
       ...(domestic.gateway ? { gateway: domestic.gateway } : {}),
+      // Camera frames are declared in session.create only when the person explicitly enabled camera mode.
+      ...(av ? { video: cfg.live?.cameraMode === true } : {}),
       key: liveCallSettings(cfg).key,
       voice: effectiveRole.voice?.trim() || cfg.live?.voice || "",
       instructions,

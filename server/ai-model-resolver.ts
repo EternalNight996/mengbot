@@ -531,6 +531,24 @@ export function resolveAiModel(cfg: AppConfig, requested: AiStoredCapabilityId, 
   // Explicitly pinned own speech (either new slot, or a legacy pin normalized into it) is the user's choice, not an
   // automatic fallback: it survives force takeover. Chat/image/video/call and automatic speech keep existing behaviour.
   const pinnedOwnSpeech = (capability === "tts" || capability === "asr") && fixedId?.startsWith("own:") === true;
+  // Camera mode is an explicit per-call choice: only an available, executable SeedRealtime relay may run it. It never
+  // falls back to Seeduplex/MOSS audio-only (that would bill voice while pretending to show camera), and it never
+  // overrides an explicit audio-only pin. cameraMode defaults off, so pure-voice selection above is unchanged.
+  if (capability === "call" && (cfg as AppConfig).live?.cameraMode === true && !ai?.disabled?.includes("call")) {
+    const cameraRelay = allMb.find((entry) => entry.transport?.driver === "seed-realtime");
+    if (fixedId) {
+      const fixedName = aiModelName(fixedId);
+      const fixedCamera = aiModelSource(fixedId) === "mengbot" ? allMb.find((entry) => entry.model === fixedName && entry.transport?.driver === "seed-realtime") : undefined;
+      if (!fixedCamera) return fail(capability, operation, "unavailable", "fixed-unavailable", fixedId);
+      if (fixedCamera.unavailableReason !== undefined) return fixedCallFailure(capability, operation, fixedId, fixedName, allMb);
+      if (!gatewayCredential(cfg)) return fail(capability, operation, "unavailable", "no-gateway", fixedId);
+      return mbResolution(capability, operation, fixedCamera, cfg, "fixed");
+    }
+    if (!cameraRelay) return fail(capability, operation, "not-wired", "not-wired");
+    if (cameraRelay.unavailableReason !== undefined) return fail(capability, operation, "unavailable", "fixed-unavailable", cameraRelay.id);
+    if (!gatewayCredential(cfg)) return fail(capability, operation, "unavailable", "no-gateway", cameraRelay.id);
+    return mbResolution(capability, operation, cameraRelay, cfg, "takeover-mengbot");
+  }
   // Explicit force takeover: except for a speech operation explicitly pinned to own:* (above), fixed own
   // choices do not survive when the aggregate really has this capability. An assigned mb: model is kept.
   if (forced && !pinnedOwnSpeech && mb[0] && gatewayCredential(cfg)) {

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Mic, MicOff, Orbit, PhoneOff, RotateCcw, Settings, Square, X } from "lucide-react";
+import { ExternalLink, Mic, MicOff, Orbit, PhoneOff, RotateCcw, Settings, Square, Video, VideoOff, X } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import {
-  cancelLiveTask, continueWaitingLiveTask, dismissLiveNotice, hangUpLiveCall, interruptLiveCall, isLiveCallRunning, liveCallChord, setLiveMuted,
+  cancelLiveTask, continueWaitingLiveTask, dismissLiveNotice, hangUpLiveCall, interruptLiveCall, isLiveCallRunning, liveCallChord, setLiveCameraEnabled, setLiveMuted,
   takeLiveCallAction, useLiveMedia,
   type LiveCallAction, type LiveMediaState,
 } from "@/lib/live-call-media";
@@ -17,9 +17,10 @@ import { LiveRoleDialog } from "./LiveRoleDialog";
 import { OpenSystemSettings } from "./OpenSystemSettings";
 import { HotkeyTooltip, useHotkeyTip } from "./HotkeyTooltip";
 import { jarvisHotkeyKeys } from "@/lib/jarvis-hotkey";
+import type { LiveCameraState } from "@/lib/live-camera";
 
 export type LiveCallBarView =
-  | { kind: "local"; title: string; caption: string; heard: string; muted: boolean; ending: boolean; hint: string | null }
+  | { kind: "local"; title: string; caption: string; heard: string; muted: boolean; ending: boolean; hint: string | null; camera?: LiveCameraState; cameraNotice?: string | null }
   | { kind: "remote"; title: string; callId: string }
   | { kind: "notice"; text: string; action: LiveCallAction | null; micSettings?: boolean };
 
@@ -55,6 +56,7 @@ export function liveCallBarView({ bot, media, server, now }: {
       muted: media.muted,
       ending: media.phase === "ending",
       hint: media.notice,
+      ...(media.camera ? { camera: media.camera, cameraNotice: media.cameraNotice ?? null } : {}),
     };
   }
   if (
@@ -174,6 +176,11 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
   };
   const muteLabel = view.muted ? t("call.live.unmute") : t("call.live.mute");
   const muteChord = liveCallChord("mute", isMac);
+  // Local privacy indicator for camera-mode calls: only "on" means frames are being captured and sent.
+  const cameraState = view.camera;
+  const cameraOn = cameraState === "on";
+  const cameraBusy = cameraState === "starting";
+  const cameraLabel = cameraOn ? "摄像头开" : cameraBusy ? "摄像头准备中" : "摄像头关";
   const hangUpChord = liveCallChord("hangUp", isMac);
   return (
     <div
@@ -219,6 +226,22 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
           >
             <X className="size-3.5" />
             <span className="hidden sm:inline">取消</span>
+          </button>
+        )}
+        {cameraState && (
+          <button
+            type="button"
+            data-call-camera={cameraOn ? "on" : "off"}
+            data-call-camera-state={cameraState}
+            aria-pressed={cameraOn}
+            aria-label={cameraBusy ? cameraLabel : cameraOn ? "关闭摄像头" : "打开摄像头"}
+            title={view.cameraNotice ?? (cameraOn ? "摄像头开着：画面仅用于本次通话" : cameraBusy ? "正在请求摄像头权限" : "摄像头关：继续纯语音通话")}
+            disabled={view.ending || cameraBusy}
+            className={cn(button, cameraOn ? "bg-raised text-ink" : "text-ink-secondary hover:text-ink", "disabled:opacity-60")}
+            onClick={() => setLiveCameraEnabled(!cameraOn && !cameraBusy)}
+          >
+            {cameraOn ? <Video className="size-3.5" /> : <VideoOff className="size-3.5" />}
+            <span className="hidden sm:inline" data-call-camera-label>{cameraLabel}</span>
           </button>
         )}
         <button

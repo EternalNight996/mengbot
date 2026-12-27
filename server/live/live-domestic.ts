@@ -23,8 +23,10 @@ import {
 import {
   SEEDUPLEX_CLOSE_ACK_MS, readSeeduplexEvent, seeduplexAudioAppend, seeduplexCancel,
   seeduplexGreetingCommit, seeduplexHistoryFrame, seeduplexMuteFrame, seeduplexSessionClose, seeduplexSessionCreate,
-  seeduplexToolResultsFrame, type SeeduplexEvent, type SeeduplexToolCall,
+  seeduplexToolResultsFrame, seeduplexVoice, type SeeduplexEvent, type SeeduplexToolCall,
 } from "./live-seeduplex.ts";
+import { DoubaoAvSession, defaultDoubaoAvConnect, type DoubaoAvSessionEvent, type DoubaoAvSocket } from "./doubao-realtime.ts";
+import { DOUBAO_AV_INPUT_RATE, DOUBAO_AV_OUTPUT_RATE, doubaoAvSessionCreate } from "../../shared/doubao-realtime-wire.ts";
 
 /** The slice of a WebSocket this module needs; a test passes a fake one. */
 export interface DomesticSocket {
@@ -64,6 +66,9 @@ export interface DomesticSessionConfig {
   /** Per-bot call memory switch (resolved from live.roles[botId].memory.rememberCall): whether the finished call's
    * transcript is written back into the conversation. Read by the server's hang-up handler. */
   rememberCall?: boolean;
+  /** SeedRealtime only, server-built: declare camera frames in session.create. True only when the person explicitly
+   * turned on camera mode for this call; omitted/false keeps the AV session audio-only (no video block). */
+  video?: boolean;
   /** Internal: set only when the resolved call model is served by a MengBot gateway relay with its own wire
    * protocol. Built by the server from the model catalogue; never read from the saved config or a request. */
   gateway?: DomesticGatewayTransport;
@@ -75,8 +80,8 @@ export interface DomesticSessionConfig {
  * speaks the vendor protocol itself (Seeduplex JSON events), naming the vendor's wire model in its first frame.
  */
 export interface DomesticGatewayTransport {
-  /** Vendor wire protocol the relay forwards: "moss" (the existing aggregate relay) or "seeduplex". */
-  protocol: "moss" | "seeduplex";
+  /** Vendor wire protocol the relay forwards: "moss" (the existing aggregate relay), "seeduplex" or "seed-realtime". */
+  protocol: "moss" | "seeduplex" | "seed-realtime";
   /** The gateway relay URL built from the catalogue's declared route path. The only address a gateway Seeduplex
    * session may dial; a saved or caller-supplied endpoint can never replace it. */
   endpoint?: string;
@@ -97,7 +102,7 @@ export interface DomesticDelegation {
 }
 
 export type DomesticEvent =
-  | { kind: "ready"; session: string }
+  | { kind: "ready"; session: string; /** SeedRealtime only: this session declared camera frames (video block in session.create). */ video?: boolean }
   | { kind: "delegation"; delegation: DomesticDelegation }
   /** Seeduplex: the model asked for one or more function calls (response.function_call_arguments.done). Never emitted by MOSS. */
   | { kind: "tool-call"; calls: SeeduplexToolCall[]; responseId?: string }
@@ -154,6 +159,12 @@ export interface DomesticSession {
   /** Seeduplex only: report the aggregated results of one response's tool calls as a single conversation.item.create with
    * role:"tool" items. A no-op when the session is not live. MOSS and openai-ws sessions do not implement it. */
   submitToolResults?(results: readonly DomesticToolResult[]): void;
+  /** SeedRealtime only: true when camera frames were declared in session.create. */
+  readonly video?: boolean;
+  /** SeedRealtime only: hand one already-captured, budget-checked JPEG to the AV session (never queued or retried). */
+  sendVideoFrame?(jpeg: Uint8Array): boolean;
+  /** SeedRealtime only: open/close the local camera uplink gate without closing the audio session. */
+  setVideoGate?(enabled: boolean): boolean;
   close(reason?: string): void;
 }
 
@@ -183,29 +194,31 @@ export function domesticEffectiveProvider(config: DomesticSessionConfig): Domest
   if (base.id !== "mengbot") return undefined;
   if (gateway.protocol === "moss") return base;
   const seeduplex = domesticLiveProvider("volcengine")!;
+  const av = gateway.protocol === "seed-realtime";
   return {
     ...base,
-    protocol: "seeduplex",
-    name: gateway.name?.trim() || "MengBot 聚合 · Seeduplex",
+    protocol: av ? "seed-realtime" : "seeduplex",
+    name: gateway.name?.trim() || (av ? "MengBot 聚合 · SeedRealtime" : "MengBot 聚合 · Seeduplex"),
     // The gateway relay address is the one liveDomesticSettings built from the catalogue's declared route path;
     // it is never replaced by the aggregate provider's MOSS default, a saved endpoint or a caller-supplied one.
     endpoint: (gateway.endpoint ?? "").trim(),
     model: (gateway.wireModel ?? "").trim(),
-    inputRate: seeduplex.inputRate,
-    outputRate: seeduplex.outputRate,
+    inputRate: av ? DOUBAO_AV_INPUT_RATE : seeduplex.inputRate,
+    outputRate: av ? DOUBAO_AV_OUTPUT_RATE : seeduplex.outputRate,
+    // SeedRealtime is built on the same official TTS 2.0 voices as Seeduplex; never borrow MOSS UUIDs.
     voices: seeduplex.voices,
     unavailable: undefined,
   };
 }
 
 export function domesticEndpoint(config: DomesticSessionConfig, provider = domesticEffectiveProvider(config)): string {
-  // A native protocol is pinned to the vendor contract it was written for.
-  if (provider?.protocol === "seeduplex") return provider.endpoint;
+  // A native protocol is pinned to the vendor contract it was written for; gateway relays dial only their declared route.
+  if (provider?.protocol === "seeduplex" || provider?.protocol === "seed-realtime") return provider.endpoint;
   return (config.endpoint?.trim() || provider?.endpoint || "").trim();
 }
 
 export function domesticModel(config: DomesticSessionConfig, provider = domesticEffectiveProvider(config)): string {
-  if (provider?.protocol === "seeduplex") return provider.model;
+  if (provider?.protocol === "seeduplex" || provider?.protocol === "seed-realtime") return provider.model;
   return (config.model?.trim() || provider?.model || "").trim();
 }
 
@@ -213,7 +226,7 @@ export function domesticModel(config: DomesticSessionConfig, provider = domestic
 export function domesticAddressProblem(config: DomesticSessionConfig): string | null {
   const provider = domesticEffectiveProvider(config);
   if (!provider) {
-    if (config.gateway) return "Seeduplex 网关线路只能通过 MengBot 聚合通话使用。";
+    if (config.gateway) return "网关实时线路只能通过 MengBot 聚合通话使用。";
     return "That is not one of the China-hosted Live providers.";
   }
   if (provider.unavailable) return provider.unavailable;
@@ -224,14 +237,15 @@ export function domesticAddressProblem(config: DomesticSessionConfig): string | 
   const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost";
   if (url.protocol !== "wss:" && !(url.protocol === "ws:" && loopback)) return `${provider.name}'s address must start with wss://.`;
   if (url.username || url.password) return `${provider.name}'s address must not carry a username or password.`;
-  if (provider.protocol === "seeduplex" && (url.toString() !== provider.endpoint || url.search || url.hash)) {
+  const pinnedWire = provider.protocol === "seeduplex" || provider.protocol === "seed-realtime";
+  if (pinnedWire && (url.toString() !== provider.endpoint || url.search || url.hash)) {
     return config.gateway
-      ? `${provider.name} 只能使用网关为该模型声明的 Seeduplex 线路地址。`
-      : `${provider.name} uses its published Seeduplex address only.`;
+      ? `${provider.name} 只能使用网关为该模型声明的实时线路地址。`
+      : `${provider.name} uses its published realtime address only.`;
   }
   if (!domesticModel(config, provider)) {
     return config.gateway
-      ? `${provider.name} 的网关线路缺少 Seeduplex 模型标识（wire model）。`
+      ? `${provider.name} 的网关线路缺少模型标识（wire model）。`
       : `Fill in ${provider.name}'s model id in Settings → API keys → Voice and calls.`;
   }
   if (!config.key.trim()) return `Add ${provider.name}'s key in Settings → API keys → Voice and calls.`;
@@ -242,8 +256,8 @@ export function domesticAddressProblem(config: DomesticSessionConfig): string | 
 export function domesticUrl(config: DomesticSessionConfig): string {
   const provider = domesticEffectiveProvider(config)!;
   const address = domesticEndpoint(config, provider);
-  // Seeduplex takes the model inside session.create: no ?model= query, no key in the URL.
-  if (provider.protocol === "seeduplex") return address;
+  // Seeduplex/SeedRealtime take the model inside session.create: no ?model= query, no key in the URL.
+  if (provider.protocol === "seeduplex" || provider.protocol === "seed-realtime") return address;
   const model = domesticModel(config, provider);
   const url = new URL(address);
   if (model && !url.searchParams.has("model")) url.searchParams.set("model", model);
@@ -252,8 +266,8 @@ export function domesticUrl(config: DomesticSessionConfig): string {
 
 export function domesticHeaders(config: DomesticSessionConfig): Record<string, string> {
   const provider = domesticEffectiveProvider(config);
-  if (provider?.protocol === "seeduplex") {
-    // Only the vendor-direct Seeduplex session sends the speech key as X-Api-Key. A gateway relay authenticates
+  if (provider?.protocol === "seeduplex" || provider?.protocol === "seed-realtime") {
+    // Only a vendor-direct session sends the speech key as X-Api-Key. A gateway relay authenticates
     // the MengBot gateway token exactly as the other gateway relays do, and never forwards it as X-Api-Key.
     return config.gateway ? { authorization: `Bearer ${config.key.trim()}` } : { "X-Api-Key": config.key.trim() };
   }
@@ -272,6 +286,15 @@ export function domesticOpeningFrame(config: DomesticSessionConfig): string {
       // The bot does the thinking: the voice asks for it, and speaks what comes back.
       ...(config.delegation ? { delegation: { type: "client" } } : {}),
     });
+  }
+  if (provider.protocol === "seed-realtime") {
+    // The AV connector builds its own session.create with a fresh event id; this mirrors the opening frame for callers
+    // that inspect it. video is declared only when camera mode was explicitly enabled for the call.
+    return doubaoAvSessionCreate({
+      model: domesticModel(config, provider), voice: voice ?? "",
+      ...(config.instructions?.trim() ? { instructions: config.instructions } : {}),
+      video: config.video === true,
+    }, "mengbot-opening");
   }
   if (provider.protocol === "seeduplex") {
     return JSON.stringify(seeduplexSessionCreate({
@@ -1135,6 +1158,8 @@ export async function openDomesticSession(
   if (problem) throw new Error(problem);
   // Seeduplex is a different wire protocol, not an OpenAI-compatible dialect: it has its own session lifecycle.
   if (provider.protocol === "seeduplex") return openSeeduplexSession(config, provider, onEvent, deps);
+  // Doubao-Seed-Realtime-1.0 (audio + camera JPEG frames): the standalone AV connector speaks this wire.
+  if (provider.protocol === "seed-realtime") return openSeedRealtimeSession(config, provider, onEvent, deps);
   // MOSS-Live has its own attach/configure/receipt state machine, kept apart from the OpenAI-compatible path.
   if (provider.protocol === "moss") return openMossSession(config, provider, onEvent, deps);
   const connect = deps.connect ?? defaultConnect;
@@ -1479,6 +1504,147 @@ async function openSeeduplexSession(
   };
 }
 
+/**
+ * 豆包 Doubao-Seed-Realtime-1.0 (protocol seed-realtime): audio plus optional camera JPEG frames on one JSON socket.
+ * The standalone AV connector owns the wire; this adapter gives the call bridge the same DomesticSession surface as
+ * Seeduplex. Video is declared in session.create only when camera mode was explicitly enabled for this call.
+ */
+async function openSeedRealtimeSession(
+  config: DomesticSessionConfig,
+  provider: DomesticLiveProvider,
+  onEvent: (event: DomesticEvent) => void,
+  deps: DomesticDeps,
+): Promise<DomesticSession> {
+  const MAX_TEXT = 16_000;
+  const log = deps.log ?? (() => {});
+  const gateway = config.gateway;
+  let closed = false;
+  let wasReady = false;
+  let lastFailure: { message: string } | undefined;
+  let userText = "";
+  let assistantText = "";
+  let assistantResponseId: string | undefined;
+  let lastUser = "";
+  let lastAssistant: string | undefined;
+  const emitCaption = (role: "user" | "assistant", text: string, final?: boolean): void => {
+    if (role === "user") { if (text === lastUser) return; lastUser = text; }
+    else { if (text === lastAssistant) return; lastAssistant = text; }
+    onEvent({ kind: "transcript", role, text, ...(final !== undefined ? { final } : {}) });
+  };
+  const resetAssistant = (nextId?: string): void => {
+    assistantText = "";
+    assistantResponseId = nextId;
+    // Force even an empty caption through: the page uses it to drop the previous reply's running line.
+    lastAssistant = undefined;
+    emitCaption("assistant", "");
+  };
+  const handle = (event: DoubaoAvSessionEvent): void => {
+    if (closed) return;
+    switch (event.kind) {
+      case "ready":
+        wasReady = true;
+        log(`[live] ${provider.name} session created${event.sessionId ? ` id=${event.sessionId.slice(0, 80)}` : ""}`);
+        onEvent({ kind: "ready", session: event.sessionId, ...(event.videoDeclared ? { video: true } : {}) });
+        return;
+      case "audio":
+        if (wasReady) onEvent({ kind: "audio", pcm: event.pcm });
+        return;
+      case "failure":
+        lastFailure = { message: event.failure.message };
+        log(`[live] ${provider.name} failed code=${event.failure.code} phase=${event.failure.phase}${event.failure.httpStatus ? ` http=${event.failure.httpStatus}` : ""}`);
+        return;
+      case "closed":
+        if (event.info.requestedByClient) return;
+        closed = true;
+        if (wasReady) onEvent({ kind: "ended", reason: lastFailure?.message ?? `${provider.name} 已结束本次通话。` });
+        return;
+      case "transcript-start":
+        if (event.role === "user") userText = "";
+        else resetAssistant(assistantResponseId);
+        return;
+      case "transcript": {
+        if (!wasReady) return;
+        if (event.role === "user") {
+          if (event.final) {
+            if (event.text) { userText = event.text.slice(-MAX_TEXT); emitCaption("user", userText, true); }
+          } else {
+            userText = (userText + event.text).slice(-MAX_TEXT);
+            emitCaption("user", userText, false);
+          }
+          return;
+        }
+        if (event.final) {
+          if (event.text) { assistantText = event.text.slice(-MAX_TEXT); emitCaption("assistant", assistantText, true); }
+          return;
+        }
+        if (event.responseId && assistantResponseId && event.responseId !== assistantResponseId) resetAssistant(event.responseId);
+        else if (event.responseId && !assistantResponseId) assistantResponseId = event.responseId;
+        assistantText = (assistantText + event.text).slice(-MAX_TEXT);
+        emitCaption("assistant", assistantText, false);
+        return;
+      }
+      case "response-created":
+        // A new response id starts a fresh assistant caption; the first id only becomes current.
+        if (event.responseId && assistantResponseId && event.responseId !== assistantResponseId) resetAssistant(event.responseId);
+        else if (event.responseId && !assistantResponseId) assistantResponseId = event.responseId;
+        return;
+      case "response-canceled":
+        if (wasReady) onEvent({ kind: "interrupted", reason: "provider" });
+        return;
+      case "ignored":
+      case "response-done":
+      case "output-audio-started":
+      case "output-audio-done":
+        return;
+    }
+  };
+  const endpoint = domesticEndpoint(config, provider);
+  const model = domesticModel(config, provider);
+  let av: DoubaoAvSession;
+  try {
+    av = new DoubaoAvSession({
+      // MengBot aggregate uses the gateway Bearer token; a vendor-direct session would use its own speech key as X-Api-Key.
+      auth: gateway ? { kind: "mengbot", key: config.key } : { kind: "volcengine", key: config.key },
+      endpoint, model,
+      voice: seeduplexVoice(config.voice),
+      ...(config.instructions ? { instructions: config.instructions } : {}),
+      video: config.video === true,
+      connect: (url, headers) => deps.connect ? deps.connect(url, headers) as unknown as DoubaoAvSocket : defaultDoubaoAvConnect(url, headers),
+      ...(deps.handshakeTimeoutMs !== undefined ? { connectTimeoutMs: deps.handshakeTimeoutMs, createTimeoutMs: deps.handshakeTimeoutMs } : {}),
+      onEvent: handle,
+    });
+  } catch (error) {
+    throw new Error(error instanceof Error ? error.message : String(error));
+  }
+  const outcome = await av.whenReady;
+  if (!outcome.ok) {
+    closed = true;
+    throw new Error(`${provider.name}：${outcome.failure.message}`);
+  }
+  return {
+    provider, endpoint, model, video: config.video === true,
+    sendPcm(pcm) {
+      if (closed) return;
+      // The AV connector validates length/format and never queues or retries audio.
+      av.sendAudio(pcm);
+    },
+    acknowledgePlayed() { /* Realtime AV has no per-chunk playback receipt. */ },
+    completeReply() { /* Playback state follows response events, never ASR receipts. */ },
+    interrupt() { if (!closed) av.interrupt(); },
+    commentary() { /* Native AV model speaks for itself; no bot delegation frames. */ },
+    thinking() { /* Native AV model speaks for itself. */ },
+    cancelDelegation() { /* No bot delegation on this line. */ },
+    setMuted(muted) { if (!closed) av.setAudioMuted(muted); },
+    sendVideoFrame(jpeg) { return !closed && av.sendVideoFrame(jpeg) === "sent"; },
+    setVideoGate(enabled) { return !closed && av.setVideoGate(enabled); },
+    close() {
+      if (closed) return;
+      closed = true;
+      void av.close();
+    },
+  };
+}
+
 /** Whether this provider's address, model and key actually open a session: what the settings "Test" button asks. */
 export async function probeDomesticSession(config: DomesticSessionConfig, deps: DomesticDeps & { timeoutMs?: number } = {}): Promise<{ ok: true; latencyMs: number; provider: string } | { ok: false; reason: string }> {
   const problem = domesticAddressProblem(config);
@@ -1487,6 +1653,26 @@ export async function probeDomesticSession(config: DomesticSessionConfig, deps: 
   const timeoutMs = deps.timeoutMs ?? 8_000;
   const provider = domesticEffectiveProvider(config);
   if (!provider) return { ok: false, reason: "That is not one of the China-hosted Live providers." };
+  if (provider.protocol === "seed-realtime") {
+    // Prove the gateway/direct AV relay accepts session.create; no camera is opened and no frame is sent by a probe.
+    try {
+      const timeoutMs = deps.timeoutMs ?? 8_000;
+      const av = new DoubaoAvSession({
+        auth: config.gateway ? { kind: "mengbot", key: config.key } : { kind: "volcengine", key: config.key },
+        endpoint: domesticEndpoint(config, provider), model: domesticModel(config, provider),
+        voice: seeduplexVoice(config.voice), video: config.video === true,
+        connect: (url, headers) => deps.connect ? deps.connect(url, headers) as unknown as DoubaoAvSocket : defaultDoubaoAvConnect(url, headers),
+        connectTimeoutMs: timeoutMs, createTimeoutMs: timeoutMs, closeGraceMs: 300,
+        onEvent: () => {},
+      });
+      const outcome = await av.whenReady;
+      if (!outcome.ok) return { ok: false, reason: outcome.failure.message };
+      void av.close();
+      return { ok: true, latencyMs: Date.now() - startedAt, provider: provider.name };
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+    }
+  }
   if (provider.protocol === "seeduplex") {
     // The probe must prove a real session was created, not just that a WebSocket opened. No greeting is spoken.
     try {

@@ -27,6 +27,13 @@ describe("liveCallBarView", () => {
     expect(liveCallBarView({ bot, media, server: null, now: 66_000 })).toMatchObject({ kind: "local", title: "Live with Ada · 1:05", ending: true });
     expect(liveCallBarView({ bot, media: { ...media, startedAt: null }, server: null, now: 0 })).toMatchObject({ title: "Live with Ada · Connecting…" });
   });
+  it("carries the local camera privacy state and notice for the call bar indicator", () => {
+    const running: LiveMediaState = { ...idle, phase: "live", callId: "c", botId: "b1", threadId: "t1", startedAt: 1_000 };
+    expect(liveCallBarView({ bot, media: running, server: null, now: 2_000 })).not.toHaveProperty("camera");
+    expect(liveCallBarView({ bot, media: { ...running, camera: "on", cameraNotice: null }, server: null, now: 2_000 })).toMatchObject({ kind: "local", camera: "on", cameraNotice: null });
+    expect(liveCallBarView({ bot, media: { ...running, camera: "denied", cameraNotice: "摄像头权限被拒绝，已降级为纯语音。", notice: "摄像头权限被拒绝，已降级为纯语音。" }, server: null, now: 2_000 })).toMatchObject({ kind: "local", camera: "denied", cameraNotice: "摄像头权限被拒绝，已降级为纯语音。", hint: "摄像头权限被拒绝，已降级为纯语音。" });
+    expect(liveCallBarView({ bot, media: { ...running, camera: "off", cameraNotice: null }, server: null, now: 2_000 })).toMatchObject({ kind: "local", camera: "off" });
+  });
   it("says connecting before the call is live", () => {
     expect(liveCallBarView({ bot, media: { ...idle, phase: "starting", botId: "b1", threadId: "t1" }, server: null, now: 0 })).toMatchObject({ kind: "local", title: "Live with Ada · Connecting…" });
   });

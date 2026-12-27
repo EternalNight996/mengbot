@@ -30,8 +30,8 @@ export interface CallTranscriptWritebackInput {
   threadId: string;
   /** The bridge's fresh per-call id. */
   callId: string;
-  /** Effective protocol the call spoke. Only Seeduplex transcripts are written as text rows. */
-  protocol?: "moss" | "seeduplex" | "openai-ws";
+  /** Effective protocol the call spoke. Only end-to-end Seeduplex/SeedRealtime transcripts are written as text rows. */
+  protocol?: "moss" | "seeduplex" | "seed-realtime" | "openai-ws";
   /** The bot's resolved live.roles[botId].memory.rememberCall. */
   rememberCall: boolean;
   /** What was said, in order, as the bridge collected it. */
@@ -70,7 +70,7 @@ export function createCallTranscriptWriteback(deps: CallTranscriptWritebackDeps)
       if (oldest !== undefined) handled.delete(oldest);
     }
     if (input.rememberCall !== true) return { written: 0, skipped: "remember-off" };
-    if (input.protocol !== "seeduplex") return { written: 0, skipped: "not-seeduplex" };
+    if (input.protocol !== "seeduplex" && input.protocol !== "seed-realtime") return { written: 0, skipped: "not-seeduplex" };
     const lines = (Array.isArray(input.spoken) ? input.spoken : [])
       .filter((line): line is CallTranscriptLine => Boolean(line) && (line.role === "user" || line.role === "assistant") && typeof line.text === "string")
       .map((line) => ({ role: line.role, text: (deps.scrub ? deps.scrub(line.text) : line.text).replaceAll("\u0000", "").trim() }))

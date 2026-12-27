@@ -3,7 +3,7 @@ import { classifyGatewayRealtime, gatewayRelayUrl, gatewayRealtimeDriver, gatewa
 
 const MOSS = { protocol: "moss-live", path: "/api/v1/realtime", available: true } as const;
 const DUPLEX = { protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: true } as const;
-const SEED_REALTIME = { protocol: "seed-realtime", path: "/api/v1/realtime/volc-realtime", wireModel: "1.3.0.0", available: false, reason: "上游未授权" } as const;
+const SEED_REALTIME = { protocol: "seed-realtime", driver: "volc-realtime", engine: "volc-realtime", path: "/api/v1/realtime/volc-realtime", wireModel: "1.3.0.0", supportsVideo: true, billing: "official_voice_video", available: true } as const;
 
 const source = {
   model: "moss-vl-realtime-1.0",
@@ -16,11 +16,16 @@ const source = {
 };
 
 describe("which gateway realtime relays this client can drive", () => {
-  it("maps only the protocols with a client driver", () => {
+  it("maps only the protocols with a client driver, including the SeedRealtime AV line", () => {
     expect(gatewayRealtimeDriver("moss-live")).toBe("moss");
     expect(gatewayRealtimeDriver("moss")).toBe("moss");
     expect(gatewayRealtimeDriver("seeduplex")).toBe("seeduplex");
-    for (const other of ["seed-realtime", "openai-ws", "seed-asr-realtime", "", undefined]) expect(gatewayRealtimeDriver(other), String(other)).toBeNull();
+    expect(gatewayRealtimeDriver("seed-realtime")).toBe("seed-realtime");
+    // The catalogue's declared driver id disambiguates a relay whose protocol spelling differs or was omitted.
+    expect(gatewayRealtimeDriver("volc-realtime")).toBe("seed-realtime");
+    expect(gatewayRealtimeDriver("unknown-wire", "volc-realtime")).toBe("seed-realtime");
+    expect(gatewayRealtimeDriver("", "seeduplex")).toBe("seeduplex");
+    for (const other of ["openai-ws", "seed-asr-realtime", "", undefined]) expect(gatewayRealtimeDriver(other), String(other)).toBeNull();
   });
 
   it("keeps MOSS-Live on the MOSS driver, with its declared path", () => {
@@ -35,15 +40,29 @@ describe("which gateway realtime relays this client can drive", () => {
     });
   });
 
+  it("routes an available SeedRealtime relay to its AV driver with path, wire model and declared camera support", () => {
+    expect(classifyGatewayRealtime(source, "doubao-seed-realtime-1.0")).toEqual({
+      protocol: "seed-realtime", driver: "seed-realtime", path: "/api/v1/realtime/volc-realtime", wireModel: "1.3.0.0", supportsVideo: true, available: true, executable: true,
+    });
+  });
+
   it("refuses protocols this build has no driver for — even when the gateway marks them available", () => {
-    const seedRealtime = classifyGatewayRealtime(source, "doubao-seed-realtime-1.0");
-    expect(seedRealtime).toMatchObject({ protocol: "seed-realtime", available: false, executable: false });
-    expect(seedRealtime.driver).toBeUndefined();
-    expect(seedRealtime.reason).toContain("seed-realtime");
     const asrLike = classifyGatewayRealtime({ ...source, modelRoutes: { "seed-asr-realtime-2.0": { protocol: "openai-ws", path: "/api/v1/realtime/asr", available: true } } }, "seed-asr-realtime-2.0");
     expect(asrLike).toMatchObject({ protocol: "openai-ws", available: true, executable: false });
     expect(asrLike.driver).toBeUndefined();
     expect(asrLike.reason).toContain("openai-ws");
+  });
+
+  it("keeps an unavailable, incomplete or audio-only SeedRealtime declaration non-executable with a clear reason", () => {
+    const denied = classifyGatewayRealtime({ ...source, modelRoutes: { "doubao-seed-realtime-1.0": { ...SEED_REALTIME, available: false, reason: "上游未授权" } } }, "doubao-seed-realtime-1.0");
+    expect(denied).toMatchObject({ protocol: "seed-realtime", driver: "seed-realtime", available: false, executable: false });
+    expect(denied.reason).toContain("上游未授权");
+    const missing = classifyGatewayRealtime({ ...source, modelRoutes: { "doubao-seed-realtime-1.0": { driver: "volc-realtime", protocol: "seed-realtime", available: true } } }, "doubao-seed-realtime-1.0");
+    expect(missing).toMatchObject({ driver: "seed-realtime", available: true, executable: false });
+    expect(missing.reason).toContain("SeedRealtime");
+    const audioOnly = classifyGatewayRealtime({ ...source, modelRoutes: { "doubao-seed-realtime-1.0": { ...SEED_REALTIME, supportsVideo: false } } }, "doubao-seed-realtime-1.0");
+    expect(audioOnly).toMatchObject({ driver: "seed-realtime", available: true, executable: false, supportsVideo: false });
+    expect(audioOnly.reason).toContain("不支持摄像头");
   });
 
   it("honours an availability=false route for a protocol that does have a driver", () => {

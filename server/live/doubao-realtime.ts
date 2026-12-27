@@ -1,12 +1,13 @@
 /**
- * Standalone server-side transport for the opt-in Doubao Realtime AV channel (model 1.3.0.0).
+ * Server-side transport for the opt-in Doubao Realtime AV channel (wire model 1.3.0.0).
  *
- * It is intentionally NOT imported by any route/provider yet. The API key stays in this process;
- * no payload, Base64, PCM or key is logged. Audio/video uplink is JSON text only. open != ready:
- * nothing but session.create is sent until session.created carries a non-empty session id.
+ * The MengBot aggregate reaches it through server/live/live-domestic.ts with gateway endpoint + Bearer auth; vendor-direct
+ * callers keep the default official endpoint + X-Api-Key. The credential stays in this process; no payload, Base64,
+ * PCM or key is logged. Audio/video uplink is JSON text only. open != ready: nothing but session.create is sent until
+ * session.created carries a non-empty session id.
  *
  * @example
- * const av = new DoubaoAvSession({ key: process.env.ARK_KEY!, voice: configuredAvVoice, onEvent });
+ * const av = new DoubaoAvSession({ auth: { kind: "mengbot", key: gatewayToken }, endpoint: relayUrl, model: "1.3.0.0", video: true, voice, onEvent });
  * const outcome = await av.whenReady;
  * if (outcome.ok) av.sendAudio(pcm20ms);
  * await av.close();
@@ -75,7 +76,7 @@ export interface DoubaoAvFailure {
 export type DoubaoAvCloseReason = "local" | "session.closed" | "grace-timeout" | "handshake-refused" | "upstream-closed" | "transport-closed" | "send-failed" | "connect-timeout" | "create-timeout" | "transport-error" | "protocol-error" | "upstream-error";
 export interface DoubaoAvCloseInfo { reason: DoubaoAvCloseReason; requestedByClient: boolean; }
 export interface DoubaoAvReadyInfo {
-  sessionId: string; model: typeof DOUBAO_AV_MODEL; inputRate: typeof DOUBAO_AV_INPUT_RATE; outputRate: typeof DOUBAO_AV_OUTPUT_RATE;
+  sessionId: string; /** Wire model actually named in session.create (default 1.3.0.0; a relay's declared wire model). */ model: string; inputRate: typeof DOUBAO_AV_INPUT_RATE; outputRate: typeof DOUBAO_AV_OUTPUT_RATE;
   videoDeclared: boolean; videoGate: boolean;
 }
 export type DoubaoAvReadyOutcome = { ok: true; sessionId: string } | { ok: false; failure: DoubaoAvFailure };
@@ -103,8 +104,18 @@ export interface DoubaoAvStats {
 }
 
 export interface DoubaoAvSessionOptions {
-  /** Vendor API key. Required, server-only; never logged, returned, put in a URL or sent to a browser. */
-  key: string;
+  /** Vendor API key. Required unless `auth` is given; server-only, never logged, returned, put in a URL or sent to a browser. */
+  key?: string;
+  /**
+   * Credential scheme for this session. `volcengine` (the default when only `key` is given) sends `X-Api-Key: <key>`
+   * to the vendor-direct endpoint. `mengbot` sends `Authorization: Bearer <MengBot key>` to the gateway relay and
+   * never sends X-Api-Key. The two credential slots never borrow from one another.
+   */
+  auth?: { readonly kind: "volcengine" | "mengbot"; readonly key: string };
+  /** WebSocket endpoint. Defaults to the official DOUBAO_AV_ENDPOINT; a gateway relay passes its catalogue-declared URL. */
+  endpoint?: string;
+  /** Wire model for session.create.session.model. Defaults to the published DOUBAO_AV_MODEL (1.3.0.0). */
+  model?: string;
   /** Server-selected AV voice. Passed through wire validation; this module ships no default voice. */
   voice: string;
   instructions?: string;
@@ -151,9 +162,38 @@ function numericHeader(headers: Record<string, string | string[] | undefined> | 
   return undefined;
 }
 
+/** Gateway/direct endpoint rules: TLS (or plain ws only for loopback), no embedded credential, query or fragment. */
+function endpointOf(value: unknown): string {
+  if (value === undefined) return DOUBAO_AV_ENDPOINT;
+  if (typeof value !== "string") throw new DoubaoAvConfigError("invalid_endpoint", "endpoint must be a WebSocket URL");
+  const raw = value.trim();
+  if (!raw || raw.length > 2048) throw new DoubaoAvConfigError("invalid_endpoint", "endpoint must be a bounded WebSocket URL");
+  let url: URL;
+  try { url = new URL(raw); } catch { throw new DoubaoAvConfigError("invalid_endpoint", "endpoint must be a WebSocket URL"); }
+  const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost" || url.hostname === "[::1]";
+  if (url.protocol !== "wss:" && !(url.protocol === "ws:" && loopback)) throw new DoubaoAvConfigError("invalid_endpoint", "endpoint must use wss:// (ws:// only for loopback)");
+  if (url.username || url.password || url.search || url.hash) throw new DoubaoAvConfigError("invalid_endpoint", "endpoint must not carry credentials, a query or a fragment");
+  return url.toString();
+}
+function modelOf(value: unknown): string {
+  if (value === undefined) return DOUBAO_AV_MODEL;
+  if (typeof value !== "string") throw new DoubaoAvConfigError("invalid_model", "wire model must be a short token");
+  const model = value.trim();
+  if (!model || model.length > 64 || !/^[A-Za-z0-9_.:-]+$/.test(model)) throw new DoubaoAvConfigError("invalid_model", "wire model must be a short token");
+  return model;
+}
+function credentialOf(value: unknown, code = "invalid_api_key"): string {
+  const key = typeof value === "string" ? value.trim() : "";
+  // Reject ASCII control characters as well as whitespace: header values must be a single safe token.
+  // eslint-disable-next-line no-control-regex
+  if (!key || key.length > 1024 || /[\u0000-\u001f\u007f\s]/.test(key)) throw new DoubaoAvConfigError(code, "a server-side API key is required");
+  return key;
+}
 /** One upstream AV session. Constructing starts a single connection attempt; there is no silent reconnect. */
 export class DoubaoAvSession {
   private readonly headers: Record<string, string>;
+  private readonly endpointValue: string;
+  private readonly modelValue: string;
   private readonly createFrame: string;
   private readonly connect: DoubaoAvConnect;
   private readonly nextId: () => string;
@@ -187,11 +227,18 @@ export class DoubaoAvSession {
 
   constructor(options: DoubaoAvSessionOptions) {
     if (!options || typeof options !== "object") throw new DoubaoAvConfigError("invalid_options", "session options are required");
-    const key = typeof options.key === "string" ? options.key.trim() : "";
-    // Reject ASCII control characters as well as whitespace: header values must be a single safe token.
-    // eslint-disable-next-line no-control-regex
-    if (!key || key.length > 1024 || /[\u0000-\u001f\u007f\s]/.test(key)) throw new DoubaoAvConfigError("invalid_api_key", "a server-side API key is required");
-    this.headers = { "X-Api-Key": key };
+    if (options.key !== undefined && options.auth !== undefined) throw new DoubaoAvConfigError("invalid_options", "provide either key or auth, not both");
+    if (options.auth !== undefined) {
+      const auth = options.auth as { kind?: unknown; key?: unknown } | null;
+      if (!auth || typeof auth !== "object" || (auth.kind !== "mengbot" && auth.kind !== "volcengine")) throw new DoubaoAvConfigError("invalid_options", "auth kind must be mengbot or volcengine");
+      const credential = credentialOf(auth.key);
+      // Gateway relay: MengBot key as Bearer only. Vendor-direct: the user's own speech key as X-Api-Key only.
+      this.headers = auth.kind === "mengbot" ? { Authorization: `Bearer ${credential}` } : { "X-Api-Key": credential };
+    } else {
+      this.headers = { "X-Api-Key": credentialOf(options.key) };
+    }
+    this.endpointValue = endpointOf(options.endpoint);
+    this.modelValue = modelOf(options.model);
     if (options.video !== undefined && typeof options.video !== "boolean") throw new DoubaoAvConfigError("invalid_options", "video must be an explicit boolean");
     this.declaredVideo = options.video === true;
     this.gateValue = this.declaredVideo;
@@ -208,7 +255,7 @@ export class DoubaoAvSession {
     this.maxAudioBufferedBytes = optionalBudget(options.maxAudioBufferedBytes, DOUBAO_AV_DEFAULT_MAX_AUDIO_BUFFERED_BYTES);
     this.maxJpegBytes = jpegBudget(options.maxJpegBytes);
     if (options.onEvent !== undefined) { if (typeof options.onEvent !== "function") throw new DoubaoAvConfigError("invalid_options", "onEvent must be a function"); this.events.add(options.onEvent); }
-    try { this.createFrame = doubaoAvSessionCreate({ voice: options.voice, ...(options.instructions !== undefined ? { instructions: options.instructions } : {}), video: this.declaredVideo }, this.generateEventId()); }
+    try { this.createFrame = doubaoAvSessionCreate({ model: this.modelValue, voice: options.voice, ...(options.instructions !== undefined ? { instructions: options.instructions } : {}), video: this.declaredVideo }, this.generateEventId()); }
     catch (error) { throw new DoubaoAvConfigError(error instanceof DoubaoAvWireError ? error.code : "invalid_session_input", "AV session configuration was rejected by the wire contract"); }
     this.readyPromise = new Promise<DoubaoAvReadyOutcome>((resolve) => { this.resolveReady = resolve; });
     this.start();
@@ -262,7 +309,7 @@ export class DoubaoAvSession {
     });
     let socket: DoubaoAvSocket;
     try {
-      socket = this.connect(DOUBAO_AV_ENDPOINT, { ...this.headers });
+      socket = this.connect(this.endpointValue, { ...this.headers });
       if (!socket || typeof socket.send !== "function" || typeof socket.close !== "function" || typeof socket.on !== "function") throw new TypeError("invalid socket adapter");
     } catch {
       this.finish("transport-error", false, { code: "transport_error", message: "无法创建豆包 Realtime AV 连接。", phase: "connect", retryable: true }, 1000, "", false);
@@ -320,6 +367,7 @@ export class DoubaoAvSession {
       let retryable = false;
       let message = "豆包 Realtime AV 握手被上游拒绝。";
       if (status === 401 || status === 403) message = `豆包 Realtime AV 鉴权被上游拒绝（HTTP ${status}），请检查服务端 AV 凭据。`;
+      else if (status === 402) message = "豆包 Realtime AV 额度不足（HTTP 402），请充值后重试。";
       else if (status === 429) { retryable = true; message = "豆包 Realtime AV 上游限流（HTTP 429），请稍后重试。"; }
       else if (status !== undefined && status >= 500) { retryable = true; message = `豆包 Realtime AV 上游暂时不可用（HTTP ${status}），请稍后重试。`; }
       else if (status !== undefined && status >= 400) message = `豆包 Realtime AV 握手被拒绝（HTTP ${status}）。`;
@@ -377,7 +425,7 @@ export class DoubaoAvSession {
         if (this.stateValue === "creating") {
           clearTimeout(this.createTimer); this.createTimer = undefined;
           this.stateValue = "ready";
-          const info: DoubaoAvReadyInfo = { sessionId: event.sessionId, model: DOUBAO_AV_MODEL, inputRate: DOUBAO_AV_INPUT_RATE, outputRate: DOUBAO_AV_OUTPUT_RATE, videoDeclared: this.declaredVideo, videoGate: this.gateValue };
+          const info: DoubaoAvReadyInfo = { sessionId: event.sessionId, model: this.modelValue, inputRate: DOUBAO_AV_INPUT_RATE, outputRate: DOUBAO_AV_OUTPUT_RATE, videoDeclared: this.declaredVideo, videoGate: this.gateValue };
           if (!this.readySettled) { this.readySettled = true; this.resolveReady({ ok: true, sessionId: event.sessionId }); }
           this.emit({ kind: "ready", ...info });
         } else if (this.stateValue === "ready") { this.emit({ kind: "ignored", type: "session.created" }); }

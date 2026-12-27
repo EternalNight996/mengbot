@@ -18,7 +18,7 @@ export interface LiveRouteDeps {
   probeDomestic?: (config: DomesticSessionConfig) => Promise<{ ok: true; latencyMs: number; provider: string } | { ok: false; reason: string }>;
   resolveTarget(botId: string, threadId: string | undefined): { botId: string; botName: string; threadId: string } | null;
   settings(): LiveSettings;
-  saveSettings(patch: { provider?: LiveProviderChoice; azureEndpoint?: string; azureDeployment?: string; liveEndpoint?: string; liveModel?: string; voice?: string; readTypedReplies?: boolean; idleMinutes?: number; roles?: Record<string, LiveRole>; allowCallActions?: Record<string, boolean>; callFollowUp?: LiveCallFollowUp }): Promise<LiveSettings>;
+  saveSettings(patch: { provider?: LiveProviderChoice; azureEndpoint?: string; azureDeployment?: string; liveEndpoint?: string; liveModel?: string; voice?: string; readTypedReplies?: boolean; idleMinutes?: number; roles?: Record<string, LiveRole>; allowCallActions?: Record<string, boolean>; callFollowUp?: LiveCallFollowUp; cameraMode?: boolean }): Promise<LiveSettings>;
 }
 
 const id = z.string().regex(/^[\w-]{1,120}$/);
@@ -51,6 +51,8 @@ const settingsBody = z.object({
   allowCallActions: z.record(z.string().regex(/^[\w-]{1,120}$/), z.boolean()).optional(),
   // Messages sent during a live call while the bot is busy: "steer" interjects into the running turn (default), "queue" waits.
   callFollowUp: z.enum(["steer", "queue"]).optional(),
+  // Camera mode defaults off; only an explicit boolean switch turns SeedRealtime on for aggregate calls.
+  cameraMode: z.boolean().optional(),
 }).strict();
 
 const DEVICE_ID = /^[\w-]{1,128}$/;

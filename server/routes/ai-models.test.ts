@@ -238,7 +238,7 @@ describe("offers the gateway sells but this client cannot yet run stay visible a
         modelRoutes: {
           "moss-vl-realtime-1.0": { protocol: "moss-live", path: "/api/v1/realtime", available: true },
           "doubao-seed-duplex-1.2.6.1": { protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: true },
-          "doubao-seed-realtime-1.0": { protocol: "seed-realtime", path: "/api/v1/realtime/volc-realtime", wireModel: "1.3.0.0", available: false, reason: "上游未授权" },
+          "doubao-seed-realtime-1.0": { protocol: "seed-realtime", driver: "volc-realtime", path: "/api/v1/realtime/volc-realtime", wireModel: "1.3.0.0", supportsVideo: true, available: true },
         },
       },
       tts: { baseUrl: "https://apikey.mengbot.com.cn/api/v1", model: "minimax-speech-2.8-hd", auth: "bearer", protocol: "openai-speech", models: ["minimax-speech-2.8-hd"], voices: [{ id: "female-shaonv", label: "女声·少女" }] },
@@ -259,11 +259,10 @@ describe("offers the gateway sells but this client cannot yet run stay visible a
     expect(duplex).toMatchObject({ model: "doubao-seed-duplex-1.2.6.1", available: true });
     expect(duplex.readiness).toBe(verified);
 
-    // The gateway's own offers say listed/available and may even carry a verified readiness: the client still cannot run them.
-    const seedRealtime = catalogOfferRow(offer("doubao-seed-realtime-1.0", { x_protocol: "seed-realtime" }), "call");
-    expect(seedRealtime).toMatchObject({ id: "mb:doubao-seed-realtime-1.0", available: false, reason: expect.stringContaining("seed-realtime") });
-    expect(seedRealtime.availabilityReason).toBe(seedRealtime.reason);
-    expect(seedRealtime.readiness).toMatchObject({ state: "unavailable", routeReady: false, applicable: true, source: "client" });
+    // SeedRealtime is now driven by the AV connector: available from the directory and executable, so the offer is ready.
+    const seedRealtime = catalogOfferRow(offer("doubao-seed-realtime-1.0", { capability: "realtime", x_protocol: "seed-realtime" }), "call");
+    expect(seedRealtime).toMatchObject({ id: "mb:doubao-seed-realtime-1.0", available: true, availabilityReason: null });
+    expect(seedRealtime.readiness).toBe(verified);
     // An ASR-named realtime offer is not a call model even though the gateway marked it available.
     const seedAsr = catalogOfferRow(offer("seed-asr-realtime-2.0", { x_protocol: "openai-ws" }), "call");
     expect(seedAsr).toMatchObject({ available: false });
@@ -276,6 +275,17 @@ describe("offers the gateway sells but this client cannot yet run stay visible a
     // A gateway refusal on an executable relay is never upgraded.
     const refused = catalogOfferRow({ ...offer("doubao-seed-duplex-1.2.6.1"), available: false, availabilityReason: "待定价" }, "call");
     expect(refused).toMatchObject({ available: false, availabilityReason: "待定价", reason: "待定价" });
+  });
+
+  it("keeps a directory-declared unavailable SeedRealtime offer disabled with its own reason and no verified badge", () => {
+    const [ours] = gateway;
+    const realtime = ours!.capabilities.realtime!;
+    setAiCatalogForTesting([{ ...ours!, capabilities: { ...ours!.capabilities, realtime: { ...realtime, modelRoutes: { ...realtime.modelRoutes, "doubao-seed-realtime-1.0": { ...realtime.modelRoutes!["doubao-seed-realtime-1.0"]!, available: false, reason: "上游未授权" } } } } }, ...VENDOR_BUNDLES], "aggregate");
+    const unavailable = catalogOfferRow(offer("doubao-seed-realtime-1.0", { capability: "realtime" }), "call");
+    expect(unavailable).toMatchObject({ id: "mb:doubao-seed-realtime-1.0", available: false });
+    expect(String(unavailable.reason)).toContain("上游未授权");
+    expect(unavailable.availabilityReason).toBe(unavailable.reason);
+    expect(unavailable.readiness).toMatchObject({ state: "unavailable", routeReady: false, source: "client" });
   });
 
   it("refuses speech offers the model catalogue has not published for execution, without a hardcoded new-model allowlist", () => {
@@ -315,7 +325,7 @@ describe("realtime offer rows carry directory pricing and the Seeduplex-first re
         modelRoutes: {
           "moss-vl-realtime-1.0": { protocol: "moss-live", path: "/api/v1/realtime", available: true },
           "doubao-seed-duplex-1.2.6.1": { protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: true },
-          "doubao-seed-realtime-1.0": { protocol: "seed-realtime", path: "/api/v1/realtime/volc-realtime", wireModel: "1.3.0.0", available: true },
+          "doubao-seed-realtime-1.0": { protocol: "seed-realtime", driver: "volc-realtime", engine: "volc-realtime", path: "/api/v1/realtime/volc-realtime", wireModel: "1.3.0.0", supportsVideo: true, available: true },
         },
       },
     },
@@ -347,10 +357,10 @@ describe("realtime offer rows carry directory pricing and the Seeduplex-first re
     expect(duplex).toMatchObject({ model: "doubao-seed-duplex-1.2.6.1", available: true, price: "官方 tokens 原价：文本入 ¥10/M · 音频入 ¥80/M · 缓存 ¥5/M · 文本出 ¥80/M · 音频出 ¥300/M；按实际用量扣余额" });
     const moss = catalogOfferRow(offer("moss-vl-realtime-1.0", { capability: "realtime", realtime: { billing: "active_standby" } }), "call");
     expect(moss).toMatchObject({ available: true, price: "活跃 ¥0.25/分钟" });
-    // The gateway now reports SeedRealtime available; this build still has no camera driver yet, so it stays disabled with its price shown.
+    // SeedRealtime is selectable now that the AV connector exists; its camera price comes from the same directory.
     const seedRealtime = catalogOfferRow(offer("doubao-seed-realtime-1.0", { capability: "realtime", realtime: { billing: "official_voice_video" } }), "call");
-    expect(seedRealtime).toMatchObject({ available: false, price: "仅语音 ¥0.20/分钟；视频含语音 ¥0.40/分钟" });
-    expect(String(seedRealtime.reason)).toContain("seed-realtime");
+    expect(seedRealtime).toMatchObject({ available: true, availabilityReason: null, price: "仅语音 ¥0.20/分钟；视频含语音 ¥0.40/分钟" });
+    expect(seedRealtime.reason).toBeNull();
     for (const value of [duplex.price, moss.price, seedRealtime.price]) expect(String(value)).not.toMatch(/¥1(\.00)?\/|¥?0\.35/);
   });
 
@@ -363,18 +373,22 @@ describe("realtime offer rows carry directory pricing and the Seeduplex-first re
     expect(duplex.price).toBe("官方 tokens 原价：文本入 ¥10/M · 音频入 ¥80/M · 缓存 ¥5/M · 文本出 ¥80/M · 音频出 ¥300/M；按实际用量扣余额");
   });
 
-  it("orders available Seeduplex first, then MOSS; unavailable or unsupported offers stay visible after them", () => {
+  it("orders available pure-voice Seeduplex, MOSS, then SeedRealtime; unavailable or unsupported offers stay visible after them", () => {
     setAiCatalogForTesting(gateway, "aggregate");
     const rows = [
       { id: "mb:seed-asr-realtime-2.0", model: "seed-asr-realtime-2.0", available: false },
-      { id: "mb:doubao-seed-realtime-1.0", model: "doubao-seed-realtime-1.0", available: false },
+      { id: "mb:doubao-seed-realtime-1.0", model: "doubao-seed-realtime-1.0", available: true },
       { id: "mb:moss-vl-realtime-1.0", model: "moss-vl-realtime-1.0", available: true },
       { id: "mb:doubao-seed-duplex-1.2.6.1", model: "doubao-seed-duplex-1.2.6.1", available: true },
     ];
-    expect(orderCallOffers(rows).map((row) => row.id)).toEqual(["mb:doubao-seed-duplex-1.2.6.1", "mb:moss-vl-realtime-1.0", "mb:seed-asr-realtime-2.0", "mb:doubao-seed-realtime-1.0"]);
-    // A gateway-declared unavailable Seeduplex is never recommended: the executable MOSS fallback leads.
+    // Camera-capable SeedRealtime is selectable but never recommended above the pure-voice Seeduplex line.
+    expect(orderCallOffers(rows).map((row) => row.id)).toEqual(["mb:doubao-seed-duplex-1.2.6.1", "mb:moss-vl-realtime-1.0", "mb:doubao-seed-realtime-1.0", "mb:seed-asr-realtime-2.0"]);
+    // An unavailable camera offer stays listed after the executable lines, with no recommendation.
+    const cameraOff = rows.map((row) => row.id === "mb:doubao-seed-realtime-1.0" ? { ...row, available: false } : row);
+    expect(orderCallOffers(cameraOff).map((row) => row.id)).toEqual(["mb:doubao-seed-duplex-1.2.6.1", "mb:moss-vl-realtime-1.0", "mb:seed-asr-realtime-2.0", "mb:doubao-seed-realtime-1.0"]);
+    // A gateway-declared unavailable Seeduplex is never recommended: the available MOSS/SeedRealtime fallbacks lead, pure voice first.
     const fallback = rows.map((row) => row.id === "mb:doubao-seed-duplex-1.2.6.1" ? { ...row, available: false } : row);
-    expect(orderCallOffers(fallback).map((row) => row.id)).toEqual(["mb:moss-vl-realtime-1.0", "mb:seed-asr-realtime-2.0", "mb:doubao-seed-realtime-1.0", "mb:doubao-seed-duplex-1.2.6.1"]);
+    expect(orderCallOffers(fallback).map((row) => row.id)).toEqual(["mb:moss-vl-realtime-1.0", "mb:doubao-seed-realtime-1.0", "mb:seed-asr-realtime-2.0", "mb:doubao-seed-duplex-1.2.6.1"]);
   });
 });
 

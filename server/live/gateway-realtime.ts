@@ -9,7 +9,7 @@
 import type { CapabilityModelRoute } from "../model-catalog/capability-bundles.ts";
 
 /** Client state machines that can speak a MengBot gateway realtime relay. */
-export type GatewayRealtimeDriver = "moss" | "seeduplex";
+export type GatewayRealtimeDriver = "moss" | "seeduplex" | "seed-realtime";
 
 export interface RealtimeCatalogSource {
   /** Capability default model (the relay the gateway picked first). */
@@ -27,8 +27,10 @@ export interface GatewayRealtimeTransport {
   driver?: GatewayRealtimeDriver;
   /** Gateway-relative relay path (validated). */
   path?: string;
-  /** Wire model the driver must name in its own first frame (Seeduplex session.create.session.model). */
+  /** Wire model the driver must name in its own first frame (Seeduplex/SeedRealtime session.create.session.model). */
   wireModel?: string;
+  /** Camera frames supported by the declared relay (x_realtime.supports_video), when the catalogue stated it. */
+  supportsVideo?: boolean;
   /** Gateway-declared availability: only an explicit `true` counts. */
   available: boolean;
   /** True only when the route is available and a client driver can speak it end to end. */
@@ -41,6 +43,8 @@ export interface GatewayRealtimeTransport {
 export const GATEWAY_SEEDUPLEX_MODEL = "doubao-seed-duplex-1.2.6.1";
 /** The aggregate relay's original (and still default) MOSS-Live model. */
 export const GATEWAY_MOSS_MODEL = "moss-vl-realtime-1.0";
+/** The aggregate's audio + camera (SeedRealtime) model; chosen only when the person explicitly enables camera mode. */
+export const GATEWAY_SEED_REALTIME_MODEL = "doubao-seed-realtime-1.0";
 
 /**
  * Conservative fallback for that exact model id only, used when older or partial catalogue metadata omits
@@ -56,11 +60,17 @@ function relayPathOf(value: string | undefined): string | undefined {
   return RELAY_PATH.test(path) && !path.includes("//") && !traversal ? path : undefined;
 }
 
-/** Which client driver speaks a gateway relay protocol; null when this build has none. */
-export function gatewayRealtimeDriver(protocol: string | undefined): GatewayRealtimeDriver | null {
-  const value = (protocol ?? "").trim().toLowerCase();
-  if (value === "moss-live" || value === "moss") return "moss";
-  if (value === "seeduplex") return "seeduplex";
+/**
+ * Which client driver speaks a gateway relay protocol; null when this build has none. The transport protocol is
+ * authoritative; the gateway's declared driver id is consulted only when a catalogue spells the protocol differently
+ * (SeedRealtime is protocol "seed-realtime", driver "volc-realtime").
+ */
+export function gatewayRealtimeDriver(protocol: string | undefined, declaredDriver?: string): GatewayRealtimeDriver | null {
+  const p = (protocol ?? "").trim().toLowerCase();
+  const d = (declaredDriver ?? "").trim().toLowerCase();
+  if (p === "moss-live" || p === "moss" || d === "moss-live" || d === "moss") return "moss";
+  if (p === "seeduplex" || d === "seeduplex") return "seeduplex";
+  if (p === "seed-realtime" || p === "volc-realtime" || d === "volc-realtime" || d === "seed-realtime") return "seed-realtime";
   return null;
 }
 
@@ -70,6 +80,8 @@ export function classifyGatewayRealtime(source: RealtimeCatalogSource, model: st
   let protocol: string | undefined;
   let path: string | undefined;
   let wireModel: string | undefined;
+  let declaredDriver: string | undefined;
+  let supportsVideo: boolean | undefined;
   let available = false;
   let declaredReason: string | undefined;
 
@@ -77,6 +89,8 @@ export function classifyGatewayRealtime(source: RealtimeCatalogSource, model: st
     protocol = declared.protocol.trim();
     path = relayPathOf(declared.path);
     wireModel = declared.wireModel?.trim() || undefined;
+    declaredDriver = declared.driver?.trim() || undefined;
+    supportsVideo = typeof declared.supportsVideo === "boolean" ? declared.supportsVideo : undefined;
     available = declared.available === true;
     declaredReason = declared.reason?.trim() || undefined;
   } else if (!source.modelRoutes && model === GATEWAY_SEEDUPLEX_MODEL) {
@@ -113,7 +127,7 @@ export function classifyGatewayRealtime(source: RealtimeCatalogSource, model: st
   }
 
   const announced = protocol ?? "";
-  const driver = gatewayRealtimeDriver(announced) ?? undefined;
+  const driver = gatewayRealtimeDriver(announced, declaredDriver) ?? undefined;
   let reason: string | undefined;
   if (!driver) {
     reason = announced ? `当前客户端尚不支持该实时线路协议（${announced}）` : "网关未声明该模型的实时线路协议";
@@ -121,12 +135,17 @@ export function classifyGatewayRealtime(source: RealtimeCatalogSource, model: st
     reason = declaredReason ? `网关实时线路当前不可用：${declaredReason}` : "网关实时线路当前不可用";
   } else if (driver === "seeduplex" && (!path || !wireModel)) {
     reason = "网关未声明完整的 Seeduplex 线路参数（路径或 wire model）";
+  } else if (driver === "seed-realtime" && (!path || !wireModel)) {
+    reason = "网关未声明完整的 SeedRealtime 线路参数（路径或 wire model）";
+  } else if (driver === "seed-realtime" && supportsVideo === false) {
+    reason = "目录声明该 SeedRealtime 线路不支持摄像头画面";
   }
   return {
     protocol: announced,
     ...(driver ? { driver } : {}),
     ...(path ? { path } : {}),
     ...(wireModel ? { wireModel } : {}),
+    ...(supportsVideo !== undefined ? { supportsVideo } : {}),
     available,
     executable: reason === undefined,
     ...(reason ? { reason } : {}),

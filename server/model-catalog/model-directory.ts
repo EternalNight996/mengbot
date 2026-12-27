@@ -96,7 +96,10 @@ function priceRowsOf(input: unknown): ModelPricingComponent[] {
   for (const raw of input.slice(0, 32)) {
     const row = record(raw);
     if (!row) continue;
-    const meter = safe(row.meter ?? row.tier ?? row.id, METER, 64);
+    // Offer tiers carry both a short `tier` key (active, standby, voice, video, input_text, ...) and sometimes a
+    // namespaced `meter` (realtime.active_minute); the short key is the stable label the formatter routes on.
+    const rawMeter = safe(row.tier ?? row.meter ?? row.id, METER, 64);
+    const meter = rawMeter === "realtime.active_minute" ? "active" : rawMeter === "realtime.standby_minute" ? "standby" : rawMeter;
     const priceCny = money(row.price_cny ?? row.cny ?? row.price);
     const unit = safe(row.unit, UNIT, 40);
     if (!meter || priceCny === undefined || !unit) continue;

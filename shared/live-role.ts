@@ -6,11 +6,11 @@
 import { domesticLiveProvider, type DomesticLiveProviderId } from "./live-providers.ts";
 import type { LiveRole, LiveTrackRole, LiveVoiceOption, LiveVoiceTrack } from "./live-call-wire.ts";
 
-/** The voice track a provider speaks, by wire protocol rather than by provider id: Seeduplex (volcengine direct, or a
- * MengBot gateway relay that forwards Seeduplex) or MOSS (mengbot aggregate, or native MOSS-Live). Undefined for
- * OpenAI / Azure and for domestic openai-ws vendors, which have no track of their own. */
-export function liveVoiceTrackFor(provider: DomesticLiveProviderId | undefined, gatewayProtocol?: "moss" | "seeduplex"): LiveVoiceTrack | undefined {
-  if (gatewayProtocol === "seeduplex" || provider === "volcengine") return "seeduplex";
+/** The voice track a provider speaks, by wire protocol rather than by provider id: Seeduplex (volcengine direct, a
+ * MengBot gateway relay that forwards Seeduplex, or the SeedRealtime AV line built on the same official voices) or
+ * MOSS (mengbot aggregate, or native MOSS-Live). Undefined for OpenAI / Azure and for domestic openai-ws vendors. */
+export function liveVoiceTrackFor(provider: DomesticLiveProviderId | undefined, gatewayProtocol?: "moss" | "seeduplex" | "seed-realtime"): LiveVoiceTrack | undefined {
+  if (gatewayProtocol === "seeduplex" || gatewayProtocol === "seed-realtime" || provider === "volcengine") return "seeduplex";
   if (provider === "mengbot" || provider === "moss") return "moss";
   return undefined;
 }

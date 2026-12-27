@@ -39,6 +39,20 @@ describe("Doubao Realtime AV wire contract", () => {
     }
     const session = object(doubaoAvSessionCreate({ voice: "test_voice", video: true }, "evt-1")).session as Record<string, unknown>;
     expect(session.video).toEqual({ frame_format: "JPEG", frame_rate: "2" });
+    // Camera capability lives in session.video, never in session.extension or a top-level extension.
+    expect(session).not.toHaveProperty("extension");
+    expect(object(doubaoAvSessionCreate({ voice: "test_voice", video: true }, "evt-1"))).not.toHaveProperty("extension");
+  });
+
+  it("defaults session.model to 1.3.0.0 and accepts only a well-formed declared wire model from a relay", () => {
+    expect((object(doubaoAvSessionCreate({ voice: "test_voice" }, "evt-1")).session as Record<string, unknown>).model).toBe("1.3.0.0");
+    expect((object(doubaoAvSessionCreate({ voice: "test_voice", model: "  1.3.0.0  ", video: true }, "evt-1")).session as Record<string, unknown>).model).toBe("1.3.0.0");
+    const relayed = object(doubaoAvSessionCreate({ voice: "test_voice", model: "1.3.0.9", video: true }, "evt-1")).session as Record<string, unknown>;
+    expect(relayed.model).toBe("1.3.0.9");
+    expect(relayed.video).toEqual({ frame_format: "JPEG", frame_rate: "2" });
+    for (const model of ["", "   ", "has space", "1.3.0.0?key=x", "a".repeat(65), 13 as unknown as string]) {
+      expect(failure(() => doubaoAvSessionCreate({ voice: "test_voice", model }, "evt-1")).code, String(model)).toBe("invalid_model");
+    }
   });
 
   it("normalises instructions, trims by Unicode code point and omits blank prompts", () => {

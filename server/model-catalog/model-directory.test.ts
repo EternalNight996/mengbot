@@ -46,7 +46,10 @@ const MOSS = {
   pricing: {
     currency: "CNY", unit: "minute",
     current: { window: "flat", per_unit: 0.25 },
-    tiered: { from: true, summary: "¥0.25/分钟起", tiers: [{ tier: "active", points: 25, cny: 0.25, unit: "minute", condition: {} }] },
+    tiered: { from: false, summary: "官方原价：活跃 ¥0.25/分钟；待机 ¥0.05/分钟", tiers: [
+      { tier: "active", points: 25, cny: 0.25, unit: "minute", condition: {}, meter: "realtime.active_minute" },
+      { tier: "standby", points: 5, cny: 0.05, unit: "minute", condition: {}, meter: "realtime.standby_minute" },
+    ] },
   },
   x_realtime: { protocol: "moss-live", driver: "moss-live", engine: "moss", path: "/api/v1/realtime", media: ["audio"], supports: { audio: true, video: false }, supports_video: false, billing: "active_standby" },
 };
@@ -102,13 +105,19 @@ describe("price sentences come only from the directory's numbers", () => {
     expect(modelPriceLabel(directory.get("doubao-seed-realtime-1.0"))).toBe("仅语音 ¥0.20/分钟；视频含语音 ¥0.40/分钟");
   });
 
-  it("renders MOSS active price from the directory and standby only when the directory prices it", () => {
-    expect(modelPriceLabel(directory.get("moss-vl-realtime-1.0"))).toBe("活跃 ¥0.25/分钟");
+  it("renders MOSS active and standby prices from the directory's namespaced realtime tiers", () => {
+    expect(modelPriceLabel(directory.get("moss-vl-realtime-1.0"))).toBe("活跃 ¥0.25/分钟、待机 ¥0.05/分钟");
+    expect(directory.get("moss-vl-realtime-1.0")?.pricing?.tiers.map((row) => [row.meter, row.priceCny])).toEqual([["active", 0.25], ["standby", 0.05]]);
     const withStandby = pricingFromApi({ unit: "minute", billing_mode: "active_standby", components: [
       { meter: "active", label: "活跃", price_cny: 0.25, unit: "minute" },
       { meter: "standby", label: "待机", price_cny: 0.05, unit: "minute" },
     ] });
     expect(formatModelPricing(withStandby)).toBe("活跃 ¥0.25/分钟、待机 ¥0.05/分钟");
+    // The same short meters arrive from an offer row whose tier carries the namespaced realtime meter id.
+    expect(formatModelPricing(pricingFromApi({ unit: "minute", tiered: { tiers: [
+      { tier: "active", cny: 0.25, unit: "minute", meter: "realtime.active_minute" },
+      { tier: "standby", cny: 0.05, unit: "minute", meter: "realtime.standby_minute" },
+    ] } }, "active_standby"))).toBe("活跃 ¥0.25/分钟、待机 ¥0.05/分钟");
     // No active tier: the directory's current per-minute price is still reported as the active rate.
     expect(formatModelPricing(pricingFromApi({ unit: "minute", current: { per_unit: 0.3 } }, "active_standby"))).toBe("活跃 ¥0.30/分钟");
   });

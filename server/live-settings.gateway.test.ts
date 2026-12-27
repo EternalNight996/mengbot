@@ -14,7 +14,7 @@ const SEEDUPLEX_VOICE = "zh_female_xiaohe_jupiter_bigtts";
 const ROUTES: Readonly<Record<string, CapabilityModelRoute>> = {
   [MOSS_MODEL]: { protocol: "moss-live", path: "/api/v1/realtime", available: true },
   [DUPLEX_MODEL]: { protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: true },
-  [SEED_REALTIME_MODEL]: { protocol: "seed-realtime", path: "/api/v1/realtime/volc-realtime", wireModel: "1.3.0.0", available: false, reason: "上游未授权" },
+  [SEED_REALTIME_MODEL]: { protocol: "seed-realtime", driver: "volc-realtime", engine: "volc-realtime", path: "/api/v1/realtime/volc-realtime", wireModel: "1.3.0.0", supportsVideo: true, available: true },
 };
 
 function gatewayCatalog(realtime: Partial<CapabilityDefault> = {}): VendorBundle[] {
@@ -41,6 +41,7 @@ function config(options: { caps?: Record<string, unknown>; live?: Record<string,
 
 const fixedCall = (model: string) => ({ call: { mode: "fixed", modelId: `mb:${model}` } });
 const GATEWAY_DUPLEX_URL = "wss://apikey.mengbot.com.cn/api/v1/realtime/volc-duplex";
+const GATEWAY_AV_URL = "wss://apikey.mengbot.com.cn/api/v1/realtime/volc-realtime";
 
 afterEach(() => setAiCatalogForTesting(VENDOR_BUNDLES, "static"));
 
@@ -109,15 +110,15 @@ describe("the aggregate MOSS relay stays available as the explicit compatible ch
 });
 
 describe("real relays this build cannot run are never reported as ready", () => {
-  it("fails setup for the ungranted seed-realtime model instead of falling back to MOSS", () => {
-    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+  it("fails setup for an unavailable seed-realtime model with the gateway reason instead of falling back to MOSS", () => {
+    setAiCatalogForTesting(gatewayCatalog({ modelRoutes: { ...ROUTES, [SEED_REALTIME_MODEL]: { ...ROUTES[SEED_REALTIME_MODEL]!, available: false, reason: "上游未授权" } } }), "aggregate");
     const cfg = config({ caps: fixedCall(SEED_REALTIME_MODEL) });
     expect(liveDomesticSettings(cfg)).toBeNull();
     const settings = liveCallSettings(cfg);
     expect(settings.setupProblem).toEqual(expect.any(String));
     expect(settings.configured).toBe(false);
     expect(liveSetupProblem(cfg)).toContain("已上架 · 当前不可用");
-    expect(liveSetupProblem(cfg)).toContain("seed-realtime");
+    expect(liveSetupProblem(cfg)).toContain("上游未授权");
     expect(liveSettingsFor(cfg).configured).toBe(false);
   });
 
@@ -161,5 +162,68 @@ describe("the vendor-direct Volcengine Seeduplex provider is untouched by gatewa
       key: "volc-speech-secret", endpoint: null, setupProblem: null, configured: true, provider: "volcengine",
       liveEndpoint: "wss://openspeech.bytedance.com/api/v3/duplex/realtime/dialogue", liveModel: "1.2.6.1", voice: SEEDUPLEX_VOICE,
     });
+  });
+});
+
+describe("camera mode runs the aggregate on the SeedRealtime AV relay", () => {
+  it("targets the declared AV route + wire model with the gateway token and seeds activeVoice as video", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    const cfg = config({ live: { cameraMode: true, voice: MOSS_VOICE } });
+    expect(liveDomesticSettings(cfg)).toEqual({
+      provider: "mengbot", name: "MengBot", endpoint: GATEWAY_AV_URL, model: SEED_REALTIME_MODEL,
+      gateway: { protocol: "seed-realtime", endpoint: GATEWAY_AV_URL, wireModel: "1.3.0.0", name: "MengBot 聚合 · SeedRealtime" },
+    });
+    const settings = liveCallSettings(cfg);
+    expect(settings).toMatchObject({
+      key: "mb-gateway-token", endpoint: null, setupProblem: null, configured: true, keySource: "live", provider: "mengbot",
+      liveEndpoint: GATEWAY_AV_URL, liveModel: SEED_REALTIME_MODEL, voice: SEEDUPLEX_DEFAULT_VOICE, cameraMode: true,
+    });
+    // The catalogue's camera status and price are exposed to the settings switch without any credential.
+    expect(settings.camera).toEqual({ model: SEED_REALTIME_MODEL, available: true });
+    expect(settings.activeVoice).toMatchObject({ track: "seeduplex", providerName: "MengBot 聚合 · SeedRealtime", model: SEED_REALTIME_MODEL, video: true });
+    expect(settings.activeVoice?.voices.some((voice) => voice.id === SEEDUPLEX_VOICE)).toBe(true);
+    expect(settings.activeVoice?.voices.some((voice) => voice.id === MOSS_VOICE)).toBe(false);
+    expect(JSON.stringify(liveSettingsForClient(liveSettingsFor(cfg)))).not.toContain("mb-gateway-token");
+  });
+
+  it("leaves camera off by default: same catalogue still resolves pure voice to Seeduplex with camera listed as available", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    const settings = liveSettingsFor(config());
+    expect(settings).toMatchObject({ configured: true, liveModel: DUPLEX_MODEL, camera: { model: SEED_REALTIME_MODEL, available: true } });
+    expect(settings).not.toHaveProperty("cameraMode");
+    expect(settings.activeVoice).not.toHaveProperty("video");
+  });
+
+  it("keeps camera mode off Seeduplex/MOSS when the directory marks SeedRealtime unavailable or audio-only", () => {
+    setAiCatalogForTesting(gatewayCatalog({ modelRoutes: { ...ROUTES, [SEED_REALTIME_MODEL]: { ...ROUTES[SEED_REALTIME_MODEL]!, available: false, reason: "上游未授权" } } }), "aggregate");
+    const cfg = config({ live: { cameraMode: true } });
+    expect(liveDomesticSettings(cfg)).toBeNull();
+    expect(liveSetupProblem(cfg)).toContain("摄像头模式当前不可用");
+    expect(liveSetupProblem(cfg)).toContain("上游未授权");
+    expect(liveSettingsFor(cfg)).toMatchObject({ configured: false, cameraMode: true, camera: { available: false, reason: expect.stringContaining("上游未授权") } });
+    // A route that declares no video support is listed as unavailable for the camera switch too.
+    setAiCatalogForTesting(gatewayCatalog({ modelRoutes: { ...ROUTES, [SEED_REALTIME_MODEL]: { ...ROUTES[SEED_REALTIME_MODEL]!, supportsVideo: false } } }), "aggregate");
+    expect(liveDomesticSettings(cfg)).toBeNull();
+    expect(liveSettingsFor(cfg).camera).toMatchObject({ available: false, reason: expect.stringContaining("不支持摄像头") });
+  });
+
+  it("never overrides an explicit audio-only pin or a vendor-direct provider with camera mode", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    const pinnedMoss = config({ caps: fixedCall(MOSS_MODEL), live: { cameraMode: true } });
+    expect(liveDomesticSettings(pinnedMoss)).toBeNull();
+    expect(liveSetupProblem(pinnedMoss)).toContain("摄像头模式只能使用 Doubao-Seed-Realtime-1.0");
+    expect(liveSettingsFor(pinnedMoss).configured).toBe(false);
+    // The settings switch itself is told why the pinned audio-only model cannot run camera mode.
+    expect(liveSettingsFor(pinnedMoss).camera).toMatchObject({ available: false, reason: expect.stringContaining("不支持摄像头") });
+    // With camera off, the same pinned MOSS model remains a valid pure-voice call and camera is merely an option for auto.
+    expect(liveSettingsFor(config({ caps: fixedCall(MOSS_MODEL) })).configured).toBe(true);
+    const direct = config({ live: { provider: "volcengine", cameraMode: true, volcengineKey: "volc-speech-secret", keyFor: "domestic:openspeech.bytedance.com", voice: SEEDUPLEX_VOICE } });
+    expect(liveDomesticSettings(direct)).toBeNull();
+    expect(liveSetupProblem(direct)).toContain("摄像头模式目前只支持 MengBot 聚合");
+    // A fixed SeedRealtime pin with camera mode on resolves to the same AV relay.
+    const pinnedAv = config({ caps: fixedCall(SEED_REALTIME_MODEL), live: { cameraMode: true } });
+    expect(liveDomesticSettings(pinnedAv)?.gateway).toEqual({ protocol: "seed-realtime", endpoint: GATEWAY_AV_URL, wireModel: "1.3.0.0", name: "MengBot 聚合 · SeedRealtime" });
+    // The direct Volcengine provider stays byte-for-byte on its own official endpoint when camera mode is off.
+    expect(liveDomesticSettings({ ...direct, live: { ...direct.live, cameraMode: false } })).toMatchObject({ provider: "volcengine", model: "1.2.6.1" });
   });
 });

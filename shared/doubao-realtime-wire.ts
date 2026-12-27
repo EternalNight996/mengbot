@@ -32,7 +32,7 @@ const ID_PATTERN = /^[A-Za-z0-9_.:-]+$/;
 const VOICE_PATTERN = /^[A-Za-z0-9_.:-]+$/;
 
 export type DoubaoAvWireErrorCode =
-  | "invalid_event_id" | "invalid_frame_id" | "invalid_voice" | "invalid_instructions"
+  | "invalid_event_id" | "invalid_frame_id" | "invalid_voice" | "invalid_instructions" | "invalid_model"
   | "invalid_audio" | "invalid_image" | "image_too_large" | "invalid_options";
 
 /** Raised by wire builders for malformed local input. Messages name the rule, never the payload. */
@@ -66,11 +66,13 @@ export interface DoubaoAvSessionInput {
   instructions?: string;
   /** True only after the user explicitly authorised the camera for this call. Defaults to audio-only. */
   video?: boolean;
+  /** Wire model for session.model. Defaults to the published 1.3.0.0; a gateway relay passes the wire model its catalogue declared. */
+  model?: string;
 }
 
 /**
  * Builds session.create for the AV channel. Throws DoubaoAvWireError on bad server config.
- * The model, endpoint, audio formats and frame format cannot be overridden by callers.
+ * The endpoint, audio formats and frame format are fixed; the wire model defaults to 1.3.0.0 and a gateway relay may pass the one its catalogue declared.
  * @example doubaoAvSessionCreate({ voice: verifiedVoice, instructions: "你是通话助手" }, "evt-1")
  */
 export function doubaoAvSessionCreate(input: DoubaoAvSessionInput, eventId: string): string {
@@ -87,8 +89,15 @@ export function doubaoAvSessionCreate(input: DoubaoAvSessionInput, eventId: stri
     instructions = Array.from(cleaned).slice(0, DOUBAO_AV_MAX_INSTRUCTIONS_CHARS).join("").trim() || undefined;
   }
   if (input.video !== undefined && typeof input.video !== "boolean") throw new DoubaoAvWireError("invalid_options", "video must be a boolean");
+  let model = DOUBAO_AV_MODEL;
+  if (input.model !== undefined) {
+    if (typeof input.model !== "string") throw new DoubaoAvWireError("invalid_model", "model must be a wire model id");
+    const asked = input.model.trim();
+    if (!asked || asked.length > 64 || !/^[A-Za-z0-9_.:-]+$/.test(asked)) throw new DoubaoAvWireError("invalid_model", "model must be a short wire model id");
+    model = asked;
+  }
   const session: Record<string, unknown> = {
-    model: DOUBAO_AV_MODEL,
+    model,
     ...(instructions ? { instructions } : {}),
     audio: {
       input: { format: { type: "pcm", rate: DOUBAO_AV_INPUT_RATE } },

@@ -17,6 +17,7 @@ import { createLiveLatencyTrace } from "../../shared/live-latency.ts";
 import { LIVE_TASK_HEARTBEAT_MS, createLiveTaskTracker, type LiveTaskTracker } from "./live-task.ts";
 import type { LiveDelegateProgress, LiveTaskEvent, LiveTaskPhase, LiveTaskStage, LiveTaskStep } from "../../shared/live-feedback.ts";
 import { isInsufficientBalanceReason } from "../../shared/live-call-wire.ts";
+import { DOUBAO_AV_JPEG_BUDGET_BYTES, decodeDoubaoAvBase64, isValidDoubaoAvJpeg } from "../../shared/doubao-realtime-wire.ts";
 
 /** How long one Seeduplex function call may wait for the bot's answer before the bridge reports a timeout to the model. */
 export const DEFAULT_LIVE_TOOL_TIMEOUT_MS = 30_000;
@@ -663,7 +664,7 @@ export class DomesticLiveCalls {
             log(`[live] reconnect result=ok attempts=${recoveredAfter}`);
             send(JSON.stringify({ kind: "status", state: "reconnected" }));
           }
-          send(JSON.stringify({ kind: "ready", provider: provider?.name ?? "", inputRate: provider?.inputRate ?? 16_000, outputRate: provider?.outputRate ?? 24_000 }));
+          send(JSON.stringify({ kind: "ready", provider: provider?.name ?? "", inputRate: provider?.inputRate ?? 16_000, outputRate: provider?.outputRate ?? 24_000, ...(event.video === true ? { video: true } : {}) }));
         } else if (event.kind === "transcript") {
           keepSpoken(event.role, event.text);
           if (event.role === "user" && event.final === true) {
@@ -780,6 +781,16 @@ export class DomesticLiveCalls {
           log("[live] fast actions cancel requested");
         } else if (control.type === "task_wait") {
           extendTasks(typeof control.id === "string" && control.id ? control.id : undefined);
+        } else if (control.type === "video_frame") {
+          // Camera uplink: only a complete JPEG within the shared budget reaches the AV session. Base64 is decoded,
+          // validated and handed off; it is never logged, echoed or written to disk. The session enforces <=2 FPS.
+          if (typeof control.image === "string" && typeof session?.sendVideoFrame === "function") {
+            const jpeg = decodeDoubaoAvBase64(control.image, DOUBAO_AV_JPEG_BUDGET_BYTES);
+            if (jpeg && isValidDoubaoAvJpeg(jpeg, DOUBAO_AV_JPEG_BUDGET_BYTES)) session.sendVideoFrame(jpeg);
+          }
+        } else if (control.type === "video_gate" && typeof control.enabled === "boolean") {
+          // Local privacy gate: closing it drops any already-encoded frames and blocks further camera sends.
+          session?.setVideoGate?.(control.enabled);
         } else if (control.type === "close") end("hung up");
       });
       ws.on("close", () => {

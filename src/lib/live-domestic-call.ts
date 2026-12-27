@@ -31,11 +31,14 @@ import {
   type LiveFeedbackSettings, type LiveTaskEvent,
 } from "../../shared/live-feedback";
 import { audioRms, normalizeAudioLevel, type OrbLevels } from "./jarvis-orb-state";
+import { LiveCamera, acquireBrowserCamera, cameraFrameBase64, type CameraFeed, type LiveCameraState } from "./live-camera";
 
 export interface DomesticAudioInfo {
   provider: string;
   inputRate: number;
   outputRate: number;
+  /** True only for SeedRealtime sessions that declared camera frames (camera mode was on for this call). */
+  video?: boolean;
 }
 
 /** Names one assistant audio chunk on the bridge (the provider's run/turn/chunk ids). */
@@ -114,6 +117,8 @@ export interface DomesticAudioHandlers {
   onTask?(event: LiveTaskEvent): void;
   /** Normalized 0..1 loudness of what the microphone captures and what the player is sounding, sampled about 25 times a second. Optional: metering never touches the audio path. */
   onLevel?(levels: OrbLevels): void;
+  /** Local camera uplink state for the call's privacy indicator: starting / on / off / denied / unavailable / error. */
+  onCamera?(state: LiveCameraState, detail?: string): void;
 }
 
 export interface DomesticAudio {
@@ -125,6 +130,8 @@ export interface DomesticAudio {
   continueWaiting?(taskId?: string): void;
   /** Cancel waiting for one task (or every active task when id is omitted) without hanging up or cutting a playing reply. */
   cancelTask?(taskId?: string): void;
+  /** SeedRealtime camera-capable calls only: open (asks permission) or close the local camera now; audio stays live. */
+  setCameraEnabled?(enabled: boolean): void;
   hangUp(): void;
 }
 
@@ -148,6 +155,8 @@ export interface DomesticAudioDeps {
   hangUp?: Partial<HangUpConfig>;
   /** Explicit page-local feedback preference overrides (tests/embedding). Omitted reads localStorage once on open. */
   feedback?: Partial<LiveFeedbackSettings>;
+  /** Test/embedding seam: acquire the camera without a browser getUserMedia; pacing, budget and release stay in LiveCamera. */
+  acquireCamera?: () => Promise<CameraFeed>;
 }
 
 /** Folds case, whitespace and punctuation away so “先打断！” and “先 打断” match the same phrase. */
@@ -322,6 +331,11 @@ export async function openDomesticAudio(
   const handledInterruptEntries = new WeakSet<PlaybackEntry>();
   let lastReconnectingAttempt: number | undefined;
   let microphone: MediaStream | null = null;
+  /** SeedRealtime camera uplink; created only after a ready frame declared video (explicit camera mode). */
+  let camera: LiveCamera | null = null;
+  let videoDeclared = false;
+  /** True only when a reconnect interrupted an actively capturing camera: ready may then ask for it again. */
+  let cameraSuspendedForReconnect = false;
   let capture: AudioContext | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
   let processor: ScriptProcessorNode | null = null;
@@ -736,6 +750,43 @@ export async function openDomesticAudio(
     try { void Promise.resolve(context.close?.()).catch(() => undefined); } catch { /* already closed */ }
   };
 
+  /** Mirrors the local privacy gate to the AV session so already-encoded frames are dropped after camera off. */
+  const setCameraGate = (enabled: boolean) => {
+    if (!videoDeclared || finished || socket.readyState !== socket.OPEN) return;
+    try { socket.send(JSON.stringify({ type: "video_gate", enabled })); } catch { /* closing anyway */ }
+  };
+  const createCamera = (): LiveCamera => new LiveCamera({
+    acquire: deps.acquireCamera ?? (() => acquireBrowserCamera(deps.getUserMedia ? { getUserMedia: deps.getUserMedia } : {})),
+    send: (jpeg) => {
+      if (finished || socket.readyState !== socket.OPEN) return false;
+      try {
+        // Only a compressed JPEG already within the shared budget reaches here; send base64 in a control frame, never log it.
+        socket.send(JSON.stringify({ type: "video_frame", image: cameraFrameBase64(jpeg) }));
+        return true;
+      } catch { return false; }
+    },
+    onState: (cameraState, detail) => {
+      if (finished) return;
+      if (cameraState === "on") setCameraGate(true);
+      else if (cameraState === "off" || cameraState === "denied" || cameraState === "unavailable" || cameraState === "error") setCameraGate(false);
+      try { handlers.onCamera?.(cameraState, detail); } catch { /* an observer must never break the call */ }
+    },
+  });
+  const startCamera = () => {
+    if (finished || !videoDeclared) return;
+    cameraSuspendedForReconnect = false;
+    if (camera) { camera.dispose(); camera = null; }
+    camera = createCamera();
+    void camera.start();
+  };
+  const suspendCameraForReconnect = () => {
+    // Abnormal transport drop: stop tracks/timers at once. Only an actively capturing camera is remembered so a
+    // later ready can ask again; a camera the person closed or the browser denied stays closed.
+    if (!camera || (camera.state !== "on" && camera.state !== "starting")) return;
+    cameraSuspendedForReconnect = true;
+    camera.stop("连接中断，摄像头已关闭。");
+  };
+
   const startMicrophone = async () => {
     stage = "asking for the microphone";
     const getUserMedia = deps.getUserMedia ?? ((constraints: MediaStreamConstraints) => navigator.mediaDevices.getUserMedia(constraints));
@@ -829,7 +880,12 @@ export async function openDomesticAudio(
       }
       armSilenceNotice();
       wakeAll();
-      handlers.onReady({ provider: String(message.provider ?? ""), inputRate, outputRate });
+      // Only a SeedRealtime session that declared camera frames in session.create ever touches the camera; pure voice
+      // calls never call getUserMedia({video}). A denial later keeps this audio call running as pure voice.
+      const video = message.video === true;
+      handlers.onReady({ provider: String(message.provider ?? ""), inputRate, outputRate, ...(video ? { video: true } : {}) });
+      if (video && cameraSuspendedForReconnect) startCamera();
+      else if (video && !videoDeclared) { videoDeclared = true; startCamera(); }
       if (microphoneStarted) return;
       microphoneStarted = true;
       void startMicrophone().catch((error: unknown) => {
@@ -877,6 +933,7 @@ export async function openDomesticAudio(
     } else if (message.kind === "status") {
       const state = String(message.state ?? "");
       if (state === "reconnecting") {
+        suspendCameraForReconnect();
         reportReconnecting(message.reason, message.attempt, message.maxAttempts, message.delayMs);
       } else if (state === "reconnected") {
         lastReconnectingAttempt = undefined;
@@ -884,6 +941,7 @@ export async function openDomesticAudio(
         handlers.onStatus?.({ state: "reconnected" });
       } else if (state === "failed") {
         stage = "connection interrupted, keeping the call open";
+        suspendCameraForReconnect();
         if (noticeTimer !== null) { clearTimeout(noticeTimer); noticeTimer = null; }
         handlers.onStatus?.({
           state: "failed",
@@ -891,6 +949,7 @@ export async function openDomesticAudio(
         });
       }
     } else if (message.kind === "reconnecting") {
+      suspendCameraForReconnect();
       reportReconnecting(message.reason, message.attempt, message.maxAttempts, message.delayMs);
     } else if (message.kind === "warning") {
       const reason = typeof message.reason === "string" ? message.reason : "";
@@ -951,6 +1010,9 @@ export async function openDomesticAudio(
     if (levelTimer !== null) { clearInterval(levelTimer); levelTimer = null; }
     micRms = 0;
     stopPlayback();
+    // Privacy: hang-up, transport error, reset and switching lines all dispose the camera here (tracks + timers + refs).
+    camera?.dispose();
+    camera = null;
     stopMicrophone(microphone);
     microphone = null;
     gate?.reset();
@@ -1021,6 +1083,13 @@ export async function openDomesticAudio(
     cancelTask(taskId?: string) {
       if (finished || socket.readyState !== socket.OPEN) return;
       socket.send(JSON.stringify({ type: "cancel_task", ...(taskId ? { id: taskId } : {}) }));
+    },
+    setCameraEnabled(enabled: boolean) {
+      if (finished || !videoDeclared) return;
+      cameraSuspendedForReconnect = false;
+      if (!enabled) { camera?.stop(); return; }
+      if (camera && (camera.state === "on" || camera.state === "starting")) return;
+      startCamera();
     },
     hangUp() {
       hangUpAsUser();

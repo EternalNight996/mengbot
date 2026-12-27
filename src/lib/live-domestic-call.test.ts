@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dbToLinearGain, type NoiseSuppressionLevel } from "./live-audio-dsp";
 import { resetLiveAudioPreferences, setLiveAudioPreferences } from "./live-audio-prefs";
+import { LiveCameraError, type CameraFeed } from "./live-camera";
 
 interface RecordedEdge { from: unknown; to: unknown; kind: string }
 interface AudioPreferenceOverrides { noiseSuppression?: NoiseSuppressionLevel; micGainPercent?: number; playbackVolumePercent?: number }
@@ -156,7 +157,7 @@ describe("the live call's capture and playback audio", () => {
     vi.useRealTimers();
   });
 
-  async function startHarness(options: { withCompressor?: boolean; failAtCompressor?: boolean; captureRate?: number; micMode?: "resolve" | "reject" | "pending"; playback?: { enabled?: boolean; volume?: number; gainDb?: number; thresholdDb?: number; kneeDb?: number; ratio?: number; attackSeconds?: number; releaseSeconds?: number }; audioPreferences?: AudioPreferenceOverrides | null; feedback?: { ackSound?: boolean; ackSpeech?: boolean; progress?: boolean } } = {}) {
+  async function startHarness(options: { withCompressor?: boolean; failAtCompressor?: boolean; captureRate?: number; micMode?: "resolve" | "reject" | "pending"; playback?: { enabled?: boolean; volume?: number; gainDb?: number; thresholdDb?: number; kneeDb?: number; ratio?: number; attackSeconds?: number; releaseSeconds?: number }; audioPreferences?: AudioPreferenceOverrides | null; feedback?: { ackSound?: boolean; ackSpeech?: boolean; progress?: boolean }; acquireCamera?: () => Promise<CameraFeed> } = {}) {
     vi.useFakeTimers();
     const player = createPlayer(options);
     const capture = createCapture(options.captureRate ?? 48_000);
@@ -178,7 +179,7 @@ describe("the live call's capture and playback audio", () => {
     });
     let socket!: TestSocket;
     const socketFactory = vi.fn((_url: string) => { socket = new TestSocket(); return socket as unknown as WebSocket; });
-    const handlers = { onReady: vi.fn(), onCaption: vi.fn(), onInterrupted: vi.fn(), onEnded: vi.fn(), onNotice: vi.fn(), onStatus: vi.fn(), onWarning: vi.fn(), onLatency: vi.fn(), onTask: vi.fn() };
+    const handlers = { onReady: vi.fn(), onCaption: vi.fn(), onInterrupted: vi.fn(), onEnded: vi.fn(), onNotice: vi.fn(), onStatus: vi.fn(), onWarning: vi.fn(), onLatency: vi.fn(), onTask: vi.fn(), onCamera: vi.fn() };
     const { openDomesticAudio } = await import("./live-domestic-call");
     // undefined -> isolated legacy defaults (gate off); null -> follow the real local preference store; object -> pin overrides.
     const pinnedAudio = options.audioPreferences === null ? undefined : { ...LEGACY_AUDIO_PREFERENCES, ...(options.audioPreferences ?? {}) };
@@ -189,6 +190,7 @@ describe("the live call's capture and playback audio", () => {
         ...(options.playback ? { playback: options.playback } : {}),
         ...(options.feedback ? { feedback: options.feedback } : {}),
         ...(pinnedAudio ? { audioPreferences: pinnedAudio } : {}),
+        ...(options.acquireCamera ? { acquireCamera: options.acquireCamera } : {}),
       },
     );
     cleanups.push(() => audio.hangUp());
@@ -246,6 +248,136 @@ describe("the live call's capture and playback audio", () => {
     expect(decoded.length).toBe(1280);
     expect(handlers.onEnded).not.toHaveBeenCalled();
     audio.hangUp();
+  });
+
+  it("pure voice never asks for the camera: a ready frame without video starts no camera and sends no video_frame", async () => {
+    const feed: CameraFeed = { captureJpeg: vi.fn(async () => Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 0xff, 0xd9])), stop: vi.fn() };
+    const acquireCamera = vi.fn(async () => feed);
+    const harness = await startHarness({ acquireCamera });
+    await harness.connectMicrophone();
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(harness.handlers.onReady).toHaveBeenCalledWith({ provider: "MOSS-Live", inputRate: 16_000, outputRate: 24_000 });
+    expect(acquireCamera).not.toHaveBeenCalled();
+    expect(feed.captureJpeg).not.toHaveBeenCalled();
+    expect(harness.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(harness.getUserMedia.mock.calls[0]?.[0]).toHaveProperty("audio");
+    expect(harness.socket.messages.some((message) => message.type === "video_frame" || message.type === "video_gate")).toBe(false);
+    expect(harness.handlers.onCamera).not.toHaveBeenCalled();
+    harness.audio.hangUp();
+  });
+
+  it("a video-ready SeedRealtime session asks for the camera only then, sends paced JPEG control frames and releases on hang-up", async () => {
+    const frame = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 7, 8, 9, 0xff, 0xd9]);
+    const feed: CameraFeed = { captureJpeg: vi.fn(async () => frame), stop: vi.fn() };
+    const acquireCamera = vi.fn(async () => feed);
+    const harness = await startHarness({ acquireCamera });
+    expect(acquireCamera).not.toHaveBeenCalled();
+    harness.socket.deliver({ kind: "ready", provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
+    await flushMicrotasks();
+    expect(harness.handlers.onReady).toHaveBeenCalledWith({ provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
+    expect(acquireCamera).toHaveBeenCalledTimes(1);
+    expect(harness.handlers.onCamera.mock.calls.map((call) => call[0])).toEqual(["starting", "on"]);
+    expect(harness.socket.messages).toContainEqual({ type: "video_gate", enabled: true });
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    const first = harness.socket.messages.filter((message) => message.type === "video_frame");
+    expect(first).toHaveLength(1);
+    expect(Buffer.from(String(first[0]!.image), "base64")).toEqual(Buffer.from(frame));
+    expect(JSON.stringify(Object.keys(first[0]!)).length).toBeGreaterThan(0);
+    expect(harness.socket.binaries.filter((buffer) => buffer.byteLength !== 640)).toEqual([]);
+    // At most one frame per 500 ms; no extra heartbeat/empty frames are emitted between captures.
+    await vi.advanceTimersByTimeAsync(499);
+    expect(harness.socket.messages.filter((message) => message.type === "video_frame")).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.socket.messages.filter((message) => message.type === "video_frame")).toHaveLength(2);
+    // Closing the camera is local: tracks stop, gate closes, audio socket stays open for pure-voice continuation.
+    harness.audio.setCameraEnabled?.(false);
+    expect(feed.stop).toHaveBeenCalledTimes(1);
+    expect(harness.handlers.onCamera).toHaveBeenLastCalledWith("off", undefined);
+    expect(harness.socket.messages.at(-1)).toEqual({ type: "video_gate", enabled: false });
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(harness.socket.messages.filter((message) => message.type === "video_frame")).toHaveLength(2);
+    expect(harness.socket.close).not.toHaveBeenCalled();
+    // Hang-up disposes any camera resources idempotently.
+    harness.audio.hangUp();
+    expect(feed.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("camera permission denial or absence keeps the camera-mode call running as pure voice on the same socket", async () => {
+    const acquireCamera = vi.fn(async () => { const error = new Error("denied"); error.name = "NotAllowedError"; throw error; });
+    const harness = await startHarness({ acquireCamera });
+    harness.socket.deliver({ kind: "ready", provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
+    await flushMicrotasks();
+    expect(harness.handlers.onCamera).toHaveBeenLastCalledWith("denied", "摄像头权限被拒绝，已降级为纯语音。");
+    expect(harness.handlers.onEnded).not.toHaveBeenCalled();
+    expect(harness.socket.close).not.toHaveBeenCalled();
+    // The microphone pipeline still starts and audio remains usable; no video gate/frame is sent after denial.
+    expect(harness.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(harness.socket.messages).toContainEqual({ type: "video_gate", enabled: false });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(harness.socket.messages.some((message) => message.type === "video_frame")).toBe(false);
+    expect(harness.socket.messages.some((message) => message.type === "input_image_buffer.append")).toBe(false);
+    // Repeated ready from a reconnect does not re-prompt a camera the person already denied.
+    harness.socket.deliver({ kind: "ready", provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
+    await flushMicrotasks();
+    expect(acquireCamera).toHaveBeenCalledTimes(1);
+    harness.audio.hangUp();
+  });
+
+  it("a camera that disconnects mid-call is released and reported, while the audio socket stays open", async () => {
+    const feed: CameraFeed = { captureJpeg: vi.fn(async () => { throw new LiveCameraError("unavailable", "摄像头已断开，已降级为纯语音。"); }), stop: vi.fn() };
+    const harness = await startHarness({ acquireCamera: vi.fn(async () => feed) });
+    harness.socket.deliver({ kind: "ready", provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    expect(harness.handlers.onCamera).toHaveBeenLastCalledWith("unavailable", "摄像头已断开，已降级为纯语音。");
+    expect(feed.stop).toHaveBeenCalledTimes(1);
+    expect(harness.handlers.onEnded).not.toHaveBeenCalled();
+    expect(harness.socket.close).not.toHaveBeenCalled();
+    expect(harness.socket.messages.some((message) => message.type === "video_frame")).toBe(false);
+    harness.audio.hangUp();
+  });
+
+  it("an abnormal vendor drop stops the camera at once, and only a restart of a camera that was capturing resumes after reconnect", async () => {
+    const frame = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 7, 7, 0xff, 0xd9]);
+    const feeds: CameraFeed[] = [];
+    const acquireCamera = vi.fn(async () => { const feed: CameraFeed = { captureJpeg: vi.fn(async () => frame), stop: vi.fn() }; feeds.push(feed); return feed; });
+    const harness = await startHarness({ acquireCamera });
+    harness.socket.deliver({ kind: "ready", provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    expect(feeds).toHaveLength(1);
+    expect(harness.socket.messages.filter((message) => message.type === "video_frame")).toHaveLength(1);
+    // Vendor session dropped: tracks/timers stop immediately and the gate closes before any reconnect attempt finishes.
+    harness.socket.deliver({ kind: "status", state: "reconnecting", reason: "upstream dropped", attempt: 1, maxAttempts: 5, delayMs: 500 });
+    expect(feeds[0]!.stop).toHaveBeenCalledTimes(1);
+    expect(harness.handlers.onCamera).toHaveBeenLastCalledWith("off", "连接中断，摄像头已关闭。");
+    expect(harness.socket.messages.at(-1)).toEqual({ type: "video_gate", enabled: false });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(harness.socket.messages.filter((message) => message.type === "video_frame")).toHaveLength(1);
+    // Reconnected vendor session declares video again: ask for the camera again and resume paced frames.
+    harness.socket.deliver({ kind: "status", state: "reconnected" });
+    harness.socket.deliver({ kind: "ready", provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
+    await flushMicrotasks();
+    expect(acquireCamera).toHaveBeenCalledTimes(2);
+    expect(harness.handlers.onCamera.mock.calls.slice(-2).map((call) => call[0])).toEqual(["starting", "on"]);
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    expect(harness.socket.messages.filter((message) => message.type === "video_frame")).toHaveLength(2);
+    // A repeated ready without a drop does not reacquire; a camera the person closed stays closed across a reconnect.
+    harness.socket.deliver({ kind: "ready", provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
+    await flushMicrotasks();
+    expect(acquireCamera).toHaveBeenCalledTimes(2);
+    harness.audio.setCameraEnabled?.(false);
+    expect(feeds[1]!.stop).toHaveBeenCalledTimes(1);
+    harness.socket.deliver({ kind: "status", state: "reconnecting", reason: "upstream dropped", attempt: 1, maxAttempts: 5 });
+    harness.socket.deliver({ kind: "ready", provider: "MengBot 聚合 · SeedRealtime", inputRate: 16_000, outputRate: 24_000, video: true });
+    await flushMicrotasks();
+    expect(acquireCamera).toHaveBeenCalledTimes(2);
+    harness.audio.hangUp();
   });
 
   it("drops queued, partial and muted microphone audio, then resumes with only fresh frames", async () => {

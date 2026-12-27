@@ -6,9 +6,10 @@ import { azureLiveEndpoint, LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY, openAiLiveEndpoint
 import { liveDomesticNeedsKey, liveSavePatch, usableLiveKey, type LiveConfig as LiveConfigSection } from "./live-config.ts";
 import { domesticLiveProvider, isDomesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers.ts";
 import { seeduplexVoice } from "./live-seeduplex.ts";
-import { gatewayRelayUrl, gatewayRealtimeDriver } from "./gateway-realtime.ts";
+import { GATEWAY_SEED_REALTIME_MODEL, gatewayRelayUrl, gatewayRealtimeDriver } from "./gateway-realtime.ts";
 import type { DomesticGatewayTransport } from "./live-domestic.ts";
-import { aggregateEntries, resolveAiModel } from "../ai-model-resolver.ts";
+import type { LiveCameraCapability } from "../../shared/live-call-wire.ts";
+import { aggregateEntries, gatewayCredential, resolveAiModel } from "../ai-model-resolver.ts";
 import { availableSelfModelTypes, configuredBaseOfferedModelIds, declaredSelfModelType } from "../self-model-types.ts";
 
 export const LIVE_IDLE_MINUTES_DEFAULT = 5;
@@ -129,7 +130,8 @@ export interface DomesticLiveTarget {
 /** The China-hosted provider a call would run on, with the address and model the settings saved. */
 export function liveDomesticSettings(cfg: AppConfig): DomesticLiveTarget | null {
   const native = domesticLiveProvider(cfg.live?.provider);
-  if (native?.protocol === "seeduplex") return { provider: native.id, name: native.name, endpoint: native.endpoint, model: native.model };
+  // Camera mode is an aggregate-only AV line: a vendor-direct Seeduplex provider is never silently used as a camera target.
+  if (native?.protocol === "seeduplex") return cfg.live?.cameraMode === true ? null : { provider: native.id, name: native.name, endpoint: native.endpoint, model: native.model };
   const resolved = resolveAiModel(cfg, "call", "call");
   if (cfg.ai?.caps?.call?.mode === "fixed" && !resolved.ok) return null;
   if (resolved.ok && resolved.source === "mb" && resolved.gateway) {
@@ -137,6 +139,20 @@ export function liveDomesticSettings(cfg: AppConfig): DomesticLiveTarget | null 
     // resolver only returns ok for relays this build can drive, but re-check here so an unknown protocol
     // can never fall into another protocol's state machine.
     const driver = gatewayRealtimeDriver(resolved.protocol);
+    if (driver === "seed-realtime") {
+      // Gateway relay forwarding Doubao-Seed-Realtime-1.0 (audio + camera JPEG frames): the AV connector dials the
+      // declared route with the MengBot Bearer token and names the declared wire model (1.3.0.0) in session.create.
+      const endpoint = gatewayRelayUrl(resolved.gateway.baseUrl, resolved.relayPath);
+      const wireModel = resolved.wireModel?.trim() ?? "";
+      if (!endpoint || !wireModel) return null;
+      return {
+        provider: "mengbot",
+        name: "MengBot",
+        endpoint,
+        model: resolved.model,
+        gateway: { protocol: "seed-realtime", endpoint, wireModel, name: "MengBot 聚合 · SeedRealtime" },
+      };
+    }
     if (driver === "seeduplex") {
       // Gateway relay forwarding 豆包 Seeduplex: same JSON-event state machine as the vendor-direct provider,
       // dialled at the route the catalogue declared and naming the vendor's wire model in session.create.
@@ -159,6 +175,8 @@ export function liveDomesticSettings(cfg: AppConfig): DomesticLiveTarget | null 
     }
     return null;
   }
+  // Camera mode never falls through to a legacy audio-only MOSS/direct target when SeedRealtime cannot be resolved.
+  if (cfg.live?.cameraMode === true) return null;
   const provider = domesticLiveProvider(cfg.live?.provider);
   if (!provider) return null;
   return {
@@ -169,11 +187,40 @@ export function liveDomesticSettings(cfg: AppConfig): DomesticLiveTarget | null 
   };
 }
 
+const CAMERA_NEEDS_AGGREGATE = "摄像头模式目前只支持 MengBot 聚合的 Doubao-Seed-Realtime-1.0 线路；请切回聚合通话，或关闭摄像头模式使用纯语音。";
+
+/** Directory status of the aggregate camera line for the settings switch. Never includes a credential. */
+function liveCameraCapability(cfg?: LiveConfig): LiveCameraCapability {
+  const entry = aggregateEntries("call").find((candidate) => candidate.transport?.driver === "seed-realtime");
+  if (!entry) return { model: GATEWAY_SEED_REALTIME_MODEL, available: false, reason: "网关模型目录未声明 SeedRealtime 摄像头线路" };
+  const available = entry.unavailableReason === undefined && entry.transport?.available === true && entry.transport?.executable === true;
+  const status: LiveCameraCapability = {
+    model: entry.model,
+    available,
+    ...(!available ? { reason: entry.unavailableReason ?? entry.transport?.reason ?? "网关实时线路当前不可用" } : {}),
+    ...(entry.priceLabel ? { price: entry.priceLabel } : {}),
+  };
+  if (!available || !cfg) return status;
+  // A fixed audio-only pin cannot be silently overridden by turning the camera on: say so on the switch itself.
+  const choice = (cfg as AppConfig).ai?.caps?.call;
+  if (choice?.mode === "fixed" && choice.modelId) {
+    if (!choice.modelId.startsWith("mb:")) return { ...status, available: false, reason: "摄像头模式仅支持 MengBot 聚合的 SeedRealtime 线路，当前固定的通话模型不支持摄像头" };
+    const pinned = aggregateEntries("call").find((candidate) => candidate.id === choice.modelId);
+    if (pinned && pinned.transport?.driver !== "seed-realtime") return { ...status, available: false, reason: `当前固定的通话模型 ${pinned.model} 不支持摄像头；请改回自动或选择 Doubao-Seed-Realtime-1.0` };
+  }
+  return status;
+}
+
 export function liveSetupProblem(cfg: LiveConfig): string | null {
+  const cameraMode = cfg.live?.cameraMode === true;
   // The explicit native provider has its own endpoint, model and dedicated speech key; automatic gateway selection does not apply.
-  if (cfg.live?.provider === "volcengine") return liveCallKey(cfg) ? null : liveDomesticNeedsKey(domesticLiveProvider("volcengine")!.name);
+  if (cfg.live?.provider === "volcengine") {
+    if (cameraMode) return CAMERA_NEEDS_AGGREGATE;
+    return liveCallKey(cfg) ? null : liveDomesticNeedsKey(domesticLiveProvider("volcengine")!.name);
+  }
   // A pinned own instance never touches the gateway, so it is answered before the aggregate is consulted.
   if ((cfg as AppConfig).ai?.caps?.call?.mode === "fixed" && (cfg as AppConfig).ai?.caps?.call?.modelId?.startsWith("own:")) {
+    if (cameraMode) return CAMERA_NEEDS_AGGREGATE;
     return pinnedCallTarget(cfg as AppConfig) ? null : "固定的通话模型所在的实例不可用（实例被关闭、地址缺失或没有密钥）。";
   }
   const resolved = resolveAiModel(cfg as AppConfig, "call", "call");
@@ -187,11 +234,20 @@ export function liveSetupProblem(cfg: LiveConfig): string | null {
     const fixedId = (cfg as AppConfig).ai?.caps?.call?.modelId;
     if (fixedId?.startsWith("mb:")) {
       const entry = aggregateEntries("call").find((candidate) => candidate.id === fixedId);
+      if (cameraMode && entry && entry.transport?.driver !== "seed-realtime") return "摄像头模式只能使用 Doubao-Seed-Realtime-1.0；请把通话模型改回自动、改选该模型，或关闭摄像头模式。";
       // Upstream-granted relays say why they cannot open (for example 上游未授权); never replace that with a generic line.
       if (entry?.unavailableReason) return `已上架 · 当前不可用：${entry.unavailableReason}。请换一个模型或改回自动适配。`;
-      if (!entry) return "该通话模型没有在网关实时目录中声明可用线路；请换一个模型或改回自动适配。";
+      if (!entry) return cameraMode ? "网关实时目录中没有可用的 SeedRealtime 摄像头线路；请关闭摄像头模式或稍后重试。" : "该通话模型没有在网关实时目录中声明可用线路；请换一个模型或改回自动适配。";
     }
+    if (cameraMode) return CAMERA_NEEDS_AGGREGATE;
     return "固定的通话模型当前不可用；请换一个模型或改回自动适配。";
+  }
+  if (cameraMode && !resolved.ok) {
+    if (!gatewayCredential(cfg as AppConfig)) return "摄像头模式需要连接 MengBot 聚合账号（或保存聚合网关 Key）；当前没有可用凭据。";
+    const camera = liveCameraCapability();
+    return camera.available
+      ? "摄像头模式当前不可用；请关闭摄像头模式或稍后重试。"
+      : `摄像头模式当前不可用：${camera.reason ?? "SeedRealtime 线路不可用"}。请关闭摄像头模式或稍后重试。`;
   }
   if (resolved.ok && resolved.source === "mb") {
     // The gateway's relay counts as set up only when its provider entry says so. live-domestic refuses the same
@@ -235,12 +291,14 @@ function activeVoiceFor(target: DomesticLiveTarget | null): LiveActiveVoice | un
   if (!track) return undefined;
   if (track === "seeduplex") {
     const seed = domesticLiveProvider("volcengine")!;
-    const gateway = target.gateway?.protocol === "seeduplex";
+    const gateway = target.gateway?.protocol === "seeduplex" || target.gateway?.protocol === "seed-realtime";
+    const video = target.gateway?.protocol === "seed-realtime";
     return {
       track,
-      providerName: gateway ? (target.gateway?.name?.trim() || "MengBot 聚合 · Seeduplex") : seed.name,
+      providerName: gateway ? (target.gateway?.name?.trim() || (video ? "MengBot 聚合 · SeedRealtime" : "MengBot 聚合 · Seeduplex")) : seed.name,
       model: target.model.trim() || seed.model,
       voices: liveTrackVoices("seeduplex"),
+      ...(video ? { video: true } : {}),
     };
   }
   const moss = domesticLiveProvider("mengbot")!;
@@ -265,7 +323,8 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
   // The aggregate relay speaks the protocol of the resolved model: a Seeduplex call has its own audio rates and
   // voice list, never MOSS UUID voices. `liveModel` stays the gateway's commercial model id for the settings row.
   const mbTarget = mb ? liveDomesticSettings(cfg) : null;
-  const gatewaySeeduplex = mbTarget?.gateway?.protocol === "seeduplex";
+  // Seeduplex and SeedRealtime both speak on the official Seeduplex voice list; never show MOSS UUIDs for them.
+  const gatewaySeedVoice = mbTarget?.gateway?.protocol === "seeduplex" || mbTarget?.gateway?.protocol === "seed-realtime";
   const mbConfigured = mb !== null && mbTarget !== null && (domesticLiveProvider("mengbot")?.unavailable ?? null) === null;
   // The voice line calls would actually open now, and what that line offers: used by the settings UI for the voice list.
   const voiceTarget = ownNative ? liveDomesticSettings(cfg) : mb ? mbTarget : domestic ? liveDomesticSettings(cfg) : null;
@@ -279,7 +338,7 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
     ...(cfg.live?.azureDeployment ? { azureDeployment: cfg.live.azureDeployment } : {}),
     ...(domestic ? { liveEndpoint: ownNative ? native?.endpoint ?? "" : mb ? mbTarget?.endpoint ?? "" : cfg.live?.liveEndpoint ?? "" } : {}),
     ...(domestic ? { liveModel: ownNative ? native?.model ?? "" : mb ? mb.model : cfg.live?.liveModel ?? "" } : {}),
-    voice: ownNative || gatewaySeeduplex ? seeduplexVoice(cfg.live?.voice) : cfg.live?.voice ?? "",
+    voice: ownNative || gatewaySeedVoice ? seeduplexVoice(cfg.live?.voice) : cfg.live?.voice ?? "",
     readTypedReplies: cfg.live?.readTypedReplies ?? true,
     idleMinutes: Number.isInteger(minutes) && minutes! >= 1 && minutes! <= 60 ? minutes! : LIVE_IDLE_MINUTES_DEFAULT,
     ...(cfg.live?.roles && Object.keys(cfg.live.roles).length ? { roles: structuredClone(cfg.live.roles) } : {}),
@@ -288,5 +347,8 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
     ...(allowCallActions && Object.keys(allowCallActions).length ? { allowCallActions: { ...allowCallActions } } : {}),
     // Missing or older config means the default: messages sent during a call interject into the bot's running turn.
     callFollowUp: liveCallFollowUp(cfg.live?.callFollowUp),
+    ...(cfg.live?.cameraMode === true ? { cameraMode: true } : {}),
+    // Camera line status is for the settings switch and notice; only an aggregate credential can dial it.
+    ...(gatewayCredential(cfg) ? { camera: liveCameraCapability(cfg) } : {}),
   };
 }

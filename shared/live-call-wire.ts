@@ -129,6 +129,20 @@ export interface LiveActiveVoice {
   readonly model: string;
   /** Voices this track accepts: the official volcengine voices for seeduplex, the mengbot MOSS voices for moss. */
   readonly voices: readonly LiveVoiceOption[];
+  /** True when this line is SeedRealtime and accepts camera frames (only when camera mode was explicitly enabled). */
+  readonly video?: boolean;
+}
+
+/** Read-only directory status of the aggregate's camera line (Doubao-Seed-Realtime-1.0). Never contains a key. */
+export interface LiveCameraCapability {
+  /** Gateway commercial model id (ledger/UI); the wire model stays on the transport. */
+  readonly model: string;
+  /** True only when the directory declares the line available AND this build has the AV driver. */
+  readonly available: boolean;
+  /** Why it is unavailable: directory availabilityReason, unsupported protocol or a missing route. */
+  readonly reason?: string;
+  /** Directory pricing sentence, e.g. 仅语音 ¥0.20/分钟；视频含语音 ¥0.40/分钟. */
+  readonly price?: string;
 }
 
 /** What a message sent during a live call does when the bot is already busy with a turn. */
@@ -176,4 +190,8 @@ export interface LiveSettings {
   /** Messages sent during a live call while the bot is busy: "steer" (default) interjects into the running turn,
    * "queue" keeps the old wait-until-after-this-turn behaviour. Engines that cannot steer fall back to queueing. */
   callFollowUp?: LiveCallFollowUp;
+  /** Camera mode (default off): only when explicitly on does the MengBot aggregate use SeedRealtime with video declared. */
+  cameraMode?: boolean;
+  /** Read-only: the aggregate camera line's directory availability and price, for the settings switch and notice. */
+  camera?: LiveCameraCapability;
 }
