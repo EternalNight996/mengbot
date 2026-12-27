@@ -48,15 +48,16 @@ describe("manual Seeduplex -> SeedRealtime video switching", () => {
     expect(liveMedia().notice).toBeNull();
 
     const pending = setLiveVideoSource("camera", true);
-    // The preparing state is visible while the old pure-voice transport closes and the aggregate AV session opens.
+    // Only the button icon enters the preparing state while the old pure-voice transport closes and the AV session
+    // opens; no transient notice is published, so the call bar does not reflow/repaint for the toggle.
     expect(liveMedia().video).toMatchObject({ camera: "preparing", desktop: "off", active: "camera", available: true });
-    expect(liveMedia().notice).toBe("正在切换视频通话…");
+    expect(liveMedia().notice).toBeNull();
     await pending;
     expect(fakes.calls).toHaveLength(2);
     expect(fakes.calls[1]!.target).toEqual({ botId: "b1", threadId: "t1", video: "camera" });
     expect(fakes.calls[0]!.audio.hangUp).toHaveBeenCalledTimes(1);
     expect(liveMedia()).toMatchObject({ phase: "live", botId: "b1", threadId: "t1", startedAt, dialog, muted: false });
-    expect(liveMedia().notice).toBe("正在切换视频通话…");
+    expect(liveMedia().notice).toBeNull();
 
     // Only the new SeedRealtime ready (video:true) lets the camera start; captions continue in the same dialog.
     ready(1, true);

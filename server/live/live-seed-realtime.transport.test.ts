@@ -181,6 +181,29 @@ describe("gateway SeedRealtime refusals and drops", () => {
     expect(rig.events.filter((event) => event.kind === "ready")).toEqual([]);
   });
 
+  it("retries a transient 429 handshake refusal and reaches ready on the next attempt without ending the call", async () => {
+    const events: DomesticEvent[] = [];
+    const sockets: FakeAvSocket[] = [];
+    const logs: string[] = [];
+    const sessionPromise = openDomesticSession(CONFIG, (event) => events.push(event), {
+      connect: () => { const socket = new FakeAvSocket(); sockets.push(socket); return socket as unknown as DomesticSocket; },
+      retryDelaysMs: [1],
+      log: (line) => logs.push(line),
+    });
+    sockets[0]!.emit("unexpected-response", {}, { statusCode: 429, headers: {}, resume: () => {} });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sockets).toHaveLength(2);
+    expect(events.some((event) => event.kind === "ended")).toBe(false);
+    expect(logs.some((line) => line.includes("handshake retry"))).toBe(true);
+
+    sockets[1]!.open();
+    await flush();
+    sockets[1]!.down({ type: "session.created", session: { id: "sess_av_after_retry" } });
+    const session = await sessionPromise;
+    expect(events).toContainEqual({ kind: "ready", session: "sess_av_after_retry", video: true });
+    session.close("done");
+  });
+
   it("reports an upstream error after ready as ended with a sanitized reason and never emits audio from it", async () => {
     const rig = await ready();
     rig.events.length = 0;

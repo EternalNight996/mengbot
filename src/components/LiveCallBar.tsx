@@ -185,10 +185,8 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
   const desktopStatus: LiveVideoSourceStatus = video?.desktop ?? "off";
   const showVideoButtons = video !== undefined || view.camera !== undefined;
   const videoUsable = !view.ending && view.videoInteractive !== false && (video ? video.available : true);
-  const videoLabel = (source: LiveVideoSource, status: LiveVideoSourceStatus): string => {
-    if (source === "camera") return status === "on" ? "摄像头开" : status === "preparing" ? "摄像头准备中" : status === "error" ? "摄像头异常" : "摄像头关";
-    return status === "on" ? "桌面开" : status === "preparing" ? "桌面准备中" : status === "error" ? "桌面异常" : "桌面关";
-  };
+  // The visible caption stays put; only the icon/colour/pressed state and tooltip change, so toggling never reflows the bar.
+  const videoLabel = (source: LiveVideoSource, _status?: LiveVideoSourceStatus): string => source === "camera" ? "摄像头" : "桌面";
   const toggleVideo = async (source: LiveVideoSource, status: LiveVideoSourceStatus): Promise<void> => {
     const accepted = await setLiveVideoSource(source, !(status === "on" || status === "preparing"));
     if (!accepted) showToast(video?.reason || "当前通话不支持切换摄像头/桌面视频", { tone: "info", ms: 3_800 });
@@ -338,7 +336,7 @@ export function LiveCallBar({ bot, attached = false }: { bot: Bot; attached?: bo
           onClick={() => setLiveMuted(!view.muted)}
         >
           {view.muted ? <MicOff className="size-3.5" /> : <Mic className="size-3.5" />}
-          <span className="hidden sm:inline">{muteLabel}</span>
+          <span className="hidden sm:inline">{t("call.live.mute")}</span>
         </button>
         <button
           type="button"

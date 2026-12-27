@@ -174,10 +174,14 @@ export interface DomesticDeps {
   log?: (line: string) => void;
   /** How long MOSS may take to confirm voice + configuration after the socket opened. */
   handshakeTimeoutMs?: number;
+  /** SeedRealtime only: pauses before retrying a 429/5xx handshake refusal; tests pass short delays. */
+  retryDelaysMs?: readonly number[];
 }
 
 const OPEN = 1;
 const DEFAULT_TIMEOUT_MS = 12_000;
+/** Retry a momentarily rate-limited or unavailable AV relay without tearing down the bridge/browser call. */
+const SEED_REALTIME_RETRY_DELAYS_MS: readonly number[] = [1_000, 2_000, 3_000, 4_000];
 
 /**
  * The provider a session actually speaks to, after applying the internal gateway relay transport. Native providers
@@ -1555,8 +1559,10 @@ async function openSeedRealtimeSession(
         return;
       case "closed":
         if (event.info.requestedByClient) return;
+        // A refusal before ready is reported by whenReady and may be retried below; only a live session ends here.
+        if (!wasReady) return;
         closed = true;
-        if (wasReady) onEvent({ kind: "ended", reason: lastFailure?.message ?? `${provider.name} 已结束本次通话。` });
+        onEvent({ kind: "ended", reason: lastFailure?.message ?? `${provider.name} 已结束本次通话。` });
         return;
       case "transcript-start":
         if (event.role === "user") userText = "";
@@ -1600,47 +1606,69 @@ async function openSeedRealtimeSession(
   };
   const endpoint = domesticEndpoint(config, provider);
   const model = domesticModel(config, provider);
-  let av: DoubaoAvSession;
-  try {
-    av = new DoubaoAvSession({
-      // MengBot aggregate uses the gateway Bearer token; a vendor-direct session would use its own speech key as X-Api-Key.
-      auth: gateway ? { kind: "mengbot", key: config.key } : { kind: "volcengine", key: config.key },
-      endpoint, model,
-      voice: seeduplexVoice(config.voice),
-      ...(config.instructions ? { instructions: config.instructions } : {}),
-      video: config.video === true,
-      connect: (url, headers) => deps.connect ? deps.connect(url, headers) as unknown as DoubaoAvSocket : defaultDoubaoAvConnect(url, headers),
-      ...(deps.handshakeTimeoutMs !== undefined ? { connectTimeoutMs: deps.handshakeTimeoutMs, createTimeoutMs: deps.handshakeTimeoutMs } : {}),
-      onEvent: handle,
+  const retryDelays = deps.retryDelaysMs ?? SEED_REALTIME_RETRY_DELAYS_MS;
+  let av: DoubaoAvSession | undefined;
+  for (let attempt = 0; ; attempt += 1) {
+    lastFailure = undefined;
+    try {
+      av = new DoubaoAvSession({
+        // MengBot aggregate uses the gateway Bearer token; a vendor-direct session would use its own speech key as X-Api-Key.
+        auth: gateway ? { kind: "mengbot", key: config.key } : { kind: "volcengine", key: config.key },
+        endpoint, model,
+        voice: seeduplexVoice(config.voice),
+        ...(config.instructions ? { instructions: config.instructions } : {}),
+        video: config.video === true,
+        connect: (url, headers) => deps.connect ? deps.connect(url, headers) as unknown as DoubaoAvSocket : defaultDoubaoAvConnect(url, headers),
+        ...(deps.handshakeTimeoutMs !== undefined ? { connectTimeoutMs: deps.handshakeTimeoutMs, createTimeoutMs: deps.handshakeTimeoutMs } : {}),
+        onEvent: handle,
+      });
+    } catch (error) {
+      throw new Error(error instanceof Error ? error.message : String(error));
+    }
+    const outcome = await av.whenReady;
+    if (outcome.ok) break;
+    const failure = outcome.failure;
+    // Switching from pure voice closes the old upstream line first; its gateway concurrency slot can stay busy for a
+    // few seconds. Retry a transient 429/5xx refusal here so the bridge and the floating UI never fail or redraw.
+    const retryableRefusal = failure.code === "handshake_refused"
+      && (failure.httpStatus === 429 || (failure.httpStatus !== undefined && failure.httpStatus >= 500 && failure.httpStatus <= 599));
+    const wait = retryDelays[attempt];
+    if (closed || !retryableRefusal || wait === undefined) {
+      closed = true;
+      throw new Error(`${provider.name}：${failure.message}`);
+    }
+    const retryAfter = failure.retryAfterSeconds !== undefined && Number.isFinite(failure.retryAfterSeconds)
+      ? Math.min(5_000, Math.max(0, Math.round(failure.retryAfterSeconds * 1_000)))
+      : 0;
+    const delay = Math.max(wait, retryAfter);
+    log(`[live] ${provider.name} handshake retry in ${delay}ms attempt=${attempt + 1} code=${failure.code}${failure.httpStatus ? ` http=${failure.httpStatus}` : ""}`);
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, delay);
+      (timer as unknown as { unref?: () => void }).unref?.();
     });
-  } catch (error) {
-    throw new Error(error instanceof Error ? error.message : String(error));
+    if (closed) throw new Error(`${provider.name}：${failure.message}`);
   }
-  const outcome = await av.whenReady;
-  if (!outcome.ok) {
-    closed = true;
-    throw new Error(`${provider.name}：${outcome.failure.message}`);
-  }
+  const active = av!;
   return {
     provider, endpoint, model, video: config.video === true,
     sendPcm(pcm) {
       if (closed) return;
       // The AV connector validates length/format and never queues or retries audio.
-      av.sendAudio(pcm);
+      active.sendAudio(pcm);
     },
     acknowledgePlayed() { /* Realtime AV has no per-chunk playback receipt. */ },
     completeReply() { /* Playback state follows response events, never ASR receipts. */ },
-    interrupt() { if (!closed) av.interrupt(); },
+    interrupt() { if (!closed) active.interrupt(); },
     commentary() { /* Native AV model speaks for itself; no bot delegation frames. */ },
     thinking() { /* Native AV model speaks for itself. */ },
     cancelDelegation() { /* No bot delegation on this line. */ },
-    setMuted(muted) { if (!closed) av.setAudioMuted(muted); },
-    sendVideoFrame(jpeg) { return !closed && av.sendVideoFrame(jpeg) === "sent"; },
-    setVideoGate(enabled) { return !closed && av.setVideoGate(enabled); },
+    setMuted(muted) { if (!closed) active.setAudioMuted(muted); },
+    sendVideoFrame(jpeg) { return !closed && active.sendVideoFrame(jpeg) === "sent"; },
+    setVideoGate(enabled) { return !closed && active.setVideoGate(enabled); },
     close() {
       if (closed) return;
       closed = true;
-      void av.close();
+      void active.close();
     },
   };
 }

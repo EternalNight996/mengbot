@@ -42,27 +42,30 @@ describe("LiveCallBar local camera indicator", () => {
     expect(html).toContain('data-call-camera="off"');
     expect(html).toContain('data-call-desktop="off"');
     expect(html).toContain('data-call-video-state="off"');
-    expect(html).toContain("摄像头关");
-    expect(html).toContain("桌面关");
-    expect(html).not.toContain("摄像头开");
-    expect(html).not.toContain("桌面开");
+    expect(html).toMatch(/data-call-camera-label[^>]*>摄像头<\/span>/);
+    expect(html).toMatch(/data-call-desktop-label[^>]*>桌面<\/span>/);
+    expect(html).not.toContain('data-call-camera-label="">摄像头开');
+    expect(html).not.toContain('data-call-desktop-label="">桌面开');
     // Pure voice never asked for a camera/desktop source during start; switches are manual only.
     expect(audio.setCameraEnabled).not.toHaveBeenCalled();
     fakes.handlers!.onVideo?.({ source: "desktop", state: "preparing" });
     html = markup();
     expect(html).toContain('data-call-desktop="on"');
     expect(html).toContain('data-call-desktop-state="preparing"');
-    expect(html).toContain("桌面准备中");
+    // The visible caption never changes; only the icon state does.
+    expect(html).toMatch(/data-call-desktop-label[^>]*>桌面<\/span>/);
     expect(html).toContain('data-call-camera="off"');
     fakes.handlers!.onVideo?.({ source: "desktop", state: "on" });
     html = markup();
     expect(html).toContain('data-call-desktop="on"');
-    expect(html).toContain("桌面开");
+    expect(html).toContain('data-call-desktop-state="on"');
+    expect(html).toMatch(/data-call-desktop-label[^>]*>桌面<\/span>/);
     expect(html).toContain("≤2 FPS");
     expect(html).toContain('data-call-camera="off"');
     fakes.handlers!.onVideo?.({ source: "desktop", state: "error", detail: "屏幕录制权限被拒绝或未授权。" });
     html = markup();
-    expect(html).toContain("桌面异常");
+    expect(html).toContain('data-call-desktop-state="error"');
+    expect(html).toMatch(/data-call-desktop-label[^>]*>桌面<\/span>/);
     expect(html).toContain("屏幕录制权限被拒绝或未授权。");
     expect(html).toContain('data-call-desktop="off"');
   });
@@ -75,8 +78,8 @@ describe("LiveCallBar local camera indicator", () => {
     expect(html).toContain('data-call-camera="on"');
     expect(html).toContain('data-call-camera-state="starting"');
     expect(html).toContain('data-call-video-state="preparing"');
-    expect(html).toContain("摄像头准备中");
-    expect(html).not.toContain("data-call-camera-label=\"\">摄像头开");
+    expect(html).toMatch(/data-call-camera-label[^>]*>摄像头<\/span>/);
+    expect(html).not.toContain('data-call-camera-label="">摄像头开');
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain('aria-label="取消准备摄像头"');
     expect(html).toContain("正在切换到 SeedRealtime 视频通话并准备画面");
@@ -87,7 +90,8 @@ describe("LiveCallBar local camera indicator", () => {
     expect(html).toContain('data-call-camera-state="on"');
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain('aria-label="关闭摄像头"');
-    expect(html).toContain("摄像头开");
+    expect(html).toContain('data-call-camera-state="on"');
+    expect(html).toMatch(/data-call-camera-label[^>]*>摄像头<\/span>/);
     expect(html).toContain("正在向视觉模型发送真实画面");
 
     fakes.handlers!.onCamera?.("denied", "摄像头权限被拒绝，已降级为纯语音。");
@@ -96,7 +100,8 @@ describe("LiveCallBar local camera indicator", () => {
     expect(html).toContain('data-call-camera-state="denied"');
     expect(html).toContain('aria-pressed="false"');
     expect(html).toContain('aria-label="打开摄像头"');
-    expect(html).toContain("摄像头异常");
+    expect(html).toMatch(/data-call-camera-label[^>]*>摄像头<\/span>/);
+    expect(html).not.toMatch(/data-call-camera-label[^>]*>摄像头异常<\/span>/);
     expect(html).toContain('data-call-video-state="error"');
     expect(html).toContain("摄像头权限被拒绝，已降级为纯语音。");
     // The audio call bar and its hang-up control remain available: denial is not a dropped call.

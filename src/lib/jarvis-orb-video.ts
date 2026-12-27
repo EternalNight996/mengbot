@@ -42,26 +42,33 @@ export function createOrbVideoControl({ button, label, source, api, words, touch
     return true;
   };
 
+  let lastPaintKey = "";
   const paint = (video: OrbVideoView, context: OrbVideoPaintContext): void => {
     const status = video[source];
     const labelText = source === "camera" ? words.camera : words.desktop;
     const pressed = status === "on" || status === "preparing";
     const unavailable = unavailableFor(video, context);
-    label.textContent = labelText;
-    button.disabled = unavailable;
-    button.dataset.state = status;
-    button.dataset.active = video.active === source ? "true" : "false";
-    button.classList.toggle("active", status === "on");
-    button.classList.toggle("preparing", status === "preparing");
-    button.classList.toggle("error", status === "error");
-    button.setAttribute("aria-pressed", String(pressed));
-    button.setAttribute("aria-label", labelText + " · " + statusText(status, words));
     let hint: string;
     if (unavailable) hint = video.reason || words.videoUnavailable;
     else if (status === "preparing") hint = words.videoPreparingHint;
     else if (status === "error") hint = video.notice || words.videoUnavailable;
     else if (source === "camera") hint = status === "on" ? words.videoCameraOnHint : words.videoCameraOffHint;
     else hint = status === "on" ? words.videoDesktopOnHint : words.videoDesktopOffHint;
+    const ariaLabel = labelText + " · " + statusText(status, words);
+    const key = [labelText, status, video.active === source ? "1" : "0", unavailable ? "1" : "0", pressed ? "1" : "0", hint, ariaLabel].join("\u0000");
+    // Most frames carry the same video state. Writing identical labels/classes/titles anyway would force style
+    // and accessibility-tree work every frame, so only the button whose icon state actually changed is touched.
+    if (key === lastPaintKey) return;
+    lastPaintKey = key;
+    if (label.textContent !== labelText) label.textContent = labelText;
+    if (button.disabled !== unavailable) button.disabled = unavailable;
+    button.dataset.state = status;
+    button.dataset.active = video.active === source ? "true" : "false";
+    button.classList.toggle("active", status === "on");
+    button.classList.toggle("preparing", status === "preparing");
+    button.classList.toggle("error", status === "error");
+    button.setAttribute("aria-pressed", String(pressed));
+    button.setAttribute("aria-label", ariaLabel);
     button.title = hint;
   };
 

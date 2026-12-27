@@ -688,9 +688,11 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
     const token = ++videoSwitchSerial;
     switchingToVideo = { source, token };
     const current = state.video ?? initialVideo;
+    // Only the pressed/source icon changes while the switch is negotiated. A transient full-width notice would
+    // reflow the call bar (and repaint the page) on every toggle, so keep the existing UI and let the video frame
+    // publish the icon's real preparing/on/error state.
     set({
       video: { ...current, camera: source === "camera" ? "preparing" : "off", desktop: source === "desktop" ? "preparing" : "off", active: source as LiveVideoSource | null, notice: null },
-      ...((state.connection ?? "online") === "online" ? { notice: VIDEO_SWITCH_NOTICE } : {}),
     });
     const previous = domesticAudio;
     domesticAudio = null;

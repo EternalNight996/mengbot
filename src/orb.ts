@@ -111,6 +111,9 @@ let panelOpen = false;
 let reconcileRunning = false;
 let settingsFocused = false;
 let historySignature = "";
+let mutedControlKey = "";
+let dialogPaintKey = "";
+let paintedActivity: string | null = null;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const clamp01 = (value: unknown) => { const number = Number(value); return Number.isFinite(number) ? clamp(number, 0, 1) : 0; };
@@ -123,6 +126,8 @@ function paintWords(): void {
   userTag.textContent = words.userTag;
   assistantTag.textContent = words.assistantTag;
   muteButton.title = words.mute;
+  muteLabel.textContent = words.mute;
+  mutedControlKey = "";
   cameraLabel.textContent = words.camera;
   desktopLabel.textContent = words.desktop;
   hangButton.title = words.hangUp;
@@ -159,19 +164,29 @@ function paintVideoControls(): void {
   desktopVideoControl.paint(video, context);
 }
 
-function paintControls(): void {
-  paintVideoControls();
+function paintMuteControl(): void {
   const muted = frame.muted;
-  muteLabel.textContent = muted ? words.unmute : words.mute;
-  muteButton.title = muted ? words.unmute : words.mute;
+  const title = muted ? words.unmute : words.mute;
+  const key = `${muted ? 1 : 0}|${title}|${words.mutedBadge}`;
+  if (key === mutedControlKey) return;
+  mutedControlKey = key;
+  // The visible caption stays fixed; the mic/slashed-mic icon and active tint are the whole state change.
+  muteButton.title = title;
   muteButton.setAttribute("aria-pressed", String(muted));
   muteButton.classList.toggle("active", muted);
   muteOnIcon.toggleAttribute("hidden", muted);
   muteOffIcon.toggleAttribute("hidden", !muted);
   mutedBadge.toggleAttribute("hidden", !muted);
-  hangButton.disabled = frame.ending;
-  openSettingsButton.setAttribute("aria-expanded", String(strip.settingsOpen));
-  historyToggle.setAttribute("aria-expanded", String(strip.historyOpen));
+}
+
+function paintControls(): void {
+  paintVideoControls();
+  paintMuteControl();
+  if (hangButton.disabled !== frame.ending) hangButton.disabled = frame.ending;
+  const settingsExpanded = String(strip.settingsOpen);
+  if (openSettingsButton.getAttribute("aria-expanded") !== settingsExpanded) openSettingsButton.setAttribute("aria-expanded", settingsExpanded);
+  const historyExpanded = String(strip.historyOpen);
+  if (historyToggle.getAttribute("aria-expanded") !== historyExpanded) historyToggle.setAttribute("aria-expanded", historyExpanded);
 }
 
 function paintMeter(bars: HTMLElement[], level: number): void {
@@ -187,12 +202,16 @@ function paintMeter(bars: HTMLElement[], level: number): void {
 function paintDialog(): void {
   const user = frame.dialog.user;
   const assistant = frame.dialog.assistant;
-  userText.textContent = user ? orbStripLine(user.text) : "";
-  assistantText.textContent = assistant ? orbStripLine(assistant.text) : "";
-  lineUser.dataset.state = !user ? "empty" : user.final ? "final" : "partial";
-  lineAssistant.dataset.state = !assistant ? "empty" : assistant.final ? "final" : "streaming";
-  lineUser.setAttribute("aria-label", `${words.userTag}: ${user?.text ?? ""}`);
-  lineAssistant.setAttribute("aria-label", `${words.assistantTag}: ${assistant?.text ?? ""}`);
+  const key = [words.userTag, words.assistantTag, user?.text ?? "", user?.final ? 1 : 0, assistant?.text ?? "", assistant?.final ? 1 : 0].join("\u0001");
+  if (key !== dialogPaintKey) {
+    dialogPaintKey = key;
+    userText.textContent = user ? orbStripLine(user.text) : "";
+    assistantText.textContent = assistant ? orbStripLine(assistant.text) : "";
+    lineUser.dataset.state = !user ? "empty" : user.final ? "final" : "partial";
+    lineAssistant.dataset.state = !assistant ? "empty" : assistant.final ? "final" : "streaming";
+    lineUser.setAttribute("aria-label", `${words.userTag}: ${user?.text ?? ""}`);
+    lineAssistant.setAttribute("aria-label", `${words.assistantTag}: ${assistant?.text ?? ""}`);
+  }
   paintMeter(userMeterBars, frame.mic);
   paintMeter(assistantMeterBars, frame.play);
   if (strip.historyOpen) paintHistory();
@@ -294,9 +313,12 @@ function applyPlacement(placement: Partial<OrbPlacement> | null | undefined): vo
 }
 
 function setStrip(next: OrbStripState): void {
+  const previous = strip;
   strip = next;
   if (next.open !== desiredOpen) desiredOpen = next.open;
-  paintView();
+  // Activity timestamps and transcript snapshots change on almost every frame/touch; only a real pane/open change
+  // needs the whole view repainted. Button state is painted by paintMuteControl / paintVideoControls instead.
+  if (previous.open !== next.open || previous.settingsOpen !== next.settingsOpen || previous.historyOpen !== next.historyOpen) paintView();
   if (desiredOpen !== panelOpen) void reconcilePanel();
 }
 
@@ -363,12 +385,16 @@ function adoptFrame(next: OrbFrame | null | undefined): void {
       }) : [],
     },
   };
-  stage.dataset.activity = activity;
-  const theme = orbTheme(activity);
-  statusText.textContent = words.status[activity];
-  statusDot.style.background = orbRgba(theme.primary);
-  statusDot.style.boxShadow = `0 0 9px ${orbRgba(theme.primary, 0.85)}`;
-  orbEl.setAttribute("aria-label", `${words.orbLabel} · ${words.status[activity]}${frame.muted ? ` · ${words.mutedBadge}` : ""}`);
+  if (paintedActivity !== activity) {
+    paintedActivity = activity;
+    stage.dataset.activity = activity;
+    const theme = orbTheme(activity);
+    statusText.textContent = words.status[activity];
+    statusDot.style.background = orbRgba(theme.primary);
+    statusDot.style.boxShadow = `0 0 9px ${orbRgba(theme.primary, 0.85)}`;
+  }
+  const ariaLabel = `${words.orbLabel} · ${words.status[activity]}${frame.muted ? ` · ${words.mutedBadge}` : ""}`;
+  if (orbEl.getAttribute("aria-label") !== ariaLabel) orbEl.setAttribute("aria-label", ariaLabel);
   paintDialog();
   paintControls();
   const now = performance.now();
@@ -422,7 +448,7 @@ muteButton.addEventListener("click", () => {
   touchStripActivity();
   const next = !frame.muted;
   frame = { ...frame, muted: next };
-  paintControls();
+  paintMuteControl();
   api?.setMuted(next);
 });
 hangButton.addEventListener("click", () => { if (frame.ending) return; hangButton.disabled = true; api?.hangUp(); });
