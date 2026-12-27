@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  DESKTOP_CAPTURE_INTERVAL_MS, DESKTOP_JPEG_BUDGET_BYTES, createDesktopFrameCapture, fitDesktopDimensions, selectDesktopSource,
+  DESKTOP_CAPTURE_INTERVAL_MS, DESKTOP_JPEG_BUDGET_BYTES, createDesktopFrameCapture, fitDesktopDimensions, selectActiveWindowSource, selectDesktopSource,
 } from "./live-desktop-capture.mjs";
 
 /** Fake nativeImage thumbnail: resizing makes a new image; toJPEG returns deterministic in-memory bytes with JPEG framing. */
@@ -56,7 +56,34 @@ test("captures the screen under the cursor at <=1280x720, keeps q0.82 within 384
   assert.equal(frame.image[0], 0xff); assert.equal(frame.image[1], 0xd8);
   assert.equal(frame.image.at(-2), 0xff); assert.equal(frame.image.at(-1), 0xd9);
   assert.deepEqual(Object.keys(frame).sort(), ["displayId", "height", "image", "mime", "ok", "quality", "width"]);
-  assert.deepEqual(calls, [{ types: ["screen"], thumbnailSize: { width: 1280, height: 720 }, fetchWindowIcons: false }]);
+  assert.deepEqual(calls, [{ types: ["window", "screen"], thumbnailSize: { width: 1280, height: 720 }, fetchWindowIcons: false }]);
+});
+
+test("prefers the active foreground window over the full screen and excludes MengBot's own Float window", async () => {
+  const float = { id: "window:float", name: "Float", thumbnail: new FakeImage(340, 120) };
+  const chat = { id: "window:chat", name: "好友聊天", thumbnail: new FakeImage(1000, 900) };
+  const screenSource = { id: "screen:1", display_id: "10", thumbnail: new FakeImage(1280, 720) };
+  assert.equal(selectActiveWindowSource([float, chat, screenSource]), chat);
+  assert.equal(selectActiveWindowSource([float]), null);
+  const screen = { getPrimaryDisplay: () => ({ id: 10, size: { width: 1920, height: 1080 }, scaleFactor: 1 }) };
+  let now = 1000;
+  const windowCapture = createDesktopFrameCapture({
+    desktopCapturer: { async getSources() { return [float, chat, screenSource]; } }, screen, now: () => now,
+  });
+  const fromWindow = await windowCapture.capture();
+  assert.equal(fromWindow.ok, true);
+  assert.equal(fromWindow.displayId, null);
+  assert.equal(fromWindow.width, 800);
+  assert.equal(fromWindow.height, 720, "the 1000x900 window keeps its aspect and fills the 720p box");
+  assert.equal(fromWindow.quality, 0.82);
+  now += DESKTOP_CAPTURE_INTERVAL_MS;
+  const screenFallback = createDesktopFrameCapture({
+    desktopCapturer: { async getSources() { return [float, screenSource]; } }, screen, now: () => now,
+  });
+  const fallback = await screenFallback.capture();
+  assert.equal(fallback.displayId, "10");
+  assert.equal(fallback.width, 1280);
+  assert.equal(fallback.height, 720);
 });
 
 test("tight budgets shrink resolution after trying every quality; an impossible frame is skipped, never oversize", async () => {

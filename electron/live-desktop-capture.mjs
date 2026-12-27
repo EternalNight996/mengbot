@@ -1,8 +1,9 @@
 // Desktop-screen frames for the floating call bar's manual "Desktop" video source.
 //
-// One on-demand JPEG per call: desktopCapturer grabs the display under the cursor (primary display when unknown) into
-// memory only, nativeImage resizes/re-encodes it inside the same <=1280x720 high-quality budget the camera uses, and the
-// raw JPEG bytes go straight back to the local renderer over IPC. Nothing is written to disk, logged, or kept here.
+// One on-demand JPEG per call: desktopCapturer prefers the active foreground window (excluding MengBot's own floating
+// window), falling back to the display under the cursor when no usable window is available. nativeImage resizes/re-encodes
+// it inside the <=1280x720 high-quality budget the camera uses, and the raw JPEG bytes go straight back to the local
+// renderer over IPC. Nothing is written to disk, logged, or kept here.
 // The renderer's own paced pump (>=500 ms) and the AV session enforce <=2 FPS again; this module also refuses requests
 // that arrive less than 500 ms apart or while a capture is still running.
 
@@ -22,6 +23,20 @@ export function fitDesktopDimensions(width, height, maxWidth = DESKTOP_MAX_WIDTH
 function isCompleteJpeg(bytes) {
   // Same boundary rule as shared/doubao-realtime-wire.ts isValidDoubaoAvJpeg: SOI + marker prefix + trailing EOI.
   return Boolean(bytes) && bytes.length >= 8 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff && bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9;
+}
+
+/** MengBot's own floating orb/main window must never become the "desktop" the voice model looks at. */
+const OWN_WINDOW_TITLES = new Set(["Float", "MengBot"]);
+/** The active foreground window Chromium lists first, excluding empty/minimized and MengBot's own windows. */
+export function selectActiveWindowSource(sources) {
+  const usable = (Array.isArray(sources) ? sources : []).filter((source) => {
+    if (!source || !source.thumbnail || source.thumbnail.isEmpty?.() === true) return false;
+    const title = typeof source.name === "string" ? source.name.trim() : "";
+    if (!title || OWN_WINDOW_TITLES.has(title)) return false;
+    const size = typeof source.thumbnail.getSize === "function" ? source.thumbnail.getSize() : null;
+    return !size || (Number(size.width) >= 160 && Number(size.height) >= 120);
+  });
+  return usable[0] ?? null;
 }
 
 /** The source for the chosen display, else the first non-empty screen source. */
@@ -66,8 +81,13 @@ export function createDesktopFrameCapture({
       const pixelWidth = Number(display?.size?.width) > 0 ? Number(display.size.width) * scale : maxWidth;
       const pixelHeight = Number(display?.size?.height) > 0 ? Number(display.size.height) * scale : maxHeight;
       const requested = fitDesktopDimensions(pixelWidth, pixelHeight, maxWidth, maxHeight) ?? { width: maxWidth, height: maxHeight };
-      const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: requested.width, height: requested.height }, fetchWindowIcons: false });
-      const source = selectDesktopSource(sources, display?.id);
+      const sources = await desktopCapturer.getSources({ types: ["window", "screen"], thumbnailSize: { width: requested.width, height: requested.height }, fetchWindowIcons: false });
+      const all = Array.isArray(sources) ? sources : [];
+      const windows = all.filter((source) => typeof source?.id === "string" && source.id.startsWith("window:"));
+      const screens = all.filter((source) => typeof source?.id === "string" ? source.id.startsWith("screen:") : source?.display_id !== undefined);
+      // Official SeedRealtime guidance: share the active window scaled to 720p instead of squeezing a full 1080p
+      // desktop, so readable window text survives. Fall back to the screen under the cursor when no window is usable.
+      const source = selectActiveWindowSource(windows) ?? selectDesktopSource(screens.length ? screens : all, display?.id);
       if (!source) return unavailable("没有可用的桌面屏幕源，请检查系统的屏幕录制权限。");
       const thumbnail = source.thumbnail;
       if (!thumbnail || typeof thumbnail.toJPEG !== "function") return unavailable("当前桌面画面无法读取，请稍后重试。");
