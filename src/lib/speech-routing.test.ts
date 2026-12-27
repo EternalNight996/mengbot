@@ -16,7 +16,7 @@ const MB_ROUTING = {
   },
   call: {
     capability: "realtime", configured: true, ready: true, source: "mb", provider: "mengbot", platformLabel: "MengBot 聚合",
-    model: "moss-vl-realtime-1.0", modelLabel: "MOSS Realtime", price: "¥0.35/分钟",
+    model: "doubao-seed-duplex-1.2.6.1", modelLabel: "Seeduplex", price: "官方 tokens 原价：文本入 ¥10/M · 音频入 ¥80/M · 缓存 ¥5/M · 文本出 ¥80/M · 音频出 ¥300/M；按实际用量扣余额",
   },
 };
 
@@ -25,7 +25,8 @@ describe("speech routing parsing", () => {
     const routing = parseSpeechRouting(MB_ROUTING)!;
     expect(routing.tts).toMatchObject({ capability: "tts", source: "mb", provider: "mengbot", platformLabel: "MengBot 聚合", model: "minimax-speech-2.8-hd", voice: "female-shaonv", voiceLabel: "少女音", price: "¥0.10/千字" });
     expect(routing.asr).toMatchObject({ capability: "asr", source: "mb", model: "wand-asr-v1", modelLabel: "Wand ASR", price: "¥0.02/分钟" });
-    expect(routing.call).toMatchObject({ capability: "realtime", source: "mb", model: "moss-vl-realtime-1.0", price: "¥0.35/分钟" });
+    expect(routing.call).toMatchObject({ capability: "realtime", source: "mb", model: "doubao-seed-duplex-1.2.6.1", modelLabel: "Seeduplex", price: "官方 tokens 原价：文本入 ¥10/M · 音频入 ¥80/M · 缓存 ¥5/M · 文本出 ¥80/M · 音频出 ¥300/M；按实际用量扣余额" });
+    expect(JSON.stringify(routing.call)).not.toMatch(/¥1(\/分钟|\.00\/分钟)|¥0\.35/);
     expect(speechRouteText(routing.tts)).toBe("MengBot 聚合 · minimax-speech-2.8-hd");
     expect(speechRouteText(routing.asr)).toBe("MengBot 聚合 · wand-asr-v1");
     expect(speechVoiceText(routing.tts)).toBe("少女音 (female-shaonv)");

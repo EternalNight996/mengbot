@@ -110,6 +110,26 @@ describe("a China-hosted call's non-terminal transport states", () => {
     expect(liveMedia()).toMatchObject({ phase: "idle", connection: "online", notice: null, muted: false, caption: "", heard: "" });
   });
 
+  it("reports an insufficient-balance disconnect as an account problem, never as a flaky network", async () => {
+    const handlers = await startDomestic();
+    handlers.onReady({ provider: "MengBot 聚合 · Seeduplex", inputRate: 16_000, outputRate: 24_000 });
+    expect(liveMedia()).toMatchObject({ phase: "live", connection: "online" });
+    // The gateway refused the re-dial with HTTP 402 after its metered tick could not be charged.
+    handlers.onStatus?.({ state: "failed", reason: "额度不足，无法开始实时通话。服务返回：梦币余额不足，无法开始实时通话。" });
+    expect(liveMedia()).toMatchObject({ phase: "live", connection: "failed", connectionReason: expect.stringContaining("余额不足") });
+    expect(liveMedia().notice).toBe("账户余额不足，通话已中断，请充值后重新通话");
+    expect(liveMedia().notice).not.toContain("连接暂时中断");
+    expect(liveMedia().notice).not.toContain("连接波动");
+    expect(isLiveCallRunning(liveMedia().phase)).toBe(true);
+    expect(fakes.audio.hangUp).not.toHaveBeenCalled();
+
+    // The bridge's explicit warning code carries the same meaning even when the human text is terse.
+    handlers.onWarning?.({ code: "insufficient_balance", reason: "insufficient balance" });
+    expect(liveMedia()).toMatchObject({ phase: "live", connection: "failed" });
+    expect(liveMedia().notice).toBe("账户余额不足，通话已中断，请充值后重新通话");
+    await hangUpLiveCall();
+    expect(fakes.audio.hangUp).toHaveBeenCalledTimes(1);
+  });
   it("still treats a provider-confirmed terminal end as the end of the call", async () => {
     const handlers = await startDomestic();
     handlers.onReady({ provider: "MOSS-Live", inputRate: 16_000, outputRate: 24_000 });

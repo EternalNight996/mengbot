@@ -17,8 +17,10 @@ export type DomesticLiveProviderId = "mengbot" | "moss" | "dashscope" | "zhipu" 
 /** "openai-ws": the vendor accepts the OpenAI Realtime WebSocket event names
  * (session.update / input_audio_buffer.append / response.audio.delta).
  * "moss": MOSS-Live's own attach_session / mic_state / playback protocol.
- * "seeduplex": 豆包 Seeduplex JSON events (X-Api-Key, session.create,
- * input_audio_buffer.append, response.output_audio.delta). */
+ * "seeduplex": 豆包 Seeduplex JSON events (session.create,
+ * input_audio_buffer.append, response.output_audio.delta). The vendor-direct provider authenticates with
+ * X-Api-Key; the MengBot aggregate reaches the same state machine through its gateway relay with a Bearer key,
+ * a catalogue-declared endpoint and wire model. */
 export type DomesticLiveProtocol = "openai-ws" | "moss" | "seeduplex";
 
 export interface DomesticLiveProvider {
@@ -26,7 +28,9 @@ export interface DomesticLiveProvider {
   /** The vendor's product name, never translated. */
   readonly name: string;
   readonly protocol: DomesticLiveProtocol;
-  /** The published default endpoint; "" when it must be filled in by hand. */
+  /** True when the gateway's model catalogue, not this table, picks the protocol, endpoint and model per call (the MengBot aggregate). */
+  readonly catalogDriven?: boolean;
+  /** The published default endpoint; "" when it must be filled in by hand. For a catalog-driven provider this is the legacy MOSS fallback only. */
   readonly endpoint: string;
   /** The published default model id; "" when it must be filled in by hand. */
   readonly model: string;
@@ -42,12 +46,14 @@ export interface DomesticLiveProvider {
 
 export const DOMESTIC_LIVE_PROVIDERS: readonly DomesticLiveProvider[] = [
   {
-    // Our own gateway, one key for every capability. Its catalogue names the model under `openai-ws`, but the relay
-    // behind moss-vl-realtime-1.0 is engine "moss" (protocol moss-live): it forwards MOSS frames as they are, so the
-    // client speaks MOSS directly — attach_session first, then binary PCM and {action,data} events. Sending an OpenAI
-    // session.update to it is refused with "Invalid attach request".
+    // Our own gateway, one key for every capability. It is catalogue-driven: the live resolver reads each model's
+    // declared relay (Seeduplex pure voice first, SeedRealtime for the camera transport, MOSS as the compatible
+    // fallback) and this client speaks that model's own wire protocol. The protocol/endpoint/model below describe
+    // only the legacy MOSS relay kept for old sessions and catalogues that predate per-model routes: moss-live
+    // forwards MOSS frames as they are (attach_session first, then binary PCM and {action,data} events).
     id: "mengbot",
     name: "MengBot 聚合实时语音",
+    catalogDriven: true,
     protocol: "moss",
     endpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime",
     model: "moss-vl-realtime-1.0",

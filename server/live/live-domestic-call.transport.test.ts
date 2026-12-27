@@ -509,4 +509,36 @@ describe("DomesticLiveCalls reconnect inside one bridge", () => {
     expect(jsonFrames(frames).filter((message) => message.kind === "ended")).toEqual([{ kind: "ended", reason: "hung up" }]);
     expect(first.closes).toEqual(["reconnecting"]);
   });
+
+  it("stops retrying at once when the gateway refuses the redial for insufficient balance and reports it as an account problem", async () => {
+    const logs: string[] = [];
+    const r = await rig({ retry: { maxAttempts: 5, baseDelayMs: 5, maxDelayMs: 20 }, log: (line) => logs.push(line) });
+    const { ws, frames, ended } = await r.connect();
+    r.emit({ kind: "ready", session: "s1" });
+    const first = r.resolveOpen();
+    await pause(10);
+    // A metered tick the gateway could not charge makes it destroy the socket without a close frame; the first retry then gets HTTP 402.
+    r.emit({ kind: "ended", reason: "MengBot 聚合 · Seeduplex 结束了通话（代码 1006）。" });
+    await until(() => r.openings.length === 2, "the first reconnect attempt");
+    const denied = "额度不足，无法开始实时通话。服务返回：梦币余额不足，无法开始实时通话。";
+    r.rejectOpen(new Error(denied));
+    await until(() => jsonFrames(frames).some((message) => message.kind === "warning" && message.code === "insufficient_balance"), "insufficient balance warning");
+    const messages = jsonFrames(frames);
+    expect(messages).toContainEqual({ kind: "status", state: "failed", reason: denied });
+    expect(messages).toContainEqual({ kind: "warning", code: "insufficient_balance", reason: denied });
+    expect(messages.some((message) => message.code === "reconnect_exhausted")).toBe(false);
+    expect(messages.some((message) => message.kind === "ended")).toBe(false);
+    expect(logs).toEqual(expect.arrayContaining(["[live] reconnect result=failed reason=insufficient_balance keepingOpen=1"]));
+    // The failure text is shown to the person, never written into the diagnostics log.
+    expect(logs.join("\n")).not.toContain("余额不足");
+    expect(logs.join("\n")).not.toContain("额度不足");
+    // Retry budget is not spent on a balance the account cannot cover; the page stays open for the person to hang up.
+    await pause(40);
+    expect(r.openings).toHaveLength(2);
+    expect(r.ended).toEqual([]);
+    expect(ws.readyState).toBe(WebSocket.OPEN);
+    ws.send(JSON.stringify({ type: "close" }));
+    await ended;
+    expect(first.closes).toEqual(["reconnecting"]);
+  });
 });

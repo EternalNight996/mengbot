@@ -193,7 +193,7 @@ describe("the AI settings page", () => {
     const routing = {
       tts: { capability: "tts", configured: true, ready: true, source: "mb", provider: "mengbot", platformLabel: "MengBot 聚合", model: "minimax-speech-2.8-hd", modelLabel: "MiniMax Speech", voice: "female-shaonv", voices: [{ id: "female-shaonv", label: "少女音" }], price: "¥0.10/千字" },
       asr: { capability: "asr", configured: true, ready: true, source: "mb", provider: "mengbot", platformLabel: "MengBot 聚合", model: "wand-asr-v1", modelLabel: "Wand ASR", price: "¥0.02/分钟" },
-      call: { capability: "realtime", configured: true, ready: true, source: "mb", provider: "mengbot", platformLabel: "MengBot 聚合", model: "moss-vl-realtime-1.0", modelLabel: "MOSS Realtime", price: "¥0.35/分钟" },
+      call: { capability: "realtime", configured: true, ready: true, source: "mb", provider: "mengbot", platformLabel: "MengBot 聚合", model: "doubao-seed-duplex-1.2.6.1", modelLabel: "Seeduplex", price: "官方 tokens 原价：文本入 ¥10/M · 音频入 ¥80/M · 缓存 ¥5/M · 文本出 ¥80/M · 音频出 ¥300/M；按实际用量扣余额" },
     };
     vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/speech/routing"
       ? new Response(JSON.stringify(routing), { status: 200, headers: { "content-type": "application/json" } })
@@ -210,7 +210,8 @@ describe("the AI settings page", () => {
       await vi.waitFor(() => expect(host.querySelector("[data-speech-routing]")?.getAttribute("data-speech-routing-live")).toBe("true"));
       expect(text()).toContain("minimax-speech-2.8-hd");
       expect(text()).toContain("wand-asr-v1");
-      expect(text()).toContain("moss-vl-realtime-1.0");
+      expect(text()).toContain("doubao-seed-duplex-1.2.6.1");
+      expect(text()).toContain("官方 tokens 原价：文本入 ¥10/M · 音频入 ¥80/M · 缓存 ¥5/M · 文本出 ¥80/M · 音频出 ¥300/M；按实际用量扣余额");
       expect(text()).toContain("Read aloud / Speech synthesis");
       expect(text()).toContain("Voice input / Transcription");
       expect(text()).toContain("Realtime call");
@@ -228,7 +229,7 @@ describe("the AI settings page", () => {
     const routing = {
       tts: { capability: "tts", configured: true, ready: true, source: "mb", provider: "mengbot", platformLabel: "MengBot 聚合", model: "minimax-speech-2.8-hd", modelLabel: "MiniMax Speech", voice: "female-shaonv", voices: [{ id: "female-shaonv", label: "少女音" }], price: "¥0.10/千字", ownAvailable: true, ownOptions: [{ id: "own:fish-audio", provider: "fish", label: "Fish Audio", model: "fish-audio", ready: true }] },
       asr: { capability: "asr", configured: true, ready: true, source: "mb", provider: "mengbot", platformLabel: "MengBot 聚合", model: "wand-asr-v1", modelLabel: "Wand ASR", price: "¥0.02/分钟", ownAvailable: false, ownOptions: [] },
-      call: { capability: "realtime", configured: true, ready: true, source: "mb", provider: "mengbot", platformLabel: "MengBot 聚合", model: "moss-vl-realtime-1.0", modelLabel: "MOSS Realtime", price: "¥0.35/分钟" },
+      call: { capability: "realtime", configured: true, ready: true, source: "mb", provider: "mengbot", platformLabel: "MengBot 聚合", model: "doubao-seed-duplex-1.2.6.1", modelLabel: "Seeduplex", price: "官方 tokens 原价：文本入 ¥10/M · 音频入 ¥80/M · 缓存 ¥5/M · 文本出 ¥80/M · 音频出 ¥300/M；按实际用量扣余额" },
     };
     vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/speech/routing"
       ? new Response(JSON.stringify(routing), { status: 200, headers: { "content-type": "application/json" } })

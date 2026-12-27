@@ -115,9 +115,9 @@ describe("liveSettingsFor.activeVoice describes the line calls actually open", (
     expect(JSON.stringify(settings)).not.toContain("mb-gateway-token");
   });
 
-  it("gateway MOSS model: moss track with the MOSS model and the mengbot voices", () => {
+  it("gateway MOSS model pinned explicitly: moss track with the MOSS model and the mengbot voices", () => {
     setAiCatalogForTesting(gatewayCatalog(), "aggregate");
-    const settings = liveSettingsFor(gatewayConfig());
+    const settings = liveSettingsFor(gatewayConfig({ caps: fixedCall(MOSS_MODEL) }));
     expect(settings.activeVoice).toEqual({
       track: "moss", providerName: "MengBot 聚合实时语音", model: MOSS_MODEL,
       voices: domesticLiveProvider("mengbot")!.voices.map((voice) => ({ id: voice.id, label: voice.label })),
@@ -125,6 +125,16 @@ describe("liveSettingsFor.activeVoice describes the line calls actually open", (
     expect(settings.activeVoice?.voices.map((voice) => voice.id)).toEqual([MOSS_VOICE, "6cc93520-3207-4f7a-bca9-2d560b9c306b"]);
   });
 
+  it("an unpinned gateway call now opens the available Seeduplex line first, never the legacy MOSS relay", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    const settings = liveSettingsFor(gatewayConfig());
+    expect(settings.activeVoice).toEqual({
+      track: "seeduplex", providerName: "MengBot 聚合 · Seeduplex", model: DUPLEX_MODEL,
+      voices: domesticLiveProvider("volcengine")!.voices.map((voice) => ({ id: voice.id, label: voice.label })),
+    });
+    expect(settings).toMatchObject({ provider: "mengbot", liveModel: DUPLEX_MODEL, liveEndpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime/volc-duplex" });
+    expect(settings.voice).toBe(SEED_VOICE);
+  });
   it("native MOSS-Live keeps its own provider name and configured model but offers the MOSS voices", () => {
     const settings = liveSettingsFor({ live: { provider: "moss", liveModel: "moss-live-custom" } } as AppConfig);
     expect(settings.activeVoice).toEqual({

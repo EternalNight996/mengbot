@@ -81,6 +81,12 @@ export function LiveProviderSettings() {
           {DOMESTIC_LIVE_PROVIDERS.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
         </Select>
       </label>
+      {provider === "mengbot" && live.activeVoice && (
+        <div data-live-active-voice className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-hairline/50 bg-inset px-2.5 py-1.5 text-[11.5px] text-ink-secondary">
+          <span className="font-medium text-ink">{live.activeVoice.providerName}</span>
+          <code data-live-active-model dir="ltr" className="max-w-full break-all font-mono text-[11px] text-ink-tertiary">{live.activeVoice.model}</code>
+        </div>
+      )}
       {provider === "azure" && (
         <form
           className="flex flex-col gap-2"

@@ -2,7 +2,8 @@
 // longer carries a hand-written catalogue: it asks this route, which reads the gateway's own
 // /v1/catalog (through model-catalog/bundles-remote). A static answer is labelled as offline.
 import { PASS, type RouteHandler } from "./table.ts";
-import { aggregateEntries, aiCatalogSnapshot, gatewayCredential, ownChatModels, recentAiSelections, warmAiCatalog } from "../ai-model-resolver.ts";
+import { aggregateEntries, aggregatePriceLabel, aiCatalogSnapshot, gatewayCredential, ownChatModels, recentAiSelections, warmAiCatalog } from "../ai-model-resolver.ts";
+import { formatModelPricing, pricingFromApi, warmModelDirectory } from "../model-catalog/model-directory.ts";
 import { loadConfig } from "../config.ts";
 import { configuredBaseOfferedModelIds, configuredOfferedModelIds, describeSelfModelType } from "../self-model-types.ts";
 
@@ -93,13 +94,20 @@ function priceText(entry: Record<string, unknown>): string | undefined {
 }
 
 /** Human price from the offers table, which is the same source the pricing page reads. */
-function offerPrice(item: Record<string, unknown>): string | undefined {
+function offerPrice(item: Record<string, unknown>, operation?: CatalogOperation): string | undefined {
   const price = item.price as Record<string, unknown> | undefined;
   if (!price || price.priced !== true) return undefined;
   const cny = price.retailCny as Record<string, unknown> | undefined;
   const input = money(cny?.input);
   const output = money(cny?.output);
   if (input !== null && output !== null) return `¥${input.toFixed(2)}/M · ¥${output.toFixed(2)}/M`;
+  // Realtime offers carry official per-token / per-minute components instead of one flat rate. Format them with the
+  // same directory formatter the live readout uses, so a token-billed model never shows its first tier as a flat price.
+  if (operation === "call") {
+    const realtime = item.realtime as Record<string, unknown> | undefined;
+    const structured = formatModelPricing(pricingFromApi(price, typeof realtime?.billing === "string" ? realtime.billing : undefined));
+    if (structured) return structured;
+  }
   const unitCny = money(price.cny);
   if (unitCny !== null) return `¥${unitCny.toFixed(2)}/${priceUnitLabel(price.unit)}`;
   return undefined;
@@ -123,7 +131,9 @@ export function catalogOfferRow(item: Record<string, unknown>, operation: Catalo
     ? null
     : availabilityText(item.availabilityReason) ?? availabilityText(item.reason)
       ?? (item.available === false ? "网关判定当前不可售" : "网关未提供可用性状态");
-  const price = offerPrice(item);
+  // Realtime and speech rows prefer the directory's per-model price sentence (the same one the speech readout shows).
+  const directoryPrice = operation === "call" || operation === "tts" || operation === "asr" ? aggregatePriceLabel(operation, model) : undefined;
+  const price = directoryPrice ?? offerPrice(item, operation);
   return withClientReadiness({
     id: `mb:${model}`,
     model,
@@ -199,6 +209,21 @@ export function withClientReadiness(row: Record<string, unknown>, operation: Cat
   };
 }
 
+/**
+ * Orders realtime offer rows for the picker: the relays this build can drive come first in the same pure-voice preference
+ * the resolver uses (Seeduplex, then MOSS), unavailable or unsupported offers stay listed after them. Stable otherwise.
+ */
+export function orderCallOffers<T extends Record<string, unknown>>(rows: readonly T[]): T[] {
+  const preference = aggregateEntries("call").filter((entry) => entry.unavailableReason === undefined).map((entry) => entry.model);
+  return rows
+    .map((row, index) => {
+      const rank = row.available === true && typeof row.model === "string" ? preference.indexOf(row.model) : -1;
+      return { row, index, rank };
+    })
+    .sort((a, b) => (a.rank < 0 ? 1 : 0) - (b.rank < 0 ? 1 : 0) || (a.rank >= 0 ? a.rank - b.rank : 0) || a.index - b.index)
+    .map((entry) => entry.row);
+}
+
 /** The same offers table the pricing page renders; this is what makes the client count match it. */
 async function loadOffers(): Promise<Record<string, unknown>[] | null> {
   const cfg = loadConfig();
@@ -265,7 +290,7 @@ export function createAiModelRoutes(options: { liveModels?: (instanceId: string)
         recent: [],
       });
     }
-    await warmAiCatalog();
+    await Promise.all([warmAiCatalog(), warmModelDirectory()]);
     const offered = await loadOffers();
     if (offered) {
       const groups: Record<string, Array<Record<string, unknown>>> = { chat: [], image: [], video: [], call: [], judge: [], tts: [], asr: [] };
@@ -283,6 +308,8 @@ export function createAiModelRoutes(options: { liveModels?: (instanceId: string)
         groups[bucket]?.push({ ...catalogOfferRow(item, operation), sortWeight: Number(item.sortWeight ?? 0) });
       }
       for (const list of Object.values(groups)) list.sort((a, b) => Number(b.sortWeight ?? 0) - Number(a.sortWeight ?? 0));
+      // Recommended pure-voice line first: seeduplex when executable and available, else the MOSS fallback.
+      groups.call = orderCallOffers(groups.call);
       const withoutWeight = (list: Array<Record<string, unknown>>) => list.map(({ sortWeight: _weight, ...entry }) => entry);
       const response = {
         origin: "aggregate" as const,

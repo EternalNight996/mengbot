@@ -8,7 +8,7 @@ import { domesticLiveProvider, isDomesticLiveProvider, type DomesticLiveProvider
 import { seeduplexVoice } from "./live-seeduplex.ts";
 import { gatewayRelayUrl, gatewayRealtimeDriver } from "./gateway-realtime.ts";
 import type { DomesticGatewayTransport } from "./live-domestic.ts";
-import { resolveAiModel } from "../ai-model-resolver.ts";
+import { aggregateEntries, resolveAiModel } from "../ai-model-resolver.ts";
 import { availableSelfModelTypes, configuredBaseOfferedModelIds, declaredSelfModelType } from "../self-model-types.ts";
 
 export const LIVE_IDLE_MINUTES_DEFAULT = 5;
@@ -183,6 +183,13 @@ export function liveSetupProblem(cfg: LiveConfig): string | null {
     if (pinnedCallTarget(cfg as AppConfig)) return null;
     if ((cfg as AppConfig).ai?.caps?.call?.modelId?.startsWith("own:")) {
       return "固定的通话模型所在的实例不可用（实例被关闭、地址缺失或没有密钥）。";
+    }
+    const fixedId = (cfg as AppConfig).ai?.caps?.call?.modelId;
+    if (fixedId?.startsWith("mb:")) {
+      const entry = aggregateEntries("call").find((candidate) => candidate.id === fixedId);
+      // Upstream-granted relays say why they cannot open (for example 上游未授权); never replace that with a generic line.
+      if (entry?.unavailableReason) return `已上架 · 当前不可用：${entry.unavailableReason}。请换一个模型或改回自动适配。`;
+      if (!entry) return "该通话模型没有在网关实时目录中声明可用线路；请换一个模型或改回自动适配。";
     }
     return "固定的通话模型当前不可用；请换一个模型或改回自动适配。";
   }

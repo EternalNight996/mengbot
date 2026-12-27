@@ -15,7 +15,7 @@ const MB_ROUTING = {
     voices: [{ id: "female-shaonv", label: "少女音" }], price: "¥0.10/千字",
   },
   asr: { capability: "asr", configured: true, ready: true, source: "mb", provider: "mengbot", platformLabel: "MengBot 聚合", label: "MengBot 聚合", model: "wand-asr-v1", modelLabel: "Wand ASR", price: "¥0.02/分钟" },
-  call: { capability: "realtime", configured: true, ready: true, source: "mb", provider: "mengbot", platformLabel: "MengBot 聚合", model: "moss-vl-realtime-1.0", modelLabel: "MOSS Realtime", price: "¥0.35/分钟" },
+  call: { capability: "realtime", configured: true, ready: true, source: "mb", provider: "mengbot", platformLabel: "MengBot 聚合", model: "doubao-seed-duplex-1.2.6.1", modelLabel: "Seeduplex", price: "官方 tokens 原价：文本入 ¥10/M · 音频入 ¥80/M · 缓存 ¥5/M · 文本出 ¥80/M · 音频出 ¥300/M；按实际用量扣余额" },
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const settle = async () => { for (let i = 0; i < 12; i += 1) await Promise.resolve(); };
@@ -69,8 +69,11 @@ describe("SpeechRoutingSummary with live routing", () => {
     expect(asr.textContent).toContain("wand-asr-v1");
     expect(asr.textContent).toContain("¥0.02/分钟");
     expect(call.textContent).toContain("Realtime call");
-    expect(call.textContent).toContain("moss-vl-realtime-1.0");
-    expect(call.textContent).toContain("¥0.35/分钟");
+    expect(call.textContent).toContain("doubao-seed-duplex-1.2.6.1");
+    expect(call.textContent).toContain("Seeduplex");
+    expect(call.textContent).toContain("官方 tokens 原价：文本入 ¥10/M · 音频入 ¥80/M · 缓存 ¥5/M · 文本出 ¥80/M · 音频出 ¥300/M；按实际用量扣余额");
+    expect(call.textContent).not.toContain("moss-vl-realtime-1.0");
+    expect(call.textContent).not.toContain("¥0.35/分钟");
     expect(host.querySelector('[data-speech-model]')?.getAttribute("dir")).toBe("ltr");
     expect(host.textContent).toContain("no separate API key is needed");
     expect(host.textContent).toContain("Explicitly choosing a self-configured model still routes to that provider");

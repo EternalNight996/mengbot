@@ -12,8 +12,12 @@ import { EMPTY_LIVE_DIALOG, applyLiveTranscript, interruptLiveDialog, type LiveD
 import { SILENT_LEVELS, audioRms, normalizeAudioLevel, type OrbLevels } from "./jarvis-orb-state";
 import { liveCaptureConstraints } from "./live-audio-dsp";
 import type { DomesticLiveProviderId } from "../../shared/live-providers";
+import { isInsufficientBalanceReason } from "../../shared/live-call-wire";
 
 export type LiveMediaPhase = "idle" | "starting" | "live" | "ending" | "ended" | "failed";
+
+/** Shown instead of a network-fault hint when the gateway closed the call because the balance ran out. */
+const BALANCE_INTERRUPTED_HINT = "账户余额不足，通话已中断，请充值后重新通话";
 
 /** Transport health while the call itself keeps running. It is deliberately separate from the terminal `phase`. */
 export type LiveConnectionState = "online" | "reconnecting" | "warning" | "failed";
@@ -448,18 +452,25 @@ async function startDomesticLiveCall(target: { botId: string; threadId: string }
         if (mine !== generation) return;
         if (status.state === "reconnecting") {
           const progress = status.attempt !== undefined && status.maxAttempts !== undefined ? `（第 ${status.attempt}/${status.maxAttempts} 次）` : "";
-          showConnectionHint(`连接波动，正在重连…${progress}`, "reconnecting", status.reason ?? null);
+          // A gateway that closed the call for an unpaid balance is an account problem, never a flaky network.
+          const hint = isInsufficientBalanceReason(status.reason) ? "账户余额不足，正在重新确认…" : `连接波动，正在重连…${progress}`;
+          showConnectionHint(hint, "reconnecting", status.reason ?? null);
         } else if (status.state === "reconnected") {
           clearConnectionHint();
           set({ connection: "online", connectionReason: null });
         } else if (status.state === "failed") {
-          showConnectionHint("连接暂时中断，仍在保留通话", "failed", status.reason ?? null);
+          const hint = isInsufficientBalanceReason(status.reason) ? BALANCE_INTERRUPTED_HINT : "连接暂时中断，仍在保留通话";
+          showConnectionHint(hint, "failed", status.reason ?? null);
         }
       },
       onWarning(warning) {
         if (mine !== generation) return;
         if (warning.code === "reconnect_exhausted") {
           showConnectionHint("连接暂时中断，仍在保留通话", "failed", warning.reason || state.connectionReason || null);
+          return;
+        }
+        if (warning.code === "insufficient_balance" || isInsufficientBalanceReason(warning.reason)) {
+          showConnectionHint(BALANCE_INTERRUPTED_HINT, "failed", warning.reason || state.connectionReason || null);
           return;
         }
         // Keep the stronger "interrupted" state visible until the bridge reports ready again.

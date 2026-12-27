@@ -186,11 +186,20 @@ function modelRouteOf(model: string, value: unknown): [string, CapabilityModelRo
   if (!protocol) return null;
   const path = relayPathOf(raw.path);
   const wireModel = text(raw.wire_model ?? raw.wireModel, 120);
-  const reason = text(raw.reason, 300);
+  const reason = text(raw.reason ?? raw.availabilityReason, 300);
+  const driver = text(raw.driver, 40);
+  const engine = text(raw.engine, 40);
+  const billing = text(raw.billing, 60);
+  const supports = raw.supports && typeof raw.supports === "object" && !Array.isArray(raw.supports) ? raw.supports as Record<string, unknown> : undefined;
+  const supportsVideo = typeof raw.supports_video === "boolean" ? raw.supports_video : typeof supports?.video === "boolean" ? supports.video : undefined;
   return [model, {
     protocol,
+    ...(driver ? { driver } : {}),
+    ...(engine ? { engine } : {}),
     ...(path ? { path } : {}),
     ...(wireModel ? { wireModel } : {}),
+    ...(supportsVideo !== undefined ? { supportsVideo } : {}),
+    ...(billing ? { billing } : {}),
     // Readiness is never inferred: only an explicit boolean true from the gateway is available.
     available: raw.available === true,
     ...(reason ? { reason } : {}),

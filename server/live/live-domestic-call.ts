@@ -16,6 +16,7 @@ import type { LiveFastTool } from "./live-fast-tool.ts";
 import { createLiveLatencyTrace } from "../../shared/live-latency.ts";
 import { LIVE_TASK_HEARTBEAT_MS, createLiveTaskTracker, type LiveTaskTracker } from "./live-task.ts";
 import type { LiveDelegateProgress, LiveTaskEvent, LiveTaskPhase, LiveTaskStage, LiveTaskStep } from "../../shared/live-feedback.ts";
+import { isInsufficientBalanceReason } from "../../shared/live-call-wire.ts";
 
 /** How long one Seeduplex function call may wait for the bot's answer before the bridge reports a timeout to the model. */
 export const DEFAULT_LIVE_TOOL_TIMEOUT_MS = 30_000;
@@ -594,6 +595,15 @@ export class DomesticLiveCalls {
         const dropped = session;
         session = null;
         if (dropped) { try { dropped.close("reconnecting"); } catch { /* already gone */ } }
+        // A gateway refusal because the balance cannot cover the call (HTTP 402 / 余额不足) is final: retrying would
+        // only fail again and would present an account problem as a flaky network. Report it and keep the line open.
+        if (isInsufficientBalanceReason(reason)) {
+          awaitingReconnect = false;
+          log(`[live] reconnect result=failed reason=insufficient_balance keepingOpen=1`);
+          send(JSON.stringify({ kind: "status", state: "failed", reason }));
+          send(JSON.stringify({ kind: "warning", code: "insufficient_balance", reason }));
+          return;
+        }
         if (retries >= retry.maxAttempts) {
           // Out of automatic attempts: say so plainly, keep the page socket and microphone alive.
           // This is an error state for the person to see or hang up from, never a silent hang-up.

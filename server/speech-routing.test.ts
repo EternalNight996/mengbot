@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { AppConfig } from "./config.ts";
 import { setAiCatalogForTesting } from "./ai-model-resolver.ts";
 import { VENDOR_BUNDLES, type VendorBundle } from "./model-catalog/capability-bundles.ts";
+import { setModelDirectoryForTesting } from "./model-catalog/model-directory.ts";
 import * as tts from "./tts/index.ts";
 import * as gateway from "./tts/gateway.ts";
 import * as systemVoices from "./tts/system-voices.ts";
@@ -611,3 +612,61 @@ describe("explicit self-configured speech is preferred to MengBot and stays sele
     }
   });
 });
+describe("speech and realtime readouts price from the gateway model directory", () => {
+  const DUPLEX_MODEL = "doubao-seed-duplex-1.2.6.1";
+  const MOSS_MODEL = "moss-vl-realtime-1.0";
+  const TOKENS = "官方 tokens 原价：文本入 ¥10/M · 音频入 ¥80/M · 缓存 ¥5/M · 文本出 ¥80/M · 音频出 ¥300/M；按实际用量扣余额";
+  const catalogWithRelays = (): VendorBundle[] => {
+    const [mengbot] = mengbotCatalog();
+    return [{ ...mengbot!, capabilities: { ...mengbot!.capabilities, realtime: {
+      baseUrl: "wss://gw.example/api/v1/realtime", model: MOSS_MODEL, auth: "bearer", protocol: "moss-live",
+      models: [DUPLEX_MODEL, MOSS_MODEL],
+      modelRoutes: {
+        [MOSS_MODEL]: { protocol: "moss-live", driver: "moss-live", engine: "moss", path: "/api/v1/realtime", available: true },
+        [DUPLEX_MODEL]: { protocol: "seeduplex", driver: "seeduplex", engine: "volc", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", supportsVideo: false, billing: "official_tokens", available: true },
+      },
+    } } }, ...VENDOR_BUNDLES];
+  };
+  const DIRECTORY = [
+    { id: DUPLEX_MODEL, x_capability: "realtime", x_protocol: "seeduplex",
+      pricing: { unit: "1M_tokens", billing_mode: "official_tokens", official: true, components: [
+        { meter: "input_text", price_cny: 10, unit: "1M_tokens" }, { meter: "audio_input", price_cny: 80, unit: "1M_tokens" },
+        { meter: "cached_input", price_cny: 5, unit: "1M_tokens" }, { meter: "output_text", price_cny: 80, unit: "1M_tokens" },
+        { meter: "audio_output", price_cny: 300, unit: "1M_tokens" },
+      ] },
+      x_realtime: { protocol: "seeduplex", driver: "seeduplex", engine: "volc", path: "/api/v1/realtime/volc-duplex", wire_model: "1.2.6.1", supports_video: false, billing: "official_tokens" } },
+    { id: MOSS_MODEL, x_capability: "realtime", x_protocol: "moss-live",
+      pricing: { unit: "minute", current: { per_unit: 0.25 }, tiered: { tiers: [{ tier: "active", cny: 0.25, unit: "minute" }] } },
+      x_realtime: { protocol: "moss-live", driver: "moss-live", engine: "moss", path: "/api/v1/realtime", supports_video: false, billing: "active_standby" } },
+    // Directory prices differ from the capability-level catalogue price on purpose, so the assertion proves which one wins.
+    { id: "minimax-speech-2.8-hd", x_capability: "tts", x_protocol: "openai-speech", pricing: { unit: "1k_chars", current: { per_unit: 0.12 } } },
+    { id: "wand-asr-v1", x_capability: "asr", x_protocol: "openai-transcribe", pricing: { unit: "minute", current: { per_unit: 0.03 } } },
+  ];
+
+  afterEach(() => setModelDirectoryForTesting(null));
+
+  it("prices an automatic call as Seeduplex official tokens and overrides per-model speech prices from the directory", () => {
+    setAiCatalogForTesting(catalogWithRelays(), "aggregate");
+    setModelDirectoryForTesting(DIRECTORY);
+    const routing = tts.describeSpeechRouting(connectedCfg());
+    expect(routing.call).toMatchObject({ capability: "realtime", configured: true, ready: true, source: "mb", provider: "mengbot", model: DUPLEX_MODEL, price: TOKENS });
+    expect(routing.call).not.toHaveProperty("reason");
+    expect(routing.tts).toMatchObject({ source: "mb", model: "minimax-speech-2.8-hd", price: "¥0.12/千字" });
+    expect(routing.asr).toMatchObject({ source: "mb", model: "wand-asr-v1", price: "¥0.03/分钟" });
+    expect(JSON.stringify(routing)).not.toContain(TOKEN);
+    expect(JSON.stringify(routing)).not.toContain("¥1/分钟");
+    expect(JSON.stringify(routing)).not.toContain("¥0.35");
+  });
+
+  it("keeps the directory price on an explicitly chosen MOSS model and never reports the old flat rates", () => {
+    setAiCatalogForTesting(catalogWithRelays(), "aggregate");
+    setModelDirectoryForTesting(DIRECTORY);
+    const pinnedCfg = connectedCfg({ ai: { takeover: false, caps: { call: { mode: "fixed", modelId: `mb:${MOSS_MODEL}` } } } });
+    const routing = tts.describeSpeechRouting(pinnedCfg);
+    expect(routing.call).toMatchObject({ configured: true, ready: true, source: "mb", model: MOSS_MODEL, price: "活跃 ¥0.25/分钟" });
+    // Without a directory answer the price is omitted rather than invented from a hardcoded rate.
+    setModelDirectoryForTesting(null);
+    expect(tts.describeSpeechRouting(pinnedCfg).call.price).toBeUndefined();
+  });
+});
+

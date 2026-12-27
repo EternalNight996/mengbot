@@ -435,6 +435,7 @@ import { createVendorBundleRoutes } from "./routes/vendor-bundles.ts";
 import { createAiModelRoutes } from "./routes/ai-models.ts";
 import { createSelfModelRoutes } from "./routes/self-models.ts";
 import { warmAiCatalog } from "./ai-model-resolver.ts";
+import { warmModelDirectory } from "./model-catalog/model-directory.ts";
 import { createGatewayAccountRoutes } from "./routes/gateway-account.ts";
 import { createCloudInboxRoutes } from "./routes/cloud-inbox.ts";
 import { createTranscribeRoutes, resolveTranscription } from "./routes/transcribe.ts";
@@ -5655,6 +5656,8 @@ ROUTES.push(createSelfModelRoutes({ config: () => cfg, describeInstances }));
 // Warm the real aggregate catalogue once so the synchronous resolver (Live calls) can answer
 // immediately; a slow gateway never blocks boot.
 void warmAiCatalog();
+// Same for the gateway's model pricing directory: the synchronous speech/realtime readout uses the last answer.
+void warmModelDirectory();
 ROUTES.push(createGatewayAccountRoutes({ config: () => cfg }));
 ROUTES.push(createCloudInboxRoutes());
 ROUTES.push(createTranscribeRoutes({

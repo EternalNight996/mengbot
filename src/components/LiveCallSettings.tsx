@@ -4,6 +4,7 @@ import { LIVE_VOICE_OPTIONS } from "../../shared/live-call";
 import { domesticLiveProvider } from "../../shared/live-providers";
 import { t } from "@/lib/i18n";
 import { liveDisclosure } from "@/lib/call-mode";
+import { useSpeechRouting } from "@/lib/speech-routing";
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import type { LiveSettings } from "../../shared/wire";
 import { LiveKeySetup } from "./LiveKeySetup";
@@ -24,11 +25,17 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
   const focusOnOpen = useCallback((dialog: HTMLDivElement | null) => {
     dialog?.querySelector<HTMLElement>("select, input, button")?.focus();
   }, []);
+  const routing = useSpeechRouting(state.config);
   const azure = live.provider === "azure";
   const domestic = domesticLiveProvider(live.provider);
-  const voices = domestic && domestic.voices.length > 0 ? domestic.voices : LIVE_VOICE_OPTIONS;
-  const voice = live.voice || (domestic ? domestic.voices[0]?.id ?? domestic.model : "marin");
+  // The MengBot aggregate is catalogue-driven: the line it resolved (Seeduplex today, MOSS as fallback) names the
+  // voices this call accepts. Static provider voices stay for vendor-direct providers.
+  const catalogVoices = domestic?.id === "mengbot" && live.activeVoice ? live.activeVoice.voices : [];
+  const voices = catalogVoices.length > 0 ? catalogVoices : domestic && domestic.voices.length > 0 ? domestic.voices : LIVE_VOICE_OPTIONS;
+  const voice = live.voice || (voices[0]?.id ?? (domestic ? domestic.model : "marin"));
   const known = voices.some((option) => option.id === voice);
+  // The directory's own price sentence for the resolved model (tokens for Seeduplex, per-minute tiers for MOSS).
+  const directoryPrice = routing.call?.price?.trim();
 
   const save = async (patch: Partial<Pick<LiveSettings, "voice" | "readTypedReplies" | "idleMinutes">>) => {
     setSaving(true);
@@ -130,7 +137,9 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
         <div className="-mt-2 text-[12px] text-ink-tertiary">{t(live.keySource === "openai" ? "call.live.keyFromApiKeys" : "call.live.needsKey")} <KeysLink id="openai" purpose="liveCalls" /></div>
       )}
       {changingKey && <LiveKeySetup compact onSaved={() => setChangingKey(false)} />}
-      <div className="text-[12px] text-ink-tertiary">{domestic ? t("call.live.domesticCost") : `${liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure })} ${t(azure ? "call.live.azureCost" : "call.live.cost")}`}</div>
+      <div data-live-cost data-live-price-source={directoryPrice ? "directory" : "provider"} className="break-words text-[12px] leading-4 text-ink-tertiary">
+        {directoryPrice ?? (domestic ? t("call.live.domesticCost") : `${liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure })} ${t(azure ? "call.live.azureCost" : "call.live.cost")}`)}
+      </div>
       {error && <div className="text-[12px] text-danger">{error}</div>}
     </div>
   );

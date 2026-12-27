@@ -45,10 +45,18 @@ export interface CapabilityDefault {
 export interface CapabilityModelRoute {
   /** Endpoint family the gateway forwards for this model: "moss-live", "seeduplex", "seed-realtime", "openai-ws", … */
   protocol: string;
+  /** Gateway driver id (`seeduplex`, `moss-live`, `volc-realtime`, …) when the catalogue declared it. */
+  driver?: string;
+  /** Gateway engine id (`volc`, `moss`, `volc-realtime`, …) when the catalogue declared it. */
+  engine?: string;
   /** Gateway-relative relay path, e.g. "/api/v1/realtime/volc-duplex". Never an absolute URL. */
   path?: string;
   /** Model id the vendor protocol carries in its own first frame (Seeduplex `session.create.session.model`). */
   wireModel?: string;
+  /** Whether the relay accepts camera frames (SeedRealtime true, Seeduplex/MOSS false). */
+  supportsVideo?: boolean;
+  /** Gateway billing mode declared with the relay (`official_tokens`, `official_voice_video`, `active_standby`). */
+  billing?: string;
   /** Gateway-declared availability: only an explicit `true` counts. */
   available: boolean;
   /** Gateway's reason when the route is not available (for example the upstream resource is not granted). */

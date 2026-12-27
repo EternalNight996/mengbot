@@ -56,15 +56,15 @@ function pinned(capability: "call" | "tts" | "asr", modelId: string, extra: Reco
 afterEach(() => setAiCatalogForTesting(VENDOR_BUNDLES, "static"));
 
 describe("aggregateEntries keeps each realtime model's transport", () => {
-  it("lists moss, duplex and the unavailable seed-realtime relay with protocol, path, wire model and availability", () => {
+  it("lists pure-voice Seeduplex first, MOSS as the compatible fallback, then the unavailable seed-realtime relay", () => {
     setAiCatalogForTesting(gatewayCatalog(), "aggregate");
     const call = aggregateEntries("call");
-    expect(call.map((entry) => entry.model)).toEqual([MOSS_MODEL, DUPLEX_MODEL, SEED_REALTIME_MODEL]);
-    expect(call[0]).toMatchObject({ protocol: "moss-live", transport: { driver: "moss", path: "/api/v1/realtime", available: true, executable: true } });
+    expect(call.map((entry) => entry.model)).toEqual([DUPLEX_MODEL, MOSS_MODEL, SEED_REALTIME_MODEL]);
+    expect(call[0]).toMatchObject({ protocol: "seeduplex", transport: { driver: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: true, executable: true } });
     expect(call[0]?.unavailableReason).toBeUndefined();
-    expect(call[1]).toMatchObject({ protocol: "seeduplex", transport: { driver: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: true, executable: true } });
+    expect(call[1]).toMatchObject({ protocol: "moss-live", transport: { driver: "moss", path: "/api/v1/realtime", available: true, executable: true } });
     expect(call[1]?.unavailableReason).toBeUndefined();
-    // seed-realtime is not in the gateway's sellable `models` list, but its relay declaration keeps it visible and unavailable.
+    // seed-realtime is not executable by this build yet, but its relay declaration keeps it visible and unavailable.
     expect(call[2]).toMatchObject({ protocol: "seed-realtime", transport: { available: false, executable: false } });
     expect(call[2]?.transport?.driver).toBeUndefined();
     expect(call[2]?.unavailableReason).toContain("seed-realtime");
@@ -136,18 +136,22 @@ describe("a pinned aggregate realtime model resolves only through an executable 
     expect(resolveAiModel(forcedDuplex, "call", "call")).toMatchObject({ ok: true, source: "mb", model: DUPLEX_MODEL, protocol: "seeduplex", wireModel: "1.2.6.1" });
   });
 
-  it("lets an automatic call follow the gateway's default relay, whichever executable relay that is", () => {
+  it("defaults an automatic pure-voice call to Seeduplex when available, regardless of the gateway's list order", () => {
+    // The live catalogue still names MOSS as the capability default; pure voice prefers the available Seeduplex relay.
     setAiCatalogForTesting(gatewayCatalog(), "aggregate");
-    expect(resolveAiModel(cfg, "call", "call")).toMatchObject({ ok: true, source: "mb", model: MOSS_MODEL, protocol: "moss-live", relayPath: "/api/v1/realtime" });
+    expect(resolveAiModel(cfg, "call", "call")).toMatchObject({ ok: true, source: "mb", model: DUPLEX_MODEL, protocol: "seeduplex", relayPath: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", reason: "takeover-mengbot" });
+    // An explicit MOSS pin is the person's choice and is never switched to Seeduplex.
+    expect(resolveAiModel(pinned("call", `mb:${MOSS_MODEL}`), "call", "call")).toMatchObject({ ok: true, source: "mb", model: MOSS_MODEL, protocol: "moss-live", reason: "fixed" });
+  });
 
-    // Gateway picked Seeduplex as the default relay and MOSS is unavailable: the automatic call follows it.
+  it("falls back to the MOSS-compatible relay only when Seeduplex is unavailable, and never switches an explicit Seeduplex pin", () => {
     setAiCatalogForTesting(gatewayCatalog({
-      realtime: {
-        model: DUPLEX_MODEL, protocol: "seeduplex", models: [DUPLEX_MODEL],
-        modelRoutes: { ...DEFAULT_ROUTES, [MOSS_MODEL]: { protocol: "moss-live", path: "/api/v1/realtime", available: false } },
-      },
+      realtime: { modelRoutes: { ...DEFAULT_ROUTES, [DUPLEX_MODEL]: { protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: false, reason: "上游线路未授权" } } },
     }), "aggregate");
-    expect(resolveAiModel(cfg, "call", "call")).toMatchObject({ ok: true, source: "mb", model: DUPLEX_MODEL, protocol: "seeduplex", relayPath: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1" });
+    expect(resolveAiModel(cfg, "call", "call")).toMatchObject({ ok: true, source: "mb", model: MOSS_MODEL, protocol: "moss-live", relayPath: "/api/v1/realtime" });
+    // A person who pinned Seeduplex gets a clear refusal with its reason; no silent downgrade to MOSS.
+    const denied = resolveAiModel(pinned("call", `mb:${DUPLEX_MODEL}`), "call", "call");
+    expect(denied).toMatchObject({ ok: false, capability: "call", code: "unavailable", reason: "fixed-unavailable", modelId: `mb:${DUPLEX_MODEL}` });
   });
 
   it("does not report a gateway call capability whose only relays this client cannot drive", () => {

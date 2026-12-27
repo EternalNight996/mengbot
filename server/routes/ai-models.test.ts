@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DATA_DIR } from "../config.ts";
 import { setAiCatalogForTesting } from "../ai-model-resolver.ts";
 import { VENDOR_BUNDLES, type VendorBundle } from "../model-catalog/capability-bundles.ts";
-import { catalogOfferRow, createAiModelRoutes, priceUnitLabel, staticCatalogRow, withClientReadiness } from "./ai-models.ts";
+import { setModelDirectoryForTesting } from "../model-catalog/model-directory.ts";
+import { catalogOfferRow, createAiModelRoutes, orderCallOffers, priceUnitLabel, staticCatalogRow, withClientReadiness } from "./ai-models.ts";
 
 describe("the word after a price", () => {
   it("names the unit the gateway declared, and falls back to 次", () => {
@@ -304,3 +305,76 @@ describe("offers the gateway sells but this client cannot yet run stay visible a
     expect(withClientReadiness(chat, "chat")).toMatchObject({ available: true, readiness: verified });
   });
 });
+describe("realtime offer rows carry directory pricing and the Seeduplex-first recommendation", () => {
+  const gateway: VendorBundle[] = [{
+    id: "mengbot", name: "MengBot 聚合", keyUrl: "", docsUrl: "",
+    capabilities: {
+      realtime: {
+        baseUrl: "wss://apikey.mengbot.com.cn/api/v1/realtime", model: "moss-vl-realtime-1.0", auth: "bearer", protocol: "moss-live",
+        models: ["doubao-seed-duplex-1.2.6.1", "doubao-seed-realtime-1.0", "moss-vl-realtime-1.0"],
+        modelRoutes: {
+          "moss-vl-realtime-1.0": { protocol: "moss-live", path: "/api/v1/realtime", available: true },
+          "doubao-seed-duplex-1.2.6.1": { protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: true },
+          "doubao-seed-realtime-1.0": { protocol: "seed-realtime", path: "/api/v1/realtime/volc-realtime", wireModel: "1.3.0.0", available: true },
+        },
+      },
+    },
+  }, ...VENDOR_BUNDLES];
+  const DIRECTORY = [
+    { id: "doubao-seed-duplex-1.2.6.1", x_capability: "realtime", x_protocol: "seeduplex",
+      pricing: { unit: "1M_tokens", billing_mode: "official_tokens", official: true, components: [
+        { meter: "input_text", price_cny: 10, unit: "1M_tokens" }, { meter: "audio_input", price_cny: 80, unit: "1M_tokens" },
+        { meter: "cached_input", price_cny: 5, unit: "1M_tokens" }, { meter: "output_text", price_cny: 80, unit: "1M_tokens" },
+        { meter: "audio_output", price_cny: 300, unit: "1M_tokens" },
+      ] },
+      x_realtime: { protocol: "seeduplex", driver: "seeduplex", engine: "volc", path: "/api/v1/realtime/volc-duplex", wire_model: "1.2.6.1", supports_video: false, billing: "official_tokens" } },
+    { id: "moss-vl-realtime-1.0", x_capability: "realtime", x_protocol: "moss-live",
+      pricing: { unit: "minute", current: { per_unit: 0.25 }, tiered: { tiers: [{ tier: "active", cny: 0.25, unit: "minute" }] } },
+      x_realtime: { protocol: "moss-live", driver: "moss-live", engine: "moss", path: "/api/v1/realtime", supports_video: false, billing: "active_standby" } },
+    { id: "doubao-seed-realtime-1.0", x_capability: "realtime", x_protocol: "seed-realtime",
+      pricing: { unit: "minute", billing_mode: "official_voice_video", components: [{ meter: "voice", price_cny: 0.2, unit: "minute" }, { meter: "video", price_cny: 0.4, unit: "minute" }] },
+      x_realtime: { protocol: "seed-realtime", driver: "volc-realtime", engine: "volc-realtime", path: "/api/v1/realtime/volc-realtime", wire_model: "1.3.0.0", supports_video: true, billing: "official_voice_video" } },
+  ];
+  const verified = { state: "verified", routeReady: true, reason: null, source: "traffic" };
+  const offer = (model: string, extra: Record<string, unknown> = {}) => ({ modelId: model, displayName: model, available: true, availabilityReason: null, readiness: verified, ...extra });
+
+  afterEach(() => { setAiCatalogForTesting(VENDOR_BUNDLES, "static"); setModelDirectoryForTesting(null); });
+
+  it("shows Seeduplex official token components, MOSS active price and SeedRealtime voice/video tiers from the directory", () => {
+    setAiCatalogForTesting(gateway, "aggregate");
+    setModelDirectoryForTesting(DIRECTORY);
+    const duplex = catalogOfferRow(offer("doubao-seed-duplex-1.2.6.1", { capability: "realtime", realtime: { billing: "official_tokens" } }), "call");
+    expect(duplex).toMatchObject({ model: "doubao-seed-duplex-1.2.6.1", available: true, price: "官方 tokens 原价：文本入 ¥10/M · 音频入 ¥80/M · 缓存 ¥5/M · 文本出 ¥80/M · 音频出 ¥300/M；按实际用量扣余额" });
+    const moss = catalogOfferRow(offer("moss-vl-realtime-1.0", { capability: "realtime", realtime: { billing: "active_standby" } }), "call");
+    expect(moss).toMatchObject({ available: true, price: "活跃 ¥0.25/分钟" });
+    // The gateway now reports SeedRealtime available; this build still has no camera driver yet, so it stays disabled with its price shown.
+    const seedRealtime = catalogOfferRow(offer("doubao-seed-realtime-1.0", { capability: "realtime", realtime: { billing: "official_voice_video" } }), "call");
+    expect(seedRealtime).toMatchObject({ available: false, price: "仅语音 ¥0.20/分钟；视频含语音 ¥0.40/分钟" });
+    expect(String(seedRealtime.reason)).toContain("seed-realtime");
+    for (const value of [duplex.price, moss.price, seedRealtime.price]) expect(String(value)).not.toMatch(/¥1(\.00)?\/|¥?0\.35/);
+  });
+
+  it("formats an offer's own realtime components when the directory snapshot is not loaded yet", () => {
+    setAiCatalogForTesting(gateway, "aggregate");
+    const duplex = catalogOfferRow(offer("doubao-seed-duplex-1.2.6.1", { capability: "realtime", realtime: { billing: "official_tokens" }, price: { priced: true, cny: 10, unit: "1M_tokens", tiered: { tiers: [
+      { tier: "input_text", cny: 10, unit: "1M_tokens" }, { tier: "audio_input", cny: 80, unit: "1M_tokens" }, { tier: "cached_input", cny: 5, unit: "1M_tokens" },
+      { tier: "output_text", cny: 80, unit: "1M_tokens" }, { tier: "audio_output", cny: 300, unit: "1M_tokens" },
+    ] } } }), "call");
+    expect(duplex.price).toBe("官方 tokens 原价：文本入 ¥10/M · 音频入 ¥80/M · 缓存 ¥5/M · 文本出 ¥80/M · 音频出 ¥300/M；按实际用量扣余额");
+  });
+
+  it("orders available Seeduplex first, then MOSS; unavailable or unsupported offers stay visible after them", () => {
+    setAiCatalogForTesting(gateway, "aggregate");
+    const rows = [
+      { id: "mb:seed-asr-realtime-2.0", model: "seed-asr-realtime-2.0", available: false },
+      { id: "mb:doubao-seed-realtime-1.0", model: "doubao-seed-realtime-1.0", available: false },
+      { id: "mb:moss-vl-realtime-1.0", model: "moss-vl-realtime-1.0", available: true },
+      { id: "mb:doubao-seed-duplex-1.2.6.1", model: "doubao-seed-duplex-1.2.6.1", available: true },
+    ];
+    expect(orderCallOffers(rows).map((row) => row.id)).toEqual(["mb:doubao-seed-duplex-1.2.6.1", "mb:moss-vl-realtime-1.0", "mb:seed-asr-realtime-2.0", "mb:doubao-seed-realtime-1.0"]);
+    // A gateway-declared unavailable Seeduplex is never recommended: the executable MOSS fallback leads.
+    const fallback = rows.map((row) => row.id === "mb:doubao-seed-duplex-1.2.6.1" ? { ...row, available: false } : row);
+    expect(orderCallOffers(fallback).map((row) => row.id)).toEqual(["mb:moss-vl-realtime-1.0", "mb:seed-asr-realtime-2.0", "mb:doubao-seed-realtime-1.0", "mb:doubao-seed-duplex-1.2.6.1"]);
+  });
+});
+

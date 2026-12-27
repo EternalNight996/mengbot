@@ -153,6 +153,14 @@ describe("realtime relays: model-level protocol, path, wire model and availabili
     const realtime = remoteBundleFromCatalog(catalog({ realtime: legacyShape }))!.capabilities.realtime!;
     expect(Object.keys(realtime.modelRoutes ?? {}).sort()).toEqual(["doubao-seed-duplex-1.2.6.1", "doubao-seed-realtime-1.0", "moss-vl-realtime-1.0"]);
     expect(realtime.modelRoutes?.["doubao-seed-duplex-1.2.6.1"]).toMatchObject({ protocol: "seeduplex", wireModel: "1.2.6.1", available: true });
+    // The declared wire facts travel with the route: driver/engine identify the relay, supports_video and billing describe it.
+    expect(realtime.modelRoutes?.["doubao-seed-duplex-1.2.6.1"]).toMatchObject({ protocol: "seeduplex", driver: "seeduplex", engine: "volc", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", supportsVideo: false, available: true });
+    expect(realtime.modelRoutes?.["moss-vl-realtime-1.0"]).toMatchObject({ protocol: "moss-live", driver: "moss-live", engine: "moss", path: "/api/v1/realtime", supportsVideo: false });
+    expect(realtime.modelRoutes?.["doubao-seed-realtime-1.0"]).toMatchObject({ protocol: "seed-realtime", driver: "volc-realtime", engine: "volc-realtime", wireModel: "1.3.0.0", supportsVideo: true, available: false, reason: "上游未授权" });
+    const billed = remoteBundleFromCatalog(catalog({ realtime: { ...legacyShape, relays: [
+      { model: "doubao-seed-duplex-1.2.6.1", driver: "seeduplex", engine: "volc", protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wire_model: "1.2.6.1", billing: "official_tokens", supports_video: false, available: true },
+    ] } }))!.capabilities.realtime!;
+    expect(billed.modelRoutes?.["doubao-seed-duplex-1.2.6.1"]).toMatchObject({ billing: "official_tokens", supportsVideo: false, engine: "volc", driver: "seeduplex" });
   });
 
   it("never infers availability, and drops relay paths that are not safe gateway-relative paths", () => {

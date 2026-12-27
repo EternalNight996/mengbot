@@ -606,6 +606,9 @@ export function refusalDetail(body: string | undefined): string | undefined {
   const raw = body?.trim();
   if (!raw) return undefined;
   const fromJson = (value: unknown, depth: number): unknown => {
+    // The MengBot gateway refuses with `{ error: "梦币余额不足，无法开始实时通话", code: "insufficient_balance" }`,
+    // where `error` is a plain sentence rather than a nested object.
+    if (typeof value === "string") return depth <= 4 ? value : undefined;
     if (depth > 4 || !value || typeof value !== "object" || Array.isArray(value)) return undefined;
     const record = value as Record<string, unknown>;
     for (const key of ["message", "msg", "detail", "error_description"]) {

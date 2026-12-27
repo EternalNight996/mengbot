@@ -15,6 +15,7 @@ import { asrOwnAdapters, legacySpeechOwnAvailable, localSystemSpeechAvailable, t
 import { selfModelRoutesAs } from "./self-model-types.ts";
 import { usableLiveKey } from "./live/live-config.ts";
 import { classifyGatewayRealtime, type GatewayRealtimeTransport } from "./live/gateway-realtime.ts";
+import { modelPriceLabel, peekModelDirectory } from "./model-catalog/model-directory.ts";
 
 export type AiOperation = "chat" | "image" | "video" | "call" | "tts" | "asr" | "judge";
 
@@ -142,6 +143,23 @@ function priceLabelOf(price: { points?: number; cny?: number; unit?: string } | 
   return undefined;
 }
 
+/**
+ * Price sentence for one aggregate model, from the gateway model directory's own pricing when it priced the model.
+ * Only realtime and the per-unit speech capabilities read it here; chat/image/video prices keep their existing labels.
+ */
+function directoryPriceLabel(model: string, operation: AiOperation): string | undefined {
+  if (operation !== "call" && operation !== "tts" && operation !== "asr") return undefined;
+  return modelPriceLabel(peekModelDirectory().get(model));
+}
+
+/** Pure-voice preference used for automatic calls and for the order the picker recommends: Seeduplex first, MOSS as the compatible fallback. */
+function callPreference(entry: CatalogEntry): number {
+  if (entry.unavailableReason !== undefined) return 10;
+  if (entry.transport?.driver === "seeduplex") return 0;
+  if (entry.transport?.driver === "moss") return 1;
+  return 5;
+}
+
 /** The models the aggregate really publishes for one operation; empty when the gateway has no channel for it. */
 export function aggregateEntries(operation: AiOperation): CatalogEntry[] {
   const capability = OPERATION_CAPABILITY[operation];
@@ -163,10 +181,12 @@ export function aggregateEntries(operation: AiOperation): CatalogEntry[] {
     if (!models.some((row) => row.model === model)) models.push({ model, label: model, priceLabel: basePrice });
   }
   const seen = new Set<string>();
-  return models.flatMap(({ model, label, priceLabel }) => {
+  const rows = models.flatMap(({ model, label, priceLabel }) => {
     if (!model || seen.has(model)) return [];
     seen.add(model);
-    const row: CatalogEntry = { id: `mb:${model}`, model, label, baseUrl: entry.baseUrl, ...(priceLabel ? { priceLabel } : {}) };
+    // The directory's per-model pricing wins for realtime and speech; the capability-level price stays the fallback.
+    const shownPrice = directoryPriceLabel(model, operation) ?? priceLabel;
+    const row: CatalogEntry = { id: `mb:${model}`, model, label, baseUrl: entry.baseUrl, ...(shownPrice ? { priceLabel: shownPrice } : {}) };
     if (operation === "call") {
       // Realtime relays are model-level: one gateway capability carries MOSS-Live, Seeduplex and others that must never
       // share a wire protocol. Unsupported or unavailable models stay listed with a reason; only entries without one route.
@@ -187,6 +207,14 @@ export function aggregateEntries(operation: AiOperation): CatalogEntry[] {
     }
     return [{ ...row, ...(entry.protocol ? { protocol: entry.protocol } : {}) }];
   });
+  // Pure voice: an available Seeduplex relay is the default/recommended line; MOSS stays the compatible fallback.
+  // Unavailable or unsupported relays keep their place after the executable ones, each with its own reason.
+  return operation === "call" ? rows.sort((a, b) => callPreference(a) - callPreference(b)) : rows;
+}
+
+/** The price sentence of one aggregate model for an operation, if the catalogue priced it. */
+export function aggregatePriceLabel(operation: AiOperation, model: string): string | undefined {
+  return aggregateEntries(operation).find((entry) => entry.model === model)?.priceLabel;
 }
 
 /** Voices the aggregate publishes for a speech capability, in catalogue order. */

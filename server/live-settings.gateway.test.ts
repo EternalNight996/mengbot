@@ -70,6 +70,25 @@ describe("a fixed aggregate Seeduplex model runs on the gateway Seeduplex relay"
     expect(target?.endpoint).toBe(GATEWAY_DUPLEX_URL);
   });
 
+  it("uses Seeduplex automatically for an unpinned aggregate call, with the commercial model id in status and the wire model only on the transport", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    const cfg = config({ live: { voice: MOSS_VOICE } });
+    expect(liveDomesticSettings(cfg)).toEqual({
+      provider: "mengbot", name: "MengBot", endpoint: GATEWAY_DUPLEX_URL, model: DUPLEX_MODEL,
+      gateway: { protocol: "seeduplex", endpoint: GATEWAY_DUPLEX_URL, wireModel: "1.2.6.1", name: "MengBot 聚合 · Seeduplex" },
+    });
+    const settings = liveCallSettings(cfg);
+    expect(settings).toMatchObject({
+      key: "mb-gateway-token", endpoint: null, setupProblem: null, configured: true, provider: "mengbot",
+      liveEndpoint: GATEWAY_DUPLEX_URL, liveModel: DUPLEX_MODEL, voice: SEEDUPLEX_DEFAULT_VOICE,
+    });
+    // UI/status name the ledger's commercial model id and the Seeduplex voice list; the wire model stays on session.create.
+    expect(settings.activeVoice).toMatchObject({ track: "seeduplex", providerName: "MengBot 聚合 · Seeduplex", model: DUPLEX_MODEL });
+    expect(settings.activeVoice?.voices.some((voice) => voice.id === SEEDUPLEX_VOICE)).toBe(true);
+    expect(settings.activeVoice?.voices.some((voice) => voice.id === MOSS_VOICE)).toBe(false);
+    expect(JSON.stringify(liveSettingsForClient(liveSettingsFor(cfg)))).not.toContain("mb-gateway-token");
+  });
+
   it("reports Seeduplex voices only, never forwarding a saved MOSS UUID to the Seeduplex session", () => {
     setAiCatalogForTesting(gatewayCatalog(), "aggregate");
     expect(liveSettingsFor(config({ caps: fixedCall(DUPLEX_MODEL), live: { voice: MOSS_VOICE } })).voice).toBe(SEEDUPLEX_DEFAULT_VOICE);
@@ -77,15 +96,15 @@ describe("a fixed aggregate Seeduplex model runs on the gateway Seeduplex relay"
   });
 });
 
-describe("the aggregate MOSS relay is unchanged", () => {
-  it("keeps the MOSS target, URL, commercial model and saved voice for a fixed or automatic MOSS model", () => {
+describe("the aggregate MOSS relay stays available as the explicit compatible choice", () => {
+  it("keeps the MOSS target, URL, commercial model and saved voice for an explicit MOSS pin", () => {
     setAiCatalogForTesting(gatewayCatalog(), "aggregate");
-    for (const cfg of [config({ caps: fixedCall(MOSS_MODEL), live: { voice: MOSS_VOICE } }), config({ live: { voice: MOSS_VOICE } })]) {
-      const target = liveDomesticSettings(cfg);
-      expect(target).toEqual({ provider: "mengbot", name: "MengBot", endpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime", model: MOSS_MODEL });
-      expect(target).not.toHaveProperty("gateway");
-      expect(liveSettingsFor(cfg)).toMatchObject({ configured: true, provider: "mengbot", liveEndpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime", liveModel: MOSS_MODEL, voice: MOSS_VOICE });
-    }
+    const cfg = config({ caps: fixedCall(MOSS_MODEL), live: { voice: MOSS_VOICE } });
+    const target = liveDomesticSettings(cfg);
+    expect(target).toEqual({ provider: "mengbot", name: "MengBot", endpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime", model: MOSS_MODEL });
+    expect(target).not.toHaveProperty("gateway");
+    expect(liveSettingsFor(cfg)).toMatchObject({ configured: true, provider: "mengbot", liveEndpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime", liveModel: MOSS_MODEL, voice: MOSS_VOICE });
+    expect(liveSettingsFor(cfg).activeVoice).toMatchObject({ track: "moss", model: MOSS_MODEL });
   });
 });
 
@@ -97,21 +116,32 @@ describe("real relays this build cannot run are never reported as ready", () => 
     const settings = liveCallSettings(cfg);
     expect(settings.setupProblem).toEqual(expect.any(String));
     expect(settings.configured).toBe(false);
-    expect(liveSetupProblem(cfg)).toEqual(expect.any(String));
+    expect(liveSetupProblem(cfg)).toContain("已上架 · 当前不可用");
+    expect(liveSetupProblem(cfg)).toContain("seed-realtime");
     expect(liveSettingsFor(cfg).configured).toBe(false);
+  });
+
+  it("gives the gateway's own availabilityReason when a pinned Seeduplex relay is declared unavailable", () => {
+    setAiCatalogForTesting(gatewayCatalog({ modelRoutes: { ...ROUTES, [DUPLEX_MODEL]: { protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: false, reason: "上游线路未授权" } } }), "aggregate");
+    const cfg = config({ caps: fixedCall(DUPLEX_MODEL) });
+    expect(liveDomesticSettings(cfg)).toBeNull();
+    expect(liveCallSettings(cfg)).toMatchObject({ configured: false, setupProblem: expect.stringContaining("上游线路未授权") });
+    expect(liveCallSettings(cfg).setupProblem).toContain("已上架 · 当前不可用");
   });
 
   it("fails setup for an aggregate call model that is absent from the catalogue", () => {
     setAiCatalogForTesting(gatewayCatalog(), "aggregate");
     const cfg = config({ caps: fixedCall("doubao-seed-asr-realtime-2.0") });
     expect(liveDomesticSettings(cfg)).toBeNull();
-    expect(liveSetupProblem(cfg)).toEqual(expect.any(String));
+    expect(liveSetupProblem(cfg)).toContain("没有在网关实时目录中声明可用线路");
     expect(liveSettingsFor(cfg).configured).toBe(false);
   });
 
-  it("keeps an automatic call on the gateway default MOSS relay, not on a non-executable relay", () => {
+  it("keeps an automatic call off a non-executable relay and falls back to MOSS only when Seeduplex is unavailable", () => {
     setAiCatalogForTesting(gatewayCatalog(), "aggregate");
-    expect(liveDomesticSettings(config())?.model).toBe(MOSS_MODEL);
+    expect(liveDomesticSettings(config())?.model).toBe(DUPLEX_MODEL);
+    setAiCatalogForTesting(gatewayCatalog({ modelRoutes: { ...ROUTES, [DUPLEX_MODEL]: { protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: false, reason: "上游线路未授权" } } }), "aggregate");
+    expect(liveDomesticSettings(config())).toEqual({ provider: "mengbot", name: "MengBot", endpoint: "wss://apikey.mengbot.com.cn/api/v1/realtime", model: MOSS_MODEL });
   });
 });
 

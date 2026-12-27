@@ -133,6 +133,14 @@ export interface LiveActiveVoice {
 
 /** What a message sent during a live call does when the bot is already busy with a turn. */
 export type LiveCallFollowUp = "steer" | "queue";
+/**
+ * Whether a refusal or drop reason is the gateway saying the account cannot pay (HTTP 402 / insufficient balance).
+ * Such a drop is never reported as a network fault: the gateway closes the socket itself once a metered tick fails.
+ */
+export function isInsufficientBalanceReason(reason: string | null | undefined): boolean {
+  return /余额不足|额度不足|insufficient[_ -]?balance|payment required|\bHTTP 402\b|\b402\b/i.test(reason ?? "");
+}
+
 /** Missing / legacy / unknown values mean the new default: interject into the running turn. */
 export const LIVE_CALL_FOLLOW_UP_DEFAULT: LiveCallFollowUp = "steer";
 export function liveCallFollowUp(value: unknown): LiveCallFollowUp {
