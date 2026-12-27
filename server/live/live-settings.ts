@@ -1,5 +1,5 @@
 import type { LiveActiveVoice, LiveKeySource, LiveSettings } from "../../shared/wire.ts";
-import { liveCallFollowUp } from "../../shared/live-call-wire.ts";
+import { liveCallFollowUp, type LiveUseCaseView } from "../../shared/live-call-wire.ts";
 import { liveTrackVoices, liveVoiceTrackFor } from "../../shared/live-role.ts";
 import { saveConfig, syncCredentialEnv, type AppConfig } from "../config.ts";
 import { azureLiveEndpoint, LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY, openAiLiveEndpoint, type LiveEndpoint } from "./live-call.ts";
@@ -9,7 +9,7 @@ import { seeduplexVoice } from "./live-seeduplex.ts";
 import { GATEWAY_SEED_REALTIME_MODEL, gatewayRelayUrl, gatewayRealtimeDriver } from "./gateway-realtime.ts";
 import type { DomesticGatewayTransport } from "./live-domestic.ts";
 import type { LiveCameraCapability } from "../../shared/live-call-wire.ts";
-import { aggregateEntries, gatewayCredential, resolveAiModel } from "../ai-model-resolver.ts";
+import { aggregateEntries, aggregateUseCases, gatewayCredential, resolveAiModel } from "../ai-model-resolver.ts";
 import { availableSelfModelTypes, configuredBaseOfferedModelIds, declaredSelfModelType } from "../self-model-types.ts";
 import { resolveActionBrain } from "./action-brain.ts";
 
@@ -325,6 +325,41 @@ function activeVoiceFor(target: DomesticLiveTarget | null): LiveActiveVoice | un
   };
 }
 
+/** Gateway realtime use-case groups with every published model and live availability (the 7 models are not only the 3 call rows). */
+function liveUseCases(cfg: AppConfig): LiveUseCaseView[] {
+  const groups = [...aggregateUseCases()].sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+  if (!groups.length) return [];
+  const actionModels = resolveActionBrain(cfg).models ?? [];
+  const calls = aggregateEntries("call");
+  const out: LiveUseCaseView[] = [];
+  for (const group of groups) {
+    const ids = group.models ?? [];
+    if (!ids.length) continue;
+    const isAction = group.id === "voice_assistant_desktop_control" || group.kind === "voice_assistant_with_action_models";
+    const models = ids.map((id) => {
+      if (isAction) {
+        const option = actionModels.find((item) => item.model === id);
+        return {
+          model: id, label: option?.label ?? id, available: option?.available === true,
+          ...(option?.price ? { price: option.price } : {}), ...(option?.reason ? { reason: option.reason } : {}),
+        };
+      }
+      const entry = calls.find((item) => item.model === id);
+      return {
+        model: id, label: entry?.label ?? id, available: entry !== undefined && entry.unavailableReason === undefined,
+        ...(entry?.priceLabel ? { price: entry.priceLabel } : {}), ...(entry?.unavailableReason ? { reason: entry.unavailableReason } : {}),
+      };
+    });
+    out.push({
+      id: group.id, title: group.title ?? group.id,
+      ...(group.order !== undefined ? { order: group.order } : {}),
+      ...(group.kind ? { kind: group.kind } : {}), ...(group.description ? { description: group.description } : {}),
+      ...(group.role ? { role: group.role } : {}), models,
+    });
+  }
+  return out;
+}
+
 export function liveSettingsFor(cfg: AppConfig): LiveSettings {
   const minutes = cfg.live?.idleMinutes;
   const key = liveCallKey(cfg);
@@ -347,6 +382,7 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
   const allowCallActions = cfg.live?.allowCallActions;
   // Internal routing fields (instanceId/selection) never cross the wire: only the model id, public price and reason do.
   const { selection: _actionBrainSelection, ...actionBrain } = resolveActionBrain(cfg);
+  const useCases = liveUseCases(cfg);
   return {
     configured: ownNative ? liveSetupProblem(cfg) === null : fixed && !resolved?.ok ? false : mb ? mbConfigured : liveSetupProblem(cfg) === null,
     ...(key ? { keySource: key.source } : {}),
@@ -367,6 +403,6 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
     ...(cfg.live?.cameraMode === true ? { cameraMode: true } : {}),
     // Camera line status is for the settings switch and notice; only an aggregate credential can dial it.
     // Catalogue-backed read-only rows are shown only when this workspace has a gateway credential (same gate as camera).
-    ...(gatewayCredential(cfg) ? { camera: liveCameraCapability(cfg), actionBrain } : {}),
+    ...(gatewayCredential(cfg) ? { camera: liveCameraCapability(cfg), actionBrain, ...(useCases.length ? { useCases } : {}) } : {}),
   };
 }

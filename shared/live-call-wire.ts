@@ -207,6 +207,26 @@ export function liveCallFollowUp(value: unknown): LiveCallFollowUp {
   return value === "queue" ? "queue" : LIVE_CALL_FOLLOW_UP_DEFAULT;
 }
 
+/** One model inside a gateway use-case group, with live availability/price. */
+export interface LiveUseCaseModel {
+  readonly model: string;
+  readonly label?: string;
+  readonly available: boolean;
+  readonly price?: string;
+  readonly reason?: string;
+}
+
+/** Gateway-published realtime use case (camera conversation / desktop control / pure voice) and its models. */
+export interface LiveUseCaseView {
+  readonly id: string;
+  readonly order?: number;
+  readonly title: string;
+  readonly kind?: string;
+  readonly description?: string;
+  readonly role?: string;
+  readonly models: readonly LiveUseCaseModel[];
+}
+
 /** Non-secret Live settings, as GET /api/config and PATCH /api/live/settings report them. */
 export interface LiveSettings {
   /** A Live call has everything it needs: a key (`keySource` says which; never the key itself) and, for Azure, a valid endpoint and deployment. */
@@ -240,6 +260,8 @@ export interface LiveSettings {
   cameraMode?: boolean;
   /** Read-only: the aggregate camera line's directory availability and price, for the settings switch and notice. */
   camera?: LiveCameraCapability;
-  /** Live action brain (default auto): Seed2.2 from the aggregate directory, its official price and availability. */
+  /** Live action brain (default auto): selected Seed desktop-control model from the aggregate directory. */
   actionBrain?: LiveActionBrainCapability;
+  /** Gateway use-case groups with every published model and its live availability. */
+  useCases?: readonly LiveUseCaseView[];
 }

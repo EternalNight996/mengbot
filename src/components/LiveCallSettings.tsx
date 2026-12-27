@@ -50,6 +50,7 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
   const actionBrainOn = actionBrain?.mode !== "off";
   const actionBrainPrice = actionBrain?.price?.trim();
   const actionBrainModels = actionBrain?.models ?? [];
+  const useCases = live.useCases ?? [];
 
   const save = async (patch: Partial<Pick<LiveSettings, "voice" | "readTypedReplies" | "idleMinutes" | "cameraMode">> & { actionBrain?: "auto" | "off"; actionBrainModel?: string }) => {
     setSaving(true);
@@ -145,6 +146,22 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
               {cameraPrice} · 按实际收到的画面帧计
             </div>
           )}
+        </div>
+      )}
+      {useCases.length > 0 && (
+        <div data-live-use-cases className="flex flex-col gap-1.5 border-t border-hairline/60 pt-2">
+          <div className="text-[11.5px] font-medium text-ink-secondary">实时模型类型（网关目录）</div>
+          {useCases.map((group) => (
+            <div key={group.id} data-live-use-case={group.id} className="text-[11.5px] leading-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-ink-secondary">{group.title}</span>
+                <span className="shrink-0 tabular-nums text-ink-tertiary">{group.models.length}</span>
+              </div>
+              <div className="break-words text-ink-tertiary">
+                {group.models.map((model) => `${model.label ?? model.model}${model.available ? "" : "（不可用）"}`).join("、")}
+              </div>
+            </div>
+          ))}
         </div>
       )}
       {actionBrain && (
