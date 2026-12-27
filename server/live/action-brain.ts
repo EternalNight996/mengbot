@@ -10,7 +10,7 @@ import type { AppConfig } from "../config.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import { MENGBOT_OPERATE_TOOL_NAME } from "./live-bridge-tool.ts";
 import {
-  LIVE_ACTION_BRAIN_MODELS, LIVE_ACTION_BRAIN_MODEL_IDS,
+  EXTRA_DESKTOP_ACTION_MODELS, LIVE_ACTION_BRAIN_MODELS, LIVE_ACTION_BRAIN_MODEL_IDS,
   type LiveActionBrainModelOption,
 } from "../../shared/live-call-wire.ts";
 import type { VendorUseCase } from "../model-catalog/capability-bundles.ts";
@@ -49,6 +49,12 @@ export function actionBrainCatalogModels(models: ReadonlyMap<string, ModelDirect
     if (!useCase) continue;
     seen.add(id);
     ordered.push({ id, label: id, order: useCase.order ?? 99 });
+  }
+  // Multi-protocol compatibility: a chat model may also be chosen for desktop control without being removed from chat.
+  for (const id of EXTRA_DESKTOP_ACTION_MODELS) {
+    if (seen.has(id) || !models.has(id)) continue;
+    seen.add(id);
+    ordered.push({ id, label: id, order: 99 });
   }
   if (ordered.length) {
     // Before use_case_groups is warm, x_use_cases arrives in directory order; keep Seed2.2 as the stable default first.

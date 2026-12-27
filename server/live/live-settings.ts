@@ -333,9 +333,11 @@ function liveUseCases(cfg: AppConfig): LiveUseCaseView[] {
   const calls = aggregateEntries("call");
   const out: LiveUseCaseView[] = [];
   for (const group of groups) {
-    const ids = group.models ?? [];
-    if (!ids.length) continue;
+    const rawIds = group.models ?? [];
     const isAction = group.id === "voice_assistant_desktop_control" || group.kind === "voice_assistant_with_action_models";
+    // Multi-protocol: include extra chat models explicitly allowed for desktop control while keeping them in chat.
+    const ids = isAction ? [...rawIds, ...actionModels.map((item) => item.model).filter((id) => !rawIds.includes(id))] : rawIds;
+    if (!ids.length) continue;
     const models = ids.map((id) => {
       if (isAction) {
         const option = actionModels.find((item) => item.model === id);

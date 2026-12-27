@@ -56,6 +56,22 @@ describe("desktop-control model selection: Seed2.2 / 2.1 Pro / Evolving / 2.1 Li
     for (const bad of ["", "bad model id", "a".repeat(81), 12, null]) expect(liveConfigSchema.safeParse({ actionBrainModel: bad }).success, JSON.stringify(bad)).toBe(false);
   });
 
+  it("keeps qwen4-35b-a3b as a multi-protocol model: selectable for desktop control and still a chat model", () => {
+    const qwen = { ...MODEL_ROW, id: "qwen4-35b-a3b", owned_by: "qwen", x_upstream: { vendor: "qwen", model: "qwen4-35b-a3b" }, x_use_cases: [{ id: "general_chat", title: "通用对话", kind: "chat", order: 4, role: "chat_model", primary: true }] };
+    const snapshot: ActionBrainDirectorySnapshot = {
+      models: parseModelsDirectory({ data: [MODEL_ROW, qwen] }),
+      offers: new Map([
+        [ACTION_BRAIN_MODEL_ID, parseActionBrainOffer({ items: [OFFER] }, ACTION_BRAIN_MODEL_ID)!],
+        ["qwen4-35b-a3b", parseActionBrainOffer({ items: [{ ...OFFER, modelId: "qwen4-35b-a3b", capability: "chat", available: true }] }, "qwen4-35b-a3b")!],
+      ]),
+      loaded: true,
+    };
+    const picked = resolveActionBrain(cfg({ live: { actionBrainModel: "qwen4-35b-a3b" } }), snapshot);
+    expect(picked).toMatchObject({ model: "qwen4-35b-a3b", available: true, selection: { instanceId: "mengbotAccount", model: "qwen4-35b-a3b" } });
+    expect(picked.models?.map((option) => option.model)).toContain("qwen4-35b-a3b");
+    expect(snapshot.models.get("qwen4-35b-a3b")?.capability).toBe("chat");
+  });
+
   it("derives the desktop-control list from gateway x_use_cases, so a newly published action model works without a client release", () => {
     const ids = [...ACTION_BRAIN_MODEL_IDS, "doubao-seed-future-270101"];
     const rows = ids.map((id) => ({

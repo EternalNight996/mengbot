@@ -156,6 +156,9 @@ export const LIVE_ACTION_BRAIN_MODEL_IDS = [
   "doubao-seed-2-1-lite-260915",
 ] as const;
 export type LiveActionBrainModelId = typeof LIVE_ACTION_BRAIN_MODEL_IDS[number];
+/** Chat models also allowed as desktop-control action brains even when the gateway use_case_groups has not tagged them yet.
+ * They remain ordinary chat models too; multi-use-case does not remove them from the dialogue shelf. */
+export const EXTRA_DESKTOP_ACTION_MODELS = ["qwen4-35b-a3b"] as const;
 export const LIVE_ACTION_BRAIN_MODELS: readonly { readonly id: LiveActionBrainModelId; readonly label: string }[] = [
   { id: "doubao-seed-2-2-turbo-261215", label: "doubao-seed-2-2-turbo" },
   { id: "doubao-seed-2-1-pro-260915", label: "doubao-seed-2-1-pro" },
