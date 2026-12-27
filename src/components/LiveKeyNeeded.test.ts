@@ -79,3 +79,13 @@ it("names the model the person pinned to their own instance once this build can 
   expect(markup).toContain("Your own models");
   expect(markup).not.toContain("No usable MengBot aggregate model");
 });
+
+it("keeps a pinned MengBot aggregate call model labelled as MengBot aggregate, not as a self-configured model", () => {
+  f.ownCalls = true;
+  f.fixed = "mb:doubao-seed-realtime-1.0";
+  const markup = html();
+  expect(markup).toContain("doubao-seed-realtime-1.0");
+  expect(markup).toContain("MengBot aggregate");
+  expect(markup).not.toContain("Your own models");
+  expect(markup).toContain("Pin one model");
+});
