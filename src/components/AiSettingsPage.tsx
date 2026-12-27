@@ -213,9 +213,13 @@ export function ModelSelect({ capability, value, options, onChange }: {
   // Only rows that can really answer are choices. Each source is one labelled section and the title carries the source,
   // so the rows underneath hold a model name and its price and nothing repeated.
   const { selectable, upstreamClosed } = pickerOptions(options);
-  const sections = modelGroups(selectable);
+  // Call shows every listed model in one flat list: real relays, merged desktop models and gateway offers this
+  // build cannot run yet. Picking an unsupported one fails with its own reason; nothing is folded into a group.
+  const listed = capability === "call" ? [...selectable, ...upstreamClosed] : selectable;
+  const sections = modelGroups(listed);
   const option = (model: ModelAvailability, recommended: boolean) => {
     const price = priceOf(model);
+    const callProblem = capability === "call" && (model.callSupported === false || !model.connected);
     return (
     <button key={model.id} type="button" role="option" aria-selected={value === model.id} data-ai-option={model.id}
       onClick={() => { onChange(model.id); setOpen(false); }}
@@ -235,6 +239,11 @@ export function ModelSelect({ capability, value, options, onChange }: {
           )}
           {price && <span className="truncate text-[10.5px] text-ink-tertiary">{price}</span>}
         </span>
+        {callProblem && (
+          <span data-ai-call-unsupported className="mt-0.5 block truncate text-[10.5px] text-ink-tertiary">
+            {model.callSupported === false ? t("settings.ai.modelNotWired") : noteOf(model)}
+          </span>
+        )}
       </span>
       {value === model.id && <Check size={13} aria-hidden="true" className="shrink-0 text-accent-text" />}
     </button>
@@ -292,8 +301,8 @@ export function ModelSelect({ capability, value, options, onChange }: {
                 : index === 0))}
             </div>
           ))}
-          {selectable.length === 0 && <p className="px-3 py-2 text-[11.5px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
-          {upstreamClosed.length > 0 && (
+          {listed.length === 0 && <p className="px-3 py-2 text-[11.5px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
+          {capability !== "call" && upstreamClosed.length > 0 && (
             <div className="mt-1 border-t border-hairline/40 pt-1">
               <button type="button" data-ai-unavailable-group="" aria-expanded={showClosed}
                 onClick={() => setShowClosed((next) => !next)}
@@ -635,8 +644,8 @@ const speechRouting = useSpeechRouting(state.config);
     // line is refused with an error: they have no realtime relay and are never silently replaced.
     if (capability === "call" && choice.mode === "fixed" && choice.modelId) {
       const picked = modelFor("call").models.find((model) => model.id === choice.modelId);
-      if (picked?.callSupported === false) {
-        setNote(t("settings.ai.modelNotWired"));
+      if (picked && (picked.callSupported === false || !picked.connected)) {
+        setNote(picked.callSupported === false ? t("settings.ai.modelNotWired") : noteOf(picked));
         return;
       }
     }
