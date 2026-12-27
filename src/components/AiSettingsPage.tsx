@@ -12,7 +12,7 @@ import { remainingCny } from "@/lib/aggregate-quota";
 import type { AiCapabilityChoice, AiCapabilityId, AiSettingsView } from "../../shared/ai-settings";
 import {
   CAPABILITY_DESCRIPTION_KEY, CAPABILITY_LABEL_KEY, CAPABILITY_ORDER, aggregateUsableCapabilities, aggregateCanTakeover,
-  capabilityModels, catalogRows, choiceForMode, modelGroups, normalizeAiCatalog, normalizeAiSettingsView, pickerOptions, resolveAiSelection, takeoverOffPatch,
+  capabilityModels, catalogRows, choiceForMode, modelGroups, normalizeAiCatalog, normalizeAiSettingsView, pickerOptions, purposeGroups, resolveAiSelection, takeoverOffPatch,
   type AiCatalogModel, type AiCatalogResponse, type AiModelSource, type ModelAvailability, type ResolvedAiSelection,
 } from "@/lib/ai-capabilities";
 import { displayedCapabilityModel, type CapabilityModelDisplay } from "@/lib/ai-capability-display";
@@ -20,6 +20,7 @@ import { botSelectionForModel, planGlobalApply } from "@/lib/ai-global-apply";
 import { ownModelOptions } from "@/lib/own-model-options";
 import { MODEL_TYPES_CHANGED_EVENT } from "@/lib/model-types";
 import { ClaudeMark, CodexMark, DeepSeekMark, GrokMark, KimiMark, QwenMark } from "./ProviderIcons";
+import { Select } from "./Select";
 import { OwnModelProviders } from "./own/OwnModelProviders";
 import { UnifiedModelRegistryPanel } from "./own/UnifiedModelRegistryPanel";
 import { ImageModelSettings } from "./ImageModelSettings";
@@ -141,8 +142,7 @@ function reasonOf(selection: ResolvedAiSelection): string {
     : selection.reason === "auto-own" ? "settings.ai.reason.auto.own"
       : selection.reason === "fixed" ? "settings.ai.reason.fixed"
         : selection.reason === "unknown-fixed" ? "settings.ai.reason.unknown"
-          : selection.reason === "not-wired" ? "settings.ai.modelNotWired"
-            : "settings.ai.reason.none");
+          : "settings.ai.reason.none");
 }
 
 function noteOf(model: ModelAvailability): string {
@@ -151,7 +151,6 @@ function noteOf(model: ModelAvailability): string {
   if (model.note === "balance") return t("settings.ai.balanceUnknown");
   if (model.note === "not-connected") return t("settings.ai.notConnected");
   if (model.note === "unknown-fixed") return t("settings.ai.modelUnavailable");
-  if (model.note === "not-wired") return t("settings.ai.modelNotWired");
   return t("settings.ai.unconnected");
 }
 
@@ -213,13 +212,9 @@ export function ModelSelect({ capability, value, options, onChange }: {
   // Only rows that can really answer are choices. Each source is one labelled section and the title carries the source,
   // so the rows underneath hold a model name and its price and nothing repeated.
   const { selectable, upstreamClosed } = pickerOptions(options);
-  // Call shows every listed model in one flat list: real relays, merged desktop models and gateway offers this
-  // build cannot run yet. Picking an unsupported one fails with its own reason; nothing is folded into a group.
-  const listed = capability === "call" ? [...selectable, ...upstreamClosed] : selectable;
-  const sections = modelGroups(listed);
+  const sections = modelGroups(selectable);
   const option = (model: ModelAvailability, recommended: boolean) => {
     const price = priceOf(model);
-    const callProblem = capability === "call" && (model.callSupported === false || !model.connected);
     return (
     <button key={model.id} type="button" role="option" aria-selected={value === model.id} data-ai-option={model.id}
       onClick={() => { onChange(model.id); setOpen(false); }}
@@ -239,11 +234,6 @@ export function ModelSelect({ capability, value, options, onChange }: {
           )}
           {price && <span className="truncate text-[10.5px] text-ink-tertiary">{price}</span>}
         </span>
-        {callProblem && (
-          <span data-ai-call-unsupported className="mt-0.5 block truncate text-[10.5px] text-ink-tertiary">
-            {model.callSupported === false ? t("settings.ai.modelNotWired") : noteOf(model)}
-          </span>
-        )}
       </span>
       {value === model.id && <Check size={13} aria-hidden="true" className="shrink-0 text-accent-text" />}
     </button>
@@ -296,13 +286,20 @@ export function ModelSelect({ capability, value, options, onChange }: {
                   {section.models.length}
                 </span>
               </div>
-              {section.models.map((model, index) => option(model, section.source === "mengbot"
+              {capability === "call" && section.source === "mengbot" && section.models.some((model) => model.purposeLabel) ? (
+                purposeGroups(section.models).map((group) => (
+                  <div key={group.purpose || "other"} data-ai-purpose-section={group.purpose || "other"}>
+                    {group.label && <div className="px-2.5 pb-0.5 pt-1 text-[10.5px] font-medium text-ink-tertiary">{group.label}</div>}
+                    {group.models.map((model) => option(model, model.readiness?.state === "verified" && model.readiness.applicable !== false && model.readiness.source !== "not_applicable"))}
+                  </div>
+                ))
+              ) : section.models.map((model, index) => option(model, section.source === "mengbot"
                 ? model.readiness?.state === "verified" && model.readiness.applicable !== false && model.readiness.source !== "not_applicable"
                 : index === 0))}
             </div>
           ))}
-          {listed.length === 0 && <p className="px-3 py-2 text-[11.5px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
-          {capability !== "call" && upstreamClosed.length > 0 && (
+          {selectable.length === 0 && <p className="px-3 py-2 text-[11.5px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
+          {upstreamClosed.length > 0 && (
             <div className="mt-1 border-t border-hairline/40 pt-1">
               <button type="button" data-ai-unavailable-group="" aria-expanded={showClosed}
                 onClick={() => setShowClosed((next) => !next)}
@@ -612,9 +609,7 @@ const speechRouting = useSpeechRouting(state.config);
       const choice = ai.caps[capability];
       if (choice?.mode !== "fixed" || !choice.modelId) continue;
       const { models, selection } = modelFor(capability);
-      // A listed call model that simply has no realtime relay is the person's explicit pick: report the
-      // not-wired error on screen instead of silently rewriting it to automatic.
-      if (selection.status !== "unavailable" || selection.reason === "not-wired" || !models.some((model) => model.connected)) continue;
+      if (selection.status !== "unavailable" || !models.some((model) => model.connected)) continue;
       caps = caps ?? { ...ai.caps };
       caps[capability] = choiceForMode(capability, "auto");
       stale.push(`${capability}:${choice.modelId}`);
@@ -640,15 +635,6 @@ const speechRouting = useSpeechRouting(state.config);
   }, [ai.caps.chat, globalApply.target, modelFor]);
 
   const updateCap = useCallback(async (capability: AiCapabilityId, choice: AiCapabilityChoice, message: string) => {
-    // The merged call list still shows desktop-action/chat models, but picking one of them as the call
-    // line is refused with an error: they have no realtime relay and are never silently replaced.
-    if (capability === "call" && choice.mode === "fixed" && choice.modelId) {
-      const picked = modelFor("call").models.find((model) => model.id === choice.modelId);
-      if (picked && (picked.callSupported === false || !picked.connected)) {
-        setNote(picked.callSupported === false ? t("settings.ai.modelNotWired") : noteOf(picked));
-        return;
-      }
-    }
     if (capability === "chat" && choice.mode === "fixed" && choice.modelId) {
       const picked = modelFor("chat").models.find((model) => model.id === choice.modelId);
       const unavailable = picked?.readiness !== undefined && picked.readiness.applicable !== false && picked.readiness.source !== "not_applicable"
@@ -674,6 +660,20 @@ const speechRouting = useSpeechRouting(state.config);
       dispatch({ type: "setModel", botId: bot.id, selection: target, updateBotDefault: true });
     }
   }, [ai.assigned, ai.caps, saveAi, state, dispatch, takeoverActive, modelFor]);
+
+  const saveActionBrainModel = useCallback(async (model: string) => {
+    setBusy("models");
+    setNote(null);
+    try {
+      const body = await api<{ live: NonNullable<ConfigStatus["live"]> }>("/api/live/settings", { method: "PATCH", body: JSON.stringify({ actionBrainModel: model }) });
+      if (state.config) dispatch({ type: "configStatus", config: { ...state.config, live: body.live } });
+      setNote(`桌面控制模型已切换：${model}`);
+    } catch (saveError) {
+      setNote(saveError instanceof Error ? saveError.message : String(saveError));
+    } finally {
+      setBusy(null);
+    }
+  }, [state.config, dispatch]);
 
   const toggleForceTakeover = useCallback(async (enabled: boolean) => {
     if (enabled) {
@@ -1129,6 +1129,36 @@ const speechRouting = useSpeechRouting(state.config);
                   />
                 ) : <p className="mt-1.5 rounded-lg border border-hairline/40 bg-card px-2.5 py-1.5 text-[11px] text-ink-tertiary">{aggregateHealthy ? t("settings.ai.capabilityDisabledHint") : t("settings.ai.noAggregate")}</p>}
                 {available && options.length === 0 && <p className="mt-1 text-[11px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
+                {capability === "call" && available && (() => {
+                  const live = state.config?.live;
+                  const group = live?.useCases?.find((item) => item.id === "voice_assistant_desktop_control" || item.kind === "voice_assistant_with_action_models");
+                  const desktopModels = group?.models ?? live?.actionBrain?.models ?? [];
+                  if (!desktopModels.length) return null;
+                  return (
+                    <div data-ai-desktop-control className="mt-1.5 rounded-lg border border-hairline/40 bg-card px-2.5 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11.5px] font-medium text-ink-secondary">实时语音助手切换桌面控制</span>
+                        <span className="shrink-0 text-[10.5px] text-ink-tertiary">不接听语音</span>
+                      </div>
+                      <Select
+                        size="sm"
+                        className="mt-1 w-full"
+                        data-ai-desktop-control-select
+                        aria-label="实时语音助手切换桌面控制模型"
+                        value={live?.actionBrain?.model ?? desktopModels[0]?.model ?? ""}
+                        disabled={busy !== null}
+                        onChange={(event) => void saveActionBrainModel(event.target.value)}
+                      >
+                        {desktopModels.map((model) => (
+                          <option key={model.model} value={model.model} disabled={!model.available}>
+                            {model.label ?? model.model}{model.available ? "" : "（不可用）"}
+                          </option>
+                        ))}
+                      </Select>
+                      <div className="mt-1 text-[10.5px] leading-4 text-ink-tertiary">语音助手切到桌面控制时由该模型规划操作，与上面的通话线路分开选择。</div>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
@@ -1190,7 +1220,7 @@ const speechRouting = useSpeechRouting(state.config);
     const pinnedName = pinned ? nameOf(pinned) : t("settings.ai.noModel");
     const connected = models.filter((model) => model.connected);
     const disconnected = models.filter((model) => !model.connected);
-    const reason = selection.status === "unavailable" ? (selection.reason === "not-wired" || selection.model?.note === "unknown-fixed" || selection.model?.note === "not-wired" ? t("settings.ai.modelNotWired") : t("settings.ai.fixedUnavailable")) : reasonOf(selection);
+    const reason = selection.status === "unavailable" ? (selection.model?.note === "unknown-fixed" ? t("settings.ai.modelNotWired") : t("settings.ai.fixedUnavailable")) : reasonOf(selection);
     return (
       <>
         <Back onBack={() => setView("home")} />

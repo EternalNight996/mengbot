@@ -6,7 +6,7 @@ import { DATA_DIR } from "../config.ts";
 import { setAiCatalogForTesting } from "../ai-model-resolver.ts";
 import { VENDOR_BUNDLES, type VendorBundle } from "../model-catalog/capability-bundles.ts";
 import { setModelDirectoryForTesting } from "../model-catalog/model-directory.ts";
-import { catalogOfferRow, createAiModelRoutes, desktopActionModelIds, mergeDesktopActionCallRows, orderCallOffers, priceUnitLabel, staticCatalogRow, withClientReadiness } from "./ai-models.ts";
+import { catalogOfferRow, createAiModelRoutes, orderCallOffers, priceUnitLabel, staticCatalogRow, withClientReadiness } from "./ai-models.ts";
 
 describe("the word after a price", () => {
   it("names the unit the gateway declared, and falls back to 次", () => {
@@ -391,69 +391,4 @@ describe("realtime offer rows carry directory pricing and the Seeduplex-first re
     expect(orderCallOffers(fallback).map((row) => row.id)).toEqual(["mb:moss-vl-realtime-1.0", "mb:doubao-seed-realtime-1.0", "mb:seed-asr-realtime-2.0", "mb:doubao-seed-duplex-1.2.6.1"]);
   });
 });
-
-describe("one merged call shelf without call types", () => {
-  const shelfGateway = [{
-    id: "mengbot", name: "MengBot 聚合", keyUrl: "", docsUrl: "",
-    capabilities: {
-      realtime: {
-        baseUrl: "wss://apikey.mengbot.com.cn/api/v1/realtime", model: "moss-vl-realtime-1.0", auth: "bearer", protocol: "moss-live",
-        models: ["doubao-seed-duplex-1.2.6.1", "doubao-seed-realtime-1.0", "moss-vl-realtime-1.0"],
-        modelRoutes: {
-          "moss-vl-realtime-1.0": { protocol: "moss-live", path: "/api/v1/realtime", available: true },
-          "doubao-seed-duplex-1.2.6.1": { protocol: "seeduplex", path: "/api/v1/realtime/volc-duplex", wireModel: "1.2.6.1", available: true },
-          "doubao-seed-realtime-1.0": { protocol: "seed-realtime", driver: "volc-realtime", engine: "volc-realtime", path: "/api/v1/realtime/volc-realtime", wireModel: "1.3.0.0", supportsVideo: true, available: true },
-        },
-      },
-    },
-    useCases: [
-      { id: "voice_assistant_desktop_control", kind: "voice_assistant_with_action_models", order: 2, models: ["doubao-seed-2-2-turbo-261215", "doubao-seed-evolving"] },
-      { id: "voice_only_assistant_control", kind: "realtime_voice_only", order: 3, models: ["moss-vl-realtime-1.0"] },
-    ],
-  }, ...VENDOR_BUNDLES] as unknown as VendorBundle[];
-
-  it("copies desktop-control chat offers into call while keeping their availability, price and chat rows untouched", () => {
-    const chatRows = [
-      { id: "mb:doubao-seed-2-2-turbo-261215", model: "doubao-seed-2-2-turbo-261215", operation: "chat", available: true, price: "¥3.00/M · ¥15.00/M" },
-      { id: "mb:qwen4-35b-a3b", model: "qwen4-35b-a3b", operation: "chat", available: true, price: "¥0.40/M · ¥2.40/M" },
-      { id: "mb:plain-chat", model: "plain-chat", operation: "chat", available: true },
-    ];
-    const callRows = [{ id: "mb:doubao-seed-duplex-1.2.6.1", model: "doubao-seed-duplex-1.2.6.1", operation: "call", available: true }];
-    const merged = mergeDesktopActionCallRows(chatRows, callRows, new Set(["doubao-seed-2-2-turbo-261215", "qwen4-35b-a3b", "doubao-seed-duplex-1.2.6.1"]));
-    expect(merged.map((row) => row.id)).toEqual(["mb:doubao-seed-duplex-1.2.6.1", "mb:doubao-seed-2-2-turbo-261215", "mb:qwen4-35b-a3b"]);
-    expect(merged[1]).toMatchObject({ operation: "call", callSupported: false, available: true, price: "¥3.00/M · ¥15.00/M" });
-    expect(merged[2]).toMatchObject({ operation: "call", callSupported: false, available: true });
-    // The realtime relay row is not marked unsupported, and the chat shelf copy keeps no call flag.
-    expect(merged[0]).not.toHaveProperty("callSupported");
-    expect(chatRows[0]).toMatchObject({ operation: "chat" });
-    expect(chatRows[0]).not.toHaveProperty("callSupported");
-    expect(merged).toHaveLength(3);
-  });
-
-  it("lists available desktop action models after the preferred realtime lines and before unavailable offers", () => {
-    setAiCatalogForTesting(shelfGateway, "aggregate");
-    const rows = [
-      { id: "mb:qwen-audio-3.1-live", model: "qwen-audio-3.1-live", available: false },
-      { id: "mb:doubao-seed-duplex-1.2.6.1", model: "doubao-seed-duplex-1.2.6.1", available: true },
-      { id: "mb:moss-vl-realtime-1.0", model: "moss-vl-realtime-1.0", available: true },
-      { id: "mb:doubao-seed-realtime-1.0", model: "doubao-seed-realtime-1.0", available: true },
-      { id: "mb:doubao-seed-2-2-turbo-261215", model: "doubao-seed-2-2-turbo-261215", available: true },
-      { id: "mb:qwen4-35b-a3b", model: "qwen4-35b-a3b", available: true },
-    ];
-    expect(orderCallOffers(rows).map((row) => row.id)).toEqual([
-      "mb:doubao-seed-duplex-1.2.6.1", "mb:moss-vl-realtime-1.0", "mb:doubao-seed-realtime-1.0",
-      "mb:doubao-seed-2-2-turbo-261215", "mb:qwen4-35b-a3b", "mb:qwen-audio-3.1-live",
-    ]);
-  });
-
-  it("derives desktop action models from the gateway use case and always includes qwen4-35b-a3b", () => {
-    setAiCatalogForTesting(shelfGateway, "aggregate");
-    const ids = desktopActionModelIds();
-    expect(ids.has("doubao-seed-2-2-turbo-261215")).toBe(true);
-    expect(ids.has("doubao-seed-evolving")).toBe(true);
-    expect(ids.has("qwen4-35b-a3b")).toBe(true);
-    expect(ids.has("moss-vl-realtime-1.0")).toBe(false);
-  });
-});
-
 

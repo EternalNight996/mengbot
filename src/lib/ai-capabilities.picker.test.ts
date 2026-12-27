@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ConfigStatus } from "@/state/store";
 import type { AggregateUsage } from "@/lib/aggregate-quota";
-import { capabilityModels, pickerOptions, purposeGroups, resolveAiSelection } from "./ai-capabilities";
+import { capabilityModels, pickerOptions, purposeGroups } from "./ai-capabilities";
 
 const config = {
   openai: { configured: true },
@@ -79,32 +79,6 @@ describe("which rows a picker offers", () => {
       ["realtime_camera_conversation", "原生实时看摄像头对话", ["mb:doubao-seed-realtime-1.0"]],
       ["voice_only_assistant_control", "实时语音助手控制（纯语音）", ["mb:doubao-seed-duplex-1.2.6.1"]],
     ]);
-  });
-
-  it("keeps a merged desktop-action call row selectable but never effective, and reports a fixed choice as not wired", () => {
-    const usageCall = { ...usage, caps: { ...usage.caps, realtime: true } };
-    const callShelf = {
-      ...shelf,
-      capabilities: {
-        ...shelf.capabilities,
-        call: [
-          { id: "mb:doubao-seed-duplex-1.2.6.1", model: "doubao-seed-duplex-1.2.6.1", label: "Seeduplex", provider: "MengBot 聚合", operation: "call" as const, available: true },
-          // Same readiness a verified chat model carries: it must still never become the automatic call line.
-          { id: "mb:qwen4-35b-a3b", model: "qwen4-35b-a3b", label: "Qwen4", provider: "MengBot 聚合", operation: "call" as const, available: true, callSupported: false, price: "¥0.40/M · ¥2.40/M",
-            readiness: { state: "verified" as const, routeReady: true, reason: null, applicable: true, source: "legacy" as const } },
-        ],
-      },
-    };
-    const rows = capabilityModels("call", config, usageCall, callShelf);
-    expect(rows.find((model) => model.id === "mb:qwen4-35b-a3b")).toMatchObject({ connected: true, verified: true, callSupported: false });
-    // Still in the one flat selectable list (the merge is preserved), never split into a call type.
-    expect(pickerOptions(rows).selectable.map((model) => model.id)).toEqual(["mb:doubao-seed-duplex-1.2.6.1", "mb:qwen4-35b-a3b"]);
-    // Automatic call selection uses only the real relay, never the merged desktop row.
-    expect(resolveAiSelection("call", { mode: "auto" }, rows)).toMatchObject({ status: "auto", reason: "auto-mengbot", model: { id: "mb:doubao-seed-duplex-1.2.6.1" } });
-    // A fixed unsupported choice is an error state, not "in effect".
-    expect(resolveAiSelection("call", { mode: "fixed", modelId: "mb:qwen4-35b-a3b" }, rows)).toMatchObject({
-      status: "unavailable", reason: "not-wired", model: { id: "mb:qwen4-35b-a3b", note: "not-wired" },
-    });
   });
 
   it("keeps a closed aggregate row out of the upstream group when an own fix is all that is left", () => {
