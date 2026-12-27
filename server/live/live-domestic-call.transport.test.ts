@@ -593,7 +593,7 @@ describe("DomesticLiveCalls camera uplink relays only validated JPEG frames and 
     ws.send(JSON.stringify({ type: "video_frame", image: "not base64!" }));
     ws.send(JSON.stringify({ type: "video_frame", image: base64(JPEG().slice(0, -1)) }));
     ws.send(JSON.stringify({ type: "video_frame", image: "" }));
-    ws.send(JSON.stringify({ type: "video_frame", image: Buffer.alloc(384 * 1024 + 1, 0x41).toString("base64") }));
+    ws.send(JSON.stringify({ type: "video_frame", image: Buffer.alloc(100 * 1024 + 1, 0x41).toString("base64") }));
     ws.send(JSON.stringify({ type: "video_frame", image: 42 }));
     await pause(30);
     expect(session.videoFrames).toHaveLength(1);

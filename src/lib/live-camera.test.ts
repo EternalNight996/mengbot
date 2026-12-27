@@ -145,7 +145,7 @@ describe("camera JPEG budget: <=1280x720, lower quality then resolution, never o
     for (const bad of [[0, 480], [640, 0], [-1, 20], [Number.NaN, 20]]) expect(fitCameraDimensions(bad[0]!, bad[1]!)).toBeNull();
   });
 
-  it("drops quality first, then resolution, returning only a complete JPEG within the 384 KiB budget", async () => {
+  it("drops quality first, then resolution, returning only a complete JPEG within the 100 KiB budget", async () => {
     const attempts: Array<{ width: number; height: number; quality: number }> = [];
     const encode = vi.fn(async (width: number, height: number, quality: number) => {
       attempts.push({ width, height, quality });
@@ -154,18 +154,19 @@ describe("camera JPEG budget: <=1280x720, lower quality then resolution, never o
     });
     const result = await fitJpegWithinBudget(encode, 1920, 1080, DOUBAO_AV_JPEG_BUDGET_BYTES);
     expect(result).not.toBeNull();
-    expect(result).toMatchObject({ width: 1280, height: 720, quality: 0.82 });
+    expect(result).toMatchObject({ width: 960, height: 540, quality: 0.36 });
     expect(result!.bytes.byteLength).toBeLessThanOrEqual(DOUBAO_AV_JPEG_BUDGET_BYTES);
     expect(isValidDoubaoAvJpeg(result!.bytes, DOUBAO_AV_JPEG_BUDGET_BYTES)).toBe(true);
-    expect(attempts[0]).toEqual({ width: 1280, height: 720, quality: 0.82 });
-    expect(attempts).toHaveLength(1);
+    expect(attempts[0]).toEqual({ width: 1280, height: 720, quality: 0.78 });
+    expect(attempts.slice(0, 8).every((item) => item.width === 1280 && item.height === 720)).toBe(true);
+    expect(attempts[8]).toEqual({ width: 960, height: 540, quality: 0.78 });
     expect(attempts.every((item) => item.width <= 1280 && item.height <= 720)).toBe(true);
   });
 
   it("returns null when nothing fits or the encoder yields invalid/empty data, so no frame is sent", async () => {
     const oversized = vi.fn(async () => jpeg(DOUBAO_AV_JPEG_BUDGET_BYTES + 1));
     await expect(fitJpegWithinBudget(oversized, 640, 480)).resolves.toBeNull();
-    expect(oversized).toHaveBeenCalledTimes(16);
+    expect(oversized).toHaveBeenCalledTimes(32);
     for (const bad of [async () => null, async () => new Uint8Array(0), async () => jpeg(64).slice(0, -1), async () => { throw new Error("encode"); }]) {
       await expect(fitJpegWithinBudget(bad, 640, 480)).resolves.toBeNull();
     }
@@ -326,7 +327,7 @@ describe("browser camera adapter: mocked getUserMedia, canvas JPEG compression a
     return { track, stream, video, canvas, context, getUserMedia, get lastSize() { return lastSize; }, get lastType() { return lastType; }, get lastQuality() { return lastQuality; } };
   }
 
-  it("requests video-only <=1280x720 ideal 2 fps, keeps 1080p at q0.82 within the 384 KiB budget, and stops every track on release", async () => {
+  it("requests video-only <=1280x720 ideal 2 fps, downscales when 100 KiB requires it, and stops every track on release", async () => {
     const rig = browserRig();
     const feed = await acquireBrowserCamera({
       getUserMedia: rig.getUserMedia, document: {} as Document,
@@ -342,11 +343,11 @@ describe("browser camera adapter: mocked getUserMedia, canvas JPEG compression a
     expect(jpg).not.toBeNull();
     expect(jpg!.byteLength).toBeLessThanOrEqual(DOUBAO_AV_JPEG_BUDGET_BYTES);
     expect(isValidDoubaoAvJpeg(jpg!, DOUBAO_AV_JPEG_BUDGET_BYTES)).toBe(true);
-    expect(rig.canvas.width).toBe(1280);
-    expect(rig.canvas.height).toBe(720);
+    expect(rig.canvas.width).toBe(960);
+    expect(rig.canvas.height).toBe(540);
     expect(rig.lastType).toBe("image/jpeg");
-    expect(rig.lastQuality).toBe(0.82);
-    expect(rig.context.drawImage).toHaveBeenCalledWith(rig.video, 0, 0, 1280, 720);
+    expect(rig.lastQuality).toBe(0.36);
+    expect(rig.context.drawImage).toHaveBeenCalledWith(rig.video, 0, 0, 960, 540);
     feed.stop();
     feed.stop();
     expect(rig.track.stop).toHaveBeenCalledTimes(1);

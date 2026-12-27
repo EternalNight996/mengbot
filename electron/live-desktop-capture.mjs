@@ -8,10 +8,10 @@
 // that arrive less than 500 ms apart or while a capture is still running.
 
 export const DESKTOP_CAPTURE_INTERVAL_MS = 500;
-export const DESKTOP_JPEG_BUDGET_BYTES = 384 * 1024;
+export const DESKTOP_JPEG_BUDGET_BYTES = 100 * 1024;
 export const DESKTOP_MAX_WIDTH = 1280;
 export const DESKTOP_MAX_HEIGHT = 720;
-const DESKTOP_QUALITIES = Object.freeze([0.82, 0.66, 0.5, 0.36]);
+const DESKTOP_QUALITIES = Object.freeze([0.78, 0.72, 0.66, 0.6, 0.54, 0.48, 0.42, 0.36]);
 
 /** Fits a screen frame inside the shared <=1280x720 box while keeping its aspect ratio. */
 export function fitDesktopDimensions(width, height, maxWidth = DESKTOP_MAX_WIDTH, maxHeight = DESKTOP_MAX_HEIGHT) {
@@ -118,7 +118,7 @@ export function createDesktopFrameCapture({
         width = nextWidth;
         height = nextHeight;
       }
-      return { ok: false, code: "too-large", reason: "桌面画面无法压缩到每帧 384 KiB 以内，已跳过视频帧。" };
+      return { ok: false, code: "too-large", reason: "桌面画面无法压缩到每帧 100 KiB 以内，已跳过视频帧。" };
     } catch (error) {
       const message = String(error?.message ?? error ?? "");
       const permission = /denied|permission|not authori[sz]ed|not permitted|consent/i.test(message);

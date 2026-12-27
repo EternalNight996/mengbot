@@ -6,7 +6,7 @@ import {
 
 /** Fake nativeImage thumbnail: resizing makes a new image; toJPEG returns deterministic in-memory bytes with JPEG framing. */
 class FakeImage {
-  constructor(width, height, { factor = 0.25, alwaysOversize = false } = {}) {
+  constructor(width, height, { factor = 0.1, alwaysOversize = false } = {}) {
     this.width = width; this.height = height; this.factor = factor; this.alwaysOversize = alwaysOversize;
   }
   getSize() { return { width: this.width, height: this.height }; }
@@ -35,7 +35,7 @@ test("desktop frames fit the shared <=1280x720 box and pick the display under th
   assert.equal(selectDesktopSource([empty], "12"), null);
 });
 
-test("captures the screen under the cursor at <=1280x720, keeps q0.82 within 384 KiB and returns only in-memory JPEG bytes", async () => {
+test("captures the screen under the cursor at <=1280x720, keeps q0.78 within 100 KiB and returns only in-memory JPEG bytes", async () => {
   const calls = [];
   const desktopCapturer = { async getSources(options) { calls.push(options); return [
     { display_id: "10", thumbnail: new FakeImage(1280, 720) },
@@ -50,7 +50,7 @@ test("captures the screen under the cursor at <=1280x720, keeps q0.82 within 384
   assert.equal(frame.displayId, "11");
   assert.equal(frame.width, 1280);
   assert.equal(frame.height, 720);
-  assert.equal(frame.quality, 0.82, "high quality now fits the 384 KiB budget");
+  assert.equal(frame.quality, 0.78, "official q70-80 first choice fits the 100 KiB budget");
   assert.ok(Buffer.isBuffer(frame.image));
   assert.ok(frame.image.length <= DESKTOP_JPEG_BUDGET_BYTES);
   assert.equal(frame.image[0], 0xff); assert.equal(frame.image[1], 0xd8);
@@ -75,7 +75,7 @@ test("prefers the active foreground window over the full screen and excludes Men
   assert.equal(fromWindow.displayId, null);
   assert.equal(fromWindow.width, 800);
   assert.equal(fromWindow.height, 720, "the 1000x900 window keeps its aspect and fills the 720p box");
-  assert.equal(fromWindow.quality, 0.82);
+  assert.equal(fromWindow.quality, 0.78);
   now += DESKTOP_CAPTURE_INTERVAL_MS;
   const screenFallback = createDesktopFrameCapture({
     desktopCapturer: { async getSources() { return [float, screenSource]; } }, screen, now: () => now,
@@ -92,7 +92,8 @@ test("tight budgets shrink resolution after trying every quality; an impossible 
   const frame = await underTightBudget.capture();
   assert.equal(frame.ok, true);
   assert.ok(frame.width < 1280 && frame.height < 720);
-  assert.equal(frame.width, 720); assert.equal(frame.height, 405);
+  assert.equal(frame.width, 960); assert.equal(frame.height, 540);
+  assert.equal(frame.quality, 0.54);
   assert.ok(frame.image.length <= 30 * 1024);
   const impossible = createDesktopFrameCapture({ desktopCapturer: { async getSources() { return [{ display_id: "1", thumbnail: new FakeImage(1280, 720, { alwaysOversize: true }) }]; } }, screen });
   const none = await impossible.capture();

@@ -9,7 +9,7 @@ import { DOUBAO_AV_JPEG_BUDGET_BYTES, encodeDoubaoAvBase64, isValidDoubaoAvJpeg 
 export const LIVE_CAMERA_MIN_INTERVAL_MS = 500;
 export const LIVE_CAMERA_MAX_WIDTH = 1280;
 export const LIVE_CAMERA_MAX_HEIGHT = 720;
-const CAMERA_QUALITIES: readonly number[] = [0.82, 0.66, 0.5, 0.36];
+const CAMERA_QUALITIES: readonly number[] = [0.78, 0.72, 0.66, 0.6, 0.54, 0.48, 0.42, 0.36];
 
 export type LiveCameraState = "starting" | "on" | "off" | "denied" | "unavailable" | "error";
 

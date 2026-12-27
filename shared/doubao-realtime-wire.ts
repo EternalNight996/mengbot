@@ -21,9 +21,8 @@ export const DOUBAO_AV_AUDIO_CHUNK_BYTES = 640;
 /** Highest frame rate the AV page allows (string on the wire). Excess frames are dropped by the gateway. */
 export const DOUBAO_AV_VIDEO_FRAME_RATE = "2";
 export const DOUBAO_AV_VIDEO_FRAME_FORMAT = "JPEG";
-/** Self-imposed app budget after Base64 decoding, not a documented vendor quota. Raised from 100 KiB so a 720p
- * desktop frame keeps high JPEG quality (readable window text) instead of being compressed to q0.36. */
-export const DOUBAO_AV_JPEG_BUDGET_BYTES = 384 * 1024;
+/** Official recommended frame budget (~100 KiB raw JPEG, ~130 KiB Base64), enforced locally after decoding. */
+export const DOUBAO_AV_JPEG_BUDGET_BYTES = 100 * 1024;
 /** Self-imposed cap on one decoded downlink PCM delta; protects the server from unbounded JSON. */
 export const DOUBAO_AV_MAX_DOWNLINK_AUDIO_BYTES = 256 * 1024;
 /** Self-imposed bound on operator instructions sent to the model. */
