@@ -97,6 +97,10 @@ export interface AiCatalogModel {
   readiness?: ModelReadiness;
   /** The vendor the gateway attributes the model to, for its icon ("deepseek", "bytedance"). */
   vendor?: string;
+  /** Gateway use-case id, label and order for call rows (native camera vs pure voice vs desktop action). */
+  purpose?: string;
+  purposeLabel?: string;
+  purposeOrder?: number;
 }
 
 export interface AiCatalogCapabilities {
@@ -552,6 +556,10 @@ function catalogModels(catalog: AiCatalogInput, capability: AiCapabilityId): AiM
       priority: capability === "chat" && entry.id === "mb:deepseek-v4-1-flash-261214" && gatewayReadiness && readiness?.state === "verified" && !upstreamOff ? -1 : index,
       operation: entry.operation,
       ...(entry.price ? { priceLabel: entry.price } : {}),
+      // Purpose metadata is part of the call shelf contract; keep it through the catalog -> picker transform.
+      ...(typeof entry.purpose === "string" && entry.purpose ? { purpose: entry.purpose } : {}),
+      ...(typeof entry.purposeLabel === "string" && entry.purposeLabel ? { purposeLabel: entry.purposeLabel } : {}),
+      ...(typeof entry.purposeOrder === "number" && Number.isFinite(entry.purposeOrder) ? { purposeOrder: entry.purposeOrder } : {}),
     };
   });
 }

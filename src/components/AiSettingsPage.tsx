@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import type { AggregateUsage } from "@/lib/aggregate-quota";
 import { remainingCny } from "@/lib/aggregate-quota";
 import type { AiCapabilityChoice, AiCapabilityId, AiSettingsView } from "../../shared/ai-settings";
+import type { LiveUseCaseView } from "../../shared/live-call-wire";
 import {
   CAPABILITY_DESCRIPTION_KEY, CAPABILITY_LABEL_KEY, CAPABILITY_ORDER, aggregateUsableCapabilities, aggregateCanTakeover,
   capabilityModels, catalogRows, choiceForMode, modelGroups, normalizeAiCatalog, normalizeAiSettingsView, pickerOptions, purposeGroups, resolveAiSelection, takeoverOffPatch,
@@ -194,11 +195,15 @@ function priceOf(model: ModelAvailability): string {
 }
 
 /** The model dropdown of one capability: exported so a test can drive it without the whole page. */
-export function ModelSelect({ capability, value, options, onChange }: {
+export function ModelSelect({ capability, value, options, onChange, liveUseCases = [], actionBrainModel, onActionBrainModelChange }: {
   capability: AiCapabilityId;
   value: string;
   options: ModelAvailability[];
   onChange: (value: string) => void;
+  /** Call capability only: gateway desktop-control use case so all three realtime groups show in one picker. */
+  liveUseCases?: readonly LiveUseCaseView[];
+  actionBrainModel?: string;
+  onActionBrainModelChange?: (model: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   // Closed by default: a model whose upstream is not open yet is findable, never a silent choice.
@@ -212,6 +217,9 @@ export function ModelSelect({ capability, value, options, onChange }: {
   // so the rows underneath hold a model name and its price and nothing repeated.
   const { selectable, upstreamClosed } = pickerOptions(options);
   const sections = modelGroups(selectable);
+  const actionUseCase = capability === "call"
+    ? liveUseCases.find((group) => group.id === "voice_assistant_desktop_control" || group.kind === "voice_assistant_with_action_models")
+    : undefined;
   const option = (model: ModelAvailability, recommended: boolean) => {
     const price = priceOf(model);
     return (
@@ -297,7 +305,28 @@ export function ModelSelect({ capability, value, options, onChange }: {
                 : index === 0))}
             </div>
           ))}
-          {selectable.length === 0 && <p className="px-3 py-2 text-[11.5px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
+          {actionUseCase && actionUseCase.models.length > 0 && (
+            <div data-ai-option-section="voice_assistant_desktop_control" className="mt-1 border-t border-hairline/40 pt-1">
+              <div className="flex items-center justify-between gap-2 px-2.5 pb-0.5 pt-1 text-[10.5px] font-medium text-ink-tertiary">
+                <span className="min-w-0 truncate">{actionUseCase.title}</span><span className="shrink-0 tabular-nums">{actionUseCase.models.length}</span>
+              </div>
+              {actionUseCase.models.map((model) => (
+                <button key={model.model} type="button" role="option" aria-selected={actionBrainModel === model.model} data-ai-action-model={model.model}
+                  disabled={!model.available || !onActionBrainModelChange}
+                  onClick={() => { onActionBrainModelChange?.(model.model); setOpen(false); }}
+                  className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-raised disabled:opacity-50", actionBrainModel === model.model && "bg-accent/10")}>
+                  <span className="grid size-6 shrink-0 place-items-center rounded-md bg-raised text-ink-secondary"><Monitor size={13} aria-hidden="true" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12px] text-ink">{model.label ?? model.model}</span>
+                    <span className="mt-0.5 block truncate text-[10.5px] text-ink-tertiary">{model.available ? (model.price ?? "") : (model.reason ?? "当前不可用")}</span>
+                  </span>
+                  {actionBrainModel === model.model && <Check size={13} aria-hidden="true" className="shrink-0 text-accent-text" />}
+                </button>
+              ))}
+              <div className="px-2.5 pb-1 pt-0.5 text-[10.5px] leading-4 text-ink-tertiary">语音助手切到桌面控制时由该模型规划操作，不直接接听实时语音。</div>
+            </div>
+          )}
+          {selectable.length === 0 && !actionUseCase && <p className="px-3 py-2 text-[11.5px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
           {upstreamClosed.length > 0 && (
             <div className="mt-1 border-t border-hairline/40 pt-1">
               <button type="button" data-ai-unavailable-group="" aria-expanded={showClosed}
@@ -659,6 +688,20 @@ const speechRouting = useSpeechRouting(state.config);
       dispatch({ type: "setModel", botId: bot.id, selection: target, updateBotDefault: true });
     }
   }, [ai.assigned, ai.caps, saveAi, state, dispatch, takeoverActive, modelFor]);
+
+  const saveActionBrainModel = useCallback(async (model: string) => {
+    setBusy("models");
+    setNote(null);
+    try {
+      const body = await api<{ live: NonNullable<ConfigStatus["live"]> }>("/api/live/settings", { method: "PATCH", body: JSON.stringify({ actionBrainModel: model }) });
+      if (state.config) dispatch({ type: "configStatus", config: { ...state.config, live: body.live } });
+      setNote(`桌面控制模型已切换：${model}`);
+    } catch (saveError) {
+      setNote(saveError instanceof Error ? saveError.message : String(saveError));
+    } finally {
+      setBusy(null);
+    }
+  }, [state.config, dispatch]);
 
   const toggleForceTakeover = useCallback(async (enabled: boolean) => {
     if (enabled) {
@@ -1111,6 +1154,9 @@ const speechRouting = useSpeechRouting(state.config);
                     value={fixed ? (choice?.modelId ?? "") : "auto"}
                     options={options}
                     onChange={pick}
+                    liveUseCases={state.config?.live?.useCases ?? []}
+                    actionBrainModel={state.config?.live?.actionBrain?.model}
+                    onActionBrainModelChange={(model) => void saveActionBrainModel(model)}
                   />
                 ) : <p className="mt-1.5 rounded-lg border border-hairline/40 bg-card px-2.5 py-1.5 text-[11px] text-ink-tertiary">{aggregateHealthy ? t("settings.ai.capabilityDisabledHint") : t("settings.ai.noAggregate")}</p>}
                 {available && options.length === 0 && <p className="mt-1 text-[11px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
