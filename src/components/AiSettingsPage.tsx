@@ -20,6 +20,7 @@ import { botSelectionForModel, planGlobalApply } from "@/lib/ai-global-apply";
 import { ownModelOptions } from "@/lib/own-model-options";
 import { MODEL_TYPES_CHANGED_EVENT } from "@/lib/model-types";
 import { ClaudeMark, CodexMark, DeepSeekMark, GrokMark, KimiMark, QwenMark } from "./ProviderIcons";
+import { Select } from "./Select";
 import { OwnModelProviders } from "./own/OwnModelProviders";
 import { UnifiedModelRegistryPanel } from "./own/UnifiedModelRegistryPanel";
 import { ImageModelSettings } from "./ImageModelSettings";
@@ -660,6 +661,20 @@ const speechRouting = useSpeechRouting(state.config);
     }
   }, [ai.assigned, ai.caps, saveAi, state, dispatch, takeoverActive, modelFor]);
 
+  const saveActionBrainModel = useCallback(async (model: string) => {
+    setBusy("models");
+    setNote(null);
+    try {
+      const body = await api<{ live: NonNullable<ConfigStatus["live"]> }>("/api/live/settings", { method: "PATCH", body: JSON.stringify({ actionBrainModel: model }) });
+      if (state.config) dispatch({ type: "configStatus", config: { ...state.config, live: body.live } });
+      setNote(`桌面控制模型已切换：${model}`);
+    } catch (saveError) {
+      setNote(saveError instanceof Error ? saveError.message : String(saveError));
+    } finally {
+      setBusy(null);
+    }
+  }, [state.config, dispatch]);
+
   const toggleForceTakeover = useCallback(async (enabled: boolean) => {
     if (enabled) {
       // Ask the gateway now, not the catalogue on screen: zero usable capabilities must never reach
@@ -1114,6 +1129,36 @@ const speechRouting = useSpeechRouting(state.config);
                   />
                 ) : <p className="mt-1.5 rounded-lg border border-hairline/40 bg-card px-2.5 py-1.5 text-[11px] text-ink-tertiary">{aggregateHealthy ? t("settings.ai.capabilityDisabledHint") : t("settings.ai.noAggregate")}</p>}
                 {available && options.length === 0 && <p className="mt-1 text-[11px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
+                {capability === "call" && available && (() => {
+                  const live = state.config?.live;
+                  const group = live?.useCases?.find((item) => item.id === "voice_assistant_desktop_control" || item.kind === "voice_assistant_with_action_models");
+                  const desktopModels = group?.models ?? live?.actionBrain?.models ?? [];
+                  if (!desktopModels.length) return null;
+                  return (
+                    <div data-ai-desktop-control className="mt-1.5 rounded-lg border border-hairline/40 bg-card px-2.5 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11.5px] font-medium text-ink-secondary">实时语音助手切换桌面控制</span>
+                        <span className="shrink-0 text-[10.5px] text-ink-tertiary">不接听语音</span>
+                      </div>
+                      <Select
+                        size="sm"
+                        className="mt-1 w-full"
+                        data-ai-desktop-control-select
+                        aria-label="实时语音助手切换桌面控制模型"
+                        value={live?.actionBrain?.model ?? desktopModels[0]?.model ?? ""}
+                        disabled={busy !== null}
+                        onChange={(event) => void saveActionBrainModel(event.target.value)}
+                      >
+                        {desktopModels.map((model) => (
+                          <option key={model.model} value={model.model} disabled={!model.available}>
+                            {model.label ?? model.model}{model.available ? "" : "（不可用）"}
+                          </option>
+                        ))}
+                      </Select>
+                      <div className="mt-1 text-[10.5px] leading-4 text-ink-tertiary">语音助手切到桌面控制时由该模型规划操作，与上面的通话线路分开选择。</div>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
