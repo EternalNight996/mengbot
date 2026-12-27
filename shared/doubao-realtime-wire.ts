@@ -261,9 +261,11 @@ export function readDoubaoAvEvent(raw: unknown): DoubaoAvEvent | null {
   const responseBase = responseId ? { responseId } : {};
   switch (type) {
     case "session.created": {
-      // session.created carries its payload under event.session; no top-level fallback is accepted.
+      // The published SeedRealtime wire puts session at the top level ({type, session:{id}}); older direct
+      // captures/tests wrap it once more under event.session. Accept both documented shapes, but never an id
+      // floating at the top level without a session object.
       const envelope = isRecord(value.event) ? value.event : undefined;
-      const session = envelope && isRecord(envelope.session) ? envelope.session : undefined;
+      const session = isRecord(value.session) ? value.session : envelope && isRecord(envelope.session) ? envelope.session : undefined;
       const id = session && typeof session.id === "string" ? session.id.trim() : "";
       if (!id || id.length > 256) return { kind: "invalid", type, reason: "missing_session_id" };
       return { kind: "ready", sessionId: id };

@@ -145,7 +145,8 @@ describe("Doubao Realtime AV wire contract", () => {
     expect(failure(() => doubaoAvMuteInput(true, "")).code).toBe("invalid_event_id");
   });
 
-  it("recognises readiness only from a non-empty nested session.created id", () => {
+  it("recognises readiness from a non-empty top-level or legacy nested session.created id", () => {
+    expect(readDoubaoAvEvent(JSON.stringify({ type: "session.created", event_id: "evt_1", session: { id: "  sess_top  " } }))).toEqual({ kind: "ready", sessionId: "sess_top" });
     expect(readDoubaoAvEvent("{\"type\":\"session.created\",\"event\":{\"session\":{\"id\":\"  sess_1  \"}}}")).toEqual({ kind: "ready", sessionId: "sess_1" });
     for (const session of [{}, { id: "" }, { id: "   " }, { id: 12 }, { id: "x".repeat(257) }, null]) {
       expect(readDoubaoAvEvent(JSON.stringify({ type: "session.created", session, id: "top-level-must-not-be-used" }))).toEqual({ kind: "invalid", type: "session.created", reason: "missing_session_id" });
