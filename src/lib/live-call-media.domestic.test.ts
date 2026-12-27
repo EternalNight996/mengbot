@@ -10,8 +10,9 @@ const fakes = vi.hoisted(() => ({
 
 vi.mock("./live-domestic-call", () => ({ openDomesticAudio: fakes.open }));
 
-import { cancelLiveTask, continueWaitingLiveTask, hangUpLiveCall, interruptLiveCall, isLiveCallRunning, liveMedia, resetLiveMedia, setLiveCameraEnabled, setLiveMuted, startLiveCall } from "./live-call-media";
+import { cancelLiveTask, configureLiveMedia, continueWaitingLiveTask, hangUpLiveCall, interruptLiveCall, isLiveCallRunning, liveMedia, resetLiveMedia, setLiveCameraEnabled, setLiveMuted, startLiveCall } from "./live-call-media";
 import { liveTaskCopy, type LiveTaskEvent } from "../../shared/live-feedback";
+import { ApiError } from "@/state/store";
 
 beforeEach(() => {
   vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
@@ -42,6 +43,38 @@ async function startDomestic(): Promise<DomesticAudioHandlers> {
   expect(fakes.handlers).not.toBeNull();
   return fakes.handlers!;
 }
+
+describe("choosing the audio channel from server-resolved routing", () => {
+  it("reroutes a stale WebRTC start to the China-hosted provider instead of showing the transport mismatch", async () => {
+    const track = { enabled: true, stopped: false, stop() { this.stopped = true; } };
+    const peer = {
+      iceGatheringState: "complete", localDescription: null as { type: string; sdp: string } | null,
+      addTrack() {}, createDataChannel() { return {}; },
+      async createOffer() { return { type: "offer", sdp: "v=0" }; },
+      async setLocalDescription(description: { type: string; sdp: string }) { this.localDescription = description; },
+      addEventListener() {}, removeEventListener() {}, close() {},
+    };
+    const message = "This Live call is set to a China-hosted provider, which opens its own audio channel rather than this WebRTC session. Update MengBot, or pick a GPT-Live provider in Settings → API keys → Voice and calls.";
+    const request = vi.fn(async (path: string) => {
+      if (path === "/api/live/session") throw new ApiError(message, 501, { error: message }, message);
+      if (path === "/api/config") return { live: { configured: true, provider: "mengbot" } };
+      throw new Error(`unexpected ${path}`);
+    });
+    configureLiveMedia({
+      getUserMedia: async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }) as unknown as MediaStream,
+      createPeer: () => peer as unknown as RTCPeerConnection,
+      request: request as never, playRemote() {}, stopRemote() {}, iceTimeoutMs: 50,
+    });
+
+    // The caller's local config was not hydrated yet, so it asked for the default WebRTC channel.
+    await startLiveCall({ botId: "b1", threadId: "t1" });
+    expect(request.mock.calls.map(([path]) => path)).toEqual(["/api/live/session", "/api/config"]);
+    expect(fakes.open).toHaveBeenCalledTimes(1);
+    expect(fakes.open.mock.calls[0]![0]).toEqual({ botId: "b1", threadId: "t1" });
+    expect(liveMedia()).toMatchObject({ phase: "starting", botId: "b1", threadId: "t1", notice: null, video: { available: true } });
+    expect(track.stopped).toBe(true);
+  });
+});
 
 describe("a China-hosted call's non-terminal transport states", () => {
   it("maps reconnecting/reconnected/repeated-ready/warnings into visible call state without finishing, dropping or reinitializing the call", async () => {

@@ -11,7 +11,7 @@ import type { LiveTaskEvent } from "../../shared/live-feedback";
 import { EMPTY_LIVE_DIALOG, applyLiveTranscript, interruptLiveDialog, type LiveDialogState } from "./live-dialog";
 import { SILENT_LEVELS, audioRms, normalizeAudioLevel, type OrbLevels } from "./jarvis-orb-state";
 import { liveCaptureConstraints } from "./live-audio-dsp";
-import type { DomesticLiveProviderId } from "../../shared/live-providers";
+import { domesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers";
 import { isInsufficientBalanceReason } from "../../shared/live-call-wire";
 import { LIVE_VIDEO_OFF, liveVideoStatusOfCamera, type DesktopFrameCapture, type LiveCameraState, type LiveVideoSource, type LiveVideoState } from "./live-camera";
 
@@ -805,6 +805,20 @@ export async function startLiveCall(target: { botId: string; threadId: string },
     const body = error instanceof ApiError ? (error.body as { needsKey?: boolean; activeCall?: LiveCallState } | undefined) : undefined;
     if (state.callId) void endOnServer(state.callId);
     release();
+    // The client store can lag the server right after boot and omit live.provider. The server refused WebRTC because
+    // the call it resolved is China-hosted: re-read that same /api/config and continue on its own audio channel
+    // instead of showing an English transport-mismatch error.
+    const raw = error instanceof ApiError ? (error.rawMessage ?? error.message) : error instanceof Error ? error.message : "";
+    if (error instanceof ApiError && error.status === 501 && raw.includes("opens its own audio channel rather than this WebRTC session")) {
+      try {
+        const fresh = await deps.request<{ live?: { provider?: unknown } }>("/api/config");
+        const domestic = domesticLiveProvider(fresh?.live?.provider)?.id;
+        if (domestic && mine === generation) {
+          domesticProvider = domestic;
+          return startDomesticLiveCall(target, domestic);
+        }
+      } catch { /* fall through to the original refusal */ }
+    }
     if (body?.needsKey) return set({ ...IDLE, needsKey: true, botId: target.botId, threadId: target.threadId });
     if (body?.activeCall) return set({ ...IDLE, phase: "failed", botId: target.botId, threadId: target.threadId, busyWith: body.activeCall, notice: busyText(body.activeCall) });
     const failed = { ...IDLE, phase: "failed" as const, botId: target.botId, threadId: target.threadId };
