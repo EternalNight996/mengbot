@@ -278,3 +278,19 @@ describe("manual Camera/Desktop requests select SeedRealtime only for that call 
     expect(liveDomesticSettings(liveConfigForManualVideo(direct, "camera"))).toBeNull();
   });
 });
+
+describe("a chat model pinned as the call line is reported as not wired, never in effect", () => {
+  it("fails live setup with the no-realtime-route message and offers no fallback target", () => {
+    setAiCatalogForTesting(gatewayCatalog(), "aggregate");
+    for (const model of ["qwen4-35b-a3b", "doubao-seed-2-2-turbo-261215"]) {
+      const cfg = config({ caps: fixedCall(model) });
+      expect(liveDomesticSettings(cfg)).toBeNull();
+      const settings = liveCallSettings(cfg);
+      expect(settings.setupProblem).toContain("该通话模型没有在网关实时目录中声明可用线路");
+      expect(settings.configured).toBe(false);
+    }
+    // A real relay pin in the same catalogue still configures normally.
+    expect(liveSettingsFor(config({ caps: fixedCall(DUPLEX_MODEL) })).configured).toBe(true);
+  });
+});
+

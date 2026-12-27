@@ -141,7 +141,8 @@ function reasonOf(selection: ResolvedAiSelection): string {
     : selection.reason === "auto-own" ? "settings.ai.reason.auto.own"
       : selection.reason === "fixed" ? "settings.ai.reason.fixed"
         : selection.reason === "unknown-fixed" ? "settings.ai.reason.unknown"
-          : "settings.ai.reason.none");
+          : selection.reason === "not-wired" ? "settings.ai.modelNotWired"
+            : "settings.ai.reason.none");
 }
 
 function noteOf(model: ModelAvailability): string {
@@ -150,6 +151,7 @@ function noteOf(model: ModelAvailability): string {
   if (model.note === "balance") return t("settings.ai.balanceUnknown");
   if (model.note === "not-connected") return t("settings.ai.notConnected");
   if (model.note === "unknown-fixed") return t("settings.ai.modelUnavailable");
+  if (model.note === "not-wired") return t("settings.ai.modelNotWired");
   return t("settings.ai.unconnected");
 }
 
@@ -601,7 +603,9 @@ const speechRouting = useSpeechRouting(state.config);
       const choice = ai.caps[capability];
       if (choice?.mode !== "fixed" || !choice.modelId) continue;
       const { models, selection } = modelFor(capability);
-      if (selection.status !== "unavailable" || !models.some((model) => model.connected)) continue;
+      // A listed call model that simply has no realtime relay is the person's explicit pick: report the
+      // not-wired error on screen instead of silently rewriting it to automatic.
+      if (selection.status !== "unavailable" || selection.reason === "not-wired" || !models.some((model) => model.connected)) continue;
       caps = caps ?? { ...ai.caps };
       caps[capability] = choiceForMode(capability, "auto");
       stale.push(`${capability}:${choice.modelId}`);
@@ -627,6 +631,15 @@ const speechRouting = useSpeechRouting(state.config);
   }, [ai.caps.chat, globalApply.target, modelFor]);
 
   const updateCap = useCallback(async (capability: AiCapabilityId, choice: AiCapabilityChoice, message: string) => {
+    // The merged call list still shows desktop-action/chat models, but picking one of them as the call
+    // line is refused with an error: they have no realtime relay and are never silently replaced.
+    if (capability === "call" && choice.mode === "fixed" && choice.modelId) {
+      const picked = modelFor("call").models.find((model) => model.id === choice.modelId);
+      if (picked?.callSupported === false) {
+        setNote(t("settings.ai.modelNotWired"));
+        return;
+      }
+    }
     if (capability === "chat" && choice.mode === "fixed" && choice.modelId) {
       const picked = modelFor("chat").models.find((model) => model.id === choice.modelId);
       const unavailable = picked?.readiness !== undefined && picked.readiness.applicable !== false && picked.readiness.source !== "not_applicable"
@@ -1168,7 +1181,7 @@ const speechRouting = useSpeechRouting(state.config);
     const pinnedName = pinned ? nameOf(pinned) : t("settings.ai.noModel");
     const connected = models.filter((model) => model.connected);
     const disconnected = models.filter((model) => !model.connected);
-    const reason = selection.status === "unavailable" ? (selection.model?.note === "unknown-fixed" ? t("settings.ai.modelNotWired") : t("settings.ai.fixedUnavailable")) : reasonOf(selection);
+    const reason = selection.status === "unavailable" ? (selection.reason === "not-wired" || selection.model?.note === "unknown-fixed" || selection.model?.note === "not-wired" ? t("settings.ai.modelNotWired") : t("settings.ai.fixedUnavailable")) : reasonOf(selection);
     return (
       <>
         <Back onBack={() => setView("home")} />

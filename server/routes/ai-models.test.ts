@@ -421,9 +421,12 @@ describe("one merged call shelf without call types", () => {
     const callRows = [{ id: "mb:doubao-seed-duplex-1.2.6.1", model: "doubao-seed-duplex-1.2.6.1", operation: "call", available: true }];
     const merged = mergeDesktopActionCallRows(chatRows, callRows, new Set(["doubao-seed-2-2-turbo-261215", "qwen4-35b-a3b", "doubao-seed-duplex-1.2.6.1"]));
     expect(merged.map((row) => row.id)).toEqual(["mb:doubao-seed-duplex-1.2.6.1", "mb:doubao-seed-2-2-turbo-261215", "mb:qwen4-35b-a3b"]);
-    expect(merged[1]).toMatchObject({ operation: "call", available: true, price: "¥3.00/M · ¥15.00/M" });
-    expect(merged[2]).toMatchObject({ operation: "call", available: true });
+    expect(merged[1]).toMatchObject({ operation: "call", callSupported: false, available: true, price: "¥3.00/M · ¥15.00/M" });
+    expect(merged[2]).toMatchObject({ operation: "call", callSupported: false, available: true });
+    // The realtime relay row is not marked unsupported, and the chat shelf copy keeps no call flag.
+    expect(merged[0]).not.toHaveProperty("callSupported");
     expect(chatRows[0]).toMatchObject({ operation: "chat" });
+    expect(chatRows[0]).not.toHaveProperty("callSupported");
     expect(merged).toHaveLength(3);
   });
 

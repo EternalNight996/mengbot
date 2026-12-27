@@ -280,7 +280,9 @@ export function mergeDesktopActionCallRows(
     const model = typeof row.model === "string" ? row.model : "";
     if (!model || !actionIds.has(model) || seen.has(model)) continue;
     seen.add(model);
-    merged.push({ ...row, operation: "call" });
+    // These rows have no realtime relay driver: keep them listed and selectable, but mark them so the
+    // UI never reports them as an effective call line and the call start reports not-wired.
+    merged.push({ ...row, operation: "call", callSupported: false });
   }
   return merged;
 }

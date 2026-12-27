@@ -71,6 +71,8 @@ export interface AiModel {
   purposeLabel?: string;
   purposeOrder?: number;
   operation?: "chat" | "image" | "video" | "call" | "tts" | "asr" | "judge";
+  /** Call rows only: false when a desktop-action/chat model is listed in the call picker without a realtime relay. */
+  callSupported?: boolean;
 }
 
 export interface AiCatalogModel {
@@ -101,6 +103,8 @@ export interface AiCatalogModel {
   purpose?: string;
   purposeLabel?: string;
   purposeOrder?: number;
+  /** Call rows only: false when a desktop-action/chat model is merged into the call list without a realtime relay. */
+  callSupported?: boolean;
 }
 
 export interface AiCatalogCapabilities {
@@ -353,7 +357,7 @@ export interface ModelAvailability extends AiModel {
   /** True only for an aggregate row with recent real-traffic verification. Own rows keep their own connection rule. */
   verified?: boolean;
   /** A code when disconnected, or when the aggregate has not opened this capability. */
-  note?: "balance" | "not-connected" | "plan-off" | "not-configured" | "unknown-fixed" | "upstream-off";
+  note?: "balance" | "not-connected" | "plan-off" | "not-configured" | "unknown-fixed" | "not-wired" | "upstream-off";
 }
 
 function aggregateReady(usage: AggregateUsage | null | undefined): boolean {
@@ -560,6 +564,7 @@ function catalogModels(catalog: AiCatalogInput, capability: AiCapabilityId): AiM
       ...(typeof entry.purpose === "string" && entry.purpose ? { purpose: entry.purpose } : {}),
       ...(typeof entry.purposeLabel === "string" && entry.purposeLabel ? { purposeLabel: entry.purposeLabel } : {}),
       ...(typeof entry.purposeOrder === "number" && Number.isFinite(entry.purposeOrder) ? { purposeOrder: entry.purposeOrder } : {}),
+      ...(entry.callSupported === false ? { callSupported: false } : {}),
     };
   });
 }
@@ -646,7 +651,7 @@ export function capabilityModels(
   return listed.filter((model) => !switchedOff.has(model.id)).sort((a, b) => Number(b.connected) - Number(a.connected) || healthRank(a) - healthRank(b) || a.priority - b.priority);
 }
 
-export type SelectionReason = "auto-mengbot" | "auto-own" | "fixed" | "unknown-fixed" | "fixed-unavailable" | "none";
+export type SelectionReason = "auto-mengbot" | "auto-own" | "fixed" | "unknown-fixed" | "fixed-unavailable" | "not-wired" | "none";
 
 /**
  * The rows a picker may really offer. A row that cannot answer is not a choice: a MengBot model whose
@@ -690,18 +695,26 @@ export function resolveAiSelection(
     if (!asListed.connected) {
       return { status: "unavailable", fixedId: choice.modelId, model: asListed, reason: "fixed-unavailable" };
     }
+    // A desktop-action/chat model merged into the call list has no realtime relay: it stays listed
+    // for picking, but a fixed choice on it is reported as not wired instead of "in effect".
+    if (capability === "call" && asListed.callSupported === false) {
+      return { status: "unavailable", fixedId: choice.modelId, model: { ...asListed, note: "not-wired" }, reason: "not-wired" };
+    }
     return { status: "fixed", model: asListed, reason: "fixed" };
   }
+  // Automatic selection for call only considers real realtime relays: merged desktop-action rows
+  // are manual choices and must never be named as the model that answers a call by default.
+  const candidates = capability === "call" ? models.filter((model) => model.callSupported !== false) : models;
   // Auto/head-choice only accepts aggregate rows verified by recent real traffic; own rows keep
   // their existing configured/connected rule. Unknown aggregate rows stay manually selectable.
-  const verifiedOrOwn = models.filter((model) => model.connected && (model.source !== "mengbot"
+  const verifiedOrOwn = candidates.filter((model) => model.connected && (model.source !== "mengbot"
     || (model.readiness?.applicable !== false && model.readiness?.source !== "not_applicable" && model.readiness?.state === "verified")));
   const hasVerifiedAggregate = verifiedOrOwn.some((model) => model.source === "mengbot");
   // Non-gateway capabilities keep their legacy automatic rule. Legacy apikey rows without readiness
   // do too for rolling upgrades; both stay unverified (no badge/head priority). Explicit gateway-
   // applicable `unknown` from a current server never enters this fallback.
   const legacyAggregate = hasVerifiedAggregate ? []
-    : models.filter((model) => model.connected && model.source === "mengbot" && (
+    : candidates.filter((model) => model.connected && model.source === "mengbot" && (
       model.readiness?.applicable === false || model.readiness?.source === "not_applicable"
       || (model.readiness?.source === "legacy" && model.readiness.routeReady === true)));
   const available = (hasVerifiedAggregate ? verifiedOrOwn : [...verifiedOrOwn, ...legacyAggregate])
