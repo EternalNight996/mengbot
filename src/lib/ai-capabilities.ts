@@ -66,6 +66,9 @@ export interface AiModel {
   why?: string;
   /** This row came from the compiled fallback, not the aggregate's live catalogue. */
   offline?: boolean;
+  /** Call rows only: native audio/video conversation vs pure-voice assistant control. */
+  purpose?: string;
+  purposeLabel?: string;
   operation?: "chat" | "image" | "video" | "call" | "tts" | "asr" | "judge";
 }
 
@@ -742,5 +745,23 @@ export interface ModelGroup {
 export function modelGroups(models: readonly ModelAvailability[]): ModelGroup[] {
   return MODEL_GROUP_ORDER
     .map((source) => ({ source, models: models.filter((model) => model.source === source) }))
+    .filter((group) => group.models.length > 0);
+}
+
+/** One purpose section for call models; keeps the native video line separate from pure-voice assistant lines. */
+export interface ModelPurposeGroup {
+  purpose: string;
+  label: string;
+  models: ModelAvailability[];
+}
+
+/** Groups call models by declared purpose, in the order native audio/video, pure-voice assistant, then unknown. */
+export function purposeGroups(models: readonly ModelAvailability[]): ModelPurposeGroup[] {
+  const order = ["native-video", "voice-assistant", ""];
+  return order
+    .map((purpose) => {
+      const rows = models.filter((model) => (model.purpose ?? "") === purpose);
+      return { purpose, label: rows.find((model) => model.purposeLabel)?.purposeLabel ?? "", models: rows };
+    })
     .filter((group) => group.models.length > 0);
 }

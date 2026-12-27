@@ -1,6 +1,6 @@
 // Live calls' settings in config.json: schema, type and environment overrides, kept out of server/config.ts.
 import { z } from "zod";
-import type { LiveRole } from "../../shared/live-call-wire.ts";
+import { LIVE_ACTION_BRAIN_MODEL_IDS, type LiveActionBrainModelId, type LiveRole } from "../../shared/live-call-wire.ts";
 import { domesticLiveProvider, DOMESTIC_LIVE_PROVIDERS, isDomesticLiveProvider, type DomesticLiveProviderId } from "../../shared/live-providers.ts";
 import { LIVE_CALL_HISTORY_CHARS_MAX, LIVE_CALL_HISTORY_TURNS_MAX } from "../../shared/live-memory.ts";
 
@@ -66,8 +66,10 @@ export const liveConfigSchema = z.object({
   callFollowUp: z.enum(["steer", "queue"]).optional(),
   // Camera mode: off unless explicitly enabled. On, the MengBot aggregate uses SeedRealtime and declares video in its first frame.
   cameraMode: z.boolean().optional(),
-  // Live action brain: absent/auto uses the catalogued Seed2.2 for action turns; off explicitly keeps the bot's own model.
+  // Live action brain: absent/auto uses the selected Seed chat model for action turns; off explicitly keeps the bot's own model.
   actionBrain: z.enum(["auto", "off"]).optional(),
+  // Desktop-control model chosen for realtime voice assistant action turns (Seed2.2 / 2.1 Pro / Evolving / 2.1 Lite).
+  actionBrainModel: z.enum(LIVE_ACTION_BRAIN_MODEL_IDS).optional(),
 });
 
 export interface LiveConfig {
@@ -89,8 +91,10 @@ export interface LiveConfig {
   callFollowUp?: "steer" | "queue";
   /** Camera mode; absent/false is pure voice. Only an explicit true selects SeedRealtime with camera support. */
   cameraMode?: boolean;
-  /** Live action brain routing: absent/auto = Seed2.2 from the live directory; off = follow the bot's own selected model. */
+  /** Live action brain routing: absent/auto = the selected Seed action model; off = follow the bot's own selected model. */
   actionBrain?: "auto" | "off";
+  /** Selected desktop-control model for realtime voice assistant action turns; absent defaults to Seed2.2. */
+  actionBrainModel?: LiveActionBrainModelId;
 }
 
 /** Where a key saved now may go: "openai", "azure:<host>", or "domestic:<host>"; null while a host is chosen with no endpoint to tie the key to. */

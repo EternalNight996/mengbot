@@ -10,12 +10,23 @@ import type { AppConfig } from "../config.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import { MENGBOT_OPERATE_TOOL_NAME } from "./live-bridge-tool.ts";
 import {
+  LIVE_ACTION_BRAIN_MODELS, LIVE_ACTION_BRAIN_MODEL_IDS,
+  type LiveActionBrainModelId, type LiveActionBrainModelOption,
+} from "../../shared/live-call-wire.ts";
+import {
   MODEL_DIRECTORY_FAILURE_TTL_MS, MODEL_DIRECTORY_TIMEOUT_MS, MODEL_DIRECTORY_TTL_MS, defaultModelDirectorySource,
   type ModelDirectoryEntry, type ModelDirectorySource, type ModelPricing,
 } from "../model-catalog/model-directory.ts";
 
-/** The commercial Seed2.2 action model requested for Live computer-use turns. It is a selector, never a fallback. */
-export const ACTION_BRAIN_MODEL_ID = "doubao-seed-2-2-turbo-261215";
+/** Default commercial Seed2.2 action model; all four Seed chat models are selectable desktop-control brains. */
+export const ACTION_BRAIN_MODEL_IDS = LIVE_ACTION_BRAIN_MODEL_IDS;
+export const ACTION_BRAIN_MODELS = LIVE_ACTION_BRAIN_MODELS;
+export const ACTION_BRAIN_MODEL_ID: LiveActionBrainModelId = LIVE_ACTION_BRAIN_MODEL_IDS[0];
+export function actionBrainModelId(cfg: Pick<AppConfig, "live">): LiveActionBrainModelId {
+  const asked = cfg.live?.actionBrainModel;
+  return typeof asked === "string" && (ACTION_BRAIN_MODEL_IDS as readonly string[]).includes(asked)
+    ? asked as LiveActionBrainModelId : ACTION_BRAIN_MODEL_ID;
+}
 export const ACTION_BRAIN_OFFERS_URL = "https://apikey.mengbot.com.cn/api/mb/offers";
 export const ACTION_BRAIN_PROTOCOL = "openai-chat";
 export const ACTION_BRAIN_OFFERS_URL_ENV = "MB_ACTION_BRAIN_OFFERS_URL";
@@ -34,17 +45,20 @@ export interface ActionBrainOffer {
 export interface ActionBrainDirectorySnapshot {
   /** Model directory entries (id, protocol/capability and pricing), from the same public directory the settings read. */
   readonly models: ReadonlyMap<string, ModelDirectoryEntry>;
-  /** The exact model's offer row, when the offers table contained it. */
+  /** The default model's offer row, when the offers table contained it (kept for older callers/tests). */
   readonly offer?: ActionBrainOffer;
+  /** Offer rows for every selectable desktop-control model. */
+  readonly offers?: ReadonlyMap<string, ActionBrainOffer>;
   /** True only when both live answers were read successfully. */
   readonly loaded: boolean;
   readonly reason?: string;
 }
 
 export interface ActionBrainResolution {
-  /** Saved policy: auto targets Seed2.2; off explicitly keeps the bot's own selected model. */
+  /** Saved policy: auto targets the selected Seed action model; off explicitly keeps the bot's own selected model. */
   readonly mode: ActionBrainMode;
   readonly model: string;
+  readonly label?: string;
   readonly available: boolean;
   readonly protocol?: string;
   readonly price?: string;
@@ -52,6 +66,8 @@ export interface ActionBrainResolution {
   readonly markupPercent?: number;
   readonly components?: ModelPricing["components"];
   readonly reason?: string;
+  /** Every selectable desktop-control model with live availability/price/reason. */
+  readonly models?: readonly LiveActionBrainModelOption[];
   /** Internal routing selection; present only for an enabled, available action brain. Never serialized to the page. */
   readonly selection?: { readonly instanceId: "mengbotAccount"; readonly model: string };
 }
@@ -137,6 +153,7 @@ export function createActionBrainDirectorySource(options: ActionBrainDirectoryOp
 
   async function load(): Promise<{ ok: boolean; snapshot: ActionBrainDirectorySnapshot }> {
     let offer: ActionBrainOffer | undefined;
+    const offers = new Map<string, ActionBrainOffer>();
     let offersOk = false;
     let offersReason: string | undefined;
     try {
@@ -146,7 +163,13 @@ export function createActionBrainDirectorySource(options: ActionBrainDirectoryOp
         // A well-formed offers table without our row is a valid answer: the model is not being sold.
         offersOk = Array.isArray(record(body)?.items);
         if (!offersOk) offersReason = "网关销售目录格式无效";
-        else offer = parseActionBrainOffer(body);
+        else {
+          for (const id of ACTION_BRAIN_MODEL_IDS) {
+            const parsed = parseActionBrainOffer(body, id);
+            if (parsed) offers.set(id, parsed);
+          }
+          offer = offers.get(ACTION_BRAIN_MODEL_ID);
+        }
       } else offersReason = `网关销售目录读取失败（HTTP ${response.status}）`;
     } catch { offersReason = "网关销售目录暂时无法读取"; }
     let entries: ReadonlyMap<string, ModelDirectoryEntry> = new Map();
@@ -154,7 +177,7 @@ export function createActionBrainDirectorySource(options: ActionBrainDirectoryOp
     const modelsOk = entries.size > 0;
     const ok = offersOk && modelsOk;
     if (ok) {
-      const snapshot: ActionBrainDirectorySnapshot = { models: entries, ...(offer ? { offer } : {}), loaded: true };
+      const snapshot: ActionBrainDirectorySnapshot = { models: entries, ...(offer ? { offer } : {}), offers, loaded: true };
       lastGood = snapshot;
       return { ok: true, snapshot };
     }
@@ -203,25 +226,40 @@ export function setActionBrainSnapshotForTesting(snapshot: ActionBrainDirectoryS
 /** Synchronous directory status for settings and the delegate preflight. Never substitutes another model. */
 export function resolveActionBrain(cfg: Pick<AppConfig, "live" | "mengbotAccount" | "openaiCompat">, snapshot: ActionBrainDirectorySnapshot = injected ?? defaultActionBrainSource().peek()): ActionBrainResolution {
   const mode = actionBrainMode(cfg);
-  const entry = snapshot.models.get(ACTION_BRAIN_MODEL_ID);
+  const selected = actionBrainModelId(cfg);
+  const connected = cfg.mengbotAccount?.connected === true && Boolean(gatewayCredential(cfg));
+  const models: LiveActionBrainModelOption[] = ACTION_BRAIN_MODELS.map(({ id, label }) => {
+    const entry = snapshot.models.get(id);
+    const price = formatActionBrainPrice(entry?.pricing);
+    const offer = snapshot.offers?.get(id) ?? (id === ACTION_BRAIN_MODEL_ID ? snapshot.offer : undefined);
+    let reason: string | undefined;
+    if (!connected) reason = "需要连接 MengBot 聚合账号才能使用行动大脑";
+    else if (!snapshot.loaded) reason = snapshot.reason || "行动模型目录尚未加载";
+    else if (!entry) reason = `网关模型目录未发布行动模型 ${id}`;
+    else if (entry.capability !== "chat" || entry.xProtocol !== ACTION_BRAIN_PROTOCOL) reason = `目录声明的能力/协议（${entry.capability ?? "未知"}/${entry.xProtocol ?? "未知"}）当前客户端无法执行`;
+    else if (!price) reason = "目录未公布该模型的人民币（CNY）官方分项价格";
+    else if (!offer) reason = "网关销售目录未返回该行动模型";
+    else if (!offer.available) reason = offer.reason || "网关当前未开放该行动模型";
+    return {
+      model: id, label, available: reason === undefined,
+      ...(entry?.xProtocol ? { protocol: entry.xProtocol } : {}),
+      ...(price ? { price } : {}),
+      ...(reason ? { reason } : {}),
+    };
+  });
+  const chosen = models.find((option) => option.model === selected) ?? models[0]!;
+  const entry = snapshot.models.get(selected);
   const price = formatActionBrainPrice(entry?.pricing);
   const base: ActionBrainResolution = {
-    mode, model: ACTION_BRAIN_MODEL_ID, available: false,
+    mode, model: selected, label: chosen.label, available: chosen.available, models,
     ...(entry?.xProtocol ? { protocol: entry.xProtocol } : {}),
     ...(price ? { price } : {}),
     ...(entry?.pricing?.official !== undefined ? { official: entry.pricing.official } : {}),
     ...(entry?.pricing?.markupPercent !== undefined ? { markupPercent: entry.pricing.markupPercent } : {}),
     ...(entry?.pricing?.components.length ? { components: entry.pricing.components } : {}),
   };
-  const unavailable = (reason: string): ActionBrainResolution => ({ ...base, reason });
-  if (cfg.mengbotAccount?.connected !== true || !gatewayCredential(cfg)) return unavailable("需要连接 MengBot 聚合账号才能使用行动大脑");
-  if (!snapshot.loaded) return unavailable(snapshot.reason || "行动模型目录尚未加载");
-  if (!entry) return unavailable(`网关模型目录未发布行动模型 ${ACTION_BRAIN_MODEL_ID}`);
-  if (entry.capability !== "chat" || entry.xProtocol !== ACTION_BRAIN_PROTOCOL) return unavailable(`目录声明的能力/协议（${entry.capability ?? "未知"}/${entry.xProtocol ?? "未知"}）当前客户端无法执行`);
-  if (!price) return unavailable("目录未公布该模型的人民币（CNY）官方分项价格");
-  if (!snapshot.offer) return unavailable("网关销售目录未返回该行动模型");
-  if (!snapshot.offer.available) return unavailable(snapshot.offer.reason || "网关当前未开放该行动模型");
-  return { ...base, available: true, ...(mode === "auto" ? { selection: { instanceId: "mengbotAccount" as const, model: ACTION_BRAIN_MODEL_ID } } : {}) };
+  if (!chosen.available) return { ...base, reason: chosen.reason || "行动模型当前不可用" };
+  return { ...base, ...(mode === "auto" ? { selection: { instanceId: "mengbotAccount" as const, model: selected } } : {}) };
 }
 
 export interface ActionBrainTurnContext {

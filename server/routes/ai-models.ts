@@ -124,6 +124,13 @@ function availabilityText(value: unknown): string | null {
  * `available` is always a boolean and is true only when apikey explicitly says true AND this build can run
  * the model (see withClientReadiness). Readiness/health objects are never upgraded here.
  */
+/** Purpose labels for the realtime call shelf: native audio/video conversation vs pure-voice assistant control. */
+function callPurposeFields(model: string): Record<string, string> {
+  if (/seed-realtime/i.test(model)) return { purpose: "native-video", purposeLabel: "原生实时看摄像头对话" };
+  if (/duplex|moss-vl-realtime/i.test(model)) return { purpose: "voice-assistant", purposeLabel: "实时语音助手控制（纯语音）" };
+  return {};
+}
+
 export function catalogOfferRow(item: Record<string, unknown>, operation: CatalogOperation): Record<string, unknown> {
   const model = typeof item.modelId === "string" ? item.modelId : "";
   const available = item.available === true;
@@ -141,6 +148,7 @@ export function catalogOfferRow(item: Record<string, unknown>, operation: Catalo
     provider: "MengBot 聚合",
     ...(typeof item.vendor === "string" && item.vendor ? { vendor: item.vendor } : {}),
     operation,
+    ...(operation === "call" ? callPurposeFields(model) : {}),
     ...(price ? { price } : {}),
     available,
     availabilityReason: reason,
@@ -161,6 +169,7 @@ export function staticCatalogRow(entry: Record<string, unknown>, operation: Cata
     label: typeof entry.label === "string" && entry.label ? entry.label : model,
     provider: "MengBot 聚合",
     operation,
+    ...(operation === "call" ? callPurposeFields(model) : {}),
     ...(price ? { price } : {}),
     ...(typeof entry.protocol === "string" && entry.protocol ? { protocol: entry.protocol } : {}),
     available: false,

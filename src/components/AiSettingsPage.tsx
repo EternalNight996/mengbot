@@ -12,7 +12,7 @@ import { remainingCny } from "@/lib/aggregate-quota";
 import type { AiCapabilityChoice, AiCapabilityId, AiSettingsView } from "../../shared/ai-settings";
 import {
   CAPABILITY_DESCRIPTION_KEY, CAPABILITY_LABEL_KEY, CAPABILITY_ORDER, aggregateUsableCapabilities, aggregateCanTakeover,
-  capabilityModels, catalogRows, choiceForMode, modelGroups, normalizeAiCatalog, normalizeAiSettingsView, pickerOptions, resolveAiSelection, takeoverOffPatch,
+  capabilityModels, catalogRows, choiceForMode, modelGroups, normalizeAiCatalog, normalizeAiSettingsView, pickerOptions, purposeGroups, resolveAiSelection, takeoverOffPatch,
   type AiCatalogModel, type AiCatalogResponse, type AiModelSource, type ModelAvailability, type ResolvedAiSelection,
 } from "@/lib/ai-capabilities";
 import { displayedCapabilityModel, type CapabilityModelDisplay } from "@/lib/ai-capability-display";
@@ -285,7 +285,14 @@ export function ModelSelect({ capability, value, options, onChange }: {
                   {section.models.length}
                 </span>
               </div>
-              {section.models.map((model, index) => option(model, section.source === "mengbot"
+              {capability === "call" && section.source === "mengbot" && section.models.some((model) => model.purposeLabel) ? (
+                purposeGroups(section.models).map((group) => (
+                  <div key={group.purpose || "other"} data-ai-purpose-section={group.purpose || "other"}>
+                    {group.label && <div className="px-2.5 pb-0.5 pt-1 text-[10.5px] font-medium text-ink-tertiary">{group.label}</div>}
+                    {group.models.map((model) => option(model, model.readiness?.state === "verified" && model.readiness.applicable !== false && model.readiness.source !== "not_applicable"))}
+                  </div>
+                ))
+              ) : section.models.map((model, index) => option(model, section.source === "mengbot"
                 ? model.readiness?.state === "verified" && model.readiness.applicable !== false && model.readiness.source !== "not_applicable"
                 : index === 0))}
             </div>

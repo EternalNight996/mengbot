@@ -4,7 +4,7 @@ import { parseModelsDirectory, pricingFromApi } from "../model-catalog/model-dir
 import { liveConfigSchema } from "./live-config.ts";
 import { liveSettingsFor } from "./live-settings.ts";
 import {
-  ACTION_BRAIN_MODEL_ID, actionBrainMode, actionBrainOffersUrl, actionBrainTurnDecision, createActionBrainDirectorySource, formatActionBrainPrice,
+  ACTION_BRAIN_MODEL_ID, ACTION_BRAIN_MODEL_IDS, ACTION_BRAIN_MODELS, actionBrainMode, actionBrainOffersUrl, actionBrainTurnDecision, createActionBrainDirectorySource, formatActionBrainPrice,
   parseActionBrainOffer, resolveActionBrain, setActionBrainSnapshotForTesting, type ActionBrainDirectorySnapshot,
 } from "./action-brain.ts";
 
@@ -34,6 +34,26 @@ const cfg = (over: { live?: Record<string, unknown>; account?: Record<string, un
   live: { provider: "mengbot", ...over.live },
   mengbotAccount: { connected: true, token: "mb-test-token", baseUrl: "https://apikey.mengbot.com.cn/api/v1", ...over.account },
 } as unknown as AppConfig);
+
+describe("desktop-control model selection: Seed2.2 / 2.1 Pro / Evolving / 2.1 Lite", () => {
+  it("selects any of the four Seed chat models, reports each availability and never falls back from an unavailable pick", () => {
+    const rows = ACTION_BRAIN_MODELS.map((model) => ({ ...MODEL_ROW, id: model.id, x_upstream: { vendor: "bytedance", model: model.id } }));
+    const offers = ACTION_BRAIN_MODELS.map((model) => ({ ...OFFER, modelId: model.id, available: model.id !== ACTION_BRAIN_MODEL_IDS[2] }));
+    const snapshot: ActionBrainDirectorySnapshot = {
+      models: parseModelsDirectory({ data: rows }),
+      offers: new Map(offers.map((offer) => [offer.modelId, parseActionBrainOffer({ items: [offer] }, offer.modelId)!])),
+      loaded: true,
+    };
+    const pro = resolveActionBrain(cfg({ live: { actionBrainModel: ACTION_BRAIN_MODEL_IDS[1] } }), snapshot);
+    expect(pro).toMatchObject({ model: ACTION_BRAIN_MODEL_IDS[1], label: "doubao-seed-2-1-pro", available: true, selection: { instanceId: "mengbotAccount", model: ACTION_BRAIN_MODEL_IDS[1] } });
+    expect(pro.models?.map((model) => [model.model, model.available])).toEqual(ACTION_BRAIN_MODELS.map((model) => [model.id, model.id !== ACTION_BRAIN_MODEL_IDS[2]]));
+    const evolving = resolveActionBrain(cfg({ live: { actionBrainModel: ACTION_BRAIN_MODEL_IDS[2] } }), snapshot);
+    expect(evolving).toMatchObject({ model: ACTION_BRAIN_MODEL_IDS[2], available: false, reason: "网关当前未开放该模型" });
+    expect(evolving.selection).toBeUndefined();
+    expect(liveConfigSchema.parse({ actionBrainModel: ACTION_BRAIN_MODEL_IDS[3] }).actionBrainModel).toBe(ACTION_BRAIN_MODEL_IDS[3]);
+    expect(liveConfigSchema.safeParse({ actionBrainModel: "unknown-chat-model" }).success).toBe(false);
+  });
+});
 
 describe("Seed2.2 action brain: live directory id, protocol, availability and official CNY breakdown", () => {
   it("reads the exact id/protocol and all directory-declared official CNY components with zero markup", () => {

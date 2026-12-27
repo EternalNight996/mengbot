@@ -2,7 +2,7 @@
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import type { LiveProviderChoice, LiveRole, LiveSettings } from "../../shared/wire.ts";
-import type { LiveCallFollowUp } from "../../shared/live-call-wire.ts";
+import { LIVE_ACTION_BRAIN_MODEL_IDS, type LiveActionBrainModelId, type LiveCallFollowUp } from "../../shared/live-call-wire.ts";
 import { liveRoleMapSchema } from "../live/live-config.ts";
 import { DOMESTIC_LIVE_PROVIDERS } from "../../shared/live-providers.ts";
 import type { DomesticSessionConfig } from "../live/live-domestic.ts";
@@ -18,7 +18,7 @@ export interface LiveRouteDeps {
   probeDomestic?: (config: DomesticSessionConfig) => Promise<{ ok: true; latencyMs: number; provider: string } | { ok: false; reason: string }>;
   resolveTarget(botId: string, threadId: string | undefined): { botId: string; botName: string; threadId: string } | null;
   settings(): LiveSettings;
-  saveSettings(patch: { provider?: LiveProviderChoice; azureEndpoint?: string; azureDeployment?: string; liveEndpoint?: string; liveModel?: string; voice?: string; readTypedReplies?: boolean; idleMinutes?: number; roles?: Record<string, LiveRole>; allowCallActions?: Record<string, boolean>; callFollowUp?: LiveCallFollowUp; cameraMode?: boolean; actionBrain?: "auto" | "off" }): Promise<LiveSettings>;
+  saveSettings(patch: { provider?: LiveProviderChoice; azureEndpoint?: string; azureDeployment?: string; liveEndpoint?: string; liveModel?: string; voice?: string; readTypedReplies?: boolean; idleMinutes?: number; roles?: Record<string, LiveRole>; allowCallActions?: Record<string, boolean>; callFollowUp?: LiveCallFollowUp; cameraMode?: boolean; actionBrain?: "auto" | "off"; actionBrainModel?: LiveActionBrainModelId }): Promise<LiveSettings>;
 }
 
 const id = z.string().regex(/^[\w-]{1,120}$/);
@@ -53,8 +53,9 @@ const settingsBody = z.object({
   callFollowUp: z.enum(["steer", "queue"]).optional(),
   // Camera mode defaults off; only an explicit boolean switch turns SeedRealtime on for aggregate calls.
   cameraMode: z.boolean().optional(),
-  // Live action brain: absent/auto = catalogued Seed2.2; off = explicitly follow the bot's own model.
+  // Live action brain: absent/auto = selected Seed chat model; off = explicitly follow the bot's own model.
   actionBrain: z.enum(["auto", "off"]).optional(),
+  actionBrainModel: z.enum(LIVE_ACTION_BRAIN_MODEL_IDS).optional(),
 }).strict();
 
 const DEVICE_ID = /^[\w-]{1,128}$/;

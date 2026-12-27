@@ -148,6 +148,29 @@ export interface LiveCameraCapability {
 /** What a message sent during a live call does when the bot is already busy with a turn. */
 export type LiveCallFollowUp = "steer" | "queue";
 export type LiveActionBrainMode = "auto" | "off";
+/** The aggregate Seed chat models offered for the realtime voice assistant's desktop-control (action) turns. */
+export const LIVE_ACTION_BRAIN_MODEL_IDS = [
+  "doubao-seed-2-2-turbo-261215",
+  "doubao-seed-2-1-pro-260915",
+  "doubao-seed-evolving",
+  "doubao-seed-2-1-lite-260915",
+] as const;
+export type LiveActionBrainModelId = typeof LIVE_ACTION_BRAIN_MODEL_IDS[number];
+export const LIVE_ACTION_BRAIN_MODELS: readonly { readonly id: LiveActionBrainModelId; readonly label: string }[] = [
+  { id: "doubao-seed-2-2-turbo-261215", label: "doubao-seed-2-2-turbo" },
+  { id: "doubao-seed-2-1-pro-260915", label: "doubao-seed-2-1-pro" },
+  { id: "doubao-seed-evolving", label: "doubao-seed-evolving" },
+  { id: "doubao-seed-2-1-lite-260915", label: "doubao-seed-2-1-lite" },
+];
+/** One selectable desktop-control model row: availability, protocol, official price and honest reason. */
+export interface LiveActionBrainModelOption {
+  readonly model: string;
+  readonly label?: string;
+  readonly available: boolean;
+  readonly protocol?: string;
+  readonly price?: string;
+  readonly reason?: string;
+}
 /** One official CNY price component exactly as the model directory declared it. */
 export interface LiveActionBrainPriceComponent {
   readonly meter: string;
@@ -155,10 +178,11 @@ export interface LiveActionBrainPriceComponent {
   readonly priceCny: number;
   readonly unit: string;
 }
-/** Read-only status of the Live call's desktop action brain (Seed2.2, selected from the aggregate catalogues). */
+/** Read-only status of the Live call's desktop action brain (selected Seed chat model from the aggregate catalogues). */
 export interface LiveActionBrainCapability {
   readonly mode: LiveActionBrainMode;
   readonly model: string;
+  readonly label?: string;
   readonly available: boolean;
   readonly protocol?: string;
   readonly price?: string;
@@ -166,6 +190,8 @@ export interface LiveActionBrainCapability {
   readonly markupPercent?: number;
   readonly components?: readonly LiveActionBrainPriceComponent[];
   readonly reason?: string;
+  /** Every selectable desktop-control model with live availability/price; the selected row is also flattened above. */
+  readonly models?: readonly LiveActionBrainModelOption[];
 }
 /**
  * Whether a refusal or drop reason is the gateway saying the account cannot pay (HTTP 402 / insufficient balance).
