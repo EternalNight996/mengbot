@@ -453,10 +453,10 @@ const speechRouting = useSpeechRouting(state.config);
     }
   }, []);
 
-  const loadCatalog = useCallback(async () => {
+  const loadCatalog = useCallback(async (force = false) => {
     const issued = generation.current;
     try {
-      const raw = await Promise.resolve(api<AiCatalogResponse>("/api/ai-models"));
+      const raw = await Promise.resolve(api<AiCatalogResponse>("/api/ai-models", force ? { headers: { "x-mengbot-refresh": "1" } } : undefined));
       if (issued !== generation.current) return null;
       // Old servers nest read-aloud and voice-input under `voice`; everything above reads canonical tts/asr shelves.
       const next = normalizeAiCatalog(raw);
@@ -492,7 +492,7 @@ const speechRouting = useSpeechRouting(state.config);
     setBusy("models");
     const issued = generation.current;
     try {
-      await loadCatalog();
+      await loadCatalog(true);
       await loadUsage();
       if (issued !== generation.current) return;
       await reloadConfig();

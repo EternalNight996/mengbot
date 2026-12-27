@@ -3,7 +3,9 @@
 // /v1/catalog (through model-catalog/bundles-remote). A static answer is labelled as offline.
 import { PASS, type RouteHandler } from "./table.ts";
 import { aggregateEntries, aggregatePriceLabel, aggregateUseCases, aiCatalogSnapshot, gatewayCredential, ownChatModels, recentAiSelections, warmAiCatalog } from "../ai-model-resolver.ts";
-import { formatModelPricing, pricingFromApi, warmModelDirectory } from "../model-catalog/model-directory.ts";
+import { defaultModelDirectorySource, formatModelPricing, pricingFromApi, warmModelDirectory } from "../model-catalog/model-directory.ts";
+import { defaultBundleSource } from "../model-catalog/bundles-remote.ts";
+import { defaultActionBrainSource, warmActionBrainDirectory } from "../live/action-brain.ts";
 import { loadConfig } from "../config.ts";
 import { configuredBaseOfferedModelIds, configuredOfferedModelIds, describeSelfModelType } from "../self-model-types.ts";
 
@@ -246,33 +248,36 @@ export function orderCallOffers<T extends Record<string, unknown>>(rows: readonl
 }
 
 const OFFER_CAPABILITIES = ["chat", "image", "video", "realtime", "tts", "asr", "decision"] as const;
-const OFFERS_TTL_MS = 60_000;
+// Default is fetch-once: the aggregate shelf stays cached for the app session/30 minutes, and only the explicit
+// refresh button (`?refresh=1`) invalidates and fetches again. Opening settings repeatedly must not wait on the network.
+const OFFERS_TTL_MS = 30 * 60_000;
 const OFFERS_FAILURE_TTL_MS = 10_000;
 
-/** Per-capability offers are smaller and independent: one slow bucket must not empty the whole picker. */
-function createOffersLoader(): () => Promise<Record<string, unknown>[] | null> {
+/** Offers loader: one fast bare request first, per-capability fallback only if that fails; never empty the picker for one slow bucket. */
+function createOffersLoader(): (force?: boolean) => Promise<Record<string, unknown>[] | null> {
   let cached: { at: number; ok: boolean; items: Record<string, unknown>[] | null } | null = null;
   let lastGood: Record<string, unknown>[] | null = null;
   let inflight: Promise<Record<string, unknown>[] | null> | null = null;
 
+  async function fetchItems(url: string, timeoutMs: number): Promise<Record<string, unknown>[] | null> {
+    try {
+      const response = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) });
+      if (!response.ok) return null;
+      const body = await response.json() as { items?: unknown };
+      return Array.isArray(body.items) && body.items.length ? body.items as Record<string, unknown>[] : null;
+    } catch { return null; }
+  }
+
   async function fetchCapability(origin: string, capability: string): Promise<Record<string, unknown>[]> {
     for (const base of [...new Set([origin, "https://apikey.mengbot.com.cn"])]) {
-      try {
-        const response = await fetch(`${base}/api/mb/offers?capability=${encodeURIComponent(capability)}`, {
-          headers: { accept: "application/json" },
-          signal: AbortSignal.timeout(8_000),
-        });
-        if (!response.ok) continue;
-        const body = await response.json() as { items?: unknown };
-        if (Array.isArray(body.items) && body.items.length) return body.items as Record<string, unknown>[];
-      } catch {
-        // try the next origin, then leave only this bucket empty
-      }
+      const items = await fetchItems(`${base}/api/mb/offers?capability=${encodeURIComponent(capability)}`, 3_000);
+      if (items) return items;
     }
     return [];
   }
 
-  return async () => {
+  return async (force = false) => {
+    if (force) { cached = null; inflight = null; }
     if (cached && Date.now() - cached.at < (cached.ok ? OFFERS_TTL_MS : OFFERS_FAILURE_TTL_MS)) return cached.items;
     if (!inflight) {
       inflight = (async () => {
@@ -280,14 +285,21 @@ function createOffersLoader(): () => Promise<Record<string, unknown>[] | null> {
         const base = gatewayCredential(cfg)?.baseUrl ?? "https://apikey.mengbot.com.cn/api/v1";
         let origin = "https://apikey.mengbot.com.cn";
         try { origin = new URL(base).origin; } catch { /* keep the public host */ }
-        const lists = await Promise.all(OFFER_CAPABILITIES.map((capability) => fetchCapability(origin, capability)));
-        const seen = new Set<string>();
-        const items: Record<string, unknown>[] = [];
-        for (const item of lists.flat()) {
-          const key = `${typeof item.capability === "string" ? item.capability : ""}:${typeof item.modelId === "string" ? item.modelId : ""}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          items.push(item);
+        let items: Record<string, unknown>[] = [];
+        // One request carries every capability and is typically <100 ms; the old fan-out could wait 8 s for one stalled bucket.
+        for (const host of [...new Set([origin, "https://apikey.mengbot.com.cn"])]) {
+          const all = await fetchItems(`${host}/api/mb/offers`, 4_500);
+          if (all) { items = all; break; }
+        }
+        if (!items.length) {
+          const lists = await Promise.all(OFFER_CAPABILITIES.map((capability) => fetchCapability(origin, capability)));
+          const seen = new Set<string>();
+          for (const item of lists.flat()) {
+            const key = `${typeof item.capability === "string" ? item.capability : ""}:${typeof item.modelId === "string" ? item.modelId : ""}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            items.push(item);
+          }
         }
         if (items.length) {
           lastGood = items;
@@ -331,8 +343,9 @@ async function loadPrices(): Promise<Record<string, string>> {
 
 export function createAiModelRoutes(options: { liveModels?: (instanceId: string) => readonly string[] | undefined } = {}): RouteHandler {
   const loadOffers = createOffersLoader();
-  return async ({ res, path, method, json }) => {
+  return async ({ req, res, url, path, method, json }) => {
     if (method !== "GET" || path !== "/api/ai-models") return PASS;
+    const refresh = req?.headers?.["x-mengbot-refresh"] === "1" || url?.searchParams.get("refresh") === "1";
     // Without a gateway credential (no connected MengBot account and no manual aggregate key) the
     // aggregate shelf is not this workspace's to show. Returning the public/cached offers here made
     // a signed-out settings page look like it still had the account's models cached. Only the
@@ -352,8 +365,14 @@ export function createAiModelRoutes(options: { liveModels?: (instanceId: string)
         recent: [],
       });
     }
-    await Promise.all([warmAiCatalog(), warmModelDirectory()]);
-    const offered = await loadOffers();
+    if (refresh) {
+      // Manual refresh bypasses every aggregate cache (catalog/use-cases, pricing directory, action models, offers).
+      defaultBundleSource().invalidate();
+      defaultModelDirectorySource().invalidate();
+      defaultActionBrainSource().invalidate();
+    }
+    await Promise.all([warmAiCatalog(), warmModelDirectory(), refresh ? warmActionBrainDirectory() : Promise.resolve(null)]);
+    const offered = await loadOffers(refresh);
     if (offered) {
       const groups: Record<string, Array<Record<string, unknown>>> = { chat: [], image: [], video: [], call: [], judge: [], tts: [], asr: [] };
       for (const item of offered) {
