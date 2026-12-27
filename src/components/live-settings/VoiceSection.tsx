@@ -17,14 +17,17 @@ const TRACK_NAME = { seeduplex: "call.settings.track.seeduplex", moss: "call.set
  * writes only that track's draft; 豆包 lists official Seeduplex voices only and never shows MOSS voices, while MOSS
  * lists its relay voices plus a custom UUID field.
  */
-export function VoiceSection({ live, draft, onTrackChange }: {
+export function VoiceSection({ live, draft, onTrackChange, currentOnly = false }: {
   live: LiveSettings;
   draft: LiveDraftState;
   onTrackChange: (track: LiveVoiceTrack, patch: Partial<EditableTrackRole>) => void;
+  /** Redesigned AI voice page: pick a voice for the current line only; no fixed track cards or switcher. */
+  currentOnly?: boolean;
 }) {
   const activeTrack = activeVoiceTrack(live);
-  const [voiceTrack, setVoiceTrack] = useState<LiveVoiceTrack>(activeTrack ?? "seeduplex");
+  const [voiceTrackState, setVoiceTrack] = useState<LiveVoiceTrack>(activeTrack ?? "seeduplex");
   useEffect(() => { if (activeTrack) setVoiceTrack(activeTrack); }, [activeTrack]);
+  const voiceTrack = currentOnly ? (activeTrack ?? "seeduplex") : voiceTrackState;
 
   const storedMoss = draft.tracks.moss.voice.trim();
   const [customPicked, setCustomPicked] = useState(() => Boolean(storedMoss) && isCustomMossVoice(storedMoss, live));
@@ -62,15 +65,17 @@ export function VoiceSection({ live, draft, onTrackChange }: {
     <div className="flex flex-col gap-4" data-live-voice-section>
       <InfoNote>{t("call.settings.voice.sameAsPage")}</InfoNote>
 
-      <SettingsCard title={t("call.settings.voice.lineTitle")} hint={t("call.settings.voice.lineHint")} data-live-voice-line-card>
-        <TrackCards live={live} variant="voice" />
-        <p className="mt-3 text-[11.5px] leading-5 text-ink-tertiary">{t("call.settings.voice.lineSwitchNote")}</p>
-        {!activeTrack && <p role="status" data-live-voice-no-line className="mt-2 text-[11.5px] leading-5 text-warning">{t("call.settings.voice.noLine")}</p>}
-      </SettingsCard>
+      {!currentOnly && (
+        <SettingsCard title={t("call.settings.voice.lineTitle")} hint={t("call.settings.voice.lineHint")} data-live-voice-line-card>
+          <TrackCards live={live} variant="voice" />
+          <p className="mt-3 text-[11.5px] leading-5 text-ink-tertiary">{t("call.settings.voice.lineSwitchNote")}</p>
+          {!activeTrack && <p role="status" data-live-voice-no-line className="mt-2 text-[11.5px] leading-5 text-warning">{t("call.settings.voice.noLine")}</p>}
+        </SettingsCard>
+      )}
 
       <SettingsCard title={t("call.settings.voice.voiceTitle")} hint={t("call.settings.voice.voiceHint")} data-live-voice-picker>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div role="radiogroup" aria-label={t("call.settings.voice.trackLabel")} className="inline-flex rounded-lg border border-hairline/50 bg-inset p-0.5">
+          {!currentOnly && <div role="radiogroup" aria-label={t("call.settings.voice.trackLabel")} className="inline-flex rounded-lg border border-hairline/50 bg-inset p-0.5">
             {LIVE_VOICE_TRACKS.map((track) => {
               const checked = voiceTrack === track;
               return (
@@ -83,7 +88,7 @@ export function VoiceSection({ live, draft, onTrackChange }: {
                 </button>
               );
             })}
-          </div>
+          </div>}
           <span data-live-voice-editing-track className="text-[11px] text-ink-tertiary">{t("call.settings.voice.editingTrack", { track: trackName })}</span>
         </div>
 

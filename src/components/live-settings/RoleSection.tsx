@@ -17,16 +17,19 @@ const TRACK_NAME = { seeduplex: "call.settings.track.seeduplex", moss: "call.set
  * Character tab: one bot's character for each voice line. The two tracks are edited independently in the shared draft;
  * the saved role keeps both sets and mirrors the active one at the top level for older readers.
  */
-export function RoleSection({ bot, live, draft, onTrackChange }: {
+export function RoleSection({ bot, live, draft, onTrackChange, currentOnly = false }: {
   bot: Bot | undefined;
   live: LiveSettings;
   draft: LiveDraftState;
   onTrackChange: (track: LiveVoiceTrack, patch: Partial<EditableTrackRole>) => void;
+  /** Redesigned AI voice page: edit only the current line's profile; no fixed two-track cards. */
+  currentOnly?: boolean;
 }) {
   const activeTrack = activeVoiceTrack(live) ?? "seeduplex";
   const activeName = t(TRACK_NAME[activeTrack]);
-  const [editingTrack, setEditingTrack] = useState<LiveVoiceTrack>(activeTrack);
-  useEffect(() => { setEditingTrack(activeTrack); }, [activeTrack]);
+  const [editingTrackState, setEditingTrackState] = useState<LiveVoiceTrack>(activeTrack);
+  useEffect(() => { setEditingTrackState(activeTrack); }, [activeTrack]);
+  const editingTrack = currentOnly ? activeTrack : editingTrackState;
 
   const role = draft.tracks[editingTrack];
   const trackName = t(TRACK_NAME[editingTrack]);
@@ -39,7 +42,7 @@ export function RoleSection({ bot, live, draft, onTrackChange }: {
 
   return (
     <div className="flex flex-col gap-4" data-live-role-section>
-      <TrackCards live={live} variant="role" selectedTrack={editingTrack} onSelect={setEditingTrack} />
+      {!currentOnly && <TrackCards live={live} variant="role" selectedTrack={editingTrack} onSelect={setEditingTrackState} />}
       <div className="flex flex-col gap-1 text-[11.5px] leading-5 text-ink-tertiary">
         <p data-live-role-active-note>{t("call.settings.role.switchNote", { track: activeName })}</p>
         <p data-live-role-editing-note>{t("call.settings.role.editTrackNote", { track: trackName })}</p>

@@ -37,13 +37,15 @@ function Row({ title, subtitle, children, htmlFor }: { title: string; subtitle?:
  * Basics tab. Audio preferences are local and apply immediately (even mid-call); memory and action permission belong
  * to the bot's saved role and go out with the dialog's single PATCH; idle minutes are a global saved Live field.
  */
-export function BasicSection({ live, draft, onMemory, onAllowCallActions, onCallFollowUp, onIdleMinutes }: {
+export function BasicSection({ live, draft, onMemory, onAllowCallActions, onCallFollowUp, onIdleMinutes, showPermissions = true }: {
   live: LiveSettings;
   draft: LiveDraftState;
   onMemory: (patch: Partial<ResolvedLiveCallMemory>) => void;
   onAllowCallActions: (on: boolean) => void;
   onCallFollowUp: (mode: LiveCallFollowUp) => void;
   onIdleMinutes: (minutes: number) => void;
+  /** Redesigned AI voice page renders the permission switch under Desktop control instead. */
+  showPermissions?: boolean;
 }) {
   const audio = useLiveAudioPreferences();
   const noiseOn = audio.noiseSuppression !== "off";
@@ -184,19 +186,21 @@ export function BasicSection({ live, draft, onMemory, onAllowCallActions, onCall
         <InfoNote className="mt-2">{t("call.settings.basic.newCallNote")}</InfoNote>
       </SettingsCard>
 
-      <SettingsCard data-live-permissions-card>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 basis-56">
-            <h3 className="text-[13.5px] font-semibold text-ink">{t("call.settings.basic.permissionsTitle")}</h3>
-            <div className="mt-1.5 text-[12.5px] font-medium leading-5 text-ink-secondary">{t("call.settings.basic.allowActions")}</div>
+      {showPermissions && (
+        <SettingsCard data-live-permissions-card>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1 basis-56">
+              <h3 className="text-[13.5px] font-semibold text-ink">{t("call.settings.basic.permissionsTitle")}</h3>
+              <div className="mt-1.5 text-[12.5px] font-medium leading-5 text-ink-secondary">{t("call.settings.basic.allowActions")}</div>
+            </div>
+            <Switch data-live-allow-call-actions checked={draft.allowCallActions} aria-label={t("call.settings.basic.allowActions")} onClick={() => onAllowCallActions(!draft.allowCallActions)} />
           </div>
-          <Switch data-live-allow-call-actions checked={draft.allowCallActions} aria-label={t("call.settings.basic.allowActions")} onClick={() => onAllowCallActions(!draft.allowCallActions)} />
-        </div>
-        <p data-live-allow-call-actions-help className="mt-2 text-[11.5px] leading-5 text-ink-tertiary">
-          {t(draft.allowCallActions ? "call.settings.basic.allowActionsHelpOn" : "call.settings.basic.allowActionsHelpOff")}
-        </p>
-        <p data-live-allow-call-actions-track className="mt-1.5 text-[11px] leading-4 text-ink-tertiary">{t("call.settings.basic.allowActionsTrack")}</p>
-      </SettingsCard>
+          <p data-live-allow-call-actions-help className="mt-2 text-[11.5px] leading-5 text-ink-tertiary">
+            {t(draft.allowCallActions ? "call.settings.basic.allowActionsHelpOn" : "call.settings.basic.allowActionsHelpOff")}
+          </p>
+          <p data-live-allow-call-actions-track className="mt-1.5 text-[11px] leading-4 text-ink-tertiary">{t("call.settings.basic.allowActionsTrack")}</p>
+        </SettingsCard>
+      )}
 
       <SettingsCard title={t("call.settings.basic.followUpTitle")} hint={t("call.settings.basic.followUpSub")} data-live-follow-up-card>
         <div role="radiogroup" aria-label={t("call.settings.basic.followUpTitle")} className="flex flex-wrap gap-2">
