@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ConfigStatus } from "@/state/store";
 import type { AggregateUsage } from "@/lib/aggregate-quota";
-import { capabilityModels, pickerOptions } from "./ai-capabilities";
+import { capabilityModels, pickerOptions, purposeGroups } from "./ai-capabilities";
 
 const config = {
   openai: { configured: true },
@@ -57,6 +57,28 @@ describe("which rows a picker offers", () => {
     expect(options.selectable.map((model) => model.id)).not.toContain("own:grok-imagine-image-2.0");
     expect(options.upstreamClosed.map((model) => model.id)).not.toContain("own:grok-imagine-image-2.0");
     expect(options.selectable.some((model) => model.id === "own:gpt-image-2")).toBe(true);
+  });
+
+  it("keeps gateway purpose metadata on call rows so the picker groups native camera vs pure voice correctly", () => {
+    const usageCall = { ...usage, caps: { ...usage.caps, realtime: true } };
+    const callShelf = {
+      ...shelf,
+      capabilities: {
+        ...shelf.capabilities,
+        call: [
+          { id: "mb:doubao-seed-duplex-1.2.6.1", model: "doubao-seed-duplex-1.2.6.1", label: "Seeduplex", provider: "MengBot 聚合", operation: "call" as const, available: true, purpose: "voice_only_assistant_control", purposeLabel: "实时语音助手控制（纯语音）", purposeOrder: 3 },
+          { id: "mb:doubao-seed-realtime-1.0", model: "doubao-seed-realtime-1.0", label: "SeedRealtime", provider: "MengBot 聚合", operation: "call" as const, available: true, purpose: "realtime_camera_conversation", purposeLabel: "原生实时看摄像头对话", purposeOrder: 1 },
+        ],
+      },
+    };
+    const rows = capabilityModels("call", config, usageCall, callShelf);
+    const realtime = rows.find((model) => model.id === "mb:doubao-seed-realtime-1.0");
+    expect(realtime).toMatchObject({ purpose: "realtime_camera_conversation", purposeLabel: "原生实时看摄像头对话", purposeOrder: 1 });
+    const groups = purposeGroups(rows.filter((model) => model.connected));
+    expect(groups.map((group) => [group.purpose, group.label, group.models.map((model) => model.id)])).toEqual([
+      ["realtime_camera_conversation", "原生实时看摄像头对话", ["mb:doubao-seed-realtime-1.0"]],
+      ["voice_only_assistant_control", "实时语音助手控制（纯语音）", ["mb:doubao-seed-duplex-1.2.6.1"]],
+    ]);
   });
 
   it("keeps a closed aggregate row out of the upstream group when an own fix is all that is left", () => {
