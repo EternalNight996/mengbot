@@ -5628,7 +5628,7 @@ ROUTES.push(createLiveDomesticRoutes({
     const allowCallActions = track === "seeduplex" && Boolean(bot) && liveCallActionsAllowed(callCfg.live?.allowCallActions, bot!.id);
     const tools = allowCallActions ? seeduplexBridgeTools(true) : undefined;
     const videoGuidance = av && callCfg.live?.cameraMode === true
-      ? seedRealtimeVideoGuidance(manualVideo === "desktop" ? "desktop" : "camera")
+      ? seedRealtimeVideoGuidance(manualVideo === "desktop" ? "desktop" : "camera", Boolean(tools))
       : "";
     // The AV wire caps session.create instructions at 8,000 characters; reserve room for the video guidance so it
     // can never be truncated off the end before the model sees it (tools + background notes + guidance all fit).

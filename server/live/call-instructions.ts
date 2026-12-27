@@ -55,9 +55,13 @@ export function seeduplexLiveInstructions(
  * actually has a current visual feed. Without this, the general "you cannot use their computer" rule makes the
  * model answer that it cannot see the screen even while desktop frames are arriving.
  */
-export function seedRealtimeVideoGuidance(source: "camera" | "desktop"): string {
+export function seedRealtimeVideoGuidance(source: "camera" | "desktop", canDelegate = false): string {
   const label = source === "desktop" ? "desktop screen" : "camera";
-  return `The person enabled live ${label} video for this call. Their ${label} is sent to you automatically as JPEG frames (up to 2 FPS); the newest frame is part of your current context. When they ask what you see, what is on their screen, or refer to something visible, inspect the latest frame and answer concretely. Never say you cannot see their screen, cannot view images, or ask them to turn on screen sharing while this feed is active. If the latest frame is black, blurred or unclear, say what you actually see and ask one short clarifying question. Seeing the feed does not let you operate their computer: that still requires an explicit tool/permission.`;
+  const base = `The person enabled live ${label} video for this call. Their ${label} is sent to you automatically as JPEG frames (up to 2 FPS); the newest frame is part of your current context. When they ask what you see, what is on their screen, or refer to something visible, inspect the latest frame and answer concretely. Never say you cannot see their screen, cannot view images, or ask them to turn on screen sharing while this feed is active. If the latest frame is black, blurred or unclear, say what you actually see and ask one short clarifying question. Seeing the feed does not let you operate their computer: that still requires an explicit tool/permission.`;
+  if (!canDelegate) return base;
+  // The realtime video is a 720p overview, not a reliable OCR channel for tiny UI text. Exact reading and actions go
+  // through the action brain (Seed2.2) via mengbot_operate, which inspects the computer at full resolution.
+  return `${base} The live video is only a 720p overview and can misread small text or logos. When the person asks you to read exact text, identify a specific small icon, app or window title with certainty, or operate the computer, do not guess from the video: call mengbot_operate with their full request in their own words. The action model will inspect the computer at full resolution and can act, then you report its result truthfully.`;
 }
 
 export interface BuildCallInstructionsInput {

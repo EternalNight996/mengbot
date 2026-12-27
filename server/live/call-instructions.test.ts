@@ -27,6 +27,10 @@ describe("SeedRealtime AV video guidance", () => {
     expect(desktop).toContain("Never say you cannot see their screen");
     expect(desktop).toContain("Seeing the feed does not let you operate their computer");
     expect(seedRealtimeVideoGuidance("camera")).toContain("live camera video");
+    expect(desktop).not.toContain("call mengbot_operate");
+    const delegated = seedRealtimeVideoGuidance("desktop", true);
+    expect(delegated).toContain("only a 720p overview");
+    expect(delegated).toContain("call mengbot_operate with their full request");
   });
 });
 
