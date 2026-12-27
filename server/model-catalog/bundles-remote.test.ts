@@ -219,3 +219,29 @@ describe("realtime relays: model-level protocol, path, wire model and availabili
     expect(realtime.modelRoutes?.["evil2.example/x"]).toEqual({ protocol: "seeduplex", wireModel: "1.2.6.1", available: true });
   });
 });
+
+describe("speech model tables from the gateway catalogue", () => {
+  it("keeps per-model prices, voices and formats for TTS and ASR", () => {
+    const bundle = remoteBundleFromCatalog(catalog({
+      tts: {
+        base_url: "https://apikey.mengbot.com.cn/api/v1", model: "minimax-speech-2.8-hd", protocol: "openai-speech",
+        models: ["minimax-speech-2.8-hd", "doubao-seed-tts-3.0"],
+        voices: [{ id: "female-shaonv", label: "女声·少女" }],
+        prices: { "minimax-speech-2.8-hd": { unit: "1k_chars", points: 35, cny: 0.35 }, "doubao-seed-tts-3.0": { unit: "1k_chars", points: 15, cny: 0.15 } },
+        voicesByModel: { "doubao-seed-tts-3.0": [{ id: "zh_female_seed", label: "小何 2.0（女声）" }, { id: "zh_male_seed", label: "小天 2.0（男声）" }] },
+        formatsByModel: { "doubao-seed-tts-3.0": ["mp3", "pcm"] },
+      },
+      asr: {
+        base_url: "https://apikey.mengbot.com.cn/api/v1", model: "wand-asr-v1", protocol: "openai-transcribe", models: ["wand-asr-v1"],
+        prices: { "wand-asr-v1": { unit: "minute", points: 2, cny: 0.02 } },
+      },
+    }))!;
+    const speech = bundle.capabilities.tts!;
+    expect(speech.modelPrices?.["doubao-seed-tts-3.0"]).toMatchObject({ unit: "1k_chars", points: 15, cny: 0.15 });
+    expect(speech.modelVoices?.["doubao-seed-tts-3.0"]).toEqual([{ id: "zh_female_seed", label: "小何 2.0（女声）" }, { id: "zh_male_seed", label: "小天 2.0（男声）" }]);
+    // No model-specific list for MiniMax: the caller falls back to the capability-level voices.
+    expect(speech.modelVoices?.["minimax-speech-2.8-hd"]).toBeUndefined();
+    expect(speech.modelFormats?.["doubao-seed-tts-3.0"]).toEqual(["mp3", "pcm"]);
+    expect(bundle.capabilities.asr?.modelPrices?.["wand-asr-v1"]).toMatchObject({ unit: "minute", points: 2, cny: 0.02 });
+  });
+});

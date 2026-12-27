@@ -51,6 +51,12 @@ interface RemoteCapability {
   price?: unknown;
   tiers?: unknown;
   voices?: unknown;
+  /** Speech capabilities price and voice each model separately; accept both gateway naming styles. */
+  prices?: unknown;
+  voicesByModel?: unknown;
+  voices_by_model?: unknown;
+  formatsByModel?: unknown;
+  formats_by_model?: unknown;
   /** Per-model relay transport (realtime). `relays` is the older array form of the same declaration. */
   model_routes?: unknown;
   relays?: unknown;
@@ -174,6 +180,42 @@ function voicesOf(input: unknown): CapabilityVoice[] | undefined {
   return out.length ? out : undefined;
 }
 
+/** Per-model price table (`prices`): keeps only model ids with a valid unit+points price. */
+function priceMapOf(input: unknown): Record<string, CapabilityPrice> | undefined {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const out: Record<string, CapabilityPrice> = {};
+  for (const [key, value] of Object.entries(input as Record<string, unknown>).slice(0, 200)) {
+    const model = text(key, 120);
+    const price = priceOf(value);
+    if (model && price) out[model] = price;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Per-model voices (`voicesByModel`): one valid voice list per speech model. */
+function voicesByModelOf(input: unknown): Record<string, CapabilityVoice[]> | undefined {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const out: Record<string, CapabilityVoice[]> = {};
+  for (const [key, value] of Object.entries(input as Record<string, unknown>).slice(0, 200)) {
+    const model = text(key, 120);
+    const voices = voicesOf(value);
+    if (model && voices) out[model] = voices;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Per-model output formats (`formatsByModel`). */
+function formatsByModelOf(input: unknown): Record<string, string[]> | undefined {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const out: Record<string, string[]> = {};
+  for (const [key, value] of Object.entries(input as Record<string, unknown>).slice(0, 200)) {
+    const model = text(key, 120);
+    const formats = stringListOf(value, 20);
+    if (model && formats) out[model] = formats;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** A relay path the client may later append to the gateway origin: relative, bounded, no query or fragment. */
 const RELAY_PATH = /^\/[A-Za-z0-9._~/-]{1,299}$/;
 function relayPathOf(value: unknown): string | undefined {
@@ -250,6 +292,10 @@ function capabilitiesOf(input: unknown): Partial<Record<Capability, CapabilityDe
     const tiers = tiersOf(entry.tiers);
     const models = modelsOf(entry.models);
     const voices = voicesOf(entry.voices);
+    const speech = capability === "tts" || capability === "asr";
+    const modelPrices = speech ? priceMapOf(entry.prices) : undefined;
+    const modelVoices = speech ? voicesByModelOf(entry.voicesByModel ?? entry.voices_by_model) : undefined;
+    const modelFormats = speech ? formatsByModelOf(entry.formatsByModel ?? entry.formats_by_model) : undefined;
     const modelRoutes = modelRoutesOf(entry);
     out[capability] = {
       baseUrl,
@@ -261,6 +307,9 @@ function capabilitiesOf(input: unknown): Partial<Record<Capability, CapabilityDe
       ...(tiers ? { tiers } : {}),
       ...(models ? { models } : {}),
       ...(voices ? { voices } : {}),
+      ...(modelPrices ? { modelPrices } : {}),
+      ...(modelVoices ? { modelVoices } : {}),
+      ...(modelFormats ? { modelFormats } : {}),
       ...(modelRoutes ? { modelRoutes } : {}),
     };
   }

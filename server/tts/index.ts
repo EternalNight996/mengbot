@@ -86,9 +86,11 @@ function effectiveTts(cfg: AppConfig): EffectiveTts {
   return { kind: "own", provider: selected };
 }
 
-/** Voice actually sent to the aggregate: the first whitelisted caller/bot/config pick, else the catalogue default. */
+/** Voice actually sent to the aggregate: the first whitelisted caller/bot/config pick, else the catalogue default.
+ * The whitelist is the CURRENT TTS model's voice list, never another model's timbres. */
 export function gatewayVoiceChoice(cfg: AppConfig, voiceId?: string): { id: string; label: string } {
-  const voices = aggregateVoices("tts");
+  const effective = effectiveTts(cfg);
+  const voices = aggregateVoices("tts", effective.kind === "mb" ? effective.resolved.model : undefined);
   const allowed = new Set(voices.map((voice) => voice.id));
   for (const candidate of [voiceId, cfg.tts?.voice]) {
     const id = typeof candidate === "string" ? candidate.trim() : "";
@@ -98,9 +100,9 @@ export function gatewayVoiceChoice(cfg: AppConfig, voiceId?: string): { id: stri
   return first ? { id: first.id, label: first.label || first.id } : { id: gateway.DEFAULT_GATEWAY_VOICE, label: gateway.DEFAULT_GATEWAY_VOICE };
 }
 
-function gatewayVoices(): Array<{ id: string; label: string }> {
+function gatewayVoices(model?: string): Array<{ id: string; label: string }> {
   const out: Array<{ id: string; label: string }> = [];
-  for (const voice of aggregateVoices("tts")) {
+  for (const voice of aggregateVoices("tts", model)) {
     if (!out.some((entry) => entry.id === voice.id)) out.push({ id: voice.id, label: voice.label || voice.id });
   }
   return out;
@@ -181,7 +183,7 @@ export function describeVoice(cfg: AppConfig): VoiceDescription {
   const effective = effectiveTts(cfg);
   if (effective.kind === "mb") {
     const { resolved } = effective;
-    const voices = gatewayVoices();
+    const voices = gatewayVoices(resolved.model);
     const selected = gatewayVoiceChoice(cfg);
     const price = aggregateEntries("tts").find((entry) => entry.model === resolved.model)?.priceLabel;
     return {
@@ -228,7 +230,7 @@ export async function listVoices(
 ): Promise<elevenlabs.Voice[]> {
   if (voiceProvider(cfg) === "system" && (systemVoices.systemVoicesAvailable() || run)) return systemVoices.listSystemVoices(run);
   const effective = effectiveTts(cfg);
-  if (effective.kind === "mb") return gatewayVoices();
+  if (effective.kind === "mb") return gatewayVoices(effective.resolved.model);
   if (effective.kind === "unavailable") return [];
   const provider = effective.provider;
   if (provider === "gemini") return cfg.tts?.geminiKey ? gemini.listVoices() : [];
@@ -391,7 +393,7 @@ export function describeTtsRouting(cfg: AppConfig): SpeechRouteStatus {
     return {
       capability: "tts", configured: true, ready: true, source: "mb", provider: "mengbot",
       platformLabel: platformLabelOf("mengbot"), model: resolved.model, modelLabel: resolved.label || resolved.model,
-      voice: selected.id, voices: gatewayVoices(), ...(price ? { price } : {}), ...own,
+      voice: selected.id, voices: gatewayVoices(resolved.model), ...(price ? { price } : {}), ...own,
     };
   }
   const provider = effective.kind === "own" ? effective.provider : (effective.provider ?? voiceProvider(cfg));

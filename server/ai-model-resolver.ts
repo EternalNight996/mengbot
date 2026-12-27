@@ -189,8 +189,12 @@ export function aggregateEntries(operation: AiOperation): CatalogEntry[] {
   const rows = models.flatMap(({ model, label, priceLabel }) => {
     if (!model || seen.has(model)) return [];
     seen.add(model);
-    // The directory's per-model pricing wins for realtime and speech; the capability-level price stays the fallback.
-    const shownPrice = directoryPriceLabel(model, operation) ?? priceLabel;
+    // Speech is priced per model: the gateway catalogue's `prices` table (or the model directory) wins over
+    // the capability-level default price, so a cheaper/older model never shows the default model's price.
+    const catalogModelPrice = operation === "tts" || operation === "asr"
+      ? (entry.modelPrices?.[model] ? priceLabelOf(entry.modelPrices[model]!) : undefined)
+      : undefined;
+    const shownPrice = directoryPriceLabel(model, operation) ?? catalogModelPrice ?? priceLabel;
     const row: CatalogEntry = { id: `mb:${model}`, model, label, baseUrl: entry.baseUrl, ...(shownPrice ? { priceLabel: shownPrice } : {}) };
     if (operation === "call") {
       // Realtime relays are model-level: one gateway capability carries MOSS-Live, Seeduplex and others that must never
@@ -222,10 +226,16 @@ export function aggregatePriceLabel(operation: AiOperation, model: string): stri
   return aggregateEntries(operation).find((entry) => entry.model === model)?.priceLabel;
 }
 
-/** Voices the aggregate publishes for a speech capability, in catalogue order. */
-export function aggregateVoices(operation: AiOperation): readonly CapabilityVoice[] {
+/** Voices the aggregate publishes for a speech capability, in catalogue order. When a model is named,
+ * its own voice list from the gateway catalogue wins over the capability-level list (Seed TTS and
+ * MiniMax ship different voices), so the picker never offers another model's timbre. */
+export function aggregateVoices(operation: AiOperation, model?: string): readonly CapabilityVoice[] {
   const capability = OPERATION_CAPABILITY[operation];
-  return ownGatewayBundle()?.capabilities[capability]?.voices ?? [];
+  const entry = ownGatewayBundle()?.capabilities[capability];
+  if (!entry) return [];
+  const asked = typeof model === "string" ? model.trim() : "";
+  const perModel = asked ? entry.modelVoices?.[asked] : undefined;
+  return perModel?.length ? perModel : entry.voices ?? [];
 }
 
 /** One chat model a person configured on their own instance, as the settings screen lists it. */

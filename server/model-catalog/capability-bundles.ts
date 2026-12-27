@@ -36,6 +36,12 @@ export interface CapabilityDefault {
   models?: readonly string[];
   /** Voices a speech capability will accept, so the picker does not need a second request. */
   voices?: readonly CapabilityVoice[];
+  /** Per-model prices from the gateway catalogue (speech capabilities price each model separately). */
+  modelPrices?: Readonly<Record<string, CapabilityPrice>>;
+  /** Voices each speech model accepts; a model absent here falls back to the capability-level `voices`. */
+  modelVoices?: Readonly<Record<string, readonly CapabilityVoice[]>>;
+  /** Output formats each speech model supports, when the gateway declares them. */
+  modelFormats?: Readonly<Record<string, readonly string[]>>;
   /** Per-model transport, when one capability is served by several endpoint families (realtime relays).
    * Keyed by the gateway's model id; only `available: true` from the gateway counts as routable. */
   modelRoutes?: Readonly<Record<string, CapabilityModelRoute>>;

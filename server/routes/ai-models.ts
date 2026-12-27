@@ -375,6 +375,10 @@ export function createAiModelRoutes(options: { liveModels?: (instanceId: string)
     const offered = await loadOffers(refresh);
     if (offered) {
       const groups: Record<string, Array<Record<string, unknown>>> = { chat: [], image: [], video: [], call: [], judge: [], tts: [], asr: [] };
+      // Speech pickers show only models the gateway catalogue currently publishes for the client to run.
+      // The offers table can still carry retired upstream ids (legacy volc.* ASR / seed-tts-2.0); listing
+      // them as "暂不可用" gives the person dead choices, so keep the TTS/ASR shelves in sync with the catalogue.
+      const speechPublished = { tts: new Set(aggregateEntries("tts").map((entry) => entry.model)), asr: new Set(aggregateEntries("asr").map((entry) => entry.model)) };
       for (const item of offered) {
         if (item.listed === false) continue;
         // `available` is an upstream probe cache; a stale "上游未开通" flag must not
@@ -386,6 +390,7 @@ export function createAiModelRoutes(options: { liveModels?: (instanceId: string)
         if (!target) continue;
         const bucket = target === "voice" ? (capability === "asr" ? "asr" : "tts") : target;
         const operation = target === "voice" ? (capability === "asr" ? "asr" : "tts") : target;
+        if ((operation === "tts" || operation === "asr") && !speechPublished[operation].has(model)) continue;
         groups[bucket]?.push({ ...catalogOfferRow(item, operation), sortWeight: Number(item.sortWeight ?? 0) });
       }
       for (const list of Object.values(groups)) list.sort((a, b) => Number(b.sortWeight ?? 0) - Number(a.sortWeight ?? 0));

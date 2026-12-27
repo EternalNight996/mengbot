@@ -196,6 +196,36 @@ describe("reading aloud defaults to the connected MengBot catalogue", () => {
     expect(calls.map((call) => call.body.voice)).toEqual(["female-shaonv", "male-qn-badao", "male-qn-qingse"]);
   });
 
+  it("uses the selected TTS model's own voice list and per-model price instead of another model's timbres", async () => {
+    const catalog = mengbotCatalog();
+    catalog[0] = {
+      ...catalog[0]!,
+      capabilities: {
+        ...catalog[0]!.capabilities,
+        tts: {
+          ...catalog[0]!.capabilities.tts!,
+          models: ["minimax-speech-2.8-hd", "doubao-seed-tts-3.0"],
+          modelPrices: { "doubao-seed-tts-3.0": { unit: "1k_chars", points: 15, cny: 0.15 } },
+          modelVoices: { "doubao-seed-tts-3.0": [{ id: "zh_female_seed", label: "小何 2.0（女声）" }, { id: "zh_male_seed", label: "小天 2.0（男声）" }] },
+        },
+      },
+    };
+    setAiCatalogForTesting(catalog, "aggregate");
+    const seed = connectedCfg({ ai: { takeover: false, caps: { tts: { mode: "fixed", modelId: "mb:doubao-seed-tts-3.0" } } }, tts: { provider: "elevenlabs", voice: "female-shaonv" } });
+    const described = tts.describeVoice(seed);
+    expect(described).toMatchObject({ model: "doubao-seed-tts-3.0", price: "¥0.15/千字" });
+    expect(described.voices?.map((voice) => voice.id)).toEqual(["zh_female_seed", "zh_male_seed"]);
+    // A MiniMax voice saved in config is not legal for Seed TTS: the first Seed voice is used instead.
+    expect(described.voice).toBe("zh_female_seed");
+    expect(tts.gatewayVoiceChoice(seed, "female-shaonv")).toMatchObject({ id: "zh_female_seed" });
+    // The same route reports the MiniMax model's own voice list and default capability price after switching back.
+    const minimax = connectedCfg({ ai: { takeover: false, caps: { tts: { mode: "fixed", modelId: "mb:minimax-speech-2.8-hd" } } }, tts: { provider: "elevenlabs", voice: "female-shaonv" } });
+    expect(tts.describeVoice(minimax)).toMatchObject({ model: "minimax-speech-2.8-hd", voice: "female-shaonv" });
+    expect(tts.describeVoice(minimax).voices?.some((voice) => voice.id === "zh_female_seed")).toBe(false);
+    expect(tts.describeVoice(minimax).voices?.map((voice) => voice.id)).toContain("female-shaonv");
+  });
+
+
   it("the gateway itself never falls back to OpenAI alloy", async () => {
     const voices: unknown[] = [];
     const fetcher = vi.fn(async (_input: string | URL, init?: RequestInit) => {
