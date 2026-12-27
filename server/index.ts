@@ -3508,13 +3508,18 @@ async function acceptDirectSend(
       }
 
       // Provider discovery yields, probes afresh for an engine installed or signed in since, and reads a thread's own model's engines at start before it may give way; the transcript reservation after these checks must stay synchronous.
-      const ownModel = store.taskByThread(botId, threadId)?.modelSelection, ownModelRead = ownModel && registry.engineRead(ownModel.instanceId, store.bot(botId)?.modelSelection.instanceId);
-      if (ownModelRead) await ownModelRead;
-      const profile = store.bot(botId);
-      if (profile && ((!profile.modelSelection.instanceId && !profile.modelSelection.model) ||
-        creditMoves?.due(profile, threadId, registry.instances().flatMap(instance => threadEngine(instance.instanceId) ?? [])))) {
-        if (state.enginesRead) await state.enginesRead;
-        registry.forgetSnapshots(); await refreshUnsetModelSelections();
+      // A live action-brain turn is pinned to one explicit instance/model below: the bot's and task's saved
+      // selections are not this turn's route, so waiting for their provider discovery only adds latency before
+      // the action model can start. The pinned instance was already checked ready by actionBrainTurnDecision.
+      if (!modelOverride) {
+        const ownModel = store.taskByThread(botId, threadId)?.modelSelection, ownModelRead = ownModel && registry.engineRead(ownModel.instanceId, store.bot(botId)?.modelSelection.instanceId);
+        if (ownModelRead) await ownModelRead;
+        const profile = store.bot(botId);
+        if (profile && ((!profile.modelSelection.instanceId && !profile.modelSelection.model) ||
+          creditMoves?.due(profile, threadId, registry.instances().flatMap(instance => threadEngine(instance.instanceId) ?? [])))) {
+          if (state.enginesRead) await state.enginesRead;
+          registry.forgetSnapshots(); await refreshUnsetModelSelections();
+        }
       }
       const currentAtStart = store.projectBotForTask(botId, threadId);
       if (!currentAtStart) throw Object.assign(new Error("no such bot"), { status: 404 });
@@ -5515,7 +5520,9 @@ const domesticLiveCalls = new DomesticLiveCalls({
     // Direct-vendor calls, MOSS delegations and explicitly disabled actionBrain keep the bot's own model.
     let modelOverride: ModelSelection | undefined;
     if (tool === MENGBOT_OPERATE_TOOL_NAME && (gatewayProtocol === "seeduplex" || gatewayProtocol === "seed-realtime") && cfg.live?.actionBrain !== "off") {
+      latency.mark("delegate.brain_check");
       const decision = actionBrainTurnDecision(cfg, await defaultActionBrainSource().refresh(), { tool, gatewayProtocol, engineReady: (id) => Boolean(registry.get(id)) });
+      latency.mark("delegate.brain_decided", { fields: { refused: decision.refusal ? 1 : 0, overridden: decision.modelOverride ? 1 : 0 } });
       if (decision.refusal) throw new LiveDelegateRefusal(decision.refusal);
       modelOverride = decision.modelOverride;
     }
@@ -5627,6 +5634,8 @@ ROUTES.push(createLiveDomesticRoutes({
     // SeedRealtime AV declares the same bridge tools and reports their results back via conversation.item.create.
     const allowCallActions = track === "seeduplex" && Boolean(bot) && liveCallActionsAllowed(callCfg.live?.allowCallActions, bot!.id);
     const tools = allowCallActions ? seeduplexBridgeTools(true) : undefined;
+    // Warm the action-brain directory when the call starts so the first mengbot_operate turn never waits on a stale cache.
+    if (tools && callCfg.live?.actionBrain !== "off") void warmActionBrainDirectory();
     const videoGuidance = av && callCfg.live?.cameraMode === true
       ? seedRealtimeVideoGuidance(manualVideo === "desktop" ? "desktop" : "camera", Boolean(tools))
       : "";

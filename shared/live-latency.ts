@@ -24,6 +24,8 @@ export type LiveLatencyStage =
   | "delegation.cancelled"
   | "delegation.failed"
   | "delegate.start"
+  | "delegate.brain_check"
+  | "delegate.brain_decided"
   | "delegate.accepted"
   | "delegate.steered"
   | "delegate.waiting"
