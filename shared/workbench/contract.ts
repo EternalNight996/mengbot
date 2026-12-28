@@ -7,6 +7,17 @@ import { parseToolScope } from "../tool-scope.ts";
 export const WORKBENCH_FORMAT = "mengbot.workbench";
 /** Version of the package shape this host understands. */
 export const WORKBENCH_FORMAT_VERSION = 1;
+/** v2: authored community manifests (still declarative data, no scripts). Official built-ins stay on v1. */
+export const WORKBENCH_FORMAT_VERSION_COMMUNITY = 2;
+export const WORKBENCH_FORMAT_VERSIONS = [WORKBENCH_FORMAT_VERSION, WORKBENCH_FORMAT_VERSION_COMMUNITY] as const;
+export const WORKBENCH_AUTHOR_NAME_MAX = 40;
+export const WORKBENCH_AUTHOR_URL_MAX = 300;
+/** Raw community manifest JSON size cap; the signed release envelope keeps its own 512 KiB cap. */
+export const WORKBENCH_MANIFEST_V2_MAX_BYTES = 64 * 1024;
+
+export function isWorkbenchFormatVersion(value: unknown): value is (typeof WORKBENCH_FORMAT_VERSIONS)[number] {
+  return value === WORKBENCH_FORMAT_VERSION || value === WORKBENCH_FORMAT_VERSION_COMMUNITY;
+}
 
 /** Chat-side permissions a manifest can ask for. Anything not in the host's supported list is refused. */
 export const WORKBENCH_PERMISSION_CHAT_CONTEXT = "chat.context";
@@ -16,8 +27,14 @@ export const WORKBENCH_PERMISSION_CHAT_PREFILL = "chat.prefill";
 export const WORKBENCH_PROJECT_VIEW_LIST = "project.list";
 
 export interface WorkbenchSource {
-  /** Only `official` is accepted by this host: no third-party upload, install or execution yet. */
-  kind: "official";
+  /** official = platform-built v1; community = reviewed, platform-countersigned v2 user data. */
+  kind: "official" | "community";
+}
+
+export interface WorkbenchAuthor {
+  name: string;
+  /** Optional public homepage, https only; display-only, never fetched by the host. */
+  url?: string;
 }
 
 export interface WorkbenchHero {
@@ -65,7 +82,7 @@ export interface WorkbenchHome {
 
 export interface WorkbenchPackage {
   format: typeof WORKBENCH_FORMAT;
-  formatVersion: typeof WORKBENCH_FORMAT_VERSION;
+  formatVersion: (typeof WORKBENCH_FORMAT_VERSIONS)[number];
   /** Stable host-wide id, lower-kebab-case. */
   id: string;
   name: string;
@@ -77,6 +94,8 @@ export interface WorkbenchPackage {
   /** Host app version range this workbench supports, e.g. `>=0.1.36 <1.0.0`. */
   host: string;
   source: WorkbenchSource;
+  /** Present only for v2 community manifests: the human author shown on cards. */
+  author?: WorkbenchAuthor;
   /** Declarative permissions the workbench needs; must be supported by the host. */
   permissions: string[];
   /** Capabilities the workbench advertises; must exist in the host capability catalog and be backed by real tools. */
@@ -352,14 +371,15 @@ export function validateWorkbenchPackage(input: unknown, facts: WorkbenchHostFac
     return tools;
   };
 
-  onlyKeys(input, ["format", "formatVersion", "id", "name", "tagline", "icon", "version", "host", "source", "permissions", "capabilities", "tools", "projectView", "home"], "");
+  onlyKeys(input, ["format", "formatVersion", "id", "name", "tagline", "icon", "version", "host", "source", "author", "permissions", "capabilities", "tools", "projectView", "home"], "");
 
   // --- identity, format, version and host compatibility ---------------------------------------------------------
   if (input.format !== WORKBENCH_FORMAT) {
     add("format", "unsupported", `format must be "${WORKBENCH_FORMAT}", got ${describe(input.format)}.`);
   }
-  if (input.formatVersion !== WORKBENCH_FORMAT_VERSION) {
-    add("formatVersion", "unsupported", `formatVersion must be ${WORKBENCH_FORMAT_VERSION}, got ${describe(input.formatVersion)}.`);
+  const formatVersion = input.formatVersion;
+  if (formatVersion !== WORKBENCH_FORMAT_VERSION && formatVersion !== WORKBENCH_FORMAT_VERSION_COMMUNITY) {
+    add("formatVersion", "unsupported", `formatVersion must be ${WORKBENCH_FORMAT_VERSION} or ${WORKBENCH_FORMAT_VERSION_COMMUNITY}, got ${describe(formatVersion)}.`);
   }
   readSlug(input, "id", "id");
   readText(input, "name", "name", limits.maxNameChars);
@@ -387,11 +407,41 @@ export function validateWorkbenchPackage(input: unknown, facts: WorkbenchHostFac
   }
 
   const source = readRecord(input, "source", "source");
+  let sourceKind: "official" | "community" | undefined;
   if (source) {
     onlyKeys(source, ["kind"], "source");
-    if (source.kind !== "official") {
-      add("source.kind", "unsupported", `source.kind must be "official"; this host only runs built-in official workbenches (got ${describe(source.kind)}).`);
+    if (source.kind !== "official" && source.kind !== "community") {
+      add("source.kind", "unsupported", `source.kind must be "official" or "community", got ${describe(source.kind)}.`);
+    } else {
+      sourceKind = source.kind;
+      if (source.kind === "official" && formatVersion === WORKBENCH_FORMAT_VERSION_COMMUNITY) {
+        add("formatVersion", "unsupported", "formatVersion 2 is reserved for community workbenches; official packages use formatVersion 1.");
+      }
+      if (source.kind === "community" && formatVersion === WORKBENCH_FORMAT_VERSION) {
+        add("source.kind", "unsupported", "Community workbenches must use formatVersion 2.");
+      }
+      if (source.kind === "community" && typeof input.id === "string" && input.id.startsWith("official-")) {
+        add("id", "value", "Community workbench ids must not start with the reserved prefix \"official-\".");
+      }
     }
+  }
+  // Author belongs to community v2 only: name is required, url optional https display link, URL never fetched by host.
+  if (sourceKind === "community") {
+    const author = readRecord(input, "author", "author");
+    if (author) {
+      onlyKeys(author, ["name", "url"], "author");
+      readText(author, "name", "author.name", WORKBENCH_AUTHOR_NAME_MAX);
+      if (author.url !== undefined) {
+        const url = readText(author, "url", "author.url", WORKBENCH_AUTHOR_URL_MAX);
+        if (url !== undefined) {
+          let ok = false;
+          try { const parsed = new URL(url); ok = parsed.protocol === "https:" && !parsed.username && !parsed.password; } catch { ok = false; }
+          if (!ok) add("author.url", "format", "author.url must be an https URL without embedded credentials.");
+        }
+      }
+    }
+  } else if (input.author !== undefined) {
+    add("author", "unsupported", "author is only allowed on v2 community workbenches.");
   }
 
   // --- declarative permissions ------------------------------------------------------------------------------------

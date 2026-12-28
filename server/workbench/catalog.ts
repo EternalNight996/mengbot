@@ -5,10 +5,11 @@ import type { WorkbenchPackage } from "../../shared/workbench/contract.ts";
 import type { WorkbenchRegistry, WorkbenchResolveResult } from "../../shared/workbench/registry.ts";
 import { canonicalJson } from "../../shared/package-format.ts";
 import { effectiveInstalledActive, type WorkbenchStore, type WorkbenchStoreSnapshot } from "./store.ts";
+import type { WorkbenchDraftsStore } from "./drafts.ts";
 
 export interface WorkbenchCatalogEntry {
   manifest: WorkbenchPackage;
-  origin: "builtin" | "market";
+  origin: "builtin" | "market" | "local";
   active: true;
   /** Present for market-installed releases: the signed payload digest. */
   digest?: string;
@@ -32,10 +33,12 @@ export interface WorkbenchCatalogPort {
 export class WorkbenchCatalog implements WorkbenchCatalogPort {
   private readonly builtins: WorkbenchRegistry;
   private readonly store: WorkbenchStore;
+  private readonly drafts: WorkbenchDraftsStore | undefined;
 
-  constructor(input: { builtins: WorkbenchRegistry; store: WorkbenchStore }) {
+  constructor(input: { builtins: WorkbenchRegistry; store: WorkbenchStore; drafts?: WorkbenchDraftsStore }) {
     this.builtins = input.builtins;
     this.store = input.store;
+    this.drafts = input.drafts;
   }
 
   snapshot(): WorkbenchCatalogSnapshotResult {
@@ -79,6 +82,11 @@ export class WorkbenchCatalog implements WorkbenchCatalogPort {
         rawSha256: active.installed.rawSha256,
       });
     }
+    // Locally authored community drafts: only where no built-in or installed market record already owns the id.
+    for (const local of this.drafts?.active() ?? []) {
+      if (builtinIds.has(local.id) || installed.has(local.id)) continue;
+      entries.push({ manifest: local.manifest, origin: "local", active: true });
+    }
     return entries;
   }
 
@@ -97,7 +105,10 @@ export class WorkbenchCatalog implements WorkbenchCatalogPort {
     if (!loaded.ok) return this.builtins.resolveBound(id, version);
     const installed = loaded.snapshot.byId.get(id)?.versions.get(version);
     const bundled = this.builtins.resolveBound(id, version);
-    if (!installed) return bundled;
+    if (!installed) {
+      const local = this.drafts?.active().find((entry) => entry.id === id && entry.manifest.version === version);
+      return local ? { ok: true, workbench: local.manifest } : bundled;
+    }
     if (installed.status !== "valid") {
       return {
         ok: false,

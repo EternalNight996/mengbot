@@ -5748,6 +5748,7 @@ ROUTES.push(createWorkbenchRoutes({
   registry: workbenchRegistry,
   market: workbenchMarket,
   store: workbenchRuntime.store,
+  drafts: workbenchRuntime.drafts,
   prefs: new WorkbenchPrefsStore(DATA_DIR),
   projects: new WorkbenchProjectsStore(DATA_DIR),
   bots: () => store.bots,
@@ -7865,6 +7866,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           ...(typeof body.size === "string" ? { size: body.size } : {}),
           ...(typeof body.durationSeconds === "number" ? { durationSeconds: body.durationSeconds } : {}),
           ...(typeof body.ratio === "string" ? { ratio: body.ratio } : {}),
+          ...(typeof body.image === "string" ? { image: body.image } : {}),
         });
         if (result.ok) {
           // One picture is one image; a clip is billed by the second it actually asked for, never a guessed default.

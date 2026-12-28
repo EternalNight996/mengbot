@@ -102,6 +102,33 @@ describe("the media tools", () => {
     expect(result.text.endsWith("Tell them in one short line what you made, then put this on its own line of your reply exactly as written: [generated clip](/api/attachments/clip.mp4)")).toBe(true);
   });
 
+  it("hands the earlier picture's address to the video maker so the clip starts from it", async () => {
+    const harness = stubHarness({ ok: true, body: { ok: true, attachment: { url: "/api/attachments/clip2.mp4", mime: "video/mp4", bytes: 1024, model: "MiniMax-H3-Highspeed" } } });
+    await callMediaTool("generate_video", {
+      prompt: "the skateboarder rolls down the street",
+      duration: 5,
+      image: "/api/attachments/073d554c-ad57-4d3b-8995-93fab2c58572.png",
+    }, context(harness.client));
+    expect(JSON.parse(String(harness.calls[0]!.init?.body))).toEqual({
+      kind: "video",
+      prompt: "the skateboarder rolls down the street",
+      durationSeconds: 5,
+      image: "/api/attachments/073d554c-ad57-4d3b-8995-93fab2c58572.png",
+    });
+    const tooLong = await callMediaTool("generate_video", { prompt: "a wave", image: "/api/attachments/" + "x".repeat(2_100) }, context(harness.client));
+    expect(tooLong).toMatchObject({ isError: true });
+    expect(harness.calls).toHaveLength(1);
+  });
+
+  it("offers an optional image field on generate_video so the model can pass the picture it was asked to animate", () => {
+    const video = listed({ MB_VIDEO_GEN: "1" }).find((tool) => tool.name === "generate_video") as { inputSchema: Record<string, any>; description: string };
+    expect(video.inputSchema.properties.image).toMatchObject({ type: "string" });
+    expect(fullInputSchema("generate_video")).toMatchObject({ properties: { image: { type: "string", maxLength: 2048 } } });
+    expect(video.inputSchema.required).toEqual(["prompt"]);
+    expect(video.description).toContain("上一张照片");
+    expect(video.description).toContain("/api/attachments/");
+  });
+
   it("reports only the trimmed actual model id and none of the attachment's other fields", async () => {
     const harness = stubHarness({ ok: true, body: { ok: true, attachment: {
       url: "/api/attachments/clip.mp4", mime: "video/mp4", bytes: 1024, model: "  org/gw-video-fast:latest@2026+v1  ",

@@ -1,0 +1,168 @@
+{
+  "note": "TEST KEY ONLY — deterministic conformance fixture for both repos; never use in production.",
+  "facts": {
+    "appVersion": "0.1.36",
+    "capabilities": [
+      "script.plan",
+      "storyboard.plan",
+      "voice.note",
+      "image.generate",
+      "video.generate"
+    ],
+    "tools": [
+      "mcp:agents:send_voice_note",
+      "mcp:agents:generate_image",
+      "mcp:agents:generate_video"
+    ],
+    "permissions": [
+      "chat.context",
+      "chat.prefill"
+    ],
+    "projectViews": [
+      "project.list"
+    ],
+    "icons": [
+      "clapperboard",
+      "file-text",
+      "mic",
+      "image",
+      "video",
+      "sparkles",
+      "users-round",
+      "layout-grid"
+    ]
+  },
+  "manifest": {
+    "format": "mengbot.workbench",
+    "formatVersion": 2,
+    "id": "my-cover-notes",
+    "name": "我的封面笔记",
+    "tagline": "把选题到封面的步骤固定下来",
+    "icon": "file-text",
+    "version": "1.0.0",
+    "host": ">=0.1.36 <1.0.0",
+    "source": {
+      "kind": "community"
+    },
+    "author": {
+      "name": "张三",
+      "url": "https://example.com/author"
+    },
+    "permissions": [
+      "chat.prefill"
+    ],
+    "capabilities": [
+      "script.plan"
+    ],
+    "tools": [
+      "mcp:agents:generate_image"
+    ],
+    "home": {
+      "hero": {
+        "title": "封面笔记",
+        "subtitle": "三步做出封面"
+      },
+      "quickGroups": [
+        {
+          "id": "start",
+          "title": "开始",
+          "tasks": [
+            {
+              "id": "idea",
+              "title": "出选题",
+              "description": "给我 5 个选题",
+              "prompt": "请根据主题给出 5 个短视频选题并说明理由。",
+              "tools": []
+            }
+          ]
+        }
+      ],
+      "experts": [
+        {
+          "id": "editor",
+          "name": "编辑",
+          "title": "内容编辑",
+          "description": "帮你打磨选题",
+          "instructions": "你是严谨的内容编辑。"
+        }
+      ]
+    }
+  },
+  "keyId": "test-ugc-2026",
+  "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIH403gnN8RWwo9n02TpbvOdAK+6vfyphKOBe/jfe21dH\n-----END PRIVATE KEY-----\n",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA3S7qf242UTo9UlMuvVLa4t48/kdOpt91ShwdJ9VZ9eo=\n-----END PUBLIC KEY-----\n",
+  "envelope": {
+    "payload": {
+      "format": "mengbot.workbench.release",
+      "formatVersion": 1,
+      "publisher": "official",
+      "manifest": {
+        "format": "mengbot.workbench",
+        "formatVersion": 2,
+        "id": "my-cover-notes",
+        "name": "我的封面笔记",
+        "tagline": "把选题到封面的步骤固定下来",
+        "icon": "file-text",
+        "version": "1.0.0",
+        "host": ">=0.1.36 <1.0.0",
+        "source": {
+          "kind": "community"
+        },
+        "author": {
+          "name": "张三",
+          "url": "https://example.com/author"
+        },
+        "permissions": [
+          "chat.prefill"
+        ],
+        "capabilities": [
+          "script.plan"
+        ],
+        "tools": [
+          "mcp:agents:generate_image"
+        ],
+        "home": {
+          "hero": {
+            "title": "封面笔记",
+            "subtitle": "三步做出封面"
+          },
+          "quickGroups": [
+            {
+              "id": "start",
+              "title": "开始",
+              "tasks": [
+                {
+                  "id": "idea",
+                  "title": "出选题",
+                  "description": "给我 5 个选题",
+                  "prompt": "请根据主题给出 5 个短视频选题并说明理由。",
+                  "tools": []
+                }
+              ]
+            }
+          ],
+          "experts": [
+            {
+              "id": "editor",
+              "name": "编辑",
+              "title": "内容编辑",
+              "description": "帮你打磨选题",
+              "instructions": "你是严谨的内容编辑。"
+            }
+          ]
+        }
+      }
+    },
+    "sha256": "a32611a15e9f5f76eb39b3b58e6c4caa92463081a533a95bb9ac89613e12f349",
+    "signature": {
+      "alg": "ed25519",
+      "keyId": "test-ugc-2026",
+      "value": "bZV1aJIxCSwwDAacOgqVT5WmkC80nbBsyZtgm4eZbu1hbTDl0TTlZ77nIF39/0BLBd+YaIvkd/oDOWF3aRa1Cw=="
+    }
+  },
+  "envelopeCanonical": "{\"payload\":{\"format\":\"mengbot.workbench.release\",\"formatVersion\":1,\"manifest\":{\"author\":{\"name\":\"张三\",\"url\":\"https://example.com/author\"},\"capabilities\":[\"script.plan\"],\"format\":\"mengbot.workbench\",\"formatVersion\":2,\"home\":{\"experts\":[{\"description\":\"帮你打磨选题\",\"id\":\"editor\",\"instructions\":\"你是严谨的内容编辑。\",\"name\":\"编辑\",\"title\":\"内容编辑\"}],\"hero\":{\"subtitle\":\"三步做出封面\",\"title\":\"封面笔记\"},\"quickGroups\":[{\"id\":\"start\",\"tasks\":[{\"description\":\"给我 5 个选题\",\"id\":\"idea\",\"prompt\":\"请根据主题给出 5 个短视频选题并说明理由。\",\"title\":\"出选题\",\"tools\":[]}],\"title\":\"开始\"}]},\"host\":\">=0.1.36 <1.0.0\",\"icon\":\"file-text\",\"id\":\"my-cover-notes\",\"name\":\"我的封面笔记\",\"permissions\":[\"chat.prefill\"],\"source\":{\"kind\":\"community\"},\"tagline\":\"把选题到封面的步骤固定下来\",\"tools\":[\"mcp:agents:generate_image\"],\"version\":\"1.0.0\"},\"publisher\":\"official\"},\"sha256\":\"a32611a15e9f5f76eb39b3b58e6c4caa92463081a533a95bb9ac89613e12f349\",\"signature\":{\"alg\":\"ed25519\",\"keyId\":\"test-ugc-2026\",\"value\":\"bZV1aJIxCSwwDAacOgqVT5WmkC80nbBsyZtgm4eZbu1hbTDl0TTlZ77nIF39/0BLBd+YaIvkd/oDOWF3aRa1Cw==\"}}",
+  "digest": "a32611a15e9f5f76eb39b3b58e6c4caa92463081a533a95bb9ac89613e12f349",
+  "rawSha256": "2ab6f62b017e8bd8ee30f67a7bc4aa092a66566ec60105c14202be2931763ac9",
+  "bytes": 1169,
+  "signingDomain": "mengbot.workbench.release.v1\n"
+}

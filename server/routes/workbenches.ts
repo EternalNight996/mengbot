@@ -14,6 +14,7 @@ import { allowsTool } from "../../shared/tool-scope.ts";
 import { parseSemver, type WorkbenchExpert, type WorkbenchPackage, type WorkbenchTask } from "../../shared/workbench/contract.ts";
 import type { WorkbenchCatalogEntry, WorkbenchCatalogPort, WorkbenchCatalogSnapshotResult } from "../workbench/catalog.ts";
 import type { WorkbenchPrefsStore } from "../workbench/prefs.ts";
+import type { WorkbenchDraftsStore } from "../workbench/drafts.ts";
 import { WorkbenchProjectError, type WorkbenchProjectRecord, type WorkbenchProjectsStore } from "../workbench/projects.ts";
 import type { WorkbenchMarketService } from "../workbench/service.ts";
 import type { WorkbenchStore } from "../workbench/store.ts";
@@ -55,6 +56,8 @@ export interface WorkbenchRouteDeps {
   /** Local immutable installation store, used by the no-network rollback endpoint. */
   store?: WorkbenchStore;
   prefs: WorkbenchPrefsStore;
+  /** Local community drafts; omitted by read-only/older embedded tests. */
+  drafts?: WorkbenchDraftsStore;
   projects: WorkbenchProjectsStore;
   bots(): readonly WorkbenchBotLike[];
   bot(id: string): WorkbenchBotLike | null | undefined;
@@ -336,7 +339,42 @@ export function createWorkbenchRoutes(deps: WorkbenchRouteDeps): RouteHandler {
     const isPrefs = path === "/api/workbenches/prefs";
     const isTasks = path === "/api/workbenches/tasks";
     const isProjects = path === "/api/workbenches/projects" || path.startsWith("/api/workbenches/projects/");
-    if (!isRoot && !isMarket && !isInstall && !isRollback && !isActivate && !isReset && !isPrefs && !isTasks && !isProjects) return PASS;
+    const isDrafts = path === "/api/workbenches/drafts" || path.startsWith("/api/workbenches/drafts/");
+    const isValidate = path === "/api/workbenches/validate";
+    if (!isRoot && !isMarket && !isInstall && !isRollback && !isActivate && !isReset && !isPrefs && !isTasks && !isProjects && !isDrafts && !isValidate) return PASS;
+
+    if (isValidate) {
+      if (method !== "POST") return json(res, 405, { code: "method_not_allowed", error: "Use POST to validate a workbench manifest." });
+      if (!deps.drafts) return json(res, 503, { code: "drafts_unavailable", error: "Local workbench drafts are not available right now." });
+      const record = await readRecord(req);
+      if (!record || Object.keys(record).some((key) => key !== "manifest") || !("manifest" in record)) return json(res, 400, { code: "bad_request", error: "Expected {\"manifest\": object}." });
+      const checked = deps.drafts.validate(record.manifest);
+      return json(res, 200, checked.ok ? { ok: true, issues: [] } : { ok: false, issues: checked.issues });
+    }
+
+    if (isDrafts) {
+      if (!deps.drafts) return json(res, 503, { code: "drafts_unavailable", error: "Local workbench drafts are not available right now." });
+      if (path === "/api/workbenches/drafts") {
+        if (method === "GET") return json(res, 200, { drafts: deps.drafts.list() });
+        return json(res, 405, { code: "method_not_allowed", error: "Use GET to list drafts or PUT /api/workbenches/drafts/:id to save one." });
+      }
+      let draftId = "";
+      try { draftId = decodeURIComponent(path.slice("/api/workbenches/drafts/".length)); } catch { draftId = ""; }
+      if (!draftId || draftId.includes("/") || draftId.length > 64) return json(res, 400, { code: "bad_request", error: "Expected one draft id in the path." });
+      if (method === "PUT") {
+        const record = await readRecord(req);
+        if (!record || Object.keys(record).some((key) => key !== "manifest") || !("manifest" in record)) return json(res, 400, { code: "bad_request", error: "Expected {\"manifest\": object}." });
+        const saved = deps.drafts.save(draftId, record.manifest);
+        if (!saved.ok) return json(res, saved.status, { code: saved.code, error: saved.error, ...(saved.issues ? { issues: saved.issues } : {}) });
+        return json(res, 200, { ok: true, id: saved.id, revision: saved.revision });
+      }
+      if (method === "DELETE") {
+        const removed = deps.drafts.remove(draftId);
+        if (!removed.ok) return json(res, removed.status, { code: removed.code, error: removed.error });
+        return json(res, 200, { ok: true });
+      }
+      return json(res, 405, { code: "method_not_allowed", error: "Use PUT or DELETE for one draft." });
+    }
 
     if (isRoot) {
       if (method !== "GET") return json(res, 405, { code: "method_not_allowed", error: "Use GET for workbenches." });
@@ -484,6 +522,8 @@ export function createWorkbenchRoutes(deps: WorkbenchRouteDeps): RouteHandler {
       if (!checked.ok) return json(res, 500, refusalBody(refuse(500, "binding_invalid", `The host could not form a valid binding: ${checked.error}`)));
       const created = deps.createBoundTask(plan.bot.id, checked.binding, plan.task.title, plan.reusable ? plan.reusable.threadId : null);
       if (!created) return json(res, 404, refusalBody(refuse(404, "bot_unavailable", "No such assistant.")));
+      // A locally authored version that a task now binds becomes immutable: changing its content requires a version bump.
+      deps.drafts?.markBound(plan.workbench.id, checked.binding.workbenchVersion);
 
       if (projectId !== undefined) {
         try {

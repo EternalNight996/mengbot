@@ -1,11 +1,17 @@
 // @vitest-environment happy-dom
 // Settings → 录屏 card: renders only with the desktop preload bridge, shows the same persisted values as the overlay,
 // sends validated partial patches, reflects the resolved bitrate/CRF summary and reports failures honestly.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScreenRecordingSettings, recordSettingsBridge, screenRecordingSettingsAvailable } from "./ScreenRecordingSettings";
+
+const QUICK_SHOT_HTML = readFileSync(join(process.cwd(), "electron", "quick-shot.html"), "utf8");
+const ZH = JSON.parse(readFileSync(join(process.cwd(), "src", "locales", "zh.json"), "utf8")) as Record<string, string>;
+const EN = JSON.parse(readFileSync(join(process.cwd(), "src", "locales", "en.json"), "utf8")) as Record<string, string>;
 
 const profiles: Record<string, { label: string; bitrate: number; crf: number; preset: string }> = {
   standard: { label: "标准", bitrate: 6_000_000, crf: 23, preset: "veryfast" },
@@ -87,6 +93,34 @@ describe("Settings → Screen recording", () => {
     expect(host.querySelector('[role="status"]')?.textContent).toContain("4K ≈20 Mbps");
     expect(host.textContent).toContain("H.264 CRF23 veryfast");
     expect(host.textContent).toContain("screenshot selection toolbar");
+  });
+
+  it("groups resolution cap and encoding quality under Quality, keeps frame rate outside, and lists resolution caps in ascending order", async () => {
+    render();
+    await settle();
+    const parentGroup = host.querySelector<HTMLElement>('[role="group"]')!;
+    const parentLabel = host.querySelector<HTMLElement>("#" + parentGroup.getAttribute("aria-labelledby"))!;
+    expect(parentLabel.textContent).toBe("Quality");
+    const subGroups = [...parentGroup.querySelectorAll<HTMLElement>('[role="radiogroup"]')];
+    expect(subGroups).toHaveLength(2);
+    expect(subGroups.map((group) => host.querySelector("#" + group.getAttribute("aria-labelledby"))?.textContent)).toEqual(["Resolution cap", "Encoding quality"]);
+
+    const values = (group: HTMLElement) => [...group.querySelectorAll<HTMLButtonElement>('button[role="radio"]')].map((option) => option.dataset.value);
+    const labels = (group: HTMLElement) => [...group.querySelectorAll<HTMLButtonElement>('button[role="radio"]')].map((option) => option.textContent);
+    expect(values(subGroups[0]!)).toEqual(["original", "720p", "1080p", "1440p", "2160p", "4320p"]);
+    expect(labels(subGroups[0]!)).toEqual(["Original (no scaling)", "720p", "1080P", "2K (2560×1440)", "4K (3840×2160)", "8K (7680×4320) · Experimental"]);
+    expect([...subGroups[0]!.querySelectorAll<HTMLButtonElement>("button")].every((option) => option.dataset.recordingSetting === "resolution")).toBe(true);
+    expect(values(subGroups[1]!)).toEqual(["standard", "high", "small"]);
+    expect(labels(subGroups[1]!)).toEqual(["Standard", "High", "Small file"]);
+    expect([...subGroups[1]!.querySelectorAll<HTMLButtonElement>("button")].every((option) => option.dataset.recordingSetting === "quality")).toBe(true);
+
+    const fpsGroup = host.querySelector<HTMLElement>('[data-testid="recording-fps-30"]')!.closest<HTMLElement>('[role="radiogroup"]')!;
+    expect(parentGroup.contains(fpsGroup)).toBe(false);
+    expect(parentGroup.nextElementSibling).toBe(fpsGroup.parentElement);
+    expect(host.querySelector("#" + fpsGroup.getAttribute("aria-labelledby"))?.textContent).toBe("Frame rate");
+    expect(values(fpsGroup)).toEqual(["30", "60"]);
+    expect(host.textContent).toContain("Quality contains the resolution cap and encoding quality, while frame rate is set separately");
+    expect(host.textContent).toContain("Affects recordings only; screenshots keep their original pixels");
   });
 
   it("sends validated patches through preload IPC and shows the newly resolved summary after each save", async () => {
@@ -181,5 +215,59 @@ describe("Settings → Screen recording", () => {
     expect(button("recording-quality-small").getAttribute("aria-checked")).toBe("true");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("3.75 Mbps");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("H.264 CRF26 veryfast");
+  });
+});
+
+describe("Recording settings entry points", () => {
+  it("keeps the quick-shot inline panel grouped like Settings, with the same option order and unchanged field bindings", () => {
+    const doc = new DOMParser().parseFromString(QUICK_SHOT_HTML, "text/html");
+    const panel = doc.getElementById("record-settings-panel")!;
+    const settingsButton = doc.getElementById("record-settings")!;
+    expect(settingsButton.getAttribute("title")).toContain("画质（分辨率上限与编码质量）与帧率");
+    expect(settingsButton.getAttribute("title")).toContain("仅影响录屏，截图保持原始像素");
+    expect(panel.querySelector(".rs-foot")?.textContent).toContain("仅影响录屏，截图保持选区原始像素");
+
+    const parentGroup = panel.querySelector<HTMLElement>('.rs-group[role="group"]')!;
+    const parentLabel = doc.getElementById(parentGroup.getAttribute("aria-labelledby")!)!;
+    expect(parentLabel.textContent).toBe(ZH["settings.screenRecording.qualityGroup"]);
+    expect(parentLabel.textContent).toBe("画质");
+    const subGroups = [...parentGroup.querySelectorAll<HTMLElement>('[role="radiogroup"]')];
+    expect(subGroups).toHaveLength(2);
+    expect(subGroups.map((group) => doc.getElementById(group.getAttribute("aria-labelledby")!)?.textContent)).toEqual([
+      ZH["settings.screenRecording.resolution"],
+      ZH["settings.screenRecording.quality"],
+    ]);
+    expect(subGroups.map((group) => group.dataset.setting)).toEqual(["resolution", "quality"]);
+    expect(ZH["settings.screenRecording.quality"]).toBe("编码质量");
+    expect(EN["settings.screenRecording.quality"]).toBe("Encoding quality");
+    expect(EN["settings.screenRecording.qualityGroup"]).toBe("Quality");
+
+    const options = (group: HTMLElement) => [...group.querySelectorAll<HTMLButtonElement>('button[role="radio"]')];
+    const values = (group: HTMLElement) => options(group).map((option) => option.dataset.value);
+    const labels = (group: HTMLElement) => options(group).map((option) => option.textContent);
+    expect(values(subGroups[0]!)).toEqual(["original", "720p", "1080p", "1440p", "2160p", "4320p"]);
+    expect(labels(subGroups[0]!)).toEqual(["原始", "720p", "1080P", "2K", "4K", "8K*"]);
+    expect(ZH["settings.screenRecording.resolution.1080p"]).toBe("1080P");
+    expect(EN["settings.screenRecording.resolution.1080p"]).toBe("1080P");
+    expect(ZH["settings.screenRecording.resolution.720p"]).toBe("720p");
+    expect(options(subGroups[0]!).at(-1)?.getAttribute("title")).toContain("8K（实验性）");
+    expect(panel.querySelector(".rs-warn")?.textContent).toContain("8K* 为实验性");
+    expect(values(subGroups[1]!)).toEqual(["standard", "high", "small"]);
+    expect(labels(subGroups[1]!)).toEqual(["标准", "高清", "小文件"]);
+
+    const fpsGroup = panel.querySelector<HTMLElement>('[data-setting="fps"]')!;
+    expect(parentGroup.contains(fpsGroup)).toBe(false);
+    expect(parentGroup.nextElementSibling).toBe(fpsGroup.closest(".rs-row"));
+    expect(fpsGroup.getAttribute("role")).toBe("radiogroup");
+    expect(doc.getElementById(fpsGroup.getAttribute("aria-labelledby")!)?.textContent).toBe("帧率");
+    expect(values(fpsGroup)).toEqual(["30", "60"]);
+    expect(labels(fpsGroup)).toEqual(["30fps", "60fps"]);
+
+    const boundOptions = [...panel.querySelectorAll<HTMLButtonElement>("button[data-value]")];
+    expect(boundOptions).toHaveLength(11);
+    expect(boundOptions.every((option) => ["resolution", "fps", "quality"].includes((option.parentElement as HTMLElement).dataset.setting ?? ""))).toBe(true);
+    expect(QUICK_SHOT_HTML).toContain("const SETTING_KEYS=['resolution','fps','quality'];");
+    expect(QUICK_SHOT_HTML).toContain("function settingsSnapshot(){return recordSettings?{resolution:recordSettings.resolution,fps:recordSettings.fps,quality:recordSettings.quality}:undefined}");
+    expect(QUICK_SHOT_HTML).toContain("function localSummary(s){return (RES_LABELS[s.resolution]||s.resolution)+' · '+s.fps+'fps · '+(QUAL_LABELS[s.quality]||s.quality)}");
   });
 });

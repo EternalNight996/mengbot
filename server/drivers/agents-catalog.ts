@@ -550,7 +550,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "generate_video",
     description:
-      "Make one short video clip from a written prompt with the video model the person set up. It is slow — up to about three minutes — so use it only when the person asks for a video or a moving shot, call it once, and then do nothing else while it runs. The clip is saved into this conversation and attached to your reply. Follow this tool's result: never claim a clip without it.",
+      "Make one short video clip with the video model the person set up. Use it when the person asks for a video or a moving shot; it is slow — up to about three minutes — so call it once and then do nothing else while it runs. When the person asks to use a picture — a photo they attached, an earlier picture in this conversation, 'this picture', '上一张照片' — you MUST pass that picture's exact /api/attachments/... address in the image field (copy it from the earlier generate_image result or the picture's markdown link); the clip then starts from that picture. Never leave image out and claim the clip uses their picture: without image the clip is made from words alone. The clip is saved into this conversation and attached to your reply. Follow this tool's result: never claim a clip without it.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -558,6 +558,7 @@ const TOOL_DEFINITIONS = [
         prompt: { type: "string", minLength: 1, maxLength: 2000, description: "What the clip shows, and how the camera moves. At most 2000 characters." },
         duration: { type: "integer", minimum: 2, maximum: 20, description: "Optional length in seconds, at most what the model allows; the model's own default when omitted." },
         ratio: { type: "string", enum: ["16:9", "9:16", "1:1"], description: "Optional frame shape; omit for the model's default." },
+        image: { type: "string", maxLength: 2048, description: "Optional picture to animate (image-to-video), as the exact /api/attachments/... address of a picture already saved in this conversation — the address returned by generate_image, or the one in the picture's markdown link. The clip starts from this picture. Always pass it when the person says to use a photo, the previous image, or '这张图'; omit only for a clip made from words alone." },
       },
       required: ["prompt"],
     },

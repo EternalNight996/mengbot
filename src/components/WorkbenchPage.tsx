@@ -145,7 +145,7 @@ function EnabledSwitch({ workbench, prefs }: { workbench: WorkbenchPackage; pref
 
 function GalleryCard({ workbench, origin, prefs, stale, added }: {
   workbench: WorkbenchPackage;
-  origin: "builtin" | "market";
+  origin: "builtin" | "market" | "local";
   prefs: WorkbenchPrefsSnapshot;
   stale: boolean;
   /** Whether this workbench is joined to the workspace list (a navigation preference, not a host switch). */

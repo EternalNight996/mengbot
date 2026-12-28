@@ -213,7 +213,7 @@ describe("what a vendor bundle fills in", () => {
     const planned = bundlePlan(OWN_GATEWAY_BUNDLE_ID, { tiers: { image: "quality" } }, [pricedGateway()]);
     expect(planned.ok).toBe(true);
     if (!planned.ok) return;
-    expect(planned.patch.imageGen).toMatchObject({ provider: "custom", customModel: "hy-image-v3.5-preview", enabled: true });
+    expect(planned.patch.imageGen).toMatchObject({ provider: "custom", customModel: "hy-image-v3.5-preview", enabled: true, chat: true });
     // Chat is untouched: a tier is a model choice inside one capability, not a second vendor.
     expect(planned.patch.openaiCompat).toMatchObject({ model: "mengbot-deepseek-flash" });
     expect(planned.slots.find((slot) => slot.capability === "image")).toMatchObject({ tier: "quality", model: "hy-image-v3.5-preview" });

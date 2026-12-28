@@ -11,6 +11,8 @@ export const MENGBOT_TOOL_NAMES: ReadonlySet<string> = new Set(["list_unread_not
 export const MEDIA_TOOL_NAMES: ReadonlySet<string> = new Set(["generate_image", "generate_video"]);
 
 const MEDIA_PROMPT_MAX_CHARS = 2_000;
+/** A picture reference is a conversation attachment address or an https image URL, never a block of bytes. */
+const MEDIA_IMAGE_REF_MAX_CHARS = 2_048;
 /** A generated media model id is echoed only as one plain token, no longer than a saved model id. */
 const MEDIA_MODEL_MAX_CHARS = 200;
 const REPORTABLE_MODEL_ID = /^[A-Za-z0-9._:/@+-]+$/;
@@ -71,6 +73,13 @@ export async function callMediaTool(name: string, args: Json, context: ToolCallC
   }
   const request: Json = { kind, prompt };
   if (kind === "image" && typeof args.size === "string" && args.size.trim()) request.size = args.size.trim();
+  if (kind === "video" && typeof args.image === "string" && args.image.trim()) {
+    const image = args.image.trim();
+    if (image.length > MEDIA_IMAGE_REF_MAX_CHARS) {
+      return { text: "generate_video image must be the picture's /api/attachments/... address or an https:// image address, at most " + MEDIA_IMAGE_REF_MAX_CHARS + " characters.", isError: true };
+    }
+    request.image = image;
+  }
   if (kind === "video" && typeof args.duration === "number" && Number.isFinite(args.duration)) request.durationSeconds = Math.trunc(args.duration);
   if (kind === "video" && typeof args.ratio === "string" && args.ratio.trim()) request.ratio = args.ratio.trim();
 

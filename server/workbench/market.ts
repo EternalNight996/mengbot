@@ -2,7 +2,7 @@
 // module will contact are derived from the host-configured base URL; clients supply ids/versions,
 // never URLs. Index size, shape, paths and downloaded bytes are all checked before anything is stored.
 import { sha256Hex, WORKBENCH_RELEASE_MAX_BYTES, WORKBENCH_SHA256_PATTERN } from "./release.ts";
-import { parseSemver, WORKBENCH_FORMAT_VERSION, type WorkbenchPackage } from "../../shared/workbench/contract.ts";
+import { isWorkbenchFormatVersion, parseSemver, type WorkbenchPackage } from "../../shared/workbench/contract.ts";
 
 export const WORKBENCH_MARKET_FORMAT = "mengbot.workbench.market";
 export const WORKBENCH_MARKET_FORMAT_VERSION = 1;
@@ -266,6 +266,6 @@ export function isWorkbenchKeyId(value: string): boolean {
 
 /** The index item matching a signed manifest (metadata may be marketing copy, identity/version may not). */
 export function marketItemMatchesManifest(item: Pick<WorkbenchMarketItem, "id" | "versions">, manifest: WorkbenchPackage): boolean {
-  return item.id === manifest.id && WORKBENCH_FORMAT_VERSION === manifest.formatVersion
+  return item.id === manifest.id && isWorkbenchFormatVersion(manifest.formatVersion)
     && item.versions.some((entry) => entry.version === manifest.version);
 }

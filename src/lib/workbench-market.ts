@@ -36,6 +36,9 @@ export interface WorkbenchMarketItem {
   builtinVersion: string | null;
   latestVersion: string;
   updateAvailable: boolean;
+  /** Verified manifest source; unknown never renders the Community badge. */
+  sourceKind?: "official" | "community" | "unknown";
+  author?: { name: string; url?: string };
 }
 
 export interface WorkbenchMarketAnswer {
@@ -154,6 +157,8 @@ function parseItem(value: unknown, field: string): WorkbenchMarketItem {
     builtinVersion: optionalVersion(raw.builtinVersion, `${field}.builtinVersion`),
     latestVersion: semver(raw.latestVersion, `${field}.latestVersion`),
     updateAvailable: flag(raw.updateAvailable, `${field}.updateAvailable`),
+    sourceKind: raw.sourceKind === undefined ? "official" : (raw.sourceKind === "official" || raw.sourceKind === "community" || raw.sourceKind === "unknown" ? raw.sourceKind : (() => { invalid(`${field}.sourceKind`); })()),
+    ...(raw.author && typeof raw.author === "object" && !Array.isArray(raw.author) && typeof (raw.author as { name?: unknown }).name === "string" ? { author: { name: (raw.author as { name: string }).name, ...(typeof (raw.author as { url?: unknown }).url === "string" && (raw.author as { url: string }).url.startsWith("https://") ? { url: (raw.author as { url: string }).url } : {}) } } : {}),
   };
 }
 

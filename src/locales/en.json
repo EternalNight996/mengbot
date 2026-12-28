@@ -1429,7 +1429,7 @@
   "approval.held.undelivered": "Approve for me couldn't answer this one.",
   "settings.title": "Settings",
   "settings.screenRecording.title": "Screen recording",
-  "settings.screenRecording.subtitle": "Quality, resolution cap and frame rate for the built-in recorder (screenshots keep their original pixels).",
+  "settings.screenRecording.subtitle": "Recording preferences for the built-in recorder: Quality contains the resolution cap and encoding quality, while frame rate is set separately. Affects recordings only; screenshots keep their original pixels.",
   "settings.screenRecording.loading": "Loading recording settings…",
   "settings.screenRecording.saving": "Saving…",
   "settings.screenRecording.saveError": "Couldn't save recording settings. Please try again.",
@@ -1438,7 +1438,7 @@
   "settings.screenRecording.resolution.1440p": "2K (2560×1440)",
   "settings.screenRecording.resolution.2160p": "4K (3840×2160)",
   "settings.screenRecording.resolution.4320p": "8K (7680×4320) · Experimental",
-  "settings.screenRecording.resolution.1080p": "1080p",
+  "settings.screenRecording.resolution.1080p": "1080P",
   "settings.screenRecording.resolution.720p": "720p",
   "settings.screenRecording.resolution.hint": "Downscale only, never upscale: the aspect ratio is preserved and both sides stay even. 960×540 stays 960×540 at 1080p; 2560×1440 at 1080p becomes 1920×1080. 2K/4K/8K only take effect when the display source and selected region are larger; a smaller screen is never enlarged.",
   "settings.screenRecording.resolution.experimental8k": "8K is experimental: it needs a real 8K display source (ordinary screens are never upscaled), is extremely hardware-heavy and slow to convert, and may not play in every player or on every machine.",
@@ -1446,7 +1446,8 @@
   "settings.screenRecording.fps.30": "30 fps",
   "settings.screenRecording.fps.60": "60 fps",
   "settings.screenRecording.fps.hint": "30 fps is the default. 60 fps makes motion smoother and raises the recording bitrate by about 25% (conversion also takes longer).",
-  "settings.screenRecording.quality": "Quality",
+  "settings.screenRecording.qualityGroup": "Quality",
+  "settings.screenRecording.quality": "Encoding quality",
   "settings.screenRecording.quality.standard": "Standard",
   "settings.screenRecording.quality.high": "High",
   "settings.screenRecording.quality.small": "Small file",
@@ -9467,33 +9468,19 @@
   "call.role.entryHint": "Name, personality, voice and opening line",
   "sidebar.nav.workbenches": "Workbenches",
   "workbench.prefs.loading": "Loading workbench switches from the host…",
-
   "workbench.prefs.loadFailed": "Couldn't load the workbench switches from the host. Nothing can be started until this succeeds.",
-
   "workbench.prefs.retry": "Try again",
-
   "workbench.gallery.stateLoading": "Loading…",
-
   "workbench.gallery.stateError": "Unavailable",
-
   "workbench.gallery.saveFailed": "Couldn't save this switch: {reason} The switch was not changed.",
-
   "workbench.launch.engineUnsupported": "This task can't start on {engine}: that engine doesn't enforce the host's workbench tool policy for assistant actions. Choose a supported engine for this assistant.",
-
   "workbench.launch.unknownEngine": "this assistant's engine",
-
   "workbench.launch.toolsUnavailable": "This assistant can't use the tools this task needs: {tools}. Configure that service for the assistant or choose another assistant.",
-
   "workbench.launch.toolPolicyInvalid": "This assistant's own tool selection can't be combined with this workbench task. Check its Access settings.",
-
   "workbench.launch.botUnavailable": "This assistant can't host a workbench conversation. Choose another assistant.",
-
   "workbench.launch.preflightFailed": "Couldn't check which tasks can start on this assistant.",
-
   "workbench.launch.starting": "Starting… opening a host-bound conversation",
-
   "workbench.session.enforced": "Host-enforced: on every turn only these assistant tools are allowed; other assistant actions are refused. This policy can't be closed from the browser — choose an ordinary conversation for normal chat.",
-
   "workbench.gallery.title": "Workbenches",
   "workbench.gallery.subtitle": "Start from a prepared task card. The host opens a real conversation for it, with the role and the tool policy it enforces on every turn.",
   "workbench.gallery.builtIn": "Built in",
@@ -9515,7 +9502,7 @@
   "workbench.home.catalogError": "Couldn't refresh the workbench list from the host, so this workbench can't be opened or started right now. It may have been updated or rolled back — try again to load the current version.",
   "workbench.home.catalogRefreshing": "Refreshing the workbench list from the host… This workbench can't be started until the current active version is confirmed.",
   "workbench.market.title": "Official workbenches",
-  "workbench.market.subtitle": "Free, declarative official workbenches. The host verifies every signed release, installs it on this computer and decides which version new tasks use. There is no third-party code, paid workbench or account sync here.",
+  "workbench.market.subtitle": "Verified official and reviewed community workbenches. Every signed release is checked by the host before install; community entries are platform-countersigned declarative data, never custom code.",
   "workbench.market.refresh": "Refresh",
   "workbench.market.loading": "Loading the workbench market from the host…",
   "workbench.market.empty": "The workbench market is reachable, but it lists no official workbench yet.",
@@ -9796,7 +9783,8 @@
   "call.settings.basic.orbAutoCollapseHelp": "After about four quiet seconds the bar folds back into the ball; speech or a click opens it again. Off keeps it expanded.",
   "call.settings.basic.orbAlwaysOnTop": "Always on top",
   "call.settings.basic.orbAlwaysOnTopHelp": "Keep the floating bar above other windows while it is shown.",
-  "call.settings.basic.orbSaveFailed": "The floating setting could not be saved. Please try again.",  "call.settings.basic.otherTitle": "Other",
+  "call.settings.basic.orbSaveFailed": "The floating setting could not be saved. Please try again.",
+  "call.settings.basic.otherTitle": "Other",
   "call.settings.basic.idle": "Hang up automatically when idle",
   "call.settings.basic.idleHelp": "When no one has spoken for this long, the call ends by itself.",
   "call.settings.basic.idleOption": "{count} min",
@@ -10084,5 +10072,6 @@
   "videoAssembly.error.action": "The task could not be submitted.",
   "videoAssembly.source.clear": "Clear",
   "videoAssembly.job.emptyTitle": "No task in view yet",
-  "videoAssembly.job.emptyHint": "Choose footage and press the action button. Real status, measured progress and the produced files appear here."
+  "videoAssembly.job.emptyHint": "Choose footage and press the action button. Real status, measured progress and the produced files appear here.",
+  "workbench.market.source.community": "Community"
 }

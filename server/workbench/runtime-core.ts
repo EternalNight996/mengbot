@@ -8,6 +8,7 @@ import { createWorkbenchMarketChannel } from "./market.ts";
 import { parseTrustedWorkbenchKeys } from "./release.ts";
 import { createWorkbenchMarketService, type WorkbenchMarketService } from "./service.ts";
 import { createWorkbenchStore, type WorkbenchStore } from "./store.ts";
+import { WorkbenchDraftsStore } from "./drafts.ts";
 
 export const WORKBENCH_MARKET_URL_ENV = "MB_WORKBENCH_MARKET_URL";
 export const WORKBENCH_TRUSTED_KEYS_ENV = "MB_WORKBENCH_TRUSTED_KEYS";
@@ -16,6 +17,7 @@ export interface WorkbenchRuntime {
   facts: ReturnType<typeof workbenchHostFacts>;
   builtins: WorkbenchRegistry;
   store: WorkbenchStore;
+  drafts: WorkbenchDraftsStore;
   catalog: WorkbenchCatalog;
   market: WorkbenchMarketService;
   marketConfigured: boolean;
@@ -51,7 +53,13 @@ export function createWorkbenchRuntime(input: {
       ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
     })
     : undefined;
-  const catalog = new WorkbenchCatalog({ builtins, store });
+  const drafts = new WorkbenchDraftsStore({
+    dataDir: input.dataDir,
+    facts,
+    reserved: (id) => builtins.has(id) || (() => { const snap = store.snapshot(); return snap.ok && snap.snapshot.byId.has(id); })(),
+    ...(input.now ? { now: input.now } : {}),
+  });
+  const catalog = new WorkbenchCatalog({ builtins, store, drafts });
   const market = createWorkbenchMarketService({ channel, store, builtins });
-  return { facts, builtins, store, catalog, market, marketConfigured: channel !== undefined };
+  return { facts, builtins, store, drafts, catalog, market, marketConfigured: channel !== undefined };
 }

@@ -1,6 +1,6 @@
 // Host-side orchestration for the workbench market API: browse the configured static index,
 // annotate it with verified local install state, and install only an indexed, signed release.
-import { compareSemver, parseSemver } from "../../shared/workbench/contract.ts";
+import { compareSemver, parseSemver, type WorkbenchPackage } from "../../shared/workbench/contract.ts";
 import type { WorkbenchRegistry } from "../../shared/workbench/registry.ts";
 import { WorkbenchMarketError, type WorkbenchMarketChannel } from "./market.ts";
 import { effectiveInstalledActive, workbenchStoreMessage, workbenchStoreStatus, type WorkbenchStore } from "./store.ts";
@@ -30,6 +30,9 @@ export interface WorkbenchMarketItemView {
   builtinVersion: string | null;
   latestVersion: string;
   updateAvailable: boolean;
+  /** Source comes only from a verified manifest: installed/builtin or a verified preview of the release. "unknown" never shows Community. */
+  sourceKind: "official" | "community" | "unknown";
+  author?: { name: string; url?: string };
 }
 
 export interface WorkbenchMarketView {
@@ -63,6 +66,7 @@ export function createWorkbenchMarketService(input: {
   builtins: WorkbenchRegistry;
 }): WorkbenchMarketService {
   const { channel, store, builtins } = input;
+  const previews = new Map<string, WorkbenchPackage>();
 
   return {
     async browse() {
@@ -77,6 +81,17 @@ export function createWorkbenchMarketService(input: {
       } catch (error) {
         return marketFailure(error);
       }
+      const verifiedPreviews = new Map<string, WorkbenchPackage>();
+      await Promise.all(index.items.map(async (item) => {
+        const local = store.snapshot(); const record = local.ok ? local.snapshot.byId.get(item.id) : undefined;
+        const bundled = builtins.resolve(item.id);
+        const activePkg = record ? effectiveInstalledActive(record, bundled.ok ? bundled.workbench : undefined)?.installed?.package : undefined;
+        if (activePkg) { verifiedPreviews.set(item.id, activePkg); return; }
+        let latest = item.versions[0]!; for (const candidate of item.versions) if (compareSemver(parseSemver(candidate.version)!, parseSemver(latest.version)!) > 0) latest = candidate;
+        const key = item.id + '@' + latest.version + '@' + latest.rawSha256;
+        const cached = previews.get(key); if (cached) { verifiedPreviews.set(item.id, cached); return; }
+        try { const raw = await channel!.release(item.id, latest.version); const verified = store.verifyRelease(raw, { id: item.id, version: latest.version, rawSha256: latest.rawSha256, bytes: latest.bytes }); if (verified.ok) { previews.set(key, verified.manifest); verifiedPreviews.set(item.id, verified.manifest); } } catch { /* unavailable preview stays unknown, never guessed */ }
+      }));
       const workbenches = index.items.map((item): WorkbenchMarketItemView => {
         const record = local.snapshot.byId.get(item.id);
         const bundled = builtins.resolve(item.id);
@@ -112,6 +127,8 @@ export function createWorkbenchMarketService(input: {
           activeSource,
           builtinVersion,
           latestVersion: latest.version,
+          sourceKind: verifiedPreviews.get(item.id)?.source.kind ?? "unknown",
+          ...(verifiedPreviews.get(item.id)?.author ? { author: verifiedPreviews.get(item.id)!.author } : {}),
           updateAvailable: activeVersion !== null
             && compareSemver(parseSemver(latest.version)!, parseSemver(activeVersion)!) > 0,
         };

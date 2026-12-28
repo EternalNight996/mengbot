@@ -16,7 +16,7 @@ import type {
   WorkbenchTask,
 } from "../../shared/workbench/index.ts";
 
-export type WorkbenchCatalogOrigin = "builtin" | "market";
+export type WorkbenchCatalogOrigin = "builtin" | "market" | "local";
 
 /** One effective active workbench as answered by the host. */
 export interface WorkbenchCatalogEntry {
@@ -165,23 +165,42 @@ function parseExpert(value: unknown, field: string): WorkbenchExpert {
 
 function parseManifest(value: unknown, field: string): WorkbenchPackage {
   const raw = record(value, field);
-  if (raw.format !== "mengbot.workbench" || raw.formatVersion !== 1) invalid(`${field}.format`);
+  const formatVersion = raw.formatVersion;
+  if (raw.format !== "mengbot.workbench" || (formatVersion !== 1 && formatVersion !== 2)) invalid(`${field}.format`);
   const source = record(raw.source, `${field}.source`);
-  if (source.kind !== "official") invalid(`${field}.source.kind`);
+  if (formatVersion === 2 && source.kind === "official") invalid(`${field}.format`);
+  if (formatVersion === 1 && source.kind === "community") invalid(`${field}.source.kind`);
+  const official = formatVersion === 1 && source.kind === "official";
+  const community = formatVersion === 2 && source.kind === "community";
+  if (!official && !community) invalid(`${field}.source.kind`);
+  let author: { name: string; url?: string } | undefined;
+  if (community) {
+    const rawAuthor = record(raw.author, `${field}.author`);
+    const name = text(rawAuthor.name, `${field}.author.name`);
+    if (name.length > 40) invalid(`${field}.author.name`);
+    let url: string | undefined;
+    if (rawAuthor.url !== undefined) {
+      url = text(rawAuthor.url, `${field}.author.url`);
+      if (!url.startsWith("https://")) invalid(`${field}.author.url`);
+      try { const parsed = new URL(url); if (parsed.username || parsed.password) invalid(`${field}.author.url`); if (url.length > 300) invalid(`${field}.author.url`); } catch { invalid(`${field}.author.url`); }
+    }
+    author = { name, ...(url ? { url } : {}) };
+  }
   const home = record(raw.home, `${field}.home`);
   const hero = record(home.hero, `${field}.home.hero`);
   if (!Array.isArray(home.quickGroups)) invalid(`${field}.home.quickGroups`);
   if (!Array.isArray(home.experts)) invalid(`${field}.home.experts`);
   return {
     format: "mengbot.workbench",
-    formatVersion: 1,
+    formatVersion: formatVersion as 1 | 2,
     id: text(raw.id, `${field}.id`),
     name: text(raw.name, `${field}.name`),
     tagline: text(raw.tagline, `${field}.tagline`, true),
     icon: text(raw.icon, `${field}.icon`),
     version: text(raw.version, `${field}.version`),
     host: text(raw.host, `${field}.host`, true),
-    source: { kind: "official" },
+    source: { kind: source.kind as "official" | "community" },
+    ...(author ? { author } : {}),
     permissions: textList(raw.permissions, `${field}.permissions`),
     capabilities: textList(raw.capabilities, `${field}.capabilities`),
     tools: textList(raw.tools, `${field}.tools`),
@@ -200,7 +219,7 @@ function parseManifest(value: unknown, field: string): WorkbenchPackage {
 function parseEntry(value: unknown, index: number): WorkbenchCatalogEntry {
   const field = `workbenches[${index}]`;
   const raw = record(value, field);
-  if (raw.origin !== "builtin" && raw.origin !== "market") invalid(`${field}.origin`);
+  if (raw.origin !== "builtin" && raw.origin !== "market" && raw.origin !== "local") invalid(`${field}.origin`);
   if (raw.active !== true) invalid(`${field}.active`);
   if (raw.digest !== undefined && typeof raw.digest !== "string") invalid(`${field}.digest`);
   if (raw.rawSha256 !== undefined && typeof raw.rawSha256 !== "string") invalid(`${field}.rawSha256`);

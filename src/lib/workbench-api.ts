@@ -381,3 +381,27 @@ export async function listWorkbenchProjectArtifacts(input: { workbenchId: string
   if (answer.hasMore && !answer.nextCursor) throw new Error("The host returned an invalid workbench artifacts answer.");
   return { artifacts, hasMore: answer.hasMore, nextCursor: answer.nextCursor as string | null };
 }
+
+/** One local community draft as the host validated it. Secrets never belong in a manifest. */
+export interface WorkbenchDraftIssue { path: string; code: string; message: string }
+export interface WorkbenchDraftView { manifest: unknown; valid: boolean; issues?: WorkbenchDraftIssue[]; updatedAt: string; revision: number }
+const draftIssues = (value: unknown): WorkbenchDraftIssue[] => Array.isArray(value) ? value.flatMap((raw) => { if (!raw || typeof raw !== "object") return []; const issue = raw as Record<string, unknown>; return typeof issue.path === "string" && typeof issue.code === "string" && typeof issue.message === "string" ? [{ path: issue.path, code: issue.code, message: issue.message }] : []; }) : [];
+/** Host-side validation with the current real host facts (same shared validator as save). */
+export async function validateWorkbenchDraft(manifest: unknown): Promise<{ ok: boolean; issues: WorkbenchDraftIssue[] }> {
+  const answer = await api<{ ok?: unknown; issues?: unknown }>("/api/workbenches/validate", { method: "POST", body: JSON.stringify({ manifest }) });
+  return { ok: answer?.ok === true, issues: draftIssues(answer?.issues) };
+}
+/** Lists every stored draft, including invalid ones so the author can fix them. */
+export async function listWorkbenchDrafts(): Promise<WorkbenchDraftView[]> {
+  const answer = await api<{ drafts?: unknown }>("/api/workbenches/drafts");
+  if (!Array.isArray(answer?.drafts)) return [];
+  return answer.drafts.flatMap((raw) => { if (!raw || typeof raw !== "object") return []; const row = raw as Record<string, unknown>; return typeof row.revision === "number" && typeof row.updatedAt === "string" ? [{ manifest: row.manifest, valid: row.valid === true, ...(row.valid === true ? {} : { issues: draftIssues(row.issues) }), updatedAt: row.updatedAt, revision: row.revision }] : []; });
+}
+/** Creates or updates one local draft. The host answers 422 draft_invalid with issues, 409 id_reserved/version_in_use/draft_limit. */
+export async function saveWorkbenchDraft(manifest: { id: string }): Promise<{ ok: true; id: string; revision: number }> {
+  return api<{ ok: true; id: string; revision: number }>("/api/workbenches/drafts/" + encodeURIComponent(manifest.id), { method: "PUT", body: JSON.stringify({ manifest }) });
+}
+/** Deletes an unbound local draft; a version already bound by a task is protected by the host (409 draft_in_use). */
+export async function deleteWorkbenchDraft(id: string): Promise<void> {
+  await api<{ ok?: unknown }>("/api/workbenches/drafts/" + encodeURIComponent(id), { method: "DELETE" });
+}

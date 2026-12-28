@@ -79,8 +79,23 @@ app.whenReady().then(async () => {
           const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
           const button = document.getElementById("record-settings"), panel = document.getElementById("record-settings-panel"), record = document.getElementById("record");
           const options = {};
-          for (const option of panel.querySelectorAll("[data-setting] button")) { const key = option.parentElement.dataset.setting; (options[key] || (options[key] = {}))[option.dataset.value] = { on: option.classList.contains("on"), pressed: option.getAttribute("aria-pressed") }; }
-          return { label: document.getElementById("record-settings-label").textContent, buttonHidden: button.hidden, buttonRect: rect(button), expanded: button.getAttribute("aria-expanded"), panelHidden: panel.hidden, panelRect: rect(panel), options, recordText: record.textContent, recordVisible: record.getClientRects().length > 0, barDisplay: document.getElementById("bar").style.display, barRect: rect(document.getElementById("bar")), errors: window.__settingsErrors.slice(), paints: window.__settingsPaints.slice(), title: button.title };
+          for (const option of panel.querySelectorAll("[data-setting] button")) { const key = option.parentElement.dataset.setting; (options[key] || (options[key] = {}))[option.dataset.value] = { on: option.classList.contains("on"), pressed: option.getAttribute("aria-pressed"), checked: option.getAttribute("aria-checked") }; }
+          const labelOf = (el) => { if (!el) return null; const id = el.getAttribute("aria-labelledby"); const label = id ? document.getElementById(id) : null; return label ? label.textContent.trim() : null; };
+          const group = panel.querySelector('.rs-group[role="group"]');
+          const fps = panel.querySelector('[data-setting="fps"]');
+          const summarize = (el) => ({ setting: el ? el.dataset.setting || null : null, label: labelOf(el), values: el ? [...el.querySelectorAll("button[data-value]")].map((option) => option.dataset.value) : [], labels: el ? [...el.querySelectorAll("button[data-value]")].map((option) => option.textContent.trim()) : [], roles: el ? [...el.querySelectorAll("button[data-value]")].map((option) => option.getAttribute("role")) : [] });
+          const panelRect = panel.getBoundingClientRect();
+          const grouping = {
+            parentRole: group ? group.getAttribute("role") : null,
+            parentLabel: labelOf(group),
+            subgroups: group ? [...group.querySelectorAll('[role="radiogroup"]')].map(summarize) : [],
+            fps: summarize(fps),
+            parentContainsFps: Boolean(group && fps && group.contains(fps)),
+            fpsIsNextAfterGroup: Boolean(group && fps && group.nextElementSibling === fps.closest(".rs-row")),
+            panelOverflow: panel.scrollWidth > panel.clientWidth + 1 || panel.scrollHeight > panel.clientHeight + 1,
+            optionsInsidePanel: [...panel.querySelectorAll("button[data-value]")].every((option) => { const r = option.getBoundingClientRect(); return r.left >= panelRect.left - 0.5 && r.right <= panelRect.right + 0.5 && r.top >= panelRect.top - 0.5 && r.bottom <= panelRect.bottom + 0.5; }),
+          };
+          return { label: document.getElementById("record-settings-label").textContent, buttonHidden: button.hidden, buttonRect: rect(button), expanded: button.getAttribute("aria-expanded"), panelHidden: panel.hidden, panelRect: rect(panel), options, grouping, recordText: record.textContent, recordVisible: record.getClientRects().length > 0, barDisplay: document.getElementById("bar").style.display, barRect: rect(document.getElementById("bar")), errors: window.__settingsErrors.slice(), paints: window.__settingsPaints.slice(), title: button.title };
         };
         return true;
       });
@@ -109,6 +124,8 @@ app.whenReady().then(async () => {
     await clickSelector("#record-settings");
     s = await state();
     check("real click opens the inline settings panel above the toolbar with all options and defaults selected", s.expanded === "true" && s.panelHidden === false && s.panelRect.left >= 0 && s.panelRect.top >= 0 && s.panelRect.right <= W && s.panelRect.bottom <= H && s.options.resolution.original.on && s.options.resolution["1080p"].on === false && s.options.fps["30"].on && s.options.quality.standard.on && s.errors.length === 0, { panelRect: s.panelRect, options: s.options, errors: s.errors });
+    const grouping = s.grouping;
+    check("inline panel groups Resolution cap and Encoding quality under Quality, keeps frame rate outside, lists resolution caps in ascending order and fits the panel", grouping && grouping.parentRole === "group" && grouping.parentLabel === "画质" && grouping.subgroups.length === 2 && grouping.subgroups[0].setting === "resolution" && grouping.subgroups[0].label === "分辨率上限" && grouping.subgroups[0].values.join(",") === "original,720p,1080p,1440p,2160p,4320p" && grouping.subgroups[0].labels.join(",") === "原始,720p,1080P,2K,4K,8K*" && grouping.subgroups[0].roles.every((role) => role === "radio") && grouping.subgroups[1].setting === "quality" && grouping.subgroups[1].label === "编码质量" && grouping.subgroups[1].values.join(",") === "standard,high,small" && grouping.subgroups[1].labels.join(",") === "标准,高清,小文件" && grouping.subgroups[1].roles.every((role) => role === "radio") && grouping.fps.setting === "fps" && grouping.fps.label === "帧率" && grouping.fps.values.join(",") === "30,60" && grouping.parentContainsFps === false && grouping.fpsIsNextAfterGroup === true && grouping.panelOverflow === false && grouping.optionsInsidePanel === true, grouping);
 
     // 2. Real mouse changes each field; each save goes through IPC to the JSON store and updates chip/optimistic then resolved state.
     await clickSelector('[data-setting="resolution"] button[data-value="1080p"]');
@@ -122,7 +139,7 @@ app.whenReady().then(async () => {
     s = await state();
     const disk = fs.existsSync(storeFile) ? JSON.parse(fs.readFileSync(storeFile, "utf8")) : null;
     out.steps = { afterResolution: afterResolution.label, afterFps: afterFps.label, afterQuality: s.label, disk };
-    check("real clicks persist resolution 1080p, frame rate 60fps and High quality through IPC", afterResolution.label === "1080p · 30fps · 标准" && afterFps.label === "1080p · 60fps · 标准" && s.label === "1080p · 60fps · 高清" && afterResolution.options.resolution["1080p"].on && afterResolution.options.resolution["1080p"].pressed === "true" && afterFps.options.fps["60"].on && s.options.quality.high.on && s.options.quality.high.pressed === "true" && s.options.quality.standard.on === false, { afterResolution: afterResolution.label, afterFps: afterFps.label, afterQuality: s.label });
+    check("real clicks persist resolution 1080p, frame rate 60fps and High quality through IPC", afterResolution.label === "1080p · 30fps · 标准" && afterFps.label === "1080p · 60fps · 标准" && s.label === "1080p · 60fps · 高清" && afterResolution.options.resolution["1080p"].on && afterResolution.options.resolution["1080p"].pressed === "true" && afterResolution.options.resolution["1080p"].checked === "true" && afterFps.options.fps["60"].on && s.options.quality.high.on && s.options.quality.high.pressed === "true" && s.options.quality.high.checked === "true" && s.options.quality.standard.on === false, { afterResolution: afterResolution.label, afterFps: afterFps.label, afterQuality: s.label });
     check("the userData JSON file holds exactly the validated settings and no temp file", disk && disk.resolution === "1080p" && disk.fps === 60 && disk.quality === "high" && Object.keys(disk).length === 3 && fs.readdirSync(path.dirname(storeFile)).filter((name) => name.includes("quick-record-settings")).join(",") === "quick-record-settings.json", { disk, userDataFiles: fs.readdirSync(path.dirname(storeFile)) });
     const invalid = await wc().executeJavaScript("window.quickShotNative.setRecordSettings({resolution:'9000p',fps:24,quality:'ultra'})", true);
     check("invalid values sent over IPC are rejected and cannot corrupt the saved profile", invalid && invalid.resolution === "1080p" && invalid.fps === 60 && invalid.quality === "high" && JSON.parse(fs.readFileSync(storeFile, "utf8")).resolution === "1080p", { invalid });

@@ -191,3 +191,24 @@ describe("workbench catalog store", () => {
     expect(client.workbenchCatalogSnapshot().entries[0]!.manifest.version).toBe("2.0.0");
   });
 });
+
+describe("renderer catalog: local community workbenches", () => {
+  const community = (overrides: Record<string, unknown> = {}) => manifest({ formatVersion: 2, id: "my-cover-notes", name: "我的封面笔记", tagline: "把选题到封面的步骤固定下来", icon: "file-text", source: { kind: "community" }, author: { name: "张三", url: "https://example.com/author" }, capabilities: ["script.plan"], ...overrides });
+  it("parses origin=local with v2 community source and author untouched as plain data", async () => {
+    const { parseWorkbenchCatalog } = await fresh();
+    const [entry] = parseWorkbenchCatalog({ workbenches: [{ origin: "local", active: true, manifest: community() }] });
+    expect(entry).toMatchObject({ origin: "local", active: true, manifest: { formatVersion: 2, source: { kind: "community" }, author: { name: "张三", url: "https://example.com/author" } } });
+    expect(entry!.digest).toBeUndefined();
+  });
+  it("rejects malformed community authors instead of rendering a half card", async () => {
+    const { parseWorkbenchCatalog } = await fresh();
+    const parse = (m: Record<string, unknown>) => parseWorkbenchCatalog({ workbenches: [{ origin: "local", active: true, manifest: m }] });
+    expect(() => parse(community({ author: undefined }))).toThrow(/author/);
+    expect(() => parse(community({ author: { name: "" } }))).toThrow(/author.name/);
+    expect(() => parse(community({ author: { name: "x".repeat(41) } }))).toThrow(/author.name/);
+    expect(() => parse(community({ author: { name: "张三", url: "http://example.com" } }))).toThrow(/author.url/);
+    expect(() => parse(community({ author: { name: "张三", url: "https://u:p@example.com" } }))).toThrow(/author.url/);
+    expect(() => parse(community({ formatVersion: 1 }))).toThrow(/source.kind/);
+    expect(() => parse(community({ source: { kind: "official" }, author: undefined }))).toThrow(/format/);
+  });
+});

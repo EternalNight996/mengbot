@@ -33,7 +33,9 @@ export function capabilityWiring(bundle: VendorBundle, capability: Capability): 
       return {
         status: "wired",
         slot: "customImageApiKey",
-        patch: { imageGen: { provider: "custom", customUrl: entry.baseUrl, customModel: entry.model, enabled: true } },
+        // `chat: true` as well as `enabled`: a wired picture service is only offered to bots in a conversation
+        // when chat use is on too (media-generation.ts: imageChatAvailable).
+        patch: { imageGen: { provider: "custom", customUrl: entry.baseUrl, customModel: entry.model, enabled: true, chat: true } },
       };
     case "video":
       // The gateway publishes OpenAI's Videos API; a vendor on Ark's task API keeps writing the shape it always did.

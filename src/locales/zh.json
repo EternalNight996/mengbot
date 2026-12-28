@@ -1375,7 +1375,7 @@
   "approval.held.undelivered": "代我批准无法回应这一条。",
   "settings.title": "设置",
   "settings.screenRecording.title": "录屏",
-  "settings.screenRecording.subtitle": "内置录屏的画质、分辨率上限与帧率（截图不受影响，保持原始像素）。",
+  "settings.screenRecording.subtitle": "内置录屏的画质设置：画质分组包含分辨率上限与编码质量，帧率单独设置；仅影响录屏，截图保持原始像素。",
   "settings.screenRecording.loading": "正在读取录屏设置…",
   "settings.screenRecording.saving": "正在保存…",
   "settings.screenRecording.saveError": "录屏设置保存失败，请重试。",
@@ -1384,7 +1384,7 @@
   "settings.screenRecording.resolution.1440p": "2K（2560×1440）",
   "settings.screenRecording.resolution.2160p": "4K（3840×2160）",
   "settings.screenRecording.resolution.4320p": "8K（7680×4320）· 实验性",
-  "settings.screenRecording.resolution.1080p": "1080p",
+  "settings.screenRecording.resolution.1080p": "1080P",
   "settings.screenRecording.resolution.720p": "720p",
   "settings.screenRecording.resolution.hint": "只缩小不放大：保持选区宽高比并把宽高取偶数。960×540 选 1080p 仍是 960×540；2560×1440 选 1080p 得到 1920×1080。2K/4K/8K 仅在显示源与所选区域足够大时生效，普通屏不会被放大。",
   "settings.screenRecording.resolution.experimental8k": "8K 为实验性：需要真实 8K 显示源，普通屏幕不会放大；极吃硬件、转码很慢，不保证所有播放器或机器都能播放。",
@@ -1392,7 +1392,8 @@
   "settings.screenRecording.fps.30": "30 fps",
   "settings.screenRecording.fps.60": "60 fps",
   "settings.screenRecording.fps.hint": "默认 30 fps。60 fps 画面更顺滑，录制码率约提高 25%，转码耗时也会增加。",
-  "settings.screenRecording.quality": "画质",
+  "settings.screenRecording.qualityGroup": "画质",
+  "settings.screenRecording.quality": "编码质量",
   "settings.screenRecording.quality.standard": "标准",
   "settings.screenRecording.quality.high": "高清",
   "settings.screenRecording.quality.small": "小文件",
@@ -9467,33 +9468,19 @@
   "call.role.entryHint": "名字、性格、音色与开场白",
   "sidebar.nav.workbenches": "工作台",
   "workbench.prefs.loading": "正在从宿主读取工作台开关…",
-
   "workbench.prefs.loadFailed": "没能从宿主读取工作台开关；读取成功前无法启动任何任务。",
-
   "workbench.prefs.retry": "重试",
-
   "workbench.gallery.stateLoading": "读取中…",
-
   "workbench.gallery.stateError": "不可用",
-
   "workbench.gallery.saveFailed": "保存开关失败：{reason} 开关状态未改变。",
-
   "workbench.launch.engineUnsupported": "这个任务无法在 {engine} 上启动：该引擎不会执行宿主的工作台工具策略。请为此助手选择受支持的引擎。",
-
   "workbench.launch.unknownEngine": "该助手当前的引擎",
-
   "workbench.launch.toolsUnavailable": "当前助手无法使用这个任务需要的工具：{tools}。请为助手配置对应服务，或换一个助手。",
-
   "workbench.launch.toolPolicyInvalid": "该助手自己的工具选择无法与本工作台任务合并，请检查它的访问权限设置。",
-
   "workbench.launch.botUnavailable": "这个助手无法承载工作台会话，请换一个助手。",
-
   "workbench.launch.preflightFailed": "没能检查该助手可以启动哪些任务。",
-
   "workbench.launch.starting": "正在启动… 宿主正在打开绑定会话",
-
   "workbench.session.enforced": "宿主强制执行：每一轮只允许上面这些助手工具，其他助手动作会被拒绝；此策略不能在浏览器里关闭。普通聊天请新建或切换到普通对话。",
-
   "workbench.gallery.title": "工作台",
   "workbench.gallery.subtitle": "从现成的任务卡开始：由宿主为它打开一条真实会话，并在每一轮执行其中的角色与工具策略。",
   "workbench.gallery.builtIn": "内置",
@@ -9515,7 +9502,7 @@
   "workbench.home.catalogError": "无法从宿主刷新工作台列表，因此当前不能打开或启动这个工作台。它可能已被更新或回滚——请重试以加载当前版本。",
   "workbench.home.catalogRefreshing": "正在从宿主刷新工作台列表… 在确认当前启用版本之前，不能启动这个工作台。",
   "workbench.market.title": "官方工作台",
-  "workbench.market.subtitle": "官方免费、声明式的工作台。每个签名版本都由宿主获取并验签、安装到本机，并由宿主决定新任务使用哪个版本。这里不提供第三方代码、付费工作台或账号云同步。",
+  "workbench.market.subtitle": "官方与审核通过的社区工作台。每个签名版本都由宿主验签后安装；社区工作台是平台代签的声明式数据，不包含自定义代码。",
   "workbench.market.refresh": "刷新",
   "workbench.market.loading": "正在从宿主读取工作台市场…",
   "workbench.market.empty": "工作台市场可以访问，但暂未上架官方工作台。",
@@ -9796,7 +9783,8 @@
   "call.settings.basic.orbAutoCollapseHelp": "没人说话约 4 秒后悬浮条收成圆球；有人说话、回答或单击时自动重新展开。关闭后保持展开。",
   "call.settings.basic.orbAlwaysOnTop": "始终置顶",
   "call.settings.basic.orbAlwaysOnTopHelp": "悬浮显示时保持在其它窗口上方。",
-  "call.settings.basic.orbSaveFailed": "悬浮设置保存失败，请重试。",  "call.settings.basic.otherTitle": "其他",
+  "call.settings.basic.orbSaveFailed": "悬浮设置保存失败，请重试。",
+  "call.settings.basic.otherTitle": "其他",
   "call.settings.basic.idle": "空闲自动挂断",
   "call.settings.basic.idleHelp": "连续这么久没有人说话，通话会自动结束。",
   "call.settings.basic.idleOption": "{count} 分钟",
@@ -10084,5 +10072,6 @@
   "videoAssembly.error.action": "任务提交失败。",
   "videoAssembly.source.clear": "清除",
   "videoAssembly.job.emptyTitle": "还没有运行任务",
-  "videoAssembly.job.emptyHint": "选择素材并点击操作按钮，真实状态、实测进度和产出的文件会显示在这里。"
+  "videoAssembly.job.emptyHint": "选择素材并点击操作按钮，真实状态、实测进度和产出的文件会显示在这里。",
+  "workbench.market.source.community": "社区"
 }

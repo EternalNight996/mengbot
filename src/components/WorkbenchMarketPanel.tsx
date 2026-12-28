@@ -140,9 +140,15 @@ function MarketCard({ item, pending, failure, onAction, onRetry }: MarketCardPro
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h4 data-workbench-market-title className="text-[15px] font-semibold text-ink">{item.title}</h4>
-            <span data-workbench-market-badge="official" className="rounded-full bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent">
-              {t("workbench.market.source.official")}
-            </span>
+            {item.sourceKind === "community" ? (
+              <span data-workbench-market-badge="community" title={item.author?.url} className="rounded-full bg-success/12 px-2 py-0.5 text-[11px] font-medium text-success">
+                {t("workbench.market.source.community")}{item.author?.name ? " · " + item.author.name : ""}
+              </span>
+            ) : item.sourceKind === "official" ? (
+              <span data-workbench-market-badge="official" className="rounded-full bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent">
+                {t("workbench.market.source.official")}
+              </span>
+            ) : null}
             {active && (
               <span data-workbench-market-badge="active" className="rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-medium text-success">
                 {t("workbench.market.badge.active")}

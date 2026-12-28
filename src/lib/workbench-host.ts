@@ -49,7 +49,7 @@ export function officialWorkbenchRegistry(locale: string = activeLocale()): Work
  */
 export function workbenchForDisplay(
   manifest: WorkbenchPackage,
-  origin: "builtin" | "market",
+  origin: "builtin" | "market" | "local",
   locale: string = activeLocale(),
 ): WorkbenchPackage {
   if (origin !== "builtin") return manifest;

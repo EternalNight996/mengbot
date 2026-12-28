@@ -150,6 +150,8 @@ export interface WorkbenchStoreFaults {
 export interface WorkbenchStore {
   readonly directory: string;
   snapshot(): WorkbenchStoreSnapshotResult;
+  /** Verify one market release in memory with the host's trusted keys/facts; never installs or writes. */
+  verifyRelease(raw: Uint8Array, expected: { id: string; version: string; rawSha256: string; bytes?: number }): { ok: true; manifest: WorkbenchPackage } | { ok: false; reason: string };
   /** Verify and persist a signed release, then activate it. Serialized against other mutations. */
   install(raw: Uint8Array, expected: { id: string; version: string }): Promise<WorkbenchStoreMutationResult>;
   /** Switch to a still-verified older installed version, or to the built-in baseline. */
@@ -718,7 +720,14 @@ export function createWorkbenchStore(input: {
     });
   }
 
-  return { directory, snapshot, install, rollback, activate, resetInstalled };
+  function verifyRelease(raw: Uint8Array, expected: { id: string; version: string; rawSha256: string; bytes?: number }): { ok: true; manifest: WorkbenchPackage } | { ok: false; reason: string } {
+    const checked = verifyWorkbenchRelease(raw, { keys, facts: input.facts, expectedRawSha256: expected.rawSha256, ...(expected.bytes !== undefined ? { expectedBytes: expected.bytes } : {}) });
+    if (!checked.ok) return { ok: false, reason: checked.reason };
+    if (checked.release.manifest.id !== expected.id || checked.release.manifest.version !== expected.version) return { ok: false, reason: "release_target_mismatch" };
+    return { ok: true, manifest: checked.release.manifest };
+  }
+
+  return { directory, snapshot, verifyRelease, install, rollback, activate, resetInstalled };
 }
 
 /** Exposed only so tests can independently compute the raw content address. */

@@ -1,7 +1,7 @@
 // Offline publisher for signed, declarative workbench releases and the static market channel.
 // The private key is supplied by the caller (CLI: environment or an external file); there is no
 // bundled signing key, no network access and no executable/archive content in a release.
-import { createPrivateKey, sign, type KeyObject } from "node:crypto";
+import type { KeyObject } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
@@ -9,19 +9,13 @@ import { canonicalJson } from "../../shared/package-format.ts";
 import {
   compareSemver,
   parseSemver,
-  validateWorkbenchPackage,
   type WorkbenchHostFacts,
-  type WorkbenchPackage,
 } from "../../shared/workbench/contract.ts";
 import {
-  createWorkbenchReleasePayload,
-  releaseSigningBytes,
-  sha256Hex,
-  WORKBENCH_KEY_ID_PATTERN,
-  WORKBENCH_RELEASE_MAX_BYTES,
-  type WorkbenchReleaseEnvelope,
-  type WorkbenchReleasePayload,
-} from "./release.ts";
+  signWorkbenchRelease,
+  type SignedWorkbenchRelease,
+} from "../../shared/workbench/release-signing.ts";
+export { signWorkbenchRelease, type SignedWorkbenchRelease } from "../../shared/workbench/release-signing.ts";
 import {
   WORKBENCH_MARKET_FORMAT,
   WORKBENCH_MARKET_FORMAT_VERSION,
@@ -29,53 +23,6 @@ import {
   workbenchReleasePath,
   type WorkbenchMarketIndex,
 } from "./market.ts";
-
-export interface SignedWorkbenchRelease {
-  manifest: WorkbenchPackage;
-  payload: WorkbenchReleasePayload;
-  envelope: WorkbenchReleaseEnvelope;
-  /** Exact canonical UTF-8 bytes to host at the release's immutable path. */
-  bytes: Uint8Array;
-  digest: string;
-  rawSha256: string;
-  keyId: string;
-}
-
-/** Validates a manifest and signs its canonical release payload with an Ed25519 private key. */
-export function signWorkbenchRelease(input: {
-  manifest: unknown;
-  facts: WorkbenchHostFacts;
-  privateKey: string | KeyObject;
-  keyId: string;
-}): SignedWorkbenchRelease {
-  if (!WORKBENCH_KEY_ID_PATTERN.test(input.keyId)) throw new Error("keyId must be lower-case letters, digits, dots, underscores or hyphens.");
-  const validated = validateWorkbenchPackage(input.manifest, input.facts);
-  if (!validated.ok) throw new Error("The manifest is not valid for this host.");
-  const manifest = validated.value;
-  let key: KeyObject;
-  try {
-    key = typeof input.privateKey === "string" ? createPrivateKey(input.privateKey) : input.privateKey;
-  } catch {
-    throw new Error("The signing key could not be read as an Ed25519 private key.");
-  }
-  if (key.type !== "private" || key.asymmetricKeyType !== "ed25519") {
-    throw new Error("The signing key must be an Ed25519 private key.");
-  }
-  const payload = createWorkbenchReleasePayload(manifest);
-  const canonicalPayload = Buffer.from(canonicalJson(payload), "utf8");
-  if (canonicalPayload.byteLength > WORKBENCH_RELEASE_MAX_BYTES) throw new Error("The signed payload exceeds the workbench release size limit.");
-  const digest = sha256Hex(canonicalPayload);
-  const signature = sign(null, releaseSigningBytes(digest), key);
-  if (signature.byteLength !== 64) throw new Error("The signing key did not produce an Ed25519 signature.");
-  const envelope: WorkbenchReleaseEnvelope = {
-    payload,
-    sha256: digest,
-    signature: { alg: "ed25519", keyId: input.keyId, value: signature.toString("base64") },
-  };
-  const bytes = Buffer.from(canonicalJson(envelope), "utf8");
-  if (bytes.byteLength > WORKBENCH_RELEASE_MAX_BYTES) throw new Error("The signed release exceeds the workbench release size limit.");
-  return { manifest, payload, envelope, bytes, digest, rawSha256: sha256Hex(bytes), keyId: input.keyId };
-}
 
 /**
  * Builds a complete static market channel (release files plus index) under `outDir`.

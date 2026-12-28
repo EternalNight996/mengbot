@@ -562,13 +562,13 @@ const speechRouting = useSpeechRouting(state.config);
     return () => window.clearTimeout(timer);
   }, [note]);
 
-  const saveAi = useCallback(async (patch: Partial<AiSettingsView>, message?: string) => {
+  const saveAi = useCallback(async (patch: Partial<AiSettingsView>, message?: string, extra?: Record<string, unknown>) => {
     const issued = generation.current;
     setBusy("save");
     try {
       const next = await Promise.resolve(api<ConfigStatus>("/api/config", {
         method: "PUT",
-        body: JSON.stringify({ ai: { ...patch, revision: ai.revision } }),
+        body: JSON.stringify({ ...(extra ?? {}), ai: { ...patch, revision: ai.revision } }),
       }));
       // A response that was already on the wire when the account signed out describes the old
       // session; the resync that followed owns the screen now.
@@ -650,7 +650,15 @@ const speechRouting = useSpeechRouting(state.config);
     // shows and runs the person's choice while the other capabilities keep theirs.
     const assigned = { ...ai.assigned };
     delete assigned[capability];
-    await saveAi({ takeover: takeoverActive, caps: { ...ai.caps, [capability]: choice }, assigned }, message);
+    // Picking a picture or video model in this unified screen is the person saying "use this in a conversation".
+    // The old capability switches (imageGen.enabled + chat, videoGen.enabled) still gate the tools, so turn them on
+    // in the same save; otherwise the model shows as chosen while generate_image / generate_video never reach the bot.
+    const mediaUse = capability === "image" && choice.mode === "fixed"
+      ? { imageGen: { enabled: true, chat: true } }
+      : capability === "video" && choice.mode === "fixed"
+        ? { videoGen: { enabled: true } }
+        : undefined;
+    await saveAi({ takeover: takeoverActive, caps: { ...ai.caps, [capability]: choice }, assigned }, message, mediaUse);
     // Language model: a fixed choice also becomes the chat default, so "pin it here" is visible in the
     // model switcher and in new turns instead of staying a settings-only flag.
     if (capability !== "chat" || choice.mode !== "fixed" || !choice.modelId) return;

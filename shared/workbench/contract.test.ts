@@ -254,3 +254,49 @@ describe("validateWorkbenchPackage: references and duplicates", () => {
     expect(issuesOf(input).length).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe("validateWorkbenchPackage: v2 community workbenches", () => {
+  function community(): Record<string, any> {
+    return { ...manifest(), formatVersion: 2, id: "my-cover-notes", source: { kind: "community" }, author: { name: "张三", url: "https://example.com/author" } };
+  }
+  it("accepts a community v2 manifest with a display-only author", () => {
+    const result = validateWorkbenchPackage(community(), FACTS);
+    expect(result.ok).toBe(true);
+    if (result.ok) { expect(result.value.formatVersion).toBe(2); expect(result.value.source).toEqual({ kind: "community" }); expect(result.value.author).toEqual({ name: "张三", url: "https://example.com/author" }); }
+  });
+  it("requires author.name for community and rejects unknown author fields", () => {
+    const missing = community(); delete missing.author;
+    expect(issuesOf(missing)).toContainEqual(expect.objectContaining({ path: "author", code: "required" }));
+    const noName = community(); noName.author = { url: "https://example.com" };
+    expect(issuesOf(noName)).toContainEqual(expect.objectContaining({ path: "author.name", code: "required" }));
+    const extra = community(); extra.author.avatar = "https://example.com/a.png";
+    expect(issuesOf(extra)).toContainEqual(expect.objectContaining({ path: "author.avatar", code: "unknown_field" }));
+  });
+  it("caps the author name at 40 chars and only accepts credential-free https urls", () => {
+    const long = community(); long.author.name = "x".repeat(41);
+    expect(issuesOf(long)).toContainEqual(expect.objectContaining({ path: "author.name", code: "limit" }));
+    for (const url of ["http://example.com", "javascript:alert(1)", "https://u:p@example.com", "not a url"]) {
+      const bad = community(); bad.author.url = url;
+      expect(issuesOf(bad)).toContainEqual(expect.objectContaining({ path: "author.url", code: "format" }));
+    }
+  });
+  it("keeps official on v1 and community on v2 only", () => {
+    const v1 = community(); v1.formatVersion = 1;
+    expect(issuesOf(v1)).toContainEqual(expect.objectContaining({ path: "source.kind", code: "unsupported" }));
+    const officialV2 = community(); officialV2.source = { kind: "official" }; delete officialV2.author;
+    expect(issuesOf(officialV2)).toContainEqual(expect.objectContaining({ path: "formatVersion", code: "unsupported" }));
+    const officialAuthor = manifest(); officialAuthor.author = { name: "Fake" };
+    expect(issuesOf(officialAuthor)).toContainEqual(expect.objectContaining({ path: "author", code: "unsupported" }));
+  });
+  it("reserves official- prefix and rejects ids outside lower-kebab-case", () => {
+    const reserved = community(); reserved.id = "official-fake";
+    expect(issuesOf(reserved)).toContainEqual(expect.objectContaining({ path: "id", code: "value" }));
+    const bad = community(); bad.id = "Bad_ID";
+    expect(issuesOf(bad)).toContainEqual(expect.objectContaining({ path: "id", code: "format" }));
+  });
+  it("checks the v2 host range against the target host facts", () => {
+    const future = community(); future.host = ">=0.1.95 <1.0.0";
+    expect(issuesOf(future, workbenchHostFacts("0.1.36"))).toContainEqual(expect.objectContaining({ path: "host", code: "compatibility" }));
+    expect(validateWorkbenchPackage(future, workbenchHostFacts("0.1.95")).ok).toBe(true);
+  });
+});
