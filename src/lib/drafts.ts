@@ -407,6 +407,21 @@ export function leadComposerDraft(id: string, text: string): void {
   if (draftTooLarge(current) || !current.startsWith(text)) prependComposerDraft(id, text);
 }
 
+/** Fills the draft with `text` only when nothing has been written yet; an existing draft is never overwritten. */
+export function fillEmptyComposerDraft(id: string, text: string): boolean {
+  const current = getDraft(getStore(), id);
+  if (current.trim()) return false;
+  prependComposerDraft(id, text);
+  return true;
+}
+
+/** Clears the draft only while it still holds exactly the text a reference added; edited text is kept. */
+export function clearComposerDraftIfEquals(id: string, text: string): boolean {
+  if (getDraft(getStore(), id) !== text) return false;
+  clearComposerDraft(id);
+  return true;
+}
+
 export function appendDraftAttachments(id: string, additions: Attachment[]): void {
   if (additions.length === 0) return;
   markDraftEdited(id);

@@ -1,7 +1,6 @@
 // Static catalog for the video assembly workbench home. Labels are locale keys; only tools with
 // `available: true` open a real local workflow. Everything else explains that it belongs to phase 2.
 import type { LocaleKey } from "@/locales";
-import { DOUBAO_WORKBENCH_SHARE_URL } from "@/lib/workspace-entries";
 
 export type VideoToolId = "extract" | "burn" | "understand";
 export type VideoSceneCategory = "understand" | "create" | "optimize" | "distribute";
@@ -87,7 +86,30 @@ export function toolForJobKind(kind: string): VideoToolId {
   return "extract";
 }
 
-export type VideoAppAction = { kind: "phase2"; noticeKey: LocaleKey } | { kind: "external"; url: string };
+/** The install/use prompt for Canva CLI (即梦全能画布 CLI) — sent to the assistant only after the person presses Send. */
+export const JIMENG_CANVAS_CLI_PROMPT = [
+  "请帮我安装即梦 CLI 与配套 Skill，根据当前系统执行对应命令：",
+  "",
+  "macOS / Linux: curl -fsSL https://jimeng.jianying.com/canvas-cli/install.sh | bash",
+  "Windows PowerShell: irm https://jimeng.jianying.com/canvas-cli/install.ps1 | iex",
+  "Windows CMD: curl.exe -fsSLO https://jimeng.jianying.com/canvas-cli/install.bat && install.bat",
+  "",
+  "安装后请阅读 Skill，引导我完成可用性验证、登录和授权。",
+].join("\n");
+
+/** The install/use prompt for the Jimeng short-drama CLI & Skill. */
+export const JIMENG_NOVEL_CLI_PROMPT = [
+  "请帮我安装即梦短剧 CLI & Skill，执行以下命令：",
+  "",
+  "curl -s https://jimeng.jianying.com/novel-cli | bash",
+  "",
+  "安装完成后，请进一步阅读CLI Skill，并引导我完成CLI的可用性验证和登录授权。",
+].join("\n");
+
+export type VideoAppAction =
+  | { kind: "jianying" }
+  | { kind: "skill"; prompt: string }
+  | { kind: "phase2"; noticeKey: LocaleKey };
 
 export interface VideoAppCard {
   id: string;
@@ -99,6 +121,8 @@ export interface VideoAppCard {
   /** Inline colours for the square logo slot (official logos are not bundled in phase 1). */
   glyphBackground: string;
   glyphColor: string;
+  /** `skill` paints the badge violet, matching the skill reference chip in the composer. */
+  tagTone?: "skill";
   action: VideoAppAction;
 }
 
@@ -107,19 +131,19 @@ export const VIDEO_APP_CARDS: readonly VideoAppCard[] = [
     id: "jianying", nameKey: "videoAssembly.app.jianying.name", descKey: "videoAssembly.app.jianying.desc",
     tagKey: "videoAssembly.app.jianying.tag", stateKey: "videoAssembly.app.jianying.state",
     glyph: "剪", glyphBackground: "#000000", glyphColor: "#ffffff",
-    action: { kind: "phase2", noticeKey: "videoAssembly.notice.jianying" },
+    action: { kind: "jianying" },
   },
   {
-    id: "mxai", nameKey: "videoAssembly.app.mxai.name", descKey: "videoAssembly.app.mxai.desc",
-    tagKey: "videoAssembly.app.mxai.tag", stateKey: "videoAssembly.app.mxai.state",
-    glyph: "M", glyphBackground: "#1b2a5e", glyphColor: "#7db8ff",
-    action: { kind: "phase2", noticeKey: "videoAssembly.notice.mxai" },
+    id: "canvas-cli", nameKey: "videoAssembly.app.canvas.name", descKey: "videoAssembly.app.canvas.desc",
+    tagKey: "videoAssembly.app.cli.tag", stateKey: "videoAssembly.app.cli.state", tagTone: "skill",
+    glyph: "画", glyphBackground: "#2b1f4d", glyphColor: "#c4b5fd",
+    action: { kind: "skill", prompt: JIMENG_CANVAS_CLI_PROMPT },
   },
   {
-    id: "doubao-work", nameKey: "videoAssembly.app.doubao.name", descKey: "videoAssembly.app.doubao.desc",
-    tagKey: "videoAssembly.app.doubao.tag", stateKey: "videoAssembly.app.doubao.state",
-    glyph: "豆", glyphBackground: "#25324d", glyphColor: "#ffd08a",
-    action: { kind: "external", url: DOUBAO_WORKBENCH_SHARE_URL },
+    id: "novel-cli", nameKey: "videoAssembly.app.novel.name", descKey: "videoAssembly.app.novel.desc",
+    tagKey: "videoAssembly.app.cli.tag", stateKey: "videoAssembly.app.cli.state", tagTone: "skill",
+    glyph: "剧", glyphBackground: "#2b1f4d", glyphColor: "#c4b5fd",
+    action: { kind: "skill", prompt: JIMENG_NOVEL_CLI_PROMPT },
   },
   {
     id: "chatcut", nameKey: "videoAssembly.app.chatcut.name", descKey: "videoAssembly.app.chatcut.desc",

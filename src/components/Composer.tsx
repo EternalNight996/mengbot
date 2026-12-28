@@ -124,6 +124,7 @@ export function Composer({
   onRestoreReply,
   locked: setupLocked = false,
   topSlot,
+  referenceChips,
   onSent,
 }: {
   bot?: Bot;
@@ -137,6 +138,8 @@ export function Composer({
   locked?: boolean;
   /** The chat's live-call header, attached above the composer shell in the same column (below attachments). */
   topSlot?: ReactNode;
+  /** Optional coloured reference chips (e.g. the video workbench's app/skill references) shown at the start of the input row. */
+  referenceChips?: ReactNode;
   /** Called after a message was dispatched, so a host page can bring the conversation on screen. */
   onSent?: () => void;
 }) {
@@ -993,6 +996,9 @@ export function Composer({
                 />
               )}
             </div>
+          )}
+          {referenceChips && (
+            <div data-composer-references className="flex min-w-0 shrink-0 flex-wrap items-center gap-1 self-center">{referenceChips}</div>
           )}
           <MentionTextarea
           wrapperClassName={singleRow || simpleDock ? undefined : cn("@max-[30rem]/composer:order-first @max-[30rem]/composer:basis-full", stacked && "order-first basis-full")}

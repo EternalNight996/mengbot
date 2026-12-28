@@ -14,7 +14,7 @@ const api = vi.hoisted(() => ({
 const storeMock = vi.hoisted(() => ({ state: {}, dispatch: vi.fn() }));
 const mcpState = vi.hoisted(() => ({ servers: null as Array<{ name: string; enabled: boolean }> | null, refresh: vi.fn() }));
 const jianying = vi.hoisted(() => ({ connect: vi.fn(), probe: vi.fn() }));
-const drafts = vi.hoisted(() => ({ lead: vi.fn() }));
+const drafts = vi.hoisted(() => ({ fillEmpty: vi.fn(), clearIfEquals: vi.fn() }));
 
 vi.mock("@/state/store", () => ({
   useStore: () => ({ state: storeMock.state, dispatch: storeMock.dispatch }),
@@ -23,9 +23,10 @@ vi.mock("@/state/store", () => ({
 vi.mock("@/components/Composer", async () => {
   const { createElement } = await import("react");
   return {
-    Composer: (props: { bot?: { id: string }; topSlot?: unknown; onSent?: () => void }) => createElement(
+    Composer: (props: { bot?: { id: string }; topSlot?: unknown; referenceChips?: unknown; onSent?: () => void }) => createElement(
       "div", { "data-video-test-composer": "", "data-test-bot": props.bot?.id },
       props.topSlot as never,
+      createElement("div", { "data-test-composer-references": "" }, props.referenceChips as never),
       createElement("button", { type: "button", "data-test-composer-send": "", onClick: () => props.onSent?.() }, "send"),
     ),
   };
@@ -43,7 +44,10 @@ vi.mock("@/lib/jianying-mcp", () => ({
   probeJianying: (...args: unknown[]) => jianying.probe(...args),
   connectJianying: (...args: unknown[]) => jianying.connect(...args),
 }));
-vi.mock("@/lib/drafts", () => ({ leadComposerDraft: (...args: unknown[]) => drafts.lead(...args) }));
+vi.mock("@/lib/drafts", () => ({
+  fillEmptyComposerDraft: (...args: unknown[]) => drafts.fillEmpty(...args),
+  clearComposerDraftIfEquals: (...args: unknown[]) => drafts.clearIfEquals(...args),
+}));
 
 vi.mock("@/lib/video-assembly-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/video-assembly-api")>();
@@ -52,6 +56,7 @@ vi.mock("@/lib/video-assembly-api", async (importOriginal) => {
 vi.mock("@/lib/app-links", () => ({ openExternalLink: api.openExternal }));
 
 import { VideoAssemblyPage } from "./VideoAssemblyPage";
+import { JIMENG_CANVAS_CLI_PROMPT, JIMENG_NOVEL_CLI_PROMPT } from "./video-assembly/catalog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -130,7 +135,8 @@ beforeEach(() => {
   mcpState.refresh.mockImplementation(async () => mcpState.servers);
   jianying.connect.mockReset();
   jianying.probe.mockReset();
-  drafts.lead.mockReset();
+  drafts.fillEmpty.mockReset();
+  drafts.clearIfEquals.mockReset();
   storeMock.dispatch.mockReset();
   hostEl = document.body.appendChild(document.createElement("div"));
   root = createRoot(hostEl);
@@ -151,7 +157,7 @@ describe("video assembly home", () => {
     expect(qa("[data-video-scene]").map((card) => card.getAttribute("data-video-scene"))).toEqual(["motion", "desensitize", "assemble", "upscale", "short-drama", "multilingual"]);
     expect(qa("[data-video-tool-card]").map((card) => card.getAttribute("data-video-tool-card"))).toEqual(["erase", "extract", "enhance", "burn", "understand", "background"]);
     expect(qa("[data-video-tool-badge]").map((badge) => badge.getAttribute("data-video-tool-badge"))).toEqual(["extract", "burn", "understand"]);
-    expect(qa("[data-video-app]").map((card) => card.getAttribute("data-video-app"))).toEqual(["jianying", "mxai", "doubao-work", "chatcut", "xiaoyunque"]);
+    expect(qa("[data-video-app]").map((card) => card.getAttribute("data-video-app"))).toEqual(["jianying", "canvas-cli", "novel-cli", "chatcut", "xiaoyunque"]);
     expect(q("[data-video-recent-empty]")?.textContent).toContain("No tasks yet");
     expect(api.list).toHaveBeenCalledTimes(1);
   });
@@ -171,7 +177,7 @@ describe("video assembly home", () => {
     expect(qa("[data-video-scene]")).toHaveLength(6);
   });
 
-  it("explains phase 2 for cards that are not available and opens only the external Doubao link", async () => {
+  it("explains phase 2 for cards that are not available and no longer shows MXAI or Doubao Work", async () => {
     await mount();
     await click(q('[data-video-scene="motion"]'));
     expect(q('[role="dialog"]')).not.toBeNull();
@@ -191,9 +197,8 @@ describe("video assembly home", () => {
     await click(q("[data-video-jianying-cancel]"));
     expect(q('[data-video-jianying-dialog]')).toBeNull();
 
-    await click(q('[data-video-app="mxai"]'));
-    expect(q('[role="dialog"]')?.textContent).toContain("authorized");
-    await click(q("[data-video-notice-ok]"));
+    expect(q('[data-video-app="mxai"]')).toBeNull();
+    expect(q('[data-video-app="doubao-work"]')).toBeNull();
 
     await click(q('[data-video-app="chatcut"]'));
     expect(q('[role="dialog"]')?.textContent).toContain("phase 2");
@@ -204,9 +209,6 @@ describe("video assembly home", () => {
     await click(q("[data-video-notice-ok]"));
 
     expect(api.openExternal).not.toHaveBeenCalled();
-    await click(q('[data-video-app="doubao-work"]'));
-    expect(api.openExternal).toHaveBeenCalledExactlyOnceWith("https://www.doubao.com/chat/workbench");
-    expect(q('[role="dialog"]')).toBeNull();
     // No unavailable card started a job or imported anything.
     expect(api.create).not.toHaveBeenCalled();
     expect(api.upload).not.toHaveBeenCalled();
@@ -226,7 +228,7 @@ describe("video assembly home", () => {
     expect(q('[data-video-test-composer]')?.getAttribute("data-test-bot")).toBe("bot-b");
   });
 
-  it("connects the official Jianying MCP connector from the card, then enters the selected bot's chat with a prefilled prompt", async () => {
+  it("connects the official Jianying MCP connector, stages an amber app reference and only enters the chat on send", async () => {
     mcpState.servers = [];
     await mount(BOT_B);
     await click(q('[data-video-app="jianying"]'));
@@ -246,8 +248,24 @@ describe("video assembly home", () => {
     jianying.probe.mockResolvedValue({ ok: true });
     await click(q('[data-video-app="jianying"]'));
     expect(jianying.probe).toHaveBeenCalledTimes(1);
-    expect(drafts.lead).toHaveBeenCalledWith("bot:bot-b:thread-b", "List my Jianying drafts");
+    expect(drafts.fillEmpty).toHaveBeenCalledWith("bot:bot-b:thread-b", "List my Jianying drafts");
+    expect(q('[data-video-ref="jianying"]')?.getAttribute("data-video-ref-kind")).toBe("plugin");
+    expect(q('[data-video-ref="jianying"]')?.className).toContain("text-[#fbbf24]");
+    expect(storeMock.dispatch).not.toHaveBeenCalledWith({ type: "select", id: "bot-b" });
+
+    // Clicking again keeps a single chip; removing it clears the untouched auto prompt.
+    await click(q('[data-video-app="jianying"]'));
+    expect(qa('[data-video-ref="jianying"]')).toHaveLength(1);
+    await click(q('[data-video-ref-remove="jianying"]'));
+    expect(drafts.clearIfEquals).toHaveBeenCalledWith("bot:bot-b:thread-b", "List my Jianying drafts");
+    expect(q('[data-video-ref="jianying"]')).toBeNull();
+
+    // Re-stage it and send: now the workbench grants Jianying to the bot and switches to its chat.
+    await click(q('[data-video-app="jianying"]'));
+    await click(q("[data-test-composer-send]"));
+    expect(storeMock.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "bot-b", patch: { mcpServers: ["fetch", "jianying"] } });
     expect(storeMock.dispatch).toHaveBeenCalledWith({ type: "select", id: "bot-b" });
+    expect(q('[data-video-ref="jianying"]')).toBeNull();
   });
 
   it("shows the real Jianying error and does not enter the chat when a connected connector fails to probe", async () => {
@@ -258,8 +276,36 @@ describe("video assembly home", () => {
     await click(q('[data-video-app="jianying"]'));
     expect(q('[data-video-jianying-dialog]')).not.toBeNull();
     expect(q('[data-video-jianying-error]')?.textContent).toContain("client_upgrade_required");
-    expect(drafts.lead).not.toHaveBeenCalled();
+    expect(drafts.fillEmpty).not.toHaveBeenCalled();
+    expect(q('[data-video-ref="jianying"]')).toBeNull();
     expect(storeMock.dispatch).not.toHaveBeenCalled();
+  });
+
+  it("stages violet skill references for the two Jimeng CLI cards and sends their exact prompts only on send", async () => {
+    await mount(BOT_A);
+    await click(q('[data-video-app="canvas-cli"]'));
+    expect(q('[data-video-app="canvas-cli"]')?.getAttribute("data-video-app-action")).toBe("skill");
+    expect(q('[data-video-ref="canvas-cli"]')?.getAttribute("data-video-ref-kind")).toBe("skill");
+    expect(q('[data-video-ref="canvas-cli"]')?.className).toContain("text-[#c4b5fd]");
+    expect(drafts.fillEmpty).toHaveBeenCalledWith("bot:bot-a:thread-a", JIMENG_CANVAS_CLI_PROMPT);
+    expect(JIMENG_CANVAS_CLI_PROMPT).toContain("Windows PowerShell: irm https://jimeng.jianying.com/canvas-cli/install.ps1 | iex");
+    expect(storeMock.dispatch).not.toHaveBeenCalled();
+    expect(api.openExternal).not.toHaveBeenCalled();
+
+    await click(q('[data-video-app="novel-cli"]'));
+    expect(q('[data-video-ref="novel-cli"]')?.getAttribute("data-video-ref-kind")).toBe("skill");
+    expect(drafts.fillEmpty).toHaveBeenLastCalledWith("bot:bot-a:thread-a", JIMENG_NOVEL_CLI_PROMPT);
+    expect(JIMENG_NOVEL_CLI_PROMPT).toContain("curl -s https://jimeng.jianying.com/novel-cli | bash");
+    expect(qa("[data-video-ref]").map((chip) => chip.getAttribute("data-video-ref"))).toEqual(["canvas-cli", "novel-cli"]);
+    expect(storeMock.dispatch).not.toHaveBeenCalled();
+
+    await click(q('[data-video-ref-remove="novel-cli"]'));
+    expect(drafts.clearIfEquals).toHaveBeenCalledWith("bot:bot-a:thread-a", JIMENG_NOVEL_CLI_PROMPT);
+    expect(qa("[data-video-ref]").map((chip) => chip.getAttribute("data-video-ref"))).toEqual(["canvas-cli"]);
+
+    await click(q("[data-test-composer-send]"));
+    expect(storeMock.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "select", id: "bot-a" });
+    expect(qa("[data-video-ref]")).toHaveLength(0);
   });
 
   it("lists persisted recent tasks and reopens the matching tool with that task", async () => {

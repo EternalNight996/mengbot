@@ -120,4 +120,18 @@ describe("Composer's topSlot", () => {
     expect(input.querySelector("textarea")).not.toBeNull();
     expect(input.querySelector('[data-composer-actions]')).not.toBeNull();
   });
+
+  it("renders referenceChips inside the input row before the textarea, and leaves the markup untouched without them", () => {
+    render({ bot });
+    const plain = container.innerHTML;
+    render({ bot, referenceChips: createElement("span", { "data-test-reference": "" }, "剪映") });
+    const reference = container.querySelector<HTMLElement>("[data-test-reference]")!;
+    const tray = reference.closest<HTMLElement>("[data-composer-references]")!;
+    expect(tray).not.toBeNull();
+    expect(tray.closest("[data-tour=\"composer\"]")).toBe(shell());
+    expect(tray.compareDocumentPosition(container.querySelector("textarea")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    render({ bot });
+    expect(container.querySelector("[data-composer-references]")).toBeNull();
+    expect(container.innerHTML).toBe(plain);
+  });
 });

@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { Composer } from "@/components/Composer";
-import { leadComposerDraft } from "@/lib/drafts";
+import { clearComposerDraftIfEquals, fillEmptyComposerDraft } from "@/lib/drafts";
 import { useMcpServers } from "@/lib/mcp-servers";
 import {
   connectJianying, JIANYING_SERVER_NAME, jianyingStateFromServers, probeJianying,
@@ -14,9 +14,28 @@ import {
 import { listVideoJobs, VideoAssemblyApiError } from "@/lib/video-assembly-api";
 import { currentTaskBot, useStore, type Bot } from "@/state/store";
 import type { VideoJobView, VideoMediaView } from "../../shared/video-assembly.ts";
-import { toolForJobKind, type VideoToolId } from "./video-assembly/catalog";
+import { JIMENG_CANVAS_CLI_PROMPT, JIMENG_NOVEL_CLI_PROMPT, toolForJobKind, type VideoToolId } from "./video-assembly/catalog";
 import { VideoAssemblyHome, type VideoPhase2Notice } from "./video-assembly/VideoAssemblyHome";
 import { VideoAssemblyToolPanel } from "./video-assembly/VideoAssemblyToolPanel";
+import { VideoReferenceChip, type VideoComposerReference } from "./video-assembly/VideoComposerReferences";
+
+/** Capability references the video workbench can attach to its composer before a message is sent. */
+const VIDEO_REFERENCES: Record<string, VideoComposerReference> = {
+  jianying: { id: "jianying", kind: "plugin", labelKey: "videoAssembly.app.jianying.name", detailKey: "videoAssembly.ref.jianying.detail" },
+  "canvas-cli": { id: "canvas-cli", kind: "skill", labelKey: "videoAssembly.app.canvas.name", detailKey: "videoAssembly.ref.canvas.detail" },
+  "novel-cli": { id: "novel-cli", kind: "skill", labelKey: "videoAssembly.app.novel.name", detailKey: "videoAssembly.ref.novel.detail" },
+};
+
+function draftIdFor(target: Bot): string {
+  return "bot:" + target.id + ":" + target.threadId;
+}
+
+function referencePrompt(id: string): string | null {
+  if (id === "jianying") return t("videoAssembly.jianying.prompt.listDrafts");
+  if (id === "canvas-cli") return JIMENG_CANVAS_CLI_PROMPT;
+  if (id === "novel-cli") return JIMENG_NOVEL_CLI_PROMPT;
+  return null;
+}
 
 function readableError(error: unknown, fallback: string): string {
   if (error instanceof VideoAssemblyApiError) return error.message;
@@ -38,7 +57,11 @@ export function VideoAssemblyPage({ bot }: { bot?: Bot }) {
   const [jianyingBusy, setJianyingBusy] = useState(false);
   const [jianyingError, setJianyingError] = useState<string | null>(null);
   const [jianyingStatus, setJianyingStatus] = useState<string | null>(null);
+  /** Reference chips each bot has staged in the composer; they belong to that bot's draft until sent. */
+  const [referencesByBot, setReferencesByBot] = useState<Record<string, VideoComposerReference[]>>({});
   const jianyingState = jianyingStateFromServers(mcpServers);
+  const activeTarget = bot ? currentTaskBot(bot) : undefined;
+  const activeReferences = activeTarget ? referencesByBot[activeTarget.id] ?? [] : [];
 
   const loadJobs = useCallback(async (): Promise<void> => {
     setJobsLoading(true);
@@ -81,6 +104,22 @@ export function VideoAssemblyPage({ bot }: { bot?: Bot }) {
     }
   };
 
+  const addReferenceFor = (target: Bot, refId: string) => {
+    const reference = VIDEO_REFERENCES[refId];
+    if (!reference) return;
+    setReferencesByBot((previous) => {
+      const current = previous[target.id] ?? [];
+      if (current.some((item) => item.id === reference.id)) return previous;
+      return { ...previous, [target.id]: [...current, reference] };
+    });
+  };
+
+  const removeReference = (botId: string, refId: string) => {
+    setReferencesByBot((previous) => ({ ...previous, [botId]: (previous[botId] ?? []).filter((item) => item.id !== refId) }));
+    const prompt = referencePrompt(refId);
+    if (activeTarget && activeTarget.id === botId && prompt) clearComposerDraftIfEquals(draftIdFor(activeTarget), prompt);
+  };
+
   const openJianying = async () => {
     if (jianyingBusy) return;
     if (jianyingState !== "enabled") {
@@ -103,9 +142,32 @@ export function VideoAssemblyPage({ bot }: { bot?: Bot }) {
       return;
     }
     const target = currentTaskBot(bot);
-    ensureJianyingOnBot(bot);
-    leadComposerDraft("bot:" + target.id + ":" + target.threadId, t("videoAssembly.jianying.prompt.listDrafts"));
-    dispatch({ type: "select", id: target.id });
+    // Stage the reference in the workbench composer instead of jumping to chat; sending does that later.
+    addReferenceFor(target, "jianying");
+    fillEmptyComposerDraft(draftIdFor(target), t("videoAssembly.jianying.prompt.listDrafts"));
+  };
+
+  /** Skill/CLI cards only attach a violet reference and prefill their prompt — nothing runs before Send. */
+  const useSkill = (appId: string, prompt: string) => {
+    const reference = VIDEO_REFERENCES[appId];
+    if (!reference) return;
+    if (!bot) {
+      setNotice({ title: t(reference.labelKey), badge: t("videoAssembly.app.cli.tag"), body: t("videoAssembly.jianying.noBot") });
+      return;
+    }
+    const target = currentTaskBot(bot);
+    addReferenceFor(target, appId);
+    fillEmptyComposerDraft(draftIdFor(target), prompt);
+  };
+
+  /** Runs after the composer dispatched the message: only now switch to the bot's chat, and grant Jianying if referenced. */
+  const handleSent = () => {
+    if (!bot) return;
+    const target = currentTaskBot(bot);
+    const sentReferences = referencesByBot[target.id] ?? [];
+    if (sentReferences.some((reference) => reference.id === "jianying")) ensureJianyingOnBot(bot);
+    if (sentReferences.length > 0) setReferencesByBot((previous) => ({ ...previous, [target.id]: [] }));
+    dispatch({ type: "select", id: bot.id });
   };
 
   const recheckJianying = async () => {
@@ -168,6 +230,7 @@ export function VideoAssemblyPage({ bot }: { bot?: Bot }) {
           jianyingState={jianyingState}
           jianyingBusy={jianyingBusy}
           onOpenJianying={() => { void openJianying(); }}
+          onUseSkill={useSkill}
         />
       ) : (
         <VideoAssemblyToolPanel
@@ -188,13 +251,20 @@ export function VideoAssemblyPage({ bot }: { bot?: Bot }) {
             <Composer
               key={bot.threadId}
               bot={bot}
+              referenceChips={activeReferences.length > 0 ? activeReferences.map((reference) => (
+                <VideoReferenceChip
+                  key={reference.id}
+                  reference={reference}
+                  onRemove={() => { if (activeTarget) removeReference(activeTarget.id, reference.id); }}
+                />
+              )) : undefined}
               topSlot={(
                 <div data-video-composer-bot={bot.id} className="flex items-center gap-2 px-1 pb-1 text-[11.5px] text-[#8f96a0]">
                   <span className="inline-block size-1.5 rounded-full bg-emerald-400/80" aria-hidden="true" />
                   <span>{t("videoAssembly.composer.botContext", { name: bot.name })}</span>
                 </div>
               )}
-              onSent={() => dispatch({ type: "select", id: bot.id })}
+              onSent={handleSent}
             />
           </div>
         ) : (

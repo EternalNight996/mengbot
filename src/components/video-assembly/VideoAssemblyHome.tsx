@@ -3,11 +3,10 @@
 // Only the three MVP tools open a real local workflow; every other card explains phase 2.
 import { useState, type KeyboardEvent } from "react";
 import {
-  Captions, Clapperboard, Eraser, ExternalLink, Eye, Image as ImageIcon, Loader2, RefreshCw, Sparkles, Type,
+  Captions, Clapperboard, Eraser, Eye, Image as ImageIcon, Loader2, RefreshCw, Sparkles, Type,
 } from "lucide-react";
 
 import { t } from "@/lib/i18n";
-import { openExternalLink } from "@/lib/app-links";
 import type { JianyingState } from "@/lib/jianying-mcp";
 import type { LocaleKey } from "@/locales";
 import type { VideoJobView } from "../../../shared/video-assembly.ts";
@@ -61,9 +60,11 @@ export interface VideoAssemblyHomeProps {
   jianyingState: JianyingState;
   jianyingBusy?: boolean;
   onOpenJianying: () => void;
+  /** A skill card was picked: attach its reference and prompt to the composer (no navigation yet). */
+  onUseSkill: (appId: string, prompt: string) => void;
 }
 
-export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, onOpenTool, onOpenJob, onNotice, jianyingState, jianyingBusy = false, onOpenJianying }: VideoAssemblyHomeProps) {
+export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, onOpenTool, onOpenJob, onNotice, jianyingState, jianyingBusy = false, onOpenJianying, onUseSkill }: VideoAssemblyHomeProps) {
   const [category, setCategory] = useState<VideoCategoryId>("recommended");
   const scenes = scenesForCategory(category);
 
@@ -203,7 +204,6 @@ export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, o
           <h2 id="video-apps-title" className="text-[15px] font-semibold text-[#f0f2f5]">{t("videoAssembly.section.apps")}</h2>
           <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {VIDEO_APP_CARDS.map((app) => {
-              const external = app.action.kind === "external";
               const jianying = app.id === "jianying";
               const stateText = jianying
                 ? jianyingState === "enabled" ? t("videoAssembly.app.jianying.stateConnected")
@@ -219,8 +219,8 @@ export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, o
                   data-video-app-state={jianying ? jianyingState : undefined}
                   disabled={jianying && jianyingBusy ? true : undefined}
                   onClick={() => {
-                    if (jianying) { onOpenJianying(); return; }
-                    if (app.action.kind === "external") void openExternalLink(app.action.url);
+                    if (app.action.kind === "jianying") { onOpenJianying(); return; }
+                    if (app.action.kind === "skill") { onUseSkill(app.id, app.action.prompt); return; }
                     else onNotice({ title: t(app.nameKey), badge: t("videoAssembly.phase2.title"), body: t(app.action.noticeKey) });
                   }}
                   className="flex items-center gap-3 rounded-xl border border-[#22252b] bg-[#14161a] px-3.5 py-3 text-left transition-colors hover:border-[#30353d] hover:bg-[#181b20] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63a8ff]"
@@ -232,12 +232,11 @@ export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, o
                     <span className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
                       <span className="truncate text-[13px] font-semibold text-[#eef0f3]">{t(app.nameKey)}</span>
                       {app.tagKey && (
-                        <span className="shrink-0 rounded-[5px] bg-[#1e3a5f] px-1.5 py-px text-[10px] font-medium text-[#7db8ff]">{t(app.tagKey)}</span>
+                        <span className={app.tagTone === "skill" ? "shrink-0 rounded-[5px] bg-[#8b5cf6]/20 px-1.5 py-px text-[10px] font-medium text-[#c4b5fd]" : "shrink-0 rounded-[5px] bg-[#1e3a5f] px-1.5 py-px text-[10px] font-medium text-[#7db8ff]"}>{t(app.tagKey)}</span>
                       )}
                     </span>
                     <span className="mt-0.5 block text-[11px] leading-4 text-[#7f8791]">{t(app.descKey)}</span>
                     <span className="mt-1 flex items-center gap-1 text-[10.5px] font-medium text-[#9aa3ae]">
-                      {external && <ExternalLink size={11} aria-hidden="true" />}
                       {stateText}
                     </span>
                   </span>
