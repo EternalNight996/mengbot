@@ -694,6 +694,7 @@ export type Action =
   | { type: "showFiles"; suggest?: string[] }
   | { type: "showChat" }
   | { type: "selectWorkspace"; id: string }
+  | { type: "selectBotInPlace"; id: string }
   | { type: "openWorkspaceTask"; workbenchId: string; taskId: string }
   | { type: "routinesHydrated"; routines: Routine[]; runs: RoutineRun[]; since?: number }
   | { type: "routinesLoadFailed" } | { type: "routineRunsLoaded"; runs: RoutineRun[]; from?: number; to?: number }
@@ -1221,6 +1222,10 @@ export function reducer(state: AppState, action: Action): AppState {
         action.id,
         (b) => ({ ...b, unread: Boolean(b.tasks?.some((task) => task.threadId !== b.threadId && task.unread)), tasks: b.tasks?.map((task) => task.threadId === b.threadId ? { ...task, unread: false } : task) }),
       );
+    }
+    case "selectBotInPlace": {
+      const opened = state.bots.find((candidate) => candidate.id === action.id);
+      return opened ? { ...state, selectedId: opened.id } : state;
     }
     case "answerCard": {
       if (action.groupId) {

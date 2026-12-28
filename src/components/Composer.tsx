@@ -124,6 +124,7 @@ export function Composer({
   onRestoreReply,
   locked: setupLocked = false,
   topSlot,
+  onSent,
 }: {
   bot?: Bot;
   group?: Group;
@@ -136,6 +137,8 @@ export function Composer({
   locked?: boolean;
   /** The chat's live-call header, attached above the composer shell in the same column (below attachments). */
   topSlot?: ReactNode;
+  /** Called after a message was dispatched, so a host page can bring the conversation on screen. */
+  onSent?: () => void;
 }) {
   const bot = profile ? currentTaskBot(profile) : undefined;
   const locked = setupLocked || Boolean(bot?.awaitingThreadSnapshot);
@@ -723,6 +726,7 @@ export function Composer({
     setAttachments([]); picks.clear();
     onConsumeReply?.();
     setChannelMode("chat");
+    if (group || bot) onSent?.();
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {

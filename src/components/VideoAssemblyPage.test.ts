@@ -7,11 +7,43 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { videoArtifactUrl, type VideoJobView } from "../../shared/video-assembly.ts";
-import { videoToolForTask } from "./VideoAssemblyPage";
 
 const api = vi.hoisted(() => ({
   list: vi.fn(), create: vi.fn(), get: vi.fn(), upload: vi.fn(), importPath: vi.fn(), fetchText: vi.fn(), openExternal: vi.fn(),
 }));
+const storeMock = vi.hoisted(() => ({ state: {}, dispatch: vi.fn() }));
+const mcpState = vi.hoisted(() => ({ servers: null as Array<{ name: string; enabled: boolean }> | null, refresh: vi.fn() }));
+const jianying = vi.hoisted(() => ({ connect: vi.fn(), probe: vi.fn() }));
+const drafts = vi.hoisted(() => ({ lead: vi.fn() }));
+
+vi.mock("@/state/store", () => ({
+  useStore: () => ({ state: storeMock.state, dispatch: storeMock.dispatch }),
+  currentTaskBot: (bot: unknown) => bot,
+}));
+vi.mock("@/components/Composer", async () => {
+  const { createElement } = await import("react");
+  return {
+    Composer: (props: { bot?: { id: string }; topSlot?: unknown; onSent?: () => void }) => createElement(
+      "div", { "data-video-test-composer": "", "data-test-bot": props.bot?.id },
+      props.topSlot as never,
+      createElement("button", { type: "button", "data-test-composer-send": "", onClick: () => props.onSent?.() }, "send"),
+    ),
+  };
+});
+vi.mock("@/lib/mcp-servers", () => ({
+  useMcpServers: () => ({ servers: mcpState.servers, error: false, refresh: mcpState.refresh }),
+}));
+vi.mock("@/lib/jianying-mcp", () => ({
+  JIANYING_SERVER_NAME: "jianying",
+  jianyingStateFromServers: (servers: Array<{ name: string; enabled: boolean }> | null | undefined) => {
+    if (!servers) return "unknown";
+    const server = servers.find((candidate) => candidate.name === "jianying");
+    return !server ? "missing" : server.enabled ? "enabled" : "disabled";
+  },
+  probeJianying: (...args: unknown[]) => jianying.probe(...args),
+  connectJianying: (...args: unknown[]) => jianying.connect(...args),
+}));
+vi.mock("@/lib/drafts", () => ({ leadComposerDraft: (...args: unknown[]) => drafts.lead(...args) }));
 
 vi.mock("@/lib/video-assembly-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/video-assembly-api")>();
@@ -45,6 +77,8 @@ const EXTRACT_JOB = job({ id: JOB_A, kind: "extract-subtitles", subtitleCueCount
   artifact(JOB_A, "audio", "audio-16k.wav", "audio/wav", 832078), artifact(JOB_A, "srt", "subtitles.srt", "application/x-subrip; charset=utf-8", 158),
 ] });
 const SRT_TEXT = "1\n00:00:00,000 --> 00:00:06,000\n第一段\n\n2\n00:00:06,000 --> 00:00:12,000\n第二段\n";
+const BOT_A = { id: "bot-a", name: "小梦", threadId: "thread-a", mcpServers: null as string[] | null } as never;
+const BOT_B = { id: "bot-b", name: "小马", threadId: "thread-b", mcpServers: ["fetch"] as string[] | null } as never;
 
 let hostEl: HTMLDivElement;
 let root: Root;
@@ -56,8 +90,8 @@ async function flush(): Promise<void> {
     for (let i = 0; i < 8; i += 1) await Promise.resolve();
   });
 }
-async function mount(): Promise<void> {
-  await act(async () => { root.render(createElement(VideoAssemblyPage)); });
+async function mount(bot: unknown = BOT_A): Promise<void> {
+  await act(async () => { root.render(createElement(VideoAssemblyPage, { bot: bot as never })); });
   await flush();
 }
 const q = <T extends Element = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
@@ -92,6 +126,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.list.mockResolvedValue([]);
   api.get.mockReturnValue(new Promise(() => { /* never resolves: tests only assert the first server state */ }));
+  mcpState.servers = null;
+  mcpState.refresh.mockImplementation(async () => mcpState.servers);
+  jianying.connect.mockReset();
+  jianying.probe.mockReset();
+  drafts.lead.mockReset();
+  storeMock.dispatch.mockReset();
   hostEl = document.body.appendChild(document.createElement("div"));
   root = createRoot(hostEl);
 });
@@ -147,9 +187,9 @@ describe("video assembly home", () => {
     expect(q('[role="dialog"]')).toBeNull();
 
     await click(q('[data-video-app="jianying"]'));
-    expect(q('[role="dialog"]')?.textContent).toContain("Jianying");
-    expect(q('[role="dialog"]')?.textContent).toContain("not connected in phase 1");
-    await click(q("[data-video-notice-ok]"));
+    expect(q('[data-video-jianying-dialog]')?.textContent).toContain("Connect Jianying (Official MCP)");
+    await click(q("[data-video-jianying-cancel]"));
+    expect(q('[data-video-jianying-dialog]')).toBeNull();
 
     await click(q('[data-video-app="mxai"]'));
     expect(q('[role="dialog"]')?.textContent).toContain("authorized");
@@ -172,28 +212,54 @@ describe("video assembly home", () => {
     expect(api.upload).not.toHaveBeenCalled();
   });
 
-  it("routes a typed task to a real tool when possible, and otherwise says the task is not available yet", async () => {
-    expect(videoToolForTask("帮我提取字幕")).toBe("extract");
-    expect(videoToolForTask("extract SRT from this clip")).toBe("extract");
-    expect(videoToolForTask("给视频加字幕并压制")).toBe("burn");
-    expect(videoToolForTask("add subtitles")).toBe("burn");
-    expect(videoToolForTask("做一下视频理解，输出章节")).toBe("understand");
-    expect(videoToolForTask("understand this video")).toBe("understand");
-    expect(videoToolForTask("帮我生成一只猫的动效")).toBeNull();
+  it("docks the selected sidebar bot's real composer and opens that bot's chat after a send", async () => {
+    await mount(BOT_A);
+    expect(q('[data-video-composer-bot="bot-a"]')?.textContent).toContain("小梦");
+    expect(q('[data-video-test-composer]')?.getAttribute("data-test-bot")).toBe("bot-a");
+    expect(q("[data-video-composer]")).toBeNull();
+    await click(q("[data-test-composer-send]"));
+    expect(storeMock.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "select", id: "bot-a" });
 
-    await mount();
-    await setValue(q("[data-video-composer-input]"), "帮我提取字幕");
-    await submit(q("[data-video-composer]"));
-    expect(q("[data-video-tool-panel]")?.getAttribute("data-video-tool-panel")).toBe("extract");
+    await act(async () => { root.render(createElement(VideoAssemblyPage, { bot: BOT_B })); });
+    await flush();
+    expect(q('[data-video-composer-bot="bot-b"]')?.textContent).toContain("小马");
+    expect(q('[data-video-test-composer]')?.getAttribute("data-test-bot")).toBe("bot-b");
+  });
 
-    await click(q("[data-video-back]"));
-    expect(q('[data-video-view="home"]')).not.toBeNull();
-    await setValue(q("[data-video-composer-input]"), "帮我做一支动感十足的片子");
-    await submit(q("[data-video-composer]"));
-    expect(q('[role="dialog"]')?.textContent).toContain("This task is not available yet");
-    expect(q('[role="dialog"]')?.textContent).toContain("帮我做一支动感十足的片子");
+  it("connects the official Jianying MCP connector from the card, then enters the selected bot's chat with a prefilled prompt", async () => {
+    mcpState.servers = [];
+    await mount(BOT_B);
+    await click(q('[data-video-app="jianying"]'));
+    expect(q('[data-video-jianying-dialog]')?.textContent).toContain("Target Bot: 小马");
+    jianying.connect.mockImplementation(async () => {
+      mcpState.servers = [{ name: "jianying", enabled: true }];
+      return { ok: true };
+    });
+    await click(q("[data-video-jianying-connect]"));
+    expect(jianying.connect).toHaveBeenCalledTimes(1);
+    expect(q('[data-video-jianying-dialog]')).toBeNull();
+    expect(q('[data-video-notice]')?.textContent).toContain("Jianying is connected");
+    expect(q('[data-video-app="jianying"]')?.getAttribute("data-video-app-state")).toBe("enabled");
+    expect(storeMock.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "bot-b", patch: { mcpServers: ["fetch", "jianying"] } });
     await click(q("[data-video-notice-ok]"));
-    expect(q("[data-video-view]")?.getAttribute("data-video-view")).toBe("home");
+
+    jianying.probe.mockResolvedValue({ ok: true });
+    await click(q('[data-video-app="jianying"]'));
+    expect(jianying.probe).toHaveBeenCalledTimes(1);
+    expect(drafts.lead).toHaveBeenCalledWith("bot:bot-b:thread-b", "List my Jianying drafts");
+    expect(storeMock.dispatch).toHaveBeenCalledWith({ type: "select", id: "bot-b" });
+  });
+
+  it("shows the real Jianying error and does not enter the chat when a connected connector fails to probe", async () => {
+    mcpState.servers = [{ name: "jianying", enabled: true }];
+    jianying.probe.mockResolvedValue({ ok: false, error: "client_upgrade_required" });
+    await mount(BOT_A);
+    expect(q('[data-video-app="jianying"]')?.getAttribute("data-video-app-state")).toBe("enabled");
+    await click(q('[data-video-app="jianying"]'));
+    expect(q('[data-video-jianying-dialog]')).not.toBeNull();
+    expect(q('[data-video-jianying-error]')?.textContent).toContain("client_upgrade_required");
+    expect(drafts.lead).not.toHaveBeenCalled();
+    expect(storeMock.dispatch).not.toHaveBeenCalled();
   });
 
   it("lists persisted recent tasks and reopens the matching tool with that task", async () => {

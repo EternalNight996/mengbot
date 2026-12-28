@@ -78,4 +78,14 @@ describe("video assembly workspace navigation", () => {
     expect(workbench.activeView).toBe("workbench");
     expect(workbench.activeWorkspaceId).toBe("mengbot");
   });
+
+  it("switches the composer's bot in place without leaving the video assembly view", () => {
+    const bots = [{ id: "bot-a", name: "小梦" }, { id: "bot-b", name: "小马" }] as unknown as AppState["bots"];
+    const video: AppState = { ...initialState, bots, activeView: "video-assembly", selectedId: "bot-a" };
+    const next = reducer(video, { type: "selectBotInPlace", id: "bot-b" });
+    expect(next).not.toBe(video);
+    expect(next.activeView).toBe("video-assembly");
+    expect(next.selectedId).toBe("bot-b");
+    expect(reducer(next, { type: "selectBotInPlace", id: "missing" })).toBe(next);
+  });
 });

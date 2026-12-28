@@ -649,6 +649,8 @@ export function BotThreadList({ bot, selected, query, pendingQueued, reveal, loc
 export interface BotRowProps {
   bot: Bot;
   selected: boolean;
+  /** In the video assembly workbench a click on a bot row switches the composer's bot without leaving the view. */
+  selectInPlace?: boolean;
   deleting: boolean;
   mascotMotion: AppState["mascotMotion"];
   reveal: AppState["revealThread"];
@@ -673,12 +675,13 @@ export function botRowProps(
   bot: Bot,
   layout: Pick<BotRowProps, "density" | "query" | "onMenu" | "renameRequest" | "botDrag" | "botDrop" | "botDragging">,
 ): BotRowProps {
-  const selected = state.activeView === "chat" && state.selectedId === bot.id;
+  const selected = (state.activeView === "chat" || state.activeView === "video-assembly") && state.selectedId === bot.id;
   const reveal = state.revealThread;
   return {
     ...layout,
     bot,
     selected,
+    ...(state.activeView === "video-assembly" ? { selectInPlace: true } : {}),
     deleting: state.deletingBots[bot.id] === true,
     mascotMotion: selected && state.mascotMotion?.botId === bot.id ? state.mascotMotion : null,
     reveal: reveal && (bot.threadId === reveal.threadId || bot.tasks?.some((task) => task.threadId === reveal.threadId)) ? reveal : null,
@@ -698,7 +701,7 @@ export function useVisibleMessages(bot: Bot): Message[] {
 
 export const BotListItem = memo(function BotListItem(props: BotRowProps) {
   const advanced = useAdvancedMode();
-  const { bot, selected, deleting, mascotMotion, reveal, pendingQueued, instances, liveCall, density, query, dispatch, onMenu, renameRequest, botDrag: drag, botDrop: drop, botDragging: dragging } = props;
+  const { bot, selected, selectInPlace, deleting, mascotMotion, reveal, pendingQueued, instances, liveCall, density, query, dispatch, onMenu, renameRequest, botDrag: drag, botDrop: drop, botDragging: dragging } = props;
   const showThreads = useShowThreads();
   const liveMedia = useLiveMedia();
   const remoteClient = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
@@ -851,7 +854,8 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
     if (renaming) return;
     const insideRenameInput = event.target instanceof HTMLInputElement;
     if (botListItemPointerIntent(event.type, insideRenameInput) === "select") {
-      openBotRow(dispatch, bot, showThreads, selected);
+      if (selectInPlace) dispatch({ type: "selectBotInPlace", id: bot.id });
+      else openBotRow(dispatch, bot, showThreads, selected);
     }
   };
 
@@ -880,7 +884,8 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
           if (drag && stepKey(event)) { event.preventDefault(); drag.step(bot.id, stepKey(event)!); return; }
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            openBotRow(dispatch, bot, showThreads, selected);
+            if (selectInPlace) dispatch({ type: "selectBotInPlace", id: bot.id });
+            else openBotRow(dispatch, bot, showThreads, selected);
           }
         }}
         onContextMenu={onContextMenu}

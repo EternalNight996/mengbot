@@ -431,7 +431,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         }}
       /></div>}
       {state.activeView === "video-assembly" ? (
-        <VideoAssemblyPage />
+        <VideoAssemblyPage bot={bot} />
       ) : state.activeView === "workbench" ? (
         <WorkbenchPage />
       ) : state.activeView === "canvas-workflow" ? (

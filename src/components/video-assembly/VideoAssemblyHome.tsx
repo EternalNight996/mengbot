@@ -1,13 +1,14 @@
 // The approved dark home of the video assembly workbench: hero title, task-category tabs that
 // filter scene posters, the 2×3 everyday tools grid, the pro-app row and the task composer.
 // Only the three MVP tools open a real local workflow; every other card explains phase 2.
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 import {
-  ArrowUp, Captions, Clapperboard, Eraser, ExternalLink, Eye, Image as ImageIcon, Loader2, Plus, RefreshCw, Sparkles, Type,
+  Captions, Clapperboard, Eraser, ExternalLink, Eye, Image as ImageIcon, Loader2, RefreshCw, Sparkles, Type,
 } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { openExternalLink } from "@/lib/app-links";
+import type { JianyingState } from "@/lib/jianying-mcp";
 import type { LocaleKey } from "@/locales";
 import type { VideoJobView } from "../../../shared/video-assembly.ts";
 import {
@@ -57,12 +58,13 @@ export interface VideoAssemblyHomeProps {
   onOpenTool: (tool: VideoToolId) => void;
   onOpenJob: (job: VideoJobView) => void;
   onNotice: (notice: VideoPhase2Notice) => void;
-  onSubmitTask: (task: string) => void;
+  jianyingState: JianyingState;
+  jianyingBusy?: boolean;
+  onOpenJianying: () => void;
 }
 
-export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, onOpenTool, onOpenJob, onNotice, onSubmitTask }: VideoAssemblyHomeProps) {
+export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, onOpenTool, onOpenJob, onNotice, jianyingState, jianyingBusy = false, onOpenJianying }: VideoAssemblyHomeProps) {
   const [category, setCategory] = useState<VideoCategoryId>("recommended");
-  const [task, setTask] = useState("");
   const scenes = scenesForCategory(category);
 
   const openUnavailable = (name: string, titleKey?: LocaleKey) => {
@@ -72,14 +74,6 @@ export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, o
   const clickTool = (card: VideoToolCard) => {
     if (card.available && card.tool) onOpenTool(card.tool);
     else openUnavailable(t(card.labelKey));
-  };
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const value = task.trim();
-    if (!value) return;
-    onSubmitTask(value);
-    setTask("");
   };
 
   const onTabsKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -210,13 +204,22 @@ export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, o
           <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {VIDEO_APP_CARDS.map((app) => {
               const external = app.action.kind === "external";
+              const jianying = app.id === "jianying";
+              const stateText = jianying
+                ? jianyingState === "enabled" ? t("videoAssembly.app.jianying.stateConnected")
+                  : jianyingState === "disabled" ? t("videoAssembly.app.jianying.stateDisconnected")
+                    : t("videoAssembly.app.jianying.state")
+                : t(app.stateKey);
               return (
                 <button
                   key={app.id}
                   type="button"
                   data-video-app={app.id}
                   data-video-app-action={app.action.kind}
+                  data-video-app-state={jianying ? jianyingState : undefined}
+                  disabled={jianying && jianyingBusy ? true : undefined}
                   onClick={() => {
+                    if (jianying) { onOpenJianying(); return; }
                     if (app.action.kind === "external") void openExternalLink(app.action.url);
                     else onNotice({ title: t(app.nameKey), badge: t("videoAssembly.phase2.title"), body: t(app.action.noticeKey) });
                   }}
@@ -235,7 +238,7 @@ export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, o
                     <span className="mt-0.5 block text-[11px] leading-4 text-[#7f8791]">{t(app.descKey)}</span>
                     <span className="mt-1 flex items-center gap-1 text-[10.5px] font-medium text-[#9aa3ae]">
                       {external && <ExternalLink size={11} aria-hidden="true" />}
-                      {t(app.stateKey)}
+                      {stateText}
                     </span>
                   </span>
                 </button>
@@ -306,40 +309,6 @@ export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, o
         </section>
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-4 pt-8 sm:px-8" style={{ background: "linear-gradient(to top,#0b0c0e 62%,rgba(11,12,14,0.85) 82%,rgba(11,12,14,0))" }}>
-        <form
-          data-video-composer=""
-          onSubmit={submit}
-          className="pointer-events-auto mx-auto flex min-h-[92px] w-full max-w-[1090px] flex-col rounded-[18px] border border-[#2b3038] bg-[#121417] px-4 pb-2.5 pt-3 shadow-[0_-12px_40px_rgba(0,0,0,0.35)] focus-within:border-[#3b4350]"
-        >
-          <input
-            data-video-composer-input=""
-            value={task}
-            onChange={(event) => setTask(event.target.value)}
-            placeholder={t("videoAssembly.composer.placeholder")}
-            aria-label={t("videoAssembly.composer.aria")}
-            autoComplete="off"
-            maxLength={500}
-            className="min-h-[36px] w-full flex-1 bg-transparent text-[14px] text-[#eef0f3] outline-none placeholder:text-[#6f7680]"
-          />
-          <div className="mt-2 flex items-center gap-3 text-[12px] text-[#a5abb4] sm:gap-4">
-            <span data-video-composer-hint="" className="hidden min-w-0 flex-1 truncate text-[11.5px] text-[#6f7680] md:inline">{t("videoAssembly.composer.hint")}</span>
-            <span className="ml-auto inline-flex shrink-0 items-center gap-1"><Plus size={13} aria-hidden="true" className="sm:hidden" /><span className="hidden sm:inline">＋</span>{t("videoAssembly.composer.local")}</span>
-            <span className="hidden shrink-0 items-center gap-1 sm:inline-flex">▣ {t("videoAssembly.composer.project")}</span>
-            <span className="hidden shrink-0 items-center gap-1 lg:inline-flex">◇ {t("videoAssembly.composer.skills")}</span>
-            <span className="hidden shrink-0 items-center gap-1 xl:inline-flex">✓ {t("videoAssembly.composer.confirm")}</span>
-            <button
-              type="submit"
-              data-video-composer-send=""
-              aria-label={t("videoAssembly.composer.send")}
-              disabled={!task.trim()}
-              className="ml-auto flex size-[30px] shrink-0 items-center justify-center rounded-full bg-[#e9edf2] text-[#111] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 sm:ml-0"
-            >
-              <ArrowUp size={16} strokeWidth={2.4} aria-hidden="true" />
-            </button>
-          </div>
-        </form>
-      </div>
     </div>
   );
 }
