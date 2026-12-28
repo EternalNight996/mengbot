@@ -2836,8 +2836,10 @@ async function openQuickRecordControl(selection) {
   const settings = quickRecordSettings.resolveRecordSettings(quickRecordSettingsStore.get());
   const active = { control, session: recordSession, display, fractions, region, settings, released: false, saving: false, saved: null, exportAbort: null };
   quickRecord.active = active;
-  // Windows WDA_EXCLUDEFROMCAPTURE / macOS NSWindowSharingNone: keeps the bar itself out of the captured display.
-  control.setContentProtection(true);
+  // The bar stays capturable on purpose: a content-protected window (WDA_EXCLUDEFROMCAPTURE) is invisible in every
+  // screen-capture view (remote desktop, casting, VDI, screenshots), leaving no visible way to stop a recording.
+  // Placement (clampControlPosition) already prefers a spot outside the selected region; only when the region leaves
+  // no room (full-screen or near-full-screen) does the bar overlap the recorded area.
   control.setAlwaysOnTop(true, "screen-saver");
   control.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   control.webContents.on("will-navigate", (event) => event.preventDefault());
