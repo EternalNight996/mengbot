@@ -2758,8 +2758,11 @@ ipcMain.handle("quick-shot-window:cancel", (event) => {
 // Built-in region recorder: the frozen overlay picks a region, then a small always-capturable control bar crops the live
 // display stream with canvas + MediaRecorder and hands the WebM bytes back for saving under Videos/MengBot.
 const QUICK_RECORD_BAR = { width: 840, height: 52 };
-// Docked bottom-centre of the recording display's work area (above the taskbar), same spot for every recording.
-const QUICK_RECORD_BAR_DOCK = { edge: "bottom", margin: 16 };
+// Docked top-centre of the recording display's work area: visible during the 3-second countdown, hidden as soon as the
+// recording starts, and revealed again only while the pointer is in the top strip of that display (hidden on leave).
+const QUICK_RECORD_BAR_DOCK = { edge: "top", margin: 16 };
+const QUICK_RECORD_REVEAL = { pollMs: 100, bottomSlack: 24, manualHoldMs: 4000 };
+const QUICK_RECORD_PHASES = new Set(["idle", "countdown", "recording", "paused", "saving", "saved", "failed", "cancelled"]);
 const quickRecord = { active: null, starting: false, lastSavedPath: null };
 const quickRecordFfmpegCache = new Map();
 const quickRecordSettingsStore = quickRecordSettings.createRecordSettingsStore(path.join(app.getPath("userData"), "quick-record-settings.json"), { log: (line) => slog(line) });
@@ -2836,12 +2839,15 @@ async function openQuickRecordControl(selection) {
   });
   // Snapshot the persisted preferences for this recording: control bar, recorder bitrates/fps and ffmpeg all read the same resolved values.
   const settings = quickRecordSettings.resolveRecordSettings(quickRecordSettingsStore.get());
-  const active = { control, session: recordSession, display, fractions, region, settings, released: false, saving: false, saved: null, exportAbort: null };
+  const active = {
+    control, session: recordSession, display, fractions, region, settings, released: false, saving: false, saved: null, exportAbort: null,
+    barPosition: position, phase: "", revealTimer: null, cursorWasInZone: false, revealKind: null, manualRevealUntil: 0,
+  };
   quickRecord.active = active;
   // The bar stays capturable on purpose: a content-protected window (WDA_EXCLUDEFROMCAPTURE) is invisible in every
   // screen-capture view (remote desktop, casting, VDI, screenshots), leaving no visible way to stop a recording.
-  // The bar is docked at a fixed bottom-centre spot instead of floating next to the region; when the recording region
-  // covers that spot (for example a full-screen recording) the capturable bar is part of the recorded picture.
+  // It sits at the top centre during the countdown, then hides for the whole take (so it is not part of the recorded
+  // picture); moving the pointer into the top strip reveals it again, moving out hides it again.
   control.setAlwaysOnTop(true, "screen-saver");
   control.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   control.webContents.on("will-navigate", (event) => event.preventDefault());
@@ -2853,6 +2859,7 @@ async function openQuickRecordControl(selection) {
   });
   control.on("closed", () => {
     active.released = true;
+    stopQuickRecordRevealWatch(active);
     // Closing the bar while ffmpeg is still converting cancels the export and removes its staging files.
     try { active.exportAbort?.abort(); } catch {}
     if (quickRecord.active === active) quickRecord.active = null;
@@ -2866,13 +2873,67 @@ async function openQuickRecordControl(selection) {
   return { ok: true, started: true };
 }
 
+function showQuickRecordBar(active) {
+  if (!active || active.released || !active.control || active.control.isDestroyed()) return false;
+  try { active.control.showInactive(); active.control.setAlwaysOnTop(true, "screen-saver"); active.control.moveTop(); } catch {}
+  return true;
+}
+function quickRecordPointerInTopZone(active, point) {
+  if (!active || !active.barPosition) return false;
+  try {
+    return quickRecordCore.cursorInRevealZone(point || screen.getCursorScreenPoint(), active.display.bounds,
+      { x: active.barPosition.x, y: active.barPosition.y, width: QUICK_RECORD_BAR.width, height: QUICK_RECORD_BAR.height }, QUICK_RECORD_REVEAL.bottomSlack);
+  } catch { return false; }
+}
+function stopQuickRecordRevealWatch(active) {
+  if (!active) return;
+  if (active.revealTimer) { clearInterval(active.revealTimer); active.revealTimer = null; }
+  active.revealKind = null;
+}
+// While recording the bar is hidden. Only a fresh entry of the pointer into the top strip reveals it; leaving the strip
+// hides it again. A manual reveal (re-triggering record while already recording) holds for a few seconds.
+function hideQuickRecordBarForRecording(active) {
+  stopQuickRecordRevealWatch(active);
+  let startPoint = null;
+  try { startPoint = screen.getCursorScreenPoint(); } catch {}
+  active.revealStartPoint = startPoint;
+  active.cursorWasInZone = quickRecordPointerInTopZone(active, startPoint);
+  try { if (!active.control.isDestroyed()) active.control.hide(); } catch {}
+  active.revealTimer = setInterval(() => {
+    if (active.released || quickRecord.active !== active || active.phase !== "recording" || active.control.isDestroyed()) { stopQuickRecordRevealWatch(active); return; }
+    let point = null;
+    try { point = screen.getCursorScreenPoint(); } catch {}
+    const inside = Boolean(point) && quickRecordPointerInTopZone(active, point);
+    // A pointer that was already resting in the strip when recording started reveals the bar once it moves there.
+    const movedFromStart = Boolean(point && active.revealStartPoint) && Math.abs(point.x - active.revealStartPoint.x) + Math.abs(point.y - active.revealStartPoint.y) > 3;
+    const now = Date.now();
+    if (inside && !active.cursorWasInZone) { showQuickRecordBar(active); active.revealKind = "hover"; }
+    else if (inside && movedFromStart && active.revealKind === null && !active.control.isVisible()) { showQuickRecordBar(active); active.revealKind = "hover"; }
+    else if (!inside) {
+      if (active.revealKind === "hover" && active.cursorWasInZone) { try { active.control.hide(); } catch {} active.revealKind = null; }
+      else if (active.revealKind === "manual" && now >= active.manualRevealUntil) { try { active.control.hide(); } catch {} active.revealKind = null; }
+    }
+    active.cursorWasInZone = inside;
+  }, QUICK_RECORD_REVEAL.pollMs);
+  active.revealTimer.unref?.();
+}
+function handleQuickRecordPhase(active, phase) {
+  if (!active || active.released || active.phase === phase) return;
+  active.phase = phase;
+  if (phase === "recording") { hideQuickRecordBarForRecording(active); return; }
+  stopQuickRecordRevealWatch(active);
+  // Countdown, pause and save keep the bar on screen; terminal phases close it through their own events.
+  if (phase === "countdown" || phase === "paused" || phase === "saving") {
+    if (!active.control.isDestroyed() && !active.control.isVisible()) showQuickRecordBar(active);
+  }
+}
 // Starts the existing floating recorder for a confirmed region. The unified screenshot overlay is the normal entry; this
 // guard also keeps a second recording (or a legacy quickRecord.start call while one is active) from replacing the first.
 function revealQuickRecordBar() {
   const active = quickRecord.active;
   if (!active || active.released || !active.control || active.control.isDestroyed()) return false;
-  try { active.control.showInactive(); active.control.setAlwaysOnTop(true, "screen-saver"); active.control.moveTop(); } catch {}
-  return true;
+  if (active.phase === "recording") { active.revealKind = "manual"; active.manualRevealUntil = Date.now() + QUICK_RECORD_REVEAL.manualHoldMs; }
+  return showQuickRecordBar(active);
 }
 async function launchQuickRecordControl(selection) {
   // A live recording owns the screen capture; bring its control bar forward instead of starting a second one.
@@ -2992,6 +3053,14 @@ ipcMain.handle("quick-record-window:save", async (event, payload) => {
     slog(`quick record save failed: ${error?.message ?? error}`);
     return { ok: false, code: "write-failed" };
   }
+});
+ipcMain.handle("quick-record-window:phase", (event, payload) => {
+  const active = quickRecord.active;
+  if (!active || active.released || event.sender !== active.control.webContents) return false;
+  const phase = typeof payload?.phase === "string" ? payload.phase : "";
+  if (!QUICK_RECORD_PHASES.has(phase)) return false;
+  handleQuickRecordPhase(active, phase);
+  return true;
 });
 ipcMain.handle("quick-record-window:fail", (event, payload) => {
   const active = quickRecord.active;

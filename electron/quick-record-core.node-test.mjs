@@ -240,23 +240,53 @@ test("clampControlPosition prefers outside the region and stays inside the work 
   assert.ok(placed.x >= -1280 && placed.y >= -200 && placed.x + bar.width <= 0 && placed.y + bar.height <= 480, JSON.stringify(placed));
 });
 
-test("dockedControlPosition pins the bar bottom-centre (or top-centre) of the display work area, independent of the region", () => {
+test("dockedControlPosition pins the bar to a chosen display edge: top/bottom horizontally centred, right/left vertically centred", () => {
   const bar = { width: 840, height: 52 };
   const primary = { x: 0, y: 0, width: 1920, height: 1040 };
+  // Right edge, vertically centred: 16px margin from the right edge of the work area, centred on its height.
+  assert.deepEqual(core.dockedControlPosition(primary, bar, "right", 16), { x: 1064, y: 494 });
+  // Left edge, vertically centred.
+  assert.deepEqual(core.dockedControlPosition(primary, bar, "left", 16), { x: 16, y: 494 });
   // Bottom-centre above the taskbar: 16px margin, horizontally centred with the 840px bar.
   assert.deepEqual(core.dockedControlPosition(primary, bar, "bottom", 16), { x: 540, y: 972 });
   // Same work area, top edge.
   assert.deepEqual(core.dockedControlPosition(primary, bar, "top", 16), { x: 540, y: 16 });
   // Default margin is 16px and the default edge is the bottom.
   assert.deepEqual(core.dockedControlPosition(primary, bar), { x: 540, y: 972 });
-  // Secondary display with negative origin and its own taskbar: stays centred and above that taskbar.
+  // Secondary display with negative origin and its own taskbar: right edge stays 16px inside that display, vertically centred.
   const secondary = { x: -1280, y: -200, width: 1280, height: 680 };
+  assert.deepEqual(core.dockedControlPosition(secondary, bar, "right", 16), { x: -856, y: 114 });
   assert.deepEqual(core.dockedControlPosition(secondary, bar, "bottom", 16), { x: -1060, y: 412 });
   assert.deepEqual(core.dockedControlPosition(secondary, bar, "top", 16), { x: -1060, y: -184 });
-  // A work area narrower than the bar never pushes the bar off the left edge.
-  assert.deepEqual(core.dockedControlPosition({ x: 100, y: 50, width: 600, height: 400 }, bar, "bottom", 16), { x: 100, y: 382 });
+  // A work area narrower than the bar never pushes the bar off the left edge, whatever the requested edge.
+  const narrow = { x: 100, y: 50, width: 600, height: 400 };
+  assert.deepEqual(core.dockedControlPosition(narrow, bar, "bottom", 16), { x: 100, y: 382 });
+  assert.deepEqual(core.dockedControlPosition(narrow, bar, "right", 16), { x: 100, y: 224 });
+  assert.deepEqual(core.dockedControlPosition(narrow, bar, "left", 16), { x: 100, y: 224 });
   // Degenerate input degrades to the origin instead of NaN.
-  assert.deepEqual(core.dockedControlPosition(null, bar, "bottom", 16), { x: 0, y: 0 });
+  assert.deepEqual(core.dockedControlPosition(null, bar, "right", 16), { x: 0, y: 0 });
+});
+
+test("cursorInRevealZone reveals the top-docked bar only inside the top strip of the recording display", () => {
+  const display = { x: 0, y: 0, width: 1920, height: 1080 };
+  const bar = { x: 540, y: 16, width: 840, height: 52 };
+  // Anywhere in the top strip (down to bar bottom + 24px slack) reveals, even outside the bar's own width.
+  assert.equal(core.cursorInRevealZone({ x: 100, y: 0 }, display, bar, 24), true);
+  assert.equal(core.cursorInRevealZone({ x: 960, y: 40 }, display, bar, 24), true);
+  assert.equal(core.cursorInRevealZone({ x: 1919, y: 92 }, display, bar, 24), true);
+  // Below the strip: hidden. Outside the display horizontally: hidden. Above the display: hidden.
+  assert.equal(core.cursorInRevealZone({ x: 960, y: 93 }, display, bar, 24), false);
+  assert.equal(core.cursorInRevealZone({ x: 1920, y: 10 }, display, bar, 24), false);
+  assert.equal(core.cursorInRevealZone({ x: 960, y: -1 }, display, bar, 24), false);
+  // Secondary display above/left of the primary with a negative origin.
+  const above = { x: -1280, y: -1080, width: 1280, height: 1040 };
+  const barAbove = { x: -1060, y: -1064, width: 840, height: 52 };
+  assert.equal(core.cursorInRevealZone({ x: -100, y: -1070 }, above, barAbove, 24), true);
+  assert.equal(core.cursorInRevealZone({ x: 10, y: -1070 }, above, barAbove, 24), false);
+  assert.equal(core.cursorInRevealZone({ x: -100, y: -960 }, above, barAbove, 24), false);
+  // Missing/degenerate input never reveals.
+  assert.equal(core.cursorInRevealZone(null, display, bar, 24), false);
+  assert.equal(core.cursorInRevealZone({ x: 0, y: 0 }, display, null, 24), false);
 });
 
 test("recorder state machine: countdown -> recording <-> paused -> saving -> saved without counting paused time", () => {

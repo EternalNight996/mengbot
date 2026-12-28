@@ -140,8 +140,10 @@
   }
 
   /**
-   * Fixed dock position for the floating control bar: horizontally centred on the display work area and pinned to the
-   * bottom (or top) edge with a small margin, so it sits above the taskbar and never chases the selected region.
+   * Fixed dock position for the floating control bar on the display work area, with a small margin so it never
+   * chases the selected region:
+   * - "bottom" / "top": horizontally centred on that edge (bottom sits above the taskbar);
+   * - "right" / "left": vertically centred on that edge (the default is bottom).
    */
   function dockedControlPosition(workArea, barSize, edge, margin) {
     const area = workArea && typeof workArea === "object" ? workArea : null;
@@ -152,10 +154,28 @@
     const ax = Number(area.x) || 0, ay = Number(area.y) || 0;
     const aw = Math.max(0, Number(area.width) || 0), ah = Math.max(0, Number(area.height) || 0);
     const gap = Number.isFinite(Number(margin)) ? Math.max(0, Math.round(Number(margin))) : 16;
-    const x = Math.round(ax + Math.max(0, aw - bw) / 2);
-    const lowestY = Math.max(ay, ay + ah - bh);
-    const y = edge === "top" ? Math.min(ay + gap, lowestY) : Math.max(ay, lowestY - gap);
-    return { x, y };
+    const maxX = Math.max(ax, ax + aw - bw);
+    const maxY = Math.max(ay, ay + ah - bh);
+    const centredX = Math.round(ax + Math.max(0, aw - bw) / 2);
+    const centredY = Math.round(ay + Math.max(0, ah - bh) / 2);
+    if (edge === "right") return { x: Math.max(ax, maxX - gap), y: centredY };
+    if (edge === "left") return { x: Math.min(ax + gap, maxX), y: centredY };
+    if (edge === "top") return { x: centredX, y: Math.min(ay + gap, maxY) };
+    return { x: centredX, y: Math.max(ay, maxY - gap) };
+  }
+
+  /**
+   * Auto-hide reveal test for the docked control bar: true while the pointer is inside the top strip of the recording
+   * display that reaches from the display's top edge down past the bar (bar bottom + slack), across that display's width.
+   */
+  function cursorInRevealZone(point, displayBounds, barRect, slack) {
+    if (!point || !displayBounds || !barRect) return false;
+    const px = Number(point.x), py = Number(point.y);
+    const dx = Number(displayBounds.x) || 0, dy = Number(displayBounds.y) || 0;
+    const dw = Math.max(0, Number(displayBounds.width) || 0);
+    const extra = Number.isFinite(Number(slack)) ? Math.max(0, Number(slack)) : 24;
+    const zoneBottom = (Number(barRect.y) || 0) + Math.max(0, Number(barRect.height) || 0) + extra;
+    return px >= dx && px < dx + dw && py >= dy && py <= zoneBottom;
   }
 
   /** Place the floating control bar beside the region: below, above, right, left, then clamped inside the work area. */
@@ -230,7 +250,7 @@
   return {
     MAX_RECORDING_MS, DEFAULT_COUNTDOWN_MS, DEFAULT_FPS, DEFAULT_VIDEO_BPS, DEFAULT_AUDIO_BPS, MAX_RECORDING_BYTES, RECORDING_MIME_CANDIDATES,
     VIDEO_BITRATE_REFERENCE_PIXELS, VIDEO_BITRATE_PIXEL_EXPONENT, VIDEO_BITRATE_FPS_FACTOR, MAX_VIDEO_BITS_PER_SECOND, QUALITY_BASE_BITS_PER_SECOND, videoBitrateFactor, computeVideoBitsPerSecond,
-    preferredRecordingMime, formatElapsed, recordFileName, selectionFractions, regionToLogicalRect, cropRectForVideo, scaledCropSize, clampControlPosition, dockedControlPosition,
+    preferredRecordingMime, formatElapsed, recordFileName, selectionFractions, regionToLogicalRect, cropRectForVideo, scaledCropSize, clampControlPosition, dockedControlPosition, cursorInRevealZone,
     createRecorderState, transitionRecorder, recorderElapsed,
   };
 });

@@ -45,6 +45,8 @@
   var countdownHandle = 0;
   var countdownLeft = 0;
   var finalizing = false;
+  var reportedPhase = "";
+  var fallbackDrawHandle = 0;
   var audioContext = null;
   var audioDestination = null;
   var audioSourceNodes = [];
@@ -107,6 +109,14 @@
     var clock = now == null ? performance.now() : now;
     var phase = state.phase;
     document.body.dataset.phase = phase;
+    // Report every phase transition once to the main process: it hides the bar when "recording" starts (revealing it only
+    // when the pointer reaches the top strip) and keeps it visible through countdown, pause and save.
+    if (phase !== reportedPhase) {
+      reportedPhase = phase;
+      if (native && typeof native.phase === "function") {
+        try { var phaseReport = native.phase(phase); if (phaseReport && phaseReport.catch) phaseReport.catch(function () {}); } catch {}
+      }
+    }
     elTimer.hidden = false; elDot.hidden = false;
     btnToggle.hidden = true; btnStop.hidden = true; btnCancel.hidden = false;
     btnToggle.disabled = false; btnStop.disabled = false; btnCancel.disabled = false;
@@ -134,11 +144,18 @@
   function startDrawing() {
     if (drawing) return;
     drawing = true;
-    var loop = function () { if (!drawing) return; drawFrame(); frameHandle = requestAnimationFrame(loop); };
+    var loop = function () { if (!drawing) return; if (!document.hidden) drawFrame(); frameHandle = requestAnimationFrame(loop); };
     drawFrame();
     frameHandle = requestAnimationFrame(loop);
+    // While recording the bar window is hidden; requestAnimationFrame may pause for hidden windows, so a timer keeps
+    // feeding the canvas at up to 60fps while document.hidden. MediaRecorder samples that canvas through captureStream.
+    fallbackDrawHandle = setInterval(function () { if (drawing && document.hidden) drawFrame(); }, 16);
   }
-  function stopDrawing() { drawing = false; if (frameHandle) { cancelAnimationFrame(frameHandle); frameHandle = 0; } }
+  function stopDrawing() {
+    drawing = false;
+    if (frameHandle) { cancelAnimationFrame(frameHandle); frameHandle = 0; }
+    if (fallbackDrawHandle) { clearInterval(fallbackDrawHandle); fallbackDrawHandle = 0; }
+  }
   function stopTimer() {
     if (timerHandle) { clearInterval(timerHandle); timerHandle = 0; }
     if (countdownHandle) { clearInterval(countdownHandle); countdownHandle = 0; }

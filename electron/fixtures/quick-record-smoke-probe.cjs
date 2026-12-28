@@ -90,6 +90,11 @@ app.whenReady().then(async () => {
       if (!final || !final.ok) return { ok: false, code: "export-failed" };
       return { ok: true, path: final.path, name: final.name, bytes: final.bytes, durationMs: info.durationMs, width: info.width, height: info.height, mimeType: final.mimeType, format: final.format, audio: final.audio, fallbackReason: final.fallbackReason, transcoded: final.format === "mp4", fps: info.recorderFps, videoBitsPerSecond: info.recomputedVideoBitsPerSecond, baseBitsPerPixel: info.recomputedBaseBitsPerPixel, preset: resolvedSettings.transcode.preset, crf: resolvedSettings.transcode.crf, settingsSummary: resolvedSettings.summary };
     });
+    ipcMain.handle("quick-record-window:phase", (_event, payload) => {
+      const reported = payload && typeof payload.phase === "string" ? payload.phase : "";
+      if (reported) (out.phaseReports || (out.phaseReports = [])).push(reported);
+      return true;
+    });
     ipcMain.handle("quick-record-window:fail", (_event, payload) => { failedCode = payload && payload.code || "failed"; out.failedCode = failedCode; return true; });
     ipcMain.handle("quick-record-window:cancel", () => { cancelCalls += 1; out.cancelled = true; return true; });
 
