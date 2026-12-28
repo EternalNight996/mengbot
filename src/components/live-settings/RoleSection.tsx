@@ -4,6 +4,7 @@ import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import type { Bot } from "@/state/store";
 import type { LiveSettings, LiveVoiceTrack } from "../../../shared/live-call-wire";
+import { DEFAULT_CALL_ROLE_NAME, liveRoleDisplayName } from "../../../shared/live-role";
 import { BotAvatar } from "../Avatar";
 import { Chip, FIELD } from "./parts";
 import { TrackCards } from "./TrackCards";
@@ -33,7 +34,7 @@ export function RoleSection({ bot, live, draft, onTrackChange, currentOnly = fal
 
   const role = draft.tracks[editingTrack];
   const trackName = t(TRACK_NAME[editingTrack]);
-  const displayName = role.name.trim() || bot?.name || t("call.settings.role.fallbackName");
+  const displayName = liveRoleDisplayName(role);
   const typeLabel = t(CALL_ROLE_PRESETS.find((preset) => preset.id === role.type)?.label ?? "call.role.type.custom");
   const voiceLabel = voiceLabelFor(editingTrack, role.voice, live) ?? (role.voice.trim() ? t("call.role.customVoice") : undefined);
   const greetingTemplate = role.greeting.trim() || DEFAULT_CALL_GREETING;
@@ -66,7 +67,7 @@ export function RoleSection({ bot, live, draft, onTrackChange, currentOnly = fal
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
           {t("call.role.name")}
-          <input data-call-role-name value={role.name} maxLength={80} onChange={(event) => onTrackChange(editingTrack, { name: event.target.value })} placeholder={bot?.name ?? ""} className={FIELD} />
+          <input data-call-role-name value={role.name} maxLength={80} onChange={(event) => onTrackChange(editingTrack, { name: event.target.value })} placeholder={DEFAULT_CALL_ROLE_NAME} className={FIELD} />
           <span className="text-[11px] font-normal leading-4 text-ink-tertiary">{t("call.role.nameHint")}</span>
         </label>
         <div className="flex flex-col gap-1.5">
@@ -74,7 +75,7 @@ export function RoleSection({ bot, live, draft, onTrackChange, currentOnly = fal
           <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("call.role.type")}>
             {CALL_ROLE_PRESETS.map((preset) => (
               <button key={preset.id} type="button" data-call-role-preset={preset.id} aria-pressed={role.type === preset.id}
-                onClick={() => onTrackChange(editingTrack, preset.id === "custom" ? { type: "custom" } : { type: preset.id, prompt: preset.prompt })}
+                onClick={() => onTrackChange(editingTrack, preset.id === "custom" ? { type: "custom" } : { type: preset.id, prompt: preset.prompt, ...(role.name.trim() ? {} : { name: DEFAULT_CALL_ROLE_NAME }) })}
                 className={cn(
                   "rounded-full border px-3 py-1.5 text-[12px] transition-colors",
                   role.type === preset.id ? "border-accent bg-accent/15 text-ink" : "border-hairline/60 bg-control/20 text-ink-secondary hover:bg-control/50",

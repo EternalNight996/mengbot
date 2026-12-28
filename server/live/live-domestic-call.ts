@@ -18,6 +18,7 @@ import { LIVE_TASK_HEARTBEAT_MS, createLiveTaskTracker, type LiveTaskTracker } f
 import type { LiveDelegateProgress, LiveTaskEvent, LiveTaskPhase, LiveTaskStage, LiveTaskStep } from "../../shared/live-feedback.ts";
 import { isInsufficientBalanceReason } from "../../shared/live-call-wire.ts";
 import { DOUBAO_AV_JPEG_BUDGET_BYTES, decodeDoubaoAvBase64, isValidDoubaoAvJpeg } from "../../shared/doubao-realtime-wire.ts";
+import { liveRoleDisplayName } from "../../shared/live-role.ts";
 
 /** How long one Seeduplex function call may wait for the bot's answer before the bridge reports a timeout to the model. */
 export const DEFAULT_LIVE_TOOL_TIMEOUT_MS = 30_000;
@@ -58,7 +59,7 @@ interface ActiveBridgeTask {
  * The vendor model is the one talking, so this is the whole persona the call has. */
 export function domesticLiveInstructions(bot: { name?: string; title?: string; description?: string } | null | undefined, role?: { name?: string; prompt?: string } | null): string {
   const oneLine = (value: string | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
-  const name = oneLine(role?.name) || oneLine(bot?.name) || "the assistant";
+  const name = liveRoleDisplayName(role);
   const title = oneLine(bot?.title);
   const description = oneLine(bot?.description).slice(0, 400);
   const style = (role?.prompt ?? "").trim().slice(0, 8_000);
@@ -76,10 +77,9 @@ export function domesticLiveInstructions(bot: { name?: string; title?: string; d
   ].join("\n");
 }
 
-/** The first words of a call: the role's own opening line (or the default hello), with {name} replaced by its call name. */
-export function domesticLiveGreeting(bot: { name?: string } | null | undefined, role?: { name?: string; greeting?: string; greetingEnabled?: boolean } | null): string {
-  const clean = (value: string | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
-  const name = clean(role?.name) || clean(bot?.name) || "您的智能助手";
+/** The first words of a call: the role's own opening line (or the default hello), with {name} replaced by its call name (小梦 unless the role was given another name). */
+export function domesticLiveGreeting(_bot: { name?: string } | null | undefined, role?: { name?: string; greeting?: string; greetingEnabled?: boolean } | null): string {
+  const name = liveRoleDisplayName(role);
   const template = (role?.greeting ?? "").trim();
   const line = (template || "您好，我是{name}，请问有什么可以帮到您？").replace(/\{name\}/g, name);
   return line.slice(0, 2_000);

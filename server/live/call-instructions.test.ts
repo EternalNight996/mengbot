@@ -66,6 +66,8 @@ describe("Seeduplex instructions: the bot itself answers, never a mouthpiece", (
     const defaulted = seeduplexLiveInstructions(bot, {});
     expect(defaulted).toContain("Right now you cannot act for the person");
     expect(defaulted).not.toContain("mengbot_operate");
+    expect(defaulted).toContain("You are 小梦, 私人助理");
+    expect(defaulted).not.toContain("You are 小光");
   });
 
   it("declares the single bridge tool only when tools are enabled, with honest success/failure wording", () => {

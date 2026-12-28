@@ -7334,7 +7334,7 @@
   "call.role.greetingOffPreview": "(Opening greeting is off — the call waits for you to speak first.)",
   "call.role.note": "The bot's own engine still does the thinking; the voice model only speaks. Its character and voice shape the greeting and how replies sound. The whole call stays in the bot's conversation after you hang up.",
   "call.role.name": "Character name",
-  "call.role.nameHint": "Follows the bot's own name by default; used only for the introduction and greeting on a call.",
+  "call.role.nameHint": "Every character defaults to 小梦; used only for the introduction and greeting on a call.",
   "call.role.type": "Character",
   "call.role.type.gentle": "Gentle assistant",
   "call.role.type.advisor": "Professional advisor",

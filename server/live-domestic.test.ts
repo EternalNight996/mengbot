@@ -50,7 +50,7 @@ const DASHSCOPE: DomesticSessionConfig = { provider: "dashscope", key: "sk-dash"
 describe("what the voice model is told", () => {
   it("makes it the mouth, not the brain: every request goes to the bot", () => {
     const text = domesticLiveInstructions({ name: "  Pepper\n", title: "Backend", description: "Line one\nline two" });
-    expect(text.split("\n")[0]).toBe("You are the voice of Pepper, Backend, an agent that runs in MengBot on this computer. Line one line two");
+    expect(text.split("\n")[0]).toBe("You are the voice of 小梦, Backend, an agent that runs in MengBot on this computer. Line one line two");
     expect(text).toContain("For every request from the user, delegate it to the backend at once");
     expect(text).toContain("speak it in the first person, word for word");
     expect(text).toContain("cannot read files, run tools, look things up or answer from your own knowledge");
@@ -497,19 +497,20 @@ describe("a session", () => {
     expect(JSON.parse(domesticGreetingFrame(" 你好 "))).toEqual({ action: "response.create", event_id: "mengbot-greeting", response: { speech: "你好", interrupt: false } });
   });
 
-  it("greets with the bot's own name, falling back to a plain assistant", () => {
-    expect(domesticLiveGreeting({ name: "deepseek 小光" })).toBe("您好，我是deepseek 小光，请问有什么可以帮到您？");
-    expect(domesticLiveGreeting(null)).toBe("您好，我是您的智能助手，请问有什么可以帮到您？");
+  it("greets as 小梦 by default, whatever the bot is called", () => {
+    expect(domesticLiveGreeting({ name: "deepseek 小光" })).toBe("您好，我是小梦，请问有什么可以帮到您？");
+    expect(domesticLiveGreeting({ name: "阿码" }, {})).toBe("您好，我是小梦，请问有什么可以帮到您？");
+    expect(domesticLiveGreeting(null)).toBe("您好，我是小梦，请问有什么可以帮到您？");
   });
 
   it("lets a bot's own call role rename it, add its speaking style and write its opening line", () => {
     expect(domesticLiveGreeting({ name: "小光" }, { name: "小秘书", greeting: "你好，我是{name}，很高兴接到您的电话。" })).toBe("你好，我是小秘书，很高兴接到您的电话。");
-    expect(domesticLiveGreeting({ name: "小光" }, { greeting: "您好，我是{name}，请问有什么可以帮到您？" })).toBe("您好，我是小光，请问有什么可以帮到您？");
+    expect(domesticLiveGreeting({ name: "小光" }, { greeting: "您好，我是{name}，请问有什么可以帮到您？" })).toBe("您好，我是小梦，请问有什么可以帮到您？");
     const instructions = domesticLiveInstructions({ name: "小光", title: "助理" }, { name: "小秘书", prompt: "说话温柔，称呼对方为您。" });
     expect(instructions).toContain("You are the voice of 小秘书, 助理");
     expect(instructions).toContain("说话温柔，称呼对方为您。");
-    // Without a role the old behaviour is unchanged.
-    expect(domesticLiveInstructions({ name: "小光" })).toContain("You are the voice of 小光,");
+    // Without a role name the voice assistant still introduces itself as 小梦, not the bot's name.
+    expect(domesticLiveInstructions({ name: "小光" })).toContain("You are the voice of 小梦,");
   });
 
   it("sends the bot's instructions before the microphone, on the vendor's session.update", async () => {

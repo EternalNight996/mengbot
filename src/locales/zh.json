@@ -7167,7 +7167,7 @@
   "call.role.greetingOffPreview": "（开场白已关闭，接通后等您先开口）",
   "call.role.note": "通话仍由机器人本体的引擎思考，声音模型只负责说：问候和你听到的回答都按这里的角色与音色来。挂断后整通对话照常留在与机器人的会话里。",
   "call.role.name": "角色名称",
-  "call.role.nameHint": "默认跟随机器人的名字；只影响通话中的自我介绍与开场白。",
+  "call.role.nameHint": "所有角色默认统一为「小梦」；只影响通话中的自我介绍与开场白。",
   "call.role.type": "角色类型",
   "call.role.type.gentle": "温柔助理",
   "call.role.type.advisor": "专业顾问",

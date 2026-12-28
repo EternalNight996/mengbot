@@ -147,10 +147,10 @@ describe("Call settings dialog: Basics", () => {
     const otherRole: LiveRole = { name: "另一个", type: "calm" };
     const settings = live({ roles: { other: otherRole } });
     const expectedRole: LiveRole = {
-      name: "", type: "gentle", prompt: GENTLE, voice: SEED_1, greeting: DEFAULT_CALL_GREETING, greetingEnabled: true,
+      name: "小梦", type: "gentle", prompt: GENTLE, voice: SEED_1, greeting: DEFAULT_CALL_GREETING, greetingEnabled: true,
       tracks: {
-        seeduplex: { name: "", type: "gentle", prompt: GENTLE, voice: SEED_1, greeting: DEFAULT_CALL_GREETING, greetingEnabled: true },
-        moss: { name: "", type: "gentle", prompt: GENTLE, voice: MOSS_1, greeting: DEFAULT_CALL_GREETING, greetingEnabled: true },
+        seeduplex: { name: "小梦", type: "gentle", prompt: GENTLE, voice: SEED_1, greeting: DEFAULT_CALL_GREETING, greetingEnabled: true },
+        moss: { name: "小梦", type: "gentle", prompt: GENTLE, voice: MOSS_1, greeting: DEFAULT_CALL_GREETING, greetingEnabled: true },
       },
       memory: { historyTurns: 5, historyChars: 8000, includeLongTerm: false, rememberCall: false },
     };

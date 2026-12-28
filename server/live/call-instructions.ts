@@ -12,6 +12,7 @@ import { domesticLiveInstructions } from "./live-domestic-call.ts";
 import { SEEDUPLEX_INSTRUCTIONS_MAX, SEEDUPLEX_STYLE_MAX_CHARS } from "./live-seeduplex.ts";
 import { MENGBOT_OPERATE_TOOL_NAME } from "./live-bridge-tool.ts";
 import { LIVE_FAST_ACTION_TOOL_NAME } from "../../shared/live-fast-actions.ts";
+import { liveRoleDisplayName } from "../../shared/live-role.ts";
 
 /** The bot record fields the instructions use. */
 export interface CallBotVoice { name?: string; title?: string; description?: string }
@@ -27,7 +28,7 @@ export function seeduplexLiveInstructions(
   role?: Pick<LiveTrackRole, "name" | "prompt"> | null,
   options: { style?: string; toolsEnabled?: boolean } = {},
 ): string {
-  const name = oneLine(role?.name) || oneLine(bot?.name) || "the assistant";
+  const name = liveRoleDisplayName(role);
   const title = oneLine(bot?.title);
   const description = oneLine(bot?.description).slice(0, 400);
   const style = (options.style ?? role?.prompt ?? "").replaceAll("\u0000", "").trim().slice(0, SEEDUPLEX_STYLE_MAX_CHARS);

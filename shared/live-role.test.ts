@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { domesticLiveProvider } from "./live-providers.ts";
-import { LIVE_VOICE_UUID_PATTERN, liveCallActionsAllowed, liveTrackVoices, liveVoiceCompatible, liveVoiceTrackFor, resolveLiveRole } from "./live-role.ts";
+import { DEFAULT_CALL_ROLE_NAME, LIVE_VOICE_UUID_PATTERN, liveCallActionsAllowed, liveRoleDisplayName, liveTrackVoices, liveVoiceCompatible, liveVoiceTrackFor, resolveLiveRole } from "./live-role.ts";
 import type { LiveRole } from "./live-call-wire.ts";
 
 const MOSS_VOICE = "6c3152b1-1d4f-4e49-ade3-09f447712fec";
@@ -136,6 +136,17 @@ describe("resolveLiveRole: per-track values win, legacy fields are the fallback"
     resolveLiveRole(role, "seeduplex");
     resolveLiveRole(role, "moss");
     expect(JSON.stringify(role)).toBe(snapshot);
+  });
+});
+
+describe("liveRoleDisplayName: every voice role defaults to 小梦", () => {
+  it("uses the role's own name when one was written, otherwise 小梦 — never the bot's name", () => {
+    expect(DEFAULT_CALL_ROLE_NAME).toBe("小梦");
+    expect(liveRoleDisplayName(undefined)).toBe("小梦");
+    expect(liveRoleDisplayName(null)).toBe("小梦");
+    expect(liveRoleDisplayName({})).toBe("小梦");
+    expect(liveRoleDisplayName({ name: "   " })).toBe("小梦");
+    expect(liveRoleDisplayName({ name: "  小秘书  " })).toBe("小秘书");
   });
 });
 

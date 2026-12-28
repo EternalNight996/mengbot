@@ -6,7 +6,7 @@ import { domesticLiveProvider } from "../../../shared/live-providers";
 import {
   LIVE_CALL_HISTORY_CHARS_DEFAULT, LIVE_CALL_HISTORY_TURNS_DEFAULT, resolveLiveCallMemory, type ResolvedLiveCallMemory,
 } from "../../../shared/live-memory";
-import { liveCallActionsAllowed, liveTrackVoices, liveVoiceCompatible, liveVoiceTrackFor, resolveLiveRole } from "../../../shared/live-role";
+import { DEFAULT_CALL_ROLE_NAME, liveCallActionsAllowed, liveTrackVoices, liveVoiceCompatible, liveVoiceTrackFor, resolveLiveRole } from "../../../shared/live-role";
 import { liveCallFollowUp } from "../../../shared/live-call-wire";
 import type { LiveCallFollowUp, LiveRole, LiveSettings, LiveTrackRole, LiveVoiceOption, LiveVoiceTrack } from "../../../shared/live-call-wire";
 
@@ -147,7 +147,7 @@ export function editableTrackRole(stored: LiveRole | undefined, track: LiveVoice
       ? storedLegacy
       : options[0]?.id ?? "";
   return {
-    name: resolved.name ?? "",
+    name: resolved.name ?? DEFAULT_CALL_ROLE_NAME,
     type: resolved.type ?? "gentle",
     prompt: resolved.prompt ?? CALL_ROLE_PRESETS[0].prompt,
     voice,

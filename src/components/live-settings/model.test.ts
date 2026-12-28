@@ -82,12 +82,12 @@ describe("voice options and validation", () => {
 });
 
 describe("seeding one track's editable character", () => {
-  it("fills fresh defaults: gentle preset, each track's own default voice, default greeting enabled", () => {
+  it("fills fresh defaults: 小梦 as the name, gentle preset, each track's own default voice, default greeting enabled", () => {
     expect(editableTrackRole(undefined, "seeduplex", live())).toEqual({
-      name: "", type: "gentle", prompt: GENTLE, voice: SEED_1, greeting: DEFAULT_CALL_GREETING, greetingEnabled: true,
+      name: "小梦", type: "gentle", prompt: GENTLE, voice: SEED_1, greeting: DEFAULT_CALL_GREETING, greetingEnabled: true,
     });
     expect(editableTrackRole(undefined, "moss", live())).toEqual({
-      name: "", type: "gentle", prompt: GENTLE, voice: MOSS_1, greeting: DEFAULT_CALL_GREETING, greetingEnabled: true,
+      name: "小梦", type: "gentle", prompt: GENTLE, voice: MOSS_1, greeting: DEFAULT_CALL_GREETING, greetingEnabled: true,
     });
   });
 

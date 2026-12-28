@@ -6,6 +6,14 @@
 import { domesticLiveProvider, type DomesticLiveProviderId } from "./live-providers.ts";
 import type { LiveRole, LiveTrackRole, LiveVoiceOption, LiveVoiceTrack } from "./live-call-wire.ts";
 
+/** The name every voice-assistant role introduces itself by when its own name is left empty. */
+export const DEFAULT_CALL_ROLE_NAME = "小梦";
+
+/** The name a voice-assistant role is shown and introduced by: its own saved name, else 小梦. */
+export function liveRoleDisplayName(role: { name?: string } | null | undefined): string {
+  return (role?.name ?? "").replace(/\s+/g, " ").trim() || DEFAULT_CALL_ROLE_NAME;
+}
+
 /** The voice track a provider speaks, by wire protocol rather than by provider id: Seeduplex (volcengine direct, a
  * MengBot gateway relay that forwards Seeduplex, or the SeedRealtime AV line built on the same official voices) or
  * MOSS (mengbot aggregate, or native MOSS-Live). Undefined for OpenAI / Azure and for domestic openai-ws vendors. */
