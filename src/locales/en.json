@@ -2743,7 +2743,6 @@
   "sidebar.presetsImported": "Preset bots added to New bot: {count}",
   "sidebar.nav.teamMap": "Command center",
   "sidebar.nav.automations": "Automations",
-  "sidebar.nav.canvasWorkflow": "Canvas workflows",
   "sidebar.nav.connectedApps": "Connected apps",
   "sidebar.connectApps": "Connect apps",
   "sidebar.appSettings": "App settings",
@@ -9857,11 +9856,8 @@
   "workspace.tool.mall": "Open-box mall",
   "workspace.tool.apps": "Apps & plugins",
   "workspace.tool.ai-voice.description": "Pick call and read-aloud voices for your bots.",
-  "workspace.tool.doubaoWork": "Doubao Work (web)",
-  "workspace.tool.doubaoWork.description": "Opens the Doubao Work workbench share page in your browser. Sign in to your Doubao account there the first time. This is only a web shortcut: MengBot never sees your credentials and cannot run its tasks.",
   "workspace.tool.automations.description": "Scheduled tasks, triggers and run history.",
   "workspace.tool.mall.description": "Open the built-in open-box mall page.",
-  "workspace.tool.canvas-workflow.description": "Arrange workflows on the online canvas.",
   "workspace.tool.team-map.description": "See teams, groups, bots and computers at a glance.",
   "workspace.tool.cloud-console.description": "Manage Cloud machines, plans and usage.",
   "workspace.tool.market.description": "Browse skills, apps, templates and workbenches in the marketplace.",
@@ -10104,3 +10100,7 @@
   "videoAssembly.job.emptyHint": "Choose footage and press the action button. Real status, measured progress and the produced files appear here.",
   "workbench.market.source.community": "Community"
 }
+
+
+
+

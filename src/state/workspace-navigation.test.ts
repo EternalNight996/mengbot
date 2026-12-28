@@ -56,7 +56,6 @@ describe("workspace navigation state", () => {
   it.each([
     ["tool:automations", "routines"],
     ["tool:mall", "web-panel"],
-    ["tool:canvas-workflow", "canvas-workflow"],
     ["tool:team-map", "team-map"],
     ["tool:cloud-console", "cloud-console"],
     ["tool:files", "files"],

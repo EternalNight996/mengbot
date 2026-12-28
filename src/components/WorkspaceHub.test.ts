@@ -61,7 +61,7 @@ import { WorkbenchPage } from "./WorkbenchPage";
 const OFFICIAL = createOfficialWorkbenchPackages((key) => key)[0] as WorkbenchPackage;
 const OFFICIAL_ID = OFFICIAL.id;
 const OFFICIAL_ENTRY: WorkbenchCatalogEntry = { origin: "builtin", active: true, manifest: OFFICIAL };
-const ALL_TOOL_KEYS = ["tool:video-assembly", "tool:automations", "tool:mall", "tool:canvas-workflow", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps", "tool:doubao-work"];
+const ALL_TOOL_KEYS = ["tool:video-assembly", "tool:automations", "tool:mall", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"];
 const FLEET = { id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" };
 
 let hostEl: HTMLDivElement;
@@ -162,6 +162,11 @@ describe("the workspace hub page", () => {
     expect(toolCard("tool:team-map")?.textContent).toContain("Built-in tool");
     // AI voice is a Settings page now, never a built-in tool card in the workspace hub.
     expect(toolCard("tool:ai-voice")).toBeNull();
+    // Removed entries: Doubao Work (web) and canvas workflows never appear in the hub.
+    expect(toolCard("tool:doubao-work")).toBeNull();
+    expect(toolCard("tool:canvas-workflow")).toBeNull();
+    expect(q("[data-workspace-hub]")?.textContent).not.toContain("Doubao Work");
+    expect(q("[data-workspace-hub]")?.textContent).not.toContain("Canvas workflows");
     expect(q("[data-workspace-hub]")?.textContent).not.toContain("AI voice");
     // Files needs My Cloud files to be ready.
     expect(toolCard("tool:files")).toBeNull();
@@ -307,8 +312,8 @@ describe("the workspace hub stays usable when the host has nothing or fails", ()
     await remount();
     expect(q("[data-workbench-catalog-error]")).not.toBeNull();
     expect(toolCard("tool:team-map")).not.toBeNull();
-    await click(toolCard("tool:canvas-workflow")?.querySelector('[data-workspace-tool-open="tool:canvas-workflow"]'));
-    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "selectWorkspace", id: "tool:canvas-workflow" });
+    await click(toolCard("tool:automations")?.querySelector('[data-workspace-tool-open="tool:automations"]'));
+    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "selectWorkspace", id: "tool:automations" });
     await click(toolCard("tool:team-map")?.querySelector('[data-workspace-tool-join="tool:team-map"]'));
     expect(isWorkspaceMember("tool:team-map")).toBe(true);
   });
