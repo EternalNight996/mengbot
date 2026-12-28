@@ -184,13 +184,21 @@
     if (active.state !== "inactive") { try { active.stop(); } catch {} }
   }
 
-  async function fail(code) {
+  // Short, non-sensitive description of a DOMException / Error for the main-process log (never shown verbatim to the person).
+  function describeError(error) {
+    if (!error) return "";
+    var name = String(error.name || "");
+    var message = String(error.message || "");
+    if (name && message) return name + ": " + message;
+    return name || message || String(error);
+  }
+  async function fail(code, detail) {
     if (state.phase === "saved" || state.phase === "cancelled" || state.phase === "failed") return;
     finalizing = true;
     state = core.transitionRecorder(state, { type: "FAIL", now: performance.now() });
     stopTimer(); stopDrawing(); stopRecorderSilently(); releaseTracks(); chunks = [];
     render();
-    try { await native.fail(code); } catch {}
+    try { await native.fail(code, detail || ""); } catch {}
   }
   async function cancelRecording() {
     if (state.phase === "saved" || state.phase === "cancelled" || state.phase === "failed") return;
@@ -228,8 +236,8 @@
         render();
         elLabel.textContent = result.format === "mp4" ? "已保存为 MP4" : "已保存为 WebM";
         elLabel.title = result.path || "";
-      } else { finalizing = false; await fail((result && result.code) || "save-failed"); }
-    } catch { finalizing = false; await fail("save-failed"); }
+      } else { finalizing = false; await fail((result && result.code) || "save-failed", (result && (result.detail || result.message)) || ""); }
+    } catch (error) { finalizing = false; await fail("save-failed", describeError(error)); }
   }
 
   async function stopAndSave() {
@@ -266,7 +274,7 @@
       recorder = new MediaRecorder(canvasStream, options);
       mimeType = recorder.mimeType || supported;
       recorder.ondataavailable = function (event) { if (event.data && event.data.size > 0) chunks.push(event.data); };
-      recorder.onerror = function (event) { var error = event && event.error; void fail(error && error.name === "NotSupportedError" ? "unsupported-media-recorder" : "recorder-error"); };
+      recorder.onerror = function (event) { var error = event && event.error; void fail(error && error.name === "NotSupportedError" ? "unsupported-media-recorder" : "recorder-error", describeError(error)); };
       recorder.onstop = function () { void finalizeRecording(); };
       drawFrame();
       recorder.start(1000);
@@ -274,7 +282,7 @@
       recordingStartedAtEpoch = Date.now();
       startTimer();
       render();
-    } catch { void fail("recorder-start-failed"); }
+    } catch (error) { void fail("recorder-start-failed", describeError(error)); }
   }
 
   function runCountdown() {
@@ -420,8 +428,8 @@
     } catch (error) {
       if (wantSystem) {
         try { sourceStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: fps, max: fps } }, audio: false }); systemCaptureFailed = true; }
-        catch (videoOnlyError) { if (state.phase === "countdown") await fail(classifyCaptureError(videoOnlyError || error)); return; }
-      } else { if (state.phase === "countdown") await fail(classifyCaptureError(error)); return; }
+        catch (videoOnlyError) { if (state.phase === "countdown") await fail(classifyCaptureError(videoOnlyError || error), describeError(videoOnlyError || error)); return; }
+      } else { if (state.phase === "countdown") await fail(classifyCaptureError(error), describeError(error)); return; }
     }
     if (state.phase !== "countdown") { releaseTracks(); return; }
     var track = sourceStream.getVideoTracks()[0];

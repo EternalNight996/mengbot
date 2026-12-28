@@ -2864,8 +2864,16 @@ async function openQuickRecordControl(selection) {
 
 // Starts the existing floating recorder for a confirmed region. The unified screenshot overlay is the normal entry; this
 // guard also keeps a second recording (or a legacy quickRecord.start call while one is active) from replacing the first.
+function revealQuickRecordBar() {
+  const active = quickRecord.active;
+  if (!active || active.released || !active.control || active.control.isDestroyed()) return false;
+  try { active.control.showInactive(); active.control.setAlwaysOnTop(true, "screen-saver"); active.control.moveTop(); } catch {}
+  return true;
+}
 async function launchQuickRecordControl(selection) {
-  if (quickRecord.starting || quickRecord.active) return { ok: false, code: "busy" };
+  // A live recording owns the screen capture; bring its control bar forward instead of starting a second one.
+  if (quickRecord.active) { revealQuickRecordBar(); return { ok: false, code: "busy" }; }
+  if (quickRecord.starting) return { ok: false, code: "busy" };
   if (process.platform !== "darwin" && process.platform !== "win32") return { ok: false, code: "unsupported-platform" };
   quickRecord.starting = true;
   try { return await openQuickRecordControl(selection); }
@@ -2881,7 +2889,8 @@ async function continueQuickShotResult(result) {
   return null;
 }
 async function startQuickRecord() {
-  if (quickRecord.starting || quickRecord.active || quickShotActive || quickShotOpening) return { ok: false, code: "busy" };
+  if (quickRecord.active) { revealQuickRecordBar(); return { ok: false, code: "busy" }; }
+  if (quickRecord.starting || quickShotActive || quickShotOpening) return { ok: false, code: "busy" };
   if (process.platform !== "darwin" && process.platform !== "win32") return { ok: false, code: "unsupported-platform" };
   quickRecord.starting = true;
   try {
@@ -2984,6 +2993,8 @@ ipcMain.handle("quick-record-window:fail", (event, payload) => {
   const active = quickRecord.active;
   if (!active || active.released || event.sender !== active.control.webContents) return false;
   const code = typeof payload?.code === "string" ? payload.code.slice(0, 64) : "failed";
+  const detail = typeof payload?.detail === "string" ? payload.detail.slice(0, 240) : "";
+  slog(`quick record failed in recorder: ${code}${detail ? ` (${detail})` : ""}`);
   active.released = true;
   if (quickRecord.active === active) quickRecord.active = null;
   if (!active.control.isDestroyed()) active.control.close();

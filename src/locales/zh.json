@@ -3209,6 +3209,7 @@
   "composer.dictation.hint": "听写",
   "composer.dictation.hintHotkey": "语音输入（点击开始，说完再点结束 · Alt+V）",
   "composer.dictation.setup": "语音输入尚未配置转写服务：请在设置中配置 MOSS、DeepSeek API Key，或在“模型与能力”选择支持语音转写的 MengBot 聚合。",
+  "composer.quickRecord.busy": "已有录屏正在进行：请先在屏幕上的悬浮控制条停止或取消，再重新录屏。",
   "composer.quickRecord.failed": "录屏失败，请重试。",
   "composer.quickRecord.recordingTooLarge": "录屏超过 2 GB 安全上限，未保存。请缩短时长、降低分辨率上限（如 4K/2K）或选择“小文件”画质。",
   "composer.quickRecord.saved": "录屏已保存并添加到输入框：{path}（{detail}）",

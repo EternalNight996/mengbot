@@ -3,6 +3,6 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("quickRecordNative", {
   init: () => ipcRenderer.invoke("quick-record-window:init"),
   save: (payload) => ipcRenderer.invoke("quick-record-window:save", payload),
-  fail: (code) => ipcRenderer.invoke("quick-record-window:fail", { code: String(code || "failed") }),
+  fail: (code, detail) => ipcRenderer.invoke("quick-record-window:fail", { code: String(code || "failed"), detail: String(detail || "") }),
   cancel: () => ipcRenderer.invoke("quick-record-window:cancel"),
 });

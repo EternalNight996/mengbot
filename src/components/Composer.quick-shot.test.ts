@@ -146,7 +146,11 @@ describe("composer capture entry", () => {
     expect(typeof onFailed).toBe("function");
     flushSync(() => onFailed?.({ code: "unsupported-platform" }));
     expect(container.textContent).toContain("Screen recording is not available on this system yet.");
+    // A second record request while one is running is not a failure: the notice says the existing bar must be stopped first.
     flushSync(() => onFailed?.({ code: "busy" }));
+    expect(container.textContent).toContain("A recording is already running. Stop or cancel it from the floating control bar first.");
+    expect(container.textContent).not.toContain("Screen recording failed. Please try again.");
+    flushSync(() => onFailed?.({ code: "capture-denied" }));
     expect(container.textContent).toContain("Screen recording failed. Please try again.");
     flushSync(() => onFailed?.({ code: "invalid-size" }));
     expect(container.textContent).toContain("2 GB safety limit");

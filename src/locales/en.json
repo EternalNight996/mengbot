@@ -3353,6 +3353,7 @@
   "composer.dictation.hint": "Dictate",
   "composer.dictation.hintHotkey": "Voice input (click to start, click again when done · Alt+V)",
   "composer.dictation.setup": "Voice input has no transcription provider yet. Configure MOSS or DeepSeek in Settings, or choose a speech-capable MengBot gateway under Models & capabilities.",
+  "composer.quickRecord.busy": "A recording is already running. Stop or cancel it from the floating control bar first.",
   "composer.quickRecord.failed": "Screen recording failed. Please try again.",
   "composer.quickRecord.recordingTooLarge": "Recording exceeded the 2 GB safety limit and was not saved. Try a shorter clip, a lower resolution cap (e.g. 4K/2K) or Small file quality.",
   "composer.quickRecord.saved": "Screen recording saved and added to the input: {path} ({detail})",
