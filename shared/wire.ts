@@ -229,6 +229,8 @@ export interface BotProject {
   id: string;
   name: string;
   emoji?: string;
+  /** Default working directory for new conversations in this folder; absent keeps it a grouping only. */
+  cwd?: string;
 }
 
 /** Public, package-authored playbooks installed for a bot. Process

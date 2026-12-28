@@ -2119,12 +2119,13 @@ export class Store {
     return this.bot(botId)?.projects?.find((project) => project.id === projectId);
   }
 
-  createProject(botId: string, name: string, emoji?: string | null): BotProjectRecord | null {
+  createProject(botId: string, name: string, emoji?: string | null, cwd?: string | null): BotProjectRecord | null {
     const bot = this.bot(botId);
     if (!bot || !name.trim() || (emoji != null && !isProjectEmoji(emoji))) return null;
     const project: BotProjectRecord = {
       id: newId(), name: name.trim().slice(0, 80),
       ...(emoji == null ? {} : { emoji }),
+      ...(cwd ? { cwd } : {}),
     };
     bot.projects = [...(bot.projects ?? []), project];
     this.saveBots();
@@ -2132,12 +2133,14 @@ export class Store {
     return project;
   }
 
-  patchProject(botId: string, projectId: string, patch: { name?: string; emoji?: string | null }): BotProjectRecord | null {
+  patchProject(botId: string, projectId: string, patch: { name?: string; emoji?: string | null; cwd?: string | null }): BotProjectRecord | null {
     const project = this.project(botId, projectId);
     if (!project || (patch.name !== undefined && !patch.name.trim()) || (patch.emoji != null && !isProjectEmoji(patch.emoji))) return null;
     if (patch.name !== undefined) project.name = patch.name.trim().slice(0, 80);
     if (patch.emoji === null) delete project.emoji;
     else if (patch.emoji !== undefined) project.emoji = patch.emoji;
+    if (patch.cwd === null) delete project.cwd;
+    else if (patch.cwd !== undefined) project.cwd = patch.cwd;
     this.saveBots();
     this.emit({ type: "bot", botId });
     return project;

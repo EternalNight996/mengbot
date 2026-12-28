@@ -362,9 +362,11 @@ export interface BotProject {
   id: string;
   name: string;
   emoji?: string;
+  /** Default working directory for new conversations in this folder; absent keeps it a grouping only. */
+  cwd?: string;
 }
 
-export type ProjectUpdatePatch = { name?: string; emoji?: string | null };
+export type ProjectUpdatePatch = { name?: string; emoji?: string | null; cwd?: string | null };
 
 export function threadApprovalModes(bot: Pick<Bot, "approvalMode" | "autoApprove" | "tasks">): ApprovalMode[] {
   return (bot.tasks ?? []).map((task) => approvalModeFor({
@@ -804,7 +806,7 @@ export type Action =
   | { type: "updateTask"; botId: string; threadId: string; patch: TaskUpdatePatch }
   | { type: "refreshTaskPermissions"; botId: string; threadId: string; acknowledgeLocalAuto?: boolean }
   | { type: "followBotModel"; botId: string; onSettled?: (result: { busy: number }) => void }
-  | { type: "createProject"; botId: string; name: string; emoji?: string | null; onCreated?: (project: BotProject) => void; onError?: (message: string) => void }
+  | { type: "createProject"; botId: string; name: string; emoji?: string | null; cwd?: string; onCreated?: (project: BotProject) => void; onError?: (message: string) => void }
   | { type: "updateProject"; botId: string; projectId: string; patch: ProjectUpdatePatch; onSaved?: () => void; onError?: (message: string) => void }
   | { type: "deleteProject"; botId: string; projectId: string; onDeleted?: () => void; onError?: (message: string) => void }
   | { type: "reorderProjects"; botId: string; projectIds: string[]; onSaved?: () => void; onError?: (message: string) => void }
@@ -2960,7 +2962,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             .catch(showError);
           break;
         case "createProject":
-          api(`/api/bots/${action.botId}/projects`, { method: "POST", body: JSON.stringify({ name: action.name, emoji: action.emoji }) })
+          api(`/api/bots/${action.botId}/projects`, { method: "POST", body: JSON.stringify({ name: action.name, emoji: action.emoji, ...(action.cwd ? { cwd: action.cwd } : {}) }) })
             .then(({ bot, project }) => {
               dispatch({ type: "botPatched", bot });
               action.onCreated?.(project);
