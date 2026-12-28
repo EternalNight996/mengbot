@@ -3325,6 +3325,9 @@ for (const method of ["state", "begin", "signInAgain", "reopen", "cancel", "refr
 ipcMain.handle("cloud-account:marketSubmissions", localWorkspaceOnly("cloud-account:marketSubmissions", () => ensureCloudAccount().marketSubmissions()));
 ipcMain.handle("cloud-account:submitMarketItem", localWorkspaceOnly("cloud-account:submitMarketItem", (_event, payload) =>
   ensureCloudAccount().submitMarketItem(payload && typeof payload === "object" && !Array.isArray(payload) ? payload : null)));
+ipcMain.handle("cloud-account:submitWorkbenchItem", localWorkspaceOnly("cloud-account:submitWorkbenchItem", (_event, item) =>
+  ensureCloudAccount().submitWorkbenchItem(item && typeof item === "object" && !Array.isArray(item) ? item : null)));
+ipcMain.handle("cloud-account:workbenchSubmissions", localWorkspaceOnly("cloud-account:workbenchSubmissions", () => ensureCloudAccount().workbenchSubmissions()));
 ipcMain.handle("cloud-account:checkout", localWorkspaceOnly("cloud-account:checkout", async (_event, plan, source) => {
   if (!(await cloudOffersReady())) throw new Error("Cloud isn't offered in this app.");
   const client = ensureCloudAccount();

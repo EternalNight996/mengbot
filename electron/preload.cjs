@@ -567,6 +567,8 @@ const bridge = {
   marketSubmit: () => ipcRenderer.invoke("cloud-account:marketSubmit"),
   submitMarketItem: payload => ipcRenderer.invoke("cloud-account:submitMarketItem", payload),
   marketSubmissions: () => ipcRenderer.invoke("cloud-account:marketSubmissions"),
+  submitWorkbenchItem: item => ipcRenderer.invoke("cloud-account:submitWorkbenchItem", item),
+  workbenchSubmissions: () => ipcRenderer.invoke("cloud-account:workbenchSubmissions"),
     offer: () => ipcRenderer.invoke("cloud-account:offer"),
     checkout: (plan, source) => ipcRenderer.invoke("cloud-account:checkout", String(plan), String(source)),
     // 聚合额度：发钥匙 / 查用量；令牌留在 main，这里只拿到结果

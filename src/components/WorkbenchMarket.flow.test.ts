@@ -580,7 +580,7 @@ describe("workbench market shelf actions", () => {
     expect(qa("[data-workbench-market-action]")).toHaveLength(0);
     expect(q("[data-workbench-market-broken-hint]")?.textContent ?? "").toContain("gets no activate or rollback button");
     // Only the two reads happened; no install/activate/rollback was attempted against the damaged record.
-    expect(apiMock.mock.calls.map((call) => call[0])).toEqual(["/api/workbenches", "/api/workbenches/market"]);
+    expect(apiMock.mock.calls.map((call) => call[0]).sort()).toEqual(["/api/workbenches", "/api/workbenches/market", "/api/workbenches/drafts"].sort());
   });
 
   it("shows a damaged store and an available:false market as honest errors/unavailable with a retry, never as an empty market", async () => {

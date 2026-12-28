@@ -27,6 +27,9 @@ import {
   workbenchErrorMessage,
   workbenchProjectErrorMessage,
   workbenchPrefsSnapshot,
+  listWorkbenchDrafts,
+  deleteWorkbenchDraft,
+  type WorkbenchDraftView,
   type WorkbenchProject,
   type WorkbenchPrefsSnapshot,
   type WorkbenchTaskCheck,
@@ -54,6 +57,8 @@ import {
   workbenchToolShortName,
   type WorkbenchPackage,
 } from "../../shared/workbench/index.ts";
+import { WorkbenchEditor } from "./WorkbenchEditor";
+import { WorkbenchSubmitDialog } from "./WorkbenchSubmitDialog";
 import { WorkbenchProjects, type WorkbenchProjectsLoadState } from "./WorkbenchProjects";
 import { WorkspaceIcon } from "./WorkspaceIcon";
 
@@ -409,10 +414,61 @@ function CatalogError({ retained, blocked = false, refreshing = false }: { retai
  * workspace's 工作空间 entry: the same host-catalog gallery cards and EnabledSwitch stay for real
  * workbenches, with joined items and the old toolbar's tools (built-in entries) on the same page.
  */
-function WorkbenchGallery() {
+function LocalDraftCard({ draft, onOpen, onEdit, onSubmit, onDeleted }: { draft: WorkbenchDraftView; onOpen: () => void; onEdit: () => void; onSubmit: () => void; onDeleted: () => void }) {
+  const raw = (draft.manifest && typeof draft.manifest === "object" ? draft.manifest : {}) as Partial<WorkbenchPackage>;
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const remove = async () => {
+    if (!confirming) { setConfirming(true); return; }
+    setBusy(true); setError(null);
+    try {
+      await deleteWorkbenchDraft(typeof raw.id === "string" ? raw.id : "");
+      await loadWorkbenchCatalog(true).catch(() => undefined);
+      onDeleted();
+    } catch (failure) {
+      const body = failure && typeof failure === "object" && "body" in failure ? (failure as { body?: { code?: string } }).body : undefined;
+      const code = body?.code ?? "";
+      setError(code === "draft_in_use" ? "这个版本已被任务使用，不能删除；请升级版本后保存新草稿。" : code === "draft_not_found" ? "草稿已不存在，刷新后重试。" : (failure instanceof Error ? failure.message : String(failure)));
+      setConfirming(false);
+    } finally { setBusy(false); }
+  };
+  return (
+    <article data-workbench-draft={typeof raw.id === "string" ? raw.id : undefined} data-workbench-draft-valid={draft.valid ? "true" : "false"} className="flex flex-col gap-2 rounded-xl border border-hairline/40 bg-card p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-[15px] font-semibold text-ink">{typeof raw.name === "string" && raw.name ? raw.name : (typeof raw.id === "string" ? raw.id : "未命名草稿")}</h3>
+        <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", draft.valid ? "bg-success/15 text-success" : "bg-danger/12 text-danger")}>{draft.valid ? "校验通过 · 本机自建" : `待修复 · ${draft.issues?.length ?? 0} 个问题`}</span>
+        <span className="text-[12px] text-ink-tertiary">v{typeof raw.version === "string" ? raw.version : "—"} · 修订 {draft.revision}</span>
+      </div>
+      <p className="text-[12px] leading-relaxed text-ink-secondary">{typeof raw.tagline === "string" ? raw.tagline : ""}</p>
+      {draft.issues && draft.issues.length > 0 && (
+        <p className="text-[12px] leading-relaxed text-danger">{draft.issues.slice(0, 2).map((issue) => `${issue.path || "(manifest)"}：${issue.message}`).join("；")}</p>
+      )}
+      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        {draft.valid && <button type="button" onClick={onOpen} data-workbench-draft-open className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-[12px] font-medium text-accent-ink">打开</button>}
+        <button type="button" onClick={onEdit} data-workbench-draft-edit className="inline-flex h-8 items-center rounded-lg border border-hairline/60 px-3 text-[12px] font-medium text-ink-secondary hover:bg-raised">编辑</button>
+        {draft.valid && <button type="button" onClick={onSubmit} data-workbench-draft-submit className="inline-flex h-8 items-center rounded-lg border border-hairline/60 px-3 text-[12px] font-medium text-ink-secondary hover:bg-raised">提交审核</button>}
+        <button type="button" onClick={() => void remove()} disabled={busy} data-workbench-draft-delete className={cn("ml-auto inline-flex h-8 items-center rounded-lg border px-3 text-[12px] font-medium disabled:opacity-50", confirming ? "border-danger/50 bg-danger/10 text-danger" : "border-hairline/60 text-ink-secondary hover:bg-raised")}>{busy ? "删除中…" : confirming ? "确认删除" : "删除"}</button>
+      </div>
+    </article>
+  );
+}
+
+function WorkbenchGallery({ onNew, onEdit, onSubmitWorkbench, onOpenSubmissions, reloadToken }: { onNew: () => void; onEdit: (manifest: unknown) => void; onSubmitWorkbench: (manifest: WorkbenchPackage) => void; onOpenSubmissions: () => void; reloadToken: number }) {
   // The host's active catalog is the only source of gallery cards: bundled built-ins, an active
   // signed market release replacing one, and market-only official workbenches all arrive here.
+  const { dispatch } = useStore();
   const catalog = useWorkbenchCatalog();
+  const [drafts, setDrafts] = useState<WorkbenchDraftView[] | null>(null);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [draftsSeen, setDraftsSeen] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    void listWorkbenchDrafts().then((rows) => { if (!alive) return; setDrafts(rows); setDraftError(null); }).catch((failure) => { if (!alive) return; setDraftError(failure instanceof Error ? failure.message : String(failure)); });
+    return () => { alive = false; };
+  }, [reloadToken, draftsSeen]);
+  const refreshDrafts = () => setDraftsSeen((count) => count + 1);
   const prefs = useHostPrefs();
   const members = useWorkspaceMembers();
   const webPanels = useWebPanels();
@@ -429,9 +485,17 @@ function WorkbenchGallery() {
   return (
     <div data-workspace-hub="" className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 animate-pop-in">
-        <header>
-          <h1 className="text-[20px] font-semibold tracking-[-0.01em] text-ink">{t("workspace.hub.title")}</h1>
-          <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-ink-secondary">{t("workspace.hub.subtitle")}</p>
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-[20px] font-semibold tracking-[-0.01em] text-ink">{t("workspace.hub.title")}</h1>
+            <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-ink-secondary">{t("workspace.hub.subtitle")}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button type="button" data-workbench-my-submissions onClick={onOpenSubmissions} className="inline-flex h-9 items-center rounded-lg border border-hairline/60 px-3 text-[13px] font-medium text-ink-secondary hover:bg-raised">我的投稿</button>
+            <button type="button" data-workbench-new onClick={onNew} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-medium text-accent-ink">
+              <Plus size={15} aria-hidden="true" />新建工作台
+            </button>
+          </div>
         </header>
         {prefs.status === "error" && (
           <div role="alert" data-workbench-prefs-error className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">
@@ -451,6 +515,32 @@ function WorkbenchGallery() {
           <div role="status" data-workbench-catalog-refreshing className="mt-4 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-[13px] text-warning">
             {t("workbench.catalog.refreshing")}
           </div>
+        )}
+
+        {drafts && drafts.length > 0 && (
+          <section data-workbench-drafts className="mt-6">
+            <div className="flex items-baseline justify-between gap-2">
+              <SectionTitle>我的工作台（本机自建）</SectionTitle>
+              <span className="text-[12px] text-ink-tertiary">共 {drafts.length} 份草稿</span>
+            </div>
+            {draftError && <p role="alert" className="mt-2 text-[12px] text-danger">{draftError}</p>}
+            <div className="mt-3 grid gap-3 lg:grid-cols-2">
+              {drafts.map((draft, index) => {
+                const raw = (draft.manifest && typeof draft.manifest === "object" ? draft.manifest : {}) as Partial<WorkbenchPackage>;
+                const id = typeof raw.id === "string" ? raw.id : `draft-${index}`;
+                return (
+                  <LocalDraftCard
+                    key={`${id}-${index}`}
+                    draft={draft}
+                    onOpen={() => dispatch({ type: "showWorkbench", id })}
+                    onEdit={() => onEdit(draft.manifest)}
+                    onSubmit={() => { if (draft.valid) onSubmitWorkbench(raw as WorkbenchPackage); }}
+                    onDeleted={refreshDrafts}
+                  />
+                );
+              })}
+            </div>
+          </section>
         )}
 
         <section data-workspace-hub-mine className="mt-6">
@@ -906,11 +996,35 @@ export function WorkbenchPage() {
   const selectProject = useCallback((workbenchId: string, id: string | null) => {
     setSelectedProjects((previous) => (previous[workbenchId] === id ? previous : { ...previous, [workbenchId]: id }));
   }, []);
+  const [editor, setEditor] = useState<{ initial?: unknown; lockId?: boolean } | null>(null);
+  const [draftsToken, setDraftsToken] = useState(0);
+  const [submitBox, setSubmitBox] = useState<{ manifest: WorkbenchPackage | null } | null>(null);
+  const openNew = useCallback(() => setEditor({}), []);
+  const openEdit = useCallback((manifest: unknown) => setEditor({ initial: manifest, lockId: true }), []);
+  const openSubmit = useCallback((manifest: WorkbenchPackage) => setSubmitBox({ manifest }), []);
+  const openMine = useCallback(() => setSubmitBox({ manifest: null }), []);
   const focus = state.workbenchFocus;
   if (focus.view === "gallery") {
     return (
       <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink animate-workspace-in">
-        <WorkbenchGallery />
+        <WorkbenchGallery onNew={openNew} onEdit={openEdit} onSubmitWorkbench={openSubmit} onOpenSubmissions={openMine} reloadToken={draftsToken} />
+        {editor && (
+          <WorkbenchEditor
+            initial={editor.initial}
+            lockId={editor.lockId === true}
+            onClose={() => { setEditor(null); setDraftsToken((count) => count + 1); }}
+            onSaved={() => setDraftsToken((count) => count + 1)}
+            onSubmit={(manifest) => { setEditor(null); setDraftsToken((count) => count + 1); setSubmitBox({ manifest }); }}
+            onUse={(manifest) => { setEditor(null); setDraftsToken((count) => count + 1); dispatch({ type: "showWorkbench", id: manifest.id }); }}
+          />
+        )}
+        {submitBox && (
+          <WorkbenchSubmitDialog
+            manifest={submitBox.manifest}
+            onClose={() => setSubmitBox(null)}
+            onEditManifest={(manifest) => { setSubmitBox(null); setEditor({ initial: manifest, lockId: false }); }}
+          />
+        )}
       </main>
     );
   }

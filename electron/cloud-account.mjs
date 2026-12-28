@@ -620,6 +620,55 @@ export function createCloudAccountClient({ store, openBrowser, openCheckoutPage 
         return { outcome: "failed" };
       }
     },
+    /** Workbench UGC: submit one declarative community workbench to the market review queue through
+     * the controlled desktop channel. Cloud token + verified account identity stay in main; the
+     * renderer only learns the outcome. Without the channel secret this fails closed as unconfigured. */
+    async submitWorkbenchItem(item) {
+      const signedIn = grant;
+      if (!signedIn || state().status !== "connected") return { outcome: "signed-out" };
+      if (!item || typeof item !== "object" || Array.isArray(item)) return { outcome: "failed", message: "投稿内容不合法" };
+      const secret = String(process.env.MB_WORKBENCH_SUBMIT_TOKEN || "");
+      if (!secret) return { outcome: "unconfigured", message: "商城后台尚未配置工作台投稿通道。" };
+      const body = JSON.stringify(item);
+      if (Buffer.byteLength(body) > 128 * 1024) return { outcome: "failed", message: "工作台投稿内容过大" };
+      const market = (process.env.MB_MARKET_ORIGIN || "https://market.mengbot.com.cn").replace(/\/+$/, "");
+      const headers = {
+        authorization: `Bearer ${signedIn.token}`, "content-type": "application/json", accept: "application/json",
+        "x-market-submit-token": secret,
+        "x-mengbot-account-id": String(signedIn.account?.id ?? ""),
+        "x-mengbot-account-email": String(signedIn.account?.email ?? ""),
+      };
+      try {
+        const response = await fetch(market + "/api/market/workbench-submissions", { method: "POST", headers, body, signal: AbortSignal.timeout(20_000) });
+        let answer = null; try { answer = await response.json(); } catch { answer = null; }
+        if (response.status === 401) return { outcome: "signed-out" };
+        if (response.status === 503) return { outcome: "unconfigured", message: String(answer?.error || "商城后台尚未配置工作台投稿通道。") };
+        if (response.status === 409) return { outcome: "duplicate", message: String(answer?.error || "这个版本已经在审核中") };
+        if (!response.ok) return { outcome: "failed", message: String(answer?.error || "投稿失败") };
+        return { outcome: "submitted", id: typeof answer?.id === "string" ? answer.id : "" };
+      } catch {
+        return { outcome: "failed", message: "网络错误，投稿没有送达" };
+      }
+    },
+    /** This account's own workbench submissions (pending / approved / rejected with reason). */
+    async workbenchSubmissions() {
+      const signedIn = grant;
+      if (!signedIn || state().status !== "connected") return { outcome: "signed-out" };
+      const secret = String(process.env.MB_WORKBENCH_SUBMIT_TOKEN || "");
+      if (!secret) return { outcome: "unconfigured", message: "商城后台尚未配置工作台投稿通道。" };
+      const market = (process.env.MB_MARKET_ORIGIN || "https://market.mengbot.com.cn").replace(/\/+$/, "");
+      try {
+        const response = await fetch(market + "/api/market/workbench-submissions", {
+          headers: { authorization: `Bearer ${signedIn.token}`, accept: "application/json", "x-market-submit-token": secret, "x-mengbot-account-id": String(signedIn.account?.id ?? "") },
+          signal: AbortSignal.timeout(15_000),
+        });
+        let answer = null; try { answer = await response.json(); } catch { answer = null; }
+        if (response.status === 401) return { outcome: "signed-out" };
+        if (response.status === 503) return { outcome: "unconfigured", message: String(answer?.error || "商城后台尚未配置工作台投稿通道。") };
+        if (!response.ok) return { outcome: "failed" };
+        return { outcome: "ok", submissions: Array.isArray(answer?.submissions) ? answer.submissions : [] };
+      } catch { return { outcome: "failed" }; }
+    },
     async upgradePreview(plan, source) {
       if (!UPGRADE_TIERS.includes(plan) || !UPGRADE_SOURCES.includes(source)) throw new Error("Invalid Cloud upgrade.");
       const signedIn = grant;
