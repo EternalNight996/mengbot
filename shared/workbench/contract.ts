@@ -179,12 +179,20 @@ export interface SemverComparator {
 }
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+/** The host's own app version may carry a prerelease suffix (e.g. 0.1.95-beta.1); the core x.y.z is what ranges mean. */
+const HOST_SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
 const SLUG = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const SLUG_MAX = 64;
 
 /** Parses a strict `major.minor.patch` version; undefined for anything else (ranges, prefixes, suffixes). */
 export function parseSemver(text: string): Semver | undefined {
   const match = SEMVER.exec(text);
+  if (!match) return undefined;
+  return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) };
+}
+
+function parseHostVersion(text: string): Semver | undefined {
+  const match = HOST_SEMVER.exec(text);
   if (!match) return undefined;
   return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) };
 }
@@ -397,9 +405,9 @@ export function validateWorkbenchPackage(input: unknown, facts: WorkbenchHostFac
     if (!comparators) {
       add("host", "format", `host "${hostRange}" must be a comparator range such as >=0.1.36 <1.0.0.`);
     } else {
-      const hostVersion = parseSemver(facts.appVersion);
+      const hostVersion = parseHostVersion(facts.appVersion);
       if (!hostVersion) {
-        add("host", "compatibility", `This host reports version "${facts.appVersion}", which is not a strict major.minor.patch version, so host compatibility cannot be checked.`);
+        add("host", "compatibility", `This host reports version "${facts.appVersion}", which is not a major.minor.patch version (an optional prerelease suffix is allowed), so host compatibility cannot be checked.`);
       } else if (!satisfiesSemverRange(hostVersion, hostRange)) {
         add("host", "compatibility", `Workbench requires host ${hostRange}, but this host is ${facts.appVersion}.`);
       }
