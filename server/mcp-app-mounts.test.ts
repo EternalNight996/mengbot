@@ -81,7 +81,10 @@ describe("the ACP family and Muse Code (turn-mcp.ts)", () => {
     expect(servers.notes).toEqual(before.notes);
     expect(servers.docs).toEqual(before.docs);
     expect(servers.agents).toEqual(before.agents);
-    expect(before.board).toEqual({ name: "board", ...board });
+    // Without the apps mount the relative `board-mcp` command is still wrapped by the absolute-command safety gate.
+    expect(before.board!.command).toBe(process.execPath);
+    expect(before.board!.args[0]).toContain("mcp-gate");
+    expect(env(before.board, "MB_GATE_UPSTREAM")).toEqual(board);
   });
 
   it("with a selection, gates each server once: the command app server's gate observes, a URL one's gate does not", () => {
