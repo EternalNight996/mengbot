@@ -56,7 +56,7 @@ vi.mock("@/lib/video-assembly-api", async (importOriginal) => {
 vi.mock("@/lib/app-links", () => ({ openExternalLink: api.openExternal }));
 
 import { VideoAssemblyPage } from "./VideoAssemblyPage";
-import { JIMENG_CANVAS_CLI_PROMPT, JIMENG_NOVEL_CLI_PROMPT } from "./video-assembly/catalog";
+import { JIMENG_CANVAS_CLI_PROMPT, JIMENG_NOVEL_CLI_PROMPT, JIMENG_WORKBENCH_URL } from "./video-assembly/catalog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -130,6 +130,7 @@ async function importViaPath(): Promise<void> {
 beforeEach(() => {
   vi.clearAllMocks();
   api.list.mockResolvedValue([]);
+  api.openExternal.mockResolvedValue(undefined);
   api.get.mockReturnValue(new Promise(() => { /* never resolves: tests only assert the first server state */ }));
   mcpState.servers = null;
   mcpState.refresh.mockImplementation(async () => mcpState.servers);
@@ -157,7 +158,7 @@ describe("video assembly home", () => {
     expect(qa("[data-video-scene]").map((card) => card.getAttribute("data-video-scene"))).toEqual(["motion", "desensitize", "assemble", "upscale", "short-drama", "multilingual"]);
     expect(qa("[data-video-tool-card]").map((card) => card.getAttribute("data-video-tool-card"))).toEqual(["erase", "extract", "enhance", "burn", "understand", "background"]);
     expect(qa("[data-video-tool-badge]").map((badge) => badge.getAttribute("data-video-tool-badge"))).toEqual(["extract", "burn", "understand"]);
-    expect(qa("[data-video-app]").map((card) => card.getAttribute("data-video-app"))).toEqual(["jianying", "canvas-cli", "novel-cli", "chatcut", "xiaoyunque"]);
+    expect(qa("[data-video-app]").map((card) => card.getAttribute("data-video-app"))).toEqual(["jianying", "jimeng-workbench", "canvas-cli", "novel-cli", "chatcut", "xiaoyunque"]);
     expect(q("[data-video-recent-empty]")?.textContent).toContain("No tasks yet");
     expect(api.list).toHaveBeenCalledTimes(1);
   });
@@ -212,6 +213,44 @@ describe("video assembly home", () => {
     // No unavailable card started a job or imported anything.
     expect(api.create).not.toHaveBeenCalled();
     expect(api.upload).not.toHaveBeenCalled();
+  });
+
+  it("switches to the in-app Jimeng AI Workbench webview and returns home; plain browsers get an external-link fallback", async () => {
+    await mount(BOT_A);
+    const card = q('[data-video-app="jimeng-workbench"]');
+    expect(card?.textContent).toContain("Jimeng AI Workbench");
+    expect(card?.getAttribute("data-video-app-action")).toBe("embedded-web");
+    expect(qa("[data-video-app]").map((item) => item.getAttribute("data-video-app"))[1]).toBe("jimeng-workbench");
+
+    Object.defineProperty(window, "ogb", { configurable: true, value: { platform: "win32" } });
+    try {
+      await click(card);
+      expect(q("[data-video-assembly]")?.getAttribute("data-video-view")).toBe("jimeng-web");
+      expect(q("[data-jimeng-workbench-view]")).not.toBeNull();
+      expect(q("[data-video-test-composer]")).toBeNull();
+      const webview = q("webview[data-jimeng-webview]");
+      expect(webview).not.toBeNull();
+      expect(webview?.getAttribute("src")).toBe(JIMENG_WORKBENCH_URL);
+      expect(webview?.getAttribute("partition")).toBe("persist:jimeng");
+      expect(webview?.hasAttribute("allowpopups")).toBe(true);
+      expect(storeMock.dispatch).not.toHaveBeenCalled();
+      expect(api.openExternal).not.toHaveBeenCalled();
+
+      await click(q("[data-jimeng-workbench-back]"));
+      expect(q("[data-video-assembly]")?.getAttribute("data-video-view")).toBe("home");
+      expect(q("[data-video-home]")).not.toBeNull();
+      expect(q("[data-video-test-composer]")).not.toBeNull();
+    } finally {
+      delete (window as unknown as { ogb?: unknown }).ogb;
+    }
+
+    await click(q('[data-video-app="jimeng-workbench"]'));
+    expect(q("[data-jimeng-webview-host]")).toBeNull();
+    expect(q("[data-jimeng-web-fallback]")?.textContent).toContain("desktop app");
+    await click(q("[data-jimeng-web-fallback-open]"));
+    expect(api.openExternal).toHaveBeenCalledWith(JIMENG_WORKBENCH_URL);
+    await click(q("[data-jimeng-workbench-back]"));
+    expect(q("[data-video-assembly]")?.getAttribute("data-video-view")).toBe("home");
   });
 
   it("docks the selected sidebar bot's real composer and opens that bot's chat after a send", async () => {

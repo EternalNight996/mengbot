@@ -18,6 +18,7 @@ import { JIMENG_CANVAS_CLI_PROMPT, JIMENG_NOVEL_CLI_PROMPT, toolForJobKind, type
 import { VideoAssemblyHome, type VideoPhase2Notice } from "./video-assembly/VideoAssemblyHome";
 import { VideoAssemblyToolPanel } from "./video-assembly/VideoAssemblyToolPanel";
 import { VideoReferenceChip, type VideoComposerReference } from "./video-assembly/VideoComposerReferences";
+import { JimengWorkbenchView } from "./video-assembly/JimengWorkbenchView";
 
 /** Capability references the video workbench can attach to its composer before a message is sent. */
 const VIDEO_REFERENCES: Record<string, VideoComposerReference> = {
@@ -57,6 +58,8 @@ export function VideoAssemblyPage({ bot }: { bot?: Bot }) {
   const [jianyingBusy, setJianyingBusy] = useState(false);
   const [jianyingError, setJianyingError] = useState<string | null>(null);
   const [jianyingStatus, setJianyingStatus] = useState<string | null>(null);
+  /** The in-app 即梦AI工作台 page is showing instead of the home/tool views. */
+  const [embeddedWebOpen, setEmbeddedWebOpen] = useState(false);
   /** Reference chips each bot has staged in the composer; they belong to that bot's draft until sent. */
   const [referencesByBot, setReferencesByBot] = useState<Record<string, VideoComposerReference[]>>({});
   const jianyingState = jianyingStateFromServers(mcpServers);
@@ -217,8 +220,10 @@ export function VideoAssemblyPage({ bot }: { bot?: Bot }) {
   };
 
   return (
-    <div data-video-assembly="" data-video-view={tool ?? "home"} className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#0b0c0e] text-[#eef0f3]">
-      {tool === null ? (
+    <div data-video-assembly="" data-video-view={embeddedWebOpen ? "jimeng-web" : tool ?? "home"} className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#0b0c0e] text-[#eef0f3]">
+      {embeddedWebOpen ? (
+        <JimengWorkbenchView onBack={() => setEmbeddedWebOpen(false)} />
+      ) : tool === null ? (
         <VideoAssemblyHome
           jobs={jobs}
           jobsLoading={jobsLoading}
@@ -231,6 +236,7 @@ export function VideoAssemblyPage({ bot }: { bot?: Bot }) {
           jianyingBusy={jianyingBusy}
           onOpenJianying={() => { void openJianying(); }}
           onUseSkill={useSkill}
+          onOpenEmbeddedWeb={() => setEmbeddedWebOpen(true)}
         />
       ) : (
         <VideoAssemblyToolPanel
@@ -245,7 +251,7 @@ export function VideoAssemblyPage({ bot }: { bot?: Bot }) {
         />
       )}
 
-      {tool === null && (
+      {!embeddedWebOpen && tool === null && (
         bot ? (
           <div data-video-composer-dock="" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 chat-column-dock">
             <Composer

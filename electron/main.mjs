@@ -61,6 +61,7 @@ import { collisionFreeDownloadPath, defaultSaveName, openLogsFolder, revealDownl
 import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs";
 import { appPermissionHandlers, externalLinkFailureMessage, externalLinkUrl } from "./app-permissions.mjs";
 import { appFrameNavigationAllowed, createPanelFrameLookup, isAppLink } from "./app-frame-guard.mjs";
+import { JIMENG_WEBVIEW_PARTITION, jimengEmbeddedPermissionAllowed, jimengWebviewAttachAllowed, jimengWebviewUrlAllowed, lockJimengWebviewPreferences } from "./jimeng-webview.mjs";
 import { writeClipboardText } from "./clipboard-write.mjs";
 import { MXAI_WORKBENCH_ORIGIN } from "../shared/mxai-workbench.mjs";
 import {
@@ -2315,6 +2316,8 @@ function createWindow({ deferNavigation = false } = {}) {
       sandbox: true,
       nodeIntegration: false,
       webSecurity: true,
+      // The 视频组装工作台 embeds 即梦AI工作台 in a sandboxed <webview> (jimeng.jianying.com forbids iframes).
+      webviewTag: true,
       // Hidden into the real-time voice assistant orb during a Live call, this page must keep its call timers, audio and captions running.
       backgroundThrottling: false,
       preload: path.join(__dirname, "preload.cjs"),
@@ -2423,6 +2426,35 @@ function createWindow({ deferNavigation = false } = {}) {
       details.preventDefault();
       slog(`blocked subframe navigation to ${details.url}`);
     }
+  });
+  // Embedded 即梦AI工作台: only the workbench home URL may attach, with preload/node integration stripped.
+  win.webContents.on("will-attach-webview", (event, webPreferences, params) => {
+    if (!jimengWebviewAttachAllowed(params?.src ?? "")) {
+      event.preventDefault();
+      return;
+    }
+    lockJimengWebviewPreferences(webPreferences);
+  });
+  win.webContents.on("did-attach-webview", (_event, guest) => {
+    // Popups opened by the embedded page (for example a login flow) stay inside this app in the same partition.
+    guest.setWindowOpenHandler(({ url: target }) => {
+      if (!jimengWebviewUrlAllowed(target)) return { action: "deny" };
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          parent: win, autoHideMenuBar: true, width: 980, height: 760,
+          backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
+          webPreferences: { partition: JIMENG_WEBVIEW_PARTITION, contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true },
+        },
+      };
+    });
+    guest.session.setPermissionCheckHandler((_contents, permission, requestingOrigin) =>
+      jimengEmbeddedPermissionAllowed(permission, requestingOrigin));
+    guest.session.setPermissionRequestHandler((_contents, permission, callback, details) =>
+      callback(jimengEmbeddedPermissionAllowed(permission, details?.requestingUrl ?? guest.getURL())));
+    guest.on("will-navigate", (event, target) => {
+      if (!jimengWebviewUrlAllowed(target)) event.preventDefault();
+    });
   });
   win.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return; // -3: aborted by a newer navigation

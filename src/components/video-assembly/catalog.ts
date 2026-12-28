@@ -108,8 +108,12 @@ export const JIMENG_NOVEL_CLI_PROMPT = [
 
 export type VideoAppAction =
   | { kind: "jianying" }
+  | { kind: "embedded-web"; url: string }
   | { kind: "skill"; prompt: string }
   | { kind: "phase2"; noticeKey: LocaleKey };
+
+/** The Jimeng AI workbench, shown inside the app (Electron webview; the site forbids ordinary iframes). */
+export const JIMENG_WORKBENCH_URL = "https://jimeng.jianying.com/ai-tool/home";
 
 export interface VideoAppCard {
   id: string;
@@ -132,6 +136,12 @@ export const VIDEO_APP_CARDS: readonly VideoAppCard[] = [
     tagKey: "videoAssembly.app.jianying.tag", stateKey: "videoAssembly.app.jianying.state",
     glyph: "剪", glyphBackground: "#000000", glyphColor: "#ffffff",
     action: { kind: "jianying" },
+  },
+  {
+    id: "jimeng-workbench", nameKey: "videoAssembly.app.jimengWorkbench.name", descKey: "videoAssembly.app.jimengWorkbench.desc",
+    tagKey: "videoAssembly.app.jimengWorkbench.tag", stateKey: "videoAssembly.app.jimengWorkbench.state",
+    glyph: "梦", glyphBackground: "#123a4a", glyphColor: "#5eead4",
+    action: { kind: "embedded-web", url: JIMENG_WORKBENCH_URL },
   },
   {
     id: "canvas-cli", nameKey: "videoAssembly.app.canvas.name", descKey: "videoAssembly.app.canvas.desc",

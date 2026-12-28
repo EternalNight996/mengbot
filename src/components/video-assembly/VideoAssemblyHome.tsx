@@ -3,7 +3,7 @@
 // Only the three MVP tools open a real local workflow; every other card explains phase 2.
 import { useState, type KeyboardEvent } from "react";
 import {
-  Captions, Clapperboard, Eraser, Eye, Image as ImageIcon, Loader2, RefreshCw, Sparkles, Type,
+  Captions, Clapperboard, Eraser, ExternalLink, Eye, Image as ImageIcon, Loader2, RefreshCw, Sparkles, Type,
 } from "lucide-react";
 
 import { t } from "@/lib/i18n";
@@ -62,9 +62,11 @@ export interface VideoAssemblyHomeProps {
   onOpenJianying: () => void;
   /** A skill card was picked: attach its reference and prompt to the composer (no navigation yet). */
   onUseSkill: (appId: string, prompt: string) => void;
+  /** The in-app web workbench card was picked: switch the workbench to its embedded page. */
+  onOpenEmbeddedWeb: (url: string) => void;
 }
 
-export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, onOpenTool, onOpenJob, onNotice, jianyingState, jianyingBusy = false, onOpenJianying, onUseSkill }: VideoAssemblyHomeProps) {
+export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, onOpenTool, onOpenJob, onNotice, jianyingState, jianyingBusy = false, onOpenJianying, onUseSkill, onOpenEmbeddedWeb }: VideoAssemblyHomeProps) {
   const [category, setCategory] = useState<VideoCategoryId>("recommended");
   const scenes = scenesForCategory(category);
 
@@ -202,9 +204,10 @@ export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, o
 
         <section className="mt-5" aria-labelledby="video-apps-title">
           <h2 id="video-apps-title" className="text-[15px] font-semibold text-[#f0f2f5]">{t("videoAssembly.section.apps")}</h2>
-          <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             {VIDEO_APP_CARDS.map((app) => {
               const jianying = app.id === "jianying";
+              const embeddedWeb = app.action.kind === "embedded-web";
               const stateText = jianying
                 ? jianyingState === "enabled" ? t("videoAssembly.app.jianying.stateConnected")
                   : jianyingState === "disabled" ? t("videoAssembly.app.jianying.stateDisconnected")
@@ -220,6 +223,7 @@ export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, o
                   disabled={jianying && jianyingBusy ? true : undefined}
                   onClick={() => {
                     if (app.action.kind === "jianying") { onOpenJianying(); return; }
+                    if (app.action.kind === "embedded-web") { onOpenEmbeddedWeb(app.action.url); return; }
                     if (app.action.kind === "skill") { onUseSkill(app.id, app.action.prompt); return; }
                     else onNotice({ title: t(app.nameKey), badge: t("videoAssembly.phase2.title"), body: t(app.action.noticeKey) });
                   }}
@@ -237,6 +241,7 @@ export function VideoAssemblyHome({ jobs, jobsLoading, jobsError, refreshJobs, o
                     </span>
                     <span className="mt-0.5 block text-[11px] leading-4 text-[#7f8791]">{t(app.descKey)}</span>
                     <span className="mt-1 flex items-center gap-1 text-[10.5px] font-medium text-[#9aa3ae]">
+                      {embeddedWeb && <ExternalLink size={11} aria-hidden="true" />}
                       {stateText}
                     </span>
                   </span>
