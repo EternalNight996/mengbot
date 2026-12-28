@@ -96,13 +96,16 @@ import { skillAuthoringEnabled } from "@/lib/feature-flags";
 import { mentionChoicesForQuery, mentionQueryAt } from "@/lib/mentions"; import { mentionPicksFor, restoreMentionPicks } from "@/lib/mention-picks";
 import { serializeThreadRefs, threadTokenFromPaste, threadTokenSpacing } from "@/lib/thread-refs";
 import {
+  composerHashTrigger,
   composerSlashTrigger,
   goalTextFromComposer,
-  replaceComposerSlashTrigger,
+  pluginSlashCommands,
+  replaceComposerTrigger,
   skillSlashCommands,
   slashCommandMatches,
   type ComposerSlashCommand,
 } from "@/lib/composer-commands";
+import { useSlashPlugins } from "@/lib/use-slash-plugins";
 import { useSlashSkills } from "@/lib/use-slash-skills";
 import { randomUuid } from "@/lib/random-uuid";
 
@@ -261,6 +264,7 @@ export function Composer({
   const [highlight, setHighlight] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [dismissedSlashAt, setDismissedSlashAt] = useState<number | null>(null);
+  const [dismissedHashAt, setDismissedHashAt] = useState<number | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const stacked = useStackedField(inputRef, advanced && !singleRow, text);
   const draftIdRef = useRef(draftId);
@@ -334,37 +338,47 @@ export function Composer({
   const engineSupportsImages = imageTargetsSupport(effectiveText, effectiveChannelMode);
 
   const slash = composerSlashTrigger(text, caret);
+  const hash = composerHashTrigger(text, caret);
+  const slashOpen = Boolean(slash && slash.start !== dismissedSlashAt);
+  const hashOpen = Boolean(hash && hash.start !== dismissedHashAt);
+  const keywordTrigger = hashOpen ? hash : slashOpen ? slash : null;
+  const keywordKind: "/" | "#" = hashOpen ? "#" : "/";
   const locale = activeLocale();
-  const slashSkills = useSlashSkills(group ? undefined : bot?.id, threadId, Boolean(slash) && slash?.start !== dismissedSlashAt);
+  // Loaded for the whole composer session so completed /skill tokens stay coloured after the menu closes.
+  const slashSkills = useSlashSkills(group ? undefined : bot?.id, threadId, true);
+  const pluginOptions = useSlashPlugins(group ? undefined : bot, Boolean(keywordTrigger));
   const canLearn = skillAuthoringEnabled(state.config) &&
     (group ? (members ?? []).some((member) => supportsAgents(state.instances, member)) : supportsAgents(state.instances, bot));
   const commandCandidates = useMemo(() => {
-    if (!slash || slash.start === dismissedSlashAt) return [];
+    if (!keywordTrigger) return [];
     const available: ComposerSlashCommand[] = [];
-    const builtIns = slash.start === 0; // Built-in commands only work at the start of a message; skills can be named anywhere.
-    if (builtIns && !group?.dm) available.push({
-      kind: "command",
-      id: "goal",
-      label: "/goal",
-      description: t(group ? "composer.command.goalDesc" : "composer.command.goalBotDesc"),
-    });
-    if (builtIns && canLearn) {
-      available.push({
+    if (keywordKind === "/") {
+      const builtIns = keywordTrigger.start === 0; // Built-in commands only work at the start of a message; skills and plugins can be named anywhere.
+      if (builtIns && !group?.dm) available.push({
         kind: "command",
-        id: "learn",
-        label: "/learn",
-        description: t("composer.command.learnDesc"),
+        id: "goal",
+        label: "/goal",
+        description: t(group ? "composer.command.goalDesc" : "composer.command.goalBotDesc"),
       });
+      if (builtIns && canLearn) {
+        available.push({
+          kind: "command",
+          id: "learn",
+          label: "/learn",
+          description: t("composer.command.learnDesc"),
+        });
+      }
+      if (builtIns && !group && supportsAgents(state.instances, bot)) available.push({
+        kind: "command",
+        id: "setup",
+        label: "/setup",
+        description: t("composer.command.setupDesc"),
+      });
+      available.push(...skillSlashCommands(slashSkills));
     }
-    if (builtIns && !group && supportsAgents(state.instances, bot)) available.push({
-      kind: "command",
-      id: "setup",
-      label: "/setup",
-      description: t("composer.command.setupDesc"),
-    });
-    available.push(...skillSlashCommands(slashSkills));
-    return available.filter((command) => slashCommandMatches(command, slash.query));
-  }, [slash, dismissedSlashAt, group, bot, canLearn, state.instances, locale, slashSkills]);
+    available.push(...pluginSlashCommands(pluginOptions.map((plugin) => ({ name: plugin.name, description: t("composer.command.pluginDesc") }))));
+    return available.filter((command) => slashCommandMatches(command, keywordTrigger.query));
+  }, [keywordTrigger, keywordKind, group, bot, canLearn, state.instances, locale, slashSkills, pluginOptions]);
   const commandPickerOpen = commandCandidates.length > 0;
 
   const mention = mentionQueryAt(text, caret); const teammates = useTeammates(); const viewer = useViewerEmail();
@@ -387,7 +401,7 @@ export function Composer({
 
   useEffect(
     () => setHighlight(0),
-    [mention?.start, mention?.query, slash?.start, slash?.query],
+    [mention?.start, mention?.query, slash?.start, slash?.query, hash?.start, hash?.query],
   );
 
   useEffect(() => {
@@ -424,14 +438,14 @@ export function Composer({
   };
 
   const pickCommand = (command: ComposerSlashCommand | undefined) => {
-    if (!slash || !command) return;
-    const spaceAfter = /^\s/.test(text.slice(slash.end)) ? "" : " ";
-    const replacement = command.kind === "skill" ? `${command.label}${spaceAfter}`
+    if (!keywordTrigger || !command) return;
+    const spaceAfter = /^\s/.test(text.slice(keywordTrigger.end)) ? "" : " ";
+    const replacement = command.kind === "skill" || command.kind === "plugin" ? `${command.label}${spaceAfter}`
       : command.id === "learn" ? "/learn " : command.id === "setup" ? "/setup " : "";
-    const next = replaceComposerSlashTrigger(text, slash, replacement);
+    const next = replaceComposerTrigger(text, keywordTrigger, replacement);
     editText(next.text);
     setCaret(next.caret);
-    setDismissedSlashAt(slash.start);
+    if (keywordKind === "#") setDismissedHashAt(keywordTrigger.start); else setDismissedSlashAt(keywordTrigger.start);
     setChannelMode(command.kind === "command" && command.id === "goal" ? "goal" : "chat");
     requestAnimationFrame(() => {
       inputRef.current?.focus();
@@ -871,7 +885,7 @@ export function Composer({
             </button>
           </div>
         ))}
-        <SlashCommandMenu listRef={commandListRef} motion={commandMotion} commands={commandCandidates} highlight={highlight}
+        <SlashCommandMenu listRef={commandListRef} motion={commandMotion} commands={commandCandidates} trigger={keywordKind} highlight={highlight}
           onPick={pickCommand} onHighlight={setHighlight} />
         <MentionMenu listRef={mentionListRef} motion={mentionMotion} choices={candidates} highlight={highlight}
           everyoneCount={mentionEveryoneCount} onPick={pickMention} onHighlight={setHighlight} />
@@ -1007,6 +1021,8 @@ export function Composer({
           everyone={Boolean(group && !group.dm)}
           dir="auto"
           rows={1}
+          plugins={pluginOptions}
+          skills={slashSkills}
           value={text}
           onChange={(e) => {
             if (recording) stopDictation();
@@ -1014,6 +1030,7 @@ export function Composer({
             setCaret(e.target.selectionStart ?? e.target.value.length);
             setDismissedAt(null);
             setDismissedSlashAt(null);
+            setDismissedHashAt(null);
           }}
           onPaste={handlePaste}
           onKeyUp={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
@@ -1037,7 +1054,8 @@ export function Composer({
               }
               if (e.key === "Escape") {
                 e.preventDefault();
-                setDismissedSlashAt(slash?.start ?? null);
+                setDismissedSlashAt(keywordKind === "/" ? keywordTrigger?.start ?? null : null);
+                setDismissedHashAt(keywordKind === "#" ? keywordTrigger?.start ?? null : null);
                 return;
               }
             }

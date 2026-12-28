@@ -50,11 +50,12 @@ export function loadMcpServers(force = false): Promise<McpServerSummary[]> {
   return inflight;
 }
 
-export function useMcpServers(): { servers: McpServerSummary[] | null; error: boolean; refresh: () => Promise<McpServerSummary[]> } {
+export function useMcpServers(active = true): { servers: McpServerSummary[] | null; error: boolean; refresh: () => Promise<McpServerSummary[]> } {
   const current = useSyncExternalStore(subscribe, snapshot, snapshot);
   useEffect(() => {
+    if (!active) return;
     void loadMcpServers(true);
-  }, []);
+  }, [active]);
   return { ...current, refresh: () => loadMcpServers(true) };
 }
 

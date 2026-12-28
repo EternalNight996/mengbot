@@ -1,4 +1,4 @@
-﻿@import "tailwindcss";
+@import "tailwindcss";
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
@@ -27,6 +27,22 @@
   text-underline-offset: 3px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
+}
+/* Completed #plugin (amber) and /skill (violet) keyword tokens in the composer mirror. */
+.composer-token {
+  --token-color: var(--color-ink-secondary);
+  color: color-mix(in srgb, var(--token-color) 62%, var(--color-ink));
+  background: color-mix(in srgb, var(--token-color) 18%, var(--color-inset));
+  border-radius: 3px;
+  text-decoration: none;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.composer-token-plugin {
+  --token-color: #f59e0b;
+}
+.composer-token-skill {
+  --token-color: #8b5cf6;
 }
 .mention-highlight.mention-person {
   text-decoration-style: dotted;

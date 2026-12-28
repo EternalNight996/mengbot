@@ -23,6 +23,22 @@ vi.mock("@/lib/use-slash-skills", () => ({
   useSlashSkills: (_botId: string | undefined, _threadId: string, active: boolean) =>
     active ? [{ name: "standup", description: "Writes the weekly standup note." }] : [],
 }));
+vi.mock("@/lib/mcp-servers", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/mcp-servers")>();
+  return {
+    ...original,
+    useMcpServers: () => ({
+      servers: [
+        { name: "jianying", enabled: true },
+        { name: "automata-playwright", enabled: true },
+        { name: "hidden-plugin", enabled: true, offFor: ["slash-bot"] },
+        { name: "disabled-plugin", enabled: false },
+      ],
+      error: false,
+      refresh: async () => [],
+    }),
+  };
+});
 vi.mock("./CallView", () => ({ CallButton: () => null }));
 
 import { Composer } from "./Composer";
@@ -66,16 +82,30 @@ describe("the / menu in the composer", () => {
   const options = () => [...document.body.querySelectorAll<HTMLElement>('[role="option"]')];
   const labels = () => options().map((option) => option.querySelector(".truncate")?.textContent);
 
-  it("offers the built-in commands and skills at the start of a message", () => {
+  it("offers built-in commands, skills and plugins at the start of a message, with typed colours", () => {
     fill("/");
-    expect(labels()).toEqual(["/goal", "/learn", "/setup", "/standup"]);
+    expect(labels()).toEqual(["/goal", "/learn", "/setup", "/standup", "#automata-playwright", "#jianying"]);
+    expect(options().map((option) => option.getAttribute("data-command-kind"))).toEqual(["command", "command", "command", "skill", "plugin", "plugin"]);
+    expect([...container.querySelectorAll("[data-command-group]")].map((group) => group.getAttribute("data-command-group"))).toEqual(["command", "skill", "plugin"]);
+    expect(container.querySelector("[data-command-trigger]")?.getAttribute("data-command-trigger")).toBe("/");
+    // Amber = plugin, violet = skill; built-ins stay on the theme accent.
+    expect(options()[4]!.querySelector(".truncate")?.className).toContain("text-[#fbbf24]");
+    expect(options()[3]!.querySelector(".truncate")?.className).toContain("text-[#c4b5fd]");
+    expect(options()[3]!.textContent).toContain("skill");
+    expect(options()[4]!.textContent).toContain("plugin");
+    // Disabled and off-for-this-bot plugins never appear.
+    expect(labels()).not.toContain("#hidden-plugin");
+    expect(labels()).not.toContain("#disabled-plugin");
   });
 
   it("offers only skills after a space later in the message, and puts the pick in place", () => {
     const input = fill("write it up with /");
-    expect(labels()).toEqual(["/standup"]);
+    expect(labels()).toEqual(["/standup", "#automata-playwright", "#jianying"]);
     flushSync(() => options()[0]!.click());
     expect(input.value).toBe("write it up with /standup ");
+    const token = container.querySelector('[data-composer-token="skill"]');
+    expect(token?.textContent).toBe("/standup");
+    expect(token?.className).toContain("composer-token-skill");
   });
 
   it("adds no second space when text already follows the pick", () => {
@@ -90,4 +120,46 @@ describe("the / menu in the composer", () => {
     fill("see https://x.test/");
     expect(options()).toEqual([]);
   });
+
+  it("opens a plugin-only # menu, inserts #plugin in amber and keeps plugins out of the skill slots", () => {
+    const input = fill("#");
+    expect(labels()).toEqual(["#automata-playwright", "#jianying"]);
+    expect(options().every((option) => option.getAttribute("data-command-kind") === "plugin")).toBe(true);
+    expect(container.querySelector("[data-command-trigger]")?.getAttribute("data-command-trigger")).toBe("#");
+    expect(container.querySelector("[data-command-group]")).toBeNull();
+    flushSync(() => options()[1]!.click());
+    expect(input.value).toBe("#jianying ");
+    expect(options()).toEqual([]);
+    const token = container.querySelector('[data-composer-token="plugin"]');
+    expect(token?.textContent).toBe("#jianying");
+    expect(token?.className).toContain("composer-token-plugin");
+  });
+
+  it("picking a plugin from the / menu inserts the same #plugin token, and a # skill name stays plain", () => {
+    const fromSlash = fill("use /");
+    const plugin = options().find((option) => option.getAttribute("data-command-label") === "#jianying");
+    expect(plugin).toBeTruthy();
+    flushSync(() => plugin!.click());
+    expect(fromSlash.value).toBe("use #jianying ");
+    expect(container.querySelector('[data-composer-token="plugin"]')?.textContent).toBe("#jianying");
+
+    restoreComposerDraft(draftId, { text: "", attachments: [] });
+    fill("#stan");
+    // Skills are not listed under #, and an unknown/invalid token is never coloured.
+    expect(options()).toEqual([]);
+    restoreComposerDraft(draftId, { text: "", attachments: [] });
+    const input = fill("use #unknown /not-a-skill");
+    expect(input.value).toBe("use #unknown /not-a-skill");
+    expect(container.querySelector("[data-composer-token]")).toBeNull();
+  });
+
+  it("opens nothing for a mid-word # and dismisses an open # menu with Escape", () => {
+    fill("open notes#jian");
+    expect(options()).toEqual([]);
+    const input = fill("#");
+    expect(options()).toHaveLength(2);
+    flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(options()).toEqual([]);
+  });
+
 });
