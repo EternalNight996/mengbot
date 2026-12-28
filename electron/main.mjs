@@ -2755,9 +2755,11 @@ ipcMain.handle("quick-shot-window:cancel", (event) => {
   active.finish(null);
   return true;
 });
-// Built-in region recorder: the frozen overlay picks a region, then a small content-protected control bar crops the live
+// Built-in region recorder: the frozen overlay picks a region, then a small always-capturable control bar crops the live
 // display stream with canvas + MediaRecorder and hands the WebM bytes back for saving under Videos/MengBot.
 const QUICK_RECORD_BAR = { width: 840, height: 52 };
+// Docked bottom-centre of the recording display's work area (above the taskbar), same spot for every recording.
+const QUICK_RECORD_BAR_DOCK = { edge: "bottom", margin: 16 };
 const quickRecord = { active: null, starting: false, lastSavedPath: null };
 const quickRecordFfmpegCache = new Map();
 const quickRecordSettingsStore = quickRecordSettings.createRecordSettingsStore(path.join(app.getPath("userData"), "quick-record-settings.json"), { log: (line) => slog(line) });
@@ -2825,7 +2827,7 @@ async function openQuickRecordControl(selection) {
   let recordSession;
   try { recordSession = session.fromPartition("mengbot-quick-record"); } catch (error) { slog(`quick record session failed: ${error?.message ?? error}`); return { ok: false, code: "session-unavailable" }; }
   configureQuickRecordSession(recordSession);
-  const position = quickRecordCore.clampControlPosition(region, display.workArea || display.bounds, QUICK_RECORD_BAR);
+  const position = quickRecordCore.dockedControlPosition(display.workArea || display.bounds, QUICK_RECORD_BAR, QUICK_RECORD_BAR_DOCK.edge, QUICK_RECORD_BAR_DOCK.margin);
   const control = new BrowserWindow({
     x: position.x, y: position.y, width: QUICK_RECORD_BAR.width, height: QUICK_RECORD_BAR.height, useContentSize: true,
     frame: false, show: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
@@ -2838,8 +2840,8 @@ async function openQuickRecordControl(selection) {
   quickRecord.active = active;
   // The bar stays capturable on purpose: a content-protected window (WDA_EXCLUDEFROMCAPTURE) is invisible in every
   // screen-capture view (remote desktop, casting, VDI, screenshots), leaving no visible way to stop a recording.
-  // Placement (clampControlPosition) already prefers a spot outside the selected region; only when the region leaves
-  // no room (full-screen or near-full-screen) does the bar overlap the recorded area.
+  // The bar is docked at a fixed bottom-centre spot instead of floating next to the region; when the recording region
+  // covers that spot (for example a full-screen recording) the capturable bar is part of the recorded picture.
   control.setAlwaysOnTop(true, "screen-saver");
   control.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   control.webContents.on("will-navigate", (event) => event.preventDefault());

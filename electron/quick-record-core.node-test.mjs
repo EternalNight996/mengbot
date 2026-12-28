@@ -231,13 +231,32 @@ test("clampControlPosition prefers outside the region and stays inside the work 
   assert.deepEqual(core.clampControlPosition({ x: 100, y: 0, width: 500, height: 1040 }, workArea, bar), { x: 610, y: 494 });
   // Region filling the right side: use the left side.
   assert.deepEqual(core.clampControlPosition({ x: 800, y: 0, width: 1120, height: 1040 }, workArea, bar), { x: 360, y: 494 });
-  // Whole display selected: fallback stays fully inside the work area (content protection keeps it out of the recording).
+  // Whole display selected: fallback stays fully inside the work area.
   const full = core.clampControlPosition({ x: 0, y: 0, width: 1920, height: 1040 }, workArea, bar);
   assert.ok(full.x >= 0 && full.y >= 0 && full.x + bar.width <= 1920 && full.y + bar.height <= 1040, JSON.stringify(full));
   // Secondary display with a negative origin and its own taskbar at the bottom.
   const secondary = { x: -1280, y: -200, width: 1280, height: 680 };
   const placed = core.clampControlPosition({ x: -1280, y: -200, width: 1280, height: 680 }, secondary, bar);
   assert.ok(placed.x >= -1280 && placed.y >= -200 && placed.x + bar.width <= 0 && placed.y + bar.height <= 480, JSON.stringify(placed));
+});
+
+test("dockedControlPosition pins the bar bottom-centre (or top-centre) of the display work area, independent of the region", () => {
+  const bar = { width: 840, height: 52 };
+  const primary = { x: 0, y: 0, width: 1920, height: 1040 };
+  // Bottom-centre above the taskbar: 16px margin, horizontally centred with the 840px bar.
+  assert.deepEqual(core.dockedControlPosition(primary, bar, "bottom", 16), { x: 540, y: 972 });
+  // Same work area, top edge.
+  assert.deepEqual(core.dockedControlPosition(primary, bar, "top", 16), { x: 540, y: 16 });
+  // Default margin is 16px and the default edge is the bottom.
+  assert.deepEqual(core.dockedControlPosition(primary, bar), { x: 540, y: 972 });
+  // Secondary display with negative origin and its own taskbar: stays centred and above that taskbar.
+  const secondary = { x: -1280, y: -200, width: 1280, height: 680 };
+  assert.deepEqual(core.dockedControlPosition(secondary, bar, "bottom", 16), { x: -1060, y: 412 });
+  assert.deepEqual(core.dockedControlPosition(secondary, bar, "top", 16), { x: -1060, y: -184 });
+  // A work area narrower than the bar never pushes the bar off the left edge.
+  assert.deepEqual(core.dockedControlPosition({ x: 100, y: 50, width: 600, height: 400 }, bar, "bottom", 16), { x: 100, y: 382 });
+  // Degenerate input degrades to the origin instead of NaN.
+  assert.deepEqual(core.dockedControlPosition(null, bar, "bottom", 16), { x: 0, y: 0 });
 });
 
 test("recorder state machine: countdown -> recording <-> paused -> saving -> saved without counting paused time", () => {

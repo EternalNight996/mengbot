@@ -139,6 +139,25 @@
     return Math.min(MAX_VIDEO_BITS_PER_SECOND, rounded);
   }
 
+  /**
+   * Fixed dock position for the floating control bar: horizontally centred on the display work area and pinned to the
+   * bottom (or top) edge with a small margin, so it sits above the taskbar and never chases the selected region.
+   */
+  function dockedControlPosition(workArea, barSize, edge, margin) {
+    const area = workArea && typeof workArea === "object" ? workArea : null;
+    const size = barSize && typeof barSize === "object" ? barSize : null;
+    if (!area || !size) return { x: 0, y: 0 };
+    const bw = Math.max(0, Math.round(Number(size.width) || 0));
+    const bh = Math.max(0, Math.round(Number(size.height) || 0));
+    const ax = Number(area.x) || 0, ay = Number(area.y) || 0;
+    const aw = Math.max(0, Number(area.width) || 0), ah = Math.max(0, Number(area.height) || 0);
+    const gap = Number.isFinite(Number(margin)) ? Math.max(0, Math.round(Number(margin))) : 16;
+    const x = Math.round(ax + Math.max(0, aw - bw) / 2);
+    const lowestY = Math.max(ay, ay + ah - bh);
+    const y = edge === "top" ? Math.min(ay + gap, lowestY) : Math.max(ay, lowestY - gap);
+    return { x, y };
+  }
+
   /** Place the floating control bar beside the region: below, above, right, left, then clamped inside the work area. */
   function clampControlPosition(region, workArea, barSize) {
     const gap = 10;
@@ -211,7 +230,7 @@
   return {
     MAX_RECORDING_MS, DEFAULT_COUNTDOWN_MS, DEFAULT_FPS, DEFAULT_VIDEO_BPS, DEFAULT_AUDIO_BPS, MAX_RECORDING_BYTES, RECORDING_MIME_CANDIDATES,
     VIDEO_BITRATE_REFERENCE_PIXELS, VIDEO_BITRATE_PIXEL_EXPONENT, VIDEO_BITRATE_FPS_FACTOR, MAX_VIDEO_BITS_PER_SECOND, QUALITY_BASE_BITS_PER_SECOND, videoBitrateFactor, computeVideoBitsPerSecond,
-    preferredRecordingMime, formatElapsed, recordFileName, selectionFractions, regionToLogicalRect, cropRectForVideo, scaledCropSize, clampControlPosition,
+    preferredRecordingMime, formatElapsed, recordFileName, selectionFractions, regionToLogicalRect, cropRectForVideo, scaledCropSize, clampControlPosition, dockedControlPosition,
     createRecorderState, transitionRecorder, recorderElapsed,
   };
 });
