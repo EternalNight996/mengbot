@@ -1185,7 +1185,7 @@ void (async () => {
 await retryComputerEngineMove();
 // Built-in Memory Eternal: bundled desktop installs get the long-term memory MCP server without manual setup.
 try {
-  if (ensureBuiltinMemoryEternal({ cfg, persist: persistMcpServers, resourcesPath: process.env.MB_RESOURCES_PATH, execPath: process.execPath, env: process.env })) {
+  if (ensureBuiltinMemoryEternal({ cfg, persist: persistMcpServers, resourcesPath: process.env.MB_RESOURCES_PATH, execPath: process.execPath, env: process.env, dataDir: DATA_DIR })) {
     console.log("[memory-eternal] built-in MCP server is ready");
   }
 } catch (error) {

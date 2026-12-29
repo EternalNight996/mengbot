@@ -1,5 +1,5 @@
-// Built-in Memory Eternal sidecar: starts the bundled memory web/API service on loopback so the Memory Eternal
-// workbench page works out of the box, and reuses an already healthy instance (for example DSH's own server).
+// Built-in Memory Eternal sidecar: starts the bundled memory web/API service on MengBot's own loopback port so the
+// Memory Eternal workbench page works out of the box. It never reuses another host's instance (DSH / Chatbot use 7999).
 import { spawn as spawnChild } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
 import { get } from "node:http";
@@ -7,7 +7,7 @@ import { connect } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-export const MEMORY_ETERNAL_PORT = 7999;
+export const MEMORY_ETERNAL_PORT = 18799;
 export const MEMORY_ETERNAL_HEALTH_PATH = "/memory-eternal/api/health";
 
 export function memoryEternalPort(env = process.env) {
@@ -15,10 +15,10 @@ export function memoryEternalPort(env = process.env) {
   return Number.isInteger(value) && value > 0 && value < 65536 ? value : MEMORY_ETERNAL_PORT;
 }
 
-/** Shared vault by default so DSH, MengBot and other local hosts read and write the same knowledge cards. */
+/** MengBot's own vault by default, so DSH and other hosts' knowledge cards are never read or modified. */
 export function memoryEternalVaultDir(env = process.env) {
   const custom = env.MB_MEMORY_ETERNAL_VAULT?.trim();
-  return custom ? custom : join(homedir(), ".dsh", "memory-vault");
+  return custom ? custom : join(homedir(), ".mengbot", "memory-vault");
 }
 
 /** True only when the port answers as a healthy memory-eternal service, never for a random web server. */

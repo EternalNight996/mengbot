@@ -99,12 +99,13 @@ export const MALL_WEB_PANEL: WebPanel = {
   url: siteUrl("prompt", "/"),
 };
 
-/** Built-in memory-eternal page: the local Memory Eternal panel that shares the bot MCP vault. */
+/** Built-in memory-eternal page: the Memory Eternal panel served by MengBot's own bundled service (port 18799)
+ * against MengBot's own vault — it does not share or reuse DSH's 7999 instance. */
 export const MEMORY_ETERNAL_WEB_PANEL_ID = "memory-eternal";
 export const MEMORY_ETERNAL_WEB_PANEL: WebPanel = {
   id: MEMORY_ETERNAL_WEB_PANEL_ID,
   name: "记忆库",
-  url: "http://127.0.0.1:7999/",
+  url: "http://127.0.0.1:18799/",
 };
 
 const BUILTIN_WEB_PANEL_IDS: ReadonlySet<string> = new Set([MALL_WEB_PANEL_ID, MEMORY_ETERNAL_WEB_PANEL_ID]);

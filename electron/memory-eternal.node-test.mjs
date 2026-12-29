@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
+import { request } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,10 +21,10 @@ async function freePort() {
 }
 
 test("environment defaults and missing runtime are handled honestly", async () => {
-  assert.equal(memoryEternalPort({}), 7999);
+  assert.equal(memoryEternalPort({}), 18799);
   assert.equal(memoryEternalPort({ MB_MEMORY_ETERNAL_PORT: "8123" }), 8123);
   assert.equal(memoryEternalVaultDir({ MB_MEMORY_ETERNAL_VAULT: "D:/custom-vault" }), "D:/custom-vault");
-  assert.match(memoryEternalVaultDir({}), /memory-vault$/);
+  assert.match(memoryEternalVaultDir({}).replace(/\\/g, "/"), /\/\.mengbot\/memory-vault$/);
   const missing = await startMemoryEternal({ runtimeDir: join(tmpdir(), "no-such-memory-eternal-runtime"), port: await freePort(), vaultDir: join(tmpdir(), "unused-vault"), log: () => {} });
   assert.equal(missing.status, "missing");
 });
@@ -37,6 +38,12 @@ test("bundled runtime starts the web/API service, becomes healthy, and is reused
   assert.equal(started.status, "started", logs.join("\n"));
   assert.equal(await started.ready, true, logs.join("\n"));
   assert.equal(await checkMemoryEternalHealth(port), true);
+  const headers = await new Promise((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, path: "/" }, (res) => { res.resume(); res.on("end", () => resolve(res.headers)); });
+    req.on("error", reject); req.end();
+  });
+  const csp = String(headers["content-security-policy"] ?? "");
+  assert.ok(csp.includes("frame-ancestors 'self' dsh-app: http://127.0.0.1:* http://localhost:*"), csp);
   const again = await startMemoryEternal({ runtimeDir, port, vaultDir: vault, log: () => {} });
   assert.equal(again.status, "reused");
 });

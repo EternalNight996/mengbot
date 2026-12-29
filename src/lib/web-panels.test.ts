@@ -66,7 +66,7 @@ describe("pinned web panels", () => {
     // The built-in pages are plain absolute http(s) pages, so they pass the same check a typed one does.
     expect(validateWebPanel(MALL_WEB_PANEL)).toMatchObject({ ok: true });
     expect(validateWebPanel(MEMORY_ETERNAL_WEB_PANEL)).toMatchObject({ ok: true });
-    expect(MEMORY_ETERNAL_WEB_PANEL).toMatchObject({ id: MEMORY_ETERNAL_WEB_PANEL_ID, name: "记忆库", url: "http://127.0.0.1:7999/" });
+    expect(MEMORY_ETERNAL_WEB_PANEL).toMatchObject({ id: MEMORY_ETERNAL_WEB_PANEL_ID, name: "记忆库", url: "http://127.0.0.1:18799/" });
     expect(isLocalPageUrl(MEMORY_ETERNAL_WEB_PANEL.url)).toBe(true);
   });
 

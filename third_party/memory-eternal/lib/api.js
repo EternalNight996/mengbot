@@ -5553,7 +5553,7 @@ export const SECURITY_HEADERS = {
     "img-src 'self' data: https:",
     "font-src 'self' data:",
     "connect-src 'self' https: http://127.0.0.1:* http://localhost:*",
-    "frame-ancestors 'self' dsh-app:",
+    "frame-ancestors 'self' dsh-app: http://127.0.0.1:* http://localhost:*",
     "base-uri 'none'",
     "object-src 'none'",
     "form-action 'self'",
