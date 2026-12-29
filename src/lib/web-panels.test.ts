@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isAppOrigin, isLocalPageUrl, MALL_WEB_PANEL, MAX_WEB_PANELS, newWebPanelId, parseWebPanels, validateWebPanel, webPanelEntries } from "./web-panels";
+import { isAppOrigin, isLocalPageUrl, MALL_WEB_PANEL, MEMORY_ETERNAL_WEB_PANEL, MEMORY_ETERNAL_WEB_PANEL_ID, MAX_WEB_PANELS, newWebPanelId, parseWebPanels, validateWebPanel, webPanelEntries } from "./web-panels";
 
 describe("pinned web panels", () => {
   it("accepts absolute http and https pages and trims the name", () => {
@@ -55,15 +55,19 @@ describe("pinned web panels", () => {
     expect(parseWebPanels('{"id":"x"}')).toEqual([]);
   });
 
-  it("puts the built-in mall first and keeps a stored entry from standing in for it", () => {
-    expect(webPanelEntries([])).toEqual([MALL_WEB_PANEL]);
+  it("puts the built-in mall and memory panels first and keeps stored entries from standing in for them", () => {
+    expect(webPanelEntries([])).toEqual([MALL_WEB_PANEL, MEMORY_ETERNAL_WEB_PANEL]);
     const stored = [
       { id: "mall", name: "Impostor", url: "https://evil.example/" },
+      { id: "memory-eternal", name: "Impostor", url: "https://evil.example/" },
       { id: "panel-1", name: "Board", url: "https://a.example/" },
     ];
-    expect(webPanelEntries(stored)).toEqual([MALL_WEB_PANEL, { id: "panel-1", name: "Board", url: "https://a.example/" }]);
-    // The built-in page is a plain absolute https page, so it passes the same check a typed one does.
+    expect(webPanelEntries(stored)).toEqual([MALL_WEB_PANEL, MEMORY_ETERNAL_WEB_PANEL, { id: "panel-1", name: "Board", url: "https://a.example/" }]);
+    // The built-in pages are plain absolute http(s) pages, so they pass the same check a typed one does.
     expect(validateWebPanel(MALL_WEB_PANEL)).toMatchObject({ ok: true });
+    expect(validateWebPanel(MEMORY_ETERNAL_WEB_PANEL)).toMatchObject({ ok: true });
+    expect(MEMORY_ETERNAL_WEB_PANEL).toMatchObject({ id: MEMORY_ETERNAL_WEB_PANEL_ID, name: "记忆库", url: "http://127.0.0.1:7999/" });
+    expect(isLocalPageUrl(MEMORY_ETERNAL_WEB_PANEL.url)).toBe(true);
   });
 
   it("gives each new panel an unused id", () => {

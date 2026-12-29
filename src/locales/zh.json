@@ -9902,6 +9902,8 @@
   "workspace.hub.builtinsEmpty": "当前可用条件下没有可列出的内置工具。",
   "workspace.tool.videoAssembly": "视频组装工作台",
   "workspace.tool.videoAssembly.description": "在本地提取字幕、压制硬字幕、拆解素材信息与关键帧。",
+  "workspace.tool.memoryEternal": "记忆库",
+  "workspace.tool.memoryEternal.description": "长期记忆 · Memory Eternal：查看、检索与审核助手沉淀的知识卡。",
   "videoAssembly.title": "你的视频工作，交给 MengBot",
   "videoAssembly.question": "你想完成什么？",
   "videoAssembly.categories.label": "视频任务分类",

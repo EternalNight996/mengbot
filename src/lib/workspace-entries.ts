@@ -15,7 +15,7 @@ import type { WorkbenchCatalogEntry, WorkbenchCatalogSnapshot } from "./workbenc
 import { workbenchForDisplay } from "./workbench-host";
 import { t } from "./i18n";
 import { openMarketHub } from "./market-hub";
-import { MALL_WEB_PANEL, type WebPanel } from "./web-panels";
+import { isBuiltinWebPanelId, MALL_WEB_PANEL, MEMORY_ETERNAL_WEB_PANEL, type WebPanel } from "./web-panels";
 import type { WorkbenchPackage } from "../../shared/workbench/index.ts";
 
 /** The always-present default workspace ("MengBot工作区"). */
@@ -38,6 +38,7 @@ export type WorkspaceIconName =
   | "market"
   | "folder-open"
   | "puzzle"
+  | "brain"
   | "clapperboard"
   | "file-text"
   | "mic"
@@ -68,7 +69,8 @@ export type BuiltinToolId =
   | "market"
   | "files"
   | "apps"
-  | "video-assembly";
+  | "video-assembly"
+  | "memory-eternal";
 
 export type WorkspaceOverlay = "market" | "plugins";
 
@@ -98,6 +100,7 @@ function builtinTool(definition: Omit<BuiltinToolDefinition, "memberKey" | "acti
 /** In the order the hub lists them: the old desktop toolbar's tools, then the phone-only apps entry. */
 export const BUILTIN_TOOLS: readonly BuiltinToolDefinition[] = [
   builtinTool({ id: "video-assembly", labelKey: "workspace.tool.videoAssembly", descriptionKey: "workspace.tool.videoAssembly.description", icon: "clapperboard", tone: "amber", view: "video-assembly" }),
+  builtinTool({ id: "memory-eternal", labelKey: "workspace.tool.memoryEternal", descriptionKey: "workspace.tool.memoryEternal.description", icon: "brain", tone: "violet", view: "web-panel", webPanelId: MEMORY_ETERNAL_WEB_PANEL.id }),
   builtinTool({ id: "automations", labelKey: "sidebar.nav.automations", descriptionKey: "workspace.tool.automations.description", icon: "zap", tone: "amber", view: "routines" }),
   builtinTool({ id: "mall", labelKey: "workspace.tool.mall", descriptionKey: "workspace.tool.mall.description", icon: "store", tone: "slate", view: "web-panel", webPanelId: MALL_WEB_PANEL.id }),
   builtinTool({ id: "team-map", labelKey: "sidebar.nav.teamMap", descriptionKey: "workspace.tool.team-map.description", icon: "users-round", tone: "violet", view: "team-map" }),
@@ -247,7 +250,7 @@ export function workspaceActiveIdForPanel(id: string): string {
 
 /** The built-in mall page is kept as the "mall" built-in tool; any other pinned page is its own "web:<id>" workspace. */
 export function workspaceActiveIdForWebPanel(panelId: string): string {
-  return panelId === MALL_WEB_PANEL.id ? "tool:mall" : workspaceActiveIdForPanel(panelId);
+  return isBuiltinWebPanelId(panelId) ? `tool:${panelId}` : workspaceActiveIdForPanel(panelId);
 }
 
 const WORKBENCH_ICONS = new Map<string, WorkspaceIconName>([
@@ -578,7 +581,7 @@ export function workspaceMembershipKeyForAction(action: Action): string | null {
     case "showTeamMap": return "tool:team-map";
     case "showCloudConsole": return "tool:cloud-console";
     case "showFiles": return "tool:files";
-    case "showWebPanel": return action.id === MALL_WEB_PANEL.id ? "tool:mall" : `web:${action.id}`;
+    case "showWebPanel": return isBuiltinWebPanelId(action.id) ? `tool:${action.id}` : `web:${action.id}`;
     case "showWorkbench": return action.id || null;
     case "openWorkspaceTask": return action.workbenchId || null;
     case "selectWorkspace": {

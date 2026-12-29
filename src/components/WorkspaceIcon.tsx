@@ -1,5 +1,6 @@
 import {
   AudioLines,
+  BrainCircuit,
   Clapperboard,
   Cloud,
   FileText,
@@ -37,6 +38,7 @@ const GLYPHS = new Map<WorkspaceIconName, ComponentType<{ size?: number }>>([
   ["market", MarketIcon],
   ["folder-open", FolderOpen],
   ["puzzle", Puzzle],
+  ["brain", BrainCircuit],
   ["clapperboard", Clapperboard],
   ["file-text", FileText],
   ["mic", Mic],

@@ -9902,6 +9902,8 @@
   "workspace.hub.builtinsEmpty": "No built-in tools are available under the current conditions.",
   "workspace.tool.videoAssembly": "Video assembly workbench",
   "workspace.tool.videoAssembly.description": "Extract subtitles, burn hard subtitles and break down local video with ffmpeg.",
+  "workspace.tool.memoryEternal": "Memory Eternal",
+  "workspace.tool.memoryEternal.description": "Long-term memory · Memory Eternal: browse, search and review the knowledge cards your assistants have saved.",
   "videoAssembly.title": "Your video work, handled by MengBot",
   "videoAssembly.question": "What do you want to make?",
   "videoAssembly.categories.label": "Video task categories",

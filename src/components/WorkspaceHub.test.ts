@@ -61,7 +61,7 @@ import { WorkbenchPage } from "./WorkbenchPage";
 const OFFICIAL = createOfficialWorkbenchPackages((key) => key)[0] as WorkbenchPackage;
 const OFFICIAL_ID = OFFICIAL.id;
 const OFFICIAL_ENTRY: WorkbenchCatalogEntry = { origin: "builtin", active: true, manifest: OFFICIAL };
-const ALL_TOOL_KEYS = ["tool:video-assembly", "tool:automations", "tool:mall", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"];
+const ALL_TOOL_KEYS = ["tool:video-assembly", "tool:memory-eternal", "tool:automations", "tool:mall", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"];
 const FLEET = { id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" };
 
 let hostEl: HTMLDivElement;
@@ -151,6 +151,13 @@ describe("the workspace hub page", () => {
     // The new local video assembly workbench is the first built-in card and is enterable from the hub.
     expect(toolCard("tool:video-assembly")?.textContent).toContain("Video assembly workbench");
     expect(toolCard("tool:video-assembly")?.querySelector("[data-workspace-tool-open]")).not.toBeNull();
+    // memory-eternal joins the hub as a built-in tool right after video assembly and opens the local memory panel.
+    expect(toolCard("tool:memory-eternal")?.textContent).toContain("Memory Eternal");
+    expect(toolCard("tool:memory-eternal")?.textContent).toContain("Long-term memory · Memory Eternal");
+    expect(toolCard("tool:memory-eternal")?.textContent).toContain("Built-in tool");
+    expect(toolCard("tool:memory-eternal")?.getAttribute("data-workspace-tool-added")).toBe("false");
+    expect(toolCard("tool:memory-eternal")?.querySelector('[data-workspace-tool-join="tool:memory-eternal"]')).not.toBeNull();
+    expect(toolCard("tool:memory-eternal")?.querySelector('[data-workspace-tool-open="tool:memory-eternal"]')).not.toBeNull();
     // Automations migrated from the removed default-workspace row into the first built-in hub tool.
     expect(toolCard("tool:automations")?.textContent).toContain("Automations");
     expect(toolCard("tool:automations")?.textContent).toContain("Scheduled tasks, triggers and run history.");
