@@ -1,6 +1,6 @@
 // Real Electron profile smoke: the production control bar is recorded with persisted-style settings and the real result is
 // inspected with ffprobe. Proves a 720p cap + High profile actually downscales 1728x972 -> 1280x720 with 12 Mbps recorder /
-// CRF20 fast export, and Original + 60fps + Small actually uses 60fps constraints/captureStream + 3.75 Mbps / CRF26.
+// CRF17 medium export, and Original + 60fps + Small actually uses 60fps constraints/captureStream + 3.75 Mbps / CRF26.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { rmSync } from "node:fs";
@@ -37,7 +37,7 @@ function runProfile(t, settings, fraction) {
   return result;
 }
 
-test("High + 720p cap: real recording is downscaled at capture time to 1280x720, runs 12 Mbps, exports CRF20 fast H.264", { skip: process.platform === "win32" || process.platform === "darwin" ? false : "desktop smoke runs on Windows/macOS", timeout: 120_000 }, (t) => {
+test("High + 720p cap: real recording is downscaled at capture time to 1280x720, runs 12 Mbps, exports CRF17 medium H.264", { skip: process.platform === "win32" || process.platform === "darwin" ? false : "desktop smoke runs on Windows/macOS", timeout: 120_000 }, (t) => {
   const result = runProfile(t, { resolution: "720p", fps: 30, quality: "high" }, 0.9);
   if (!result) return;
   assert.deepEqual(result.profile.resolved.quality, "high");
@@ -48,7 +48,7 @@ test("High + 720p cap: real recording is downscaled at capture time to 1280x720,
   assert.equal(applied.requested.baseVideoBitsPerSecond, 12_000_000);
   assert.equal(applied.requested.referenceVideoBitsPerSecond, 12_000_000);
   assert.equal(applied.requested.fps, 30);
-  assert.deepEqual(applied.requested.transcode, { preset: "fast", crf: 20 });
+  assert.deepEqual(applied.requested.transcode, { preset: "medium", crf: 17 });
   // Source crop on a 1920x1080 primary at 90% coverage: 1728x972 > 720p => downscaled with aspect ratio to 1280x720.
   assert.deepEqual([applied.observed.sourceWidth, applied.observed.sourceHeight], [1728, 972]);
   assert.deepEqual([applied.observed.targetWidth, applied.observed.targetHeight], [1280, 720]);
@@ -80,7 +80,7 @@ test("4K cap on an ordinary 1080p-class screen: actual 1728x972 output stays on 
   assert.equal(applied.requested.fps, 30);
   assert.equal(applied.requested.baseVideoBitsPerSecond, 6_000_000);
   assert.equal(applied.requested.referenceVideoBitsPerSecond, 6_000_000);
-  assert.deepEqual(applied.requested.transcode, { preset: "veryfast", crf: 23 });
+  assert.deepEqual(applied.requested.transcode, { preset: "fast", crf: 19 });
   // The physical 1920x1080 screen only provides a 1728x972 crop: selecting 4K must not invent pixels.
   assert.deepEqual([applied.observed.sourceWidth, applied.observed.sourceHeight], [1728, 972]);
   assert.deepEqual([applied.observed.targetWidth, applied.observed.targetHeight], [1728, 972]);

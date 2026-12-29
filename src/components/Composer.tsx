@@ -103,6 +103,7 @@ import {
   replaceComposerTrigger,
   skillSlashCommands,
   slashCommandMatches,
+  withReferenceTokens,
   type ComposerSlashCommand,
 } from "@/lib/composer-commands";
 import { useSlashPlugins } from "@/lib/use-slash-plugins";
@@ -128,6 +129,7 @@ export function Composer({
   locked: setupLocked = false,
   topSlot,
   referenceChips,
+  referenceTokens,
   onSent,
 }: {
   bot?: Bot;
@@ -143,6 +145,8 @@ export function Composer({
   topSlot?: ReactNode;
   /** Optional coloured reference chips (e.g. the video workbench's app/skill references) shown at the start of the input row. */
   referenceChips?: ReactNode;
+  /** Keyword tokens that carry the attached reference chips into the sent text (for example `#jianying`); cleared with the chips. */
+  referenceTokens?: readonly string[];
   /** Called after a message was dispatched, so a host page can bring the conversation on screen. */
   onSent?: () => void;
 }) {
@@ -631,7 +635,7 @@ export function Composer({
       if (size > RECORDING_ATTACHMENT_MAX_BYTES) { setAttachmentNotice(t("composer.quickRecord.tooLarge", { path })); return; }
       const already = attachments.some((attachment) => attachment.kind === "file" && attachment.path === path);
       if (!already) addAttachments([fileAttachment(name, path, size)]);
-      // Real output facts reported by the recorder/exporter: e.g. 1920×1080 · 30fps · 高清 · H.264 CRF20 fast.
+      // Real output facts reported by the recorder/exporter: e.g. 1920×1080 · 30fps · 高清 · H.264 CRF17 medium.
       const detail = [
         info.width && info.height ? `${info.width}×${info.height}` : "",
         info.fps === 30 || info.fps === 60 ? `${info.fps}fps` : "",
@@ -701,7 +705,7 @@ export function Composer({
       dispatch({ type: "error", message: t("composer.error.noImages") });
       return;
     }
-    const composed = composeMessage(serializeThreadRefs(effectiveText, threads, currentBotId), attachments);
+    const composed = withReferenceTokens(composeMessage(serializeThreadRefs(effectiveText, threads, currentBotId), attachments), referenceTokens);
     if (!composed) return;
     stopDictation();
     const body = restoredRequestText(draftId) ?? composed;

@@ -264,6 +264,7 @@ export function VideoAssemblyPage({ bot }: { bot?: Bot }) {
                   onRemove={() => { if (activeTarget) removeReference(activeTarget.id, reference.id); }}
                 />
               )) : undefined}
+              referenceTokens={activeReferences.some((reference) => reference.kind === "plugin") ? activeReferences.filter((reference) => reference.kind === "plugin").map((reference) => `#${reference.id}`) : undefined}
               topSlot={(
                 <div data-video-composer-bot={bot.id} className="flex items-center gap-2 px-1 pb-1 text-[11.5px] text-[#8f96a0]">
                   <span className="inline-block size-1.5 rounded-full bg-emerald-400/80" aria-hidden="true" />

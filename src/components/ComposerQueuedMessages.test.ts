@@ -61,6 +61,16 @@ describe("QueuedComposerMessages", () => {
     expect(markup).toContain("Only show last month");
     expect(markup).toContain("&lt;data-context&gt;");
   });
+  it("keeps the attached plugin reference visible as an amber token in a queued row after the composer clears its chips", () => {
+    const markup = renderToStaticMarkup(createElement(QueuedComposerMessages, {
+      items: [{ queueId: "q-plugin", text: "#jianying 列出我的剪映草稿" }],
+      onCancel: () => undefined,
+    }));
+    expect(markup).toContain('data-composer-token="plugin"');
+    expect(markup).toContain("composer-token-plugin");
+    expect(markup).toContain("#jianying");
+    expect(markup).toContain("列出我的剪映草稿");
+  });
   it("explains a capacity wait without offering to interrupt another thread", () => {
     const markup = renderToStaticMarkup(createElement(QueuedComposerMessages, {
       items: [{ queueId: "capacity", text: "Run when there is room", reason: "capacity" }],

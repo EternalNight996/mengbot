@@ -581,7 +581,7 @@ const Bubble = memo(function Bubble({
                   data-citation-owner={botId}
                   data-citation-thread={threadId}
                 >
-                  <ThreadRefText text={visibleText} peers={mentionPeers} />
+                  <ThreadRefText text={visibleText} peers={mentionPeers} keywords />
                 </div>
               )}
               {cited && <SentCitations

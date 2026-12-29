@@ -4,11 +4,13 @@ import {
   composerSlashTrigger,
   composerTokenRanges,
   goalTextFromComposer,
+  keywordTokenRanges,
   pluginSlashCommands,
   replaceComposerSlashTrigger,
   replaceComposerTrigger,
   skillSlashCommands,
   slashCommandMatches,
+  withReferenceTokens,
   type ComposerSlashCommandId,
 } from "./composer-commands";
 import { enabledSlashSkills } from "./use-slash-skills";
@@ -141,5 +143,24 @@ describe("composer # plugin and #/ keyword tokens", () => {
     expect(composerTokenRanges("#jianying和/standup", plugins, skills)).toEqual([]);
     // A plugin written with `/` is not coloured as a skill, and a skill written with `#` is not a plugin.
     expect(composerTokenRanges("/jianying #standup", plugins, skills)).toEqual([]);
+  });
+
+  it("colours complete keyword tokens in already-sent text without needing today's plugin/skill list", () => {
+    expect(keywordTokenRanges("#jianying 列出我的剪映草稿")).toEqual([{ start: 0, end: 9, kind: "plugin" }]);
+    expect(keywordTokenRanges("用 #jianying 和 /canvas-cli 处理")).toEqual([
+      { start: 2, end: 11, kind: "plugin" },
+      { start: 14, end: 25, kind: "skill" },
+    ]);
+    expect(keywordTokenRanges("notes#jianying path/unknown")).toEqual([]);
+    expect(keywordTokenRanges("```\n#jianying\n```")).toEqual([]);
+  });
+
+  it("carries workbench reference tokens into the sent text once, never duplicating a token the person typed", () => {
+    expect(withReferenceTokens("列出我的剪映草稿", ["#jianying"])).toBe("#jianying 列出我的剪映草稿");
+    expect(withReferenceTokens("#jianying 列出我的剪映草稿", ["#jianying"])).toBe("#jianying 列出我的剪映草稿");
+    expect(withReferenceTokens("列出我的剪映草稿", ["#jianying", "#novel", "#JIANYING"])).toBe("#jianying #novel 列出我的剪映草稿");
+    expect(withReferenceTokens("列出我的剪映草稿", [])).toBe("列出我的剪映草稿");
+    expect(withReferenceTokens("列出我的剪映草稿", undefined)).toBe("列出我的剪映草稿");
+    expect(withReferenceTokens("列出我的剪映草稿", ["#jia"])).toBe("#jia 列出我的剪映草稿");
   });
 });

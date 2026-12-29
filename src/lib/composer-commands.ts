@@ -88,6 +88,47 @@ export function replaceComposerSlashTrigger(
   return replaceComposerTrigger(text, trigger, replacement);
 }
 
+/**
+ * Completed keyword tokens in already-sent text (user bubbles, queued rows): every `#plugin` / `/skill`-shaped word at a
+ * boundary outside code, regardless of which plugins or skills this bot has today. The composer mirror uses the stricter
+ * composerTokenRanges() that only colours names currently available to the bot.
+ */
+export function keywordTokenRanges(text: string): ComposerTokenRange[] {
+  const code = blankCode(text);
+  const ranges: ComposerTokenRange[] = [];
+  const pattern = /(^|\s)([#/])([a-z][a-z0-9_-]{0,31})(?=\s|$)/gi;
+  for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+    const start = match.index + match[1]!.length;
+    const end = start + 1 + match[3]!.length;
+    if (code.slice(start, end) !== text.slice(start, end)) continue;
+    ranges.push({ start, end, kind: match[2] === "#" ? "plugin" : "skill" });
+  }
+  return ranges;
+}
+
+function escapeTokenPattern(token: string): string {
+  return token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Adds the workbench's reference tokens (for example `#jianying`) to the text actually sent, so the plugin reference stays
+ * attached after the composer clears its chips: queued rows, sent bubbles and the model all see it. A token the person
+ * already typed is never duplicated.
+ */
+export function withReferenceTokens(text: string, tokens: readonly string[] | undefined): string {
+  if (!tokens?.length) return text;
+  const seen = new Set<string>();
+  const missing: string[] = [];
+  for (const token of tokens) {
+    const normalized = token.trim().toLowerCase();
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    const present = new RegExp(`(^|[^a-z0-9_-])${escapeTokenPattern(token.trim())}(?![a-z0-9_-])`, "i").test(text);
+    if (!present) missing.push(token.trim());
+  }
+  return missing.length ? `${missing.join(" ")} ${text}` : text;
+}
+
 export type ComposerTokenKind = "plugin" | "skill";
 
 export interface ComposerTokenRange {

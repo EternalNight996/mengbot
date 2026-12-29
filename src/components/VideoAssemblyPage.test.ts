@@ -23,8 +23,8 @@ vi.mock("@/state/store", () => ({
 vi.mock("@/components/Composer", async () => {
   const { createElement } = await import("react");
   return {
-    Composer: (props: { bot?: { id: string }; topSlot?: unknown; referenceChips?: unknown; onSent?: () => void }) => createElement(
-      "div", { "data-video-test-composer": "", "data-test-bot": props.bot?.id },
+    Composer: (props: { bot?: { id: string }; topSlot?: unknown; referenceChips?: unknown; referenceTokens?: readonly string[]; onSent?: () => void }) => createElement(
+      "div", { "data-video-test-composer": "", "data-test-bot": props.bot?.id, "data-test-composer-tokens": JSON.stringify(props.referenceTokens ?? []) },
       props.topSlot as never,
       createElement("div", { "data-test-composer-references": "" }, props.referenceChips as never),
       createElement("button", { type: "button", "data-test-composer-send": "", onClick: () => props.onSent?.() }, "send"),
@@ -290,6 +290,7 @@ describe("video assembly home", () => {
     expect(drafts.fillEmpty).toHaveBeenCalledWith("bot:bot-b:thread-b", "List my Jianying drafts");
     expect(q('[data-video-ref="jianying"]')?.getAttribute("data-video-ref-kind")).toBe("plugin");
     expect(q('[data-video-ref="jianying"]')?.className).toContain("text-[#fbbf24]");
+    expect(q("[data-video-test-composer]")?.getAttribute("data-test-composer-tokens")).toBe('["#jianying"]');
     expect(storeMock.dispatch).not.toHaveBeenCalledWith({ type: "select", id: "bot-b" });
 
     // Clicking again keeps a single chip; removing it clears the untouched auto prompt.
@@ -298,6 +299,7 @@ describe("video assembly home", () => {
     await click(q('[data-video-ref-remove="jianying"]'));
     expect(drafts.clearIfEquals).toHaveBeenCalledWith("bot:bot-b:thread-b", "List my Jianying drafts");
     expect(q('[data-video-ref="jianying"]')).toBeNull();
+    expect(q("[data-video-test-composer]")?.getAttribute("data-test-composer-tokens")).toBe("[]");
 
     // Re-stage it and send: now the workbench grants Jianying to the bot and switches to its chat.
     await click(q('[data-video-app="jianying"]'));
@@ -305,6 +307,7 @@ describe("video assembly home", () => {
     expect(storeMock.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "bot-b", patch: { mcpServers: ["fetch", "jianying"] } });
     expect(storeMock.dispatch).toHaveBeenCalledWith({ type: "select", id: "bot-b" });
     expect(q('[data-video-ref="jianying"]')).toBeNull();
+    expect(q("[data-video-test-composer]")?.getAttribute("data-test-composer-tokens")).toBe("[]");
   });
 
   it("shows the real Jianying error and does not enter the chat when a connected connector fails to probe", async () => {
@@ -336,6 +339,8 @@ describe("video assembly home", () => {
     expect(drafts.fillEmpty).toHaveBeenLastCalledWith("bot:bot-a:thread-a", JIMENG_NOVEL_CLI_PROMPT);
     expect(JIMENG_NOVEL_CLI_PROMPT).toContain("curl -s https://jimeng.jianying.com/novel-cli | bash");
     expect(qa("[data-video-ref]").map((chip) => chip.getAttribute("data-video-ref"))).toEqual(["canvas-cli", "novel-cli"]);
+    // Skill cards carry their instructions in the prompt; no plugin keyword token is attached for them.
+    expect(q("[data-video-test-composer]")?.getAttribute("data-test-composer-tokens")).toBe("[]");
     expect(storeMock.dispatch).not.toHaveBeenCalled();
 
     await click(q('[data-video-ref-remove="novel-cli"]'));

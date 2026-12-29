@@ -26,8 +26,8 @@ const AUDIO_BITS_PER_SECOND = 128_000;
 // (core.computeVideoBitsPerSecond). The quality profile only chooses the 1080p-and-below base rate and H.264 CRF/preset;
 // high-resolution examples below come from the same shared pure function.
 const QUALITY_PROFILES = Object.freeze({
-  standard: Object.freeze({ id: "standard", label: "标准", videoBitsPerSecond: 6_000_000, crf: 23, preset: "veryfast", hint: "基础6 Mbps（1080p及以下；高分辨率按输出像素提升）· MP4 H.264 CRF23 veryfast" }),
-  high: Object.freeze({ id: "high", label: "高清", videoBitsPerSecond: 12_000_000, crf: 20, preset: "fast", hint: "基础12 Mbps（1080p及以下；4K约40、8K约134 Mbps@30fps）· MP4 H.264 CRF20 fast" }),
+  standard: Object.freeze({ id: "standard", label: "标准", videoBitsPerSecond: 6_000_000, crf: 19, preset: "fast", hint: "基础6 Mbps（1080p及以下；高分辨率按输出像素提升）· MP4 H.264 CRF19 fast" }),
+  high: Object.freeze({ id: "high", label: "高清", videoBitsPerSecond: 12_000_000, crf: 17, preset: "medium", hint: "基础12 Mbps（1080p及以下；4K约40、8K约134 Mbps@30fps）· MP4 H.264 CRF17 medium" }),
   small: Object.freeze({ id: "small", label: "小文件", videoBitsPerSecond: 3_000_000, crf: 26, preset: "veryfast", hint: "基础3 Mbps（1080p及以下；4K约10、8K约33 Mbps@30fps）· MP4 H.264 CRF26 veryfast" }),
 });
 const RESOLUTION_IDS = new Set(RESOLUTION_OPTIONS.map((option) => option.id));

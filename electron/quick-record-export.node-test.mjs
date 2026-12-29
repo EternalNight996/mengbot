@@ -24,14 +24,14 @@ test("MP4 arguments target H.264 yuv420p + AAC 160k + faststart with optional au
   assert.equal(args[args.indexOf("-i") + 1], "/tmp/in source.webm");
   assert.equal(args.at(-1), "/tmp/out.part.mp4");
   assert.deepEqual(args.slice(args.indexOf("-map"), args.indexOf("-map") + 4), ["-map", "0:v:0", "-map", "0:a:0?"]);
-  assert.deepEqual(args.slice(args.indexOf("-c:v"), args.indexOf("-c:v") + 8), ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]);
+  assert.deepEqual(args.slice(args.indexOf("-c:v"), args.indexOf("-c:v") + 8), ["-c:v", "libx264", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p"]);
   assert.deepEqual(args.slice(args.indexOf("-c:a"), args.indexOf("-c:a") + 8), ["-c:a", "aac", "-b:a", "160k", "-ac", "2", "-ar", "48000"]);
   assert.equal(args[args.indexOf("-movflags") + 1], "+faststart");
   assert.deepEqual(args.slice(args.indexOf("-f"), args.indexOf("-f") + 2), ["-f", "mp4"]);
   assert.throws(() => exp.buildMp4Args("", "out.mp4"), TypeError);
 });
 
-test("quality profiles reach ffmpeg as selected preset/CRF; invalid overrides fall back to standard veryfast/23", () => {
+test("quality profiles reach ffmpeg as selected preset/CRF; invalid overrides fall back to standard fast/19", () => {
   const high = exp.buildMp4Args("in.webm", "out.mp4", { preset: "fast", crf: 20 });
   assert.equal(high[high.indexOf("-preset") + 1], "fast");
   assert.equal(high[high.indexOf("-crf") + 1], "20");
@@ -40,12 +40,12 @@ test("quality profiles reach ffmpeg as selected preset/CRF; invalid overrides fa
   assert.equal(small[small.indexOf("-crf") + 1], "26");
   for (const bad of [undefined, null, {}, { preset: "evil;rm", crf: 99 }, { preset: "fast", crf: -1 }, { preset: 5, crf: "NaN" }]) {
     const args = exp.buildMp4Args("in.webm", "out.mp4", bad);
-    assert.ok(["veryfast", "fast"].includes(args[args.indexOf("-preset") + 1]), "never passes an arbitrary preset string");
-    assert.ok(["20", "23"].includes(args[args.indexOf("-crf") + 1]), "never passes an out-of-range CRF");
+    assert.equal(args[args.indexOf("-preset") + 1], "fast", "never passes an arbitrary preset string");
+    assert.equal(args[args.indexOf("-crf") + 1], "19", "never passes an out-of-range CRF");
   }
   // Each option falls back independently: a good preset survives a bad CRF and vice versa.
-  assert.deepEqual(exp.normalizeTranscodeOptions({ preset: "fast", crf: -1 }), { preset: "fast", crf: 23 });
-  assert.deepEqual(exp.normalizeTranscodeOptions({ preset: "evil;rm", crf: 20 }), { preset: "veryfast", crf: 20 });
+  assert.deepEqual(exp.normalizeTranscodeOptions({ preset: "fast", crf: -1 }), { preset: "fast", crf: 19 });
+  assert.deepEqual(exp.normalizeTranscodeOptions({ preset: "evil;rm", crf: 20 }), { preset: "fast", crf: 20 });
   assert.deepEqual(exp.normalizeTranscodeOptions({ preset: "fast", crf: "20" }), { preset: "fast", crf: 20 });
 });
 

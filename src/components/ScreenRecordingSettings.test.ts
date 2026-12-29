@@ -14,8 +14,8 @@ const ZH = JSON.parse(readFileSync(join(process.cwd(), "src", "locales", "zh.jso
 const EN = JSON.parse(readFileSync(join(process.cwd(), "src", "locales", "en.json"), "utf8")) as Record<string, string>;
 
 const profiles: Record<string, { label: string; bitrate: number; crf: number; preset: string }> = {
-  standard: { label: "标准", bitrate: 6_000_000, crf: 23, preset: "veryfast" },
-  high: { label: "高清", bitrate: 12_000_000, crf: 20, preset: "fast" },
+  standard: { label: "标准", bitrate: 6_000_000, crf: 19, preset: "fast" },
+  high: { label: "高清", bitrate: 12_000_000, crf: 17, preset: "medium" },
   small: { label: "小文件", bitrate: 3_000_000, crf: 26, preset: "veryfast" },
 };
 const resolutionLabels: Record<QuickRecordResolution, string> = { original: "原始", "1440p": "2K", "2160p": "4K", "4320p": "8K", "1080p": "1080p", "720p": "720p" };
@@ -91,7 +91,7 @@ describe("Settings → Screen recording", () => {
     expect(host.querySelector('[role="status"]')?.textContent).toContain("final bitrate is calculated from the actual output pixels");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("2K ≈10 Mbps");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("4K ≈20 Mbps");
-    expect(host.textContent).toContain("H.264 CRF23 veryfast");
+    expect(host.textContent).toContain("H.264 CRF19 fast");
     expect(host.textContent).toContain("screenshot selection toolbar");
   });
 
@@ -137,16 +137,16 @@ describe("Settings → Screen recording", () => {
     expect(set).toHaveBeenLastCalledWith({ fps: 60 });
     expect(host.querySelector("[data-screen-recording-settings]")?.getAttribute("data-recording-summary")).toBe("1080p · 60fps · 标准");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("7.5 Mbps");
-    expect(host.querySelector('[role="status"]')?.textContent).toContain("H.264 CRF23 veryfast");
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("H.264 CRF19 fast");
 
     flushSync(() => button("recording-quality-high").click());
     await settle();
     expect(set).toHaveBeenLastCalledWith({ quality: "high" });
     expect(host.querySelector("[data-screen-recording-settings]")?.getAttribute("data-recording-summary")).toBe("1080p · 60fps · 高清");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("15 Mbps");
-    expect(host.querySelector('[role="status"]')?.textContent).toContain("H.264 CRF20 fast");
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("H.264 CRF17 medium");
     expect(button("recording-quality-high").getAttribute("aria-checked")).toBe("true");
-    expect(host.textContent).toContain("CRF20 fast");
+    expect(host.textContent).toContain("CRF17 medium");
   });
 
   it("offers 4K/8K, shows the experimental warning, and reports pixel-scaled bitrates for 4K 30/60 and capped 8K High", async () => {
@@ -157,7 +157,7 @@ describe("Settings → Screen recording", () => {
     expect(set).toHaveBeenLastCalledWith({ resolution: "2160p" });
     expect(host.querySelector("[data-screen-recording-settings]")?.getAttribute("data-recording-summary")).toBe("4K · 30fps · 标准");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("20 Mbps");
-    expect(host.querySelector('[role="status"]')?.textContent).toContain("H.264 CRF23 veryfast");
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("H.264 CRF19 fast");
     // A 4K CAP with Standard is phrased as base + example, not as a fixed final bitrate; actual output decides.
     const fourKStatus = host.querySelector('[role="status"]')?.textContent ?? "";
     expect(fourKStatus).toContain("selected cap 4K · 30fps · 标准");
@@ -177,14 +177,14 @@ describe("Settings → Screen recording", () => {
     expect(set).toHaveBeenLastCalledWith({ quality: "high" });
     expect(host.querySelector("[data-screen-recording-settings]")?.getAttribute("data-recording-summary")).toBe("4K · 60fps · 高清");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("50 Mbps");
-    expect(host.querySelector('[role="status"]')?.textContent).toContain("H.264 CRF20 fast");
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("H.264 CRF17 medium");
 
     flushSync(() => button("recording-resolution-4320p").click());
     await settle();
     expect(set).toHaveBeenLastCalledWith({ resolution: "4320p" });
     expect(host.querySelector("[data-screen-recording-settings]")?.getAttribute("data-recording-summary")).toBe("8K · 60fps · 高清");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("150 Mbps");
-    expect(host.querySelector('[role="status"]')?.textContent).toContain("H.264 CRF20 fast");
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("H.264 CRF17 medium");
     expect(button("recording-resolution-4320p").getAttribute("aria-checked")).toBe("true");
     expect(button("recording-resolution-4320p").getAttribute("title")).toContain("8K is experimental");
     expect(host.querySelector('[data-testid="recording-8k-warning"]')?.textContent).toContain("slow to convert");

@@ -13,7 +13,7 @@ import { needsNoSandbox, type ChromeIdentity } from "./identity.ts";
 import { installChromeForTesting, type ChromeForTestingPin, type DownloadProgress } from "./install.ts";
 import { chromeHost, resolveChromePlan, type ChromeEngine, type ChromeHost, type ChromePlan, type FoundChrome } from "./resolve.ts";
 import { IdentitySidecars } from "./sidecar.ts";
-import { browserLanguage, browserTimeZone, languageList, launcherPath, primaryScreen, writeLauncher, type LauncherBox, type LauncherSettings, type Screen } from "./wrapper.ts";
+import { agentBrowserDirectEnv, browserLanguage, browserTimeZone, languageList, launcherPath, primaryScreen, writeLauncher, type LauncherBox, type LauncherSettings, type Screen } from "./wrapper.ts";
 
 type Ready = { kind: "ready"; chrome: FoundChrome; identity: ChromeIdentity; product: string; fingerprint: string; launcher?: LauncherSettings };
 type State =
@@ -114,6 +114,12 @@ export class ChromeLauncher implements BrowserLaunch {
     if (this.state.kind === "failed" || this.plan().kind === "legacy") return {};
     void this.prepare();
     this.followTimeZone();
+    // Windows: start Chrome directly with the identity flags in the environment. Pointing agent-browser at a .cmd
+    // launcher makes Rust run it through cmd.exe, which flashes a console window whenever a bot uses its browser.
+    if (this.options.platform === "win32") {
+      const settings = this.state.kind === "ready" ? this.state.launcher : undefined;
+      return { ...(settings ? agentBrowserDirectEnv(settings) : {}), AGENT_BROWSER_HIDE_SCROLLBARS: "0" };
+    }
     return { AGENT_BROWSER_EXECUTABLE_PATH: this.path, AGENT_BROWSER_HIDE_SCROLLBARS: "0" };
   }
 
@@ -201,7 +207,11 @@ export class ChromeLauncher implements BrowserLaunch {
   }
 
   private uses(spec: LaunchSpec): boolean {
-    return spec.env?.AGENT_BROWSER_EXECUTABLE_PATH === this.path && !attachesToChrome(spec.env);
+    // On Windows the launcher is not a batch file but Chrome itself, started with the identity in the environment.
+    const expected = this.options.platform === "win32"
+      ? (this.state.kind === "ready" && this.state.launcher ? this.state.launcher.chrome : undefined)
+      : this.path;
+    return expected !== undefined && spec.env?.AGENT_BROWSER_EXECUTABLE_PATH === expected && !attachesToChrome(spec.env);
   }
 
   private fresh(state: Ready): boolean {
@@ -233,8 +243,10 @@ export class ChromeLauncher implements BrowserLaunch {
         ...(platform === "darwin" ? { home: userInfo().homedir } : {}),
         ...this.boxed(),
       };
-      writeLauncher(this.path, launcher, platform);
-      if (platform !== "win32") await (this.options.checkLauncher ?? runsLauncher)(this.path, this.chromeEnv());
+      if (platform !== "win32") {
+        writeLauncher(this.path, launcher, platform);
+        await (this.options.checkLauncher ?? runsLauncher)(this.path, this.chromeEnv());
+      }
     }
     return { kind: "ready", chrome, identity: { userAgent: identity.userAgent, userAgentMetadata: identity.userAgentMetadata }, product: identity.product, fingerprint: chromeFingerprint(chrome.path), ...(launcher ? { launcher } : {}) };
   }

@@ -107,9 +107,9 @@ describe("composer capture entry", () => {
     expect(bridge.quickRecord.onSaved).toHaveBeenCalledTimes(1);
     expect(typeof onSaved).toBe("function");
     const savedPath = "C:\\Users\\eternal\\Videos\\MengBot\\MengBot-录屏-20261227-033000.mp4";
-    flushSync(() => onSaved?.({ ok: true, path: savedPath, name: "MengBot-录屏-20261227-033000.mp4", bytes: 1_234_567, durationMs: 2432, width: 1920, height: 1080, mimeType: "video/mp4", format: "mp4", audio: { system: true, mic: true }, fallbackReason: null, transcoded: true, fps: 30, qualityLabel: "高清", preset: "fast", crf: 20 }));
+    flushSync(() => onSaved?.({ ok: true, path: savedPath, name: "MengBot-录屏-20261227-033000.mp4", bytes: 1_234_567, durationMs: 2432, width: 1920, height: 1080, mimeType: "video/mp4", format: "mp4", audio: { system: true, mic: true }, fallbackReason: null, transcoded: true, fps: 30, qualityLabel: "高清", preset: "medium", crf: 17 }));
     expect(container.textContent).toContain("Screen recording saved and added to the input");
-    expect(container.textContent).toContain("1920×1080 · 30fps · 高清 · H.264 CRF20 fast");
+    expect(container.textContent).toContain("1920×1080 · 30fps · 高清 · H.264 CRF17 medium");
     expect(container.textContent).toContain(savedPath);
     expect(container.textContent).toContain("MengBot-录屏-20261227-033000.mp4");
     expect(container.textContent).toContain("1.2 MB");

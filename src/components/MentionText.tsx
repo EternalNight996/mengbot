@@ -1,5 +1,5 @@
 import { Fragment, type CSSProperties, type ReactElement } from "react";
-import { composerTokenRanges, type ComposerTokenKind } from "@/lib/composer-commands";
+import { composerTokenRanges, keywordTokenRanges, type ComposerTokenKind } from "@/lib/composer-commands";
 import { mentionClassName, mentionRanges, type MentionPeer, type MentionPerson } from "@/lib/mentions";
 
 interface RenderSpan {
@@ -11,9 +11,11 @@ interface RenderSpan {
 }
 
 /** The textarea's visual mirror: @mentions plus recognised #plugin / `/skill` keyword tokens. */
-export function MentionText({ text, peers, everyone = false, person, plugins = [], skills = [] }: {
+export function MentionText({ text, peers, everyone = false, person, plugins = [], skills = [], keywords = false }: {
   text: string; peers: readonly MentionPeer[]; everyone?: boolean; person?: MentionPerson;
   plugins?: readonly { name: string }[]; skills?: readonly { name: string }[];
+  /** Sent text has no availability list to check against: colour every recognised #plugin / /skill token. */
+  keywords?: boolean;
 }) {
   const mentions: RenderSpan[] = mentionRanges(text, peers, everyone, person).map((range) => ({
     start: range.start,
@@ -21,7 +23,7 @@ export function MentionText({ text, peers, everyone = false, person, plugins = [
     className: mentionClassName(range),
     ...(range.color ? { style: { "--mention-color": range.color } as CSSProperties } : {}),
   }));
-  const tokens: RenderSpan[] = composerTokenRanges(text, plugins, skills).map((range) => ({
+  const tokens: RenderSpan[] = (keywords ? keywordTokenRanges(text) : composerTokenRanges(text, plugins, skills)).map((range) => ({
     start: range.start,
     end: range.end,
     className: `composer-token composer-token-${range.kind}`,

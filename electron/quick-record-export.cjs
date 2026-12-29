@@ -12,7 +12,7 @@ const { recordFileName } = require("./quick-record-core.cjs");
 const MAX_TRANSCODE_TIMEOUT_MS = 30 * 60 * 1000;
 
 const X264_PRESETS = new Set(["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"]);
-const DEFAULT_TRANSCODE = Object.freeze({ crf: 23, preset: "veryfast" });
+const DEFAULT_TRANSCODE = Object.freeze({ crf: 19, preset: "fast" });
 
 /** Validates the quality-profile transcode options; unknown presets/CRFs fall back to the standard profile values. */
 function normalizeTranscodeOptions(options) {

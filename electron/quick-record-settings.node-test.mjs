@@ -20,7 +20,7 @@ test("defaults preserve the previous recorder exactly: original resolution, 30fp
   assert.equal(Object.hasOwn(resolved, "videoBitsPerSecond"), false, "resolve never pretends a final bitrate before the actual output size is known");
   assert.deepEqual(resolved.bitrateExamples.map((entry) => [entry.label, entry.videoBitsPerSecond]), [["1080p", 6_000_000], ["2K", 10_000_000], ["4K", 20_000_000], ["8K", 67_000_000]]);
   assert.equal(resolved.audioBitsPerSecond, 128_000);
-  assert.deepEqual(resolved.transcode, { preset: "veryfast", crf: 23 });
+  assert.deepEqual(resolved.transcode, { preset: "fast", crf: 19 });
   assert.equal(resolved.summary, "原始 · 30fps · 标准");
   assert.equal(settings.resolveRecordSettings(undefined).summary, "原始 · 30fps · 标准");
 });
@@ -70,13 +70,13 @@ test("quality profiles map to real recording bitrates and H.264 CRF/preset choic
   const standard = settings.resolveRecordSettings({ quality: "standard", fps: 30 });
   assert.equal(standard.baseVideoBitsPerSecond, 6_000_000);
   assert.equal(standard.referenceVideoBitsPerSecond, 6_000_000);
-  assert.deepEqual(standard.transcode, { preset: "veryfast", crf: 23 });
+  assert.deepEqual(standard.transcode, { preset: "fast", crf: 19 });
   const high = settings.resolveRecordSettings({ quality: "high", fps: 30 });
   assert.equal(high.baseVideoBitsPerSecond, 12_000_000);
   assert.equal(high.referenceVideoBitsPerSecond, 12_000_000);
-  assert.deepEqual(high.transcode, { preset: "fast", crf: 20 });
-  assert.equal(settings.QUALITY_PROFILES.high.preset, "fast");
-  assert.equal(settings.QUALITY_PROFILES.high.crf, 20);
+  assert.deepEqual(high.transcode, { preset: "medium", crf: 17 });
+  assert.equal(settings.QUALITY_PROFILES.high.preset, "medium");
+  assert.equal(settings.QUALITY_PROFILES.high.crf, 17);
   const small = settings.resolveRecordSettings({ quality: "small", fps: 30 });
   assert.equal(small.baseVideoBitsPerSecond, 3_000_000);
   assert.equal(small.referenceVideoBitsPerSecond, 3_000_000);
@@ -159,9 +159,9 @@ test("final bitrate follows ACTUAL output pixels, not the chosen cap name; setti
   assert.ok(raw8kHigh60 > 150_000_000);
   assert.equal(settings.computeVideoBitsPerSecond({ quality: "high", fps: 60, width: 7680, height: 4320 }), settings.MAX_VIDEO_BITS_PER_SECOND);
   // Transcode presets/CRFs do not change with resolution or bitrate.
-  assert.deepEqual(settings.resolveRecordSettings({ resolution: "2160p", fps: 30, quality: "high" }).transcode, { preset: "fast", crf: 20 });
+  assert.deepEqual(settings.resolveRecordSettings({ resolution: "2160p", fps: 30, quality: "high" }).transcode, { preset: "medium", crf: 17 });
   assert.deepEqual(settings.resolveRecordSettings({ resolution: "4320p", fps: 60, quality: "small" }).transcode, { preset: "veryfast", crf: 26 });
-  assert.deepEqual(settings.resolveRecordSettings({ resolution: "2160p", fps: 30, quality: "standard" }).transcode, { preset: "veryfast", crf: 23 });
+  assert.deepEqual(settings.resolveRecordSettings({ resolution: "2160p", fps: 30, quality: "standard" }).transcode, { preset: "fast", crf: 19 });
 });
 
 test("store persists new high-resolution ids across reloads", (t) => {
