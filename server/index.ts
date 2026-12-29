@@ -422,6 +422,7 @@ import { createConfigRoutes } from "./routes/config.ts";
 import { createInstanceRoutes } from "./routes/instances.ts";
 
 import { createMcpServerRoutes } from "./routes/mcp-servers.ts";
+import { ensureBuiltinMemoryEternal } from "./mcp/builtin-memory-eternal.ts";
 import { teamAdminSummary } from "./cloud/cloud-team-admin.ts";
 import { createSetupImportRoutes } from "./routes/setup-import.ts";
 import { createComputerRoutes } from "./routes/computers.ts";
@@ -1181,7 +1182,16 @@ void (async () => {
 })();
 
 // Before the new-bot default is read: a saved default may name the engine.
-await retryComputerEngineMove(); mcpServersHost.boot();
+await retryComputerEngineMove();
+// Built-in Memory Eternal: bundled desktop installs get the long-term memory MCP server without manual setup.
+try {
+  if (ensureBuiltinMemoryEternal({ cfg, persist: persistMcpServers, resourcesPath: process.env.MB_RESOURCES_PATH, execPath: process.execPath, env: process.env })) {
+    console.log("[memory-eternal] built-in MCP server is ready");
+  }
+} catch (error) {
+  console.warn(`[memory-eternal] built-in MCP setup failed: ${error instanceof Error ? error.message : String(error)}`);
+}
+mcpServersHost.boot();
 if (store.needsSeed()) await Promise.race([cloudCreditStarted, new Promise(resolve => setTimeout(resolve, 15_000).unref())]);
 if (store.needsSeed()) { firstEngineRead(); await refreshUnsetModelSelections(); }
 else state.enginesRead = registry.readAtStart(enginesByUse([cfg.defaultModelSelection, ...store.bots.map((bot) => bot.modelSelection)]), firstEngineRead).then(async ({ engines, changed }) => {

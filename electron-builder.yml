@@ -128,6 +128,11 @@ extraResources:
   # of the app that listens off this machine, and it stays off until asked
   - from: dist-companion
     to: companion
+  # Built-in Memory Eternal runtime (MIT): the bundled web/API service and MCP stdio server.
+  - from: third_party/memory-eternal
+    to: memory-eternal
+  - from: third_party/memory-eternal/LICENSE
+    to: licenses/memory-eternal-LICENSE.txt
   - from: skills
     to: skills
   - from: dist-native/android-platform-tools

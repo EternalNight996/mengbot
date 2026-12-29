@@ -41,6 +41,7 @@ import { createOrganizationEntry, isOrganizationDeepLink, takeOrganizationDeepLi
 import { configureUserDataDir, registerSiteDomainIpc } from "./site-domain-main.mjs";
 import { windowBackground, windowChromeOptions } from "./window-chrome.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
+import { startMemoryEternal } from "./memory-eternal.mjs";
 import { createStartupScreen } from "./startup-screen.mjs";
 import { createSystemTray } from "./system-tray.mjs";
 import { trayText } from "./tray-text.mjs";
@@ -4073,6 +4074,11 @@ registerSiteDomainIpc(ipcMain);
     page: event => senderIsLocal(event) ? "local" : cloudPageAsking(event) ?? (workspaceSenderAllowed(event, mainWindow?.webContents, environmentsState, rendererOrigin()) ? "server" : null) });
   // The saved language, once the settings are readable (the tray was made before them).
   desktopTray?.setLabels(trayText(desktopLanguageTag()));
+  // Built-in Memory Eternal: reuse a healthy local instance (DSH/Chatbot) or start the bundled service for the memory workbench page.
+  memoryEternalService = await startMemoryEternal({ resourcesPath: process.resourcesPath, env: process.env, log: (line) => slog(line) }).catch((error) => {
+    slog(`memory-eternal startup failed: ${error?.message ?? error}`);
+    return null;
+  });
   talk.start({ globalShortcut, screen, prefs: desktopPrefs, remote: () => Boolean(desktopRemoteAccess), away: () => homeWindow.current().kind !== "computer", starting: () => !serverReady, localRequest: localServerRequest, dataDir: () => runningDataDir });
   // Before the window, so the harness has the CUA descriptor on first render.
   cuaReady =
@@ -4229,7 +4235,10 @@ const requestSignalQuit = () => {
 process.once("SIGINT", requestSignalQuit);
 process.once("SIGTERM", requestSignalQuit);
 
+let memoryEternalService = null;
+
 app.on("before-quit", (e) => {
+  try { memoryEternalService?.stop?.(); } catch {}
   talk.close();
   jarvisOrb.close();
   mengbotAccountClient.close();
