@@ -237,7 +237,7 @@ export function WorkbenchEditor({ initial, lockId = false, authorName = "", onCl
     }
   };
 
-  const useNow = async () => {
+  const applyNow = async () => {
     if (busy) return;
     const saved = await save();
     if (!saved) return;
@@ -354,7 +354,7 @@ export function WorkbenchEditor({ initial, lockId = false, authorName = "", onCl
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => void useNow()} disabled={busy !== null} className={primaryClass} data-workbench-editor-use>
+            <button type="button" onClick={() => void applyNow()} disabled={busy !== null} className={primaryClass} data-workbench-editor-use>
               {busy === "use" ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}立即使用</button>
             <button type="button" onClick={() => void copyJson()} disabled={busy !== null} className={buttonClass} data-workbench-editor-copy>
               <Copy size={14} aria-hidden="true" />复制 JSON</button>
@@ -586,7 +586,7 @@ export function WorkbenchEditor({ initial, lockId = false, authorName = "", onCl
           <span className="mr-auto text-[12px] text-ink-tertiary">保存后仅本机可用；提交审核通过后才会进入商城并显示「社区 · 作者」标识。</span>
           <button type="button" onClick={() => void save()} disabled={busy !== null} className={buttonClass} data-workbench-editor-save>
             {busy === "save" ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}保存草稿</button>
-          <button type="button" onClick={() => void useNow()} disabled={busy !== null} className={primaryClass} data-workbench-editor-use-footer>
+          <button type="button" onClick={() => void applyNow()} disabled={busy !== null} className={primaryClass} data-workbench-editor-use-footer>
             <Check size={14} aria-hidden="true" />保存并立即使用</button>
         </footer>
       </div>
