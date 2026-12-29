@@ -10,6 +10,7 @@ import type { TurnDigest } from "./digest.ts";
 import type { BotAvatarCrop, MascotFaceColor } from "./bot-avatar.ts";
 import type { BotBodyId } from "./bot-body.ts";
 import type { ReplyStyle } from "./reply-style.ts";
+import type { WorkMode } from "./work-mode.ts";
 import type { BotGear } from "./gear.ts";
 import type { CredentialTargetId, CUSTOM_SECRET_TARGET, SecretDelivery } from "./credential-request.ts";
 import type { TeamSetupRequest } from "./team-setup.ts"; import type { DefaultBotFields, HelperIntroField } from "./default-bot.ts";
@@ -379,6 +380,9 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   speakReplies?: boolean;
   /** How replies are shaped. Absent = "default". */
   replyStyle?: ReplyStyle;
+  /** Working mode: standard (terminal coding agent), chat (web Q&A only) or minimal (shell + image read baseline).
+   *  Absent = "standard". */
+  workMode?: WorkMode;
   /** This bot's own voice id, so a room of bots doesn't sound like one person. */
   voice?: string;
   /** Whether this bot may send voice notes. Absent/true = allowed; false

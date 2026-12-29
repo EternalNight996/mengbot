@@ -5,6 +5,7 @@ export const LAST_BOT_SECTION_KEY = "mengbot.lastBotSection.v1";
 export const BOT_SETTINGS_SECTION_IDS: readonly BotSettingsSection[] = [
   "overview",
   "identity",
+  "workMode",
   "slack",
   "soul",
   "skills",

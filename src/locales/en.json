@@ -5166,6 +5166,16 @@
   "botSettings.visibility.title": "Who can see it",
   "botSettings.sections.overview": "Overview",
   "botSettings.sections.identity": "Identity",
+  "botSettings.sections.workMode": "Work mode",
+  "botSettings.workMode.title": "Work mode",
+  "botSettings.workMode.subtitle": "Decides what this bot can do, and which skills and workflows it loads by default.",
+  "botSettings.workMode.saving": "Saving…",
+  "botSettings.workMode.standard.title": "Standard",
+  "botSettings.workMode.standard.description": "Terminal coding agent that can read and write files, run terminal commands and search the web; development skills and workflows are loaded by default.",
+  "botSettings.workMode.chat.title": "Chat only",
+  "botSettings.workMode.chat.description": "Keeps web search and web reading only: no reading or writing files, no running commands and no skills.",
+  "botSettings.workMode.minimal.title": "Minimal",
+  "botSettings.workMode.minimal.description": "Keeps only the terminal and image reading, with a fixed prompt; suited to tests and comparisons.",
   "botSettings.sections.soul": "Soul",
   "botSettings.identity.name": "Name",
   "botSettings.identity.title": "Title",
@@ -10101,7 +10111,3 @@
   "videoAssembly.job.emptyHint": "Choose footage and press the action button. Real status, measured progress and the produced files appear here.",
   "workbench.market.source.community": "Community"
 }
-
-
-
-

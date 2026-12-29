@@ -74,6 +74,7 @@ export interface PanelTarget {
 const SECTION_TARGET: Record<BotSettingsSection, PanelTarget> = {
   overview: { tab: "details" },
   identity: { tab: "details" },
+  workMode: { tab: "details" },
   slack: { tab: "details" },
   soul: { tab: "details", page: "settings", anchor: "instructions", editInstructions: true },
   skills: { tab: "library", page: "skills" },

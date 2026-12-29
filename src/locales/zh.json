@@ -5006,6 +5006,16 @@
   "botSettings.visibility.title": "谁可以查看",
   "botSettings.sections.overview": "概览",
   "botSettings.sections.identity": "身份",
+  "botSettings.sections.workMode": "工作模式",
+  "botSettings.workMode.title": "工作模式",
+  "botSettings.workMode.subtitle": "决定这个机器人能做什么，以及默认加载哪些技能与工作流。",
+  "botSettings.workMode.saving": "保存中…",
+  "botSettings.workMode.standard.title": "标准",
+  "botSettings.workMode.standard.description": "终端编码 agent，可读写文件、执行终端命令、联网检索，默认加载开发技能与工作流。",
+  "botSettings.workMode.chat.title": "纯聊天",
+  "botSettings.workMode.chat.description": "只保留联网搜索与网页阅读，不读写文件、不运行命令、不加载技能。",
+  "botSettings.workMode.minimal.title": "极简",
+  "botSettings.workMode.minimal.description": "只保留终端与读图，固定提示词，适合测试与对比。",
   "botSettings.sections.soul": "SOUL",
   "botSettings.identity.name": "名称",
   "botSettings.identity.title": "头衔",
@@ -10101,7 +10111,3 @@
   "videoAssembly.job.emptyHint": "选择素材并点击操作按钮，真实状态、实测进度和产出的文件会显示在这里。",
   "workbench.market.source.community": "社区"
 }
-
-
-
-

@@ -4,6 +4,7 @@ import { join } from "node:path"; import { isDeepStrictEqual } from "node:util";
 import { OwnedFile, writeFileAtomic } from "./atomic.ts"; import { saveSoon } from "./save-batch.ts"; import { discardNativeLog } from "./drivers/native.ts";
 import { commitRegistryChange, keptRevocation, saveRegistryFor, touchesPermissions } from "./registry-save.ts";
 import { parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts"; import { grantScopedApps } from "../shared/connector-scopes.ts";
+import { isWorkMode } from "../shared/work-mode.ts";
 import { isGearId } from "../shared/gear.ts";
 import { reorderStable } from "../shared/bot-order.ts";
 import { botOwner, chiefConflict, chiefScope, ownerEmail } from "../shared/bot-owner.ts";
@@ -1422,7 +1423,7 @@ export class Store {
       Pick<
         BotRecord,
         "name" | "title" | "description" | "soul" | "color" | "mascotExpression" | "mascotBody" | "mascotFaceColor" | "modelSelection" | "section" | "cwd" | "visibility" | "toolScope" | "createdBy" | "reportsTo"
-        | "clientKind" | "clientWorkspace" | "migratedFrom"
+        | "clientKind" | "clientWorkspace" | "migratedFrom" | "workMode"
       >
     > = {},
     opts: {
@@ -1433,6 +1434,7 @@ export class Store {
   ): BotRecord {
     const toolScope = parseToolScope(profile.toolScope);
     if (!toolScope.ok) throw new Error(toolScope.error);
+    if (profile.workMode !== undefined && !isWorkMode(profile.workMode)) throw new Error("workMode must be standard, chat, or minimal");
     this.rememberSections([profile.section]);
     const name = profile.name?.trim() || pickBotName(this.bots.map((b) => b.name), typeof this.initialLanguage === "function" ? this.initialLanguage() : this.initialLanguage);
     const section = sectionKey(profile.section);
@@ -1456,6 +1458,7 @@ export class Store {
       // Restricted from its first frame: no one else is ever told it exists.
       ...(profile.visibility && profile.visibility !== "everyone" ? { visibility: structuredClone(profile.visibility) } : {}),
       ...(toolScope.scope ? { toolScope: toolScope.scope } : {}),
+      ...(profile.workMode ? { workMode: profile.workMode } : {}),
       unread: false,
       modelSelection: assigned.selection,
       ...(assigned.assignment ? { modelAssignment: assigned.assignment } : {}),
@@ -1670,6 +1673,11 @@ export class Store {
   patchBot(id: string, patch: Partial<BotRecord>): BotRecord | null {
     const bot = this.bot(id);
     if (!bot) return null;
+    if (Object.hasOwn(patch, "workMode")) {
+      if (patch.workMode !== undefined && !isWorkMode(patch.workMode)) {
+        throw new Error("workMode must be standard, chat, or minimal");
+      }
+    }
     if (patch.connectorTools !== undefined) {
       const parsed = parseConnectorTools(patch.connectorTools);
       if (!parsed.ok) throw new Error(parsed.error);

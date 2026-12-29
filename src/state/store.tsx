@@ -324,6 +324,8 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" |
   speakReplies?: boolean;
   replyStyle?: import("../../shared/wire").WireBot["replyStyle"];
   gear?: import("../../shared/wire").WireBot["gear"];
+  /** Which working instructions and tool baseline this bot runs with; absent means "standard". */
+  workMode?: import("../../shared/work-mode").WorkMode;
   voice?: string;
   voiceNotes?: boolean; xResearch?: boolean;
   memoryEnabled?: boolean;
@@ -567,6 +569,7 @@ export type AppSettingsSection =
 export type BotSettingsSection =
   | "overview"
   | "identity"
+  | "workMode"
   | "slack"
   | "soul"
   | "skills"

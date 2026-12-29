@@ -3,8 +3,10 @@
 import { loadBundledSkills, mergeSkills, loadUserSkills } from "../skill/skill-library.ts";
 import { join } from "node:path";
 import { DATA_DIR, saveConfig } from "../config.ts";
-import { store, cfg } from "./context.ts";
+import { store, cfg, registry } from "./context.ts";
 import { parseToolScope } from "../../shared/tool-scope.ts";
+import { parseWorkMode } from "../../shared/work-mode.ts";
+import { workModeEffectiveScope } from "../../shared/work-mode-tools.ts";
 import { stallLimitMs } from "../turn/turn-watchdog.ts";
 import { listStagedSkillWrites, rejectStagedSkillWrite, getStagedSkillWrite, applyStagedSkillWrite } from "../skills.ts";
 import { appendDecision } from "../decision-log.ts";
@@ -23,7 +25,25 @@ export function toolScopeForTurn(botId: string) {
   if (!bot) throw Object.assign(new Error("no such bot"), { status: 404 });
   const parsed = parseToolScope(bot.toolScope);
   if (!parsed.ok) throw Object.assign(new Error("This bot's tool selection is invalid. Open Access settings and save a valid selection before starting a turn."), { status: 409, code: "tool_scope" });
-  return parsed.scope;
+  const mode = parseWorkMode(bot.workMode);
+  if (mode === "standard") return parsed.scope;
+  // chat / minimal: the mode's native tool list intersected with the owner's selection. An engine that cannot
+  // enforce the narrowed native tools fails this turn up front (409) — it never falls back to every tool.
+  const effective = workModeEffectiveScope(mode, parsed.scope, registry.get(bot.modelSelection.instanceId)?.driverKind);
+  if (!effective.ok) throw Object.assign(new Error(effective.error), { status: 409, code: effective.code });
+  return effective.scope;
+}
+
+/** The engine-native tool names a chat/minimal turn keeps after intersecting with the owner's selection; undefined = standard. */
+export function workModeToolsForTurn(botId: string, driverKind?: string): string[] | undefined {
+  const bot = store.bot(botId);
+  if (!bot) return undefined;
+  const mode = parseWorkMode(bot.workMode);
+  if (mode === "standard") return undefined;
+  const parsed = parseToolScope(bot.toolScope);
+  if (!parsed.ok) return [];
+  const effective = workModeEffectiveScope(mode, parsed.scope, driverKind ?? registry.get(bot.modelSelection.instanceId)?.driverKind);
+  return effective.ok ? effective.tools : [];
 }
 
 export const toolMessageByItem = new Map<string, string>();

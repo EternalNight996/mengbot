@@ -69,7 +69,10 @@ import { noteSpend, spendState, takeSpendAlert, spendAlertText, assertWithinBudg
 import { buildSpendNotification, buildNoticeNotification, buildNotification, type Notification } from "../notify.ts";
 import { ProviderAuthSessions } from "../provider/provider-auth-sessions.ts";
 import { createMcpServersHost } from "../host/mcp-servers-host.ts";
-import { persistMcpServers, TURN_STALL_MS, TOOL_STALL_MS, toolScopeForTurn, availableSkills } from "./skills.ts";
+import { persistMcpServers, TURN_STALL_MS, TOOL_STALL_MS, toolScopeForTurn, workModeToolsForTurn, availableSkills } from "./skills.ts";
+import { parseWorkMode } from "../../shared/work-mode.ts";
+import { nativeCodingPromptForDriver } from "../../shared/work-mode-tools.ts";
+import { builtinPlaybookInstructions } from "../work-modes/playbooks.ts";
 import { botBox } from "../bot-box/boot.ts";
 import { McpOAuthManager } from "../mcp/mcp-oauth.ts";
 import { isCardOwnerLive } from "../host/mcp-sign-in-cards.ts";
@@ -3559,6 +3562,7 @@ export async function beginTurn(
           ...(skillAuthoring ? ["skillAuthoring"] : []),
         ],
         skills,
+        parseWorkMode(bot.workMode),
       );
       if (phoneOffered) integrations.phone = phoneIntegration(bot.id, threadId, dispatchClaimId);
       if (bot.composio !== false && composio.configured(cfg) && instance.adapter.capabilities.composioMcp === true) {
@@ -3583,7 +3587,7 @@ export async function beginTurn(
       const skillInstructions = renderSkillInstructions(selectedSkills, {
         includeRoot: worksInWorkspace,
       });
-      const packagePlaybooks = installedPlaybookInstructions(providerText, bot.playbooks);
+      const packagePlaybooks = installedPlaybookInstructions(providerText, bot.playbooks) + builtinPlaybookInstructions(providerText, parseWorkMode(bot.workMode));
       // A legacy task with a live provider session pins to null, since moving it breaks resume; a Cloud guest's conversation pins its own private folder.
       const pinnedCwd =
         privateWorkspace
@@ -4066,7 +4070,8 @@ export async function beginTurn(
         { id: "webhook", label: "Webhook provenance", text: opts?.automationSource === "webhook" ? WEBHOOK_PROMPT : opts?.automationSource === "api" ? BOT_API_PROMPT : "" },
         { id: "automation-reply", label: "Automation reply", text: opts?.automationSource && automationReports.reportsElsewhere(threadId) ? AUTOMATION_REPLY_PROMPT : "" },
         { id: "mentions", label: "Mentions", text: (tagged.length ? `The user named these existing teammates: ${tagged.map(b => `${peerName(b.name)} (${b.id})`).join(", ")}. Use coordinate_bots when their contribution is needed; do not substitute native helper agents for these bots.` : "") + placesElsewhere.mentioned(providerText, store.bots) },
-      ].filter((part) => (apiFenced ? BOT_API_PARTS.has(part.id) : !confined || READ_AND_DRAFT_PARTS.has(part.id))), integrations.agents, { replyStyle: liveBot?.replyStyle ?? bot.replyStyle });
+      ].filter((part) => (apiFenced ? BOT_API_PARTS.has(part.id) : !confined || READ_AND_DRAFT_PARTS.has(part.id))), integrations.agents,
+      { replyStyle: liveBot?.replyStyle ?? bot.replyStyle, workMode: parseWorkMode((liveBot ?? bot).workMode), nativeCodingPrompt: nativeCodingPromptForDriver(instance.driverKind) });
       turnPromptBytes.set(threadId, { stable: Buffer.byteLength(prompt.stable), volatile: Buffer.byteLength(prompt.volatile) });
       // Recall rides in front of this turn's message, never the system prompt, whose volatile half is re-sent whole on any change.
       const recalled = autoRecallPrompt(bot, threadId, resolvedImages.text, {
@@ -4100,6 +4105,7 @@ export async function beginTurn(
         approvalMode: approvalModeForTurn(bot, commsDepth > 0, threadId),
         approvalModeNow: () => liveApprovalMode(bot, threadId, commsDepth > 0),
         toolScope,
+        workModeTools: workModeToolsForTurn(bot.id, instance.driverKind),
         ...(guestConfined ? { guestConfined: true, confinedWhy: botApiThread(threadId) ? BOT_API_REFUSAL : confinedWhy(threadId) } : {}),
         model,
         effort,
@@ -4590,16 +4596,19 @@ export async function runClaimedGroupMemberTurn(
   const ocrImages = readsImagesAsText ? [...burstImages, ...resolvedLatestImages.images] : [];
   const ocrBlock = ocrImages.length > 0 ? await turnImageOcrText(cfg, ocrImages) : "";
   const skills = availableSkills(), phoneOffered = usbPhoneOffered(instance, skills);
+  const roomWorkMode = parseWorkMode(bot.workMode);
   const selectedSkills = mergeSkills(
     selectBundledSkills(
       roomContext,
       phoneOffered ? ["phoneMcp"] : [],
       skills,
+      roomWorkMode,
     ),
     selectBundledSkills(
       latestUser?.text ?? "",
       skillAuthoring ? ["skillAuthoring"] : [],
       skills,
+      roomWorkMode,
     ),
   );
   if (phoneOffered) integrations.phone = phoneIntegration(bot.id, threadId, internalGeneration);
@@ -4988,8 +4997,8 @@ export async function runClaimedGroupMemberTurn(
     { id: "memory", label: "Memory", text: roomMemory ? `\n${roomMemory.trim()}` : "" },
     { id: "skills", label: "Skills index", text: workspace ? skillsHost.skillsIndex(bot, threadId, instance) : "" },
     { id: "skill-instructions", label: "Skill instructions", text: renderSkillInstructions(selectedSkills, { includeRoot: Boolean(workspace) }) },
-    { id: "playbooks", label: "Playbooks", text: installedPlaybookInstructions(text, bot.playbooks) },
-  ], integrations.agents);
+    { id: "playbooks", label: "Playbooks", text: installedPlaybookInstructions(text, bot.playbooks) + builtinPlaybookInstructions(text, roomWorkMode) },
+  ], integrations.agents, { workMode: parseWorkMode(readyBot.workMode), nativeCodingPrompt: nativeCodingPromptForDriver(instance.driverKind) });
 
   // Claim /learn only after setup succeeded, so a failed first responder does not consume it.
   if (skillAuthoring) skillAuthoringClaim.claimed = true;
@@ -5131,6 +5140,7 @@ export async function runClaimedGroupMemberTurn(
           : {}),
         approvalMode: turnApprovalMode,
         toolScope: roomToolScope,
+        workModeTools: workModeToolsForTurn(readyBot.id, instance.driverKind),
         ...(roomGuestConfined ? { guestConfined: true, confinedWhy: confinedWhy(threadId) } : {}),
         system: roomSystem.text,
         systemStable: roomSystem.stable,

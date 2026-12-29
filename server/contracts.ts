@@ -136,6 +136,10 @@ export interface SendTurnInput {
   approvalModeNow?: () => ApprovalMode;
   /** Fresh owner selection, independent of execution approval and resume state. */
   toolScope?: ToolScope;
+  /** Work-mode native tool restriction (chat/minimal only), already intersected with the owner's tool selection:
+   *  the engine's own built-in tool names that stay available this turn (empty = none). Drivers that can enforce it
+   *  (Claude Code `--tools`) consume it; every other driver rejects the narrowed toolScope instead of widening it. */
+  workModeTools?: string[];
   /** A guest turn: no shell or command execution, no reads outside its folder. Sent only to drivers whose guestTurns is "confined". */
   guestConfined?: boolean;
   /** Why this turn is confined, in the owner's words, for a refusal to end with. */

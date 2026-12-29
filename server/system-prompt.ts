@@ -10,6 +10,8 @@ import type { ConnectorToolGrant } from "../shared/wire.ts";
 import { loginLabel, type LoginPlace } from "../shared/logins.ts";
 import { isConversational, type ReplyStyle } from "../shared/reply-style.ts";
 import { REPLY_HABITS_PROMPT } from "./reply-habits.ts";
+import { workModePromptPart } from "./work-modes/prompt.ts";
+import type { WorkMode } from "../shared/work-mode.ts";
 
 export type PromptPart = { id: string; label: string; text: string };
 export type PromptSection = PromptPart & { bytes: number };
@@ -77,17 +79,25 @@ export function buildSystemPrompt(
   soul: string,
   parts: PromptPart[],
   agents?: { env?: Record<string, string | undefined> },
-  opts?: { replyStyle?: ReplyStyle },
+  opts?: { replyStyle?: ReplyStyle; workMode?: WorkMode; nativeCodingPrompt?: boolean },
 ): { text: string; sections: PromptSection[]; stable: string; volatile: string } {
-  const ordered: PromptPart[] = [
+  const workMode = opts?.workMode;
+  const nonStandard = workMode === "chat" || workMode === "minimal";
+  // The work-mode section is stable (cacheable) and sits right after the persona, before the soul.
+  const modePart: PromptPart[] = workMode === undefined ? [] : [workModePromptPart(workMode, { nativeCodingPrompt: opts?.nativeCodingPrompt === true })];
+  const all: PromptPart[] = [
     { id: "persona", label: "Identity", text: persona },
-    { id: "soul", label: "Standing instructions (SOUL.md)", text: soulSystemPrompt(soul) },
+    ...modePart,
+    { id: "soul", label: "Standing instructions (SOUL.md)", text: nonStandard ? "" : soulSystemPrompt(soul) },
     // Right after the soul: on a direct turn, ahead of every section that names a tool.
     { id: "tool-bridge", label: "Tool search", text: agentsToolBridged(agents) ? AGENTS_TOOL_BRIDGE_PROMPT : "" },
     { id: "reply-style", label: "Reply style", text: replyStylePrompt(opts?.replyStyle) },
     ...parts,
     { id: "reply-habits", label: "How to reply", text: REPLY_HABITS_PROMPT },
   ];
+  // Non-standard modes keep only the minimal persona, the mode prompt, the tool bridge and harmless reply rules:
+  // no soul, memory, skills index, bundled skill instructions, playbooks, gear or computer/desktop prompts.
+  const ordered = nonStandard ? all.filter((part) => NON_STANDARD_SECTION_IDS.has(part.id)) : all;
   const sections = ordered
     .filter((part) => part.text.length > 0)
     .map((part) => ({ ...part, bytes: Buffer.byteLength(part.text, "utf8") }));
@@ -95,6 +105,11 @@ export function buildSystemPrompt(
     sections.filter((section) => VOLATILE_SECTIONS.has(section.id) === volatile).map((section) => section.text).join("");
   return { text: sections.map((section) => section.text).join(""), sections, stable: halves(false), volatile: halves(true) };
 }
+
+/** PromptPart ids a chat/minimal turn may keep; everything else (soul, memory, skills, playbooks, gear, computer…) is dropped. */
+const NON_STANDARD_SECTION_IDS: ReadonlySet<string> = new Set([
+  "persona", "work-mode", "tool-bridge", "reply-style", "reply-habits", "webhook",
+]);
 
 // "box" is Boat's persisted kind literal.
 export type ComputerPromptKind = "vm-private" | "vm-shared" | "box" | "vps" | "local";

@@ -10,6 +10,7 @@ import { OverviewSection } from "./bot-settings/OverviewSection";
 import { ClientEmployeeCard } from "./ClientEmployeeCard";
 import { isClientEmployee } from "../../shared/client-employee";
 import { IdentitySection } from "./bot-settings/IdentitySection";
+import { WorkModeSection } from "./bot-settings/WorkModeSection";
 import { SlackSection } from "./bot-settings/SlackSection";
 import { useSlackManagementUrl } from "./bot-settings/useSlackManagement";
 import { SoulSection } from "./bot-settings/SoulSection";
@@ -136,6 +137,8 @@ export function BotSettingsDialog({ bot, overlay = false }: {
         );
       case "soul":
         return <SoulSection bot={bot} patch={derived.patch} />;
+      case "workMode":
+        return <WorkModeSection bot={bot} />;
       case "slack":
         return slackUrl ? <SlackSection managementUrl={slackUrl} /> : null;
       case "skills":
