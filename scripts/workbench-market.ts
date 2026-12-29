@@ -11,11 +11,8 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { writeFileAtomic } from "../server/atomic.ts";
 import { serverVersion } from "../server/environment.ts";
-import { officialWorkbenchCopy } from "../server/workbench/official.ts";
 import { buildWorkbenchMarketChannel, signWorkbenchRelease } from "../server/workbench/publish.ts";
-import { validateWorkbenchPackage, type WorkbenchHostFacts } from "../shared/workbench/contract.ts";
 import { workbenchHostFacts } from "../shared/workbench/host.ts";
-import { createOfficialWorkbenchPackages } from "../shared/workbench/official.ts";
 
 const SIGNING_KEY_ENV = "MB_WORKBENCH_SIGNING_KEY";
 const SIGNING_KEY_FILE_ENV = "MB_WORKBENCH_SIGNING_KEY_FILE";
@@ -71,14 +68,6 @@ function readManifest(path: string): unknown {
   return JSON.parse(readFileSync(resolve(path), "utf8"));
 }
 
-function officialManifests(facts: WorkbenchHostFacts): unknown[] {
-  return createOfficialWorkbenchPackages(officialWorkbenchCopy).map((candidate) => {
-    const checked = validateWorkbenchPackage(candidate, facts);
-    if (!checked.ok) throw new Error("The bundled official manifest failed validation.");
-    return checked.value;
-  });
-}
-
 function main(): void {
   const argv = process.argv.slice(2);
   if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") {
@@ -113,7 +102,7 @@ function main(): void {
   let manifests: unknown[];
   if (args.command === "build-official") {
     if (args.manifests.length !== 0) throw new Error("build-official does not take --manifest.");
-    manifests = officialManifests(facts);
+    throw new Error("No official workbenches are bundled anymore; pass --manifest with build to publish a workbench.");
   } else {
     manifests = args.manifests.map(readManifest);
   }

@@ -1,5 +1,5 @@
 // The host's authoritative installed workbench registry (official packages only in phase 1).
-import { createOfficialWorkbenchRegistry } from "../../shared/workbench/registry.ts";
+import { createWorkbenchRegistry } from "../../shared/workbench/registry.ts";
 import { workbenchHostFacts } from "../../shared/workbench/host.ts";
 import { serverVersion } from "../environment.ts";
 import { OFFICIAL_SHORT_VIDEO_COPY } from "./official-copy.ts";
@@ -21,5 +21,5 @@ export function officialWorkbenchCopy(key: string): string {
   return OFFICIAL_COPY[key] ?? key;
 }
 
-/** Shared by the launch route and every turn, so both resolve the same installed manifest. */
-export const workbenchRegistry = createOfficialWorkbenchRegistry(workbenchHostFacts(serverVersion()), officialWorkbenchCopy);
+/** The official short-video workbench was retired; production resolves no bundled workbench packages. */
+export const workbenchRegistry = createWorkbenchRegistry(workbenchHostFacts(serverVersion()));

@@ -6,6 +6,7 @@ import type { WorkbenchRegistry, WorkbenchResolveResult } from "../../shared/wor
 import { canonicalJson } from "../../shared/package-format.ts";
 import { effectiveInstalledActive, type WorkbenchStore, type WorkbenchStoreSnapshot } from "./store.ts";
 import type { WorkbenchDraftsStore } from "./drafts.ts";
+import { isRetiredWorkbenchId } from "../../shared/workbench/retired.ts";
 
 export interface WorkbenchCatalogEntry {
   manifest: WorkbenchPackage;
@@ -70,7 +71,7 @@ export class WorkbenchCatalog implements WorkbenchCatalogPort {
       }
     }
     for (const id of [...installed.keys()].sort()) {
-      if (builtinIds.has(id)) continue;
+      if (builtinIds.has(id) || isRetiredWorkbenchId(id)) continue;
       const record = installed.get(id)!;
       const active = effectiveInstalledActive(record, undefined);
       if (!active) continue;
@@ -84,7 +85,7 @@ export class WorkbenchCatalog implements WorkbenchCatalogPort {
     }
     // Locally authored community drafts: only where no built-in or installed market record already owns the id.
     for (const local of this.drafts?.active() ?? []) {
-      if (builtinIds.has(local.id) || installed.has(local.id)) continue;
+      if (builtinIds.has(local.id) || installed.has(local.id) || isRetiredWorkbenchId(local.id)) continue;
       entries.push({ manifest: local.manifest, origin: "local", active: true });
     }
     return entries;
@@ -99,6 +100,7 @@ export class WorkbenchCatalog implements WorkbenchCatalogPort {
   }
 
   resolveBound(id: string, version: string): WorkbenchResolveResult {
+    if (isRetiredWorkbenchId(id) && !this.builtins.has(id)) return { ok: false, error: `Workbench "${id}" has been retired and can no longer run.` };
     const loaded = this.store.snapshot();
     // With structurally unreadable installed state, only the bundled catalog can be trusted. The
     // installed bytes remain quarantined for administrator recovery; they are never executed.

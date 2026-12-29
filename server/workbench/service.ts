@@ -4,6 +4,7 @@ import { compareSemver, parseSemver, type WorkbenchPackage } from "../../shared/
 import type { WorkbenchRegistry } from "../../shared/workbench/registry.ts";
 import { WorkbenchMarketError, type WorkbenchMarketChannel } from "./market.ts";
 import { effectiveInstalledActive, workbenchStoreMessage, workbenchStoreStatus, type WorkbenchStore } from "./store.ts";
+import { isRetiredWorkbenchId } from "../../shared/workbench/retired.ts";
 
 export interface WorkbenchMarketVersionView {
   version: string;
@@ -81,8 +82,10 @@ export function createWorkbenchMarketService(input: {
       } catch (error) {
         return marketFailure(error);
       }
+      // Retired workbenches never reappear through the market, even if an old signed index still lists them.
+      const items = index.items.filter((item) => !isRetiredWorkbenchId(item.id) || builtins.has(item.id));
       const verifiedPreviews = new Map<string, WorkbenchPackage>();
-      await Promise.all(index.items.map(async (item) => {
+      await Promise.all(items.map(async (item) => {
         const local = store.snapshot(); const record = local.ok ? local.snapshot.byId.get(item.id) : undefined;
         const bundled = builtins.resolve(item.id);
         const activePkg = record ? effectiveInstalledActive(record, bundled.ok ? bundled.workbench : undefined)?.installed?.package : undefined;
@@ -92,7 +95,7 @@ export function createWorkbenchMarketService(input: {
         const cached = previews.get(key); if (cached) { verifiedPreviews.set(item.id, cached); return; }
         try { const raw = await channel!.release(item.id, latest.version); const verified = store.verifyRelease(raw, { id: item.id, version: latest.version, rawSha256: latest.rawSha256, bytes: latest.bytes }); if (verified.ok) { previews.set(key, verified.manifest); verifiedPreviews.set(item.id, verified.manifest); } } catch { /* unavailable preview stays unknown, never guessed */ }
       }));
-      const workbenches = index.items.map((item): WorkbenchMarketItemView => {
+      const workbenches = items.map((item): WorkbenchMarketItemView => {
         const record = local.snapshot.byId.get(item.id);
         const bundled = builtins.resolve(item.id);
         const builtin = bundled.ok ? bundled.workbench : undefined;
@@ -137,6 +140,7 @@ export function createWorkbenchMarketService(input: {
     },
 
     async install(id, version) {
+      if (isRetiredWorkbenchId(id) && !builtins.has(id)) return { ok: false, status: 410, code: "workbench_retired", error: "This workbench has been retired." };
       if (!channel) return UNAVAILABLE;
       let raw: Uint8Array;
       try {

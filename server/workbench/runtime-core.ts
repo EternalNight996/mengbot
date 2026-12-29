@@ -3,6 +3,7 @@
 import { workbenchHostFacts } from "../../shared/workbench/host.ts";
 import { createOfficialWorkbenchRegistry, type WorkbenchRegistry } from "../../shared/workbench/registry.ts";
 import { officialWorkbenchCopy } from "./official.ts";
+import { isRetiredWorkbenchId } from "../../shared/workbench/retired.ts";
 import { WorkbenchCatalog } from "./catalog.ts";
 import { createWorkbenchMarketChannel } from "./market.ts";
 import { parseTrustedWorkbenchKeys } from "./release.ts";
@@ -56,7 +57,7 @@ export function createWorkbenchRuntime(input: {
   const drafts = new WorkbenchDraftsStore({
     dataDir: input.dataDir,
     facts,
-    reserved: (id) => builtins.has(id) || (() => { const snap = store.snapshot(); return snap.ok && snap.snapshot.byId.has(id); })(),
+    reserved: (id) => isRetiredWorkbenchId(id) || builtins.has(id) || (() => { const snap = store.snapshot(); return snap.ok && snap.snapshot.byId.has(id); })(),
     ...(input.now ? { now: input.now } : {}),
   });
   const catalog = new WorkbenchCatalog({ builtins, store, drafts });
