@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import { restoreComposerDraft } from "@/lib/drafts";
+import { t } from "@/lib/i18n";
 
 const ENGINE = "claude-3f0c2b1e-9d1a-4c55-8a51-0a3a6f1e2b7c";
 vi.mock("@/state/store", async (importOriginal) => {
@@ -84,7 +85,7 @@ describe("the / menu in the composer", () => {
 
   it("offers built-in commands, skills and plugins at the start of a message, with typed colours", () => {
     fill("/");
-    expect(labels()).toEqual(["/goal", "/learn", "/setup", "/standup", "#automata-playwright", "#jianying"]);
+    expect(labels()).toEqual(["/goal", "/learn", "/setup", "/standup", "#automata-playwright", t("videoAssembly.app.jianying.name")]);
     expect(options().map((option) => option.getAttribute("data-command-kind"))).toEqual(["command", "command", "command", "skill", "plugin", "plugin"]);
     expect([...container.querySelectorAll("[data-command-group]")].map((group) => group.getAttribute("data-command-group"))).toEqual(["command", "skill", "plugin"]);
     expect(container.querySelector("[data-command-trigger]")?.getAttribute("data-command-trigger")).toBe("/");
@@ -100,7 +101,7 @@ describe("the / menu in the composer", () => {
 
   it("offers only skills after a space later in the message, and puts the pick in place", () => {
     const input = fill("write it up with /");
-    expect(labels()).toEqual(["/standup", "#automata-playwright", "#jianying"]);
+    expect(labels()).toEqual(["/standup", "#automata-playwright", t("videoAssembly.app.jianying.name")]);
     flushSync(() => options()[0]!.click());
     expect(input.value).toBe("write it up with /standup ");
     const token = container.querySelector('[data-composer-token="skill"]');
@@ -123,7 +124,7 @@ describe("the / menu in the composer", () => {
 
   it("opens a plugin-only # menu, inserts #plugin in amber and keeps plugins out of the skill slots", () => {
     const input = fill("#");
-    expect(labels()).toEqual(["#automata-playwright", "#jianying"]);
+    expect(labels()).toEqual(["#automata-playwright", t("videoAssembly.app.jianying.name")]);
     expect(options().every((option) => option.getAttribute("data-command-kind") === "plugin")).toBe(true);
     expect(container.querySelector("[data-command-trigger]")?.getAttribute("data-command-trigger")).toBe("#");
     expect(container.querySelector("[data-command-group]")).toBeNull();
@@ -133,6 +134,15 @@ describe("the / menu in the composer", () => {
     const token = container.querySelector('[data-composer-token="plugin"]');
     expect(token?.textContent).toBe("#jianying");
     expect(token?.className).toContain("composer-token-plugin");
+  });
+
+  it("shows the friendly plugin name with the raw #id alias in the menu while still inserting the #id token", () => {
+    fill("#");
+    const jianying = options().find((option) => option.getAttribute("data-command-label") === "#jianying")!;
+    expect(jianying.querySelector(".truncate")?.textContent).toBe(t("videoAssembly.app.jianying.name"));
+    expect(jianying.querySelector("[data-command-alias]")?.textContent).toBe("#jianying");
+    const plain = options().find((option) => option.getAttribute("data-command-label") === "#automata-playwright")!;
+    expect(plain.querySelector("[data-command-alias]")).toBeNull();
   });
 
   it("picking a plugin from the / menu inserts the same #plugin token, and a # skill name stays plain", () => {

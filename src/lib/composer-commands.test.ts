@@ -130,6 +130,18 @@ describe("composer # plugin and #/ keyword tokens", () => {
     expect(slashCommandMatches(rows[2]!, "#JIAN")).toBe(false);
   });
 
+  it("carries a friendly plugin display name without changing the inserted #token, and finds it by that name", () => {
+    const [row] = pluginSlashCommands([{ name: "jianying", description: "剪映 MCP", displayName: "剪映" }]);
+    expect(row).toEqual({ kind: "plugin", id: "jianying", label: "#jianying", description: "剪映 MCP", displayName: "剪映" });
+    expect(slashCommandMatches(row!, "剪映")).toBe(true);
+    expect(slashCommandMatches(row!, "jian")).toBe(true);
+    expect(slashCommandMatches(row!, "其它")).toBe(false);
+    // A friendly name that only repeats the raw #id is dropped; an empty one is ignored.
+    expect(pluginSlashCommands([{ name: "novel", displayName: "#novel" }])[0]).toEqual({ kind: "plugin", id: "novel", label: "#novel", description: "" });
+    expect(pluginSlashCommands([{ name: "novel", displayName: "  " }])[0]).toEqual({ kind: "plugin", id: "novel", label: "#novel", description: "" });
+    expect(composerHashTrigger("#剪映", 3)).toEqual({ query: "剪映", start: 0, end: 3 });
+  });
+
   it("colours only known completed tokens: #plugin is plugin, /skill is skill; unknown, mid-word and code stay plain", () => {
     const plugins = [{ name: "jianying" }, { name: "automata-playwright" }];
     const skills = [{ name: "standup" }, { name: "video-edit" }];

@@ -33,7 +33,8 @@
   --token-color: var(--color-ink-secondary);
   color: color-mix(in srgb, var(--token-color) 62%, var(--color-ink));
   background: color-mix(in srgb, var(--token-color) 18%, var(--color-inset));
-  border-radius: 3px;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--token-color) 42%, transparent);
   text-decoration: none;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
@@ -43,6 +44,31 @@
 }
 .composer-token-skill {
   --token-color: #8b5cf6;
+}
+/* Inline pills for recognised #plugin / /skill tokens in queued rows and sent bubbles: the composer chip language. */
+.keyword-pill {
+  --pill-color: var(--color-ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 1.2rem;
+  margin: 0 1px;
+  padding: 0 0.45rem 0 0.32rem;
+  border: 1px solid color-mix(in srgb, var(--pill-color) 46%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--pill-color) 15%, var(--color-inset));
+  color: color-mix(in srgb, var(--pill-color) 70%, var(--color-ink));
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+.keyword-pill-plugin {
+  --pill-color: #f59e0b;
+}
+.keyword-pill-skill {
+  --pill-color: #8b5cf6;
 }
 .mention-highlight.mention-person {
   text-decoration-style: dotted;

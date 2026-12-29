@@ -24,6 +24,7 @@ vi.mock("@/lib/user-bubble-preference", () => ({ useColorUserBubbles: () => fixt
 
 const { ChatView } = await import("./ChatView");
 const { userBubbleTone } = await import("@/lib/user-bubble-tone");
+const { t } = await import("@/lib/i18n");
 
 const bot: Bot = {
   id: "bot", threadId: "selected", name: "Sample", title: "", description: "", color: "yellow",
@@ -39,6 +40,19 @@ afterEach(() => { fixture.colorMine = false; vi.unstubAllGlobals(); });
 
 beforeEach(() => {
   vi.stubGlobal("window", {});
+});
+
+describe("plugin reference tokens in sent user bubbles", () => {
+  it("shows the attached jianying plugin as a friendly amber pill instead of a raw #jianying token", () => {
+    const withToken: Bot = { ...bot, messages: [{ id: "u", role: "user", kind: "text", at: 1, text: "#jianying 列出我的剪映草稿" }] };
+    const html = renderToStaticMarkup(createElement(ChatView, { bot: withToken }));
+    expect(html).toContain('data-keyword-pill="plugin"');
+    expect(html).toContain("keyword-pill-plugin");
+    expect(html).toContain('data-keyword-name="jianying"');
+    expect(html).toContain(`>${t("videoAssembly.app.jianying.name")}<`);
+    expect(html).toContain("列出我的剪映草稿");
+    expect(html).not.toContain(">#jianying<");
+  });
 });
 
 describe("bot-colored user bubbles", () => {

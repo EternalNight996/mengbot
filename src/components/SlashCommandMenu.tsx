@@ -45,6 +45,7 @@ export function SlashCommandMenu({ listRef, motion, commands, trigger = "/", hig
           : skill
             ? { icon: "bg-[#8b5cf6]/15 text-[#c4b5fd]", label: "text-[#c4b5fd]", tag: "bg-[#8b5cf6]/15 text-[#c4b5fd]", tagText: t("composer.command.skillTag") }
             : { icon: "bg-accent/10 text-accent", label: "text-accent", tag: "bg-accent/10 text-accent", tagText: t("composer.command.builtinTag") };
+        const title = command.kind === "plugin" ? command.displayName ?? command.label : command.label;
         return (
           <div key={`${command.kind}:${command.id}`}>
             {showGroup && (
@@ -72,7 +73,10 @@ export function SlashCommandMenu({ listRef, motion, commands, trigger = "/", hig
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className={cn("truncate text-[14px] font-medium", look.label)}>{command.label}</span>
+                  <span className={cn("truncate text-[14px] font-medium", look.label)}>{title}</span>
+                  {command.kind === "plugin" && command.displayName && command.displayName !== command.label && (
+                    <span data-command-alias={command.label} className="shrink-0 font-mono text-[11px] text-ink-tertiary">{command.label}</span>
+                  )}
                   <span className={cn("shrink-0 rounded-full px-1.5 text-[11px] font-medium leading-4", look.tag)}>{look.tagText}</span>
                 </span>
                 <span className="block truncate text-xs text-ink-secondary">

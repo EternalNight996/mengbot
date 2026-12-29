@@ -5,7 +5,7 @@ export type ComposerSlashCommandId = "goal" | "learn" | "setup";
 export type ComposerSlashCommand =
   | { kind: "command"; id: ComposerSlashCommandId; label: `/${ComposerSlashCommandId}`; description: string }
   | { kind: "skill"; id: string; label: `/${string}`; description: string }
-  | { kind: "plugin"; id: string; label: `#${string}`; description: string };
+  | { kind: "plugin"; id: string; label: `#${string}`; description: string; displayName?: string };
 
 export interface SlashSkill {
   name: string;
@@ -22,6 +22,8 @@ export function skillSlashCommands(skills: readonly SlashSkill[]): ComposerSlash
 export interface SlashPlugin {
   name: string;
   description?: string;
+  /** Friendly label shown in the menu (for example 剪映 for jianying); the inserted token stays `#name`. */
+  displayName?: string;
 }
 
 /** Enabled MCP plugins of this bot as `#name` rows (plugins always carry the `#` keyword, even when picked from `/`). */
@@ -30,13 +32,16 @@ export function pluginSlashCommands(plugins: readonly SlashPlugin[]): ComposerSl
   return plugins
     .filter((plugin) => /^[a-z][a-z0-9_-]{0,31}$/.test(plugin.name) && !seen.has(plugin.name) && seen.add(plugin.name))
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map((plugin) => ({ kind: "plugin", id: plugin.name, label: `#${plugin.name}`, description: plugin.description ?? "" }));
+    .map((plugin) => {
+      const displayName = plugin.displayName?.trim();
+      return { kind: "plugin", id: plugin.name, label: `#${plugin.name}`, description: plugin.description ?? "", ...(displayName && displayName !== `#${plugin.name}` ? { displayName } : {}) };
+    });
 }
 
 export function slashCommandMatches(command: ComposerSlashCommand, query: string): boolean {
   const needle = query.toLowerCase();
   // Plugins match by their #name only: a shared generic description must not keep every plugin in a narrowed search.
-  if (command.kind === "plugin") return !needle || command.id.toLowerCase().includes(needle);
+  if (command.kind === "plugin") return !needle || command.id.toLowerCase().includes(needle) || (command.displayName ?? "").toLowerCase().includes(needle);
   return !needle || command.id.startsWith(needle) || command.description.toLowerCase().includes(needle);
 }
 
@@ -49,7 +54,8 @@ export interface ComposerSlashTrigger {
 function composerTriggerAt(text: string, caretInput: number, symbol: "/" | "#"): ComposerSlashTrigger | null {
   const caret = Math.max(0, Math.min(text.length, Math.floor(caretInput)));
   const prefix = text.slice(0, caret);
-  const match = (symbol === "/" ? /(?:^|\s)\/([a-z0-9_-]*)$/i : /(?:^|\s)#([a-z0-9_-]*)$/i).exec(prefix);
+  // Plugin search also accepts a friendly name typed in any script (for example `#剪映`); the picked token is still `#id`.
+  const match = (symbol === "/" ? /(?:^|\s)\/([a-z0-9_-]*)$/i : /(?:^|\s)#([^\s#]*)$/).exec(prefix);
   if (!match) return null;
   const query = match[1] ?? "";
   const start = caret - query.length - 1;

@@ -380,7 +380,7 @@ export function Composer({
       });
       available.push(...skillSlashCommands(slashSkills));
     }
-    available.push(...pluginSlashCommands(pluginOptions.map((plugin) => ({ name: plugin.name, description: t("composer.command.pluginDesc") }))));
+    available.push(...pluginSlashCommands(pluginOptions.map((plugin) => ({ name: plugin.name, description: t("composer.command.pluginDesc"), ...(plugin.displayName ? { displayName: plugin.displayName } : {}) }))));
     return available.filter((command) => slashCommandMatches(command, keywordTrigger.query));
   }, [keywordTrigger, keywordKind, group, bot, canLearn, state.instances, locale, slashSkills, pluginOptions]);
   const commandPickerOpen = commandCandidates.length > 0;
