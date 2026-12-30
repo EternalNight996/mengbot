@@ -422,7 +422,8 @@ import { createConfigRoutes } from "./routes/config.ts";
 import { createInstanceRoutes } from "./routes/instances.ts";
 
 import { createMcpServerRoutes } from "./routes/mcp-servers.ts";
-import { ensureBuiltinMemoryEternal } from "./mcp/builtin-memory-eternal.ts";
+import { ensureBuiltinMemoryEternal, MEMORY_ETERNAL_SERVER_NAME } from "./mcp/builtin-memory-eternal.ts";
+import { createMemoryEternalCapture, formatCaptureText } from "./memory/memory-eternal-capture.ts";
 import { teamAdminSummary } from "./cloud/cloud-team-admin.ts";
 import { createSetupImportRoutes } from "./routes/setup-import.ts";
 import { createComputerRoutes } from "./routes/computers.ts";
@@ -2383,6 +2384,30 @@ bus.subscribe((event: RuntimeEvent) => {
     if (turn) memoryUpkeep.noteTurn(teamHost.layer(bot.id, event.threadId), event.threadId, teamHost.ownTurn(event.threadId) ? { ...turn, owner: true } : turn);
   } catch (error) {
     console.warn(`memory upkeep: could not queue a turn for capture: ${(error as Error).message}`);
+  }
+});
+
+// Built-in memory-eternal auto-capture: DSH's memory plugin captures at its own session end, but MengBot's bots
+// reach memory-eternal only through MCP/web; this hook feeds each finished owner<->bot exchange to the vendored
+// memory-eternal standalone capture pipeline (raw card by default, LLM distillation only when configured).
+const memoryEternalAutoCapture = createMemoryEternalCapture({ log: (line) => console.warn(line) });
+bus.subscribe((event: RuntimeEvent) => {
+  if (shouldIgnoreProviderEvent(event)) return;
+  if (event.type !== "turn.completed" || !event.turnId || !event.ok) return;
+  try {
+    // Respect a memory-eternal MCP entry the person removed or disabled in MengBot's app settings.
+    const mcpEntry = cfg.mcpServers?.[MEMORY_ETERNAL_SERVER_NAME];
+    if (mcpEntry === undefined || mcpEntry === null) return;
+    if (typeof mcpEntry === "object" && !Array.isArray(mcpEntry) && (mcpEntry as { enabled?: unknown }).enabled === false) return;
+    if (store.groupByThread(event.threadId)) return;
+    const bot = store.botByThread(event.threadId);
+    if (!bot || isInternalTurn(event.threadId) || isUnattended(bot.id, event.threadId) || state.routines?.runForThread(event.threadId)) return;
+    if (CLOUD_PERSONAL && !cloudOwnerOnlyThread(event.threadId)) return;
+    const turn = captureTurnFor(event.threadId, event.turnId);
+    if (!turn || !turn.owner || !turn.person.trim() || !turn.bot.trim()) return;
+    memoryEternalAutoCapture.queueCapture(event.threadId, bot.name, formatCaptureText(bot.name, turn.person, turn.bot));
+  } catch (error) {
+    console.warn(`memory-eternal auto-capture: could not queue a turn: ${(error as Error).message}`);
   }
 });
 
