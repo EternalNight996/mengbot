@@ -1,4 +1,5 @@
 import { redactSecretsInText } from "../../shared/redact.ts";
+import type { ApikeyUsageSnapshot } from "../../shared/apikey-usage.ts";
 import type { PriceList } from "../prices.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { SpendState } from "../spend.ts";
@@ -26,6 +27,8 @@ export interface UsageRouteDeps {
   liveBot: TraceServiceDeps["liveBot"];
   /** Which threads this viewer may read today; a trace shows only those. */
   canSee(auth: RequestAuth): (threadId: string) => boolean;
+  /** Sanitized snapshot of the server-side apikey account calibration; the route takes no URL, token or query. */
+  apikeyCalibration?: () => ApikeyUsageSnapshot;
 }
 
 const TRACE = /^\/api\/usage\/traces\/([^/]{1,600})$/;
@@ -38,6 +41,11 @@ const whole = (raw: string | null, fallback: number, max: number): number | null
 export function createUsageRoutes(deps: UsageRouteDeps): RouteHandler {
   const traces = createTraceService({ dataDir: deps.dataDir, recorder: deps.recorder, messages: deps.messages, liveBot: deps.liveBot });
   return async ({ res, url, path, method, auth, json }) => {
+    if (method === "GET" && path === "/api/usage/apikey") {
+      if (!deps.apikeyCalibration) return json(res, 404, { error: "apikey calibration is not available" });
+      res.setHeader("cache-control", "no-store");
+      return json(res, 200, deps.apikeyCalibration());
+    }
     if (method === "GET" && path === "/api/usage/traces") {
       const range = parseUsageRange(url.searchParams.get("from"), url.searchParams.get("to"));
       if (!range) return json(res, 400, { error: "from and to must be YYYY-MM-DD, from no later than to, at most a year apart" });

@@ -11,7 +11,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
 
 import { setLocale } from "@/lib/i18n";
 import { GroupBars, type UsageGroup } from "../UsageSection";
-import { formatUnits, unitLine, unitLines, unitRate, unitWord } from "./units";
+import { formatUnits, mediaUsageLine, unitLine, unitLines, unitRate, unitWord } from "./units";
 
 const group = (overrides: Partial<UsageGroup> = {}): UsageGroup => ({
   key: "model:live/moss-live-1.0",
@@ -43,20 +43,20 @@ describe("a quantity measured by its own unit", () => {
 
   it("works out what one unit cost, and invents no rate when the money or the quantity is missing", () => {
     setLocale("en");
-    expect(unitRate("second", 750, 15)).toBe("$0.02/second");
-    expect(unitRate("image", 3, 0.6)).toBe("$0.20/image");
+    expect(unitRate("second", 750, 15)).toBe("¥0.144/second");
+    expect(unitRate("image", 3, 0.6)).toBe("¥1.44/image");
     expect(unitRate("second", 750, null)).toBeNull();
     expect(unitRate("second", 0, 15)).toBeNull();
     expect(unitRate("second", 750, 0)).toBeNull();
-    expect(unitLine("second", 750, 15)).toBe("12m 30s · $0.02/second");
+    expect(unitLine("second", 750, 15)).toBe("12m 30s · ¥0.144/second");
     expect(unitLine("second", 750, null)).toBe("12m 30s");
   });
 
   it("keeps every meter on its own line, never summed into one number", () => {
     setLocale("en");
     expect(unitLines({ second: 750, image: 3 }, { second: 15, image: 0.6 })).toEqual([
-      "12m 30s · $0.02/second",
-      "3 images · $0.20/image",
+      "12m 30s · ¥0.144/second",
+      "3 images · ¥1.44/image",
     ]);
     expect(unitLines(undefined, undefined)).toEqual([]);
     expect(unitLines({ second: 0 }, { second: 0 })).toEqual([]);
@@ -66,8 +66,9 @@ describe("a quantity measured by its own unit", () => {
     setLocale("en");
     const html = renderToStaticMarkup(createElement(GroupBars, { groupBy: "model", groups: [group()] }));
     expect(html).toContain("12m 30s");
-    expect(html).toContain("$0.02/second");
-    expect(html).toContain("~$15.00");
+    expect(html).toContain("¥0.144/second");
+    expect(html).toContain("~¥108.00");
+    expect(html).toContain("Local estimate");
     // The row's own money is the call's, not a zero worked out from tokens it never had.
     expect(html).not.toContain("$0.00");
     // No token figure is invented for a model that has none.
@@ -82,5 +83,26 @@ describe("a quantity measured by its own unit", () => {
     }));
     expect(html).toContain("1.2k");
     expect(html).toContain("3 images");
+  });
+
+  it("names a picture or clip by its own media unit, never as tokens or an unfinished report", () => {
+    setLocale("en");
+    expect(mediaUsageLine({ kind: "image", unit: "image", units: 1 })).toBe("1 image(s)");
+    expect(mediaUsageLine({ kind: "video", unit: "second", units: 4 })).toBe("Video 4s (requested length)");
+    expect(mediaUsageLine({ kind: "video", unit: "second", units: 0 })).toBe("Video · requested length not recorded");
+    expect(unitLines({ second: 4 }, { second: 0.2 }, "video")[0]).toContain("Video 4s (requested length)");
+    expect(unitLines({ image: 1 }, { image: 0.6 }, "image")[0]).toContain("1 image(s)");
+    setLocale("zh");
+    expect(mediaUsageLine({ kind: "video", unit: "second", units: 4 })).toBe("视频 4 秒（请求时长）");
+    expect(mediaUsageLine({ kind: "image", unit: "image", units: 1 })).toBe("图片 1 张");
+    expect(mediaUsageLine({ kind: "video", unit: "second", units: 0 })).toBe("视频 · 请求时长未记录");
+    const html = renderToStaticMarkup(createElement(GroupBars, {
+      groupBy: "model", groups: [group({ key: "model:video/doubao-seedance-2-5-flash-261115", label: "doubao-seedance-2-5-flash-261115", turns: 1, input: 0, output: 0, cachedInput: 0, costUsd: null, estimatedUsd: null, unpriced: 1, units: { second: 4 }, unitCostUsd: {}, legacyMedia: 0, sources: [{ botId: "man", botName: "小满", driverKind: "video", instanceId: "video" }] })],
+    }));
+    expect(html).toContain("视频 4 秒（请求时长）");
+    expect(html).toContain("未计价 ×1");
+    expect(html).toContain("小满 · video");
+    expect(html).not.toContain("不完整");
+    setLocale("en");
   });
 });

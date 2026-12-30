@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { SendTurnInput } from "../contracts.ts";
@@ -17,7 +18,7 @@ const turn = (extra: Partial<SendTurnInput> = {}): SendTurnInput => ({
       env: { MB_HARNESS_URL: HARNESS, MB_COMMS_TOKEN: "agents-capability", MB_BOT_ID: "chief", MB_THREAD_ID: "t1", MB_CHIEF_OF_STAFF: "1", NODE_OPTIONS: "--x" } },
     browser: { command: "/usr/local/bin/node", args: ["/app/dist-server/harness-mcp-proxy.js", "browser"],
       env: { MB_HARNESS_URL: HARNESS, MB_MCP_TOKEN_BROWSER: "browser-capability" } },
-    data: { command: "node", args: ["--experimental-strip-types", "/src/server/harness-mcp-proxy.ts", "data"],
+    data: { command: "/usr/local/bin/node", args: ["--experimental-strip-types", "/src/server/harness-mcp-proxy.ts", "data"],
       env: { MB_HARNESS_URL: HARNESS, MB_MCP_TOKEN_DATA: "data-capability" } },
     custom: { notes: { command: "npx", args: ["-y", "notes-mcp"], env: { NOTES_KEY: "k" } } },
   },
@@ -25,14 +26,17 @@ const turn = (extra: Partial<SendTurnInput> = {}): SendTurnInput => ({
 } as SendTurnInput);
 
 describe("MengBot's own MCP servers for an engine that reaches servers by URL", () => {
-  it("turns each own proxy into this server's endpoint with the same capability, and leaves the person's servers as they are", () => {
+  it("turns each own proxy into this server's endpoint with the same capability, and gates a person's relative command", () => {
     const servers = acpMcpServers(turn(), { http: true });
     expect(servers.map((server) => [server.name, "url" in server ? server.url : server.command])).toEqual([
       ["agents", `${HARNESS}/api/internal/mcp-http/agents`],
       ["browser", `${HARNESS}/api/internal/mcp-http/browser`],
       ["data", `${HARNESS}/api/internal/mcp-http/data`],
-      ["notes", "npx"],
+      ["notes", process.execPath],
     ]);
+    const notes = servers.find((server) => server.name === "notes") as { command: string; args: string[]; env: Array<{ name: string; value: string }> };
+    expect(notes.args).toEqual([SPAWNED_PROXIES.mcpGate]);
+    expect(JSON.parse(notes.env.find((entry) => entry.name === "MB_GATE_UPSTREAM")!.value)).toEqual({ command: "npx", args: ["-y", "notes-mcp"], env: { NOTES_KEY: "k" } });
     const agents = servers[0] as { type: string; headers: Array<{ name: string; value: string }> };
     expect(agents.type).toBe("http");
     const header = (name: string) => agents.headers.find((entry) => entry.name === name)?.value;
@@ -83,12 +87,23 @@ describe("the MCP servers a Kimi Code turn gets", () => {
     }
   });
 
-  it("are unchanged for every other engine", () => {
+  it("never hand a bare relative stdio command to session/new for any other engine, while leaving absolute servers untouched", () => {
     for (const engine of [undefined, "opencodeGo", "grokAgent", "qwenAgent"]) {
       const servers = acpMcpServers(withRemote(), { engine });
       expect(servers.some((server) => TOOL_SCHEMA_PROFILE_ENV in env(server))).toBe(false);
-      expect(servers.find((server) => server.name === "notes")).toEqual({ name: "notes", command: "npx", args: ["-y", "notes-mcp"], env: [{ name: "NOTES_KEY", value: "k" }] });
+      for (const server of servers) if ("command" in server) expect(isAbsolute(server.command)).toBe(true);
+      const notes = servers.find((server) => server.name === "notes") as { name: string; command: string; args: string[]; env: Array<{ name: string; value: string }> };
+      expect(notes.command).toBe(process.execPath);
+      expect(notes.args).toEqual([SPAWNED_PROXIES.mcpGate]);
+      expect(JSON.parse(env(notes).MB_GATE_UPSTREAM!)).toEqual({ command: "npx", args: ["-y", "notes-mcp"], env: { NOTES_KEY: "k" } });
     }
+  });
+
+  it("keeps a person's absolute stdio server exactly as configured", () => {
+    const base = turn();
+    const absolute = { command: process.execPath, args: ["/opt/mcp/notes.js"], env: { NOTES_KEY: "k" } };
+    const servers = acpMcpServers({ ...base, integrations: { ...base.integrations, custom: { ...base.integrations!.custom, local: absolute } } }, { engine: "deepseekAgent" });
+    expect(servers.find((server) => server.name === "local")).toEqual({ name: "local", command: process.execPath, args: ["/opt/mcp/notes.js"], env: [{ name: "NOTES_KEY", value: "k" }] });
   });
 });
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { localComputerCallQuery, localComputerRelay, localComputerResultLine, OWN_PROFILE_UNAVAILABLE } from "./local/local-computer-guidance.ts";
+import { localComputerCallQuery, localComputerRelay, localComputerResultLine, OWN_PROFILE_UNAVAILABLE, prepareLocalComputerCall, retainsFullWindowState } from "./local/local-computer-guidance.ts";
 import type { ChildCalls } from "./mcp/mcp-bridge.ts";
+import { prepareToolsCallLine } from "./mcp/mcp-bridge.ts";
 import { CLICK_SENT_UNCONFIRMED } from "./unconfirmed-click.ts";
 
 // cua-driver 0.28.2's answer to browser_prepare {strategy:{kind:"existing_profile"}} from a standard-mode daemon, verbatim.
@@ -89,6 +90,29 @@ describe("localComputerRelay", () => {
       expect(localComputerRelay(platform)(typing, relayed)).toBeNull();
       expect(localComputerRelay(platform)({ name: "click", arguments: { pid: 1, x: 1, y: 1 } }, relayed)).toBeNull();
     }
+  });
+
+  it("restores the full window-state shape on a compact driver unless the caller chose a newer mode", () => {
+    const args = { pid: 4242, window_id: 7, include_screenshot: false };
+    expect(prepareLocalComputerCall({ name: "get_window_state", arguments: args }, "0.76.7"))
+      .toEqual({ name: "get_window_state", arguments: { ...args, full_output: true } });
+    for (const override of [{ full_output: false }, { tree_format: "markdown" }, { since: "latest" }]) {
+      expect(prepareLocalComputerCall({ name: "get_window_state", arguments: { ...args, ...override } }, "0.76.7")).toBeNull();
+    }
+    expect(prepareLocalComputerCall({ name: "get_window_state", arguments: args }, "0.28.2")).toBeNull();
+    expect(prepareLocalComputerCall({ name: "click", arguments: args }, "0.76.7")).toBeNull();
+    expect(retainsFullWindowState(args, "1.0.0")).toEqual({ ...args, full_output: true });
+    const request = JSON.stringify({
+      jsonrpc: "2.0", id: 7, method: "tools/call",
+      params: { name: "get_window_state", arguments: args, _meta: { progressToken: 1 } },
+    });
+    expect(JSON.parse(prepareToolsCallLine(request, prepareLocalComputerCall, "0.76.7"))).toEqual({
+      jsonrpc: "2.0", id: 7, method: "tools/call",
+      params: { name: "get_window_state", arguments: { ...args, full_output: true }, _meta: { progressToken: 1 } },
+    });
+    expect(prepareToolsCallLine(request, prepareLocalComputerCall, "0.28.2")).toBe(request);
+    expect(prepareToolsCallLine(JSON.stringify({ jsonrpc: "2.0", id: 8, method: "tools/list" }), prepareLocalComputerCall, "0.76.7"))
+      .toBe(JSON.stringify({ jsonrpc: "2.0", id: 8, method: "tools/list" }));
   });
 
   it("on Windows types foreground text one character at a time on a driver that sends it in one burst", async () => {

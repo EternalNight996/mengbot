@@ -1,5 +1,7 @@
 import { freeFallback, rankAis } from "../../shared/ai-ranking.ts";
 import type { EffortLevel, EngineAccess, InstanceConfigMap, ModelCatalog, ModelSelection, ProviderSnapshot } from "../contracts.ts";
+import type { AiSelfModelType } from "../../shared/ai-model-types.ts";
+import { isChatCapableModelOption, isChatExecutableModel, withTypedModelCatalog } from "../self-model-types.ts";
 
 export interface SelectableInstance {
   instanceId: string;
@@ -11,6 +13,8 @@ export interface SelectableInstance {
   enabled?: boolean;
   /** Models this provider no longer offers; every model list and automatic choice skips them. */
   disabledModels?: readonly string[];
+  /** Explicit generic-model types from the saved instance entry; undefined = legacy instance with adapter chat defaults. */
+  modelTypes?: Record<string, AiSelfModelType>;
 }
 
 export interface DefaultSelectionContext {
@@ -42,8 +46,15 @@ export function providerConfigured(instance: SelectableInstance, access: EngineA
 export function withInstanceConfig<T extends SelectableInstance>(instances: readonly T[], configs: InstanceConfigMap): T[] {
   return instances.filter((instance) => configs[instance.instanceId]?.hidden !== true).map((instance) => {
     const entry = configs[instance.instanceId];
+    // Typed governance only exists when the instance carries modelTypes (including an empty {} marker). Legacy instances
+    // keep their catalog object untouched, and every candidate helper treats missing metadata as adapter chat.
+    const models = entry?.modelTypes !== undefined
+      ? withTypedModelCatalog({ ...instance, driverKind: instance.driverKind, access: entry.access ?? instance.access }, entry.modelTypes, instance.models) as ModelCatalog
+      : instance.models;
     return {
       ...instance,
+      models,
+      ...(entry?.modelTypes !== undefined ? { modelTypes: entry.modelTypes } : {}),
       enabled: entry?.enabled ?? instance.enabled ?? providerConfigured(instance, entry?.access ?? instance.access),
       ...(entry?.disabledModels?.length ? { disabledModels: entry.disabledModels } : {}),
       ...(entry?.access ? { access: entry.access } : {}),
@@ -54,11 +65,11 @@ export function withInstanceConfig<T extends SelectableInstance>(instances: read
 /** The catalog a bot or a Chief may choose from: models switched off in Settings are gone, and a default that is off
  * gives way to the first model still on. Settings itself keeps the full list, which is where they are switched back on. */
 export function withEnabledModelCatalog<T extends SelectableInstance>(instance: T): T {
-  if (!instance.disabledModels?.length) return instance;
-  const off = new Set(instance.disabledModels);
-  const options = instance.models.options.filter((model) => !off.has(model.id));
+  const off = new Set(instance.disabledModels ?? []);
+  const options = instance.models.options.filter((model) => !off.has(model.id) && isChatCapableModelOption(model));
   const preferred = instance.models.default.trim();
-  return { ...instance, models: { default: preferred && !off.has(preferred) ? preferred : options[0]?.id ?? "", options } };
+  const keepPreferred = Boolean(preferred) && options.some((model) => model.id === preferred) && isChatSelectableModel(instance, preferred);
+  return { ...instance, models: { default: keepPreferred ? preferred : options[0]?.id ?? "", options } };
 }
 
 /** Whether the person left this model of this provider on. Absent list = every model on. */
@@ -75,11 +86,21 @@ export function readyToRun(instance: SelectableInstance, context: DefaultSelecti
   return instance.enabled !== false && instance.snapshot.state === "available" && context.refusal?.(instance) === undefined && !signedOut(instance);
 }
 
-const defaultModel = (instance: SelectableInstance) => {
+/** The model automatic chat chooses on this instance: only effective chat, never realtime/unroutable. Empty when none. */
+export const defaultChatModel = (instance: SelectableInstance) => {
   const preferred = instance.models.default.trim();
-  if (preferred && modelAllowed(instance, preferred)) return preferred;
-  return instance.models.options.find((model) => model.id.trim() && modelAllowed(instance, model.id))?.id ?? "";
+  if (preferred && modelAllowed(instance, preferred) && isChatSelectableModel(instance, preferred)) return preferred;
+  return instance.models.options.find((model) => model.id.trim() && modelAllowed(instance, model.id) && isChatCapableModelOption(model) && isChatSelectableModel(instance, model.id))?.id ?? "";
 };
+
+/** Whether a model on this instance may be chosen as ordinary chat. Metadata on typed options wins; no modelTypes on the
+ *  instance is a legacy/raw candidate and stays chat. Realtime-declared or unroutable rows are never chat candidates. */
+export function isChatSelectableModel(instance: SelectableInstance, modelId: string): boolean {
+  if (instance.modelTypes !== undefined) return isChatExecutableModel({ instanceId: instance.instanceId, driverKind: instance.driverKind, access: instance.access, modelTypes: instance.modelTypes }, modelId);
+  const option = instance.models.options.find((model) => model.id === modelId);
+  if (option && (option.modelType !== undefined || option.declaredType !== undefined || option.availableTypes !== undefined || option.routable !== undefined)) return isChatCapableModelOption(option);
+  return true;
+}
 
 /** A saved choice is intentional: an unavailable provider sends new bots to setup, never silently to another provider. On
  * an enrolled desktop a working personal engine beats a Company one, so billing stays the person's choice. */
@@ -99,6 +120,7 @@ export function selectDefaultModelSelection(
       context.refusal?.(instance) !== undefined ||
       (preferred.variant !== undefined && !instance.capabilities?.modelVariants) ||
       !modelAllowed(instance, preferred.model) ||
+      !isChatSelectableModel(instance, preferred.model) ||
       !(instance.models.default === preferred.model || instance.models.options.some((model) => model.id === preferred.model))
     ) {
       return { instanceId: "", model: "" };
@@ -108,14 +130,14 @@ export function selectDefaultModelSelection(
     if (selection.effort && !instance.capabilities?.effortLevels?.includes(selection.effort)) delete selection.effort;
     return selection;
   }
-  const available = instances.filter((instance) => instance.enabled !== false && instance.snapshot.state === "available" && context.refusal?.(instance) === undefined && defaultModel(instance));
+  const available = instances.filter((instance) => instance.enabled !== false && instance.snapshot.state === "available" && context.refusal?.(instance) === undefined && defaultChatModel(instance));
   const ready = available.filter((instance) => readyToRun(instance, context));
   const company = context.company;
   const personal = company && instances.some((instance) => company(instance.instanceId))
     ? best(ready.filter((instance) => !company(instance.instanceId)), context)
     : undefined;
   const pick = personal ?? best(ready, context) ?? best(available, context);
-  return { instanceId: pick?.instanceId ?? "", model: pick ? defaultModel(pick) : "" };
+  return { instanceId: pick?.instanceId ?? "", model: pick ? defaultChatModel(pick) : "" };
 }
 
 /** An explicit effort or variant wins; an engine without the level sends none rather than failing turn 1. */

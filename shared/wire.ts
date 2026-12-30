@@ -4,11 +4,13 @@
 import type { DataBroadcast } from "./data-surface.ts";
 import type { ApprovalMode } from "./approval-mode.ts";
 import type { ToolScope } from "./tool-scope.ts";
+import type { WorkbenchTaskBinding } from "./workbench/binding.ts";
 import type { CommandAllowlistCandidate } from "./command-allowlist.ts";
 import type { TurnDigest } from "./digest.ts";
 import type { BotAvatarCrop, MascotFaceColor } from "./bot-avatar.ts";
 import type { BotBodyId } from "./bot-body.ts";
 import type { ReplyStyle } from "./reply-style.ts";
+import type { WorkMode } from "./work-mode.ts";
 import type { BotGear } from "./gear.ts";
 import type { CredentialTargetId, CUSTOM_SECRET_TARGET, SecretDelivery } from "./credential-request.ts";
 import type { TeamSetupRequest } from "./team-setup.ts"; import type { DefaultBotFields, HelperIntroField } from "./default-bot.ts";
@@ -38,7 +40,7 @@ import type { ModelAssignment } from "./auto-assign.ts";
 /** What a team bot's main chat is called, beside each person's own chats. */
 export const SHARED_CHAT_TITLE = "Shared chat";
 
-export type { LiveCallRecord, LiveCallState, LiveCallStatus, LiveClient, LiveEndReason, LiveKeySource, LiveProvider, LiveProviderChoice, LiveRole, LiveSettings } from "./live-call-wire.ts";
+export type { LiveActionBrainCapability, LiveActionBrainMode, LiveActionBrainPriceComponent, LiveActiveVoice, LiveCallMemory, LiveCallRecord, LiveCallState, LiveCallStatus, LiveCameraCapability, LiveClient, LiveEndReason, LiveKeySource, LiveProvider, LiveProviderChoice, LiveRole, LiveSettings, LiveTrackRole, LiveVoiceOption, LiveVoiceTrack } from "./live-call-wire.ts";
 
 /** Reasoning-effort levels, ascending: a union of what any engine accepts;
  * each driver declares the subset its CLI will take. */
@@ -137,6 +139,11 @@ export interface BotMovedTo {
 /** One task = one conversation with its own context, thread and provider
  * session. */
 export interface WireTask extends InboxTask {
+  /**
+   * Server-written workbench binding. Present only on tasks opened through the host workbench API;
+   * absent on ordinary tasks (which keep the plain chat behaviour). Never accepted from a client patch.
+   */
+  workbench?: WorkbenchTaskBinding;
   /** Outstanding handoffs, not an active provider turn. */
   waitingForTeammates?: boolean;
   threadId: string;
@@ -223,6 +230,8 @@ export interface BotProject {
   id: string;
   name: string;
   emoji?: string;
+  /** Default working directory for new conversations in this folder; absent keeps it a grouping only. */
+  cwd?: string;
 }
 
 /** Public, package-authored playbooks installed for a bot. Process
@@ -371,6 +380,9 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   speakReplies?: boolean;
   /** How replies are shaped. Absent = "default". */
   replyStyle?: ReplyStyle;
+  /** Working mode: standard (terminal coding agent), chat (web Q&A only) or minimal (shell + image read baseline).
+   *  Absent = "standard". */
+  workMode?: WorkMode;
   /** This bot's own voice id, so a room of bots doesn't sound like one person. */
   voice?: string;
   /** Whether this bot may send voice notes. Absent/true = allowed; false
@@ -508,8 +520,12 @@ export interface WireMessage extends HelperIntroField, SetupCardFields, WaitLine
   /** Renderers receive only the allowlisted /api/attachments URL. `file`
    * entries are opened through the message-scoped file route, never by path. */
   attachments?: Array<
-    | { kind: "image"; path: string; mime: string; name?: string }
-    | { kind: "file"; path: string; mime: string; name: string }
+    /** Generated pictures also carry the model that made them; older pictures omit the three optional fields. */
+    | { kind: "image"; path: string; mime: string; name?: string; model?: string; modelLabel?: string; source?: "mb" | "own" }
+    /** Generated videos also carry the model that actually made the clip. `model` is the exact id sent to the
+     * provider; `modelLabel` is its friendly name when known, and `source` says whether it came through the MengBot
+     * gateway or the workspace's own provider. Older clips and other files omit all three. */
+    | { kind: "file"; path: string; mime: string; name: string; model?: string; modelLabel?: string; source?: "mb" | "own" }
     /** `text` is the words the note speaks (secret-redacted when stored): clients show it behind a
      * collapsed transcript, never as message body, and the model's replay folds it back after `text`. */
     | { kind: "audio"; path: string; mime: string; durationMs?: number; text?: string }

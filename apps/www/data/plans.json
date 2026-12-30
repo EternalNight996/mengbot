@@ -2,12 +2,12 @@
   "format": "mengbot.plans",
   "version": 1,
   "currency": "CNY",
-  "source": "contracts/dist 导出",
+  "source": "src/index.ts（文本解析兜底）",
   "plans": [
     {
       "sku": "sub-personal",
       "name": "MengBot 个人版（月付）",
-      "priceFen": 3900,
+      "priceFen": 1800,
       "days": 30,
       "bots": 10,
       "apps": 3,
@@ -21,7 +21,7 @@
     {
       "sku": "sub-personal-half",
       "name": "MengBot 个人版（半年）",
-      "priceFen": 21500,
+      "priceFen": 9900,
       "days": 182,
       "bots": 10,
       "apps": 3,
@@ -35,7 +35,7 @@
     {
       "sku": "sub-personal-year",
       "name": "MengBot 个人版（年付）",
-      "priceFen": 39000,
+      "priceFen": 18000,
       "days": 365,
       "bots": 10,
       "apps": 3,
@@ -48,8 +48,8 @@
     },
     {
       "sku": "sub-pro",
-      "name": "MengBot 个人 Pro（月付）",
-      "priceFen": 7900,
+      "name": "MengBot 团队版（月付）",
+      "priceFen": 11800,
       "days": 30,
       "bots": 10,
       "apps": 5,
@@ -62,8 +62,8 @@
     },
     {
       "sku": "sub-pro-half",
-      "name": "MengBot 个人 Pro（半年）",
-      "priceFen": 43500,
+      "name": "MengBot 团队版（半年）",
+      "priceFen": 64900,
       "days": 182,
       "bots": 10,
       "apps": 5,
@@ -76,8 +76,8 @@
     },
     {
       "sku": "sub-pro-year",
-      "name": "MengBot 个人 Pro（年付）",
-      "priceFen": 79000,
+      "name": "MengBot 团队版（年付）",
+      "priceFen": 118000,
       "days": 365,
       "bots": 10,
       "apps": 5,
@@ -90,8 +90,8 @@
     },
     {
       "sku": "sub-max",
-      "name": "MengBot Max（月付）",
-      "priceFen": 32900,
+      "name": "MengBot 旗舰版（月付）",
+      "priceFen": 39900,
       "days": 30,
       "bots": null,
       "apps": null,
@@ -104,8 +104,8 @@
     },
     {
       "sku": "sub-max-half",
-      "name": "MengBot Max（半年）",
-      "priceFen": 181000,
+      "name": "MengBot 旗舰版（半年）",
+      "priceFen": 219400,
       "days": 182,
       "bots": null,
       "apps": null,
@@ -118,8 +118,8 @@
     },
     {
       "sku": "sub-max-year",
-      "name": "MengBot Max（年付）",
-      "priceFen": 329000,
+      "name": "MengBot 旗舰版（年付）",
+      "priceFen": 399000,
       "days": 365,
       "bots": null,
       "apps": null,

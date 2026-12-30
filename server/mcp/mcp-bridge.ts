@@ -22,6 +22,8 @@ export function runLivenessProbe(probe: BridgeLiveness, timeoutMs = PROBE_TIMEOU
       shell: false,
       env: env ?? { ...process.env, PATH: augmentedPath() },
       stdio: ["ignore", "ignore", "ignore"],
+      // Console programs (node, npx-resolved CLIs, cua-driver) must not flash a window when the desktop server probes them.
+      windowsHide: true,
     });
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
@@ -115,6 +117,8 @@ export interface BridgeOptions {
   gate?: { url: string; token: string; describe?: (frame: unknown) => Record<string, string> };
   journal?: { url: string; token: string };
   rewriteResponse?: (line: string) => string;
+  /** Rewrites a tools/call before it is gated, journalled or forwarded. Null leaves the call unchanged. */
+  prepareCall?: (call: ToolCall, driverVersion: string | undefined) => ToolCall | null;
   /** A tools/call the bridge carries out itself through the child, answering the agent with what this resolves to; null
    * forwards the frame as it came. Frames after it wait, so the agent's calls still act in order. */
   relay?: (call: ToolCall, child: ChildCalls) => Promise<unknown> | null;
@@ -239,6 +243,29 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+/** Applies a provider compatibility argument rewrite to one JSON-RPC line. */
+export function prepareToolsCallLine(
+  line: string,
+  prepareCall: NonNullable<BridgeOptions["prepareCall"]>,
+  driverVersion: string | undefined,
+): string {
+  if (!line.includes('"tools/call"')) return line;
+  let frame: any = null;
+  try {
+    frame = JSON.parse(line);
+  } catch {
+    return line;
+  }
+  const params = frame?.method === "tools/call" ? frame.params : null;
+  if (!isObject(params) || typeof params.name !== "string") return line;
+  const next = prepareCall(
+    { name: params.name, arguments: isObject(params.arguments) ? params.arguments : {} },
+    driverVersion,
+  );
+  if (!next) return line;
+  return JSON.stringify({ ...frame, params: { ...params, name: next.name, arguments: next.arguments } });
+}
+
 function failed(text: string): Record<string, unknown> {
   return { content: [{ type: "text", text }], isError: true };
 }
@@ -289,6 +316,9 @@ export function createChildCalls(write: (line: string) => void) {
         },
       };
     },
+    get driverVersion() {
+      return driverVersion;
+    },
     /** Notes the driver's version, and keeps an answer to one of the bridge's calls from the agent (true when it did). */
     take(line: string): boolean {
       const versioned = driverVersion === undefined && line.includes("serverInfo");
@@ -324,6 +354,8 @@ export function runMcpBridge(options: BridgeOptions): void {
     shell: false,
     env,
     stdio: ["pipe", "pipe", "pipe"],
+    // This bridge runs inside the windowless desktop server; every MCP tool server it owns is a hidden background child.
+    windowsHide: true,
   });
 
   // docker may exit before it drains stdin; pipe() leaves this error unhandled.
@@ -373,9 +405,12 @@ export function runMcpBridge(options: BridgeOptions): void {
   });
   let pendingInput = Promise.resolve();
   const inbound = createLineSplitter((line) => {
-    toolLists.observeRequest(line);
-    tap?.request(line);
-    const completion = intercept(line);
+    // Rewrite before journalling too: a saved replay must send the same
+    // compatibility arguments as the recorded call, not only see its answer.
+    const prepared = options.prepareCall ? prepareToolsCallLine(line, options.prepareCall, children.driverVersion) : line;
+    toolLists.observeRequest(prepared);
+    tap?.request(prepared);
+    const completion = intercept(prepared);
     if (completion) pendingInput = completion;
   });
 

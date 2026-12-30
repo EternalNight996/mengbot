@@ -137,6 +137,10 @@ export interface CloudAccountBridge {
   submitMarketItem?(payload: Record<string, unknown>): Promise<{ outcome: "submitted"; id: string } | { outcome: "signed-out" | "duplicate" | "failed"; message?: string }>;
   /** This account's own submissions, newest first. */
   marketSubmissions?(): Promise<{ outcome: "ok"; submissions: Array<Record<string, unknown>> } | { outcome: "signed-out" | "failed" }>;
+  /** Submits one community workbench to the market review queue through the controlled desktop channel. */
+  submitWorkbenchItem?(item: Record<string, unknown>): Promise<{ outcome: "submitted"; id: string } | { outcome: "signed-out" | "duplicate" | "failed" | "unconfigured"; message?: string }>;
+  /** This account's own workbench submissions with their review status. */
+  workbenchSubmissions?(): Promise<{ outcome: "ok"; submissions: Array<Record<string, unknown>> } | { outcome: "signed-out" | "failed" | "unconfigured"; message?: string }>;
   begin(): Promise<CloudAccountState>;
   /** Only when the sign-in has ended: forget it and start a new one. */
   signInAgain(): Promise<CloudAccountState>;

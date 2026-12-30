@@ -5,6 +5,7 @@ import { filterCustomModels, partitionCustomModels, suggestedModels } from "./cu
 import { isCustomOnly, SIGN_IN_FAMILY_LABEL, signInFamily, splitEngineRail } from "./engine-rail";
 import { displayModelLabel, shortModelLabel } from "./model-friendly";
 import { choiceIsSelected, modelChoices, takesTypedModels, type ModelChoice } from "./model-choices";
+import { isChatModelOption } from "./model-types";
 
 export type ModelOption = InstanceInfo["models"]["options"][number];
 
@@ -101,8 +102,10 @@ export function repeatedModelLabels(options: readonly ModelOption[]): Set<string
 
 function listedModels(instance: InstanceInfo) {
   const signedOut = !isCustomOnly(instance) && needsSignIn(instance);
-  const own = isCustomOnly(instance) || signedOut ? [] : modelChoices(instance, instance.models.options.filter((option) => !option.custom));
-  const local = partitionCustomModels(instance.models.options.filter((option) => option.custom));
+  // Realtime-typed rows belong to the call picker, never to a chat list or its search results.
+  const usable = instance.models.options.filter(isChatModelOption);
+  const own = isCustomOnly(instance) || signedOut ? [] : modelChoices(instance, usable.filter((option) => !option.custom));
+  const local = partitionCustomModels(usable.filter((option) => option.custom));
   return { signedOut, own, all: [...own, ...local.pinned, ...local.rest] };
 }
 
@@ -130,6 +133,8 @@ function currentRow(input: SimpleMenuInput): MenuCurrent {
   if (!active) return loading ? { ...row, pending: true } : { ...row, meta: t("model.simple.unavailable"), warning: true };
   if (!option && input.refreshing === active.instanceId) return { ...row, pending: true };
   if (option?.orgBlocked) return { ...row, meta: t("model.orgBlocked"), warning: true, blocked: true };
+  // The bot keeps its explicit choice; say plainly that this row is not a chat model instead of running it as one.
+  if (option && !isChatModelOption(option)) return { ...row, meta: t("model.typeMismatch"), warning: true };
   if (active.policy) return { ...row, meta: t("policy.managedBy", { organization: active.policy.organizationName }), warning: true };
   if (needsCli(active)) return { ...row, meta: t("model.setupRequired"), warning: true };
   if (needsSignIn(active) && !isCustomOnly(active) && !option?.custom) return { ...row, meta: t("model.signInRequired"), warning: true };

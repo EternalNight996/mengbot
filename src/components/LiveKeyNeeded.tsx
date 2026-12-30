@@ -36,7 +36,13 @@ export function LiveKeyNeeded() {
           reason: t("settings.ai.reason.auto.mengbot"),
         })
         : pinned
-          ? t("settings.ai.current", { model: pinned.replace(/^(mb|own):/, ""), source: t("settings.ai.own"), reason: t("settings.ai.fixed") })
+          // A pinned MengBot catalogue model (mb:) is still an aggregate model, even though the person fixed it
+          // instead of letting takeover choose. Only own: pins come from the self-configured instances.
+          ? t("settings.ai.current", {
+            model: pinned.replace(/^(mb|own):/, ""),
+            source: t(pinned.startsWith("mb:") ? "settings.ai.source.mengbot" : "settings.ai.own"),
+            reason: t("settings.ai.fixed"),
+          })
           : `${t(CAPABILITY_LABEL_KEY.call)} · ${t("settings.ai.noAggregate")}`}
     </p>
     <DismissWhenReady ready={live?.configured === true} />

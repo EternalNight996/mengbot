@@ -47,6 +47,7 @@ import { gatewayFailureKind, GATEWAY_TOPUP_URL, type GatewayFailureKind } from "
 import { openExternalLink } from "@/lib/app-links";
 import { TrialCreditNotice } from "./TrialCreditNotice";
 import { PartlyDoneRow } from "./PartlyDoneRow";
+import { stepsForPartialTurn, type TimelineStep } from "@/lib/turn-timeline";
 import { DeliveryCard } from "./DeliveryCard";
 import { dismissDelivery, useThreadDelivery } from "@/state/delivery";
 import { isPureLeakedSystemHarnessMessage, stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
@@ -93,7 +94,7 @@ import { SecretRequestCard } from "./SecretRequestCard";
 import { SignInRequestCard } from "./SignInRequestCard";
 import { AutomationCaption, RoutineRunRow } from "./RoutineRunCard"; import { InboxAnswers, InboxCaption, RelayLabel } from "./InboxLine"; import { InboxCardSlot } from "./inbox/InboxCard";
 import { CallRecordRow } from "./CallRecordRow";
-import { AttachmentGallery, collectMessageFiles, replyAttachmentGroup, splitMessageAttachments } from "./AttachmentGallery";
+import { AttachmentGallery, collectMessageFiles, replyAttachmentGroup, splitMessageAttachments, stripInlineDeliveredMedia } from "./AttachmentGallery";
 import { ScreenFrame } from "./ScreenFrame";
 import { CompactionChip, DigestChip } from "./DigestChip";
 import { RenameTitle } from "./RenameTitle"; import { ChatHeadRole, chiefOfStaffBadge } from "./BotRole";
@@ -101,12 +102,14 @@ import { BotActivityPicker } from "./TaskPicker"; import { ChatHeadPill } from "
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
 import { ModelPicker } from "./ModelPicker";
 import { CapabilityModelsMenu } from "./CapabilityModelsMenu";
+import { ComputerControlCenter } from "./ComputerControlCenter";
 import { ChatHeaderMenu, ChatMoreMenu } from "./ChatMoreMenu"; import { TeamOwnHelperHeader, TeamPrivateFirstLine, TeamPrivateHeader, TeamSharedHeader } from "./TeamPrivateChatsLine";
 import { useChatFindRequests } from "@/lib/chat-find";
 import { CitationSelectionToolbar, SentCitations } from "./CitationUI";
 import { SpeakButton } from "./SpeakButton";
 import { CallOverlay } from "./CallView";
 import { LiveCallBar } from "./LiveCallBar";
+import { WorkbenchSessionBar } from "./WorkbenchSessionBar";
 import { LiveCallChip } from "./LiveCallPill";
 import { effectivePlace, toolPlace, type EffectivePlace } from "@/lib/place";
 import { cn } from "@/lib/cn";
@@ -131,7 +134,6 @@ import { appendComposerDraft, appendDraftAttachments, useReplyDraft } from "@/li
 import { localDay, transcriptLookups, type TranscriptLookups } from "@/lib/transcript-derivations"; import { DaySeparator } from "./DaySeparator";
 import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
 import { EmptyChat } from "./ChatEmptyState";
-import { AutoAssignExplanation } from "./AutoAssignExplanation";
 import { PinnedBanner } from "./ChatPinnedBanner";
 import { highlightCitationSource } from "@/lib/citations-dom";
 import { useCanWriteIn, useReactor } from "@/lib/cloud-guest";
@@ -295,6 +297,32 @@ function GatewayFailedRow({ kind, onRetry }: { kind: GatewayFailureKind; onRetry
       />
     );
   }
+  if (kind === "model_unavailable") {
+    return (
+      <ErrorRow
+        message={t("chat.error.gatewayModelUnavailable")}
+        onRetry={onRetry}
+        action={{ label: t("chat.error.gatewayKeyAction"), onClick: openSettings }}
+      />
+    );
+  }
+  if (kind === "catalog_unavailable") {
+    return (
+      <ErrorRow
+        message={t("chat.error.gatewayCatalogUnavailable")}
+        onRetry={onRetry}
+      />
+    );
+  }
+  if (kind === "gateway_no_candidate") {
+    return (
+      <ErrorRow
+        message={t("chat.error.gatewayNoCandidate")}
+        onRetry={onRetry}
+        action={{ label: t("chat.error.gatewayKeyAction"), onClick: openSettings }}
+      />
+    );
+  }
   return (
     <ErrorRow
       message={t("chat.error.gatewayCapability")}
@@ -310,12 +338,14 @@ function TrialCreditFailedRow({ kind, onRetry }: { kind: TrialCreditRefusal; onR
   return <ErrorRow message={t(TRIAL_CREDIT_LINE[kind])} action={{ label: t("chat.error.connectOwnAi"), onClick: () => dispatch({ type: "toggleAppSettings", open: true, section: "engines" }) }} />;
 }
 
-export function FailedTurnRow({ tool, engine, onRetry, botId, threadId }: {
+export function FailedTurnRow({ tool, engine, onRetry, botId, threadId, steps }: {
   tool: NonNullable<Message["tool"]>;
   engine: InstanceInfo | undefined;
   onRetry?: () => void;
   botId?: string;
   threadId?: string;
+  /** Real steps of this turn for the partly done card; absent when the caller only has the failure row. */
+  steps?: readonly TimelineStep[];
 }) {
   const resume = useLimitResetContinue(botId, threadId, tool.limitResetsAt);
   if (tool.place && botId) return <PlaceFailedRow place={tool.place} botId={botId} threadId={threadId} onRetry={onRetry} />;
@@ -325,7 +355,7 @@ export function FailedTurnRow({ tool, engine, onRetry, botId, threadId }: {
   const gateway = gatewayFailureKind(failedTurnCause(tool.name));
   if (gateway) return <GatewayFailedRow kind={gateway} onRetry={onRetry} />;
   const cause = failedTurnCause(tool.name) ?? tool.name;
-  if (tool.partial) return <PartlyDoneRow cause={cause} onRetry={onRetry} />;
+  if (tool.partial) return <PartlyDoneRow cause={cause} onRetry={onRetry} steps={steps} />;
   const signedOut = signedOutEngine(tool, engine);
   return (
     <ErrorRow
@@ -396,7 +426,7 @@ const Bubble = memo(function Bubble({
   const speech = useSpeech();
   const speaking = speech.messageId === message.id && speech.status !== "idle";
   const rawText = peer ? peer.body : (message.text ?? "");
-  const text = user ? rawText : stripLeakedSystemHarnessMessages(rawText);
+  const text = user ? rawText : stripInlineDeliveredMedia(stripLeakedSystemHarnessMessages(rawText), message.attachments);
   const botMenu = useBotMessageMenu({
     text,
     botId,
@@ -468,7 +498,7 @@ const Bubble = memo(function Bubble({
       {canReact && !peer && <ReactAction threadId={threadId} message={message} />}
       {!simple && text && <CopyButton text={text} className={messageActionClass} />}
       {text && viewRaw && <RawToggleAction active onToggle={() => setViewRaw(false)} className={messageActionClass} />}
-      {text && speaking && <SpeakButton text={text} botId={botId} messageId={message.id} voiceId={voiceId} tts={tts} localVoice={localVoice} className={cn(messageActionClass, "text-accent")} />}
+      {text && <SpeakButton text={text} botId={botId} messageId={message.id} voiceId={voiceId} tts={tts} localVoice={localVoice} className={cn(messageActionClass, speaking && "text-accent")} />}
     </MessageActions>
   );
 
@@ -551,7 +581,7 @@ const Bubble = memo(function Bubble({
                   data-citation-owner={botId}
                   data-citation-thread={threadId}
                 >
-                  <ThreadRefText text={visibleText} peers={mentionPeers} />
+                  <ThreadRefText text={visibleText} peers={mentionPeers} keywords />
                 </div>
               )}
               {cited && <SentCitations
@@ -721,7 +751,7 @@ const MessagesList = memo(function MessagesList({
   onRegenerate: () => void;
   onReply: (message: Message) => void;
 }) {
-  const { botId, threadId, botName, botColor, bots, hasMore, focus, showToolCalls, locale, simple = false } = useChatRows(), busy = use(ChatBusyContext);
+  const { botId, threadId, botName, botColor, bots, hasMore, focus, showToolCalls, locale, simple = false } = useChatRows(), busy = use(ChatBusyContext), liveTools = use(LiveToolsContext);
   // A finished turn keeps the bot's progress lines and folds only its tool steps under "Worked for", in both modes.
   const items = useMemo(() => groupTranscript(messages), [messages, locale]);
   const newestMessageId = messages.at(-1)?.id;
@@ -791,6 +821,11 @@ const MessagesList = memo(function MessagesList({
               if (m.dataResult) return <DataResultChip message={m} />;
               if (isStatusActivity(m)) return <StatusActivityRow message={m} />;
               if (m.tool && failedTurnCause(m.tool.name) !== null) {
+                // A partly done turn gathers the real tool rows recorded for its turn (the full transcript, not just the
+                // windowed rows), so the timeline shows true steps and progress; without them it degrades to one step.
+                const partialSteps = m.tool.partial
+                  ? stepsForPartialTurn(transcript, m.id, failedTurnCause(m.tool.name) ?? m.tool.name, liveTools)
+                  : undefined;
                 return (
                   <FailedTurnRow
                     tool={m.tool}
@@ -798,6 +833,7 @@ const MessagesList = memo(function MessagesList({
                     botId={botId}
                     threadId={threadId}
                     onRetry={m.id === lookups.retryableId && canRetryLast ? onRegenerate : undefined}
+                    steps={partialSteps}
                   />
                 );
               }
@@ -892,7 +928,6 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
 
   const { messages: allMessages, activeLeafId } = bot;
   const messages = useMemo(() => visibleMessages({ messages: allMessages, activeLeafId }), [allMessages, activeLeafId]);
-  const showNewAssignment = Boolean(bot.modelAssignment) && !bot.busy && !messages.some((message) => message.role === "user");
   const lookups = useMemo(() => transcriptLookups(allMessages, messages), [allMessages, messages]);
   const liveTools = useLiveToolIds(messages, bot);
   const recordedRun = useMemo(() => runSteps(messages, liveTools), [messages, liveTools]);
@@ -1186,6 +1221,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
               })()
             : <ModelPicker key={bot.threadId} bot={bot} threadId={bot.threadId} />)}
           {!phone && <CapabilityModelsMenu />}
+          {!phone && <ComputerControlCenter bot={bot} />}
           <LiveCallChip currentBotId={bot.id} onOpen={(botId, threadId) => openThread(dispatch, { botId, threadId }, state, showThreads)} />
           {!phoneMenu && <button
             data-tour="computer"
@@ -1280,11 +1316,6 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
               onReply={selectReply}
             />
           </ChatBusyContext></LiveToolsContext></ChatRowsContext.Provider>
-          {showNewAssignment && (
-            <div className="mx-auto w-full max-w-[640px] px-1">
-              <AutoAssignExplanation bot={bot} />
-            </div>
-          )}
           {stopNoticeDue(messages, stoppedAt, busy) && <CancelledTurnRow name={PERSON_STOPPED_TURN_NAME} />}
           {laterCount > 0 && (
             <div className="flex justify-center">
@@ -1359,13 +1390,16 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
           <JumpToLatestButton onClick={jumpToLatest} className="pointer-events-auto bottom-2" />
         </div>
       )}
-      <LiveCallBar bot={bot} />
       {canWrite === false ? (
-        <NewConversationInstead bot={bot} onNew={() => dispatch({ type: "newTask", botId: bot.id })} />
+        <>
+          <LiveCallBar bot={bot} />
+          <NewConversationInstead bot={bot} onNew={() => dispatch({ type: "newTask", botId: bot.id })} />
+        </>
       ) : (
       <Composer
         key={bot.threadId}
         bot={profile}
+        topSlot={<><WorkbenchSessionBar bot={bot} /><LiveCallBar bot={bot} attached /></>}
         replyTo={replyTo}
         onClearReply={clearReply}
         onConsumeReply={consumeReply}

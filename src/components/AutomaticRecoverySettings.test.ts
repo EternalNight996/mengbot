@@ -121,6 +121,20 @@ describe("AutomaticRecoverySettings", () => {
     expect(fixture.api).toHaveBeenCalledWith("/api/config", { method: "PUT", body: JSON.stringify({ automaticRecovery: { enabled: false, backup: { instanceId: "gone", model: "old" } } }) });
   });
 
+  it("offers only chat models as recovery backups and keeps a saved realtime model visibly unavailable", () => {
+    fixture.instances = [{ instanceId: "backup", driverKind: "openai-compat", displayName: "Gateway",
+      snapshot: { state: "available", authenticated: true },
+      models: { default: "gpt-live", options: [
+        { id: "gpt-live", label: "GPT Live", modelType: "realtime", declaredType: "realtime", typeSource: "declared", availableTypes: ["chat", "realtime"], routable: true },
+        { id: "gpt-chat", label: "GPT Chat", modelType: "chat", typeSource: "adapter", availableTypes: ["chat", "realtime"], routable: true },
+      ] } }];
+    fixture.config = { automaticRecovery: { enabled: false, backup: { instanceId: "backup", model: "gpt-live" } } };
+    const model = render().model;
+    const options = nodes(model.props.children).filter((node) => node.type === "option").map((node) => [node.props.value, Boolean(node.props.disabled)]);
+    expect(options).toEqual([["", false], ["gpt-live", true], ["gpt-chat", false]]);
+    expect(nodes(model.props.children).some((node) => node.props.value === "gpt-live" && node.props.disabled)).toBe(true);
+  });
+
   it("clears an incomplete selection when turning recovery off", async () => {
     click(render().toggle);
     choose(render().engine, "backup");

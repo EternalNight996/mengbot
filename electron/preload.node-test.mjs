@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url);
 const listeners = new Map();
 const exposed = { name: null, api: null };
 const invocations = [];
+let nextInvokeResult;
 const fakeIpcRenderer = {
   on: (channel, handler) => {
     if (!listeners.has(channel)) listeners.set(channel, new Set());
@@ -16,7 +17,7 @@ const fakeIpcRenderer = {
   removeListener: (channel, handler) => {
     listeners.get(channel)?.delete(handler);
   },
-  invoke: async (...args) => { invocations.push(args); },
+  invoke: async (...args) => { invocations.push(args); return nextInvokeResult; },
   send: () => undefined,
 };
 const fakeElectron = {
@@ -165,4 +166,47 @@ test("a Cloud link arriving before React subscriptions is delivered exactly once
   await Promise.resolve();
   assert.deepEqual(calls, ["cloud"], "later subscriptions must not reopen Settings");
   late();
+});
+
+test("jarvis forwards only fixed Camera/Desktop video actions to the host and exposes the desktop-frame IPC", async () => {
+  const actions = [];
+  const off = exposed.api.jarvis.onAction((action) => actions.push(action));
+  emit("jarvis:action", { type: "video", source: "camera", enabled: true });
+  emit("jarvis:action", { type: "video", source: "desktop", enabled: true });
+  emit("jarvis:action", { type: "video", source: "desktop", enabled: 0 });
+  emit("jarvis:action", { type: "video", source: "screen", enabled: true });
+  emit("jarvis:action", { type: "video", source: "camera", enabled: "yes" });
+  emit("jarvis:action", { type: "video", source: "camera", enabled: true, image: "AAAA" });
+  emit("jarvis:action", { type: "mute", muted: true });
+  emit("jarvis:action", { type: "hangup" });
+  assert.deepEqual(actions, [
+    { type: "video", source: "camera", enabled: true },
+    { type: "video", source: "desktop", enabled: true },
+    { type: "video", source: "desktop", enabled: false },
+    null,
+    { type: "video", source: "camera", enabled: false },
+    { type: "video", source: "camera", enabled: true },
+    { type: "mute", muted: true },
+    { type: "hangup" },
+  ]);
+  off();
+  emit("jarvis:action", { type: "video", source: "camera", enabled: true });
+  assert.equal(actions.length, 8);
+  const before = invocations.length;
+  await exposed.api.jarvis.captureDesktopFrame({ path: "C:\\secret", token: "x" });
+  assert.deepEqual(invocations.slice(before), [["jarvis:desktop-frame"]]);
+  assert.equal("ipcRenderer" in exposed.api.jarvis, false);
+  // IPC Buffer -> one plain ArrayBuffer copy for the page; raw bytes only, unknown fields never cross.
+  nextInvokeResult = { ok: true, mime: "image/jpeg", image: Buffer.from([0xff, 0xd8, 1, 2, 0xff, 0xd9]), width: 1280, height: 720, quality: 0.5, displayId: "11", path: "C:\\secret", extra: "drop" };
+  const frame = await exposed.api.jarvis.captureDesktopFrame();
+  nextInvokeResult = undefined;
+  assert.equal(frame.ok, true);
+  assert.equal(frame.mime, "image/jpeg");
+  assert.ok(frame.image instanceof ArrayBuffer);
+  assert.deepEqual([...new Uint8Array(frame.image)], [0xff, 0xd8, 1, 2, 0xff, 0xd9]);
+  assert.deepEqual(Object.keys(frame).sort(), ["displayId", "height", "image", "mime", "ok", "quality", "width"]);
+  assert.equal(JSON.stringify(frame).includes("secret"), false);
+  nextInvokeResult = { ok: false, code: "permission", reason: "屏幕录制权限被拒绝或未授权，无法共享桌面画面。" };
+  assert.deepEqual(await exposed.api.jarvis.captureDesktopFrame(), nextInvokeResult);
+  nextInvokeResult = undefined;
 });

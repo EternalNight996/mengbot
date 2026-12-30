@@ -17,6 +17,7 @@ import {
 } from "@/lib/local-voice";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { refreshSpeechRouting, useSpeechRouting } from "@/lib/speech-routing";
 import { voiceKeyDraftValue, type VoiceKeyDraft } from "@/lib/voice-key-draft";
 import { VoicePicker, type PickerVoice } from "./VoicePicker";
 import { Select } from "./Select";
@@ -41,6 +42,8 @@ export function VoiceSettings({
 }) {
   const { state, dispatch } = useStore();
   const tts = state.config?.tts;
+  const routing = useSpeechRouting(state.config);
+  const effectiveTts = routing.tts;
 
   const [keyDraft, setKeyDraft] = useState<VoiceKeyDraft>({ provider: null, value: "" });
   const [serverUrl, setServerUrl] = useState("");
@@ -65,7 +68,8 @@ export function VoiceSettings({
   const [deviceProvider, setDeviceProvider] = useState<RemoteVoiceProvider>(() => remoteVoiceProvider());
   const [deviceVoice, setDeviceVoice] = useState(() => remoteSystemVoice(bot.id));
   const usesLocalSystem = localMacClient && deviceProvider === "system";
-  const provider = tts?.provider ?? "elevenlabs";
+  const provider = effectiveTts?.source === "mb" ? "mengbot" : tts?.provider ?? "elevenlabs";
+  const mengbotActive = provider === "mengbot" || effectiveTts?.source === "mb";
   const searchable = (provider === "fish" || provider === "elevenlabs" || provider === "gemini") && !usesLocalSystem;
   const voiceSearch = searchable && provider !== "gemini" ? searchedQuery : "";
   const pickedVoice = searchable && provider !== "gemini" ? (bot.voice ?? "") : "";
@@ -99,16 +103,27 @@ export function VoiceSettings({
       : provider === "chatterbox"
         ? t("voice.hostLabel", { provider: t("voice.chatterboxLabel") })
         : provider === "xai" ? t("voice.grok.host") : provider === "deepseek" ? t("voice.deepseek.host") : t("voice.host");
-  const systemVoicesAvailable = capabilities.host.platform === "darwin";
+  const systemVoicesAvailable = capabilities.host.platform === "darwin" || capabilities.host.platform === "win32";
   const hostConfigured = Boolean(tts?.configured);
   const included = Boolean(tts?.included);
   const configured = usesLocalSystem || hostConfigured;
+
+  // The bot's own voice only counts when the gateway accepts it; anything else (for example an old ElevenLabs id)
+  // falls back to the voice the aggregate will really use.
+  const mengbotVoices = mengbotActive ? effectiveTts?.voices ?? [] : [];
+  const fallbackMengbotVoice = (mengbotVoices.find((voice) => voice.id === effectiveTts?.voice) ?? mengbotVoices[0])?.id || effectiveTts?.voice || tts?.voice || "female-shaonv";
+  const isWhitelistedMengbotVoice = (id: string | undefined): id is string => Boolean(id && (mengbotVoices.length === 0 || mengbotVoices.some((voice) => voice.id === id)));
+  const chosenVoice = usesLocalSystem ? deviceVoice : mengbotActive ? (isWhitelistedMengbotVoice(bot.voice) ? bot.voice : fallbackMengbotVoice) : (bot.voice ?? "");
+  const voiceOptions = mengbotVoices.length ? mengbotVoices : voices;
+  const voiceFallbackApplied = mengbotActive && Boolean(bot.voice) && !isWhitelistedMengbotVoice(bot.voice);
+  const chosenMengbotVoice = mengbotVoices.find((voice) => voice.id === chosenVoice);
+  const mengbotVoiceLabel = chosenMengbotVoice && chosenMengbotVoice.label !== chosenVoice ? `${chosenMengbotVoice.label} (${chosenVoice})` : chosenVoice || "—";
 
   useEffect(() => {
     setDeviceVoice(remoteSystemVoice(bot.id));
   }, [bot.id]);
 
-  const sampleVoice = usesLocalSystem ? deviceVoice : bot.voice;
+  const sampleVoice = usesLocalSystem ? deviceVoice : mengbotActive ? chosenVoice : bot.voice;
   useEffect(() => () => {
     const playing = speaker.state;
     if (playing.status !== "idle" && playing.botId === bot.id && !playing.messageId) speaker.stop();
@@ -206,8 +221,30 @@ export function VoiceSettings({
     setSwitching(true);
     setKeyDraft({ provider: null, value: "" });
     setError(null);
-    api("/api/config", { method: "PUT", body: JSON.stringify({ tts: { provider: next } }) })
-      .then((status: ConfigStatus) => dispatch({ type: "configStatus", config: status }))
+    const offered = next === "system" ? undefined : effectiveTts?.ownOptions?.find((option) => option.provider === next)?.id;
+    const ownModelId = offered ?? (next === "gemini" ? `own:${tts?.model?.trim() || "gemini-tts"}`
+      : next === "chatterbox" ? `own:${tts?.model?.trim() || "chatterbox"}`
+        : next === "moss" ? "own:moss-tts"
+          : next === "deepseek" ? "own:deepseek-tts"
+            : next === "xai" ? "own:xai-tts"
+              : next === "fish" ? "own:fish-audio" : "own:elevenlabs");
+    const currentAi = state.config?.ai;
+    // Picking a cloud self-configured engine is an explicit fixed read-aloud (tts) pin: it takes precedence over
+    // the MengBot default and forced takeover for read aloud. Built-in system voices are never a fixed own:* pin:
+    // they are selected only by tts.provider="system" (kept local and never falling back to MengBot).
+    // Only caps.tts changes; ASR and every other capability keep their choices. Never write the retired voice slot.
+    const nextCaps = { ...(currentAi?.caps as Record<string, unknown> | undefined) };
+    delete nextCaps.voice;
+    nextCaps.tts = next === "system" ? { mode: "auto" as const } : { mode: "fixed" as const, modelId: ownModelId, updatedAt: Date.now() };
+    const ai = {
+      ...(currentAi?.revision !== undefined ? { revision: currentAi.revision } : {}),
+      caps: nextCaps,
+    };
+    api("/api/config", { method: "PUT", body: JSON.stringify({ tts: { provider: next }, ai }) })
+      .then((status: ConfigStatus) => {
+        dispatch({ type: "configStatus", config: status });
+        void refreshSpeechRouting();
+      })
       .catch((e: Error) => setError(e.message))
       .finally(() => setSwitching(false));
   };
@@ -259,29 +296,87 @@ export function VoiceSettings({
 
   if (!tts) return null;
 
-  const selectedVoice = usesLocalSystem ? deviceVoice : (bot.voice ?? "");
-  const ready = usesLocalSystem || (hostConfigured && Boolean(selectedVoice || tts.voice));
-  const selectedDescription = voices.find((voice) => voice.id === selectedVoice)?.description;
+  const ready = usesLocalSystem || (hostConfigured && (mengbotActive ? Boolean(effectiveTts?.ready ?? true) : provider === "system" ? Boolean(effectiveTts?.ready ?? hostConfigured) : Boolean(chosenVoice || tts.voice)));
+  const selectedDescription = voices.find((voice) => voice.id === chosenVoice)?.description;
+  const enginePicker = (
+    <div className="mt-4">
+      <div className="mb-2 text-[13px] text-ink-secondary">{t("voice.engine")}</div>
+      <div className="grid grid-cols-6 gap-1 rounded-xl bg-inset p-1" role="radiogroup" aria-label={t("voice.engine")}>
+        {([
+          { value: "elevenlabs", label: t("voice.elevenlabs.label"), available: true, span: "col-span-2" },
+          { value: "fish", label: t("voice.fish.label"), available: true, span: "col-span-2" },
+          { value: "xai", label: t("voice.grok.label"), available: true, span: "col-span-2" },
+          { value: "gemini", label: "Gemini", available: true, span: "col-span-2" },
+          { value: "system", label: t("voice.macBuiltIn"), available: systemVoicesAvailable, span: "col-span-2" },
+          { value: "moss", label: "MOSS", available: true, span: "col-span-2" },
+          { value: "deepseek", label: "DeepSeek", available: true, span: "col-span-2" },
+          { value: "chatterbox", label: t("voice.chatterboxLocal"), available: true, span: "col-span-2" },
+        ] as const).map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={provider === option.value}
+            disabled={switching || !option.available}
+            title={!option.available ? t("voice.macOnly") : undefined}
+            onClick={() => setProvider(option.value)}
+            className={cn(
+              "min-w-0 rounded-lg px-2 py-1.5 text-[13px] leading-tight transition-colors disabled:opacity-50",
+              option.span,
+              provider === option.value ? "bg-raised text-ink shadow" : "text-ink-secondary hover:text-ink",
+            )}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <div className="rounded-xl bg-card p-4">
       <div className="text-[15px] font-medium text-ink">{t("voice.title")}</div>
-      <div className="mt-0.5 text-[13px] text-ink-secondary">
-        {localMacClient
-          ? t("voice.macChoice")
-          : workspaceConfigurationLocked
-            ? t("voice.agentChoice")
-            : <>{t("voice.description")}
-              {provider === "system"
-                ? systemVoicesAvailable
-                  ? ` ${t("voice.macInstalled")}`
-                  : ` ${t("voice.macUnavailable")}`
-                : provider === "xai"
-                  ? ` ${t("voice.grok.sharedKey")}`
-                : provider === "chatterbox"
-                  ? ` ${t("voice.chatterboxShared")}`
-                  : ` ${t("voice.providerShared", { provider: cloudProvider?.name ?? t("voice.provider") })}`}</>}
-      </div>
+      {mengbotActive ? (
+        <div data-voice-route="mb" data-voice-effective-id={chosenVoice} data-voice-fallback={voiceFallbackApplied ? "true" : "false"} className="mt-3 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2.5">
+          <div data-voice-route-current className="break-words text-[13px] font-medium leading-5 text-accent-text">
+            {t("voice.mengbotCurrent", {
+              platform: effectiveTts?.platformLabel ?? "MengBot 聚合",
+              model: effectiveTts?.model ?? tts.model ?? "—",
+              voice: mengbotVoiceLabel,
+            })}
+          </div>
+          <div data-voice-route-note className="mt-1 break-words text-[12px] leading-4 text-ink-secondary">{t("voice.mengbotNoKey")}</div>
+          {voiceFallbackApplied && <div data-voice-fallback-note className="mt-1 break-words text-[11.5px] leading-4 text-ink-secondary">{t("voice.mengbotVoiceFallback", { voice: mengbotVoiceLabel })}</div>}
+        </div>
+      ) : (
+        <>
+          <div className="mt-0.5 text-[13px] text-ink-secondary">
+            {localMacClient
+              ? t("voice.macChoice")
+              : workspaceConfigurationLocked
+                ? t("voice.agentChoice")
+                : <>{t("voice.description")}
+                  {provider === "system"
+                    ? systemVoicesAvailable
+                      ? ` ${t("voice.macInstalled")}`
+                      : ` ${t("voice.macUnavailable")}`
+                    : provider === "xai"
+                      ? ` ${t("voice.grok.sharedKey")}`
+                    : provider === "chatterbox"
+                      ? ` ${t("voice.chatterboxShared")}`
+                      : ` ${t("voice.providerShared", { provider: cloudProvider?.name ?? t("voice.provider") })}`}</>}
+          </div>
+          {effectiveTts && (
+            <div data-voice-route={effectiveTts.source} className="mt-3 rounded-xl border border-hairline/40 bg-inset/50 px-3 py-2">
+              <div data-voice-route-current className="break-words text-[12.5px] font-medium leading-4 text-ink">
+                {t("voice.ownCurrent", { platform: effectiveTts.platformLabel, model: effectiveTts.model || "—" })}
+              </div>
+              {!effectiveTts.ready && effectiveTts.reason && <div className="mt-1 break-words text-[11.5px] leading-4 text-ink-secondary">{effectiveTts.reason}</div>}
+              <div data-voice-switch-back className="mt-1.5 break-words text-[11.5px] leading-4 text-ink-tertiary">{t("voice.switchBackMengbotHint")}</div>
+            </div>
+          )}
+        </>
+      )}
 
       {localMacClient && (
         <div className="mt-4">
@@ -312,38 +407,12 @@ export function VoiceSettings({
       )}
 
       {!workspaceConfigurationLocked && (
-        <div className="mt-4">
-          <div className="mb-2 text-[13px] text-ink-secondary">{t("voice.engine")}</div>
-          <div className="grid grid-cols-6 gap-1 rounded-xl bg-inset p-1" role="radiogroup" aria-label={t("voice.engine")}>
-            {([
-              { value: "elevenlabs", label: t("voice.elevenlabs.label"), available: true, span: "col-span-2" },
-              { value: "fish", label: t("voice.fish.label"), available: true, span: "col-span-2" },
-              { value: "xai", label: t("voice.grok.label"), available: true, span: "col-span-2" },
-              { value: "gemini", label: "Gemini", available: true, span: "col-span-2" },
-              { value: "system", label: t("voice.macBuiltIn"), available: systemVoicesAvailable, span: "col-span-2" },
-              { value: "moss", label: "MOSS", available: true, span: "col-span-2" },
-              { value: "deepseek", label: "DeepSeek", available: true, span: "col-span-2" },
-              { value: "chatterbox", label: t("voice.chatterboxLocal"), available: true, span: "col-span-2" },
-            ] as const).map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={provider === option.value}
-                disabled={switching || !option.available}
-                title={!option.available ? t("voice.macOnly") : undefined}
-                onClick={() => setProvider(option.value)}
-                className={cn(
-                  "min-w-0 rounded-lg px-2 py-1.5 text-[13px] leading-tight transition-colors disabled:opacity-50",
-                  option.span,
-                  provider === option.value ? "bg-raised text-ink shadow" : "text-ink-secondary hover:text-ink",
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        mengbotActive ? (
+          <details data-voice-self-hosted className="mt-4 rounded-xl border border-hairline/40 bg-inset/40">
+            <summary className="cursor-pointer list-none px-3 py-2 text-[12.5px] leading-5 text-ink-secondary [&::-webkit-details-marker]:hidden">{t("voice.selfHostedOptional")}</summary>
+            <div className="border-t border-hairline/35 px-3 pb-3">{enginePicker}</div>
+          </details>
+        ) : enginePicker
       )}
 
       {!workspaceConfigurationLocked && cloudProvider && (
@@ -490,8 +559,8 @@ export function VoiceSettings({
             {searchable ? (
               <VoicePicker
                 key={provider}
-                value={selectedVoice}
-                voices={provider === "gemini" ? voices.filter((voice) => voice.label.toLowerCase().includes(voiceQuery.trim().toLowerCase())) : voices}
+                value={chosenVoice}
+                voices={provider === "gemini" ? voiceOptions.filter((voice) => voice.label.toLowerCase().includes(voiceQuery.trim().toLowerCase())) : voiceOptions}
                 loading={loadingVoices || (provider !== "gemini" && voiceQuery.trim() !== searchedQuery)}
                 query={voiceQuery}
                 onQuery={setVoiceQuery}
@@ -502,7 +571,7 @@ export function VoiceSettings({
               />
             ) : (
               <Select
-                value={selectedVoice}
+                value={chosenVoice}
                 onChange={(e) => chooseVoice(e.target.value)}
                 aria-label={`${bot.name}'s voice`}
                 data-voice-picker
@@ -517,10 +586,10 @@ export function VoiceSettings({
                         ? t("voice.installDefault")
                         : t("voice.pick")}
                 </option>
-                {selectedVoice && !voices.some((voice) => voice.id === selectedVoice) && (
-                  <option value={selectedVoice}>{t("voice.current")}</option>
+                {chosenVoice && !voiceOptions.some((voice) => voice.id === chosenVoice) && (
+                  <option value={chosenVoice}>{t("voice.current")}</option>
                 )}
-                {voices.map((v) => (
+                {voiceOptions.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.label}
                   </option>

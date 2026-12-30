@@ -152,7 +152,7 @@ describe("organizational folders through an isolated HTTP fixture", () => {
     const project = (await api("POST", `/api/bots/${owner.id}/projects`, { name: "Private group" })).body.project;
     expect((await api("POST", `/api/bots/${owner.id}/projects`, { name: " " })).status).toBe(400);
     expect((await api("POST", `/api/bots/${owner.id}/projects`, { name: "x".repeat(81) })).status).toBe(400);
-    expect((await api("POST", `/api/bots/${owner.id}/projects`, { name: "No folder", cwd: "/tmp" })).status).toBe(400);
+    expect((await api("POST", `/api/bots/${owner.id}/projects`, { name: "Bad folder", cwd: "relative/path" })).status).toBe(400);
     expect((await api("POST", `/api/bots/${owner.id}/projects`, { name: "No model defaults", modelSelection: selection(models[0]) })).status).toBe(400);
     expect((await api("PATCH", `/api/bots/${owner.id}/projects/${project.id}`, { modelSelection: selection(models[0]) })).status).toBe(400);
     expect((await api("PATCH", `/api/bots/${owner.id}/projects/${project.id}`, { modelSelection: selection("not-in-catalog"), requireAvailableModel: true })).status).toBe(400);

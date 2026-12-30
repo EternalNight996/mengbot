@@ -11,6 +11,20 @@ export type TraceStatus = "ok" | "error" | "interrupted" | "ended";
 /** `partial`: the engine reported some token fields but not all; `unavailable`: none. Neither is ever shown as 0. */
 export type TraceUsageStatus = "complete" | "partial" | "unavailable";
 
+/** Why an older standalone media ledger row cannot be read as authoritative. */
+export type TraceMediaLegacy = "placeholder-model" | "missing-model" | "missing-quantity" | "incomplete";
+/** Model ids older releases wrote for every generated picture, whatever model actually made it. */
+export const LEGACY_IMAGE_PLACEHOLDER_MODELS: ReadonlySet<string> = new Set(["seedream-image-v5.0-flash"]);
+
+/** A picture or a video booked as its own ledger row, beside the AI turns that asked for it. */
+export interface TraceMedia {
+  kind: "image" | "video";
+  /** The meter the ledger booked, and the quantity in it. Video seconds are the requested length, not the delivered clip. */
+  unit: "image" | "second";
+  units: number;
+  legacy?: TraceMediaLegacy;
+}
+
 export interface TraceParent {
   threadId: string;
   turnId: string;
@@ -101,6 +115,8 @@ export interface TraceTurn {
   usageStatus: TraceUsageStatus;
   contextTokens?: number;
   contextWindow?: number;
+  /** Present only on a standalone media ledger row: it is a charge, not an AI turn. */
+  media?: TraceMedia;
   children: TraceNode[];
 }
 
@@ -116,6 +132,10 @@ export interface TraceTotals {
   steps: number;
   tools: number;
   errors: number;
+  /** The part of costUsd priced from the local price list, not reported by the provider. */
+  estimatedUsd?: number;
+  /** Rows in this total with no price at all. They are unknown, not free. */
+  unpriced?: number;
 }
 
 export interface TraceRootSummary extends TraceTotals {
@@ -129,6 +149,8 @@ export interface TraceRootSummary extends TraceTotals {
   bots: Array<{ id: string; name: string }>;
   /** Some turn reported no usage at all, or only part of it. */
   usageStatus: TraceUsageStatus;
+  /** Present when this root is one independently booked picture or video. */
+  media?: TraceMedia;
 }
 
 export interface TraceList {

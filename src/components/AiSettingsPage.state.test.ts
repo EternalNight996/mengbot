@@ -48,15 +48,15 @@ const signedOutUsage = {
 };
 const zeroUsage = () => usage({ caps: { ...ALL_CAPS }, dreamcoin: 463.4233 });
 const healthyUsage = (overrides: Record<string, unknown> = {}) => usage({ caps: { ...ALL_CAPS, chat: true, image: true }, dreamcoin: 120, unavailable: [], ...overrides });
-const emptyCatalog = () => ({ origin: "aggregate" as const, capabilities: { chat: [], image: [], video: [], call: [], voice: { tts: [], asr: [] }, judge: [] }, recent: [] });
+const emptyCatalog = () => ({ origin: "aggregate" as const, capabilities: { chat: [], image: [], video: [], call: [], tts: [], asr: [], judge: [] }, recent: [] });
 type Row = { id: string; model: string; label: string; provider: string; operation: string; source?: string; available?: boolean; reason?: string; connected?: boolean };
 const row = (id: string, operation: "chat" | "image" | "video" | "call" | "tts" | "asr" | "judge", extra: Partial<Row> = {}): Row => ({
   id, model: id.replace(/^mb:/, ""), label: id, provider: "MengBot 聚合", operation, ...extra,
 });
 const catalogOf = (rows: Row[], origin: "aggregate" | "static" = "aggregate") => {
-  const capabilities = { chat: [] as Row[], image: [] as Row[], video: [] as Row[], call: [] as Row[], voice: { tts: [] as Row[], asr: [] as Row[] }, judge: [] as Row[] };
+  const capabilities = { chat: [] as Row[], image: [] as Row[], video: [] as Row[], call: [] as Row[], tts: [] as Row[], asr: [] as Row[], judge: [] as Row[] };
   for (const entry of rows) {
-    if (entry.operation === "tts" || entry.operation === "asr") capabilities.voice[entry.operation].push(entry);
+    if (entry.operation === "tts" || entry.operation === "asr") capabilities[entry.operation].push(entry);
     else (capabilities[entry.operation as "chat" | "image" | "video" | "call" | "judge"]).push(entry);
   }
   return { origin, capabilities, recent: [] };
@@ -161,7 +161,7 @@ describe("AI settings page account/model consistency", () => {
     flushSync(() => [...host.querySelectorAll("button")].find((element) => element.textContent?.includes("MengBot aggregate models"))!.click());
     await flush();
     const capabilitySwitches = [...host.querySelectorAll<HTMLButtonElement>('button[role="switch"][aria-label="Use in takeover"]')];
-    expect(capabilitySwitches).toHaveLength(6);
+    expect(capabilitySwitches).toHaveLength(7);
     for (const element of capabilitySwitches) {
       expect(element.getAttribute("aria-checked")).toBe("false");
       expect(element.disabled).toBe(true);
@@ -387,5 +387,52 @@ describe("AI settings page account/model consistency", () => {
     const write = fx.writes[0]!;
     expect(write).toMatchObject({ takeover: true, forceTakeover: true, revision: 13, capsBeforeForce: {}, caps: {} });
     expect(write.assigned).toEqual({ chat: "mb:chat-one", image: "mb:image-fast" });
+  });
+
+  it("assigns TTS and ASR independently during forced takeover, each only from its own entitlement", async () => {
+    const both = usage({ caps: { ...ALL_CAPS, tts: true, asr: true }, dreamcoin: 120, unavailable: [] });
+    installApi({ usage: () => both, catalog: () => catalogOf([row("mb:tts-one", "tts"), row("mb:asr-one", "asr")]) });
+    render(baseConfig({ ai: { takeover: true, forceTakeover: false, migrationVersion: 1, revision: 20, caps: {}, capsBeforeForce: {}, assigned: {}, disabled: [] } }));
+    await vi.waitFor(() => expect(forceSwitch()).toBeTruthy());
+    flushSync(() => forceSwitch()!.click());
+    await vi.waitFor(() => expect(dialog()).toBeTruthy());
+    flushSync(() => [...dialog()!.querySelectorAll("button")].find((element) => element.textContent === "Force takeover")!.click());
+    await vi.waitFor(() => expect(fx.writes.length).toBe(1));
+    expect(fx.writes[0]!.assigned).toEqual({ tts: "mb:tts-one", asr: "mb:asr-one" });
+  });
+
+  it("does not assign a disabled or unentitled ASR slot, while an entitled TTS slot is still assigned", async () => {
+    const onlyTts = usage({ caps: { ...ALL_CAPS, tts: true, asr: false }, dreamcoin: 120, unavailable: ["asr"] });
+    installApi({ usage: () => onlyTts, catalog: () => catalogOf([row("mb:tts-one", "tts"), row("mb:asr-one", "asr")]) });
+    render(baseConfig({ ai: { takeover: true, forceTakeover: false, migrationVersion: 1, revision: 21, caps: {}, capsBeforeForce: {}, assigned: {}, disabled: [] } }));
+    await vi.waitFor(() => expect(forceSwitch()).toBeTruthy());
+    flushSync(() => forceSwitch()!.click());
+    await vi.waitFor(() => expect(dialog()).toBeTruthy());
+    flushSync(() => [...dialog()!.querySelectorAll("button")].find((element) => element.textContent === "Force takeover")!.click());
+    await vi.waitFor(() => expect(fx.writes.length).toBe(1));
+    expect(fx.writes[0]!.assigned).toEqual({ tts: "mb:tts-one" });
+    fx.writes = [];
+    // Both are entitled now, but ASR is explicitly excluded from takeover: only TTS is assigned.
+    const both = usage({ caps: { ...ALL_CAPS, tts: true, asr: true }, dreamcoin: 120, unavailable: [] });
+    installApi({ usage: () => both, catalog: () => catalogOf([row("mb:tts-one", "tts"), row("mb:asr-one", "asr")]) });
+    render(baseConfig({ ai: { takeover: true, forceTakeover: true, migrationVersion: 1, revision: 22, caps: {}, capsBeforeForce: {}, assigned: {}, disabled: ["asr"] } }));
+    await vi.waitFor(() => expect(text()).toContain("Balance 120 dreamcoin"));
+    await flush();
+    flushSync(() => host.querySelector<HTMLButtonElement>("[data-ai-reassign-models]")!.click());
+    await vi.waitFor(() => expect(fx.writes.length).toBe(1));
+    expect(fx.writes[0]!.assigned).toEqual({ tts: "mb:tts-one" });
+  });
+
+  it("restores independent TTS and ASR choices when forced takeover is switched off", async () => {
+    installApi({ usage: () => healthyUsage(), catalog: () => catalogOf([row("mb:tts-one", "tts"), row("mb:asr-one", "asr")]) });
+    const snapshot = { tts: { mode: "fixed", modelId: "own:fish-audio" }, asr: { mode: "fixed", modelId: "mb:wand-asr-v1" } };
+    render(baseConfig({ ai: { takeover: true, forceTakeover: true, migrationVersion: 1, revision: 23, caps: { chat: { mode: "auto" }, tts: { mode: "auto" }, asr: { mode: "auto" } }, capsBeforeForce: snapshot, assigned: { tts: "mb:tts-one", asr: "mb:asr-one" }, disabled: [] } }));
+    await vi.waitFor(() => expect(text()).toContain("Balance 120 dreamcoin"));
+    await vi.waitFor(() => expect(forceSwitch()?.getAttribute("aria-checked")).toBe("true"));
+    flushSync(() => forceSwitch()!.click());
+    await vi.waitFor(() => expect(fx.writes.length).toBe(1));
+    const write = fx.writes[0]!;
+    expect(write).toMatchObject({ forceTakeover: false, caps: snapshot, capsBeforeForce: {}, assigned: {} });
+    expect(write.caps).not.toHaveProperty("voice");
   });
 });

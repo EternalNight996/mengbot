@@ -136,6 +136,22 @@ describe("team-wide settings", () => {
     expect(planTeamChange([bot("a")], blocked, { kind: "model", model: "opus" })[0]).toMatchObject({ status: "skip" });
   });
 
+  it("never offers or applies a realtime-typed model as a team chat model", () => {
+    const gateway = {
+      ...engine("gateway", "openai-compat", ["gpt-live", "gpt-chat"]),
+      models: { default: "gpt-live", options: [
+        { id: "gpt-live", label: "GPT Live", modelType: "realtime" as const, declaredType: "realtime" as const, typeSource: "declared" as const, availableTypes: ["chat", "realtime"] as ("chat" | "realtime")[], routable: true },
+        { id: "gpt-chat", label: "GPT Chat", modelType: "chat" as const, typeSource: "adapter" as const, availableTypes: ["chat", "realtime"] as ("chat" | "realtime")[], routable: true },
+      ] },
+    } as unknown as InstanceInfo;
+    const liveBot = bot("live", { modelSelection: { instanceId: "gateway", model: "gpt-live" } });
+    const chatBot = bot("chat", { modelSelection: { instanceId: "gateway", model: "gpt-chat" } });
+    expect(teamModelChoices([liveBot, chatBot], [gateway])).toEqual([{ id: "gpt-chat", label: "GPT Chat", engines: ["Gateway"] }]);
+    expect(planTeamChange([chatBot], [gateway], { kind: "model", model: "gpt-live" })[0]).toMatchObject({ status: "skip", reason: "Gateway does not offer gpt-live" });
+    expect(planTeamChange([liveBot], [gateway], { kind: "model", effort: null })[0]).toMatchObject({ status: "skip", reason: "Gateway does not offer gpt-live" });
+    expect(planTeamChange([liveBot], [gateway], { kind: "model", model: "gpt-chat" })[0]).toMatchObject({ status: "apply", patch: { modelSelection: { instanceId: "gateway", model: "gpt-chat" } } });
+  });
+
   it("lists each model once with the engines offering it, and only effort levels some engine offers", () => {
     const bots = [bot("a"), bot("b", { modelSelection: { instanceId: "codex", model: "gpt-5" } })];
     expect(teamModelChoices(bots, instances).map((choice) => `${choice.id}:${choice.engines.join("+")}`))

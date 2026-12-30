@@ -175,4 +175,30 @@ describe("which engine a Cloud home's bots run on while it has the trial credit"
     moves.settle([credit(), claude(false), codex(false)]);
     expect(moved()).toEqual({ copied: { instanceId: "claude", model: "claude-opus-4-8" }, endpoint: { instanceId: "desktop-endpoint", model: "llama-3" } });
   });
+
+  it("never moves bots onto the trial credit when its default model is typed realtime", () => {
+    const typedCredit: SelectableInstance = { ...credit(), modelTypes: { "claude-sonnet-5": "realtime", "claude-haiku-4-5": "chat" } };
+    make().settle([typedCredit, claude(false), codex(false)]);
+    expect(find("copied").modelSelection).toEqual({ instanceId: "claude", model: "claude-opus-4-8", effort: "high" });
+    expect(find("copied").tasks[0]!.modelSelection).toBeUndefined();
+    expect(find("seeded").modelSelection).toEqual({ instanceId: CREDIT, model: "claude-sonnet-5" });
+    expect(notices).toEqual([]);
+  });
+
+  it("moving off the credit skips a realtime-typed own default and picks that provider's chat model", () => {
+    make().settle([credit(), claude(false), codex(false)]);
+    expect(find("copied").modelSelection).toEqual({ instanceId: CREDIT, model: "claude-sonnet-5" });
+    const typedCodex: SelectableInstance = { ...codex(true), modelTypes: { "gpt-5.5": "realtime", "gpt-5.5-mini": "chat" } };
+    make().settle([credit(), claude(false), typedCodex]);
+    for (const id of ["copied", "seeded", "endpoint", "haiku"]) expect(find(id).modelSelection).toEqual({ instanceId: "codex", model: "gpt-5.5-mini" });
+    expect(find("copied").modelSelection.model).not.toBe("gpt-5.5");
+  });
+
+  it("leaves bots on the credit rather than moving them to a realtime-only own provider", () => {
+    make().settle([credit(), claude(false), codex(false)]);
+    const realtimeOnly: SelectableInstance = { ...codex(true), modelTypes: { "gpt-5.5": "realtime", "gpt-5.5-mini": "realtime" } };
+    make().settle([credit(), claude(false), realtimeOnly]);
+    expect(find("copied").modelSelection).toEqual({ instanceId: CREDIT, model: "claude-sonnet-5" });
+    expect(find("seeded").modelSelection).toEqual({ instanceId: CREDIT, model: "claude-sonnet-5" });
+  });
 });

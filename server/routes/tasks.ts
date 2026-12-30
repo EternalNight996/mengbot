@@ -1,5 +1,6 @@
 import { approvalModeFor, approvalModeWidens, isApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { threadLinkUrl } from "../../shared/thread-link.ts";
+import { workspaceNameFromFolder } from "../../shared/workspace-folder.ts";
 import type { WireBot, WireTask } from "../../shared/wire.ts";
 import { validateBotCwd } from "../bot/bot-cwd.ts";
 import type { ModelSelection, ProviderInstance } from "../contracts.ts";
@@ -140,21 +141,43 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       }
       const body = await readBody(req);
       if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "body must be a JSON object" });
-      if (Object.keys(body).some((key) => key !== "name" && key !== "emoji")) {
+      if (Object.keys(body).some((key) => key !== "name" && key !== "emoji" && key !== "cwd")) {
         return json(res, 400, { error: "unsupported folder setting" });
       }
-      if ((method === "POST" || body.name !== undefined) &&
-        (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 80)) {
+      let cwd: string | undefined;
+      let clearCwd = false;
+      if (body.cwd !== undefined) {
+        if (!auth.scopes.includes("admin")) {
+          return json(res, 403, { error: "Choosing a working folder requires the admin scope" });
+        }
+        if (body.cwd === null) {
+          if (method === "POST") return json(res, 400, { error: "cwd must be an existing folder path" });
+          clearCwd = true;
+        } else {
+          const checked = validateBotCwd(body.cwd);
+          if (!checked.ok) return json(res, 400, { error: checked.error });
+          if (!checked.cwd) return json(res, 400, { error: "Choose an existing working folder, or omit cwd to use the bot's default" });
+          cwd = checked.cwd;
+        }
+      }
+      const nameProvided = body.name !== undefined;
+      if (nameProvided && (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 80)) {
+        return json(res, 400, { error: "folder name must be between 1 and 80 characters" });
+      }
+      if (method === "POST" && !nameProvided && !cwd) {
         return json(res, 400, { error: "folder name must be between 1 and 80 characters" });
       }
       if (body.emoji !== undefined && body.emoji !== null && !isProjectEmoji(body.emoji)) {
         return json(res, 400, { error: "folder emoji must be one emoji, or null to reset it" });
       }
       const patch: Parameters<typeof store.patchProject>[2] = {};
-      if (body.name !== undefined) patch.name = body.name.trim();
+      if (nameProvided) patch.name = body.name.trim();
+      else if (method === "POST") patch.name = workspaceNameFromFolder(cwd!) || "Workspace";
       if (body.emoji !== undefined) patch.emoji = body.emoji;
+      if (clearCwd) patch.cwd = null;
+      else if (cwd !== undefined) patch.cwd = cwd;
       const project = method === "POST"
-        ? store.createProject(bot.id, patch.name!, patch.emoji)
+        ? store.createProject(bot.id, patch.name!, patch.emoji, cwd)
         : store.patchProject(bot.id, m[2]!, patch);
       return json(res, method === "POST" ? 201 : 200, { project, bot: publicBot(bot) });
     }
@@ -166,6 +189,10 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       if (body.select !== undefined && typeof body.select !== "boolean") return json(res, 400, { error: "select must be a boolean" });
       const bot = store.bot(m[1]);
       if (!bot) return json(res, 404, { error: "no such bot" });
+      let project: ReturnType<typeof store.project>;
+      if (body.projectId !== undefined && (typeof body.projectId !== "string" || !(project = store.project(bot.id, body.projectId)))) {
+        return json(res, 400, { error: "projectId must belong to this bot" });
+      }
       let cwd: string | undefined;
       if (body.cwd !== undefined) {
         // Choosing where its file tools run takes the same authority as editing the bot's folder.
@@ -173,6 +200,12 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
           return json(res, 403, { error: "Choosing a working folder requires the admin scope" });
         }
         const checked = validateBotCwd(body.cwd);
+        if (!checked.ok) return json(res, 400, { error: checked.error });
+        if (!checked.cwd) return json(res, 400, { error: "Choose an existing working folder, or omit cwd to use the bot's default" });
+        cwd = checked.cwd;
+      } else if (project?.cwd) {
+        // A folder's working directory is an admin preset: conversations started in it inherit it without needing admin again.
+        const checked = validateBotCwd(project.cwd);
         if (!checked.ok) return json(res, 400, { error: checked.error });
         if (!checked.cwd) return json(res, 400, { error: "Choose an existing working folder, or omit cwd to use the bot's default" });
         cwd = checked.cwd;
@@ -188,9 +221,6 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       }
       if (phoneSecretSubmissions.hasBot(bot.id)) {
         return json(res, 409, { error: "this bot is securely saving a credential — try again when it finishes" });
-      }
-      if (body.projectId !== undefined && (typeof body.projectId !== "string" || !store.project(bot.id, body.projectId))) {
-        return json(res, 400, { error: "projectId must belong to this bot" });
       }
       const task = store.createTask(bot.id, typeof body.title === "string" ? body.title : undefined, body.select !== false, body.projectId, undefined, body.approvalMode, undefined, cwd);
       if (!task) return json(res, 500, { error: "couldn't create that task" });

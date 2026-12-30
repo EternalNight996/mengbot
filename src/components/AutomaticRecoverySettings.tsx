@@ -1,10 +1,16 @@
 import { useRef, useState } from "react";
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, useStore, type ConfigStatus, type InstanceInfo } from "@/state/store";
+import { isChatModelOption } from "@/lib/model-types";
 import { t } from "@/lib/i18n";
 import { Card, Switch } from "./SettingsPrimitives";
 import { Select } from "./Select";
 
 type Recovery = NonNullable<ConfigStatus["automaticRecovery"]>;
+
+/** The chat models an automatic-recovery backup may use; realtime or unroutable rows are not candidates. */
+function recoveryModels(engine: InstanceInfo | undefined) {
+  return engine?.models.options.filter((model) => !model.orgBlocked && isChatModelOption(model) && (engine.snapshot.authenticated !== false || model.custom)) ?? [];
+}
 
 export function AutomaticRecoverySettings() {
   const { state, dispatch } = useStore();
@@ -15,7 +21,7 @@ export function AutomaticRecoverySettings() {
   const value = draft ?? state.config?.automaticRecovery ?? { enabled: false };
   const engines = state.instances.filter((instance) => instance.snapshot.state === "available" && !instance.policy);
   const engine = engines.find((instance) => instance.instanceId === value.backup?.instanceId);
-  const models = engine?.models.options.filter((model) => !model.orgBlocked && (engine.snapshot.authenticated !== false || model.custom)) ?? [];
+  const models = recoveryModels(engine);
   const ready = models.some((model) => model.id === value.backup?.model);
   const change = (next: Recovery) => { setDraft(next); setError(""); };
   const save = async () => {
@@ -56,7 +62,7 @@ export function AutomaticRecoverySettings() {
             <option value="">{t("settings.recovery.chooseEngine")}</option>
             {value.backup && !engine && <option value={value.backup.instanceId} disabled>{t("settings.recovery.unavailable", { name: value.backup.instanceId })}</option>}
             {engines.map((instance) => <option key={instance.instanceId} value={instance.instanceId}
-              disabled={!instance.models.options.some((model) => instance.snapshot.authenticated !== false || model.custom)}>{instance.displayName}</option>)}
+              disabled={recoveryModels(instance).length === 0}>{instance.displayName}</option>)}
           </Select>
         </div>
         <div className="min-w-0">

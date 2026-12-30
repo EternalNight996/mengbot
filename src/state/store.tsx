@@ -37,6 +37,8 @@ import type { ModelVariantOption, RuntimeEvent } from "../../shared/runtime-even
 import type { MengColor, MengMotion } from "@/lib/mascot";
 import type { BotAvatarCrop } from "../../shared/bot-avatar";
 import { approvalModeFor, type ApprovalMode } from "../../shared/approval-mode";
+import { addWorkspaceMember } from "@/lib/workspace-preferences";
+import { WORKSPACE_DEFAULT_ID, workspaceActiveIdForWebPanel, workspaceActiveIdForWorkbench, workspaceMembershipKeyForAction, workspaceSelectTarget } from "@/lib/workspace-entries";
 import { askResetBridge, desktopCapabilitiesNow } from "@/lib/desktop"; import { isBotLimitRefusal, stoppedAtBotLimit } from "@/lib/bot-limit";
 import { sameModelSelection } from "../../shared/thread-model";
 import type { BotBodyId } from "../../shared/bot-body";
@@ -222,7 +224,7 @@ export interface ModelSelection {
   variant?: string;
 }
 
-export interface Task extends Pick<WireTask, "private" | "setupRequest" | "inbox" | "openAsks"> {
+export interface Task extends Pick<WireTask, "private" | "setupRequest" | "inbox" | "openAsks" | "workbench"> {
   waitingForTeammates?: boolean; sharedChat?: true;
   threadId: string;
   routineRunId?: string;
@@ -322,6 +324,8 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" |
   speakReplies?: boolean;
   replyStyle?: import("../../shared/wire").WireBot["replyStyle"];
   gear?: import("../../shared/wire").WireBot["gear"];
+  /** Which working instructions and tool baseline this bot runs with; absent means "standard". */
+  workMode?: import("../../shared/work-mode").WorkMode;
   voice?: string;
   voiceNotes?: boolean; xResearch?: boolean;
   memoryEnabled?: boolean;
@@ -360,9 +364,11 @@ export interface BotProject {
   id: string;
   name: string;
   emoji?: string;
+  /** Default working directory for new conversations in this folder; absent keeps it a grouping only. */
+  cwd?: string;
 }
 
-export type ProjectUpdatePatch = { name?: string; emoji?: string | null };
+export type ProjectUpdatePatch = { name?: string; emoji?: string | null; cwd?: string | null };
 
 export function threadApprovalModes(bot: Pick<Bot, "approvalMode" | "autoApprove" | "tasks">): ApprovalMode[] {
   return (bot.tasks ?? []).map((task) => approvalModeFor({
@@ -503,7 +509,8 @@ export interface InstanceInfo {
   aiTest?: import("../../shared/ai-ranking").AiTestState;
   /** Why it didn't answer, in plain words, when it said (signed out, a used-up limit…). */
   aiTestError?: string;
-  models: { default: string; options: Array<{ id: string; label: string; custom?: boolean; loaded?: boolean; provider?: string; vendor?: string; unassociated?: true; price?: ModelPriceView; variants?: ModelVariantOption[]; orgBlocked?: true }> };
+  /** `modelType`/`availableTypes` etc. are optional: older servers omit them, and every such row stays chat. */
+  models: { default: string; options: Array<{ id: string; label: string; custom?: boolean; loaded?: boolean; provider?: string; vendor?: string; unassociated?: true; price?: ModelPriceView; variants?: ModelVariantOption[]; orgBlocked?: true } & import("@/lib/model-types").InstanceModelTypeFields> };
   capabilities?: {
     computerMcp?: boolean;
     agentsMcp?: boolean;
@@ -541,8 +548,10 @@ export type AppSettingsSection =
   | "organization"
   | "cloudAccount"
   | "appearance"
+  | "screenRecording"
   | "experimental"
   | "ai"
+  | "aiVoice"
   | "connections"
   | "decisionModel"
   | "engines"
@@ -560,6 +569,7 @@ export type AppSettingsSection =
 export type BotSettingsSection =
   | "overview"
   | "identity"
+  | "workMode"
   | "slack"
   | "soul"
   | "skills"
@@ -594,7 +604,12 @@ export interface AppState {
   liveCallVersion: number;
   liveCallLookupSeq: number;
   selectedId: string;
-  activeView: "chat" | "cloud-console" | "team-map" | "routines" | "files" | "web-panel";
+  // "ai-voice" is a retired standalone view name: no action opens it, and an old value falls through to the chat view.
+  activeView: "chat" | "cloud-console" | "team-map" | "routines" | "files" | "web-panel" | "canvas-workflow" | "workbench" | "ai-voice" | "video-assembly" | "coding-dev" | "video-workflow";
+  /** Which workspace the top-left switcher has selected: "mengbot" (default), "workbench:<manifest id>", "tool:<builtin id>" or "web:<panel id>". */
+  activeWorkspaceId: string;
+  /** Which workbench screen is open: the built-in gallery or one workbench's home. */
+  workbenchFocus: { view: "gallery" } | { view: "home"; workbenchId: string; taskId?: string; taskNonce?: number };
   /** Folders a finished move left on this computer, for Files to offer sharing. */
   filesSuggest: string[] | null; webPanelId?: string;
   routines: Routine[];
@@ -676,9 +691,16 @@ export type Action =
   | { type: "botsOrdered"; botIds: string[] }
   | { type: "sectionDeleted"; section: string; sections: string[] }
   | { type: "showRoutines"; section?: "schedule" | "logs"; view?: "calendar" | "list"; botId?: string; routineId?: string; runStatus?: RoutineRunStatusFilter }
-  | { type: "showTeamMap" } | { type: "showCloudConsole" } | { type: "showWebPanel"; id: string }
+  | { type: "showTeamMap" } | { type: "showCloudConsole" } | { type: "showCanvasWorkflow" } | { type: "showWebPanel"; id: string }
+  | { type: "showWorkbenches" }
+  | { type: "showWorkbench"; id: string }
+  | { type: "showAiVoice" }
+  | { type: "showVideoAssembly" }
   | { type: "showFiles"; suggest?: string[] }
   | { type: "showChat" }
+  | { type: "selectWorkspace"; id: string }
+  | { type: "selectBotInPlace"; id: string }
+  | { type: "openWorkspaceTask"; workbenchId: string; taskId: string }
   | { type: "routinesHydrated"; routines: Routine[]; runs: RoutineRun[]; since?: number }
   | { type: "routinesLoadFailed" } | { type: "routineRunsLoaded"; runs: RoutineRun[]; from?: number; to?: number }
   | { type: "routinePatched"; routine: Routine }
@@ -787,7 +809,7 @@ export type Action =
   | { type: "updateTask"; botId: string; threadId: string; patch: TaskUpdatePatch }
   | { type: "refreshTaskPermissions"; botId: string; threadId: string; acknowledgeLocalAuto?: boolean }
   | { type: "followBotModel"; botId: string; onSettled?: (result: { busy: number }) => void }
-  | { type: "createProject"; botId: string; name: string; emoji?: string | null; onCreated?: (project: BotProject) => void; onError?: (message: string) => void }
+  | { type: "createProject"; botId: string; name: string; emoji?: string | null; cwd?: string; onCreated?: (project: BotProject) => void; onError?: (message: string) => void }
   | { type: "updateProject"; botId: string; projectId: string; patch: ProjectUpdatePatch; onSaved?: () => void; onError?: (message: string) => void }
   | { type: "deleteProject"; botId: string; projectId: string; onDeleted?: () => void; onError?: (message: string) => void }
   | { type: "reorderProjects"; botId: string; projectIds: string[]; onSaved?: () => void; onError?: (message: string) => void }
@@ -1009,6 +1031,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         activeView: "routines",
+        activeWorkspaceId: WORKSPACE_DEFAULT_ID,
         routinesFocus: { section: action.section, view: action.view, botId: action.botId, routineId: action.routineId, runStatus: action.runStatus, nonce: state.routinesFocus.nonce + 1 },
         settingsOpen: false,
         computerOpen: false,
@@ -1019,17 +1042,83 @@ export function reducer(state: AppState, action: Action): AppState {
         pluginsOpen: false,
       };
     case "showChat":
-      return state.activeView === "chat" ? state : { ...state, activeView: "chat" };
+      // Already in chat: keep the current workspace context (for example a workbench task conversation).
+      return state.activeView === "chat" ? state : { ...state, activeView: "chat", activeWorkspaceId: WORKSPACE_DEFAULT_ID };
+    case "showCanvasWorkflow":
+      return {
+        ...state, activeView: "canvas-workflow", activeWorkspaceId: "tool:canvas-workflow", filesSuggest: null,
+        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false,
+      };
     case "showCloudConsole":
       return {
-        ...state, activeView: "cloud-console", filesSuggest: null,
+        ...state, activeView: "cloud-console", activeWorkspaceId: "tool:cloud-console", filesSuggest: null,
         settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false,
+      };
+    case "showWorkbenches":
+      return {
+        ...state, activeView: "workbench", activeWorkspaceId: WORKSPACE_DEFAULT_ID, workbenchFocus: { view: "gallery" }, filesSuggest: null,
+        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
+      };
+    case "showWorkbench":
+      return {
+        ...state, activeView: "workbench", activeWorkspaceId: workspaceActiveIdForWorkbench(action.id), workbenchFocus: { view: "home", workbenchId: action.id }, filesSuggest: null,
+        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
+      };
+    case "openWorkspaceTask":
+      // Clicking a task row in the tools column reuses the workbench home: it enters that home and
+      // highlights the task card, where the existing host preflight decides whether it can start.
+      return {
+        ...state, activeView: "workbench", activeWorkspaceId: workspaceActiveIdForWorkbench(action.workbenchId),
+        workbenchFocus: {
+          view: "home", workbenchId: action.workbenchId, taskId: action.taskId,
+          taskNonce: (state.workbenchFocus.view === "home" && state.workbenchFocus.workbenchId === action.workbenchId ? state.workbenchFocus.taskNonce ?? 0 : 0) + 1,
+        },
+        filesSuggest: null,
+        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
+      };
+    case "selectWorkspace": {
+      const id = action.id;
+      if (id === WORKSPACE_DEFAULT_ID) {
+        return {
+          ...state, activeWorkspaceId: WORKSPACE_DEFAULT_ID, activeView: "chat", filesSuggest: null,
+          settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
+        };
+      }
+      if (id.startsWith("workbench:")) {
+        const workbenchId = id.slice("workbench:".length);
+        if (!workbenchId) return state;
+        return {
+          ...state, activeWorkspaceId: id, activeView: "workbench", workbenchFocus: { view: "home", workbenchId }, filesSuggest: null,
+          settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
+        };
+      }
+      const target = workspaceSelectTarget(id);
+      if (!target) return state;
+      return {
+        ...state, activeWorkspaceId: id, activeView: target.activeView, filesSuggest: null,
+        ...(target.webPanelId !== undefined ? { webPanelId: target.webPanelId } : {}),
+        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
+      };
+    }
+    case "showVideoAssembly":
+      // Built-in local video workbench: a full main view, reached from the workspace hub/switcher.
+      return {
+        ...state, activeView: "video-assembly", activeWorkspaceId: "tool:video-assembly", filesSuggest: null,
+        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, appSettingsOpen: false, pluginsOpen: false,
+      };
+    case "showAiVoice":
+      // AI voice is a Settings page that hosts the same Call settings surface as the call bar gear. The legacy
+      // action opens it directly, never switches workspace, view or bot, and closes every other overlay.
+      return {
+        ...state, appSettingsOpen: true, appSettingsSection: "aiVoice", filesSuggest: null,
+        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, pluginsOpen: false,
       };
     case "showTeamMap":
     case "showFiles": case "showWebPanel":
       return {
         ...state,
         activeView: action.type === "showFiles" ? "files" : action.type === "showWebPanel" ? "web-panel" : "team-map",
+        activeWorkspaceId: action.type === "showFiles" ? "tool:files" : action.type === "showWebPanel" ? workspaceActiveIdForWebPanel(action.id) : "tool:team-map",
         filesSuggest: action.type === "showFiles" && action.suggest?.length ? action.suggest : null, webPanelId: action.type === "showWebPanel" ? action.id : state.webPanelId,
         settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false,
       };
@@ -1138,6 +1227,10 @@ export function reducer(state: AppState, action: Action): AppState {
         action.id,
         (b) => ({ ...b, unread: Boolean(b.tasks?.some((task) => task.threadId !== b.threadId && task.unread)), tasks: b.tasks?.map((task) => task.threadId === b.threadId ? { ...task, unread: false } : task) }),
       );
+    }
+    case "selectBotInPlace": {
+      const opened = state.bots.find((candidate) => candidate.id === action.id);
+      return opened ? { ...state, selectedId: opened.id } : state;
     }
     case "answerCard": {
       if (action.groupId) {
@@ -1912,6 +2005,8 @@ export const initialState: AppState = {
   liveCallLookupSeq: 0,
   selectedId: "",
   activeView: "chat",
+  activeWorkspaceId: WORKSPACE_DEFAULT_ID,
+  workbenchFocus: { view: "gallery" },
   routines: [],
   routineRuns: [], routineRunsSince: null,
   routinesLoadState: "loading",
@@ -2314,7 +2409,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
 
     const wrapped: React.Dispatch<Action> = (action) => {
-      if (["select", "newTask", "switchTask", "newGroupTask", "switchGroupTask", "showChat", "showRoutines", "showTeamMap", "showCloudConsole", "showFiles", "showWebPanel"].includes(action.type)) selectionRevision.current++;
+      if (["select", "newTask", "switchTask", "newGroupTask", "switchGroupTask", "showChat", "showRoutines", "showTeamMap", "showCloudConsole", "showCanvasWorkflow", "showWorkbenches", "showWorkbench", "showAiVoice", "showVideoAssembly", "showFiles", "showWebPanel", "selectWorkspace", "openWorkspaceTask"].includes(action.type)) selectionRevision.current++;
+      // Opening or launching a workspace entry joins it to the workspace list (idempotent, never on plain chat switches).
+      const workspaceMember = workspaceMembershipKeyForAction(action);
+      if (workspaceMember) addWorkspaceMember(workspaceMember);
       // Pin before any await or optimistic state change.
       action = pinBotThreadAction(action, stateRef.current.bots);
       if (action.type === "taskSwitched") action = { ...action, bot: withTaskWrites(action.bot) as Bot };
@@ -2673,6 +2771,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               return makeNewBot(action, stateRef.current.bots, wrapped, showThreadsRef.current, undefined, {
                 disabled,
                 fallback: firstEnabledSelection(stateRef.current.instances, disabled),
+                instances: stateRef.current.instances,
               });
             })
             .catch(showError)
@@ -2866,7 +2965,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             .catch(showError);
           break;
         case "createProject":
-          api(`/api/bots/${action.botId}/projects`, { method: "POST", body: JSON.stringify({ name: action.name, emoji: action.emoji }) })
+          api(`/api/bots/${action.botId}/projects`, { method: "POST", body: JSON.stringify({ name: action.name, emoji: action.emoji, ...(action.cwd ? { cwd: action.cwd } : {}) }) })
             .then(({ bot, project }) => {
               dispatch({ type: "botPatched", bot });
               action.onCreated?.(project);

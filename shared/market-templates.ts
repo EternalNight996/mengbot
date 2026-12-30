@@ -11,6 +11,20 @@
 /** The market's own page for each library; the panel never builds a path itself. */
 export const MARKET_SITE_URL = "https://market.mengbot.com.cn";
 
+import type { MarketMcpInstallRecipe } from "./market-mcp.ts";
+export {
+  isMarketMcpPlaceholder,
+  marketMcpInputFields,
+  normalizeMarketMcpInstall,
+  type MarketMcpInputField,
+  type MarketMcpInstallRecipe,
+  type MarketMcpOAuthRecipe,
+  type MarketMcpRemoteInstallRecipe,
+  type MarketMcpStdioInstallRecipe,
+  type MarketMcpTransport,
+  type MarketMcpValueSpec,
+} from "./market-mcp.ts";
+
 /** The storefront itself, for the toolbar's fixed Market entry. */
 export const MARKET_URL = `${MARKET_SITE_URL}/`;
 
@@ -75,6 +89,9 @@ export interface MarketTemplateEntry {
   /** The people inside a team or workflow pack (empty for a single employee, a skill or an app). A card with two or
    * more draws them stacked, so a workflow never reads as one employee. */
   members: MarketTemplateMember[];
+  /** For a market plugin (kind mcp): how to start or reach its MCP server. Absent when the market sent no valid, safe
+   * recipe; the panel then never pretends it can install the entry and offers manual setup instead. */
+  install?: MarketMcpInstallRecipe;
 }
 
 /** One library, with the market's own count so a cut-off list still says how many exist. */

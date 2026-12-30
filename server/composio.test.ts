@@ -6,6 +6,7 @@ import {
   CURATED_SLUGS,
   applyManagedBrokerMessage,
   authorizeService,
+  brokerAccess,
   connectedServiceSlugs,
   connectedServices,
   connectedServicesInventory,
@@ -415,21 +416,32 @@ describe.sequential("Composio Sessions", () => {
   // Fixtures change the project's auth configs from test to test; production reads them at most once a minute.
   beforeEach(() => forgetProjectAuthConfigs());
 
-  it("rejects broker URL components and invalid tokens from the environment", () => {
-    process.env.MB_COMPOSIO_BROKER_TOKEN = "a".repeat(64);
+  it("ignores unsafe broker URLs and invalid tokens from the environment without throwing, and works when both are explicit and valid", () => {
+    delete process.env.MB_COMPOSIO_BROKER_URL;
+    delete process.env.MB_COMPOSIO_BROKER_TOKEN;
     try {
+      // Nothing configured: connected apps simply report unavailable, and brokerAccess() is a quiet null.
+      expect(brokerAccess()).toBeNull();
+      expect(connectionMode({})).toBe("unavailable");
+      process.env.MB_COMPOSIO_BROKER_TOKEN = "a".repeat(64);
       for (const url of [
         "https://user:secret@broker.example/root",
         "https://broker.example/root?redirect=evil",
         "https://broker.example/root#fragment",
+        "http://broker.example",
       ]) {
         process.env.MB_COMPOSIO_BROKER_URL = url;
-        expect(() => connectionMode({})).toThrow(/must not include/);
+        expect(() => brokerAccess()).not.toThrow();
+        expect(brokerAccess()).toBeNull();
+        expect(connectionMode({})).toBe("unavailable");
       }
       process.env.MB_COMPOSIO_BROKER_URL = "http://[::1]:3210/root/";
+      expect(brokerAccess()).toEqual({ url: "http://[::1]:3210/root", token: "a".repeat(64) });
       expect(connectionMode({})).toBe("managed");
       process.env.MB_COMPOSIO_BROKER_TOKEN = "short";
-      expect(() => connectionMode({})).toThrow(/token is invalid/);
+      expect(() => brokerAccess()).not.toThrow();
+      expect(brokerAccess()).toBeNull();
+      expect(connectionMode({})).toBe("unavailable");
     } finally {
       delete process.env.MB_COMPOSIO_BROKER_URL;
       delete process.env.MB_COMPOSIO_BROKER_TOKEN;

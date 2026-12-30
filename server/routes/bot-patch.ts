@@ -6,6 +6,8 @@ import { parseGear } from "../../shared/gear.ts";
 import { normalizeOutboundPolicy } from "../../shared/outbound.ts";
 import { normalizePhoneApps } from "../../shared/phone-apps.ts";
 import { parseToolScope, toolScopeWidens } from "../../shared/tool-scope.ts";
+import { isWorkMode } from "../../shared/work-mode.ts";
+import { workModeEngineSupports, workModeUnsupportedMessage } from "../../shared/work-mode-tools.ts";
 import { isMengColor, MENG_COLOR_NAMES, type WireBot, type WireGroup } from "../../shared/wire.ts";
 import { validateBotCwd } from "../bot/bot-cwd.ts";
 import { validateClientWorkspacePath } from "../bot/client-employee.ts";
@@ -209,6 +211,19 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       }
       const patch: Record<string, unknown> = {};
       Object.assign(patch, profile.patch);
+      // Work mode picks what the bot may do, so it is validated here and must be enforced by the selected engine:
+      // an engine that cannot narrow its native tools refuses chat/minimal instead of running with every tool.
+      if (body.workMode !== undefined) {
+        if (!isWorkMode(body.workMode)) {
+          return json(res, 400, { error: "workMode must be standard, chat, or minimal" });
+        }
+        const targetSelection = normalizedSelection ?? existingBot?.modelSelection;
+        const driverKind = targetSelection ? registry.get(targetSelection.instanceId)?.driverKind : undefined;
+        if (!workModeEngineSupports(body.workMode, driverKind)) {
+          return json(res, 409, { error: workModeUnsupportedMessage(body.workMode, driverKind), code: "work_mode_unsupported" });
+        }
+        patch.workMode = body.workMode;
+      }
       let section: string | undefined | null;
       if (body.section !== undefined) {
         if (body.section === null) section = null;

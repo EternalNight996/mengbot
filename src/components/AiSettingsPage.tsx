@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Image as ImageIcon, KeyRound, LockKeyhole,
-  MessageSquare, Mic, Monitor, Phone, RefreshCw, ScanSearch, Settings2, ShieldCheck, Sparkles, Video,
+  MessageSquare, Mic, Monitor, Phone, RefreshCw, ScanSearch, Settings2, ShieldCheck, Sparkles, Video, Volume2,
 } from "lucide-react";
 
 import { api, useStore, type ConfigStatus } from "@/state/store";
@@ -12,14 +12,17 @@ import { remainingCny } from "@/lib/aggregate-quota";
 import type { AiCapabilityChoice, AiCapabilityId, AiSettingsView } from "../../shared/ai-settings";
 import {
   CAPABILITY_DESCRIPTION_KEY, CAPABILITY_LABEL_KEY, CAPABILITY_ORDER, aggregateUsableCapabilities, aggregateCanTakeover,
-  capabilityModels, choiceForMode, modelGroups, pickerOptions, resolveAiSelection, takeoverOffPatch,
+  capabilityModels, catalogRows, choiceForMode, modelGroups, normalizeAiCatalog, normalizeAiSettingsView, pickerOptions, purposeGroups, resolveAiSelection, takeoverOffPatch,
   type AiCatalogModel, type AiCatalogResponse, type AiModelSource, type ModelAvailability, type ResolvedAiSelection,
 } from "@/lib/ai-capabilities";
 import { displayedCapabilityModel, type CapabilityModelDisplay } from "@/lib/ai-capability-display";
 import { botSelectionForModel, planGlobalApply } from "@/lib/ai-global-apply";
-import { ownChatModelOptions } from "@/lib/own-model-options";
+import { ownModelOptions } from "@/lib/own-model-options";
+import { MODEL_TYPES_CHANGED_EVENT } from "@/lib/model-types";
 import { ClaudeMark, CodexMark, DeepSeekMark, GrokMark, KimiMark, QwenMark } from "./ProviderIcons";
+import { Select } from "./Select";
 import { OwnModelProviders } from "./own/OwnModelProviders";
+import { UnifiedModelRegistryPanel } from "./own/UnifiedModelRegistryPanel";
 import { ImageModelSettings } from "./ImageModelSettings";
 import { VideoModelSettings } from "./VideoModelSettings";
 import { DecisionModelSettings } from "./DecisionModelSettings";
@@ -31,6 +34,8 @@ import { openKeySettings, useKeyFocus } from "./keys/key-focus";
 import { SettingsGroup, Switch } from "./SettingsPrimitives";
 import { useMengBotAccount } from "@/hooks/use-mengbot-account";
 import { summarizeOwnProviders } from "@/lib/own-provider-directory";
+import { useSpeechRouting } from "@/lib/speech-routing";
+import { SpeechRoutingSummary } from "./SpeechRoutingSummary";
 
 type AiView = "home" | "mengbot" | "own" | { capability: AiCapabilityId };
 
@@ -39,7 +44,7 @@ const CARD = "rounded-xl bg-card max-md:rounded-2xl in-data-[settings-look=simpl
 /** No aggregate shelf at all; used while signed out instead of the compiled fallback list. */
 const EMPTY_CATALOG: AiCatalogResponse = {
   origin: "aggregate",
-  capabilities: { chat: [], image: [], video: [], call: [], voice: { tts: [], asr: [] }, judge: [] },
+  capabilities: { chat: [], image: [], video: [], call: [], tts: [], asr: [], judge: [] },
   recent: [],
 };
 
@@ -49,18 +54,20 @@ const EMPTY_CATALOG: AiCatalogResponse = {
  * Used the moment the account leaves "connected" and whenever the gateway refuses the credential.
  */
 function ownOnlyCatalog(catalog: AiCatalogResponse | null | undefined): AiCatalogResponse {
-  if (!catalog) return EMPTY_CATALOG;
+  const normalized = normalizeAiCatalog(catalog);
+  if (!normalized) return EMPTY_CATALOG;
   const own = (list: readonly AiCatalogModel[] | undefined) => (list ?? []).filter((entry) =>
     entry.source === "own" && entry.provider !== "mengbotAccount" && !entry.id.startsWith("own:mengbotAccount/"));
   return {
-    origin: catalog.origin,
+    origin: normalized.origin,
     capabilities: {
-      chat: own(catalog.capabilities.chat),
-      image: own(catalog.capabilities.image),
-      video: own(catalog.capabilities.video),
-      call: own(catalog.capabilities.call),
-      voice: { tts: own(catalog.capabilities.voice?.tts), asr: own(catalog.capabilities.voice?.asr) },
-      judge: own(catalog.capabilities.judge),
+      chat: own(normalized.capabilities.chat),
+      image: own(normalized.capabilities.image),
+      video: own(normalized.capabilities.video),
+      call: own(normalized.capabilities.call),
+      tts: own(normalized.capabilities.tts),
+      asr: own(normalized.capabilities.asr),
+      judge: own(normalized.capabilities.judge),
     },
     recent: [],
   };
@@ -68,7 +75,7 @@ function ownOnlyCatalog(catalog: AiCatalogResponse | null | undefined): AiCatalo
 
 function CapabilityIcon({ capability, size = 18 }: { capability: AiCapabilityId; size?: number }) {
   const Icon = capability === "chat" ? MessageSquare : capability === "image" ? ImageIcon : capability === "video" ? Video : capability === "call" ? Phone
-    : capability === "voice" ? Mic : ScanSearch;
+    : capability === "tts" ? Volume2 : capability === "asr" ? Mic : ScanSearch;
   return <Icon size={size} aria-hidden="true" />;
 }
 
@@ -219,6 +226,12 @@ export function ModelSelect({ capability, value, options, onChange }: {
         <span className="block truncate text-[12px] text-ink">{nameOf(model)}</span>
         <span className="mt-0.5 flex items-center gap-1.5 overflow-hidden">
           {recommended && <span className="shrink-0 rounded-full bg-accent/10 px-1.5 py-0 text-[10px] text-accent-text">推荐👍</span>}
+          {model.source === "mengbot" && model.readiness?.state === "verified" && model.readiness.applicable !== false && model.readiness.source !== "not_applicable" && (
+            <span data-ai-readiness="verified" className="shrink-0 rounded-full bg-success/10 px-1.5 py-0 text-[10px] text-success">实测可用</span>
+          )}
+          {model.source === "mengbot" && model.readiness?.state === "unknown" && model.readiness.applicable !== false && model.readiness.source !== "not_applicable" && (
+            <span data-ai-readiness="unknown" className="shrink-0 rounded-full bg-raised px-1.5 py-0 text-[10px] text-ink-tertiary">尚未实测</span>
+          )}
           {price && <span className="truncate text-[10.5px] text-ink-tertiary">{price}</span>}
         </span>
       </span>
@@ -273,7 +286,16 @@ export function ModelSelect({ capability, value, options, onChange }: {
                   {section.models.length}
                 </span>
               </div>
-              {section.models.map((model, index) => option(model, index === 0))}
+              {capability === "call" && section.source === "mengbot" && section.models.some((model) => model.purposeLabel) ? (
+                purposeGroups(section.models).map((group) => (
+                  <div key={group.purpose || "other"} data-ai-purpose-section={group.purpose || "other"}>
+                    {group.label && <div className="px-2.5 pb-0.5 pt-1 text-[10.5px] font-medium text-ink-tertiary">{group.label}</div>}
+                    {group.models.map((model) => option(model, model.readiness?.state === "verified" && model.readiness.applicable !== false && model.readiness.source !== "not_applicable"))}
+                  </div>
+                ))
+              ) : section.models.map((model, index) => option(model, section.source === "mengbot"
+                ? model.readiness?.state === "verified" && model.readiness.applicable !== false && model.readiness.source !== "not_applicable"
+                : index === 0))}
             </div>
           ))}
           {selectable.length === 0 && <p className="px-3 py-2 text-[11.5px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
@@ -306,7 +328,8 @@ export function ModelSelect({ capability, value, options, onChange }: {
 }
 
 export function AiSettingsPage() {
-  const { state, dispatch, flushBotPatches } = useStore();
+const { state, dispatch, flushBotPatches } = useStore();
+const speechRouting = useSpeechRouting(state.config);
   const config = state.config;
   const [view, setView] = useState<AiView>("home");
   const [usage, setUsage] = useState<AggregateUsage | null>(null);
@@ -334,19 +357,21 @@ export function AiSettingsPage() {
   const accountSnapshotSeen = useRef<unknown>(undefined);
   const configAccountSeen = useRef<boolean | null>(null);
 
-  const ai: AiSettingsView = config?.ai
+  // New tts/asr slots win. An older response that only knows `voice` is folded once: tts inherits it, asr starts automatic.
+  const normalizedAi = config?.ai ? normalizeAiSettingsView(config.ai) : null;
+  const ai: AiSettingsView = normalizedAi
     ? {
-      ...config.ai,
-      caps: config.ai.caps ?? {},
+      ...normalizedAi,
+      caps: normalizedAi.caps ?? {},
       // A server older than these fields omits them; every row reads them, so they are never left undefined.
-      capsBeforeForce: config.ai.capsBeforeForce ?? {},
-      assigned: config.ai.assigned ?? {},
-      disabled: config.ai.disabled ?? [],
-      advanced: config.ai.advanced ?? { reasoning: "auto", fallbackOrder: ["mengbot", "own", "error"] },
-      revision: config.ai.revision ?? 0,
+      capsBeforeForce: normalizedAi.capsBeforeForce ?? {},
+      assigned: normalizedAi.assigned ?? {},
+      disabled: normalizedAi.disabled ?? [],
+      advanced: normalizedAi.advanced ?? { reasoning: "auto", fallbackOrder: ["mengbot", "own", "error"] },
+      revision: normalizedAi.revision ?? 0,
     }
     : {
-      takeover: false, clientHosted: false, forceTakeover: false, caps: {}, capsBeforeForce: {}, assigned: {}, disabled: [], advanced: { reasoning: "auto", fallbackOrder: ["mengbot", "own", "error"] }, migrationVersion: 0, revision: 0,
+      takeover: false, clientHosted: false, forceTakeover: false, selfModelsEnabled: true, caps: {}, capsBeforeForce: {}, assigned: {}, disabled: [], advanced: { reasoning: "auto", fallbackOrder: ["mengbot", "own", "error"] }, migrationVersion: 0, revision: 0,
     };
 
   const configAccountConnected = config?.mengbotAccount?.connected === true;
@@ -429,13 +454,15 @@ export function AiSettingsPage() {
     }
   }, []);
 
-  const loadCatalog = useCallback(async () => {
+  const loadCatalog = useCallback(async (force = false) => {
     const issued = generation.current;
     try {
-      const next = await Promise.resolve(api<AiCatalogResponse>("/api/ai-models"));
+      const raw = await Promise.resolve(api<AiCatalogResponse>("/api/ai-models", force ? { headers: { "x-mengbot-refresh": "1" } } : undefined));
       if (issued !== generation.current) return null;
+      // Old servers nest read-aloud and voice-input under `voice`; everything above reads canonical tts/asr shelves.
+      const next = normalizeAiCatalog(raw);
       if (next) setCatalog(next);
-      return next ?? null;
+      return next;
     } catch {
       return null;
     }
@@ -466,7 +493,7 @@ export function AiSettingsPage() {
     setBusy("models");
     const issued = generation.current;
     try {
-      await loadCatalog();
+      await loadCatalog(true);
       await loadUsage();
       if (issued !== generation.current) return;
       await reloadConfig();
@@ -477,6 +504,14 @@ export function AiSettingsPage() {
   }, [loadCatalog, loadUsage, reloadConfig]);
 
   useEffect(() => { void loadUsage(); void loadCatalog(); }, [loadUsage, loadCatalog]);
+
+  // A model type saved in Settings moves its own-provider row between the chat and call shelves of
+  // `/api/ai-models`. Reload the catalogue, otherwise the old shelf would keep offering it until refresh.
+  useEffect(() => {
+    const reload = () => { void loadCatalog(); };
+    window.addEventListener(MODEL_TYPES_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(MODEL_TYPES_CHANGED_EVENT, reload);
+  }, [loadCatalog]);
 
   // Bridge pushes cover the card's own connect / signOut / refresh as well as changes made from
   // elsewhere. A new snapshot always resyncs; leaving "connected" clears before anything refetches.
@@ -527,13 +562,13 @@ export function AiSettingsPage() {
     return () => window.clearTimeout(timer);
   }, [note]);
 
-  const saveAi = useCallback(async (patch: Partial<AiSettingsView>, message?: string) => {
+  const saveAi = useCallback(async (patch: Partial<AiSettingsView>, message?: string, extra?: Record<string, unknown>) => {
     const issued = generation.current;
     setBusy("save");
     try {
       const next = await Promise.resolve(api<ConfigStatus>("/api/config", {
         method: "PUT",
-        body: JSON.stringify({ ai: { ...patch, revision: ai.revision } }),
+        body: JSON.stringify({ ...(extra ?? {}), ai: { ...patch, revision: ai.revision } }),
       }));
       // A response that was already on the wire when the account signed out describes the old
       // session; the resync that followed owns the screen now.
@@ -551,16 +586,16 @@ export function AiSettingsPage() {
     }
   }, [ai.revision, dispatch, reloadConfig]);
 
-  // Own chat models this computer can really run right now. They are listed next to the MengBot
-  // aggregate in every capability picker, not only on the own-model page.
-  const ownChatModels = useMemo(() => ownChatModelOptions(state.instances), [state.instances]);
+  // Own models this computer can really run right now, each typed by the server. Chat rows join
+  // conversation and realtime rows join calls; capabilityModels selects the rows for each capability.
+  const ownModels = useMemo(() => ownModelOptions(state.instances), [state.instances]);
 
   const modelFor = useCallback((capability: AiCapabilityId) => {
     // The own providers this computer can run join the aggregate shelf, so a capability can be pinned
     // to one of them even while MengBot handles the rest.
-    const models = capabilityModels(capability, config, trustedUsage, visibleCatalog, ownChatModels);
+    const models = capabilityModels(capability, config, trustedUsage, visibleCatalog, ownModels, speechRouting);
     return { models, selection: resolveAiSelection(capability, ai.caps[capability], models) };
-  }, [config, trustedUsage, visibleCatalog, ownChatModels, ai.caps]);
+  }, [config, trustedUsage, visibleCatalog, ownModels, ai.caps, speechRouting]);
   // A stale fixed choice whose model cannot answer must not win the row. When the capability has a usable
   // automatic model (for example the aggregate picture models), rewrite that one capability to automatic.
   // The row then reads Automatic (recommended) and really runs that choice; a capability with nothing usable
@@ -583,20 +618,47 @@ export function AiSettingsPage() {
   }, [ai.caps, catalog, modelFor, usage]);
   // “Apply to every bot” works on the language model, the one capability a bot's own model selection
   // is about. The plan names the engine selection and the bots that would really change.
-  const globalApply = useMemo(() => planGlobalApply({
-    modelId: ai.caps.chat?.mode === "fixed" ? ai.caps.chat.modelId : undefined,
-    instances: state.instances,
-    bots: state.bots,
-  }), [ai.caps.chat, state.instances, state.bots]);
+  const globalApply = useMemo(() => {
+    const modelId = ai.caps.chat?.mode === "fixed" ? ai.caps.chat.modelId : undefined;
+    const picked = modelId ? modelFor("chat").models.find((model) => model.id === modelId) : undefined;
+    // Unknown-but-routable aggregate rows may be chosen deliberately by the person; degraded or
+    // unavailable rows must never be written to bots or offered by "apply to every bot".
+    const readinessBlocks = picked?.readiness !== undefined && picked.readiness.applicable !== false && picked.readiness.source !== "not_applicable"
+      && (picked.readiness.state === "degraded" || picked.readiness.state === "unavailable");
+    const eligible = Boolean(picked?.connected) && !readinessBlocks;
+    return planGlobalApply({ modelId, instances: state.instances, bots: state.bots, eligible });
+  }, [ai.caps.chat, modelFor, state.instances, state.bots]);
+  const globalApplyReason = useMemo(() => {
+    if (ai.caps.chat?.mode !== "fixed" || globalApply.target) return '';
+    const picked = modelFor("chat").models.find((model) => model.id === ai.caps.chat?.modelId);
+    return picked && !picked.connected ? noteOf(picked) : '';
+  }, [ai.caps.chat, globalApply.target, modelFor]);
 
   const updateCap = useCallback(async (capability: AiCapabilityId, choice: AiCapabilityChoice, message: string) => {
+    if (capability === "chat" && choice.mode === "fixed" && choice.modelId) {
+      const picked = modelFor("chat").models.find((model) => model.id === choice.modelId);
+      const unavailable = picked?.readiness !== undefined && picked.readiness.applicable !== false && picked.readiness.source !== "not_applicable"
+        && (picked.readiness.state === "degraded" || picked.readiness.state === "unavailable");
+      if (!picked?.connected || unavailable) {
+        setNote(picked ? noteOf(picked) : t("settings.ai.modelUnavailable"));
+        return;
+      }
+    }
     // Only a takeover the live gateway can actually serve is persisted as on; a stale flag is not
     // carried forward by an unrelated capability edit.
     // A hand-picked model also replaces what takeover had assigned to this capability, so the row
     // shows and runs the person's choice while the other capabilities keep theirs.
     const assigned = { ...ai.assigned };
     delete assigned[capability];
-    await saveAi({ takeover: takeoverActive, caps: { ...ai.caps, [capability]: choice }, assigned }, message);
+    // Picking a picture or video model in this unified screen is the person saying "use this in a conversation".
+    // The old capability switches (imageGen.enabled + chat, videoGen.enabled) still gate the tools, so turn them on
+    // in the same save; otherwise the model shows as chosen while generate_image / generate_video never reach the bot.
+    const mediaUse = capability === "image" && choice.mode === "fixed"
+      ? { imageGen: { enabled: true, chat: true } }
+      : capability === "video" && choice.mode === "fixed"
+        ? { videoGen: { enabled: true } }
+        : undefined;
+    await saveAi({ takeover: takeoverActive, caps: { ...ai.caps, [capability]: choice }, assigned }, message, mediaUse);
     // Language model: a fixed choice also becomes the chat default, so "pin it here" is visible in the
     // model switcher and in new turns instead of staying a settings-only flag.
     if (capability !== "chat" || choice.mode !== "fixed" || !choice.modelId) return;
@@ -605,7 +667,21 @@ export function AiSettingsPage() {
     if (bot && target) {
       dispatch({ type: "setModel", botId: bot.id, selection: target, updateBotDefault: true });
     }
-  }, [ai.assigned, ai.caps, saveAi, state, dispatch, takeoverActive]);
+  }, [ai.assigned, ai.caps, saveAi, state, dispatch, takeoverActive, modelFor]);
+
+  const saveActionBrainModel = useCallback(async (model: string) => {
+    setBusy("models");
+    setNote(null);
+    try {
+      const body = await api<{ live: NonNullable<ConfigStatus["live"]> }>("/api/live/settings", { method: "PATCH", body: JSON.stringify({ actionBrainModel: model }) });
+      if (state.config) dispatch({ type: "configStatus", config: { ...state.config, live: body.live } });
+      setNote(`桌面控制模型已切换：${model}`);
+    } catch (saveError) {
+      setNote(saveError instanceof Error ? saveError.message : String(saveError));
+    } finally {
+      setBusy(null);
+    }
+  }, [state.config, dispatch]);
 
   const toggleForceTakeover = useCallback(async (enabled: boolean) => {
     if (enabled) {
@@ -637,12 +713,18 @@ export function AiSettingsPage() {
     for (const capability of CAPABILITY_ORDER) {
       // Disabled or not-entitled capabilities are never assigned; fixed choices stay untouched.
       if (ai.disabled.includes(capability) || ai.caps[capability]?.mode === "fixed") continue;
-      const capKey = capability === "call" ? "realtime" : capability === "voice" ? "tts" : capability === "judge" ? "decision" : capability;
+      // Each slot has its own entitlement: read-aloud is tts, voice input is asr, never one shared voice flag.
+      const capKey = capability === "call" ? "realtime" : capability === "judge" ? "decision" : capability;
       if (liveUsage?.caps?.[capKey] !== true) continue;
-      const list = capability === "voice"
-        ? [...(fresh?.capabilities.voice?.tts ?? []), ...(fresh?.capabilities.voice?.asr ?? [])]
-        : fresh?.capabilities[capability] ?? [];
-      const chosen = list.find((entry) => entry.id === ai.assigned[capability]) ?? list.find((entry) => entry.id.startsWith("mb:"));
+      const list = catalogRows(fresh?.capabilities, capability).filter((entry) => {
+        const gatewayReadiness = entry.readiness !== undefined && entry.readiness.applicable !== false && entry.readiness.source !== "not_applicable";
+        return entry.available !== false && (!gatewayReadiness || (entry.readiness!.state !== "unavailable" && entry.readiness!.state !== "degraded"
+          && !(entry.readiness!.state === "unknown" && entry.readiness!.routeReady !== true)));
+      });
+      // Prefer a verified aggregate model; an explicitly assigned healthy row wins if it still is.
+      const chosen = list.find((entry) => entry.id === ai.assigned[capability])
+        ?? list.find((entry) => entry.id.startsWith("mb:") && entry.readiness?.state === "verified" && entry.readiness.applicable !== false && entry.readiness.source !== "not_applicable")
+        ?? list.find((entry) => entry.id.startsWith("mb:"));
       if (chosen) assigned[capability] = chosen.id;
     }
     return assigned;
@@ -777,10 +859,9 @@ export function AiSettingsPage() {
   const catalogCount = useMemo(() => {
     if (!visibleCatalog) return 0;
     const ids = new Set<string>();
-    for (const list of [visibleCatalog.capabilities.chat, visibleCatalog.capabilities.image, visibleCatalog.capabilities.video, visibleCatalog.capabilities.call, visibleCatalog.capabilities.judge]) {
-      for (const entry of list ?? []) ids.add(entry.id);
+    for (const capability of CAPABILITY_ORDER) {
+      for (const entry of catalogRows(visibleCatalog.capabilities, capability)) ids.add(entry.id);
     }
-    for (const entry of [...(visibleCatalog.capabilities.voice?.tts ?? []), ...(visibleCatalog.capabilities.voice?.asr ?? [])]) ids.add(entry.id);
     return ids.size;
   }, [visibleCatalog]);
 
@@ -942,6 +1023,10 @@ export function AiSettingsPage() {
         </div>
       </SettingsGroup>
 
+      <SettingsGroup label={t("settings.ai.group.own")} block="ai-self-models">
+        <UnifiedModelRegistryPanel />
+      </SettingsGroup>
+
       <SettingsGroup label={t("settings.ai.extensions")} block="ai-extensions">
         <div className="flex flex-col gap-2">
           <AiCard
@@ -1052,10 +1137,48 @@ export function AiSettingsPage() {
                   />
                 ) : <p className="mt-1.5 rounded-lg border border-hairline/40 bg-card px-2.5 py-1.5 text-[11px] text-ink-tertiary">{aggregateHealthy ? t("settings.ai.capabilityDisabledHint") : t("settings.ai.noAggregate")}</p>}
                 {available && options.length === 0 && <p className="mt-1 text-[11px] text-ink-tertiary">{t("settings.ai.noAggregate")}</p>}
+                {capability === "call" && available && (() => {
+                  const live = state.config?.live;
+                  const group = live?.useCases?.find((item) => item.id === "voice_assistant_desktop_control" || item.kind === "voice_assistant_with_action_models");
+                  const desktopModels = group?.models ?? live?.actionBrain?.models ?? [];
+                  if (!desktopModels.length) return null;
+                  return (
+                    <div data-ai-desktop-control className="mt-1.5 rounded-lg border border-hairline/40 bg-card px-2.5 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11.5px] font-medium text-ink-secondary">实时语音助手切换桌面控制</span>
+                        <span className="shrink-0 text-[10.5px] text-ink-tertiary">不接听语音</span>
+                      </div>
+                      <Select
+                        size="sm"
+                        className="mt-1 w-full"
+                        data-ai-desktop-control-select
+                        aria-label="实时语音助手切换桌面控制模型"
+                        value={live?.actionBrain?.model ?? desktopModels[0]?.model ?? ""}
+                        disabled={busy !== null}
+                        onChange={(event) => void saveActionBrainModel(event.target.value)}
+                      >
+                        {desktopModels.map((model) => (
+                          <option key={model.model} value={model.model} disabled={!model.available}>
+                            {model.label ?? model.model}{model.available ? "" : "（不可用）"}
+                          </option>
+                        ))}
+                      </Select>
+                      <div className="mt-1 text-[10.5px] leading-4 text-ink-tertiary">语音助手切到桌面控制时由该模型规划操作，与上面的通话线路分开选择。</div>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
         </div>
+        {ai.caps.chat?.mode === "fixed" && ai.caps.chat.modelId && (() => {
+          const pinned = modelFor("chat").models.find((model) => model.id === ai.caps.chat?.modelId);
+          const label = pinned ? nameOf(pinned) : ai.caps.chat.modelId;
+          return <div data-ai-quick-apply-all className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-accent/30 bg-accent/[0.07] px-3 py-2.5">
+            <div className="min-w-0 flex-1"><div className="text-[12.5px] font-medium text-ink">把《{label}》推送给全部机器人</div><div className="mt-0.5 text-[11.5px] leading-4 text-ink-secondary">{!globalApply.target ? globalApplyReason || t("settings.ai.applyAllNoTarget") : globalApply.bots.length === 0 ? t("settings.ai.applyAllNothing") : t("settings.ai.applyAllHint", { count: String(globalApply.bots.length) })}</div></div>
+            <button type="button" data-ai-quick-apply-all-bots className="ui-button shrink-0" disabled={busy !== null || !globalApply.target || globalApply.bots.length === 0} onClick={() => setApplyConfirm(label)}>{t("settings.ai.applyAllBots")}</button>
+          </div>;
+        })()}
       </div>
       {usageUnreachable && <p role="status" className="px-1 text-[12px] text-ink-tertiary">{t("settings.ai.balanceReadFailed")}</p>}
       <div className="flex flex-wrap justify-start gap-2 px-1">
@@ -1192,7 +1315,7 @@ export function AiSettingsPage() {
                   disabled={busy !== null || !globalApply.target || globalApply.bots.length === 0}
                   onClick={() => setApplyConfirm(pinnedName)}>{t("settings.ai.applyAllBots")}</button>
                 <p className="text-[11.5px] leading-4 text-ink-tertiary">
-                  {!globalApply.target ? t("settings.ai.applyAllNoTarget")
+                  {!globalApply.target ? globalApplyReason || t("settings.ai.applyAllNoTarget")
                     : globalApply.bots.length === 0 ? t("settings.ai.applyAllNothing")
                       : t("settings.ai.applyAllHint", { count: String(globalApply.bots.length) })}
                 </p>
@@ -1218,6 +1341,9 @@ export function AiSettingsPage() {
             {shown.state === "pinned-unavailable" && (
               <p data-ai-switch-model className="mt-1 text-[12px] leading-4 text-ink-secondary">{t("settings.ai.switchModelHint")}</p>
             )}
+            {selection.status === "unavailable" && selection.model && (
+              <p data-ai-unavailable-reason className="mt-1 text-[12px] leading-4 text-ink-secondary">{noteOf(selection.model)}</p>
+            )}
             {selection.status === "unavailable" && (
               <button type="button" className="mt-2 rounded-lg bg-danger px-3 py-1.5 text-[12px] font-medium text-white" onClick={() => void updateCap(capability, choiceForMode(capability, "auto"), t("settings.ai.resetAuto"))}>
                 {t("settings.ai.resetAuto")}
@@ -1235,10 +1361,10 @@ export function AiSettingsPage() {
             {capability === "video" && <VideoModelSettings />}
             {capability === "call" && <LiveProviderSettings />}
             {capability === "judge" && <DecisionModelSettings />}
-            {capability === "voice" && (
-              <div className="flex flex-col gap-2 px-1 text-[12.5px] leading-5 text-ink-secondary">
-                <p>{t("settings.ai.voiceConfig")}</p>
-                <button type="button" className="ui-button w-fit" onClick={() => openKey("elevenlabs")}>{t("settings.ai.configureVoice")}</button>
+            {(capability === "tts" || capability === "asr") && (
+              <div data-ai-speech-routing={capability} className="flex flex-col gap-3 px-1 text-[12.5px] leading-5 text-ink-secondary">
+                <p>{t(capability === "tts" ? "settings.ai.ttsConfig" : "settings.ai.asrConfig")}</p>
+                <SpeechRoutingSummary routing={speechRouting} />
               </div>
             )}
           </div>

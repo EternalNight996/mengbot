@@ -1,6 +1,26 @@
 // The narrow bridge the Electron preload exposes. Absent in the browser.
 
 declare global {
+  type QuickRecordResolution = "original" | "1440p" | "2160p" | "4320p" | "1080p" | "720p";
+  type QuickRecordQuality = "standard" | "high" | "small";
+  interface QuickRecordSettings { resolution: QuickRecordResolution; fps: 30 | 60; quality: QuickRecordQuality }
+  interface QuickRecordSettingsView extends QuickRecordSettings {
+    resolutionLabel: string;
+    /** Full option wording, e.g. "4K（3840×2160）"; 8K carries experimental: true. */
+    resolutionOptionLabel?: string;
+    maxHeight: number | null;
+    experimental?: boolean;
+    qualityLabel: string;
+    /** 1080p-and-below base rate for the chosen quality; the final rate is derived from actual output pixels. */
+    baseVideoBitsPerSecond: number;
+    fpsBitrateFactor?: number;
+    referenceVideoBitsPerSecond?: number;
+    bitrateExamples?: Array<{ label: string; width: number; height: number; videoBitsPerSecond: number }>;
+    bitrateFactor?: number;
+    audioBitsPerSecond: number;
+    transcode: { preset: string; crf: number };
+    summary: string;
+  }
   type CompanyBackupEntry = Omit<import("../../electron/company-backups.mjs").CompanyBackupMetadata, "status"> & { status: "creating" | "uploading" | "completing" | "ready" | "cleanup" };
   interface CompanyBackupScheduleState {
     enabled: boolean;
@@ -332,9 +352,69 @@ const __APP_VERSION__: string;
         disable(): Promise<LinuxLocalControlStatus>;
         retry(): Promise<LinuxLocalControlStatus>;
       };
+      /** Computer-control center: keyboard wake status and wake notifications. */
+      computerControl?: {
+        status(): Promise<{ accelerator: string; registered: boolean; platform: string }>;
+        onWake(cb: () => void): () => void;
+      };
       /** Arms one user-initiated display capture request from this frame. */
       beginScreenPreviewIntent(): boolean;
       screenFrame(): Promise<string | null>;
+      /** Global Alt+A: native topmost snip overlay. Resolves with the annotated PNG copied to the clipboard. */
+      quickShot?: {
+        capture(): Promise<{ dataUrl: string; width: number; height: number; annotations?: number } | null>;
+        onShortcut(cb: (result: { dataUrl: string; width: number; height: number; annotations?: number } | null) => void): () => void;
+      };
+      /** Persisted recording preferences: resolution cap (downscale only), frame rate and quality profile. */
+      quickRecordSettings?: {
+        get(): Promise<QuickRecordSettingsView | null>;
+        set(patch: Partial<QuickRecordSettings>): Promise<QuickRecordSettingsView | null>;
+      };
+      /** Built-in region recorder. start() resolves after the region is confirmed and the control bar is opening; the saved file arrives through onSaved. */
+      quickRecord?: {
+        start(): Promise<{ ok: boolean; started?: boolean; cancelled?: boolean; code?: string }>;
+        getSettings?(): Promise<QuickRecordSettingsView | null>;
+        setSettings?(patch: Partial<QuickRecordSettings>): Promise<QuickRecordSettingsView | null>;
+        /** Saved to Videos/MengBot: MP4 (H.264/AAC) normally, or WebM when ffmpeg conversion was unavailable/failed. */
+        onSaved(cb: (result: {
+          ok: true;
+          path: string;
+          name: string;
+          bytes: number;
+          durationMs: number;
+          width: number;
+          height: number;
+          mimeType: string;
+          format?: "mp4" | "webm";
+          audio?: { system: boolean; mic: boolean };
+          fallbackReason?: string | null;
+          transcoded?: boolean;
+          sourceWidth?: number;
+          sourceHeight?: number;
+          fps?: number;
+          configuredFps?: number;
+          quality?: QuickRecordQuality;
+          qualityLabel?: string;
+          resolution?: QuickRecordResolution;
+          resolutionLabel?: string;
+          maxHeight?: number | null;
+          preset?: string;
+          crf?: number;
+          videoBitsPerSecond?: number;
+          baseBitsPerPixel?: number;
+          bitsPerPixelPerFrame?: number;
+          bitsPerPixelPerSecond?: number;
+          pixelBitrateFactor?: number;
+          recorderReportedVideoBitsPerSecond?: number | null;
+          baseVideoBitsPerSecond?: number;
+          audioBitsPerSecond?: number;
+          scaled?: boolean;
+          settingsSummary?: string;
+        } | null) => void): () => void;
+        onFailed(cb: (result: { code: string } | null) => void): () => void;
+      };
+      /** App-local Alt+V: toggle the composer microphone. */
+      onVoiceShortcut?(cb: () => void): () => void;
       androidDevice?: {
         status(): Promise<AndroidDeviceStatus>;
         frame(serial: string): Promise<{ serial: string; dataUrl: string }>;
@@ -350,6 +430,20 @@ const __APP_VERSION__: string;
       talkShortcut?: import("../../electron/talk-shortcut.mjs").TalkShortcutBridge;
       /** A call holds the microphone, so the talk shortcut waits. */
       callActive?(active: boolean): Promise<void>;
+      /** This app's own page (and My Cloud once it is home): the real-time voice assistant orb that holds a running Live call while the main window is hidden. Absent in a browser and on older desktops. */
+      jarvis?: {
+        start(): Promise<{ ok: boolean; already?: boolean; reason?: string }>;
+        stop(): Promise<{ ok: boolean }>;
+        publish(frame: import("../lib/jarvis-orb-state").OrbFrame): void;
+        onMode(cb: (mode: import("../lib/jarvis-orb-bridge").JarvisMode) => void): () => void;
+        onAction(cb: (action: import("../lib/jarvis-orb-bridge").JarvisAction | null) => void): () => void;
+        onHotkey?(cb: () => void): () => void;
+        hotkeyInfo?(): Promise<import("../lib/jarvis-orb-bridge").JarvisHotkeyInfo | null>;
+        /** Floating preferences (defaults all on; explicit false is kept). Present from the floating-bar build onward. */
+        getSettings?(): Promise<import("../lib/jarvis-orb-state").OrbSettings | null>;
+        updateSettings?(patch: Partial<import("../lib/jarvis-orb-state").OrbSettings>): Promise<import("../lib/jarvis-orb-state").OrbSettings | null>;
+        onSettings?(cb: (settings: import("../lib/jarvis-orb-state").OrbSettings) => void): () => void;
+      };
       onSpeechTranscript(
         cb: (line: { partial?: boolean; text?: string; error?: string }) => void,
       ): () => void;
@@ -462,7 +556,7 @@ const __APP_VERSION__: string;
       openAtLogin?: { state(): Promise<{ available: boolean; on: boolean }>; set(on: boolean): Promise<{ available: boolean; on: boolean }> };
       /** Save a provider credential through Electron's OS-backed store. */
       setCredential?(
-        name: "composioApiKey" | "xaiApiKey" | "boxToken" | "opencodeGoApiKey" | "ttsKey" | "fishAudioKey" | "geminiTtsKey" | "ttsCompatKey" | "transcribeCompatKey" | "jevApiKey" | "openrouterDeciderKey" | "workersAiToken" | "openaiImageApiKey" | "customImageApiKey" | "videoGenApiKey" | "mossTtsKey" | "openaiLiveKey" | "tregApiKey" | "postizApiKey",
+        name: "composioApiKey" | "xaiApiKey" | "boxToken" | "opencodeGoApiKey" | "ttsKey" | "fishAudioKey" | "geminiTtsKey" | "ttsCompatKey" | "transcribeCompatKey" | "jevApiKey" | "openrouterDeciderKey" | "workersAiToken" | "openaiImageApiKey" | "customImageApiKey" | "videoGenApiKey" | "mossTtsKey" | "openaiLiveKey" | "volcengineLiveKey" | "tregApiKey" | "postizApiKey",
         value: string,
       ): Promise<ConfigStatus>;
       /** The person's MengBot account (apikey.mengbot.com.cn): the device flow runs in main, the token stays in the OS

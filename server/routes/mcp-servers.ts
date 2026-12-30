@@ -2,6 +2,7 @@ import { hostedWorkspaceConfiguration } from "../enterprise.ts";
 import { runsElsewhere, type McpConfig, type McpConfigDeps, type McpConfigResult } from "../host/mcp-config.ts";
 import { McpOAuthError, McpSignInError, mcpCallbackOrigin } from "../mcp/mcp-oauth.ts";
 import { isRemoteMcpServer, mcpServerBody, mcpServerServes, parseMcpServerMutation, parseMcpServersImport, parseStoredMcpServer } from "../mcp/mcp-registry.ts";
+import { checkMcpCommandRuntime } from "../mcp/mcp-runtime.ts";
 import { personKey } from "../person/person-key.ts";
 import { toolBudgetOf } from "../tool/tool-budgets.ts";
 import { isLoopbackHost, isProxied, provesSameOrigin, requestOrigin } from "../request-auth.ts";
@@ -155,6 +156,18 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
       const parsed = parseMcpServerMutation(name, mcpServerBody(body));
       if (!parsed.ok) return json(res, 400, { error: parsed.error });
       return answer(res, json, config.add(name, parsed.server));
+    }
+
+    // Preflight a stdio command before a market plugin saves it: missing uv/uvx or the Store Python placeholder get an
+    // actionable answer and nothing executable is run here. The renderer calls this before POST /api/mcp/servers.
+    if (method === "POST" && path === "/api/mcp/runtime-check") {
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+        return json(res, 415, { error: "content-type must be application/json" });
+      }
+      const body = await readBody(req);
+      const command = typeof body?.command === "string" ? body.command.trim() : "";
+      if (!command || command.length > 1_024) return json(res, 400, { error: "A command is required." });
+      return json(res, 200, checkMcpCommandRuntime(command));
     }
 
     // The {"mcpServers": {...}} block other agent tools write; imported servers stay disabled until enabled.

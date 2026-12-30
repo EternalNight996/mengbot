@@ -47,7 +47,7 @@ import type { Postiz } from "../postiz/service.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { aiSettingsView, AI_MIGRATION_VERSION } from "../../shared/ai-settings.ts";
 import { aiRevisionConflict, backupBeforeMigration, migrateAiValue, restoreOldAiConfig } from "../ai-settings.ts";
-import { aggregateUsableCapabilityCount } from "../ai-model-resolver.ts";
+import { aggregateUsableCapabilityCount, legacyVoiceSlotForConfig } from "../ai-model-resolver.ts";
 
 export interface BusyFlag {
   get(): boolean;
@@ -139,6 +139,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           accountConnected: cfg.mengbotAccount?.connected === true,
           gatewayKeyConfigured: Boolean(cfg.openaiCompat?.key?.trim()) && Boolean(cfg.openaiCompat?.url?.trim()),
           aggregateUsableCapabilities: aggregateUsableCapabilityCount(),
+          classifyLegacyVoice: (modelId) => legacyVoiceSlotForConfig(modelId, cfg),
         }),
         ...(outcome.backupFile ? { backupFile: outcome.backupFile } : {}),
       });
@@ -161,6 +162,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           accountConnected: cfg.mengbotAccount?.connected === true,
           gatewayKeyConfigured: Boolean(cfg.openaiCompat?.key?.trim()) && Boolean(cfg.openaiCompat?.url?.trim()),
           aggregateUsableCapabilities: aggregateUsableCapabilityCount(),
+          classifyLegacyVoice: (modelId) => legacyVoiceSlotForConfig(modelId, cfg),
         }),
       });
     }
@@ -591,6 +593,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           // The video connection's key lives in the OS vault too: never leave a copy in config.json.
           if (persisted.videoGen?.apiKey !== undefined) persisted.videoGen.apiKey = "";
           if (persisted.live?.key !== undefined) persisted.live.key = "";
+          if (persisted.live?.volcengineKey !== undefined) persisted.live.volcengineKey = "";
           if (persisted.treg?.key !== undefined) persisted.treg.key = "";
           if (persisted.postiz?.key !== undefined) persisted.postiz.key = "";
           saveConfig(persisted);

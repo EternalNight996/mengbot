@@ -6,7 +6,7 @@
 >
 > | # | 含义 | 客户端怎么接 | 现役? |
 > |---|---|---|---|
-> | A | **我们自建的聚合网关**（对外一把 OpenAI 兼容端点，后面转多家厂商） | `openaiCompat` 指向 `https://apikey.mengbot.com.cn/v1` | ✅ 现役 |
+> | A | **我们自建的聚合网关**（对外一把 OpenAI 兼容端点，后面转多家厂商） | `openaiCompat` 指向 `https://apikey.mengbot.com.cn/api/v1` | ✅ 现役 |
 > | B | **客户/业主自己的推理服务**（vLLM、one-api、LM Studio、Ollama、局域网机） | 同一个 `openaiCompat`，手填 url/key/model | ✅ 现役（无预设） |
 > | C | **云端按套餐发钥匙**（登录即换一把网关钥匙写进配置） | 设置页「AI 模型」首张卡一键写入 | ⚠️ 半成品（见 G1） |
 > | D | **决策模型服务**（不是 chat completions，是 `/v1/systemone`） | `DecisionModelSettings` 的 `lingdt` 分支 | ✅ 现役 |
@@ -74,7 +74,7 @@ ASCII 兜底（同一张图的文字版）：
 | 维度 | A 自建聚合网关 | B 自有端点（客户/本地） | C 云端发钥匙 | D 决策模型 |
 |---|---|---|---|---|
 | 界面入口 | 设置 → API Key → 其他（OpenAI 兼容）首条预设「MengBot 聚合」，`recommended: true` | 同页「添加服务器」，或环境变量 | 设置 → AI 模型 → 首张卡「聚合额度」 | 设置 → 决策模型 → `LingDT-Decision` |
-| 地址 | `https://apikey.mengbot.com.cn/v1`（modelsUrl `/v1/models`，healthUrl `/health`） | 任意 OpenAI 兼容，`http://127.0.0.1:PORT/v1` 自动补 | 云端下发，客户端补 `/v1` | `https://maas-api.antdigital.com/v1/systemone` |
+| 地址 | `https://apikey.mengbot.com.cn/api/v1`（modelsUrl `/v1/models`，healthUrl `/health`） | 任意 OpenAI 兼容，`http://127.0.0.1:PORT/v1` 自动补 | 云端下发，客户端补 `/v1` | `https://maas-api.antdigital.com/v1/systemone` |
 | 模型名 | 别名 `mengbot-deepseek-flash` / `mengbot-hunyuan` … | 端点自己 `/v1/models` 里的 id | 云端给默认 `mengbot-deepseek-flash` | `lingdt-decision-1.1-27b` |
 | 钥匙形态 | `sk-gl-…`（gpt-load AccessKey） | 端点自己的 key（可空） | `sk-mb-…`（HMAC 派生，LiteLLM 语义） | 网关 key |
 | 额度闸 | `cost_limit_rules`（USD，¥÷7.2）+ RPM/并发 | 无（端点自负） | `max_budget`（LiteLLM 时代字段） | 无明显闸 |
@@ -185,7 +185,7 @@ flowchart TB
 ```bash
 # A：网关活着且能出字
 curl -sS https://apikey.mengbot.com.cn/health
-curl -sS https://apikey.mengbot.com.cn/v1/models -H "Authorization: Bearer $GL_KEY"
+curl -sS https://apikey.mengbot.com.cn/api/v1/models -H "Authorization: Bearer $GL_KEY"
 
 # B：本地自有端点（Ollama 例）
 curl -sS http://127.0.0.1:11434/v1/models

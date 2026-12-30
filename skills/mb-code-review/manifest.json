@@ -1,0 +1,28 @@
+{
+  "id": "mb-code-review",
+  "name": "Code Review",
+  "version": "1.0.0",
+  "description": "代码评审：读 diff 与相关调用方/测试，按严重度列出正确性、边界、兼容性、安全、性能、可维护性问题并标注 file:line，给出可合/需改结论。",
+  "defaultEnabled": true,
+  "workMode": "standard",
+  "triggerTerms": [
+    "code review",
+    "code-review",
+    "review this diff",
+    "review the diff",
+    "review my code",
+    "review my changes",
+    "review the pr",
+    "pr review",
+    "代码评审",
+    "代码审查",
+    "代码审核",
+    "评审这个",
+    "评审一下",
+    "看下这个 diff",
+    "看下这个diff",
+    "审查这个 diff",
+    "审查一下代码"
+  ],
+  "requiredCapabilities": []
+}

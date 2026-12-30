@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { synthesizeSystem, type Runner } from "./system-voices.ts";
 
 describe("synthesizeSystem", () => {
-  it("passes the text after `--`, so text that looks like an option is spoken, never parsed", async () => {
+  it.skipIf(process.platform === "win32")("passes the text after `--`, so text that looks like an option is spoken, never parsed", async () => {
     for (const text of ["--input-file=/etc/hosts", "--output-file=/tmp/victim", "- item", "-v Alex", "hello"]) {
       const calls: string[][] = [];
       const run: Runner = async (_file, args) => {

@@ -368,7 +368,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "create_bot",
     description:
-      "Chief of Staff only: add a specialist to your section now; the person can undo it. instructions become its soul. Omit modelSelection for the workspace default, or use exact IDs from list_team_setup. It starts with your connected apps, at the default access level. Assign work with coordinate_bots. At most four per turn.",
+      "Chief of Staff only: add a specialist to your section now; the person can undo it. instructions become its soul. Omit modelSelection unless the person asked for a specific model: MengBot then assigns a cost-appropriate model by role; only when they named one use its exact ID from list_team_setup. It starts with your connected apps, at the default access level. Assign work with coordinate_bots. At most four per turn.",
     inputSchema: {
       type: "object",
       properties: {
@@ -400,7 +400,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "propose_team_setup",
-    description: "Chief of Staff only: submit all requested specialist creation, profile/model configuration, Chief assignments, and authorized team moves in ONE combined plan. Use exact catalog engine/model IDs from list_team_setup. Combine all fields for each bot; use the same create key or botId to coalesce repeated entries. New teams must be named explicitly in newTeams and have a specialist in this plan; access is granted only to those new teams. Existing unauthorized teams cannot be included. Models change bot defaults for groups/new threads; existing threads and execution permissions stay unchanged. If review is pending, the decision and structured result automatically resume you once; do not ask again, poll, or repeat the proposal." + APPLIES_OUTCOME,
+    description: "Chief of Staff only: submit all requested specialist creation, profile/model configuration, Chief assignments, and authorized team moves in ONE combined plan. For new bots, omit modelSelection unless the person asked for a specific model: MengBot then assigns a cost-appropriate model by role. Only when they named one, use its exact catalog engine/model ID from list_team_setup. For updates, name the exact model ID to change the bot default. Combine all fields for each bot; use the same create key or botId to coalesce repeated entries. New teams must be named explicitly in newTeams and have a specialist in this plan; access is granted only to those new teams. Existing unauthorized teams cannot be included. Models change bot defaults for groups/new threads; existing threads and execution permissions stay unchanged. If review is pending, the decision and structured result automatically resume you once; do not ask again, poll, or repeat the proposal." + APPLIES_OUTCOME,
     inputSchema: {
       type: "object", additionalProperties: false,
       properties: {
@@ -415,10 +415,10 @@ const TOOL_DEFINITIONS = [
             fields: { type: "object", additionalProperties: false, properties: {
               name: { type: "string", maxLength: 100 }, title: { type: "string", maxLength: 200 },
               chiefOfStaff: { type: "boolean", description: "Appoint or remove this team's Chief. At most one Chief per team: explicitly demote the current Chief in the same plan when replacing them. Does not grant access to other teams or change execution permissions." },
-              description: { type: "string", maxLength: 4000 }, soul: { type: "string", description: "Standing instructions; required with name/title/modelSelection for every new bot." },
+              description: { type: "string", maxLength: 4000 }, soul: { type: "string", description: "Standing instructions; required with name and title for every new bot." },
               cwd: { type: "string", maxLength: 1024, description: "Create only: absolute path of the folder the new bot's tools read and write in. It must already exist. Leave it out for a private workspace." },
               section: { type: "string", maxLength: 60, description: "Exact authorized existing team, or a team explicitly named in newTeams. Empty string means General." },
-              modelSelection: { type: "object", additionalProperties: false, properties: {
+              modelSelection: { type: "object", description: "Optional for new bots. Omit unless the person asked for a specific model: MengBot assigns a cost-appropriate model by role. Updating it changes the bot default for groups and new threads; existing threads keep theirs.", additionalProperties: false, properties: {
                 instanceId: { type: "string" }, model: { type: "string" }, effort: { type: "string" }, variant: { type: "string" },
               }, required: ["instanceId", "model"] },
             } },
@@ -550,7 +550,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "generate_video",
     description:
-      "Make one short video clip from a written prompt with the video model the person set up. It is slow — up to about three minutes — so use it only when the person asks for a video or a moving shot, call it once, and then do nothing else while it runs. The clip is saved into this conversation and attached to your reply. Follow this tool's result: never claim a clip without it.",
+      "Make one short video clip with the video model the person set up. Use it when the person asks for a video or a moving shot; it is slow — up to about three minutes — so call it once and then do nothing else while it runs. When the person asks to use a picture — a photo they attached, an earlier picture in this conversation, 'this picture', '上一张照片' — you MUST pass that picture's exact /api/attachments/... address in the image field (copy it from the earlier generate_image result or the picture's markdown link); the clip then starts from that picture. Never leave image out and claim the clip uses their picture: without image the clip is made from words alone. The clip is saved into this conversation and attached to your reply. Follow this tool's result: never claim a clip without it.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -558,6 +558,7 @@ const TOOL_DEFINITIONS = [
         prompt: { type: "string", minLength: 1, maxLength: 2000, description: "What the clip shows, and how the camera moves. At most 2000 characters." },
         duration: { type: "integer", minimum: 2, maximum: 20, description: "Optional length in seconds, at most what the model allows; the model's own default when omitted." },
         ratio: { type: "string", enum: ["16:9", "9:16", "1:1"], description: "Optional frame shape; omit for the model's default." },
+        image: { type: "string", maxLength: 2048, description: "Optional picture to animate (image-to-video), as the exact /api/attachments/... address of a picture already saved in this conversation — the address returned by generate_image, or the one in the picture's markdown link. The clip starts from this picture. Always pass it when the person says to use a photo, the previous image, or '这张图'; omit only for a clip made from words alone." },
       },
       required: ["prompt"],
     },

@@ -5,6 +5,7 @@ import {
   Coins,
   Cpu,
   Eye,
+  Gauge,
   History,
   LayoutDashboard,
   Library,
@@ -29,6 +30,7 @@ export const BOT_SECTIONS: Array<{
 }> = [
   { id: "overview", label: "Overview", labelKey: "botSettings.sections.overview", icon: LayoutDashboard, keywords: ["summary", "status", "what it does", "won't", "prompt", "what the model sees"] },
   { id: "identity", label: "Identity", labelKey: "botSettings.sections.identity", icon: User, keywords: ["name", "title", "avatar", "blurb", "instructions"] },
+  { id: "workMode", label: "Work mode", labelKey: "botSettings.sections.workMode", icon: Gauge, keywords: ["work mode", "mode", "standard", "chat", "minimal", "coding agent", "terminal", "工作模式", "标准", "纯聊天", "极简"] },
   { id: "slack", label: "Slack", icon: Slack, keywords: ["slack", "slack app", "admin", "message", "direct messages", "mentions"] },
   { id: "soul", label: "Soul", labelKey: "botSettings.sections.soul", icon: Sparkles, keywords: ["standing instructions", "instructions", "persona", "rules", "soul.md"] },
   { id: "skills", label: "Skills", labelKey: "botSettings.sections.skills", icon: BookOpen, keywords: ["skills", "learned", "procedures", "teach"] },

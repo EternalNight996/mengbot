@@ -2,11 +2,11 @@
 // send, and hands the turn's timing, parent and outcome to its usage row when the turn is booked.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
-import { TOOL_NAMESPACE } from "../../shared/tool-surface.ts";
 import type { TraceParent, TraceStatus, TraceTokens, TraceUsageStatus } from "../../shared/usage-trace.ts";
 import { onJsonBody, parsedBodyOf } from "../harness/http.ts";
 import { errorLine, pageTitle, toolDetail } from "./detail.ts";
 import { appendSpans, type SpanRecord, type StepSpan, type ToolSpan } from "./spans.ts";
+import { RECEIPT_SLACK_MS, toolCallName } from "./tool-calls.ts";
 
 /** What a booked turn adds to its usage row. */
 export interface TurnTraceFields {
@@ -90,14 +90,12 @@ const THREAD_TOTALS = new Set(["codex"]);
 const TURN_TOTALS = new Set(["grok", "groq", "greenference", "cerebras", "mistral", "minimax", "meta", "openai-compat"]);
 const MAX_LINKS = 5_000;
 const ENDED_GRACE_MS = 120_000;
-const RECEIPT_SLACK_MS = 3_000;
 const STOPPED = /interrupt|cancel|abort|stopp?ed|user_stop/i;
 
 const at = (event: RuntimeEvent): number => {
   const parsed = Date.parse(event.createdAt);
   return Number.isFinite(parsed) ? parsed : Date.now();
 };
-const bare = (name: string) => name.replace(TOOL_NAMESPACE, "");
 const zero = (): TraceTokens => ({ input: 0, cachedInput: 0, output: 0 });
 
 function remember<K, V>(map: Map<K, V>, key: K, value: V): void {
@@ -191,7 +189,8 @@ export function createTraceRecorder(options: { dataDir: string; now?: () => numb
     const startedAt = at(event);
     const name = event.title ?? "tool";
     closeStep(turn, startedAt);
-    const receipt = turn.receipts.find((tool) => !tool.itemId && bare(tool.name) === bare(name) && Math.abs(tool.startedAt - startedAt) <= RECEIPT_SLACK_MS);
+    // An engine may spell a bridged tool `agents_generate_video` (or `mcp__agents__…`); its receipt says `generate_video`.
+    const receipt = turn.receipts.find((tool) => !tool.itemId && toolCallName(tool.name) === toolCallName(name) && Math.abs(tool.startedAt - startedAt) <= RECEIPT_SLACK_MS);
     if (receipt) {
       receipt.itemId = itemId;
       turn.byItem.set(itemId, receipt);
@@ -337,7 +336,7 @@ export function createTraceRecorder(options: { dataDir: string; now?: () => numb
     if (served.startedAt < turn.startedAt - RECEIPT_SLACK_MS || served.endedAt > now() + RECEIPT_SLACK_MS) return;
     if (!turn.endedAt) turn.lastEventAt = Math.max(turn.lastEventAt, served.endedAt);
     const near = (tool: Tool) => tool.startedAt <= served.endedAt + RECEIPT_SLACK_MS && (tool.endedAt ?? Infinity) >= served.startedAt - RECEIPT_SLACK_MS;
-    const matches = [...turn.tools.values()].filter((tool) => tool.timedBy === "engine" && bare(tool.name) === served.name && near(tool));
+    const matches = [...turn.tools.values()].filter((tool) => tool.timedBy === "engine" && toolCallName(tool.name) === toolCallName(served.name) && near(tool));
     const tool = matches.sort((a, b) => Math.abs(a.startedAt - served.startedAt) - Math.abs(b.startedAt - served.startedAt))[0];
     let span: Tool;
     if (tool) {

@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 export function LiveKeySetup({ onSaved, compact = false }: { onSaved: () => void; compact?: boolean }) {
   const { state, dispatch } = useStore();
   const azure = state.config?.live?.provider === "azure";
+  const native = state.config?.live?.provider === "volcengine";
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -23,8 +24,8 @@ export function LiveKeySetup({ onSaved, compact = false }: { onSaved: () => void
     setError(null);
     try {
       const status: ConfigStatus = window.ogb?.setCredential
-        ? await window.ogb.setCredential("openaiLiveKey", value)
-        : await api("/api/config", { method: "PUT", body: JSON.stringify({ live: { key: value } }) });
+        ? await window.ogb.setCredential(native ? "volcengineLiveKey" : "openaiLiveKey", value)
+        : await api("/api/config", { method: "PUT", body: JSON.stringify({ live: native ? { volcengineKey: value } : { key: value } }) });
       dispatch({ type: "configStatus", config: status });
       // The save may finish after the prompt was dismissed; never turn it into a call the user already cancelled.
       if (!mounted.current) return;
@@ -47,17 +48,17 @@ export function LiveKeySetup({ onSaved, compact = false }: { onSaved: () => void
         void save();
       }}
     >
-      <div className="text-[14px] font-medium text-ink">{t(azure ? "call.live.azureKeyTitle" : "call.live.keyTitle")}</div>
-      <div className="text-[13px] leading-[1.45] text-ink-secondary">{t(azure ? "call.live.azureKeyExplain" : "call.live.keyExplain")}</div>
-      <div className="text-[13px] leading-[1.45] text-ink-secondary">{liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure })}</div>
+      <div className="text-[14px] font-medium text-ink">{t(native ? "keys.label.liveKey" : azure ? "call.live.azureKeyTitle" : "call.live.keyTitle")}</div>
+      {!native && <div className="text-[13px] leading-[1.45] text-ink-secondary">{t(azure ? "call.live.azureKeyExplain" : "call.live.keyExplain")}</div>}
+      {!native && <div className="text-[13px] leading-[1.45] text-ink-secondary">{liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure })}</div>}
       <input
         type="password"
         autoComplete="off"
         spellCheck={false}
         value={key}
         onChange={(event) => setKey(event.target.value)}
-        placeholder={azure ? "…" : "sk-…"}
-        aria-label={t(azure ? "call.live.azureKeyField" : "call.live.keyField")}
+        placeholder={native ? "API Key" : azure ? "…" : "sk-…"}
+        aria-label={t(native ? "keys.label.liveKey" : azure ? "call.live.azureKeyField" : "call.live.keyField")}
         className="rounded-lg border border-hairline bg-inset px-3 py-2 text-[13px] text-ink outline-none focus:border-accent/60"
       />
       {error && <div className="text-[12px] text-danger">{error}</div>}

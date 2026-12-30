@@ -4,6 +4,7 @@ import { EFFORT_LEVELS, MENG_COLOR_NAMES } from "../shared/wire.ts";
 import { isModelVariant } from "./contracts.ts";
 import { normalizeCronSchedule } from "../shared/routine-schedule.ts";
 import { parseToolScope, type ToolScope } from "../shared/tool-scope.ts";
+import { WORK_MODES } from "../shared/work-mode.ts";
 
 const strings = (max: number, length: number) => z.array(z.string().max(length)).max(max);
 const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
@@ -45,6 +46,7 @@ export const botDefaultsProfileSchema = profilePatchSchema.extend({
   parkDirectMessages: z.boolean().optional(),
   /** At creation, so a copy of a bot kept off the helper model is off it from its first moment. */
   helperModel: z.boolean().optional(),
+  workMode: z.enum(WORK_MODES).optional(),
 }).strict();
 
 const scheduleSchema = z.discriminatedUnion("type", [

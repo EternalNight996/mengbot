@@ -10,6 +10,7 @@ import { cloudSignInDue, spotlightsQuiet, type WelcomeViewer } from "@/lib/onboa
 import { FirstConversationTour } from "@/components/onboarding/FirstConversationTour";
 import { GuidedTour } from "@/components/onboarding/GuidedTour";
 import { LiveCallHost } from "@/components/LiveCallHost";
+import { JarvisOrbHost } from "@/components/JarvisOrbHost";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
 import { initAnalytics } from "@/lib/analytics";
 import { parseComputerHelp } from "@/lib/computer-control";
@@ -24,9 +25,9 @@ import { GroupView } from "@/components/GroupView";
 import { PHONE_LAYOUT, SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQuery } from "@/lib/use-media-query";
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
-  ActivityPanel, BotSettingsDialog, CloudAddDialog, CloudConsolePage, ComputerPanel, FilesView, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
+  ActivityPanel, BotSettingsDialog, CanvasWorkflowPage, CloudAddDialog, CloudConsolePage, ComputerPanel, FilesView, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
   MarketHubPanel, NewBotDialog, PluginsPanel, preloadScreens, RemoteAgentSettingsPanel, RemoteDesktopPanel, RoomPanel, SettingsModal,
-  TeamMapPage, TriggersPage,
+  TeamMapPage, TriggersPage, WorkbenchPage,
 } from "@/components/lazy-screens";
 import { closeHireDialog, useHireDialog } from "@/lib/hire-dialog";
 import { closeEmployeeDialog, useEmployeeDialog } from "@/lib/employee-dialog";
@@ -84,6 +85,9 @@ import { useChiefStepOpen } from "@/lib/default-bot";
 import { SESSION_ENDED_REASON, useSessionEnded } from "@/lib/session-ended";
 import { PairPage } from "./pair/PairPage";
 import { WebPanelPage } from "@/components/WebPanelPage";
+import { VideoAssemblyPage } from "@/components/VideoAssemblyPage";
+import { CodingDevPage } from "@/components/CodingDevPage";
+import { VideoWorkflowPage } from "@/components/VideoWorkflowPage";
 
 function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const { state, dispatch } = useStore();
@@ -285,7 +289,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   // Opening another page (Tools row, bottom tab, settings) still gets the drawer out of the way on both.
   useEffect(() => {
     setDrawerOpen(false);
-  }, [state.activeView, state.pluginsOpen, state.settingsOpen]);
+    // Switching workspace can change the context while the view stays "chat" (for example closing the 商城 overlay);
+    // the phone drawer still has to get out of the way.
+  }, [state.activeView, state.activeWorkspaceId, state.pluginsOpen, state.settingsOpen]);
 
   useEffect(() => {
     if (state.activeView === "routines" && previousViewRef.current !== "routines") {
@@ -426,7 +432,17 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           menuButtonRef.current?.focus();
         }}
       /></div>}
-      {state.activeView === "cloud-console" ? (
+      {state.activeView === "video-assembly" ? (
+        <VideoAssemblyPage bot={bot} />
+      ) : state.activeView === "coding-dev" ? (
+        <CodingDevPage bot={bot} />
+      ) : state.activeView === "video-workflow" ? (
+        <VideoWorkflowPage bot={bot} />
+      ) : state.activeView === "workbench" ? (
+        <WorkbenchPage />
+      ) : state.activeView === "canvas-workflow" ? (
+        <CanvasWorkflowPage />
+      ) : state.activeView === "cloud-console" ? (
         <CloudConsolePage />
       ) : state.activeView === "team-map" ? (
         <TeamMapPage />
@@ -545,6 +561,7 @@ function Application() {
         <CloudTimeZoneSync viewer={viewer} />
         <GuidedTour />
         <LiveCallHost />
+        <JarvisOrbHost />
         <CloudSignInNotice />
         <ToastHost />
         <FirstConversationTour quiet={spotlightsQuiet(viewer)} />

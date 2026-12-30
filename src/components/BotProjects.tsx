@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, CheckCheck, Folder, MoreHorizontal, Pencil, Plus, X } from "lucide-react";
-import { useStore, type Bot, type BotProject } from "@/state/store";
+import { useStore, type Bot, type BotProject, type ProjectUpdatePatch } from "@/state/store";
+import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { workspaceNameFromFolder } from "../../shared/workspace-folder.ts";
 import { cn } from "@/lib/cn";
 import { MENU_SHEET } from "./menu-recipe";
 import { useHeldMenuMotion } from "./MenuMotion";
@@ -81,8 +83,13 @@ export function BotProjectDialog({ bot, project, onClose, onCreated }: {
   onCreated?: (project: BotProject) => void;
 }) {
   const { dispatch } = useStore();
+  const admin = useOwnerOrAdmin();
+  const canSetCwd = admin === true;
+  const canPickDirectory = canSetCwd && Boolean(window.ogb?.pickFolder);
   const [name, setName] = useState(project?.name ?? "");
   const [emoji, setEmoji] = useState(project?.emoji ?? "");
+  const [cwd, setCwd] = useState(project?.cwd ?? "");
+  const [nameEdited, setNameEdited] = useState(Boolean(project));
   const [choosingIcon, setChoosingIcon] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -104,6 +111,21 @@ export function BotProjectDialog({ bot, project, onClose, onCreated }: {
       else document.querySelector<HTMLElement>(`[data-sidebar-bot-row="${CSS.escape(bot.id)}"]`)?.focus();
     };
   }, []);
+  const pickDirectory = async () => {
+    if (saving || !canPickDirectory) return;
+    try {
+      const chosen = await window.ogb?.pickFolder?.(cwd.trim() || undefined);
+      if (!chosen) return;
+      setCwd(chosen);
+      setError(null);
+      if (!project && (!nameEdited || !name.trim())) {
+        const suggested = workspaceNameFromFolder(chosen);
+        if (suggested) setName(suggested);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
   return createPortal(
     <div data-thread-overlay className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
       onMouseDown={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}
@@ -125,19 +147,43 @@ export function BotProjectDialog({ bot, project, onClose, onCreated }: {
         </div>
         <form onSubmit={(event) => {
           event.preventDefault();
-          if (!name.trim() || saving) return;
+          const trimmedCwd = cwd.trim();
+          const suggestedName = trimmedCwd ? workspaceNameFromFolder(trimmedCwd) || t("folder.defaultWorkspaceName") : "";
+          const finalName = name.trim() || (canSetCwd ? suggestedName : "");
+          if (!finalName || saving) return;
           setSaving(true);
           setError(null);
           const onError = (message: string) => { setSaving(false); setError(message); };
           if (project) {
-            dispatch({ type: "updateProject", botId: bot.id, projectId: project.id, patch: { name: name.trim(), emoji: emoji.trim() || null }, onSaved: onClose, onError });
+            const patch: ProjectUpdatePatch = { name: finalName, emoji: emoji.trim() || null };
+            if (canSetCwd) {
+              const nextCwd = trimmedCwd || null;
+              if ((project.cwd ?? null) !== nextCwd) patch.cwd = nextCwd;
+            }
+            dispatch({ type: "updateProject", botId: bot.id, projectId: project.id, patch, onSaved: onClose, onError });
           } else {
-            dispatch({ type: "createProject", botId: bot.id, name: name.trim(), emoji: emoji.trim() || null, onError,
+            dispatch({ type: "createProject", botId: bot.id, name: finalName, emoji: emoji.trim() || null, ...(canSetCwd && trimmedCwd ? { cwd: trimmedCwd } : {}), onError,
               onCreated: (created) => { onCreated?.(created); onClose(); } });
           }
         }}>
+          <div className="block text-[12px] text-ink-secondary">
+            <label htmlFor="folder-cwd-input">{t("folder.cwdLabel")}</label>
+            <div className="mt-1.5 flex gap-2">
+              <input
+                id="folder-cwd-input" data-folder-cwd-input="" value={cwd} disabled={saving || !canSetCwd}
+                onChange={(event) => { setCwd(event.target.value); setError(null); }} placeholder={t("folder.cwdPlaceholder")}
+                autoComplete="off" spellCheck={false}
+                className="min-w-0 flex-1 rounded-lg border border-hairline/50 bg-inset px-3 py-2 font-mono text-[12px] text-ink focus:border-accent/60 focus:outline-none disabled:opacity-60" />
+              {canPickDirectory && (
+                <button type="button" data-folder-cwd-pick="" disabled={saving} onClick={() => { void pickDirectory(); }}
+                  className="shrink-0 rounded-lg border border-hairline/50 px-3 py-2 text-[12px] font-medium text-ink-secondary hover:bg-raised disabled:opacity-40">{t("folder.cwdPick")}</button>
+              )}
+            </div>
+            <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-secondary">{t("folder.cwdHint")}</p>
+            {admin === false && <p className="mt-1 text-[11.5px] leading-relaxed text-ink-tertiary">{t("folder.cwdAdminOnly")}</p>}
+          </div>
           <label className="block text-[12px] text-ink-secondary">{t("folder.name")}
-            <input ref={nameRef} value={name} maxLength={80} disabled={saving} onChange={(event) => setName(event.target.value)}
+            <input ref={nameRef} data-folder-name-input="" value={name} maxLength={80} disabled={saving} onChange={(event) => { setName(event.target.value); setNameEdited(true); }}
               className="mt-1.5 w-full rounded-lg border border-hairline/50 bg-inset px-3 py-2 text-[13px] text-ink focus:border-accent/60 focus:outline-none" />
           </label>
           <button ref={iconRef} type="button" disabled={saving} aria-label={t("folder.icon")} aria-expanded={choosingIcon} onClick={() => setChoosingIcon((open) => !open)}
@@ -157,7 +203,7 @@ export function BotProjectDialog({ bot, project, onClose, onCreated }: {
           {error && <p role="alert" className="mt-3 text-[12px] text-danger">{error}</p>}
           <div className="mt-5 flex justify-end gap-2">
             <button type="button" onClick={onClose} className="rounded-lg px-3 py-2 text-[13px] text-ink-secondary hover:bg-raised">{t("common.cancel")}</button>
-            <button type="submit" disabled={!name.trim() || saving} className="rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-white disabled:opacity-40">{t(saving ? "folder.saving" : project ? "folder.save" : "folder.create")}</button>
+            <button type="submit" disabled={(!name.trim() && !(canSetCwd && cwd.trim())) || saving} className="rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-white disabled:opacity-40">{t(saving ? "folder.saving" : project ? "folder.save" : "folder.create")}</button>
           </div>
         </form>
         {project && <div className="mt-4 border-t border-hairline/40 pt-3">

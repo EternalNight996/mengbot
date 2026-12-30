@@ -1,6 +1,6 @@
 // What a one-to-one send carries into acceptDirectSend (server/index.ts), and the receipt it answers with.
 import type { FollowUp } from "../../shared/follow-up.ts";
-import type { ResolvedSender, SteerQueueReason } from "../../shared/wire.ts";
+import type { ModelSelection, ResolvedSender, SteerQueueReason } from "../../shared/wire.ts";
 import type { DataContext } from "../data/data-context.ts";
 import type { Message } from "../store.ts";
 import type { UsageTrigger } from "../usage/usage-ledger.ts";
@@ -22,6 +22,9 @@ export interface DirectSendInput {
   followUp?: FollowUp;
   /** Bot ids the person picked from the @ list. */
   mentions?: string[];
+  /** Server-internal only (never a client field): run this fresh turn on a specific existing provider instance/model.
+   * The live action brain sets it to the catalogued Seed2.2 gateway chat route; the bot's saved selection is not changed. */
+  modelOverride?: ModelSelection;
 }
 
 export type DirectSendReceipt =

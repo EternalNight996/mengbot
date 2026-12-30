@@ -1,5 +1,5 @@
-// cua-driver 0.28.2 refuses browser_prepare's existing_profile strategy in standard mode unless its daemon was launched with
-// --grant existing-profile or an authorization host, and its embedded host (SDK through 0.37.0) takes neither. The refusal
+// cua-driver 0.28.2 refused browser_prepare's existing_profile strategy in standard mode unless its daemon was launched with
+// --grant existing-profile or an authorization host, and its embedded host (SDK through 0.37.0) took neither. The refusal
 // names only those two, so a bot relays them to the person, who has no way to act on either.
 import { typeOneCharacterAtATime, typesInOneBurst } from "../../shared/runtime/paced-typing.mjs";
 import { describeComputerCall } from "../../shared/your-computer.ts";
@@ -49,8 +49,37 @@ export function localComputerCallQuery(frame: unknown): Record<string, string> {
   return { ...(app ? { app } : {}), ...(site ? { site } : {}) };
 }
 
-/** The calls this computer's driver gets in a form of its own. Only on Windows: there foreground text is typed one
- * character at a time, and a click whose after-check failed is answered as the sent click it was. */
+/** Cua Driver 0.76 changed get_window_state to return Markdown without the
+ * structured elements array unless asked. MengBot's snapshots, journals and
+ * replay rules still consume the full shape, so restore it for callers that
+ * did not explicitly opt into a compact/newer mode. */
+function usesCompactWindowState(driverVersion?: string): boolean {
+  const match = /^(\d+)\.(\d+)/u.exec(driverVersion ?? "");
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > 0 || minor >= 76;
+}
+
+export function retainsFullWindowState(argumentsValue: unknown, driverVersion?: string): Record<string, unknown> | null {
+  if (!usesCompactWindowState(driverVersion) || !argumentsValue || typeof argumentsValue !== "object" || Array.isArray(argumentsValue)) return null;
+  const args = argumentsValue as Record<string, unknown>;
+  if ("full_output" in args || "tree_format" in args || "since" in args) return null;
+  return { ...args, full_output: true };
+}
+
+/** Applied by the stdio bridge before gating/journal/forward, so the
+ * transformed request is what reaches the driver and what saved steps record. */
+export function prepareLocalComputerCall(call: ToolCall, driverVersion?: string): ToolCall | null {
+  if (call.name !== "get_window_state") return null;
+  const args = retainsFullWindowState(call.arguments, driverVersion);
+  return args ? { name: call.name, arguments: args } : null;
+}
+
+/** The calls this computer's driver gets in a form of its own: newer drivers
+ * restore the full window snapshot shape; on older Windows builds foreground
+ * text is typed one character at a time, and a click whose after-check failed
+ * is answered as the sent click it was. */
 export function localComputerRelay(platform: string) {
   return (call: ToolCall, child: ChildCalls): Promise<unknown> | null => {
     if (platform !== "win32") return null;

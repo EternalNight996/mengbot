@@ -61,4 +61,34 @@ describe("GET /api/market/icon", () => {
     // Each app asks about .ico and then .png; the missing answer is then cached.
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+
+  it("uses the avatar the market API names for a staff template added after this build", async () => {
+    const AVATAR = "https://market.mengbot.com.cn/assets/avatars/personal-growth-mentor.svg";
+    const fetcher = vi.fn(async (url: unknown) => {
+      if (String(url) === "https://market.mengbot.com.cn/api/v1/market/items/staff/laozi") {
+        return new Response(JSON.stringify({ id: "laozi", avatar: AVATAR }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (String(url) === AVATAR) return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "content-type": "image/svg+xml" } });
+      return new Response(null, { status: 404 });
+    });
+    const { call, res } = setup(fetcher);
+    expect(await call("?kind=staff&id=laozi")).toBeUndefined();
+    expect(fetcher).toHaveBeenCalledWith("https://market.mengbot.com.cn/api/v1/market/items/staff/laozi", expect.anything());
+    expect(fetcher).toHaveBeenCalledWith(AVATAR, expect.anything());
+    expect(res.headers["content-type"]).toBe("image/svg+xml");
+    expect(res.body.length).toBe(3);
+  });
+
+  it("treats a template the API has no avatar for as missing, and remembers it", async () => {
+    const fetcher = vi.fn(async (url: unknown) => {
+      if (String(url) === "https://market.mengbot.com.cn/api/v1/market/items/staff/ghost") {
+        return new Response(JSON.stringify({ id: "ghost" }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response(null, { status: 404 });
+    });
+    const { call } = setup(fetcher);
+    expect(await call("?kind=staff&id=ghost")).toEqual({ status: 404, body: { error: "no icon" } });
+    await call("?kind=staff&id=ghost");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 });

@@ -20,13 +20,34 @@ describe("managed Composio desktop registration", () => {
     expect(managedComposioAccess("", { composioBrokerToken: TOKEN })).toBeNull();
   });
 
-  it("uses the default service only in a shipped build (the packaged app, a Cloud home's image); an explicit URL wins", () => {
-    expect(DEFAULT_MANAGED_COMPOSIO_BROKER_URL).toMatch(/^https:\/\//);
-    expect(managedComposioBrokerUrl(undefined, true)).toBe(DEFAULT_MANAGED_COMPOSIO_BROKER_URL);
-    expect(managedComposioBrokerUrl("  ", true)).toBe(DEFAULT_MANAGED_COMPOSIO_BROKER_URL);
-    expect(managedComposioBrokerUrl(undefined, false)).toBe("");
-    expect(managedComposioBrokerUrl(" http://127.0.0.1:8787/ ", false)).toBe("http://127.0.0.1:8787");
+  it("ships no broker of its own: a packaged build or Cloud image only registers when MB_COMPOSIO_BROKER_URL is explicit", () => {
+    expect(DEFAULT_MANAGED_COMPOSIO_BROKER_URL).toBe("");
+    for (const shipped of [true, false]) {
+      expect(managedComposioBrokerUrl(undefined, shipped)).toBe("");
+      expect(managedComposioBrokerUrl("  ", shipped)).toBe("");
+    }
+    // An explicit safe URL still works in both directions; unsafe remote URLs are still rejected.
+    expect(managedComposioBrokerUrl(" https://broker.example ", true)).toBe("https://broker.example");
+    expect(managedComposioBrokerUrl(" http://127.0.0.1:8787/ ", true)).toBe("http://127.0.0.1:8787");
     expect(managedComposioBrokerUrl("http://broker.example", true)).toBe("");
+  });
+
+  it("never registers or checks credentials when no broker URL is configured", async () => {
+    for (const shipped of [true, false]) {
+      const brokerUrl = managedComposioBrokerUrl(undefined, shipped);
+      const fetchImpl = vi.fn();
+      const saveCredentials = vi.fn();
+      const log = vi.fn();
+      const credentials = {};
+      await ensureManagedComposioCredentials({ brokerUrl, credentials, fetchImpl, saveCredentials, log });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(saveCredentials).not.toHaveBeenCalled();
+      expect(log).not.toHaveBeenCalled();
+      expect(credentials).toEqual({});
+      expect(managedComposioAccess(brokerUrl, credentials)).toBeNull();
+      // The child server therefore gets no broker variables, and nothing tries to reach the retired subdomain.
+      expect(managedComposioChildEnvironment(brokerUrl, credentials, { PATH: "/usr/bin" })).toEqual({ PATH: "/usr/bin" });
+    }
   });
 
   it("accepts HTTPS and loopback development brokers but rejects insecure remote URLs", async () => {

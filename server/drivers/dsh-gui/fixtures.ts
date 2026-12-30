@@ -19,7 +19,31 @@ function newConversationButtons(snapshotId: string): CuaElement[] {
   return [
     element({ role: "Button", label: "新建会话", element_index: 1, element_token: `${snapshotId}:1`, actions: ["invoke"], frame: frame(8, 54, 264, 24) }),
     element({ role: "Button", label: "新建会话", element_index: 3, element_token: `${snapshotId}:3`, actions: ["invoke"], frame: frame(12, 92, 256, 38) }),
+    element({ role: "Button", label: "添加工作区", element_index: 15, element_token: `${snapshotId}:15`, actions: ["invoke"], frame: frame(273, 212, 28, 28) }),
   ];
+}
+
+export const FIXTURE_WORKSPACE_NAME = "mengbot-20261218T062953Z-f01d2c";
+
+/** The native Select Folder dialog as merged into the DSH window snapshot; folder is what its path Edit currently shows. */
+export function folderPickerSnapshot(folder = "E:\\", snapshotId = "s00000002"): WindowSnapshot {
+  return snapshot(snapshotId, "继续修复 — DeepSeek Harness", [
+    element({ role: "Button", label: "新建文件夹​", element_index: 34, element_token: `${snapshotId}:34`, actions: ["invoke"], frame: frame(109, 136, 90, 27) }),
+    element({ role: "Edit", label: "文件夹:", value: folder, element_index: 35, element_token: `${snapshotId}:35`, actions: ["set_value"], frame: frame(212, 531, 753, 26) }),
+    element({ role: "Button", label: "选择文件夹", element_index: 36, element_token: `${snapshotId}:36`, actions: ["invoke"], frame: frame(761, 562, 104, 26) }),
+    element({ role: "Button", label: "取消", element_index: 37, element_token: `${snapshotId}:37`, actions: ["invoke"], frame: frame(877, 562, 88, 26) }),
+  ]);
+}
+
+/** DSH after createWorkspace+startSession: the new workspace row exists and its conversation is blank. */
+export function workspaceReadySnapshot(workspaceName = FIXTURE_WORKSPACE_NAME): WindowSnapshot {
+  const ready = blankSnapshot();
+  ready.snapshot_id = "s00000003";
+  ready.elements = [
+    ...(ready.elements ?? []).map((row) => ({ ...row, element_token: row.element_token ? `s00000003:${row.element_index}` : undefined })),
+    element({ role: "TreeItem", label: workspaceName, value: workspaceName, element_index: 43, frame: frame(38, 478, 264, 32) }),
+  ];
+  return ready;
 }
 
 function searchEdit(snapshotId: string): CuaElement {

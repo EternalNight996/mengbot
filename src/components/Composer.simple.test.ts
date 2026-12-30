@@ -428,3 +428,80 @@ describe("the Advanced composer", () => {
     });
   });
 });
+
+describe("the read-aloud toggle", () => {
+  const toggle = () => container.querySelector<HTMLButtonElement>("[data-read-aloud-toggle]");
+
+  it("is a compact icon-only switch when read-aloud is off, with no visible label", () => {
+    render({ bot });
+    const button = toggle();
+    expect(button).not.toBeNull();
+    expect(button!.getAttribute("type")).toBe("button");
+    expect(button!.getAttribute("aria-pressed")).toBe("false");
+    expect(button!.getAttribute("aria-label")).toBe("Turn on automatic read-aloud");
+    expect(button!.getAttribute("title")).toBe("Automatic read-aloud is off: click to read new replies from this bot aloud.");
+    expect(button!.textContent).toBe("");
+    expect(button!.textContent).not.toMatch(/Read aloud|朗读/);
+    expect(button!.children).toHaveLength(1);
+    expect(button!.querySelectorAll("svg")).toHaveLength(1);
+    expect(button!.querySelector("svg")!.getAttribute("class")).toMatch(/volume-x/i);
+    const classes = button!.className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["rounded-full", "size-7", "bg-control", "text-ink-secondary", "hover:bg-raised-hover", "hover:text-ink"]));
+    expect(classes).not.toContain("px-2.5");
+    expect(classes).not.toContain("gap-1.5");
+    expect(classes).not.toContain("h-7");
+    click(button);
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "atlas", patch: { speakReplies: true } });
+  });
+
+  it("shows only the enabled speaker icon and pressed state when read-aloud is on", () => {
+    render({ bot: { ...bot, speakReplies: true } });
+    const button = toggle()!;
+    expect(button.getAttribute("type")).toBe("button");
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(button.getAttribute("aria-label")).toBe("Turn off automatic read-aloud");
+    expect(button.getAttribute("title")).toBe("Automatic read-aloud is on: new replies from this bot will be spoken. Click to turn off.");
+    expect(button.textContent).toBe("");
+    expect(button.textContent).not.toMatch(/Read aloud|朗读/);
+    expect(button.children).toHaveLength(1);
+    expect(button.querySelectorAll("svg")).toHaveLength(1);
+    expect(button.querySelector("svg")!.getAttribute("class")).toMatch(/volume-2/i);
+    const classes = button.className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["rounded-full", "size-7", "bg-accent/15", "text-accent", "hover:bg-accent/25"]));
+    expect(classes).not.toContain("px-2.5");
+    click(button);
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "atlas", patch: { speakReplies: false } });
+  });
+
+  it("uses the 32px round button in Advanced mode and does not appear in group chats", () => {
+    fixture.advanced = true;
+    render({ bot });
+    const button = toggle()!;
+    expect(button.textContent).toBe("");
+    expect(button.querySelectorAll("svg")).toHaveLength(1);
+    const classes = button.className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["rounded-full", "size-8"]));
+    expect(classes).not.toContain("size-7");
+    fixture.advanced = false;
+    render({ group: room, members: [bot, peer] });
+    expect(toggle()).toBeNull();
+  });
+
+  it("keeps speech controls icon-only while tooltips name the effective transcription and read-aloud routes", () => {
+    fixture.config = {
+      tts: { configured: true, ready: true, provider: "mengbot", source: "mb", platformLabel: "MengBot 聚合", model: "minimax-speech-2.8-hd", voice: "female-shaonv" },
+      transcribe: { provider: "mengbot", configured: true, ready: true, source: "mb", platformLabel: "MengBot 聚合", model: "wand-asr-v1" },
+    };
+    render({ bot });
+    const mic = container.querySelector<HTMLButtonElement>("[data-voice-input-trigger]")!;
+    expect(mic.textContent).toBe("");
+    expect(mic.querySelectorAll("svg")).toHaveLength(1);
+    expect(mic.getAttribute("title")).toContain("Transcription: MengBot 聚合 · wand-asr-v1");
+    expect(mic.getAttribute("aria-label")).toContain("Transcription: MengBot 聚合 · wand-asr-v1");
+    const button = toggle()!;
+    expect(button.textContent).toBe("");
+    expect(button.querySelectorAll("svg")).toHaveLength(1);
+    expect(button.getAttribute("title")).toContain("Read aloud: MengBot 聚合 · minimax-speech-2.8-hd");
+  });
+
+});

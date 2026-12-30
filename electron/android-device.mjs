@@ -119,6 +119,8 @@ export function createAndroidDeviceController(options = {}) {
       maxBuffer: extra.maxBuffer ?? 32 * 1024 * 1024,
       encoding: extra.encoding ?? "utf8",
       env: { ...process.env, ADB_TRACE: "" },
+      // adb.exe is a console program; without this a GUI launch flashes a black window for every device call.
+      windowsHide: true,
     });
     return result;
   };

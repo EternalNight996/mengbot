@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { readFileSync } from "node:fs";
-import { appPermissionAllowed, appPermissionHandlers, emailDraftUrl, externalLinkFailureMessage, externalLinkUrl, externalWebUrl, remoteClipboardWriteAllowed } from "./app-permissions.mjs";
+import { appPermissionAllowed, appPermissionHandlers, emailDraftUrl, embeddedWorkbenchPermissionAllowed, externalLinkFailureMessage, externalLinkUrl, externalWebUrl, remoteClipboardWriteAllowed } from "./app-permissions.mjs";
 import { boatClaimMailto } from "../src/lib/boat-offer.ts";
 import { cloudPlanSnapshot, createCloudAccountClient } from "./cloud-account.mjs";
 import { myCloudOrigin, rememberedCloudHome } from "./cloud-home.mjs";
@@ -254,6 +254,96 @@ test("once My Cloud is home its page may show notifications and go fullscreen, i
   for (const requesting of ["about:blank", "data:text/html,x", ""]) assert.equal(ask({ requestingUrl: requesting, isMainFrame: true }), false, `${requesting || "(empty)"}: no home is never a match for an opaque origin`);
 });
 
+const WORKBENCH = "https://www.mxai.cn";
+const WORKBENCH_PAGE = `${WORKBENCH}/home/`;
+const WORKBENCH_GRANTS = ["clipboard-sanitized-write", "fullscreen"];
+const WORKBENCH_REFUSALS = ["clipboard-read", "notifications", "media", "geolocation", "display-capture", "pointerLock", "camera", "microphone", "serial", "usb", "hid"];
+
+test("the workbench rule grants only clipboard writes and fullscreen, only to a child frame on the workbench's exact https origin", () => {
+  for (const permission of WORKBENCH_GRANTS) {
+    assert.equal(embeddedWorkbenchPermissionAllowed(permission, WORKBENCH_PAGE, WORKBENCH, { isMainFrame: false }), true, permission);
+    assert.equal(embeddedWorkbenchPermissionAllowed(permission, WORKBENCH, WORKBENCH, { isMainFrame: false }), true, `${permission} as a bare origin`);
+  }
+  for (const permission of WORKBENCH_REFUSALS) {
+    assert.equal(embeddedWorkbenchPermissionAllowed(permission, WORKBENCH_PAGE, WORKBENCH, { isMainFrame: false }), false, permission);
+    assert.equal(embeddedWorkbenchPermissionAllowed(permission, WORKBENCH_PAGE, WORKBENCH, { isMainFrame: false, mediaType: "audio", mediaTypes: ["audio"] }), false, `${permission} with audio details`);
+  }
+  assert.equal(embeddedWorkbenchPermissionAllowed(null, WORKBENCH_PAGE, WORKBENCH, { isMainFrame: false }), false);
+  assert.equal(embeddedWorkbenchPermissionAllowed(undefined, WORKBENCH_PAGE, WORKBENCH, { isMainFrame: false }), false);
+  assert.equal(embeddedWorkbenchPermissionAllowed("", WORKBENCH_PAGE, WORKBENCH, { isMainFrame: false }), false);
+
+  for (const permission of WORKBENCH_GRANTS) {
+    for (const details of [{ isMainFrame: true }, {}, { isMainFrame: "false" }, { isMainFrame: 0 }, undefined]) {
+      assert.equal(embeddedWorkbenchPermissionAllowed(permission, WORKBENCH_PAGE, WORKBENCH, details), false, `${permission} ${JSON.stringify(details)}`);
+    }
+    for (const requesting of [
+      "http://www.mxai.cn/home/", "https://www.mxai.cn:8443/home/", "https://evilmxai.cn/home/", "https://evil.mxai.cn/home/",
+      "https://www.mxai.cn.evil.example/home/", "https://www.mxai.cn@evil.example/home/", "https://evil.example/?next=https://www.mxai.cn/home/",
+      "https://evil.example/www.mxai.cn/home/", "www.mxai.cn/home/", "about:blank", "data:text/html,x", "null", "", "not a url",
+    ]) {
+      assert.equal(embeddedWorkbenchPermissionAllowed(permission, requesting, WORKBENCH, { isMainFrame: false }), false, `${permission} from ${JSON.stringify(requesting)}`);
+    }
+    for (const configured of [null, undefined, "", "not a url", "about:blank", "null"]) {
+      assert.equal(embeddedWorkbenchPermissionAllowed(permission, WORKBENCH_PAGE, configured, { isMainFrame: false }), false, `${permission} with configured ${JSON.stringify(configured)}`);
+    }
+  }
+});
+
+function workbenchFixture({ configured = true } = {}) {
+  const state = { main: { getURL: () => `${LOCAL_ORIGIN}/chat?botId=bot-1` } };
+  const handlers = appPermissionHandlers({
+    rendererOrigin: () => LOCAL_ORIGIN,
+    mainContents: () => state.main,
+    cloudHomeOrigin: () => null,
+    ...(configured ? { workbenchOrigin: () => WORKBENCH } : {}),
+  });
+  const ask = (permission, details, contents = state.main) => {
+    let granted;
+    handlers.request(contents, permission, (value) => { granted = value; }, details);
+    return granted;
+  };
+  const check = (permission, origin, details, contents = state.main) => handlers.check(contents, permission, origin, details);
+  return { state, ask, check };
+}
+const onWorkbench = (fields = {}) => ({ requestingUrl: WORKBENCH_PAGE, isMainFrame: false, ...fields });
+
+test("the main window's workbench child frame gets clipboard writes and fullscreen through the handlers, and nothing else", () => {
+  const { state, ask, check } = workbenchFixture();
+  for (const permission of WORKBENCH_GRANTS) {
+    assert.equal(ask(permission, onWorkbench()), true, `${permission} request`);
+    assert.equal(check(permission, WORKBENCH, { isMainFrame: false, requestingUrl: WORKBENCH_PAGE }), true, `${permission} check`);
+    assert.equal(check(permission, WORKBENCH_PAGE, { isMainFrame: false }), true, `${permission} check with the full URL`);
+    assert.equal(ask(permission, onWorkbench({ isMainFrame: true })), false, `${permission} in the main frame`);
+    assert.equal(check(permission, WORKBENCH, { isMainFrame: true }), false, `${permission} in the main frame`);
+    assert.equal(ask(permission, onWorkbench({ isMainFrame: undefined })), false, `${permission} with no frame information`);
+    assert.equal(check(permission, WORKBENCH, {}), false, `${permission} with no frame information`);
+    for (const other of ["https://evil.example", "https://evil.mxai.cn", "http://www.mxai.cn", "https://www.mxai.cn:8443"]) {
+      assert.equal(ask(permission, onWorkbench({ requestingUrl: `${other}/home/` })), false, `${permission} from ${other}`);
+      assert.equal(check(permission, other, { isMainFrame: false }), false, `${permission} from ${other}`);
+    }
+    assert.equal(ask(permission, onWorkbench(), { getURL: () => `${LOCAL_ORIGIN}/` }), false, `${permission} in another window`);
+    assert.equal(check(permission, WORKBENCH, { isMainFrame: false }, null), false, `${permission} with no window`);
+  }
+  for (const permission of WORKBENCH_REFUSALS) {
+    assert.equal(ask(permission, onWorkbench()), false, `${permission} request`);
+    assert.equal(check(permission, WORKBENCH, { isMainFrame: false }), false, `${permission} check`);
+    assert.equal(ask(permission, onWorkbench({ mediaType: "audio", mediaTypes: ["audio"] })), false, `${permission} with audio details`);
+  }
+  state.main = null;
+  for (const permission of WORKBENCH_GRANTS) {
+    assert.equal(ask(permission, onWorkbench(), { getURL: () => `${LOCAL_ORIGIN}/` }), false, `${permission} after the main window is gone`);
+    assert.equal(check(permission, WORKBENCH, { isMainFrame: false }, null), false, `${permission} after the main window is gone`);
+  }
+});
+
+test("no workbench origin is trusted unless main configures one", () => {
+  const { ask, check } = workbenchFixture({ configured: false });
+  for (const permission of WORKBENCH_GRANTS) {
+    assert.equal(ask(permission, onWorkbench()), false, `${permission} request`);
+    assert.equal(check(permission, WORKBENCH, { isMainFrame: false }), false, `${permission} check`);
+  }
+});
+
 test("this computer's own page keeps its permissions through the same handlers", () => {
   const { ask, check } = cloudFixture({ home: null });
   const local = { getURL: () => LOCAL_PAGE };
@@ -276,6 +366,8 @@ test("the app installs these handlers, with its one rule for My Cloud and a wait
   assert.doesNotMatch(main, /(const|let|var) appPermissions = appPermissionHandlers/);
   assert.match(main, /cloudHomeOrigin: myCloud,\n/);
   assert.match(main, /homeOrigin: \(\) => homeWindow\.placeOrigin\(\),\n/, "notifications on the page the window shows: My Cloud's, or a team's Cloud's");
+  assert.match(main, /^import \{ MXAI_WORKBENCH_ORIGIN \} from "\.\.\/shared\/mxai-workbench\.mjs";$/m);
+  assert.match(main, /\n    workbenchOrigin: \(\) => MXAI_WORKBENCH_ORIGIN,\n/, "the embedded workbench: the same vendor origin the renderer frames");
   assert.match(main, /cloudHomeRestoring: \(\) => cloudAccountRestoring \? cloudAccountRestored\(\) : null,\n/);
   assert.equal(main.match(/myCloudOrigin\(/g)?.length, 1);
   assert.match(main, /cloudPageSenderAllowed\(event, \{ contents, homeOrigin: myCloud\(\),/);

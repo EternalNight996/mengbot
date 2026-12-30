@@ -142,12 +142,12 @@ function Switcher({ compact = false, inline = false, pill = false, rail = false,
       style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
       {!compact && <BrandMark size={pill ? 15 : 16} className={cn("text-ink", pill ? "@max-[160px]/sidebar-top:hidden" : "@max-[96px]/sidebar-top:hidden")} />}
       {cloudColor(current?.color) ? <CloudTile color={current?.color} size={16} /> : <Icon size={pill ? 15 : 14} aria-hidden="true" data-switcher-icon className={pill ? "hidden shrink-0 text-ink-secondary @max-[124px]/sidebar-top:block" : "shrink-0 text-ink-secondary"} />}
-      <span className={pill ? "min-w-0 truncate @max-[124px]/sidebar-top:hidden" : "min-w-0 truncate @max-[96px]/sidebar-top:hidden"}>{name}</span>
+      <span className={pill ? "min-w-0 truncate @max-[124px]/sidebar-top:hidden" : "min-w-0 truncate @max-[340px]/sidebar-top:hidden"}>{name}</span>
       {/* This computer's version, right where that computer is named: one look answers "which build am I on". */}
       {current?.local && appVersion() && (
         <span data-workspace-version className={pill
           ? "shrink-0 rounded bg-raised/70 px-1 text-[10px] font-normal leading-4 text-ink-tertiary @max-[160px]/sidebar-top:hidden"
-          : "shrink-0 rounded bg-raised/70 px-1 text-[10px] font-normal leading-4 text-ink-tertiary"}>{"v" + appVersion()}</span>
+          : "shrink-0 rounded bg-raised/70 px-1 text-[10px] font-normal leading-4 text-ink-tertiary @max-[340px]/sidebar-top:hidden"}>{"v" + appVersion()}</span>
       )}
       <ChevronDown size={pill ? 12 : 11} aria-hidden="true" className={pill ? "shrink-0 text-ink-tertiary" : "shrink-0 text-ink-secondary"} />
     </button>

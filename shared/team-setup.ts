@@ -8,6 +8,7 @@ export interface TeamSetupFields {
   /** Create only: the folder the new bot's tools work in. "" = private workspace. */
   cwd?: string;
   section?: string;
+  /** Optional on create: omitted means a cost-aware auto-assign by role (modelAssignment is recorded). An update changes the bot's default model for groups/new threads. */
   modelSelection?: ModelSelection;
   chiefOfStaff?: boolean;
 }

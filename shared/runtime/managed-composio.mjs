@@ -1,9 +1,13 @@
 const TOKEN = /^[0-9a-f]{64}$/;
 
-/** MengBot's connected-apps service (cloudflare/composio-broker): the packaged desktop app and a Cloud home use it. */
-export const DEFAULT_MANAGED_COMPOSIO_BROKER_URL = "https://composio.mengbot.com.cn";
+/**
+ * No connected-apps broker ships with this build: the old managed subdomain is not deployed, so a packaged app or a
+ * Cloud home must never register with it on its own. An operator who still runs a broker sets MB_COMPOSIO_BROKER_URL
+ * (and MB_COMPOSIO_BROKER_TOKEN) explicitly; everything else stays on the market and local connectors.
+ */
+export const DEFAULT_MANAGED_COMPOSIO_BROKER_URL = "";
 
-/** An explicit URL wins; otherwise the default, only for a shipped build, so development and tests never register. */
+/** Only an explicit, valid URL enables a managed broker; with no shipped default a packaged build never registers by itself. */
 export function managedComposioBrokerUrl(configured, shipped) {
   const explicit = typeof configured === "string" ? configured.trim() : "";
   return normalizeManagedComposioBrokerUrl(explicit || (shipped ? DEFAULT_MANAGED_COMPOSIO_BROKER_URL : ""));

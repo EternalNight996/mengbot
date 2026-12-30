@@ -1,4 +1,4 @@
-/** @trycua/cua-driver 0.28.2's errors carry only their kind as a message ("EmbeddedDriverError.Spawn"); the reason the
+/** Embedded CUA SDK errors can carry only their kind as a message ("EmbeddedDriverError.Spawn"); the reason the
  * system gave, the exit code or the timeout is in `inner`. */
 export function driverFailure(error) {
   const kind = typeof error?.tag === "string" ? error.tag : null;

@@ -7,7 +7,7 @@
 ## 0. 完成定义
 
 客户端 0.1.26 登录 MengBot 账号后，无需配置密钥即可通过独立实例 `mengbotAccount` 调
-`https://apikey.mengbot.com.cn/v1`，设置页显示「已连接 · 梦币 N」；令牌只进 OS 凭据库；
+`https://apikey.mengbot.com.cn/api/v1`，设置页显示「已连接 · 梦币 N」；令牌只进 OS 凭据库；
 退出登录清除本地令牌并尽力吊销；过期/吊销有明确重新登录入口；typecheck、相关测试、
 本地 demo 端到端全绿；portable + zip 已产出且产物内无令牌明文。
 

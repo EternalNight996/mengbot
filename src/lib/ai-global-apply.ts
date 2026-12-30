@@ -8,14 +8,18 @@
  */
 import { aiModelName } from "../../shared/ai-settings";
 import type { InstanceInfo, ModelSelection } from "@/state/store";
+import { isChatModelOption, type InstanceModelTypeFields } from "./model-types";
 
 interface Offerable {
   instanceId: string;
-  models: { default?: string; options?: ReadonlyArray<{ id: string }> };
+  models: { default?: string; options?: ReadonlyArray<{ id: string } & InstanceModelTypeFields> };
 }
 
 function offersModel(instance: Offerable, model: string): boolean {
-  return instance.models.default === model || (instance.models.options ?? []).some((option) => option.id === model);
+  const options = instance.models.options ?? [];
+  // “Apply to every bot” sets each bot's chat model. A realtime-typed row cannot be lent to chat.
+  if (instance.models.default === model && isChatModelOption(options.find((option) => option.id === model))) return true;
+  return options.some((option) => option.id === model && isChatModelOption(option));
 }
 
 /**
@@ -63,7 +67,10 @@ export function planGlobalApply<T extends ApplyableBot>(input: {
   modelId?: string;
   instances: readonly InstanceInfo[];
   bots: readonly T[];
+  /** False when the selected model is known to be unsellable/degraded/unavailable. Omitted keeps legacy callers. */
+  eligible?: boolean;
 }): GlobalApplyPlan<T> {
+  if (input.eligible === false) return { bots: [] };
   const target = botSelectionForModel(input.modelId, input.instances);
   if (!target) return { bots: [] };
   const bots = input.bots.filter((bot) => {

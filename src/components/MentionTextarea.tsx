@@ -6,11 +6,14 @@ import { MentionText } from "./MentionText";
 const TEXT_LAYOUT = ["font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-feature-settings", "font-variation-settings",
   "letter-spacing", "word-spacing", "line-height", "text-indent", "tab-size", "padding-top", "padding-right", "padding-bottom", "padding-left"] as const;
 
-export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClassName, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
+export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClassName, plugins, skills, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
   wrapperClassName?: string;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   peers: readonly MentionPeer[];
   everyone?: boolean;
+  /** Recognised keyword tokens shown with their own colours in the mirror (never sent as DOM props). */
+  plugins?: readonly { name: string }[];
+  skills?: readonly { name: string }[];
 }) {
   const mirrorRef = useRef<HTMLDivElement>(null);
   const sync = useCallback(() => {
@@ -47,7 +50,7 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
   }, [inputRef, resize, sync]);
   return <div className={cn("mention-editor relative min-w-0 flex-1 self-center", wrapperClassName)}>
     <div ref={mirrorRef} dir={props.dir} aria-hidden="true" className="mention-editor-mirror pointer-events-none absolute inset-0 overflow-hidden">
-      <MentionText text={String(props.value ?? "")} peers={peers} everyone={everyone} />{"\n"}
+      <MentionText text={String(props.value ?? "")} peers={peers} everyone={everyone} plugins={plugins} skills={skills} />{"\n"}
     </div>
     <textarea {...props} ref={inputRef} onScroll={(event) => { sync(); props.onScroll?.(event); }} />
   </div>;

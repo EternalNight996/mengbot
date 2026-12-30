@@ -7,15 +7,20 @@ import {
   formatCost, formatDuration, formatTick, groupLabel, timeAxis, toolLabel, traceBadges, traceRows, type TraceRow,
 } from "@/lib/usage-trace";
 import { useStore, type InstanceInfo } from "@/state/store";
-import type { TraceDetail, TraceNode, TraceRootSummary, TraceTotals } from "../../../shared/usage-trace";
+import type { TraceDetail, TraceMedia, TraceNode, TraceRootSummary, TraceTotals } from "../../../shared/usage-trace";
 import { appName, StepIcon, ToolIcon, TurnAvatar, useAppCards } from "./TraceIcon";
+import { mediaUsageLine } from "./units";
 
 export function modelName(model: string, instances: readonly InstanceInfo[]): string {
+  const id = model.trim();
+  // `gui` is a placeholder for "the desktop app decides", not a model id; naming the app is honest, guessing a model is not.
+  if (!id) return t("usage.model.unrecorded");
+  if (id === "gui") return t("usage.model.guiPlaceholder");
   for (const instance of instances) {
     const label = instance.models?.options?.find((option) => option.id === model)?.label;
-    if (label) return label;
+    if (label) return label === id ? id : `${label} · ${id}`;
   }
-  return model;
+  return id;
 }
 
 export function LiveBadge() {
@@ -26,7 +31,9 @@ export function LiveBadge() {
   );
 }
 
-export function StatStrip({ items }: { items: Array<{ label: string; value: string; tone?: "danger"; hint?: string }> }) {
+type StatItem = { label: string; value: string; tone?: "danger"; hint?: string; wrap?: boolean };
+
+export function StatStrip({ items }: { items: StatItem[] }) {
   return (
     <dl className="grid grid-cols-3 sm:grid-cols-6">
       {items.map((item, index) => (
@@ -36,7 +43,7 @@ export function StatStrip({ items }: { items: Array<{ label: string; value: stri
           title={item.hint}
         >
           <dt className="truncate text-[11px] font-medium uppercase tracking-[0.08em] text-ink-secondary">{item.label}</dt>
-          <dd className={cn("mt-1 truncate text-[20px] font-medium tabular-nums sm:text-[22px]", item.tone === "danger" ? "text-danger" : "text-ink")}>{item.value}</dd>
+          <dd className={cn("mt-1 tabular-nums", item.wrap ? "break-words text-[15px] leading-snug sm:text-[16px]" : "truncate text-[20px] font-medium sm:text-[22px]", item.tone === "danger" ? "text-danger" : "text-ink")}>{item.value}</dd>
         </div>
       ))}
     </dl>
@@ -47,24 +54,53 @@ export function StatStrip({ items }: { items: Array<{ label: string; value: stri
  * A period whose runs reported no tokens has no measured cost: printing "$0" there would read as "this was free",
  * so the figure is named as missing instead (the same rule the trace view uses for an unknown token count).
  */
-export function spentCost(usd: number | null | undefined, tokens: number, usageStatus?: TraceRootSummary["usageStatus"]): string {
+export function spentCost(usd: number | null | undefined, tokens: number, usageStatus?: TraceRootSummary["usageStatus"], options: { estimated?: boolean; media?: boolean } = {}): string {
   // A call, a piece of speech or a picture is booked without tokens: real money, no token count. A $0 there is a price
-  // multiplied by zero tokens, so it stays unnamed instead.
-  if (hasFiniteCost(usd) && usd > 0) return formatCost(usd);
-  if (tokens > 0) return formatCost(usd);
+  // multiplied by zero tokens, so it stays unnamed instead. A missing price is named unpriced, never drawn as free.
+  if (hasFiniteCost(usd)) {
+    if (usd > 0) return `${options.estimated ? "~" : ""}${formatCost(usd)}`;
+    if (options.media || tokens > 0) return formatCost(usd);
+  }
+  if (options.media || tokens > 0) return t("usage.cost.unpriced");
   return usageStatus === "partial" || usageStatus === "unavailable" ? t("trace.partial") : "—";
 }
 
-export function totalsStats(totals: TraceTotals & { usageStatus?: TraceRootSummary["usageStatus"] }, timeLabel: string) {
+/** What a cost figure is made of: locally estimated, provider-reported, or a mix. */
+export function costBasis(costUsd: number | null | undefined, estimatedUsd: number | undefined): "estimated" | "mixed" | "reported" | "none" {
+  const estimated = estimatedUsd ?? 0;
+  if (!hasFiniteCost(costUsd) || costUsd <= 0 || estimated <= 0) return hasFiniteCost(costUsd) && costUsd > 0 ? "reported" : "none";
+  return estimated >= costUsd - 1e-9 ? "estimated" : "mixed";
+}
+
+export function totalsStats(totals: TraceTotals & { usageStatus?: TraceRootSummary["usageStatus"]; media?: TraceMedia; timed?: boolean }, timeLabel: string): StatItem[] {
   const partial = totals.usageStatus === "partial" || totals.usageStatus === "unavailable";
+  const basis = costBasis(totals.costUsd, totals.estimatedUsd);
+  const media = totals.media;
+  const hasPrice = hasFiniteCost(totals.costUsd) && totals.costUsd > 0;
+  const costLabel = media ? t("trace.stat.cost")
+    : basis === "estimated" ? t("trace.stat.costEstimated")
+      : basis === "mixed" ? t("trace.stat.costMixed") : t("trace.stat.cost");
+  const costHint = media
+    ? (hasPrice ? (totals.estimatedUsd ? t("trace.media.estimatedHint") : t("usage.cost.note")) : t("trace.media.unpricedHint"))
+    : basis === "estimated" || basis === "mixed" || (totals.unpriced ?? 0) > 0 ? t("usage.cost.note") : undefined;
+  const cost: StatItem = {
+    label: costLabel,
+    value: spentCost(totals.costUsd, totals.tokens, totals.usageStatus, { estimated: basis === "estimated", media: Boolean(media) }),
+    ...(costHint ? { hint: costHint } : {}),
+  };
+  // A picture/clip never reports tokens. Its own meter (pictures, requested seconds) takes the place of the token cell,
+  // and its unpriced cost is a billing fact to settle, not an incomplete AI token report.
+  const usage: StatItem = media ? {
+    label: t("trace.media.usageLabel"), value: mediaUsageLine(media), wrap: true, hint: t("trace.media.unitsHint"),
+  } : {
+    label: t("trace.stat.tokens"), value: totals.tokens ? `${formatTokens(totals.tokens)}${partial ? "*" : ""}` : partial ? t("trace.partial") : "0",
+    hint: t("trace.tokensHover", { input: formatTokens(totals.input), cached: formatTokens(totals.cachedInput), output: formatTokens(totals.output) }) +
+      (partial ? `\n${t("trace.partialHint")}` : ""),
+  };
   return [
-    { label: timeLabel, value: formatDuration(totals.durationMs) || "—" },
-    { label: t("trace.stat.cost"), value: spentCost(totals.costUsd, totals.tokens, totals.usageStatus) },
-    {
-      label: t("trace.stat.tokens"), value: totals.tokens ? `${formatTokens(totals.tokens)}${partial ? "*" : ""}` : partial ? t("trace.partial") : "0",
-      hint: t("trace.tokensHover", { input: formatTokens(totals.input), cached: formatTokens(totals.cachedInput), output: formatTokens(totals.output) }) +
-        (partial ? `\n${t("trace.partialHint")}` : ""),
-    },
+    { label: timeLabel, value: media && totals.timed === false ? "—" : formatDuration(totals.durationMs) || "—" },
+    cost,
+    usage,
     { label: t("trace.stat.steps"), value: String(totals.steps) },
     { label: t("trace.stat.tools"), value: String(totals.tools) },
     { label: t("trace.stat.errors"), value: String(totals.errors), ...(totals.errors ? { tone: "danger" as const } : {}) },
@@ -77,6 +113,12 @@ function rowFailed(node: TraceNode): boolean {
 }
 
 function tokenLine(node: TraceNode): string | null {
+  if (node.kind === "turn" && node.media) {
+    const lines = [mediaUsageLine(node.media)];
+    if (node.media.legacy) lines.push(legacyHint(node.media, node.model));
+    lines.push(t("trace.media.unitsHint"));
+    return lines.join("\n");
+  }
   const tokens = node.kind === "turn" || node.kind === "step" ? node.tokens : undefined;
   if (!tokens) return node.kind === "step" ? t("trace.partialHint") : null;
   const lines = [t("trace.tokensHover", { input: formatTokens(tokens.input), cached: formatTokens(tokens.cachedInput), output: formatTokens(tokens.output) })];
@@ -88,6 +130,22 @@ function tokenLine(node: TraceNode): string | null {
   }
   if (node.kind === "turn" && node.usageStatus !== "complete") lines.push(t("trace.partialHint"));
   return lines.join("\n");
+}
+
+/** Why an older picture/clip row cannot be read as recorded fact; the raw placeholder stays in the tooltip only. */
+function legacyHint(media: TraceMedia, model: string): string {
+  return media.legacy === "placeholder-model"
+    ? t("trace.media.legacyPlaceholderHint", { model })
+    : t("trace.media.legacyIncompleteHint");
+}
+
+function turnDetail(node: Extract<TraceNode, { kind: "turn" }>, models: readonly InstanceInfo[]): string {
+  if (!node.media) return modelName(node.model, models);
+  const parts = [mediaUsageLine(node.media)];
+  if (node.media.legacy === "placeholder-model") parts.push(t("trace.media.legacyPlaceholder"));
+  else parts.push(node.model.trim() ? modelName(node.model, models) : t("usage.model.unrecorded"));
+  if (node.media.legacy && node.media.legacy !== "placeholder-model") parts.push(t("trace.media.legacyIncomplete"));
+  return parts.join(" · ");
 }
 
 function RowName({ row, models }: { row: TraceRow; models: readonly InstanceInfo[] }) {
@@ -102,7 +160,7 @@ function RowName({ row, models }: { row: TraceRow; models: readonly InstanceInfo
     case "turn":
       icon = <TurnAvatar bot={state.bots.find((bot) => bot.id === node.botId)} name={node.botName} />;
       name = node.botName || t("trace.unknownBot");
-      detail = modelName(node.model, models);
+      detail = turnDetail(node, models);
       break;
     case "step":
       icon = <StepIcon />;
@@ -123,8 +181,9 @@ function RowName({ row, models }: { row: TraceRow; models: readonly InstanceInfo
     <>
       {icon}
       <span className={cn("shrink-0 truncate text-[14px]", node.kind === "turn" ? "font-medium text-ink" : "text-ink", failed && "text-danger")}>{name}</span>
-      {detail && <span className={cn("min-w-0 truncate text-[13px]", failed ? "text-danger/80" : "text-ink-tertiary")}>{detail}</span>}
-      {node.kind === "turn" && !node.timed && <span className="shrink-0 rounded bg-raised px-1.5 text-[11px] text-ink-secondary">{t("trace.notTimed")}</span>}
+      {node.kind === "turn" && node.media && <span className="shrink-0 rounded bg-raised px-1.5 text-[11px] text-ink-secondary">{t("trace.media.badge")}</span>}
+      {detail && <span title={node.kind === "turn" && node.media && node.media.legacy ? legacyHint(node.media, node.model) : detail} className={cn("min-w-0 truncate text-[13px]", failed ? "text-danger/80" : "text-ink-tertiary")}>{detail}</span>}
+      {node.kind === "turn" && !node.timed && <span className="shrink-0 rounded bg-raised px-1.5 text-[11px] text-ink-secondary">{node.media ? t("trace.media.noTiming") : t("trace.notTimed")}</span>}
     </>
   );
 }
@@ -169,7 +228,7 @@ function RowBar({ row, origin, axisMax, badges, now, trackPx }: {
   const label = [
     point ? null : formatDuration(row.durationMs),
     // Only real money is printed: a row whose price multiplied zero tokens would read as a $0 receipt.
-    hasFiniteCost(row.costUsd) && row.costUsd > 0 ? formatCost(row.costUsd) : null,
+    hasFiniteCost(row.costUsd) && row.costUsd > 0 ? `${node.kind === "turn" && node.costSource === "estimated" ? "~" : ""}${formatCost(row.costUsd)}` : null,
   ].filter(Boolean).join(" · ");
   const badgeCount = (badges.slowest === node.id ? 1 : 0) + (badges.costliest === node.id ? 1 : 0);
   const place = labelPlace(startPct, endPct, label.length * CHAR_PX + badgeCount * BADGE_PX, trackPx);
@@ -219,7 +278,9 @@ export function TraceWaterfall({ detail, now, actions }: { detail: TraceDetail; 
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
-  const title = root.title || t(`trace.source.${root.source}`, { bot: root.bots[0]?.name ?? "" });
+  const title = root.media
+    ? t(root.media.kind === "image" ? "trace.media.imageTitle" : "trace.media.videoTitle")
+    : root.title || t(`trace.source.${root.source}`, { bot: root.bots[0]?.name ?? "" });
 
   return (
     <section className="overflow-hidden rounded-2xl border border-hairline/50 bg-card" data-testid="trace-waterfall" aria-label={t("trace.title")}>
@@ -231,6 +292,7 @@ export function TraceWaterfall({ detail, now, actions }: { detail: TraceDetail; 
         {actions}
       </header>
       <StatStrip items={totalsStats(root, t("trace.stat.duration"))} />
+      <p className="border-t border-hairline/30 px-5 py-2 text-[11px] leading-relaxed text-ink-tertiary" data-testid="trace-cost-note">{t("usage.cost.note")}</p>
       <div role="tree" aria-label={t("trace.spans")} className="border-t border-hairline/40">
         <div className="grid grid-cols-1 border-b border-hairline/40 sm:grid-cols-[minmax(220px,38%)_1fr]">
           <div className="hidden px-5 py-2.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-secondary sm:block">{t("trace.span")}</div>

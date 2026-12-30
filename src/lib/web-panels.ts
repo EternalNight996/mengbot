@@ -99,10 +99,26 @@ export const MALL_WEB_PANEL: WebPanel = {
   url: siteUrl("prompt", "/"),
 };
 
-/** The rows the sidebar and the page show: the built-in panel first, then the person's own. A stored entry can
- * never take the built-in's id, so no saved value hides or duplicates it. */
+/** Built-in memory-eternal page: the Memory Eternal panel served by MengBot's own bundled service (port 18799)
+ * against MengBot's own vault — it does not share or reuse DSH's 7999 instance. */
+export const MEMORY_ETERNAL_WEB_PANEL_ID = "memory-eternal";
+export const MEMORY_ETERNAL_WEB_PANEL: WebPanel = {
+  id: MEMORY_ETERNAL_WEB_PANEL_ID,
+  name: "记忆库",
+  url: "http://127.0.0.1:18799/",
+};
+
+const BUILTIN_WEB_PANEL_IDS: ReadonlySet<string> = new Set([MALL_WEB_PANEL_ID, MEMORY_ETERNAL_WEB_PANEL_ID]);
+
+/** Built-in panels are opened as built-in tools (tool:<id>), never as removable pinned pages (web:<id>). */
+export function isBuiltinWebPanelId(id: string): boolean {
+  return BUILTIN_WEB_PANEL_IDS.has(id);
+}
+
+/** The rows the sidebar and the page show: the built-in panels first, then the person's own. A stored entry can
+ * never take a built-in's id, so no saved value hides or duplicates it. */
 export function webPanelEntries(stored: readonly WebPanel[]): WebPanel[] {
-  return [MALL_WEB_PANEL, ...stored.filter((panel) => panel.id !== MALL_WEB_PANEL_ID)];
+  return [MALL_WEB_PANEL, MEMORY_ETERNAL_WEB_PANEL, ...stored.filter((panel) => !isBuiltinWebPanelId(panel.id))];
 }
 
 export function newWebPanelId(existing: readonly WebPanel[]): string {

@@ -28,6 +28,8 @@ import { turnWaitedOnPerson } from "./waiting-on-person.ts";
    import { workThreadFor } from "./host/work-thread.ts"; import { anyCardLive } from "./host/resumable-cards.ts";  import { isMcpSignInCard } from "./host/mcp-sign-in-cards.ts";
 import { assertRequestTarget, guardedRequestPath, requestConflict, requestNeedsInput } from "./guarded-requests.ts";
 import { botAvatarUrlFromStoredPath } from "../shared/bot-avatar.ts";
+import { parseWorkMode } from "../shared/work-mode.ts";
+import { nativeCodingPromptForDriver } from "../shared/work-mode-tools.ts";
 import { BOT_PROFILE_LIMITS } from "../shared/bot-profile.ts";
 import { CLOUD_COMPUTER_BUSY_ERROR } from "../shared/computer-contention.ts";
 import { failedTurnTool } from "../shared/failed-turn.ts";
@@ -64,7 +66,7 @@ import { fitsOnOneLine, parseBotProfilePatch } from "./bot/bot-profile.ts";
 import { parseConversationTurnTimeout } from "./room/room-turn-timeout.ts";
 
 import { applyHoldDirective, classifyHoldDirective } from "./room/room-holds.ts";
-import { createPersonStop } from "./host/person-stop.ts"; import { createTurnOrder } from "./host/turn-order.ts";  import { settleParkedFiles } from "./host/turn-attachments.ts"; import type { DirectSendInput, DirectSendReceipt } from "./direct/direct-send.ts";
+import { createPersonStop } from "./host/person-stop.ts"; import { createTurnOrder } from "./host/turn-order.ts";  import { parkGeneratedMedia, settleParkedFiles } from "./host/turn-attachments.ts"; import type { DirectSendInput, DirectSendReceipt } from "./direct/direct-send.ts";
 
 import { pickComputer } from "./computer/computer-selection.ts";
 import * as boat from "./boat.ts"; 
@@ -213,9 +215,23 @@ import { deciderReady } from "./decider/index.ts";
 import { createStopLineRoutes } from "./routes/stop-line.ts";  
 import { createLiveSession, liveAttachUrl, liveHistoryFrom, LiveSessionError, type LiveBot, type LiveHistoryMessage } from "./live/live-call.ts";
 import { LiveCallController, LiveCallSignedOutError, openLiveSocket } from "./live/live-call-controller.ts";
-import { liveCallSettings, liveDomesticSettings, liveSettingsFor, saveLiveSettings } from "./live/live-settings.ts";
+import { liveCallSettings, liveConfigForManualVideo, liveDomesticSettings, liveSettingsFor, saveLiveSettings } from "./live/live-settings.ts";
 import { probeDomesticSession } from "./live/live-domestic.ts";
-import { DomesticLiveCalls, domesticLiveGreeting, domesticLiveInstructions } from "./live/live-domestic-call.ts";
+import { assembleCallContext } from "./live/call-context.ts";
+import { buildCallInstructions, seedRealtimeVideoGuidance } from "./live/call-instructions.ts";
+import { SEEDUPLEX_INSTRUCTIONS_MAX } from "./live/live-seeduplex.ts";
+import { DOUBAO_AV_MAX_INSTRUCTIONS_CHARS } from "../shared/doubao-realtime-wire.ts";
+import { createCallTranscriptWriteback } from "./live/call-writeback.ts";
+import { MENGBOT_OPERATE_TOOL_NAME, seeduplexBridgeTools } from "./live/live-bridge-tool.ts";
+import { actionBrainTurnDecision, defaultActionBrainSource, warmActionBrainDirectory } from "./live/action-brain.ts";
+import { createLiveFastTool } from "./live/live-fast-tool.ts";
+import { createDesktopFastInputTransport, type FastParentPort } from "./live/live-fast-input.ts";
+import { planLiveReceipt, terminalReplyIds, waitForLiveAnswer } from "./live/live-answer.ts";
+import { liveCallFollowUp } from "../shared/live-call-wire.ts";
+import { createLiveLatencyTrace } from "../shared/live-latency.ts";
+import { liveCallActionsAllowed, liveVoiceTrackFor, resolveLiveRole } from "../shared/live-role.ts";
+import { resolveLiveCallMemory } from "../shared/live-memory.ts";
+import { DomesticLiveCalls, LiveDelegateRefusal, domesticLiveGreeting, domesticLiveInstructions } from "./live/live-domestic-call.ts";
 import { createLiveDomesticRoutes } from "./routes/live-domestic.ts";
 import { azureLiveCallRefusal, liveScopeRefusal } from "./live/live-access.ts";
 import { recordLiveCall, spokenLineFields, titleLiveCall } from "./live/live-call-record.ts";
@@ -230,7 +246,7 @@ import { callTitleExcerpt } from "./thread/thread-title.ts";
 import { generateThreadTitle, llmThreadTitlesEnabled } from "./thread/thread-title-generate.ts";
 
 
-import { supportsWorkspaceFiles, appendMemoryLog, memoryLogPath, memorySystemPrompt, memorySourceLabel, searchMemoryFiles, readMemoryOnlyFromRegularFiles, workspaceDir } from "./workspace.ts";
+import { supportsWorkspaceFiles, appendMemoryLog, loadMemory, memoryLogPath, memorySystemPrompt, memorySourceLabel, searchMemoryFiles, readMemoryOnlyFromRegularFiles, workspaceDir } from "./workspace.ts";
 import { listMemoryTopics, readMemoryFile, readMemoryTopic, writeMemoryFile, writeMemoryTopic } from "./workspace.ts";
 import { endMemoryTurn, flushAllMemoryJournals, journalTurnWrite } from "./memory/memory-journal.ts";
 import { readSections, sectionContextSystemPrompt, readSectionContext, writeSectionContext } from "./section-context.ts";
@@ -363,6 +379,11 @@ import { holdBodyDeadline } from "./body-deadline.ts";
 import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
 import { createBotPresetRoutes } from "./routes/bot-presets.ts"; import { createWorkspaceBannerRoutes, workspaceBannerStore } from "./routes/workspace-banner.ts";
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts";
+import { createWorkbenchRoutes } from "./routes/workbenches.ts";
+import { WorkbenchPrefsStore } from "./workbench/prefs.ts";
+import { WorkbenchProjectsStore } from "./workbench/projects.ts";
+import { workbenchMarket, workbenchRegistry, workbenchRuntime } from "./workbench/runtime.ts";
+import { projectTurnEngine } from "./turn-engine-projection.ts";
 import { createBotCreateRoutes } from "./routes/bots-create.ts";
 import { createTeamOwnerRoutes } from "./routes/team-owners.ts";
 import { createBotSettingsRoutes } from "./routes/bot-settings.ts";
@@ -401,6 +422,8 @@ import { createConfigRoutes } from "./routes/config.ts";
 import { createInstanceRoutes } from "./routes/instances.ts";
 
 import { createMcpServerRoutes } from "./routes/mcp-servers.ts";
+import { ensureBuiltinMemoryEternal, MEMORY_ETERNAL_SERVER_NAME } from "./mcp/builtin-memory-eternal.ts";
+import { createMemoryEternalCapture, formatCaptureText } from "./memory/memory-eternal-capture.ts";
 import { teamAdminSummary } from "./cloud/cloud-team-admin.ts";
 import { createSetupImportRoutes } from "./routes/setup-import.ts";
 import { createComputerRoutes } from "./routes/computers.ts";
@@ -414,13 +437,18 @@ import { capFromPlan, mergeCaps } from "../shared/cap.ts";
 import { findAntigravityLeftovers, removeAntigravityLeftovers } from "./drivers/antigravity-temp.ts";
 import { createLiveRoutes } from "./routes/live.ts";
 import { createModelListRoutes } from "./routes/image-models.ts";
-import { createMediaGenerator, mediaSettings } from "./media-generation.ts";
+import { createMediaGenerator, imageChatAvailable, mediaSettings, videoGenerationAvailable } from "./media-generation.ts";
 import { createVendorBundleRoutes } from "./routes/vendor-bundles.ts";
 import { createAiModelRoutes } from "./routes/ai-models.ts";
-import { warmAiCatalog } from "./ai-model-resolver.ts";
+import { createSelfModelRoutes } from "./routes/self-models.ts";
+import { aiCatalogSnapshot, warmAiCatalog } from "./ai-model-resolver.ts";
+import { peekModelDirectory, warmModelDirectory } from "./model-catalog/model-directory.ts";
 import { createGatewayAccountRoutes } from "./routes/gateway-account.ts";
 import { createCloudInboxRoutes } from "./routes/cloud-inbox.ts";
-import { createTranscribeRoutes } from "./routes/transcribe.ts";
+import { createTranscribeRoutes, resolveTranscription } from "./routes/transcribe.ts";
+import { createVideoAssemblyRoutes } from "./routes/video-assembly.ts";
+import { createWorkbenchArtifactRoutes } from "./routes/workbench-artifacts.ts";
+import { createVideoAssemblyEngine } from "./video-assembly/engine.ts";
 import { createDeepSeekToolRoutes } from "./routes/deepseek-tools.ts";
 import { createInboxRoutes } from "./routes/inbox.ts";
 import { createNotificationRoutes } from "./routes/notifications.ts";
@@ -452,6 +480,7 @@ import { TUNNEL_SOCKET, upgrades } from "./runtime/tunnel.ts";
 import { botForThread, directTurnBots, runningTurnInstance, runningTurnEngines, claimBotComputerLifecycle, computerPreviews, boatLifecycleBusyBots, engineSteersImages, computerPreviewBot, cloudEngine, botComputerControlKey, inheritedTeamComputer, teamComputers, ENVIRONMENT_ID, teamComputerPrompt, computerProviderConfigTransitions, COMPUTER_CALL_POLL_MS, COMPUTER_CALL_ACT_WITHIN_MS, COMPUTER_CALL_WAIT_MS, COMPUTER_WAIT_MAX_MS, threadEngine, providerConfigs, hostedModels, engineSwitchNeedsAsk, computerControlRevision, teamComputerTurns, turnComputerResources, turnResources, sharedComputerControl, computerSelectionTurns, firstEngineRead, sharedComputers, deviceLinks, sessions } from "./runtime/computers.ts";
 import { defaultsPresetFor, externalRuntimeCapability, EXTERNAL_RUNTIME_GENERATION, type InternalCapability, checkedMemberIds, checkedModelSelection, providerInstancesChanging, answerRequest, commandAllowlist, pendingCommandRules, askMessageByRequest } from "./runtime/answers.ts";
 import { MAX_CREATED_BOTS_PER_TURN, MAX_ROOM_POSTS_PER_TURN, MAX_ATTACHED_FILES_PER_TURN, turnPromptBytes, groupUsageReader, planCaps, operatorPrices, usageTrace, turnUsage } from "./runtime/usage.ts";
+import { createApikeyUsageCalibration } from "./usage/apikey-calibration.ts";
 import { WEBHOOK_PUBLIC_URL, FALLBACK_PUBLIC_URL, publicUrl, savedCustomDomain, marketIconRoute, cloudMoveRoutes, routedRoomReplies, createChannel, roomAudienceConflict } from "./runtime/channels.ts";
 import { groupSpeakers, groupTurnOperations, captureRoomTurnFor, activeGroupTurnForBot } from "./runtime/turns.ts";
 import { mainThreadTasks, cloudGuestOpened, cloudOwnerPerson, cloudOwnerDevice, cloudThreadStarters, coordinator, threadPersonKey, threadStarters, directRequestOwners, teamHost, adminActorScope, personLanguages, followupAtBoot, delegatedLevel, outsideLineage, threadLanguage, cloudGuestDriven, confinedWhy, outsideWorkStaysHere, outsideDrivenThread, approvalModeForTurn, supportsApprovalMode, proactive, phones, internalCapabilityIsActive, activeInternalGenerationByThread, localVmThreadTargets, localVmOwnerBusy, localVmLeaseFor, localVmLeases, mintInternalCapability, ENDED, internalCapabilities, sessionCredentials, PORT, broadcast, memberFrame, groupWithThread, DEFAULT_PAGE, messagePage, messageWindow, publicGroupState, roomJobs, roomTalks, roomSetupPending, roomHandoffTarget, roomHandoffProblem, roomRootProblem, groupIsWorking, roomMemberContexts, groupThreadIsWorking, publicBot, wireTask, teamMessages, teamConnections, mcpServersHost, notify, managedPolicy, resyncOpenCodeProviderKeys, configStatus, CLOUD_HOME_LENDER, lendingLifts, foreignTurnRunning, foreignTurns, cloudCardAnswerer, cloudProvenOwnerPerson, startTurn, checkedTaskModelSwitch, threadBusy, clearTurnDigestState, liveTurnByThread, settlingResourceOwners, settleDirectCoordination, parkedNodesToReconcile, signInSettle, currentBrowserSession, eraseAudienceBrowsers, uploadPaths, signedInSitesTarget, browserSessionsOf, eraseDeletedBrowser, browserEngineSwitched, closeBrowser, loginInput, currentBrowserSpec, browserReady, browserIntegration, browserSessionSpec, usesMyChrome, forgetTemporaryBrowser, temporaryBrowserSessions, browserSweep, usedBrowserSessions, browserLive, browserRuntime, computerControl, postDesktopPrivateMessage, utilityParentPort, wireBot, botMainThread, releaseCardNode, answerCardNode, signInMessage, connectorThread, type DirectTurnOutcome, directFollowupTurns, revokeInternalCapabilityGeneration, internalGenerationByProviderTurn, endForeignTurns, lendingMemory, standInRoots, turnAttachmentsByTurn, retiredProviderTurns, devsReports, engineName, limitTakeover, limitClock, selectableInstances, selectionContext, testedAi, refreshUnsetModelSelections, defaultSelection, creditMoves, cloudCredit, companyRuntimeStarted, bus, savedSteps, markTaskContextExternallyUpdated, handoffs, directTurnGenerationByThread, quickFallback, heldKeys, policyModelRefusal, managedDesktop, activeGroupSpeaker, revokeInternalCapabilitiesForThread, revokeEarlierTurnCapabilities, cancelGroupTurnOperations, watchdog, drainQueuedSends, parksBehindCoordination, botAtThreadCapacity, cloudPlanTier, teamOwners, settlingTurns, botApiThread, retryThread, reportEscalation, reportIncident, automationReports, releaseTurnResources, turnResourceOwners, cloudComputerPower, claimTeamComputerLifecycle, teamComputerInUse, botHasActiveTurn, wants, type SseClient, turnSurfacePlan, managedBoatOwners, autoVmClaims, releaseLocalVmThread, localVmActiveThreads, localVmSeatPool, goalTurns, turnContext, settleDirectFollowup, stoppedTurnText, turnStops, repeats, interruptDirectThread, closeOpenApprovals, computerAsks, cloudLendingRefusalForBot, cloudRoutineRunIsOwners, cloudReportFromOthers, cloudLendingView, cloudLendingRefusalNotice, cloudLendingTurn, sharedComputerPrincipal, cancelDirectTurnDispatch, stopParkedCards, providerAuthSessions, threadReadableFrom, cloudOwnerOnlyThread, ownerOnlyCache, roomFeedsBot, settleRoomFloor, hiddenRoutineTarget, subjectVisible, threadShown, forgetVisibility, visibleTo, threadOwner, viewerFor, placesElsewhere, webhooks, unattendedDispatchState, appTriggers, webhookIngressStatus, WEBHOOK_PORT, isUnattended, emailHost, emailService, highlevelHost, highlevel, browserPromptFor, botLogins, bitwarden, logins, firstHourHooks, lendingEnabled, ownHome, setupConnectedApps, teammatePrompts, questionRouting, fullAccessForSource, sourceApprovalMode, queuedStatus, openPersonCard, personWaits, claimTurnResource, researchAvailability, turnPlaces, approvalBus, boatNotConfigured, holderOfTurn, waitEventBase, liveApprovalMode, localVmUpdates, localVmIdleFor, localVmLifecycleBusy, localVmIdleMs, localVmIdles, noteLocalVmSeen, localVmSeen, botComputerControlSnapshot, existingPerBotLocalVmCount, localVmTargetForBot, chatAppsMcp, mcpOAuth, mcpSignInCards, mcpConfig, mcpPolicyRefusal, secretCards, phoneSecretSubmissions, phoneSecrets, mcpServerResponse, resolveAndSendMcp, mcpServerDeps, mcpRequests, engineMcpServers, chatApps, userNameFor, personPrompt, skillsHost, appendSkillRequestCard, skillReview, applyOwnStagedSkill, appliesDirectly, workspaceMaintenance, sideJobs, bookTurnUsage, turnTriggers, settleTrackedRequest, warmSummaries, cacheKeepWarm, botWaits, directChatOf, cloudRoutineReadiness, turnSelection, handoffOpener, beginInternalCapabilityGeneration, liveTurns, noteForeignTurn, askCards, respondToCard, deliverLateQuestionAnswer, personReplies, startOrQueueDirectMessage, waitWords, startGroupTurn, drainQueuedChannelSends, resolveReplyTarget, unansweredApprovals, roomSessions, roomTurnLevels, shouldIgnoreProviderEvent, heldInterrupts, moveFreeze, decider, messageSender, actorKey, sendSequencer, answeringCardAs, cardAnswererFor, decisionActorFor, cardAnswerRefusal, botAccess, levelOf, cloudCardRefusal, cloudConnections, doneNotice, noAiNotice, retryComputerEngineMove, clearUnattended, botLimit, unlockStore, openCodeKeysAllowed, actingPeople, cloudOwnerSession, STREAM_ID, personRooms, readCursor, teamConfigFrame, configForAccess, streamFor, sseClients, replayBuffer, turnOrigin, LOOPBACK, extractor, memoryUpkeep, captureTurnFor, roomCaptureAllowed, aboutMeFacts, MAX_COMMS_DEPTH, reviewAnswerThreads, oneOnOneGoals, canAdmitDirectTurn, handoffTicks, parentThreadModel, mengbotOwnChat, cloudThreadRefusal, setCloudHome, settleDeadTurn } from "./runtime/chat.ts";
@@ -1155,7 +1184,16 @@ void (async () => {
 })();
 
 // Before the new-bot default is read: a saved default may name the engine.
-await retryComputerEngineMove(); mcpServersHost.boot();
+await retryComputerEngineMove();
+// Built-in Memory Eternal: bundled desktop installs get the long-term memory MCP server without manual setup.
+try {
+  if (ensureBuiltinMemoryEternal({ cfg, persist: persistMcpServers, resourcesPath: process.env.MB_RESOURCES_PATH, execPath: process.execPath, env: process.env, dataDir: DATA_DIR })) {
+    console.log("[memory-eternal] built-in MCP server is ready");
+  }
+} catch (error) {
+  console.warn(`[memory-eternal] built-in MCP setup failed: ${error instanceof Error ? error.message : String(error)}`);
+}
+mcpServersHost.boot();
 if (store.needsSeed()) await Promise.race([cloudCreditStarted, new Promise(resolve => setTimeout(resolve, 15_000).unref())]);
 if (store.needsSeed()) { firstEngineRead(); await refreshUnsetModelSelections(); }
 else state.enginesRead = registry.readAtStart(enginesByUse([cfg.defaultModelSelection, ...store.bots.map((bot) => bot.modelSelection)]), firstEngineRead).then(async ({ engines, changed }) => {
@@ -1309,7 +1347,8 @@ function previewSystemPrompt(bot: BotRecord) {
     teamAvailabilityPart(agentsMounted && coordination ? peers : []),
     { id: "memory", label: "Memory", text: memorySystemPrompt(bot.id, { managedWrites: agentsMounted, fileTools: Boolean(privateWorkspace), enabled: bot.memoryEnabled !== false }) },
     { id: "skills", label: "Skills index", text: privateWorkspace ? skillsHost.skillsIndex(bot, undefined, instance) : "" },
-  ], agentsMounted ? { env: agentsToolBridgeEnv(cfg, bot, instance && turnEngine(instance, providerConfigs(), registry.lastSnapshot(instance.instanceId), bot.cwd ?? undefined)) } : undefined, { replyStyle: bot.replyStyle });
+  ], agentsMounted ? { env: agentsToolBridgeEnv(cfg, bot, instance && turnEngine(instance, providerConfigs(), registry.lastSnapshot(instance.instanceId), bot.cwd ?? undefined)) } : undefined,
+  { replyStyle: bot.replyStyle, workMode: parseWorkMode(bot.workMode), nativeCodingPrompt: nativeCodingPromptForDriver(instance?.driverKind) });
   const totalBytes = built.sections.reduce((n, s) => n + s.bytes, 0);
   return {
     sections: built.sections,
@@ -2345,6 +2384,30 @@ bus.subscribe((event: RuntimeEvent) => {
     if (turn) memoryUpkeep.noteTurn(teamHost.layer(bot.id, event.threadId), event.threadId, teamHost.ownTurn(event.threadId) ? { ...turn, owner: true } : turn);
   } catch (error) {
     console.warn(`memory upkeep: could not queue a turn for capture: ${(error as Error).message}`);
+  }
+});
+
+// Built-in memory-eternal auto-capture: DSH's memory plugin captures at its own session end, but MengBot's bots
+// reach memory-eternal only through MCP/web; this hook feeds each finished owner<->bot exchange to the vendored
+// memory-eternal standalone capture pipeline (raw card by default, LLM distillation only when configured).
+const memoryEternalAutoCapture = createMemoryEternalCapture({ log: (line) => console.warn(line) });
+bus.subscribe((event: RuntimeEvent) => {
+  if (shouldIgnoreProviderEvent(event)) return;
+  if (event.type !== "turn.completed" || !event.turnId || !event.ok) return;
+  try {
+    // Respect a memory-eternal MCP entry the person removed or disabled in MengBot's app settings.
+    const mcpEntry = cfg.mcpServers?.[MEMORY_ETERNAL_SERVER_NAME];
+    if (mcpEntry === undefined || mcpEntry === null) return;
+    if (typeof mcpEntry === "object" && !Array.isArray(mcpEntry) && (mcpEntry as { enabled?: unknown }).enabled === false) return;
+    if (store.groupByThread(event.threadId)) return;
+    const bot = store.botByThread(event.threadId);
+    if (!bot || isInternalTurn(event.threadId) || isUnattended(bot.id, event.threadId) || state.routines?.runForThread(event.threadId)) return;
+    if (CLOUD_PERSONAL && !cloudOwnerOnlyThread(event.threadId)) return;
+    const turn = captureTurnFor(event.threadId, event.turnId);
+    if (!turn || !turn.owner || !turn.person.trim() || !turn.bot.trim()) return;
+    memoryEternalAutoCapture.queueCapture(event.threadId, bot.name, formatCaptureText(bot.name, turn.person, turn.bot));
+  } catch (error) {
+    console.warn(`memory-eternal auto-capture: could not queue a turn: ${(error as Error).message}`);
   }
 });
 
@@ -3449,7 +3512,7 @@ async function acceptDirectSend(
   input: DirectSendInput,
   guardedStart?: (currentAtStart: BotRecord) => Promise<DirectSendReceipt>,
 ): Promise<DirectSendReceipt> {
-  const { botId, threadId, text, sendId, replyTo, sender, trigger, via, callId, dataContext, personPresent, app, followUp, mentions } = input;
+  const { botId, threadId, text, sendId, replyTo, sender, trigger, via, callId, dataContext, personPresent, app, followUp, mentions, modelOverride } = input;
   const refused = directSendRefusal(botId, threadId);
   if (refused) throw refused;
   return sendSequencer.run(
@@ -3484,13 +3547,18 @@ async function acceptDirectSend(
       }
 
       // Provider discovery yields, probes afresh for an engine installed or signed in since, and reads a thread's own model's engines at start before it may give way; the transcript reservation after these checks must stay synchronous.
-      const ownModel = store.taskByThread(botId, threadId)?.modelSelection, ownModelRead = ownModel && registry.engineRead(ownModel.instanceId, store.bot(botId)?.modelSelection.instanceId);
-      if (ownModelRead) await ownModelRead;
-      const profile = store.bot(botId);
-      if (profile && ((!profile.modelSelection.instanceId && !profile.modelSelection.model) ||
-        creditMoves?.due(profile, threadId, registry.instances().flatMap(instance => threadEngine(instance.instanceId) ?? [])))) {
-        if (state.enginesRead) await state.enginesRead;
-        registry.forgetSnapshots(); await refreshUnsetModelSelections();
+      // A live action-brain turn is pinned to one explicit instance/model below: the bot's and task's saved
+      // selections are not this turn's route, so waiting for their provider discovery only adds latency before
+      // the action model can start. The pinned instance was already checked ready by actionBrainTurnDecision.
+      if (!modelOverride) {
+        const ownModel = store.taskByThread(botId, threadId)?.modelSelection, ownModelRead = ownModel && registry.engineRead(ownModel.instanceId, store.bot(botId)?.modelSelection.instanceId);
+        if (ownModelRead) await ownModelRead;
+        const profile = store.bot(botId);
+        if (profile && ((!profile.modelSelection.instanceId && !profile.modelSelection.model) ||
+          creditMoves?.due(profile, threadId, registry.instances().flatMap(instance => threadEngine(instance.instanceId) ?? [])))) {
+          if (state.enginesRead) await state.enginesRead;
+          registry.forgetSnapshots(); await refreshUnsetModelSelections();
+        }
       }
       const currentAtStart = store.projectBotForTask(botId, threadId);
       if (!currentAtStart) throw Object.assign(new Error("no such bot"), { status: 404 });
@@ -3559,8 +3627,11 @@ async function acceptDirectSend(
           return { ok: true as const, steered: true as const, threadId, message };
         }
         if (!current.busy) {
-          return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions);
+          return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, modelOverride);
         }
+        // An action-brain override is never parked for a later ordinary-model turn. A successful steer above keeps
+        // the running turn (with its own model) exactly as before; only an otherwise-queued override is refused.
+        if (modelOverride) throw Object.assign(new Error("行动大脑暂时不能接手：机器人当前正忙且运行中的回合无法接收插话。没有改用其他模型执行；请稍后重试。"), { status: 409, code: "action_brain_busy" });
         const queued = queueSteeredMessage(current.id, threadId, text, {
           replyToId: replyTo?.id,
           sendId,
@@ -3576,7 +3647,7 @@ async function acceptDirectSend(
         if (chose === "restart") await restartForPerson(botId, threadId, trigger);
         return { ok: true as const, queued: true as const, queueId: queued.id, threadId };
       }
-      return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions);
+      return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, modelOverride);
     },
   );
 }
@@ -5000,6 +5071,7 @@ ROUTES.push(createBotCreateRoutes({
   hostedModels, cloudRoutineAuthors,
   routines: () => state.routines,
   storedAvatarExists, defaultSelection, checkedModelSelection, cloudOwnerSession, wireBot, team: CLOUD_TEAM && teamOwners.people ? { name: CLOUD_TEAM.name, people: teamOwners.people } : null,
+  engineDriverKind: (instanceId) => registry.get(instanceId)?.driverKind,
   personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id),
   // No client on this computer, no employee: the folder it works in sits inside that client.
   clientInstalled: (kind) => {
@@ -5085,7 +5157,7 @@ ROUTES.push(createBotMemoryRoutes({
     broadcast({ kind: "config", ...configStatus() });
   },
 }));
-const teamMoveIn = CLOUD_TEAM ? createTeamMoveIn({ team: CLOUD_TEAM, dataDir: DATA_DIR, sessions, store, routines: () => state.routines, library: () => readSkillLibraryIndex(), starters: threadStarters }) : null; const cloudSendOwner = (auth: RequestAuth) => teamMoveIn ? teamMoveIn.owner(auth) : (CLOUD_HOME && auth.kind === "session" && auth.scopes.includes("admin")) || ownHome.owner(auth) ? { person: actorKey(auth as RequestAuth & { kind: "session" }), name: cfg.profile?.name?.trim() || "User" } : null; const botMoves = CLOUD_PERSONAL ? createBotMoves({ store, routines: () => state.routines, webhooks: () => webhooks, appEvents: () => appTriggers.manager, waits: () => botWaits, busy: (id) => botHasActiveTurn(id) || Boolean(state.routines?.activeRunForBot(id)) }) : null; ROUTES.push(createBotMoveRoutes({ moves: botMoves, enabled: CLOUD_PERSONAL })); if (teamMoveIn) { ROUTES.unshift(teamMoveIn.guard); ROUTES.push(teamMoveIn.routes); teamOwners.backfill(teamMoveIn.list()); } ROUTES.push(createDeciderRoutes({ decider, extractor, config: () => cfg }), createTtsRoutes({ config: () => cfg }), createHelperSuggestionRoutes({ notNow: proactive.suggestionNotNow }), createSetupRequestRoutes({ store, language: () => appLanguage() ?? Intl.DateTimeFormat().resolvedOptions().locale, sendRefusal: cloudGuestSendRefusal, presser: (auth) => setupPresser(sharedMembership(), auth, messageSender(auth)), canSetUp: (botId, threadId) => registry.get(store.projectBotForTask(botId, threadId)?.modelSelection.instanceId ?? "")?.adapter.capabilities.agentsMcp === true, send: (auth, botId, threadId, text) => acceptDirectSend({ botId, threadId, text, sender: messageSender(auth), trigger: usageTriggerFor(auth), personPresent: auth.kind === "session" || DESKTOP_MANAGED }) }), createNotificationRoutes(undefined, threadShown, CLOUD_TEAM ? (auth, entry) => teamOwners.routing.notificationReaches(teamOwners.viewer(auth), entry) : undefined), createUpdateCheckRoutes({ check: serverUpdateChecker({ desktopManaged: DESKTOP_MANAGED, managed: Boolean(CLOUD_HOME || HOSTED_WORKSPACE) }) }), createTimeZoneRoutes({ adopts: Boolean(CLOUD_HOME), dataDir: DATA_DIR, changed: () => state.routines?.rescheduleLocalTimes() }), createCloudSendRoutes({ appVersion: serverVersion(), ...(CLOUD_TEAM ? { refusal: personalMoveRefusal(CLOUD_TEAM), scope: (auth) => teamMoveIn?.scope(auth) ?? null } : {}), bots: () => store.bots, messagesTail: (threadId, limit) => store.messagesTail(threadId, limit), skills: (bot) => listSkills(bot.id), logins, config: () => cfg, lineLanguage: personLanguages.forLine, chats: { store, dataDir: DATA_DIR, owner: cloudSendOwner, ...(CLOUD_OWNER_KEY ? { ownerKey: CLOUD_OWNER_KEY } : {}), stamped: (threadId) => ownerOnlyCache.delete(threadId), instanceExists: (id) => Boolean(registry.get(id)), approvalSupported: (selection, mode) => supportsApprovalMode(selection, mode) }, cloudHome: Boolean(CLOUD_HOME), ownHome: ownHome.owner, automations: { routines: () => state.routines, calls: () => state.calendarCalls, webhooks: () => webhooks, appEvents: () => appTriggers.manager, waits: () => botWaits }, connectionsMoved: (language) => cloudConnections.moved(language), connections: () => cloudConnections.connections(), connectionFingerprints: (nonce) => cloudConnections.fingerprints(nonce), move: { dataDir: DATA_DIR, store, routines: () => state.routines, calls: () => state.calendarCalls, webhooks: () => webhooks, appEvents: () => appTriggers.manager, claudeCodeSkills: () => (claudeUserSkillsEnabled(cfg) ? claudeCodeSkillInputs() : []), instanceExists: (id) => Boolean(registry.get(id)), owner: cloudSendOwner, ownRoutine: (routine, person) => { cloudRoutineAuthors?.record(routine.id, routine); cloudRoutineAuthors?.wrote(routine.id, person); }, arrived: () => ownerOnlyCache.clear(), teamMemory, aboutMe: () => cfg.profile?.aboutMe ?? "", saveAboutMe: (text) => { saveConfig({ profile: { ...cfg.profile, aboutMe: text } }); Object.assign(cfg, loadConfig()); broadcast({ kind: "config", ...configStatus() }); } } }), cloudConnections.routes, createTodayRoutes({ visibleFor: (auth) => visibleTo(viewerFor(auth)), ...(teamOwners.asks ? { asks: teamOwners.asks, messages: teamMessages.needsYou } : {}), sources: () => ({ bots: store.bots, groups: store.groups, routines: state.routines, parked: coordinator.active(), engines: registry.instances().map((instance) => ({ instanceId: instance.instanceId, snapshot: registry.lastSnapshot(instance.instanceId) })) }) }), createInboxRoutes(teamMessages));
+const teamMoveIn = CLOUD_TEAM ? createTeamMoveIn({ team: CLOUD_TEAM, dataDir: DATA_DIR, sessions, store, routines: () => state.routines, library: () => readSkillLibraryIndex(), starters: threadStarters }) : null; const cloudSendOwner = (auth: RequestAuth) => teamMoveIn ? teamMoveIn.owner(auth) : (CLOUD_HOME && auth.kind === "session" && auth.scopes.includes("admin")) || ownHome.owner(auth) ? { person: actorKey(auth as RequestAuth & { kind: "session" }), name: cfg.profile?.name?.trim() || "User" } : null; const botMoves = CLOUD_PERSONAL ? createBotMoves({ store, routines: () => state.routines, webhooks: () => webhooks, appEvents: () => appTriggers.manager, waits: () => botWaits, busy: (id) => botHasActiveTurn(id) || Boolean(state.routines?.activeRunForBot(id)) }) : null; ROUTES.push(createBotMoveRoutes({ moves: botMoves, enabled: CLOUD_PERSONAL })); if (teamMoveIn) { ROUTES.unshift(teamMoveIn.guard); ROUTES.push(teamMoveIn.routes); teamOwners.backfill(teamMoveIn.list()); } ROUTES.push(createDeciderRoutes({ decider, extractor, config: () => cfg }), createTtsRoutes({ config: () => cfg, dataDir: DATA_DIR }), createHelperSuggestionRoutes({ notNow: proactive.suggestionNotNow }), createSetupRequestRoutes({ store, language: () => appLanguage() ?? Intl.DateTimeFormat().resolvedOptions().locale, sendRefusal: cloudGuestSendRefusal, presser: (auth) => setupPresser(sharedMembership(), auth, messageSender(auth)), canSetUp: (botId, threadId) => registry.get(store.projectBotForTask(botId, threadId)?.modelSelection.instanceId ?? "")?.adapter.capabilities.agentsMcp === true, send: (auth, botId, threadId, text) => acceptDirectSend({ botId, threadId, text, sender: messageSender(auth), trigger: usageTriggerFor(auth), personPresent: auth.kind === "session" || DESKTOP_MANAGED }) }), createNotificationRoutes(undefined, threadShown, CLOUD_TEAM ? (auth, entry) => teamOwners.routing.notificationReaches(teamOwners.viewer(auth), entry) : undefined), createUpdateCheckRoutes({ check: serverUpdateChecker({ desktopManaged: DESKTOP_MANAGED, managed: Boolean(CLOUD_HOME || HOSTED_WORKSPACE) }) }), createTimeZoneRoutes({ adopts: Boolean(CLOUD_HOME), dataDir: DATA_DIR, changed: () => state.routines?.rescheduleLocalTimes() }), createCloudSendRoutes({ appVersion: serverVersion(), ...(CLOUD_TEAM ? { refusal: personalMoveRefusal(CLOUD_TEAM), scope: (auth) => teamMoveIn?.scope(auth) ?? null } : {}), bots: () => store.bots, messagesTail: (threadId, limit) => store.messagesTail(threadId, limit), skills: (bot) => listSkills(bot.id), logins, config: () => cfg, lineLanguage: personLanguages.forLine, chats: { store, dataDir: DATA_DIR, owner: cloudSendOwner, ...(CLOUD_OWNER_KEY ? { ownerKey: CLOUD_OWNER_KEY } : {}), stamped: (threadId) => ownerOnlyCache.delete(threadId), instanceExists: (id) => Boolean(registry.get(id)), approvalSupported: (selection, mode) => supportsApprovalMode(selection, mode) }, cloudHome: Boolean(CLOUD_HOME), ownHome: ownHome.owner, automations: { routines: () => state.routines, calls: () => state.calendarCalls, webhooks: () => webhooks, appEvents: () => appTriggers.manager, waits: () => botWaits }, connectionsMoved: (language) => cloudConnections.moved(language), connections: () => cloudConnections.connections(), connectionFingerprints: (nonce) => cloudConnections.fingerprints(nonce), move: { dataDir: DATA_DIR, store, routines: () => state.routines, calls: () => state.calendarCalls, webhooks: () => webhooks, appEvents: () => appTriggers.manager, claudeCodeSkills: () => (claudeUserSkillsEnabled(cfg) ? claudeCodeSkillInputs() : []), instanceExists: (id) => Boolean(registry.get(id)), owner: cloudSendOwner, ownRoutine: (routine, person) => { cloudRoutineAuthors?.record(routine.id, routine); cloudRoutineAuthors?.wrote(routine.id, person); }, arrived: () => ownerOnlyCache.clear(), teamMemory, aboutMe: () => cfg.profile?.aboutMe ?? "", saveAboutMe: (text) => { saveConfig({ profile: { ...cfg.profile, aboutMe: text } }); Object.assign(cfg, loadConfig()); broadcast({ kind: "config", ...configStatus() }); } } }), cloudConnections.routes, createTodayRoutes({ visibleFor: (auth) => visibleTo(viewerFor(auth)), ...(teamOwners.asks ? { asks: teamOwners.asks, messages: teamMessages.needsYou } : {}), sources: () => ({ bots: store.bots, groups: store.groups, routines: state.routines, parked: coordinator.active(), engines: registry.instances().map((instance) => ({ instanceId: instance.instanceId, snapshot: registry.lastSnapshot(instance.instanceId) })) }) }), createInboxRoutes(teamMessages));
 if (CLOUD_TEAM) teamHost.adoptServerProfile(sessions.list().flatMap((session) => session.email ? [session.email] : []));
 ROUTES.push(createSidebarSectionRoutes({ store, teamComputers, maxBots: MAX_WORKSPACE_BOTS, assertTeamComputerChangeIdle, wireBot }), createPresenceRoutes({ isOwner: ownerOrAdmin, heard: (auth, language) => personLanguages.heard(auth.kind === "session" ? actorKey(auth) : THIS_COMPUTER, language), sawChat: (auth, threadId) => { if (ownerOrAdmin(auth) && store.botByThread(threadId)) sawThread(threadId); }, active: async (source, zone, language) => { const answer = await proactive.brief.active(source, zone, language); firstHourHooks.arrived(); return answer; }, ...(CLOUD_TEAM ? { member: (auth) => { noAiNotice.flush(); return teamMessages.arrived(auth); } } : {}) }), createMeRoutes({ team: CLOUD_TEAM, session: (auth) => (auth.kind === "session" ? auth.session : null), profile: teamHost.memberProfile, save: teamHost.saveMemberProfile, seed: teamHost.seedMemberProfile, seeded: teamHost.seededFields, changed: () => broadcast({ kind: "config", ...configStatus() }) }), createTeamPhoneRoutes({ team: CLOUD_TEAM, sessions, publicBase: (req, auth) => publicUrl() ?? (auth.kind === "session" ? requestOrigin(req) : null) }),
   createTeamConnectionRoutes({ host: teamConnections, cfg: () => cfg, composio, policy: managedPolicy, publicOrigin: CLOUD_HOME?.publicOrigin ?? null, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }) }), createSignInCardRoutes({ settle: signInSettle.settle, saveLogin: (botId, threadId, messageId, body, auth) => CLOUD_TEAM && !auth.scopes.includes("admin") ? Promise.resolve({ status: 403 as const, body: { error: memberLoginRefusal(CLOUD_TEAM) } }) : saveLoginFromCard(botId, threadId, messageId, body), saveTarget: signInSaveTarget, threadVisible: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId) }));
@@ -5217,6 +5289,11 @@ ROUTES.push(createBrowserSiteRoutes({
 }));
 ROUTES.push(createBrowserEvidenceRoutes({ evidence: browserEvidence.attach({ onChange: (listener) => store.onChange(listener), threadExists: (id) => Boolean(threadOwner(id)) }), threadExists: (id) => Boolean(threadOwner(id)) }));
 ROUTES.push(createLoginRoutes(botLogins.routes((id) => Boolean(store.bot(id)))));
+// Independent, server-side calibration of apikey account charges: only the snapshot crosses to the renderer, never the token.
+const apikeyUsageCalibration = createApikeyUsageCalibration({ dataDir: DATA_DIR, config: () => cfg });
+apikeyUsageCalibration.start();
+// Account switches/sign-outs usually arrive through config saves; cfg is re-assigned right after the save, so check next turn.
+onConfigSaved(() => { setImmediate(() => { apikeyUsageCalibration.setAccount(); }); });
 ROUTES.push(createUsageRoutes({
   dataDir: DATA_DIR, prices: operatorPrices,
   budget: () => spendState(cfg, DATA_DIR),
@@ -5226,6 +5303,7 @@ ROUTES.push(createUsageRoutes({
     return bot ? { botId: bot.id, botName: bot.name, model: bot.modelSelection.model, driverKind: registry.get(bot.modelSelection.instanceId)?.driverKind ?? "" } : null;
   },
   canSee: (auth) => { const visible = visibleTo(viewerFor(auth)); return (threadId) => visible.thread(threadId); },
+  apikeyCalibration: apikeyUsageCalibration.snapshot,
 }));
 ROUTES.push(createThreadModelRoutes({
   bot: (id) => store.bot(id),
@@ -5435,68 +5513,251 @@ ROUTES.push(createDataRoutes({
 }));
 /** 每通国内实时通话说过的话，按 threadId 暂存到通话行落库为止（最多一行，通话结束即消费）。 */
 const liveCallSpoken = new Map<string, Array<{ role: "user" | "assistant"; text: string }>>();
+/** Hang-up write-back of a finished domestic call's transcript (Seeduplex only; idempotent per callId). */
+const writeCallTranscript = createCallTranscriptWriteback({
+  appendMessage: (threadId, message) => store.appendMessage(threadId, message),
+  scrub: redactSecretsInText,
+});
 
 // The audio channel of a China-hosted Live call: the vendor socket is opened here, with the key
 // this machine saved, and the page only ever sees PCM frames and captions.
+/** After the bridge reports a hard timeout, keep listening this much longer so an answer that still lands can be surfaced as late_completed. */
+const LIVE_LATE_ANSWER_GRACE_MS = 180_000;
 const domesticLiveCalls = new DomesticLiveCalls({
   log: (line) => console.warn(line),
+  // Feedback is on by default. MB_LIVE_FEEDBACK=off turns both the short acknowledgment request and progress events off.
+  ...(process.env.MB_LIVE_FEEDBACK?.trim().toLowerCase() === "off" ? { feedback: { ack: false, progress: false } } : {}),
+  // Live pointer fast lane (mengbot_computer_action): only the desktop app's own utility process supplies this private
+  // parent port, so raw pointer input is never exposed over HTTP; a plain Node server answers "unavailable" and the
+  // voice model falls back to mengbot_operate (the original bot-turn path) unchanged.
+  fastActions: createLiveFastTool({ transport: createDesktopFastInputTransport({ port: (utilityParentPort as unknown as FastParentPort | undefined) ?? null }) }),
   // The voice hands the work to the bot that owns the chat: its own engine, tools, memory and approvals run a normal
   // turn, and whatever it answers is spoken back into the call.
-  delegate: async ({ botId, threadId, objective, timeoutMs }) => {
+  delegate: async ({ botId, threadId, objective, timeoutMs, callId, patienceMs, signal, onProgress, tool, gatewayProtocol }) => {
     const auth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
-    const before = store.messagesFor(threadId).length;
-    await acceptDirectSend({
-      botId, threadId, text: objective,
-      sendId: `live-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-      sender: messageSender(auth),
-      trigger: usageTriggerFor(auth),
-      via: "call",
-      personPresent: true,
-    });
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      const answer = store.messagesFor(threadId).slice(before)
-        .find((message) => message.role === "bot" && message.kind === "text" && typeof message.text === "string" && message.text.trim());
-      if (answer?.text) return answer.text;
+    const bridgePatienceMs = Math.max(timeoutMs, patienceMs ?? timeoutMs);
+    // The bridge returns an honest timeout tool result at bridgePatienceMs; this waiter keeps listening a bounded grace period
+    // beyond it, so a terminal answer that still lands in the store reaches the bridge and is shown as late_completed.
+    const waitTimeoutMs = bridgePatienceMs + LIVE_LATE_ANSWER_GRACE_MS;
+    // Content-free timings for the bot's part of one spoken request: fixed stage names, a random call suffix and numbers only.
+    const latency = createLiveLatencyTrace({ tag: `delegate:${callId ? callId.slice(-8) : "call"}`, emit: (line) => console.warn(line) });
+    latency.mark("delegate.start", { fields: { timeoutMs, patienceMs: bridgePatienceMs, lateGraceMs: LIVE_LATE_ANSWER_GRACE_MS } });
+    // The bridge aborts its signal with reason "user-cancel" when the person interrupts or takes over, and with
+    // "call-ended"/"reconnect" when only the waiting should stop. A user cancel asks MengBot's own runtime to interrupt
+    // the turn; side effects an external tool already performed cannot be undone. Ending a call leaves the turn running
+    // so its result still lands in the chat.
+    let interrupted = false;
+    const onAbort = () => {
+      if (interrupted) return;
+      interrupted = true;
+      if (signal?.reason !== "user-cancel") return;
+      try { void Promise.resolve(interruptDirectThread(botId, threadId, "live call interrupted by user")).catch(() => undefined); } catch { /* runtime may already be busy */ }
+    };
+    if (signal?.aborted) onAbort(); else signal?.addEventListener("abort", onAbort, { once: true });
+    // Action brain (default auto) for fresh Seeduplex / SeedRealtime AV mengbot_operate turns on the MengBot aggregate.
+    // It is a per-turn ordinary chat/tool-planning model override: the voice line, bot memory/tools, approvals and
+    // takeover stay exactly where they were. Directory unavailable => honest refusal, never a silent different model.
+    // Direct-vendor calls, MOSS delegations and explicitly disabled actionBrain keep the bot's own model.
+    let modelOverride: ModelSelection | undefined;
+    if (tool === MENGBOT_OPERATE_TOOL_NAME && (gatewayProtocol === "seeduplex" || gatewayProtocol === "seed-realtime") && cfg.live?.actionBrain !== "off") {
+      latency.mark("delegate.brain_check");
+      const decision = actionBrainTurnDecision(cfg, await defaultActionBrainSource().refresh(), { tool, gatewayProtocol, engineReady: (id) => Boolean(registry.get(id)) });
+      latency.mark("delegate.brain_decided", { fields: { refused: decision.refusal ? 1 : 0, overridden: decision.modelOverride ? 1 : 0 } });
+      if (decision.refusal) throw new LiveDelegateRefusal(decision.refusal);
+      modelOverride = decision.modelOverride;
     }
-    return null;
+    // Snapshot before sending: a bot reply already marked terminal now belongs to an older turn and must never be
+    // mistaken for the answer to a steered follow-up. A still-streaming reply has no turnTerminal yet and stays eligible.
+    const terminalBaselineIds = terminalReplyIds(store.messagesFor(threadId));
+    const ownerBeforeSend = directRequestOwners.get(threadId)?.messageId;
+    const followUp = liveCallFollowUp(cfg.live?.callFollowUp);
+    let receipt: Awaited<ReturnType<typeof acceptDirectSend>>;
+    try {
+      receipt = await acceptDirectSend({
+        botId, threadId, text: objective,
+        sendId: `live-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        sender: messageSender(auth),
+        trigger: usageTriggerFor(auth),
+        via: "call",
+        ...(callId ? { callId } : {}),
+        personPresent: true,
+        // "steer" (the default, also for configs saved before this field existed) folds a message spoken while the bot is
+        // busy into its running turn when the engine supports it; acceptDirectSend falls back to queueing when it cannot.
+        // Explicit "queue" keeps the old wait-until-after-this-turn behaviour.
+        followUp,
+        ...(modelOverride ? { modelOverride } : {}),
+      });
+    } catch (error) {
+      if (!modelOverride) throw error;
+      const code = (error as { code?: unknown } | null)?.code;
+      const detail = error instanceof Error ? error.message.replace(/\s+/g, " ").trim().slice(0, 260) : "";
+      throw new LiveDelegateRefusal(code === "action_brain_busy" && detail ? detail : `行动大脑未能开始这次操作${detail ? `：${detail}` : ""}。没有执行操作，也没有改用其他模型。`);
+    }
+    const steerOwnerId = directRequestOwners.get(threadId)?.messageId ?? ownerBeforeSend;
+    const plan = planLiveReceipt(receipt, terminalBaselineIds, steerOwnerId);
+    const queuedReceipt = plan.mode === "queued";
+    const steeredReceipt = plan.mode === "steered";
+    latency.mark("delegate.accepted", { fields: { queued: queuedReceipt, steered: steeredReceipt, steerRequested: followUp === "steer" } });
+    // Accepted and queued requests are matched by their own user row id (a queued row appears later carrying queueId).
+    // A steered request has no reply of its own: it shares the final reply of the turn it joined, or of a fresh turn if
+    // the runtime later requeues that same row. A confirmed steer is no longer treated as unmatched.
+    const requestMessageId = plan.requestMessageId;
+    const queueId = plan.queueId;
+    const waitForSteered = plan.waitForSteered;
+    if (waitForSteered) {
+      latency.mark("delegate.steered", { since: ["delegate.accepted"], fields: { baselineTerminal: terminalBaselineIds.length, ownerKnown: steerOwnerId !== undefined } });
+    }
+    latency.mark("delegate.waiting", { since: ["delegate.accepted"] });
+    try {
+      // Event-driven: the store announces every appended or patched message, so the terminal text answering THIS request
+      // (progress notes, other tasks' answers and unsolicited bot messages never count) is picked up in the same tick it
+      // lands instead of up to one 500 ms poll later. It also reports coarse progress (queued / thinking / acting) and
+      // stops waiting at once when the bridge aborts its signal. See live-answer.ts for the matching rules.
+      const answer = await waitForLiveAnswer(store, {
+        threadId,
+        ...(requestMessageId !== undefined ? { requestMessageId } : {}),
+        ...(queueId !== undefined ? { queueId } : {}),
+        ...(waitForSteered !== undefined ? { waitForSteered } : {}),
+        timeoutMs: waitTimeoutMs,
+        ...(signal ? { signal } : {}),
+        ...(onProgress ? { onProgress } : {}),
+      });
+      if (answer) {
+        latency.mark("delegate.answer_visible", { since: ["delegate.accepted", "delegate.waiting", "delegate.start"], fields: { chars: answer.length, steered: waitForSteered !== undefined } });
+        return answer;
+      }
+      if (signal?.aborted) {
+        latency.mark("delegate.cancelled", { since: ["delegate.accepted", "delegate.waiting"], fields: { userCancel: signal.reason === "user-cancel" } });
+        return null;
+      }
+      latency.mark("delegate.timeout", { since: ["delegate.accepted", "delegate.waiting"], fields: { chars: 0, waitedMs: waitTimeoutMs, steered: waitForSteered !== undefined } });
+      return null;
+    } finally {
+      signal?.removeEventListener("abort", onAbort);
+    }
   },
 });
 ROUTES.push(createLiveDomesticRoutes({
   upgrades,
-  config: (botId) => {
-    const domestic = liveDomesticSettings(cfg);
+  config: (botId, threadId, manualVideo) => {
+    // Manually starting camera/desktop video mid-call reopens this call's vendor session on the aggregate SeedRealtime
+    // relay for this request only. It never persists a choice and never rewrites the user's saved pin or provider.
+    const callCfg = liveConfigForManualVideo(cfg, manualVideo);
+    const domestic = liveDomesticSettings(callCfg);
     if (!domestic) return null;
     // The voice model speaks as the bot whose call this is, so it is told that bot's name, job and description.
     const bot = botId ? store.bot(botId) : null;
     const role = bot ? cfg.live?.roles?.[bot.id] : undefined;
+    // Which voice line the call actually runs on, by wire protocol: the per-track character wins over legacy fields and
+    // a voice from the other track is dropped (resolveLiveRole). Both the call start and the tests use this resolver.
+    const track = liveVoiceTrackFor(domestic.provider, domestic.gateway?.protocol);
+    const effectiveRole = resolveLiveRole(role, track);
+    const memory = resolveLiveCallMemory(role?.memory);
+    const chatThread = threadId || bot?.threadId || "";
+    // Background notes come from the very stores text chat reads (memory.md): the bot's MEMORY.md, the user's profile /
+    // team memory and shared notes. Only when includeLongTerm is on and the bot's memory is enabled. Read-only.
+    const longTerm = memory.includeLongTerm && bot && bot.memoryEnabled !== false && chatThread
+      ? {
+          profile: userProfileSystemPrompt(teamHost.profileFor(chatThread, cfg.profile)),
+          memory: loadMemory(teamHost.layer(bot.id, chatThread))?.text ?? "",
+          teamMemory: teamMemory.systemPrompt(bot.section),
+          sharedNotes: teamHost.sharedNotesPrompt(bot.id, chatThread),
+        }
+      : null;
+    // This call's starting context: complete exchanges of this chat's active branch, newest kept by turns/characters,
+    // plus the latest applicable compaction summary. A new call always starts from this fresh snapshot; nothing is
+    // cleared from the stores, and this call's temporary vendor session is never resumed by the next call.
+    const context = assembleCallContext({ path: chatThread ? store.activePath(chatThread) : [], memory: role?.memory, longTerm });
+    // SeedRealtime AV is an end-to-end audio+camera model with the same function-calling wire as Seeduplex.
+    const av = domestic.gateway?.protocol === "seed-realtime";
+    // "Let the bot act for me during this call": per bot, on by default; only an explicit false in the saved map turns it off.
+    // SeedRealtime AV declares the same bridge tools and reports their results back via conversation.item.create.
+    const allowCallActions = track === "seeduplex" && Boolean(bot) && liveCallActionsAllowed(callCfg.live?.allowCallActions, bot!.id);
+    const tools = allowCallActions ? seeduplexBridgeTools(true) : undefined;
+    // Warm the action-brain directory when the call starts so the first mengbot_operate turn never waits on a stale cache.
+    if (tools && callCfg.live?.actionBrain !== "off") void warmActionBrainDirectory();
+    const videoGuidance = av && callCfg.live?.cameraMode === true
+      ? seedRealtimeVideoGuidance(manualVideo === "desktop" ? "desktop" : "camera", Boolean(tools))
+      : "";
+    // The AV wire caps session.create instructions at 8,000 characters; reserve room for the video guidance so it
+    // can never be truncated off the end before the model sees it (tools + background notes + guidance all fit).
+    const instructionLimit = (av ? DOUBAO_AV_MAX_INSTRUCTIONS_CHARS : SEEDUPLEX_INSTRUCTIONS_MAX) - videoGuidance.length - 16;
+    const baseInstructions = track === "seeduplex"
+      ? buildCallInstructions({
+          protocol: "seeduplex", bot, role: effectiveRole, context, toolsEnabled: Boolean(tools),
+          ...(av ? { limit: Math.max(1_000, instructionLimit) } : {}),
+        })
+      : track === "moss"
+        ? buildCallInstructions({ protocol: "moss", bot, role: effectiveRole, context })
+        // Other domestic vendors keep the original instructions; only the unified history source applies to them too.
+        : domesticLiveInstructions(bot, effectiveRole);
+    const instructions = videoGuidance ? `${baseInstructions}\n\n${videoGuidance}` : baseInstructions;
+    // Counts only: never the chat text, the memory notes or a greeting.
+    console.warn(`[live] call context bot=${bot?.id ?? "-"} track=${track ?? "-"} turns=${context.stats.turns} historyChars=${context.stats.historyChars} droppedTurns=${context.stats.droppedTurns} summary=${context.stats.summaryChars} backgroundChars=${context.stats.backgroundChars} tools=${tools ? 1 : 0}`);
     return {
       provider: domestic.provider,
-      endpoint: domestic.endpoint || cfg.live?.liveEndpoint || "",
-      model: domestic.model || cfg.live?.liveModel || "",
-      key: liveCallSettings(cfg).key,
-      voice: role?.voice?.trim() || cfg.live?.voice || "",
-      instructions: domesticLiveInstructions(bot, role),
+      // A resolved gateway model always dials the relay the catalogue declared; only a saved vendor-direct
+      // provider may fall back to the user-editable endpoint/model.
+      endpoint: domestic.endpoint || (domestic.gateway ? "" : cfg.live?.liveEndpoint || ""),
+      model: domestic.model || (domestic.gateway ? "" : cfg.live?.liveModel || ""),
+      ...(domestic.gateway ? { gateway: domestic.gateway } : {}),
+      // Camera frames are declared in session.create for persisted camera mode or this request's manual video source.
+      ...(av ? { video: callCfg.live?.cameraMode === true } : {}),
+      key: liveCallSettings(callCfg).key,
+      voice: effectiveRole.voice?.trim() || callCfg.live?.voice || "",
+      instructions,
+      history: context.history,
+      // Tools are declared only while the bridge is allowed; otherwise the model is told it cannot act for the person.
+      ...(tools ? { tools, allowCallActions: true } : {}),
+      // Whether the finished call's transcript is written back into this chat (Seeduplex; idempotent per callId).
+      rememberCall: memory.rememberCall,
       // It introduces itself by name before the person says anything (unless this bot's role turned that off).
-      ...(role?.greetingEnabled === false ? {} : { greeting: domesticLiveGreeting(bot, role) }),
+      ...(effectiveRole.greetingEnabled === false ? {} : { greeting: domesticLiveGreeting(bot, effectiveRole) }),
       // The bot does the work; the voice model asks for it and speaks the answer.
       delegation: true,
     };
   },
-  accept: (upgrade, config, target) => domesticLiveCalls.accept(upgrade, config, target, (_reason, spoken) => {
+  accept: (upgrade, config, target) => domesticLiveCalls.accept(upgrade, config, target, (_reason, spoken, meta) => {
     // 通话结束时把那通电话说过的句子留给这条通话消息（recordCall 在结束流程里跑，读这里）。
     if (spoken?.length) liveCallSpoken.set(target.threadId, spoken.slice());
     else liveCallSpoken.delete(target.threadId);
+    // Seeduplex 没有后端 turn：rememberCall 开启时，把最终转写写回同一会话（普通 user/bot 文本行，via:"call" + callId），
+    // 后续文字聊天和下一次通话都能读到。MOSS 的委托问答早已由正常 turn 落库，这里不重复写。按 callId 幂等。
+    if (meta && spoken?.length) {
+      try {
+        const saved = writeCallTranscript({
+          threadId: target.threadId, callId: meta.callId, protocol: meta.protocol,
+          rememberCall: config.rememberCall === true, spoken,
+        });
+        if (saved.written) console.warn(`[live] call transcript written back lines=${saved.written}`);
+      } catch (error) {
+        console.warn(`[live] call transcript write-back failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
   }),
 }));
 // Live model lists for the picture connection: the vendor's own list, asked with the key this machine saved.
 ROUTES.push(createModelListRoutes({ config: () => cfg }));
 ROUTES.push(createVendorBundleRoutes());
-ROUTES.push(createAiModelRoutes());
-// Warm the real aggregate catalogue once so the synchronous resolver (Live calls) can answer
-// immediately; a slow gateway never blocks boot.
-void warmAiCatalog();
+ROUTES.push(createAiModelRoutes({ liveModels: (instanceId) => {
+  const instance = registry.get(instanceId);
+  return instance ? [instance.models.default, ...instance.models.options.map((model) => model.id)].filter((id) => id.trim() !== "") : undefined;
+} }));
+// Unified read-only projection of self-configured models (instances + native speech/image/video/live/decider adapters).
+ROUTES.push(createSelfModelRoutes({ config: () => cfg, describeInstances }));
+// Warm the real aggregate catalogue so the synchronous resolver (Live calls) can answer
+// immediately; a slow gateway never blocks boot. A failed boot-time lookup is retried with backoff:
+// otherwise a network blip during startup would hide every realtime line behind a static fallback.
+function warmGatewayDirectoryWithRetry(warm: () => Promise<unknown>, ready: () => boolean, attempt = 0): void {
+  void Promise.resolve().then(warm).then(() => {
+    if (ready() || attempt >= 7) return;
+    const timer = setTimeout(() => warmGatewayDirectoryWithRetry(warm, ready, attempt + 1), Math.min(3_000 * 2 ** attempt, 15_000));
+    timer.unref?.();
+  }).catch(() => {});
+}
+warmGatewayDirectoryWithRetry(warmAiCatalog, () => aiCatalogSnapshot().origin === "aggregate");
+warmGatewayDirectoryWithRetry(warmModelDirectory, () => peekModelDirectory().size > 0);
+warmGatewayDirectoryWithRetry(warmActionBrainDirectory, () => defaultActionBrainSource().peek().loaded === true);
 ROUTES.push(createGatewayAccountRoutes({ config: () => cfg }));
 ROUTES.push(createCloudInboxRoutes());
 ROUTES.push(createTranscribeRoutes({
@@ -5514,8 +5775,45 @@ ROUTES.push(createTranscribeRoutes({
     }, false);
   },
 }));
+// Local video assembly workbench: real ffmpeg jobs stored under DATA_DIR/video-assembly; ASR reuses the configured transcription resolver.
+const videoAssemblyEngine = createVideoAssemblyEngine({
+  rootDir: join(DATA_DIR, "video-assembly"),
+  resolveAsr: () => resolveTranscription(cfg),
+});
+ROUTES.push(createVideoAssemblyRoutes({ engine: videoAssemblyEngine }));
+// Coding / Video workflow workbench homes: read-only lists of task-workspace artifacts (no database, no writes).
+ROUTES.push(createWorkbenchArtifactRoutes({ dataDir: DATA_DIR }));
 // DeepSeek 应用 API：联网搜索 / 抓取 / OCR（本机代理，钥匙只有服务端知道）。
 ROUTES.push(createDeepSeekToolRoutes({ config: () => cfg }));
+// Host-enforced workbench bindings: persisted enable switches and task launch into a real bot/thread.
+ROUTES.push(createWorkbenchRoutes({
+  registry: workbenchRegistry,
+  market: workbenchMarket,
+  store: workbenchRuntime.store,
+  drafts: workbenchRuntime.drafts,
+  prefs: new WorkbenchPrefsStore(DATA_DIR),
+  projects: new WorkbenchProjectsStore(DATA_DIR),
+  bots: () => store.bots,
+  bot: (id) => store.bot(id),
+  // Same Team Cloud visibility projection the request gate uses: restricted bots and another person's
+  // private conversations are indistinguishable from ids that do not exist.
+  visibleFor: (auth) => visibleTo(viewerFor(auth)),
+  artifactMessages: (threadId) => store.activeArtifactMessages(threadId),
+  engineOf: (bot, task) => {
+    // The same projection beginTurn applies: task model selection (for the task that would be reopened),
+    // then forced chat takeover / client employee, then the loaded instance that would actually run.
+    const base = bot as unknown as BotRecord;
+    const projected = projectTurnEngine({ ...base, modelSelection: task?.modelSelection ?? base.modelSelection }, cfg, (id) => registry.get(id));
+    return registry.get(projected.modelSelection.instanceId)?.driverKind;
+  },
+  toolAvailability: (bot) => ({
+    "mcp:agents:generate_image": imageChatAvailable(cfg),
+    "mcp:agents:generate_video": videoGenerationAvailable(cfg),
+    "mcp:agents:send_voice_note": tts.voiceReady(cfg, bot.voice) && bot.voiceNotes !== false,
+  }),
+  createBoundTask: (botId, binding, title, reuseThreadId) => store.createBoundWorkbenchTask(botId, binding, title, reuseThreadId),
+  deleteTask: (botId, threadId) => store.deleteTask(botId, threadId),
+}));
 ROUTES.push(createLiveRoutes({
   calls: liveCalls,
   // The China-hosted provider the settings page would open a call on, with the key this machine saved.
@@ -5526,6 +5824,7 @@ ROUTES.push(createLiveRoutes({
       provider: domestic.provider,
       endpoint: domestic.endpoint,
       model: domestic.model,
+      ...(domestic.gateway ? { gateway: domestic.gateway } : {}),
       key: liveCallSettings(cfg).key,
       voice: cfg.live?.voice ?? "",
     };
@@ -7609,6 +7908,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           ...(typeof body.size === "string" ? { size: body.size } : {}),
           ...(typeof body.durationSeconds === "number" ? { durationSeconds: body.durationSeconds } : {}),
           ...(typeof body.ratio === "string" ? { ratio: body.ratio } : {}),
+          ...(typeof body.image === "string" ? { image: body.image } : {}),
         });
         if (result.ok) {
           // One picture is one image; a clip is billed by the second it actually asked for, never a guessed default.
@@ -7617,7 +7917,8 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           bookTurnUsage({
             botId: internalCapability.botId, botName: internalSender.name, threadId: internalCapability.threadId,
             instanceId: video ? "video" : "image", driverKind: video ? "video" : "image",
-            model: video ? media.video.model : media.image.model,
+            // A picture's or clip's usage row names the model that was actually asked, not whichever model the settings show now.
+            model: result.attachment.model ?? (video ? media.video.model : media.image.model),
             input: 0, output: 0, unit: video ? "second" : "image",
             units: video ? (typeof body.durationSeconds === "number" ? body.durationSeconds : 0) : 1,
             costUsd: null,
@@ -7629,13 +7930,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           if (turnId && name) {
             const key = turnAttachmentKey(internalCapability.threadId, turnId);
             const current = turnAttachmentsByTurn.get(key) ?? [];
-            current.push({
-              kind: kind === "video" ? "file" : "image",
-              path: join(ATTACHMENTS_DIR, name),
-              mime: result.attachment.mime,
-              // A clip is a plain file attachment, so it needs a name to show in the message.
-              ...(kind === "video" ? { name: name } : {}),
-            } as Parameters<typeof current.push>[0]);
+            current.push(parkGeneratedMedia(kind, result.attachment, join(ATTACHMENTS_DIR, name), name));
             turnAttachmentsByTurn.set(key, current);
           }
         }
@@ -8813,6 +9108,7 @@ const gracefulShutdown = createGracefulShutdown({
       browserLive.closeAll();
       desktopViewer.closeAll();
       upgrades.close();
+      apikeyUsageCalibration.stop();
       for (const idle of localVmIdles.values()) idle.cancel();
       cloudComputerPower.close();
       vps.closeAllVpsDesktopTunnels();

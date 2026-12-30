@@ -57,6 +57,7 @@ export interface KeyTarget {
 export type KeyId =
   | "openai" | "anthropic" | "xai" | "openrouter" | "mistral" | "cerebras" | "groq" | "greenference" | "meta" | "deepseek" | "opencodeGo" | "opencodeProviders"
   | "lmStudio" | "openaiCompat" | "liveDomestic" | "liveCalls" | "liveKey" | "elevenlabs" | "fishAudio" | "geminiTts"
+  | "volcengineLiveKey"
   | "mengbotCloud" | "box" | "vps" | "bitwarden"
   | "mengbotProtocol" | "mcp" | "composio" | "treg" | "postiz"
   | "deciderHelper" | "imageOpenai" | "imageCustom" | "videoModel" | "mossVoice" | "ttsCompat" | "transcribeCompat" | ImagePresetId;
@@ -171,6 +172,11 @@ export const KEY_CATALOG: readonly KeyEntry[] = [
     target: { patch: (value) => ({ live: { key: value } }), slot: "openaiLiveKey",
       saved: (config) => flag(config.savedKeys?.openaiLiveKey ?? { configured: config.live?.keySource === "live" }),
       placeholder: "sk-…", href: "https://platform.openai.com/api-keys", analytics: "openai_live", shape: OPENAI_SHAPE, noteKey: "keys.liveKey.domesticNote" } },
+  // Native Seeduplex uses a Speech API key, not the OpenAI-compatible Live key. Desktop stores it in its own
+  // encrypted slot. It is selected through shownKeyEntry("liveKey", …) rather than listed as a second input row.
+  // Registering it here keeps the encrypted-store inventory complete without changing the visible key list.
+  { id: "volcengineLiveKey", section: "voice", group: "calls", labelKey: "keys.label.liveKey", purposeKey: "keys.purpose.liveKey", name: "豆包 Seeduplex", env: ["MB_VOLCENGINE_LIVE_KEY"],
+    words: [], mark: { icon: Phone }, kind: "panel" },
   { id: "elevenlabs", section: "voice", group: "speech", labelKey: "keys.label.elevenlabs", purposeKey: "keys.purpose.elevenlabs", name: "ElevenLabs", env: ["MB_TTS_KEY"],
     words: ["elevenlabs", "eleven labs", "voice", "voices", "speech", "tts"], mark: { icon: AudioLines }, kind: "key",
     target: { patch: (value) => ({ tts: { key: value } }), slot: "ttsKey", verifiedOnSave: true,
@@ -270,6 +276,13 @@ export function keyEntry(id: KeyId): KeyEntry {
 /** With Azure OpenAI chosen for Live calls, the row for their key is about the Azure resource: required, and no OpenAI key. */
 export function shownKeyEntry(id: KeyId, config: ConfigStatus | null | undefined): KeyEntry {
   const entry = keyEntry(id);
+  if (id === "liveKey" && config?.live?.provider === "volcengine" && entry.target) {
+    // Seeduplex has its own Speech API key. On desktop it must use its own OS-store slot; the generic slot is
+    // mirrored into MB_OPENAI_LIVE_KEY, which native calls deliberately never use.
+    const { shape: _openAiShape, href: _openAiHref, noteKey: _openAiNote, ...target } = entry.target;
+    return { ...entry, name: "豆包 Seeduplex", target: { ...target, slot: "volcengineLiveKey", patch: (value) => ({ live: { volcengineKey: value } }),
+      saved: (current) => flag(current.savedKeys?.volcengineLiveKey), placeholder: "API Key" } };
+  }
   if (id !== "liveKey" || config?.live?.provider !== "azure" || !entry.target) return entry;
   const { shape: _openAiShape, ...target } = entry.target;
   return { ...entry, name: "Azure OpenAI", labelKey: "call.live.azureKeyField", purposeKey: "keys.purpose.liveKeyAzure", target: { ...target, placeholder: "…", href: "https://portal.azure.com" } };

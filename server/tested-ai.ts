@@ -17,7 +17,7 @@ import { dirname } from "node:path";
 import { aiSignInKey, rankAis, type AiTestState } from "../shared/ai-ranking.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import type { ModelSelection, ProviderSnapshot } from "./contracts.ts";
-import { readyToRun, signedOut, type DefaultSelectionContext, type SelectableInstance } from "./default/default-model-selection.ts";
+import { isChatSelectableModel, readyToRun, signedOut, type DefaultSelectionContext, type SelectableInstance } from "./default/default-model-selection.ts";
 import { checkEngine, type CheckableEngine, type EngineCheck } from "./engine/engine-check.ts";
 import type { Store } from "./store.ts";
 
@@ -85,7 +85,8 @@ const same = (a: ModelSelection, b: ModelSelection) => a.instanceId === b.instan
 const exactly = (a: ModelSelection, b: ModelSelection) => same(a, b) && a.effort === b.effort && a.variant === b.variant;
 const empty = (selection: ModelSelection | undefined) => !selection?.instanceId && !selection?.model;
 const hasModel = (instance: SelectableInstance) =>
-  Boolean(instance.models.default.trim() || instance.models.options.some((option) => option.id.trim()));
+  Boolean((instance.models.default.trim() && isChatSelectableModel(instance, instance.models.default.trim()))
+    || instance.models.options.some((option) => option.id.trim() && isChatSelectableModel(instance, option.id)));
 
 function load(file: string | undefined, now: number): Saved {
   if (!file) return { results: {} };

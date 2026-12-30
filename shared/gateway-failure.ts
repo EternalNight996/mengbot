@@ -8,7 +8,13 @@
 
 import { rechargeUrl } from "./account-endpoints.mjs";
 
-export type GatewayFailureKind = "insufficient_balance" | "capability_unavailable" | "invalid_key";
+export type GatewayFailureKind =
+  | "insufficient_balance"
+  | "capability_unavailable"
+  | "model_unavailable"
+  | "catalog_unavailable"
+  | "gateway_no_candidate"
+  | "invalid_key";
 
 /** 梦币充值页：与网关 402 响应里的 topup_url 指向同一个地方。 */
 // Where a person tops up the balance the aggregator bills: the unified account centre wallet
@@ -19,7 +25,9 @@ export const GATEWAY_TOPUP_URL = rechargeUrl();
 const CODE_TO_KIND: ReadonlyArray<readonly [string, GatewayFailureKind]> = [
   ["insufficient_balance", "insufficient_balance"],
   ["capability_not_in_plan", "capability_unavailable"],
-  ["no_available_candidate", "capability_unavailable"],
+  ["no_available_candidate", "gateway_no_candidate"],
+  ["model_not_available", "model_unavailable"],
+  ["catalog_unavailable", "catalog_unavailable"],
   ["invalid_key", "invalid_key"],
 ];
 

@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 import localOriginModule from "./local-origin.cjs";
 import { createLocalComputerGrant } from "./local-computer-grant.mjs";
 import { driverFailure } from "./cua-failure.mjs";
+import { createEmbeddedHost } from "./cua-host-options.mjs";
 
 const { localOnly } = localOriginModule;
 
@@ -241,18 +242,37 @@ async function startEmbedded(binary, signal) {
       throw new Error(`${missing || "macOS permissions"} required; grant access in System Settings and restart MengBot`);
     }
   }
-  // The native SDK owns the child lifecycle but exposes no windowsHide option.
-  const host = new sdk.EmbeddedCuaDriverHost(resolveEmbeddedDriverBinary(binary), HOST_BUNDLE_ID);
+  // The native SDK owns the child lifecycle; it starts the daemon with CREATE_NO_WINDOW on a console-less host and
+  // the packaged daemon is the GUI-subsystem background copy (see scripts/cua-windows-background.mjs). createEmbeddedHost
+  // also passes the telemetry opt-out explicitly so child workers never run the un-hidden cmd /c ver probe in 0.82.1.
+  // The host is created with the agents' overlay off (--no-overlay) so CUA shows the native system pointer instead of
+  // cua-driver's small drawn cursor.
+  const host = createEmbeddedHost(sdk, resolveEmbeddedDriverBinary(binary), HOST_BUNDLE_ID);
   try {
     const conn = await host.start({ signal });
     signal.throwIfAborted();
     embeddedHost = host;
+    // Newer SDKs return the exact MCP launch contract (including the private
+    // socket and embedded markers) beside the connection. Prefer it over
+    // rebuilding CLI flags here; keep the old shape for older SDK/test hosts.
+    const embeddedMcp = conn?.mcp && typeof conn.mcp.command === "string" && Array.isArray(conn.mcp.args)
+      ? {
+          mcpCommand: conn.mcp.command,
+          mcpArgs: [...conn.mcp.args],
+          mcpEnv: {
+            ...CUA_ENV,
+            ...Object.fromEntries((conn.mcp.environment ?? []).map(({ name, value }) => [name, value])),
+          },
+        }
+      : null;
     return {
       mode: "embedded",
       socketPath: conn.socketPath,
-      mcpCommand: binary,
-      mcpArgs: ["mcp", "--embedded", "--socket", conn.socketPath],
-      mcpEnv: { ...CUA_ENV, CUA_DRIVER_EMBEDDED: "1", CUA_DRIVER_HOST_BUNDLE_ID: HOST_BUNDLE_ID },
+      ...(embeddedMcp ?? {
+        mcpCommand: binary,
+        mcpArgs: ["mcp", "--embedded", "--socket", conn.socketPath],
+        mcpEnv: { ...CUA_ENV, CUA_DRIVER_EMBEDDED: "1", CUA_DRIVER_HOST_BUNDLE_ID: HOST_BUNDLE_ID },
+      }),
     };
   } catch (err) {
     try {
@@ -339,6 +359,7 @@ export async function cuaPermissionsStatus() {
     killSignal: "SIGKILL",
     maxBuffer: 65_536,
     env: { ...process.env, ...CUA_ENV },
+    windowsHide: true,
   }).catch((error) => ({ stdout: error.stdout }));
   try {
     return { available: true, ...JSON.parse(out.stdout) };

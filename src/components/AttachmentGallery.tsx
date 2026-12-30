@@ -1,8 +1,8 @@
-// Security: local files and videos load only after an explicit action, through the server's exact-message file
-// authorization.
+// Security: local files load through the server's exact-message file authorization; video previews start when the card
+// nears the viewport, still through that same authorized, MIME-checked, size-bounded loader.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fromMarkdown } from "mdast-util-from-markdown";
-import { ChevronDown, ChevronUp, Download, Film, LoaderCircle, Music, Play, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, Film, LoaderCircle, Music, Play, RotateCcw } from "lucide-react";
 import { attachmentBasename, FILE_MAX_BYTES, type TranscriptFileAttachment, type TranscriptImageAttachment } from "@/lib/composer-attachments";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -21,6 +21,14 @@ import {
 
 export interface GalleryFile extends TranscriptFileAttachment {
   linked?: boolean;
+  /** The server's MIME type for attachments that came with the message. */
+  mime?: string;
+  /** Generated videos only: the exact model id sent to the provider for this clip. */
+  model?: string;
+  /** Generated videos only: the friendly name that came with that model, when one is known. */
+  modelLabel?: string;
+  /** Generated videos only: whether the model came through the MengBot gateway or the workspace's own provider. */
+  source?: "mb" | "own";
 }
 
 type MarkdownNode = {
@@ -28,6 +36,7 @@ type MarkdownNode = {
   url?: string;
   identifier?: string;
   children?: MarkdownNode[];
+  position?: { start?: { offset?: number }; end?: { offset?: number } };
 };
 
 export function fileIdentity(path: string): string {
@@ -72,17 +81,141 @@ export function isAudioAttachment(path: string): boolean {
   return /\.(?:mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i.test(fileIdentity(path));
 }
 
-type MessageAttachmentEntry = { path: string; kind?: string; name?: string };
+type MessageAttachmentEntry = {
+  path: string;
+  kind?: string;
+  name?: string;
+  mime?: string;
+  model?: string;
+  modelLabel?: string;
+  source?: "mb" | "own";
+};
 const NO_GENERATED_ATTACHMENTS: readonly MessageAttachmentEntry[] = [];
 
 export function splitMessageAttachments(attachments: readonly MessageAttachmentEntry[] = NO_GENERATED_ATTACHMENTS): { images: string[]; files: GalleryFile[] } {
   const images: string[] = [];
   const files: GalleryFile[] = [];
   for (const attachment of attachments) {
-    if (attachment.kind === "file") files.push({ path: attachment.path, name: attachment.name || attachmentBasename(attachment.path), private: true });
+    if (attachment.kind === "file") files.push({
+      path: attachment.path,
+      name: attachment.name || attachmentBasename(attachment.path),
+      private: true,
+      ...(attachment.mime !== undefined ? { mime: attachment.mime } : {}),
+      ...(attachment.model !== undefined ? { model: attachment.model } : {}),
+      ...(attachment.modelLabel !== undefined ? { modelLabel: attachment.modelLabel } : {}),
+      ...(attachment.source !== undefined ? { source: attachment.source } : {}),
+    });
     else if (attachment.kind === "image" || attachment.kind === undefined) images.push(attachment.path);
   }
   return { images, files };
+}
+
+function decodedName(value: string): string {
+  try { return decodeURIComponent(value); }
+  catch { return value; }
+}
+
+function attachmentNameSet(names: readonly string[]): Set<string> {
+  return new Set(names.flatMap((name) => [name, decodedName(name)]));
+}
+
+/** The attachment name an /api/attachments/<name> link points at, ignoring its query or fragment; null for other URLs. */
+function deliveredApiAttachmentName(url: string | undefined): string | null {
+  if (!url) return null;
+  const pathname = url.trim().split(/[?#]/, 1)[0] ?? "";
+  if (!pathname.startsWith("/api/attachments/")) return null;
+  const name = pathname.slice("/api/attachments/".length);
+  return name && !name.includes("/") ? decodedName(name) : null;
+}
+
+/**
+ * Removes the Markdown nodes that merely duplicate an attachment the gallery already renders. Parsing the whole document
+ * (instead of pattern matching raw text) keeps code spans, fenced blocks, titles, angle-bracket destinations, references
+ * and brackets inside labels intact. Only the matched nodes' own source ranges are cut; every other character,
+ * including hard-break trailing spaces and blank lines, stays byte-for-byte as authored.
+ */
+function stripDeliveredMarkdown(text: string, delivered: ReadonlySet<string>, targets: { links: boolean; images: boolean }): string {
+  if (!text || delivered.size === 0 || !text.includes("/api/attachments/")) return text;
+  const tree: MarkdownNode = fromMarkdown(text, { mdastExtensions: [windowsPathDestinations] });
+  const definitions = new Map<string, MarkdownNode>();
+  const nodes: MarkdownNode[] = [];
+  const pending = [tree];
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (node.type === "definition" && node.identifier && node.url) {
+      if (!definitions.has(node.identifier)) definitions.set(node.identifier, node);
+    } else if (node.type === "link" || node.type === "linkReference" || node.type === "image" || node.type === "imageReference") {
+      nodes.push(node);
+    }
+    if (node.children) pending.push(...[...node.children].reverse());
+  }
+  const rangeOf = (node: MarkdownNode) => {
+    const start = node.position?.start?.offset;
+    const end = node.position?.end?.offset;
+    return typeof start === "number" && typeof end === "number" && end > start ? { start, end } : null;
+  };
+  const removals: Array<{ start: number; end: number }> = [];
+  const keptReferences = new Set<string>();
+  for (const node of nodes) {
+    const isLink = node.type === "link" || node.type === "linkReference";
+    const isImage = node.type === "image" || node.type === "imageReference";
+    const reference = node.type === "linkReference" || node.type === "imageReference";
+    const target = node.type === "link" || node.type === "image"
+      ? node.url
+      : (node.identifier ? definitions.get(node.identifier)?.url : undefined);
+    const name = deliveredApiAttachmentName(target);
+    const remove = name !== null && delivered.has(name) && ((isLink && targets.links) || (isImage && targets.images));
+    const range = remove ? rangeOf(node) : null;
+    if (range) {
+      removals.push(range);
+      continue;
+    }
+    if (reference && node.identifier) keptReferences.add(node.identifier);
+  }
+  // A reference definition renders nothing by itself, so a delivered one can go too unless a kept reference still uses it.
+  for (const definition of definitions.values()) {
+    const name = deliveredApiAttachmentName(definition.url);
+    if (name === null || !delivered.has(name)) continue;
+    if (definition.identifier && keptReferences.has(definition.identifier)) continue;
+    const range = rangeOf(definition);
+    if (range) removals.push(range);
+  }
+  if (!removals.length) return text;
+  removals.sort((left, right) => left.start - right.start || left.end - right.end);
+  let visible = "";
+  let cursor = 0;
+  for (const range of removals) {
+    if (range.start < cursor) {
+      cursor = Math.max(cursor, range.end);
+      continue;
+    }
+    visible += text.slice(cursor, range.start);
+    cursor = range.end;
+  }
+  visible += text.slice(cursor);
+  return visible.trim() === "" ? "" : visible;
+}
+
+/** Generated pictures are delivered both as attachments and as an /api/attachments/<name> Markdown image. The gallery
+ * renders the real attachment; remove only those already-delivered image nodes so the reply does not show a second,
+ * unauthorized inline image box. Unrelated Markdown images are left untouched. */
+export function stripInlineDeliveredImages(text: string, attachments: readonly MessageAttachmentEntry[] = NO_GENERATED_ATTACHMENTS): string {
+  const delivered = attachments.filter((entry) => entry.kind === "image" || entry.kind === undefined).map((entry) => attachmentBasename(entry.path));
+  return stripDeliveredMarkdown(text, attachmentNameSet(delivered), { links: false, images: true });
+}
+
+/** Generated clips are delivered both as file attachments and as an /api/attachments/<name> Markdown link. The gallery
+ * renders the real attachment in the built-in player; remove only links to those delivered videos so the reply does not
+ * show a second, plain file link. Unrelated links, code and the rest of the Markdown are left untouched. */
+export function stripInlineDeliveredVideos(text: string, attachments: readonly MessageAttachmentEntry[] = NO_GENERATED_ATTACHMENTS): string {
+  const delivered = attachments.filter((entry) => entry.kind === "file" && isVideoAttachment(entry.path))
+    .map((entry) => entry.name || attachmentBasename(entry.path));
+  return stripDeliveredMarkdown(text, attachmentNameSet(delivered), { links: true, images: false });
+}
+
+/** Removes the inline copies of everything the gallery renders itself: generated pictures and delivered clips. */
+export function stripInlineDeliveredMedia(text: string, attachments: readonly MessageAttachmentEntry[] = NO_GENERATED_ATTACHMENTS): string {
+  return stripInlineDeliveredVideos(stripInlineDeliveredImages(text, attachments), attachments);
 }
 
 export function replyAttachmentGroup(text: string, attachments: readonly MessageAttachmentEntry[] = NO_GENERATED_ATTACHMENTS): {
@@ -95,15 +228,22 @@ export function replyAttachmentGroup(text: string, attachments: readonly Message
   const linkedNames = new Set(links.map((link) => link.name));
   const delivered: Record<string, string> = {};
   const files: GalleryFile[] = [];
+  // Videos stay in the gallery as built-in players. Their inline Markdown link is stripped from the reply text; if a
+  // caller passes unstripped text, the link must not add a second linked copy of the same clip.
+  const renderedVideoNames = new Set<string>();
   const deliveredNames = new Map<string, number>();
   for (const file of attached.files) deliveredNames.set(file.name, (deliveredNames.get(file.name) ?? 0) + 1);
   for (const file of attached.files) {
-    if (linkedNames.has(file.name) && deliveredNames.get(file.name) === 1) delivered[file.name] = file.path;
-    else files.push(file);
+    const linkedOnce = linkedNames.has(file.name) && deliveredNames.get(file.name) === 1;
+    if (linkedOnce && !isVideoAttachment(file.path)) delivered[file.name] = file.path;
+    else {
+      files.push(file);
+      if (isVideoAttachment(file.path) && linkedNames.has(file.name)) renderedVideoNames.add(file.name);
+    }
   }
   const taken = new Set([...attached.images, ...attached.files.map((file) => file.path)].map(fileIdentity));
   for (const link of links) {
-    if (Object.hasOwn(delivered, link.name) || taken.has(fileIdentity(link.path))) continue;
+    if (Object.hasOwn(delivered, link.name) || renderedVideoNames.has(link.name) || taken.has(fileIdentity(link.path))) continue;
     if (isVideoAttachment(link.path) || isAudioAttachment(link.path)) files.push(link);
   }
   return { images: attached.images, files, delivered };
@@ -209,20 +349,71 @@ async function readMessageVideo(
   return new Blob(chunks, { type: mime });
 }
 
+/**
+ * Where the silent cover frame settles: a short, representative moment (10% in, never more than one second). Invalid or
+ * zero-length durations stay at the start; the player only seeks when this is a positive time.
+ */
+export function videoPreviewSeekTime(durationSeconds: number): number {
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return 0;
+  const target = Math.min(1, durationSeconds * 0.1);
+  return target > 0 && target < durationSeconds ? target : 0;
+}
+
+/**
+ * A clip in a message: one native video element, no custom chrome. Once the card approaches the viewport the blob is
+ * fetched through the message-scoped, MIME-checked, size-bounded loader, mounted as a muted cover, and seeked to a
+ * representative frame. The browser's own controls handle play, sound, full screen and download from then on.
+ */
 function VideoAttachment({ file, message }: { file: GalleryFile; message: MessageAttachmentContext }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [frameReady, setFrameReady] = useState(false);
+  const [started, setStarted] = useState(false);
   const request = useRef<AbortController | null>(null);
-  const playButton = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  useEffect(() => () => request.current?.abort(), []);
+  const startedRef = useRef(false);
+  const previewSeeked = useRef(false);
+
+  useEffect(() => () => {
+    // Detach the controller before aborting so a StrictMode effect replay can start a fresh authorized request.
+    const current = request.current;
+    request.current = null;
+    current?.abort();
+  }, []);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   useEffect(() => {
-    if (preview) videoRef.current?.focus();
-    return () => { if (preview) URL.revokeObjectURL(preview); };
+    previewSeeked.current = false;
+    startedRef.current = false;
+    setStarted(false);
+    setFrameReady(false);
   }, [preview]);
 
-  const load = async () => {
+  // Loading starts when the card comes near the viewport (or at once where IntersectionObserver is unavailable).
+  // Leaving or unmounting disconnects the observer, and the unmount cleanup above aborts a request still in flight.
+  useEffect(() => {
+    const node = cardRef.current;
+    if (!node) return;
+    if (typeof IntersectionObserver === "undefined") {
+      void load();
+      return;
+    }
+    let active = true;
+    const observer = new IntersectionObserver((entries) => {
+      if (!active || !entries.some((entry) => entry.isIntersecting)) return;
+      active = false;
+      observer.disconnect();
+      void load();
+    }, { rootMargin: "320px 0px" });
+    observer.observe(node);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [file.path, message.threadId, message.messageId]);
+
+  async function load() {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
@@ -238,58 +429,108 @@ function VideoAttachment({ file, message }: { file: GalleryFile; message: Messag
       if (!controller.signal.aborted) setLoading(false);
       if (request.current === controller) request.current = null;
     }
-  };
-  const close = () => {
-    request.current?.abort();
-    request.current = null;
-    setLoading(false);
+  }
+  const playbackFailed = () => {
+    previewSeeked.current = false;
     setPreview(null);
-    setError("");
-    requestAnimationFrame(() => playButton.current?.focus());
+    setFrameReady(false);
+    setError(t("attach.videoUnavailable"));
+  };
+  const handlePlay = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (!startedRef.current) {
+      startedRef.current = true;
+      setStarted(true);
+      // The cover is muted so nothing sounds before the person presses the native play control.
+      video.muted = false;
+    }
+  };
+  const seekPreview = (video: HTMLVideoElement): boolean => {
+    if (previewSeeked.current) return true;
+    if (startedRef.current) return true;
+    const target = videoPreviewSeekTime(video.duration);
+    if (!(target > 0)) return false;
+    try {
+      if (Math.abs(video.currentTime - target) <= 0.01) return false;
+      previewSeeked.current = true;
+      video.currentTime = target;
+    } catch {
+      previewSeeked.current = false;
+      return false;
+    }
+    return true;
+  };
+  const handleMetadata = () => {
+    const video = videoRef.current;
+    if (video && !startedRef.current) seekPreview(video);
+  };
+  const handleData = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (startedRef.current) {
+      setFrameReady(true);
+      return;
+    }
+    if (!seekPreview(video)) setFrameReady(true);
   };
 
+  const showPreview = Boolean(preview && !error);
+  const state = showPreview ? (started ? "playing" : "preview") : error ? "error" : loading ? "loading" : "waiting";
+
   return (
-    <div className="min-w-0 overflow-hidden rounded-xl border border-hairline/40 bg-inset/40">
-      <div className="relative flex aspect-[4/3] items-center justify-center bg-inset">
-        {preview && !error ? (
-          <video
-            ref={videoRef}
-            src={preview}
-            tabIndex={0}
-            controls
-            playsInline
-            preload="metadata"
-            aria-label={t("attach.previewVideo", { name: file.name })}
-            className="max-h-full max-w-full"
-            onError={() => setError(t("attach.videoUnavailable"))}
-          />
+    <div ref={cardRef} data-video-player="" data-video-state={state} className="min-w-0 overflow-hidden rounded-xl border border-hairline/40 bg-inset/40">
+      <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-inset">
+        {showPreview ? (
+          <>
+            <video
+              ref={videoRef}
+              src={preview ?? undefined}
+              controls
+              playsInline
+              muted={!started}
+              preload="auto"
+              aria-label={t("attach.previewVideo", { name: file.name })}
+              className={cn("max-h-full max-w-full", !frameReady && !started && "opacity-0")}
+              onLoadedMetadata={handleMetadata}
+              onLoadedData={handleData}
+              onSeeked={() => setFrameReady(true)}
+              onPlay={handlePlay}
+              onError={playbackFailed}
+            />
+            {!frameReady && !started && (
+              <div role="status" className="pointer-events-none absolute inset-0 flex animate-pulse items-center justify-center bg-raised/30" aria-label={t("attach.videoLoading")}>
+                <LoaderCircle size={22} className="animate-spin text-ink-secondary" aria-hidden="true" />
+              </div>
+            )}
+          </>
+        ) : error ? (
+          <div className="flex size-full flex-col items-center justify-center gap-2 p-3 text-center">
+            <RotateCcw size={22} className="text-danger" aria-hidden="true" />
+            <span role="alert" className="text-[12px] text-danger">{error}</span>
+            <button
+              type="button"
+              onClick={() => void load()}
+              aria-label={t("attach.retryAria", { name: file.name })}
+              title={t("attach.retryAria", { name: file.name })}
+              className="rounded-lg border border-hairline/40 bg-panel/60 px-3 py-1 text-[12px] text-ink transition-colors hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            >
+              {t("chat.retry")}
+            </button>
+          </div>
+        ) : loading ? (
+          <div role="status" className="flex size-full animate-pulse items-center justify-center bg-raised/30" aria-label={t("attach.videoLoading")}>
+            <LoaderCircle size={24} className="animate-spin text-ink-secondary" aria-hidden="true" />
+          </div>
         ) : (
-          <button
-            ref={playButton}
-            type="button"
-            disabled={loading}
-            onClick={() => void load()}
-            aria-label={t("attach.previewVideo", { name: file.name })}
-            className="flex size-full flex-col items-center justify-center gap-2 p-3 text-center text-ink-secondary transition-colors hover:bg-raised/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 disabled:cursor-wait disabled:hover:bg-transparent"
-          >
-            {loading ? <LoaderCircle size={24} className="animate-spin" /> : <Play size={24} />}
-            <span className="text-[12px]">{loading ? t("attach.videoLoading") : error ? t("chat.retry") : t("attach.loadVideo")}</span>
-            {!error && !loading && <span className="text-[11px]">{t("attach.videoHint")}</span>}
-          </button>
+          <div role="status" className="flex size-full animate-pulse items-center justify-center bg-raised/30" aria-label={t("attach.video")}>
+            <Film size={22} className="text-ink-secondary/60" aria-hidden="true" />
+          </div>
         )}
-        {(preview || loading || error) && (
-          <button type="button" aria-label={t("attach.closeVideo")} onClick={close} className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-panel/90 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
-            <X size={14} />
-          </button>
-        )}
-        {!preview && !loading && <Film size={13} className="pointer-events-none absolute left-2 top-2 text-ink-secondary/50" />}
       </div>
-      {error && <p role="alert" className="px-3 py-2 text-[11px] text-danger">{error}</p>}
-      <AttachedFileChip file={file} linked={file.linked} message={message} className="max-w-none rounded-none border-0 border-t border-hairline/30 bg-transparent" />
     </div>
   );
 }
-
 const AUDIO_MIMES = ["audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/wave", "audio/ogg", "audio/opus", "audio/flac", "audio/x-flac"];
 
 export function loadMessageAudio(

@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AppConfig } from "./config.ts";
 import { nestedKeyStatus } from "./key/key-hint.ts";
 import { LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY } from "./live/live-call.ts";
-import { LIVE_KEY_NEEDS_ENDPOINT, liveConfigWithEnv, liveKeyTarget, liveSavePatch, usableLiveKey, type LiveConfig } from "./live/live-config.ts";
+import { LIVE_KEY_NEEDS_ENDPOINT, liveConfigSchema, liveConfigWithEnv, liveKeyTarget, liveSavePatch, usableLiveKey, type LiveConfig } from "./live/live-config.ts";
 import { setAiCatalogForTesting } from "./ai-model-resolver.ts";
 import { VENDOR_BUNDLES, type VendorBundle } from "./model-catalog/capability-bundles.ts";
 import { domesticLiveProvider } from "../shared/live-providers.ts";
@@ -12,17 +12,29 @@ const aggregateWithRealtime = (): VendorBundle[] => [{
   id: "mengbot", name: "MengBot", keyUrl: "", docsUrl: "",
   capabilities: { realtime: { baseUrl: "wss://gw.example/v1/realtime", model: "live-one", auth: "bearer" } },
 }, ...VENDOR_BUNDLES];
-import { LIVE_IDLE_MINUTES_DEFAULT, liveCallEndpoint, liveCallKey, liveCallSettings, liveSettingsFor, liveSettingsForClient, liveSetupProblem, pinnedCallTarget } from "./live/live-settings.ts";
+import { LIVE_IDLE_MINUTES_DEFAULT, liveCallEndpoint, liveCallKey, liveCallSettings, liveSettingsFor, liveSettingsForClient, liveSetupProblem, pinnedCallTarget, setPinnedLiveModelCatalog } from "./live/live-settings.ts";
 
 describe("live settings", () => {
   it("defaults to a 5 minute idle hang-up and reading typed replies, with no key", () => {
     expect(LIVE_IDLE_MINUTES_DEFAULT).toBe(5);
-    expect(liveSettingsFor({} as AppConfig)).toEqual({ configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 });
+    expect(liveSettingsFor({} as AppConfig)).toEqual({ configured: false, voice: "", readTypedReplies: true, idleMinutes: 5, callFollowUp: "steer" });
+  });
+
+  it("treats a missing or legacy callFollowUp as steer and keeps an explicit queue choice", () => {
+    expect(liveSettingsFor({ live: {} } as AppConfig).callFollowUp).toBe("steer");
+    expect(liveSettingsFor({ live: { callFollowUp: "queue" } } as AppConfig).callFollowUp).toBe("queue");
+    expect(liveSettingsFor({ live: { callFollowUp: "steer" } } as AppConfig).callFollowUp).toBe("steer");
+    // Saving the setting survives the whole-patch builder untouched; unrelated saves do not invent the field.
+    expect(liveSavePatch({}, { callFollowUp: "queue" })).toEqual({ callFollowUp: "queue" });
+    expect(liveSavePatch({ callFollowUp: "steer" }, { readTypedReplies: false })).toEqual({ readTypedReplies: false });
+    expect(liveConfigSchema.safeParse({ callFollowUp: "queue" }).success).toBe(true);
+    expect(liveConfigSchema.safeParse({ callFollowUp: "steer" }).success).toBe(true);
+    expect(liveConfigSchema.safeParse({ callFollowUp: "other" }).success).toBe(false);
   });
 
   it("reports saved values and where the key comes from, never the key", () => {
     const settings = liveSettingsFor({ live: { key: "sk-test", voice: "sol", readTypedReplies: false, idleMinutes: 12 } } as AppConfig);
-    expect(settings).toEqual({ configured: true, keySource: "live", voice: "sol", readTypedReplies: false, idleMinutes: 12 });
+    expect(settings).toEqual({ configured: true, keySource: "live", voice: "sol", readTypedReplies: false, idleMinutes: 12, callFollowUp: "steer" });
     expect(JSON.stringify(settings)).not.toContain("sk-test");
   });
 });
@@ -46,7 +58,7 @@ describe("the key a Live call uses", () => {
     const others = { imageGen: { key: "sk-image" }, openaiCompat: { key: "sk-compat" }, openrouter: { key: "sk-or" }, xai: { key: "xai-key" } } as AppConfig;
     expect(liveCallKey(others)).toBeNull();
     expect(liveCallKey({ ...others, openai: { key: " " } })).toBeNull();
-    expect(liveSettingsFor(others)).toEqual({ configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 });
+    expect(liveSettingsFor(others)).toEqual({ configured: false, voice: "", readTypedReplies: true, idleMinutes: 5, callFollowUp: "steer" });
   });
 });
 
@@ -86,7 +98,7 @@ describe("Live calls through Azure OpenAI", () => {
 
   it("tell a caller without the admin scope the service, not which resource", () => {
     const client = liveSettingsForClient(liveSettingsFor({ live: { ...azure, key: "azure-secret", keyFor } } as AppConfig));
-    expect(client).toEqual({ configured: true, keySource: "live", provider: "azure", voice: "", readTypedReplies: true, idleMinutes: 5 });
+    expect(client).toEqual({ configured: true, keySource: "live", provider: "azure", voice: "", readTypedReplies: true, idleMinutes: 5, callFollowUp: "steer" });
     expect(JSON.stringify(client)).not.toContain("my-res");
     expect(JSON.stringify(client)).not.toContain("live-prod");
   });
@@ -295,6 +307,87 @@ describe("a call pinned to one of the person's own instances", () => {
       const cfg = pinned(broken);
       expect(pinnedCallTarget(cfg, env), JSON.stringify(broken)).toBeNull();
       expect(liveSetupProblem(cfg), JSON.stringify(broken)).toContain("实例不可用");
+    }
+  });
+
+  it("dials a custom openai-compatible model only when it is typed realtime, while legacy pins with no modelTypes map still work", () => {
+    const typed = pinned();
+    typed.instances!.mine.config = { ...(typed.instances!.mine.config as object), model: "qwen3-omni-realtime" };
+    typed.instances!.mine.modelTypes = { "qwen3-omni-realtime": "realtime", "plain-chat": "chat" };
+    expect(pinnedCallTarget(typed, env)).toEqual({ instanceId: "mine", baseUrl: "https://rt.example/v1", key: "sk-mine", model: "qwen3-omni-realtime" });
+    expect(liveCallEndpoint(typed, env)).toEqual({ provider: "openai", apiBase: "https://rt.example/v1", model: "qwen3-omni-realtime" });
+    expect(liveCallKey(typed) && pinnedCallTarget(typed, env)?.key).toBe("sk-mine");
+
+    // Once an instance carries typed overrides, the pinned model must be explicitly realtime; explicit chat or absent (chat default) is rejected.
+    typed.instances!.mine.modelTypes = { "qwen3-omni-realtime": "chat" };
+    expect(pinnedCallTarget(typed, env)).toBeNull();
+    typed.instances!.mine.modelTypes = { "plain-chat": "realtime" };
+    expect(pinnedCallTarget(typed, env)).toBeNull();
+  });
+
+  it("never dials a realtime-typed pin on an unsupported driver or built-in non-realtime preset", () => {
+    const wrongDriver = pinned();
+    wrongDriver.instances!.mine.driver = "claudeAgent";
+    wrongDriver.instances!.mine.modelTypes = { "qwen3-omni-realtime": "realtime" };
+    expect(pinnedCallTarget(wrongDriver, env)).toBeNull();
+    expect(liveSetupProblem(wrongDriver)).not.toBeNull();
+
+    const aggregator = pinned();
+    aggregator.instances!.openrouter = { ...aggregator.instances!.mine, displayName: "OpenRouter", modelTypes: { "qwen3-omni-realtime": "realtime" } };
+    delete aggregator.instances!.mine;
+    aggregator.ai!.caps!.call = { mode: "fixed", modelId: "own:openrouter/qwen3-omni-realtime" };
+    expect(pinnedCallTarget(aggregator, env)).toBeNull();
+  });
+
+  it("keeps an empty modelTypes:{} marker strict and ignores orphan keys no longer offered by the saved configuration", () => {
+    const typed = pinned();
+    typed.instances!.mine.config = { ...(typed.instances!.mine.config as object), model: "qwen3-omni-realtime" };
+    // Deleting the last override leaves {}: no pin is grandfathered as legacy once governance exists.
+    typed.instances!.mine.modelTypes = {};
+    expect(pinnedCallTarget(typed, env)).toBeNull();
+    expect(liveSetupProblem(typed)).not.toBeNull();
+
+    // A realtime key for a model the instance no longer offers (not default, not extra) is ignored.
+    typed.instances!.mine.modelTypes = { "qwen3-omni-realtime": "realtime" };
+    typed.instances!.mine.config = { ...(typed.instances!.mine.config as object), model: "some-chat-model" };
+    expect(pinnedCallTarget(typed, env)).toBeNull();
+    typed.instances!.mine.disabledModels = ["qwen3-omni-realtime"];
+    typed.instances!.mine.extraModels = ["qwen3-omni-realtime"];
+    expect(pinnedCallTarget(typed, env)).toBeNull();
+    typed.instances!.mine.disabledModels = [];
+    expect(pinnedCallTarget(typed, env)).toMatchObject({ instanceId: "mine", model: "qwen3-omni-realtime", key: "sk-mine" });
+
+    // Legacy data without any modelTypes map remains on the old permissive path (already covered above without the map).
+    const legacy = pinned();
+    expect(legacy.instances!.mine.modelTypes).toBeUndefined();
+    expect(pinnedCallTarget(legacy, env)).toMatchObject({ instanceId: "mine", model: "qwen3-omni-realtime" });
+  });
+
+  it("dials a registry-discovered realtime model saved in typedModels and stops once the live catalog drops it", () => {
+    const cfg = pinned({ model: "plain-chat" });
+    const entry = cfg.instances!.mine;
+    entry.modelTypes = { "qwen3-omni-realtime": "realtime" };
+    entry.typedModels = ["qwen3-omni-realtime"];
+    let live = ["plain-chat", "qwen3-omni-realtime"];
+    setPinnedLiveModelCatalog(() => live);
+    try {
+      // Neither default nor extraModels: the validated typedModels snapshot is what makes this registry model callable.
+      expect(entry.config).toEqual({ url: "https://rt.example", apiKeyEnv: "MINE_RT_KEY", model: "plain-chat" });
+      expect(entry.extraModels).toBeUndefined();
+      expect(pinnedCallTarget(cfg, env)).toMatchObject({ instanceId: "mine", baseUrl: "https://rt.example/v1", key: "sk-mine", model: "qwen3-omni-realtime" });
+
+      live = ["plain-chat"];
+      expect(pinnedCallTarget(cfg, env)).toBeNull();
+
+      // A snapshot without an explicit declaration is never enough either.
+      live = ["plain-chat", "qwen3-omni-realtime"];
+      entry.modelTypes = {};
+      expect(pinnedCallTarget(cfg, env)).toBeNull();
+      entry.modelTypes = { "qwen3-omni-realtime": "realtime" };
+      entry.typedModels = [];
+      expect(pinnedCallTarget(cfg, env)).toBeNull();
+    } finally {
+      setPinnedLiveModelCatalog(null);
     }
   });
 });

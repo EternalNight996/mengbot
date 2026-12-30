@@ -34,6 +34,31 @@ function candidates(kind: IconKind, id: string): string[] {
   return avatar ? [`${MARKET_ORIGIN}${avatar}`] : [];
 }
 
+/**
+ * The avatar the market's v1 API names for a template this build's MARKET_AVATARS does not know yet (for example
+ * staff templates published through the admin console after the app shipped). MARKET_AVATARS is generated from the
+ * curated data at build time, so an item added later falls back to the live catalog: `avatar` is an absolute URL
+ * (or a same-origin /assets/avatars/ path). Anything else is ignored, exactly like a missing icon.
+ */
+async function liveAvatar(fetcher: typeof fetch, kind: IconKind, id: string): Promise<string[]> {
+  try {
+    const response = await fetcher(`${MARKET_ORIGIN}/api/v1/market/items/${kind}/${encodeURIComponent(id)}`, {
+      redirect: "follow",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      headers: { accept: "application/json", "user-agent": "MengBotMarketIcons/1.0" },
+    });
+    if (!response.ok) return [];
+    const body = (await response.json()) as { avatar?: unknown } | null;
+    const avatar = typeof body?.avatar === "string" ? body.avatar.trim() : "";
+    if (!avatar || avatar.startsWith("data:")) return [];
+    if (avatar.startsWith("/assets/avatars/")) return [`${MARKET_ORIGIN}${avatar}`];
+    if (avatar.startsWith("https://")) return [avatar];
+    return [];
+  } catch {
+    return [];
+  }
+}
+
 export function createMarketIconRoute({ dataDir, fetcher = fetch, now = Date.now }: MarketIconDeps): RouteHandler {
   const dir = join(dataDir, "market-icons");
   const misses = new Map<string, number>();
@@ -56,7 +81,11 @@ export function createMarketIconRoute({ dataDir, fetcher = fetch, now = Date.now
     const missedAt = misses.get(key);
     if (missedAt !== undefined && now() - missedAt < MISS_TTL_MS) return json(res, 404, { error: "no icon" });
 
-    for (const target of candidates(kind, id)) {
+    const targets = candidates(kind, id);
+    // Not in the generated map: ask the market's v1 API which avatar the item carries (new staff / teams / workflows).
+    if (targets.length === 0 && kind !== "apps" && kind !== "mcp") targets.push(...(await liveAvatar(fetcher, kind, id)));
+
+    for (const target of targets) {
       try {
         const response = await fetcher(target, {
           redirect: "follow",

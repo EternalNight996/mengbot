@@ -57,6 +57,26 @@ describe("Windows owned CUA host", () => {
     expect(fixture.hosts[0].uniffiDestroy).toHaveBeenCalledOnce();
   });
 
+  it("uses the exact MCP launch contract returned by the newer SDK", async () => {
+    const executable = join(fixture.home, "cua-driver-background.exe");
+    fixture.start.mockResolvedValueOnce({
+      ...connection,
+      driverVersion: "0.76.7",
+      mcp: {
+        command: executable,
+        args: ["mcp", "--embedded", "--socket", connection.socketPath, "--host-bundle-id", "com.mengbot.app"],
+        environment: [{ name: "CUA_DRIVER_EMBEDDED", value: "1" }],
+      },
+    });
+    await expect(cua.startCua()).resolves.toMatchObject({
+      mode: "embedded",
+      mcpCommand: executable,
+      mcpArgs: ["mcp", "--embedded", "--socket", connection.socketPath, "--host-bundle-id", "com.mengbot.app"],
+      mcpEnv: { CUA_DRIVER_RS_TELEMETRY_ENABLED: "0", CUA_DRIVER_EMBEDDED: "1" },
+    });
+    await cua.stopCua();
+  });
+
   it("reports a failed host instead of launching or attaching to an unowned daemon", async () => {
     fixture.start.mockRejectedValue(new Error("fixture start failed"));
     await expect(cua.startCua()).resolves.toMatchObject({

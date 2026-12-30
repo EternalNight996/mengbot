@@ -10,6 +10,7 @@ import { OpenAtLoginRow } from "./OpenAtLoginRow";
 import { DefaultBotSidebarRow } from "./DefaultBotControls";
 import { TalkShortcutRow } from "./TalkShortcutRow";
 import { AttachmentStorageSettings } from "./AttachmentStorageSettings";
+import { ScreenRecordingSettings } from "./ScreenRecordingSettings";
 import { DiagnosticsRow } from "./DiagnosticsRow";
 import { LocalComputerSection } from "./LocalComputerSection";
 import { PeopleSection } from "./PeopleSection";
@@ -86,6 +87,7 @@ export function SimpleGeneralPage({ has, onLooks }: { has: Has; onLooks: () => v
           </SettingsRows>
         </SettingsGroup>
       )}
+      {has("screenRecording") && <div data-settings-block="screenRecording" className="scroll-mt-4"><ScreenRecordingSettings /></div>}
       {has("import") && <SettingsGroup label={t("settings.section.import")} block="import"><AdminOnly><ImportSettings /></AdminOnly></SettingsGroup>}
       {has("organization") && <SettingsGroup label={t("settings.section.organization")} block="organization"><OrganizationSettings /></SettingsGroup>}
       {has("activity") && <SettingsGroup label={t("settings.section.activity")} block="activity"><ActivitySection /></SettingsGroup>}

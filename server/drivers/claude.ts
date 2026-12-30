@@ -36,7 +36,7 @@ import type {
   TextGenerationOptions,
 } from "../contracts.ts";
 import { appMountFor, customServerGate, gateQueryTools, gateServer } from "../mcp/mcp-gate-config.ts";
-import { canUseMcpServer } from "../../shared/tool-scope.ts";
+import { canUseMcpServer, parseToolScope } from "../../shared/tool-scope.ts";
 import { assertToolScopeSupported } from "../../shared/tool-scope-support.ts";
 import { newEventId, newId } from "../contracts.ts";
 import { askInputSummary, commandSummary, toolDetailPreview } from "../tool/tool-summary.ts";
@@ -971,7 +971,21 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
 
     const sendTurn = async (turn: SendTurnInput, logicalTurnId?: string) => {
       if (startupModelRefresh) await startupModelRefresh;
-      turn = { ...turn, toolScope: assertToolScopeSupported(DRIVER_KIND, turn.toolScope) };
+      // A work-mode turn carries its own native tool list (chat: WebSearch+WebFetch, minimal: Bash+Read). The effective
+      // toolScope was intersected with the owner's selection by the runtime and allows native tools only; the list is
+      // applied below as Claude's `--tools`, and the scope keeps every external MCP mount out. Ordinary turns keep
+      // the existing native-selection refusal.
+      const workModeTools = turn.workModeTools;
+      if (workModeTools !== undefined) {
+        const parsedScope = parseToolScope(turn.toolScope);
+        if (!parsedScope.ok) throw new Error(parsedScope.error);
+        if (parsedScope.scope?.allow?.some((selector) => { const name = selector.startsWith("native:") ? selector.slice(7) : ""; return name !== "*" && !workModeTools.includes(name); })) {
+          throw new Error("A work mode may only allow native tools from its own list.");
+        }
+        turn = { ...turn, toolScope: parsedScope.scope };
+      } else {
+        turn = { ...turn, toolScope: assertToolScopeSupported(DRIVER_KIND, turn.toolScope) };
+      }
       if (config.managedModels && (!turn.model || !config.managedModels.includes(turn.model))) throw new Error("This model is not assigned to this workspace.");
       if (config.requireApiKey && !input.environment.ANTHROPIC_API_KEY) throw new Error(NO_ANTHROPIC_KEY);
       if (config.managed && (!turn.model || turn.model.includes("::") || !config.configDir ||
@@ -1022,8 +1036,15 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       if (turn.guestConfined && permissionMode !== "default") {
         throw new Error("A guest's turn on this Cloud runs only in Ask.");
       }
-      if (turn.guestConfined) args.push("--restricted", "--tools", GUEST_CLAUDE_TOOLS.join(","));
-      else if (config.tools !== undefined) args.push("--tools", config.tools.join(","));
+      if (turn.guestConfined) {
+        // A guest keeps only what its guest list and the work mode both allow.
+        const guestTools = workModeTools === undefined ? GUEST_CLAUDE_TOOLS : GUEST_CLAUDE_TOOLS.filter((tool) => workModeTools.includes(tool));
+        args.push("--restricted", "--tools", guestTools.join(","));
+      } else if (workModeTools !== undefined) {
+        // Instance-level tools remain an outer ceiling: a mode never widens them.
+        const modeTools = config.tools === undefined ? workModeTools : workModeTools.filter((tool) => config.tools!.includes(tool));
+        args.push("--tools", modeTools.join(","));
+      } else if (config.tools !== undefined) args.push("--tools", config.tools.join(","));
       const turnEnvironment = environment();
       await ensureCliVersion(turnEnvironment);
       if (turn.guestConfined && !claudeCliSupports(cliVersion, "--restricted")) {

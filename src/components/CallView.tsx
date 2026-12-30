@@ -21,6 +21,8 @@ import { usePushToTalk } from "@/lib/push-to-talk";
 import { BotAvatar } from "./Avatar";
 import { navigateThreadMenu } from "./BotProjects";
 import { LiveKeyNeeded } from "./LiveKeyNeeded";
+import { HotkeyTooltip, useHotkeyTip } from "./HotkeyTooltip";
+import { jarvisHotkeyKeys } from "@/lib/jarvis-hotkey";
 import { liveLineHeldElsewhere } from "./LiveCallBar";
 import { isRoutineApproval, isSkillApproval, pendingApprovals, spokenApprovalPrompt } from "./PendingApproval";
 import { callStarted } from "@/lib/product-events";
@@ -135,6 +137,9 @@ export function CallTargetButton({
   const helpId = useId();
   const menuId = useId();
   const keyId = useId();
+  // Only the entry that really starts a Live call (which the shortcut also starts and floats) carries the shortcut hint.
+  const hotkeyTip = useHotkeyTip(liveCapable && liveMode && !active && !liveElsewhere && !unavailable && !startPrompt);
+  const hotkeyCap = jarvisHotkeyKeys(hotkeyTip.enabled ? hotkeyTip.hotkey : null);
   const elsewhereName = liveElsewhere ? state.bots.find((candidate) => candidate.id === media.botId)?.name : undefined;
   const composer = placement === "composer";
   const round = Boolean(fill) || Boolean(inverse) || placement === "panel";
@@ -233,6 +238,7 @@ export function CallTargetButton({
     <div ref={rootRef} className="relative flex items-center gap-0.5">
       <button
         ref={buttonRef}
+        {...hotkeyTip.hoverProps}
         disabled={liveElsewhere || (onLiveCall && media.phase === "ending")}
         onClick={() => {
           if (onLiveCall) {
@@ -254,7 +260,9 @@ export function CallTargetButton({
         aria-expanded={unavailable ? helpOpen : startPrompt ? true : undefined}
         aria-controls={unavailable ? helpId : startPrompt ? keyId : undefined}
         aria-label={label}
-        title={label}
+        aria-describedby={hotkeyTip.describedBy}
+        aria-keyshortcuts={hotkeyCap.kind === "keys" ? hotkeyCap.accelerator : undefined}
+        title={hotkeyTip.enabled ? undefined : label}
         data-call-button={placement}
         style={fill && !active ? { backgroundColor: fill, color: ink } : undefined}
         className={cn(
@@ -285,6 +293,7 @@ export function CallTargetButton({
           <span className="absolute right-1 top-1 size-1.5 rounded-full bg-warning ring-2 ring-app" aria-hidden="true" />
         )}
       </button>
+      <HotkeyTooltip id={hotkeyTip.tooltipId} open={hotkeyTip.open} hotkey={hotkeyTip.hotkey} variant="call" placement={composer ? "top" : "bottom"} align="end" />
       {canLive && !round && (
         <button
           ref={chevronRef}

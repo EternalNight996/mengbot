@@ -1,20 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Image as ImageIcon, LockKeyhole, MessageSquare, Mic, Phone, ScanSearch, Sparkles, Video } from "lucide-react";
+import { ChevronDown, Image as ImageIcon, LockKeyhole, MessageSquare, Mic, Phone, ScanSearch, Sparkles, Video, Volume2 } from "lucide-react";
 
 import { api, useStore } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import type { AiCatalogResponse } from "@/lib/ai-capabilities";
+import { catalogRows, type AiCatalogResponse } from "@/lib/ai-capabilities";
 import type { AiCapabilityId } from "../../shared/ai-settings";
 import type { LocaleKey } from "@/locales";
+import { speechRouteText, useSpeechRouting, type SpeechRouteStatus } from "@/lib/speech-routing";
 
-const ORDER: readonly AiCapabilityId[] = ["chat", "image", "video", "call", "voice", "judge"];
+const ORDER: readonly AiCapabilityId[] = ["chat", "image", "video", "call", "tts", "asr", "judge"];
 const LABEL: Record<AiCapabilityId, LocaleKey> = {
   chat: "settings.ai.capability.chat",
   image: "settings.ai.capability.image",
   video: "settings.ai.capability.video",
   call: "settings.ai.capability.call",
-  voice: "settings.ai.capability.voice",
+  tts: "settings.ai.capability.tts",
+  asr: "settings.ai.capability.asr",
   judge: "settings.ai.capability.judge",
 };
 const ICON = {
@@ -22,7 +24,8 @@ const ICON = {
   image: ImageIcon,
   video: Video,
   call: Phone,
-  voice: Mic,
+  tts: Volume2,
+  asr: Mic,
   judge: ScanSearch,
 };
 
@@ -37,6 +40,7 @@ export function CapabilityModelsMenu() {
   const [catalog, setCatalog] = useState<AiCatalogResponse | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const force = Boolean(state.config?.ai?.takeover && state.config.ai.forceTakeover);
+  const routing = useSpeechRouting(state.config);
 
   useEffect(() => {
     void Promise.resolve(api<AiCatalogResponse>("/api/ai-models"))
@@ -64,14 +68,39 @@ export function CapabilityModelsMenu() {
     const out = new Map<string, string>();
     const caps = catalog?.capabilities;
     if (!caps) return out;
-    for (const list of [caps.chat, caps.image, caps.video, caps.call, caps.judge]) {
-      for (const entry of list ?? []) out.set(entry.id, entry.label || entry.model);
+    // Canonical tts/asr shelves, with the legacy nested `voice` response read only when a new key is absent.
+    for (const capability of ORDER) {
+      for (const entry of catalogRows(caps, capability)) out.set(entry.id, entry.label || entry.model);
     }
-    for (const entry of [...(caps.voice?.tts ?? []), ...(caps.voice?.asr ?? [])]) out.set(entry.id, entry.label || entry.model);
     return out;
   }, [catalog]);
 
-  const rows = ORDER.map((capability) => {
+  const routeValue = (route: SpeechRouteStatus | null) => !route
+    ? t("speech.route.notDetected")
+    : route.ready
+      ? speechRouteText(route)
+      : route.reason || speechRouteText(route);
+  type CapabilityRow = { key: string; capability: AiCapabilityId; label: string; value: string; title?: string; brand: boolean; forced: boolean; icon?: typeof Mic };
+  const rows: CapabilityRow[] = [];
+  for (const capability of ORDER) {
+    // Read aloud and voice input are their own rows and read their actual routes. Neither is emitted twice.
+    if (capability === "tts") {
+      rows.push({ key: "tts", capability, label: t("chat.capabilityRow.tts"), value: routeValue(routing.tts), title: routing.tts?.reason, brand: routing.tts?.source === "mb", forced: false, icon: Volume2 });
+      continue;
+    }
+    if (capability === "asr") {
+      rows.push({ key: "asr", capability, label: t("chat.capabilityRow.asr"), value: routeValue(routing.asr), title: routing.asr?.reason, brand: routing.asr?.source === "mb", forced: false, icon: Mic });
+      continue;
+    }
+    if (capability === "call" && routing.call) {
+      const call = routing.call;
+      rows.push({
+        key: "call", capability, label: t("chat.capabilityRow.call"),
+        value: `${call.platformLabel}${call.model ? ` · ${call.model}` : ""}`, title: call.reason,
+        brand: call.source === "mb", forced: false, icon: Phone,
+      });
+      continue;
+    }
     const choice = state.config?.ai?.caps?.[capability];
     const fixed = choice?.mode === "fixed" ? choice.modelId : undefined;
     const assigned = state.config?.ai?.assigned?.[capability];
@@ -82,8 +111,8 @@ export function CapabilityModelsMenu() {
         : force
           ? t("chat.forceTakeoverModel")
           : t("settings.ai.auto");
-    return { capability, label, forced: force };
-  });
+    rows.push({ key: capability, capability, label: t(LABEL[capability]), value: label, forced: force, brand: force });
+  }
 
   return (
     <div ref={root} className="relative shrink-0">
@@ -103,15 +132,16 @@ export function CapabilityModelsMenu() {
         <div
           role="listbox"
           style={{ backgroundColor: "var(--color-app)" }}
-          className="absolute end-0 top-full z-[90] mt-1.5 w-72 rounded-xl border border-hairline/60 p-1.5 shadow-[0_18px_50px_rgba(0,0,0,.45)]"
+          className="absolute end-0 top-full z-[90] mt-1.5 w-80 max-w-[min(22rem,calc(100vw-1rem))] rounded-xl border border-hairline/60 p-1.5 shadow-[0_18px_50px_rgba(0,0,0,.45)]"
         >
-          {rows.map(({ capability, label, forced }) => {
-            const Icon = ICON[capability];
+          {rows.map(({ key, capability, label, value, title, forced, brand, icon }) => {
+            const Icon = icon ?? ICON[capability];
+            const speechRow = key === "tts" || key === "asr" || key === "call";
             return (
-              <div key={capability} data-capability-row={capability} className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-raised">
+              <div key={key} data-capability-row={key} className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-raised">
                 <span className="grid size-6 shrink-0 place-items-center rounded-md bg-raised text-ink-secondary"><Icon size={13} aria-hidden="true" /></span>
-                <span className="min-w-0 flex-1 truncate text-[12px] text-ink">{t(LABEL[capability])}</span>
-                <span className={cn("max-w-36 shrink-0 truncate text-[11px]", forced ? "text-accent-text" : "text-ink-tertiary")} title={label}>{label}</span>
+                <span className="min-w-0 flex-1 truncate text-[12px] text-ink">{speechRow ? label : t(LABEL[capability])}</span>
+                <span dir="ltr" className={cn("min-w-0 text-end text-[11px] leading-4", speechRow ? "max-w-[62%] break-all" : "max-w-36 shrink-0 truncate", brand || forced ? "text-accent-text" : "text-ink-tertiary")} title={title || value}>{value}</span>
               </div>
             );
           })}

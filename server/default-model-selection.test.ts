@@ -3,7 +3,7 @@ import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
 import type { EngineAccess, ModelCatalog, ModelSelection, ProviderSnapshot } from "./contracts.ts";
-import { readyToRun, selectDefaultModelSelection, withInstanceConfig, withNewBotEffort, type SelectableInstance } from "./default/default-model-selection.ts";
+import { readyToRun, selectDefaultModelSelection, withEnabledModelCatalog, withInstanceConfig, withNewBotEffort, type SelectableInstance } from "./default/default-model-selection.ts";
 import { ManagedDesktopPolicy } from "./managed/managed-policy.ts";
 
 const codex = {
@@ -240,6 +240,52 @@ describe("new bot default model selection while enrolled in an organisation", ()
   });
 });
 
+describe("automatic chat selection respects declared model types", () => {
+  const custom = (defaultModel: string, ids: string[], driverKind = "openai-compat") => ({
+    instanceId: "custom", driverKind, access: "api" as const,
+    snapshot: { state: "available", authenticated: true } satisfies ProviderSnapshot,
+    models: { default: defaultModel, options: ids.map((id) => ({ id, label: id })) },
+  });
+  const configured = (defaultModel: string, ids: string[], modelTypes: Record<string, "chat" | "realtime">, driverKind = "openai-compat") =>
+    withInstanceConfig([custom(defaultModel, ids, driverKind)], { custom: { driver: driverKind, access: "api", modelTypes } });
+
+  it("attaches effective type metadata to typed candidates and keeps legacy instances unchanged", () => {
+    const typed = configured("rt", ["rt", "chat"], { rt: "realtime", chat: "chat" });
+    expect(typed[0]!.models.options).toEqual([
+      expect.objectContaining({ id: "rt", modelType: "realtime", declaredType: "realtime", typeSource: "declared", routable: true }),
+      expect.objectContaining({ id: "chat", modelType: "chat", declaredType: "chat", typeSource: "declared", routable: true }),
+    ]);
+    expect((typed[0] as { modelTypes?: Record<string, string> }).modelTypes).toEqual({ rt: "realtime", chat: "chat" });
+    const legacy = withInstanceConfig([custom("legacy-default", ["legacy-default", "legacy-other"])], { custom: { driver: "openai-compat" } });
+    expect(legacy[0]!.models.options[0]).toEqual({ id: "legacy-default", label: "legacy-default" });
+    expect((legacy[0] as { modelTypes?: Record<string, string> }).modelTypes).toBeUndefined();
+    expect(selectDefaultModelSelection(legacy)).toEqual({ instanceId: "custom", model: "legacy-default" });
+  });
+
+  it("skips a realtime default and picks the first effective-chat option", () => {
+    const typed = configured("rt", ["rt", "chat"], { rt: "realtime", chat: "chat" });
+    expect(selectDefaultModelSelection(typed)).toEqual({ instanceId: "custom", model: "chat" });
+    const enabled = withEnabledModelCatalog(typed[0]!);
+    expect(enabled.models.default).toBe("chat");
+    expect(enabled.models.options.map((option) => option.id)).toEqual(["chat"]);
+  });
+
+  it("returns no automatic default when every model is realtime or an unsupported chat declaration", () => {
+    expect(selectDefaultModelSelection(configured("rt", ["rt"], { rt: "realtime" }))).toEqual({ instanceId: "", model: "" });
+    // Hand-edited realtime declaration on a non-openai-compatible driver is unroutable and never falls back to chat.
+    expect(selectDefaultModelSelection(configured("m", ["m"], { m: "realtime" }, "claudeAgent"))).toEqual({ instanceId: "", model: "" });
+    expect(withEnabledModelCatalog(configured("rt", ["rt"], { rt: "realtime" })[0]!).models).toEqual({ default: "", options: [] });
+  });
+
+  it("rejects a saved/preferred realtime model and accepts only a chat model", () => {
+    const typed = configured("rt", ["rt", "chat"], { rt: "realtime", chat: "chat" });
+    expect(selectDefaultModelSelection(typed, { instanceId: "custom", model: "rt" })).toEqual({ instanceId: "", model: "" });
+    expect(selectDefaultModelSelection(typed, { instanceId: "custom", model: "chat" })).toEqual({ instanceId: "custom", model: "chat" });
+    // A typed instance with an explicit chat default still picks that chat default.
+    expect(selectDefaultModelSelection(configured("chat", ["rt", "chat"], { rt: "realtime", chat: "chat" }))).toEqual({ instanceId: "custom", model: "chat" });
+  });
+});
+
 // The server's own wiring, not a copy: run index.ts's actual defaultSelection
 // and policyModelRefusal against a synthetic registry, enrolment and policy.
 describe("new bot default model selection wiring in index.ts", () => {
@@ -366,4 +412,3 @@ describe("a hidden provider", () => {
     expect(withInstanceConfig(instances, { hermes: { driver: "fake" } }).map((instance) => instance.instanceId)).toEqual(["claude", "hermes"]);
   });
 });
-

@@ -67,6 +67,34 @@ describe("a bot's backup models", () => {
     const markup = renderToStaticMarkup(createElement(FallbackChain, { bot: bot([{ instanceId: "codex", model: "gpt-old" }]), onChange: vi.fn() }));
     expect(markup).toMatch(/aria-label="Model for Codex"[^>]*>.*<option value="gpt-old" selected="">gpt-old<\/option>/);
   });
+
+  it("offers only chat models as new chat backups and marks a saved realtime backup unavailable", () => {
+    const gateway = {
+      ...engine("gateway", "Gateway", ["gpt-live", "gpt-chat"]),
+      models: { default: "gpt-live", options: [
+        { id: "gpt-live", label: "GPT Live", modelType: "realtime", declaredType: "realtime", typeSource: "declared", availableTypes: ["chat", "realtime"], routable: true },
+        { id: "gpt-chat", label: "GPT Chat", modelType: "chat", typeSource: "adapter", availableTypes: ["chat", "realtime"], routable: true },
+      ] },
+    } as unknown as InstanceInfo;
+    instances.push(gateway);
+    const saved = renderToStaticMarkup(createElement(FallbackChain, { bot: bot([{ instanceId: "gateway", model: "gpt-live" }]), onChange: vi.fn() }));
+    const picker = saved.match(/<select[^>]*aria-label="Model for Gateway"[^>]*>(.*?)<\/select>/)?.[1] ?? "";
+    expect(picker).toContain('<option value="gpt-chat">GPT Chat</option>');
+    expect(picker.match(/<option[^>]*value="gpt-live"[^>]*>/g)).toHaveLength(1);
+    expect(picker).toMatch(/<option value="gpt-live"[^>]*selected=""[^>]*>GPT Live · Unavailable · not a chat model<\/option>/);
+    // With an empty chain the provider is still addable because it has a chat model; its realtime default is not picked.
+    const onChange = vi.fn();
+    const tree = FallbackChain({ bot: bot([]), onChange });
+    const visit = (node: ReactNode): { props: { onChange?: (event: { target: { value: string } }) => void } } | undefined => {
+      if (Array.isArray(node)) return node.map(visit).find(Boolean) as never;
+      if (!isValidElement(node)) return undefined;
+      const props = node.props as { "aria-label"?: string; children?: ReactNode };
+      return props["aria-label"] === "Add a backup AI" ? node as never : visit(props.children);
+    };
+    visit(tree)!.props.onChange!({ target: { value: "gateway" } });
+    expect(onChange).toHaveBeenCalledWith([{ instanceId: "gateway", model: "gpt-chat" }]);
+    instances.pop();
+  });
 });
 
 describe("the bot's model in Bot settings", () => {

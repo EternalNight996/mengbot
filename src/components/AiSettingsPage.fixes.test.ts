@@ -30,7 +30,8 @@ const catalog = {
       row("mb:hy-realtime-2-0", "call", { label: "HY Realtime 2.0" }),
       row("mb:mengbot-realtime", "call", { label: "MengBot Realtime", available: false, reason: "上游未开通" }),
     ],
-    voice: { tts: [row("mb:minimax-speech-2-8-hd", "tts", { label: "MiniMax Speech" })], asr: [] },
+    tts: [row("mb:minimax-speech-2-8-hd", "tts", { label: "MiniMax Speech" })],
+    asr: [],
     judge: [row("mb:deepseek-v4-1-flash", "judge", { label: "DeepSeek V4.1 Flash" })],
   },
   recent: [],
@@ -251,7 +252,8 @@ describe("a capability whose pinned model is off", () => {
     expect(fx.writes[0]).toMatchObject({ takeover: true, caps: { image: { mode: "auto" } } });
     await vi.waitFor(() => expect(text()).toContain("Pictures Automatic (recommended)"));
     expect(text()).not.toContain("The model you picked is unavailable");
-    expect(text()).not.toContain("GPT Image 2");
+    // The unified registry may list the live "GPT Image 2.6 Flare" aggregate offer by name; the stale
+    // pin itself is checked through the persisted auto repair and the absent unavailable warning.
     // The chosen automatic model is one of the usable aggregate picture models, and the warning/undo
     // affordance for a stale pin is gone.
     expect(text()).toContain("Seedream 5.5 (MengBot aggregate)");
@@ -282,6 +284,35 @@ describe("what a picker may offer", () => {
     expect(closedRow("mb:doubao-seedance-2-5")).toBeNull();
     flushSync(() => group.click());
     expect(closedRow("mb:doubao-seedance-2-5")?.textContent).toContain("上游未开通");
+  });
+
+  it("shows the real upstream refusal for a non-applicable video row, not its generic readiness explanation", async () => {
+    const denied = "上游鉴权失败（HTTP 401）";
+    const generic = "该能力由本地适配器直连或不适用网关路由诊断，尚未接入模型级实测就绪";
+    const id = "mb:doubao-seedance-2-5-flash-261115";
+    const shelf = {
+      origin: "aggregate",
+      capabilities: {
+        ...catalog.capabilities,
+        video: [{
+          id, model: "doubao-seedance-2-5-flash-261115", label: "Seedance 2.5 Flash", provider: "MengBot 聚合", operation: "video",
+          price: "¥0.20/秒", available: false, availabilityReason: denied, reason: denied, availabilityScope: "catalog",
+          upstreamHealth: { scope: "capability_probe", capability: "video", probeStatus: "blocked", status: "blocked", healthChecked: true, httpStatus: 403, reason: denied, modelProbe: null },
+          readiness: { state: "unknown", applicable: false, routeReady: null, reason: generic, reasonCodes: ["not_gateway_routed"], recent: { windowHours: 24, success: null, error: null }, observedAt: null, stale: false, source: "not_applicable" },
+        }],
+      },
+    };
+    render(baseConfig(), shelf);
+    await ready();
+    await openMengbotDetail();
+    await openPicker("Video");
+    const group = host.querySelector<HTMLElement>('[role="listbox"] [data-ai-unavailable-group]')!;
+    expect(group.textContent).toContain("Not open yet (1)");
+    flushSync(() => group.click());
+    const shown = closedRow(id)?.textContent ?? "";
+    expect(shown).toContain(denied);
+    expect(shown).not.toContain(generic);
+    expect(option(id)).toBeNull();
   });
 
   it("does not list an own model whose provider was never set up", async () => {

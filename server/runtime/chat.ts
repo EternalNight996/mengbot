@@ -21,7 +21,6 @@ import { BotLogins } from "../bot/bot-logins.ts";
 import { type RequestAuth, ownerOrAdmin } from "../request-auth.ts";
 import { createDecider, deciderReady, describeDecider } from "../decider/index.ts";
 import { createExtractor, describeHelpers } from "../extractor/index.ts";
-import { transcriptionConfigured, transcriptionProvider } from "../transcribe-choice.ts";
 import { createApprovalModeSupport } from "../harness/harness-capabilities.ts";
 import { type UsageTrigger, type UsageRow, estimatePromptTokens, appendUsage, queuedTurnTrigger, usageTriggerFor } from "../usage/usage-ledger.ts";
 import { type MemberProfile } from "../host/cloud-team-host.ts";
@@ -60,8 +59,9 @@ import { VisibleSet, type FrameContext, memberFramePayload, noteSeen, frameForMe
 
 import { sharedSignIn } from "../admin/admin-activity.ts";
 import { aiSettingsView } from "../../shared/ai-settings.ts";
-import { aggregateUsableCapabilityCount, forcedChatSelection } from "../ai-model-resolver.ts";
-import { CLIENT_DRIVER_KINDS, clientEmployeeKindOf } from "../../shared/client-employee.ts";
+import { aggregateUsableCapabilityCount, forcedChatSelection, legacyVoiceSlotForConfig } from "../ai-model-resolver.ts";
+import { chatModelTypeRefusal } from "../self-model-types.ts";
+import { projectTurnEngine } from "../turn-engine-projection.ts";
 import { createUsageAttribution } from "../usage/usage-attribution.ts";
 import { ledgerCost } from "../model/model-prices.ts";
 import { operatorPrices, usageTrace, usageAccountingEnabled, planCaps, groupUsageReader, turnUsage, turnPromptBytes } from "./usage.ts";
@@ -69,7 +69,10 @@ import { noteSpend, spendState, takeSpendAlert, spendAlertText, assertWithinBudg
 import { buildSpendNotification, buildNoticeNotification, buildNotification, type Notification } from "../notify.ts";
 import { ProviderAuthSessions } from "../provider/provider-auth-sessions.ts";
 import { createMcpServersHost } from "../host/mcp-servers-host.ts";
-import { persistMcpServers, TURN_STALL_MS, TOOL_STALL_MS, toolScopeForTurn, availableSkills } from "./skills.ts";
+import { persistMcpServers, TURN_STALL_MS, TOOL_STALL_MS, toolScopeForTurn, workModeToolsForTurn, availableSkills } from "./skills.ts";
+import { parseWorkMode } from "../../shared/work-mode.ts";
+import { nativeCodingPromptForDriver } from "../../shared/work-mode-tools.ts";
+import { builtinPlaybookInstructions } from "../work-modes/playbooks.ts";
 import { botBox } from "../bot-box/boot.ts";
 import { McpOAuthManager } from "../mcp/mcp-oauth.ts";
 import { isCardOwnerLive } from "../host/mcp-sign-in-cards.ts";
@@ -126,7 +129,7 @@ import { boundedMcpChain } from "./mcp-bound.ts";
 import { type SetupConnectedApps, connectedAppsForSetup, expandSetupTurnText, setupModeActive, setupSystemPrompt } from "../setup/setup-mode.ts";
 import { ComputerControl } from "../computer/computer-control.ts";
 import { type LocalVmTarget, type ContainerComputerStatus, autoLocalVmAttachable, containerComputerStatus, containerComputerAction, perBotLocalVmTarget, SHARED_LOCAL_VM_TARGET, poolLocalVmTarget, containerComputerFrame, type Runtime, containerComputerMcp, localVmWakeAction } from "../container/container-computer.ts";
-import { type SelectableInstance, withInstanceConfig, selectDefaultModelSelection, readyToRun, withNewBotEffort } from "../default/default-model-selection.ts";
+import { type SelectableInstance, defaultChatModel, withInstanceConfig, selectDefaultModelSelection, readyToRun, withNewBotEffort } from "../default/default-model-selection.ts";
 import { newBotDefaultsSchema } from "../new-bot-defaults.ts";
 import { removedComputerInstanceIds, writeComputerEngineMoveLines, computerEngineMoveText } from "../computer/computer-engine-removal.ts";
 import { canWorkOnCloud } from "../../shared/cloud-computer.ts";
@@ -254,6 +257,7 @@ import { BOT_API_ENGINE_REFUSAL, BOT_API_TOOLS, BOT_API_PARTS, BOT_API_REFUSAL }
 import { llmThreadTitlesEnabled, generateThreadTitle } from "../thread/thread-title-generate.ts";
 import { turnStartLogLine } from "../turn/turn-log.ts";
 import { routeDirectTurn } from "../turn/turn-route.ts";
+import { pinnedRouteOr, withTurnModelOverride } from "../turn/turn-model-override.ts";
 import { assertModelVariantSupported, memberTurnSelection } from "../member-turn.ts";
 import { spokenLineFields } from "../live/live-call-record.ts";
 import { takeSetupRequest, setupTurnText } from "../setup/setup-request.ts";
@@ -314,13 +318,15 @@ import { keyStatus, keyHint, nestedKeyStatus, withoutKeyHints } from "../key/key
 import { fleetAvailable, fleetSocketPath } from "../fleet/fleet-client.ts";
 import { safetyFloorOn } from "../safety/safety-floor-gate.ts";
 import { avatarImageStatus } from "../avatar-image.ts";
-import { liveSettingsFor, liveSettingsForClient } from "../live/live-settings.ts";
+import { liveSettingsFor, liveSettingsForClient, setPinnedLiveModelCatalog } from "../live/live-settings.ts";
 import { workspaceBannerSummary } from "../routes/workspace-banner.ts";
 import { createChatApps, createChatAppsMcp } from "../routes/chat-apps.ts";
 import { createMcpConfig } from "../host/mcp-config.ts";
 import { brokerPath } from "../bot-box/broker-probe.ts";
 import * as composio from "../composio.ts";
 import * as tts from "../tts/index.ts";
+import { resolveWorkbenchTurnPolicy, workbenchConfinementRefusal, type WorkbenchTurnPolicy } from "../../shared/workbench/enforcement.ts";
+import { workbenchRegistry } from "../workbench/runtime.ts";
 import * as vps from "../vps/vps-computer.ts";
 import * as boat from "../boat.ts";
 import * as checkpoints from "../checkpoints.ts";
@@ -3022,7 +3028,7 @@ export function drainQueuedSendsNow() {
   );
 }
 
-export async function startOrQueueDirectMessage(botId: string, threadId: string, text: string, replyTo?: ReplyTarget, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, via?: "call", callId?: string, dataContext?: DataContext, app?: { context?: string; fromApp?: Message["fromApp"]; pointed?: Message["pointed"] }, mentions?: string[]) {
+export async function startOrQueueDirectMessage(botId: string, threadId: string, text: string, replyTo?: ReplyTarget, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, via?: "call", callId?: string, dataContext?: DataContext, app?: { context?: string; fromApp?: Message["fromApp"]; pointed?: Message["pointed"] }, mentions?: string[], modelOverride?: ModelSelection) {
   const decision = admit("direct", {}, {
     atCapacity: botAtThreadCapacity(botId, threadId),
     threadBusy: threadBusy(botId, threadId),
@@ -3030,6 +3036,8 @@ export async function startOrQueueDirectMessage(botId: string, threadId: string,
     parksBehindCoordination: parksBehindCoordination(botId, threadId),
   });
   if (decision.action === "queue") {
+    // A one-turn action-brain pin cannot be silently lost by parking this message for a later ordinary-model drain.
+    if (modelOverride) throw Object.assign(new Error("行动大脑暂时不能接手：机器人当前正忙或已达并发上限。没有改用其他模型执行；请稍后重试。"), { status: 409, code: "action_brain_busy" });
     const queued = queueSteeredMessage(botId, threadId, text, {
       replyToId: replyTo?.id,
       sendId,
@@ -3044,7 +3052,7 @@ export async function startOrQueueDirectMessage(botId: string, threadId: string,
     });
     return { ok: true as const, queued: true as const, queueId: queued.id, threadId, reason: decision.reason, why: waitWords.queued(threadId, decision.reason) };
   }
-  const message = await startTurn(botId, text, { threadId, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, allowRoomTurnElsewhere: true });
+  const message = await startTurn(botId, text, { threadId, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, allowRoomTurnElsewhere: true, ...(modelOverride ? { modelOverride } : {}) });
   return { ok: true as const, threadId, message };
 }
 
@@ -3138,6 +3146,8 @@ export async function beginTurn(
     goalRunId?: string;
     coordination?: { id: string; resumed: boolean; settle: (outcome: HostTurnResult) => void };
     /** A person's own send: it may run beside a room turn on another thread. */ allowRoomTurnElsewhere?: boolean;
+    /** Server-internal one-turn routing (Live action brain): use this existing instance/model for this turn only. */
+    modelOverride?: ModelSelection;
   },
 ) {
   workspaceMaintenance.assertAvailable(); moveFreeze.assertTurns();
@@ -3161,24 +3171,18 @@ export async function beginTurn(
   limitFailovers.restore(botId, threadId);
   let bot = store.projectBotForTask(botId, threadId);
   if (!bot) throw Object.assign(new Error("no such task"), { status: 404 });
-  const forcedChat = forcedChatSelection(cfg);
-  if (forcedChat) bot = { ...bot, modelSelection: forcedChat };
-  // A client employee works in its client, whatever the model picker or an old record says: the turn always goes to
-  // the desktop app's own engine. The model stays the one it already used when the app offers it.
-  const employeeClient = clientEmployeeKindOf(bot);
-  if (employeeClient) {
-    const clientInstance = registry.get(CLIENT_DRIVER_KINDS[employeeClient]);
-    if (clientInstance) {
-      const optionIds = (clientInstance.models?.options ?? []).map((option) => option.id);
-      const keep = optionIds.includes(bot.modelSelection.model);
-      const model = keep
-        ? bot.modelSelection.model
-        : optionIds.find((id) => id.startsWith("deepseek-account/")) ?? clientInstance.models?.default ?? optionIds[0] ?? bot.modelSelection.model;
-      if (bot.modelSelection.instanceId !== clientInstance.instanceId || bot.modelSelection.model !== model) {
-        bot = { ...bot, modelSelection: { instanceId: clientInstance.instanceId, model } };
-      }
-    }
-  }
+  // A forced chat takeover replaces the selection; a client employee always runs on its desktop client's engine
+  // (keeping the model it already used when the app offers it). Shared with the workbench launch preflight.
+  bot = projectTurnEngine(bot, cfg, (id) => registry.get(id));
+  // Live action brain: a trusted server caller may pin THIS turn to an executable catalogued model (for example
+  // Seed2.2 on the aggregate chat instance) without writing the bot's or task's saved model selection. Ordinary
+  // sends never pass this option, so user pins, automatic routing and other chat turns keep their existing behaviour.
+  const modelOverride = opts?.modelOverride;
+  bot = withTurnModelOverride(bot, modelOverride);
+  // Execution-layer type gate: a bot/task may explicitly point at an instance model without going through ownChatModels.
+  // A model declared realtime (or otherwise not routable as chat) must never be sent as an ordinary chat request.
+  const chatTypeRefusal = chatModelTypeRefusal(cfg.instances?.[bot.modelSelection.instanceId], bot.modelSelection.model);
+  if (chatTypeRefusal) throw Object.assign(new Error(chatTypeRefusal), { status: 409, code: "model_type_unavailable" });
   if (bot.approvalGrant) {
     throw Object.assign(new Error("this bot's approval level is still being confirmed — try again"), { status: 409, code: "settling" });
   }
@@ -3218,9 +3222,31 @@ export async function beginTurn(
   }
   const policyRefusal = policyModelRefusal(instance);
   if (policyRefusal) throw Object.assign(new Error(policyRefusal), { status: 409, code: "managed_policy" });
-  const toolScope = toolScopeForTurn(bot.id);
+  // Host-enforced workbench binding: a bound task's effective scope is recomputed from the installed official
+  // manifest on every turn and can only narrow the bot's persisted selection. Failure refuses the turn (409).
+  let workbenchPolicy: WorkbenchTurnPolicy | undefined;
+  let toolScope: ReturnType<typeof toolScopeForTurn>;
+  if (task.workbench !== undefined) {
+    const bound = resolveWorkbenchTurnPolicy(task.workbench, workbenchRegistry, { engine: instance.driverKind, baseScope: toolScopeForTurn(bot.id) });
+    if (!bound.ok) throw Object.assign(new Error(bound.error), { status: 409, code: "workbench" });
+    workbenchPolicy = bound.policy;
+    toolScope = bound.policy.scope;
+  } else {
+    toolScope = toolScopeForTurn(bot.id);
+  }
   guestDrivenTurns.delete(threadId);
   const guestConfined = cloudGuestDriven(threadId) || cloudGuestDrivenHandoff(opts?.coordination?.id) || botApiThread(threadId);
+  // A fenced turn filters the system parts down to its own allow-list, which would silently drop the host's
+  // workbench instructions while the tool policy still applied. Refuse such a bound turn explicitly instead of
+  // running the task without its official requirements; ordinary tasks keep their existing confinement rules.
+  if (workbenchPolicy) {
+    const withheld = workbenchConfinementRefusal({
+      guestDriven: cloudGuestDriven(threadId) || cloudGuestDrivenHandoff(opts?.coordination?.id),
+      readAndDraftFence: proactive.fence.confines(threadId),
+      botApi: botApiThread(threadId),
+    });
+    if (withheld) throw Object.assign(new Error(withheld), { status: 409, code: "workbench" });
+  }
   if (guestConfined && instance.adapter.capabilities.guestTurns !== "confined") {
     throw Object.assign(new Error(botApiThread(threadId) ? BOT_API_ENGINE_REFUSAL : guestEngineRefusal(threadId)), { status: 409, code: "guest_engine" });
   }
@@ -3264,7 +3290,8 @@ export async function beginTurn(
   const instanceId = instance.instanceId;
   const automated = commsDepth > 0 || opts?.automationSource !== undefined
     || Boolean(opts?.unattended || opts?.cardContinuation || opts?.peerAsk || opts?.coordination || opts?.compactOnly || opts?.computerSelectionContinuation);
-  const route = routeDirectTurn(bot, task, store.activePath(threadId), resolvedImages, instance, automated, quickFallback.refused(instance.instanceId));
+  // A pinned one-turn override is never quick-routed to a different model: it is already the chosen action brain.
+  const route = pinnedRouteOr(modelOverride, () => routeDirectTurn(bot, task, store.activePath(threadId), resolvedImages, instance, automated, quickFallback.refused(instance.instanceId)));
   const { model, effort, variant } = route;
   assertModelVariantSupported({ variant, effort }, instance.adapter.capabilities);
   if (effort && !instance.adapter.capabilities.effortLevels?.includes(effort)) {
@@ -3535,6 +3562,7 @@ export async function beginTurn(
           ...(skillAuthoring ? ["skillAuthoring"] : []),
         ],
         skills,
+        parseWorkMode(bot.workMode),
       );
       if (phoneOffered) integrations.phone = phoneIntegration(bot.id, threadId, dispatchClaimId);
       if (bot.composio !== false && composio.configured(cfg) && instance.adapter.capabilities.composioMcp === true) {
@@ -3559,7 +3587,7 @@ export async function beginTurn(
       const skillInstructions = renderSkillInstructions(selectedSkills, {
         includeRoot: worksInWorkspace,
       });
-      const packagePlaybooks = installedPlaybookInstructions(providerText, bot.playbooks);
+      const packagePlaybooks = installedPlaybookInstructions(providerText, bot.playbooks) + builtinPlaybookInstructions(providerText, parseWorkMode(bot.workMode));
       // A legacy task with a live provider session pins to null, since moving it breaks resume; a Cloud guest's conversation pins its own private folder.
       const pinnedCwd =
         privateWorkspace
@@ -3991,6 +4019,7 @@ export async function beginTurn(
       const confined = proactive.fence.confines(threadId), apiFenced = botApiThread(threadId); if (confined || apiFenced) for (const key of Object.keys(integrations) as Array<keyof typeof integrations>) if (!(apiFenced ? BOT_API_TOOLS : READ_AND_DRAFT_TOOLS).has(key)) delete integrations[key];
       const prompt = buildSystemPrompt(persona, liveBot?.soul ?? bot.soul ?? "", [
         gearPart((liveBot ?? bot).gear),
+  ...(workbenchPolicy ? [{ id: "workbench", label: "Workbench", text: workbenchPolicy.prompt }] : []),
         { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(teamHost.profileFor(threadId, cfg.profile)) }, { id: "people", label: "People", text: teamMessages.prompt(bot.id, threadId, Boolean(integrations.agents)) }, { id: "long-waits", label: "Waiting on the person", text: teammatePrompts.personBehind(bot.id, threadId) ? teamMessages.longWaits(threadId) : "" },
         { id: "setup", label: "Setup", text: setupSystemPrompt(setupMode, {
           skills: skillAuthoring, chief: Boolean((liveBot ?? bot).chiefOfStaff),
@@ -4041,7 +4070,8 @@ export async function beginTurn(
         { id: "webhook", label: "Webhook provenance", text: opts?.automationSource === "webhook" ? WEBHOOK_PROMPT : opts?.automationSource === "api" ? BOT_API_PROMPT : "" },
         { id: "automation-reply", label: "Automation reply", text: opts?.automationSource && automationReports.reportsElsewhere(threadId) ? AUTOMATION_REPLY_PROMPT : "" },
         { id: "mentions", label: "Mentions", text: (tagged.length ? `The user named these existing teammates: ${tagged.map(b => `${peerName(b.name)} (${b.id})`).join(", ")}. Use coordinate_bots when their contribution is needed; do not substitute native helper agents for these bots.` : "") + placesElsewhere.mentioned(providerText, store.bots) },
-      ].filter((part) => (apiFenced ? BOT_API_PARTS.has(part.id) : !confined || READ_AND_DRAFT_PARTS.has(part.id))), integrations.agents, { replyStyle: liveBot?.replyStyle ?? bot.replyStyle });
+      ].filter((part) => (apiFenced ? BOT_API_PARTS.has(part.id) : !confined || READ_AND_DRAFT_PARTS.has(part.id))), integrations.agents,
+      { replyStyle: liveBot?.replyStyle ?? bot.replyStyle, workMode: parseWorkMode((liveBot ?? bot).workMode), nativeCodingPrompt: nativeCodingPromptForDriver(instance.driverKind) });
       turnPromptBytes.set(threadId, { stable: Buffer.byteLength(prompt.stable), volatile: Buffer.byteLength(prompt.volatile) });
       // Recall rides in front of this turn's message, never the system prompt, whose volatile half is re-sent whole on any change.
       const recalled = autoRecallPrompt(bot, threadId, resolvedImages.text, {
@@ -4075,6 +4105,7 @@ export async function beginTurn(
         approvalMode: approvalModeForTurn(bot, commsDepth > 0, threadId),
         approvalModeNow: () => liveApprovalMode(bot, threadId, commsDepth > 0),
         toolScope,
+        workModeTools: workModeToolsForTurn(bot.id, instance.driverKind),
         ...(guestConfined ? { guestConfined: true, confinedWhy: botApiThread(threadId) ? BOT_API_REFUSAL : confinedWhy(threadId) } : {}),
         model,
         effort,
@@ -4269,6 +4300,12 @@ export function botMainThread(botId: string): string | undefined {
 
 export const engineName = (engine: string) => engineLabel(engine, registry.get(engine) ?? undefined);
 
+// Pinned realtime for a registry-discovered model must see the live catalog, not only the validated persistence snapshot.
+setPinnedLiveModelCatalog((instanceId) => {
+  const instance = registry.get(instanceId);
+  return instance ? [instance.models.default, ...instance.models.options.map((model) => model.id)].filter((id) => id.trim() !== "") : undefined;
+});
+
 export const limitClock = new LimitResetClock({ file: join(DATA_DIR, "limit-holds.json"), accounts: () => planAccountsFromInstances(instanceConfigs(cfg)), onChange: () => state.routines?.retimeLimitResets(),
   waiting: () => Boolean(state.routines?.listRoutines().some((routine) => routine.enabled && routine.schedule.type === "limit_reset")) });
 
@@ -4427,6 +4464,9 @@ export async function runClaimedGroupMemberTurn(
   const preparedSelection = { ...bot.modelSelection };
   const preparedComposio = bot.composio;
   const instance = registry.get(bot.modelSelection.instanceId);
+  // Same execution-layer type gate as a direct turn: a room turn must not dispatch an explicitly realtime or otherwise
+  // unroutable chat selection to the provider's chat adapter.
+  const roomModelTypeRefusal = chatModelTypeRefusal(cfg.instances?.[bot.modelSelection.instanceId], bot.modelSelection.model);
   const userName = userNameFor(threadId);
   if (providerInstancesChanging.has(bot.modelSelection.instanceId)) {
     onDispatchError?.(`${bot.name}'s provider account is being updated — try again shortly`);
@@ -4436,8 +4476,8 @@ export async function runClaimedGroupMemberTurn(
   if (!groupSpeakers.has(threadId)) guestDrivenTurns.delete(threadId);
   const roomGuestConfined = cloudGuestDriven(threadId) || cloudGuestDrivenHandoff(orchestration?.roomHandoffId);
   const roomGuestRefusal = roomGuestConfined && instance?.adapter.capabilities.guestTurns !== "confined" ? guestEngineRefusal(threadId) : undefined;
-  if (!instance || roomPolicyRefusal || roomGuestRefusal) {
-    const message = roomPolicyRefusal ?? roomGuestRefusal ?? `${bot.name}'s model is unavailable`;
+  if (!instance || roomPolicyRefusal || roomGuestRefusal || roomModelTypeRefusal) {
+    const message = roomModelTypeRefusal ?? roomPolicyRefusal ?? roomGuestRefusal ?? `${bot.name}'s model is unavailable`;
     store.appendMessage(threadId, {
       role: "bot",
       kind: "activity",
@@ -4556,16 +4596,19 @@ export async function runClaimedGroupMemberTurn(
   const ocrImages = readsImagesAsText ? [...burstImages, ...resolvedLatestImages.images] : [];
   const ocrBlock = ocrImages.length > 0 ? await turnImageOcrText(cfg, ocrImages) : "";
   const skills = availableSkills(), phoneOffered = usbPhoneOffered(instance, skills);
+  const roomWorkMode = parseWorkMode(bot.workMode);
   const selectedSkills = mergeSkills(
     selectBundledSkills(
       roomContext,
       phoneOffered ? ["phoneMcp"] : [],
       skills,
+      roomWorkMode,
     ),
     selectBundledSkills(
       latestUser?.text ?? "",
       skillAuthoring ? ["skillAuthoring"] : [],
       skills,
+      roomWorkMode,
     ),
   );
   if (phoneOffered) integrations.phone = phoneIntegration(bot.id, threadId, internalGeneration);
@@ -4954,8 +4997,8 @@ export async function runClaimedGroupMemberTurn(
     { id: "memory", label: "Memory", text: roomMemory ? `\n${roomMemory.trim()}` : "" },
     { id: "skills", label: "Skills index", text: workspace ? skillsHost.skillsIndex(bot, threadId, instance) : "" },
     { id: "skill-instructions", label: "Skill instructions", text: renderSkillInstructions(selectedSkills, { includeRoot: Boolean(workspace) }) },
-    { id: "playbooks", label: "Playbooks", text: installedPlaybookInstructions(text, bot.playbooks) },
-  ], integrations.agents);
+    { id: "playbooks", label: "Playbooks", text: installedPlaybookInstructions(text, bot.playbooks) + builtinPlaybookInstructions(text, roomWorkMode) },
+  ], integrations.agents, { workMode: parseWorkMode(readyBot.workMode), nativeCodingPrompt: nativeCodingPromptForDriver(instance.driverKind) });
 
   // Claim /learn only after setup succeeded, so a failed first responder does not consume it.
   if (skillAuthoring) skillAuthoringClaim.claimed = true;
@@ -5097,6 +5140,7 @@ export async function runClaimedGroupMemberTurn(
           : {}),
         approvalMode: turnApprovalMode,
         toolScope: roomToolScope,
+        workModeTools: workModeToolsForTurn(readyBot.id, instance.driverKind),
         ...(roomGuestConfined ? { guestConfined: true, confinedWhy: confinedWhy(threadId) } : {}),
         system: roomSystem.text,
         systemStable: roomSystem.stable,
@@ -5108,7 +5152,11 @@ export async function runClaimedGroupMemberTurn(
         botSettingsFile: botSettingsFile(readyBot),
         ...(instance.instanceId === readyBot.modelSelection.instanceId
           ? memberTurnSelection(readyBot.modelSelection)
-          : { model: instance.models.default }),
+          : { model: defaultChatModel({
+              instanceId: instance.instanceId, driverKind: instance.driverKind, snapshot: { state: "unavailable" as const }, models: instance.models,
+              ...(cfg.instances?.[instance.instanceId]?.access ? { access: cfg.instances[instance.instanceId]!.access } : {}),
+              ...(cfg.instances?.[instance.instanceId]?.modelTypes !== undefined ? { modelTypes: cfg.instances[instance.instanceId]!.modelTypes } : {}),
+            }) }),
       })), () => abandoned || Boolean(isCancelled?.()), async () => {
         // Stop may have landed before the adapter had a process to interrupt: interrupt again now.
         await instance.adapter.interruptTurn(threadId).catch(() => {});
@@ -5994,7 +6042,8 @@ export function configStatus() {
     vps: { configured: Boolean(vpsSshAlias(cfg)), sshAlias: vpsSshAlias(cfg) ?? "" },
     opencodeGo: { ...keyStatus(cfg.opencodeGo?.apiKey), providerKeys: Object.keys(openCodeProviderKeys(cfg)) },
     tts: tts.describeVoice(cfg),
-    transcribe: { provider: transcriptionProvider(cfg), configured: transcriptionConfigured(cfg) },
+    // Same effective ASR resolver/readout as /api/transcribe and /api/speech/routing: provider, model and readiness cannot drift.
+    transcribe: tts.describeTranscribe(cfg),
     decider: describeDecider(cfg), helpers: describeHelpers(cfg),
     imageGen: { ...avatarImageStatus(cfg), enabled: cfg.imageGen?.enabled === true, chat: cfg.imageGen?.chat === true },
     videoGen: {
@@ -6020,6 +6069,7 @@ export function configStatus() {
       accountConnected: cfg.mengbotAccount?.connected === true,
       gatewayKeyConfigured: Boolean(cfg.openaiCompat?.key?.trim()) && Boolean(cfg.openaiCompat?.url?.trim()),
       aggregateUsableCapabilities: aggregateUsableCapabilityCount(),
+      classifyLegacyVoice: (modelId) => legacyVoiceSlotForConfig(modelId, cfg),
     }),
     threads: {
       maxConcurrentPerBot: maxConcurrentBotThreads(cfg, botThreadsHost(cloudPlanTier.starter())),

@@ -9,6 +9,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import { isSkillName, parseSkillMd, SKILL_FILE_MAX_BYTES } from "../../shared/skill-md.ts";
 import type { SkillPackageStamp } from "../skills.ts";
+import { parseWorkMode, type WorkMode } from "../../shared/work-mode.ts";
 
 export function skillsLibraryEnabled(cfg: AppConfig): boolean {
   return cfg.features?.skillsLibrary === true;
@@ -22,6 +23,8 @@ export interface SkillManifest {
   defaultEnabled: boolean;
   triggerTerms: string[];
   requiredCapabilities: string[];
+  /** Standard work-mode pack skills set `"standard"`: they load only in standard mode. Unknown values are ignored. */
+  workMode?: "standard";
 }
 
 export interface BundledSkill {
@@ -51,6 +54,7 @@ export function parseSkillManifest(value: unknown, directory: string): SkillMani
   if (typeof raw.defaultEnabled !== "boolean") throw new Error(`${directory}/manifest.json has no defaultEnabled flag`);
   if (!triggerTerms?.length) throw new Error(`${directory}/manifest.json has no trigger terms`);
   if (!requiredCapabilities) throw new Error(`${directory}/manifest.json has invalid capabilities`);
+  const workMode = raw.workMode === "standard" ? "standard" as const : undefined;
   return {
     id,
     name: raw.name.trim(),
@@ -59,6 +63,7 @@ export function parseSkillManifest(value: unknown, directory: string): SkillMani
     defaultEnabled: raw.defaultEnabled,
     triggerTerms,
     requiredCapabilities,
+    ...(workMode ? { workMode } : {}),
   };
 }
 
@@ -110,11 +115,19 @@ export function mergeSkills(bundled: readonly BundledSkill[], user: readonly Bun
   return [...byId.values()];
 }
 
+/** The bundled standard-pack skills (module C): `modern-web-guidance` and the `mb-` development skills. */
+export function isStandardPackSkill(id: string): boolean {
+  return id === "modern-web-guidance" || id.startsWith("mb-");
+}
+
 export function selectBundledSkills(
   text: string,
   capabilities: Iterable<string>,
   skills: readonly BundledSkill[],
+  workMode: WorkMode = "standard",
 ): BundledSkill[] {
+  // chat / minimal load no bundled (or private) skills at all; standard keeps every bundled skill as before.
+  if (parseWorkMode(workMode) !== "standard") return [];
   const haystack = text.toLowerCase();
   const available = new Set(capabilities);
   return skills.filter(({ manifest }) =>

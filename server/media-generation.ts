@@ -2,10 +2,11 @@
 // attachment in the data folder. The generator never throws: every refusal is a sentence the tool can hand back,
 // because a provider's status line can carry a signed URL or an echoed credential.
 import type { ReadableStreamReadResult } from "node:stream/web";
-import { basename } from "node:path";
+import { readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 
 import type { AvatarImageProvider } from "../shared/image-generation.ts";
-import { IMAGE_MAX_BYTES, saveFile, saveImage } from "./attachments.ts";
+import { ATTACHMENTS_DIR, IMAGE_MAX_BYTES, saveFile, saveImage } from "./attachments.ts";
 import { avatarImageStatus } from "./avatar-image.ts";
 import type { AppConfig, VideoGenerationConfig, VideoProtocol } from "./config.ts";
 import { classifyGatewayFailure, type GatewayFailure } from "./gateway-error.ts";
@@ -24,6 +25,8 @@ export const MEDIA_VIDEO_MIN_SECONDS = 2;
 export const MEDIA_VIDEO_MAX_SECONDS = 20;
 /** The largest clip stored; attachments.ts refuses anything past its own ceiling too. */
 export const MEDIA_VIDEO_MAX_BYTES = 200 * 1024 * 1024;
+/** The largest picture sent as a clip's first frame; generated pictures (at most 10 MB) fit easily. */
+export const MEDIA_VIDEO_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 
 const IMAGE_SIDE_MIN = 256;
 const IMAGE_SIDE_MAX = 2_048;
@@ -40,6 +43,8 @@ export interface MediaRequest {
   size?: string;
   durationSeconds?: number;
   ratio?: string;
+  /** Video only: a picture to start the clip from — a conversation attachment path or an https image address. */
+  image?: string;
 }
 
 export interface MediaAttachment {
@@ -47,6 +52,12 @@ export interface MediaAttachment {
   url: string;
   mime: string;
   bytes: number;
+  /** Generated pictures and clips: the model id actually sent to the provider for this file. Absent on older attachments. */
+  model?: string;
+  /** Generated pictures and clips: the friendly name that came with that model, when one is known. */
+  modelLabel?: string;
+  /** Generated pictures and clips: where that model was resolved from, the MengBot gateway or the workspace's own provider. */
+  source?: "mb" | "own";
 }
 
 export type MediaResult =
@@ -99,17 +110,38 @@ export function mediaSettings(cfg: AppConfig): MediaSettings {
   };
 }
 
-/** The picture tool is listed only when it can actually run: switched on, allowed in chat, and set up. */
-export function imageChatAvailable(cfg: AppConfig): boolean {
-  const settings = mediaSettings(cfg).image;
+/** The person pinned a model for this capability in the unified AI settings: that pick is their consent to use it. */
+function capabilityPinned(cfg: AppConfig, capability: "image" | "video"): boolean {
+  const choice = cfg.ai?.caps?.[capability];
+  return choice?.mode === "fixed" && Boolean(choice.modelId?.trim());
+}
+
+/**
+ * Whether a bot may make pictures or clips inside a conversation. Three ways in: forced takeover, the old switches
+ * (enabled + chat for pictures, enabled for video), or an explicitly pinned capability model in the unified AI
+ * settings. An explicit `enabled: false` / `chat: false` is the person's "off" and still wins over a pin.
+ */
+export function mediaChatAllowed(cfg: AppConfig, kind: "image" | "video"): boolean {
   const forced = cfg.ai?.takeover === true && cfg.ai.forceTakeover === true;
-  return (forced || (settings.enabled && settings.chat)) && resolveAiModel(cfg, "image", "image").ok;
+  if (forced) return true;
+  // Read the raw legacy fields, not mediaSettings(): it folds an absent switch into `false`, which would hide the
+  // difference between "never switched on" (a pinned model may speak for it) and an explicit off (which wins).
+  if (kind === "image") {
+    const image = cfg.imageGen;
+    if (image?.enabled === false || image?.chat === false) return false;
+    return (image?.enabled === true && image?.chat === true) || capabilityPinned(cfg, "image");
+  }
+  if (cfg.videoGen?.enabled === false) return false;
+  return cfg.videoGen?.enabled === true || capabilityPinned(cfg, "video");
+}
+
+/** The picture tool is listed only when it can actually run: allowed in chat, and a model can be resolved. */
+export function imageChatAvailable(cfg: AppConfig): boolean {
+  return mediaChatAllowed(cfg, "image") && resolveAiModel(cfg, "image", "image").ok;
 }
 
 export function videoGenerationAvailable(cfg: AppConfig): boolean {
-  const settings = mediaSettings(cfg).video;
-  const forced = cfg.ai?.takeover === true && cfg.ai.forceTakeover === true;
-  return (forced || settings.enabled) && resolveAiModel(cfg, "video", "video").ok;
+  return mediaChatAllowed(cfg, "video") && resolveAiModel(cfg, "video", "video").ok;
 }
 
 export function createMediaGenerator(deps: MediaGeneratorDeps): MediaGenerator {
@@ -270,9 +302,14 @@ function attachmentUrl(path: string): string {
 
 async function generateImage(cfg: AppConfig, input: MediaRequest, send: typeof fetch): Promise<MediaResult> {
   const settings = mediaSettings(cfg);
-  const forced = cfg.ai?.takeover === true && cfg.ai.forceTakeover === true;
-  if (!settings.image.enabled && !forced) return { ok: false, error: "Pictures are switched off in this workspace, so nothing was made." };
-  if (!settings.image.chat && !forced) return { ok: false, error: "Pictures in a conversation are switched off; the person can turn them on under Settings, AI, Image models." };
+  if (!mediaChatAllowed(cfg, "image")) {
+    return {
+      ok: false,
+      error: settings.image.enabled === false
+        ? "Pictures are switched off in this workspace, so nothing was made."
+        : "Pictures in a conversation are switched off; the person can turn them on under Settings, AI, Image models.",
+    };
+  }
   const resolved = resolveAiModel(cfg, "image", "image");
   if (!resolved.ok) return { ok: false, error: settings.image.configured ? resolutionError(resolved) : "No picture service is set up yet: add its address, model and key under Settings, AI, Image models." };
   const prompt = promptOf(input);
@@ -287,8 +324,12 @@ async function generateImage(cfg: AppConfig, input: MediaRequest, send: typeof f
     : imageEndpoint(cfg, provider);
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (apiKey) headers.authorization = "Bearer " + apiKey;
-  const body = resolved.source === "mb" || provider === "openai"
-    ? { model: resolved.model, prompt, size, n: 1 }
+  // The MengBot gateway forwards the OpenAI/Ark image shape. Its default response is a URL; this app only accepts
+  // inline bytes from a generator, so explicitly ask the account gateway for base64 PNG/JPEG/WebP data.
+  const body = resolved.source === "mb"
+    ? { model: resolved.model, prompt, size, n: 1, response_format: "b64_json" }
+    : provider === "openai"
+      ? { model: resolved.model, prompt, size, n: 1 }
     : provider === "xai"
       ? { model: resolved.model, prompt, response_format: "b64_json", aspect_ratio: aspectRatioOf(size) }
       : { model: resolved.model, prompt, size, n: 1, response_format: "b64_json" };
@@ -314,7 +355,18 @@ async function generateImage(cfg: AppConfig, input: MediaRequest, send: typeof f
   }
   if (image.mime === "image/gif") return { ok: false, error: name + " returned a GIF, which this app does not show as a made picture." };
   const saved = saveImage(image.bytes, image.mime);
-  return { ok: true, attachment: { url: attachmentUrl(saved.path), mime: saved.mime, bytes: saved.bytes } };
+  // Every provider branch above sent `resolved.model`; the saved picture keeps that exact id for its message and usage.
+  return {
+    ok: true,
+    attachment: {
+      url: attachmentUrl(saved.path),
+      mime: saved.mime,
+      bytes: saved.bytes,
+      model: resolved.model,
+      ...(resolved.label ? { modelLabel: resolved.label } : {}),
+      source: resolved.source,
+    },
+  };
 }
 
 function videoSecondsOf(asked: number | undefined): number | undefined {
@@ -328,14 +380,57 @@ function videoRatioOf(asked: string | undefined): string | undefined {
   return (MEDIA_VIDEO_RATIOS as readonly string[]).includes(value) ? value : undefined;
 }
 
+/** The image type a video model can start from, sniffed from the bytes (extension and claimed type are never trusted). */
+function imageMimeOfBytes(bytes: Buffer): string {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 12 && bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP") return "image/webp";
+  return "";
+}
+
+/**
+ * The picture a clip starts from, as something the video provider can read: a data URL for a picture saved in this
+ * workspace's attachments (for example the result of an earlier generate_image), or an https image address passed
+ * straight through. Nothing else is accepted, so a clip can never read an arbitrary local file. Empty means text-only.
+ */
+async function resolveVideoImage(raw: string | undefined): Promise<{ ok: true; value: string } | { ok: false; error: string }> {
+  const asked = raw?.trim() ?? "";
+  if (!asked) return { ok: true, value: "" };
+  let candidate = asked;
+  if (/^https?:\/\//i.test(asked)) {
+    let url: URL;
+    try { url = new URL(asked); } catch { return { ok: false, error: "The picture address for this clip is not a valid URL." }; }
+    const local = url.hostname === "127.0.0.1" || url.hostname === "localhost" || url.hostname === "[::1]";
+    if (!local) {
+      if (url.protocol !== "https:") return { ok: false, error: "The picture to animate must be saved in this conversation or be an https:// image address." };
+      return { ok: true, value: asked };
+    }
+    candidate = url.pathname;
+  }
+  // The model may paste the address with surrounding markdown; keep only the attachment name it names.
+  const fromPath = /\/api\/attachments\/([A-Za-z0-9._-]{1,200})/.exec(candidate);
+  const name = fromPath?.[1] ?? (/^[A-Za-z0-9._-]{1,200}$/.test(candidate) ? candidate : "");
+  if (!name) return { ok: false, error: "To animate a picture, pass its /api/attachments/... address from this conversation. Nothing was made." };
+  let bytes: Buffer;
+  try { bytes = await readFile(join(ATTACHMENTS_DIR, name)); } catch {
+    return { ok: false, error: "That picture is not saved in this conversation, so nothing was made. Generate the picture again or attach it, then ask for the clip." };
+  }
+  if (bytes.byteLength > MEDIA_VIDEO_IMAGE_MAX_BYTES) return { ok: false, error: "That picture is too large to animate; use a smaller picture." };
+  const mime = imageMimeOfBytes(bytes);
+  if (!mime) return { ok: false, error: "The picture to animate must be a PNG, JPEG or WebP image." };
+  return { ok: true, value: "data:" + mime + ";base64," + bytes.toString("base64") };
+}
+
 async function generateVideo(cfg: AppConfig, input: MediaRequest, send: typeof fetch): Promise<MediaResult> {
   const settings = mediaSettings(cfg);
-  const forced = cfg.ai?.takeover === true && cfg.ai.forceTakeover === true;
-  if (!settings.video.enabled && !forced) return { ok: false, error: "Making videos is switched off in this workspace, so nothing was made." };
+  if (!mediaChatAllowed(cfg, "video")) return { ok: false, error: "Making videos is switched off in this workspace, so nothing was made." };
   const resolved = resolveAiModel(cfg, "video", "video");
   if (!resolved.ok) return { ok: false, error: settings.video.configured ? resolutionError(resolved) : "No video model is set up yet: add its address and model under Settings, AI, Video models." };
   const prompt = promptOf(input);
   if (!prompt) return { ok: false, error: "Say what the clip should show." };
+  // Resolved before any billable request: a clip asked to start from a picture either gets that picture or makes nothing.
+  const image = await resolveVideoImage(input.image);
+  if (!image.ok) return { ok: false, error: image.error };
 
   const headers: Record<string, string> = { "content-type": "application/json" };
   const gateway = resolved.source === "mb" ? resolved.gateway : undefined;
@@ -354,8 +449,21 @@ async function generateVideo(cfg: AppConfig, input: MediaRequest, send: typeof f
     }
     : { ...settings.video, model: resolved.model };
 
-  if (video.protocol === "openai-video") return await generateOpenAiVideo(video, headers, prompt, duration, deadline, send);
-  return await generateArkVideo(video, headers, prompt, duration, ratio, deadline, send);
+  const result = video.protocol === "openai-video"
+    ? await generateOpenAiVideo(video, headers, prompt, duration, deadline, send, image.value)
+    : await generateArkVideo(video, headers, prompt, duration, ratio, deadline, send, image.value);
+  if (!result.ok) return result;
+  // Both protocols send `video.model`, which is the resolved model for this request. Put that exact id on the saved
+  // clip so the message can name the model that made it, even when the settings change or a gateway model was chosen.
+  return {
+    ok: true,
+    attachment: {
+      ...result.attachment,
+      model: resolved.model,
+      ...(resolved.label ? { modelLabel: resolved.label } : {}),
+      source: resolved.source,
+    },
+  };
 }
 
 /** The shape every configuration written before `protocol` existed uses: an Ark task, polled until it names a clip. */
@@ -367,6 +475,7 @@ async function generateArkVideo(
   ratio: string | undefined,
   deadline: number,
   send: typeof fetch,
+  image: string,
 ): Promise<MediaResult> {
   const base = video.baseUrl;
 
@@ -375,7 +484,8 @@ async function generateArkVideo(
     headers,
     body: JSON.stringify({
       model: video.model,
-      content: [{ type: "text", text: prompt }],
+      // Ark's task API takes a first-frame picture as an image_url content part ahead of the words that describe motion.
+      content: [{ type: "text", text: prompt }, ...(image ? [{ type: "image_url", image_url: { url: image } }] : [])],
       ...(duration ? { duration } : {}),
       ...(ratio ? { ratio } : {}),
     }),
@@ -425,6 +535,7 @@ async function generateOpenAiVideo(
   duration: number | undefined,
   deadline: number,
   send: typeof fetch,
+  image: string,
 ): Promise<MediaResult> {
   const base = video.baseUrl;
 
@@ -435,6 +546,9 @@ async function generateOpenAiVideo(
       model: video.model,
       prompt,
       ...(duration ? { seconds: String(duration) } : {}),
+      // OpenAI's Videos wire: input_reference is the picture the clip starts from. Our gateway reads the same field
+      // (hailuo/H3 turns it into first_frame_image; Doubao, Sora and others read it as their image input too).
+      ...(image ? { input_reference: image } : {}),
     }),
   }, {
     failureName: VIDEO_FAILURE_NAME,

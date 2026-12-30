@@ -1,4 +1,4 @@
-// Cua Driver 0.28.2 lists 57 tools on Windows and 56 on macOS: its screen tools, its own browser over CDP, and its upkeep.
+// Cua Driver 0.76.7 lists 63 tools on Windows: its screen tools, its own browser over CDP, and its upkeep.
 
 /** The driver's config, recordings, updates and diagnostics, the look of its agent cursor, and the session read-backs it
  * keeps for older callers. */
@@ -8,6 +8,10 @@ const DRIVER_UPKEEP: ReadonlySet<string> = new Set([
   "check_for_update", "install_ffmpeg", "check_permissions", "health_report", "debug_window_info",
   "get_agent_cursor_state", "set_agent_cursor_enabled", "set_agent_cursor_motion", "set_agent_cursor_style", "set_agent_cursor_theme",
   "get_session", "list_sessions", "get_session_state", "escalate_session",
+  // Added by 0.76: on-demand driver guides/extension installs, optional
+  // visual-region parsing, batch/program execution and cursor labels. MengBot
+  // keeps its own curated single-call surface and its own step gating.
+  "get_guide", "install_extension", "parse_visual_regions", "run_script", "run_steps", "set_agent_cursor_badge",
 ]);
 
 function drivesItsOwnBrowser(name: string): boolean {

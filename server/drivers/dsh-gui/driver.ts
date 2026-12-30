@@ -2,7 +2,7 @@
 //
 // Unlike `dshDesktop` (the CLI bundled inside the app, spoken to over ACP stdio), this driver owns no protocol: it
 // drives the app's visible window through the bundled cua-driver, one turn per fresh GUI conversation. The desktop
-// app keeps its own model, tools and workspace; MengBot sends only the user message text and reads the final answer.
+// app keeps its own model and tools; each turn adds a fresh empty workspace so nothing runs in the person's existing project.
 // Background helpers (titles, summaries, permission review) are deliberately not provided: they would type into the
 // same visible window. The model catalog is one honest placeholder, never a fabricated model name or price.
 import { randomUUID } from "node:crypto";
@@ -13,6 +13,7 @@ import type {
 import { newEventId } from "../../contracts.ts";
 import { DSH_DESKTOP_DOWNLOAD_URL } from "../../engine/dsh-desktop.ts";
 import { createCuaCli, discoverHarnessWindow, resolveCuaDriverPath, type CuaCli } from "./cua-cli.ts";
+import { bridgeAvailable, runBridgeTurn } from "./bridge.ts";
 import { GuiTurnError, runGuiTurn } from "./run-turn.ts";
 
 export const DSH_GUI_DRIVER_KIND = "dshGui";
@@ -32,6 +33,12 @@ export interface DshGuiConfig {
   driverPath?: string;
   /** Ceiling for one GUI turn, in milliseconds. */
   timeoutMs?: number;
+  /** Parent folder under which each turn creates its own fresh empty workspace (默认 ~/.mengbot/dsh-gui-workspaces). */
+  workspaceRoot?: string;
+  /** auto prefers the injected DSH Host plugin and falls back to CUA; bridge requires it; cua keeps the visible UIA driver only. */
+  transport?: "auto" | "bridge" | "cua";
+  /** Discovery file written by the DSH plugin (默认 ~/.dsh/mengbot-bridge/bridge.json). */
+  bridgeFile?: string;
 }
 
 export function decodeDshGuiConfig(raw: unknown): DshGuiConfig {
@@ -46,6 +53,18 @@ export function decodeDshGuiConfig(raw: unknown): DshGuiConfig {
   if (input.timeoutMs !== undefined) {
     if (typeof input.timeoutMs !== "number" || !Number.isFinite(input.timeoutMs) || input.timeoutMs <= 0) throw new Error("dshGui timeoutMs must be a positive number");
     config.timeoutMs = Math.round(input.timeoutMs);
+  }
+  if (input.workspaceRoot !== undefined) {
+    if (typeof input.workspaceRoot !== "string" || !input.workspaceRoot.trim()) throw new Error("dshGui workspaceRoot must be a non-empty string");
+    config.workspaceRoot = input.workspaceRoot.trim();
+  }
+  if (input.transport !== undefined) {
+    if (!["auto", "bridge", "cua"].includes(String(input.transport))) throw new Error("dshGui transport must be auto, bridge or cua");
+    config.transport = input.transport as DshGuiConfig["transport"];
+  }
+  if (input.bridgeFile !== undefined) {
+    if (typeof input.bridgeFile !== "string" || !input.bridgeFile.trim()) throw new Error("dshGui bridgeFile must be a non-empty string");
+    config.bridgeFile = input.bridgeFile.trim();
   }
   return config;
 }
@@ -108,17 +127,27 @@ function createDshGuiInstance(input: DriverCreateInput<DshGuiConfig>): ProviderI
       emit({ ...eventBase(threadId, turnId), type: "session.started", sessionId: null, model: null });
       void (async () => {
         try {
-          const result = await runGuiTurn({
+          const bridged = config.transport === "cua" ? null : await runBridgeTurn({
             prompt: turnInput.text,
             timeoutMs: configuredTimeout(config),
             signal: entry.abort.signal,
-            client: getClient(),
-            session: `mengbot-dsh-gui-${process.pid}`,
+            ...(config.bridgeFile ? { bridgeFile: config.bridgeFile } : {}),
           });
+          if (!bridged && config.transport === "bridge") {
+            throw new GuiTurnError("driver_unavailable", "DSH 桥接插件未运行；请确认 MengBot 桥接插件已在 DeepSeek Harness 中启用。");
+          }
+          const text = bridged?.text ?? (await runGuiTurn({
+              prompt: turnInput.text,
+              timeoutMs: configuredTimeout(config),
+              signal: entry.abort.signal,
+              client: getClient(),
+              session: `mengbot-dsh-gui-${process.pid}`,
+              ...(config.workspaceRoot ? { workspaceRoot: config.workspaceRoot } : {}),
+            })).text;
           if (entry.abort.signal.aborted) {
             emit({ ...eventBase(threadId, turnId), type: "turn.completed", ok: false, stopReason: "interrupted", cost: null });
           } else {
-            emit({ ...eventBase(threadId, turnId), type: "item.completed", itemType: "assistant_text", text: result.text });
+            emit({ ...eventBase(threadId, turnId), type: "item.completed", itemType: "assistant_text", text });
             emit({ ...eventBase(threadId, turnId), type: "turn.completed", ok: true, stopReason: "end_turn", cost: null });
           }
         } catch (error) {
@@ -166,6 +195,8 @@ function createDshGuiInstance(input: DriverCreateInput<DshGuiConfig>): ProviderI
     modelsUnconfirmed: true,
     async snapshot(): Promise<ProviderSnapshot> {
       if (disposed) return { state: "unavailable", reason: "deepseek 桌面端 驱动已释放。" };
+      if (config.transport !== "cua" && await bridgeAvailable(config.bridgeFile)) return { state: "available", authenticated: true, version: null };
+      if (config.transport === "bridge") return { state: "unavailable", reason: "DSH 桥接插件未运行；请确认 MengBot 桥接插件已在 DeepSeek Harness 中启用。" };
       if (process.platform !== "win32") return { state: "unavailable", reason: "deepseek 桌面端 GUI 驱动目前仅支持 Windows。" };
       let cli: CuaCli;
       try { cli = getClient(); } catch (error) { return { state: "unavailable", reason: error instanceof Error ? error.message : String(error) }; }

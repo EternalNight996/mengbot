@@ -110,11 +110,13 @@ const sentence = (words: string) => words ? words[0]!.toLocaleUpperCase() + word
 
 /** What a tool did, in words: a browser or computer step names its action, other tools their kind. */
 export function toolLabel(tool: Pick<TraceTool, "name" | "icon">): string {
+  // The chat runtime and Pi prefix the agents server's tools with `agents_`; the same tools read without it.
+  const name = tool.name.replace(/^agents_/, "");
   if (tool.icon === "browser" || tool.icon === "computer" || tool.icon === "phone") {
-    const action = tool.name.replace(ACTION_PREFIX, "").replace(/[_-]+/g, " ").trim().toLowerCase();
+    const action = name.replace(ACTION_PREFIX, "").replace(/[_-]+/g, " ").trim().toLowerCase();
     if (action) return sentence(action);
   }
-  return toolStepLabel({ name: tool.name, summary: undefined });
+  return toolStepLabel({ name, summary: undefined });
 }
 
 export function groupLabel(group: Pick<TraceGroup, "icon" | "count" | "name" | "app" | "server">, appName?: string): string {

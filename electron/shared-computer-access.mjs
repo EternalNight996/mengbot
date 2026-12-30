@@ -171,7 +171,7 @@ function killTree(child) {
 /** No inherited API keys or provider credentials. On Windows a child without SystemRoot cannot start Winsock, one
  * without USERPROFILE has no home, and one without TEMP or TMP puts temporary files in the Windows folder. */
 const hostEnvironment = () => Object.fromEntries(["PATH", "PATHEXT", "HOME", "USERPROFILE", "SystemRoot", "TEMP", "TMP", "LANG"].filter(key => process.env[key]).map(key => [key, process.env[key]]));
-/** cua-driver 0.28.2 keeps its settings, history and cursor themes under Windows' own folders, which hold no secret. */
+/** cua-driver keeps its settings, history and cursor themes under Windows' own folders, which hold no secret. */
 const driverEnvironment = () => ({ ...hostEnvironment(), ...Object.fromEntries(["LOCALAPPDATA", "APPDATA", "ProgramData", "SystemDrive", "windir"]
   .filter(key => process.env[key]).map(key => [key, process.env[key]])) });
 

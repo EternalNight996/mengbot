@@ -4,6 +4,15 @@ const { contextBridge, ipcRenderer, webFrame, webUtils } = require("electron");
 // Sandboxed preloads get Electron's restricted `require`, which cannot load sibling CommonJS files.
 const desktopRemoteClient = process.argv.includes("--mengbot-remote-client");
 
+// Alt+Space (real-time voice assistant): main may deliver the summon while the page is still loading, before React has subscribed to the
+// bridge. Hold one pending press and hand it to the first subscriber; later presses are delivered live.
+let pendingJarvisHotkey = false;
+const jarvisHotkeyListeners = new Set();
+ipcRenderer.on("jarvis:hotkey", () => {
+  if (!jarvisHotkeyListeners.size) { pendingJarvisHotkey = true; return; }
+  for (const listener of [...jarvisHotkeyListeners]) { try { listener(); } catch { /* a listener must not break the preload */ } }
+});
+
 let pendingPackageInstallUrl = null;
 const packageInstallListeners = new Set();
 ipcRenderer.on("package:install", (_event, url) => {
@@ -76,7 +85,7 @@ if (typeof window !== "undefined") {
 }
 const REMOTE_SAFE = new Set(["platform", "app", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "permStatus", "workspaces", "rail", "cloudAdd", "cloudPlan", "cloudSendPage", "accountSheet", "desktopNotices", "desktopNotifications", "desktopAnalytics", "desktopLanguage", "updatesConsent", "windowControls", "onOpenAppSettings", "windowFrame"]);
 /** My Cloud's own page once it is the person's home (main checks the sender again): it is this app's page then. */
-const HOME_PAGE = ["home", "onChatLink", "onPackageInstall", "exportDiagnostics", "openLogsFolder", "openAtLogin", "callActive"];
+const HOME_PAGE = ["home", "onChatLink", "onPackageInstall", "exportDiagnostics", "openLogsFolder", "openAtLogin", "callActive", "jarvis"];
 function updaterOffered() {
   try { return ipcRenderer.sendSync("update:offered") === true; } catch { return false; }
 }
@@ -276,9 +285,53 @@ const bridge = {
     disable: () => ipcRenderer.invoke("cua:linux-disable"),
     retry: () => ipcRenderer.invoke("cua:linux-retry"),
   },
+  /** Computer-control center. The global Alt+Space shortcut only wakes the UI. */
+  computerControl: {
+    status: () => ipcRenderer.invoke("computer-control:status"),
+    onWake: (cb) => {
+      const handler = () => cb();
+      ipcRenderer.on("computer-control:wake", handler);
+      return () => ipcRenderer.removeListener("computer-control:wake", handler);
+    },
+  },
   /** Arms exactly one display-media request from the current renderer frame. */
   beginScreenPreviewIntent: () => ipcRenderer.sendSync("screen:preview-intent"),
   screenFrame: () => ipcRenderer.invoke("screen:frame"),
+  quickShot: {
+    capture: () => ipcRenderer.invoke("screen:quick-shot"),
+    onShortcut: (cb) => {
+      const handler = (_event, result) => cb(result);
+      ipcRenderer.on("quick-shot:captured", handler);
+      return () => ipcRenderer.removeListener("quick-shot:captured", handler);
+    },
+  },
+  /** Same persisted recording preferences as the overlay toolbar; Settings renders this bridge's get/set. */
+  quickRecordSettings: {
+    get: () => ipcRenderer.invoke("quick-record-settings:get"),
+    set: (patch) => ipcRenderer.invoke("quick-record-settings:set", patch),
+  },
+  /** Built-in region recorder: picks a region in a frozen overlay, then shows a floating control bar and exports MP4 (WebM fallback) under Videos/MengBot. */
+  quickRecord: {
+    start: () => ipcRenderer.invoke("screen:quick-record"),
+    /** Persisted recording preferences shared with the overlay toolbar (validated in main). */
+    getSettings: () => ipcRenderer.invoke("quick-record-settings:get"),
+    setSettings: (patch) => ipcRenderer.invoke("quick-record-settings:set", patch),
+    onSaved: (cb) => {
+      const handler = (_event, info) => cb(info);
+      ipcRenderer.on("quick-record:saved", handler);
+      return () => ipcRenderer.removeListener("quick-record:saved", handler);
+    },
+    onFailed: (cb) => {
+      const handler = (_event, info) => cb(info);
+      ipcRenderer.on("quick-record:failed", handler);
+      return () => ipcRenderer.removeListener("quick-record:failed", handler);
+    },
+  },
+  onVoiceShortcut: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on("voice-input:toggle", handler);
+    return () => ipcRenderer.removeListener("voice-input:toggle", handler);
+  },
   /** Physical USB devices only; network ADB is deliberately excluded. */
   androidDevice: {
     status: () => ipcRenderer.invoke("android-device:status"),
@@ -307,6 +360,59 @@ const bridge = {
     }),
   },
   callActive: (active) => ipcRenderer.invoke("call:active", active === true).then(() => undefined),
+  /** This app's own page (and My Cloud once it is home): collapse into the real-time voice assistant orb during a Live call (electron/jarvis-orb.mjs). */
+  jarvis: {
+    start: () => ipcRenderer.invoke("jarvis:start"),
+    stop: () => ipcRenderer.invoke("jarvis:stop"),
+    publish: (frame) => ipcRenderer.send("jarvis:publish", frame),
+    onMode: (cb) => {
+      const handler = (_event, mode) => cb({ active: mode?.active === true, ...(typeof mode?.reason === "string" ? { reason: mode.reason } : {}) });
+      ipcRenderer.on("jarvis:mode", handler);
+      return () => ipcRenderer.removeListener("jarvis:mode", handler);
+    },
+    onAction: (cb) => {
+      const handler = (_event, action) => cb(action?.type === "mute" ? { type: "mute", muted: action.muted === true }
+        : action?.type === "hangup" ? { type: "hangup" }
+        : action?.type === "video" && (action.source === "camera" || action.source === "desktop") ? { type: "video", source: action.source, enabled: action.enabled === true } : null);
+      ipcRenderer.on("jarvis:action", handler);
+      return () => ipcRenderer.removeListener("jarvis:action", handler);
+    },
+    /** Manual camera/desktop video source: one in-memory JPEG frame from main (local app page only; never a file). */
+    captureDesktopFrame: () => ipcRenderer.invoke("jarvis:desktop-frame").then((result) => {
+      if (!result || typeof result !== "object") return null;
+      if (result.ok !== true || !result.image) return result;
+      try {
+        const view = result.image instanceof Uint8Array ? result.image
+          : ArrayBuffer.isView(result.image) ? new Uint8Array(result.image.buffer, result.image.byteOffset, result.image.byteLength)
+          : new Uint8Array(result.image);
+        // Hand the page a plain, owned ArrayBuffer copy: the raw JPEG never becomes base64 text or touches disk.
+        const copy = new Uint8Array(view.byteLength); copy.set(view);
+        return { ok: true, mime: typeof result.mime === "string" ? result.mime : "image/jpeg", image: copy.buffer, width: Number(result.width) || 0, height: Number(result.height) || 0, quality: Number(result.quality) || 0, displayId: result.displayId === undefined ? null : result.displayId };
+      } catch {
+        return { ok: false, code: "unavailable", reason: "无法读取桌面画面，已降级为纯语音。" };
+      }
+    }).catch(() => ({ ok: false, code: "unavailable", reason: "无法采集桌面画面，已降级为纯语音。" })),
+    /** Which accelerator actually summons the real-time voice assistant (Alt+Space, else Ctrl+Alt+Space) and why a fallback was needed. */
+    hotkeyInfo: () => ipcRenderer.invoke("jarvis:hotkey-info"),
+    /** Floating preferences persisted in userData/jarvis-orb.json (enabled, autoOrb, showWave, showCaptions, autoCollapse, alwaysOnTop, size...). */
+    getSettings: () => ipcRenderer.invoke("jarvis:settings-get"),
+    updateSettings: (patch) => ipcRenderer.invoke("jarvis:settings-set", patch && typeof patch === "object" ? patch : {}),
+    onSettings: (cb) => {
+      const handler = (_event, settings) => { if (settings && typeof settings === "object") cb(settings); };
+      ipcRenderer.on("jarvis:settings", handler);
+      return () => ipcRenderer.removeListener("jarvis:settings", handler);
+    },
+    /** Alt+Space was pressed: start a Live call / switch the running call into the orb. */
+    onHotkey: (cb) => {
+      if (typeof cb !== "function") return () => {};
+      jarvisHotkeyListeners.add(cb);
+      if (pendingJarvisHotkey) {
+        pendingJarvisHotkey = false;
+        queueMicrotask(() => { if (jarvisHotkeyListeners.has(cb)) cb(); });
+      }
+      return () => { jarvisHotkeyListeners.delete(cb); };
+    },
+  },
   onOpenAppSettings: (cb) => {
     appSettingsListeners.add(cb);
     queueMicrotask(() => {
@@ -461,6 +567,8 @@ const bridge = {
   marketSubmit: () => ipcRenderer.invoke("cloud-account:marketSubmit"),
   submitMarketItem: payload => ipcRenderer.invoke("cloud-account:submitMarketItem", payload),
   marketSubmissions: () => ipcRenderer.invoke("cloud-account:marketSubmissions"),
+  submitWorkbenchItem: item => ipcRenderer.invoke("cloud-account:submitWorkbenchItem", item),
+  workbenchSubmissions: () => ipcRenderer.invoke("cloud-account:workbenchSubmissions"),
     offer: () => ipcRenderer.invoke("cloud-account:offer"),
     checkout: (plan, source) => ipcRenderer.invoke("cloud-account:checkout", String(plan), String(source)),
     // 聚合额度：发钥匙 / 查用量；令牌留在 main，这里只拿到结果

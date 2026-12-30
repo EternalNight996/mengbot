@@ -1,0 +1,31 @@
+{
+  "id": "mb-debugging",
+  "name": "Debugging",
+  "version": "1.0.0",
+  "description": "缺陷定位与修复：复现→读错误与堆栈→缩小范围→提出假设→最小验证→最小修复→回归→汇报。",
+  "defaultEnabled": true,
+  "workMode": "standard",
+  "triggerTerms": [
+    "debug",
+    "调试",
+    "排查",
+    "复现",
+    "根因",
+    "root cause",
+    "定位问题",
+    "定位缺陷",
+    "报错",
+    "异常堆栈",
+    "stack trace",
+    "stacktrace",
+    "修 bug",
+    "修复 bug",
+    "bug fix",
+    "bugfix",
+    "fix the bug",
+    "fix this bug",
+    "fix a bug",
+    "为什么报错"
+  ],
+  "requiredCapabilities": []
+}

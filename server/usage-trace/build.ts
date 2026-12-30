@@ -1,11 +1,13 @@
 // Builds trace roots and span trees from usage rows, their span lines and the turns still running. Pure: the routes read.
 import {
   traceRootId, traceToolLook, type TraceGroup, type TraceNode, type TraceParent, type TraceRootSummary, type TraceSource,
-  type TraceStatus, type TraceStep, type TraceTokens, type TraceTool, type TraceTotals, type TraceTurn, type TraceUsageStatus,
+  type TraceMedia, type TraceStatus, type TraceStep, type TraceTokens, type TraceTool, type TraceTotals, type TraceTurn, type TraceUsageStatus,
 } from "../../shared/usage-trace.ts";
+import { mediaOfRow } from "../usage/media-row.ts";
 import { usageRowKey, type UsageRow, type UsageTrigger } from "../usage/usage-ledger.ts";
 import type { LiveTurnView } from "./recorder.ts";
 import type { SpanRecord, StepSpan, ToolSpan } from "./spans.ts";
+import { RECEIPT_SLACK_MS, toolCallName, uniqueToolSpans } from "./tool-calls.ts";
 
 export interface TurnNode {
   key: string;
@@ -17,6 +19,7 @@ export interface TurnNode {
   driverKind: string;
   startedAt: number;
   endedAt?: number;
+  /** True when its clock came from a measured span or a booked turn, rather than being unknown. */
   timed: boolean;
   running: boolean;
   status: TraceStatus;
@@ -32,6 +35,8 @@ export interface TurnNode {
   toolErrors: number;
   parent?: TraceParent;
   trigger?: UsageTrigger;
+  /** Present only on a standalone media ledger row (a picture or a clip), not on an AI turn. */
+  media?: TraceMedia;
   children: TurnNode[];
   /** Spans of a turn that has not been booked yet. */
   liveSpans?: Array<SpanRecord & { running?: boolean }>;
@@ -63,6 +68,7 @@ function rowStatus(row: UsageRow): TraceUsageStatus {
 function nodeFromRow(row: UsageRow): TurnNode {
   const at = Date.parse(row.at);
   const startedAt = parseTime(row.startedAt);
+  const media = mediaOfRow(row);
   return {
     key: row.turnId ? turnKey(row.threadId, row.turnId) : `row:${usageRowKey(row)}`,
     threadId: row.threadId,
@@ -87,11 +93,13 @@ function nodeFromRow(row: UsageRow): TurnNode {
     usageStatus: rowStatus(row),
     ...(finite(row.contextTokens) ? { contextTokens: row.contextTokens } : {}),
     ...(finite(row.contextWindow) ? { contextWindow: row.contextWindow } : {}),
-    steps: row.steps ?? 1,
+    // A picture or clip is a media charge, not an AI turn: without recorded steps it contributes none.
+    steps: row.steps ?? (media ? 0 : 1),
     tools: row.tools ?? 0,
     toolErrors: row.toolErrors ?? 0,
     ...(row.parent ? { parent: row.parent } : {}),
     trigger: row.trigger,
+    ...(media ? { media } : {}),
     children: [],
   };
 }
@@ -186,11 +194,12 @@ export function rootIdOf(node: TurnNode): string {
 }
 
 export function emptyTotals(): TraceTotals {
-  return { durationMs: 0, costUsd: null, tokens: 0, input: 0, cachedInput: 0, output: 0, steps: 0, tools: 0, errors: 0 };
+  return { durationMs: 0, costUsd: null, tokens: 0, input: 0, cachedInput: 0, output: 0, steps: 0, tools: 0, errors: 0, estimatedUsd: 0, unpriced: 0 };
 }
 
-export function addTotals(into: TraceTotals, add: TraceTotals): void {
-  into.durationMs += add.durationMs;
+export function addTotals(into: TraceTotals, add: TraceTotals & { media?: TraceMedia }): void {
+  // A media charge ran inside the turn that asked for it; its own duration is shown on its row, not added to work time again.
+  if (!add.media) into.durationMs += add.durationMs;
   if (add.costUsd !== null) into.costUsd = (into.costUsd ?? 0) + add.costUsd;
   into.tokens += add.tokens;
   into.input += add.input;
@@ -199,6 +208,8 @@ export function addTotals(into: TraceTotals, add: TraceTotals): void {
   into.steps += add.steps;
   into.tools += add.tools;
   into.errors += add.errors;
+  into.estimatedUsd = (into.estimatedUsd ?? 0) + (add.estimatedUsd ?? 0);
+  into.unpriced = (into.unpriced ?? 0) + (add.unpriced ?? 0);
 }
 
 export function summarizeRoot(root: TurnNode, title: string, now: number): TraceRootSummary {
@@ -209,7 +220,10 @@ export function summarizeRoot(root: TurnNode, title: string, now: number): Trace
   const endedAt = Math.max(...nodes.map(endOf));
   const totals = emptyTotals();
   for (const node of nodes) {
-    if (node.costUsd !== null) totals.costUsd = (totals.costUsd ?? 0) + node.costUsd;
+    if (node.costUsd !== null) {
+      totals.costUsd = (totals.costUsd ?? 0) + node.costUsd;
+      if (node.costSource === "estimated") totals.estimatedUsd = (totals.estimatedUsd ?? 0) + node.costUsd;
+    } else totals.unpriced = (totals.unpriced ?? 0) + 1;
     totals.input += node.tokens.input;
     totals.cachedInput += node.tokens.cachedInput;
     totals.output += node.tokens.output;
@@ -232,6 +246,7 @@ export function summarizeRoot(root: TurnNode, title: string, now: number): Trace
     timed: root.timed,
     bots: [...bots].map(([id, name]) => ({ id, name })),
     usageStatus: statuses.size === 1 ? [...statuses][0]! : statuses.has("unavailable") || statuses.has("partial") ? "partial" : "complete",
+    ...(root.media ? { media: root.media } : {}),
     ...totals,
   };
 }
@@ -251,7 +266,7 @@ function stepsOf(node: TurnNode, spans: readonly (SpanRecord & { running?: boole
       ...(span.running ? { running: true } : {}),
     }))
     : node.timed && !node.running
-      ? [{ kind: "step", id: `${node.key}:step`, startedAt: node.startedAt, ...(node.endedAt !== undefined ? { endedAt: node.endedAt } : {}), tokens: node.tokens }]
+      ? node.media || node.steps <= 0 ? [] : [{ kind: "step", id: `${node.key}:step`, startedAt: node.startedAt, ...(node.endedAt !== undefined ? { endedAt: node.endedAt } : {}), tokens: node.tokens }]
       : [];
   if (node.costUsd === null || !steps.length) return steps;
   const byTokens = steps.every((step) => step.tokens);
@@ -263,7 +278,7 @@ function stepsOf(node: TurnNode, spans: readonly (SpanRecord & { running?: boole
 
 function toolOf(span: ToolSpan & { running?: boolean }): TraceTool {
   return {
-    kind: "tool", id: span.id, name: span.name, ...traceToolLook(span.name),
+    kind: "tool", id: span.id, name: span.name, ...traceToolLook(toolCallName(span.name)),
     ...(span.detail ? { detail: span.detail } : {}),
     startedAt: span.startedAt,
     ...(span.endedAt !== undefined ? { endedAt: span.endedAt } : {}),
@@ -317,9 +332,59 @@ export function groupRuns(items: Array<TraceTool | TraceStep>): Array<TraceTool 
   return out;
 }
 
+/** The window in which a standalone media ledger row and the tool call that made it are the same event. */
+const MEDIA_PAIR_SLACK_MS = RECEIPT_SLACK_MS;
+
+/**
+ * Makes nodes agree with the spans actually recorded for them, without rewriting the ledger:
+ * - a booked turn with recorded spans takes its steps, tools and tool failures from those spans, with legacy
+ *   engine/receipt duplicates folded into one call;
+ * - a standalone picture or clip row borrows its clock and outcome from the receipt of the call that made it,
+ *   so it is timed and successful instead of an untimed, token-less "partial" row.
+ */
+export function applyRecordedEvidence(nodes: readonly TurnNode[], spans: ReadonlyMap<string, SpanRecord[]>): void {
+  const recordedOf = (node: TurnNode): readonly (SpanRecord & { running?: boolean })[] => node.liveSpans ?? spans.get(node.key) ?? [];
+  const allSpans: ToolSpan[] = [];
+  for (const node of nodes) for (const span of recordedOf(node)) if (span.kind === "tool") allSpans.push(span);
+  const calls = uniqueToolSpans(allSpans);
+  for (const node of nodes) {
+    if (node.liveSpans || node.media) continue;
+    const own = spans.get(node.key) ?? [];
+    if (!own.length) continue;
+    const steps = own.filter((span) => span.kind === "step").length;
+    const tools = uniqueToolSpans(own.filter((span): span is ToolSpan => span.kind === "tool"));
+    if (steps > 0) node.steps = steps;
+    node.tools = tools.length;
+    node.toolErrors = tools.filter((tool) => tool.status === "error").length;
+  }
+  const used = new Set<string>();
+  const mediaRows = nodes.filter((node) => node.media).sort((a, b) => (a.endedAt ?? a.startedAt) - (b.endedAt ?? b.startedAt));
+  for (const node of mediaRows) {
+    const wanted = node.media!.kind === "video" ? "generate_video" : "generate_image";
+    const bookedAt = node.endedAt ?? node.startedAt;
+    let best: ToolSpan | undefined;
+    let bestDelta = Number.POSITIVE_INFINITY;
+    for (const call of calls) {
+      if (used.has(call.id) || call.threadId !== node.threadId || call.status === "error") continue;
+      if (toolCallName(call.name) !== wanted || typeof call.endedAt !== "number") continue;
+      const delta = Math.abs(call.endedAt - bookedAt);
+      if (delta > MEDIA_PAIR_SLACK_MS) continue;
+      if (delta < bestDelta || (delta === bestDelta && call.timedBy === "mengbot" && best?.timedBy !== "mengbot")) { best = call; bestDelta = delta; }
+    }
+    if (!best) continue;
+    used.add(best.id);
+    node.startedAt = best.startedAt;
+    node.endedAt = best.endedAt;
+    node.timed = true;
+    node.status = "ok";
+    delete node.reason;
+  }
+}
+
 export function traceTurn(node: TurnNode, spans: ReadonlyMap<string, SpanRecord[]>): TraceTurn {
   const own = node.liveSpans ?? spans.get(node.key) ?? [];
-  const tools = own.filter((span): span is ToolSpan & { running?: boolean } => span.kind === "tool").map(toolOf);
+  // Legacy traces may hold both an engine item and MengBot's receipt for one call: count and draw that call once.
+  const tools = uniqueToolSpans(own.filter((span): span is ToolSpan & { running?: boolean } => span.kind === "tool")).map(toolOf);
   const items = [...stepsOf(node, own), ...tools].sort((a, b) => a.startedAt - b.startedAt || (a.kind === "step" ? -1 : 1));
   const children: TraceNode[] = [...groupRuns(items), ...node.children.map((child) => traceTurn(child, spans))];
   children.sort((a, b) => a.startedAt - b.startedAt);
@@ -333,6 +398,7 @@ export function traceTurn(node: TurnNode, spans: ReadonlyMap<string, SpanRecord[
     tokens: node.tokens, usageStatus: node.usageStatus,
     ...(node.contextTokens !== undefined ? { contextTokens: node.contextTokens } : {}),
     ...(node.contextWindow !== undefined ? { contextWindow: node.contextWindow } : {}),
+    ...(node.media ? { media: node.media } : {}),
     children,
   };
 }

@@ -86,12 +86,20 @@ beforeEach(() => {
   window = new EventTarget();
   vi.stubGlobal("window", Object.assign(window, { innerWidth: 1280, innerHeight: 800, ogb: undefined, setTimeout, clearTimeout }));
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+  // The + menu portals into document.body; createPortal is replaced by an identity function in this test.
+  vi.stubGlobal("document", { body: {} });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe.each(menus)("sidebar header menu: $name", ({ label, item }) => {
   const open = () => {
-    trigger(label).props.onClick!();
+    const button = trigger(label);
+    // Sidebar is called as a plain function here, so attach the measured rect togglePlus reads from its ref.
+    (button.props.ref as ((node: unknown) => void) | undefined)?.({
+      getBoundingClientRect: () => ({ top: 8, bottom: 40, left: 12, right: 44, width: 32, height: 32 }),
+      contains: () => false,
+    });
+    button.props.onClick!();
     const tree = render();
     expect(text(tree)).toContain(item);
     return tree;
@@ -119,13 +127,10 @@ describe.each(menus)("sidebar header menu: $name", ({ label, item }) => {
   it("closes on a press outside it, and not on one inside it", () => {
     const tree = open();
     const INSIDE = { closest: () => null };
-    const root = tree.filter((node) => {
-      const ref = node.props.ref as { current: unknown } | undefined;
-      if (!ref || typeof ref !== "object") return false;
-      const inner = nodes(node.props.children);
-      return inner.some((child) => child.props["aria-label"] === label) && text(inner).includes(item);
-    }).at(-1);
+    // The portalled + menu holds the outside-press ref (plusMenuRef); the trigger's ref is a callback.
+    const root = tree.find((node) => node.props.role === "menu" && typeof node.props.ref === "object" && node.props.ref !== null);
     expect(root).toBeDefined();
+    expect(text(nodes(root!.props.children))).toContain(item);
     (root!.props.ref as { current: unknown }).current = { contains: (target: unknown) => target === INSIDE };
     runEffects();
     press(INSIDE);
@@ -137,7 +142,12 @@ describe.each(menus)("sidebar header menu: $name", ({ label, item }) => {
 
 describe("sidebar header menu: New chat", () => {
   it("leads the + menu and opens the New chat panel in its place", () => {
-    trigger("New or share").props.onClick!();
+    const button = trigger("New or share");
+    (button.props.ref as ((node: unknown) => void) | undefined)?.({
+      getBoundingClientRect: () => ({ top: 8, bottom: 40, left: 12, right: 44, width: 32, height: 32 }),
+      contains: () => false,
+    });
+    button.props.onClick!();
     const first = render().find((node) => node.type === "button" && text([node]).includes("New chat"));
     expect(first).toBeDefined();
     expect(render().some((node) => node.type === SidebarNewChatPanel)).toBe(false);

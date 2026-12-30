@@ -717,3 +717,83 @@ describe("the way back to the bot's own conversation", () => {
     expect(header(false, { ...visiting, mainThreadId: "unknown" })).not.toContain("data-chathead-back");
   });
 });
+
+describe("a partly done turn in the chat transcript", () => {
+  const cause = "Stopped because the tool call “Send email” failed. The bot's reply isn't proof the work was done; the failed step shows the error.";
+  const partialRow = (id: string) => ({ id, role: "bot" as const, kind: "activity" as const, at: 10, tool: failedTurnTool(cause, { terminal: true, partial: true }) });
+  const renderChat = (messages: Bot["messages"]) => renderToStaticMarkup(createElement(ChatView, { bot: { ...bot, busy: false, messages } }));
+
+  it("draws the timeline card instead of the old text block, counting only that turn's real tool rows", () => {
+    const messages: Bot["messages"] = [
+      { id: "older-user", role: "user", kind: "text", at: 1, text: "Earlier request" },
+      { id: "older", role: "bot", kind: "activity", at: 2, turnId: "T0", tool: { name: "read_file", ok: true } },
+      replyLike("older-reply", "T0", 3),
+      { id: "ask", role: "user", kind: "text", at: 4, text: "Send the update" },
+      { id: "s1", role: "bot", kind: "activity", at: 5, turnId: "T1", tool: { name: "read_file", ok: true } },
+      { id: "notice", role: "bot", kind: "activity", at: 5, turnId: "T1", tool: { name: "notice: still working", ok: true } },
+      { id: "s2", role: "bot", kind: "activity", at: 6, turnId: "T1", tool: { name: "bash", ok: true } },
+      { id: "s3", role: "bot", kind: "activity", at: 7, turnId: "T1", tool: { name: "bash", ok: true } },
+      { id: "s4", role: "bot", kind: "activity", at: 8, turnId: "T1", tool: { name: "read_file", ok: true } },
+      { id: "f5", role: "bot", kind: "activity", at: 9, turnId: "T1", tool: { name: "Send email", ok: false, output: '{"ok":false,"result":"recipient rejected"}' } },
+      replyLike("answer", "T1", 11),
+      partialRow("partial"),
+    ];
+    const markup = renderChat(messages);
+    expect(markup).toContain('data-testid="turn-timeline"');
+    expect(markup).toContain('data-mid="partial"');
+    expect(markup).toContain('data-status="partial"');
+    expect(markup).not.toContain("Partly done. The reply came back, but a step didn&#x27;t work");
+    // A compact card: rounded, dark card surface, amber hairline, real failed tool name and status chip.
+    expect(markup).toMatch(/data-testid="turn-timeline"[^>]*data-status="partial"[^>]*class="[^"]*\brounded-xl\b[^"]*\bbg-card\b[^"]*\bborder-warning\/25\b/);
+    expect(markup).toContain("lucide-circle-alert");
+    expect(markup).not.toContain("lucide-circle-x");
+    expect(markup).toContain(">Send email</span>");
+    expect(markup).toContain(">Partly done</span>");
+    // Four of the five real tool rows in T1 succeeded: the earlier turn and the notice row are not counted.
+    expect(markup).toContain('role="progressbar"');
+    expect(markup).toContain('aria-valuenow="80"');
+    expect(markup).toContain('aria-valuetext="4/5 · 80%"');
+    expect(markup).toContain(">4/5 · 80%</span>");
+    expect(markup).toMatch(/data-segment="success"[^>]*style="width:80%"/);
+    expect(markup).toMatch(/data-segment="failed"[^>]*style="width:20%"/);
+    // Accessible toggle: native button, collapsed, with its panel id and an explicit name; live region announces the state.
+    const toggleTag = /<button[^>]*data-testid="turn-timeline-toggle"[^>]*>/.exec(markup)?.[0] ?? "";
+    expect(toggleTag).toContain('type="button"');
+    expect(toggleTag).toContain('aria-expanded="false"');
+    expect(toggleTag).toMatch(/aria-controls="[^"]+"/);
+    expect(toggleTag).toContain('aria-label="Send email, Partly done, 4/5 · 80%. Show steps"');
+    expect(markup).toContain('role="status" aria-live="polite" aria-atomic="true" data-testid="turn-timeline-live"');
+    expect(markup).toContain("Partly done. 4 of 5 steps succeeded (80%).");
+    // Collapsed SSR: no step rows, cause block or Retry until opened (covered interactively in TurnTimeline.test.ts).
+    expect(markup).not.toContain('data-testid="turn-timeline-step"');
+    expect(markup).not.toContain('data-testid="turn-timeline-detail"');
+    expect(markup).not.toContain('data-testid="turn-timeline-retry"');
+  });
+
+  it("degrades to one failed step at 0% when that turn recorded no tool rows, without borrowing the previous turn", () => {
+    const messages: Bot["messages"] = [
+      { id: "older", role: "bot", kind: "activity", at: 1, turnId: "T0", tool: { name: "read_file", ok: true } },
+      replyLike("older-reply", "T0", 2),
+      { id: "ask", role: "user", kind: "text", at: 3, text: "Send the update" },
+      { id: "answer", role: "bot", kind: "text", at: 4, text: "I could not finish that." },
+      partialRow("partial"),
+    ];
+    const markup = renderChat(messages);
+    expect(markup).toContain('data-testid="turn-timeline"');
+    expect(markup).toContain('data-status="partial"');
+    expect(markup).toContain('aria-valuenow="0"');
+    expect(markup).toContain('aria-valuetext="1 step didn&#x27;t finish"');
+    expect(markup).toContain(">1 step didn&#x27;t finish</span>");
+    expect(markup).toContain(">Send email</span>");
+    expect(markup).toMatch(/data-segment="failed"[^>]*style="width:100%"/);
+    expect(markup).not.toContain('data-segment="success"');
+    expect(markup).toContain("Partly done. 0 of 1 steps succeeded (0%).");
+    expect(markup).toContain('aria-label="Send email, Partly done, 1 step didn&#x27;t finish. Show steps"');
+    // The person's reply is untouched: only the partial failure row becomes a timeline card.
+    expect(markup).toContain("I could not finish that.");
+  });
+});
+
+function replyLike(id: string, turnId: string, at: number): Bot["messages"][number] {
+  return { id, role: "bot", kind: "text", at, turnId, turnTerminal: true, text: id === "answer" ? "I sent what I could; the email needs a look." : "Done earlier." };
+}

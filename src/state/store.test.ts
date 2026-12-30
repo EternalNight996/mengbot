@@ -2559,6 +2559,18 @@ describe("activity panel", () => {
     expect(reducer(panel, { type: "showTeamMap" })).toMatchObject({ activeView: "team-map", webPanelId: "panel-1" });
     expect(reducer(panel, { type: "showChat" }).activeView).toBe("chat");
   });
+
+  it("opens the canvas workflow as its own page and closes the tool panels behind it", () => {
+    const open: AppState = {
+      ...initialState, activeView: "chat", selectedId: "bot-a", filesSuggest: ["/Users/ada/site"],
+      settingsOpen: true, computerOpen: true, inspectorOpen: true, activityOpen: true, appSettingsOpen: true, pluginsOpen: true,
+    };
+    const next = reducer(open, { type: "showCanvasWorkflow" });
+    expect(next).toMatchObject({
+      activeView: "canvas-workflow", selectedId: "bot-a", filesSuggest: null,
+      settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false,
+    });
+  });
 });
 
 describe("live config frames", () => {

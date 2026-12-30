@@ -1,4 +1,5 @@
 import { MentionText } from "./MentionText";
+import { KeywordText } from "./KeywordText";
 import type { MentionPeer } from "@/lib/mentions";
 import { createContext, Fragment, useContext, useMemo, useRef, type ReactNode } from "react";
 import { botOpensTo, openBot, openThread, useStore, type Action, type AppState, type Bot, type Group, type ThreadTarget } from "@/state/store";
@@ -125,13 +126,13 @@ export function threadLinkFromProps(props: Record<string, unknown>): { target: T
   };
 }
 
-export function ThreadRefText({ text, peers, everyone = false }: {
-  text: string; peers?: readonly MentionPeer[]; everyone?: boolean;
+export function ThreadRefText({ text, peers, everyone = false, keywords = false }: {
+  text: string; peers?: readonly MentionPeer[]; everyone?: boolean; keywords?: boolean;
 }) {
   const { threads, currentBotId } = useThreadRefs();
   const spans = useMemo(() => splitThreadRefsForDisplay(text, threads, currentBotId), [text, threads, currentBotId]);
   const plain = (run: string, key: number) =>
-    peers ? <MentionText key={key} text={run} peers={peers} everyone={everyone} /> : <Fragment key={key}>{run}</Fragment>;
+    peers ? <MentionText key={key} text={run} peers={peers} everyone={everyone} keywords={keywords} /> : keywords ? <KeywordText key={key} text={run} /> : <Fragment key={key}>{run}</Fragment>;
   if (!spans.some((span) => span.ref)) return plain(text, 0);
   return (
     <>

@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import { updateErrorMessage, updateErrorNeedsPerson } from "./update-errors.mjs";
 import { createUpdaterCoordinator } from "./updater-coordinator.mjs";
+import { OFFICIAL_UPDATE_FEED, configureUpdaterFeed } from "./updater-feed.mjs";
 
 test("update failures keep integrity and certificate errors distinct from recoverable environment errors", () => {
   for (const [message, expected] of [
@@ -14,6 +15,8 @@ test("update failures keep integrity and certificate errors distinct from recove
     ["EBUSY: rename", /file is in use/],
     ["net::ERR_CERT_AUTHORITY_INVALID", /do not disable certificate checks/],
     ["Cannot find latest-mac.yml: 404", /missing or invalid/],
+    ['HttpError: 410 "method: GET url: https://updates.example/latest.yml"', /missing or invalid/],
+    ["HTTP 410 Gone", /missing or invalid/],
     ["HTTP 503 Service Unavailable", /connection and try again/],
     ["ETIMEDOUT", /connection and try again/],
   ]) assert.match(updateErrorMessage(new Error(message)), expected);
@@ -21,7 +24,14 @@ test("update failures keep integrity and certificate errors distinct from recove
   assert.match(updateErrorMessage(Object.assign(new Error("connection failed"), { code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" })), /do not disable certificate checks/);
   assert.match(updateErrorMessage(Object.assign(new Error('publisherNames differ. SignerCertificate: {"Subject":"CN=Unexpected"}'), { code: "ERR_UPDATER_INVALID_SIGNATURE" })), /failed verification/);
   assert.match(updateErrorMessage(new Error('ERR_UPDATER_INVALID_SIGNATURE: SignerCertificate mismatch')), /failed verification/);
+  // 410 is still only the "missing release files" branch: integrity, TLS and 5xx keep the meaning they had.
+  assert.match(updateErrorMessage(new Error("ERR_UPDATER_CHECKSUM_MISMATCH: HTTP 410 Gone")), /failed verification/);
+  assert.match(updateErrorMessage(new Error("net::ERR_CERT_AUTHORITY_INVALID HTTP 410 Gone")), /do not disable certificate checks/);
+  assert.match(updateErrorMessage(new Error("HTTP 500 Internal Server Error")), /connection and try again/);
   assert.equal(updateErrorMessage(new Error("unknown failure")), "unknown failure");
+  // Only a standalone 410 counts; longer numbers that merely contain it must stay untouched.
+  assert.equal(updateErrorMessage(new Error("request id 4100 failed")), "request id 4100 failed");
+  assert.equal(updateErrorMessage(new Error("exit code 1410")), "exit code 1410");
 });
 
 test("only failures the person must fix are theirs to see when nobody asked", () => {
@@ -29,7 +39,7 @@ test("only failures the person must fix are theirs to see when nobody asked", ()
     assert.equal(updateErrorNeedsPerson(new Error(message)), true, message);
   }
   assert.equal(updateErrorNeedsPerson(Object.assign(new Error("sha512 mismatch"), { code: "ERR_UPDATER_CHECKSUM_MISMATCH" })), true);
-  for (const message of ["ETIMEDOUT", "ECONNRESET", "HTTP 503 Service Unavailable", "net::ERR_INTERNET_DISCONNECTED", "Cannot find latest-mac.yml: 404", "net::ERR_CERT_AUTHORITY_INVALID", "unknown failure"]) {
+  for (const message of ["ETIMEDOUT", "ECONNRESET", "HTTP 503 Service Unavailable", "net::ERR_INTERNET_DISCONNECTED", "Cannot find latest-mac.yml: 404", "net::ERR_CERT_AUTHORITY_INVALID", 'HttpError: 410 "method: GET url: https://updates.example/latest.yml"', "HTTP 410 Gone", "unknown failure"]) {
     assert.equal(updateErrorNeedsPerson(new Error(message)), false, message);
   }
 });
@@ -57,4 +67,48 @@ test("actionable messages do not permit retrying failed native staging", async (
   coordinator.install();
   assert.equal(downloads, 1);
   assert.equal(installs, 0);
+});
+
+test("manual checks stay on the official GitHub feed and surface a missing release as an actionable error", async () => {
+  const updater = new EventEmitter();
+  const reported = [];
+  updater.on("error", (error) => { reported.push(error); });
+  const feeds = [];
+  let attempts = 0;
+  updater.setFeedURL = (feed) => {
+    feeds.push(feed);
+  };
+  updater.checkForUpdates = async () => {
+    attempts += 1;
+    updater.emit("checking-for-update");
+    const error = Object.assign(new Error('HttpError: 410 "method: GET url: https://github.com/EternalNight996/mengbot/releases.atom"'), { name: "HttpError" });
+    updater.emit("error", error);
+    throw error;
+  };
+  configureUpdaterFeed(updater);
+  let state = {};
+  const patches = [];
+  const coordinator = createUpdaterCoordinator(updater, (patch) => {
+    state = { ...state, ...patch };
+    patches.push({ ...state });
+  });
+
+  await coordinator.check(true);
+  assert.equal(attempts, 1);
+  assert.deepEqual(feeds, [OFFICIAL_UPDATE_FEED]);
+  assert.equal(reported.length, 1);
+  assert.equal(state.status, "error");
+  assert.match(state.message, /update files are missing or invalid/i);
+  assert.equal(state.message, updateErrorMessage(reported[0]));
+  assert.equal(patches.some((entry) => entry.status === "idle"), false);
+  assert.equal(updateErrorNeedsPerson(reported[0]), false);
+
+  await coordinator.check(true);
+  // A retry checks the same official provider again; it never switches to a mirror or another feed.
+  assert.equal(attempts, 2);
+  assert.deepEqual(feeds, [OFFICIAL_UPDATE_FEED]);
+  assert.equal(reported.length, 2);
+  assert.equal(state.status, "error");
+  assert.match(state.message, /update files are missing or invalid/i);
+  assert.equal(updateErrorNeedsPerson(reported[1]), false);
 });

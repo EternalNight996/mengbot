@@ -36,6 +36,37 @@ export interface CapabilityDefault {
   models?: readonly string[];
   /** Voices a speech capability will accept, so the picker does not need a second request. */
   voices?: readonly CapabilityVoice[];
+  /** Per-model prices from the gateway catalogue (speech capabilities price each model separately). */
+  modelPrices?: Readonly<Record<string, CapabilityPrice>>;
+  /** Voices each speech model accepts; a model absent here falls back to the capability-level `voices`. */
+  modelVoices?: Readonly<Record<string, readonly CapabilityVoice[]>>;
+  /** Output formats each speech model supports, when the gateway declares them. */
+  modelFormats?: Readonly<Record<string, readonly string[]>>;
+  /** Per-model transport, when one capability is served by several endpoint families (realtime relays).
+   * Keyed by the gateway's model id; only `available: true` from the gateway counts as routable. */
+  modelRoutes?: Readonly<Record<string, CapabilityModelRoute>>;
+}
+
+/** What the gateway declares for one model inside a multi-transport capability (`model_routes` / `relays`). */
+export interface CapabilityModelRoute {
+  /** Endpoint family the gateway forwards for this model: "moss-live", "seeduplex", "seed-realtime", "openai-ws", … */
+  protocol: string;
+  /** Gateway driver id (`seeduplex`, `moss-live`, `volc-realtime`, …) when the catalogue declared it. */
+  driver?: string;
+  /** Gateway engine id (`volc`, `moss`, `volc-realtime`, …) when the catalogue declared it. */
+  engine?: string;
+  /** Gateway-relative relay path, e.g. "/api/v1/realtime/volc-duplex". Never an absolute URL. */
+  path?: string;
+  /** Model id the vendor protocol carries in its own first frame (Seeduplex `session.create.session.model`). */
+  wireModel?: string;
+  /** Whether the relay accepts camera frames (SeedRealtime true, Seeduplex/MOSS false). */
+  supportsVideo?: boolean;
+  /** Gateway billing mode declared with the relay (`official_tokens`, `official_voice_video`, `active_standby`). */
+  billing?: string;
+  /** Gateway-declared availability: only an explicit `true` counts. */
+  available: boolean;
+  /** Gateway's reason when the route is not available (for example the upstream resource is not granted). */
+  reason?: string;
 }
 
 /** A per-unit price, in the vendor's own unit (dreamcoin for our gateway) and the money it equals. */
@@ -76,6 +107,22 @@ export interface CatalogOnlyModel {
   note: string;
 }
 
+/** One gateway-published use-case group (mengbot.use_case.v1). Titles/models/order are data, never inferred. */
+export interface VendorUseCase {
+  id: string;
+  order?: number;
+  title?: string;
+  kind?: string;
+  description?: string;
+  models?: readonly string[];
+  role?: string;
+  apiCapability?: string;
+  realtimeApi?: string;
+  realtimeApis?: readonly string[];
+  protocols?: readonly string[];
+  voiceFrontends?: readonly string[];
+}
+
 export interface VendorBundle {
   id: string;
   name: string;
@@ -84,6 +131,8 @@ export interface VendorBundle {
   capabilities: Partial<Record<Capability, CapabilityDefault>>;
   /** Models the vendor lists that no client setting can use yet; see CatalogOnlyModel. */
   catalogOnly?: readonly CatalogOnlyModel[];
+  /** Gateway-declared purpose/use-case groups for realtime and action models. */
+  useCases?: readonly VendorUseCase[];
 }
 
 /** Our own gateway. It is first because it is the one vendor that asks only for a subscription or dreamcoin balance,

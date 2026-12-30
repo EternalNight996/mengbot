@@ -35,6 +35,7 @@ export const HARNESS_PROCESS_NAME = "DeepSeek Harness";
 export const HARNESS_WINDOW_NAME = "DeepSeek Harness";
 export const HARNESS_WINDOW_SUFFIX = ` — ${HARNESS_WINDOW_NAME}`;
 export const GUI_NEW_CONVERSATION_LABEL = "新建会话";
+export const GUI_ADD_WORKSPACE_LABEL = "添加工作区";
 export const GUI_SEND_LABEL = "发送消息";
 export const GUI_STOP_LABEL = "停止生成";
 export const GUI_GENERATING_PREFIX = "深度求索中";
@@ -67,6 +68,39 @@ export function mainElements(snapshot: WindowSnapshot): CuaElement[] {
 export function visibleNewConversationButton(snapshot: WindowSnapshot): CuaElement | null {
   return elementsOf(snapshot).find((element) => element.role === "Button" && element.label === GUI_NEW_CONVERSATION_LABEL
     && element.enabled !== false && Boolean(element.frame) && element.frame!.w > 200 && element.frame!.h >= 36) ?? null;
+}
+
+/** The visible plus button labelled 添加工作区 that opens DSH's workspace folder flow. */
+export function visibleAddWorkspaceButton(snapshot: WindowSnapshot): CuaElement | null {
+  return elementsOf(snapshot).find((element) => element.role === "Button" && element.label === GUI_ADD_WORKSPACE_LABEL
+    && element.enabled !== false && typeof element.element_token === "string" && Boolean(element.frame)
+    && element.frame!.w > 0 && element.frame!.h > 0) ?? null;
+}
+
+export interface NativeFolderPicker {
+  edit: CuaElement & { element_token: string };
+  confirm: CuaElement & { element_token: string };
+  cancel?: CuaElement & { element_token: string };
+}
+
+const folderText = (value: unknown) => String(value ?? "").replace(/[\u200b-\u200d\u2060\ufeff]/g, "").trim();
+
+/** The Windows Select Folder chooser DSH opens for 添加工作区: its path Edit and confirm Button. */
+export function nativeFolderPicker(snapshot: WindowSnapshot): NativeFolderPicker | null {
+  const edit = elementsOf(snapshot).find((element) => element.role === "Edit" && typeof element.element_token === "string"
+    && Array.isArray(element.actions) && element.actions.includes("set_value") && /^(?:文件夹|Folder)\s*[:：]?$/i.test(folderText(element.label)));
+  const buttons = elementsOf(snapshot).filter((element) => element.role === "Button" && typeof element.element_token === "string" && element.enabled !== false);
+  const confirm = buttons.find((element) => /^(?:选择文件夹|Select Folder)(?:\s*[（(].*)?$/i.test(folderText(element.label)));
+  const cancel = buttons.find((element) => /^(?:取消|Cancel)(?:\s*[（(].*)?$/i.test(folderText(element.label)));
+  if (!edit || !confirm) return null;
+  return { edit: edit as CuaElement & { element_token: string }, confirm: confirm as CuaElement & { element_token: string }, cancel: cancel as (CuaElement & { element_token: string }) | undefined };
+}
+
+/** The sidebar now lists the freshly created workspace folder (and not merely an older active chat). */
+export function hasWorkspaceRow(snapshot: WindowSnapshot, workspaceName: string): boolean {
+  const wanted = folderText(workspaceName);
+  return elementsOf(snapshot).some((element) => element.role === "TreeItem"
+    && [element.label, element.value, element.title].some((value) => folderText(value) === wanted));
 }
 
 /** The main composer Edit. The sidebar search box is an Edit too and has no frame, so it is never picked. */

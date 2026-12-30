@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'"><title>切换审批模式</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{font-family:"Microsoft YaHei UI","Segoe UI",sans-serif;background:transparent;color:#f5f3ff;overflow:hidden;user-select:none}
+.shell{height:100%;padding:1px;border-radius:20px;background:linear-gradient(145deg,rgba(168,139,255,.85),rgba(255,255,255,.1) 38%,rgba(255,184,107,.55))}
+.card{height:100%;border-radius:19px;background:radial-gradient(120% 140% at 10% 0%,#2b2350 0%,#191628 45%,#12111c 100%);padding:24px 26px 22px;display:flex;flex-direction:column;position:relative;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.top{display:flex;align-items:center;gap:12px}.icon{width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#ffcf75,#f08c4b);display:grid;place-items:center;box-shadow:0 8px 24px rgba(240,140,75,.28);flex:none}.icon svg{width:23px;height:23px}
+.eyebrow{font-size:11px;letter-spacing:1.5px;color:#b9a6ff;font-weight:700;text-transform:uppercase}.title{font-size:18px;font-weight:700;margin-top:2px;color:#fbfaff}
+.body{margin-top:18px;flex:1}.lead{font-size:14px;line-height:1.65;color:#e9e5ff}.lead b{color:#ffd18a;font-weight:700}.desc{margin-top:10px;padding:11px 13px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(0,0,0,.18);font-size:12.5px;line-height:1.65;color:#b9b6c9}
+.id{margin-top:10px;display:flex;align-items:center;gap:8px;font-size:11px;color:#85819a}.id code{font-family:Consolas,monospace;color:#c8c3dc;background:rgba(255,255,255,.06);border-radius:6px;padding:3px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}button{cursor:pointer;border-radius:11px;padding:9px 20px;font:600 13px inherit;transition:all .15s;outline:none}button:focus-visible{box-shadow:0 0 0 3px rgba(139,125,255,.45)}
+.cancel{background:rgba(255,255,255,.06);color:#d8d4e8;border:1px solid rgba(255,255,255,.12)}.cancel:hover{background:rgba(255,255,255,.1);color:#fff}
+.allow{background:linear-gradient(135deg,#8b7dff,#6c4cff);color:#fff;border:1px solid rgba(255,255,255,.15);box-shadow:0 8px 24px rgba(108,76,255,.3)}.allow:hover{filter:brightness(1.12);transform:translateY(-1px)}
+</style></head><body><div class="shell"><div class="card"><div class="top"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2b1a08" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.8 19.5h18.4L12 3Z"/><path d="M12 9v4"/><circle cx="12" cy="16.5" r=".6" fill="#2b1a08"/></svg></div><div><div class="eyebrow">SECURITY CONFIRMATION</div><div class="title">切换审批模式</div></div></div>
+<div class="body"><div class="lead" id="lead"></div><div class="desc" id="detail"></div><div class="id"><span>机器人</span><code id="bot"></code></div></div>
+<div class="actions"><button type="button" class="cancel" id="cancel">取消</button><button type="button" class="allow" id="allow">允许</button></div></div></div>
+<script src="approval-confirm.js"></script></body></html>

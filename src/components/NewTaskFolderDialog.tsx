@@ -8,7 +8,10 @@ import { useModalDialog } from "@/hooks/use-modal-dialog";
 /** A pin is chosen while creating a thread, never by moving the working directory of an existing provider session. */
 export function NewTaskFolderDialog({ bot, onClose, onReturnFocus }: { bot: Bot; onClose: () => void; onReturnFocus?: () => void }) {
   const { dispatch } = useStore();
-  const [cwd, setCwd] = useState(bot.cwd ?? "");
+  const currentTask = bot.tasks?.find((task) => task.threadId === bot.threadId);
+  const currentProject = bot.projects?.find((project) => project.id === currentTask?.projectId);
+  const [cwd, setCwd] = useState(currentProject?.cwd ?? bot.cwd ?? "");
+  const canPick = Boolean(window.ogb?.pickFolder);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef(false);
@@ -24,6 +27,15 @@ export function NewTaskFolderDialog({ bot, onClose, onReturnFocus }: { bot: Bot;
     if (saving) dialog.current?.focus();
     else if (error) input.current?.focus();
   }, [saving, error]);
+  const chooseFolder = async () => {
+    if (saving) return;
+    try {
+      const chosen = await window.ogb?.pickFolder?.(cwd.trim() || undefined);
+      if (chosen) { setCwd(chosen); setError(null); }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   return createPortal(<div data-thread-overlay className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
     onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
@@ -37,16 +49,22 @@ export function NewTaskFolderDialog({ bot, onClose, onReturnFocus }: { bot: Bot;
         pending.current = true;
         setSaving(true);
         setError(null);
-        const currentProject = bot.tasks?.find((task) => task.threadId === bot.threadId)?.projectId;
-        const projectId = bot.projects?.find((project) => project.id === currentProject)?.id;
+        const projectId = currentProject?.id;
         dispatch({ type: "newTask", botId: bot.id, projectId, cwd: cwd.trim(), onCreated: onClose,
           onError: (message) => { pending.current = false; setSaving(false); setError(message); } });
       }}>
-        <label className="mt-4 block text-[12px] text-ink-secondary">{t("task.folder.path")}
-          <input ref={input} value={cwd} disabled={saving} aria-describedby="new-task-folder-description" autoComplete="off" spellCheck={false}
-            onChange={(event) => { setCwd(event.target.value); setError(null); }} placeholder={t("task.folder.placeholder")}
-            className="mt-1 w-full rounded-lg border border-hairline/50 bg-inset px-3 py-2 font-mono text-[13px] text-ink focus:border-focus focus:outline-none" />
-        </label>
+        <div className="mt-4">
+          <label htmlFor="new-task-folder-path" className="block text-[12px] text-ink-secondary">{t("task.folder.path")}</label>
+          <div className="mt-1 flex gap-2">
+            <input id="new-task-folder-path" ref={input} value={cwd} disabled={saving} aria-describedby="new-task-folder-description" autoComplete="off" spellCheck={false}
+              onChange={(event) => { setCwd(event.target.value); setError(null); }} placeholder={t("task.folder.placeholder")}
+              className="min-w-0 flex-1 rounded-lg border border-hairline/50 bg-inset px-3 py-2 font-mono text-[13px] text-ink focus:border-focus focus:outline-none" />
+            {canPick && (
+              <button type="button" data-task-folder-pick="" disabled={saving} onClick={() => { void chooseFolder(); }}
+                className="shrink-0 rounded-lg border border-hairline/50 px-3 py-2 text-[12px] font-medium text-ink-secondary hover:bg-raised disabled:opacity-40">{t("folder.cwdPick")}</button>
+            )}
+          </div>
+        </div>
         {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" disabled={saving} onClick={close} className="rounded-lg px-3 py-2 text-[13px] text-ink-secondary hover:bg-raised disabled:opacity-40">{t("common.cancel")}</button>

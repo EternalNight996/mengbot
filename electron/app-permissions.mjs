@@ -67,16 +67,39 @@ export function remoteClipboardWriteAllowed(permission, requestingUrlOrOrigin, a
 }
 
 /**
+ * The MXAI workbench is the vendor's own page, loaded directly in one child frame of the main
+ * window. It gets only two ordinary web capabilities, and only in a child frame on its exact
+ * https origin: copying to the clipboard after its own click, and fullscreen of its own frame.
+ * Reading the clipboard, notifications, microphone/camera, pointer lock and everything else stay
+ * denied. A main frame, another origin (including a look-alike host or a different port) or a
+ * different window never matches.
+ *
+ * @param {string} permission
+ * @param {string} requestingUrlOrOrigin
+ * @param {string | null | undefined} workbenchOrigin
+ * @param {{ isMainFrame?: boolean }} [details]
+ * @returns {boolean}
+ */
+export function embeddedWorkbenchPermissionAllowed(permission, requestingUrlOrOrigin, workbenchOrigin, details = {}) {
+  if (permission !== "clipboard-sanitized-write" && permission !== "fullscreen") return false;
+  if (details?.isMainFrame !== false) return false;
+  const requesting = webOrigin(requestingUrlOrOrigin);
+  const workbench = webOrigin(workbenchOrigin);
+  return Boolean(requesting && workbench && requesting === workbench);
+}
+
+/**
  * @param {{ rendererOrigin: () => string, mainContents: () => unknown, cloudHomeOrigin: () => string | null,
  *   cloudHomeRestoring?: () => Promise<unknown> | null, activeRemoteOrigin?: () => string | null,
  *   activeRemoteMicrophone?: () => boolean, askRemoteMicrophone?: (origin: string) => Promise<unknown> | null,
- *   homeOrigin?: () => string | null }} context
+ *   homeOrigin?: () => string | null, workbenchOrigin?: () => string | null }} context
  *   Every getter is read per request, so a sign-out or server switch withdraws access at once. `homeOrigin`: My Cloud
  *   once the person's bots moved there (home-window.mjs), whose page alone may show notifications besides this
  *   computer's and the active remote server's.
+ *   `workbenchOrigin`: the MXAI workbench embedded as a child frame of this window; absent means no such frame is trusted.
  */
 export function appPermissionHandlers({ rendererOrigin, mainContents, cloudHomeOrigin, cloudHomeRestoring = () => null, activeRemoteOrigin = () => null,
-  activeRemoteMicrophone = () => false, askRemoteMicrophone = () => null, homeOrigin = () => null }) {
+  activeRemoteMicrophone = () => false, askRemoteMicrophone = () => null, homeOrigin = () => null, workbenchOrigin = () => null }) {
   // Notifications for the main window's main frame on `origin`: My Cloud as home, or the remote server the person
   // switched to (Settings → Notifications there has no browser site settings to fall back on).
   // Fullscreen too, so a chat video's own fullscreen button works there (it still needs the person's click).
@@ -93,13 +116,17 @@ export function appPermissionHandlers({ rendererOrigin, mainContents, cloudHomeO
     Boolean(contents) && contents === mainContents() &&
     (remoteClipboardWriteAllowed(permission, requesting, activeRemoteOrigin(), details) ||
       remoteClipboardWriteAllowed(permission, requesting, cloudHomeOrigin(), details));
+  const asksAsWorkbench = (contents, permission, requesting, details) =>
+    Boolean(contents) && contents === mainContents() &&
+    embeddedWorkbenchPermissionAllowed(permission, requesting, workbenchOrigin(), details);
   const allowed = (contents, permission, requesting, details) =>
     appPermissionAllowed(permission, requesting, rendererOrigin(), details) ||
     (asksAsCloud(contents, permission, requesting, details) && mainFrameMicrophoneAllowed(permission, requesting, cloudHomeOrigin(), details)) ||
     (asksAsRemote(contents, permission, requesting, details) && activeRemoteMicrophone() === true) ||
     clipboardWrite(contents, permission, requesting, details) ||
     notifiesAs(homeOrigin(), contents, permission, requesting, details) ||
-    notifiesAs(activeRemoteOrigin(), contents, permission, requesting, details);
+    notifiesAs(activeRemoteOrigin(), contents, permission, requesting, details) ||
+    asksAsWorkbench(contents, permission, requesting, details);
   return {
     // Only a request may wait (Electron answers through the callback); the rule runs again after any wait.
     request: (contents, permission, callback, details) => {

@@ -4,7 +4,7 @@
 import { api } from "@/state/store";
 import { withSiteHost } from "./site-domain";
 import type { MarketLibraryKind, MarketTemplateEntry, MarketTemplateList } from "../../shared/market-templates";
-import { MARKET_LIBRARY_KINDS, MARKET_TEMPLATE_KINDS, isMarketLibraryKind } from "../../shared/market-templates";
+import { MARKET_LIBRARY_KINDS, MARKET_TEMPLATE_KINDS, isMarketLibraryKind, normalizeMarketMcpInstall } from "../../shared/market-templates";
 
 const reads = new Map<MarketLibraryKind, Promise<MarketTemplateList | null>>();
 /** When each library was last asked for. A long-lived window must not pin the first answer forever: new market
@@ -67,6 +67,9 @@ export function parseMarketTemplateList(kind: MarketLibraryKind, value: unknown)
   const items = value.items.filter((raw): raw is Record<string, unknown> => isRecord(raw)).flatMap((raw): MarketTemplateEntry[] => {
     const id = text(raw.id), title = text(raw.title), detailUrl = text(raw.detailUrl);
     if (!id || !title || !detailUrl) return [];
+    // Normalize again in the renderer: the same shared validator decides what may be installed, even if a different
+    // server build or a cached response delivered a recipe in an older or looser shape.
+    const install = normalizeMarketMcpInstall(raw);
     return [{
       id,
       title,
@@ -80,6 +83,7 @@ export function parseMarketTemplateList(kind: MarketLibraryKind, value: unknown)
       featured: raw.featured === true,
       version: text(raw.version) ?? "",
       members: memberList(raw.members),
+      ...(install ? { install } : {}),
     }];
   });
   if (items.length === 0) return null;

@@ -130,7 +130,7 @@ function probeLoginShellPath(): void {
   execFile(
     shell,
     ["-l", "-i", "-c", 'printf "__MB_PATH__%s" "$PATH"'],
-    { timeout: 5000 },
+    { timeout: 5000, windowsHide: true },
     (err, stdout) => {
       if (err || !stdout) return;
       const m = /__MB_PATH__([^\n]*)/.exec(stdout);
@@ -234,6 +234,21 @@ function whichWin(cli: string, env?: NodeJS.ProcessEnv): string | null {
     if (!dir) continue;
     const hit = probe(join(dir, cli));
     if (hit) return hit;
+  }
+  return null;
+}
+
+/** Where a command word resolves right now, or null when it is absent. Read-only lookup, never runs the program. */
+export function whichExecutable(cli: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | null {
+  const name = cli.trim();
+  if (!name || /[\r\n\0]/.test(name)) return null;
+  if (platform === "win32") return whichWin(name, env);
+  if (/[\\/]/.test(name)) return isFile(name) ? name : null;
+  const path = env.PATH ?? env.Path ?? augmentedPath();
+  for (const dir of path.split(delimiter)) {
+    if (!dir) continue;
+    const candidate = join(dir, name);
+    if (isFile(candidate)) return candidate;
   }
   return null;
 }

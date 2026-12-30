@@ -4,6 +4,7 @@ import type { SteerQueueReason } from "../../shared/wire";
 import { t } from "@/lib/i18n";
 import { replySnippet } from "@/lib/replies";
 import { splitTranscriptCitations } from "@/lib/citations";
+import { KeywordText } from "./KeywordText";
 
 const ATTACHMENT_TAG = /<attached-(?:image|file)\s/;
 
@@ -115,7 +116,7 @@ export function QueuedComposerMessages({
               aria-hidden="true"
             />
             <span dir="auto" className="min-w-0 flex-1 truncate text-[14px] text-ink" title={label}>
-              {label}
+              <KeywordText text={label} />
             </span>
             {index === 0 && onSteer && (
               <button

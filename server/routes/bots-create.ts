@@ -23,6 +23,8 @@ import type { BotRecord, Store } from "../store.ts";
 import type { TeamPeople } from "../team/team-people.ts";
 import { writeMemoryFile, writeMemoryTopic } from "../workspace.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { isWorkMode, type WorkMode } from "../../shared/work-mode.ts";
+import { workModeEngineSupports, workModeUnsupportedMessage } from "../../shared/work-mode-tools.ts";
 
 export type ModelSelectionCheck = { ok: true; selection: ModelSelection } | { ok: false; status: number; error: string };
 
@@ -48,6 +50,8 @@ export interface BotCreateRouteDeps {
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean): ModelSelectionCheck;
   cloudOwnerSession(auth: RequestAuth): boolean;
   wireBot(bot: BotRecord): WireBot;
+  /** The driver kind of a provider instance, for validating the work mode an engine must be able to enforce. */
+  engineDriverKind?(instanceId: string): string | undefined;
   /** Whether this computer really has the client an employee would run in: no client, no employee. */
   clientInstalled?(kind: ClientEmployeeKind): boolean;
   /** A Team Cloud: a new bot records who created it, and may name who it reports to. */
@@ -119,6 +123,11 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       const preset = resolvedPreset && presetOffered(resolvedPreset.row, orgInstallStatuses()) ? resolvedPreset : null;
       if (body.preset !== undefined && !preset) return json(res, 404, { error: PRESET_UNAVAILABLE_MESSAGE });
       body = { ...body, ...settings, name: settings.name };
+      let workMode: WorkMode | undefined;
+      if (body.workMode !== undefined) {
+        if (!isWorkMode(body.workMode)) return json(res, 400, { error: "workMode must be standard, chat, or minimal" });
+        workMode = body.workMode;
+      }
       // Custom comes only through the desktop's private channel.
       if (settings.approvalMode === "custom") {
         return json(res, 403, { error: "Custom approval requires the desktop permission flow. Use the bot creation dialog or choose another level for API creation." });
@@ -199,6 +208,10 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         selection = checked.selection;
       }
       if (hostedModels && !hostedModels.allows(selection)) return json(res, 400, { error: hostedModels.error() });
+      if (workMode !== undefined && !workModeEngineSupports(workMode, deps.engineDriverKind?.(selection.instanceId))) {
+        const driverKind = deps.engineDriverKind?.(selection.instanceId);
+        return json(res, 409, { error: workModeUnsupportedMessage(workMode, driverKind), code: "work_mode_unsupported" });
+      }
       // The capacity check sits beside the synchronous write, after every await.
       if (store.bots.length >= MAX_WORKSPACE_BOTS) {
         return json(res, 409, { error: `this workspace is limited to ${MAX_WORKSPACE_BOTS} bots` });
@@ -216,6 +229,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       // Leave the model unset for the store's auto-assignment unless this request named one, or the feature is off.
       const autoAssigned = body.modelSelection === undefined && !employee.clientKind && autoAssignEnabled(cfg.newBots?.autoAssign);
       const bot = store.createBot({ ...profile.patch, soul: settings.soul, section, ...(autoAssigned ? {} : { modelSelection: selection }),
+        ...(workMode ? { workMode } : {}),
         toolScope: settings.toolScope ?? undefined, color: settings.color ?? look?.color, mascotBody: settings.mascotBody,
         clientKind: employee.clientKind, clientWorkspace: employee.clientWorkspace,
         ...(deps.team && creator ? { createdBy: creator } : {}), ...(reportsTo ? { reportsTo } : {}),

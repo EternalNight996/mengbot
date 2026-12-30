@@ -671,3 +671,19 @@ describe("a Starter Cloud's limit on bots", () => {
     expect(app.propose([specialist("Scout")]).requestId).toBeTruthy();
   });
 });
+
+describe("new bots without a fixed model", () => {
+  it("accepts an omitted modelSelection and shows that the model is auto-assigned by role and cost", () => {
+    const h = harness();
+    const card = h.propose([{ action: "create", key: "Mira", fields: { name: "Mira", title: "QA specialist", soul: "Check the work.", section: "Research" } }], ["Research"]);
+    expect(card.detail).toContain("Default AI and model: auto-assigned for this role by cost");
+    const request = h.messages[h.messages.length - 1]?.card?.teamSetupRequest;
+    expect(request?.operations[0]?.fields.modelSelection).toBeUndefined();
+  });
+
+  it("still requires a name, title and soul instructions for every new bot", () => {
+    const h = harness();
+    expect(() => h.propose([{ action: "create", key: "Mira", fields: { name: "Mira", title: "QA specialist", section: "Research" } }], ["Research"])).toThrow(/soul/i);
+    expect(() => h.propose([{ action: "create", key: "Mira", fields: { name: "Mira", soul: "Check the work.", section: "Research" } }], ["Research"])).toThrow(/title/i);
+  });
+});

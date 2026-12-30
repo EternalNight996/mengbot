@@ -21,6 +21,9 @@ const TECHNICAL: RegExp[] = [
 
 const KINDS: Array<[RegExp, LocaleKey]> = [
   [UNREACHABLE, "error.plain.unreachable"],
+  [/model_not_available/i, "error.plain.modelUnavailable"],
+  [/catalog_unavailable/i, "error.plain.catalogUnavailable"],
+  [/no_available_candidate/i, "error.plain.noCandidate"],
   [/\b429\b|rate.?limit|too many requests/i, "error.plain.rateLimited"],
   [/overloaded|\b529\b|\b503\b|capacity|service unavailable/i, "error.plain.busy"],
   [/ECONNRESET|ECONNREFUSED|ECONNABORTED|EPIPE|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|socket hang up|connection (?:reset|refused)/i, "error.plain.connection"],

@@ -8,6 +8,7 @@ import { hasSavedApiKey, needsCli, needsSignIn } from "./EngineSetup";
 import { MENU_META, MENU_ROW, MENU_STROKE } from "./menu-recipe";
 import { modelPriceText, modelPriceTooltip } from "@/lib/model-price";
 import { Select } from "./Select";
+import { effectiveInstanceModelType, hasInstanceModelTypeMetadata, instanceModelTypeLabelKey } from "@/lib/model-types";
 
 type ModelOption = InstanceInfo["models"]["options"][number];
 
@@ -31,6 +32,7 @@ export function ModelRow({ option, current, defaultId, botModel = false, onPick 
   const blocked = option.orgBlocked === true;
   const meta = blocked ? t("model.orgBlocked") : [option.provider, option.id === defaultId ? t("model.effort.default") : undefined].filter(Boolean).join(" · ");
   const price = blocked ? undefined : modelPriceText(option.price);
+  const modelType = hasInstanceModelTypeMetadata(option) ? effectiveInstanceModelType(option) : undefined;
   return (
     <button
       type="button"
@@ -40,11 +42,16 @@ export function ModelRow({ option, current, defaultId, botModel = false, onPick 
       disabled={blocked}
       aria-pressed={current}
       aria-label={blocked ? `${option.label} · ${t("model.orgBlocked")}` : undefined}
-      title={blocked ? t("model.orgBlocked") : option.provider ? t("model.provider", { name: option.provider }) : undefined}
+      title={`${option.label}${blocked ? ` · ${t("model.orgBlocked")}` : option.provider ? ` · ${t("model.provider", { name: option.provider })}` : ""}`}
       onClick={onPick}
       className={MENU_ROW}
     >
       <span className="min-w-0 flex-1 truncate">{option.label}</span>
+      {modelType && (
+        <span data-model-type-tag={modelType} className={cn("shrink-0 rounded-full px-1.5 text-[11px] leading-4", modelType === "chat" ? "bg-ink/[0.05] text-ink-tertiary" : "bg-accent/10 text-accent-text")}>
+          {t(instanceModelTypeLabelKey(modelType))}
+        </span>
+      )}
       {price && <span data-model-price className="shrink-0 text-[12px] leading-4 tabular-nums text-ink-tertiary" title={modelPriceTooltip(option.price)}>{price}</span>}
       {botModel && <span data-bot-model className="shrink-0 text-[12px] leading-4 text-ink-tertiary">{t("model.botModelTag")}</span>}
       {meta && <span className={MENU_META}>{meta}</span>}

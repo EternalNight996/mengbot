@@ -13,6 +13,9 @@ export type GatewayFailureKind =
   | "invalid_key"
   | "insufficient_balance"
   | "capability_unavailable"
+  | "model_unavailable"
+  | "catalog_unavailable"
+  | "gateway_no_candidate"
   | "rate_limited"
   | "upstream_unavailable"
   | "other";
@@ -105,6 +108,39 @@ function classifyInner(status: number, body: unknown): GatewayFailure {
     };
   }
 
+  if (code === "model_not_available") {
+    return {
+      kind: "model_unavailable",
+      status,
+      message: said || "This model is not available on the current aggregate route (not listed, not authorized, or rejected upstream).",
+      retryable: false,
+      switchVendor: false,
+      ...(capability ? { capability } : {}),
+    };
+  }
+
+  if (code === "catalog_unavailable") {
+    return {
+      kind: "catalog_unavailable",
+      status,
+      message: said || "The model catalogue is temporarily unavailable. Try again shortly.",
+      retryable: true,
+      switchVendor: false,
+      ...(capability ? { capability } : {}),
+    };
+  }
+
+  if (code === "no_available_candidate") {
+    return {
+      kind: "gateway_no_candidate",
+      status,
+      message: said || "No upstream route is currently available for this model. Try again shortly or switch models.",
+      retryable: true,
+      switchVendor: true,
+      ...(capability ? { capability } : {}),
+    };
+  }
+
   if (status === 403 || code === "capability_not_in_plan") {
     return {
       kind: "capability_unavailable",
@@ -119,7 +155,7 @@ function classifyInner(status: number, body: unknown): GatewayFailure {
     };
   }
 
-  if (status === 503 || code === "no_available_candidate") {
+  if (status === 503) {
     return {
       kind: "capability_unavailable",
       status,
@@ -182,6 +218,8 @@ const OWN_CODES = new Set([
   "insufficient_balance",
   "capability_not_in_plan",
   "no_available_candidate",
+  "model_not_available",
+  "catalog_unavailable",
   "too_many_sessions",
 ]);
 

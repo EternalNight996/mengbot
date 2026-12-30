@@ -86,7 +86,7 @@
       "limits": { "rpm": 120, "concurrency": 8 },
       "capabilities": {
         "chat": {
-          "base_url": "https://apikey.mengbot.com.cn/v1",
+          "base_url": "https://apikey.mengbot.com.cn/api/v1",
           "model": "mengbot-deepseek-flash",
           "auth": "bearer",
           "protocol": "openai-chat",
@@ -94,7 +94,7 @@
           "supports": ["stream", "tools", "responses"]
         },
         "decision": {
-          "base_url": "https://apikey.mengbot.com.cn/v1",
+          "base_url": "https://apikey.mengbot.com.cn/api/v1",
           "model": "mengbot-decision-lite",
           "auth": "bearer",
           "protocol": "openai-chat",
@@ -102,7 +102,7 @@
           "note": "JSON 约束模式；延迟优先"
         },
         "image": {
-          "base_url": "https://apikey.mengbot.com.cn/v1",
+          "base_url": "https://apikey.mengbot.com.cn/api/v1",
           "model": "mengbot-image-seedream",
           "auth": "bearer",
           "protocol": "openai-images",
@@ -110,7 +110,7 @@
           "sizes": ["1024x1024", "1024x1536", "1536x1024"]
         },
         "video": {
-          "base_url": "https://apikey.mengbot.com.cn/v1",
+          "base_url": "https://apikey.mengbot.com.cn/api/v1",
           "model": "mengbot-video-seedance",
           "auth": "bearer",
           "protocol": "openai-video",
@@ -131,7 +131,7 @@
           "durations_s": [5, 10]
         },
         "tts": {
-          "base_url": "https://apikey.mengbot.com.cn/v1",
+          "base_url": "https://apikey.mengbot.com.cn/api/v1",
           "model": "mengbot-tts",
           "auth": "bearer",
           "protocol": "openai-speech",
@@ -144,7 +144,7 @@
           ]
         },
         "asr": {
-          "base_url": "https://apikey.mengbot.com.cn/v1",
+          "base_url": "https://apikey.mengbot.com.cn/api/v1",
           "model": "mengbot-asr",
           "auth": "bearer",
           "protocol": "openai-transcribe",
@@ -152,7 +152,7 @@
           "max_mb": 25
         },
         "realtime": {
-          "base_url": "wss://apikey.mengbot.com.cn/v1/realtime",
+          "base_url": "wss://apikey.mengbot.com.cn/api/v1/realtime",
           "model": "mengbot-realtime",
           "auth": "bearer",
           "protocol": "openai-ws",
@@ -314,7 +314,7 @@ GET /v1/models?capability=realtime
 
 | 期 | 交付物 | 验收 |
 |---|---|---|
-| **P0-1** | `GET /v1/catalog` 上线，`vendors` 里含 `id=mengbot`，`chat`/`decision` 两能力齐 | `curl https://apikey.mengbot.com.cn/v1/catalog \| jq '.vendors[0].capabilities\|keys'` |
+| **P0-1** | `GET /v1/catalog` 上线，`vendors` 里含 `id=mengbot`，`chat`/`decision` 两能力齐 | `curl https://apikey.mengbot.com.cn/api/v1/catalog \| jq '.vendors[0].capabilities\|keys'` |
 | **P0-2** | `/v1/models` 加 `x_capability` 等扩展字段 + `?capability=` 过滤 | 拉 `?capability=image` 只回图片模型 |
 | **P0-3** | `/v1/entitlements` + `/v1/balance` + 402/403 语义 | 无订阅账号请求 `video` → 403 `capability_not_in_plan` |
 | **P1-1** | `/v1/images/generations` 路由到图片渠道 | 客户端图片槽位只填 key 即可出图 |
@@ -392,7 +392,7 @@ GET /v1/models?capability=realtime
 POST /v1/realtime/ticket        Authorization: Bearer sk-gl-…
 → 200 {
     "ticket": "rt_9f3c…",                       // 32B 随机，单次使用
-    "ws_url": "wss://apikey.mengbot.com.cn/v1/realtime",
+    "ws_url": "wss://apikey.mengbot.com.cn/api/v1/realtime",
     "expires_in": 60,
     "model": "mengbot-realtime",
     "voices": ["mengbot-rt-1"]
@@ -469,12 +469,12 @@ server.on("upgrade", async (req, socket) => {
 
 ```bash
 # 1) 无钥匙握手必须 401，且不打到上游
-websocat -v wss://apikey.mengbot.com.cn/v1/realtime ; echo "exit=$?"    # 期望 401
+websocat -v wss://apikey.mengbot.com.cn/api/v1/realtime ; echo "exit=$?"    # 期望 401
 
 # 2) ticket 一次性
-T=$(curl -s -X POST https://apikey.mengbot.com.cn/v1/realtime/ticket -H "Authorization: Bearer $GL_KEY" | jq -r .ticket)
-websocat -H "Sec-WebSocket-Protocol: mb-ticket.$T" wss://apikey.mengbot.com.cn/v1/realtime   # 首次通
-websocat -H "Sec-WebSocket-Protocol: mb-ticket.$T" wss://apikey.mengbot.com.cn/v1/realtime   # 二次必须 401
+T=$(curl -s -X POST https://apikey.mengbot.com.cn/api/v1/realtime/ticket -H "Authorization: Bearer $GL_KEY" | jq -r .ticket)
+websocat -H "Sec-WebSocket-Protocol: mb-ticket.$T" wss://apikey.mengbot.com.cn/api/v1/realtime   # 首次通
+websocat -H "Sec-WebSocket-Protocol: mb-ticket.$T" wss://apikey.mengbot.com.cn/api/v1/realtime   # 二次必须 401
 
 # 3) 余额为 0 的账号必须 402
 # 4) 并发超限必须 429

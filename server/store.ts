@@ -4,6 +4,7 @@ import { join } from "node:path"; import { isDeepStrictEqual } from "node:util";
 import { OwnedFile, writeFileAtomic } from "./atomic.ts"; import { saveSoon } from "./save-batch.ts"; import { discardNativeLog } from "./drivers/native.ts";
 import { commitRegistryChange, keptRevocation, saveRegistryFor, touchesPermissions } from "./registry-save.ts";
 import { parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts"; import { grantScopedApps } from "../shared/connector-scopes.ts";
+import { isWorkMode } from "../shared/work-mode.ts";
 import { isGearId } from "../shared/gear.ts";
 import { reorderStable } from "../shared/bot-order.ts";
 import { botOwner, chiefConflict, chiefScope, ownerEmail } from "../shared/bot-owner.ts";
@@ -21,6 +22,8 @@ import type { Destination } from "./surface.ts";
 import { newId, type ModelSelection } from "./contracts.ts";
 import type { NewBotAssignment } from "../shared/auto-assign.ts";
 import type { ModelAssignment } from "../shared/auto-assign.ts";
+import { isReusableWorkbenchBinding, type WorkbenchTaskBinding } from "../shared/workbench/binding.ts";
+import type { ArtifactPathMessage } from "./workbench/artifacts.ts";
 import { pickBotName } from "./names.ts";
 import { bodyForNewBot, pickNewBotBody, rotationColor } from "./bot/bot-look.ts";
 import { redactBotAuthored } from "./message/message-redaction.ts";
@@ -1222,6 +1225,15 @@ export class Store {
     return path.reverse();
   }
 
+  /**
+   * Durable active path projected for the workbench artifact reader. Unlike activePath this does not
+   * load or copy whole message objects for a cold thread; SQLite walks parent links and returns only
+   * attachment/turn metadata. Used by GET /api/workbenches/projects/:id/artifacts.
+   */
+  activeArtifactMessages(threadId: string): ArtifactPathMessage[] {
+    return mdb.readActiveArtifactMessages(threadId, messagesFile(threadId));
+  }
+
   markTerminalAssistantMessage(threadId: string, turnId: string): Message | null {
     const path = this.activePath(threadId);
     for (let i = path.length - 1; i >= 0; i -= 1) {
@@ -1411,7 +1423,7 @@ export class Store {
       Pick<
         BotRecord,
         "name" | "title" | "description" | "soul" | "color" | "mascotExpression" | "mascotBody" | "mascotFaceColor" | "modelSelection" | "section" | "cwd" | "visibility" | "toolScope" | "createdBy" | "reportsTo"
-        | "clientKind" | "clientWorkspace" | "migratedFrom"
+        | "clientKind" | "clientWorkspace" | "migratedFrom" | "workMode"
       >
     > = {},
     opts: {
@@ -1422,6 +1434,7 @@ export class Store {
   ): BotRecord {
     const toolScope = parseToolScope(profile.toolScope);
     if (!toolScope.ok) throw new Error(toolScope.error);
+    if (profile.workMode !== undefined && !isWorkMode(profile.workMode)) throw new Error("workMode must be standard, chat, or minimal");
     this.rememberSections([profile.section]);
     const name = profile.name?.trim() || pickBotName(this.bots.map((b) => b.name), typeof this.initialLanguage === "function" ? this.initialLanguage() : this.initialLanguage);
     const section = sectionKey(profile.section);
@@ -1445,6 +1458,7 @@ export class Store {
       // Restricted from its first frame: no one else is ever told it exists.
       ...(profile.visibility && profile.visibility !== "everyone" ? { visibility: structuredClone(profile.visibility) } : {}),
       ...(toolScope.scope ? { toolScope: toolScope.scope } : {}),
+      ...(profile.workMode ? { workMode: profile.workMode } : {}),
       unread: false,
       modelSelection: assigned.selection,
       ...(assigned.assignment ? { modelAssignment: assigned.assignment } : {}),
@@ -1499,7 +1513,7 @@ export class Store {
       const at = nextBots.findIndex((bot) => bot.id === operation.botId);
       let next: BotRecord;
       if (operation.action === "create") {
-        if (at >= 0 || !operation.threadId || !operation.fields.name || !operation.fields.modelSelection) throw new Error("Invalid new bot in team setup");
+        if (at >= 0 || !operation.threadId || !operation.fields.name) throw new Error("Invalid new bot in team setup");
         const createdAt = Date.now();
         const assigned = this.newBotSelection(operation.fields.modelSelection, operation.fields.title);
         next = { id: operation.botId, threadId: operation.threadId, name: operation.fields.name,
@@ -1659,6 +1673,11 @@ export class Store {
   patchBot(id: string, patch: Partial<BotRecord>): BotRecord | null {
     const bot = this.bot(id);
     if (!bot) return null;
+    if (Object.hasOwn(patch, "workMode")) {
+      if (patch.workMode !== undefined && !isWorkMode(patch.workMode)) {
+        throw new Error("workMode must be standard, chat, or minimal");
+      }
+    }
     if (patch.connectorTools !== undefined) {
       const parsed = parseConnectorTools(patch.connectorTools);
       if (!parsed.ok) throw new Error(parsed.error);
@@ -2108,12 +2127,13 @@ export class Store {
     return this.bot(botId)?.projects?.find((project) => project.id === projectId);
   }
 
-  createProject(botId: string, name: string, emoji?: string | null): BotProjectRecord | null {
+  createProject(botId: string, name: string, emoji?: string | null, cwd?: string | null): BotProjectRecord | null {
     const bot = this.bot(botId);
     if (!bot || !name.trim() || (emoji != null && !isProjectEmoji(emoji))) return null;
     const project: BotProjectRecord = {
       id: newId(), name: name.trim().slice(0, 80),
       ...(emoji == null ? {} : { emoji }),
+      ...(cwd ? { cwd } : {}),
     };
     bot.projects = [...(bot.projects ?? []), project];
     this.saveBots();
@@ -2121,12 +2141,14 @@ export class Store {
     return project;
   }
 
-  patchProject(botId: string, projectId: string, patch: { name?: string; emoji?: string | null }): BotProjectRecord | null {
+  patchProject(botId: string, projectId: string, patch: { name?: string; emoji?: string | null; cwd?: string | null }): BotProjectRecord | null {
     const project = this.project(botId, projectId);
     if (!project || (patch.name !== undefined && !patch.name.trim()) || (patch.emoji != null && !isProjectEmoji(patch.emoji))) return null;
     if (patch.name !== undefined) project.name = patch.name.trim().slice(0, 80);
     if (patch.emoji === null) delete project.emoji;
     else if (patch.emoji !== undefined) project.emoji = patch.emoji;
+    if (patch.cwd === null) delete project.cwd;
+    else if (patch.cwd !== undefined) project.cwd = patch.cwd;
     this.saveBots();
     this.emit({ type: "bot", botId });
     return project;
@@ -2339,6 +2361,40 @@ export class Store {
     this.commitBotChange(bot, "the new thread", () => {
       bot.tasks = [task, ...(bot.tasks ?? [])];
       if (activate) this.mirrorActiveTask(bot, task);
+    });
+    this.emit({ type: "bot", botId });
+    return task;
+  }
+
+  /**
+   * Creates (or reopens) the real task for a host-bound workbench task.
+   *
+   * The binding is written in the same bot commit as the new task, so a failed save leaves no
+   * half-bound task behind. An existing, non-archived task is reopened only when its persisted
+   * binding is still semantically identical to this freshly validated plan (same workbench
+   * version, task title, role snapshot and tools; `boundAt` is ignored). A stale or malformed
+   * binding is never rewritten in place: a new bound task is created and the old one keeps
+   * failing closed on its own turns. There is no general setter: ordinary patches and messages
+   * cannot change or remove a binding. Returns null when the bot does not exist.
+   */
+  createBoundWorkbenchTask(botId: string, binding: WorkbenchTaskBinding, title?: string, reuseThreadId?: string | null): TaskRecord | null {
+    const bot = this.bot(botId);
+    if (!bot) return null;
+    // The route resolves which existing task is visible to this viewer. When it passes an explicit
+    // target (or null for "none"), never fall back to an arbitrary persisted task: on Team Cloud the
+    // first semantic match in bots.json could be someone else's private conversation.
+    const existing = reuseThreadId === undefined
+      ? (bot.tasks ?? []).find((candidate) => candidate.archivedAt === undefined && isReusableWorkbenchBinding(candidate.workbench, binding))
+      : reuseThreadId === null
+        ? undefined
+        : (bot.tasks ?? []).find((candidate) => candidate.threadId === reuseThreadId && candidate.archivedAt === undefined
+          && isReusableWorkbenchBinding(candidate.workbench, binding));
+    if (existing) return existing;
+    const task = this.buildTask(bot, title ?? binding.taskTitle);
+    task.workbench = structuredClone(binding);
+    this.commitBotChange(bot, "the new workbench thread", () => {
+      bot.tasks = [task, ...(bot.tasks ?? [])];
+      this.mirrorActiveTask(bot, task);
     });
     this.emit({ type: "bot", botId });
     return task;

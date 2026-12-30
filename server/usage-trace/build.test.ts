@@ -128,7 +128,8 @@ describe("trace service", () => {
     mkdirSync(join(dataDir, "usage"), { recursive: true });
     const ledger = join(dataDir, "usage", `${monthKey(new Date(T0))}.jsonl`);
     for (let index = 0; index < 400; index += 1) appendFileSync(ledger, JSON.stringify(timed(`noise-${index}`, "other", "n", index * 10, index * 10 + 5)) + "\n");
-    appendFileSync(ledger, JSON.stringify(timed("chief", "chief", "c1", 0, 600_000, { tools: 1, trigger: { kind: "user", label: "Ada" } })) + "\n");
+    // The chief row has no spans seeded below; its booked count stays as recorded. The worker's drawn 250 calls win over its stale 249.
+    appendFileSync(ledger, JSON.stringify(timed("chief", "chief", "c1", 0, 600_000, { tools: 0, trigger: { kind: "user", label: "Ada" } })) + "\n");
     appendFileSync(ledger, JSON.stringify(timed("worker", "worker", "w1", 1_000, 590_000, { parent: { threadId: "chief", turnId: "c1" }, tools: 249, steps: 250 })) + "\n");
     const spans: SpanRecord[] = [];
     for (let index = 0; index < 250; index += 1) {

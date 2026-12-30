@@ -1,0 +1,33 @@
+{
+  "id": "mb-git-pr",
+  "name": "Git Commit & PR",
+  "version": "1.0.0",
+  "description": "变更交付：规范提交信息，整理 PR/变更说明（搜索记录、影响范围、兼容性、测试点、手工验证），只提交本次相关改动、不改写历史、遵守 AGENTS.md 模板。",
+  "defaultEnabled": true,
+  "workMode": "standard",
+  "triggerTerms": [
+    "commit message",
+    "git commit",
+    "make a commit",
+    "commit changes",
+    "commit 一下",
+    "写个 commit",
+    "提交信息",
+    "提交说明",
+    "帮我提交",
+    "提交代码",
+    "open a pull request",
+    "create a pull request",
+    "pull request description",
+    "open a pr",
+    "open pr",
+    "create a pr",
+    "create pr",
+    "提 pr",
+    "发 pr",
+    "提交 pr",
+    "pr 说明",
+    "变更说明"
+  ],
+  "requiredCapabilities": []
+}

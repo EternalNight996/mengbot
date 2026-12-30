@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "MengBot 桥接",
+    "description": "让 MengBot 在本机 DeepSeek Harness 中新建工作区并提交任务，通过带令牌的回环接口实时接收会话事件。"
+  }
+}

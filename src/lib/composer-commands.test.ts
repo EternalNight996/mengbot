@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  composerHashTrigger,
   composerSlashTrigger,
+  composerTokenRanges,
   goalTextFromComposer,
+  keywordTokenRanges,
+  pluginSlashCommands,
   replaceComposerSlashTrigger,
+  replaceComposerTrigger,
   skillSlashCommands,
   slashCommandMatches,
+  withReferenceTokens,
   type ComposerSlashCommandId,
 } from "./composer-commands";
 import { enabledSlashSkills } from "./use-slash-skills";
@@ -92,5 +98,81 @@ describe("composer slash commands", () => {
       { name: "bare", description: "" },
     ]);
     expect(enabledSlashSkills(null)).toEqual([]);
+  });
+});
+
+describe("composer # plugin and #/ keyword tokens", () => {
+  it("opens # plugin search only at a word boundary and outside code", () => {
+    expect(composerHashTrigger("#", 1)).toEqual({ query: "", start: 0, end: 1 });
+    expect(composerHashTrigger("use #jian", 9)).toEqual({ query: "jian", start: 4, end: 9 });
+    expect(composerHashTrigger("use #auto_play later", 14)).toEqual({ query: "auto_play", start: 4, end: 14 });
+    expect(composerHashTrigger("open notes#st", 13)).toBeNull();
+    expect(composerHashTrigger("```\n#jian", 8)).toBeNull();
+    expect(composerHashTrigger("`a #st` b", 6)).toBeNull();
+    expect(composerSlashTrigger("/weekly_2", 9)).toEqual({ query: "weekly_2", start: 0, end: 9 });
+    expect(replaceComposerTrigger("use #jian", { query: "jian", start: 4, end: 9 }, "#jianying ")).toEqual({ text: "use #jianying ", caret: 14 });
+  });
+
+  it("lists enabled plugins as # rows, sorted and de-duplicated", () => {
+    const rows = pluginSlashCommands([
+      { name: "jianying" },
+      { name: "automata-playwright" },
+      { name: "jianying" },
+      { name: "Bad Name" },
+      { name: "auto_play" },
+    ]);
+    expect(rows).toEqual([
+      { kind: "plugin", id: "auto_play", label: "#auto_play", description: "" },
+      { kind: "plugin", id: "automata-playwright", label: "#automata-playwright", description: "" },
+      { kind: "plugin", id: "jianying", label: "#jianying", description: "" },
+    ]);
+    expect(slashCommandMatches(rows[2]!, "jian")).toBe(true);
+    expect(slashCommandMatches(rows[2]!, "#JIAN")).toBe(false);
+  });
+
+  it("carries a friendly plugin display name without changing the inserted #token, and finds it by that name", () => {
+    const [row] = pluginSlashCommands([{ name: "jianying", description: "剪映 MCP", displayName: "剪映" }]);
+    expect(row).toEqual({ kind: "plugin", id: "jianying", label: "#jianying", description: "剪映 MCP", displayName: "剪映" });
+    expect(slashCommandMatches(row!, "剪映")).toBe(true);
+    expect(slashCommandMatches(row!, "jian")).toBe(true);
+    expect(slashCommandMatches(row!, "其它")).toBe(false);
+    // A friendly name that only repeats the raw #id is dropped; an empty one is ignored.
+    expect(pluginSlashCommands([{ name: "novel", displayName: "#novel" }])[0]).toEqual({ kind: "plugin", id: "novel", label: "#novel", description: "" });
+    expect(pluginSlashCommands([{ name: "novel", displayName: "  " }])[0]).toEqual({ kind: "plugin", id: "novel", label: "#novel", description: "" });
+    expect(composerHashTrigger("#剪映", 3)).toEqual({ query: "剪映", start: 0, end: 3 });
+  });
+
+  it("colours only known completed tokens: #plugin is plugin, /skill is skill; unknown, mid-word and code stay plain", () => {
+    const plugins = [{ name: "jianying" }, { name: "automata-playwright" }];
+    const skills = [{ name: "standup" }, { name: "video-edit" }];
+    expect(composerTokenRanges("用 #jianying 和 /standup 处理", plugins, skills)).toEqual([
+      { start: 2, end: 11, kind: "plugin" },
+      { start: 14, end: 22, kind: "skill" },
+    ]);
+    expect(composerTokenRanges("#unknown /unknown", plugins, skills)).toEqual([]);
+    expect(composerTokenRanges("notes#jianying path/standup", plugins, skills)).toEqual([]);
+    expect(composerTokenRanges("```\n#jianying\n```\n#jianying", plugins, skills)).toEqual([{ start: 18, end: 27, kind: "plugin" }]);
+    expect(composerTokenRanges("#jianying和/standup", plugins, skills)).toEqual([]);
+    // A plugin written with `/` is not coloured as a skill, and a skill written with `#` is not a plugin.
+    expect(composerTokenRanges("/jianying #standup", plugins, skills)).toEqual([]);
+  });
+
+  it("colours complete keyword tokens in already-sent text without needing today's plugin/skill list", () => {
+    expect(keywordTokenRanges("#jianying 列出我的剪映草稿")).toEqual([{ start: 0, end: 9, kind: "plugin" }]);
+    expect(keywordTokenRanges("用 #jianying 和 /canvas-cli 处理")).toEqual([
+      { start: 2, end: 11, kind: "plugin" },
+      { start: 14, end: 25, kind: "skill" },
+    ]);
+    expect(keywordTokenRanges("notes#jianying path/unknown")).toEqual([]);
+    expect(keywordTokenRanges("```\n#jianying\n```")).toEqual([]);
+  });
+
+  it("carries workbench reference tokens into the sent text once, never duplicating a token the person typed", () => {
+    expect(withReferenceTokens("列出我的剪映草稿", ["#jianying"])).toBe("#jianying 列出我的剪映草稿");
+    expect(withReferenceTokens("#jianying 列出我的剪映草稿", ["#jianying"])).toBe("#jianying 列出我的剪映草稿");
+    expect(withReferenceTokens("列出我的剪映草稿", ["#jianying", "#novel", "#JIANYING"])).toBe("#jianying #novel 列出我的剪映草稿");
+    expect(withReferenceTokens("列出我的剪映草稿", [])).toBe("列出我的剪映草稿");
+    expect(withReferenceTokens("列出我的剪映草稿", undefined)).toBe("列出我的剪映草稿");
+    expect(withReferenceTokens("列出我的剪映草稿", ["#jia"])).toBe("#jia 列出我的剪映草稿");
   });
 });

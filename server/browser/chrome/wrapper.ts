@@ -54,6 +54,21 @@ export function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
+/**
+ * agent-browser environment that starts Chrome directly, without a .cmd batch launcher: on Windows Rust's Command runs a
+ * batch file through cmd.exe, which opens a console window while a bot is using the browser. The identity flags travel as
+ * AGENT_BROWSER_ARGS (newline separated, so commas inside a user agent cannot split them); agent-browser takes the user
+ * agent through its own AGENT_BROWSER_USER_AGENT variable instead.
+ */
+export function agentBrowserDirectEnv(settings: LauncherSettings): Record<string, string> {
+  const args = launcherFlags(settings, "win32").filter((flag) => !flag.startsWith("--user-agent="));
+  return {
+    AGENT_BROWSER_EXECUTABLE_PATH: settings.chrome,
+    AGENT_BROWSER_USER_AGENT: settings.userAgent,
+    ...(args.length ? { AGENT_BROWSER_ARGS: args.join("\n") } : {}),
+  };
+}
+
 /** Within double quotes cmd.exe still expands %…% (a batch file writes a literal % as %%); with delayed expansion off, which
  * Rust's Command sets, nothing else there is special. A quote or a line break cannot be passed at all. */
 export function batchQuote(value: string): string {

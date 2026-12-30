@@ -10,6 +10,7 @@ import { MAX_REMOTE_MCP_BYTES, McpHttpError, McpRpcError, REMOTE_MCP_STARTUP_MS,
 import { discoverMcpAuth } from "./mcp-oauth-discovery.ts";
 import { isRemoteMcpServer, type StoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "./mcp-registry.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
+import { checkMcpCommandRuntime, launcherName, stdioProbeTimeoutMs } from "./mcp-runtime.ts";
 
 export interface McpProbeTool {
   name: string;
@@ -18,14 +19,14 @@ export interface McpProbeTool {
 
 /** Why a test failed, when the person can act on it: `keys` the server refused the headers it was sent (HTTP 401 or 403
  * with no sign-in to offer, or an MCP "unauthorized" error); `unreachable` and `timeout` may pass on a second try. */
-export type McpProbeFailure = "keys" | "unreachable" | "timeout";
+export type McpProbeFailure = "keys" | "unreachable" | "timeout" | "runtime";
 
 export type McpProbeResult =
   | { ok: true; tools: McpProbeTool[]; total?: number }
   /** `auth: "required"`: the server wants a sign-in. Either it refused initialize or tools/list with HTTP 401 and offers
    * OAuth, or it listed tools for a caller with no credentials and refused a tool call with HTTP 401 from behind an
    * RFC 9728 protected-resource document. */
-  | { ok: false; error: string; auth?: "required"; reason?: McpProbeFailure; status?: number };
+  | { ok: false; error: string; auth?: "required"; reason?: McpProbeFailure; status?: number; code?: string; runtime?: string };
 
 export const SIGN_IN_REQUIRED = "This server needs you to sign in.";
 /** A tool name no server defines, so calling it runs nothing and the answer says only whether tool calls need a sign-in.
@@ -52,6 +53,7 @@ const MAX_STDOUT_BYTES = MAX_REMOTE_MCP_BYTES;
 const MAX_TOOLS = 100;
 export const STDIO_PROBE_TIMEOUT_MS = 8_000;
 export const REMOTE_PROBE_TIMEOUT_MS = REMOTE_MCP_STARTUP_MS;
+export { MCP_PACKAGE_START_TIMEOUT_MS, stdioProbeTimeoutMs } from "./mcp-runtime.ts";
 
 export function probeEnvironment(server: Pick<StoredStdioMcpServer, "env">): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: augmentedPath() };
@@ -91,15 +93,24 @@ function publicTools(raw: unknown[], secrets: Record<string, string>): { tools: 
 }
 
 /** Never returns what the renderer must not see: child stderr, environment values, header values. */
-export function probeMcpServer(
+export async function probeMcpServer(
   server: StoredMcpServer,
   timeoutMs?: number,
   signal?: AbortSignal,
   options: McpProbeOptions = {},
 ): Promise<McpProbeResult> {
-  return isRemoteMcpServer(server)
-    ? probeRemoteMcpServer(server, timeoutMs ?? REMOTE_PROBE_TIMEOUT_MS, signal, options)
-    : probeStdioMcpServer(server, timeoutMs ?? STDIO_PROBE_TIMEOUT_MS, signal, options);
+  if (isRemoteMcpServer(server)) {
+    const startedAt = Date.now();
+    const result = await probeRemoteMcpServer(server, timeoutMs ?? REMOTE_PROBE_TIMEOUT_MS, signal, options);
+    if (!result.ok) {
+      const safe = { transport: "remote", failure: result.reason ?? (result.auth === "required" ? "auth" : "protocol"), ...(result.status ? { httpStatus: result.status } : {}), durationMs: Date.now() - startedAt };
+      console.warn(`[mcp-probe] ${JSON.stringify(safe)}`);
+    }
+    return result;
+  }
+  // A package runner (npx/uvx/...) downloads its program on first start: give that first handshake a longer default.
+  // A caller-injected timeout, including a short one in tests, always wins.
+  return probeStdioMcpServer(server, timeoutMs ?? stdioProbeTimeoutMs(server.command), signal, options);
 }
 
 function observeProbe(options: McpProbeOptions, tools: unknown[], uiExtension: "ok" | "refused" | "unknown"): void {
@@ -203,6 +214,16 @@ function probeStdioMcpServer(
       resolve({ ok: false, error: publicProbeError("cancelled") });
       return;
     }
+    const startedAt = Date.now();
+    // Preflight before spawning: a missing uvx, or Python that is only the Microsoft Store stub, gets an actionable
+    // reason instead of a generic spawn failure. Nothing is run here: the executable is only looked up.
+    const runtime = checkMcpCommandRuntime(server.command);
+    if (!runtime.ok) {
+      const safe = { transport: "stdio", launcher: runtime.runtime, failure: "runtime", code: runtime.code, durationMs: Date.now() - startedAt };
+      console.warn(`[mcp-probe] ${JSON.stringify(safe)}`);
+      resolve({ ok: false, error: runtime.error, reason: "runtime", code: runtime.code, runtime: runtime.runtime });
+      return;
+    }
 
     let child: ReturnType<typeof spawnCli>;
     try {
@@ -222,6 +243,12 @@ function probeStdioMcpServer(
     let initialized = false;
     let uiExtension: "ok" | "refused" | "unknown" = options.extension ? "ok" : "unknown";
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let exitCode: number | null = null;
+    let exitSignal: string | null = null;
+    let spawnErrorCode: string | null = null;
+    const close = (code: number | null, sig: NodeJS.Signals | null) => { exitCode = code; exitSignal = sig; };
+    child.once("exit", close);
+    child.once("close", close);
     const onAbort = () => finish({ ok: false, error: publicProbeError("cancelled") });
     const finish = (result: McpProbeResult) => {
       if (settled) return;
@@ -229,6 +256,15 @@ function probeStdioMcpServer(
       if (timer) clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
       killCliTree(child);
+      if (!result.ok) {
+        // Safe diagnostic only: transport, launcher, failure class, duration, exit code. Never args, env, headers or stderr.
+        const failure = result.reason ?? result.code ?? (result.error === publicProbeError("cancelled") ? "cancelled"
+          : result.error === publicProbeError("protocol") ? "protocol"
+          : result.error === publicProbeError("closed") ? "closed"
+          : result.error === publicProbeError("spawn") ? "spawn" : "error");
+        const safe = { transport: "stdio", launcher: launcherName(server.command), failure, durationMs: Date.now() - startedAt, exitCode, ...(exitSignal ? { signal: exitSignal } : {}), ...(spawnErrorCode ? { spawnError: spawnErrorCode } : {}) };
+        console.warn(`[mcp-probe] ${JSON.stringify(safe)}`);
+      }
       resolve(result);
     };
     const write = (frame: unknown) => {
@@ -283,7 +319,7 @@ function probeStdioMcpServer(
     });
     // Drain without retaining: child stderr often contains secrets.
     child.stderr.resume();
-    child.once("error", () => finish({ ok: false, error: publicProbeError("spawn") }));
+    child.once("error", (error: NodeJS.ErrnoException) => { spawnErrorCode = error?.code ?? "ERROR"; finish({ ok: false, error: publicProbeError("spawn") }); });
     child.once("close", () => finish({ ok: false, error: publicProbeError("closed") }));
 
     if (signal?.aborted) {

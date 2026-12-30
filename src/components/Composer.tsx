@@ -1,16 +1,17 @@
 import { capabilitiesAcceptImages, capabilitiesNeedImageOcr } from "@/lib/composer-image-capabilities";
 import { openExternalLink } from "@/lib/app-links";
 import { directMessageSent, roomMessageSent } from "@/lib/product-events";
-import { cloudDictationAvailable } from "@/lib/cloud-dictation";
 import { useComposerDictation } from "@/lib/use-composer-dictation";
-import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import { Mic, Paperclip, Square, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from "react";
+import { Camera, Check, LoaderCircle, Mic, Paperclip, Square, Volume2, VolumeX, X } from "lucide-react";
+import { quickShotBlobFromDataUrl } from "@/lib/quick-shot";
 import { useStore, visibleMessages, currentTaskBot, type Bot, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { useMenuMotion } from "./MenuMotion";
 import { ELEVATED_CARD, ELEVATED_FLOAT } from "./elevated";
 import { activeLocale, t } from "@/lib/i18n";
+import { speechRouteText, useSpeechRouting } from "@/lib/speech-routing";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { imeComposing, sendKeyLabel, sendsMessage, useSendKey } from "@/lib/send-key";
 import { alternateSend, alternateSendLabel, useFollowUpDefault } from "@/lib/follow-up"; import { followUpChoices, resolveFollowUp, type FollowUp } from "../../shared/follow-up";
@@ -51,6 +52,7 @@ import { useOnCall } from "@/lib/call";
 import { isLiveCallRunning, useLiveMedia } from "@/lib/live-call-media";
 import {
   appendPastedText,
+  fileAttachment,
   handoffAttachmentImagePreview,
   clipboardHasImages,
   clipboardImageFiles,
@@ -65,6 +67,7 @@ import {
   isLongPaste,
   optimisticImageAttachment,
   pasteAttachment,
+  RECORDING_ATTACHMENT_MAX_BYTES,
   releaseAttachmentImagePreview,
   type Attachment,
   type PasteAttachment,
@@ -93,13 +96,17 @@ import { skillAuthoringEnabled } from "@/lib/feature-flags";
 import { mentionChoicesForQuery, mentionQueryAt } from "@/lib/mentions"; import { mentionPicksFor, restoreMentionPicks } from "@/lib/mention-picks";
 import { serializeThreadRefs, threadTokenFromPaste, threadTokenSpacing } from "@/lib/thread-refs";
 import {
+  composerHashTrigger,
   composerSlashTrigger,
   goalTextFromComposer,
-  replaceComposerSlashTrigger,
+  pluginSlashCommands,
+  replaceComposerTrigger,
   skillSlashCommands,
   slashCommandMatches,
+  withReferenceTokens,
   type ComposerSlashCommand,
 } from "@/lib/composer-commands";
+import { useSlashPlugins } from "@/lib/use-slash-plugins";
 import { useSlashSkills } from "@/lib/use-slash-skills";
 import { randomUuid } from "@/lib/random-uuid";
 
@@ -120,6 +127,10 @@ export function Composer({
   onConsumeReply,
   onRestoreReply,
   locked: setupLocked = false,
+  topSlot,
+  referenceChips,
+  referenceTokens,
+  onSent,
 }: {
   bot?: Bot;
   group?: Group;
@@ -130,6 +141,14 @@ export function Composer({
   onConsumeReply?: () => void;
   onRestoreReply?: (message: Message, threadId: string) => void;
   locked?: boolean;
+  /** The chat's live-call header, attached above the composer shell in the same column (below attachments). */
+  topSlot?: ReactNode;
+  /** Optional coloured reference chips (e.g. the video workbench's app/skill references) shown at the start of the input row. */
+  referenceChips?: ReactNode;
+  /** Keyword tokens that carry the attached reference chips into the sent text (for example `#jianying`); cleared with the chips. */
+  referenceTokens?: readonly string[];
+  /** Called after a message was dispatched, so a host page can bring the conversation on screen. */
+  onSent?: () => void;
 }) {
   const bot = profile ? currentTaskBot(profile) : undefined;
   const locked = setupLocked || Boolean(bot?.awaitingThreadSnapshot);
@@ -141,6 +160,7 @@ export function Composer({
   const singleRow = useMediaQuery(PHONE_LAYOUT);
   // Simple mode on a wider screen: one pill holding a round +, the field, the mic and one round button in the bot's colour.
   const simpleDock = !advanced && !singleRow;
+  const speechRouting = useSpeechRouting(state.config);
   const sendKey = useSendKey(); const followUpDefault = useFollowUpDefault();
   const sendLabel = sendKeyLabel(sendKey);
   const remoteClient = window.ogb?.remoteClient?.active === true;
@@ -235,9 +255,11 @@ export function Composer({
     [text, editText, editAttachments],
   );
   // 本机系统识别优先；没有它但配了 MOSS 密钥时，麦克风改走云端转写。
-  const cloudDictation = !capabilities.dictation.available && cloudDictationAvailable(state.config);
-  const { recording, speechError, speechAction, toggle: toggleMic, stop: stopDictation } = useComposerDictation({
-    draftId, text, onText: editText, available: capabilities.dictation.available || cloudDictation, cloud: cloudDictation,
+  // The account's speech capability can arrive after the first render. Never hide or disable one-shot voice just
+  // because that cached status was still cold: the transcription route itself is authoritative and gives clear errors.
+  const cloudDictation = !capabilities.dictation.available;
+  const { recording, voicePhase, voiceLevel, voiceHeard, voiceElapsedMs, speechError, speechAction, toggle: toggleMic, stop: stopDictation } = useComposerDictation({
+    draftId, text, onText: editText, available: capabilities.dictation.available || cloudDictation, cloud: cloudDictation, needsSetup: !capabilities.dictation.available && !cloudDictation,
   });
   const [caret, setCaret] = useState(0);
   const shellRef = useRef<HTMLDivElement>(null);
@@ -246,6 +268,7 @@ export function Composer({
   const [highlight, setHighlight] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [dismissedSlashAt, setDismissedSlashAt] = useState<number | null>(null);
+  const [dismissedHashAt, setDismissedHashAt] = useState<number | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const stacked = useStackedField(inputRef, advanced && !singleRow, text);
   const draftIdRef = useRef(draftId);
@@ -319,37 +342,47 @@ export function Composer({
   const engineSupportsImages = imageTargetsSupport(effectiveText, effectiveChannelMode);
 
   const slash = composerSlashTrigger(text, caret);
+  const hash = composerHashTrigger(text, caret);
+  const slashOpen = Boolean(slash && slash.start !== dismissedSlashAt);
+  const hashOpen = Boolean(hash && hash.start !== dismissedHashAt);
+  const keywordTrigger = hashOpen ? hash : slashOpen ? slash : null;
+  const keywordKind: "/" | "#" = hashOpen ? "#" : "/";
   const locale = activeLocale();
-  const slashSkills = useSlashSkills(group ? undefined : bot?.id, threadId, Boolean(slash) && slash?.start !== dismissedSlashAt);
+  // Loaded for the whole composer session so completed /skill tokens stay coloured after the menu closes.
+  const slashSkills = useSlashSkills(group ? undefined : bot?.id, threadId, true);
+  const pluginOptions = useSlashPlugins(group ? undefined : bot, Boolean(keywordTrigger));
   const canLearn = skillAuthoringEnabled(state.config) &&
     (group ? (members ?? []).some((member) => supportsAgents(state.instances, member)) : supportsAgents(state.instances, bot));
   const commandCandidates = useMemo(() => {
-    if (!slash || slash.start === dismissedSlashAt) return [];
+    if (!keywordTrigger) return [];
     const available: ComposerSlashCommand[] = [];
-    const builtIns = slash.start === 0; // Built-in commands only work at the start of a message; skills can be named anywhere.
-    if (builtIns && !group?.dm) available.push({
-      kind: "command",
-      id: "goal",
-      label: "/goal",
-      description: t(group ? "composer.command.goalDesc" : "composer.command.goalBotDesc"),
-    });
-    if (builtIns && canLearn) {
-      available.push({
+    if (keywordKind === "/") {
+      const builtIns = keywordTrigger.start === 0; // Built-in commands only work at the start of a message; skills and plugins can be named anywhere.
+      if (builtIns && !group?.dm) available.push({
         kind: "command",
-        id: "learn",
-        label: "/learn",
-        description: t("composer.command.learnDesc"),
+        id: "goal",
+        label: "/goal",
+        description: t(group ? "composer.command.goalDesc" : "composer.command.goalBotDesc"),
       });
+      if (builtIns && canLearn) {
+        available.push({
+          kind: "command",
+          id: "learn",
+          label: "/learn",
+          description: t("composer.command.learnDesc"),
+        });
+      }
+      if (builtIns && !group && supportsAgents(state.instances, bot)) available.push({
+        kind: "command",
+        id: "setup",
+        label: "/setup",
+        description: t("composer.command.setupDesc"),
+      });
+      available.push(...skillSlashCommands(slashSkills));
     }
-    if (builtIns && !group && supportsAgents(state.instances, bot)) available.push({
-      kind: "command",
-      id: "setup",
-      label: "/setup",
-      description: t("composer.command.setupDesc"),
-    });
-    available.push(...skillSlashCommands(slashSkills));
-    return available.filter((command) => slashCommandMatches(command, slash.query));
-  }, [slash, dismissedSlashAt, group, bot, canLearn, state.instances, locale, slashSkills]);
+    available.push(...pluginSlashCommands(pluginOptions.map((plugin) => ({ name: plugin.name, description: t("composer.command.pluginDesc"), ...(plugin.displayName ? { displayName: plugin.displayName } : {}) }))));
+    return available.filter((command) => slashCommandMatches(command, keywordTrigger.query));
+  }, [keywordTrigger, keywordKind, group, bot, canLearn, state.instances, locale, slashSkills, pluginOptions]);
   const commandPickerOpen = commandCandidates.length > 0;
 
   const mention = mentionQueryAt(text, caret); const teammates = useTeammates(); const viewer = useViewerEmail();
@@ -372,7 +405,7 @@ export function Composer({
 
   useEffect(
     () => setHighlight(0),
-    [mention?.start, mention?.query, slash?.start, slash?.query],
+    [mention?.start, mention?.query, slash?.start, slash?.query, hash?.start, hash?.query],
   );
 
   useEffect(() => {
@@ -409,14 +442,14 @@ export function Composer({
   };
 
   const pickCommand = (command: ComposerSlashCommand | undefined) => {
-    if (!slash || !command) return;
-    const spaceAfter = /^\s/.test(text.slice(slash.end)) ? "" : " ";
-    const replacement = command.kind === "skill" ? `${command.label}${spaceAfter}`
+    if (!keywordTrigger || !command) return;
+    const spaceAfter = /^\s/.test(text.slice(keywordTrigger.end)) ? "" : " ";
+    const replacement = command.kind === "skill" || command.kind === "plugin" ? `${command.label}${spaceAfter}`
       : command.id === "learn" ? "/learn " : command.id === "setup" ? "/setup " : "";
-    const next = replaceComposerSlashTrigger(text, slash, replacement);
+    const next = replaceComposerTrigger(text, keywordTrigger, replacement);
     editText(next.text);
     setCaret(next.caret);
-    setDismissedSlashAt(slash.start);
+    if (keywordKind === "#") setDismissedHashAt(keywordTrigger.start); else setDismissedSlashAt(keywordTrigger.start);
     setChannelMode(command.kind === "command" && command.id === "goal" ? "goal" : "chat");
     requestAnimationFrame(() => {
       inputRef.current?.focus();
@@ -511,6 +544,7 @@ export function Composer({
   }, [busy, pendingCount, steering]);
   const fileInput = useRef<HTMLInputElement>(null);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
+  const shotBusy = useRef(false);
   const modeBot = group ? undefined : bot;
   const { choice: approvalChoice, dialogs: approvalDialogs } = useThreadApproval(modeBot);
   const uploadImage = useCallback(async (file: File): Promise<Attachment | null> => {
@@ -556,6 +590,66 @@ export function Composer({
     }
     refocusInput();
   };
+
+  const acceptQuickShot = async (shot: { dataUrl: string } | null) => {
+    if (!shot?.dataUrl || locked || busy) return;
+    try {
+      const blob = quickShotBlobFromDataUrl(shot.dataUrl);
+      const file = new File([blob], `mengbot-screenshot-${Date.now()}.png`, { type: "image/png" });
+      const transfer = new DataTransfer(); transfer.items.add(file);
+      await pickFiles(transfer.files);
+    } catch { setAttachmentNotice(t("composer.quickShot.failed")); }
+  };
+  const acceptShotRef = useRef<(shot: { dataUrl: string } | null) => Promise<void>>(async () => {});
+  acceptShotRef.current = acceptQuickShot;
+
+  const captureShot = async () => {
+    if (shotBusy.current || locked || busy) return;
+    const api = window.ogb?.quickShot;
+    if (!api) { setAttachmentNotice(t("composer.quickShot.failed")); return; }
+    shotBusy.current = true;
+    try {
+      const shot = await api.capture();
+      // null means the person cancelled or closed the native snipping overlay; only an actual error shows a notice.
+      if (shot) await acceptShotRef.current(shot);
+    } catch { setAttachmentNotice(t("composer.quickShot.failed")); }
+    finally { shotBusy.current = false; }
+  };
+
+  // Alt+A opens one native overlay for both screenshots and recording; screenshots arrive here, while recording lives in
+  // the overlay's toolbar ("● 录屏") and only reports its saved file path / failures back to this notice. Alt+V stays app-local for one-shot dictation.
+  useEffect(() => {
+    const bridge = window.ogb;
+    if (!bridge) return;
+    const offShot = bridge.quickShot?.onShortcut((shot) => { if (shot) void acceptShotRef.current(shot); });
+    // A finished recording becomes an ordinary local-path attachment in the composer (the same "file" attachment a
+    // local drop produces), waiting for the person to send. The saved file always stays in Videos/MengBot and its path is
+    // in the notice; if it cannot be attached the notice says so instead of pretending it was.
+    const offRecordSaved = bridge.quickRecord?.onSaved((info) => {
+      if (!info?.path) return;
+      const path = info.path;
+      const fallback = info.format === "webm" || (!info.format && /^video\/webm/i.test(info.mimeType || ""));
+      const name = info.name || path.split(/[\\/]/).pop() || "MengBot-recording";
+      const size = Number.isFinite(Number(info.bytes)) ? Number(info.bytes) : 0;
+      if (locked) { setAttachmentNotice(t("composer.quickRecord.savedOnly", { path })); return; }
+      if (size > RECORDING_ATTACHMENT_MAX_BYTES) { setAttachmentNotice(t("composer.quickRecord.tooLarge", { path })); return; }
+      const already = attachments.some((attachment) => attachment.kind === "file" && attachment.path === path);
+      if (!already) addAttachments([fileAttachment(name, path, size)]);
+      // Real output facts reported by the recorder/exporter: e.g. 1920×1080 · 30fps · 高清 · H.264 CRF17 medium.
+      const detail = [
+        info.width && info.height ? `${info.width}×${info.height}` : "",
+        info.fps === 30 || info.fps === 60 ? `${info.fps}fps` : "",
+        info.qualityLabel || "",
+        info.format === "mp4" && info.preset && Number.isFinite(info.crf) ? `H.264 CRF${info.crf} ${info.preset}` : "",
+      ].filter(Boolean).join(" · ");
+      setAttachmentNotice(t(fallback ? "composer.quickRecord.savedFallback" : "composer.quickRecord.saved", { path, detail }));
+    });
+    const offRecordFailed = bridge.quickRecord?.onFailed((info) => setAttachmentNotice(t(info?.code === "unsupported-platform" ? "composer.quickRecord.unsupported" : info?.code === "invalid-size" ? "composer.quickRecord.recordingTooLarge" : info?.code === "busy" ? "composer.quickRecord.busy" : "composer.quickRecord.failed")));
+    const offVoice = bridge.onVoiceShortcut?.(() => {
+      if (!locked && !busy) toggleMic();
+    });
+    return () => { offShot?.(); offVoice?.(); offRecordSaved?.(); offRecordFailed?.(); };
+  }, [toggleMic, locked, busy, capabilities.dictation.available, cloudDictation, attachments, addAttachments]);
 
   const hasContent = Boolean(effectiveText.trim()) || attachments.length > 0;
   const onCall = useOnCall();
@@ -611,7 +705,7 @@ export function Composer({
       dispatch({ type: "error", message: t("composer.error.noImages") });
       return;
     }
-    const composed = composeMessage(serializeThreadRefs(effectiveText, threads, currentBotId), attachments);
+    const composed = withReferenceTokens(composeMessage(serializeThreadRefs(effectiveText, threads, currentBotId), attachments), referenceTokens);
     if (!composed) return;
     stopDictation();
     const body = restoredRequestText(draftId) ?? composed;
@@ -653,6 +747,7 @@ export function Composer({
     setAttachments([]); picks.clear();
     onConsumeReply?.();
     setChannelMode("chat");
+    if (group || bot) onSent?.();
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -794,7 +889,7 @@ export function Composer({
             </button>
           </div>
         ))}
-        <SlashCommandMenu listRef={commandListRef} motion={commandMotion} commands={commandCandidates} highlight={highlight}
+        <SlashCommandMenu listRef={commandListRef} motion={commandMotion} commands={commandCandidates} trigger={keywordKind} highlight={highlight}
           onPick={pickCommand} onHighlight={setHighlight} />
         <MentionMenu listRef={mentionListRef} motion={mentionMotion} choices={candidates} highlight={highlight}
           everyoneCount={mentionEveryoneCount} onPick={pickMention} onHighlight={setHighlight} />
@@ -847,6 +942,7 @@ export function Composer({
             data-composer-backdrop
             className={cn("pointer-events-none absolute -left-5 -right-5 bg-app", advanced ? "-bottom-3 top-1/2" : cn("top-0", simpleDock ? "-bottom-4" : "-bottom-3"))}
           />
+        {topSlot}
         <div ref={shellRef} data-tour="composer" data-multiline={multiline ? "" : undefined} className={cn("@container/composer relative z-[1]", singleRow ? "flex items-end gap-2" : simpleDock ? cn(SIMPLE_COMPOSER, multiline ? "rounded-[18px]" : "rounded-[22px]") : cn("rounded-2xl px-2 py-1.5", ELEVATED_FLOAT))}>
         {singleRow && !locked && (
           <div className="flex shrink-0 items-center">
@@ -891,6 +987,18 @@ export function Composer({
               >
                 <Paperclip size={16} strokeWidth={1.75} absoluteStrokeWidth />
               </button>}
+              {!locked && !busy && window.ogb?.quickShot && (
+                <button
+                  type="button"
+                  onClick={() => { void captureShot(); }}
+                  aria-label={t("composer.quickShot.attach")}
+                  title={t("composer.quickShot.attach")}
+                  data-quick-shot-trigger
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-control hover:text-ink"
+                >
+                  <Camera size={16} strokeWidth={1.75} absoluteStrokeWidth />
+                </button>
+              )}
               {advanced && canLearn && <TeachTaskButton onClick={teachTask} />}
               {/* Simple mode shows a mode's chip only while it is on, so a choice made in the + menu or the bot panel stays in view. */}
               {goal && (advanced || goal.on) && <GoalToggle {...goal} compact={simpleDock} />}
@@ -907,6 +1015,9 @@ export function Composer({
               )}
             </div>
           )}
+          {referenceChips && (
+            <div data-composer-references className="flex min-w-0 shrink-0 flex-wrap items-center gap-1 self-center">{referenceChips}</div>
+          )}
           <MentionTextarea
           wrapperClassName={singleRow || simpleDock ? undefined : cn("@max-[30rem]/composer:order-first @max-[30rem]/composer:basis-full", stacked && "order-first basis-full")}
           inputRef={inputRef}
@@ -914,6 +1025,8 @@ export function Composer({
           everyone={Boolean(group && !group.dm)}
           dir="auto"
           rows={1}
+          plugins={pluginOptions}
+          skills={slashSkills}
           value={text}
           onChange={(e) => {
             if (recording) stopDictation();
@@ -921,6 +1034,7 @@ export function Composer({
             setCaret(e.target.selectionStart ?? e.target.value.length);
             setDismissedAt(null);
             setDismissedSlashAt(null);
+            setDismissedHashAt(null);
           }}
           onPaste={handlePaste}
           onKeyUp={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
@@ -944,7 +1058,8 @@ export function Composer({
               }
               if (e.key === "Escape") {
                 e.preventDefault();
-                setDismissedSlashAt(slash?.start ?? null);
+                setDismissedSlashAt(keywordKind === "/" ? keywordTrigger?.start ?? null : null);
+                setDismissedHashAt(keywordKind === "#" ? keywordTrigger?.start ?? null : null);
                 return;
               }
             }
@@ -1027,20 +1142,64 @@ export function Composer({
             <Square size={simpleDock ? 10 : 14} className="fill-current" />
           </button>
         )}
-        {!locked && !busy && (capabilities.dictation.available || cloudDictation) && (
+        {bot && !group && (
           <button
-            onClick={toggleMic}
-            aria-label={recording ? t("composer.dictation.stop") : t("composer.dictation.start")}
+            type="button"
+            onClick={() => dispatch({ type: "updateBot", botId: bot.id, patch: { speakReplies: !bot.speakReplies } })}
+            aria-label={bot.speakReplies ? t("composer.readAloud.disable") : t("composer.readAloud.enable")}
+            aria-pressed={Boolean(bot.speakReplies)}
+            title={`${bot.speakReplies ? t("composer.readAloud.onHint") : t("composer.readAloud.offHint")}${speechRouting.tts ? ` · ${t("speech.route.ttsShort")}: ${speechRouteText(speechRouting.tts)}` : ""}`}
+            data-read-aloud-toggle
             className={cn(
-              "flex shrink-0 items-center justify-center rounded-full",
+              "flex shrink-0 items-center justify-center rounded-full transition-colors",
               simpleDock ? "size-7" : "size-8",
-              recording
-                ? "animate-pulse bg-danger/20 text-danger"
+              bot.speakReplies ? "bg-accent/15 text-accent hover:bg-accent/25" : "bg-control text-ink-secondary hover:bg-raised-hover hover:text-ink",
+            )}
+          >
+            {bot.speakReplies ? <Volume2 size={14} aria-hidden="true" /> : <VolumeX size={14} aria-hidden="true" />}
+          </button>
+        )}
+        {!locked && !busy && (
+          <button
+            type="button"
+            onClick={toggleMic}
+            aria-label={`${recording ? t("composer.dictation.stop") : voicePhase === "transcribing" ? t("composer.dictation.transcribing") : t("composer.dictation.start")}${speechRouting.asr ? ` · ${t("speech.route.asrShort")}: ${speechRouteText(speechRouting.asr)}` : ""}`}
+            title={`${recording ? t("composer.dictation.stopHint") : voicePhase === "transcribing" ? t("composer.dictation.transcribing") : t("composer.dictation.hintHotkey")}${speechRouting.asr ? ` · ${t("speech.route.asrShort")}: ${speechRouteText(speechRouting.asr)}` : ""}`}
+            data-voice-input-trigger
+            data-voice-phase={voicePhase}
+            data-voice-heard={voiceHeard ? "true" : "false"}
+            className={cn(
+              "flex shrink-0 items-center justify-center rounded-full transition-colors",
+              recording || voicePhase === "starting" || voicePhase === "transcribing" || voicePhase === "done"
+                ? cn("gap-1.5 whitespace-nowrap px-2.5 text-[12px] font-medium", simpleDock ? "h-7" : "h-8")
+                : simpleDock ? "size-7" : "size-8",
+              recording ? "bg-danger/15 text-danger"
+                : voicePhase === "done" ? "bg-success/15 text-success"
+                : voicePhase === "starting" || voicePhase === "transcribing" ? "bg-raised text-ink-secondary"
                 : advanced || singleRow ? "text-ink-secondary hover:bg-raised hover:text-ink" : SIMPLE_CONTROL,
             )}
-            title={recording ? t("composer.dictation.stopHint") : t("composer.dictation.hint")}
           >
-            <Mic size={16} strokeWidth={1.75} absoluteStrokeWidth className="[&_rect]:fill-current" />
+            {recording ? (
+              <>
+                <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-danger" aria-hidden="true" />
+                <span className="flex h-4 shrink-0 items-center gap-[2px]" aria-hidden="true">
+                  {[0.55, 0.9, 1.15, 0.75, 0.45].map((factor, index) => (
+                    <span key={index} className="w-[2px] rounded-full bg-current" style={{ height: `${Math.max(3, Math.min(14, 3 + voiceLevel * 14 * factor))}px` }} />
+                  ))}
+                </span>
+                <span>{voiceHeard ? t("composer.dictation.heard") : t("composer.dictation.listening")}</span>
+                <span className="tabular-nums opacity-75">{`${String(Math.floor(voiceElapsedMs / 60_000)).padStart(2, "0")}:${String(Math.floor(voiceElapsedMs / 1_000) % 60).padStart(2, "0")}`}</span>
+                <Square size={9} className="shrink-0 fill-current" aria-hidden="true" />
+              </>
+            ) : voicePhase === "starting" ? (
+              <><LoaderCircle size={14} className="animate-spin" aria-hidden="true" /><span>{t("composer.dictation.opening")}</span></>
+            ) : voicePhase === "transcribing" ? (
+              <><LoaderCircle size={14} className="animate-spin" aria-hidden="true" /><span>{t("composer.dictation.transcribing")}</span></>
+            ) : voicePhase === "done" ? (
+              <><Check size={14} strokeWidth={2} aria-hidden="true" /><span>{t("composer.dictation.done")}</span></>
+            ) : (
+              <Mic size={16} strokeWidth={1.75} absoluteStrokeWidth className="[&_rect]:fill-current" />
+            )}
           </button>
         )}
         {callShown && bot && !group && <CallButton bot={bot} placement="composer" fill={advanced || singleRow ? undefined : slot.fill} ink={slot.ink} inverse={singleRow} />}

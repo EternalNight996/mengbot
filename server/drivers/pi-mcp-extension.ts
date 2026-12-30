@@ -102,6 +102,8 @@ export class StdioMcp {
     this.child = spawn(def.command, def.args ?? [], {
       stdio: ["pipe", "pipe", "pipe"],
       env: { ...process.env, ...def.env },
+      // Stdio MCP servers are background tools, including when this extension runs under a console-less pi child.
+      windowsHide: true,
     });
     this.child.stderr.on("data", () => {
       /* best-effort drain so a chatty server never blocks */

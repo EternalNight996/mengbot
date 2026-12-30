@@ -407,6 +407,21 @@ export function leadComposerDraft(id: string, text: string): void {
   if (draftTooLarge(current) || !current.startsWith(text)) prependComposerDraft(id, text);
 }
 
+/** Fills the draft with `text` only when nothing has been written yet; an existing draft is never overwritten. */
+export function fillEmptyComposerDraft(id: string, text: string): boolean {
+  const current = getDraft(getStore(), id);
+  if (current.trim()) return false;
+  prependComposerDraft(id, text);
+  return true;
+}
+
+/** Clears the draft only while it still holds exactly the text a reference added; edited text is kept. */
+export function clearComposerDraftIfEquals(id: string, text: string): boolean {
+  if (getDraft(getStore(), id) !== text) return false;
+  clearComposerDraft(id);
+  return true;
+}
+
 export function appendDraftAttachments(id: string, additions: Attachment[]): void {
   if (additions.length === 0) return;
   markDraftEdited(id);
@@ -738,4 +753,27 @@ export function useComposerDraft(
     [store, id],
   );
   return [text, setText, attachments, setAttachments];
+}
+
+/**
+ * The text currently stored for a conversation's composer draft.
+ * Reads the store without subscribing; for use in event handlers.
+ */
+export function currentDraftText(id: string): string {
+  return getDraft(getStore(), id);
+}
+
+/**
+ * Replace a conversation's draft text (a workbench launch or removing its
+ * guidance) while keeping the person's pending attachments and channel mode.
+ * Goes through the restore path so an already open composer picks it up.
+ * Returns false, changing nothing, when the text would exceed the draft limit.
+ */
+export function replaceComposerDraftText(id: string, text: string): boolean {
+  const store = getStore();
+  if (draftTooLarge(text)) return false;
+  const attachments = getDraftAttachments(store, id);
+  const channelMode = getDraftChannelMode(store, id);
+  markDraftEdited(id);
+  return restoreComposerDraft(id, { text, attachments, channelMode });
 }

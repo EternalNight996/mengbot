@@ -7,9 +7,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildErrorPage, desktopViewerErrorPage } from "./error-pages.mjs";
 import { startCua, stopCua, registerCuaIpc, requestComputerUse, setCuaStateListener, grantLocalComputer } from "./cua.mjs";
+import { createCuaFastInput } from "./cua-fast-input.mjs";
 import { createAndroidDeviceController } from "./android-device.mjs";
 import { finishSpeech, speechBusy, startSpeech, stopSpeech } from "./speech.mjs";
 import { installTalk, isTalkPanel } from "./talk-main.mjs";
+import { createJarvisOrb, isJarvisOrbWindow } from "./jarvis-orb.mjs";
+import { createDesktopFrameCapture } from "./live-desktop-capture.mjs";
+import { JARVIS_HOTKEYS, registerJarvisHotkey } from "./jarvis-hotkey.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
 import { linuxDisablesGpu } from "./linux-gpu.mjs";
 import { pasteMenuItem } from "./paste-menu-item.mjs";
@@ -37,6 +41,7 @@ import { createOrganizationEntry, isOrganizationDeepLink, takeOrganizationDeepLi
 import { configureUserDataDir, registerSiteDomainIpc } from "./site-domain-main.mjs";
 import { windowBackground, windowChromeOptions } from "./window-chrome.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
+import { startMemoryEternal } from "./memory-eternal.mjs";
 import { createStartupScreen } from "./startup-screen.mjs";
 import { createSystemTray } from "./system-tray.mjs";
 import { trayText } from "./tray-text.mjs";
@@ -57,7 +62,9 @@ import { collisionFreeDownloadPath, defaultSaveName, openLogsFolder, revealDownl
 import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs";
 import { appPermissionHandlers, externalLinkFailureMessage, externalLinkUrl } from "./app-permissions.mjs";
 import { appFrameNavigationAllowed, createPanelFrameLookup, isAppLink } from "./app-frame-guard.mjs";
+import { JIMENG_WEBVIEW_PARTITION, jimengEmbeddedPermissionAllowed, jimengWebviewAttachAllowed, jimengWebviewUrlAllowed, lockJimengWebviewPreferences } from "./jimeng-webview.mjs";
 import { writeClipboardText } from "./clipboard-write.mjs";
+import { MXAI_WORKBENCH_ORIGIN } from "../shared/mxai-workbench.mjs";
 import {
   ensureManagedComposioCredentials,
   managedComposioAccess,
@@ -134,6 +141,9 @@ const require = createRequire(import.meta.url);
 const { createDisplayMediaGuard, invokeDisplayMediaCallback, selectCaptureSource } = require(
   "./screen-preview.cjs",
 );
+const quickRecordCore = require("./quick-record-core.cjs");
+const quickRecordExport = require("./quick-record-export.cjs");
+const quickRecordSettings = require("./quick-record-settings.cjs");
 const { STAGE_PREFIX: APPIMAGE_CUA_STAGE_PREFIX } = require("./cua-linux-bundle.cjs");
 const { desktopViewerUrl, sameDesktopViewerOrigin } = require("./desktop-viewer.cjs");
 const { createDesktopWorkspaceManager } = require("./desktop-workspace.cjs");
@@ -157,7 +167,7 @@ let desktopWorkspaceManager = null;
 let desktopWorkspaceOwner = null;
 let pendingOrganizationEntry = takeOrganizationDeepLink(process.argv);
 function appWindows() {
-  return BrowserWindow.getAllWindows().filter((win) => !isTalkPanel(win));
+  return BrowserWindow.getAllWindows().filter((win) => !isTalkPanel(win) && !isJarvisOrbWindow(win));
 }
 const cloudEntry = createCloudEntry({
   reveal: () => { if (!desktopTray?.show()) activateExistingWindow(appWindows()); },
@@ -333,6 +343,30 @@ const cloudPower = createCloudPowerGate({ power: () => cloudAccount?.power() ?? 
 const utilityServerExits = new WeakMap();
 const UTILITY_SERVER_STOP_TIMEOUT_MS = 6_500;
 const trustedApprovalMode = createTrustedApprovalModeCoordinator({ randomId: randomUUID });
+// Live-call fast pointer lane: reachable only through the current server child's private utility parent port.
+const cuaFastInput = createCuaFastInput({
+  screenInfo: () => {
+    const display = screen.getPrimaryDisplay();
+    return { width: Math.round(display.size.width * display.scaleFactor), height: Math.round(display.size.height * display.scaleFactor), scaleFactor: display.scaleFactor };
+  },
+  // Physical takeover: capture Escape only while a pointer gesture is active (the router registers/unregisters it).
+  // If Windows refuses the bare key, the router falls back to the pointer helper's low-level keyboard hook.
+  escapeShortcut: {
+    register: (handler) => {
+      try {
+        if (typeof globalShortcut.isRegistered === "function" && globalShortcut.isRegistered("Escape")) return false;
+        return globalShortcut.register("Escape", handler) === true;
+      } catch (error) {
+        slog(`[cua-fast] Escape shortcut registration failed: ${error?.message ?? error}`);
+        return false;
+      }
+    },
+    unregister: () => {
+      try { if (typeof globalShortcut.isRegistered !== "function" || globalShortcut.isRegistered("Escape")) globalShortcut.unregister("Escape"); } catch { /* app is shutting down */ }
+    },
+  },
+  log: (line) => slog(`[cua-fast] ${line}`),
+});
 const desktopMutationToken = randomBytes(32).toString("base64url");
 const desktopLaunchId = randomUUID();
 const companionMutationToken = randomBytes(32).toString("base64url");
@@ -509,6 +543,16 @@ async function secureWorkspaceConfig() {
 
 function composioBrokerUrl() {
   return managedComposioBrokerUrl(process.env.MB_COMPOSIO_BROKER_URL, app.isPackaged);
+}
+
+/**
+ * Credentials for the managed broker: a stored installation first, then an operator-supplied MB_COMPOSIO_BROKER_TOKEN
+ * when the URL was given explicitly. With no broker URL at all both are absent and nothing registers or is passed down.
+ */
+function composioBrokerCredentials() {
+  if (managedComposioAccess(composioBrokerUrl(), secureCredentials)) return secureCredentials;
+  const token = process.env.MB_COMPOSIO_BROKER_TOKEN?.trim();
+  return token ? { ...secureCredentials, composioBrokerToken: token } : secureCredentials;
 }
 
 // Finder/Explorer launches have no usable stdio, so the server child's output goes to server.log here.
@@ -1281,7 +1325,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
     resourcesPath: process.resourcesPath,
     userData: app.getPath("userData"),
   });
-  const childEnv = managedComposioChildEnvironment(composioBrokerUrl(), secureCredentials, {
+  const childEnv = managedComposioChildEnvironment(composioBrokerUrl(), composioBrokerCredentials(), {
     ...process.env,
     // The parent owns the data-dir lease; a child only validates it, so fallback-port children never replace it.
     ...desktopDataDirLease.utilityServerLeaseEnvironment(),
@@ -1330,6 +1374,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
         return;
       }
       if (trustedApprovalMode.receive(proc, message)) return;
+      if (cuaFastInput.receive(proc, message)) return;
       if (managedDesktopRelay.receive(proc, message)) return;
       if (orgLibrary?.receive(message)) return;
       if (receivePhoneSecretSave(proc, message) || oneHome.receive(proc, message)) return;
@@ -1346,6 +1391,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   proc.once("exit", (code) => {
     exited = true;
     trustedApprovalMode.rejectProcess(proc);
+    try { cuaFastInput.rejectProcess(proc); } catch (error) { slog(`cua-fast rejectProcess failed: ${error?.message ?? error}`); }
     managedDesktopRelay.rejectProcess(proc);
     resolveServerExit();
     slog(`exited code=${code}`);
@@ -1392,7 +1438,7 @@ function syncManagedComposioCredentials() {
   try {
     serverProc.postMessage({
       type: "mengbot:managed-composio",
-      access: managedComposioAccess(composioBrokerUrl(), secureCredentials),
+      access: managedComposioAccess(composioBrokerUrl(), composioBrokerCredentials()),
     });
   } catch (error) {
     slog(`connected-apps credential sync failed: ${error?.message ?? error}`);
@@ -2271,6 +2317,10 @@ function createWindow({ deferNavigation = false } = {}) {
       sandbox: true,
       nodeIntegration: false,
       webSecurity: true,
+      // The 视频组装工作台 embeds 即梦AI工作台 in a sandboxed <webview> (jimeng.jianying.com forbids iframes).
+      webviewTag: true,
+      // Hidden into the real-time voice assistant orb during a Live call, this page must keep its call timers, audio and captions running.
+      backgroundThrottling: false,
       preload: path.join(__dirname, "preload.cjs"),
       additionalArguments: [...desktopCompanionRendererArguments(rendererOrigin(), desktopRemoteAccess),
         ...(app.isPackaged && !desktopRemoteAccess ? ["--mengbot-company-desktop=1"] : []), `--mengbot-app-version=${app.getVersion()}`,
@@ -2278,6 +2328,27 @@ function createWindow({ deferNavigation = false } = {}) {
     },
   });
   mainWindow = win; hiddenStart = false; chromeRail.attach(win);
+  // App-local voice hotkey: only fires while this local MengBot window owns the keyboard.
+  win.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown" || input.isAutoRepeat || !input.alt || input.control || input.shift || input.meta) return;
+    const key = String(input.key ?? "").toLowerCase();
+    if (key !== "v") return;
+    if (!senderIsLocal({ sender: win.webContents })) return;
+    event.preventDefault();
+    win.webContents.send("voice-input:toggle");
+  });
+  if (!quickShotHotkeyTried) {
+    quickShotHotkeyTried = true;
+    try {
+      const registered = globalShortcut.register("Alt+A", () => {
+        void openQuickShot().then(async (result) => {
+          if (result?.selection) { await continueQuickShotResult(result); return; }
+          if (result && mainWindow && !mainWindow.isDestroyed() && senderIsLocal({ sender: mainWindow.webContents })) mainWindow.webContents.send("quick-shot:captured", result);
+        });
+      });
+      if (!registered) slog("quick screenshot hotkey Alt+A is unavailable");
+    } catch (error) { slog(`quick screenshot hotkey failed: ${error?.message ?? error}`); }
+  }
   win.on("show", () => desktopTray?.windowShown(win));
   win.on("focus", () => {
     if (cloudAccount?.checkoutPending()) void cloudAccount.refresh().catch(() => {});
@@ -2356,6 +2427,35 @@ function createWindow({ deferNavigation = false } = {}) {
       details.preventDefault();
       slog(`blocked subframe navigation to ${details.url}`);
     }
+  });
+  // Embedded 即梦AI工作台: only the workbench home URL may attach, with preload/node integration stripped.
+  win.webContents.on("will-attach-webview", (event, webPreferences, params) => {
+    if (!jimengWebviewAttachAllowed(params?.src ?? "")) {
+      event.preventDefault();
+      return;
+    }
+    lockJimengWebviewPreferences(webPreferences);
+  });
+  win.webContents.on("did-attach-webview", (_event, guest) => {
+    // Popups opened by the embedded page (for example a login flow) stay inside this app in the same partition.
+    guest.setWindowOpenHandler(({ url: target }) => {
+      if (!jimengWebviewUrlAllowed(target)) return { action: "deny" };
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          parent: win, autoHideMenuBar: true, width: 980, height: 760,
+          backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
+          webPreferences: { partition: JIMENG_WEBVIEW_PARTITION, contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true },
+        },
+      };
+    });
+    guest.session.setPermissionCheckHandler((_contents, permission, requestingOrigin) =>
+      jimengEmbeddedPermissionAllowed(permission, requestingOrigin));
+    guest.session.setPermissionRequestHandler((_contents, permission, callback, details) =>
+      callback(jimengEmbeddedPermissionAllowed(permission, details?.requestingUrl ?? guest.getURL())));
+    guest.on("will-navigate", (event, target) => {
+      if (!jimengWebviewUrlAllowed(target)) event.preventDefault();
+    });
   });
   win.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return; // -3: aborted by a newer navigation
@@ -2550,6 +2650,511 @@ ipcMain.handle("screen:frame", localOnly("screen:frame", async () => {
   return sources[0]?.thumbnail.toDataURL() ?? null;
 }));
 
+// Manual “Desktop” video source of the floating call bar: one in-memory JPEG per paced request (never saved or logged).
+const desktopVideoFrames = createDesktopFrameCapture({ desktopCapturer, screen });
+ipcMain.handle("jarvis:desktop-frame", localOnly("jarvis:desktop-frame", async () => desktopVideoFrames.capture()));
+
+// WorkBuddy-style global snip: freeze the display under the pointer in a native topmost overlay. The person drags the
+// region by hand, annotates it, and the cropped PNG lands both on the OS clipboard and back in MengBot's composer.
+let quickShotHotkeyTried = false;
+let quickShotOpening = null;
+let quickShotActive = null;
+
+async function captureQuickDisplay(display) {
+  const width = Math.max(1, Math.round(display.size.width * display.scaleFactor));
+  const height = Math.max(1, Math.round(display.size.height * display.scaleFactor));
+  const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width, height }, fetchWindowIcons: false });
+  const source = sources.find((candidate) => candidate.display_id === String(display.id)) ?? sources[0];
+  if (!source || source.thumbnail.isEmpty()) return null;
+  const size = source.thumbnail.getSize();
+  return { dataUrl: source.thumbnail.toDataURL(), width: size.width, height: size.height };
+}
+
+function openQuickShot() {
+  if (quickShotActive) return quickShotActive.promise;
+  if (quickShotOpening) return quickShotOpening;
+  quickShotOpening = (async () => {
+    try {
+      if (process.platform !== "darwin" && process.platform !== "win32") return null;
+      const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      const capture = await captureQuickDisplay(display);
+      if (!capture) return null;
+      let resolvePending;
+      const promise = new Promise((resolve) => { resolvePending = resolve; });
+      const overlay = new BrowserWindow({
+        x: display.bounds.x, y: display.bounds.y, width: display.bounds.width, height: display.bounds.height,
+        frame: false, show: false, backgroundColor: "#000000", alwaysOnTop: true, skipTaskbar: true, fullscreen: true,
+        resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, hasShadow: false,
+        webPreferences: { preload: path.join(__dirname, "quick-shot-preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
+      });
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        if (quickShotActive?.window === overlay) quickShotActive = null;
+        quickShotOpening = null;
+        if (result?.dataUrl) {
+          try { clipboard.writeImage(nativeImage.createFromDataURL(result.dataUrl)); } catch (error) { slog(`quick screenshot clipboard failed: ${error?.message ?? error}`); }
+        }
+        if (!overlay.isDestroyed()) overlay.close();
+        resolvePending(result ?? null);
+      };
+      const session = { window: overlay, capture, finish, promise, display };
+      quickShotActive = session;
+      overlay.once("ready-to-show", () => {
+        if (overlay.isDestroyed()) return;
+        // A normal frameless window is clamped to the work area on Windows, which squeezes the full-display capture
+        // and leaves the real taskbar visible under a second frozen copy. True fullscreen owns the complete display.
+        overlay.setBounds(display.bounds);
+        overlay.setFullScreen(true);
+        overlay.setAlwaysOnTop(true, "screen-saver");
+        overlay.show();
+        overlay.focus();
+      });
+      overlay.on("closed", () => { if (!settled) { settled = true; if (quickShotActive === session) quickShotActive = null; quickShotOpening = null; resolvePending(null); } });
+      overlay.webContents.on("will-navigate", (event) => event.preventDefault());
+      void overlay.loadFile(path.join(__dirname, "quick-shot.html")).catch((error) => { slog(`quick screenshot overlay failed: ${error?.message ?? error}`); finish(null); });
+      return await promise;
+    } catch (error) { slog(`quick screenshot failed: ${error?.message ?? error}`); quickShotOpening = null; return null; }
+  })();
+  return quickShotOpening;
+}
+
+ipcMain.handle("quick-shot-window:init", (event) => {
+  const active = quickShotActive;
+  return active && event.sender === active.window.webContents ? active.capture : null;
+});
+// The one overlay offers both outcomes for the region the person dragged: a screenshot (commit) or a recording of that
+// same region (record). Recording only forwards the normalized region + display identity; it never encodes a PNG and
+// finish() writes the clipboard only for screenshot results.
+function quickShotSelectionResult(active, rect) {
+  const fractions = quickRecordCore.selectionFractions(rect, active.capture.width, active.capture.height);
+  if (!fractions) return null;
+  return { selection: { fractions, capture: { width: active.capture.width, height: active.capture.height }, display: { id: active.display.id, bounds: active.display.bounds, workArea: active.display.workArea, size: active.display.size, scaleFactor: active.display.scaleFactor } } };
+}
+ipcMain.handle("quick-shot-window:commit", (event, payload) => {
+  const active = quickShotActive;
+  if (!active || event.sender !== active.window.webContents) return false;
+  const dataUrl = typeof payload?.dataUrl === "string" ? payload.dataUrl : "";
+  if (!dataUrl.startsWith("data:image/png;base64,") || dataUrl.length > 60_000_000) return false;
+  active.finish({ dataUrl, width: Number(payload.width) || 0, height: Number(payload.height) || 0, annotations: Number(payload.annotations) || 0 });
+  return true;
+});
+ipcMain.handle("quick-shot-window:record", (event, rect, requestedSettings) => {
+  const active = quickShotActive;
+  if (!active || event.sender !== active.window.webContents) return false;
+  const result = quickShotSelectionResult(active, rect);
+  if (!result) return false;
+  // The person may change a setting and immediately press ●录屏: persist the validated snapshot they saw, then start.
+  if (requestedSettings && typeof requestedSettings === "object" && !Array.isArray(requestedSettings)) quickRecordSettingsStore.update(requestedSettings);
+  active.finish(result);
+  return true;
+});
+ipcMain.handle("quick-shot-window:cancel", (event) => {
+  const active = quickShotActive;
+  if (!active || event.sender !== active.window.webContents) return false;
+  active.finish(null);
+  return true;
+});
+// Built-in region recorder: the frozen overlay picks a region, then a small always-capturable control bar crops the live
+// display stream with canvas + MediaRecorder and hands the WebM bytes back for saving under Videos/MengBot.
+const QUICK_RECORD_BAR = { width: 840, height: 52 };
+// Docked top-centre of the recording display's work area: visible during the 3-second countdown, hidden as soon as the
+// recording starts, and revealed again only while the pointer is in the top strip of that display (hidden on leave).
+const QUICK_RECORD_BAR_DOCK = { edge: "top", margin: 16 };
+const QUICK_RECORD_REVEAL = { pollMs: 100, bottomSlack: 24, manualHoldMs: 4000 };
+const QUICK_RECORD_PHASES = new Set(["idle", "countdown", "recording", "paused", "saving", "saved", "failed", "cancelled"]);
+const quickRecord = { active: null, starting: false, lastSavedPath: null };
+const quickRecordFfmpegCache = new Map();
+const quickRecordSettingsStore = quickRecordSettings.createRecordSettingsStore(path.join(app.getPath("userData"), "quick-record-settings.json"), { log: (line) => slog(line) });
+// The frozen overlay (and the local main renderer) may read/update preferences; every value is validated by normalize.
+function quickRecordSettingsSenderAllowed(event) {
+  const overlay = quickShotActive;
+  if (overlay && !overlay.window.isDestroyed() && event.sender === overlay.window.webContents) return true;
+  const win = mainWindow;
+  return Boolean(win && !win.isDestroyed() && event.sender === win.webContents && senderIsLocal({ sender: win.webContents }));
+}
+ipcMain.handle("quick-record-settings:get", (event) => {
+  if (!quickRecordSettingsSenderAllowed(event)) return null;
+  return quickRecordSettings.resolveRecordSettings(quickRecordSettingsStore.get());
+});
+ipcMain.handle("quick-record-settings:set", (event, patch) => {
+  if (!quickRecordSettingsSenderAllowed(event)) return null;
+  if (patch && typeof patch === "object" && !Array.isArray(patch)) quickRecordSettingsStore.update(patch);
+  return quickRecordSettings.resolveRecordSettings(quickRecordSettingsStore.get());
+});
+
+function quickRecordOutputDir() {
+  try { return path.join(app.getPath("videos"), "MengBot"); }
+  catch { return path.join(app.getPath("home"), "Videos", "MengBot"); }
+}
+function respondQuickRecord(callback, response) {
+  const error = invokeDisplayMediaCallback(callback, response);
+  if (error) console.error("[quick-record] display media response failed:", error);
+}
+function sendQuickRecordEvent(channel, payload) {
+  const win = mainWindow;
+  if (win && !win.isDestroyed() && senderIsLocal({ sender: win.webContents })) win.webContents.send(channel, payload);
+}
+// The control bar gets its own in-memory session. Only its live window may ask for media, and every request is answered
+// with the one screen source that was frozen when the person picked the region; requests never reach the app-wide guard.
+function configureQuickRecordSession(recordSession) {
+  const requesterAllowed = (wc) => {
+    const active = quickRecord.active;
+    return Boolean(active && !active.released && active.control && !active.control.isDestroyed() && wc === active.control.webContents);
+  };
+  const mediaPermission = (permission) => permission === "media" || permission === "display-capture";
+  recordSession.setPermissionCheckHandler((wc, permission) => requesterAllowed(wc) && mediaPermission(permission));
+  recordSession.setPermissionRequestHandler((wc, permission, callback) => callback(requesterAllowed(wc) && mediaPermission(permission)));
+  recordSession.setDisplayMediaRequestHandler((request, callback) => {
+    const active = quickRecord.active;
+    if (!active || active.released || active.session !== recordSession || !active.control || active.control.isDestroyed()) { respondQuickRecord(callback, {}); return; }
+    desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 }, fetchWindowIcons: false }).then((sources) => {
+      const current = quickRecord.active;
+      if (!current || current !== active || current.released) { respondQuickRecord(callback, {}); return; }
+      const source = sources.find((candidate) => candidate.display_id === String(active.display.id)) ?? sources[0];
+      if (!source) { respondQuickRecord(callback, {}); return; }
+      active.sourceId = source.id;
+      // Electron loopback captures what the selected display is playing without playing it back into the mix. It is
+      // available on Windows only; elsewhere the response stays video-only and the control bar says so honestly.
+      const wantsAudio = request?.audioRequested === true;
+      if (wantsAudio && process.platform === "win32") respondQuickRecord(callback, { video: source, audio: "loopback" });
+      else respondQuickRecord(callback, { video: source });
+    }).catch((error) => { console.error("[quick-record] source discovery failed:", error); respondQuickRecord(callback, {}); });
+  }, { useSystemPicker: false });
+}
+
+async function openQuickRecordControl(selection) {
+  const { fractions, display } = selection.selection;
+  const region = quickRecordCore.regionToLogicalRect(fractions, display.bounds);
+  if (!region) return { ok: false, code: "invalid-region" };
+  let recordSession;
+  try { recordSession = session.fromPartition("mengbot-quick-record"); } catch (error) { slog(`quick record session failed: ${error?.message ?? error}`); return { ok: false, code: "session-unavailable" }; }
+  configureQuickRecordSession(recordSession);
+  const position = quickRecordCore.dockedControlPosition(display.workArea || display.bounds, QUICK_RECORD_BAR, QUICK_RECORD_BAR_DOCK.edge, QUICK_RECORD_BAR_DOCK.margin);
+  const control = new BrowserWindow({
+    x: position.x, y: position.y, width: QUICK_RECORD_BAR.width, height: QUICK_RECORD_BAR.height, useContentSize: true,
+    frame: false, show: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
+    alwaysOnTop: true, skipTaskbar: true, backgroundColor: "#141821", hasShadow: false, title: "MengBot 录屏",
+    webPreferences: { preload: path.join(__dirname, "quick-record-preload.cjs"), session: recordSession, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, autoplayPolicy: "no-user-gesture-required" },
+  });
+  // Snapshot the persisted preferences for this recording: control bar, recorder bitrates/fps and ffmpeg all read the same resolved values.
+  const settings = quickRecordSettings.resolveRecordSettings(quickRecordSettingsStore.get());
+  const active = {
+    control, session: recordSession, display, fractions, region, settings, released: false, saving: false, saved: null, exportAbort: null, live: null,
+    barPosition: position, phase: "", revealTimer: null, cursorWasInZone: false, revealKind: null, manualRevealUntil: 0,
+  };
+  quickRecord.active = active;
+  // The bar stays capturable on purpose: a content-protected window (WDA_EXCLUDEFROMCAPTURE) is invisible in every
+  // screen-capture view (remote desktop, casting, VDI, screenshots), leaving no visible way to stop a recording.
+  // It sits at the top centre during the countdown, then hides for the whole take (so it is not part of the recorded
+  // picture); moving the pointer into the top strip reveals it again, moving out hides it again.
+  control.setAlwaysOnTop(true, "screen-saver");
+  control.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  control.webContents.on("will-navigate", (event) => event.preventDefault());
+  control.once("ready-to-show", () => {
+    if (control.isDestroyed()) return;
+    // Show without stealing focus from whatever the person is about to demonstrate; clicking the bar focuses it normally.
+    control.showInactive();
+    control.setAlwaysOnTop(true, "screen-saver");
+  });
+  control.on("closed", () => {
+    active.released = true;
+    stopQuickRecordRevealWatch(active);
+    // Closing the bar while recording or converting cancels the export and removes its staging files.
+    releaseQuickRecordLive(active);
+    try { active.exportAbort?.abort(); } catch {}
+    if (quickRecord.active === active) quickRecord.active = null;
+  });
+  void control.loadFile(path.join(__dirname, "quick-record.html")).catch((error) => {
+    slog(`quick record control failed: ${error?.message ?? error}`);
+    if (quickRecord.active === active) { active.released = true; quickRecord.active = null; }
+    if (!control.isDestroyed()) control.destroy();
+    sendQuickRecordEvent("quick-record:failed", { code: "load-failed" });
+  });
+  return { ok: true, started: true };
+}
+
+function showQuickRecordBar(active) {
+  if (!active || active.released || !active.control || active.control.isDestroyed()) return false;
+  try { active.control.showInactive(); active.control.setAlwaysOnTop(true, "screen-saver"); active.control.moveTop(); } catch {}
+  return true;
+}
+function quickRecordPointerInTopZone(active, point) {
+  if (!active || !active.barPosition) return false;
+  try {
+    return quickRecordCore.cursorInRevealZone(point || screen.getCursorScreenPoint(), active.display.bounds,
+      { x: active.barPosition.x, y: active.barPosition.y, width: QUICK_RECORD_BAR.width, height: QUICK_RECORD_BAR.height }, QUICK_RECORD_REVEAL.bottomSlack);
+  } catch { return false; }
+}
+function stopQuickRecordRevealWatch(active) {
+  if (!active) return;
+  if (active.revealTimer) { clearInterval(active.revealTimer); active.revealTimer = null; }
+  active.revealKind = null;
+}
+// While recording the bar is hidden. Only a fresh entry of the pointer into the top strip reveals it; leaving the strip
+// hides it again. A manual reveal (re-triggering record while already recording) holds for a few seconds.
+function hideQuickRecordBarForRecording(active) {
+  stopQuickRecordRevealWatch(active);
+  let startPoint = null;
+  try { startPoint = screen.getCursorScreenPoint(); } catch {}
+  active.revealStartPoint = startPoint;
+  active.cursorWasInZone = quickRecordPointerInTopZone(active, startPoint);
+  try { if (!active.control.isDestroyed()) active.control.hide(); } catch {}
+  active.revealTimer = setInterval(() => {
+    if (active.released || quickRecord.active !== active || active.phase !== "recording" || active.control.isDestroyed()) { stopQuickRecordRevealWatch(active); return; }
+    let point = null;
+    try { point = screen.getCursorScreenPoint(); } catch {}
+    const inside = Boolean(point) && quickRecordPointerInTopZone(active, point);
+    // A pointer that was already resting in the strip when recording started reveals the bar once it moves there.
+    const movedFromStart = Boolean(point && active.revealStartPoint) && Math.abs(point.x - active.revealStartPoint.x) + Math.abs(point.y - active.revealStartPoint.y) > 3;
+    const now = Date.now();
+    if (inside && !active.cursorWasInZone) { showQuickRecordBar(active); active.revealKind = "hover"; }
+    else if (inside && movedFromStart && active.revealKind === null && !active.control.isVisible()) { showQuickRecordBar(active); active.revealKind = "hover"; }
+    else if (!inside) {
+      if (active.revealKind === "hover" && active.cursorWasInZone) { try { active.control.hide(); } catch {} active.revealKind = null; }
+      else if (active.revealKind === "manual" && now >= active.manualRevealUntil) { try { active.control.hide(); } catch {} active.revealKind = null; }
+    }
+    active.cursorWasInZone = inside;
+  }, QUICK_RECORD_REVEAL.pollMs);
+  active.revealTimer.unref?.();
+}
+function handleQuickRecordPhase(active, phase) {
+  if (!active || active.released || active.phase === phase) return;
+  active.phase = phase;
+  if (phase === "recording") { quickRecordLiveFor(active); hideQuickRecordBarForRecording(active); return; }
+  stopQuickRecordRevealWatch(active);
+  // Countdown, pause and save keep the bar on screen; terminal phases close it through their own events.
+  if (phase === "countdown" || phase === "paused" || phase === "saving") {
+    if (!active.control.isDestroyed() && !active.control.isVisible()) showQuickRecordBar(active);
+  }
+}
+// Starts the existing floating recorder for a confirmed region. The unified screenshot overlay is the normal entry; this
+// guard also keeps a second recording (or a legacy quickRecord.start call while one is active) from replacing the first.
+function revealQuickRecordBar() {
+  const active = quickRecord.active;
+  if (!active || active.released || !active.control || active.control.isDestroyed()) return false;
+  if (active.phase === "recording") { active.revealKind = "manual"; active.manualRevealUntil = Date.now() + QUICK_RECORD_REVEAL.manualHoldMs; }
+  return showQuickRecordBar(active);
+}
+async function launchQuickRecordControl(selection) {
+  // A live recording owns the screen capture; bring its control bar forward instead of starting a second one.
+  if (quickRecord.active) { revealQuickRecordBar(); return { ok: false, code: "busy" }; }
+  if (quickRecord.starting) return { ok: false, code: "busy" };
+  if (process.platform !== "darwin" && process.platform !== "win32") return { ok: false, code: "unsupported-platform" };
+  quickRecord.starting = true;
+  try { return await openQuickRecordControl(selection); }
+  catch (error) { slog(`quick record failed: ${error?.message ?? error}`); return { ok: false, code: "failed" }; }
+  finally { quickRecord.starting = false; }
+}
+// One overlay, two outcomes: screenshots travel back to the renderer as before; a record choice opens the recorder for
+// the exact region that was selected and resolves the screenshot callers with null (nothing to attach or copy).
+async function continueQuickShotResult(result) {
+  if (!result?.selection) return result;
+  const started = await launchQuickRecordControl(result);
+  if (!started?.ok) sendQuickRecordEvent("quick-record:failed", { code: started?.code || "failed" });
+  return null;
+}
+async function startQuickRecord() {
+  if (quickRecord.active) { revealQuickRecordBar(); return { ok: false, code: "busy" }; }
+  if (quickRecord.starting || quickShotActive || quickShotOpening) return { ok: false, code: "busy" };
+  if (process.platform !== "darwin" && process.platform !== "win32") return { ok: false, code: "unsupported-platform" };
+  quickRecord.starting = true;
+  try {
+    // Legacy direct entry: same unified overlay, so the person still drags a region and presses "● 录屏".
+    const result = await openQuickShot();
+    if (!result?.selection) return { ok: true, cancelled: true };
+    return await openQuickRecordControl(result);
+  } catch (error) { slog(`quick record failed: ${error?.message ?? error}`); return { ok: false, code: "failed" }; }
+  finally { quickRecord.starting = false; }
+}
+
+function quickRecordPayloadBytes(value) {
+  if (value instanceof Uint8Array) return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+  if (value instanceof ArrayBuffer) return Buffer.from(value);
+  return null;
+}
+
+/** The live exporter for a take: created when recording starts, so the raw WebM reaches disk while it is recorded. */
+function quickRecordLiveFor(active) {
+  if (!active || active.released) return null;
+  if (!active.live) {
+    try {
+      active.live = quickRecordExport.createLiveExport({
+        directory: quickRecordOutputDir(), transcode: active.settings.transcode, appPath: app.getAppPath(), dirname: __dirname,
+        ffmpegCache: quickRecordFfmpegCache, log: (line) => slog(line),
+      });
+    } catch (error) { slog(`quick record live export unavailable: ${error?.message ?? error}`); active.live = null; }
+  }
+  return active.live;
+}
+function releaseQuickRecordLive(active) {
+  const live = active?.live;
+  if (!live) return;
+  active.live = null;
+  try { live.abort(); } catch (error) { slog(`quick record live abort failed: ${error?.message ?? error}`); }
+}
+ipcMain.handle("quick-record-window:init", (event) => {
+  const active = quickRecord.active;
+  if (!active || active.released || event.sender !== active.control.webContents) return null;
+  const settings = active.settings;
+  return {
+    region: active.fractions, fps: settings.fps, countdownMs: quickRecordCore.DEFAULT_COUNTDOWN_MS,
+    maxDurationMs: quickRecordCore.MAX_RECORDING_MS, audioBitsPerSecond: settings.audioBitsPerSecond,
+    baseVideoBitsPerSecond: settings.baseVideoBitsPerSecond, referenceVideoBitsPerSecond: settings.referenceVideoBitsPerSecond, fpsBitrateFactor: settings.fpsBitrateFactor,
+    mimeCandidates: quickRecordCore.RECORDING_MIME_CANDIDATES, audio: { system: process.platform === "win32" },
+    // No final videoBitsPerSecond here: the renderer computes it from the actual scaled canvas size with the shared pure function.
+    settings: { resolution: settings.resolution, resolutionLabel: settings.resolutionLabel, maxHeight: settings.maxHeight, experimental: settings.experimental, fps: settings.fps, quality: settings.quality, qualityLabel: settings.qualityLabel, baseVideoBitsPerSecond: settings.baseVideoBitsPerSecond, referenceVideoBitsPerSecond: settings.referenceVideoBitsPerSecond, bitrateExamples: settings.bitrateExamples, transcode: settings.transcode, summary: settings.summary },
+  };
+});
+ipcMain.handle("quick-record-window:save", async (event, payload) => {
+  const active = quickRecord.active;
+  if (!active || active.released || event.sender !== active.control.webContents) return { ok: false, code: "inactive" };
+  if (active.saving || active.saved) return { ok: false, code: "busy" };
+  active.saving = true;
+  try {
+    const streamed = payload?.streamed === true;
+    let bytes = null;
+    if (!streamed) {
+      bytes = quickRecordPayloadBytes(payload?.bytes);
+      if (!bytes || bytes.byteLength < 64 || bytes.byteLength > quickRecordCore.MAX_RECORDING_BYTES) { active.saving = false; return { ok: false, code: "invalid-size" }; }
+    }
+    const mimeType = typeof payload?.mimeType === "string" ? payload.mimeType.slice(0, 80) : "";
+    if (!/^video\/webm(;codecs=[a-z0-9.]+)?$/i.test(mimeType)) { active.saving = false; return { ok: false, code: "invalid-type" }; }
+    const durationMs = Math.max(0, Math.round(Number(payload.durationMs) || 0));
+    const width = Math.max(0, Math.min(32768, Math.round(Number(payload.width) || 0)));
+    const height = Math.max(0, Math.min(32768, Math.round(Number(payload.height) || 0)));
+    const audio = { system: payload?.audio?.system === true, mic: payload?.audio?.mic === true };
+    const settings = active.settings;
+    // Diagnostics reported by our own recorder for the saved info/toast: actual canvas target vs source crop, and the frame rate it ran.
+    const sourceWidth = Math.max(0, Math.min(32768, Math.round(Number(payload?.sourceWidth) || width)));
+    const sourceHeight = Math.max(0, Math.min(32768, Math.round(Number(payload?.sourceHeight) || height)));
+    const recorderReportedFps = Number(payload?.fps);
+    const observedFps = recorderReportedFps === 30 || recorderReportedFps === 60 ? recorderReportedFps : settings.fps;
+    const constraintFps = settings.fps;
+    const captureFps = Number(payload?.captureFps) === 30 || Number(payload?.captureFps) === 60 ? Number(payload.captureFps) : settings.fps;
+    // Recompute the recorder bitrate independently from the ACTUAL delivered canvas size + observed fps + trusted quality.
+    // This is the same pure function the renderer calls, so saved metadata can never claim a size-based rate that was not used.
+    const videoBitsPerSecond = quickRecordCore.computeVideoBitsPerSecond({ quality: settings.quality, fps: observedFps, width, height });
+    const pixelBitrateFactor = quickRecordCore.videoBitrateFactor(width, height);
+    const actualPixels = Math.max(1, width * height);
+    const bitsPerPixelPerFrame = videoBitsPerSecond / (actualPixels * observedFps);
+    const recorderReportedBits = Number(payload?.videoBitsPerSecond);
+    if (Number.isFinite(recorderReportedBits) && Math.round(recorderReportedBits) !== videoBitsPerSecond) slog(`quick record bitrate mismatch: renderer=${Math.round(recorderReportedBits)} main=${videoBitsPerSecond} (${width}x${height}@${observedFps})`);
+    const directory = quickRecordOutputDir();
+    await fs.promises.mkdir(directory, { recursive: true });
+    const baseName = quickRecordExport.uniqueRecordingBaseName(directory, new Date(), fs.existsSync);
+    const abort = new AbortController();
+    active.exportAbort = abort;
+    // Streamed chunks (current renderer) were tee'd by the live exporter while recording: the raw WebM is already on
+    // disk and, with a hardware encoder, ffmpeg encoded during the recording, so stop only waits for the tail.
+    // Older renderers / failed streaming hand over the whole buffer and convert after stop, as before.
+    const finalizeStartedAt = Date.now();
+    const live = active.live;
+    active.live = null;
+    let result = null;
+    if (streamed) {
+      // Every streamed byte must have reached the live sink; otherwise the renderer retries with the whole blob.
+      const streamedBytes = Number(payload?.streamedBytes);
+      if (!live || live.size() < 64 || (Number.isFinite(streamedBytes) && streamedBytes > 0 && live.size() !== streamedBytes)) { active.saving = false; return { ok: false, code: "invalid-size" }; }
+      result = await live.finish({ baseName, durationMs, audio });
+    } else {
+      try { live?.abort(); } catch { /* the buffer path below needs no live files */ }
+      let encoder = "libx264";
+      try {
+        const executable = await quickRecordExport.resolveFfmpegPath({ signal: abort.signal, platform: process.platform, env: process.env, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), dirname: __dirname, cache: quickRecordFfmpegCache });
+        const plan = await quickRecordExport.resolveEncoderPlan({ executable, platform: process.platform, transcode: settings.transcode, cache: quickRecordFfmpegCache, log: (line) => slog(line), signal: abort.signal });
+        encoder = plan.encoder;
+      } catch { encoder = "libx264"; }
+      result = await quickRecordExport.finalizeRecording({
+        bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), directory, baseName, durationMs, audio, transcode: settings.transcode,
+        encoder, signal: abort.signal, log: (line) => slog(line), ffmpegCache: quickRecordFfmpegCache, appPath: app.getAppPath(),
+      });
+    }
+    active.exportAbort = null;
+    if (result?.ok) slog(`quick record saved: ${result.name} after ${Date.now() - finalizeStartedAt}ms (encoder ${result.encoder || "none"}, ${result.overlapped ? "encoded while recording" : "converted after stop"})`);
+    if (!result?.ok || !result.path) {
+      active.saving = false;
+      return { ok: false, code: result?.aborted ? "cancelled" : "write-failed" };
+    }
+    const stat = await fs.promises.stat(result.path).catch(() => null);
+    const info = {
+      ok: true, path: result.path, name: result.name, bytes: stat?.size ?? result.bytes, durationMs, width, height,
+      mimeType: result.mimeType, format: result.format, audio, fallbackReason: result.fallbackReason ?? null, transcoded: result.format === "mp4", encoder: result.encoder ?? null, overlapped: result.overlapped === true,
+      sourceWidth, sourceHeight, fps: observedFps, configuredFps: settings.fps, requestedFps: constraintFps, captureFps, quality: settings.quality, qualityLabel: settings.qualityLabel,
+      resolution: settings.resolution, resolutionLabel: settings.resolutionLabel, maxHeight: settings.maxHeight,
+      preset: settings.transcode.preset, crf: settings.transcode.crf, videoBitsPerSecond, baseBitsPerPixel: bitsPerPixelPerFrame, bitsPerPixelPerFrame, bitsPerPixelPerSecond: videoBitsPerSecond / actualPixels, pixelBitrateFactor,
+      recorderReportedVideoBitsPerSecond: Number.isFinite(recorderReportedBits) ? Math.round(recorderReportedBits) : null, baseVideoBitsPerSecond: settings.baseVideoBitsPerSecond, audioBitsPerSecond: settings.audioBitsPerSecond,
+      scaled: width !== sourceWidth || height !== sourceHeight, settingsSummary: settings.summary,
+    };
+    active.saved = info;
+    quickRecord.lastSavedPath = result.path;
+    sendQuickRecordEvent("quick-record:saved", info);
+    const control = active.control;
+    setTimeout(() => { if (!control.isDestroyed()) control.close(); }, 1800).unref?.();
+    return info;
+  } catch (error) {
+    active.exportAbort = null;
+    active.saving = false;
+    slog(`quick record save failed: ${error?.message ?? error}`);
+    return { ok: false, code: "write-failed" };
+  }
+});
+// Chunks streamed by the control bar while recording: appended to the raw WebM and piped to ffmpeg when a hardware
+// encoder is available. Only the live control bar of the active recording may send them.
+ipcMain.on("quick-record-window:chunk", (event, chunk) => {
+  const active = quickRecord.active;
+  if (!active || active.released || active.saving || active.saved || !active.control || active.control.isDestroyed() || event.sender !== active.control.webContents) return;
+  const bytes = quickRecordPayloadBytes(chunk);
+  if (!bytes || bytes.byteLength < 1 || bytes.byteLength > 64 * 1024 * 1024) return;
+  const live = active.live;
+  if (!live || live.size() + bytes.byteLength > quickRecordCore.MAX_RECORDING_BYTES) return;
+  live.push(bytes);
+});
+ipcMain.handle("quick-record-window:phase", (event, payload) => {
+  const active = quickRecord.active;
+  if (!active || active.released || event.sender !== active.control.webContents) return false;
+  const phase = typeof payload?.phase === "string" ? payload.phase : "";
+  if (!QUICK_RECORD_PHASES.has(phase)) return false;
+  handleQuickRecordPhase(active, phase);
+  return true;
+});
+ipcMain.handle("quick-record-window:fail", (event, payload) => {
+  const active = quickRecord.active;
+  if (!active || active.released || event.sender !== active.control.webContents) return false;
+  const code = typeof payload?.code === "string" ? payload.code.slice(0, 64) : "failed";
+  const detail = typeof payload?.detail === "string" ? payload.detail.slice(0, 240) : "";
+  slog(`quick record failed in recorder: ${code}${detail ? ` (${detail})` : ""}`);
+  releaseQuickRecordLive(active);
+  active.released = true;
+  if (quickRecord.active === active) quickRecord.active = null;
+  if (!active.control.isDestroyed()) active.control.close();
+  sendQuickRecordEvent("quick-record:failed", { code });
+  return true;
+});
+ipcMain.handle("quick-record-window:cancel", (event) => {
+  const active = quickRecord.active;
+  if (!active || active.released || event.sender !== active.control.webContents) return false;
+  releaseQuickRecordLive(active);
+  active.released = true;
+  if (quickRecord.active === active) quickRecord.active = null;
+  if (!active.control.isDestroyed()) active.control.close();
+  return true;
+});
+ipcMain.handle("screen:quick-record", localOnly("screen:quick-record", async () => startQuickRecord()));
+function disposeQuickRecord() {
+  const active = quickRecord.active;
+  quickRecord.active = null;
+  if (!active) return;
+  active.released = true;
+  releaseQuickRecordLive(active);
+  try { active.exportAbort?.abort(); } catch {}
+  try { if (!active.control.isDestroyed()) active.control.destroy(); } catch {}
+}
+app.on("will-quit", disposeQuickRecord);
+app.on("will-quit", () => { try { cuaFastInput.dispose(); } catch {} try { globalShortcut.unregister("Alt+A"); } catch {} try { jarvisHotkeyRegistration?.dispose(); } catch {} try { globalShortcut.unregister("Alt+Space"); } catch {} });
+ipcMain.handle("screen:quick-shot", localOnly("screen:quick-shot", async () => continueQuickShotResult(await openQuickShot())));
+
 // Renderer-controlled text must never become a process argument: the user reviews and pastes it.
 ipcMain.handle("engine:open-terminal", localOnly("engine:open-terminal", async (_event, command) => {
   if (typeof command !== "string" || !command.trim()) return false;
@@ -2725,6 +3330,57 @@ ipcMain.handle("desktop:relaunch", localOnly("desktop:relaunch", (event) => {
 const talk = installTalk({ ipcMain, localOnly, localOrHome, BrowserWindow, appleSpeech: nativeActions.appleSpeech,
   speech: { start: startSpeech, stop: stopSpeech, finish: finishSpeech, busy: speechBusy }, packaged: app.isPackaged, devUrl: DEV_URL, nativeImage, iconPath: APP_ICON, openLink: queueChatLink, reveal: revealForLink, log: slog });
 
+// The real-time voice assistant orb: a transparent, always-on-top particle ball that holds a running Live call while this window is hidden.
+let jarvisHotkeyRegistration = null;
+let jarvisHotkeyStatus = { primary: JARVIS_HOTKEYS.primary, fallback: JARVIS_HOTKEYS.fallback, registered: null, accelerator: null, label: "", usingFallback: false, failures: [] };
+const jarvisOrb = createJarvisOrb({
+  BrowserWindow, screen, ipcMain, Menu,
+  file: path.join(app.getPath("userData"), "jarvis-orb.json"),
+  preloadPath: path.join(__dirname, "jarvis-orb-preload.cjs"),
+  orbUrl: () => new URL("/orb.html", app.isPackaged || desktopRemoteAccess ? "http://127.0.0.1:" + SERVER_PORT : DEV_URL).href,
+  log: slog,
+});
+
+/**
+ * One Alt+Space press: if the orb is out, fold it back into the main window (the call keeps running). Otherwise bring the
+ * main window to the front (tray, minimized or gone) and ask the page to start a Live call with its selected/most recent
+ * bot, or switch an already running call back into the orb. The page owns the call, so main only delivers the request;
+ * it is queued until the page has loaded, and the preload holds it until the React host subscribes.
+ */
+async function activateJarvisHotkey() {
+  if (desktopShutdownStarted) return;
+  if (jarvisOrb.isActive()) { jarvisOrb.restore("hotkey"); return; }
+  let win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  if (!win) {
+    try { openWindowForLink?.(); } catch (error) { slog(`[voice-assistant] hotkey could not open the main window: ${error?.message ?? error}`); }
+    win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  }
+  if (!win) { slog("[voice-assistant] hotkey: no main window is available yet"); return; }
+  try {
+    if (desktopTray?.isHidden?.()) desktopTray.show();
+    else {
+      if (typeof win.isMinimized === "function" && win.isMinimized()) win.restore?.();
+      if (!win.isVisible()) win.show();
+      win.focus();
+    }
+  } catch (error) { slog(`[voice-assistant] hotkey could not reveal the main window: ${error?.message ?? error}`); }
+  const contents = win.webContents;
+  const deliver = () => { try { if (!win.isDestroyed() && !contents.isDestroyed()) contents.send("jarvis:hotkey"); } catch { /* page went away */ } };
+  try {
+    if (contents.isLoadingMainFrame?.()) contents.once("did-finish-load", deliver);
+    else deliver();
+  } catch (error) { slog(`[voice-assistant] hotkey could not reach the page: ${error?.message ?? error}`); }
+}
+
+/** Settings read this to show which accelerator actually works (primary or fallback) and why the primary may be missing. */
+ipcMain.handle("jarvis:hotkey-info", (event) => {
+  if (!jarvisOrb.isActive()) {
+    const sender = BrowserWindow.fromWebContents?.(event.sender);
+    if (!sender || sender.isDestroyed() || isJarvisOrbWindow(sender)) return null;
+  }
+  return { ...jarvisHotkeyStatus, failures: jarvisHotkeyStatus.failures.map((item) => ({ ...item })) };
+});
+
 ipcMain.handle("companion:state", localOnly("companion:state", () => desktopCompanionState()));
 function managedRemoteAccessRefusal() {
   const policy = managedDesktop?.policy?.();
@@ -2845,6 +3501,9 @@ for (const method of ["state", "begin", "signInAgain", "reopen", "cancel", "refr
 ipcMain.handle("cloud-account:marketSubmissions", localWorkspaceOnly("cloud-account:marketSubmissions", () => ensureCloudAccount().marketSubmissions()));
 ipcMain.handle("cloud-account:submitMarketItem", localWorkspaceOnly("cloud-account:submitMarketItem", (_event, payload) =>
   ensureCloudAccount().submitMarketItem(payload && typeof payload === "object" && !Array.isArray(payload) ? payload : null)));
+ipcMain.handle("cloud-account:submitWorkbenchItem", localWorkspaceOnly("cloud-account:submitWorkbenchItem", (_event, item) =>
+  ensureCloudAccount().submitWorkbenchItem(item && typeof item === "object" && !Array.isArray(item) ? item : null)));
+ipcMain.handle("cloud-account:workbenchSubmissions", localWorkspaceOnly("cloud-account:workbenchSubmissions", () => ensureCloudAccount().workbenchSubmissions()));
 ipcMain.handle("cloud-account:checkout", localWorkspaceOnly("cloud-account:checkout", async (_event, plan, source) => {
   if (!(await cloudOffersReady())) throw new Error("Cloud isn't offered in this app.");
   const client = ensureCloudAccount();
@@ -3200,6 +3859,36 @@ ipcMain.handle("credential:reveal", localOnly("credential:reveal", async (_event
   return revealSavedCredential(name, password);
 }));
 
+// The high-permission confirmation is still owned by the main process, but drawn by our own
+// local, sandboxed BrowserWindow instead of the sparse OS message box. The renderer that asks
+// for the grant can neither read nor click this page.
+let approvalConfirmPending = null;
+ipcMain.on("approval-confirm:respond", (event, response) => {
+  const pending = approvalConfirmPending;
+  if (!pending || event.sender !== pending.webContents) return;
+  pending.finish(response === 1 ? 1 : 0);
+});
+function confirmTrustedApproval(payload) {
+  return new Promise((resolve) => {
+    const modal = new BrowserWindow({
+      parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+      modal: true, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false,
+      width: 486, height: 302, show: false, backgroundColor: "#00000000", title: "切换审批模式",
+      webPreferences: { preload: path.join(__dirname, "approval-confirm-preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: false, spellcheck: false },
+    });
+    let done = false;
+    const finish = (response) => {
+      if (done) return; done = true; approvalConfirmPending = null;
+      if (!modal.isDestroyed()) modal.close();
+      resolve(response);
+    };
+    approvalConfirmPending = { webContents: modal.webContents, finish };
+    modal.once("closed", () => finish(0));
+    modal.webContents.once("did-finish-load", () => { if (modal.isDestroyed()) return; modal.webContents.send("approval-confirm:init", payload); modal.show(); modal.focus(); });
+    void modal.loadFile(path.join(__dirname, "approval-confirm.html")).catch(() => finish(0));
+  });
+}
+
 ipcMain.handle("approvals:set-trusted-mode", localOnly("approvals:set-trusted-mode", async (_event, botId, mode, options) => {
   // A separately launched dev server is outside this trust path: never degrade this grant to loopback HTTP.
   if (!app.isPackaged || !serverProc) {
@@ -3214,20 +3903,8 @@ ipcMain.handle("approvals:set-trusted-mode", localOnly("approvals:set-trusted-mo
       : mode === "full"
         ? "该模式下机器人可以直接执行命令、修改文件，不再逐次询问。"
         : "该模式使用自定义规则；请确认你了解这些规则会放行哪些操作。";
-    const prompt = {
-      type: "warning",
-      buttons: ["取消", "允许"],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true,
-      title: "切换审批模式",
-      message: "允许机器人 " + String(botId).slice(0, 120) + " 使用「" + label + "」？",
-      detail,
-    };
-    const answer = mainWindow && !mainWindow.isDestroyed()
-      ? await dialog.showMessageBox(mainWindow, prompt)
-      : await dialog.showMessageBox(prompt);
-    if (answer.response !== 1) throw new Error("已取消审批模式切换");
+    const answer = await confirmTrustedApproval({ label, detail, botId: String(botId).slice(0, 120) });
+    if (answer !== 1) throw new Error("已取消审批模式切换");
   }
   return trustedApprovalMode.request(serverProc, botId, mode, options);
 }));
@@ -3407,6 +4084,42 @@ app.whenReady().then(async () => {
   }
 registerSiteDomainIpc(ipcMain);
   registerCuaIpc();
+  // Alt+Space now belongs to the real-time voice assistant orb: one press starts a Live call (or returns to the running one) and folds the
+  // window into the particle ball. Registration is best-effort: Alt+Space may be owned by Windows or another app, so a
+  // refused primary falls back to Control+Alt+Space, and if both are taken the orb button in the call bar still works.
+  try {
+    jarvisHotkeyRegistration = registerJarvisHotkey({ globalShortcut, onPress: () => { void activateJarvisHotkey(); }, log: (line) => slog(line) });
+    jarvisHotkeyStatus = jarvisHotkeyRegistration.info();
+  } catch (error) {
+    slog(`[voice-assistant] hotkey setup failed: ${error?.message ?? error}`);
+  }
+  // Global wake for the computer-control center. Its original Alt+Space now starts the real-time voice assistant call, so it takes the first
+  // free alternative (the talk shortcut and real-time voice assistant fallback may already hold some of these). It only reveals the control
+  // surface; it never grants local-computer access or starts an automatic run by itself.
+  let computerWakeRegistered = false;
+  let computerWakeAccelerator = "Control+Alt+Space";
+  try {
+    for (const accelerator of ["Control+Alt+Space", "Control+Shift+Space", "Alt+Shift+Space"]) {
+      if (globalShortcut.isRegistered?.(accelerator)) continue;
+      let taken = false;
+      try {
+        taken = globalShortcut.register(accelerator, () => {
+          const win = mainWindow;
+          if (!win || win.isDestroyed()) return;
+          if (win.isMinimized()) win.restore();
+          win.show();
+          win.focus();
+          win.webContents.send("computer-control:wake");
+        }) === true;
+      } catch { taken = false; }
+      if (taken) { computerWakeRegistered = true; computerWakeAccelerator = accelerator; break; }
+    }
+  } catch { computerWakeRegistered = false; }
+  if (!computerWakeRegistered) slog("computer control wake hotkey unavailable: Ctrl+Alt+Space, Ctrl+Shift+Space and Alt+Shift+Space are taken");
+  else if (computerWakeAccelerator !== "Alt+Space") slog(`computer control wake hotkey moved from Alt+Space to ${computerWakeAccelerator} (Alt+Space now summons the real-time voice assistant)`);
+  ipcMain.handle("computer-control:status", localOnly("computer-control:status", () => ({
+    accelerator: computerWakeRegistered ? computerWakeAccelerator : computerWakeAccelerator, registered: computerWakeRegistered, platform: process.platform,
+  })));
   androidDevice.registerIpc(ipcMain);
   registerUpdaterIpc({ pageAllowed: updaterPageAllowed });
   desktopPrefs = createDesktopPrefs(jsonFile(path.join(app.getPath("userData"), "desktop-prefs.json")));
@@ -3420,6 +4133,11 @@ registerSiteDomainIpc(ipcMain);
     page: event => senderIsLocal(event) ? "local" : cloudPageAsking(event) ?? (workspaceSenderAllowed(event, mainWindow?.webContents, environmentsState, rendererOrigin()) ? "server" : null) });
   // The saved language, once the settings are readable (the tray was made before them).
   desktopTray?.setLabels(trayText(desktopLanguageTag()));
+  // Built-in Memory Eternal: reuse a healthy local instance (DSH/Chatbot) or start the bundled service for the memory workbench page.
+  memoryEternalService = await startMemoryEternal({ resourcesPath: process.resourcesPath, env: process.env, log: (line) => slog(line) }).catch((error) => {
+    slog(`memory-eternal startup failed: ${error?.message ?? error}`);
+    return null;
+  });
   talk.start({ globalShortcut, screen, prefs: desktopPrefs, remote: () => Boolean(desktopRemoteAccess), away: () => homeWindow.current().kind !== "computer", starting: () => !serverReady, localRequest: localServerRequest, dataDir: () => runningDataDir });
   // Before the window, so the harness has the CUA descriptor on first render.
   cuaReady =
@@ -3506,6 +4224,8 @@ registerSiteDomainIpc(ipcMain);
     activeRemoteMicrophone: () => activeEnvironment(environmentsState)?.microphone === true,
     askRemoteMicrophone,
     homeOrigin: () => homeWindow.placeOrigin(),
+    // The vendor's workbench, framed in the main view; see embeddedWorkbenchPermissionAllowed.
+    workbenchOrigin: () => MXAI_WORKBENCH_ORIGIN,
   });
   session.defaultSession.setPermissionRequestHandler(appPermissions.request);
   session.defaultSession.setPermissionCheckHandler(appPermissions.check);
@@ -3574,8 +4294,12 @@ const requestSignalQuit = () => {
 process.once("SIGINT", requestSignalQuit);
 process.once("SIGTERM", requestSignalQuit);
 
+let memoryEternalService = null;
+
 app.on("before-quit", (e) => {
+  try { memoryEternalService?.stop?.(); } catch {}
   talk.close();
+  jarvisOrb.close();
   mengbotAccountClient.close();
   desktopShutdownStarted = true;
   startupScreen?.dispose();

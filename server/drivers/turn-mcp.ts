@@ -1,5 +1,7 @@
 // The stdio MCP servers a turn hands an agent (harness proxies and the person's own), shared by the ACP
 // family and Muse Code so the owner's tool selection applies alike.
+import { isAbsolute } from "node:path";
+
 import type { SendTurnInput } from "../contracts.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 import { harnessMcpTokenEnv } from "../harness/harness-mcp-token.ts";
@@ -59,7 +61,27 @@ export function turnStdioMcpServers(turn: SendTurnInput, options: { schemaProfil
     if (!gated) throw new Error("Tool selection requires an MCP gate.");
     return profiled({ name: server.name, command: gated.command, args: gated.args, env: gated.env });
   });
-  return toolBudget === undefined ? fitted : withToolShares(fitted, turn, toolBudget);
+  const finalServers = toolBudget === undefined ? fitted : withToolShares(fitted, turn, toolBudget);
+  // ACP `session/new` (DeepSeek Harness and other strict agents) rejects any stdio MCP command that is not an absolute path.
+  // A person's entry such as `npx -y some-mcp` is valid on PATH, so run it behind MengBot's own absolute mcp-gate proxy
+  // (which resolves PATH/.cmd shims safely) instead of letting a bare command break the whole turn.
+  return finalServers.map((server) => {
+    if (isAbsolute(server.command)) return server;
+    const gated = gateServer({
+      name: server.name,
+      server: { command: server.command, args: server.args, env: server.env },
+      threadId: turn.threadId,
+      budget: 0,
+      nodeEnv: { ELECTRON_RUN_AS_NODE: "1" },
+      ...(schemaProfile ? { schemaProfile } : {}),
+      ...(turn.toolScope !== undefined ? { toolScope: turn.toolScope } : {}),
+      limitsTools: true,
+    });
+    if (!gated || !isAbsolute(gated.command)) {
+      throw new Error(`MCP server "${server.name}" has a relative command and could not be wrapped safely.`);
+    }
+    return profiled({ name: server.name, command: gated.command, args: gated.args, env: gated.env });
+  });
 }
 
 /** MengBot's proxies and gates that cap their list at MB_TOOL_LIMIT. */

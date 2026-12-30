@@ -1,5 +1,6 @@
 import { currentTaskBot, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store";
 import { approvalModeFor, modelSwitchNeedsAsk } from "../../shared/approval-mode";
+import { isChatModelOption } from "./model-types";
 
 export type CompanyProviderId = "anthropic" | "openai" | "openrouter";
 
@@ -18,6 +19,8 @@ export function instanceCanRun(instance: InstanceInfo | undefined): boolean {
 
 export function selectionCanRun(selection: ModelSelection, instances: readonly InstanceInfo[]): boolean {
   const instance = instances.find((candidate) => candidate.instanceId === selection.instanceId);
+  // A chat selection naming a realtime-typed (or unroutable) option cannot answer turns, even when signed in.
+  if (instance?.models.options.some((option) => option.id === selection.model && !isChatModelOption(option))) return false;
   if (instanceCanRun(instance)) return true;
   return Boolean(instance && !instance.policy && instance.snapshot.state === "available" &&
     instance.models.options.some((option) => option.id === selection.model && option.custom));

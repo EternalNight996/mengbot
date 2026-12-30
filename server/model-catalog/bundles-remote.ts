@@ -16,10 +16,12 @@ import {
   type AuthKind,
   type Capability,
   type CapabilityDefault,
+  type CapabilityModelRoute,
   type CapabilityPrice,
   type CapabilityTier,
   type CapabilityVoice,
   type VendorBundle,
+  type VendorUseCase,
 } from "./capability-bundles.ts";
 import { rechargeUrl } from "../../shared/account-endpoints.mjs";
 
@@ -31,6 +33,9 @@ export const CATALOG_URL_ENV = "MB_CAPABILITY_CATALOG_URL";
 
 /** How long one answer is reused. The gateway itself caches its upstream facts, so this only bounds staleness here. */
 export const CATALOG_TTL_MS = 5 * 60 * 1000;
+
+/** A failed lookup is retried soon: a boot-time network blip must not hide every realtime line for five minutes. */
+export const CATALOG_FAILURE_TTL_MS = 2_000;
 
 /** A catalogue must not hold up the settings screen. */
 export const CATALOG_TIMEOUT_MS = 3_000;
@@ -46,6 +51,15 @@ interface RemoteCapability {
   price?: unknown;
   tiers?: unknown;
   voices?: unknown;
+  /** Speech capabilities price and voice each model separately; accept both gateway naming styles. */
+  prices?: unknown;
+  voicesByModel?: unknown;
+  voices_by_model?: unknown;
+  formatsByModel?: unknown;
+  formats_by_model?: unknown;
+  /** Per-model relay transport (realtime). `relays` is the older array form of the same declaration. */
+  model_routes?: unknown;
+  relays?: unknown;
 }
 
 interface RemoteVendor {
@@ -70,6 +84,9 @@ const PROTOCOLS = new Set([
   "openai-transcribe",
   "openai-ws",
   "moss",
+  "moss-live",
+  "seeduplex",
+  "seed-realtime",
 ]);
 
 /** A base address we are willing to write into a setting: TLS, or plain HTTP only for a loopback gateway. */
@@ -163,6 +180,101 @@ function voicesOf(input: unknown): CapabilityVoice[] | undefined {
   return out.length ? out : undefined;
 }
 
+/** Per-model price table (`prices`): keeps only model ids with a valid unit+points price. */
+function priceMapOf(input: unknown): Record<string, CapabilityPrice> | undefined {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const out: Record<string, CapabilityPrice> = {};
+  for (const [key, value] of Object.entries(input as Record<string, unknown>).slice(0, 200)) {
+    const model = text(key, 120);
+    const price = priceOf(value);
+    if (model && price) out[model] = price;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Per-model voices (`voicesByModel`): one valid voice list per speech model. */
+function voicesByModelOf(input: unknown): Record<string, CapabilityVoice[]> | undefined {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const out: Record<string, CapabilityVoice[]> = {};
+  for (const [key, value] of Object.entries(input as Record<string, unknown>).slice(0, 200)) {
+    const model = text(key, 120);
+    const voices = voicesOf(value);
+    if (model && voices) out[model] = voices;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Per-model output formats (`formatsByModel`). */
+function formatsByModelOf(input: unknown): Record<string, string[]> | undefined {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const out: Record<string, string[]> = {};
+  for (const [key, value] of Object.entries(input as Record<string, unknown>).slice(0, 200)) {
+    const model = text(key, 120);
+    const formats = stringListOf(value, 20);
+    if (model && formats) out[model] = formats;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** A relay path the client may later append to the gateway origin: relative, bounded, no query or fragment. */
+const RELAY_PATH = /^\/[A-Za-z0-9._~/-]{1,299}$/;
+function relayPathOf(value: unknown): string | undefined {
+  const path = text(value, 300);
+  const traversal = path.split("/").some((segment) => segment === "." || segment === "..");
+  return RELAY_PATH.test(path) && !path.includes("//") && !traversal ? path : undefined;
+}
+
+/** One model-level transport declaration; null when it does not even name a model and a protocol. */
+function modelRouteOf(model: string, value: unknown): [string, CapabilityModelRoute] | null {
+  if (!model || !value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  const protocol = text(raw.protocol, 40);
+  if (!protocol) return null;
+  const path = relayPathOf(raw.path);
+  const wireModel = text(raw.wire_model ?? raw.wireModel, 120);
+  const reason = text(raw.reason ?? raw.availabilityReason, 300);
+  const driver = text(raw.driver, 40);
+  const engine = text(raw.engine, 40);
+  const billing = text(raw.billing, 60);
+  const supports = raw.supports && typeof raw.supports === "object" && !Array.isArray(raw.supports) ? raw.supports as Record<string, unknown> : undefined;
+  const supportsVideo = typeof raw.supports_video === "boolean" ? raw.supports_video : typeof supports?.video === "boolean" ? supports.video : undefined;
+  return [model, {
+    protocol,
+    ...(driver ? { driver } : {}),
+    ...(engine ? { engine } : {}),
+    ...(path ? { path } : {}),
+    ...(wireModel ? { wireModel } : {}),
+    ...(supportsVideo !== undefined ? { supportsVideo } : {}),
+    ...(billing ? { billing } : {}),
+    // Readiness is never inferred: only an explicit boolean true from the gateway is available.
+    available: raw.available === true,
+    ...(reason ? { reason } : {}),
+  }];
+}
+
+/** Per-model routes from `model_routes` (keyed by model), or from the `relays` array older gateway builds sent. */
+function modelRoutesOf(entry: RemoteCapability): Readonly<Record<string, CapabilityModelRoute>> | undefined {
+  const out: Record<string, CapabilityModelRoute> = {};
+  const add = (route: [string, CapabilityModelRoute] | null): void => {
+    if (route && !out[route[0]]) out[route[0]] = route[1];
+  };
+  const routes = entry.model_routes;
+  if (routes && typeof routes === "object" && !Array.isArray(routes)) {
+    for (const [key, value] of Object.entries(routes as Record<string, unknown>).slice(0, 200)) {
+      const raw = value as Record<string, unknown> | null;
+      // The map key is the public model id the client asks for; the route's own `model` is the same id when present.
+      add(modelRouteOf(text(key, 120) || text(raw?.model, 120), value));
+    }
+  }
+  if (!Object.keys(out).length && Array.isArray(entry.relays)) {
+    for (const value of entry.relays.slice(0, 200)) {
+      const raw = value as Record<string, unknown> | null;
+      add(modelRouteOf(text(raw?.model, 120), value));
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** One vendor's capabilities, keeping only entries a setting can actually call. */
 function capabilitiesOf(input: unknown): Partial<Record<Capability, CapabilityDefault>> {
   const out: Partial<Record<Capability, CapabilityDefault>> = {};
@@ -180,6 +292,11 @@ function capabilitiesOf(input: unknown): Partial<Record<Capability, CapabilityDe
     const tiers = tiersOf(entry.tiers);
     const models = modelsOf(entry.models);
     const voices = voicesOf(entry.voices);
+    const speech = capability === "tts" || capability === "asr";
+    const modelPrices = speech ? priceMapOf(entry.prices) : undefined;
+    const modelVoices = speech ? voicesByModelOf(entry.voicesByModel ?? entry.voices_by_model) : undefined;
+    const modelFormats = speech ? formatsByModelOf(entry.formatsByModel ?? entry.formats_by_model) : undefined;
+    const modelRoutes = modelRoutesOf(entry);
     out[capability] = {
       baseUrl,
       model,
@@ -190,7 +307,55 @@ function capabilitiesOf(input: unknown): Partial<Record<Capability, CapabilityDe
       ...(tiers ? { tiers } : {}),
       ...(models ? { models } : {}),
       ...(voices ? { voices } : {}),
+      ...(modelPrices ? { modelPrices } : {}),
+      ...(modelVoices ? { modelVoices } : {}),
+      ...(modelFormats ? { modelFormats } : {}),
+      ...(modelRoutes ? { modelRoutes } : {}),
     };
+  }
+  return out;
+}
+
+function stringListOf(value: unknown, max: number): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out = value.flatMap((item) => { const v = text(item, max); return v ? [v] : []; }).slice(0, 100);
+  return out.length ? out : undefined;
+}
+
+/** Gateway-published use-case groups (`use_case_groups` / `use_case_types`): labels, order and model membership stay data. */
+export function useCasesOfCatalog(input: unknown): VendorUseCase[] {
+  if (!Array.isArray(input)) return [];
+  const out: VendorUseCase[] = [];
+  for (const value of input.slice(0, 32)) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    const raw = value as Record<string, unknown>;
+    const id = text(raw.id, 100);
+    if (!id) continue;
+    const order = typeof raw.order === "number" && Number.isFinite(raw.order) ? raw.order : undefined;
+    const title = text(raw.title, 160) || undefined;
+    const kind = text(raw.kind, 60) || undefined;
+    const description = text(raw.description, 600) || undefined;
+    const role = text(raw.role, 60) || undefined;
+    const apiCapability = text(raw.api_capability, 40) || undefined;
+    const realtimeApi = text(raw.realtime_api, 200) || undefined;
+    const models = stringListOf(raw.models, 120);
+    const protocols = stringListOf(raw.protocols, 60);
+    const realtimeApis = stringListOf(raw.realtime_apis, 200);
+    const voiceFrontends = stringListOf(raw.voice_frontends, 120);
+    out.push({
+      id,
+      ...(order !== undefined ? { order } : {}),
+      ...(title ? { title } : {}),
+      ...(kind ? { kind } : {}),
+      ...(description ? { description } : {}),
+      ...(models ? { models } : {}),
+      ...(role ? { role } : {}),
+      ...(apiCapability ? { apiCapability } : {}),
+      ...(realtimeApi ? { realtimeApi } : {}),
+      ...(realtimeApis ? { realtimeApis } : {}),
+      ...(protocols ? { protocols } : {}),
+      ...(voiceFrontends ? { voiceFrontends } : {}),
+    });
   }
   return out;
 }
@@ -208,12 +373,15 @@ export function remoteBundleFromCatalog(catalog: unknown): VendorBundle | null {
   if (!Object.keys(capabilities).length) return null;
   const keyUrl = text(wanted.key_url, 400);
   const docsUrl = text(wanted.docs_url, 400);
+  const record = catalog && typeof catalog === "object" && !Array.isArray(catalog) ? catalog as Record<string, unknown> : undefined;
+  const useCases = useCasesOfCatalog(record?.use_case_groups ?? record?.use_case_types);
   return {
     id: OWN_GATEWAY_BUNDLE_ID,
     name: text(wanted.name, 80) || "MengBot 聚合（自建）",
     keyUrl: HTTPS.test(keyUrl) ? keyUrl : rechargeUrl(),
     docsUrl: HTTPS.test(docsUrl) ? docsUrl : "https://mengbot.com.cn/docs/capabilities",
     capabilities,
+    ...(useCases.length ? { useCases } : {}),
   };
 }
 
@@ -233,6 +401,7 @@ export interface BundleSourceOptions {
   fetchImpl?: typeof fetch;
   url?: string;
   ttlMs?: number;
+  failureTtlMs?: number;
   timeoutMs?: number;
   now?: () => number;
   local?: readonly VendorBundle[];
@@ -264,40 +433,51 @@ export function catalogUrlOf(env: NodeJS.ProcessEnv = process.env): string {
 export function createBundleSource(options: BundleSourceOptions = {}): BundleSource {
   const url = options.url ?? catalogUrlOf();
   const ttlMs = options.ttlMs ?? CATALOG_TTL_MS;
+  const failureTtlMs = options.failureTtlMs ?? CATALOG_FAILURE_TTL_MS;
   const timeoutMs = options.timeoutMs ?? CATALOG_TIMEOUT_MS;
   const local = options.local ?? VENDOR_BUNDLES;
   const now = options.now ?? (() => Date.now());
 
-  let cached: { at: number; value: readonly VendorBundle[] } | null = null;
+  let cached: { at: number; value: readonly VendorBundle[]; ok: boolean } | null = null;
+  let lastGood: readonly VendorBundle[] | null = null;
   let inflight: Promise<readonly VendorBundle[]> | null = null;
   let origin: "aggregate" | "static" = "static";
 
-  const load = async (): Promise<readonly VendorBundle[]> => {
+  const load = async (): Promise<{ ok: boolean; value: readonly VendorBundle[] }> => {
     const fetchImpl = options.fetchImpl ?? globalThis.fetch;
     try {
       const res = await fetchImpl(url, {
         headers: { accept: "application/json", "user-agent": "MengBot" },
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (!res.ok) { origin = "static"; return local; }
+      if (!res.ok) return { ok: false, value: lastGood ?? local };
       const remote = remoteBundleFromCatalog(await res.json());
-      origin = remote ? "aggregate" : "static";
-      return mergeBundles(local, remote);
+      if (!remote) return { ok: false, value: lastGood ?? local };
+      const merged = mergeBundles(local, remote);
+      lastGood = merged;
+      origin = "aggregate";
+      return { ok: true, value: merged };
     } catch {
-      origin = "static";
-      return local;
+      return { ok: false, value: lastGood ?? local };
     }
   };
 
   return {
     async bundles() {
-      if (cached && now() - cached.at < ttlMs) return cached.value;
+      const windowMs = cached?.ok ? ttlMs : failureTtlMs;
+      if (cached && now() - cached.at < windowMs) return cached.value;
       // Two screens opening at once ask once, not twice.
       if (!inflight) {
-        inflight = load().then((value) => {
-          cached = { at: now(), value };
+        inflight = load().then((result) => {
+          cached = { at: now(), value: result.value, ok: result.ok };
+          if (!result.ok) origin = lastGood ? "aggregate" : "static";
           inflight = null;
-          return value;
+          return result.value;
+        }).catch(() => {
+          cached = { at: now(), value: lastGood ?? local, ok: false };
+          origin = lastGood ? "aggregate" : "static";
+          inflight = null;
+          return cached.value;
         });
       }
       return inflight;
@@ -306,6 +486,7 @@ export function createBundleSource(options: BundleSourceOptions = {}): BundleSou
     invalidate() {
       cached = null;
       inflight = null;
+      lastGood = null;
       origin = "static";
     },
   };

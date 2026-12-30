@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 import type { ModelSelection } from "../contracts.ts";
-import { readyToRun, selectDefaultModelSelection, type DefaultSelectionContext, type SelectableInstance } from "../default/default-model-selection.ts";
+import { isChatSelectableModel, readyToRun, selectDefaultModelSelection, type DefaultSelectionContext, type SelectableInstance } from "../default/default-model-selection.ts";
 import type { Store } from "../store.ts";
 
 export interface CreditMovesOptions {
@@ -88,7 +88,7 @@ export function createCreditMoves(options: CreditMovesOptions) {
       return { kind: "off", own };
     }
     const engine = instances.find(instance => credit.owns(instance.instanceId));
-    if (everOwn() || !engine || credit.status() !== "active" || !readyToRun(engine, context) || !engine.models.default) return null;
+    if (everOwn() || !engine || credit.status() !== "active" || !readyToRun(engine, context) || !engine.models.default || !isChatSelectableModel(engine, engine.models.default)) return null;
     return { kind: "onto", target: { instanceId: engine.instanceId, model: engine.models.default } };
   }
 

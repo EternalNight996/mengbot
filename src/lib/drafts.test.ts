@@ -13,10 +13,12 @@ import {
   appendComposerDraft,
   appendDraftAttachments,
   changeDraftAttachmentPending,
+  clearComposerDraftIfEquals,
   DRAFT_MAX_CHARS,
   draftOriginalText,
   draftRevision,
   failedComposerSends,
+  fillEmptyComposerDraft,
   getDraft,
   getDraftAttachments,
   getDraftChannelMode,
@@ -439,6 +441,32 @@ describe("prependComposerDraft", () => {
     prependComposerDraft(draftId, "check the log");
     expect(getDraft(store, draftId)).toBe("check the log");
     expect(getDraftAttachments(store, draftId)).toEqual([attachment]);
+  });
+});
+
+describe("workbench reference prompts", () => {
+  it("fills only an empty draft and never overwrites typed words", () => {
+    const store = memoryStorage();
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+    const draftId = "bot:video:empty";
+    expect(fillEmptyComposerDraft(draftId, "列出我的剪映草稿")).toBe(true);
+    expect(getDraft(store, draftId)).toBe("列出我的剪映草稿");
+    expect(fillEmptyComposerDraft(draftId, "另一段提示")).toBe(false);
+    expect(getDraft(store, draftId)).toBe("列出我的剪映草稿");
+    setDraft(store, "bot:video:typed", "我自己写的任务");
+    expect(fillEmptyComposerDraft("bot:video:typed", "列出我的剪映草稿")).toBe(false);
+    expect(getDraft(store, "bot:video:typed")).toBe("我自己写的任务");
+  });
+
+  it("clears the draft only while it still equals the prompt the reference added", () => {
+    const store = memoryStorage();
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+    setDraft(store, "bot:video:untouched", "列出我的剪映草稿");
+    expect(clearComposerDraftIfEquals("bot:video:untouched", "列出我的剪映草稿")).toBe(true);
+    expect(getDraft(store, "bot:video:untouched")).toBe("");
+    setDraft(store, "bot:video:edited", "列出我的剪映草稿，只要最近三个");
+    expect(clearComposerDraftIfEquals("bot:video:edited", "列出我的剪映草稿")).toBe(false);
+    expect(getDraft(store, "bot:video:edited")).toBe("列出我的剪映草稿，只要最近三个");
   });
 });
 

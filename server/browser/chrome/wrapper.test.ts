@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../../testing/cleanup.ts";
-import { batchQuote, browserLanguage, browserTimeZone, languageList, launcherFlags, launcherPath, launcherScript, primaryScreen, writeLauncher, type LauncherSettings } from "./wrapper.ts";
+import { agentBrowserDirectEnv, batchQuote, browserLanguage, browserTimeZone, languageList, launcherFlags, launcherPath, launcherScript, primaryScreen, writeLauncher, type LauncherSettings } from "./wrapper.ts";
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";
 const posix = process.platform !== "win32";
@@ -72,6 +72,18 @@ describe("the launcher agent-browser runs instead of Chrome", () => {
     expect(launcherPath("C:\\data", "win32")).toMatch(/chrome-launcher\.cmd$/u);
     expect(() => batchQuote("--user-agent=\"quoted\"")).toThrow(/quote/);
     expect(() => batchQuote("two\r\nlines")).toThrow(/line break/);
+  });
+
+  it("on Windows gives agent-browser Chrome directly and carries the identity in the environment, with no cmd.exe launcher", () => {
+    const windowsUa = UA.replace("Macintosh; Intel Mac OS X 10_15_7", "Windows NT 10.0; Win64; x64");
+    const env = agentBrowserDirectEnv({ chrome: "C:\\Program Files\\Google Chrome\\Application\\chrome.exe", userAgent: windowsUa, screen: { width: 1920, height: 1080 }, language: "zh-CN", timeZone: "UTC" });
+    // No batch file in the executable path: Rust would run a .cmd through cmd.exe, which opens a console window.
+    expect(env.AGENT_BROWSER_EXECUTABLE_PATH).toBe("C:\\Program Files\\Google Chrome\\Application\\chrome.exe");
+    expect(env.AGENT_BROWSER_EXECUTABLE_PATH).not.toMatch(/\.(cmd|bat)$/iu);
+    expect(env.AGENT_BROWSER_USER_AGENT).toBe(windowsUa);
+    const args = env.AGENT_BROWSER_ARGS.split("\n");
+    expect(args).toEqual(["--disable-blink-features=AutomationControlled", "--screen-info={1920x1080}", "--lang=zh-CN"]);
+    expect(args.join("\n")).not.toContain("--user-agent=");
   });
 });
 

@@ -9,6 +9,7 @@ import {
   doubleEnterSteersQueue,
 } from "./ComposerQueuedMessages";
 import { citationAttachment, createCitationTextSelector, serializeCitation } from "@/lib/citations";
+import { t } from "@/lib/i18n";
 
 const oneItem = [{ queueId: "q1", text: "actually stop at 10\nand use the smaller model" }];
 
@@ -60,6 +61,19 @@ describe("QueuedComposerMessages", () => {
     const markup = renderToStaticMarkup(createElement(QueuedComposerMessages, { items: [{ queueId: "q", text }], onCancel: () => undefined }));
     expect(markup).toContain("Only show last month");
     expect(markup).toContain("&lt;data-context&gt;");
+  });
+  it("keeps the attached plugin reference visible as a friendly amber pill in a queued row after the composer clears its chips", () => {
+    const markup = renderToStaticMarkup(createElement(QueuedComposerMessages, {
+      items: [{ queueId: "q-plugin", text: "#jianying 列出我的剪映草稿" }],
+      onCancel: () => undefined,
+    }));
+    expect(markup).toContain('data-keyword-pill="plugin"');
+    expect(markup).toContain("keyword-pill-plugin");
+    expect(markup).toContain('data-keyword-name="jianying"');
+    expect(markup).toContain(`>${t("videoAssembly.app.jianying.name")}<`);
+    expect(markup).toContain("#jianying");
+    expect(markup).not.toContain(">#jianying<");
+    expect(markup).toContain("列出我的剪映草稿");
   });
   it("explains a capacity wait without offering to interrupt another thread", () => {
     const markup = renderToStaticMarkup(createElement(QueuedComposerMessages, {

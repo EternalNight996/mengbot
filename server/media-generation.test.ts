@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -390,6 +390,68 @@ describe('media settings', () => {
     expect(media.mediaSettings({ videoGen: { baseUrl: 'https://x.example/v1', model: 'm', protocol: 'openai-video' } }).video.protocol).toBe('openai-video');
   });
 
+  it('animates a picture already saved in the conversation, as a data URL on both video wires', async () => {
+    mkdirSync(ATTACHMENTS_DIR, { recursive: true });
+    const name = 'first-frame-' + process.pid + '.png';
+    writeFileSync(join(ATTACHMENTS_DIR, name), PNG);
+    const attachment = '/api/attachments/' + name;
+    try {
+      // OpenAI's Videos wire (what our gateway publishes): input_reference carries the first frame.
+      const openAi = stubFetch([
+        () => json({ id: 'video_img_1', status: 'queued' }),
+        () => json({ id: 'video_img_1', status: 'completed' }),
+        () => new Response(MP4, { status: 200 }),
+      ]);
+      const openAiConfig: AppConfig = {
+        videoGen: { enabled: true, protocol: 'openai-video', baseUrl: 'https://apikey.example.com/v1', model: 'mengbot-video', apiKey: 'sk-gl-1' },
+      };
+      const first = await generator(openAiConfig, openAi.fetcher).generate({ kind: 'video', prompt: 'the skateboarder rolls on', durationSeconds: 5, image: attachment });
+      expect(first.ok).toBe(true);
+      expect(sentBody(openAi.calls[0]!)).toMatchObject({
+        model: 'mengbot-video', prompt: 'the skateboarder rolls on', seconds: '5',
+        input_reference: expect.stringMatching(/^data:image\/png;base64,/),
+      });
+      const frame = String(sentBody(openAi.calls[0]!).input_reference);
+      expect(Buffer.from(frame.split(',')[1]!, 'base64').equals(PNG)).toBe(true);
+
+      // Ark's task wire: the picture is an image_url content part before the motion prompt.
+      const ark = stubFetch([
+        () => json({ id: 'cgt-img' }),
+        () => json({ status: 'succeeded', content: { video_url: 'https://cdn.example.com/clip.mp4' } }),
+        () => new Response(MP4, { status: 200 }),
+      ]);
+      const second = await generator(VIDEO_READY, ark.fetcher).generate({ kind: 'video', prompt: 'the skateboarder rolls on', image: attachment });
+      expect(second.ok).toBe(true);
+      expect(sentBody(ark.calls[0]!).content).toEqual([
+        { type: 'text', text: 'the skateboarder rolls on' },
+        { type: 'image_url', image_url: { url: expect.stringMatching(/^data:image\/png;base64,/) } },
+      ]);
+    } finally {
+      rmSync(join(ATTACHMENTS_DIR, name), { force: true });
+    }
+  });
+
+  it('passes an https first-frame address through and makes nothing for a picture outside the conversation', async () => {
+    const { fetcher, calls } = stubFetch([
+      () => json({ id: 'video_img_2', status: 'queued' }),
+      () => json({ id: 'video_img_2', status: 'completed' }),
+      () => new Response(MP4, { status: 200 }),
+    ]);
+    const config: AppConfig = {
+      videoGen: { enabled: true, protocol: 'openai-video', baseUrl: 'https://apikey.example.com/v1', model: 'mengbot-video', apiKey: 'sk-gl-1' },
+    };
+    const remote = await generator(config, fetcher).generate({ kind: 'video', prompt: 'a wave', image: 'https://images.example.com/frame.png' });
+    expect(remote.ok).toBe(true);
+    expect(sentBody(calls[0]!).input_reference).toBe('https://images.example.com/frame.png');
+
+    const untouched = stubFetch([]);
+    const missing = await generator(config, untouched.fetcher).generate({ kind: 'video', prompt: 'a wave', image: '/api/attachments/does-not-exist.png' });
+    expect(missing).toMatchObject({ ok: false, error: expect.stringContaining('not saved in this conversation') });
+    const foreign = await generator(config, untouched.fetcher).generate({ kind: 'video', prompt: 'a wave', image: 'C:\\Windows\\win.ini' });
+    expect(foreign).toMatchObject({ ok: false, error: expect.stringContaining('/api/attachments/') });
+    expect(untouched.calls).toHaveLength(0);
+  });
+
   it('lists the tools only where the switches and the service allow them', () => {
     expect(media.imageChatAvailable(BOTH)).toBe(true);
     expect(media.imageChatAvailable({ imageGen: { ...IMAGE_CUSTOM, chat: false } })).toBe(false);
@@ -397,5 +459,50 @@ describe('media settings', () => {
     expect(media.videoGenerationAvailable(BOTH)).toBe(true);
     expect(media.videoGenerationAvailable({ videoGen: { enabled: true } })).toBe(false);
     expect(media.videoGenerationAvailable({ videoGen: { ...VIDEO_ON, enabled: false } })).toBe(false);
+  });
+
+  it('honors a picture or video model pinned in the unified AI settings without any old switch', () => {
+    // A gateway account plus a fixed capability choice; no legacy imageGen / videoGen on the config at all.
+    const gateway = { connected: true, token: 'gw-token', baseUrl: 'https://gw.example/v1' };
+    const pinned: AppConfig = {
+      mengbotAccount: gateway,
+      ai: {
+        takeover: true,
+        caps: {
+          image: { mode: 'fixed', modelId: 'mb:my-image' },
+          video: { mode: 'fixed', modelId: 'mb:my-video' },
+        },
+      },
+    } as AppConfig;
+    expect(media.imageChatAvailable(pinned)).toBe(true);
+    expect(media.videoGenerationAvailable(pinned)).toBe(true);
+    expect(media.mediaChatAllowed(pinned, 'image')).toBe(true);
+    expect(media.mediaChatAllowed(pinned, 'video')).toBe(true);
+    // Switching the old capability off is still the person saying no, even while a model stays pinned.
+    expect(media.imageChatAvailable({ ...pinned, imageGen: { enabled: false } })).toBe(false);
+    expect(media.imageChatAvailable({ ...pinned, imageGen: { chat: false } })).toBe(false);
+    expect(media.videoGenerationAvailable({ ...pinned, videoGen: { enabled: false } })).toBe(false);
+    // Automatic with no switch is not consent: the legacy gate keeps holding.
+    const automatic: AppConfig = { ...pinned, ai: { takeover: true, caps: { image: { mode: 'auto' }, video: { mode: 'auto' } } } } as AppConfig;
+    expect(media.imageChatAvailable(automatic)).toBe(false);
+    expect(media.videoGenerationAvailable(automatic)).toBe(false);
+  });
+
+  it('refuses to generate once the old switch says off even with a pinned model', async () => {
+    const { fetcher } = stubFetch([]);
+    const pinnedOff: AppConfig = {
+      imageGen: { ...IMAGE_CUSTOM, enabled: false },
+      videoGen: { ...VIDEO_ON, enabled: false },
+      mengbotAccount: { connected: true, token: 'gw-token', baseUrl: 'https://gw.example/v1' },
+      ai: {
+        takeover: true,
+        caps: {
+          image: { mode: 'fixed', modelId: 'mb:my-image' },
+          video: { mode: 'fixed', modelId: 'mb:my-video' },
+        },
+      },
+    } as AppConfig;
+    expect(await generator(pinnedOff, fetcher).generate({ kind: 'image', prompt: 'a cat' })).toMatchObject({ ok: false });
+    expect(await generator(pinnedOff, fetcher).generate({ kind: 'video', prompt: 'a wave' })).toMatchObject({ ok: false });
   });
 });

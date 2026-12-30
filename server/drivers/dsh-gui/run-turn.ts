@@ -2,22 +2,27 @@
 //
 // The recipe is deliberately conservative:
 //   1. find the visible DeepSeek Harness window (pid name + title suffix),
-//   2. click its visible “新建会话” and wait for a verified blank new conversation (never send into an old one),
-//   3. type the prompt (background first; retry once with foreground only when cua-driver says so),
+//   2. click “添加工作区” and choose a fresh, empty folder created for this turn through the native folder dialog,
+//   3. wait until DSH lists that new workspace and opens its verified blank new conversation (never send into an old one),
+//   4. type the prompt (background first; retry once with foreground only when cua-driver says so),
 //   4. read the composer value back and refuse to send unless it matches exactly,
 //   5. click the enabled “发送消息” button (never Enter),
 //   6. poll the main area until the final answer is shown and “已完成” with no “停止生成”, then return the answer text.
 // Any login / authorization / security dialog stops the turn untouched. Timeouts never resend the prompt.
+import { randomBytes } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, join, resolve } from "node:path";
 import { createCuaCli, discoverHarnessWindow, readWindowSnapshot, resolveCuaDriverPath, type CuaClient } from "./cua-cli.ts";
 import {
-  composerDraftText, detectBlockingPrompt, enabledSendButton, extractAssistantAnswer, GUI_COMPOSER_BLANK_PREFIX, isBlankHarnessTitle, isBlankNewConversation, isHarnessWindowTitle,
-  mainComposer, normalizeGuiText, readTurnState, visibleNewConversationButton, type WindowSnapshot,
+  composerDraftText, detectBlockingPrompt, enabledSendButton, extractAssistantAnswer, GUI_COMPOSER_BLANK_PREFIX, hasWorkspaceRow, isBlankHarnessTitle,
+  isBlankNewConversation, isHarnessWindowTitle, mainComposer, nativeFolderPicker, normalizeGuiText, readTurnState, visibleAddWorkspaceButton, type WindowSnapshot,
 } from "./snapshot.ts";
 
 export type GuiTurnErrorCode =
   | "driver_missing" | "driver_unavailable" | "window_not_found" | "window_changed"
   | "blocked" | "window_in_use" | "new_conversation_unavailable" | "new_conversation_failed"
-  | "input_failed" | "input_mismatch" | "send_unavailable" | "send_unconfirmed"
+  | "workspace_failed" | "input_failed" | "input_mismatch" | "send_unavailable" | "send_unconfirmed"
   | "task_failed" | "timeout" | "protocol" | "empty_prompt" | "aborted" | "driver_error";
 
 export class GuiTurnError extends Error {
@@ -36,7 +41,7 @@ export class GuiTurnError extends Error {
 
 const KNOWN_CODES: readonly GuiTurnErrorCode[] = [
   "driver_missing", "driver_unavailable", "window_not_found", "window_changed", "blocked", "window_in_use",
-  "new_conversation_unavailable", "new_conversation_failed", "input_failed", "input_mismatch",
+  "new_conversation_unavailable", "new_conversation_failed", "workspace_failed", "input_failed", "input_mismatch",
   "send_unavailable", "send_unconfirmed", "task_failed", "timeout", "protocol", "empty_prompt", "aborted", "driver_error",
 ];
 
@@ -122,6 +127,13 @@ export interface GuiTurnOptions {
   client?: CuaClient;
   processNameOf?: (pid: number) => Promise<string | null>;
   session?: string;
+  /** Parent directory for the fresh empty workspace folder created for this turn. */
+  workspaceRoot?: string;
+  /** Test seam: deterministic leaf folder name. Production leaves it absent and gets a timestamp+nonce name. */
+  workspaceName?: string;
+  /** Test seam: defaults to mkdir recursive on workspacePath. */
+  createWorkspaceDirectory?: (workspacePath: string) => Promise<void>;
+  workspaceTimeoutMs?: number;
   newConversationTimeoutMs?: number;
   deliveryTimeoutMs?: number;
   pollIntervalMs?: number;
@@ -142,7 +154,8 @@ export interface GuiTurnResult {
 export async function runGuiTurn(options: GuiTurnOptions): Promise<GuiTurnResult> {
   const prompt = prepareGuiPrompt(options.prompt);
   const timeoutMs = options.timeoutMs ?? 180_000;
-  const newConversationTimeoutMs = options.newConversationTimeoutMs ?? 10_000;
+  const workspaceTimeoutMs = options.workspaceTimeoutMs ?? 30_000;
+  const newConversationTimeoutMs = options.newConversationTimeoutMs ?? 60_000;
   const deliveryTimeoutMs = options.deliveryTimeoutMs ?? 10_000;
   const pollIntervalMs = options.pollIntervalMs ?? 400;
   const now = options.now ?? Date.now;
@@ -152,6 +165,13 @@ export async function runGuiTurn(options: GuiTurnOptions): Promise<GuiTurnResult
   throwIfAborted(signal);
   const startedAt = now();
   const deadline = startedAt + timeoutMs;
+  const configuredWorkspaceRoot = options.workspaceRoot?.trim() || process.env.MENGBOT_DSH_GUI_WORKSPACE_ROOT?.trim()
+    || join(homedir(), ".mengbot", "dsh-gui-workspaces");
+  const workspaceName = options.workspaceName ?? `mengbot-${new Date(now()).toISOString().replace(/[^0-9TZ]/g, "")}-${randomBytes(3).toString("hex")}`;
+  if (!workspaceName || workspaceName === "." || workspaceName === ".." || basename(workspaceName) !== workspaceName) {
+    throw new GuiTurnError("workspace_failed", "新工作区名称无效。", { stage: "workspace" });
+  }
+  const workspacePath = join(resolve(configuredWorkspaceRoot), workspaceName);
 
   let ownedClient: ReturnType<typeof createCuaCli> | null = null;
   let client: CuaClient;
@@ -204,44 +224,67 @@ export async function runGuiTurn(options: GuiTurnOptions): Promise<GuiTurnResult
       if (blocking) throw new GuiTurnError("blocked", `检测到登录/授权/安全弹窗「${blocking}」，已中止，未继续操作。`, { stage, detail: blocking });
     };
 
-    // 1. The initial snapshot is only used to locate the visible “新建会话” button; it is never typed into.
+    // 1. The initial snapshot is only read. An existing conversation may hold a person's draft (or a leftover from an older
+    // driver); adding a separate workspace does not touch it, and nothing is typed until the new workspace is verified blank.
     let current = await snap("discover");
     assertUnblocked(current, "discover");
-    // A person may be typing in the app right now. Their draft is theirs: never click away, overwrite or send over it.
-    if (composerDraftText(current).length > 0) {
-      throw new GuiTurnError("window_in_use", "DeepSeek 桌面端正在被使用（输入框里有未发送的文字），已停止；不会抢占窗口、覆盖草稿或发送。请等桌面端空闲后再试。", { stage: "discover" });
+    const addWorkspace = visibleAddWorkspaceButton(current);
+    if (!addWorkspace?.element_token) {
+      throw new GuiTurnError("workspace_failed", "找不到可见的「添加工作区」按钮，无法先创建新工作区。已停止，未向任何会话输入。", { stage: "workspace" });
     }
-    const newButton = visibleNewConversationButton(current);
-    if (!newButton?.element_token) {
-      throw new GuiTurnError("new_conversation_unavailable", "找不到可见的「新建会话」按钮，无法安全地开始新会话。", { stage: "new-conversation" });
+    try {
+      if (options.createWorkspaceDirectory) await options.createWorkspaceDirectory(workspacePath);
+      else await mkdir(workspacePath, { recursive: true });
+    } catch (error) {
+      throw new GuiTurnError("workspace_failed", `无法为新工作区创建目录：${error instanceof Error ? error.message : String(error)}`, { stage: "workspace" });
     }
-    await performAction(client, "click", { pid, window_id: windowId, element_token: newButton.element_token, session }, signal, "new-conversation");
+    await performAction(client, "click", { pid, window_id: windowId, element_token: addWorkspace.element_token, session }, signal, "workspace");
 
-    // 2. Wait for a verified blank new conversation. An old conversation (its title or chat composer) is never accepted.
+    // 2. DSH opens the native Select Folder dialog for 添加工作区. Point it at our new empty folder, verify the path it shows, then confirm.
+    const pickerDeadline = Math.min(deadline, now() + workspaceTimeoutMs);
+    let picker = nativeFolderPicker(current);
+    for (;;) {
+      current = await snap("workspace-picker");
+      picker = nativeFolderPicker(current);
+      if (picker) break;
+      if (now() > pickerDeadline) {
+        throw new GuiTurnError("workspace_failed", "点击「添加工作区」后没有出现系统「选择文件夹」窗口，已停止，未向任何会话输入。", { stage: "workspace-picker" });
+      }
+      await sleep(pollIntervalMs, signal);
+      throwIfAborted(signal);
+    }
+    await performAction(client, "set_value", { pid, window_id: windowId, element_token: picker.edit.element_token, value: workspacePath, session }, signal, "workspace-path");
+    current = await snap("workspace-verify-path");
+    picker = nativeFolderPicker(current);
+    if (!picker || normalizeGuiText(picker.edit.value) !== workspacePath) {
+      throw new GuiTurnError("workspace_failed", `系统文件夹选择框没有接受新工作区路径「${workspacePath}」，未确认选择，未向任何会话输入。`, { stage: "workspace-path" });
+    }
+    await performAction(client, "click", { pid, window_id: windowId, element_token: picker.confirm.element_token, session }, signal, "workspace-confirm");
+
+    // 3. DSH creates the workspace and opens a fresh blank session inside it. Require both the sidebar row and the blank-state composer; an old conversation is never accepted as a fallback.
     const blankDeadline = Math.min(deadline, now() + newConversationTimeoutMs);
     for (;;) {
-      current = await snap("new-conversation");
-      assertUnblocked(current, "new-conversation");
-      if (isBlankNewConversation(current)) break;
-      // Someone started typing into the brand-new conversation before us: stop at once and leave their words untouched.
+      current = await snap("workspace-ready");
+      if (!nativeFolderPicker(current)) assertUnblocked(current, "workspace-ready");
+      if (!nativeFolderPicker(current) && hasWorkspaceRow(current, workspaceName) && isBlankNewConversation(current)) break;
       const draftComposer = mainComposer(current);
-      if (isBlankHarnessTitle(current.window_title) && draftComposer && typeof draftComposer.label === "string"
-        && draftComposer.label.startsWith(GUI_COMPOSER_BLANK_PREFIX) && composerDraftText(current).length > 0) {
-        throw new GuiTurnError("window_in_use", "新建的会话里已经有人开始输入（DeepSeek 桌面端正在被使用），已停止；没有覆盖草稿，也没有发送。", { stage: "new-conversation" });
+      if (!nativeFolderPicker(current) && hasWorkspaceRow(current, workspaceName) && isBlankHarnessTitle(current.window_title)
+        && draftComposer && typeof draftComposer.label === "string" && draftComposer.label.startsWith(GUI_COMPOSER_BLANK_PREFIX) && composerDraftText(current).length > 0) {
+        throw new GuiTurnError("window_in_use", "新建的工作区会话里已经有人开始输入（DeepSeek 桌面端正在被使用），已停止；没有覆盖草稿，也没有发送。", { stage: "workspace-ready" });
       }
       if (now() > blankDeadline) {
-        throw new GuiTurnError("new_conversation_failed", "点击「新建会话」后没有进入空白新会话；为避免把旧会话当新会话发送，已停止。", { stage: "new-conversation" });
+        throw new GuiTurnError("workspace_failed", `已选择新工作区「${workspaceName}」，但没有等到它的空白新会话；不会退而输入到旧会话。`, { stage: "workspace-ready" });
       }
       await sleep(pollIntervalMs, signal);
       throwIfAborted(signal);
     }
 
-    // 3. Type into the main composer. Background first; one foreground retry only on the driver's structured escalation.
+    // 4. Type into the main composer. Background first; one foreground retry only on the driver's structured escalation.
     let composer = mainComposer(current);
     if (!composer?.element_token) throw new GuiTurnError("input_failed", "空白会话里找不到主输入框。", { stage: "type" });
     await performAction(client, "type_text", { pid, window_id: windowId, element_token: composer.element_token, text: prompt, session }, signal, "type");
 
-    // 4. Read the composer back before sending. A mismatch stops here and never sends or types again.
+    // 5. Read the composer back before sending. A mismatch stops here and never sends or types again.
     current = await snap("type-verify");
     assertUnblocked(current, "type-verify");
     if (!isBlankHarnessTitle(current.window_title)) {
@@ -253,12 +296,12 @@ export async function runGuiTurn(options: GuiTurnOptions): Promise<GuiTurnResult
       throw new GuiTurnError("input_mismatch", `输入框回读不一致（期望 ${prompt.length} 字符，实际 ${readBack.length} 字符），未发送。`, { stage: "type-verify" });
     }
 
-    // 5. Click the enabled send button. There is no automatic resend anywhere after this point.
+    // 6. Click the enabled send button. There is no automatic resend anywhere after this point.
     const send = enabledSendButton(current);
     if (!send?.element_token) throw new GuiTurnError("send_unavailable", "输入框已有内容，但「发送消息」按钮未启用。", { stage: "send" });
     await performAction(client, "click", { pid, window_id: windowId, element_token: send.element_token, session }, signal, "send");
 
-    // 6. Poll until the final answer is visible, the status bar reads 已完成, and no stop button remains.
+    // 7. Poll until the final answer is visible, the status bar reads 已完成, and no stop button remains.
     current = await snap("sent");
     const deliveryDeadline = Math.min(deadline, now() + deliveryTimeoutMs);
     let sawGenerating = false;

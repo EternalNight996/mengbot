@@ -24,9 +24,9 @@ const dependencyRoot = join(sdkRoot, "..", "..");
 const sdkPackage = JSON.parse(await readFile(join(sdkRoot, "package.json"), "utf8"));
 const expectedVersion = String(sdkPackage.version);
 const release = {
-  version: "0.28.2",
-  file: "cua-driver-rs-0.28.2-darwin-universal-binary.tar.gz",
-  sha256: "386db225a3080714a0f9f935525e61efaf46709587ef8b94dd2df81aeb2f6daa",
+  version: "0.81.1",
+  file: "cua-driver-rs-0.81.1-darwin-universal-binary.tar.gz",
+  sha256: "34c931d2bc803cdc64ecc989844c1ee2775ab1591d4636aa69697b39211ffe67",
 };
 if (expectedVersion !== release.version) {
   throw new Error(
@@ -62,8 +62,8 @@ async function officialBinary() {
   }
   const archive = join(cache, release.file);
   await writeFile(archive, bytes);
-  await run("/usr/bin/tar", ["-xzf", archive, "-C", cache, "cua-driver"]);
-  await chmod(cachedBinary, 0o755);
+  await run("/usr/bin/tar", ["-xzf", archive, "-C", cache, "cua-driver", "cua-cursor-theme"]);
+  await Promise.all([cachedBinary, join(cache, "cua-cursor-theme")].map((file) => chmod(file, 0o755)));
   if ((await binaryVersion(cachedBinary)) !== expectedVersion) {
     throw new Error(`downloaded CUA Driver does not report version ${expectedVersion}`);
   }
@@ -92,7 +92,9 @@ if (process.env.CUA_DRIVER_PATH) {
     }
   };
   binary =
-    (await binaryVersion(installed)) === expectedVersion && (await installedUniversal())
+    (await binaryVersion(installed)) === expectedVersion &&
+    (await installedUniversal()) &&
+    existsSync(join(dirname(installed), "cua-cursor-theme"))
       ? installed
       : await officialBinary();
 }
@@ -120,9 +122,15 @@ for (const arch of MAC_ARCHES) {
   await mkdir(archStage, { recursive: true });
   await writeThinMachO(binary, join(archStage, "cua-driver"), LIPO_ARCH[arch]);
   await chmod(join(archStage, "cua-driver"), 0o755);
+  const cursorTheme = join(dirname(binary), "cua-cursor-theme");
+  if (!existsSync(cursorTheme)) throw new Error(`required CUA helper cua-cursor-theme is missing beside ${binary}`);
+  await writeThinMachO(cursorTheme, join(archStage, "cua-cursor-theme"), LIPO_ARCH[arch]);
+  await chmod(join(archStage, "cua-cursor-theme"), 0o755);
   // A binary copied out of CuaDriver.app keeps a bundle-relative signature whose
   // Info.plist is gone; electron-builder replaces this temporary one.
-  await run("/usr/bin/codesign", ["--force", "--sign", "-", "--options", "runtime", join(archStage, "cua-driver")]);
+  for (const file of ["cua-driver", "cua-cursor-theme"]) {
+    await run("/usr/bin/codesign", ["--force", "--sign", "-", "--options", "runtime", join(archStage, file)]);
+  }
 
   const nativeDir = join(archStage, "cua-sdk", "native");
   const nativePackage = join(dependencyRoot, "@trycua", `cua-driver-darwin-${arch}`);

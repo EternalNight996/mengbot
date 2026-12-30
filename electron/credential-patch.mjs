@@ -17,6 +17,7 @@ mossTtsKey: (value) => ({ tts: { mossKey: value } }),
   ttsCompatKey: (value) => ({ tts: { compatKey: value } }),
   transcribeCompatKey: (value) => ({ transcribe: { key: value } }),
   openaiLiveKey: (value) => ({ live: { key: value } }),
+  volcengineLiveKey: (value) => ({ live: { volcengineKey: value } }),
   tregApiKey: (value) => ({ treg: { key: value } }),
   postizApiKey: (value) => ({ postiz: { key: value } }),
 };
