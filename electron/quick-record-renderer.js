@@ -45,6 +45,11 @@
   var countdownHandle = 0;
   var countdownLeft = 0;
   var finalizing = false;
+  // Streaming to main while recording: every 1s chunk is forwarded in order (raw WebM tee + live hardware encode).
+  var streamForward = Promise.resolve();
+  var streamFailed = false;
+  var streamedBytes = 0;
+  var streaming = Boolean(native && typeof native.chunk === "function");
   var reportedPhase = "";
   var fallbackDrawHandle = 0;
   var audioContext = null;
@@ -137,6 +142,14 @@
     }
   }
 
+  // The local chunks stay in memory as the fallback; a failed forward simply makes finalize send the whole blob.
+  function forwardChunk(data) {
+    if (!streaming) return;
+    streamForward = streamForward.then(function () { return data.arrayBuffer(); }).then(function (buffer) {
+      if (streamFailed) return;
+      try { native.chunk(buffer); streamedBytes += buffer.byteLength; } catch { streamFailed = true; }
+    }).catch(function () { streamFailed = true; });
+  }
   function drawFrame() {
     if (!context || !video || !crop || !outputSize || video.readyState < 2) return;
     try { context.drawImage(video, crop.x, crop.y, crop.width, crop.height, 0, 0, outputSize.width, outputSize.height); } catch { /* a resizing source can skip one frame */ }
@@ -239,15 +252,25 @@
       var blobType = (mimeType || "video/webm").split(";")[0] || "video/webm";
       var blob = new Blob(chunks, { type: blobType });
       if (!(blob.size > 0)) { finalizing = false; await fail("empty-recording"); return; }
-      var bytes = new Uint8Array(await blob.arrayBuffer());
-      var result = await native.save({
-        bytes: bytes, mimeType: blob.type || mimeType, durationMs: state.elapsedMs,
+      // When every chunk was forwarded, main already has the raw WebM and (with a hardware encoder) the MP4 nearly done:
+      // save only hands over the metadata. Anything uncertain falls back to the proven whole-blob upload.
+      var useStream = streaming && !streamFailed;
+      if (useStream) { await streamForward; if (streamFailed || streamedBytes < 64 || streamedBytes !== blob.size) useStream = false; }
+      var payload = {
+        bytes: useStream ? null : new Uint8Array(await blob.arrayBuffer()), streamed: useStream, streamedBytes: useStream ? streamedBytes : 0, mimeType: blob.type || mimeType, durationMs: state.elapsedMs,
         width: canvas ? canvas.width : 0, height: canvas ? canvas.height : 0, sourceWidth: crop ? crop.width : 0, sourceHeight: crop ? crop.height : 0,
         fps: captureFps, requestedFps: constraintFps, captureFps: captureFps, videoBitsPerSecond: finalVideoBitsPerSecond,
         outputWidth: canvas ? canvas.width : 0, outputHeight: canvas ? canvas.height : 0, pixelBitrateFactor: actualBitratePixelFactor,
         baseBitsPerPixel: finalVideoBitsPerSecond / Math.max(1, (canvas ? canvas.width : 1) * (canvas ? canvas.height : 1) * captureFps), audio: audioInfo, audioTrack: hadAudioTrack,
         startedAtEpochMs: recordingStartedAtEpoch, stoppedAtEpochMs: recordingStoppedAtEpoch || Date.now(),
-      });
+      };
+      var result = await native.save(payload);
+      if (useStream && result && !result.ok && result.code === "invalid-size") {
+        // Main never received the stream (e.g. it restarted its live sink): retry once with the complete blob.
+        payload.bytes = new Uint8Array(await blob.arrayBuffer());
+        payload.streamed = false;
+        result = await native.save(payload);
+      }
       if (result && result.ok) {
         state = core.transitionRecorder(state, { type: "SAVED" });
         render();
@@ -290,7 +313,7 @@
       if (hasAudio) options.audioBitsPerSecond = Number(config.audioBitsPerSecond) || core.DEFAULT_AUDIO_BPS;
       recorder = new MediaRecorder(canvasStream, options);
       mimeType = recorder.mimeType || supported;
-      recorder.ondataavailable = function (event) { if (event.data && event.data.size > 0) chunks.push(event.data); };
+      recorder.ondataavailable = function (event) { if (event.data && event.data.size > 0) { chunks.push(event.data); forwardChunk(event.data); } };
       recorder.onerror = function (event) { var error = event && event.error; void fail(error && error.name === "NotSupportedError" ? "unsupported-media-recorder" : "recorder-error", describeError(error)); };
       recorder.onstop = function () { void finalizeRecording(); };
       drawFrame();

@@ -7,4 +7,6 @@ contextBridge.exposeInMainWorld("quickRecordNative", {
   cancel: () => ipcRenderer.invoke("quick-record-window:cancel"),
   // Lets the main process hide the bar as soon as recording starts and reveal it again when the pointer reaches the top strip.
   phase: (phase) => ipcRenderer.invoke("quick-record-window:phase", { phase: String(phase || "") }),
+  // Streams each finished 1s chunk to the main process while recording (raw WebM tee + live hardware encode).
+  chunk: (bytes) => ipcRenderer.send("quick-record-window:chunk", bytes),
 });

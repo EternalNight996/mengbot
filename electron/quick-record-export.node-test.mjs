@@ -285,3 +285,139 @@ test("runProcess enforces timeout and abort without a shell and reports missing 
     assert.equal(aborted.ok, false);
   }
 });
+
+test("hardware encoders replace only the codec arguments and keep AAC/faststart/muxing identical", () => {
+  const base = exp.buildMp4Args("in.webm", "out.mp4", { preset: "fast", crf: 19 });
+  const mf = exp.buildMp4Args("in.webm", "out.mp4", { preset: "fast", crf: 19 }, { encoder: "h264_mf" });
+  assert.deepEqual(mf.slice(mf.indexOf("-c:v"), mf.indexOf("-c:v") + 10), ["-c:v", "h264_mf", "-hw_encoding", "true", "-rate_control", "quality", "-quality", "63", "-pix_fmt", "nv12"]);
+  assert.deepEqual(mf.slice(mf.indexOf("-c:a")), base.slice(base.indexOf("-c:a")), "audio, faststart and muxing args are untouched");
+  const nv = exp.buildMp4Args("in.webm", "out.mp4", { preset: "fast", crf: 19 }, { encoder: "h264_nvenc" });
+  assert.deepEqual(nv.slice(nv.indexOf("-c:v"), nv.indexOf("-c:v") + 14), ["-c:v", "h264_nvenc", "-preset", "p4", "-tune", "hq", "-rc", "vbr", "-cq", "19", "-b:v", "0", "-pix_fmt", "yuv420p"]);
+  const unknown = exp.buildMp4Args("in.webm", "out.mp4", { preset: "veryfast", crf: 23 }, { encoder: "totally-made-up" });
+  assert.deepEqual(unknown.slice(unknown.indexOf("-c:v"), unknown.indexOf("-c:v") + 8), ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"], "unknown encoders fall back to libx264");
+  const live = exp.buildLiveMp4Args("out.part.mp4", { preset: "fast", crf: 19 }, { encoder: "h264_mf" });
+  assert.deepEqual(live.slice(live.indexOf("-f"), live.indexOf("-f") + 4), ["-f", "matroska", "-i", "pipe:0"]);
+  assert.equal(live.at(-1), "out.part.mp4");
+  assert.deepEqual(exp.hardwareEncoderCandidates("win32"), ["h264_nvenc", "h264_qsv", "h264_amf", "h264_mf"]);
+  assert.deepEqual(exp.hardwareEncoderCandidates("darwin"), ["h264_videotoolbox"]);
+  assert.deepEqual(exp.hardwareEncoderCandidates("freebsd"), []);
+});
+
+test("resolveEncoderPlan picks the first hardware encoder whose probe succeeds, caches it, and falls back to libx264", async () => {
+  const tried = [];
+  const run = async (_binary, args) => {
+    tried.push(args[args.indexOf("-c:v") + 1]);
+    const ok = args[args.indexOf("-c:v") + 1] === "h264_mf";
+    return { ok, code: ok ? 0 : 1, timedOut: false, aborted: false, notFound: false, stderr: ok ? "" : "nope" };
+  };
+  const cache = new Map();
+  const plan = await exp.resolveEncoderPlan({ executable: "C:/ffmpeg.exe", platform: "win32", transcode: { crf: 19, preset: "fast" }, run, cache });
+  assert.deepEqual(plan, { encoder: "h264_mf", hardware: true });
+  assert.deepEqual(tried, ["h264_nvenc", "h264_qsv", "h264_amf", "h264_mf"], "probes run in order with the real encode arguments");
+  const again = await exp.resolveEncoderPlan({ executable: "C:/FFMPEG.exe", platform: "win32", transcode: { crf: 19, preset: "fast" }, run: async () => { throw new Error("should not probe again"); }, cache });
+  assert.deepEqual(again, { encoder: "h264_mf", hardware: true }, "a cached probe answers without spawning ffmpeg");
+  const none = await exp.resolveEncoderPlan({ executable: "C:/ffmpeg.exe", platform: "win32", transcode: { crf: 19, preset: "fast" }, run: async () => ({ ok: false, code: 1, timedOut: false, aborted: false, notFound: false, stderr: "no" }), cache: new Map() });
+  assert.deepEqual(none, { encoder: "libx264", hardware: false });
+  const mac = await exp.resolveEncoderPlan({ executable: "/opt/homebrew/bin/ffmpeg", platform: "darwin", transcode: { crf: 19, preset: "fast" }, run: async () => ({ ok: true, code: 0, timedOut: false, aborted: false, notFound: false, stderr: "" }), cache: new Map() });
+  assert.deepEqual(mac, { encoder: "h264_videotoolbox", hardware: true });
+  const missing = await exp.resolveEncoderPlan({ executable: null, platform: "win32", run });
+  assert.deepEqual(missing, { encoder: "libx264", hardware: false });
+});
+
+test("a hardware encoder that fails mid-run is retried with libx264 before anything falls back to WebM", async (t) => {
+  const outDir = path.join(tempDir(t), "out");
+  fs.mkdirSync(outDir);
+  const seen = [];
+  const run = async (_binary, args) => {
+    seen.push(args[args.indexOf("-c:v") + 1]);
+    if (seen.length === 1) return { ok: false, code: 1, timedOut: false, aborted: false, notFound: false, stderr: "device lost" };
+    fs.writeFileSync(args.at(-1), "fake-mp4");
+    return { ok: true, code: 0, timedOut: false, aborted: false, notFound: false, stderr: "" };
+  };
+  const result = await exp.finalizeRecording({ bytes: Buffer.alloc(128, 7), directory: outDir, baseName: "retry", durationMs: 1000, transcode: { crf: 19, preset: "fast" }, encoder: "h264_mf", ffmpegPath: "C:/ffmpeg.exe", run });
+  assert.equal(result.ok, true);
+  assert.equal(result.format, "mp4");
+  assert.equal(result.encoder, "libx264");
+  assert.deepEqual(seen, ["h264_mf", "libx264"]);
+});
+
+test("live export without ffmpeg still keeps the streamed WebM intact and removes staging names", async (t) => {
+  const outDir = path.join(tempDir(t), "out");
+  const live = exp.createLiveExport({ directory: outDir, transcode: { preset: "fast", crf: 19 }, resolveFfmpeg: async () => null, log: () => {} });
+  const parts = [Buffer.from("webm-part-1".repeat(20)), Buffer.from("webm-part-2".repeat(20)), Buffer.from("webm-part-3".repeat(20))];
+  for (const part of parts) live.push(part);
+  assert.equal(live.size(), parts.reduce((total, part) => total + part.length, 0));
+  const result = await live.finish({ baseName: "stream-rec", durationMs: 1500, audio: { system: false, mic: false } });
+  assert.equal(result.ok, true);
+  assert.equal(result.format, "webm");
+  assert.equal(result.fallbackReason, "ffmpeg-not-found");
+  assert.equal(result.name, "stream-rec.webm");
+  assert.deepEqual(fs.readFileSync(result.path), Buffer.concat(parts), "chunks arrive in order and nothing is lost");
+  assert.deepEqual(fs.readdirSync(outDir), ["stream-rec.webm"], "the partial MP4 and staging names are gone");
+});
+
+test("real ffmpeg: chunks streamed while recording become a faststart MP4 (live hardware encode, else converted after stop)", { skip: !(ffmpeg && ffprobe) ? "ffmpeg/ffprobe not available on this machine" : false, timeout: 120_000 }, async (t) => {
+  const dir = tempDir(t);
+  const samples = path.join(dir, "samples");
+  fs.mkdirSync(samples);
+  const outDir = path.join(dir, "out");
+  const bytes = await makeSample(samples, "live-sample.webm", true, { width: 640, height: 360, rate: 30, duration: 2.0, bitrate: "800k" });
+  assert.ok(bytes.includes(Buffer.from("A_OPUS", "ascii")));
+  const live = exp.createLiveExport({ directory: outDir, transcode: { preset: "fast", crf: 19 }, resolveFfmpeg: async () => ffmpeg, log: () => {} });
+  const step = Math.ceil(bytes.length / 8);
+  for (let offset = 0; offset < bytes.length; offset += step) {
+    live.push(bytes.subarray(offset, offset + step));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  }
+  const result = await live.finish({ baseName: "live-rec", durationMs: 2000, audio: { system: true, mic: false } });
+  assert.equal(result.ok, true, "live export should succeed");
+  assert.equal(result.format, "mp4");
+  assert.ok(["h264_nvenc", "h264_qsv", "h264_amf", "h264_mf", "h264_videotoolbox", "libx264"].includes(result.encoder), "reports which encoder produced the file: " + result.encoder);
+  assert.equal(path.basename(result.path), "live-rec.mp4");
+  assert.deepEqual(fs.readdirSync(outDir), ["live-rec.mp4"], "no source WebM or partial MP4 is left behind");
+  const info = probe(result.path);
+  const video = info.streams.find((stream) => stream.codec_type === "video");
+  const audio = info.streams.find((stream) => stream.codec_type === "audio");
+  assert.equal(video.codec_name, "h264");
+  assert.equal(video.pix_fmt, "yuv420p");
+  assert.equal(video.width, 640);
+  assert.equal(video.height, 360);
+  assert.equal(audio.codec_name, "aac");
+  assert.ok(Number(info.format.duration) > 1.5, "duration preserved: " + info.format.duration);
+  const head = fs.readFileSync(result.path).subarray(0, 4096).toString("latin1");
+  assert.ok(head.indexOf("moov") !== -1 && head.indexOf("moov") < head.indexOf("mdat"), "faststart: moov precedes mdat");
+  console.log("live export: " + result.bytes + " bytes, encoder " + result.encoder + (result.overlapped ? " (encoded while recording)" : " (converted after stop)"));
+});
+
+test("real ffmpeg: a live hardware encode that dies falls back to the post-stop software conversion", { skip: !ffmpeg ? "ffmpeg not available on this machine" : false, timeout: 120_000 }, async (t) => {
+  const { EventEmitter } = await import("node:events");
+  const { Writable } = await import("node:stream");
+  const dir = tempDir(t);
+  const samples = path.join(dir, "samples");
+  fs.mkdirSync(samples);
+  const outDir = path.join(dir, "out");
+  const bytes = await makeSample(samples, "fallback-sample.webm", false, { width: 320, height: 180, rate: 15, duration: 1.2 });
+  const logs = [];
+  // The probe claims h264_mf works; the encode child then exits 1. Real ffmpeg must still produce the software MP4.
+  const run = (binary, args, options) => args.includes("lavfi")
+    ? Promise.resolve({ ok: args[args.indexOf("-c:v") + 1] === "h264_mf", code: 0, timedOut: false, aborted: false, notFound: false, stderr: "" })
+    : exp.runProcess(binary, args, options);
+  const spawn = () => {
+    const child = new EventEmitter();
+    child.stdin = new Writable({ write(_chunk, _encoding, callback) { callback(); } });
+    child.stderr = new EventEmitter();
+    child.kill = () => {};
+    setTimeout(() => child.emit("close", 1, null), 20);
+    return child;
+  };
+  const live = exp.createLiveExport({ directory: outDir, transcode: { preset: "fast", crf: 19 }, resolveFfmpeg: async () => ffmpeg, run, spawn, log: (line) => logs.push(line) });
+  live.push(bytes);
+  const result = await live.finish({ baseName: "live-failed", durationMs: 1200, audio: { system: false, mic: false } });
+  assert.equal(result.ok, true);
+  assert.equal(result.format, "mp4");
+  assert.equal(result.encoder, "libx264", "the software retry produced the file");
+  assert.ok(logs.some((line) => line.includes("fell back to converting after stop")), "the failed live encode is reported: " + JSON.stringify(logs));
+  assert.deepEqual(fs.readdirSync(outDir), ["live-failed.mp4"]);
+  const info = probe(result.path);
+  assert.equal(info.streams.find((stream) => stream.codec_type === "video").codec_name, "h264");
+});

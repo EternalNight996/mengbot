@@ -2841,7 +2841,7 @@ async function openQuickRecordControl(selection) {
   // Snapshot the persisted preferences for this recording: control bar, recorder bitrates/fps and ffmpeg all read the same resolved values.
   const settings = quickRecordSettings.resolveRecordSettings(quickRecordSettingsStore.get());
   const active = {
-    control, session: recordSession, display, fractions, region, settings, released: false, saving: false, saved: null, exportAbort: null,
+    control, session: recordSession, display, fractions, region, settings, released: false, saving: false, saved: null, exportAbort: null, live: null,
     barPosition: position, phase: "", revealTimer: null, cursorWasInZone: false, revealKind: null, manualRevealUntil: 0,
   };
   quickRecord.active = active;
@@ -2861,7 +2861,8 @@ async function openQuickRecordControl(selection) {
   control.on("closed", () => {
     active.released = true;
     stopQuickRecordRevealWatch(active);
-    // Closing the bar while ffmpeg is still converting cancels the export and removes its staging files.
+    // Closing the bar while recording or converting cancels the export and removes its staging files.
+    releaseQuickRecordLive(active);
     try { active.exportAbort?.abort(); } catch {}
     if (quickRecord.active === active) quickRecord.active = null;
   });
@@ -2921,7 +2922,7 @@ function hideQuickRecordBarForRecording(active) {
 function handleQuickRecordPhase(active, phase) {
   if (!active || active.released || active.phase === phase) return;
   active.phase = phase;
-  if (phase === "recording") { hideQuickRecordBarForRecording(active); return; }
+  if (phase === "recording") { quickRecordLiveFor(active); hideQuickRecordBarForRecording(active); return; }
   stopQuickRecordRevealWatch(active);
   // Countdown, pause and save keep the bar on screen; terminal phases close it through their own events.
   if (phase === "countdown" || phase === "paused" || phase === "saving") {
@@ -2973,6 +2974,26 @@ function quickRecordPayloadBytes(value) {
   if (value instanceof ArrayBuffer) return Buffer.from(value);
   return null;
 }
+
+/** The live exporter for a take: created when recording starts, so the raw WebM reaches disk while it is recorded. */
+function quickRecordLiveFor(active) {
+  if (!active || active.released) return null;
+  if (!active.live) {
+    try {
+      active.live = quickRecordExport.createLiveExport({
+        directory: quickRecordOutputDir(), transcode: active.settings.transcode, appPath: app.getAppPath(), dirname: __dirname,
+        ffmpegCache: quickRecordFfmpegCache, log: (line) => slog(line),
+      });
+    } catch (error) { slog(`quick record live export unavailable: ${error?.message ?? error}`); active.live = null; }
+  }
+  return active.live;
+}
+function releaseQuickRecordLive(active) {
+  const live = active?.live;
+  if (!live) return;
+  active.live = null;
+  try { live.abort(); } catch (error) { slog(`quick record live abort failed: ${error?.message ?? error}`); }
+}
 ipcMain.handle("quick-record-window:init", (event) => {
   const active = quickRecord.active;
   if (!active || active.released || event.sender !== active.control.webContents) return null;
@@ -2992,10 +3013,14 @@ ipcMain.handle("quick-record-window:save", async (event, payload) => {
   if (active.saving || active.saved) return { ok: false, code: "busy" };
   active.saving = true;
   try {
-    const bytes = quickRecordPayloadBytes(payload?.bytes);
-    if (!bytes || bytes.byteLength < 64 || bytes.byteLength > quickRecordCore.MAX_RECORDING_BYTES) return { ok: false, code: "invalid-size" };
+    const streamed = payload?.streamed === true;
+    let bytes = null;
+    if (!streamed) {
+      bytes = quickRecordPayloadBytes(payload?.bytes);
+      if (!bytes || bytes.byteLength < 64 || bytes.byteLength > quickRecordCore.MAX_RECORDING_BYTES) { active.saving = false; return { ok: false, code: "invalid-size" }; }
+    }
     const mimeType = typeof payload?.mimeType === "string" ? payload.mimeType.slice(0, 80) : "";
-    if (!/^video\/webm(;codecs=[a-z0-9.]+)?$/i.test(mimeType)) return { ok: false, code: "invalid-type" };
+    if (!/^video\/webm(;codecs=[a-z0-9.]+)?$/i.test(mimeType)) { active.saving = false; return { ok: false, code: "invalid-type" }; }
     const durationMs = Math.max(0, Math.round(Number(payload.durationMs) || 0));
     const width = Math.max(0, Math.min(32768, Math.round(Number(payload.width) || 0)));
     const height = Math.max(0, Math.min(32768, Math.round(Number(payload.height) || 0)));
@@ -3021,13 +3046,33 @@ ipcMain.handle("quick-record-window:save", async (event, payload) => {
     const baseName = quickRecordExport.uniqueRecordingBaseName(directory, new Date(), fs.existsSync);
     const abort = new AbortController();
     active.exportAbort = abort;
-    // Raw MediaRecorder WebM is staged safely, then converted to H.264/AAC MP4 with faststart. Missing/failed/timed-out
-    // ffmpeg keeps the untouched WebM instead; an explicit cancel aborts ffmpeg and removes both staging files.
-    const result = await quickRecordExport.finalizeRecording({
-      bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), directory, baseName, durationMs, audio, transcode: settings.transcode,
-      signal: abort.signal, log: (line) => slog(line), ffmpegCache: quickRecordFfmpegCache, appPath: app.getAppPath(),
-    });
+    // Streamed chunks (current renderer) were tee'd by the live exporter while recording: the raw WebM is already on
+    // disk and, with a hardware encoder, ffmpeg encoded during the recording, so stop only waits for the tail.
+    // Older renderers / failed streaming hand over the whole buffer and convert after stop, as before.
+    const finalizeStartedAt = Date.now();
+    const live = active.live;
+    active.live = null;
+    let result = null;
+    if (streamed) {
+      // Every streamed byte must have reached the live sink; otherwise the renderer retries with the whole blob.
+      const streamedBytes = Number(payload?.streamedBytes);
+      if (!live || live.size() < 64 || (Number.isFinite(streamedBytes) && streamedBytes > 0 && live.size() !== streamedBytes)) { active.saving = false; return { ok: false, code: "invalid-size" }; }
+      result = await live.finish({ baseName, durationMs, audio });
+    } else {
+      try { live?.abort(); } catch { /* the buffer path below needs no live files */ }
+      let encoder = "libx264";
+      try {
+        const executable = await quickRecordExport.resolveFfmpegPath({ signal: abort.signal, platform: process.platform, env: process.env, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), dirname: __dirname, cache: quickRecordFfmpegCache });
+        const plan = await quickRecordExport.resolveEncoderPlan({ executable, platform: process.platform, transcode: settings.transcode, cache: quickRecordFfmpegCache, log: (line) => slog(line), signal: abort.signal });
+        encoder = plan.encoder;
+      } catch { encoder = "libx264"; }
+      result = await quickRecordExport.finalizeRecording({
+        bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), directory, baseName, durationMs, audio, transcode: settings.transcode,
+        encoder, signal: abort.signal, log: (line) => slog(line), ffmpegCache: quickRecordFfmpegCache, appPath: app.getAppPath(),
+      });
+    }
     active.exportAbort = null;
+    if (result?.ok) slog(`quick record saved: ${result.name} after ${Date.now() - finalizeStartedAt}ms (encoder ${result.encoder || "none"}, ${result.overlapped ? "encoded while recording" : "converted after stop"})`);
     if (!result?.ok || !result.path) {
       active.saving = false;
       return { ok: false, code: result?.aborted ? "cancelled" : "write-failed" };
@@ -3035,7 +3080,7 @@ ipcMain.handle("quick-record-window:save", async (event, payload) => {
     const stat = await fs.promises.stat(result.path).catch(() => null);
     const info = {
       ok: true, path: result.path, name: result.name, bytes: stat?.size ?? result.bytes, durationMs, width, height,
-      mimeType: result.mimeType, format: result.format, audio, fallbackReason: result.fallbackReason ?? null, transcoded: result.format === "mp4",
+      mimeType: result.mimeType, format: result.format, audio, fallbackReason: result.fallbackReason ?? null, transcoded: result.format === "mp4", encoder: result.encoder ?? null, overlapped: result.overlapped === true,
       sourceWidth, sourceHeight, fps: observedFps, configuredFps: settings.fps, requestedFps: constraintFps, captureFps, quality: settings.quality, qualityLabel: settings.qualityLabel,
       resolution: settings.resolution, resolutionLabel: settings.resolutionLabel, maxHeight: settings.maxHeight,
       preset: settings.transcode.preset, crf: settings.transcode.crf, videoBitsPerSecond, baseBitsPerPixel: bitsPerPixelPerFrame, bitsPerPixelPerFrame, bitsPerPixelPerSecond: videoBitsPerSecond / actualPixels, pixelBitrateFactor,
@@ -3055,6 +3100,17 @@ ipcMain.handle("quick-record-window:save", async (event, payload) => {
     return { ok: false, code: "write-failed" };
   }
 });
+// Chunks streamed by the control bar while recording: appended to the raw WebM and piped to ffmpeg when a hardware
+// encoder is available. Only the live control bar of the active recording may send them.
+ipcMain.on("quick-record-window:chunk", (event, chunk) => {
+  const active = quickRecord.active;
+  if (!active || active.released || active.saving || active.saved || !active.control || active.control.isDestroyed() || event.sender !== active.control.webContents) return;
+  const bytes = quickRecordPayloadBytes(chunk);
+  if (!bytes || bytes.byteLength < 1 || bytes.byteLength > 64 * 1024 * 1024) return;
+  const live = active.live;
+  if (!live || live.size() + bytes.byteLength > quickRecordCore.MAX_RECORDING_BYTES) return;
+  live.push(bytes);
+});
 ipcMain.handle("quick-record-window:phase", (event, payload) => {
   const active = quickRecord.active;
   if (!active || active.released || event.sender !== active.control.webContents) return false;
@@ -3069,6 +3125,7 @@ ipcMain.handle("quick-record-window:fail", (event, payload) => {
   const code = typeof payload?.code === "string" ? payload.code.slice(0, 64) : "failed";
   const detail = typeof payload?.detail === "string" ? payload.detail.slice(0, 240) : "";
   slog(`quick record failed in recorder: ${code}${detail ? ` (${detail})` : ""}`);
+  releaseQuickRecordLive(active);
   active.released = true;
   if (quickRecord.active === active) quickRecord.active = null;
   if (!active.control.isDestroyed()) active.control.close();
@@ -3078,6 +3135,7 @@ ipcMain.handle("quick-record-window:fail", (event, payload) => {
 ipcMain.handle("quick-record-window:cancel", (event) => {
   const active = quickRecord.active;
   if (!active || active.released || event.sender !== active.control.webContents) return false;
+  releaseQuickRecordLive(active);
   active.released = true;
   if (quickRecord.active === active) quickRecord.active = null;
   if (!active.control.isDestroyed()) active.control.close();
@@ -3089,6 +3147,7 @@ function disposeQuickRecord() {
   quickRecord.active = null;
   if (!active) return;
   active.released = true;
+  releaseQuickRecordLive(active);
   try { active.exportAbort?.abort(); } catch {}
   try { if (!active.control.isDestroyed()) active.control.destroy(); } catch {}
 }
