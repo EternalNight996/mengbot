@@ -446,6 +446,7 @@ import { createGatewayAccountRoutes } from "./routes/gateway-account.ts";
 import { createCloudInboxRoutes } from "./routes/cloud-inbox.ts";
 import { createTranscribeRoutes, resolveTranscription } from "./routes/transcribe.ts";
 import { createVideoAssemblyRoutes } from "./routes/video-assembly.ts";
+import { createWorkbenchArtifactRoutes } from "./routes/workbench-artifacts.ts";
 import { createVideoAssemblyEngine } from "./video-assembly/engine.ts";
 import { createDeepSeekToolRoutes } from "./routes/deepseek-tools.ts";
 import { createInboxRoutes } from "./routes/inbox.ts";
@@ -5755,6 +5756,8 @@ const videoAssemblyEngine = createVideoAssemblyEngine({
   resolveAsr: () => resolveTranscription(cfg),
 });
 ROUTES.push(createVideoAssemblyRoutes({ engine: videoAssemblyEngine }));
+// Coding / Video workflow workbench homes: read-only lists of task-workspace artifacts (no database, no writes).
+ROUTES.push(createWorkbenchArtifactRoutes({ dataDir: DATA_DIR }));
 // DeepSeek 应用 API：联网搜索 / 抓取 / OCR（本机代理，钥匙只有服务端知道）。
 ROUTES.push(createDeepSeekToolRoutes({ config: () => cfg }));
 // Host-enforced workbench bindings: persisted enable switches and task launch into a real bot/thread.

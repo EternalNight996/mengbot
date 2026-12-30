@@ -149,9 +149,9 @@ describe("joined workspaces listed under the default one", () => {
   it("hides built-in tools whose conditions are not met (Cloud console, Files) and keeps the rest", () => {
     const members = BUILTIN_TOOLS.map((tool) => tool.memberKey);
     const all = workspaceOptions(input({ members })).map((option) => option.activeId);
-    expect(all).toEqual(["tool:video-assembly", "tool:memory-eternal", "tool:automations", "tool:mall", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"]);
+    expect(all).toEqual(["tool:video-assembly", "tool:coding-dev", "tool:video-workflow", "tool:memory-eternal", "tool:automations", "tool:mall", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"]);
     const bare = workspaceOptions(input({ members, availability: { cloudConsole: false, filesReady: false } })).map((option) => option.activeId);
-    expect(bare).toEqual(["tool:video-assembly", "tool:memory-eternal", "tool:automations", "tool:mall", "tool:team-map", "tool:market", "tool:apps"]);
+    expect(bare).toEqual(["tool:video-assembly", "tool:coding-dev", "tool:video-workflow", "tool:memory-eternal", "tool:automations", "tool:mall", "tool:team-map", "tool:market", "tool:apps"]);
     expect(builtinToolsFor({ cloudConsole: true, filesReady: false }).map((tool) => tool.id)).not.toContain("files");
     expect(builtinToolsFor({ cloudConsole: false, filesReady: true }).map((tool) => tool.id)).toContain("files");
   });
@@ -282,11 +282,16 @@ describe("rows for a selected workspace", () => {
 describe("built-in tool entries migrated from the old toolbar", () => {
   it("keeps every old tool with a stable id, label, icon, target and overlay", () => {
     expect(BUILTIN_TOOLS.map((tool) => tool.memberKey)).toEqual([
-      "tool:video-assembly", "tool:memory-eternal", "tool:automations", "tool:mall", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps",
+      "tool:video-assembly", "tool:coding-dev", "tool:video-workflow", "tool:memory-eternal", "tool:automations", "tool:mall", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps",
     ]);
     // The local video assembly workbench is a real built-in page, listed first so it is easy to find in the hub.
     expect(builtinToolById("video-assembly")).toMatchObject({ memberKey: "tool:video-assembly", activeId: "tool:video-assembly", labelKey: "workspace.tool.videoAssembly", view: "video-assembly", icon: "clapperboard", tone: "amber" });
     expect(workspaceSelectTarget("tool:video-assembly")).toEqual({ activeView: "video-assembly" });
+    // Coding and video workflow workbenches are built-in pages with their own views.
+    expect(builtinToolById("coding-dev")).toMatchObject({ memberKey: "tool:coding-dev", activeId: "tool:coding-dev", labelKey: "workspace.tool.codingDev", descriptionKey: "workspace.tool.codingDev.description", view: "coding-dev", icon: "code", tone: "sky" });
+    expect(workspaceSelectTarget("tool:coding-dev")).toEqual({ activeView: "coding-dev" });
+    expect(builtinToolById("video-workflow")).toMatchObject({ memberKey: "tool:video-workflow", activeId: "tool:video-workflow", labelKey: "workspace.tool.videoWorkflow", descriptionKey: "workspace.tool.videoWorkflow.description", view: "video-workflow", icon: "workflow", tone: "violet" });
+    expect(workspaceSelectTarget("tool:video-workflow")).toEqual({ activeView: "video-workflow" });
     // memory-eternal is a built-in tool that opens the built-in local memory panel in-app.
     expect(builtinToolById("memory-eternal")).toMatchObject({ memberKey: "tool:memory-eternal", activeId: "tool:memory-eternal", labelKey: "workspace.tool.memoryEternal", descriptionKey: "workspace.tool.memoryEternal.description", view: "web-panel", webPanelId: "memory-eternal", icon: "brain", tone: "violet" });
     expect(workspaceSelectTarget("tool:memory-eternal")).toEqual({ activeView: "web-panel", webPanelId: "memory-eternal" });
@@ -341,7 +346,9 @@ describe("built-in tool entries migrated from the old toolbar", () => {
     const entries = workspaceHubToolEntries({ webPanels: WEB_PANELS, availability: AVAILABLE });
     expect(entries.map((entry) => entry.memberKey)).toEqual([...BUILTIN_TOOLS.map((tool) => tool.memberKey), "web:panel-1", "web:panel-2"]);
     expect(entries[0]).toMatchObject({ memberKey: "tool:video-assembly", activeId: "tool:video-assembly", name: "Video assembly workbench", badge: "builtin", icon: "clapperboard", tone: "amber" });
-    expect(entries[1]).toMatchObject({ memberKey: "tool:memory-eternal", activeId: "tool:memory-eternal", name: "Memory Eternal", description: "Long-term memory · Memory Eternal: browse, search and review the knowledge cards your assistants have saved.", badge: "builtin", icon: "brain", tone: "violet" });
+    expect(entries[1]).toMatchObject({ memberKey: "tool:coding-dev", activeId: "tool:coding-dev", name: "Coding", description: "A coding workbench from requirement and spec to plan, implementation, verification and delivery.", badge: "builtin", icon: "code", tone: "sky" });
+    expect(entries[2]).toMatchObject({ memberKey: "tool:video-workflow", activeId: "tool:video-workflow", name: "Video workflow", description: "A video pipeline from idea and storyboard to assets, voice, edit and export.", badge: "builtin", icon: "workflow", tone: "violet" });
+    expect(entries[3]).toMatchObject({ memberKey: "tool:memory-eternal", activeId: "tool:memory-eternal", name: "Memory Eternal", description: "Long-term memory · Memory Eternal: browse, search and review the knowledge cards your assistants have saved.", badge: "builtin", icon: "brain", tone: "violet" });
     expect(entries.find((entry) => entry.memberKey === "tool:automations")).toMatchObject({ activeId: "tool:automations", name: "Automations", description: "Scheduled tasks, triggers and run history.", badge: "builtin", icon: "zap", tone: "amber" });
     expect(entries.find((entry) => entry.memberKey === "tool:team-map")).toMatchObject({ activeId: "tool:team-map", name: "Command center", badge: "builtin", icon: "users-round" });
     expect(entries.find((entry) => entry.memberKey === "tool:ai-voice")).toBeUndefined();
@@ -349,7 +356,7 @@ describe("built-in tool entries migrated from the old toolbar", () => {
     // The built-in mall is the "mall" tool, never duplicated as a pinned page.
     expect(entries.filter((entry) => entry.badge === "web" && entry.memberKey === "web:mall")).toEqual([]);
     const limited = workspaceHubToolEntries({ webPanels: [], availability: { cloudConsole: false, filesReady: false } });
-    expect(limited.map((entry) => entry.memberKey)).toEqual(["tool:video-assembly", "tool:memory-eternal", "tool:automations", "tool:mall", "tool:team-map", "tool:market", "tool:apps"]);
+    expect(limited.map((entry) => entry.memberKey)).toEqual(["tool:video-assembly", "tool:coding-dev", "tool:video-workflow", "tool:memory-eternal", "tool:automations", "tool:mall", "tool:team-map", "tool:market", "tool:apps"]);
     expect(builtinToolsFor({ cloudConsole: true, filesReady: true }).map((tool) => tool.id)).not.toContain("ai-voice");
   });
 

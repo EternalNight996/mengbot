@@ -605,7 +605,7 @@ export interface AppState {
   liveCallLookupSeq: number;
   selectedId: string;
   // "ai-voice" is a retired standalone view name: no action opens it, and an old value falls through to the chat view.
-  activeView: "chat" | "cloud-console" | "team-map" | "routines" | "files" | "web-panel" | "canvas-workflow" | "workbench" | "ai-voice" | "video-assembly";
+  activeView: "chat" | "cloud-console" | "team-map" | "routines" | "files" | "web-panel" | "canvas-workflow" | "workbench" | "ai-voice" | "video-assembly" | "coding-dev" | "video-workflow";
   /** Which workspace the top-left switcher has selected: "mengbot" (default), "workbench:<manifest id>", "tool:<builtin id>" or "web:<panel id>". */
   activeWorkspaceId: string;
   /** Which workbench screen is open: the built-in gallery or one workbench's home. */

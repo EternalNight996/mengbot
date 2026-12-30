@@ -86,6 +86,8 @@ import { SESSION_ENDED_REASON, useSessionEnded } from "@/lib/session-ended";
 import { PairPage } from "./pair/PairPage";
 import { WebPanelPage } from "@/components/WebPanelPage";
 import { VideoAssemblyPage } from "@/components/VideoAssemblyPage";
+import { CodingDevPage } from "@/components/CodingDevPage";
+import { VideoWorkflowPage } from "@/components/VideoWorkflowPage";
 
 function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const { state, dispatch } = useStore();
@@ -432,6 +434,10 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       /></div>}
       {state.activeView === "video-assembly" ? (
         <VideoAssemblyPage bot={bot} />
+      ) : state.activeView === "coding-dev" ? (
+        <CodingDevPage bot={bot} />
+      ) : state.activeView === "video-workflow" ? (
+        <VideoWorkflowPage bot={bot} />
       ) : state.activeView === "workbench" ? (
         <WorkbenchPage />
       ) : state.activeView === "canvas-workflow" ? (

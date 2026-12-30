@@ -40,6 +40,7 @@ export type WorkspaceIconName =
   | "puzzle"
   | "brain"
   | "clapperboard"
+  | "code"
   | "file-text"
   | "mic"
   | "image"
@@ -70,6 +71,8 @@ export type BuiltinToolId =
   | "files"
   | "apps"
   | "video-assembly"
+  | "coding-dev"
+  | "video-workflow"
   | "memory-eternal";
 
 export type WorkspaceOverlay = "market" | "plugins";
@@ -87,7 +90,7 @@ export interface BuiltinToolDefinition {
   /** Extra availability condition mirroring the old toolbar. */
   requires?: "cloud-console" | "files-ready";
   /** The existing page this tool opens. */
-  view: "routines" | "team-map" | "cloud-console" | "files" | "web-panel" | "chat" | "video-assembly";
+  view: "routines" | "team-map" | "cloud-console" | "files" | "web-panel" | "chat" | "video-assembly" | "coding-dev" | "video-workflow";
   webPanelId?: string;
   /** Global overlay opened on top of the page (商城浮层 / 插件面板), or an external browser launch. */
   overlay?: WorkspaceOverlay;
@@ -100,6 +103,8 @@ function builtinTool(definition: Omit<BuiltinToolDefinition, "memberKey" | "acti
 /** In the order the hub lists them: the old desktop toolbar's tools, then the phone-only apps entry. */
 export const BUILTIN_TOOLS: readonly BuiltinToolDefinition[] = [
   builtinTool({ id: "video-assembly", labelKey: "workspace.tool.videoAssembly", descriptionKey: "workspace.tool.videoAssembly.description", icon: "clapperboard", tone: "amber", view: "video-assembly" }),
+  builtinTool({ id: "coding-dev", labelKey: "workspace.tool.codingDev", descriptionKey: "workspace.tool.codingDev.description", icon: "code", tone: "sky", view: "coding-dev" }),
+  builtinTool({ id: "video-workflow", labelKey: "workspace.tool.videoWorkflow", descriptionKey: "workspace.tool.videoWorkflow.description", icon: "workflow", tone: "violet", view: "video-workflow" }),
   builtinTool({ id: "memory-eternal", labelKey: "workspace.tool.memoryEternal", descriptionKey: "workspace.tool.memoryEternal.description", icon: "brain", tone: "violet", view: "web-panel", webPanelId: MEMORY_ETERNAL_WEB_PANEL.id }),
   builtinTool({ id: "automations", labelKey: "sidebar.nav.automations", descriptionKey: "workspace.tool.automations.description", icon: "zap", tone: "amber", view: "routines" }),
   builtinTool({ id: "mall", labelKey: "workspace.tool.mall", descriptionKey: "workspace.tool.mall.description", icon: "store", tone: "slate", view: "web-panel", webPanelId: MALL_WEB_PANEL.id }),

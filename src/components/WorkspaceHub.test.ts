@@ -61,7 +61,7 @@ import { WorkbenchPage } from "./WorkbenchPage";
 const OFFICIAL = createOfficialWorkbenchPackages((key) => key)[0] as WorkbenchPackage;
 const OFFICIAL_ID = OFFICIAL.id;
 const OFFICIAL_ENTRY: WorkbenchCatalogEntry = { origin: "builtin", active: true, manifest: OFFICIAL };
-const ALL_TOOL_KEYS = ["tool:video-assembly", "tool:memory-eternal", "tool:automations", "tool:mall", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"];
+const ALL_TOOL_KEYS = ["tool:video-assembly", "tool:coding-dev", "tool:video-workflow", "tool:memory-eternal", "tool:automations", "tool:mall", "tool:team-map", "tool:cloud-console", "tool:market", "tool:files", "tool:apps"];
 const FLEET = { id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" };
 
 let hostEl: HTMLDivElement;
@@ -148,6 +148,11 @@ describe("the workspace hub page", () => {
     fixture.panels = [FLEET];
     await mount();
     expect(qa("[data-workspace-tool-card]").map((card) => card.dataset.workspaceToolCard)).toEqual([...ALL_TOOL_KEYS.filter((key) => key !== "tool:files"), "web:panel-1"]);
+    // Coding and video workflow are built-in cards right after video assembly, enterable from the hub.
+    expect(toolCard("tool:coding-dev")?.textContent).toContain("Coding");
+    expect(toolCard("tool:coding-dev")?.querySelector("[data-workspace-tool-open]")).not.toBeNull();
+    expect(toolCard("tool:video-workflow")?.textContent).toContain("Video workflow");
+    expect(toolCard("tool:video-workflow")?.querySelector("[data-workspace-tool-open]")).not.toBeNull();
     // The new local video assembly workbench is the first built-in card and is enterable from the hub.
     expect(toolCard("tool:video-assembly")?.textContent).toContain("Video assembly workbench");
     expect(toolCard("tool:video-assembly")?.querySelector("[data-workspace-tool-open]")).not.toBeNull();

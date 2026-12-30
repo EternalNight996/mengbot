@@ -675,13 +675,15 @@ export function botRowProps(
   bot: Bot,
   layout: Pick<BotRowProps, "density" | "query" | "onMenu" | "renameRequest" | "botDrag" | "botDrop" | "botDragging">,
 ): BotRowProps {
-  const selected = (state.activeView === "chat" || state.activeView === "video-assembly") && state.selectedId === bot.id;
+  // Workbenches that dock the real composer keep the bot list usable in place: selecting a bot there must not leave the workbench.
+  const docksComposer = state.activeView === "video-assembly" || state.activeView === "coding-dev" || state.activeView === "video-workflow";
+  const selected = (state.activeView === "chat" || docksComposer) && state.selectedId === bot.id;
   const reveal = state.revealThread;
   return {
     ...layout,
     bot,
     selected,
-    ...(state.activeView === "video-assembly" ? { selectInPlace: true } : {}),
+    ...(docksComposer ? { selectInPlace: true } : {}),
     deleting: state.deletingBots[bot.id] === true,
     mascotMotion: selected && state.mascotMotion?.botId === bot.id ? state.mascotMotion : null,
     reveal: reveal && (bot.threadId === reveal.threadId || bot.tasks?.some((task) => task.threadId === reveal.threadId)) ? reveal : null,
