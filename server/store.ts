@@ -1513,7 +1513,7 @@ export class Store {
       const at = nextBots.findIndex((bot) => bot.id === operation.botId);
       let next: BotRecord;
       if (operation.action === "create") {
-        if (at >= 0 || !operation.threadId || !operation.fields.name || !operation.fields.modelSelection) throw new Error("Invalid new bot in team setup");
+        if (at >= 0 || !operation.threadId || !operation.fields.name) throw new Error("Invalid new bot in team setup");
         const createdAt = Date.now();
         const assigned = this.newBotSelection(operation.fields.modelSelection, operation.fields.title);
         next = { id: operation.botId, threadId: operation.threadId, name: operation.fields.name,

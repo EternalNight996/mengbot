@@ -95,6 +95,27 @@
             "type": "string",
             "description": "Optional: what must be true for this to count as done, in one or two sentences; the teammate is held to it."
           },
+          "acceptance": {
+            "type": "object",
+            "description": "Optional: a check that decides the work is really done. file: a path relative to the teammate's work directory that must exist and not be empty (e.g. report.md). human: a question the person answers. Command and URL checks are the person's to declare, not yours.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "file",
+                  "human"
+                ]
+              },
+              "spec": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "spec"
+            ],
+            "additionalProperties": false
+          },
           "answers": {
             "type": "string",
             "description": "Only to answer a teammate's question instead of sending work: the assignment id its question note names. message is the answer."
@@ -252,6 +273,8 @@
               "ttsKey",
               "geminiTtsKey",
               "fishAudioKey",
+              "transcribeCompatKey",
+              "ttsCompatKey",
               "openaiImageApiKey",
               "composioApiKey",
               "openaiApiKey",

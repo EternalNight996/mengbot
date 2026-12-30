@@ -2872,3 +2872,38 @@ describe("soul", () => {
     }
   });
 });
+
+describe("team setup with cost-aware auto-assigned models", () => {
+  beforeEach(() => { rmSync(DATA_DIR, { recursive: true, force: true }); });
+
+  it("auto-assigns new bots by role when modelSelection is omitted and keeps an explicit choice", () => {
+    const assignment = (reason: string) => ({ assignmentReason: [reason], candidates: [], excluded: [], noAvailableTarget: false });
+    const auto = vi.fn((role?: string) => role === "测试与发布工程师"
+      ? { selection: { instanceId: "mengbotAccount", model: "deepseek-flash" }, assignment: assignment("cost:balanced") }
+      : { selection: { instanceId: "mengbotAccount", model: "deepseek-v4-pro" }, assignment: assignment("quality:high") });
+    const store = new Store(selection, (chosen) => chosen, () => undefined, "zh-CN", () => undefined, auto);
+    const chief = store.createBot({ name: "小梦", section: "贪吃蛇", modelSelection: selection() });
+    store.patchBot(chief.id, { chiefOfStaff: true });
+    const request: TeamSetupRequest = {
+      version: 1, requestId: "setup-1", botId: chief.id, threadId: chief.threadId, reason: "组织游戏小组", createdAt: 1, requesterRevision: "rev", newTeams: ["贪吃蛇"],
+      operations: [
+        { action: "create", botId: "bot-qa", threadId: "thread-qa", fields: { name: "阿测", title: "测试与发布工程师", soul: "Test and release the game.", section: "贪吃蛇" } },
+        { action: "create", botId: "bot-dev", threadId: "thread-dev", fields: { name: "阿码", title: "前端游戏工程师", soul: "Build the playable game.", section: "贪吃蛇" } },
+        { action: "create", botId: "bot-explicit", threadId: "thread-explicit", fields: { name: "阿游", title: "游戏策划", soul: "Design the game.", section: "贪吃蛇", modelSelection: { instanceId: "claude", model: "opus" } } },
+      ],
+    };
+
+    const result = store.applyTeamSetup(request);
+    expect(result.state).toBe("applied");
+    // Omitted modelSelection on new bots goes through the role-aware auto-assign, once per bot.
+    expect(auto).toHaveBeenCalledTimes(2);
+    expect(auto.mock.calls.map((call) => call[0])).toEqual(["测试与发布工程师", "前端游戏工程师"]);
+    expect(store.bot("bot-qa")).toMatchObject({ modelSelection: { instanceId: "mengbotAccount", model: "deepseek-flash" }, modelAssignment: { assignmentReason: ["cost:balanced"] } });
+    expect(store.bot("bot-dev")).toMatchObject({ modelSelection: { instanceId: "mengbotAccount", model: "deepseek-v4-pro" }, modelAssignment: { assignmentReason: ["quality:high"] } });
+    expect(result.bots.find((bot) => bot.name === "阿测")?.modelSelection).toEqual({ instanceId: "mengbotAccount", model: "deepseek-flash" });
+    // An explicit model selection is still honored without running auto-assign for that bot.
+    expect(store.bot("bot-explicit")).toMatchObject({ modelSelection: { instanceId: "claude", model: "opus" } });
+    expect(store.bot("bot-explicit")?.modelAssignment).toBeUndefined();
+  });
+});
+

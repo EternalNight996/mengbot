@@ -156,7 +156,7 @@ export class TeamSetupRequestService {
       const target = this.options.store.bot(operation.botId);
       if (operation.action === "create") {
         if (target) throw new TeamSetupError("A proposed bot already exists. Review a new proposal.", 409);
-        if (!operation.fields.name?.trim() || !operation.fields.title?.trim() || !operation.fields.soul?.trim() || !operation.fields.modelSelection) throw new TeamSetupError("Each new bot needs a name, title, soul instructions, and exact model selection");
+        if (!operation.fields.name?.trim() || !operation.fields.title?.trim() || !operation.fields.soul?.trim()) throw new TeamSetupError("Each new bot needs a name, title and soul instructions. modelSelection is optional: omit it to let MengBot assign a cost-appropriate model for the role.");
       } else {
         if (!target || target.hidden || !this.options.hasTeamAuthority(chief, target.section) || (target.id !== chief.id && Array.isArray(chief.peers) && !chief.peers.includes(target.id))) throw new TeamSetupError("A target bot is outside this Chief's authorized team and peer scope", 403);
         if (teamSetupRevision(target, operation.fields) !== operation.expectedRevision) throw new TeamSetupError(`@${target.name} changed. This setup was cancelled; review a new proposal.`, 409);
@@ -284,6 +284,9 @@ export class TeamSetupRequestService {
           const after = key === "section" ? (value as string) || "General" : String(value);
           lines.push(`${FIELD_LABELS[key] ?? key}: ${current ? `"${before}" → ` : ""}"${after}"`);
         }
+      }
+      if (operation.action === "create" && operation.fields.modelSelection === undefined) {
+        lines.push("Default AI and model: auto-assigned for this role by cost (you can change it later in the bot's settings).");
       }
     }
     if (!request.deletion) {
