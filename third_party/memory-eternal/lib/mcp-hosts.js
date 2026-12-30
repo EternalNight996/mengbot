@@ -469,25 +469,74 @@ export const HOSTS = {
   qwen: qwenAdapter,
   kimi: kimiAdapter,
   grokbot: grokbotAdapter,
-  // MengBot 的 MCP 主路径在应用内「设置 → MCP 服务器」，没有可安全改写的用户级 JSON；
-  // 次路径是机器人项目里的 .mcp.json（Claude/Codex 引擎都吃）。设 MEMORY_HOST_MENGBOT_PROJECT
-  // 指向 bot 项目根即可自动挂载；没设就视为未安装（不虚构一个不存在的路径）。
+  // MengBot 的 MCP 主路径在应用内「应用 → MCP servers」，即 ~/.mengbot/config.json 的 mcpServers。
+  // MengBot 本地补丁（MENGBOT-PATCH.md #2）：内置记忆库据此把「MengBot（应用内 MCP）」显示为已挂载，
+  // 只读反映应用内状态；开启/移除请回到 MengBot 的 MCP 设置（运行中的 MengBot 也持有这份 config.json，
+  // 避免两边同时写）。设 MEMORY_HOST_MENGBOT_PROJECT 指向项目根时，该行切换为项目级 .mcp.json 模式，可读写。
   mengbot: (() => {
     const base = jsonAdapter({
       id: 'mengbot',
-      label: 'MengBot（机器人项目）',
+      label: 'MengBot（应用内 MCP）',
       file: (env) => {
         const proj = String((env && env.MEMORY_HOST_MENGBOT_PROJECT) || '').trim()
         return proj ? path.join(proj, '.mcp.json') : path.join(homedir(env), '.mengbot', 'project', '.mcp.json')
       },
-      note: 'MengBot 挂在应用内「设置 → MCP 服务器」或机器人项目 .mcp.json（设项目根后自动挂载写后者）',
+      note: 'MengBot 内置于应用「应用 → MCP servers」；设 MEMORY_HOST_MENGBOT_PROJECT 后改为项目级 .mcp.json',
     })
+    const appConfigPath = (env) => String((env && env.MEMORY_HOST_MENGBOT_CONFIG) || '').trim() || path.join(homedir(env), '.mengbot', 'config.json')
+    const projectMode = (env) => Boolean(String((env && env.MEMORY_HOST_MENGBOT_PROJECT) || '').trim())
+    const readAppEntry = (env) => {
+      const p = appConfigPath(env)
+      if (!fs.existsSync(p)) return null
+      const j = readJson(p)
+      if (!j || typeof j !== 'object' || Array.isArray(j)) return { path: p, entry: null, broken: true }
+      const raw = j.mcpServers && typeof j.mcpServers === 'object' ? j.mcpServers[SERVER_NAME] : null
+      const entry = raw && typeof raw === 'object' && !Array.isArray(raw) && raw.enabled !== false ? raw : null
+      return { path: p, entry }
+    }
+    const unavailable = (env) => ({
+      ok: false,
+      removed: false,
+      path: appConfigPath(env),
+      error: 'MengBot 应用内 MCP 由 MengBot 管理：请在 MengBot 的「应用 → MCP servers」里开启或移除 memory-eternal；要写项目级 .mcp.json 请先设置 MEMORY_HOST_MENGBOT_PROJECT 再重试。',
+    })
+    const pathOf = (env) => {
+      if (projectMode(env)) return base.pathOf(env)
+      const app = readAppEntry(env)
+      const p = base.pathOf(env)
+      if (app && (app.entry || app.broken)) return app.path
+      return fs.existsSync(p) ? p : (app ? app.path : p)
+    }
     return {
       ...base,
+      pathOf,
       detect(env) {
-        const proj = String((env && env.MEMORY_HOST_MENGBOT_PROJECT) || '').trim()
+        if (projectMode(env)) return { installed: true, path: base.pathOf(env) }
+        const app = readAppEntry(env)
+        const p = pathOf(env)
+        if (app) return { installed: true, path: p }
+        return { installed: fs.existsSync(p), path: p }
+      },
+      read(env) {
+        if (projectMode(env)) return base.read(env)
+        const app = readAppEntry(env)
+        if (app && app.entry) return { entry: app.entry, path: app.path }
         const p = base.pathOf(env)
-        return { installed: Boolean(proj) || fs.existsSync(p), path: p }
+        if (fs.existsSync(p)) return base.read(env)
+        return { entry: null, path: app ? app.path : p }
+      },
+      write(canonical, env) {
+        if (projectMode(env)) return base.write(canonical, env)
+        const app = readAppEntry(env)
+        // Already mounted in MengBot: a no-op success, so 「全部挂载」 is not reported as failed by this read-only row.
+        if (app && app.entry) return { ok: true, path: app.path, verified: true, unchanged: true }
+        if (fs.existsSync(appConfigPath(env))) return unavailable(env)
+        return base.write(canonical, env)
+      },
+      remove(env) {
+        if (projectMode(env)) return base.remove(env)
+        if (fs.existsSync(appConfigPath(env))) return unavailable(env)
+        return base.remove(env)
       },
     }
   })(),

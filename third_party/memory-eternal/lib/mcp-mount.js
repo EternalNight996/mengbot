@@ -83,7 +83,11 @@ export function getMount({ env = process.env, packageRoot = '' } = {}) {
   const matrix = hostMatrix(env)
   const dsh = matrix.find((h) => h.id === 'dsh') || null
   const mountedHosts = matrix.filter((h) => h.mounted)
-  const entry = (dsh && dsh.entry) || null
+  // MengBot 本地补丁（MENGBOT-PATCH.md #2）：DSH 宿主没有挂载时，用第一个已挂载 JSON 宿主的条目
+  // （例如 MengBot 应用内 MCP）做自检与漂移检查，避免「面板显示已挂载但自检说未挂载」。
+  const jsonMounted = mountedHosts.find((h) => h.entry && typeof h.entry === 'object' && h.entry.command && Array.isArray(h.entry.args))
+  const entry = (dsh && dsh.entry) || (jsonMounted ? jsonMounted.entry : null)
+  const entryVault = entry && entry.env && typeof entry.env.MEMORY_VAULT_DIR === 'string' && entry.env.MEMORY_VAULT_DIR.trim() ? entry.env.MEMORY_VAULT_DIR.trim() : ''
   const servers = readJson(mcpFilePath(env), { mcpServers: {} }) || { mcpServers: {} }
   const others = Object.keys(servers.mcpServers || {}).filter((k) => k !== SERVER_NAME)
 
@@ -110,7 +114,7 @@ export function getMount({ env = process.env, packageRoot = '' } = {}) {
     mountedIn: mountedHosts.map((h) => h.id),
     serverName: SERVER_NAME,
     entry,
-    target: mountedHosts.length > 0 ? ((state && state.target) || null) : null,
+    target: mountedHosts.length > 0 ? ((state && state.target) || (entryVault ? { kind: 'local', vault: entryVault, url: '', name: '' } : null)) : null,
     stateFile: state || null,
     hosts: matrix,
     drift,
